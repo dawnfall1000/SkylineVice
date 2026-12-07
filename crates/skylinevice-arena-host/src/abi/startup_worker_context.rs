@@ -91,6 +91,7 @@ pub(crate) struct StartupFirstFrame {
     // Keep the output and per-frame backing alive through queue completion.
     pub(crate) submission: Option<(SharedOutput, PrimarySubmission)>,
     pub(crate) next_frame: Option<NextFrame>,
+    pub(crate) post_handoff_trace_start: Option<u32>,
     pub(crate) sample_zero_pixels: u8,
 }
 
@@ -236,6 +237,7 @@ pub(crate) unsafe fn complete_regular_transient_handoff(image: *const u8) -> any
         let drained = next.after_empty_drain(submitted, (stock_epoch, stock_slot), count, empty_stock_ring)?;
         frame.flush_scheduler_handoff(owner)?;
         frame.next_frame = Some(drained);
+        frame.post_handoff_trace_start = Some(stock_epoch);
         eprintln!("SkylineVice regular transient handoff adopted epoch {stock_epoch}/{stock_slot} after {} empty drain entries; native predecessor {:?} completed", count, submitted.key());
         Ok(())
     })

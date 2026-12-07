@@ -340,6 +340,48 @@ function stallScheduler(img) {
         sched: owner ? hex(owner) : null, count, pending, status: result.status || "published"});
     return {...result, pending, count};
 }
+// Read-only stock state-3 readiness and frame admission, even after the
+// startup-group owner is gone. The CPU clock stamp is not a GPU fence label.
+function stallPostgroupFrameGate({base, end}) {
+    const addr = elf => base + 0x10000 + elf;
+    function cell(elf, size) {
+        const at = addr(elf);
+        return at + size <= end ? tryRead(at, 1, size)?.[0] ?? null : null;
+    }
+    function ptrKey(value) {
+        return value === null ? null : "0x" + pointerKey(value).replace(/^0+(?=[0-9a-f])/, "");
+    }
+    function matches(elf, expected) {
+        const at = addr(elf), size = expected.length / 2;
+        const bytes = at + size <= end && tryRead(at, size, 1);
+        return !!bytes && byteString(bytes) === expected;
+    }
+    if (!matches(0x0449a5c9, "e812cbac04") || !matches(0x0113c1f7, "e8e4aee207")) {
+        snapshotRecord("POSTGROUP_FRAME_GATE", {status: "unverified-layout"});
+        return;
+    }
+    // 06F4CD99 paired this table with the signed row selector at 0DCDB950.
+    // Refuse to dereference a different pointer or to cross the five rows.
+    const selector = ptrKey(cell(0x0d83bcb8, 8));
+    const row = selector === hex(addr(0x0dcdb950)) ? cell(0x0dcdb950, 4) : null;
+    const validRow = row !== null && row >= 0 && row < 5;
+    const rowElf = validRow ? 0x0d83bb00 + row * 0x58 : null;
+    const stamp = validRow ? cell(rowElf + 0x18, 4) : null;
+    const clockStatus = selector !== hex(addr(0x0dcdb950)) ? "unmatched-selector"
+        : !validRow ? "selector-out-of-range" : stamp === null ? "stamp-unreadable" : "readable";
+    snapshotRecord("POSTGROUP_FRAME_GATE", {
+        status: "readable", clockStatus,
+        gameState: cell(0x0dcec710, 4), epoch: cell(0x0e7bb964, 4), slot: cell(0x0e7bb968, 4),
+        request: cell(0x0afad5f4, 1), hold: cell(0x0afad5f5, 1),
+        handshakeEvent: ptrKey(cell(0x0afad5f8, 8)), callbackPaceTick: cell(0x0afad5ec, 4),
+        rendererMode: cell(0x0afad5f0, 4), admission: cell(0x0afaedf0, 4),
+        callbackReady: cell(0x0afad600, 1), callbackModeGate: cell(0x0afad628, 1),
+        admissionInhibit: cell(0x0afaee19, 1), transientMode: cell(0x0e384158, 1),
+        frameEndTick: ptrKey(cell(0x0e0e75d0, 8)), heartbeatPause: cell(0x0e0e75cc, 4),
+        clockSelector: selector, clockRow: row, clockStamp: stamp,
+        clockTick: validRow ? cell(rowElf, 4) : null, clockParent: ptrKey(cell(0x0d83bcc8, 8)),
+    });
+}
 function stallThreads() {
     const threads = new Map();
     for (const line of command('~*e .printf "SNAP_THR %x %p %p\\n", @$tid, @$teb, @rip')) {
@@ -467,6 +509,7 @@ function stallSnapshot(img) {
         try { fn(); }
         catch (error) { ++errors; snapshotRecord("UNAVAILABLE", {scope, detail: String(error)}); }
     }
+    capture("postgroup-frame-gate", () => stallPostgroupFrameGate(img));
     capture("thread-contexts", () => { threads = stallThreads(); });
     const priority = new Set(), startupWaits = [];
     function priorityStack(thread, main) {

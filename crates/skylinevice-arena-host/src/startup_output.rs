@@ -2169,7 +2169,14 @@ fn begin_timed_recording(
 }
 
 
+const POST_HANDOFF_TRACE_FRAMES: u32 = 4;
+
 impl StartupFirstFrame {
+    fn trace_post_handoff_frame(&self, epoch: u32) -> bool {
+        self.post_handoff_trace_start
+            .is_some_and(|start| epoch.wrapping_sub(start) < POST_HANDOFF_TRACE_FRAMES)
+    }
+
     pub(crate) fn flush_scheduler_handoff(&mut self, owner: WorkerContextKey) -> Result<()> {
         ensure!(self.owner == owner, "scheduler handoff changed renderer owner");
         ensure!(self.commands.active().is_none() && self.primary.is_none(),
@@ -2276,7 +2283,10 @@ impl StartupFirstFrame {
         self.next_frame = None;
         let presented = matches!(result.present(), Ok(PresentResult::Presented));
         let submitted = result.submitted();
-        if !presented || trace_renderer_frame(submitted.key().epoch()) {
+        if !presented
+            || self.trace_post_handoff_frame(submitted.key().epoch())
+            || trace_renderer_frame(submitted.key().epoch())
+        {
             eprintln!("SkylineVice primary queue receipt {:?}, acquired image {image_index} ({primary_image:?}), present {:?}",
                 submitted, result.present());
         }
@@ -2318,7 +2328,14 @@ impl StartupFirstFrame {
         }
         unsafe { unlock(ring_lock) };
         ensure!(frame_matches, "title epoch or output slot changed before frame advance");
-        if trace_renderer_frame(submitted.key().epoch()) {
+        let epoch = submitted.key().epoch();
+        let post_handoff = self.trace_post_handoff_frame(epoch);
+        if self.post_handoff_trace_start.is_some_and(|start| {
+            epoch.wrapping_sub(start) == POST_HANDOFF_TRACE_FRAMES - 1
+        }) {
+            self.post_handoff_trace_start = None;
+        }
+        if post_handoff || trace_renderer_frame(epoch) {
             eprintln!("SkylineVice retained native completion {submitted:?}; advanced title epoch to {} and slot to {}/{}",
                 word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000), word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000), self.output_count);
         }
@@ -5075,10 +5092,15 @@ pub unsafe extern "sysv64" fn skylinevice_begin_regular_frame(
     status
 }
 
-/// Keep ordinary fence back-pressure quiet unless per-frame tracing is on.
-/// The logged predecessor is the actual polled receipt, not the next bank.
-fn log_begin_decline(epoch: u32, predecessor: Option<FrameGeneration>, reason: &'static str) {
-    if !trace_renderer_frame(epoch) {
+/// Report each busy reason once per traced epoch. The predecessor is the
+/// actual polled receipt, not the next bank.
+fn log_begin_decline(
+    epoch: u32,
+    post_handoff: bool,
+    predecessor: Option<FrameGeneration>,
+    reason: &'static str,
+) {
+    if !post_handoff && !trace_renderer_frame(epoch) {
         return;
     }
     thread_local! {
@@ -5223,13 +5245,13 @@ unsafe fn begin_owned_frame(
                 "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
             let primary = context.primary_output.as_ref().context("missing prior output owner")?;
             if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot))? {
-                log_begin_decline(epoch, Some(predecessor), "previous frame fence unsignalled");
+                log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), Some(predecessor), "previous frame fence unsignalled");
                 return Ok(false);
             }
             if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?
                 .poll_abandoned_primary()?
             {
-                log_begin_decline(epoch, None, "abandoned primary acquire still recycling");
+                log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "abandoned primary acquire still recycling");
                 return Ok(false);
             }
             capture_output = Some(primary);
@@ -5262,6 +5284,7 @@ unsafe fn begin_owned_frame(
                 decoration_mode: None,
                 submission: None,
                 next_frame: None,
+                post_handoff_trace_start: None,
                 sample_zero_pixels: 0xf,
             })
         };
@@ -5282,7 +5305,7 @@ unsafe fn begin_owned_frame(
                 }
             })?
         else {
-            log_begin_decline(epoch, None, "recording bank still pending");
+            log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "recording bank still pending");
             return Ok(false);
         };
         frame.reset_frame_state(output_slot, scissor, timing_indices);
@@ -5291,7 +5314,7 @@ unsafe fn begin_owned_frame(
         let frame_image = image as usize;
         let (tls, guest_ctx) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(frame_image) };
         frame.deferred_identity = Some((frame_image, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity::new(frame_image, tls, guest_ctx, key)));
-        if trace_renderer_frame(key.epoch()) {
+        if frame.trace_post_handoff_frame(key.epoch()) || trace_renderer_frame(key.epoch()) {
             eprintln!(
                 "SkylineVice began Vulkan frame on {:?}, timing owner {:#x}: epoch {}, recording bank {}, generation {}, command {:?}, output slot {}/{}, timing indices {:?}, first tick {:?}, pending scissor {:?}",
                 frame.owner, frame.timing_owner, key.epoch(), key.slot(), key.generation(),
