@@ -67,7 +67,8 @@ pub(crate) mod im_rects;
 
 const PE_SHIFT: usize = 0x10000;
 // ---- engine cells (ELF VA)
-const IM_EFFECT_CELL: usize = 0x0E7B_B868;
+static IM_EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEarlyImEffectOwner"));
 static IM_TECHNIQUE_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEarlyImDefaultPosCpvTechnique"));
 const COLOR_TABLE: usize = 0x0E38_9002;
@@ -421,7 +422,7 @@ fn variant_pass_is(state: &State, kind: Kind, pass: usize) -> bool {
 /// Which menu pass, if any, is the linked pass bound at `request.pass`.
 fn claim(state: &State, request: &PipelineRequest<'_>) -> Option<Kind> {
     unsafe {
-        let im = rd::<usize>(request.image + PE_SHIFT + IM_EFFECT_CELL);
+        let im = rd::<usize>(request.image + PE_SHIFT + (*IM_EFFECT_CELL));
         if draws::bound_pass_is(im, state.ordinals[2], 0, request.pass) {
             return Some(Kind::Im);
         }

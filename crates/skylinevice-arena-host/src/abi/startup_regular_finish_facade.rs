@@ -44,15 +44,15 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
             let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
             let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
             ensure!(
-                timing_owner != 0 && qword(0x0e6c_70a8) == timing_owner,
+                timing_owner != 0 && qword(((sv_core::sym!("RendererStartupOwner") + 0x10000) as _)) == timing_owner,
                 "regular finish timing owner changed"
             );
             ensure!(
-                qword(0x0a3f_9cc0) == 0
-                    && qword(0x0e40_1f50) == 0
-                    && word(0x0e3c_5298) == u32::MAX
-                    && qword(0x0e3c_52a0) == 0
-                    && (0x0e7c_bbbc..0x0e7c_bbc8)
+                qword(((sv_core::sym!("ThirdFinishWeakCell") + 0x10000) as _)) == 0
+                    && qword(((sv_core::sym!("RendererInitialFrameSetupObject") + 0x10000) as _)) == 0
+                    && word(((sv_core::sym!("FrameSlotFreeListHead") + 0x10000) as _)) == u32::MAX
+                    && qword(((sv_core::sym!("FrameSlotFreeListLinks") + 0x10000) as _)) == 0
+                    && (((sv_core::sym!("RendererContextPublicationZeroField") + 0x10000) as _)..0x0e7c_bbc8)
                         .step_by(4)
                         .all(|rva| word(rva) == 0)
                     && (0x0e7c_bbc8..0x0e7c_bc08)
@@ -60,7 +60,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                         .all(|rva| qword(rva) == 0),
                 "unported regular frame-end callback or GPU timing records"
             );
-            let scale = TickScale::from_bits(word(0x0e76_8098))?;
+            let scale = TickScale::from_bits(word(((sv_core::sym!("RetailFrameEndCalibratedTscScale") + 0x10000) as _)))?;
             let (key, second, write) = WORKER_CONTEXT.with_borrow_mut(|context| -> Result<_> {
                 let (owner, _) = context.binding.context("missing regular renderer owner")?;
                 context.slot.cpu_state(owner)?;
@@ -84,7 +84,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                     .key();
                 progress.admit_recording(frame.recording_snapshot(owner, key),
                     frame.timing_owner.get(), timing_owner,
-                    (word(0x0e7c_b964), word(0x0e7c_b968)))?;
+                    (word(((sv_core::sym!("RendererFrameEpoch") + 0x10000) as _)), word(((sv_core::sym!("RendererSelectedOutputIndex") + 0x10000) as _))))?;
                 let ui = frame
                     .regular_ui
                     .as_mut()
@@ -172,10 +172,10 @@ unsafe fn finish_no_pair_timing(
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
     ensure!(
-        qword(0x0e40_1f50) == 0,
+        qword(((sv_core::sym!("RendererInitialFrameSetupObject") + 0x10000) as _)) == 0,
         "regular frame has legacy GPU timing"
     );
-    let scale = TickScale::from_bits(word(0x0e76_8098))?;
+    let scale = TickScale::from_bits(word(((sv_core::sym!("RetailFrameEndCalibratedTscScale") + 0x10000) as _)))?;
     let smoothers = [0x0e40_1f64, 0x0e40_1f68, 0x0e40_1f6c];
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular renderer owner")?;
@@ -186,7 +186,7 @@ unsafe fn finish_no_pair_timing(
             .context("missing regular frame")?;
         ensure!(
             frame.owner == owner
-                && qword(0x0e6c_70a8) == frame.timing_owner.get() as u64
+                && qword(((sv_core::sym!("RendererStartupOwner") + 0x10000) as _)) == frame.timing_owner.get() as u64
                 && frame
                     .commands
                     .active()
@@ -210,7 +210,7 @@ unsafe fn finish_no_pair_timing(
         let early = pending.early_writes();
         unsafe {
             image
-                .add(0x0e0f_75d0)
+                .add(((sv_core::sym!("RetailFrameEndGlobalClockSample") + 0x10000) as _))
                 .cast::<u64>()
                 .write_unaligned(early.stamp)
         };
@@ -256,7 +256,7 @@ unsafe fn finish_written_primary(
     // instrumentation (0E3BEB40, set only by the replaced device init
     // 0851C3A6) stay off under the native owner.
     ensure!(
-        byte(0x0e7c_baac) == 0 && byte(0x0e7c_b960) == 0 && byte(0x0e3c_eb40) == 0,
+        byte(((sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) as _)) == 0 && byte(((sv_core::sym!("RendererFrameRecordingReadyByte") + 0x10000) as _)) == 0 && byte(((sv_core::sym!("RendererFrameInstrumentationEnable") + 0x10000) as _)) == 0,
         "unported secondary flip or stock frame instrumentation"
     );
     // Stock drains (0113D5B5/0113E135/064DAAD3/0852FA75) push only -1 into
@@ -264,14 +264,14 @@ unsafe fn finish_written_primary(
     ensure!(
         unsafe { stamp_ring_is_native(image) },
         "stock submit stamp outstanding: retired {}, pushed {}",
-        word(0x0e3c_d3d8),
-        word(0x0e3c_d3dc)
+        word(((sv_core::sym!("FrameRetireStampReaderSequence") + 0x10000) as _)),
+        word(((sv_core::sym!("RetailSubmitStampPushed") + 0x10000) as _))
     );
     // Stock ELF 0x0852221C..2254: steady arm skips the rate setter.
     let pacing = unsafe { RegularPacing::read(image)? };
     let pacing_witness = (matches!(pacing, RegularPacing::Arm(_))
         && crate::startup_witness_trace::enabled()).then(|| {
-        (byte(0x0e7c_bb08), word(0x0e3c_f2d4), word(0x0e3c_f2d8), byte(0x0e3c_e228))
+        (byte(((sv_core::sym!("RetailAppSettingsControlByte") + 0x10000) as _)), word(((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000) as _)), word(((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000) as _)), byte(((sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000) as _)))
     });
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular renderer owner")?;
@@ -298,8 +298,8 @@ unsafe fn finish_written_primary(
             primary, pass,
             is_bound_output: context.primary_output.as_ref().is_some_and(|known| Arc::ptr_eq(known, output)),
             has_output_backing: frame.regular_output_backing.is_some(),
-        }.validate(write, qword(0x0e6c_70a8), (word(0x0e7c_b964), word(0x0e7c_b968)),
-            [word(0x0e7c_b96c), word(0x0e7c_bac4)])?;
+        }.validate(write, qword(((sv_core::sym!("RendererStartupOwner") + 0x10000) as _)), (word(((sv_core::sym!("RendererFrameEpoch") + 0x10000) as _)), word(((sv_core::sym!("RendererSelectedOutputIndex") + 0x10000) as _))),
+            [word(((sv_core::sym!("RendererOutputTargetCount") + 0x10000) as _)), word(((sv_core::sym!("RendererConfiguredTargetCount") + 0x10000) as _))])?;
         frame.regular_output_backing = backing;
         let capture = frame.frame_capture.take();
         let output_generation = frame.submit_selected_primary(image, true);
@@ -325,7 +325,7 @@ unsafe fn finish_written_primary(
                     .set_flip_rate(output_generation, rate, us, hz);
                 if let Some((request, committed_rate, committed_hz, mode)) = pacing_witness {
                     let host = result.as_ref().map_or_else(|error| format!("{error:#}"), |_| "ok".into());
-                    crate::startup_witness_trace::emit("c1", 0x0852_232e, "regular_flip_rate", format_args!(
+                    crate::startup_witness_trace::emit("c1", (sv_core::sym!("call_sceVideoOutSetFlipRate_852232e") as _), "regular_flip_rate", format_args!(
                         "epoch={} output={output_generation} request={request:#x} committed_rate={committed_rate} committed_hz={committed_hz} mode={mode} rate={rate} videoout_rate={} period_us={us} logical_hz={hz} host={host}",
                         key.epoch(), rate.saturating_sub(1)));
                 }

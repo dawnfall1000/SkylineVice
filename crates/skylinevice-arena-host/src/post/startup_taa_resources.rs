@@ -18,9 +18,11 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const SHIFT: usize = 0x1_0000;
-const TAA_CALLER: usize = 0x064b_13a9;
+static TAA_CALLER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResumeRetailRow179AfterTaa2Setup"));
 const SHARED_CALLER: usize = 0x062e_93a4;
-const UTILITIES_CALLER: usize = 0x064b_13e9;
+static UTILITIES_CALLER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResumeRetailRow179AfterTaaUtilities"));
 const HISTORY: usize = 0x062e_92de;
 const HISTORY_UNIFORM: usize = 0x062e_93f7;
 const UTILITIES_UNIFORM: usize = 0x029a_22f8;
@@ -479,7 +481,7 @@ unsafe fn image_pair(
         )
     })?;
     ensure!(
-        !matches!(pair.site, 0x029a_0674 | 0x029a_06cd) || created.is_some(),
+        !(pair.site == (sv_core::sym!("CreateRetailFirstOptionalNestedTaa2TargetPair") as usize) || pair.site == (sv_core::sym!("CreateRetailSecondOptionalNestedTaa2TargetPair") as usize)) || created.is_some(),
         "TAA2 unequal-size target null at original unconditional view call"
     );
     owner.targets.insert((pair.family, pair.root), created);
@@ -562,9 +564,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa_resource(
             _ => pair.context("unknown TAA resource site")?.family,
         };
         let expected = match family {
-            Family::History => TAA_CALLER,
+            Family::History => (*TAA_CALLER),
             Family::Shared => SHARED_CALLER,
-            Family::Utilities => UTILITIES_CALLER,
+            Family::Utilities => (*UTILITIES_CALLER),
         };
         if image.is_null() || image.addr().checked_add(expected + SHIFT) != Some(caller) {
             return Ok(0);

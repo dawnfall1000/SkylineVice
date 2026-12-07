@@ -320,7 +320,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
         let vt: usize = unsafe { read(hal) };
         ensure!(
             vt != 0
-                && unsafe { read::<usize>(vt + 0x118) } == image + PE + 0x01a1_e6e0
+                && unsafe { read::<usize>(vt + 0x118) } == image + PE + (sv_core::sym!("UiContextAdmitNoWorkDrawSite124") as usize)
                 && unsafe { read::<usize>(vt + 0x270) } == image + PE + 0x08ee_9590
                 && unsafe { read::<usize>(vt + 0x278) } == image + PE + 0x08cf_7bb0,
             "unrecognized ordered child HAL methods"

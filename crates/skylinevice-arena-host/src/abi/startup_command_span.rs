@@ -10,7 +10,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 // arm only returns a real lane-0 stamp (positive, below 2^56).
 const STOCK: u64 = u64::MAX;
 const STOP: u64 = u64::MAX - 1;
-const LABEL_BASE: usize = 0x0e3c_f118; // PE RVA
+static LABEL_BASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000); // PE RVA
 const ROLLOVER: u32 = 0x011f7180;
 const SUBMIT: u32 = 0x000b44e0;
 
@@ -188,7 +189,7 @@ pub unsafe extern "sysv64" fn skylinevice_command_span(
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<u64> {
         ensure!(image != 0, "missing command-span image");
-        let labels = unsafe { ((image + LABEL_BASE) as *const u64).read_unaligned() };
+        let labels = unsafe { ((image + (*LABEL_BASE)) as *const u64).read_unaligned() };
         if labels != 0 {
             return Ok(STOCK);
         }
@@ -226,7 +227,7 @@ mod w2_15_census {
 
     #[test]
     fn w2_15_rollover_calls_use_the_shared_entry() {
-        assert_eq!(super::ROLLOVER, 0x011f_7180);
+        assert_eq!(super::ROLLOVER, (sv_core::sym!("RolloverRendererCommandContext") as u32));
         for &(site, ret) in ROWS {
             assert_eq!(ret, site + 5);
         }

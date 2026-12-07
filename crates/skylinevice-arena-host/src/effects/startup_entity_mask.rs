@@ -61,11 +61,11 @@ unsafe fn read<T: Copy>(image: *const u8, offset: usize) -> T {
 // Exact mandatory lookup at 039490C1..03949147. A legacy hit retains the
 // original effect, allocator scopes and cache behavior.
 unsafe fn stock_has_effect(image: *const u8) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, 0x0e40_2000) };
+    let capacity = unsafe { read::<u32>(image, ((sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000) as _)) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u8>(image, 0x0e40_2008) };
+    let rows = unsafe { read::<*const u8>(image, ((sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000) as _)) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"

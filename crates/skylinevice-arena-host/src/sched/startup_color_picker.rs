@@ -52,13 +52,19 @@ const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const STOP: u32 = 2;
 
-pub(crate) const COLOR_GUARD: u32 = 0x02F3_1FDF;
-pub(crate) const REDUCTION_CUT: u32 = 0x0131_82FD;
-pub(crate) const REDUCTION_JOIN: u32 = 0x0131_8766;
-pub(crate) const SET_PICKED_CUT: u32 = 0x0131_761D;
-pub(crate) const SET_PICKED_JOIN: u32 = 0x0131_7B27;
+pub(crate) static COLOR_GUARD: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("Row180PasstablesColor")) as u32);
+pub(crate) static REDUCTION_CUT: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("ColorPickerReductionAnchor1")) as u32);
+pub(crate) static REDUCTION_JOIN: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("ColorPickerAnchorsAnchor9")) as u32);
+pub(crate) static SET_PICKED_CUT: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("ColorPickerSetPickedAnchor3")) as u32);
+pub(crate) static SET_PICKED_JOIN: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("ColorPickerAnchorsAnchor12")) as u32);
 /// First instruction of the nonempty raster branch of `01317B80`.
-pub(crate) const RASTER_GATE: u32 = 0x0131_7D61;
+pub(crate) static RASTER_GATE: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("ColorPicker_RasterBranchEntry")) as u32);
 
 /// Effect cell written at `02F31F94` and read by `02F31FA6`.
 const EFFECT_CELL: usize = 0x0BED_1A00;
@@ -298,7 +304,7 @@ unsafe fn raster_gate(recv: usize) -> Result<u32> {
         return Ok(STOCK);
     }
     if crate::startup_witness_trace::enabled() {
-        crate::startup_witness_trace::emit("s5", RASTER_GATE, "color_picker_raster_nonempty",
+        crate::startup_witness_trace::emit("s5", (*RASTER_GATE), "color_picker_raster_nonempty",
             format_args!("recv={recv:#x} explicit={explicit} scene={scene} tiles={tiles} fixed={fixed}"));
     }
     bail!(

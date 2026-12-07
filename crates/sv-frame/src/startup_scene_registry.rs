@@ -632,12 +632,12 @@ mod packed_tests {
         // 64E6D05 retirement owner: a mixed publication is refused (UD2 route),
         // the matched pair retires once, a cold call replays stock.
         unsafe { cell(COMPANION_CELL).write_unaligned(0) };
-        assert_eq!(unsafe { retire_startup_scene_group(image, 0x064e_6d05) }, 2);
+        assert_eq!(unsafe { retire_startup_scene_group(image, (sv_core::sym!("SceneRetireCutsAnchor13") as _)) }, 2);
         unsafe { cell(COMPANION_CELL).write_unaligned(companion) };
         assert!(PACKED_SCENE.lock().unwrap().is_some());
         // A recording still holds the target: retirement proceeds, the lease keeps the
         // Vulkan objects alive until it is dropped.
-        assert_eq!(unsafe { retire_startup_scene_group(image, 0x064e_6d05) }, 1);
+        assert_eq!(unsafe { retire_startup_scene_group(image, (sv_core::sym!("SceneRetireCutsAnchor13") as _)) }, 1);
         assert_eq!(std::sync::Arc::strong_count(&lease.target), 1);
         assert!(PACKED_SCENE.lock().unwrap().is_none());
         // A stale table entry now resolves as retired, never as unknown/stock.
@@ -649,7 +649,7 @@ mod packed_tests {
             assert_eq!(cell(PRIMARY_CELL).read_unaligned(), 0);
             assert_eq!(cell(COMPANION_CELL).read_unaligned(), 0);
         }
-        assert_eq!(unsafe { retire_startup_scene_group(image, 0x064e_6d05) }, 0);
+        assert_eq!(unsafe { retire_startup_scene_group(image, (sv_core::sym!("SceneRetireCutsAnchor13") as _)) }, 0);
         unsafe {
             device.destroy_device(None);
             instance.destroy_instance(None);

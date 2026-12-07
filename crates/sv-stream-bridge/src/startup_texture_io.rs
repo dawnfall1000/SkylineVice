@@ -19,7 +19,8 @@ const MAX_SCRATCH_SPANS: usize = 4;
 
 // PE RVAs for the live tables used by the stock stream enumerator and producer.
 const STREAM_MOUNT_TOKENS: usize = 0x0e7d_3600;
-const STREAM_STORE_RANGES: usize = 0x0e7d_4268;
+static STREAM_STORE_RANGES: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailStreamingStoreRangeTable") + 0x10000);
 const STREAM_STORE_COUNT: usize = 0x0e7d_4270;
 const MOUNT_MANAGER: usize = 0x0e76_8088;
 static TXD_STORE_VTABLE: sv_core::startup_symbols::Address =
@@ -373,7 +374,7 @@ pub unsafe fn read_startup_texture_scatter<S>(
         }
         let stream_id = unsafe { title_field(node, 0) };
         let tables = TxdTitleTables {
-            ranges: unsafe { title_field(image, STREAM_STORE_RANGES) },
+            ranges: unsafe { title_field(image, (*STREAM_STORE_RANGES)) },
             count: unsafe { title_field(image, STREAM_STORE_COUNT) },
             txd_vtable: image.wrapping_add((*TXD_STORE_VTABLE)),
             tokens: unsafe { title_field(image, STREAM_MOUNT_TOKENS) },

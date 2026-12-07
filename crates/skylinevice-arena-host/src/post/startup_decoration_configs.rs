@@ -15,10 +15,13 @@ use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
 const LEGACY_BLEND: usize = 0x650;
-const TECHNIQUE_ROW_COUNT: usize = 0x0e40_2080;
+static TECHNIQUE_ROW_COUNT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_RetailTechniqueGroupCount") + 0x10000);
 const COMMON_ROW: usize = 0x0e40_2090 + 2 * 0x50 + 8 * 4;
-const DEFERRED_COUNT: usize = 0x0e40_2000;
-const DEFERRED_ROWS: usize = 0x0e40_2008;
+static DEFERRED_COUNT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000);
+static DEFERRED_ROWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000);
 const DEFERRED_BASE: usize = 0x0e68_dac0;
 
 #[derive(Clone, Copy)]
@@ -245,7 +248,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_decoration_configs(
         let attachment: [u8; 9] = unsafe { receiver.add(0xd0).cast::<[u8; 9]>().read_unaligned() };
         ensure!(attachment[..5] == [0x1d, 0x1c, 0x1c, 0x1c, 0x1c], "decoration attachments changed");
         let read_u32 = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        let common_hash = (read_u32(TECHNIQUE_ROW_COUNT) > 2).then(|| read_u32(COMMON_ROW));
+        let common_hash = (read_u32((*TECHNIQUE_ROW_COUNT)) > 2).then(|| read_u32(COMMON_ROW));
 
         let mut active = CONFIGS.lock().ok().context("decoration configuration lock poisoned")?;
         if let Some(old) = active.iter().find(|old| old.receiver == receiver.addr()) {
@@ -288,13 +291,13 @@ pub unsafe extern "sysv64" fn skylinevice_decoration_deferred_providers(image: *
     effect_bridge_result("decoration provider traversal", || {
         ensure!(!image.is_null(), "missing decoration image");
         let base = unsafe { image.add(DEFERRED_BASE).cast::<usize>().read_unaligned() };
-        let count = unsafe { image.add(DEFERRED_COUNT).cast::<u32>().read_unaligned() };
+        let count = unsafe { image.add((*DEFERRED_COUNT)).cast::<u32>().read_unaligned() };
         if base == 0 || count == 0 {
             return Ok(0);
         }
         let rows = unsafe {
             image
-                .add(DEFERRED_ROWS)
+                .add((*DEFERRED_ROWS))
                 .cast::<*const [u32; 2]>()
                 .read_unaligned()
         };

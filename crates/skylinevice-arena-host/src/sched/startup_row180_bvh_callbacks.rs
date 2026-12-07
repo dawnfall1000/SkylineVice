@@ -13,8 +13,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 const EFFECT_NAME: &str = "bvh_build_callbacks";
 const EFFECT_KEY: u32 = 0x7af7_4216;
 const STOCK_EFFECT: usize = 0x0bdc_7cc0;
-const STOCK_HASH_CAPACITY: usize = 0x0e40_2000;
-const STOCK_HASH_ROWS: usize = 0x0e40_2008;
+static STOCK_HASH_CAPACITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000);
+static STOCK_HASH_ROWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000);
 const CALLBACK_FAMILY: usize = 5;
 const CALLBACK_BINARY: u8 = 8;
 const SEMANTIC_KEY: u32 = 0xe0bf_99e7;
@@ -57,7 +59,7 @@ pub static skylinevice_row180_bvh_callbacks_native: AtomicU8 = AtomicU8::new(0);
 unsafe fn stock_has_effect(image: *const u8) -> Result<bool> {
     let capacity = unsafe {
         image
-            .add(STOCK_HASH_CAPACITY)
+            .add((*STOCK_HASH_CAPACITY))
             .cast::<u32>()
             .read_unaligned()
     };
@@ -66,7 +68,7 @@ unsafe fn stock_has_effect(image: *const u8) -> Result<bool> {
     }
     let rows = unsafe {
         image
-            .add(STOCK_HASH_ROWS)
+            .add((*STOCK_HASH_ROWS))
             .cast::<*const u8>()
             .read_unaligned()
     };

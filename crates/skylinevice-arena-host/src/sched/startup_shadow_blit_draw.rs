@@ -15,8 +15,10 @@ use crate::startup_reader_draws::{self as draws, DescriptorResource, DescriptorW
 use crate::startup_reader_pipelines::{depth_stencil_state, program_pair, raster_cull, rectangles};
 use crate::startup_witness_trace as trace;
 
-const READER: u32 = 0x02AD_F9FA;
-const CUT: u32 = 0x02AD_FAEA;
+static READER: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("BindShadowSmartBlitRenderConfiguration")) as u32);
+static CUT: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("ShadowBlitReadersBlitCut")) as u32);
 const NAME: &str = "shadowSmartBlit";
 const TECH: &str = "copyDepthBlit";
 
@@ -39,10 +41,10 @@ fn claim(image: usize, effect: usize) -> Result<Option<(usize, usize, usize)>> {
         return Ok(None);
     }
     ensure!(
-        unsafe { rd::<u8>(at(image, 0x0BE4_993E)) } == 0,
+        unsafe { rd::<u8>(at(image, (sv_core::sym!("g_shadowSmartBlitUseCompute") as _))) } == 0,
         "copyDepthBlit reached outside mode zero"
     );
-    let selector = usize::from(unsafe { rd::<u8>(at(image, 0x0BE4_9B90)) });
+    let selector = usize::from(unsafe { rd::<u8>(at(image, (sv_core::sym!("g_shadowSmartBlitGraphicsTechniqueSelector") as _))) });
     let e = ready.effect(NAME).context("shadow blit effect missing")?;
     let t = ready
         .technique(e, TECH)
@@ -80,7 +82,7 @@ fn claim(image: usize, effect: usize) -> Result<Option<(usize, usize, usize)>> {
         modifier == 0x4000_0000,
         "unexpected shadow VS draw modifier {modifier:#x}"
     );
-    let config = unsafe { rd::<usize>(at(image, 0x0BE4_CAD0)) };
+    let config = unsafe { rd::<usize>(at(image, (sv_core::sym!("g_shadowSmartBlitRenderConfiguration") as _))) };
     let key = interner::configuration_inputs(image, config)
         .context("0642EF0D did not publish the native blit config")?;
     let pass = usize::from_le_bytes(key[..8].try_into()?);
@@ -92,13 +94,13 @@ fn claim(image: usize, effect: usize) -> Result<Option<(usize, usize, usize)>> {
 }
 
 pub(super) fn admit_reader(image: usize, effect: usize) -> u32 {
-    bridge(READER, || {
+    bridge((*READER), || {
         if let Some((config, pass, selector)) = claim(image, effect)? {
             static HITS: AtomicU32 = AtomicU32::new(0);
             if let Some(hit) = trace::sample(&HITS, 4) {
                 trace::emit(
                     "x2",
-                    READER,
+                    (*READER),
                     "shadow_blit_admitted",
                     format_args!(
                         "tid={:x} hit={hit} mode=0 selector={selector:x} effect={effect:x} config={config:x} pass={pass:x}",
@@ -321,7 +323,7 @@ unsafe fn record(image: usize, ctx: usize, source_ctx: usize, layer: u32, src_re
     if image == 0 {
         return Ok(draws::STOCK);
     }
-    let effect = unsafe { rd::<usize>(at(image, 0x0BE4_9930)) };
+    let effect = unsafe { rd::<usize>(at(image, (sv_core::sym!("g_shadowSmartBlitEffect") as _))) };
     let Some((config, pass, selector)) = claim(image, effect)? else {
         return Ok(draws::STOCK);
     };
@@ -350,7 +352,7 @@ unsafe fn record(image: usize, ctx: usize, source_ctx: usize, layer: u32, src_re
             "pending deferred renderer work at shadow draw"
         );
     }
-    let semantic = unsafe { rd::<u16>(at(image, 0x0BE4_9938)) };
+    let semantic = unsafe { rd::<u16>(at(image, (sv_core::sym!("g_shadowSmartBlitSourceVar") as _))) };
     let slot = usize::from(semantic >> 2);
     ensure!(
         semantic != 0 && slot < 0x800,
@@ -515,7 +517,7 @@ unsafe fn record(image: usize, ctx: usize, source_ctx: usize, layer: u32, src_re
             if let Some(hit) = trace::sample(&RECORDED, 4) {
                 trace::emit(
                     "x2",
-                    CUT,
+                    (*CUT),
                     "shadow_blit_recorded",
                     format_args!(
                         "tid={:x} hit={hit} frame={} ctx={ctx:x} selector={selector:x} vs=2596 ps=2910 samples=1 src={src_record:x}/{source:?} mip={} layer={src_layer} dst={dst_record:x}/{target:?} mip={} layer={} format={format:?} rejoin=02ADFB75",
@@ -557,5 +559,5 @@ pub unsafe extern "sysv64" fn skylinevice_shadow_blit_draw(
     layer: u32,
     source: usize,
 ) -> u32 {
-    bridge(CUT, || unsafe { record(image, ctx, source_ctx, layer, source) })
+    bridge((*CUT), || unsafe { record(image, ctx, source_ctx, layer, source) })
 }

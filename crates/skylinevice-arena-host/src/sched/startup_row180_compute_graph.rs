@@ -289,7 +289,7 @@ mod tests {
     fn row180_compute_graph_texel_ranges() {
         assert_eq!(
             COUNTS.map(|elements| FORMATS.map(|(_, stride)| elements * 2 / stride)),
-            [[0xc00000, 0x300000], [0x80000, 0x20000]]
+            [[(sv_core::sym!("Row180ComputeGraphRootsSite5") as _), 0x300000], [0x80000, 0x20000]]
         );
     }
 }

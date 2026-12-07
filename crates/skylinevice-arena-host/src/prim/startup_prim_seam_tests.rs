@@ -103,9 +103,9 @@ mod w2_19_served {
     #[test]
     fn w2_19_fixed_owner_cuts_are_installed_by_their_modules() {
         // G5 C20: the wrapper cut that serves 0386ABE5 through its outer return 0386ABEA.
-        assert!(crate::startup_row180_ph_g5::cut_sites().contains(&0x0386_A676));
+        assert!(crate::startup_row180_ph_g5::cut_sites().contains(&(sv_core::sym!("CallKeyedTextureFromDepthWrapper") as _)));
         // keyedextra intern entry is the sink itself and is not return-gated.
-        assert_eq!(crate::startup_prim_keyedextra::INTERN_ENTRY, 0x0851_4DC0);
+        assert_eq!(crate::startup_prim_keyedextra::INTERN_ENTRY, (sv_core::sym!("InternShaderStageCombination") as u32));
         assert!(SERVED
             .iter()
             .filter(|row| row.3 == InternRegistry)

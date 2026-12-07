@@ -89,11 +89,13 @@ const CELL_FACE5: usize = CUBE_FACES[5];
 
 const QUALITY: usize = 0x0BED_56EC;
 const SHADOW_SIZE: usize = 0x0BED_22B8;
-const SCENE_FLAG: usize = 0x0BF1_A5A8;
+static SCENE_FLAG: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_imEffect"));
 /// ELF addresses of the 16-byte request constants the stock planner loads (verified by the
 /// installer preflight and re-read at plan time).
 const CLEAR_SEED: usize = 0x09AB_2320; // (0, 0, 0, 1.0f)
-const SEED_ALL: usize = 0x09AB_0C60; // (2, 0, 15, 0)
+static SEED_ALL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimaryCompanionViewRequestSeed")); // (2, 0, 15, 0)
 const SEED_FACE: [usize; 6] = [
     0x09AA_DB60,
     0x09AB_F590,
@@ -884,7 +886,7 @@ fn verify_constants(image: usize) -> Result<()> {
         seed(CLEAR_SEED)? == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x3f],
         "clear seed"
     );
-    let all = seed(SEED_ALL)?;
+    let all = seed((*SEED_ALL))?;
     ensure!(
         all[..4] == 2u32.to_le_bytes()
             && all[4..8] == [0; 4]
@@ -1000,7 +1002,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
             size,
             shadow_size: word(image, SHADOW_SIZE)?,
             // r26-s1: a native im declaration leaves the root null; stock would see it.
-            scene_flag: u64::from_le_bytes(guest::<8>(image, SCENE_FLAG)?) != 0
+            scene_flag: u64::from_le_bytes(guest::<8>(image, (*SCENE_FLAG))?) != 0
                 || crate::startup_output::startup_row180_late_effects::im_declared_native(),
         };
         let Ok(plan) = plan(inputs) else {
@@ -1487,10 +1489,16 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_guard(
         // generates the chain from the image the planner published (base level written by its
         // render passes; the mip owner refuses a never-written base).
         if owner
-            && matches!(
-                (site, cell as usize),
-                (0x02D7_45F2, LUT) | (0x0647_668A | 0x0647_78FF, CUBE)
-            )
+            && match (site, cell as usize) {
+                (s, LUT) if s == (sv_core::sym!("C26_LUT_GenerateMips_Call") as u32) => true,
+                (s, CUBE)
+                    if s == (sv_core::sym!("C26_Cube_GenerateMips_Call_A") as u32)
+                        || s == (sv_core::sym!("C26_Cube_GenerateMips_Call_B") as u32) =>
+                {
+                    true
+                }
+                _ => false,
+            }
         {
             let parent = bank.images.get(&(cell as usize)).cloned().with_context(|| {
                 format!("C26 cell {cell:08X} is a view, mip generation needs the image")
@@ -1743,48 +1751,48 @@ mod tests {
                 .copy_from_slice(&(table.as_ptr() as usize).to_le_bytes());
             assert!(banks().unwrap().insert(image, bank).is_none());
             assert_eq!(
-                skylinevice_row180_c26_scalar(image, 0x01979187),
+                skylinevice_row180_c26_scalar(image, (sv_core::sym!("Row180C26GuardsAnchor28") as _)),
                 0x100000080
             );
             assert_eq!(
-                skylinevice_row180_c26_scalar(image, 0x03C574C2),
+                skylinevice_row180_c26_scalar(image, (sv_core::sym!("Row180C26GuardsAnchor33") as _)),
                 0x10000000A
             );
             assert_eq!(
-                skylinevice_row180_c26_scalar(image, 0x064768B1),
+                skylinevice_row180_c26_scalar(image, (sv_core::sym!("Row180C26GuardsAnchor47") as _)),
                 0x100000010
             );
             assert_eq!(
-                skylinevice_row180_c26_scalar(image, 0x06476A41),
+                skylinevice_row180_c26_scalar(image, (sv_core::sym!("Row180C26GuardsAnchor51") as _)),
                 0x100400040
             );
             let sampled = [
-                (0x930A36, 0),
-                (0x120CCA5, 0),
-                (0x164F7FB, 0),
-                (0x16534E6, 0),
-                (0x62FE0A7, 0),
-                (0x6427617, 0),
-                (0x6477CDD, 0),
-                (0x6477E0F, 0),
-                (0x6475E4B, 0),
-                (0x6476AAA, 0),
-                (0x6476B40, 19),
-                (0x64779A5, 3),
-                (0x64779AC, 3),
-                (0x64779B3, 3),
-                (0x64779BA, 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor24") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor25") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor26") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor27") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor34") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor35") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor63") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor65") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor43") as _), 0),
+                ((sv_core::sym!("Row180C26BindsSite106") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor52") as _), 19),
+                ((sv_core::sym!("Row180C26GuardsAnchor56") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor57") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor58") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor59") as _), 3),
             ];
             let targets = [
-                (0x02D7419D, 0),
-                (0x06472E5D, 3),
-                (0x06472E64, 3),
-                (0x06472E82, 3),
-                (0x06472E9C, 3),
-                (0x06472F77, 3),
-                (0x06472F86, 0),
-                (0x06477C0E, 3),
-                (0x06477D8D, 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor29") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor36") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor37") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor38") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor39") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor40") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor41") as _), 0),
+                ((sv_core::sym!("Row180C26GuardsAnchor60") as _), 3),
+                ((sv_core::sym!("Row180C26GuardsAnchor64") as _), 3),
             ];
             for (site, index) in sampled.into_iter().chain(targets) {
                 let record = skylinevice_row180_c26_binding(image, site, index);
@@ -1800,7 +1808,7 @@ mod tests {
                 if targets.contains(&(site, index)) {
                     assert_eq!(
                         role,
-                        if matches!(site, 0x06472E64 | 0x06472F86) {
+                        if (site == (sv_core::sym!("Row180C26GuardsAnchor37") as u32) || site == (sv_core::sym!("Row180C26GuardsAnchor41") as u32)) {
                             ImageRole::Depth
                         } else {
                             ImageRole::Color
@@ -1812,7 +1820,7 @@ mod tests {
                     );
                 } else {
                     assert_eq!(role, ImageRole::Sampled);
-                    if site == 0x06476B40 {
+                    if site == (sv_core::sym!("Row180C26GuardsAnchor52") as u32) {
                         assert_eq!(
                             (
                                 range.base_mip_level,
@@ -1838,11 +1846,11 @@ mod tests {
                 )
                 .unwrap()[0];
             let colors = [
-                skylinevice_row180_c26_binding(image, 0x06472E5D, 3),
-                skylinevice_row180_c26_binding(image, 0x06472E82, 3),
-                skylinevice_row180_c26_binding(image, 0x06472E9C, 3),
+                skylinevice_row180_c26_binding(image, (sv_core::sym!("Row180C26GuardsAnchor36") as _), 3),
+                skylinevice_row180_c26_binding(image, (sv_core::sym!("Row180C26GuardsAnchor38") as _), 3),
+                skylinevice_row180_c26_binding(image, (sv_core::sym!("Row180C26GuardsAnchor39") as _), 3),
             ];
-            let depth = skylinevice_row180_c26_binding(image, 0x06472E64, 3);
+            let depth = skylinevice_row180_c26_binding(image, (sv_core::sym!("Row180C26GuardsAnchor37") as _), 3);
             let mut ctx = vec![0u8; 0x12520];
             for (n, record) in colors.into_iter().enumerate() {
                 let offset = 0x124D0 + n * 8;
@@ -1897,13 +1905,13 @@ mod tests {
             assert!(chokes::resolve_binding(image + 8, depth).is_err());
             assert!(resolve_reader_token(image, 0xdead_beef).unwrap().is_none());
             guest[LUT + ELF_TO_PE] = 3;
-            assert_eq!(skylinevice_row180_c26_binding(image, 0x0164F7FB, 0), 1);
-            assert_eq!(skylinevice_row180_c26_scalar(image, 0x01979187), 1);
+            assert_eq!(skylinevice_row180_c26_binding(image, (sv_core::sym!("Row180C26GuardsAnchor26") as _), 0), 1);
+            assert_eq!(skylinevice_row180_c26_scalar(image, (sv_core::sym!("Row180C26GuardsAnchor28") as _)), 1);
             guest[LUT + ELF_TO_PE] = 0;
-            assert_eq!(skylinevice_row180_c26_binding(image, 0x06472E5D, 6), 1);
+            assert_eq!(skylinevice_row180_c26_binding(image, (sv_core::sym!("Row180C26GuardsAnchor36") as _), 6), 1);
             assert_eq!(skylinevice_row180_c26_retire(image), NATIVE);
             assert!(chokes::resolve_binding(image, depth).is_err());
-            assert_eq!(skylinevice_row180_c26_scalar(image, 0x01979187), 0);
+            assert_eq!(skylinevice_row180_c26_scalar(image, (sv_core::sym!("Row180C26GuardsAnchor28") as _)), 0);
             chokes::retire_image(image).unwrap();
             drop(leases);
             println!(

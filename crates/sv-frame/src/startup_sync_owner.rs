@@ -52,7 +52,8 @@ use crate::startup_sync_contexts::{
 
 // ELF E3BF118 (label array base, zero natively) and E0E75CC (engine pump pause
 // guard, `lock inc/dec dword`), plus the PE delta.
-const LABEL_BASE_RVA: usize = 0x0e3c_f118;
+static LABEL_BASE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000);
 const LAST_STAMP_RVA: usize = 0x0e3c_ed00;
 static PAUSE_GUARD_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PumpWatchdogPauseGuard") + 0x10000);
@@ -589,7 +590,7 @@ pub fn on_primary_aborted() -> usize {
 }
 
 unsafe fn native_labels(image: *const u8) -> bool {
-    unsafe { image.add(LABEL_BASE_RVA).cast::<u64>().read_unaligned() == 0 }
+    unsafe { image.add((*LABEL_BASE_RVA)).cast::<u64>().read_unaligned() == 0 }
 }
 
 fn bridge(stage: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
@@ -1230,7 +1231,7 @@ mod tests {
     }
 
     fn native_image() -> Vec<u8> {
-        vec![0u8; LABEL_BASE_RVA + 8]
+        vec![0u8; (*LABEL_BASE_RVA) + 8]
     }
 
     #[test]
@@ -1503,7 +1504,7 @@ mod tests {
         let mut cell = Box::new(0u64);
         let gate_address = &mut *cell as *mut u64 as u64;
         let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, gate_address, 0x1161).stack(&[0xffff_ffff, 0x190]);
-        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x24a01ba, &mut worker), 1);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, (sv_core::sym!("call_sceAgcAcbWaitRegMem_24a01ba") as _), &mut worker), 1);
         assert_eq!(pending_host_gates(), 2);
         *cell = 0x1161;
         let mut big = vec![0u8; (*PAUSE_GUARD_RVA) + 8];
@@ -1536,7 +1537,7 @@ mod tests {
         let mut c = Call::new().regs(0x1000, 0x38, 0, 0, 0, 0);
         assert_eq!(c.run(&image, K_EVENT, 0x22f50, &mut rec), 2, "pixel pipe stat event");
         // Legacy labels replay stock for every kind.
-        image[LABEL_BASE_RVA] = 1;
+        image[(*LABEL_BASE_RVA)] = 1;
         for kind in K_ACQUIRE..=K_EOP_DATA {
             let mut c = Call::new();
             assert_eq!(c.run(&image, kind, 0x1, &mut rec), 0);
@@ -1671,13 +1672,13 @@ mod tests {
         }
         crate::startup_sync_contexts::set_acb_native(true);
         let mut c = Call::new().regs(0x1_0fe0_0000, 0, 0, 0, 0, 0);
-        assert_eq!(c.run(&image, K_ACB_DISPATCH_RAW, 0x0b734f1, &mut worker), 2);
-        assert_eq!(c.run(&image, K_ACB_COND_EXEC, 0x131734d, &mut worker), 2);
+        assert_eq!(c.run(&image, K_ACB_DISPATCH_RAW, (sv_core::sym!("AcbSitesAcbSitesAnchor30") as _), &mut worker), 2);
+        assert_eq!(c.run(&image, K_ACB_COND_EXEC, (sv_core::sym!("AcbSitesAcbSitesAnchor54") as _), &mut worker), 2);
         let mut c = Call::new().regs(0x1_0fe0_0000, 0, 0, 0, 0, 0);
-        assert_eq!(c.run(&image, K_ACB_SUBMIT, 0x8bc0ff7, &mut worker), 1);
+        assert_eq!(c.run(&image, K_ACB_SUBMIT, (sv_core::sym!("AcbSitesAcbSitesAnchor194") as _), &mut worker), 1);
         assert_eq!(c.rax(), 0);
         let mut c = Call::new().regs(0x1_0fe0_0000, 0, 0x7000_0000, 4, 0, 0);
-        assert_eq!(c.run(&image, K_ACB_JUMP, 0x0b74adb, &mut worker), 1);
+        assert_eq!(c.run(&image, K_ACB_JUMP, (sv_core::sym!("AcbSitesAcbSitesAnchor34") as _), &mut worker), 1);
         assert_ne!(c.rax(), 0, "the jump packet stays patchable");
         crate::startup_sync_contexts::set_acb_native(false);
         *state() = None;
@@ -1695,13 +1696,13 @@ mod tests {
         let data = &*value as *const u32 as u64;
         // 08F52C06: AcbWriteData(buf, 2, 0, address, &value, 1, 0, 0)
         let mut c = Call::new().regs(0x1_0fd0_0000, 2, 0, label, data, 1).stack(&[0, 0]);
-        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, 0x8f52c06, &mut worker), 1);
+        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, (sv_core::sym!("AcbSitesAcbSitesAnchor268") as _), &mut worker), 1);
         assert_ne!(c.rax(), 0);
         // Wrong destination or width is refused, never encoded.
         let mut c = Call::new().regs(0x1_0fd0_0000, 0, 0, label, data, 1).stack(&[0, 0]);
-        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, 0x8f52c06, &mut worker), 2);
+        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, (sv_core::sym!("AcbSitesAcbSitesAnchor268") as _), &mut worker), 2);
         let mut c = Call::new().regs(0x1_0fd0_0000, 2, 0, label, data, 3).stack(&[0, 0]);
-        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, 0x8f52c06, &mut worker), 2);
+        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, (sv_core::sym!("AcbSitesAcbSitesAnchor268") as _), &mut worker), 2);
         // The wait of 00265D2C finds its producer in the log: no host gate.
         let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, label, 0x1160).stack(&[0xffff_ffff, 0x190]);
         assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x265d2c, &mut worker), 1);
@@ -1730,30 +1731,30 @@ mod tests {
         let mut desc = description(1);
         let mut c = Call::new().regs(ctx_ptr, desc.as_mut_ptr() as u64, 0, 0, 0, 0);
         crate::startup_sync_contexts::set_acb_native(false);
-        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 0);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, (sv_core::sym!("AcbDispatchScheduledComputeBatch") as _), &mut worker), 0);
         crate::startup_sync_contexts::set_acb_native(true);
         // Gate bit clear: no packet, description retired, no resolver needed.
-        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 1);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, (sv_core::sym!("AcbDispatchScheduledComputeBatch") as _), &mut worker), 1);
         assert_eq!(u64::from_le_bytes(desc[8..16].try_into().unwrap()), 0xffff_ffff_0000_0000);
         ctx[CTX_ENABLE..CTX_ENABLE + 4].copy_from_slice(&1u32.to_le_bytes());
         // No resolver: refused (the console encoder cannot be replayed).
         let mut desc = description(1);
         let mut c = Call::new().regs(ctx_ptr, desc.as_mut_ptr() as u64, 0, 0, 0, 0);
-        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 2);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, (sv_core::sym!("AcbDispatchScheduledComputeBatch") as _), &mut worker), 2);
         // A declining resolver is refused; a claiming one is parked in the worker log.
         crate::startup_acb_stream::register_resolver(std::sync::Arc::new(FakeResolver { claim: false }));
         crate::startup_sync_contexts::set_acb_native(true);
-        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 2);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, (sv_core::sym!("AcbDispatchScheduledComputeBatch") as _), &mut worker), 2);
         crate::startup_acb_stream::register_resolver(std::sync::Arc::new(FakeResolver { claim: true }));
         crate::startup_sync_contexts::set_acb_native(true);
         // Pipeline index beyond the engine table is refused before the resolver.
         desc[4..8].copy_from_slice(&99u32.to_le_bytes());
-        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 2);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, (sv_core::sym!("AcbDispatchScheduledComputeBatch") as _), &mut worker), 2);
         desc[4..8].copy_from_slice(&2u32.to_le_bytes());
         // sync event first, then the dispatch: the log keeps that order.
         let mut e = Call::new().regs(ctx_ptr + CTX_ACB_OFFSET, 7, 0, 0, 0, 0);
         assert_eq!(e.run_with(&image, K_ACB_EVENT, 0x253ba5, &mut worker), 1);
-        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 1);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, (sv_core::sym!("AcbDispatchScheduledComputeBatch") as _), &mut worker), 1);
         assert_eq!(u64::from_le_bytes(desc[8..16].try_into().unwrap()), 0xffff_ffff_0000_0000);
         assert_eq!(pending_worker_ops(), 2);
         assert_eq!(acb::stats().dispatches_claimed, 1);
@@ -1768,7 +1769,7 @@ mod tests {
         // On the primary thread the encoder records directly.
         let mut desc = description(1);
         let mut c = Call::new().regs(ctx_ptr, desc.as_mut_ptr() as u64, 0, 0, 0, 0);
-        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut primary), 1);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, (sv_core::sym!("AcbDispatchScheduledComputeBatch") as _), &mut primary), 1);
         assert_eq!(primary.dispatched.len(), 2);
         crate::startup_acb_stream::clear_resolver();
         crate::startup_sync_contexts::set_acb_native(false);

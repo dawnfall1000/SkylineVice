@@ -11,8 +11,10 @@ use std::sync::{Arc, Mutex};
 
 const EFFECT_NAME: &str = "taa_utilities";
 const TECHNIQUE_HASH: u32 = 0xe398_1f81;
-const STOCK_EFFECT: usize = 0x0b3e_1810;
-const SELECTOR: usize = 0x0b3e_1818;
+static STOCK_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TaaUtilitiesShaderSet") + 0x10000);
+static SELECTOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TaaUtilitiesTechniqueIndex") + 0x10000);
 const BINDING_BASE: usize = 0x0b3e_181a;
 const NO_TECHNIQUE: u8 = 0xff;
 
@@ -131,7 +133,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa_utilities(image: *
             .lock()
             .ok()
             .context("taa_utilities owner lock poisoned")?;
-        if unsafe { image.add(STOCK_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add((*STOCK_EFFECT)).cast::<usize>().read_unaligned() } != 0 {
             ensure!(
                 active.is_none(),
                 "conflicting stock and native taa_utilities owners"
@@ -163,7 +165,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa_utilities(image: *
         }
         let owner = &active.as_ref().expect("prepared taa_utilities").owner;
         unsafe {
-            image.add(SELECTOR).write(owner.selector);
+            image.add((*SELECTOR)).write(owner.selector);
             for (index, id) in owner.bindings.iter().enumerate() {
                 image
                     .add(BINDING_BASE + 2 * index)
