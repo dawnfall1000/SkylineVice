@@ -17,7 +17,7 @@ use crate::startup_ui_ingress::{
     UiBatchKey, UiBoundTexture, UiGuestRead, UiIngressFrame, UiPreparedBatch, ordinary_targets,
 };
 use crate::startup_ui_material::{UiMaterialBranch, UiTransformRows};
-use crate::startup_ui_mesh::UiIndexedDraw;
+use crate::startup_ui_mesh::{UiDrawInstances, UiIndexedDraw};
 
 #[path = "startup_ui_transform.rs"]
 pub(crate) mod transform;
@@ -547,6 +547,13 @@ pub(crate) unsafe fn record_prepared_ordered_draw(
         );
         let content = &mut ui.ordered_content;
         let scope = content.require_scope(image, child_rbp)?;
+        let trace = sv_core::svtrace::on().then(|| {
+            let instances = match draw.indices.instances {
+                UiDrawInstances::Single => 1,
+                UiDrawInstances::Instanced(count) => u64::from(count),
+            };
+            (draw.indices.index_count, instances, draw.state.title_color.get(), draw.selector, ui.frame)
+        });
         // Pre-poison so panic unwind cannot leave an apparently recordable frame.
         content.failed = true;
         let result = (|| {
@@ -646,6 +653,19 @@ pub(crate) unsafe fn record_prepared_ordered_draw(
             }
         })();
         content.failed = result.is_err();
+        if let (Ok(()), Some((count, instances, title_color, selector, generation))) = (&result, trace) {
+            // Owner of the selected ordinary batch draw: replaces the stock
+            // RendererDrawIndexed call at SubmitRetailUiIndexedBatch.
+            sv_core::svtrace::emit("native.draw", |e| {
+                e.site(sv_core::sym!("SubmitRetailUiIndexedBatch") as u64)
+                    .owner("ui.indexed_batch")
+                    .u("count", u64::from(count))
+                    .u("instances", instances)
+                    .x("title_color", title_color as u64)
+                    .x("selector", u64::from(selector))
+                    .generation(u64::from(generation.epoch()));
+            });
+        }
         result
     })
 }

@@ -78,10 +78,23 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
     destination: usize,
     tls: *const u8,
 ) -> bool {
-    effect_bridge("regular UI composition", || {
+    let served = effect_bridge("regular UI composition", || {
         ensure!(destination == 0, "regular composition has an explicit destination");
         unsafe { regular_output(image, Some(color), tls) }
-    })
+    });
+    // The D213 bridge replaces the call into the composite function whose
+    // stock triangle is RecordRetailRegularCompositeTriangle (02F5F902).
+    sv_core::svtrace::emit(if served { "native.draw" } else { "native.skip" }, |e| {
+        e.site(sv_core::sym!("CompositeRetailRegularColorToCurrentPrimary") as u64)
+            .owner("ui.regular_composite")
+            .u("count", 3)
+            .x("source_color", color as u64)
+            .u("flip", sv_core::svtrace::flips());
+        if !served {
+            e.s("reason", "composition bridge refused");
+        }
+    });
+    served
 }
 
 /// Stock D1FC..D1FF skips `02F5F0C0` while RBX (the tail's own color owner) is
