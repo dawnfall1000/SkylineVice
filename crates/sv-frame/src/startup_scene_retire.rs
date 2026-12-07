@@ -9,14 +9,14 @@ use crate::startup_scene_registry::SCENE_TARGETS;
 use anyhow::{Context, Result, ensure};
 
 // ELF publication cells, in native alias-before-root unpublish order.
-const FULL_R8: [usize; 2] = [0x0bf1_a410, 0x0d6f_f330];
-const RW_MIPS: [usize; 3] = [0x0bf1_a440, 0x0bf1_a448, 0x0bf1_a438];
-const BITFIELD: [usize; 2] = [0x0bf1_a468, 0x0bf1_a460];
-const DEPTH: [usize; 4] = [0x0d6f_abf8, 0x0d66_63e0, 0x0d6f_abb8, 0x0bf1_a500];
-const DEPTH_ROOT: [usize; 1] = [0x0bf1_a428];
-const HALF: [usize; 3] = [0x0bf1_a3b8, 0x0bf1_a3c0, 0x0bf1_a3b0];
+static FULL_R8: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneSecondR8UintWritableView"), sv_core::sym!("g_retailSceneSecondR8UintPrimary")]);
+static RW_MIPS: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneWritableFloatMipZero"), sv_core::sym!("g_retailSceneWritableFloatMipOne"), sv_core::sym!("g_retailSceneWritableFloatMipBacking")]);
+static BITFIELD: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneTailBufferCompanion"), sv_core::sym!("g_retailSceneTailBuffer")]);
+static DEPTH: std::sync::LazyLock<[usize; 4]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneReconstructionDepthSampledAlias"), sv_core::sym!("g_retailSceneReconstructionDepth11Alias"), sv_core::sym!("g_retailSceneReconstructionDepth10Alias"), sv_core::sym!("g_retailSceneReconstructionDepth01Alias")]);
+static DEPTH_ROOT: std::sync::LazyLock<[usize; 1]> = std::sync::LazyLock::new(|| [sv_core::sym!("TemporalReconstructionInputReference08")]);
+static HALF: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| [sv_core::sym!("ArenaAttachGlobal702"), sv_core::sym!("ArenaAttachGlobal703"), sv_core::sym!("ArenaAttachGlobal701")]);
 // Writable companion, then primary record (stock retire order at 064E6D05).
-const PACKED: [usize; 2] = [0x0bf1_a408, 0x0bf1_a400];
+static PACKED: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("RetailPackedSceneColorWritableCompanion"), sv_core::sym!("RetailPackedSceneColorPrimary")]);
 
 fn admitted<const N: usize>(actual: [usize; N], native: Option<[usize; N]>) -> Result<bool> {
     match native {
@@ -55,12 +55,12 @@ impl Cells {
 
 fn retire(cells: Cells, site: u32) -> Result<bool> {
     match site {
-        0x064e_6dc5 | 0x064e_8074 => {
+        s if s == sv_core::sym!("ReadRetailSceneFullSizeTailGroupForRetirement") as u32 || s == sv_core::sym!("SceneRetireCutsAnchor9") as u32 => {
             let mut owners = SCENE_TARGETS
                 .lock()
                 .ok()
                 .context("scene target owners poisoned")?;
-            let (index, full) = if site == 0x064e_6dc5 {
+            let (index, full) = if site == sv_core::sym!("ReadRetailSceneFullSizeTailGroupForRetirement") as u32 {
                 (9, true)
             } else {
                 (2, false)
@@ -76,26 +76,26 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
             }
             if full {
                 if !admitted(
-                    cells.read(FULL_R8),
+                    cells.read(*FULL_R8),
                     owner.as_ref().map(|o| [o.publication[1], o.publication[0]]),
                 )? {
                     return Ok(false);
                 }
-                cells.clear(FULL_R8);
+                cells.clear(*FULL_R8);
             } else {
                 if !admitted(
-                    cells.read(HALF),
+                    cells.read(*HALF),
                     owner
                         .as_ref()
                         .map(|o| [o.publication[1], o.publication[2], o.publication[0]]),
                 )? {
                     return Ok(false);
                 }
-                cells.clear(HALF);
+                cells.clear(*HALF);
             }
             drop(owner.take());
         }
-        0x064e_6d05 => {
+        s if s == sv_core::sym!("SceneRetireCutsAnchor13") as u32 => {
             // Packed tinted-shadow pair: companion then primary. Stock would hand
             // the native record to the engine allocator and virtual destructor.
             let mut owner = PACKED_SCENE
@@ -103,7 +103,7 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
                 .ok()
                 .context("packed scene owner poisoned")?;
             if !admitted(
-                cells.read(PACKED),
+                cells.read(*PACKED),
                 owner.as_ref().map(|o| [o.publication[1], o.publication[0]]),
             )? {
                 return Ok(false);
@@ -112,10 +112,10 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
             // objects alive until their fence, so retirement does not wait for them.
             if let Some(published) = owner.take() {
                 published.retire();
-                cells.clear(PACKED);
+                cells.clear(*PACKED);
             }
         }
-        0x064e_71b1 => {
+        s if s == sv_core::sym!("SceneRetireCutsAnchor3") as u32 => {
             let mut owner = SCENE_RW_MIPS
                 .lock()
                 .ok()
@@ -126,30 +126,30 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
                 "stale scene mip tokens"
             );
             if !admitted(
-                cells.read(RW_MIPS),
+                cells.read(*RW_MIPS),
                 root.as_ref().map(|_| [tokens[1], tokens[2], tokens[0]]),
             )? {
                 return Ok(false);
             }
-            cells.clear(RW_MIPS);
+            cells.clear(*RW_MIPS);
             *tokens = [0; 3];
             drop(root.take());
         }
-        0x064e_7485 => {
+        s if s == sv_core::sym!("ReadRetailSceneTailBufferCompanionForRetirement") as u32 => {
             let mut owner = SCENE_STORAGE
                 .lock()
                 .ok()
                 .context("scene bitfield owner poisoned")?;
             if !admitted(
-                cells.read(BITFIELD),
+                cells.read(*BITFIELD),
                 owner.as_ref().map(|o| [o.publication[1], o.publication[0]]),
             )? {
                 return Ok(false);
             }
-            cells.clear(BITFIELD);
+            cells.clear(*BITFIELD);
             drop(owner.take());
         }
-        0x064e_70d1 | 0x064e_78bc => {
+        s if s == sv_core::sym!("SceneRetireCutsAnchor11") as u32 || s == sv_core::sym!("SceneRetireCutsAnchor7") as u32 => {
             // Same lock order as skylinevice_create_startup_scene_depth_aliases.
             let mut owners = SCENE_ATTACHMENTS
                 .lock()
@@ -165,9 +165,9 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
                 !has_aliases || owner.is_some(),
                 "depth aliases missing their native image"
             );
-            if site == 0x064e_70d1 {
+            if site == sv_core::sym!("SceneRetireCutsAnchor11") as u32 {
                 if !admitted(
-                    cells.read(DEPTH_ROOT),
+                    cells.read(*DEPTH_ROOT),
                     owner
                         .as_ref()
                         .map(|o| [std::ptr::from_ref(o.target.binding().view).addr()]),
@@ -175,28 +175,28 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
                     return Ok(false);
                 }
                 ensure!(
-                    admitted(cells.read(DEPTH), has_aliases.then_some(*aliases))? == has_aliases,
+                    admitted(cells.read(*DEPTH), has_aliases.then_some(*aliases))? == has_aliases,
                     "depth alias ownership changed"
                 );
                 // The original root slot is cleared now, but aliases continue
                 // to retain its image until their own teardown later in the function.
-                cells.clear(DEPTH_ROOT);
+                cells.clear(*DEPTH_ROOT);
                 if !has_aliases {
                     drop(owner.take());
                 }
             } else {
                 ensure!(
-                    cells.read(DEPTH_ROOT) == [0],
+                    cells.read(*DEPTH_ROOT) == [0],
                     "depth primary has not retired"
                 );
-                if !admitted(cells.read(DEPTH), has_aliases.then_some(*aliases))? {
+                if !admitted(cells.read(*DEPTH), has_aliases.then_some(*aliases))? {
                     ensure!(
                         owner.is_none(),
                         "native depth image still owned without aliases"
                     );
                     return Ok(false);
                 }
-                cells.clear(DEPTH);
+                cells.clear(*DEPTH);
                 *aliases = [0; 4];
                 // SceneAttachment drops its four view objects before primary.
                 drop(owner.take());
@@ -311,10 +311,10 @@ mod tests {
             clear: StartupClear::Color([0.0; 4]),
         };
         for (index, site, desc) in [
-            (9, 0x064e_6dc5, recipe),
+            (9, sv_core::sym!("ReadRetailSceneFullSizeTailGroupForRetirement") as u32, recipe),
             (
                 2,
-                0x064e_8074,
+                sv_core::sym!("SceneRetireCutsAnchor9") as u32,
                 TitleAttachmentDesc {
                     format: 0x2a,
                     usage_flags: 0x88,
@@ -342,9 +342,9 @@ mod tests {
                 target: batch,
             }));
             if index == 9 {
-                publish(&FULL_R8, &[tokens[1], tokens[0]]);
+                publish(&*FULL_R8, &[tokens[1], tokens[0]]);
             } else {
-                publish(&HALF, &[tokens[1], tokens[2], tokens[0]]);
+                publish(&*HALF, &[tokens[1], tokens[2], tokens[0]]);
             }
             assert_eq!(bridge(site), 2);
             drop(lease);
@@ -374,12 +374,12 @@ mod tests {
                 ptr::from_ref(&chain.storage_mips()[1]).addr(),
             ];
             mip.1 = tokens;
-            publish(&RW_MIPS, &[tokens[2], tokens[1], tokens[0]]);
+            publish(&*RW_MIPS, &[tokens[2], tokens[1], tokens[0]]);
             drop(mip);
-            assert_eq!(bridge(0x064e_71b1), 2);
-            publish(&RW_MIPS, &[tokens[1], tokens[2], tokens[0]]);
-            assert_eq!(bridge(0x064e_71b1), 1);
-            assert_eq!(bridge(0x064e_71b1), 0);
+            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor3") as u32), 2);
+            publish(&*RW_MIPS, &[tokens[1], tokens[2], tokens[0]]);
+            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor3") as u32), 1);
+            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor3") as u32), 0);
         }
         {
             let props = unsafe { instance.get_physical_device_memory_properties(physical) };
@@ -407,10 +407,10 @@ mod tests {
                 ptr::from_ref(&owner._buffer).addr(),
                 ptr::from_ref(&owner.binding).addr(),
             ];
-            publish(&BITFIELD, &[owner.publication[1], owner.publication[0]]);
+            publish(&*BITFIELD, &[owner.publication[1], owner.publication[0]]);
             drop(store);
-            assert_eq!(bridge(0x064e_7485), 1);
-            assert_eq!(bridge(0x064e_7485), 0);
+            assert_eq!(bridge(sv_core::sym!("ReadRetailSceneTailBufferCompanionForRetirement") as u32), 1);
+            assert_eq!(bridge(sv_core::sym!("ReadRetailSceneTailBufferCompanionForRetirement") as u32), 0);
         }
         {
             let depth = TitleAttachmentDesc {
@@ -428,20 +428,20 @@ mod tests {
                 unsafe { SceneAttachment::create(&instance, physical, &device, depth)? },
             ));
             publish(
-                &DEPTH_ROOT,
+                &*DEPTH_ROOT,
                 &[ptr::from_ref(owner.target.binding().view).addr()],
             );
             let tokens = owner.target_mut()?.depth_aliases([0; 4])?;
             *SCENE_DEPTH_ALIASES.lock().unwrap() = tokens;
-            publish(&DEPTH, &tokens);
+            publish(&*DEPTH, &tokens);
             drop(scene);
-            assert_eq!(bridge(0x064e_78bc), 2);
-            assert_eq!(bridge(0x064e_70d1), 1);
-            assert_eq!(Cells(image).read(DEPTH_ROOT), [0]);
-            assert_eq!(Cells(image).read(DEPTH), tokens);
+            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor7") as u32), 2);
+            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor11") as u32), 1);
+            assert_eq!(Cells(image).read(*DEPTH_ROOT), [0]);
+            assert_eq!(Cells(image).read(*DEPTH), tokens);
             assert!(SCENE_ATTACHMENTS.lock().unwrap()[5].is_some());
-            assert_eq!(bridge(0x064e_78bc), 1);
-            assert_eq!(bridge(0x064e_78bc), 0);
+            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor7") as u32), 1);
+            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor7") as u32), 0);
             assert!(SCENE_ATTACHMENTS.lock().unwrap()[5].is_none());
         }
         unsafe {

@@ -47,7 +47,8 @@ use std::sync::Arc;
 
 pub(crate) const ELF_TO_PE: usize = 0x10000;
 /// Global shell pointer stored by the builder at `063294CA` before the call.
-pub(crate) const SHELL_CELL: u32 = 0x0B3F_4630;
+pub(crate) static SHELL_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C08TripleShellCell"));
 /// Enclosing return word of the C08 call `063294F8 call 025D3360` (publication site).
 #[allow(dead_code)]
 pub(crate) const BUILDER_RET: u32 = 0x0632_94FD;
@@ -67,7 +68,8 @@ pub(crate) const ROOT_FLAGS: u16 = 0x1692;
 pub(crate) const ROOT_OPTS: u16 = 0x0088;
 pub(crate) const ALLOC_ENTRY: u32 = 0x005D_0100;
 pub(crate) const FREE_SIZED: u32 = 0x003A_4CA0;
-pub(crate) const RAW_VIEW_ENTRY: u32 = 0x0135_DB40;
+pub(crate) static RAW_VIEW_ENTRY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewRaw"));
 pub(crate) const VIEW_DESTROY: u32 = 0x01BC_9F00;
 
 // shell fields (025D3360)
@@ -226,7 +228,7 @@ pub(crate) fn publish<G: Guest, S: Source>(
         image != 0 && shell != 0,
         "C08 triple: missing image or shell"
     );
-    let cell = u64_at(guest, image + ELF_TO_PE + SHELL_CELL as usize)? as usize;
+    let cell = u64_at(guest, image + ELF_TO_PE + (*SHELL_CELL) as usize)? as usize;
     if cell != shell {
         return Ok(Outcome::Skipped("shell is not the C08 global"));
     }
@@ -440,7 +442,7 @@ mod production {
         ) -> Result<usize> {
             // SAFETY: the (hooked) engine entry `0135DB40(root, recipe, prior)`; the recipe is live for the call.
             let f: unsafe extern "sysv64" fn(usize, *mut u32, usize) -> usize =
-                unsafe { std::mem::transmute(image + ELF_TO_PE + RAW_VIEW_ENTRY as usize) };
+                unsafe { std::mem::transmute(image + ELF_TO_PE + (*RAW_VIEW_ENTRY) as usize) };
             Ok(unsafe { f(root, recipe.as_mut_ptr(), prior) })
         }
 
@@ -672,7 +674,7 @@ mod tests {
     fn fresh() -> Mem {
         let mut m = Mem::new();
         m.put(
-            IMAGE + ELF_TO_PE + SHELL_CELL as usize,
+            IMAGE + ELF_TO_PE + (*SHELL_CELL) as usize,
             &(SHELL as u64).to_le_bytes(),
         );
         m.put(SHELL + SH_FLAGS, &2u32.to_le_bytes());
@@ -891,7 +893,7 @@ mod tests {
             (
                 "other shell",
                 Box::new(|m: &mut Mem| {
-                    m.put(IMAGE + ELF_TO_PE + SHELL_CELL as usize, &1u64.to_le_bytes())
+                    m.put(IMAGE + ELF_TO_PE + (*SHELL_CELL) as usize, &1u64.to_le_bytes())
                 }),
             ),
             (

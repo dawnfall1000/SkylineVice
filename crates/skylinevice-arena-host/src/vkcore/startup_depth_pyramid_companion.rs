@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 
 const PE_BIAS: usize = 0x10000;
 const ROOT: usize = 0x0b3e_fc98;
-const WHOLE_VIEW: usize = 0x0b3e_fca0;
+static WHOLE_VIEW: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DepthPyramidCompanionSelectedWholeViewGlobal20"));
 const SAMPLED_VIEWS: usize = 0x0b3e_fcb0;
 const STORAGE_VIEWS: usize = 0x0b3e_fd30;
 const VIEW_SLOTS: usize = 16;
@@ -135,7 +136,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_depth_pyramid_companion(
             return Ok(0);
         }
         ensure!(unsafe {
-            stock_word(image, WHOLE_VIEW) == 0
+            stock_word(image, (*WHOLE_VIEW)) == 0
                 && (0..VIEW_SLOTS).all(|mip| {
                     stock_word(image, SAMPLED_VIEWS + mip * 8) == 0
                         && stock_word(image, STORAGE_VIEWS + mip * 8) == 0

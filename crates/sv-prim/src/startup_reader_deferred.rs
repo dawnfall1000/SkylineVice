@@ -67,7 +67,7 @@ mod witness {
     use std::fmt::Write;
 
     const MAX_RECORDS: usize = 128;
-    const SITE: u32 = 0x00022DF0;
+    static SITE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("EnterNormalizedDeferredRendererGroup") as u32);
     const NORMALIZED: &str = "deferred_normalized_native";
     const BINDING: &str = "deferred_frame_binding";
 
@@ -97,7 +97,7 @@ mod witness {
         if trace::first(BINDING, key) {
             trace::emit(
                 "g5",
-                0x0113C928,
+                sv_core::sym!("CheckAdmittedRetailRegularFrameBeginResult") as u32,
                 BINDING,
                 format_args!(
                     "tid={tid:x} image={:x} tls={:x} ctx={:x} epoch={:x} bank={:x} generation={:x}",
@@ -160,7 +160,7 @@ mod witness {
         if trace::first("deferred_rollover_rejected", key) {
             trace::emit(
                 "s6",
-                0x011F_7282,
+                sv_core::sym!("rollover_process_final_deferred_batch") as u32,
                 "deferred_rollover_rejected",
                 format_args!(
                     "tid={tid:x} ctx={ctx:x} count={count:x} captured={captured:x} records={ordered}{unreadable}"
@@ -215,7 +215,7 @@ mod witness {
             };
             trace::emit(
                 "g5",
-                SITE,
+                *SITE,
                 NORMALIZED,
                 format_args!(
                     "tid={tid:x} ctx={ctx:x} tls={tls:x} tls_ctx={tls_ctx:x} ret={caller:08x} group={key:x} {binding} count={count:x} captured={captured:x} records={ordered}{unreadable}",
@@ -239,7 +239,7 @@ mod witness {
             };
             trace::emit(
                 "g5",
-                SITE,
+                *SITE,
                 "deferred_raw_native",
                 format_args!(
                     "tid={tid:x} ctx={ctx:x} ret={caller:08x} group={key:x} raw={raw:x} count={raw_count:x} captured={captured:x} records={ordered}{unreadable}",
@@ -481,17 +481,17 @@ unsafe fn validate_selected_primary(
     let byte = |rva| unsafe { ((image + rva) as *const u8).read() };
     ensure!(
         key.generation() == generation
-            && word(0x0e7c_b964) == key.epoch()
-            && word(0x0e7c_b968) == slot
-            && word(0x0e7c_b96c) == count
+            && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == key.epoch()
+            && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == slot
+            && word(sv_core::sym!("OutputInitializeFramePublicationImageOperand17") + 0x10000) == count
             && (2..=3).contains(&count)
             && slot < count,
         "retile output slot or generation changed"
     );
     ensure!(
-        qword(0x0e7c_bb58) == 0
-            && qword(0x0e7c_bb68) == 0
-            && byte(0x0e7c_baac) == 0
+        qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0
+            && qword(sv_core::sym!("RendererAlternateOutputTargetArray") + 0x10000) == 0
+            && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
             && byte(0x0e7c_bbb4) == 0
             && qword(0x0e3c_ee28 + 32 * slot as usize) == 0,
         "retile selected a legacy or alternate backing"
@@ -505,7 +505,7 @@ unsafe fn validate_present_safe(image: usize) -> Result<()> {
     // value. Native WSI consumes acquire when it submits the first segment;
     // subsequent segments own the same lease and must not wait on it again.
     ensure!(
-        unsafe { ((image + 0x0e3c_d530) as *const u32).read_unaligned() } == 0,
+        unsafe { ((image + sv_core::sym!("RetailPrimaryVideoOutHandle") + 0x10000) as *const u32).read_unaligned() } == 0,
         "deferred presentation-safe wait selected a stock VideoOut port"
     );
     Ok(())
@@ -679,7 +679,7 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
     _caller_ret: usize,
     _decoder_locals: usize,
 ) -> u32 {
-    status(0x00022DF0, || {
+    status(sv_core::sym!("EnterNormalizedDeferredRendererGroup") as u32, || {
         ensure!(dcb >= 0x12610, "invalid deferred DCB pointer");
         let ctx = dcb - 0x12610;
         ensure!(image != 0, "missing deferred image");
@@ -739,7 +739,7 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_depth_clear(
     backing: usize,
     packed: u32,
 ) -> u32 {
-    status(0x08535088, || {
+    status(sv_core::sym!("ReaderDeferredClear") as u32, || {
         let Some(root) = (unsafe { resolve_depth_root(image, backing) }) else {
             return Ok(STOCK);
         };

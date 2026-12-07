@@ -15,9 +15,12 @@ const RECEIVER: usize = 0x0bf1_efe0;
 const NO_TECHNIQUE: u8 = 0xff;
 const BINDINGS: [(u8, u32); 2] = [(0, 0xca91_60ac), (3, 0x2ba1_fd76)];
 
-const COLOR_MASK_ALL: usize = 0x0e77_93f0;
-const CLEAR_DISABLED_DEPTH: usize = 0x0e7c_b7c0;
-const RASTER_PRESET_2: usize = 0x0e77_91c6;
+static COLOR_MASK_ALL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StartupColorMaskAllStateId") + 0x10000);
+static CLEAR_DISABLED_DEPTH: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR25WitnessGenG174") + 0x10000);
+static RASTER_PRESET_2: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") + 0x10000);
 const FORMATS: [u8; 3] = [0x18, 0x1c, 0x1a];
 
 #[derive(Clone, Copy)]
@@ -190,9 +193,9 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_mosaic(
         let passes = owner.passes()?;
         let word = |offset| unsafe { image.add(offset).cast::<u16>().read_unaligned() };
         let mut tail = [0; 16];
-        tail[..2].copy_from_slice(&word(COLOR_MASK_ALL).to_le_bytes());
-        tail[2..4].copy_from_slice(&word(CLEAR_DISABLED_DEPTH).to_le_bytes());
-        tail[4] = unsafe { image.add(RASTER_PRESET_2).read() };
+        tail[..2].copy_from_slice(&word(*COLOR_MASK_ALL).to_le_bytes());
+        tail[2..4].copy_from_slice(&word(*CLEAR_DISABLED_DEPTH).to_le_bytes());
+        tail[4] = unsafe { image.add(*RASTER_PRESET_2).read() };
         tail[5..7].copy_from_slice(&0x0400_u16.to_le_bytes());
         // 062B0E83..062B0F72 issues three configurations per pass. The
         // draw chooses the destination format and pass from its live input.

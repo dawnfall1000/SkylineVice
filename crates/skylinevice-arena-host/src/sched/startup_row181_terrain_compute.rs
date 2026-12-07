@@ -393,7 +393,7 @@ pub(crate) fn prebuild(
             // device actually published, not the catalog return or a dispatch.
             crate::startup_witness_trace::emit(
                 "g6",
-                0x0654_D2A0,
+                sv_core::sym!("invoke_mode_one_main_effect_database_loader") as u32,
                 "terrain_prebuild_bank",
                 format_args!(
                     "tid={tid:x} device={:#x} setup={SETUP_FINGERPRINT:016x} clear={CLEAR_FINGERPRINT:016x} r16_storage_image={} clear_variants={clear_count} storage_limits={}/{}",
@@ -831,7 +831,7 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
         ensure!(
             record(image, ctx, &mut |rec| {
                 record_clear(rec, image, once.take().context("clear recorder repeated")?)?;
-                trace_recorded(0x0354_D615, "terrain_indirection_clear", ctx, rec.frame, side, mips);
+                trace_recorded(sv_core::sym!("WitnessR25WitnessGenTerrainIndirectionClear58") as u32, "terrain_indirection_clear", ctx, rec.frame, side, mips);
                 Ok(())
             })?,
             "terrain clear has no owning recording"
@@ -858,7 +858,7 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
         } else {
             1
         };
-        let epoch = unsafe { cell::<u32>(image, 0x0e7b_b964) };
+        let epoch = unsafe { cell::<u32>(image, sv_core::sym!("OutputAdvancePresentedFrameImageOperand5")) };
         let sem = unsafe { cell::<u16>(image, SEMANTIC) };
         let slot = 0x39c0 + 8 * usize::from(sem >> 2);
         ensure!(slot < 0x5540, "terrain BA60 semantic slot out of range");
@@ -902,8 +902,8 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
                 record_setup(rec, [info, counter.binding()], side, mips)?;
                 // A7E8..A856 repeats BA50 access bookkeeping; the buffer
                 // barrier already supplies its ordering on this command stream.
-                grid_slot(rotation, unsafe { cell::<u32>(image, 0x0e7b_b964) }, slots);
-                trace_recorded(0x0354_A781, "terrain_feedback_setup", ctx, rec.frame, side, mips);
+                grid_slot(rotation, unsafe { cell::<u32>(image, sv_core::sym!("OutputAdvancePresentedFrameImageOperand5")) }, slots);
+                trace_recorded(sv_core::sym!("WitnessR25WitnessGenTerrainFeedbackSetup57") as u32, "terrain_feedback_setup", ctx, rec.frame, side, mips);
                 Ok(())
             })?,
             "terrain setup has no owning recording"

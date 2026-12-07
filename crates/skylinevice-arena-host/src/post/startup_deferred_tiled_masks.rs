@@ -53,11 +53,15 @@ const ROUTES: [(usize, usize, u32); 3] = [
 ];
 
 fn range_route(site: u32) -> Option<usize> {
-    Some(match site {
-        0x062F_89D4 | 0x062F_94C6 | 0x062F_A435 => 0, // AB00
-        0x062F_8A15 | 0x062F_9514 => 1,               // AB08
-        0x062F_8AA6 | 0x062F_955F | 0x062F_A4B5 => 2, // AB10
-        _ => return None,
+    let is = |sites: &[u32]| sites.contains(&site);
+    Some(if is(&[sv_core::sym!("DeferredTiledCpuMaskRangesSite11") as u32, sv_core::sym!("DeferredTiledCpuLaserRangesSite35") as u32, sv_core::sym!("DeferredTiledCpuMaskRangesSite23") as u32]) {
+        0 // AB00
+    } else if is(&[sv_core::sym!("DeferredTiledCpuMaskRangesSite12") as u32, sv_core::sym!("DeferredTiledCpuMaskRangesSite19") as u32]) {
+        1 // AB08
+    } else if is(&[sv_core::sym!("DeferredTiledBoundsFirstRangeRejoin") as u32, sv_core::sym!("DeferredTiledCpuMaskRangesSite21") as u32, sv_core::sym!("DeferredTiledCpuMaskRangesSite25") as u32]) {
+        2 // AB10
+    } else {
+        return None;
     })
 }
 
@@ -438,14 +442,14 @@ mod tests {
     #[test]
     fn mask_ranges_replay_only_the_routed_guest_field() {
         let sites = [
-            (0x062F_89D4, 0x110),
-            (0x062F_8A15, 0x020),
-            (0x062F_8AA6, 0x100),
-            (0x062F_94C6, 0x110),
-            (0x062F_9514, 0x020),
-            (0x062F_955F, 0x100),
-            (0x062F_A435, 0x110),
-            (0x062F_A4B5, 0x100),
+            (sv_core::sym!("DeferredTiledCpuMaskRangesSite11") as u32, 0x110),
+            (sv_core::sym!("DeferredTiledCpuMaskRangesSite12") as u32, 0x020),
+            (sv_core::sym!("DeferredTiledBoundsFirstRangeRejoin") as u32, 0x100),
+            (sv_core::sym!("DeferredTiledCpuLaserRangesSite35") as u32, 0x110),
+            (sv_core::sym!("DeferredTiledCpuMaskRangesSite19") as u32, 0x020),
+            (sv_core::sym!("DeferredTiledCpuMaskRangesSite21") as u32, 0x100),
+            (sv_core::sym!("DeferredTiledCpuMaskRangesSite23") as u32, 0x110),
+            (sv_core::sym!("DeferredTiledCpuMaskRangesSite25") as u32, 0x100),
         ];
         for (site, field) in sites {
             let mut job = [0usize; 0x118 / 8];
@@ -460,7 +464,7 @@ mod tests {
         }
         // SAFETY: unknown sites must refuse before reading the job.
         assert_eq!(
-            unsafe { skylinevice_tiled_mask_range(0, 0, 0, 0x062F_A67D) },
+            unsafe { skylinevice_tiled_mask_range(0, 0, 0, sv_core::sym!("SelectRetailTiledDerivedLightClusters") as u32) },
             2
         );
     }

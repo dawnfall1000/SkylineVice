@@ -15,7 +15,8 @@ use ash::{Device, vk};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-const CALLER_RETURN: usize = 0x0655_e577;
+static CALLER_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResumeRetailAfterMeshletAndInitializeVisibility") + 0x10000);
 const PE_SHIFT: usize = 0x1_0000;
 
 #[derive(Clone, Copy)]
@@ -31,7 +32,7 @@ struct Recipe {
     kind: BindingKind,
 }
 
-const fn recipe(root: usize, view: usize, words: u32, kind: BindingKind) -> Recipe {
+fn recipe(root: usize, view: usize, words: u32, kind: BindingKind) -> Recipe {
     Recipe {
         root,
         view,
@@ -42,17 +43,64 @@ const fn recipe(root: usize, view: usize, words: u32, kind: BindingKind) -> Reci
 
 // ELF publication slots, in constructor order. Every explicit view covers the
 // full buffer (start word 0, count -1, override stride 0).
-const RECIPES: [Recipe; 9] = [
-    recipe(0x0bdb_04b0, 0x0bdb_04b8, 0x60, BindingKind::Uint),
-    recipe(0x0bdb_04c8, 0x0bdb_04d0, 0x6000, BindingKind::Uint),
-    recipe(0x0bdb_04e0, 0x0bdb_04e8, 0x2a_0000, BindingKind::Uint),
-    recipe(0x0bdb_04f8, 0x0bdb_0500, 0x8000, BindingKind::Indirect),
-    recipe(0x0bdb_0510, 0x0bdb_0520, 0x8_0000, BindingKind::Uint),
-    recipe(0x0bdb_0518, 0x0bdb_0528, 0x8_0000, BindingKind::Uint),
-    recipe(0x0bdb_0530, 0x0bdb_0550, 0x2000, BindingKind::Indirect),
-    recipe(0x0bdb_0538, 0x0bdb_0558, 0x2000, BindingKind::Indirect),
-    recipe(0x0bdb_0540, 0x0bdb_0560, 0x2000, BindingKind::Indirect),
-];
+static RECIPES: std::sync::LazyLock<[Recipe; 9]> = std::sync::LazyLock::new(|| {
+    [
+        recipe(
+            sv_core::sym!("RetailMeshletTessellationUint1Root"),
+            sv_core::sym!("RetailMeshletTessellationUint1Binding"),
+            0x60,
+            BindingKind::Uint,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletTessellationUint2Root"),
+            sv_core::sym!("RetailMeshletTessellationUint2Binding"),
+            0x6000,
+            BindingKind::Uint,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletTessellationUint3Root"),
+            sv_core::sym!("RetailMeshletTessellationUint3Binding"),
+            0x2a_0000,
+            BindingKind::Uint,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletTessellationIndirect4Root"),
+            sv_core::sym!("RetailMeshletTessellationIndirect4Binding"),
+            0x8000,
+            BindingKind::Indirect,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletCullingUint5Root"),
+            sv_core::sym!("RetailMeshletCullingUint5Binding"),
+            0x8_0000,
+            BindingKind::Uint,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletCullingUint6Root"),
+            sv_core::sym!("RetailMeshletCullingUint6Binding"),
+            0x8_0000,
+            BindingKind::Uint,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletCullingIndirect7Root"),
+            sv_core::sym!("RetailMeshletCullingIndirect7Binding"),
+            0x2000,
+            BindingKind::Indirect,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletCullingIndirect8Root"),
+            sv_core::sym!("RetailMeshletCullingIndirect8Binding"),
+            0x2000,
+            BindingKind::Indirect,
+        ),
+        recipe(
+            sv_core::sym!("RetailMeshletCullingIndirect9Root"),
+            sv_core::sym!("RetailMeshletCullingIndirect9Binding"),
+            0x2000,
+            BindingKind::Indirect,
+        ),
+    ]
+});
 
 struct UintView {
     device: Device,
@@ -198,17 +246,17 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_meshlet_resources(
 ) -> u32 {
     effect_bridge_result("startup meshlet resources", || {
         ensure!(!image.is_null(), "missing meshlet title image");
-        if image.addr().checked_add(CALLER_RETURN) != Some(caller)
+        if image.addr().checked_add(*CALLER_RETURN) != Some(caller)
             || !skylinevice_startup_meshlet_tessellation_is_native()
         {
             return Ok(0);
         }
         let range = match site {
-            0x0299_4009 => 0..1,
-            0x0299_40a3 => 1..2,
-            0x0299_4126 => 2..3,
-            0x0299_4196 => 3..4,
-            0x0299_4262 => 4..9,
+            s if s == sv_core::sym!("CreateRetailMeshletFirstTessellationBuffer") => 0..1,
+            s if s == sv_core::sym!("CreateRetailMeshletSecondTessellationBuffer") => 1..2,
+            s if s == sv_core::sym!("CreateRetailMeshletThirdTessellationBuffer") => 2..3,
+            s if s == sv_core::sym!("CreateRetailMeshletTessellationIndirectBuffer") => 3..4,
+            s if s == sv_core::sym!("CreateRetailMeshletCullingBufferGroup") => 4..9,
             _ => anyhow::bail!("unknown meshlet resource producer ELF {site:#x}"),
         };
         let mut owner = RESOURCES

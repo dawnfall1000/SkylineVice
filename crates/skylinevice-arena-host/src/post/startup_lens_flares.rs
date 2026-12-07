@@ -359,11 +359,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_lens_flares(
         let second = unsafe { target.add(0x13).read() };
         let word = |elf| unsafe { image.add(PE + elf).cast::<u16>().read_unaligned() };
         let byte = |elf| unsafe { image.add(PE + elf).read() };
-        let default_color = word(0x0e76_93f0);
+        let default_color = word(sv_core::sym!("StartupColorMaskAllStateId"));
         let default_depth = Depth::StateId(word(0x0a91_ccd8));
-        let default_raster = byte(0x0a91_ccd4);
-        let raster_preset_1 = byte(0x0e76_91c2);
-        let disabled_depth = Depth::StateId(word(0x0e7b_b7c0));
+        let default_raster = byte(sv_core::sym!("HeatHazeSkylinevicePublishStartupHeatHazeImageOperand1"));
+        let raster_preset_1 = byte(sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1"));
+        let disabled_depth = Depth::StateId(word(sv_core::sym!("WitnessR25WitnessGenG174")));
         let custom_depth = Depth::Custom([
             0, 0, 2, 0, 255, 0, 1, 1, 1, 6, 1, 1, 1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
         ]);
