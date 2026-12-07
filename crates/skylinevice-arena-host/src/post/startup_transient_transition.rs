@@ -63,7 +63,25 @@ pub(crate) struct TransientTexture {
     /// Image usage the owner created beyond what its published views prove (for
     /// example COLOR_ATTACHMENT on a 3D image that has only per-slice attachment views).
     pub(crate) image_usage: vk::ImageUsageFlags,
+    /// Rust call site of the publishing owner (`#[track_caller]` through every
+    /// `publish_transient_texture*` wrapper), so refusals name their owner.
+    pub(crate) origin: &'static std::panic::Location<'static>,
     pub(crate) lease: Arc<dyn Send + Sync>,
+}
+
+impl TransientTexture {
+    /// Self-identifying owner description for placement refusals.
+    pub(crate) fn describe_owner(&self) -> String {
+        format!(
+            "owner {}:{} ID {:#x} passes {:#x}..={:#x} views[sampled={} storage={} attachment={}] image_flags {:?} declared_usage {:?}{}",
+            self.origin.file().rsplit(['/', '\\']).next().unwrap_or("?"),
+            self.origin.line(),
+            self.id, self.first_pass, self.last_pass,
+            self.views.sampled.is_some(), self.views.storage.is_some(), self.views.attachment.is_some(),
+            self.image_flags, self.image_usage,
+            if self.g4_mips.is_some() { " g4_mips" } else { "" },
+        )
+    }
 }
 
 impl TransientTexture {
@@ -97,6 +115,7 @@ pub(crate) static TEXTURES: Mutex<BTreeMap<(usize, usize), TransientTexture>> = 
 /// The real title registration supplies a live backing descriptor with an
 /// initialized type and ID. The producer owns all supplied Vulkan handles in
 /// `lease` on the production renderer device. Serialize publish with retirement.
+#[track_caller]
 pub(crate) unsafe fn publish_transient_texture(
     image: *const u8,
     backing: usize,
@@ -115,6 +134,7 @@ pub(crate) unsafe fn publish_transient_texture(
 
 /// Same contract as `publish_transient_texture`; `g4_mips` must be views of
 /// the supplied image at the indexed levels, all owned by `lease`.
+#[track_caller]
 pub(crate) unsafe fn publish_transient_texture_with_g4_mips(
     image: *const u8,
     backing: usize,
@@ -134,6 +154,7 @@ pub(crate) unsafe fn publish_transient_texture_with_g4_mips(
 
 /// The producer's lease owns every view; a storage alias identifies the exact
 /// guest record for `views.storage` (full range, identity components).
+#[track_caller]
 pub(crate) unsafe fn publish_transient_texture_views(
     image: *const u8,
     backing: usize,
@@ -156,6 +177,7 @@ pub(crate) unsafe fn publish_transient_texture_views(
 /// As `publish_transient_texture_views`, plus the native image's creation flags and
 /// the usage it was created with beyond its views. Row-252 placement uses these to
 /// build views of the borrowed image (e.g. per-slice attachments of a 3D target).
+#[track_caller]
 pub(crate) unsafe fn publish_transient_texture_native(
     image: *const u8,
     backing: usize,
@@ -238,6 +260,7 @@ pub(crate) unsafe fn publish_transient_texture_native(
             storage_alias,
             image_flags,
             image_usage,
+            origin: std::panic::Location::caller(),
             lease,
         },
     );
@@ -873,5 +896,30 @@ mod survey_stop1_tests {
             assert!(resolve_transient_color_rebuild(image, w, recipe_bytes.as_ptr()).is_err());
             retire_transient_texture(image, b.addr()).unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod owner_identity_tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    #[test]
+    fn refusal_description_names_the_publishing_owner_site() {
+        let views = TransientViews { sampled: Some(vk::ImageView::from_raw(1)), storage: None, attachment: None };
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let image = [0u8; 8];
+        // A fake backing record: kind 0x0981 at +0x10, nonzero ID at +0x12.
+        let mut backing = [0u8; 0x40];
+        backing[0x10..0x12].copy_from_slice(&0x0981u16.to_le_bytes());
+        backing[0x12] = 7;
+        unsafe {
+            publish_transient_texture(image.as_ptr(), backing.as_ptr().addr(), 1, 2,
+                vk::Image::from_raw(2), views, lease).unwrap();
+        }
+        let texture = TEXTURES.lock().unwrap().remove(&(image.as_ptr().addr(), backing.as_ptr().addr())).unwrap();
+        let text = texture.describe_owner();
+        assert!(text.contains("startup_transient_transition.rs:"), "{text}");
+        assert!(text.contains("storage=false") && text.contains("ID 0x7"), "{text}");
     }
 }

@@ -1103,6 +1103,10 @@ pub struct KeyedImageInfo {
     /// root format (`UNDEFINED` pads). The image was created MUTABLE_FORMAT +
     /// EXTENDED_USAGE with exactly these, so a SAMPLED view in any of them is valid.
     pub reinterpret_formats: [vk::Format; 3],
+    /// Creating call-site ELF VA (the admitted keyed producer's return) and the
+    /// planner key `(last << 16) | first`; identifies the engine producer in refusals.
+    pub caller: u32,
+    pub key: u32,
 }
 
 impl KeyedImageInfo {
@@ -1363,6 +1367,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         format: texture.format, usage: texture.image_usage, extent: texture.extent,
         layers: texture.layers, mips: texture.mips,
         reinterpret_formats: texture.reinterpret_formats,
+        caller, key,
     };
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
     unsafe {

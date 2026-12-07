@@ -28,6 +28,8 @@ const LAST_PASS: u16 = 0xa4;
 const SLOTS: [(usize, usize); 2] = [(0x58, 0x60), (0x70, 0x78)];
 
 struct NativeTarget {
+    // Views drop before the attachment (image).
+    storage: OwnedImageView,
     sampled: OwnedImageView,
     attachment: OwnedAttachment,
 }
@@ -124,7 +126,10 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
         let spec = AttachmentSpec {
             extent: vk::Extent2D { width, height },
             format,
-            usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            // STORAGE: the TAA2 pass binds these targets and dispatches compute at 062EC649 /
+            // 062ECA4E; the planner queues their F10 (writable) views (row 252 Storage views
+            // of fmt 0x0a refused "prebound image lacks STORAGE" with this owner's roots).
+            usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
             samples: vk::SampleCountFlags::TYPE_1,
             range: vk::ImageSubresourceRange::default()
                 .aspect_mask(vk::ImageAspectFlags::COLOR)
@@ -140,7 +145,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
                     instance, physical, device, spec, vk::ImageUsageFlags::COLOR_ATTACHMENT,
                 )?;
                 let sampled = OwnedImageView::create(&attachment, vk::ImageUsageFlags::SAMPLED)?;
-                Ok::<_, anyhow::Error>(Arc::new(NativeTarget { sampled, attachment }))
+                let storage = OwnedImageView::create(&attachment, vk::ImageUsageFlags::STORAGE)?;
+                Ok::<_, anyhow::Error>(Arc::new(NativeTarget { storage, sampled, attachment }))
             };
             Ok((allocate()?, allocate()?))
         })?;
@@ -148,7 +154,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
             publish_transient_texture(
                 image, stock.backing, FIRST_PASS, LAST_PASS, native.attachment.image,
                 TransientViews {
-                    sampled: Some(native.sampled.view), storage: None,
+                    sampled: Some(native.sampled.view), storage: Some(native.storage.view),
                     attachment: Some(native.attachment.view),
                 },
                 native,

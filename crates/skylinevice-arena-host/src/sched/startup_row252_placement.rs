@@ -1185,6 +1185,19 @@ impl ViewFailures {
     }
 }
 
+/// Owner identity for a prebound refusal: publishing module/line (or keyed producer
+/// ELF VA and planner key), native format and the usage placement saw.
+fn describe_prebound(
+    root: &TransientTexture,
+    keyed: Option<&crate::startup_prim_keyedtarget::KeyedImageInfo>,
+    format: vk::Format,
+    usage: vk::ImageUsageFlags,
+) -> String {
+    let keyed = keyed.map_or(String::new(), |info| format!(
+        " keyed_producer ELF {:08X} key {:#010x} keyed_usage {:?}", info.caller, info.key, info.usage));
+    format!("{} native_format {format:?} placement_usage {usage:?}{keyed}", root.describe_owner())
+}
+
 fn attachment_layer_limit(volume: bool, layers_or_depth: u32, mip: u32) -> u32 {
     if volume { layers_or_depth.checked_shr(mip).unwrap_or(0).max(1) } else { layers_or_depth }
 }
@@ -2509,7 +2522,8 @@ unsafe fn build(
                             root.views.sampled.is_some()
                         };
                         if !usage.contains(role_usage) && !has_role {
-                            return Err(allocation(format!("{key:?}: prebound image lacks {role_usage:?}")));
+                            return Err(allocation(format!("{key:?}: prebound image lacks {role_usage:?}; {}",
+                            describe_prebound(&prebound[&guest.backing], keyed.get(&guest.backing), format, usage))));
                         }
                         let view = unsafe {
                             create_view(device, &mut owned, image, view_type, mapped.format, range,
@@ -2560,7 +2574,8 @@ unsafe fn build(
                         {
                             PlacedView::Image { view, format, range, components: mapped.swizzle }
                         } else {
-                            ensure!(usage.contains(role_usage), "{key:?}: prebound image lacks {role_usage:?}");
+                            ensure!(usage.contains(role_usage), "{key:?}: prebound image lacks {role_usage:?}; {}",
+                                describe_prebound(&prebound[&guest.backing], keyed.get(&guest.backing), format, usage));
                             unsafe { create_view(device, &mut owned, image, view_type,
                                 mapped.format, range, role_usage, mapped.swizzle)? }
                         }
