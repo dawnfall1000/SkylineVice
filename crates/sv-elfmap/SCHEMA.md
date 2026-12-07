@@ -27,14 +27,14 @@ name	kind	key	va	size	stock	status	method	confidence	evidence
 | `key` | legacy 1.0 key: the 1.0 ELF VA this entry stood for (8 hex). Unique. Lets a consumer replace a hardcoded 1.0 literal `0xK` by `lookup_key(K)` mechanically. |
 | `va` | resolved ELF VA in the target ELF (8+ hex) or `-` when not resolved. |
 | `size` | bytes covered (function size, patch window length, data cell width; `0` unknown). |
-| `stock` | hex of the target ELF's bytes at `va` for `size` bytes (sites only, else `-`). Consumers compare this against their own stock expectations; for 1.0 it equals the installer's literal. |
+| `stock` | hex of the target ELF bytes at `va` (sites only, else `-`): `size` bytes, or `size - ioff` for a key inside an instruction (`evidence` has `in-insn+N`; the anchoring instruction starts at `va - N`). For 1.0 it equals the installer literal. |
 | `status` | `ok` (unique + verified) · `ambiguous` · `missing` · `mismatch` (found but stock bytes differ beyond relocated operands). Only `ok` rows may be used; consumers must **refuse** anything else by name. |
 | `method` | how found: `exact` (masked-signature unique hit), `xref` (via resolved neighbour: call edge, data xref, string), `offset` (site = resolved func + intra offset), `identity` (same sha256 as the carrier source), `crosscheck` (old→new matcher only). |
 | `confidence` | 0.00–1.00. `ok` rows are ≥ 0.90. |
 | `evidence` | `;`-separated short facts, e.g. `sig=3f2a..;callers=2/2;strs=1`. |
 
 Consumer API (Python): `tools/port/resolved.py` → `Resolved(path).va(name)` / `.va_key(0x0394D3F0)` /
-`.pe_rva(...)`; raises `KeyError` naming the entry if status ≠ `ok`. Rust: `sv_elfmap::Resolved`.
+`.pe_rva_key(...)` / `.stock_key(...)` / `.require_keys([...])`; raises `Refused` (a `KeyError`) naming the entry, status and evidence if status ≠ `ok`. Rust: `sv_elfmap::resolved::Resolved` (`va`, `va_key`, `pe_rva_key`).
 The JSON twin `resolved/<sha>.json` = `{"schema":"sv-elfmap/resolved/v1","elf_sha256":..,"pe_bias":..,
 "entries":[{...same columns...}]}`.
 
@@ -71,12 +71,27 @@ bytes.
 ```json
 {"schema":"sv-elfmap/carrier/v1","source_sha256":"8864ed04..","entries":[
  {"name":"..","kind":"func","key":"0394D3F0","size":N,"sig":"..","exact":"..",
-  "anchors":{"callers":["name"],"callees":["name"],"strs":["text"],"datas":["name"]}},
+  "via":[{"from":"Caller","at":77,"op":"C","pat":"pre|e8????????|post"}]},
  {"name":"F+1A","kind":"site","key":"..","func":"F","off":26,"size":5,
-  "stock":"e8xxxxxxxx","mask":"ff00000000"},
+  "stock":"e8xxxxxxxx","mask":"ff00000000","pat":"<48B ctx>|e8????????|<48B ctx>"},
+ {"name":"F+1F","kind":"site","func":"F","off":26,"ioff":5,...},      // key inside an instruction
  {"name":"g_..","kind":"data","key":"..","size":8,
-  "roles":[{"func":"F","off":12,"op":"r"}]}]}
+  "via":[{"from":"F","at":12,"op":"r","delta":0,"pat":".."},{"from":"g_base","at":40,"op":"p"}]},
+ {"name":"imp_..","kind":"import","nid":"xxxxxxxxxxx#A#B"},
+ {"name":"sub_..","kind":"func","aux":true,...}]}                     // anchor pulled in by others
 ```
-No entry stores a target VA; `key` is only the legacy label. Sources: `--names` (IDA md / rmap TSV),
+No entry stores a target VA; `key` is only the legacy label. `via` = in-edges from other entries
+(`from`); candidate = edge target in the target ELF + `delta`:
+
+| op | edge |
+|---|---|
+| `C` / `T` | direct call / tail jump at insn offset `at` of function `from` |
+| `r w m a c j` | rip-relative operand (read, write, rmw, lea, `call [rip]`, `jmp [rip]`) at insn offset `at` |
+| `p` | RELATIVE pointer cell at `from + at` (`from` = code-referenced anchor cell; `at` may be < 0) |
+| `n` | the cell `at` bytes from a cell pointing at `from` (pointer-run neighbour), unique only |
+
+Code edges are evaluated in identical (masked-signature) bodies at the same offset; in changed bodies
+the instruction is re-found by its `pat` (`pre|insn|post`, `??` = relocated byte). `ptr`-only edges
+never carry a changed function. Sources: `--names` (IDA md / rmap TSV),
 `--sites` (TSV `key\tsize\tstock\towner`, e.g. stage-audit app-windows with PE→ELF conversion),
 `--keys` (bare 1.0 VA list from the repo census).
