@@ -78,6 +78,8 @@ function check(base) {
         0x48,0x8d,0x3d,null,null,null,null,0xc5,0xf8,0x77,0xff,0x15,null,null,null,null,
         0x83,0xf8,1,0x0f,0x84,null,null,null,null,0x83,0xf8,3,0x0f,0x85]), "unrecognized placement detour");
     const success = body + 34 + (at(thunk, body + 30, 4) | 0);
+    requireField(bytes(thunk, success - 8, [0x31,0xc0,0xcd,0x41,0x0f,0x0b,0xeb,0xfc]),
+        "unexpected placement refusal continuation");
     const rejoin = success + 0xb6;
     requireField(at(thunk, rejoin, 1) === 0xe9 &&
         equal(add(thunk, rejoin + 5 + (at(thunk, rejoin + 1, 4) | 0)), add(base, 0x08540bc3)),

@@ -56,8 +56,10 @@ use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_guard_log::effect_bridge_result;
 use crate::vk_formats::{
-    EngineVkFormat, engine_bgra_attachment_to_vk, engine_depth_attachment_to_vk,
-    engine_format_to_vk, engine_view_type_to_vk, sampled_recipe_format_to_vk,
+    EngineVkFormat, alternate_recipe_format_to_vk, engine_bgra_attachment_to_vk,
+    engine_depth_attachment_to_vk,
+    engine_format_to_vk, engine_view_type_to_vk, recipe_view_formats_compatible,
+    sampled_recipe_format_to_vk,
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
@@ -1068,7 +1070,7 @@ fn identity(components: vk::ComponentMapping) -> bool {
     [components.r, components.g, components.b, components.a] == [vk::ComponentSwizzle::IDENTITY; 4]
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 enum ViewRecipe {
     Texture {
         base_mip: u32,
@@ -1077,7 +1079,7 @@ enum ViewRecipe {
         layers: u32,
         mode: u8,
         selector: u32,
-        route_override: u8,
+        alternate: Option<EngineVkFormat>,
         view_type: vk::ImageViewType,
     },
     Buffer {
@@ -1157,7 +1159,7 @@ fn texture_recipe(fields: &[u8; 0x1c], shape: TextureShape) -> Result<ViewRecipe
         layers,
         mode,
         selector: word(0),
-        route_override: fields[0x1b],
+        alternate: None,
         view_type,
     })
 }
@@ -1229,7 +1231,7 @@ mod w2_08_tests {
         let shape = BufferShape { elements: 0x8000, stride: 0x20, size: 0x100000 };
         let recipe = buffer_recipe(ViewRole::Storage, 0x1681, 0x88, 0, u32::MAX, 0, shape)
             .unwrap_or_else(|e| panic!("F10 alias 0x{:08X}: {e:#}", 0x063F_0200));
-        assert_eq!(recipe, ViewRecipe::Buffer { first: 0, count: 0x8000, stride: 0x20 });
+        assert!(matches!(recipe, ViewRecipe::Buffer { first: 0, count: 0x8000, stride: 0x20 }));
     }
 }
 
@@ -1434,11 +1436,11 @@ unsafe fn decode_views(
                             recipe: ViewRecipe::PreboundStorageAlias { format: alias.format } });
                         continue;
                     }
-                    let recipe = texture_recipe(&fields, texture).with_context(context)?;
+                    let mut recipe = texture_recipe(&fields, texture).with_context(context)?;
                     let ViewRecipe::Texture {
                         mode,
                         selector,
-                        route_override,
+                        ref mut alternate,
                         ..
                     } = recipe
                     else {
@@ -1452,15 +1454,25 @@ unsafe fn decode_views(
                         // sampled slot table, not a writable depth descriptor.
                         native_role = ViewRole::Sampled;
                     }
-                    // 08516E77 only overrides the route if both bytes are set.
-                    let alternate: u8 = unsafe { read(backing as *const u8, 0x4b) };
-                    if route_override == 1 && alternate != 0 {
-                        return Err(allocation(format!(
-                            "{}: unlowered recipe route override {alternate:#x}",
-                            context()
-                        )));
+                    // 08516E77..98 replaces the format AND swizzle after
+                    // constructing descriptor geometry. Nonzero modes bypass this branch.
+                    let code: u8 = unsafe { read(backing as *const u8, 0x4b) };
+                    if mode == 0 && fields[0x1b] == 1 && code != 0 {
+                        let view = alternate_recipe_format_to_vk(code, selector)
+                            .ok_or_else(|| allocation(format!(
+                                "{}: no native alternate format {code:#x} selector {selector:#x}", context()
+                            )))?;
+                        let root = texture_format(texture.format, usage)
+                            .filter(|root| recipe_view_formats_compatible(*root, view));
+                        if root.is_none() || packed_rgba8.contains(&backing) {
+                            return Err(allocation(format!(
+                                "{}: alternate {code:#x} incompatible with backing format {:#x}",
+                                context(), texture.format
+                            )));
+                        }
+                        *alternate = Some(view);
                     }
-                    if mode == 0
+                    if alternate.is_none() && mode == 0
                         && texture.format == 0x3d
                         && sampled_recipe_format_to_vk(texture.format, selector).is_none()
                     {
@@ -1639,6 +1651,12 @@ unsafe fn build(
         })
         .collect();
     let mut pending = Vec::with_capacity(sources.len());
+    let mut alternate_views = BTreeMap::<usize, Vec<(EngineVkFormat, ViewRole)>>::new();
+    for guest in &views {
+        if let ViewRecipe::Texture { alternate: Some(mapped), .. } = guest.recipe {
+            alternate_views.entry(guest.backing).or_default().push((mapped, guest.role));
+        }
+    }
     let mut guest_codes = BTreeMap::new();
     for (key, source) in sources {
         match source {
@@ -1723,6 +1741,7 @@ unsafe fn build(
                         pending.push(unsafe {
                             create_pending(
                                 instance, physical, device, &mut owned, key, desc, volume_depth,
+                                alternate_views.get(&row.backing).map(Vec::as_slice).unwrap_or_default(),
                                 row.first, row.last,
                             )?
                         });
@@ -1731,7 +1750,7 @@ unsafe fn build(
                         let desc = NativeTransientDesc::Buffer { size: shape.size };
                         pending.push(unsafe {
                             create_pending(
-                                instance, physical, device, &mut owned, key, desc, None,
+                                instance, physical, device, &mut owned, key, desc, None, &[],
                                 row.first, row.last,
                             )?
                         });
@@ -1764,6 +1783,7 @@ unsafe fn build(
                     key,
                     enrollment.desc,
                     None,
+                    &[],
                     enrollment.first_pass,
                     enrollment.last_pass,
                 )?
@@ -2076,7 +2096,7 @@ unsafe fn build(
                     layers,
                     mode,
                     selector,
-                    route_override: _,
+                    alternate,
                     view_type,
                 },
                 PlacedHandle::Image {
@@ -2091,7 +2111,9 @@ unsafe fn build(
             ) => {
                 let code = guest_codes[&key];
                 let depth = image_aspects(format) != vk::ImageAspectFlags::COLOR;
-                let mapped = if depth {
+                let mapped = if alternate.is_some() {
+                    alternate
+                } else if depth {
                     // Mode 0 for 28/37 is a scalar color encoding of the same depth plane.
                     // 14/76 use the stock special plane builders, not a byte-compatible
                     // interleaved color reinterpretation.
@@ -2113,7 +2135,7 @@ unsafe fn build(
                 } else {
                     None
                 }
-                .filter(|recipe| recipe.format == format)
+                .filter(|recipe| alternate.is_some() || recipe.format == format)
                 .ok_or_else(|| {
                     allocation(format!(
                         "{key:?}: format {code:#x} mode {mode:#x} has no compatible native view"
@@ -2130,10 +2152,42 @@ unsafe fn build(
                 } else {
                     vk::ImageUsageFlags::SAMPLED
                 };
-                if guest.role == ViewRole::Storage && (depth || !identity(mapped.swizzle)) {
+                let storage_features = guest.role != ViewRole::Storage ||
+                    !alternate_views.contains_key(&guest.backing) ||
+                    unsafe { instance.get_physical_device_format_properties(physical, mapped.format) }
+                        .optimal_tiling_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE);
+                if guest.role == ViewRole::Storage && (depth || !identity(mapped.swizzle) || !storage_features) {
                     return Err(allocation(format!(
                         "{key:?}: depth/non-identity storage view has no exact native mapping"
                     )));
+                }
+                if alternate.is_some() && residence == Residence::Prebound {
+                    // A borrowed image cannot be retrofitted with a format list. Even
+                    // for the same VkFormat, don't relabel its existing view's swizzle.
+                    if mapped.format != format {
+                        return Err(allocation(format!(
+                            "{key:?}: prebound owner did not publish the alternate {:?} view", mapped.format
+                        )));
+                    }
+                    let root = &prebound[&guest.backing];
+                    let has_role = if guest.role == ViewRole::Storage {
+                        if root.storage_alias.is_some() {
+                            return Err(allocation(format!(
+                                "{key:?}: prebound storage requires the producer's exact alias record"
+                            )));
+                        }
+                        root.views.storage.is_some()
+                    } else {
+                        root.views.sampled.is_some()
+                    };
+                    if !usage.contains(role_usage) && !has_role {
+                        return Err(allocation(format!("{key:?}: prebound image lacks {role_usage:?}")));
+                    }
+                    placed_views.insert(guest.record, (key, guest.role, unsafe {
+                        create_view(device, &mut owned, image, view_type, mapped.format, range,
+                            role_usage, mapped.swizzle)?
+                    }, depth_planes));
+                    continue;
                 }
                 if residence == Residence::Prebound && !depth {
                     let texture = prebound
@@ -2199,7 +2253,7 @@ unsafe fn build(
                             &mut owned,
                             image,
                             view_type,
-                            format,
+                            mapped.format,
                             range,
                             role_usage,
                             mapped.swizzle,
@@ -2443,6 +2497,7 @@ unsafe fn create_pending(
     key: TransientKey,
     desc: NativeTransientDesc,
     volume_depth: Option<u32>,
+    alternate: &[(EngineVkFormat, ViewRole)],
     first: u32,
     last: u32,
 ) -> Result<Pending> {
@@ -2467,17 +2522,41 @@ unsafe fn create_pending(
             let max_mips = u32::BITS - max_dimension.leading_zeros();
             // ALIAS_BIT is not set: aliases never reinterpret each other's
             // contents; they discard via UNDEFINED (resources.md 11970–11976).
-            let limits = unsafe {
-                instance.get_physical_device_image_format_properties(
-                    physical,
-                    format,
-                    image_type,
-                    vk::ImageTiling::OPTIMAL,
-                    usage,
-                    vk::ImageCreateFlags::empty(),
-                )
+            let mut view_formats = vec![format];
+            for &(view, role) in alternate {
+                let (required_usage, required_features) = match role {
+                    ViewRole::Sampled => (vk::ImageUsageFlags::SAMPLED, view.required_features),
+                    ViewRole::Storage if identity(view.swizzle) => (vk::ImageUsageFlags::STORAGE,
+                        vk::FormatFeatureFlags::STORAGE_IMAGE),
+                    _ => return Err(allocation(format!("{key:?}: alternate {:?} has no exact {role:?} view", view.format))),
+                };
+                let features = unsafe { instance.get_physical_device_format_properties(physical, view.format) }
+                    .optimal_tiling_features;
+                if !features.contains(required_features) {
+                    return Err(allocation(format!("{key:?}: alternate {:?} lacks {required_features:?}", view.format)));
+                }
+                usage |= required_usage;
+                if !view_formats.contains(&view.format) {
+                    view_formats.push(view.format);
+                }
             }
-            .map_err(|error| allocation(format!("{format:?} {usage:?} unsupported: {error}")))?;
+            let flags = if view_formats.len() > 1 {
+                // The union of root and view usages need not be supported by
+                // every format (e.g. RGB9E5 can be sampled but not stored).
+                vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE
+            } else {
+                vk::ImageCreateFlags::empty()
+            };
+            let mut query_list = vk::ImageFormatListCreateInfo::default().view_formats(&view_formats);
+            let mut query = vk::PhysicalDeviceImageFormatInfo2::default()
+                .format(format).ty(image_type).tiling(vk::ImageTiling::OPTIMAL).usage(usage).flags(flags);
+            if !flags.is_empty() {
+                query = query.push_next(&mut query_list);
+            }
+            let mut limits = vk::ImageFormatProperties2::default();
+            unsafe { instance.get_physical_device_image_format_properties2(physical, &query, &mut limits) }
+                .map_err(|error| allocation(format!("{key:?}: {view_formats:?} {usage:?} unsupported: {error}")))?;
+            let limits = limits.image_format_properties;
             if extent.width > limits.max_extent.width
                 || extent.height > limits.max_extent.height
                 || depth > limits.max_extent.depth
@@ -2489,7 +2568,9 @@ unsafe fn create_pending(
                     extent.width, extent.height
                 )));
             }
-            let info = vk::ImageCreateInfo::default()
+            let mut create_list = vk::ImageFormatListCreateInfo::default().view_formats(&view_formats);
+            let mut info = vk::ImageCreateInfo::default()
+                .flags(flags)
                 .image_type(image_type)
                 .format(format)
                 .extent(vk::Extent3D {
@@ -2504,6 +2585,9 @@ unsafe fn create_pending(
                 .usage(usage)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE)
                 .initial_layout(vk::ImageLayout::UNDEFINED);
+            if !flags.is_empty() {
+                info = info.push_next(&mut create_list);
+            }
             let image = unsafe { device.create_image(&info, None) }
                 .map_err(|error| allocation(format!("vkCreateImage {key:?}: {error}")))?;
             owned.images.push(image);

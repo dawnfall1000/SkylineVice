@@ -14,8 +14,9 @@ calls ``skylinevice_place_transient_slot(image, slot, rows, count)``:
   skips the stock planner, the legacy table walk at ``0852FF57`` and the
   deferred/final view drains ``08530137..08530BBE`` for this slot only.
 * 3: native allocation/device failure; ``INT 41`` (the planner-NULL assertion
-  class at ``0852FEFC``) then ``UD2``; never resume into the legacy phases.
-* anything else: focused ``UD2``.
+  class at ``0852FEFC``) in the thunk, then a terminal UD2 loop.
+  The survey stops at the marked INT41 instead of skipping into a legacy drain.
+* anything else: focused terminal ``UD2``, tagged for the survey.
 
 The stock planner itself stays fenced by ``attach_ps5_arena.py``
 (``LEGACY_TRANSIENT_PLANNER`` UD2 at its entry); this cut never calls it.
@@ -99,16 +100,17 @@ def install_row252_placement(scene_code, scene_code_rva, export_iat_rva,
     t.emit("83f801")
     t.rel("0f84", "native")
     t.emit("83f803")
-    t.rel("0f85", "reject")
-    # Allocation failure (3): rejoin the stock failure path with the NULL the
-    # stock planner would return (0852FEF7 test rax,rax / int 0x41). Never fall
-    # into the native arm: a skipped trap there restored the frame twice.
+    t.rel("0f85", "invalid")
+    # Allocation failure (3): keep the stock assertion class, but do not
+    # jump to stock INT41: skipping that instruction enters the legacy drain.
     t.restore()
-    t.emit("31c0")  # xor eax,eax
-    t.resume(sym("Row252PlacementAnchorsAnchor5"))
+    t.emit("31c0cd410f0bebfc")  # NULL, INT41, terminal UD2/backedge
     t.at("native")
     t.restore()
     t.resume(REJOIN)
+    t.at("invalid")
+    t.restore()
+    t.emit("0f0bebfc52323532")  # terminal UD2/backedge plus survey tag R252
     fragment.extend(t.finish())
 
     t = begin(*RESET)
