@@ -167,6 +167,7 @@ SVTRACE_EXPORT void sv_trace_request_capture(int frames);
 SVTRACE_EXPORT void sv_trace_mark(const char* text);
 // The core's flip index.
 SVTRACE_EXPORT uint64_t sv_trace_flip_index();
+SVTRACE_EXPORT void     sv_trace_on_flip(int flip);
 }
 
 #endif

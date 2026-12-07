@@ -669,4 +669,8 @@ SVTRACE_EXPORT void sv_trace_mark(const char* text) {
 
 SVTRACE_EXPORT uint64_t sv_trace_flip_index() { return SvTrace::FlipIndex(); }
 
+// Bridge mode: the arena owns presentation, so Kyty's own flip handler never runs. The arena's
+// present owner calls this once per title flip to drive capture windows and control polling.
+SVTRACE_EXPORT void sv_trace_on_flip(int flip) { SvTrace::OnFlip(flip); }
+
 } // extern "C"
