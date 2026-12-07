@@ -857,18 +857,24 @@ function ps5Survey(secondChance) {
             command("r @$t19=1"); // Handled: re-execute the same instruction.
             return;
         }
-        let kind = "other", resume = null, terminalUd2 = false;
+        let kind = "other", resume = null, terminalUd2 = false, placementRefusal = false;
         const ip = ex.ip, executeAV = ex.code === 0xc0000005 && ex.access === 8;
         const opcode = codeAddress(img, ip) ? tryRead(ip, 2, 1) : null;
         let instructionBytes = null;
         if (!executeAV && opcode && opcode[0] === 0xcd && (opcode[1] === 0x29 || opcode[1] === 0x41)) {
             kind = "int41";
-            resume = {ip: ip + 2, zero: "rax"};
+            // Row-252 native INT41 is followed by a terminal UD2/backedge.
+            // Never fabricate a continuation for an unpublished placement.
+            const tail = tryRead(ip + 2, 4, 1);
+            placementRefusal = opcode[1] === 0x41 && !!tail && byteString(tail) === "0f0bebfc";
+            if (!placementRefusal) resume = {ip: ip + 2, zero: "rax"};
             instructionBytes = byteString(opcode);
         } else if (ex.code === 0xc000001d && opcode && opcode[0] === 0x0f && opcode[1] === 0x0b) {
             kind = "ud2";
             const tail = tryRead(ip + 2, 2, 1);
             terminalUd2 = !!tail && tail[0] === 0xeb && tail[1] === 0xfc;
+            const tag = terminalUd2 ? tryRead(ip + 4, 4, 1) : null;
+            placementRefusal = !!tag && byteString(tag) === "52323532";
             if (!terminalUd2) resume = {ip: ip + 2, zero: null};
             instructionBytes = byteString(opcode);
         } else if (ex.code === 0xc0000005) {
@@ -931,7 +937,8 @@ function ps5Survey(secondChance) {
             discovery = discoveryMode();
         }
         const eventCap = discovery ? 100000 : maxEvents, streakCap = discovery ? 1000 : maxDistinctAVs;
-        const reason = executeAV ? "execute-av" : sequence >= eventCap ? "event-cap" :
+        const reason = placementRefusal ? "row252-placement-refusal" :
+            executeAV ? "execute-av" : sequence >= eventCap ? "event-cap" :
             streak && streak.sites.size >= streakCap ? "av-streak" : terminal ? "second-chance" :
             terminalUd2 ? "terminal-ud2" : resume === null ? (kind === "av" ? "undecodable-av" : "unsupported") : null;
         event.action = reason ? "stop" : "skip";

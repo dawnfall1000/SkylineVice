@@ -19,11 +19,11 @@ pub struct EngineVkFormat {
     pub required_features: vk::FormatFeatureFlags,
 }
 
-/// The ordinary path (mode 0) uses the base table's default routing. This is
-/// NOT the option-1 route override at recipe+0x1b, or a request to alias an
-/// existing VkImage with a different VkFormat. Resolve format inheritance and
-/// prove image/view compatibility in the caller. Mode 1 and 2 require a real
-/// depth/stencil producer and plane; metadata modes 3..6 are not image views.
+/// The ordinary path (mode 0) uses the base table's default routing. For an
+/// active option-1 override at recipe+0x1b, call `alternate_recipe_format_to_vk`
+/// with the second engine format (backing+0x4b) instead. Resolve format
+/// inheritance and prove image/view compatibility in the caller. Mode 1 and 2
+/// require a real depth/stencil producer and plane; modes 3..6 are not image views.
 pub fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
     use vk::{ComponentSwizzle as S, Format as F};
     if view_mode != 0 {
@@ -144,6 +144,49 @@ pub fn sampled_recipe_format_to_vk(code: u8, selector: u32) -> Option<EngineVkFo
     engine_format_to_vk(code, 0)
 }
 
+/// Option 1 (`08516E77` -> `01342F90`): select a second format using the
+/// same recipe dword. Only 0x3D uses that dword as a raw component route.
+/// The image encoder masks it to twelve bits (`08F257BE`).
+pub fn alternate_recipe_format_to_vk(code: u8, selector: u32) -> Option<EngineVkFormat> {
+    use vk::ComponentSwizzle as S;
+    if code != 0x3d || matches!(selector, 2 | 0x204) {
+        return sampled_recipe_format_to_vk(code, selector);
+    }
+    let lane = |shift: u32| match (selector >> shift) & 7 {
+        0 | 5 | 6 => Some(S::ZERO), // R8 has no G or B
+        1 | 7 => Some(S::ONE),    // R8 has implicit A=1
+        4 => Some(S::R),
+        _ => None,              // reserved selectors 2 and 3
+    };
+    let mut mapped = engine_format_to_vk(code, 0)?;
+    mapped.swizzle = vk::ComponentMapping { r: lane(0)?, g: lane(3)?, b: lane(6)?, a: lane(9)? };
+    Some(mapped)
+}
+
+/// Class compatibility for formats in this engine table (no multiplanar or
+/// alpha-only formats). Single-texel color formats are in the Vulkan texel
+/// bit-width classes. Block-compressed classes are per BC family, not size.
+pub fn recipe_view_formats_compatible(root: EngineVkFormat, view: EngineVkFormat) -> bool {
+    use vk::Format as F;
+    if root.aspect != vk::ImageAspectFlags::COLOR || view.aspect != root.aspect {
+        return false;
+    }
+    if root.format == view.format {
+        return true;
+    }
+    if root.block_extent.width == 1 && view.block_extent.width == 1 {
+        return root.bytes_per_block == view.bytes_per_block;
+    }
+    matches!((root.format, view.format),
+        (F::BC1_RGBA_UNORM_BLOCK | F::BC1_RGBA_SRGB_BLOCK, F::BC1_RGBA_UNORM_BLOCK | F::BC1_RGBA_SRGB_BLOCK)
+        | (F::BC2_UNORM_BLOCK | F::BC2_SRGB_BLOCK, F::BC2_UNORM_BLOCK | F::BC2_SRGB_BLOCK)
+        | (F::BC3_UNORM_BLOCK | F::BC3_SRGB_BLOCK, F::BC3_UNORM_BLOCK | F::BC3_SRGB_BLOCK)
+        | (F::BC4_UNORM_BLOCK | F::BC4_SNORM_BLOCK, F::BC4_UNORM_BLOCK | F::BC4_SNORM_BLOCK)
+        | (F::BC5_UNORM_BLOCK | F::BC5_SNORM_BLOCK, F::BC5_UNORM_BLOCK | F::BC5_SNORM_BLOCK)
+        | (F::BC6H_UFLOAT_BLOCK | F::BC6H_SFLOAT_BLOCK, F::BC6H_UFLOAT_BLOCK | F::BC6H_SFLOAT_BLOCK)
+        | (F::BC7_UNORM_BLOCK | F::BC7_SRGB_BLOCK, F::BC7_UNORM_BLOCK | F::BC7_SRGB_BLOCK))
+}
+
 #[cfg(test)]
 #[test]
 fn row252_option_one_uses_the_second_engine_format_and_its_own_route() {
@@ -151,12 +194,28 @@ fn row252_option_one_uses_the_second_engine_format_and_its_own_route() {
     let root = engine_format_to_vk(0x2a, 0).unwrap();
     let rgb9e5 = sampled_recipe_format_to_vk(0x43, 2).unwrap();
     assert_eq!(rgb9e5.format, F::E5B9G9R9_UFLOAT_PACK32);
+    // Nonzero rows of the verified 01342F90 jump table at selector 2.
+    let stock = [
+        0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+        0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x18, 0x19, 0x1a, 0x1c, 0x1d,
+        0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a,
+        0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b,
+        0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x47, 0x48, 0x4a, 0x4b, 0x4d,
+        0x4e, 0x50, 0x51, 0x53, 0x54, 0x55, 0x56, 0x57, 0x5b, 0x5f, 0x60,
+        0x62, 0x63, 0x73, 0x76, 0x7f,
+    ];
+    for code in u8::MIN..=u8::MAX {
+        assert_eq!(alternate_recipe_format_to_vk(code, 2).is_some(), stock.contains(&code), "{code:#x}");
+    }
     assert!(recipe_view_formats_compatible(root, rgb9e5));
     assert!(!recipe_view_formats_compatible(engine_format_to_vk(0x3d, 0).unwrap(), rgb9e5));
     assert!(recipe_view_formats_compatible(engine_format_to_vk(0x47, 0).unwrap(), engine_format_to_vk(0x48, 0).unwrap()));
     assert!(!recipe_view_formats_compatible(engine_format_to_vk(0x4a, 0).unwrap(), engine_format_to_vk(0x4d, 0).unwrap()));
     assert_eq!(sampled_recipe_format_to_vk(0x5b, 2).unwrap().swizzle.r, S::B);
     assert!(sampled_recipe_format_to_vk(0x3d, 3).is_none());
+    assert!(alternate_recipe_format_to_vk(0x3d, 3).is_none());
+    let alpha = alternate_recipe_format_to_vk(0x3d, 0x10800).unwrap().swizzle;
+    assert_eq!([alpha.r, alpha.g, alpha.b, alpha.a], [S::ZERO, S::ZERO, S::ZERO, S::R]);
 }
 
 /// Render-produced 0x57 uses logical RGBA over native BGRA channel order.

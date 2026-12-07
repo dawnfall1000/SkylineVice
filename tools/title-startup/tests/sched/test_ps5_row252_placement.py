@@ -113,6 +113,8 @@ def preflight():
                 assert out == (scene, iats, patches)
             out = scene, iats, patches
     assert len(out[1]) == 2 and len(out[2]) == 2
+    assert out[0].count(bytes.fromhex("31c0cd410f0bebfc")) == 1
+    assert out[0].count(bytes.fromhex("0f0bebfc52323532")) == 1
     print(f"{len(windows)} windows match ELF and baseline; staged PE anchors match and "
           f"both cuts carry a JMP; {len(remaining)} remaining "
           f"transition cuts do not overlap; {len(out[0])} thunk bytes", flush=True)
@@ -340,6 +342,8 @@ pub extern "system" fn fixture_sampled(base: usize, record: usize, code: u32) ->
     let target = match code {
         0x3d => (F::R8_UNORM, [S::IDENTITY; 4]),
         0x41 => (F::R8_UNORM, [S::ZERO, S::ZERO, S::ZERO, S::R]),
+        0x43 => (F::E5B9G9R9_UFLOAT_PACK32, [S::IDENTITY; 4]),
+        0x5b => (F::R8G8B8A8_SRGB, [S::B, S::G, S::R, S::A]),
         0x57 => (F::R8G8B8A8_UNORM, [S::B, S::G, S::R, S::A]),
         0x73 => (F::B4G4R4A4_UNORM_PACK16, [S::G, S::R, S::A, S::B]),
         0x7f => (F::R4G4_UNORM_PACK8, [S::G, S::G, S::G, S::R]),
@@ -654,7 +658,18 @@ def execute(scene, iats, patches, dll_path):
             assert dll.fixture_sampled(base, base + sa, fmt) == 1
             assert run(reset_stub) == 0x2201
 
-        for selector, override, alternate in ((0, 0, 0), (3, 0, 0), (0x10204, 0, 0), (2, 1, 0x57)):
+        # Option 1 chooses the alternate descriptor format and component route.
+        for fmt, option, alternate, expected in (
+                (0x2A, 1, 0x43, 0x43), (0x43, 1, 0x43, 0x43),
+                (0x57, 1, 0x5B, 0x5B), (0x57, 2, 0x43, 0x57), (0x57, 1, 0, 0x57)):
+            backing(ta, 0x0981, 0x31, 0, w=64, h=32, fmt=fmt)
+            put(ta + 0x4B, bytes([alternate]))
+            setup([(ta, 0x10, 0x12)], ([view(sa, ta, recipe=sampled_recipe(2, route_override=option))], [], []))
+            assert place(1) == 0x1111, (fmt, option, alternate)
+            assert dll.fixture_sampled(base, base + sa, expected) == 1
+            assert run(reset_stub) == 0x2201
+
+        for selector, override, alternate in ((0, 0, 0), (3, 0, 0), (0x10204, 0, 0), (2, 1, 0x57), (2, 1, 0xff)):
             backing(ta, 0x0981, 0x31, 0, w=64, h=32, fmt=0x3D)
             put(ta + 0x4B, bytes([alternate]))
             setup([(ta, 0x10, 0x12)], ([view(sa, ta, recipe=sampled_recipe(selector, route_override=override))], [], []))
