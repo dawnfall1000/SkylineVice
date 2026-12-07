@@ -121,7 +121,7 @@ fn same_value(a: [[f32; 4]; 2], b: [[f32; 4]; 2]) -> bool {
 unsafe fn admit(image: usize, hal: usize, rbp: usize) -> Result<(usize, usize)> {
     ensure!(image != 0 && hal != 0 && rbp != 0, "missing surface fill identity");
     ensure!(
-        unsafe { read::<usize>(hal + 0x258) } == 0 && unsafe { read::<usize>(hal + 0x9ba0) } == 0,
+        unsafe { read::<usize>(hal + 0x9ba0) } == 0,
         "surface fill with a legacy context"
     );
     // 08D05184 and 08D05604 read the context unless both dirty words are zero.
@@ -147,7 +147,8 @@ unsafe fn admit(image: usize, hal: usize, rbp: usize) -> Result<(usize, usize)> 
 }
 
 /// Op 0, `08D05372`: the clip rows for the stock `[RCX+1E0/1F0]` reads.
-/// Returns `scratch - 0x1E0` or 0 for the focused stop.
+/// Returns `scratch - 0x1E0` (no MatrixState), the verified MatrixState, or 0
+/// for the focused stop.
 unsafe fn op_clip(image: usize, hal: usize, rbp: usize) -> Result<usize> {
     let (child_frame, parent) = unsafe { admit(image, hal, rbp)? };
     let target = ordered_ui_target(image, parent)?;
@@ -200,6 +201,18 @@ unsafe fn op_clip(image: usize, hal: usize, rbp: usize) -> Result<usize> {
         });
         Ok(inputs.clip)
     })?;
+    // r78: an initialised HAL owns a CPU MatrixState at +258 whose +1E0/+1F0
+    // rows the stock child viewport (00514F10) just composed. They must be the
+    // native composition bit for bit; the stock reads then use them directly.
+    let matrix: usize = unsafe { read(hal + 0x258) };
+    if matrix != 0 {
+        let engine: [[f32; 4]; 2] = [unsafe { read(matrix + 0x1e0) }, unsafe { read(matrix + 0x1f0) }];
+        ensure!(
+            engine.iter().flatten().zip(clip.iter().flatten()).all(|(e, n)| e.to_bits() == n.to_bits()),
+            "MatrixState clip rows {engine:?} differ from the native composition {clip:?}"
+        );
+        return Ok(matrix);
+    }
     let address = SCRATCH.with(|scratch| {
         let rows = [clip[0], clip[1]].concat();
         unsafe { std::ptr::copy_nonoverlapping(rows.as_ptr(), scratch.0.get().cast::<f32>(), 8) };

@@ -75,7 +75,11 @@ def build_clip(base, iat):
     """08D05372: native clip rows scratch for the `[HAL+258]+1E0/1F0` reads."""
     va, original, rejoin, op = CLIP_SITE
     t = _Thunk(base, va + SHIFT, original, {"fill": iat})
-    t.emit("4883bb5802000000")                  # cmp qword [rbx+258],0: legacy context
+    # r78: only a live console context [rbx+9BA0] keeps the stock-only path.
+    # With an initialised HAL [rbx+258] is its CPU MatrixState; the bridge then
+    # verifies its +1E0/+1F0 rows against the native composition and returns
+    # the MatrixState itself (RAX = MatrixState), so the stock reads proceed.
+    t.emit("4883bba09b000000")
     t.rel("0f85", "stock")
     # (image, HAL=RBX, 08D05150 frame RBP, op)
     t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
@@ -99,7 +103,7 @@ def build_draw(base, iat):
     """08D054C8: replace `call 009210C0` .. `Submit` with the native typed draw."""
     va, original, rejoin, op = DRAW_SITE
     t = _Thunk(base, va + SHIFT, original, {"fill": iat})
-    t.emit("4883bb5802000000")
+    t.emit("4883bba09b000000")                  # r78: console context [rbx+9BA0]
     t.rel("0f85", "stock")
     t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
     t.emit(b"\xb9" + struct.pack("<I", op))

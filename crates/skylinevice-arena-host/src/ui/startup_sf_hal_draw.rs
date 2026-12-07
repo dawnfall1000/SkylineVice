@@ -1,0 +1,587 @@
+//! r78: native owner of the console half of the Scaleform prepared-batch draw
+//! `01A1FFA0` (`DrawRetailUiPreparedPrimitiveBatches`, Scaleform
+//! `ShaderHAL::DrawProcessedPrimitive`, HAL vslot +198) with the null console
+//! context `[HAL+9BA0]`. ELF VAs; PE RVA = VA + 0x10000. Static map in
+//! `census/r78-sfhal-map.tsv`; installer `attach_ps5_sf_hal_draw.py`.
+//!
+//! The engine keeps every CPU decision: the material (`01A2043B`, native
+//! receipt `startup_sf_child_material`), the uniform packing into
+//! `HAL+12B0` and its dirty-range scan, the blend-mode selection, the mesh
+//! cache (conversion, placement, LRU, retirement). This owner replaces only
+//! the six console windows (ops 0..6, see the installer) and records one
+//! Vulkan indexed draw per engine batch into the ordered UI target:
+//!
+//! * **Programs.** The linked pass the material selected is joined with the
+//!   mounted FXDB by the same `bound_pass_is` identity the reader pipelines use,
+//!   and lowered by `sv-shader` through the shared binder (`SvRoute`). At this
+//!   menu the pairs are `scaleform_shaders_base2` VS 102 / `scaleform_shaders_base`
+//!   PS 119 (`VBatchVertexEAlpha` / `FVertexEAlpha`) and VS 106 / PS 127
+//!   (`VBatchVertexCxformEAlpha` / `FVertexCxformEAlpha`): stock capture shader
+//!   hashes f2f6af20bb917844/44dbed3fe69fc2b4 and 86f7ddcb5cce2701/dd676f6833d36e5b.
+//! * **Constants.** `00090520 PublishTransientShaderConstantRecord` copies the
+//!   dirty vec4 range of the stage's uniform array into a transient span and
+//!   publishes it as pass table F slot `[[HAL+2580]+0A]>>2` (VS) / `+0C>>2`
+//!   (PS) (`ctx+5540[slot]`, record `ctx+73C0+64*slot`). The VS reads its batch
+//!   rows from that span by device address (`s_load_dwordx2 s[8:9],[s10]`, then
+//!   `flat_load_dwordx4` at `rows + 16*int(z*510+k)` / `z*1020` with z the
+//!   UNORM8 batch index): sv-shader reflects it as the StorageBuffer
+//!   `USER[2][0]+0`. Natively the exact same bytes are kept per HAL and slot (a
+//!   slot without a new dirty range keeps its last span, as the context does)
+//!   and uploaded as that storage buffer.
+//! * **Geometry.** Vertex/index bytes are the engine's mesh-cache pages,
+//!   mirrored by `startup_ui_cache_mirror` and made current at the draw;
+//!   stream offset `[entry+70]`, stride `[[batch+30]]`, first index
+//!   `[entry+80]>>1`, count `[entry+5C]`, UINT16. The vertex declaration record
+//!   `[[[HAL+2578]+10]+10]` resolves the reflected fetches through the shared
+//!   `authored_vertex_inputs` / `vk_formats` contract.
+//! * **Fixed function.** The Begun state of the native child begin (depth /
+//!   stencil, raster, primitive) with the pass record override and the colour
+//!   id the engine selected at `01A210E6` (`word [HAL+9F02+2*idx]`), resolved
+//!   through the engine interner tables (`0E389002`, `0E385E9A`, `0E384CFC`).
+//!   Viewport: the native child viewport publication (bit-checked against the
+//!   stock `00514F10` result at `00515217`). Scissor: the frame's pending
+//!   scissor (the regular frame's own owner of `ctx+12200`).
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+
+use super::child_begin::{self, BeginState};
+use super::child_material::{SfChildMaterial, ordered_draw_material};
+use super::{WORKER_CONTEXT, effect_bridge_result, ordered_ui_target, record_attachment_scope};
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_reader_chokes::{Lease, Recording};
+use crate::startup_reader_draws::{
+    self as draws, BufferSlice, DescriptorResource, DescriptorWrite, DrawCall, NativeDraw, SlotTarget, Table,
+};
+use crate::startup_sv_pixel_binding::binder::{self, FixedGraphics, SvRoute};
+use crate::startup_ui_ingress::ordinary_targets;
+use crate::startup_ui_menu_graphics as menu;
+
+const PE: usize = 0x10000;
+const OP_CONST: u32 = 0;
+const OP_DECL: u32 = 1;
+const OP_TEX: u32 = 2;
+const OP_COLOUR: u32 = 3;
+const OP_STREAMS: u32 = 4;
+const OP_SUBMIT: u32 = 5;
+const OP_INSTANCED: u32 = 6;
+// GPR spill written by the thunk's _SAVE (r11 slot carries R13 for op 0).
+const F_R11: usize = 0;
+const F_R8: usize = 3;
+const F_RDI: usize = 4;
+const F_RSI: usize = 5;
+const F_RDX: usize = 6;
+const F_RCX: usize = 7;
+const F_RAX: usize = 8;
+// HAL fields (01A1FFA0 / 01A20D6F..).
+const HAL_CONTEXT: usize = 0x9ba0;
+const HAL_SLOTS: usize = 0x2580;
+const HAL_TEX_COUNT: usize = 0x9b60;
+const ENTRY_INDEX_COUNT: usize = 0x5c;
+const ENTRY_VERTEX_PAGE: usize = 0x60;
+const ENTRY_INDEX_PAGE: usize = 0x68;
+const ENTRY_VERTEX_OFFSET: usize = 0x70;
+const ENTRY_INDEX_OFFSET: usize = 0x80;
+const PAGE_RECORD: usize = 0x60;
+const BATCH_ENTRY: usize = 0x20;
+const BATCH_TYPE: usize = 0x28;
+const BATCH_FORMAT: usize = 0x30;
+/// Pass record flag byte: bit 2 overrides the colour id (`01A242C3..01A243BD`).
+const RECORD_FLAGS: usize = 0xa;
+
+unsafe fn rd<T: Copy>(address: usize) -> T {
+    unsafe { (address as *const T).read_unaligned() }
+}
+
+/// Pipeline key of one lowered pass under one fixed-function state.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) struct DrawKey {
+    colour: u16,
+    depth: u16,
+    raster: u8,
+    primitive: u8,
+    stride: u32,
+    attributes: Vec<(u32, i32, u32)>,
+    color_format: i32,
+    depth_format: i32,
+    context_mask: u8,
+}
+
+#[derive(Default)]
+struct HalShadow {
+    /// Pass table F span per (stage 0 = VS / 1 = PS, slot): the bytes the last
+    /// `00090520` publication would have copied.
+    constants: HashMap<(u8, u16), Arc<Vec<u8>>>,
+    /// The last published vertex declaration record (`ctx+121D0`).
+    declaration: usize,
+    /// Texture words count at the last draw (`HAL+9B60`), for the refusal text.
+    texture_words: u32,
+}
+
+#[derive(Clone, Copy)]
+struct Streams {
+    draw_rbp: usize,
+    batch: usize,
+    entry: usize,
+    vertex_record: usize,
+    index_record: usize,
+    vertex_offset: u64,
+    stride: u32,
+}
+
+type RouteKey = (&'static str, usize, usize);
+
+#[derive(Default)]
+struct State {
+    shadows: HashMap<usize, HalShadow>,
+    streams: Option<Streams>,
+    routes: HashMap<RouteKey, SvRoute<DrawKey>>,
+    readiness: Option<Arc<EffectReadiness>>,
+    draws: u64,
+}
+
+thread_local! {
+    static STATE: std::cell::RefCell<State> = std::cell::RefCell::new(State::default());
+}
+
+/// `01A1FFA0` frame -> ordered parent frame, through the material owner's
+/// admitted chains (ordinary ring draw or complex-mesh emit).
+fn parent_of(image: usize, hal: usize, draw_rbp: usize) -> Result<(SfChildMaterial, usize)> {
+    let material = ordered_draw_material(image, hal, draw_rbp)?;
+    let parent = super::child_material::draw_parent(image, draw_rbp)?;
+    Ok((material, parent))
+}
+
+/// Op 0, `01A20D6F`: the two stock publications of `01A20D9C..01A20E23`.
+/// `eax..r8d` / `r12d..r13d` are vec4 location ranges, `ecx` / `ebx` the first
+/// float of each range in the uniform array `[rbp-0xD0]`.
+unsafe fn op_constants(hal: usize, regs: *const usize, rbp: usize, rbx: usize, r12: usize) -> Result<()> {
+    unsafe {
+        let base: usize = rd(rbp - 0xd0);
+        let slots: usize = rd(hal + HAL_SLOTS);
+        ensure!(base != 0 && slots != 0, "Scaleform constant publication without its uniform array or slot table");
+        let vs_end = *regs.add(F_RAX) as u32 as i32;
+        let vs_start = *regs.add(F_R8) as u32 as i32;
+        let vs_first = *regs.add(F_RCX) as u32 as i32;
+        let ps_end = r12 as u32 as i32;
+        let ps_start = *regs.add(F_R11) as u32 as i32;
+        let ps_first = rbx as u32 as i32;
+        let mut publish = |stage: u8, word: u16, end: i32, start: i32, first: i32| -> Result<()> {
+            // 01A20D8F / 01A20DE7: no slot, nothing published.
+            if word == 0 {
+                return Ok(());
+            }
+            let bytes = (end.wrapping_sub(start) as u32).wrapping_shl(4);
+            if bytes == 0 {
+                return Ok(()); // 01A20D9A / 01A20DF3: no dirty vec4, the slot keeps its span
+            }
+            ensure!(bytes <= 0x1_0000 && first >= 0, "Scaleform constant range {start}..{end} at {first} is not a span");
+            let src = base + 4 * first as usize;
+            let data = std::slice::from_raw_parts(src as *const u8, bytes as usize).to_vec();
+            STATE.with_borrow_mut(|state| {
+                state.shadows.entry(hal).or_default().constants.insert((stage, word >> 2), Arc::new(data));
+            });
+            Ok(())
+        };
+        publish(0, rd::<u16>(slots + 0xa), vs_end, vs_start, vs_first)?;
+        publish(1, rd::<u16>(slots + 0xc), ps_end, ps_start, ps_first)
+    }
+}
+
+/// Op 4, `01A211E2`: the stream-0 / index bind of the current batch.
+unsafe fn op_streams(hal: usize, regs: *const usize, rbp: usize, rbx: usize) -> Result<()> {
+    unsafe {
+        let entry = *regs.add(F_R8);
+        ensure!(entry != 0 && rbx != 0 && rd::<usize>(rbx + BATCH_ENTRY) == entry, "Scaleform batch does not own its cache entry");
+        let vertex_record = *regs.add(F_RAX);
+        let index_record = *regs.add(F_RSI);
+        ensure!(
+            vertex_record == rd::<usize>(rd::<usize>(entry + ENTRY_VERTEX_PAGE) + PAGE_RECORD)
+                && index_record == rd::<usize>(rd::<usize>(entry + ENTRY_INDEX_PAGE) + PAGE_RECORD),
+            "Scaleform stream records are not the cache entry's pages"
+        );
+        ensure!(index_record != 0, "Scaleform batch without an index record (01A211D6) is not served");
+        let vertex_offset = *regs.add(F_RDX) as u64;
+        ensure!(vertex_offset == rd::<u64>(entry + ENTRY_VERTEX_OFFSET), "Scaleform stream offset changed");
+        let stride = *regs.add(F_RDI) as u32;
+        ensure!(stride == rd::<u32>(rd::<usize>(rbx + BATCH_FORMAT)), "Scaleform stride is not the batch format size");
+        let _ = hal;
+        STATE.with_borrow_mut(|state| {
+            state.streams = Some(Streams {
+                draw_rbp: rbp,
+                batch: rbx,
+                entry,
+                vertex_record,
+                index_record,
+                vertex_offset,
+                stride,
+            })
+        });
+        Ok(())
+    }
+}
+
+/// The mounted FXDB pass of the material's linked pass object.
+fn locate(readiness: &EffectReadiness, material: &SfChildMaterial) -> Result<(&'static str, usize, usize)> {
+    let bytes = readiness.catalog().bytes();
+    for entry in readiness.effects() {
+        let name = std::str::from_utf8(&bytes[entry.name.clone()]).unwrap_or("");
+        if !name.starts_with("scaleform") {
+            continue;
+        }
+        for technique in &entry.techniques {
+            if technique.ordinal != usize::from(material.technique) {
+                continue;
+            }
+            for variation in 0..technique.passes.len() {
+                if unsafe { draws::bound_pass_is(material.effect, technique.ordinal, variation, material.pass) } {
+                    entry.pass(technique.ordinal, variation).context("FXDB technique without its pass")?;
+                    let name: &'static str = Box::leak(name.to_owned().into_boxed_str());
+                    return Ok((name, technique.ordinal, variation));
+                }
+            }
+        }
+    }
+    bail!(
+        "Scaleform pass {:#x} (effect {:#x}, technique {}) is not a mounted scaleform FXDB pass",
+        material.pass,
+        material.effect,
+        material.technique
+    )
+}
+
+fn readiness() -> Result<Arc<EffectReadiness>> {
+    if let Some(r) = STATE.with_borrow(|s| s.readiness.clone()) {
+        return Ok(r);
+    }
+    let r = crate::startup_output::startup_full_effect_mount::effect_readiness("scaleform_shaders_base2")?;
+    STATE.with_borrow_mut(|s| s.readiness = Some(r.clone()));
+    Ok(r)
+}
+
+fn enabled_features() -> Result<crate::vk_device::EnabledShaderFeatures> {
+    let guard = crate::vk_device::lock_renderer_pool()?;
+    let pool = guard.as_ref().context("no renderer device for the Scaleform lowering")?;
+    Ok(pool.enabled_shader_features)
+}
+
+/// Op 5, `01A21269`: the native indexed draw of the current batch.
+unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rbx: usize) -> Result<()> {
+    unsafe {
+        let count = *regs.add(F_RSI) as u32;
+        let first_index = *regs.add(F_RDX) as u32;
+        let streams = STATE.with_borrow_mut(|s| s.streams.take()).context("Scaleform submit without its stream bind (01A211E2)")?;
+        ensure!(streams.draw_rbp == rbp && streams.batch == rbx, "Scaleform submit is not the bound batch");
+        let entry = streams.entry;
+        ensure!(
+            count != 0 && count == rd::<u32>(entry + ENTRY_INDEX_COUNT)
+                && u64::from(first_index) == rd::<u64>(entry + ENTRY_INDEX_OFFSET) >> 1,
+            "Scaleform submit range is not the cache entry's"
+        );
+        ensure!(rd::<u32>(rbx + BATCH_TYPE) != 2, "instanced Scaleform batch reached the indexed submit");
+        let (material, parent) = parent_of(image, hal, rbp)?;
+        let colour_override = material.record_bytes[RECORD_FLAGS] & 4 != 0;
+        let begun: BeginState = child_begin::with_begun(image, hal, parent, |state, _| Ok(*state))?;
+        let colour = if colour_override { material.state.colour } else { begun.colour };
+        let primitive = begun.primitive.context("Scaleform draw before the begin selected a primitive (0050E4AB)")?;
+        ensure!(primitive == 4, "Scaleform primitive code {primitive} is not the triangle list");
+        let raster = material.state.raster.or(begun.raster).context("Scaleform draw without a raster id")?;
+        let depth_id = material.state.depth_stencil;
+        let stencil_reference = material.state.stencil_reference;
+        let (declaration, constants) = STATE.with_borrow(|s| {
+            let shadow = s.shadows.get(&hal);
+            (shadow.map_or(0, |h| h.declaration), shadow.map(|h| h.constants.clone()).unwrap_or_default())
+        });
+        ensure!(declaration != 0, "Scaleform draw without a vertex declaration (01A20E69)");
+
+        let readiness = readiness()?;
+        let (effect, technique, variation) = locate(&readiness, &material)?;
+        let pass_stages: &PassStages = &readiness
+            .effect(effect)
+            .and_then(|entry| entry.pass(technique, variation))
+            .context("located Scaleform pass vanished")?
+            .stages;
+        let route_key: RouteKey = (effect, technique, variation);
+        let enabled = enabled_features()?;
+        let user = binder::PassUserData::read(material.pass)?;
+        let slots = draws::pass_slots(material.pass)?;
+        let target = ordered_ui_target(image, parent)?;
+        ensure!(target.renderer().get() == hal, "Scaleform draw on a foreign ordered renderer");
+
+        // Native state outside the guest scope: targets and the recording.
+        let (color_format, extent, context_mask, scissor) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
+            let frame = context.first_frame.as_ref().context("missing ordered UI recording")?;
+            let ui = frame.regular_ui.as_ref().context("missing ordered UI state")?;
+            ensure!(!ui.ordered_content.temps.is_active(), "Scaleform draw into a temporary target is not served yet");
+            let pass = frame.regular_pass.as_ref().context("missing selected UI pass")?;
+            let color = pass.color.as_ref().context("missing UI colour")?.0.binding();
+            let mask = ui
+                .ordered_content
+                .output_masks
+                .iter()
+                .flatten()
+                .find(|(renderer, _)| renderer.get() == hal)
+                .map_or(0xf, |(_, mask)| *mask);
+            Ok((color.format, color.extent, mask, frame.pending_scissor))
+        })?;
+        let viewport_words = super::child_viewport::published_viewport(image, parent)?;
+        let (viewport, _) = menu::menu_rectangles(viewport_words, [0, 0, extent.width as i32, extent.height as i32], extent)?;
+
+        let at = |va: usize| image + PE + va;
+        ensure!(
+            (colour as usize) < menu::POOL_IDS && (depth_id as usize) < menu::POOL_IDS && (raster as usize) < menu::POOL_IDS,
+            "Scaleform state id outside the interner pools {:?}",
+            (colour, depth_id, raster)
+        );
+        let color_key: [u8; 0x44] = rd(at(menu::COLOR_TABLE) + colour as usize * menu::COLOR_RECORD);
+        let depth_key: [u8; 24] = rd(at(menu::DEPTH_TABLE) + depth_id as usize * menu::DEPTH_RECORD);
+        let raster_key: [u8; 16] = rd(at(menu::RASTER_TABLE) + raster as usize * menu::RASTER_RECORD);
+        let blend = menu::blend_state(color_key[4..12].try_into().unwrap(), context_mask)?;
+        ensure!(
+            ![blend.src_color_blend_factor, blend.dst_color_blend_factor, blend.src_alpha_blend_factor, blend.dst_alpha_blend_factor]
+                .iter()
+                .any(|f| matches!(*f, vk::BlendFactor::CONSTANT_COLOR | vk::BlendFactor::ONE_MINUS_CONSTANT_COLOR)),
+            "Scaleform blend uses blend constants (ctx+121C0 has no native producer)"
+        );
+        let depth = menu::depth_stencil_state(depth_key, vk::Format::UNDEFINED, stencil_reference)?;
+        let cull = menu::raster_cull(raster_key)?;
+        let decl = menu::vertex_decl::read_declaration(image, declaration)?;
+
+        let (vertex_lease, vertex_buffer, index_lease, index_buffer) =
+            crate::startup_ui_cache_mirror::draw_entry(image, entry)?;
+
+        let (pipeline, writes) = STATE.with_borrow_mut(|state| -> Result<_> {
+            if !state.routes.contains_key(&route_key) {
+                let route = SvRoute::from_pass(&readiness, effect, technique, variation, pass_stages, enabled)
+                    .with_context(|| format!("{effect} technique {technique} variation {variation}: sv-shader lowering"))?;
+                state.routes.insert(route_key, route);
+            }
+            let route = state.routes.get_mut(&route_key).unwrap();
+            let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
+            let plan = binder::plan(&user, &slots, &programs).with_context(|| format!("binder for {effect}/{technique}"))?;
+            plan.require_complete()?;
+            let vs = route.stages.iter().find(|s| s.flags == vk::ShaderStageFlags::VERTEX).context("no lowered VS")?;
+            let attributes: Vec<_> = crate::startup_reader_pipelines::authored_vertex_inputs(
+                &readiness,
+                pass_stages,
+                &vs.lowered,
+                decl.flags,
+                &decl.words,
+                &[streams.stride],
+            )?
+            .into_iter()
+            .map(|a| vk::VertexInputAttributeDescription { location: a.location, binding: a.binding, format: a.format, offset: a.offset })
+            .collect();
+            ensure!(attributes.iter().all(|a| a.binding == 0), "Scaleform vertex input on a second stream");
+            let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: streams.stride, input_rate: vk::VertexInputRate::VERTEX }];
+            let blends = [blend];
+            let formats = [color_format];
+            let fixed = FixedGraphics {
+                vertex_bindings: &bindings,
+                vertex_attributes: &attributes,
+                topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+                cull,
+                front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+                blend: &blends,
+                blend_constants: [0.; 4],
+                depth: &depth,
+                color_formats: &formats,
+                depth_format: vk::Format::UNDEFINED,
+                stencil_format: vk::Format::UNDEFINED,
+                samples: vk::SampleCountFlags::TYPE_1,
+            };
+            let key = DrawKey {
+                colour,
+                depth: depth_id,
+                raster,
+                primitive,
+                stride: streams.stride,
+                attributes: attributes.iter().map(|a| (a.location, a.format.as_raw(), a.offset)).collect(),
+                color_format: color_format.as_raw(),
+                depth_format: 0,
+                context_mask,
+            };
+            let identity = route.identity().clone();
+            let pipeline = route.finish_pipeline(device_handle()?.as_ref(), &identity, &key, &fixed, viewport, scissor, vec![], plan, |_, _| None)?;
+            // Engine pass-table F slots: the native copies of the published spans.
+            let mut writes = Vec::new();
+            for (slot, target) in &pipeline.slots {
+                match target {
+                    SlotTarget::Unused => {}
+                    SlotTarget::Descriptor { set, binding, ty, sampler, .. } => {
+                        ensure!(slot.table == Table::F, "Scaleform pass reads {slot:?}, which has no native owner");
+                        let stage = match slot.stage {
+                            0 => 0u8,
+                            1 => 1u8,
+                            other => bail!("Scaleform pass stage {other} slot {slot:?}"),
+                        };
+                        let bytes = constants
+                            .get(&(stage, slot.slot))
+                            .with_context(|| format!("Scaleform pass reads constant slot {slot:?} that was never published"))?;
+                        let upload = draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)?;
+                        writes.push(DescriptorWrite { set: *set, binding: *binding, ty: *ty, sampler: *sampler, resource: DescriptorResource::Buffer(upload) });
+                    }
+                    other => bail!("Scaleform pass slot {slot:?} needs {other:?}"),
+                }
+            }
+            Ok((pipeline, writes))
+        })?;
+
+        let mut descriptors = pipeline.extra_descriptors.clone();
+        descriptors.extend(writes);
+        let draw = NativeDraw {
+            pipeline: pipeline.pipeline,
+            layout: pipeline.layout,
+            set_layouts: pipeline.set_layouts.clone(),
+            immutable_samplers: pipeline.immutable_samplers,
+            descriptors,
+            vertex: vec![(0, BufferSlice { buffer: vertex_buffer, offset: streams.vertex_offset, range: vk::WHOLE_SIZE, lease: vertex_lease })],
+            index: Some((BufferSlice { buffer: index_buffer, offset: 0, range: vk::WHOLE_SIZE, lease: index_lease }, vk::IndexType::UINT16)),
+            call: DrawCall::Indexed { index_count: count, first_index, vertex_offset: 0, instances: 1 },
+            viewport,
+            scissor,
+            push: pipeline.push.clone(),
+            leases: vec![pipeline.lease.clone()],
+        };
+        record(image, parent, &draw)?;
+        let n = STATE.with_borrow_mut(|s| {
+            s.draws += 1;
+            s.draws
+        });
+        if n <= 64 || n % 1024 == 0 {
+            sv_core::startup_guard_log::log_now(&format!(
+                "SkylineVice sf-hal draw #{n}: {effect}/{technique}.{variation} count {count} first {first_index} stride {} colour id {colour} blend {:?}/{:?} batch {rbx:#x} entry {entry:#x}",
+                streams.stride, blend.src_color_blend_factor, blend.dst_color_blend_factor
+            ));
+        }
+        if sv_core::svtrace::on() {
+            sv_core::svtrace::emit("native.draw", |e| {
+                e.site(sv_core::sym!("SubmitRetailUiIndexedBatch") as u64)
+                    .owner("ui.sf_hal_draw")
+                    .u("count", u64::from(count))
+                    .u("first_index", u64::from(first_index))
+                    .u("instances", 1)
+                    .u("stride", u64::from(streams.stride))
+                    .x("colour_id", u64::from(colour))
+                    .u("technique", technique as u64)
+                    .u("variation", variation as u64);
+            });
+        }
+        Ok(())
+    }
+}
+
+fn device_handle() -> Result<Arc<ash::Device>> {
+    crate::vk_device::with_startup_device(|_, _, device| Ok(Arc::new(device.clone())))
+}
+
+/// Record `draw` in the ordered UI target of `parent` (LOAD/STORE scope of the
+/// selected regular pass; leases retained until the recording's fence).
+fn record(image: usize, parent: usize, draw: &NativeDraw) -> Result<()> {
+    let target = ordered_ui_target(image, parent)?;
+    let device = device_handle()?;
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let frame = context.first_frame.as_mut().context("missing ordered UI recording")?;
+        let active = frame.commands.active().context("missing active command buffer")?;
+        let key = active.key();
+        ensure!(key == target.frame(), "Scaleform draw outside its ordered recording");
+        let mut leases: Vec<Lease> = Vec::new();
+        let result = {
+            let mut retain = |lease: Lease| -> Result<()> {
+                leases.push(lease);
+                Ok(())
+            };
+            let mut rec = Recording {
+                device: &device,
+                command: active.command_buffer(),
+                frame: key.generation(),
+                key: Some(key),
+                dynamic_rendering: true,
+                retain: &mut retain,
+            };
+            unsafe { draws::prepare_reads(&mut rec, image, draw) }?;
+            let pass = frame.regular_pass.as_mut().context("missing selected UI pass")?;
+            let full = vk::Rect2D { offset: vk::Offset2D::default(), extent: target.extent() };
+            let targets = ordinary_targets(&frame.commands, pass, target.title_color(), target.title_depth(), full)?;
+            unsafe {
+                record_attachment_scope(&device, &frame.commands, active, pass, &targets, || draws::record_in_scope(&mut rec, draw))
+            }
+        };
+        for lease in leases {
+            frame.commands.retain(key, lease)?;
+        }
+        result
+    })
+}
+
+/// # Safety
+/// Called only by the byte-checked `01A1FFA0` cuts with a null `[HAL+9BA0]`:
+/// `regs` is the thunk's GPR spill, `rbp` the `01A1FFA0` frame, `rbx`/`r12`
+/// the live callee-saved registers (batch / HAL).
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_sf_hal_draw(
+    image: usize,
+    op: u32,
+    regs: *const usize,
+    rbp: usize,
+    rbx: usize,
+    r12: usize,
+) -> u32 {
+    effect_bridge_result("Scaleform prepared-batch draw", || unsafe {
+        ensure!(image != 0 && !regs.is_null() && rbp != 0, "missing Scaleform draw frame");
+        let hal: usize = rd(rbp - 0xb0);
+        ensure!(hal != 0 && rd::<usize>(hal + HAL_CONTEXT) == 0, "Scaleform draw with a console context");
+        ensure!(rd::<usize>(hal) == image + PE + sv_core::sym!("RetailFrameCleanupVtableA"), "Scaleform draw on an unrecognised HAL");
+        match op {
+            OP_CONST => {
+                // 01A20D76: the constant owner is [HAL+2560]; only the HAL itself is mapped.
+                ensure!(rd::<usize>(hal + 0x2560) == hal, "Scaleform constant owner [HAL+2560] is not the HAL");
+                op_constants(hal, regs, rbp, rbx, r12)?;
+            }
+            OP_DECL => {
+                let record = *regs.add(F_RAX);
+                ensure!(record != 0, "null Scaleform vertex declaration");
+                STATE.with_borrow_mut(|s| s.shadows.entry(hal).or_default().declaration = record);
+            }
+            OP_TEX => {
+                // The words at HAL+9B50 are console image descriptors; a textured
+                // pass is refused at the draw by the binder (no native image slot).
+                let count: u32 = rd(*regs.add(F_RCX) + HAL_TEX_COUNT);
+                STATE.with_borrow_mut(|s| s.shadows.entry(hal).or_default().texture_words = count);
+            }
+            OP_COLOUR => {
+                ensure!(r12 == hal, "Scaleform colour selection on another HAL");
+                let colour = *regs.add(F_RCX) as u16;
+                let (_, parent) = parent_of(image, hal, rbp)?;
+                child_begin::with_begun(image, hal, parent, |state, material| {
+                    state.colour = colour;
+                    if let Some(m) = material.as_mut() {
+                        m.state.colour = colour;
+                    }
+                    Ok(())
+                })?;
+            }
+            OP_STREAMS => {
+                ensure!(r12 == hal, "Scaleform stream bind on another HAL");
+                op_streams(hal, regs, rbp, rbx)?;
+            }
+            OP_SUBMIT => {
+                ensure!(r12 == hal, "Scaleform submit on another HAL");
+                op_submit(image, hal, regs, rbp, rbx)?;
+            }
+            OP_INSTANCED => bail!(
+                "instanced Scaleform batch (type 2, 01A22245 SubmitRetailScaleformInstancedIndexedBatch) is not served"
+            ),
+            _ => bail!("unknown Scaleform draw operation {op}"),
+        }
+        Ok(1)
+    })
+    .unwrap_or_else(|| {
+        sv_core::startup_guard_log::log_now(&format!(
+            "SkylineVice sf-hal draw: op {op} at the 01A1FFA0 null-context cut refused (focused stop)"
+        ));
+        2
+    })
+}

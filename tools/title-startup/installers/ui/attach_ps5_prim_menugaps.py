@@ -1,8 +1,10 @@
 """Menu-path gap owner: widened ordered-UI viewport admission (ELF 00512C2A).
 
 The stock window at ELF 00512C2A (PE RVA 0x00522C2A) stores the normalized
-viewport into the legacy renderer receiver. With a null legacy receiver
-(RCX == 0) the ordered renderer publishes the viewport natively instead
+viewport into the legacy renderer receiver. r78: RCX is the HAL MatrixState
+([RBX+258], CPU, created by InitHAL); the console context is [RBX+9BA0].
+With a null console context the ordered renderer publishes the viewport
+natively and, when the MatrixState exists, the original store is replayed
 (`skylinevice_publish_ordered_ui_viewport`, startup_ordered_ui_viewport.rs).
 
 Admission is by exact guest call chain. Every compared word is a return
@@ -87,7 +89,12 @@ def _pe(elf):
 def build_ordered_viewport_thunk(base, viewport_iat, *, ui_context=False):
     """Return the finished `_Thunk` for the 00512C2A window."""
     t = _Thunk(base, SITE, ORIGINAL, {"viewport": viewport_iat})
-    t.emit("4885c9")  # legacy receiver present: stock store
+    # r78: RCX = [RBX+258] is the HAL's Scaleform MatrixState (allocated by
+    # the base InitHAL 02F38090 at 02F380F7), a CPU object, not a console
+    # context. Only a live console context [RBX+9BA0] keeps the stock-only
+    # path. With a MatrixState the native publication/begin runs and the
+    # original CPU store below is replayed into it.
+    t.emit("4883bba09b000000")  # cmp qword [rbx+9BA0],0
     t.rel("0f85", "stock")
 
     def match(ret, base_reg="r11", hit=None, miss="reject"):
@@ -130,6 +137,10 @@ def build_ordered_viewport_thunk(base, viewport_iat, *, ui_context=False):
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
+    t.emit("4885c9")  # no MatrixState (uninitialised HAL): nothing to store
+    t.rel("0f84", "native_done")
+    t.replay()        # the original CPU store into the MatrixState, then resume
+    t.at("native_done")
     t.resume()
     t.at("stock")
     t.restore()

@@ -67,9 +67,9 @@ pub unsafe extern "sysv64" fn skylinevice_publish_ordered_ui_viewport(
     effect_bridge_result("ordered UI root viewport", || {
         ensure!(!receiver.is_null(), "ordered UI has no renderer receiver");
         let receiver_ptr = |offset| unsafe { receiver.add(offset).cast::<usize>().read_unaligned() };
-        if receiver_ptr(0x258) != 0 {
-            return Ok(0);
-        }
+        // r78: `+258` is the HAL's CPU MatrixState (InitHAL 02F38090); the
+        // widened thunk replays the stock store into it after this returns.
+        // Only a live console context `+9BA0` is refused below.
 
         ensure!(
             !image.is_null() && !descriptor.is_null() && !normalized.is_null()

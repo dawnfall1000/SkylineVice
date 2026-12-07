@@ -291,6 +291,22 @@ impl State {
     }
 }
 
+/// r78: the native child viewport publication `[x, y, w, h, min, max]` of the
+/// admitted ordered parent (the viewport the stock `00514F10` stores at
+/// `ctx+121E8`, bit-checked at `00515217`).
+pub(crate) fn published_viewport(image: usize, parent: usize) -> Result<[f32; 6]> {
+    WORKER_CONTEXT.with_borrow(|context| {
+        let ui = context
+            .first_frame
+            .as_ref()
+            .and_then(|frame| frame.regular_ui.as_ref())
+            .context("missing ordered UI state")?;
+        ui.ordered_content.require_scope(image, parent)?;
+        let state = ui.ordered_content.child_viewport.as_ref().context("ordered draw without a child viewport")?;
+        Ok(state.published.as_ref().context("ordered draw before the child viewport publication")?.viewport)
+    })
+}
+
 /// Called only at the two checked windows in 00514670, after stock begin
 /// succeeded. Stock failure at 00514755/00514C80 and all other callers are
 /// outside this bridge. Op 0 supplies local integer inputs to the stock
@@ -302,6 +318,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
     child: usize,
     rbp: usize,
     op: u32,
+    tail: usize,
 ) -> u32 {
     effect_bridge_result("ordered Scaleform child viewport", || {
         ensure!(
@@ -314,7 +331,6 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
                 && unsafe { read::<usize>(rbp + 8) } == image + *CHILD_RETURN
                 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA)
                 && unsafe { read::<usize>(rbp - 0x70) } == child
-                && unsafe { read::<usize>(hal + 0x258) } == 0
                 && unsafe { read::<usize>(hal + 0x9ba0) } == 0,
             "ordered child viewport has another parent, owner or context"
         );
@@ -380,6 +396,28 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
                         .map(|(device, view)| compose(device, view, published.adjust));
                     state.published = Some(published);
                     content.child_viewport = Some(state);
+                }
+                2 => {
+                    // r78: 00515217 in the stock 00514F10 (initialised HAL). The
+                    // CPU part computed the integer viewport as f32 x, y, w, h at
+                    // [tail-0x30] and the depth lanes at [tail-0x20]; they must be
+                    // the native publication of op 1 bit for bit.
+                    ensure!(tail != 0, "missing 00514F10 frame");
+                    let state = content
+                        .child_viewport
+                        .as_ref()
+                        .context("viewport tail without child viewport inputs")?;
+                    let published = state.published.as_ref().context("viewport tail before publication")?;
+                    ensure!(state.producer == rbp && state.child == source && state.target == target,
+                        "viewport tail belongs to another child");
+                    let rect: [f32; 4] = unsafe { read(tail - 0x30) };
+                    let depth: [f32; 2] = unsafe { read(tail - 0x20) };
+                    let stock = [rect[0], rect[1], rect[2], rect[3], depth[0], depth[1]];
+                    ensure!(
+                        stock.iter().zip(published.viewport.iter()).all(|(a, b)| a.to_bits() == b.to_bits()),
+                        "stock viewport {stock:?} differs from the native publication {:?}",
+                        published.viewport
+                    );
                 }
                 _ => anyhow::bail!("unknown ordered child viewport operation {op}"),
             }
