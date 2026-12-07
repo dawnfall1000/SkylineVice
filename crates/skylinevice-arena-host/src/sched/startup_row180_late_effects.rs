@@ -26,45 +26,47 @@ const PED_SHELL: usize = PE + 0x0b17_0730;
 struct Lookup {
     name: &'static str,
     root: usize,
-    selectors: &'static [(u32, usize)],
+    selectors: Vec<(u32, usize)>,
 }
 
 // Keep the declaration slots distinct even where the mounted catalog is shared.
-const LOOKUPS: [Lookup; 4] = [
+const LOOKUP_COUNT: usize = 4;
+static LOOKUPS: std::sync::LazyLock<[Lookup; LOOKUP_COUNT]> =
+    std::sync::LazyLock::new(|| [
     Lookup {
         name: "deferred_studio_shot",
         root: 0x0bf1_fba8,
-        selectors: &[
+        selectors: vec![
             (0x4257_e3d4, 0x0a91_e9dd),
             (0x8e44_bf95, 0x0a91_e9dc),
-            (0x0c9d_354d, 0x0a91_e9de),
+            (0x0c9d_354d, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal93") as _)),
         ],
     },
     Lookup {
         name: "im",
-        root: 0x0bf1_a5a8,
-        selectors: &[
-            (0x117d_54a6, 0x0bf1_a548),
-            (0x8cbe_a8c4, 0x0bf1_a570),
-            (0x61b6_effc, 0x0a91_d630),
+        root: (sv_core::sym!("g_imEffect") as _),
+        selectors: vec![
+            (0x117d_54a6, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal8") as _)),
+            (0x8cbe_a8c4, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal11") as _)),
+            (0x61b6_effc, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal14") as _)),
         ],
     },
     Lookup {
         name: "puddleDetectCS",
         root: 0x0be8_4910,
-        selectors: &[(0x2aa0_7b2c, 0x0be8_4918)],
+        selectors: vec![(0x2aa0_7b2c, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal94") as _))],
     },
     Lookup {
         name: "ped_standard_head_cs",
         root: 0x0b17_06e8,
-        selectors: &[
+        selectors: vec![
             (0x62bd_9868, 0x0b17_06f0),
             (0xb6d7_0bbf, 0x0b17_06f1),
-            (0xe814_c65c, 0x0b17_06f2),
-            (0xa318_ddc2, 0x0b17_06f3),
+            (0xe814_c65c, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal95") as _)),
+            (0xa318_ddc2, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal23") as _)),
         ],
     },
-];
+]);
 
 struct Published {
     image: usize,
@@ -74,7 +76,7 @@ struct Published {
 }
 
 #[derive(Default)]
-pub(super) struct Declarations(Mutex<[Option<Published>; LOOKUPS.len()]>);
+pub(super) struct Declarations(Mutex<[Option<Published>; LOOKUP_COUNT]>);
 
 impl Drop for Declarations {
     fn drop(&mut self) {

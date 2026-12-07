@@ -68,14 +68,15 @@ const TRACING: Declaration = Declaration {
     }],
 };
 
-const DENOISING: Declaration = Declaration {
-    variants: [("sr_denoising", 0x09c5_8596); 2],
-    legacy_slot: 0x0b3f_4650,
+static DENOISING: std::sync::LazyLock<Declaration> =
+    std::sync::LazyLock::new(|| Declaration {
+    variants: [("sr_denoising", (sv_core::sym!("Row180RecipeEffectsAnchorsTable23") as _)); 2],
+    legacy_slot: (sv_core::sym!("Row180PasstablesSrEffectCell") as _),
     selectors: &[Selector {
         hash: 0x147f_e5a7,
         destination: 0x0b3f_4659,
     }],
-};
+});
 
 fn resolve(
     catalog: &EffectCatalog,

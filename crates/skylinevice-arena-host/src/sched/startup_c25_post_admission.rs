@@ -76,7 +76,8 @@ static CONSTANTS_ROOT: std::sync::LazyLock<u32> =
     std::sync::LazyLock::new(|| (sv_core::sym!("Row180PhG5ReadsGlobal108")) as u32);
 const CONSTANTS_BYTES: usize = 0x44;
 /// Roots whose only zero-arm use is the null-gated console bookkeeping.
-const BOOKKEEPING_ROOTS: [u32; 3] = [0x0C59_FE08, 0x0C59_FE10, 0x0C59_FE18];
+static BOOKKEEPING_ROOTS: std::sync::LazyLock<[u32; 3]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("Row180PhG5ReadsGlobal120") as _), (sv_core::sym!("Row180PhG5ReadsGlobal122") as _), (sv_core::sym!("Row180PhG5ReadsGlobal124") as _)]);
 /// Renderer context pending deferred-operation count (0026A945 drains it).
 const CTX_DEFERRED: usize = 0x1_E690;
 

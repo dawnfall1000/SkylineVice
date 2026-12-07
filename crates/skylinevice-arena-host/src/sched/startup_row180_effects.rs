@@ -33,7 +33,9 @@ struct Declaration {
     bindings: &'static [Binding],
 }
 
-const DECLARATIONS: [Declaration; 2] = [
+const DECLARATION_COUNT: usize = 2;
+static DECLARATIONS: std::sync::LazyLock<[Declaration; DECLARATION_COUNT]> =
+    std::sync::LazyLock::new(|| [
     Declaration {
         name: "subsurfacescatter",
         root: 0x0bf1_fd80,
@@ -83,7 +85,7 @@ const DECLARATIONS: [Declaration; 2] = [
             (0, 0xcad8_6f76, 0x0b3e_fdc8),
         ],
     },
-];
+]);
 
 const SUBSURFACE_LATE: &[Binding] = bindings![
     (0, 0xce94_cde4, 0x0bf1_fea8),
@@ -108,7 +110,7 @@ struct Prepared {
 }
 
 #[derive(Default)]
-pub(super) struct Declarations(Mutex<[Option<Prepared>; DECLARATIONS.len()]>);
+pub(super) struct Declarations(Mutex<[Option<Prepared>; DECLARATION_COUNT]>);
 
 impl Drop for Declarations {
     fn drop(&mut self) {

@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 const LEGACY_BLEND: usize = 0x650;
 static TECHNIQUE_ROW_COUNT: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_RetailTechniqueGroupCount") + 0x10000);
-const COMMON_ROW: usize = 0x0e40_2090 + 2 * 0x50 + 8 * 4;
+static COMMON_ROW: std::sync::LazyLock<usize> =
+    std::sync::LazyLock::new(|| ((sv_core::sym!("g_RetailTechniqueGroupRows") + 0x10000) as usize) + 2 * 0x50 + 8 * 4);
 static DEFERRED_COUNT: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000);
 static DEFERRED_ROWS: sv_core::startup_symbols::Address =
@@ -248,7 +249,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_decoration_configs(
         let attachment: [u8; 9] = unsafe { receiver.add(0xd0).cast::<[u8; 9]>().read_unaligned() };
         ensure!(attachment[..5] == [0x1d, 0x1c, 0x1c, 0x1c, 0x1c], "decoration attachments changed");
         let read_u32 = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        let common_hash = (read_u32((*TECHNIQUE_ROW_COUNT)) > 2).then(|| read_u32(COMMON_ROW));
+        let common_hash = (read_u32((*TECHNIQUE_ROW_COUNT)) > 2).then(|| read_u32(*COMMON_ROW));
 
         let mut active = CONFIGS.lock().ok().context("decoration configuration lock poisoned")?;
         if let Some(old) = active.iter().find(|old| old.receiver == receiver.addr()) {

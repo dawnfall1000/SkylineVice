@@ -249,7 +249,9 @@ pub extern "sysv64" fn skylinevice_retire_startup_ped_skinning(image: usize) -> 
 
 const PROCESSING_NAME: &str = "ped_skin_processing";
 const PROCESSING_EFFECT: usize = 0x0c38_aaf8;
-const PROCESSING_PARAMS: [(u8, u32, usize); 8] = [
+const PROCESSING_PARAM_COUNT: usize = 8;
+static PROCESSING_PARAMS: std::sync::LazyLock<[(u8, u32, usize); PROCESSING_PARAM_COUNT]> =
+    std::sync::LazyLock::new(|| [
     (3, 0x124c_2194, 0x0c38_ab04),
     (3, 0x881f_3068, 0x0c38_ab02),
     (0, 0x1dd4_3b38, 0x0c38_ab06),
@@ -257,8 +259,8 @@ const PROCESSING_PARAMS: [(u8, u32, usize); 8] = [
     (0, 0x76f8_d61d, 0x0c38_ab0a),
     (0, 0x64cd_cf0b, 0x0c38_ab0c),
     (0, 0x714d_fdc6, 0x0c38_ab0e),
-    (1, 0x240d_4738, 0x0c38_ab10),
-];
+    (1, 0x240d_4738, (sv_core::sym!("Row181EffectsLiveOutGlobal33") as _)),
+]);
 
 #[allow(dead_code)] // The retained inputs are selected by the later sun-tan dispatch.
 pub(crate) struct PedSkinProcessing {
@@ -267,7 +269,7 @@ pub(crate) struct PedSkinProcessing {
     pub(crate) readiness: Arc<EffectReadiness>,
     pub(crate) selectors: [u8; 2],
     pub(crate) passes: [Option<Range<usize>>; 2],
-    pub(crate) parameters: [Option<SemanticId>; PROCESSING_PARAMS.len()],
+    pub(crate) parameters: [Option<SemanticId>; PROCESSING_PARAM_COUNT],
 }
 
 // ELF 0C37AAF8 borrows from the mounted generation. The ped-skinning slot
@@ -361,7 +363,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ped_skin_processing(
                 .cast::<[u8; 2]>()
                 .write(owner.selectors);
         }
-        for ((_, _, rva), parameter) in PROCESSING_PARAMS.into_iter().zip(owner.parameters) {
+        for ((_, _, rva), parameter) in PROCESSING_PARAMS.iter().copied().zip(owner.parameters) {
             unsafe {
                 image
                     .add(rva)
