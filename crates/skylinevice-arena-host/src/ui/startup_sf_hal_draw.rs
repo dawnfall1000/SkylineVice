@@ -339,116 +339,40 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
             (colour, depth_id, raster)
         );
         let color_key: [u8; 0x44] = rd(at(menu::COLOR_TABLE) + colour as usize * menu::COLOR_RECORD);
-        let depth_key: [u8; 24] = rd(at(menu::DEPTH_TABLE) + depth_id as usize * menu::DEPTH_RECORD);
-        let raster_key: [u8; 16] = rd(at(menu::RASTER_TABLE) + raster as usize * menu::RASTER_RECORD);
-        let blend = menu::blend_state(color_key[4..12].try_into().unwrap(), context_mask)?;
-        ensure!(
-            ![blend.src_color_blend_factor, blend.dst_color_blend_factor, blend.src_alpha_blend_factor, blend.dst_alpha_blend_factor]
-                .iter()
-                .any(|f| matches!(*f, vk::BlendFactor::CONSTANT_COLOR | vk::BlendFactor::ONE_MINUS_CONSTANT_COLOR)),
-            "Scaleform blend uses blend constants (ctx+121C0 has no native producer)"
-        );
-        let depth = menu::depth_stencil_state(depth_key, vk::Format::UNDEFINED, stencil_reference)?;
-        let cull = menu::raster_cull(raster_key)?;
         let decl = menu::vertex_decl::read_declaration(image, declaration)?;
-
         let (vertex_lease, vertex_buffer, index_lease, index_buffer) =
             crate::startup_ui_cache_mirror::draw_entry(image, entry)?;
-
-        let (pipeline, writes) = STATE.with_borrow_mut(|state| -> Result<_> {
+        let batch = Batch {
+            ids: (colour, depth_id, raster, primitive),
+            colour_slot: color_key[4..12].try_into().unwrap(),
+            depth_key: rd(at(menu::DEPTH_TABLE) + depth_id as usize * menu::DEPTH_RECORD),
+            raster_key: rd(at(menu::RASTER_TABLE) + raster as usize * menu::RASTER_RECORD),
+            context_mask,
+            stencil_reference,
+            declaration: decl,
+            stride: streams.stride,
+            color_format,
+            viewport,
+            scissor,
+            vertex: BufferSlice { buffer: vertex_buffer, offset: streams.vertex_offset, range: vk::WHOLE_SIZE, lease: vertex_lease },
+            index: BufferSlice { buffer: index_buffer, offset: 0, range: vk::WHOLE_SIZE, lease: index_lease },
+            count,
+            first_index,
+        };
+        let device = device_handle()?;
+        let (draw, blend) = STATE.with_borrow_mut(|state| -> Result<_> {
             if !state.routes.contains_key(&route_key) {
                 let route = SvRoute::from_pass(&readiness, effect, technique, variation, pass_stages, enabled)
                     .with_context(|| format!("{effect} technique {technique} variation {variation}: sv-shader lowering"))?;
                 state.routes.insert(route_key, route);
             }
             let route = state.routes.get_mut(&route_key).unwrap();
-            let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
-            let plan = binder::plan(&user, &slots, &programs).with_context(|| format!("binder for {effect}/{technique}"))?;
-            plan.require_complete()?;
-            let vs = route.stages.iter().find(|s| s.flags == vk::ShaderStageFlags::VERTEX).context("no lowered VS")?;
-            let attributes: Vec<_> = crate::startup_reader_pipelines::authored_vertex_inputs(
-                &readiness,
-                pass_stages,
-                &vs.lowered,
-                decl.flags,
-                &decl.words,
-                &[streams.stride],
-            )?
-            .into_iter()
-            .map(|a| vk::VertexInputAttributeDescription { location: a.location, binding: a.binding, format: a.format, offset: a.offset })
-            .collect();
-            ensure!(attributes.iter().all(|a| a.binding == 0), "Scaleform vertex input on a second stream");
-            let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: streams.stride, input_rate: vk::VertexInputRate::VERTEX }];
-            let blends = [blend];
-            let formats = [color_format];
-            let fixed = FixedGraphics {
-                vertex_bindings: &bindings,
-                vertex_attributes: &attributes,
-                topology: vk::PrimitiveTopology::TRIANGLE_LIST,
-                cull,
-                front_face: vk::FrontFace::COUNTER_CLOCKWISE,
-                blend: &blends,
-                blend_constants: [0.; 4],
-                depth: &depth,
-                color_formats: &formats,
-                depth_format: vk::Format::UNDEFINED,
-                stencil_format: vk::Format::UNDEFINED,
-                samples: vk::SampleCountFlags::TYPE_1,
-            };
-            let key = DrawKey {
-                colour,
-                depth: depth_id,
-                raster,
-                primitive,
-                stride: streams.stride,
-                attributes: attributes.iter().map(|a| (a.location, a.format.as_raw(), a.offset)).collect(),
-                color_format: color_format.as_raw(),
-                depth_format: 0,
-                context_mask,
-            };
-            let identity = route.identity().clone();
-            let pipeline = route.finish_pipeline(device_handle()?.as_ref(), &identity, &key, &fixed, viewport, scissor, vec![], plan, |_, _| None)?;
-            // Engine pass-table F slots: the native copies of the published spans.
-            let mut writes = Vec::new();
-            for (slot, target) in &pipeline.slots {
-                match target {
-                    SlotTarget::Unused => {}
-                    SlotTarget::Descriptor { set, binding, ty, sampler, .. } => {
-                        ensure!(slot.table == Table::F, "Scaleform pass reads {slot:?}, which has no native owner");
-                        let stage = match slot.stage {
-                            0 => 0u8,
-                            1 => 1u8,
-                            other => bail!("Scaleform pass stage {other} slot {slot:?}"),
-                        };
-                        let bytes = constants
-                            .get(&(stage, slot.slot))
-                            .with_context(|| format!("Scaleform pass reads constant slot {slot:?} that was never published"))?;
-                        let upload = draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)?;
-                        writes.push(DescriptorWrite { set: *set, binding: *binding, ty: *ty, sampler: *sampler, resource: DescriptorResource::Buffer(upload) });
-                    }
-                    other => bail!("Scaleform pass slot {slot:?} needs {other:?}"),
-                }
-            }
-            Ok((pipeline, writes))
+            native_draw(route, &device, &readiness, pass_stages, &user, &slots, &batch, &constants, &mut |bytes| {
+                draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)
+            })
         })?;
-
-        let mut descriptors = pipeline.extra_descriptors.clone();
-        descriptors.extend(writes);
-        let draw = NativeDraw {
-            pipeline: pipeline.pipeline,
-            layout: pipeline.layout,
-            set_layouts: pipeline.set_layouts.clone(),
-            immutable_samplers: pipeline.immutable_samplers,
-            descriptors,
-            vertex: vec![(0, BufferSlice { buffer: vertex_buffer, offset: streams.vertex_offset, range: vk::WHOLE_SIZE, lease: vertex_lease })],
-            index: Some((BufferSlice { buffer: index_buffer, offset: 0, range: vk::WHOLE_SIZE, lease: index_lease }, vk::IndexType::UINT16)),
-            call: DrawCall::Indexed { index_count: count, first_index, vertex_offset: 0, instances: 1 },
-            viewport,
-            scissor,
-            push: pipeline.push.clone(),
-            leases: vec![pipeline.lease.clone()],
-        };
         record(image, parent, &draw)?;
+        let stride = batch.stride;
         let n = STATE.with_borrow_mut(|s| {
             s.draws += 1;
             s.draws
@@ -456,7 +380,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         if n <= 64 || n % 1024 == 0 {
             sv_core::startup_guard_log::log_now(&format!(
                 "SkylineVice sf-hal draw #{n}: {effect}/{technique}.{variation} count {count} first {first_index} stride {} colour id {colour} blend {:?}/{:?} batch {rbx:#x} entry {entry:#x}",
-                streams.stride, blend.src_color_blend_factor, blend.dst_color_blend_factor
+                stride, blend.src_color_blend_factor, blend.dst_color_blend_factor
             ));
         }
         if sv_core::svtrace::on() {
@@ -466,7 +390,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                     .u("count", u64::from(count))
                     .u("first_index", u64::from(first_index))
                     .u("instances", 1)
-                    .u("stride", u64::from(streams.stride))
+                    .u("stride", u64::from(stride))
                     .x("colour_id", u64::from(colour))
                     .u("technique", technique as u64)
                     .u("variation", variation as u64);
@@ -474,6 +398,142 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         }
         Ok(())
     }
+}
+
+/// Engine-derived state of one prepared batch, read from the title by
+/// `op_submit` (or from a stock capture by the replay fixture).
+pub(super) struct Batch {
+    /// (colour, depth/stencil, raster, primitive) interner ids: the pipeline key.
+    pub ids: (u16, u16, u8, u8),
+    /// Colour interner record bytes 4..12 (`0E389002` table).
+    pub colour_slot: [u8; 8],
+    pub depth_key: [u8; 24],
+    pub raster_key: [u8; 16],
+    pub context_mask: u8,
+    pub stencil_reference: u32,
+    pub declaration: menu::vertex_decl::Declaration,
+    pub stride: u32,
+    pub color_format: vk::Format,
+    pub viewport: vk::Viewport,
+    pub scissor: vk::Rect2D,
+    pub vertex: BufferSlice,
+    pub index: BufferSlice,
+    pub count: u32,
+    pub first_index: u32,
+}
+
+/// The native half of `01A21276`: pipeline from the lowered pass under the
+/// engine fixed state, the pass-table F constant spans as their reflected
+/// buffers, the mesh-cache streams, one UINT16 indexed draw. No title memory.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn native_draw(
+    route: &mut SvRoute<DrawKey>,
+    device: &ash::Device,
+    readiness: &EffectReadiness,
+    pass_stages: &PassStages,
+    user: &binder::PassUserData,
+    slots: &[draws::SlotKey],
+    batch: &Batch,
+    constants: &HashMap<(u8, u16), Arc<Vec<u8>>>,
+    upload: &mut dyn FnMut(&[u8]) -> Result<BufferSlice>,
+) -> Result<(NativeDraw, vk::PipelineColorBlendAttachmentState)> {
+    let (colour, depth_id, raster, primitive) = batch.ids;
+    let blend = menu::blend_state(batch.colour_slot, batch.context_mask)?;
+    ensure!(
+        ![blend.src_color_blend_factor, blend.dst_color_blend_factor, blend.src_alpha_blend_factor, blend.dst_alpha_blend_factor]
+            .iter()
+            .any(|f| matches!(*f, vk::BlendFactor::CONSTANT_COLOR | vk::BlendFactor::ONE_MINUS_CONSTANT_COLOR)),
+        "Scaleform blend uses blend constants (ctx+121C0 has no native producer)"
+    );
+    let depth = menu::depth_stencil_state(batch.depth_key, vk::Format::UNDEFINED, batch.stencil_reference)?;
+    let cull = menu::raster_cull(batch.raster_key)?;
+    let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
+    let plan = binder::plan(user, slots, &programs).context("Scaleform binder plan")?;
+    plan.require_complete()?;
+    // SlotKey.stage is the engine pass-table index, not the shader stage: the
+    // reading shader comes from the planned binding (VS span = [[HAL+2580]+0A],
+    // PS span = +0C, op 0).
+    let readers: HashMap<draws::SlotKey, vk::ShaderStageFlags> =
+        plan.bindings.iter().filter_map(|b| b.slot.map(|k| (k, b.stages))).collect();
+    let vs = route.stages.iter().find(|s| s.flags == vk::ShaderStageFlags::VERTEX).context("no lowered VS")?;
+    let attributes: Vec<_> = crate::startup_reader_pipelines::authored_vertex_inputs(
+        readiness,
+        pass_stages,
+        &vs.lowered,
+        batch.declaration.flags,
+        &batch.declaration.words,
+        &[batch.stride],
+    )?
+    .into_iter()
+    .map(|a| vk::VertexInputAttributeDescription { location: a.location, binding: a.binding, format: a.format, offset: a.offset })
+    .collect();
+    ensure!(attributes.iter().all(|a| a.binding == 0), "Scaleform vertex input on a second stream");
+    let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: batch.stride, input_rate: vk::VertexInputRate::VERTEX }];
+    let blends = [blend];
+    let formats = [batch.color_format];
+    let fixed = FixedGraphics {
+        vertex_bindings: &bindings,
+        vertex_attributes: &attributes,
+        topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+        cull,
+        front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+        blend: &blends,
+        blend_constants: [0.; 4],
+        depth: &depth,
+        color_formats: &formats,
+        depth_format: vk::Format::UNDEFINED,
+        stencil_format: vk::Format::UNDEFINED,
+        samples: vk::SampleCountFlags::TYPE_1,
+    };
+    let key = DrawKey {
+        colour,
+        depth: depth_id,
+        raster,
+        primitive,
+        stride: batch.stride,
+        attributes: attributes.iter().map(|a| (a.location, a.format.as_raw(), a.offset)).collect(),
+        color_format: batch.color_format.as_raw(),
+        depth_format: 0,
+        context_mask: batch.context_mask,
+    };
+    let identity = route.identity().clone();
+    let pipeline = route.finish_pipeline(device, &identity, &key, &fixed, batch.viewport, batch.scissor, vec![], plan, |_, _| None)?;
+    // Engine pass-table F slots: the native copies of the published spans.
+    let mut descriptors = pipeline.extra_descriptors.clone();
+    for (slot, target) in &pipeline.slots {
+        match target {
+            SlotTarget::Unused => {}
+            SlotTarget::Descriptor { set, binding, ty, sampler, .. } => {
+                ensure!(slot.table == Table::F, "Scaleform pass reads {slot:?}, which has no native owner");
+                let stage = match readers.get(slot).copied() {
+                    Some(vk::ShaderStageFlags::VERTEX) => 0u8,
+                    Some(vk::ShaderStageFlags::FRAGMENT) => 1u8,
+                    other => bail!("Scaleform constant slot {slot:?} read by {other:?}, not one shader stage"),
+                };
+                let bytes = constants
+                    .get(&(stage, slot.slot))
+                    .with_context(|| format!("Scaleform pass reads constant slot {slot:?} that was never published"))?;
+                let span = upload(bytes)?;
+                descriptors.push(DescriptorWrite { set: *set, binding: *binding, ty: *ty, sampler: *sampler, resource: DescriptorResource::Buffer(span) });
+            }
+            other => bail!("Scaleform pass slot {slot:?} needs {other:?}"),
+        }
+    }
+    let draw = NativeDraw {
+        pipeline: pipeline.pipeline,
+        layout: pipeline.layout,
+        set_layouts: pipeline.set_layouts.clone(),
+        immutable_samplers: pipeline.immutable_samplers,
+        descriptors,
+        vertex: vec![(0, batch.vertex.clone())],
+        index: Some((batch.index.clone(), vk::IndexType::UINT16)),
+        call: DrawCall::Indexed { index_count: batch.count, first_index: batch.first_index, vertex_offset: 0, instances: 1 },
+        viewport: batch.viewport,
+        scissor: batch.scissor,
+        push: pipeline.push.clone(),
+        leases: vec![pipeline.lease.clone()],
+    };
+    Ok((draw, blend))
 }
 
 fn device_handle() -> Result<Arc<ash::Device>> {
@@ -588,3 +648,7 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_draw(
         2
     })
 }
+
+#[cfg(test)]
+#[path = "startup_sf_hal_draw_tests.rs"]
+mod tests;

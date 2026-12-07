@@ -128,6 +128,27 @@ fn stage_fingerprint(readiness: &EffectReadiness, id: StageId) -> Result<Fingerp
     Ok(Fingerprint { header: fnv(&bytes[program.header.clone()]), code: fnv(&bytes[program.code.clone()]) })
 }
 
+/// `Lowered::fingerprint` is FNV-1a64 of the *decoded* code (`code[..code_len]`,
+/// through the final `s_endpgm`); the mounted program range can carry trailing
+/// bytes after it (r78: `scaleform_shaders_base2` VS 0-102 / 0-106). Accept the
+/// lowering only if it is the hash of a dword-aligned prefix of the mounted code.
+fn lowered_from_stage_code(readiness: &EffectReadiness, id: StageId, fingerprint: u64) -> Result<bool> {
+    let bytes = readiness.catalog().bytes();
+    let program = readiness
+        .stage(id)
+        .and_then(|stage| stage.program.as_ref())
+        .with_context(|| format!("stage {id:?} has no decoded program"))?;
+    let code = &bytes[program.code.clone()];
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for (n, &byte) in code.iter().enumerate() {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        if (n + 1) % 4 == 0 && hash == fingerprint {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// One ordinary per-vertex input, including every field needed by the pipeline key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct AuthoredVertexInput {
@@ -158,7 +179,7 @@ pub(crate) fn authored_vertex_inputs(
         lowered.stage == sv_shader::Stage::Vertex
             && lowered.key.family == vertex.family
             && lowered.key.ordinal == vertex.ordinal
-            && lowered.fingerprint == stage_fingerprint(readiness, *vertex)?.code,
+            && lowered_from_stage_code(readiness, *vertex, lowered.fingerprint)?,
         "authored vertex input lowering does not match the mounted vertex stage"
     );
     let stage = readiness.stage(*vertex).context("missing mounted vertex stage")?;
