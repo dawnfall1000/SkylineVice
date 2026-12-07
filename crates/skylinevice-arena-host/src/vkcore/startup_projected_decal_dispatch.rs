@@ -80,38 +80,38 @@ const fn reader(site: u32, effect: usize, technique: u32, passes: &'static [u16]
 
 /// The 28 readers of `startup_projected_decals::DEEP_READERS` (same sites, same order).
 #[rustfmt::skip]
-const READERS: [Reader; 28] = [
-    reader(0x0318_34da, HIT, HIT_DETECTION, &[0]),
-    reader(0x0318_3801, HIT, HIT_DETECTION, &[1]),
-    reader(0x0318_3b59, HIT, HIT_DETECTION, &[5]),
-    reader(0x0318_3e89, HIT, HIT_DETECTION, &[6]),
-    reader(0x0318_2ff3, TRAIL, TRAIL_MESH_INDICES, &[21]),
-    reader(0x0815_7af2, TRAIL, TRAIL_REMOVAL, &[22]),
-    reader(0x0815_7e2c, TRAIL, TRAIL_REMOVAL, &[23]),
-    reader(0x0815_83a6, TRAIL, TRAIL_UPDATE, &[4]),
+static READERS: std::sync::LazyLock<[Reader; 28]> = std::sync::LazyLock::new(|| [
+    reader(sv_core::sym!("Row188189Row188189Anchor58") as u32, HIT, HIT_DETECTION, &[0]),
+    reader(sv_core::sym!("Row188189Row188189Anchor59") as u32, HIT, HIT_DETECTION, &[1]),
+    reader(sv_core::sym!("Row188189Row188189Anchor60") as u32, HIT, HIT_DETECTION, &[5]),
+    reader(sv_core::sym!("Row188189Row188189Anchor61") as u32, HIT, HIT_DETECTION, &[6]),
+    reader(sv_core::sym!("Row188189Row188189Anchor62") as u32, TRAIL, TRAIL_MESH_INDICES, &[21]),
+    reader(sv_core::sym!("Row188189Row188189Anchor63") as u32, TRAIL, TRAIL_REMOVAL, &[22]),
+    reader(sv_core::sym!("Row188189Row188189Anchor64") as u32, TRAIL, TRAIL_REMOVAL, &[23]),
+    reader(sv_core::sym!("Row188189Row188189Anchor65") as u32, TRAIL, TRAIL_UPDATE, &[4]),
     // `10 + [rbp-0x68]`: the selected variation is a stack value, so all four must be servable.
-    reader(0x0815_866d, TRAIL, TRAIL_UPDATE, &[10, 11, 12, 13]),
-    reader(0x0815_867e, TRAIL, TRAIL_UPDATE, &[10, 11, 12, 13]),
-    reader(0x0815_868e, TRAIL, TRAIL_UPDATE, &[10, 11, 12, 13]),
-    reader(0x0815_8acd, TRAIL, TRAIL_UPDATE, &[13]),
-    reader(0x0815_8f35, TRAIL, TRAIL_UPDATE, &[15]),
-    reader(0x0815_91f5, TRAIL, TRAIL_UPDATE, &[16]),
-    reader(0x0815_9759, TRAIL, TRAIL_UPDATE, &[19]),
-    reader(0x0815_9af6, TRAIL, TRAIL_UPDATE, &[20]),
-    reader(0x0815_9f2f, TRAIL, TRAIL_UPDATE, &[18]),
-    reader(0x0815_a1ac, TRAIL, TRAIL_UPDATE, &[17]),
+    reader(sv_core::sym!("Row188189Row188189Anchor66") as u32, TRAIL, TRAIL_UPDATE, &[10, 11, 12, 13]),
+    reader(sv_core::sym!("Row188189Row188189Anchor67") as u32, TRAIL, TRAIL_UPDATE, &[10, 11, 12, 13]),
+    reader(sv_core::sym!("Row188189Row188189Anchor68") as u32, TRAIL, TRAIL_UPDATE, &[10, 11, 12, 13]),
+    reader(sv_core::sym!("Row188189Row188189Anchor69") as u32, TRAIL, TRAIL_UPDATE, &[13]),
+    reader(sv_core::sym!("Row188189Row188189Anchor70") as u32, TRAIL, TRAIL_UPDATE, &[15]),
+    reader(sv_core::sym!("Row188189Row188189Anchor71") as u32, TRAIL, TRAIL_UPDATE, &[16]),
+    reader(sv_core::sym!("Row188189Row188189Anchor72") as u32, TRAIL, TRAIL_UPDATE, &[19]),
+    reader(sv_core::sym!("Row188189Row188189Anchor73") as u32, TRAIL, TRAIL_UPDATE, &[20]),
+    reader(sv_core::sym!("Row188189Row188189Anchor74") as u32, TRAIL, TRAIL_UPDATE, &[18]),
+    reader(sv_core::sym!("Row188189Row188189Anchor75") as u32, TRAIL, TRAIL_UPDATE, &[17]),
     // RenderProjDecalResolve through the technique binder 011DE090: a graphics bind, not served here.
-    Reader { site: 0x02f9_2bf6, effect: VBUFFER, technique: 0xec3b_22c2, passes: None },
-    Reader { site: 0x02f9_2c2f, effect: VBUFFER, technique: 0xec3b_22c2, passes: None },
-    reader(0x02f9_3457, VBUFFER, VBUFFER_CLASSIFY, &[1]),
-    reader(0x02f9_374f, VBUFFER, VBUFFER_CLASSIFY, &[2]),
-    reader(0x02f9_3a8d, VBUFFER, VBUFFER_CLASSIFY, &[3]),
-    reader(0x02f9_3cb6, VBUFFER, VBUFFER_CLASSIFY, &[4]),
-    reader(0x02f9_3ce6, VBUFFER, VBUFFER_CLASSIFY, &[4]),
-    reader(0x02f9_4550, VBUFFER, VBUFFER_RESOLVE, &[7]),
-    reader(0x02f9_4795, VBUFFER, VBUFFER_RESOLVE, &[8]),
-    reader(0x02f9_47c5, VBUFFER, VBUFFER_RESOLVE, &[8]),
-];
+    Reader { site: sv_core::sym!("Row188189Row188189Anchor76") as u32, effect: VBUFFER, technique: 0xec3b_22c2, passes: None },
+    Reader { site: sv_core::sym!("Row188189Row188189Anchor77") as u32, effect: VBUFFER, technique: 0xec3b_22c2, passes: None },
+    reader(sv_core::sym!("Row188189Row188189Anchor78") as u32, VBUFFER, VBUFFER_CLASSIFY, &[1]),
+    reader(sv_core::sym!("Row188189Row188189Anchor79") as u32, VBUFFER, VBUFFER_CLASSIFY, &[2]),
+    reader(sv_core::sym!("Row188189Row188189Anchor80") as u32, VBUFFER, VBUFFER_CLASSIFY, &[3]),
+    reader(sv_core::sym!("Row188189Row188189Anchor81") as u32, VBUFFER, VBUFFER_CLASSIFY, &[4]),
+    reader(sv_core::sym!("Row188189Row188189Anchor82") as u32, VBUFFER, VBUFFER_CLASSIFY, &[4]),
+    reader(sv_core::sym!("Row188189Row188189Anchor83") as u32, VBUFFER, VBUFFER_RESOLVE, &[7]),
+    reader(sv_core::sym!("Row188189Row188189Anchor84") as u32, VBUFFER, VBUFFER_RESOLVE, &[8]),
+    reader(sv_core::sym!("Row188189Row188189Anchor85") as u32, VBUFFER, VBUFFER_RESOLVE, &[8]),
+]);
 
 /// CPU side of one program: lowered SPIR-V and its bind plan. Built once per mounted stage.
 struct Route {
@@ -567,8 +567,18 @@ mod tests {
 
     #[test]
     fn only_the_two_resolve_binds_are_graphics() {
-        let graphics: Vec<u32> = READERS.iter().filter(|r| r.passes.is_none()).map(|r| r.site).collect();
-        assert_eq!(graphics, [0x02f9_2bf6, 0x02f9_2c2f]);
+        let graphics: Vec<u32> = READERS
+            .iter()
+            .filter(|r| r.passes.is_none())
+            .map(|r| r.site)
+            .collect();
+        assert_eq!(
+            graphics,
+            [
+                sv_core::sym!("Row188189Row188189Anchor76") as u32,
+                sv_core::sym!("Row188189Row188189Anchor77") as u32
+            ]
+        );
     }
 
     #[test]

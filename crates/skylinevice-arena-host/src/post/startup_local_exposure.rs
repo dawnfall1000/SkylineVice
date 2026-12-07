@@ -33,10 +33,16 @@ struct LocalExposure {
 // CPU recipe inputs at 0x025245DB..0x025246B1. Pipeline creation and
 // sampler/attachment bindings belong to the selected graphics producer.
 const LUMINANCE_FORMAT: vk::Format = vk::Format::R16_SFLOAT;
-const BLUR_OWNER: usize = 0x0cd5_e258;
-const LEGACY_EFFECT: usize = 0x0b3d_f900;
-const LEGACY_PRIMARY_CONFIGURATION: usize = 0x0b3d_f910;
-const FORMAT_LANE: usize = 0x0e7c_bbb4;
+static BLUR_OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailBlurFiltersOwner") + 0x10000);
+static LEGACY_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("LocalExposureLegacyEffect") + 0x10000);
+static LEGACY_PRIMARY_CONFIGURATION: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("LocalExposureLegacyPrimaryConfiguration") + 0x10000
+    });
+static FORMAT_LANE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DisplayDirectColorMode") + 0x10000);
 
 #[derive(Debug)]
 struct LuminanceConfiguration {
@@ -154,17 +160,17 @@ pub unsafe extern "sysv64" fn skylinevice_configure_startup_local_exposure(
         let Some(owner) = slot.as_mut() else { return Ok(0) };
         ensure!(!image.is_null(), "missing LocalExposure PE image");
         let read = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        ensure!(read(LEGACY_EFFECT) == 0 && read(LEGACY_PRIMARY_CONFIGURATION) == 0,
+        ensure!(read(*LEGACY_EFFECT) == 0 && read(*LEGACY_PRIMARY_CONFIGURATION) == 0,
             "LocalExposure has competing legacy configurations");
         let blur_inputs = blur_recipe_inputs()?;
-        ensure!(read(BLUR_OWNER) == blur_inputs.receiver
+        ensure!(read(*BLUR_OWNER) == blur_inputs.receiver
             && std::ptr::eq(blur_inputs.readiness.catalog(), owner.readiness.catalog()),
             "LocalExposure BlurFilters owner changed");
         if let Some(previous) = &owner.configurations {
             ensure!(previous.image == image.addr() && previous.blur_receiver == blur_inputs.receiver,
                 "LocalExposure configuration generation changed");
         }
-        let lane = usize::from(unsafe { image.add(FORMAT_LANE).read() });
+        let lane = usize::from(unsafe { image.add(*FORMAT_LANE).read() });
         ensure!(lane < 2, "unsupported LocalExposure format lane");
 
         // 025245F1 selects the named technique only during phase 2. Phase 3

@@ -30,28 +30,83 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
 // PE RVAs (ELF VA + 0x10000).
-const SHARED: usize = 0x0e3c_5318;
-const PENDING: usize = 0x0e3c_5328;
-const MUTATION_LOCK: usize = 0x0e3c_5340;
-const GATE: usize = 0x0e3c_5360;
-const WRITER_WAKE: usize = 0x0e3c_5370;
-const BUCKET_ALLOCATOR: usize = 0x0e7a_11b0;
-const RING_LOCK: usize = 0x0e3c_5380;
-const RING_CONSUMER: usize = 0x0e3c_53a0;
-const RING_PRODUCER: usize = 0x0e3c_53a4;
-const RING: usize = 0x0e3c_53b0;
+static SHARED: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RenderConfigurationSharedCache") + 0x10000
+});
+static PENDING: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RenderConfigurationPendingCache") + 0x10000
+});
+static MUTATION_LOCK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RenderConfigurationCacheMutationLock") + 0x10000
+    });
+static GATE: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RenderConfigurationCacheReaderGate") + 0x10000
+});
+static WRITER_WAKE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RenderConfigurationCacheWriterGateCompanion") + 0x10000
+    });
+static BUCKET_ALLOCATOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RenderConfigurationBucketAllocator") + 0x10000
+    });
+static RING_LOCK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("FrameRingLockFrameRingLockImageOperand1") + 0x10000
+    });
+static RING_CONSUMER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("OutputInitializeFramePublicationImageOperand14") + 0x10000
+    });
+static RING_PRODUCER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("OutputInitializeFramePublicationImageOperand15") + 0x10000
+    });
+static RING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredReleaseRing") + 0x10000);
 const RING_MASK: u32 = 0xfff;
-const STAMPS: usize = 0x0e3c_d3c0;
-const STAMP_RETIRED: usize = 0x0e3c_d3d8;
-const STAMP_PUSHED: usize = 0x0e3c_d3dc;
+static STAMPS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailSubmitStampRing") + 0x10000);
+static STAMP_RETIRED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("FrameRetireStampReaderSequence") + 0x10000
+    });
+static STAMP_PUSHED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailSubmitStampPushed") + 0x10000);
 
 // Stock helpers, called with their stock arguments. Prologue receipts from the
 // retail ELF guard against a different or patched image.
-const LOCK: (usize, [u8; 8]) = (0x0001_1050, *b"\x55\x48\x89\xe5\x41\x57\x41\x56");
-const UNLOCK: (usize, [u8; 8]) = (0x0001_1000, *b"\x48\x8b\x07\x4c\x8b\x47\x08\xff");
-const GROW: (usize, [u8; 8]) = (0x0253_eeb0, *b"\x55\x48\x89\xe5\x41\x57\x41\x56");
-const WAIT: (usize, [u8; 8]) = (0x00e9_c1f0, *b"\x55\x48\x89\xe5\x41\x57\x41\x56");
-const RELEASE_WRITER: (usize, [u8; 8]) = (0x017b_de80, *b"\x55\x48\x89\xe5\x41\x57\x41\x56");
+static LOCK: std::sync::LazyLock<(usize, [u8; 8])> = std::sync::LazyLock::new(|| {
+    (
+        sv_core::sym!("PedSamplerStockReplayCall") + 0x10000,
+        *b"\x55\x48\x89\xe5\x41\x57\x41\x56",
+    )
+});
+static UNLOCK: std::sync::LazyLock<(usize, [u8; 8])> = std::sync::LazyLock::new(|| {
+    (
+        sv_core::sym!("FrameEndDeferredMutationUnlock") + 0x10000,
+        *b"\x48\x8b\x07\x4c\x8b\x47\x08\xff",
+    )
+});
+static GROW: std::sync::LazyLock<(usize, [u8; 8])> = std::sync::LazyLock::new(|| {
+    (
+        sv_core::sym!("GrowRenderConfigurationBuckets") + 0x10000,
+        *b"\x55\x48\x89\xe5\x41\x57\x41\x56",
+    )
+});
+static WAIT: std::sync::LazyLock<(usize, [u8; 8])> = std::sync::LazyLock::new(|| {
+    (
+        sv_core::sym!("RetailCountingSemaphoreWaitSlowPath") + 0x10000,
+        *b"\x55\x48\x89\xe5\x41\x57\x41\x56",
+    )
+});
+static RELEASE_WRITER: std::sync::LazyLock<(usize, [u8; 8])> = std::sync::LazyLock::new(|| {
+    (
+        sv_core::sym!("ReleaseExclusiveReaderGate") + 0x10000,
+        *b"\x55\x48\x89\xe5\x41\x57\x41\x56",
+    )
+});
 
 type Lock = unsafe extern "sysv64" fn(*mut u8);
 type Grow = unsafe extern "sysv64" fn(*mut u8, u32);
@@ -90,7 +145,7 @@ struct Table {
 
 /// Assign `key -> value` into the shared cache (stock 0x085224EF..0x0852261A).
 unsafe fn assign(image: *mut u8, grow: Grow, key: u64, value: u64) -> Result<()> {
-    let table = unsafe { image.add(SHARED).cast::<Table>() };
+    let table = unsafe { image.add(*SHARED).cast::<Table>() };
     for _ in 0..64 {
         let Table { capacity, count, entries } = unsafe { table.read() };
         if capacity != 0 {
@@ -123,8 +178,8 @@ unsafe fn assign(image: *mut u8, grow: Grow, key: u64, value: u64) -> Result<()>
 
 /// Exclusive acquisition of the cache reader gate (0x0852239A..0x08522481).
 unsafe fn acquire_writer(image: *mut u8, wait: Wait) {
-    let gate = unsafe { AtomicU32::from_ptr(image.add(GATE).cast()) };
-    let wake_ptr = unsafe { image.add(WRITER_WAKE) };
+    let gate = unsafe { AtomicU32::from_ptr(image.add(*GATE).cast()) };
+    let wake_ptr = unsafe { image.add(*WRITER_WAKE) };
     let wake = unsafe { AtomicI64::from_ptr(wake_ptr.cast()) };
     let mut value = gate.load(Ordering::Relaxed);
     loop {
@@ -180,12 +235,12 @@ unsafe fn acquire_writer(image: *mut u8, wait: Wait) {
 /// # Safety
 /// Run on the title render thread at the native frame end, with the pinned image.
 pub(crate) unsafe fn promote_render_configurations(image: *mut u8) -> Result<u32> {
-    let lock: Lock = unsafe { stock(image, LOCK)? };
-    let unlock: Lock = unsafe { stock(image, UNLOCK)? };
-    let grow: Grow = unsafe { stock(image, GROW)? };
-    let wait: Wait = unsafe { stock(image, WAIT)? };
-    let release: Lock = unsafe { stock(image, RELEASE_WRITER)? };
-    let pending = unsafe { image.add(PENDING).cast::<Table>() };
+    let lock: Lock = unsafe { stock(image, *LOCK)? };
+    let unlock: Lock = unsafe { stock(image, *UNLOCK)? };
+    let grow: Grow = unsafe { stock(image, *GROW)? };
+    let wait: Wait = unsafe { stock(image, *WAIT)? };
+    let release: Lock = unsafe { stock(image, *RELEASE_WRITER)? };
+    let pending = unsafe { image.add(*PENDING).cast::<Table>() };
     // Cheap common case: nothing interned since the last frame end. Reading
     // the capacity without the lock is what stock 0x08522494 does after the
     // gate; a racing insert is promoted at the next frame end.
@@ -195,7 +250,7 @@ pub(crate) unsafe fn promote_render_configurations(image: *mut u8) -> Result<u32
         return result;
     }
     unsafe { acquire_writer(image, wait) };
-    unsafe { lock(image.add(MUTATION_LOCK)) };
+    unsafe { lock(image.add(*MUTATION_LOCK)) };
     let result = (|| -> Result<u32> {
         let Table { capacity, entries, .. } = unsafe { pending.read() };
         let mut promoted = 0;
@@ -222,8 +277,16 @@ pub(crate) unsafe fn promote_render_configurations(image: *mut u8) -> Result<u32
             }
             ensure!(count == 0, "pending render-configuration count exceeds its keys");
             // 0x085230AE: the bucket allocator's slot-2 free, then clear.
-            let allocator = unsafe { image.add(BUCKET_ALLOCATOR).cast::<usize>().read_unaligned() };
-            ensure!(allocator != 0, "missing render-configuration bucket allocator");
+            let allocator = unsafe {
+                image
+                    .add(*BUCKET_ALLOCATOR)
+                    .cast::<usize>()
+                    .read_unaligned()
+            };
+            ensure!(
+                allocator != 0,
+                "missing render-configuration bucket allocator"
+            );
             let free: Free = unsafe {
                 std::mem::transmute::<usize, Free>(((allocator as *const usize).read() as *const usize).add(2).read())
             };
@@ -232,8 +295,8 @@ pub(crate) unsafe fn promote_render_configurations(image: *mut u8) -> Result<u32
         }
         Ok(promoted)
     })();
-    unsafe { unlock(image.add(MUTATION_LOCK)) };
-    unsafe { release(image.add(GATE)) };
+    unsafe { unlock(image.add(*MUTATION_LOCK)) };
+    unsafe { release(image.add(*GATE)) };
     trace_promotion(&result);
     result
 }
@@ -244,8 +307,18 @@ fn trace_promotion(result: &Result<u32>) {
         let call = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
         if !matches!(result, Ok(0)) || call <= 4 || call.is_power_of_two() {
             match result {
-                Ok(count) => crate::startup_witness_trace::emit("g1", 0x0852_239a, "render_config_promote", format_args!("call={call} promoted={count}")),
-                Err(error) => crate::startup_witness_trace::emit("g1", 0x0852_239a, "render_config_promote", format_args!("call={call} error={error:#}")),
+                Ok(count) => crate::startup_witness_trace::emit(
+                    "g1",
+                    sv_core::sym!("PromoteRenderConfigurationsAtFrameEnd_inline") as u32,
+                    "render_config_promote",
+                    format_args!("call={call} promoted={count}"),
+                ),
+                Err(error) => crate::startup_witness_trace::emit(
+                    "g1",
+                    sv_core::sym!("PromoteRenderConfigurationsAtFrameEnd_inline") as u32,
+                    "render_config_promote",
+                    format_args!("call={call} error={error:#}"),
+                ),
             }
         }
     }
@@ -258,8 +331,10 @@ fn trace_promotion(result: &Result<u32>) {
 pub(crate) unsafe fn stamp_ring_is_native(image: *const u8) -> bool {
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
-    word(STAMP_PUSHED).wrapping_sub(word(STAMP_RETIRED)) <= 1
-        && [qword(STAMPS), qword(STAMPS + 8)].iter().all(|&s| s == 0 || s == u64::MAX)
+    word(*STAMP_PUSHED).wrapping_sub(word(*STAMP_RETIRED)) <= 1
+        && [qword(*STAMPS), qword(*STAMPS + 8)]
+            .iter()
+            .all(|&s| s == 0 || s == u64::MAX)
 }
 
 /// Deferred CPU release after a genuine native presentation. The title still
@@ -280,8 +355,8 @@ impl DeferredReleases {
         Ok(Self {
             image,
             epoch,
-            lock: unsafe { stock(image, LOCK)? },
-            unlock: unsafe { stock(image, UNLOCK)? },
+            lock: unsafe { stock(image, *LOCK)? },
+            unlock: unsafe { stock(image, *UNLOCK)? },
         })
     }
 
@@ -295,10 +370,10 @@ impl DeferredReleases {
     /// after the previous recording's native fence, outside the frame borrow.
     pub(crate) unsafe fn run(self) -> Result<u32> {
         let image = self.image;
-        let lock = unsafe { image.add(RING_LOCK) };
-        let consumer = unsafe { image.add(RING_CONSUMER).cast::<u32>() };
-        let producer = unsafe { image.add(RING_PRODUCER).cast::<u32>() };
-        let slot = |index: u32| unsafe { image.add(RING + 8 * index as usize).cast::<usize>() };
+        let lock = unsafe { image.add(*RING_LOCK) };
+        let consumer = unsafe { image.add(*RING_CONSUMER).cast::<u32>() };
+        let producer = unsafe { image.add(*RING_PRODUCER).cast::<u32>() };
+        let slot = |index: u32| unsafe { image.add(*RING + 8 * index as usize).cast::<usize>() };
         let witness = crate::startup_witness_trace::enabled();
         for released in 0..RING_MASK {
             // Enqueuers publish the producer index before the object word,
@@ -340,8 +415,15 @@ impl DeferredReleases {
                     static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                     let run = RUNS.fetch_add(1, Ordering::Relaxed) + 1;
                     if released != 0 || run <= 4 || run.is_power_of_two() {
-                        crate::startup_witness_trace::emit("g1", 0x02DE_7CB0, "deferred_release_run", format_args!(
-                            "run={run} released={released} epoch={} consumer={read:#x} producer={write:#x}", self.epoch));
+                        crate::startup_witness_trace::emit(
+                            "g1",
+                            sv_core::sym!("DrainRetailPreviousDeferredReleaseMarker") as u32,
+                            "deferred_release_run",
+                            format_args!(
+                                "run={run} released={released} epoch={} consumer={read:#x} producer={write:#x}",
+                                self.epoch
+                            ),
+                        );
                     }
                 }
                 return Ok(released);
@@ -352,9 +434,17 @@ impl DeferredReleases {
             ) {
                 let base = image as usize;
                 let elf = crate::startup_witness_trace::elf_va;
-                crate::startup_witness_trace::emit("g1", 0x02DE_7CD6, "deferred_release_object", format_args!(
-                    "epoch={} consumer={read:#x} producer={write:#x} object={object:#x} vtable={:08X} slot2={:08X}",
-                    self.epoch, elf(base, vtable), elf(base, target)));
+                crate::startup_witness_trace::emit(
+                    "g1",
+                    sv_core::sym!("WitnessR25WitnessGenDeferredCpuRingCallback22") as u32,
+                    "deferred_release_object",
+                    format_args!(
+                        "epoch={} consumer={read:#x} producer={write:#x} object={object:#x} vtable={:08X} slot2={:08X}",
+                        self.epoch,
+                        elf(base, vtable),
+                        elf(base, target)
+                    ),
+                );
             }
             let callback = unsafe { std::mem::transmute::<usize, Release>(target) };
             unsafe { callback(object) };
@@ -377,8 +467,14 @@ fn release_slot_two(image: *mut u8, object: usize) -> Result<(usize, usize)> {
     let slot = vtable.checked_add(0x10).ok_or_else(|| anyhow::anyhow!("invalid deferred release vptr"))?;
     let target = read_pointer(slot)?;
     // Retail ELF's executable PT_LOAD: [0, 0x08f692dc), mapped at PE +0x10000.
-    ensure!(target.checked_sub(image as usize).is_some_and(|rva| (0x10000..0x08f7_92dc).contains(&rva)),
-        "deferred release object {object:#x}, vtable {vtable:#x}, slot-2 target {target:#x} outside retail code");
+    ensure!(
+        target
+            .checked_sub(image as usize)
+            .is_some_and(|rva| (0x10000
+                ..sv_core::sym!("RetailExecutableLoadLastByte") + 0x10000 + 1)
+                .contains(&rva)),
+        "deferred release object {object:#x}, vtable {vtable:#x}, slot-2 target {target:#x} outside retail code"
+    );
     Ok((vtable, target))
 }
 

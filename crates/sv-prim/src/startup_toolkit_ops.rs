@@ -65,70 +65,444 @@ macro_rules! prog {
     };
 }
 
-pub const PROGRAMS: [Program; 62] = [
-    prog!("cs_set_uint_c", 0x0E7C1EA8, Data, Live, "fill_dwords"),
-    prog!("cs_set_uint4_c", 0x0E7C1EB0, Data, Live, "fill_dwords"),
-    prog!("cs_set_uint_mask_c", 0x0E7C1EB8, Data, Live, "fill_dwords(mask)=refused; metadata bits no-op"),
-    prog!("cs_set_uint4_mask_c", 0x0E7C1EC0, Data, Live, "fill_dwords(mask)=refused; metadata bits no-op"),
-    prog!("cs_set_uint_fast_c", 0x0E7C1EC8, Data, Dead, "fill_dwords"),
-    prog!("cs_copybuffer_c", 0x0E7C1ED0, Data, Dead, "copy_buffer"),
-    prog!("cs_copytexture1d_c", 0x0E7C1ED8, Data, Dead, "copy_image"),
-    prog!("cs_copytexture1d_f2s_c", 0x0E7C1EE0, Data, Dead, "compute (float to signed reinterpret)"),
-    prog!("cs_copytexture1d_f2u_c", 0x0E7C1EE8, Data, Dead, "compute (float to unsigned reinterpret)"),
-    prog!("cs_copytexture1d_s2f_c", 0x0E7C1EF0, Data, Dead, "compute (signed to float reinterpret)"),
-    prog!("cs_copytexture1d_u2f_c", 0x0E7C1EF8, Data, Dead, "compute (unsigned to float reinterpret)"),
-    prog!("cs_copytexture2d_c", 0x0E7C1F00, Data, Dead, "copy_image"),
-    prog!("cs_copytexture2d_f2s_c", 0x0E7C1F08, Data, Dead, "compute (float to signed reinterpret)"),
-    prog!("cs_copytexture2d_f2u_c", 0x0E7C1F10, Data, Dead, "compute (float to unsigned reinterpret)"),
-    prog!("cs_copytexture2d_s2f_c", 0x0E7C1F18, Data, Dead, "compute (signed to float reinterpret)"),
-    prog!("cs_copytexture2d_u2f_c", 0x0E7C1F20, Data, Dead, "compute (unsigned to float reinterpret)"),
-    prog!("cs_copytexture3d_c", 0x0E7C1F28, Data, Dead, "copy_image"),
-    prog!("cs_copytexture3d_f2s_c", 0x0E7C1F30, Data, Dead, "compute (float to signed reinterpret)"),
-    prog!("cs_copytexture3d_f2u_c", 0x0E7C1F38, Data, Dead, "compute (float to unsigned reinterpret)"),
-    prog!("cs_copytexture3d_s2f_c", 0x0E7C1F40, Data, Dead, "compute (signed to float reinterpret)"),
-    prog!("cs_copytexture3d_u2f_c", 0x0E7C1F48, Data, Dead, "compute (unsigned to float reinterpret)"),
-    prog!("cs_copyrawtexture1d_c", 0x0E7C1F50, Data, Dead, "copy_image"),
-    prog!("cs_copyrawtexture2d_c", 0x0E7C1F58, Data, Dead, "copy_image"),
-    prog!("cs_copyrawtexture3d_c", 0x0E7C1F60, Data, Dead, "copy_image"),
-    prog!("cs_cleartexture1d_c", 0x0E7C1F68, Data, Live, "clear_image_range"),
-    prog!("cs_cleartexture2d_c", 0x0E7C1F70, Data, Live, "clear_image_range"),
-    prog!("cs_cleartexture2d_frag0_c", 0x0E7C1F78, Data, Live, "clear_image_range (all samples)"),
-    prog!("cs_cleartexture2d_frag23_c", 0x0E7C1F80, Unknown, Live, "paired with frag0: no-op after an equal frag0 clear, else refused"),
-    prog!("cs_cleartexture2d_frag234567_c", 0x0E7C1F88, Unknown, Live, "paired with frag0: no-op after an equal frag0 clear, else refused"),
-    prog!("cs_cleartexture3d_c", 0x0E7C1F90, Data, Live, "clear_image_range"),
-    prog!("cs_dcc_retile_32bpp_c", 0x0E7C1F98, Metadata, Live, "no-op (DCC retile)"),
-    prog!("cs_dcc_retile_64bpp_c", 0x0E7C1FA0, Metadata, Live, "no-op (DCC retile)"),
-    prog!("cs_dcc_cleartopixel_c", 0x0E7C1FA8, Metadata, Live, "no-op (DCC fast clear expanded; native clear is logical)"),
-    prog!("cs_dcc_cleartopixel_frags_c", 0x0E7C1FB0, Data, Live, "clear_image_range (all samples) when coverage is full; native target = contradiction"),
-    prog!("cs_htile_fixup_c", 0x0E7C1FB8, Metadata, Live, "no-op / memory barrier"),
-    prog!("cs_htile_his_fixup_c", 0x0E7C1FC0, Metadata, Live, "no-op / memory barrier"),
-    prog!("cs_vrs_cmask_to_tex_c", 0x0E7C1FC8, Metadata, Dead, "no-op (VRS image is a native image)"),
-    prog!("cs_vrs_tex_to_htile_2bit_c", 0x0E7C1FD0, Metadata, Dead, "no-op"),
-    prog!("cs_vrs_tex_to_htile_4bit_c", 0x0E7C1FD8, Metadata, Dead, "no-op"),
-    prog!("cs_memset_uint_c", 0x0E7C1FE0, Data, Dead, "fill_dwords"),
-    prog!("cs_memset_uint3_c", 0x0E7C1FE8, Data, Dead, "fill_dwords"),
-    prog!("cs_memset_uint3_rem_c", 0x0E7C1FF0, Data, Dead, "fill_dwords"),
-    prog!("cs_memset_uint3_rem_unaligned_c", 0x0E7C1FF8, Data, Dead, "fill_dwords"),
-    prog!("cs_memset_uint4_c", 0x0E7C2000, Data, Dead, "fill_dwords"),
-    prog!("cs_memset_uint4_rem_c", 0x0E7C2008, Data, Dead, "fill_dwords"),
-    prog!("cs_memset_uint4_rem_unaligned_c", 0x0E7C2010, Data, Dead, "fill_dwords"),
-    prog!("vex_clear_vv", 0x0E7C2018, Data, Live, "default_clear_draw (clear attachments)"),
-    prog!("pix_dummy_exp32gr_p", 0x0E7C2020, Metadata, Live, "omit fragment stage"),
-    prog!("pix_dummy_exp32abgr_p", 0x0E7C2028, Metadata, Dead, "omit fragment stage"),
-    prog!("pix_dummy_p", 0x0E7C2030, Metadata, Dead, "omit fragment stage"),
-    prog!("pix_clear_p", 0x0E7C2038, Data, Dead, "default_clear_draw"),
-    prog!("pix_generateMipMaps_2d_p", 0x0E7C2040, Data, Dead, "blit chain (vkCmdBlitImage)"),
-    prog!("pix_generateMipMaps_3d_p", 0x0E7C2048, Data, Dead, "blit chain (vkCmdBlitImage)"),
-    prog!("pix_clear_32_abgr_p", 0x0E7C2050, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_32_ar_p", 0x0E7C2058, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_32_gr_p", 0x0E7C2060, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_32_r_p", 0x0E7C2068, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_fp16_abgr_p", 0x0E7C2070, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_sint16_abgr_p", 0x0E7C2078, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_snorm16_abgr_p", 0x0E7C2080, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_uint16_abgr_p", 0x0E7C2088, Data, Dead, "default_clear_draw"),
-    prog!("pix_clear_unorm16_abgr_p", 0x0E7C2090, Data, Dead, "default_clear_draw"),
-];
+pub static PROGRAMS: std::sync::LazyLock<[Program; 62]> = std::sync::LazyLock::new(|| {
+    [
+        prog!(
+            "cs_set_uint_c",
+            sv_core::sym!("AgcToolkitCsSetUintCProgramCell") as u32,
+            Data,
+            Live,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_set_uint4_c",
+            sv_core::sym!("AgcToolkitCsSetUint4CProgramCell") as u32,
+            Data,
+            Live,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_set_uint_mask_c",
+            sv_core::sym!("AgcToolkitCsSetUintMaskCProgramCell") as u32,
+            Data,
+            Live,
+            "fill_dwords(mask)=refused; metadata bits no-op"
+        ),
+        prog!(
+            "cs_set_uint4_mask_c",
+            sv_core::sym!("AgcToolkitCsSetUint4MaskCProgramCell") as u32,
+            Data,
+            Live,
+            "fill_dwords(mask)=refused; metadata bits no-op"
+        ),
+        prog!(
+            "cs_set_uint_fast_c",
+            sv_core::sym!("AgcToolkitCsSetUintFastCProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_copybuffer_c",
+            sv_core::sym!("AgcToolkitCsCopybufferCProgramCell") as u32,
+            Data,
+            Dead,
+            "copy_buffer"
+        ),
+        prog!(
+            "cs_copytexture1d_c",
+            sv_core::sym!("AgcToolkitCsCopytexture1dCProgramCell") as u32,
+            Data,
+            Dead,
+            "copy_image"
+        ),
+        prog!(
+            "cs_copytexture1d_f2s_c",
+            sv_core::sym!("AgcToolkitCsCopytexture1dF2sCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (float to signed reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture1d_f2u_c",
+            sv_core::sym!("AgcToolkitCsCopytexture1dF2uCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (float to unsigned reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture1d_s2f_c",
+            sv_core::sym!("AgcToolkitCsCopytexture1dS2fCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (signed to float reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture1d_u2f_c",
+            sv_core::sym!("AgcToolkitCsCopytexture1dU2fCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (unsigned to float reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture2d_c",
+            sv_core::sym!("AgcToolkitCsCopytexture2dCProgramCell") as u32,
+            Data,
+            Dead,
+            "copy_image"
+        ),
+        prog!(
+            "cs_copytexture2d_f2s_c",
+            sv_core::sym!("AgcToolkitCsCopytexture2dF2sCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (float to signed reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture2d_f2u_c",
+            sv_core::sym!("AgcToolkitCsCopytexture2dF2uCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (float to unsigned reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture2d_s2f_c",
+            sv_core::sym!("AgcToolkitCsCopytexture2dS2fCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (signed to float reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture2d_u2f_c",
+            sv_core::sym!("AgcToolkitCsCopytexture2dU2fCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (unsigned to float reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture3d_c",
+            sv_core::sym!("AgcToolkitCsCopytexture3dCProgramCell") as u32,
+            Data,
+            Dead,
+            "copy_image"
+        ),
+        prog!(
+            "cs_copytexture3d_f2s_c",
+            sv_core::sym!("AgcToolkitCsCopytexture3dF2sCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (float to signed reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture3d_f2u_c",
+            sv_core::sym!("AgcToolkitCsCopytexture3dF2uCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (float to unsigned reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture3d_s2f_c",
+            sv_core::sym!("AgcToolkitCsCopytexture3dS2fCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (signed to float reinterpret)"
+        ),
+        prog!(
+            "cs_copytexture3d_u2f_c",
+            sv_core::sym!("AgcToolkitCsCopytexture3dU2fCProgramCell") as u32,
+            Data,
+            Dead,
+            "compute (unsigned to float reinterpret)"
+        ),
+        prog!(
+            "cs_copyrawtexture1d_c",
+            sv_core::sym!("AgcToolkitCsCopyrawtexture1dCProgramCell") as u32,
+            Data,
+            Dead,
+            "copy_image"
+        ),
+        prog!(
+            "cs_copyrawtexture2d_c",
+            sv_core::sym!("AgcToolkitCsCopyrawtexture2dCProgramCell") as u32,
+            Data,
+            Dead,
+            "copy_image"
+        ),
+        prog!(
+            "cs_copyrawtexture3d_c",
+            sv_core::sym!("AgcToolkitCsCopyrawtexture3dCProgramCell") as u32,
+            Data,
+            Dead,
+            "copy_image"
+        ),
+        prog!(
+            "cs_cleartexture1d_c",
+            sv_core::sym!("AgcToolkitCsCleartexture1dCProgramCell") as u32,
+            Data,
+            Live,
+            "clear_image_range"
+        ),
+        prog!(
+            "cs_cleartexture2d_c",
+            sv_core::sym!("AgcToolkitCsCleartexture2dCProgramCell") as u32,
+            Data,
+            Live,
+            "clear_image_range"
+        ),
+        prog!(
+            "cs_cleartexture2d_frag0_c",
+            sv_core::sym!("AgcToolkitCsCleartexture2dFrag0CProgramCell") as u32,
+            Data,
+            Live,
+            "clear_image_range (all samples)"
+        ),
+        prog!(
+            "cs_cleartexture2d_frag23_c",
+            sv_core::sym!("AgcToolkitCsCleartexture2dFrag23CProgramCell") as u32,
+            Unknown,
+            Live,
+            "paired with frag0: no-op after an equal frag0 clear, else refused"
+        ),
+        prog!(
+            "cs_cleartexture2d_frag234567_c",
+            sv_core::sym!("AgcToolkitCsCleartexture2dFrag234567CProgramCell") as u32,
+            Unknown,
+            Live,
+            "paired with frag0: no-op after an equal frag0 clear, else refused"
+        ),
+        prog!(
+            "cs_cleartexture3d_c",
+            sv_core::sym!("AgcToolkitCsCleartexture3dCProgramCell") as u32,
+            Data,
+            Live,
+            "clear_image_range"
+        ),
+        prog!(
+            "cs_dcc_retile_32bpp_c",
+            sv_core::sym!("AgcToolkitCsDccRetile32bppCProgramCell") as u32,
+            Metadata,
+            Live,
+            "no-op (DCC retile)"
+        ),
+        prog!(
+            "cs_dcc_retile_64bpp_c",
+            sv_core::sym!("AgcToolkitCsDccRetile64bppCProgramCell") as u32,
+            Metadata,
+            Live,
+            "no-op (DCC retile)"
+        ),
+        prog!(
+            "cs_dcc_cleartopixel_c",
+            sv_core::sym!("AgcToolkitCsDccCleartopixelCProgramCell") as u32,
+            Metadata,
+            Live,
+            "no-op (DCC fast clear expanded; native clear is logical)"
+        ),
+        prog!(
+            "cs_dcc_cleartopixel_frags_c",
+            sv_core::sym!("ClearToPixelComputeProgram") as u32,
+            Data,
+            Live,
+            "clear_image_range (all samples) when coverage is full; native target = contradiction"
+        ),
+        prog!(
+            "cs_htile_fixup_c",
+            sv_core::sym!("AgcToolkitCsHtileFixupCProgramCell") as u32,
+            Metadata,
+            Live,
+            "no-op / memory barrier"
+        ),
+        prog!(
+            "cs_htile_his_fixup_c",
+            sv_core::sym!("AgcToolkitCsHtileHisFixupCProgramCell") as u32,
+            Metadata,
+            Live,
+            "no-op / memory barrier"
+        ),
+        prog!(
+            "cs_vrs_cmask_to_tex_c",
+            sv_core::sym!("AgcToolkitCsVrsCmaskToTexCProgramCell") as u32,
+            Metadata,
+            Dead,
+            "no-op (VRS image is a native image)"
+        ),
+        prog!(
+            "cs_vrs_tex_to_htile_2bit_c",
+            sv_core::sym!("AgcToolkitCsVrsTexToHtile2bitCProgramCell") as u32,
+            Metadata,
+            Dead,
+            "no-op"
+        ),
+        prog!(
+            "cs_vrs_tex_to_htile_4bit_c",
+            sv_core::sym!("AgcToolkitCsVrsTexToHtile4bitCProgramCell") as u32,
+            Metadata,
+            Dead,
+            "no-op"
+        ),
+        prog!(
+            "cs_memset_uint_c",
+            sv_core::sym!("AgcToolkitCsMemsetUintCProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_memset_uint3_c",
+            sv_core::sym!("AgcToolkitCsMemsetUint3CProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_memset_uint3_rem_c",
+            sv_core::sym!("AgcToolkitCsMemsetUint3RemCProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_memset_uint3_rem_unaligned_c",
+            sv_core::sym!("AgcToolkitCsMemsetUint3RemUnalignedCProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_memset_uint4_c",
+            sv_core::sym!("AgcToolkitCsMemsetUint4CProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_memset_uint4_rem_c",
+            sv_core::sym!("AgcToolkitCsMemsetUint4RemCProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "cs_memset_uint4_rem_unaligned_c",
+            sv_core::sym!("AgcToolkitCsMemsetUint4RemUnalignedCProgramCell") as u32,
+            Data,
+            Dead,
+            "fill_dwords"
+        ),
+        prog!(
+            "vex_clear_vv",
+            sv_core::sym!("DeferredClearVertexProgram") as u32,
+            Data,
+            Live,
+            "default_clear_draw (clear attachments)"
+        ),
+        prog!(
+            "pix_dummy_exp32gr_p",
+            sv_core::sym!("AgcToolkitPixDummyExp32grPProgramCell") as u32,
+            Metadata,
+            Live,
+            "omit fragment stage"
+        ),
+        prog!(
+            "pix_dummy_exp32abgr_p",
+            sv_core::sym!("AgcToolkitPixDummyExp32abgrPProgramCell") as u32,
+            Metadata,
+            Dead,
+            "omit fragment stage"
+        ),
+        prog!(
+            "pix_dummy_p",
+            sv_core::sym!("AgcToolkitPixDummyPProgramCell") as u32,
+            Metadata,
+            Dead,
+            "omit fragment stage"
+        ),
+        prog!(
+            "pix_clear_p",
+            sv_core::sym!("AgcToolkitPixClearPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_generateMipMaps_2d_p",
+            sv_core::sym!("AgcToolkitPixGenerateMipMaps2dPProgramCell") as u32,
+            Data,
+            Dead,
+            "blit chain (vkCmdBlitImage)"
+        ),
+        prog!(
+            "pix_generateMipMaps_3d_p",
+            sv_core::sym!("AgcToolkitPixGenerateMipMaps3dPProgramCell") as u32,
+            Data,
+            Dead,
+            "blit chain (vkCmdBlitImage)"
+        ),
+        prog!(
+            "pix_clear_32_abgr_p",
+            sv_core::sym!("AgcToolkitPixClear32AbgrPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_32_ar_p",
+            sv_core::sym!("AgcToolkitPixClear32ArPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_32_gr_p",
+            sv_core::sym!("AgcToolkitPixClear32GrPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_32_r_p",
+            sv_core::sym!("AgcToolkitPixClear32RPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_fp16_abgr_p",
+            sv_core::sym!("AgcToolkitPixClearFp16AbgrPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_sint16_abgr_p",
+            sv_core::sym!("AgcToolkitPixClearSint16AbgrPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_snorm16_abgr_p",
+            sv_core::sym!("AgcToolkitPixClearSnorm16AbgrPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_uint16_abgr_p",
+            sv_core::sym!("AgcToolkitPixClearUint16AbgrPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+        prog!(
+            "pix_clear_unorm16_abgr_p",
+            sv_core::sym!("AgcToolkitPixClearUnorm16AbgrPProgramCell") as u32,
+            Data,
+            Dead,
+            "default_clear_draw"
+        ),
+    ]
+});
 
 pub fn program_by_cell(cell: u32) -> Option<&'static Program> {
     PROGRAMS.iter().find(|p| p.cell == cell)
@@ -727,10 +1101,14 @@ const MAX_COLOR: usize = 8;
 /// PE image RVA = ELF VA + 0x10000. The four 16-bit state ids are written by the
 /// title's startup (ClearStencil/ClearDepthWriteStencil/ClearDepthTest/ClearDisabled).
 pub const PE_SHIFT: usize = 0x10000;
-pub const ID_STENCIL: usize = 0x0E39_2A54;
-pub const ID_DEPTH_WRITE_STENCIL: usize = 0x0E76_93E0;
-pub const ID_DEPTH_TEST: usize = 0x0E39_2A4E;
-pub const ID_DISABLED: usize = 0x0E7B_B7C0;
+pub static ID_STENCIL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ClearStencilStateId"));
+pub static ID_DEPTH_WRITE_STENCIL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ClearDepthWriteStencilStateId"));
+pub static ID_DEPTH_TEST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ClearDepthTestStateId"));
+pub static ID_DISABLED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR25WitnessGenG174"));
 
 unsafe fn rd<T: Copy>(p: usize) -> T {
     unsafe { (p as *const T).read_unaligned() }
@@ -900,10 +1278,10 @@ unsafe fn clear_draw(image: usize, saved: *const u64, depth: f32, color_only: bo
     let (writes, depth_view) = if color_only {
         (DepthStencilWrites { depth: false, stencil: false }, 0)
     } else {
-        let stencil_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_STENCIL) };
-        let both_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DEPTH_WRITE_STENCIL) };
-        let test_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DEPTH_TEST) };
-        let off_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DISABLED) };
+        let stencil_id = unsafe { rd::<u16>(image + PE_SHIFT + *ID_STENCIL) };
+        let both_id = unsafe { rd::<u16>(image + PE_SHIFT + *ID_DEPTH_WRITE_STENCIL) };
+        let test_id = unsafe { rd::<u16>(image + PE_SHIFT + *ID_DEPTH_TEST) };
+        let off_id = unsafe { rd::<u16>(image + PE_SHIFT + *ID_DISABLED) };
         let state = unsafe { rd::<u16>(ctx + CTX_DEPTH_STENCIL_STATE) };
         let writes = writes_of_state(state, stencil_id, both_id, test_id, off_id)
             .with_context(|| format!("depth/stencil state id {state:#x} is none of the four clear ids"))?;
@@ -977,7 +1355,12 @@ mod tests {
     fn catalog_is_complete() {
         assert_eq!(PROGRAMS.len(), 62);
         for (i, p) in PROGRAMS.iter().enumerate() {
-            assert_eq!(p.cell, 0x0E7C_1EA8 + 8 * i as u32, "{}", p.name);
+            assert_eq!(
+                p.cell,
+                sv_core::sym!("AgcToolkitCsSetUintCProgramCell") as u32 + 8 * i as u32,
+                "{}",
+                p.name
+            );
         }
         assert_eq!(PROGRAMS.iter().filter(|p| p.reach == Reach::Live).count(), 18);
     }

@@ -242,7 +242,7 @@ fn layout_hash(image: usize, pass: Graphics, p: usize) -> Result<u64, Failure> {
         if (0x000f_fff0_08cc_c0ee_u64 >> i) & 1 != 0 {
             return Err(Failure::StockAssertion);
         }
-        let row = at(image, 0x09e806c0 + 4 * i)
+        let row = at(image, sv_core::sym!("Row180InternAltTable09E806C0") + 4 * i)
             .and_then(read::<4>)
             .ok_or(Failure::Unresolved)?;
         let semantic = u32::from_le_bytes(row).wrapping_add(1);
@@ -305,24 +305,39 @@ fn normalize(image: usize, pass: Graphics, raw: &[u8; 32]) -> Result<u64, Failur
     let depth_id = if raw[31] != 0 {
         u16_at(raw, 18)
     } else {
-        at(image, 0x0e7bb7c0)
+        at(image, sv_core::sym!("WitnessR25WitnessGenG174"))
             .and_then(read::<2>)
             .map(u16::from_le_bytes)
             .ok_or(Failure::Unresolved)?
     };
     let state = |table, max, id| state_read(image, table, max, id).ok_or(Failure::Unresolved);
     let token = |id| {
-        at(image, 0x0e384190 + 8 * usize::from(id))
-            .and_then(read::<8>)
-            .map(u64::from_le_bytes)
-            .ok_or(Failure::Unresolved)
+        at(
+            image,
+            sv_core::sym!("RenderConfigurationStateTokens") + 8 * usize::from(id),
+        )
+        .and_then(read::<8>)
+        .map(u64::from_le_bytes)
+        .ok_or(Failure::Unresolved)
     };
     Ok(configuration_hash(
         pass.pair_hash,
         optional,
-        state(0x0e3877f0, 512, u16_at(raw, 16))?,
-        state(0x0e3851e0, 270, depth_id)?,
-        state(0x0e384990, 78, raw[20].into())?,
+        state(
+            sv_core::sym!("WitnessR51S11ProbesG86"),
+            512,
+            u16_at(raw, 16),
+        )?,
+        state(
+            sv_core::sym!("Row180InternAltGlobal0E3851E0"),
+            270,
+            depth_id,
+        )?,
+        state(
+            sv_core::sym!("Row180InternAltGlobal0E384990"),
+            78,
+            raw[20].into(),
+        )?,
         [token(raw[21] & 0x7f)?, token(raw[22])?],
         raw,
     ))
@@ -472,7 +487,8 @@ mod tests {
         let mut remapped = pass;
         remapped.vertex_inputs[0] = 7;
         let semantics = [69u32];
-        let image = semantics.as_ptr().addr() - SHIFT - 0x09e806c0;
+        let image =
+            semantics.as_ptr().addr() - SHIFT - sv_core::sym!("Row180InternAltTable09E806C0");
         assert_eq!(
             hash(layout_hash(image, remapped, layout.as_ptr().addr()).unwrap()),
             0xec399d09272458b6

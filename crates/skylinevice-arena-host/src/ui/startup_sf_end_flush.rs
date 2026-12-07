@@ -8,11 +8,20 @@ use super::{
     ordered_ui_target, read, with_scope,
 };
 
-const END_FLUSH_RETURN: usize = 0x0051_1ee8 + PE;
-const END_RETURN: usize = 0x0051_357b + PE;
-const SKIP_PREPARE: usize = 0x0001_1550 + PE;
-const ORDINARY_PREPARE: usize = 0x08ed_7740 + PE;
-const ORDINARY_DRAW: usize = 0x08ed_7980 + PE;
+static END_FLUSH_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("UiContextBuildViewportDrawFrontierSite126") + PE
+    });
+static END_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextEndJoinAnchor17") + PE);
+static SKIP_PREPARE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("ReturnRetailOrderedUiRingSentinelMethod") + PE
+    });
+static ORDINARY_PREPARE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SfEndFlushOrdinaryPrepare") + PE);
+static ORDINARY_DRAW: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SfEndFlushOrdinaryDraw") + PE);
 
 /// Checked, rank-ordered interval from ring+14 to ring+10 (exclusive).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,8 +101,8 @@ impl EndFlush {
                 let (_, vt) = unsafe { flush.object(cursor)? };
                 let prepare: usize = unsafe { read(vt + 0x10) };
                 ensure!(
-                    prepare == image + SKIP_PREPARE
-                        || (prepare_disabled && prepare == image + ORDINARY_PREPARE),
+                    prepare == image + *SKIP_PREPARE
+                        || (prepare_disabled && prepare == image + *ORDINARY_PREPARE),
                     "end flush index {cursor}: prepare method {prepare:#x} requires 005153A0/retry or 005129D6"
                 );
             }
@@ -104,7 +113,7 @@ impl EndFlush {
             let (object, vt) = unsafe { flush.object(cursor)? };
             let method: usize = unsafe { read(vt + 0x18) };
             ensure!(
-                method == image + ORDINARY_DRAW,
+                method == image + *ORDINARY_DRAW,
                 "end flush index {cursor}: alternate draw method {method:#x} (00512878/0051292A/005129B4)"
             );
             if !suppressed {
@@ -162,11 +171,11 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_end_draw(
 ) -> u32 {
     effect_bridge_result("ordered Scaleform end draw (005128DD)", || {
         let end: usize = unsafe { read(flush_rbp) };
-        ensure!(end != 0 && unsafe { read::<usize>(flush_rbp + 8) } == image + END_FLUSH_RETURN,
+        ensure!(end != 0 && unsafe { read::<usize>(flush_rbp + 8) } == image + *END_FLUSH_RETURN,
             "foreign flush caller");
         let parent: usize = unsafe { read(end) };
-        ensure!(parent != 0 && unsafe { read::<usize>(end + 8) } == image + END_RETURN
-            && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
+        ensure!(parent != 0 && unsafe { read::<usize>(end + 8) } == image + *END_RETURN
+            && unsafe { read::<usize>(parent + 8) } == image + *PARENT_RETURN_RVA,
             "foreign end or ordered parent");
         let target = ordered_ui_target(image, parent)?;
         let flags = unsafe { check_hal(image, hal)? };
@@ -191,7 +200,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_end_draw(
         let [receiver, primitive, first, last] = unsafe { args.add(4).cast::<[usize; 4]>().read_unaligned() };
         let (object, vt) = unsafe { flush.object(cursor)? };
         ensure!(receiver == hal && primitive != 0 && primitive.checked_add(0x10) == Some(object)
-            && unsafe { read::<usize>(vt + 0x18) } == image + ORDINARY_DRAW
+            && unsafe { read::<usize>(vt + 0x18) } == image + *ORDINARY_DRAW
             && unsafe { read::<usize>(hal + 0x10d8) } == slot,
             "end draw receiver, adjusted primitive or slot changed");
         let cached: usize = unsafe { read(hal + 0x10e0) };

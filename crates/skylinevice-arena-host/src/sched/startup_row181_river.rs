@@ -21,7 +21,8 @@ use std::{
 };
 const SHIFT: usize = 0x10000;
 /// ELF cells: owner object (BF1A6A0) and tile table (BF1A6A8).
-const OWNER_CELL: usize = 0xbf1a6a0;
+static OWNER_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RiverOwnerCell"));
 static TABLE_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RiverTableCell"));
 const TILES: usize = 32;
@@ -33,7 +34,18 @@ const FORMAT_CODE: u8 = 0x32;
 const EDGE: u32 = 64;
 /// Water tile cells (0386F520 -> BF68980.., 0386F8E0/0386FA30 -> BF6E058..): the two static
 /// regions their 062C5FB0 calls publish into. Any other cell is refused by `adopt_water_cell`.
-const WATER_CELLS: [(usize, usize); 2] = [(0xbf68980, 0xbf68e00), (0xbf6e058, 0xbf6e300)];
+static WATER_CELLS: std::sync::LazyLock<[(usize, usize); 2]> = std::sync::LazyLock::new(|| {
+    [
+        (
+            sv_core::sym!("g_WaterGridState"),
+            sv_core::sym!("Row181RiverWaterCells0BF68E00"),
+        ),
+        (
+            sv_core::sym!("g_WaterWaveState"),
+            sv_core::sym!("Row181RiverWaterCells0BF6E300"),
+        ),
+    ]
+});
 
 /// Byte footprint the owner class A398EF0 slot +40 (03CF2A30) reports:
 /// `u64[owner+360] * u32[owner+37C]` = one slice of mip 0 times layers.
@@ -220,10 +232,22 @@ impl CpuView {
 /// cleared by `memset([cell+0x10], 0, [BF68BD8]*[BF68BDC]*bpp)`; `0386FA30` wave tiles: cells in
 /// BF6E290..BF6E5F0, slot cell+0x10; `039992A0` records (in the 0D84A1C0 object at +0x4413B0 /
 /// +0x441318): slot cell+0x18 with `u32 bpp,w,h` at +0x20/+0x24/+0x28.
-const GRID_CELLS: (usize, usize) = (0xbf68c50, 0xbf68d90);
-const GRID_SECOND_FAMILY: usize = 0xbf68cf0;
-const GRID_EDGE: usize = 0xbf68bd8;
-const WAVE_CELLS: (usize, usize) = (0xbf6e290, 0xbf6e5f0);
+static GRID_CELLS: std::sync::LazyLock<(usize, usize)> = std::sync::LazyLock::new(|| {
+    (
+        sv_core::sym!("g_WaterGridTiles"),
+        sv_core::sym!("Row181RiverGridCells0BF68D90"),
+    )
+});
+static GRID_SECOND_FAMILY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RiverGridSecondFamily"));
+static GRID_EDGE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_WaterGridEdge"));
+static WAVE_CELLS: std::sync::LazyLock<(usize, usize)> = std::sync::LazyLock::new(|| {
+    (
+        sv_core::sym!("Row181RiverWaveCells0BF6E290"),
+        sv_core::sym!("Row181RiverWaveCells0BF6E5F0"),
+    )
+});
 
 /// Publish the native CPU view of the water tile at `cell` into `slot`. `Ok(false)`: the
 /// backing is not a texfamily native backing (stock derivation replays).
@@ -237,10 +261,10 @@ pub(crate) unsafe fn cpu_view(image: usize, cell: usize, slot: usize) -> Result<
     ensure!(slot == cell + 0x10 || record, "CPU-view slot is not cell+0x10/+0x18");
     let expect = if !record && (GRID_CELLS.0..GRID_CELLS.1).contains(&elf) {
         ensure!((elf - GRID_CELLS.0) % 0x20 == 0, "grid cell misaligned");
-        let edge = |o| unsafe { ((image + SHIFT + GRID_EDGE + o) as *const i32).read_unaligned() };
+        let edge = |o| unsafe { ((image + SHIFT + *GRID_EDGE + o) as *const i32).read_unaligned() };
         let (w, h) = (edge(0), edge(4));
         ensure!(w > 0 && h > 0, "water grid edge {w}x{h}");
-        let bpp = if elf < GRID_SECOND_FAMILY { 4 } else { 8 };
+        let bpp = if elf < *GRID_SECOND_FAMILY { 4 } else { 8 };
         Some(w as u64 * h as u64 * bpp)
     } else if !record && (WAVE_CELLS.0..WAVE_CELLS.1).contains(&elf) {
         None
@@ -735,7 +759,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_river(
         ensure!(image != 0);
         match op {
             1 => {
-                let table = word(image + SHIFT + (*TABLE_CELL));
+                let table = word(image + SHIFT + *TABLE_CELL);
                 ensure!(table != 0 && a < TILES, "retire outside the river table");
                 retire_cell(image, table + a * RECORD + ROOT_SLOT);
                 Ok(0)
@@ -755,7 +779,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_river(
             }
             0 => {
                 let (cell, offset) = (a, b);
-                let table = word(image + SHIFT + (*TABLE_CELL));
+                let table = word(image + SHIFT + *TABLE_CELL);
                 ensure!(table != 0, "river table null");
                 ensure!(
                     offset % RECORD == 0 && offset / RECORD < TILES,
@@ -765,7 +789,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_river(
                     cell == table + offset + ROOT_SLOT,
                     "cell is not the river tile table slot"
                 );
-                let owner = word(image + SHIFT + OWNER_CELL);
+                let owner = word(image + SHIFT + *OWNER_CELL);
                 if owner != 0 {
                     let guest = word(owner + 0x360) as u64
                         * u64::from(unsafe { ((owner + 0x37c) as *const u32).read_unaligned() });

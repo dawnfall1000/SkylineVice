@@ -17,10 +17,14 @@ use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-const PARENT: usize = 0x0c32_d4a0;
+static PARENT: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RetailRow179PostEffectsParent") + 0x10000
+});
 const RECEIVER: usize = 0x1270;
-const LEGACY_IM: usize = 0x0bf2_b100;
-const VERTEX_DESTINATION: u32 = 0x0e7b_b878;
+static LEGACY_IM: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailLateImRecipeEffect") + 0x10000);
+static VERTEX_DESTINATION: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| sv_core::sym!("RetailImRectangleVertexRecipeOwner") as u32);
 const TECHNIQUES: usize = 29;
 
 #[derive(Clone, Copy)]
@@ -88,59 +92,62 @@ fn key(
 impl JobFootageSweep {
     fn prepare(owner: &JobFootage, formats: &[[u8; 9]]) -> Result<Self> {
         crate::startup_post_services::with_archive(|archive| {
-        let archive = archive.context("missing archive owner")?;
-        let initial = archive
-            .composition.effects
-            .as_ref()
-            .context("missing init effect catalog")?;
-        ensure!(
-            Arc::ptr_eq(&initial.readiness, &owner.readiness),
-            "footage catalog changed"
-        );
-        let im = archive
-            .composition.im
-            .as_ref()
-            .context("missing native immediate effect")?;
-        let post = im
-            .post_present
-            .as_ref()
-            .context("missing post-present immediate selectors")?;
-        let im_effect = initial
-            .readiness
-            .effect("im")
-            .context("missing mounted immediate effect")?;
-        let im_selector = post.techniques[1].context("missing immediate selector 1")?;
-        let im_technique = im_effect
-            .techniques
-            .get(im_selector)
-            .context("invalid immediate selector 1")?;
-        ensure!(
-            im.ordinal == im_effect.ordinal
-                && name_hash(&initial.readiness.catalog().bytes()[im_technique.name.clone()])
-                    == IM_POST_PRESENT_TECHNIQUES[1],
-            "immediate selection changed for footage"
-        );
-        let tail = archive
-            .composition.default_tail
-            .as_ref()
-            .context("missing default vertex declarations")?;
-        let (_, slot) = tail
-            .vertex_slots
-            .iter()
-            .find(|&&(destination, _)| destination == VERTEX_DESTINATION)
-            .context("missing footage vertex declaration slot")?;
-        let words = im
-            .recipes
-            .get(*slot)
-            .copied()
-            .context("missing footage vertex words")?;
-        ensure!(
-            tail.prepared.registrations().iter().any(|entry| matches!(
-                entry, RecipeRegistration::Vertex { destination, key }
-                    if *destination == VERTEX_DESTINATION && key.words == words
-            )),
-            "footage vertex declaration changed"
-        );
+            let archive = archive.context("missing archive owner")?;
+            let initial = archive
+                .composition
+                .effects
+                .as_ref()
+                .context("missing init effect catalog")?;
+            ensure!(
+                Arc::ptr_eq(&initial.readiness, &owner.readiness),
+                "footage catalog changed"
+            );
+            let im = archive
+                .composition
+                .im
+                .as_ref()
+                .context("missing native immediate effect")?;
+            let post = im
+                .post_present
+                .as_ref()
+                .context("missing post-present immediate selectors")?;
+            let im_effect = initial
+                .readiness
+                .effect("im")
+                .context("missing mounted immediate effect")?;
+            let im_selector = post.techniques[1].context("missing immediate selector 1")?;
+            let im_technique = im_effect
+                .techniques
+                .get(im_selector)
+                .context("invalid immediate selector 1")?;
+            ensure!(
+                im.ordinal == im_effect.ordinal
+                    && name_hash(&initial.readiness.catalog().bytes()[im_technique.name.clone()])
+                        == IM_POST_PRESENT_TECHNIQUES[1],
+                "immediate selection changed for footage"
+            );
+            let tail = archive
+                .composition
+                .default_tail
+                .as_ref()
+                .context("missing default vertex declarations")?;
+            let (_, slot) = tail
+                .vertex_slots
+                .iter()
+                .find(|&&(destination, _)| destination == *VERTEX_DESTINATION)
+                .context("missing footage vertex declaration slot")?;
+            let words = im
+                .recipes
+                .get(*slot)
+                .copied()
+                .context("missing footage vertex words")?;
+            ensure!(
+                tail.prepared.registrations().iter().any(|entry| matches!(
+                    entry, RecipeRegistration::Vertex { destination, key }
+                        if *destination == *VERTEX_DESTINATION && key.words == words
+                )),
+                "footage vertex declaration changed"
+            );
 
         let effect = owner
             .readiness
@@ -236,7 +243,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_footage_sweep(
 ) -> u32 {
     effect_bridge_result("row-179 footage configurations", || {
         ensure!(!image.is_null() && !receiver.is_null(), "missing footage sweep input");
-        let parent = unsafe { image.add(PARENT).cast::<usize>().read_unaligned() };
+        let parent = unsafe { image.add(*PARENT).cast::<usize>().read_unaligned() };
         let ptr = |offset| unsafe { receiver.add(offset).cast::<usize>().read_unaligned() };
         if parent == 0 || parent.checked_add(RECEIVER) != Some(receiver.addr()) {
             return Ok(0);
@@ -251,7 +258,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_footage_sweep(
         ensure!(
             ptr(0x70) == 0
                 && unsafe { receiver.add(0x78).cast::<u32>().read_unaligned() } == 0
-                && unsafe { image.add(LEGACY_IM).cast::<usize>().read_unaligned() } == 0,
+                && unsafe { image.add(*LEGACY_IM).cast::<usize>().read_unaligned() } == 0,
             "unexpected legacy footage configuration or immediate owner"
         );
         let begin = ptr(0x88);

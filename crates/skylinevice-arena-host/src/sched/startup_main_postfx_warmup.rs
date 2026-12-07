@@ -10,11 +10,23 @@ use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 
 const SHIFT: usize = 0x10000;
-const SCENE_COLOR: usize = 0x0cd4_e250;
-const FINAL_OUTPUT: usize = 0x0bf0_f0f0;
-const MIXED_COLOR: usize = 0x0bf1_a3a0;
-const HISTORY: usize = 0x0bf0_f080;
-const MATRIX_DESTINATIONS: [usize; 3] = [0x0b3d_14d8, 0x0b3d_14e8, 0x0b3d_14f8];
+static SCENE_COLOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailSceneTailPrimaryColorTarget"));
+static FINAL_OUTPUT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal22")
+    });
+static MIXED_COLOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailSceneColorAttachment"));
+static HISTORY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailRow179FirstPostFxHistoryRoot"));
+static MATRIX_DESTINATIONS: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("MainPostfxWarmupMatrixDestinations0B3D14D8"),
+        sv_core::sym!("MainPostfxWarmupMatrixDestinations0B3D14E8"),
+        sv_core::sym!("MainPostfxWarmupMatrixDestinations0B3D14F8"),
+    ]
+});
 
 #[derive(Clone, Copy)]
 pub(crate) enum Color {
@@ -102,7 +114,7 @@ unsafe fn bank_format(image: *const u8, slot: usize) -> Result<u8> {
         return Ok(root.engine_format());
     }
     let wrapper = unsafe { read::<*const u8>(image, slot) };
-    if wrapper.is_null() && slot == HISTORY && postfx_history_views(image.addr()).is_some() {
+    if wrapper.is_null() && slot == *HISTORY && postfx_history_views(image.addr()).is_some() {
         return Ok(2);
     }
     ensure!(!wrapper.is_null(), "missing postfx format source {slot:#x}");
@@ -180,31 +192,54 @@ unsafe fn prepare(
     postfx: &EffectReadiness,
     selector: u8,
 ) -> Result<MainPostfxWarmup> {
-    let output_variant = usize::from(unsafe { read::<u8>(image, 0x0e7b_bbb4) });
+    let output_variant =
+        usize::from(unsafe { read::<u8>(image, sv_core::sym!("DisplayDirectColorMode")) });
     ensure!(
         output_variant <= 1,
         "invalid original postfx output selector {output_variant}"
     );
     let layout = common_vertex_layout(image.addr())?;
     let default = State {
-        color: Color::State(unsafe { read(image, 0x0a91_ccd6) }),
-        depth: unsafe { read(image, 0x0a91_ccd8) },
-        raster: unsafe { read(image, 0x0a91_ccd4) },
+        color: Color::State(unsafe {
+            read(image, sv_core::sym!("MainPostfxWarmupGlobal0A91CCD6"))
+        }),
+        depth: unsafe { read(image, sv_core::sym!("MainPostfxWarmupGlobal0A91CCD8")) },
+        raster: unsafe {
+            read(
+                image,
+                sv_core::sym!("HeatHazeSkylinevicePublishStartupHeatHazeImageOperand1"),
+            )
+        },
     };
     let blur = blur_recipe_inputs()?;
     ensure!(
-        unsafe { read::<usize>(image, 0x0cd4_e258) } == blur.receiver,
+        unsafe { read::<usize>(image, sv_core::sym!("RetailBlurFiltersOwner")) } == blur.receiver,
         "postfx BlurFilters receiver changed"
     );
-    let display = unsafe { read::<u32>(image, 0x0e7b_bbac) };
+    let display = unsafe { read::<u32>(image, sv_core::sym!("MainPostfxWarmupGlobal0E7BBBAC")) };
     ensure!(
         display <= 3,
         "unsupported postfx display table index {display}"
     );
-    let display_format = unsafe { read::<u8>(image, 0x09e8_07a0 + 40 * display as usize + 0x20) };
-    let first = unsafe { bank_format(image, 0x0bf0_f220) }?;
-    let second = unsafe { bank_format(image, 0x0bf0_f158) }?;
-    let third = unsafe { bank_format(image, 0x0bf0_f160) }?;
+    let display_format = unsafe {
+        read::<u8>(
+            image,
+            sv_core::sym!("MainPostfxWarmupTable09E807A0") + 40 * display as usize + 0x20,
+        )
+    };
+    let first = unsafe {
+        bank_format(
+            image,
+            sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal54"),
+        )
+    }?;
+    let second = unsafe {
+        bank_format(
+            image,
+            sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal14"),
+        )
+    }?;
+    let third = unsafe { bank_format(image, sv_core::sym!("DisplayDirectFactoryCell68")) }?;
     let blur_formats = [
         [[0x1c, display_format], [0x18, 0x1a], duplicate(first)],
         [duplicate(0x0a); 3],
@@ -213,11 +248,16 @@ unsafe fn prepare(
     let blur_selector = blur
         .selector(0x1c)
         .context("missing default BlurFilters selector")?;
-    let blur_depth = unsafe { read(image, 0x0e7b_b7c0) };
-    let blur_raster = unsafe { read(image, 0x0e76_91c6) };
+    let blur_depth = unsafe { read(image, sv_core::sym!("WitnessR25WitnessGenG174")) };
+    let blur_raster = unsafe {
+        read(
+            image,
+            sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1"),
+        )
+    };
     let blur_colors = [
-        Color::State(unsafe { read(image, 0x0e76_91c8) }),
-        Color::State(unsafe { read(image, 0x0e76_93f0) }),
+        Color::State(unsafe { read(image, sv_core::sym!("StartupBlendPreset2StateId")) }),
+        Color::State(unsafe { read(image, sv_core::sym!("StartupColorMaskAllStateId")) }),
         Color::Explicit(blur.color_key),
     ];
     let mut blur_matrices = MATRIX_DESTINATIONS.map(|destination| BlurMatrix {
@@ -270,9 +310,15 @@ unsafe fn prepare(
     let mut core = [None; 33];
     let special = unsafe {
         [
-            bank_format(image, 0x0bf0_f148)?,
-            bank_format(image, 0x0bf0_f1f0)?,
-            bank_format(image, 0x0bf0_f1f8)?,
+            bank_format(
+                image,
+                sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal10"),
+            )?,
+            bank_format(
+                image,
+                sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal27"),
+            )?,
+            bank_format(image, sv_core::sym!("DisplayDirectFactoryCell127"))?,
         ]
     };
     for (pass, recipe) in core.iter_mut().enumerate() {
@@ -284,31 +330,36 @@ unsafe fn prepare(
             Attachments::single([a, b, if pass < 16 { 0 } else { c }, 0, 0, 0, 0, 0])
         } else {
             let slot = if (12..=32).contains(&pass) {
-                let slot: usize = unsafe { read(image, 0x0a2d_eb48 + (pass - 12) * 8) };
+                let slot: usize = unsafe {
+                    read(
+                        image,
+                        sv_core::sym!("MainPostfxWarmupGlobal0A2DEB48") + (pass - 12) * 8,
+                    )
+                };
                 slot.checked_sub(image.addr() + SHIFT)
                     .context("invalid postfx format table reference")?
             } else {
-                SCENE_COLOR
+                *SCENE_COLOR
             };
             ensure!(
                 [
-                    SCENE_COLOR,
-                    FINAL_OUTPUT,
-                    MIXED_COLOR,
-                    HISTORY,
-                    0x0bf0_f148,
-                    0x0bf0_f158
+                    *SCENE_COLOR,
+                    *FINAL_OUTPUT,
+                    *MIXED_COLOR,
+                    *HISTORY,
+                    sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal10"),
+                    sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal14")
                 ]
                 .contains(&slot),
                 "unexpected postfx format table slot {slot:#x}"
             );
             let wrapper = unsafe { read::<usize>(image, slot) };
             let same = |other| wrapper != 0 && wrapper == unsafe { read::<usize>(image, other) };
-            let pair = if slot == MIXED_COLOR || same(MIXED_COLOR) {
+            let pair = if slot == *MIXED_COLOR || same(*MIXED_COLOR) {
                 [0x1c, 0x1a]
-            } else if [SCENE_COLOR, FINAL_OUTPUT].contains(&slot)
-                || same(SCENE_COLOR)
-                || same(FINAL_OUTPUT)
+            } else if [*SCENE_COLOR, *FINAL_OUTPUT].contains(&slot)
+                || same(*SCENE_COLOR)
+                || same(*FINAL_OUTPUT)
             {
                 [0x18, 0x1a]
             } else {
@@ -320,32 +371,77 @@ unsafe fn prepare(
     }
 
     let mut explicit = [0; 68];
-    explicit[5..37].copy_from_slice(&unsafe { read::<[u8; 32]>(image, 0x09c8_6180) });
-    let repeated = unsafe { read::<[u8; 8]>(image, 0x09c9_3ce0) };
+    explicit[5..37].copy_from_slice(&unsafe {
+        read::<[u8; 32]>(image, sv_core::sym!("MainPostfxWarmupTable09C86180"))
+    });
+    let repeated =
+        unsafe { read::<[u8; 8]>(image, sv_core::sym!("MainPostfxWarmupTable09C93CE0")) };
     explicit[37..45].copy_from_slice(&repeated);
     explicit[45..53].copy_from_slice(&repeated);
     explicit[53..61].copy_from_slice(&0x000f_0101_0201_0102_u64.to_le_bytes());
     explicit[61..65].copy_from_slice(&0x0201_0102_u32.to_le_bytes());
     explicit[65..68].copy_from_slice(&[1, 1, 0x0f]);
     let default_pair = [0x18, 0x1a];
-    let display_override = unsafe { read::<u8>(image, 0x0e7b_baac) } != 0;
+    let display_override = unsafe {
+        read::<u8>(
+            image,
+            sv_core::sym!("RendererConfiguredSecondaryOutputEnable"),
+        )
+    } != 0;
     let blend_format = if display_override {
-        unsafe { read(image, 0x0e7b_bb40) }
+        unsafe { read(image, sv_core::sym!("MainPostfxWarmupGlobal0E7BBB40")) }
     } else {
         0x1c
     };
-    let configured = unsafe { read::<[u8; 2]>(image, 0x0b3d_14d2) };
-    let extra_enabled = unsafe { read::<u8>(image, 0x0b3d_14d4) } != 0;
+    let configured =
+        unsafe { read::<[u8; 2]>(image, sv_core::sym!("MainPostfxWarmupGlobal0B3D14D2")) };
+    let extra_enabled =
+        unsafe { read::<u8>(image, sv_core::sym!("MainPostfxWarmupGlobal0B3D14D4")) } != 0;
     let alternate = if extra_enabled { default_pair } else { [0, 0] };
     let mut alternates = [(0, None); 7];
     for (out, (slot, variation, pair, blend)) in alternates.iter_mut().zip([
-        (0x0b3d_1518, 26, default_pair, None),
-        (0x0b3d_1508, 30, default_pair, Some(explicit)),
-        (0x0b3d_1510, 25, duplicate(blend_format), Some(explicit)),
-        (0x0b3d_1520, 29, configured, None),
-        (0x0b3d_1530, 27, configured, None),
-        (0x0b3d_1528, 29, alternate, None),
-        (0x0b3d_1538, 27, alternate, None),
+        (
+            sv_core::sym!("MainPostfxWarmupGlobal0B3D1518"),
+            26,
+            default_pair,
+            None,
+        ),
+        (
+            sv_core::sym!("MainPostfxWarmupGlobal0B3D1508"),
+            30,
+            default_pair,
+            Some(explicit),
+        ),
+        (
+            sv_core::sym!("MainPostfxWarmupGlobal0B3D1510"),
+            25,
+            duplicate(blend_format),
+            Some(explicit),
+        ),
+        (
+            sv_core::sym!("MainPostfxWarmupGlobal0B3D1520"),
+            29,
+            configured,
+            None,
+        ),
+        (
+            sv_core::sym!("MainPostfxWarmupGlobal0B3D1530"),
+            27,
+            configured,
+            None,
+        ),
+        (
+            sv_core::sym!("MainPostfxWarmupGlobal0B3D1528"),
+            29,
+            alternate,
+            None,
+        ),
+        (
+            sv_core::sym!("MainPostfxWarmupGlobal0B3D1538"),
+            27,
+            alternate,
+            None,
+        ),
     ]) {
         *out = (
             slot,

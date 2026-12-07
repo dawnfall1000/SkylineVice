@@ -9,14 +9,37 @@ use crate::sched::effect_services::full_effects;
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
-const FULL_READY: usize = 0x0e40_2031;
-const MAP_MODE_BLOCKED: usize = 0x0af1_9d30;
+static FULL_READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("g_retailFullModeOneFxdbReady") + 0x10000
+    });
+static MAP_MODE_BLOCKED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoMapReadyByte") + 0x10000);
 
-const EFFECTS: [(&str, u32, usize, u32); 3] = [
-    ("uiMap", 0x623c_963e, 0x0af1_9b58, 0),
-    ("minimap", 0x3d88_f3f5, 0x0af1_9b60, 3),
-    ("minimap_interior", 0xefee_b6ce, 0x0af1_9b68, 4),
-];
+const EFFECTS_COUNT: usize = 3;
+static EFFECTS: std::sync::LazyLock<[(&'static str, u32, usize, u32); EFFECTS_COUNT]> =
+    std::sync::LazyLock::new(|| {
+        [
+            (
+                "uiMap",
+                0x623c_963e,
+                sv_core::sym!("RetailUiMapEffect") + 0x10000,
+                0,
+            ),
+            (
+                "minimap",
+                0x3d88_f3f5,
+                sv_core::sym!("RetailMinimapEffect") + 0x10000,
+                3,
+            ),
+            (
+                "minimap_interior",
+                0xefee_b6ce,
+                sv_core::sym!("RetailMinimapInteriorEffect") + 0x10000,
+                4,
+            ),
+        ]
+    });
 
 #[derive(Clone, Copy)]
 #[allow(dead_code)] // The later map recipe producer consumes these owners.
@@ -29,9 +52,9 @@ pub(crate) enum MapEffect {
 struct MapEffects {
     image: usize,
     catalog: Arc<FullEffectCatalog>,
-    effects: [Arc<EffectReadiness>; EFFECTS.len()],
-    semantics: [u16; SEMANTICS.len()],
-    selectors: [u8; SELECTORS.len()],
+    effects: [Arc<EffectReadiness>; EFFECTS_COUNT],
+    semantics: [u16; SEMANTICS_COUNT],
+    selectors: [u8; SELECTORS_COUNT],
 }
 
 static MAP_EFFECTS: Mutex<Option<MapEffects>> = Mutex::new(None);
@@ -60,7 +83,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_effects(image: *mu
     effect_bridge_result("startup map effects", || {
         ensure!(!image.is_null(), "missing guarded map image");
         ensure!(
-            unsafe { image.add(FULL_READY).read() == 1 && image.add(MAP_MODE_BLOCKED).read() == 0 },
+            unsafe { image.add(*FULL_READY).read() == 1 && image.add(*MAP_MODE_BLOCKED).read() == 0 },
             "map effect startup guard changed"
         );
         ensure!(
@@ -77,8 +100,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_effects(image: *mu
                 "map effect generation changed"
             );
         } else {
-            let mut effects = Vec::with_capacity(EFFECTS.len());
-            for (name, hash, _, miss) in EFFECTS {
+            let mut effects = Vec::with_capacity(EFFECTS_COUNT);
+            for (name, hash, _, miss) in *EFFECTS {
                 if !full.contains_effect(name) {
                     return Ok(miss);
                 }
@@ -91,7 +114,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_effects(image: *mu
                 );
                 effects.push(ready);
             }
-            let effects: [Arc<EffectReadiness>; EFFECTS.len()] = effects
+            let effects: [Arc<EffectReadiness>; EFFECTS_COUNT] = effects
                 .try_into()
                 .ok()
                 .context("incomplete map effect batch")?;
@@ -109,7 +132,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_effects(image: *mu
             });
             eprintln!(
                 "SkylineVice retained mounted map effect ordinals {:?}, semantics {semantics:04x?}, selectors {selectors:?}",
-                std::array::from_fn::<_, { EFFECTS.len() }, _>(|index| {
+                std::array::from_fn::<_, { EFFECTS_COUNT }, _>(|index| {
                     effects[index].effect(EFFECTS[index].0).map(|effect| effect.ordinal)
                 })
             );
@@ -131,54 +154,220 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_effects(image: *mu
 }
 
 // Original calls at 0363C644..0363C843. All destinations are PE RVAs.
-const SEMANTICS: [(u8, u32, usize); 26] = [
-    (0, 0x2124_69a4, 0x0af1_9b7a),
-    (0, 0xaf21_4da2, 0x0af1_9b7c),
-    (0, 0x0201_8997, 0x0af1_9b7e),
-    (0, 0xe39b_9aee, 0x0af1_9b80),
-    (0, 0x1997_c2b9, 0x0af1_9b82),
-    (0, 0x2875_c361, 0x0af1_9b84),
-    (0, 0xa6cf_fbc9, 0x0af1_9b86),
-    (0, 0x14c9_9f32, 0x0af1_9b88),
-    (0, 0x533f_d1cc, 0x0af1_9b8a),
-    (0, 0x5ccb_5cf2, 0x0af1_9b8c),
-    (0, 0x8d13_681c, 0x0af1_9b8e),
-    (1, 0x01af_d879, 0x0af1_9b96),
-    (0, 0x0201_8997, 0x0af1_9b90),
-    (0, 0x2875_c361, 0x0af1_9b92),
-    (0, 0xe89e_8dad, 0x0af1_9b94),
-    (3, 0x57bc_6968, 0x0af1_9b98),
-    (3, 0xa951_60a6, 0x0af1_9b9a),
-    (3, 0xb240_19b1, 0x0af1_9b9c),
-    (3, 0xf750_8d7a, 0x0af1_9b9e),
-    (3, 0x7b07_807a, 0x0af1_9ba0),
-    (3, 0x51ce_eb7f, 0x0af1_9ba2),
-    (3, 0xda94_ebdc, 0x0af1_9ba4),
-    (3, 0x7925_3b68, 0x0af1_9ba6),
-    (3, 0x2350_8dca, 0x0af1_9ba8),
-    (3, 0xaf83_4cc4, 0x0af1_9baa),
-    (3, 0xbf43_a27f, 0x0af1_9bac),
-];
+const SEMANTICS_COUNT: usize = 26;
+static SEMANTICS: std::sync::LazyLock<[(u8, u32, usize); SEMANTICS_COUNT]> =
+    std::sync::LazyLock::new(|| {
+        [
+            (
+                0,
+                0x2124_69a4,
+                sv_core::sym!("RetailMapSemanticCell1") + 0x10000,
+            ),
+            (
+                0,
+                0xaf21_4da2,
+                sv_core::sym!("RetailMapSemanticCell2") + 0x10000,
+            ),
+            (
+                0,
+                0x0201_8997,
+                sv_core::sym!("RetailMapSemanticCell3") + 0x10000,
+            ),
+            (
+                0,
+                0xe39b_9aee,
+                sv_core::sym!("RetailMapSemanticCell4") + 0x10000,
+            ),
+            (
+                0,
+                0x1997_c2b9,
+                sv_core::sym!("RetailMapSemanticCell5") + 0x10000,
+            ),
+            (
+                0,
+                0x2875_c361,
+                sv_core::sym!("RetailMapSemanticCell6") + 0x10000,
+            ),
+            (
+                0,
+                0xa6cf_fbc9,
+                sv_core::sym!("RetailMapSemanticCell7") + 0x10000,
+            ),
+            (
+                0,
+                0x14c9_9f32,
+                sv_core::sym!("RetailMapSemanticCell8") + 0x10000,
+            ),
+            (
+                0,
+                0x533f_d1cc,
+                sv_core::sym!("RetailMapSemanticCell9") + 0x10000,
+            ),
+            (
+                0,
+                0x5ccb_5cf2,
+                sv_core::sym!("RetailMapSemanticCell10") + 0x10000,
+            ),
+            (
+                0,
+                0x8d13_681c,
+                sv_core::sym!("RetailMapSemanticCell11") + 0x10000,
+            ),
+            (
+                1,
+                0x01af_d879,
+                sv_core::sym!("RetailMapSemanticCell12") + 0x10000,
+            ),
+            (
+                0,
+                0x0201_8997,
+                sv_core::sym!("RetailMapSemanticCell13") + 0x10000,
+            ),
+            (
+                0,
+                0x2875_c361,
+                sv_core::sym!("RetailMapSemanticCell14") + 0x10000,
+            ),
+            (
+                0,
+                0xe89e_8dad,
+                sv_core::sym!("RetailMapSemanticCell15") + 0x10000,
+            ),
+            (
+                3,
+                0x57bc_6968,
+                sv_core::sym!("RetailMapSemanticCell16") + 0x10000,
+            ),
+            (
+                3,
+                0xa951_60a6,
+                sv_core::sym!("RetailMapSemanticCell17") + 0x10000,
+            ),
+            (
+                3,
+                0xb240_19b1,
+                sv_core::sym!("RetailMapSemanticCell18") + 0x10000,
+            ),
+            (
+                3,
+                0xf750_8d7a,
+                sv_core::sym!("RetailMapSemanticCell19") + 0x10000,
+            ),
+            (
+                3,
+                0x7b07_807a,
+                sv_core::sym!("RetailMapSemanticCell20") + 0x10000,
+            ),
+            (
+                3,
+                0x51ce_eb7f,
+                sv_core::sym!("RetailMapSemanticCell21") + 0x10000,
+            ),
+            (
+                3,
+                0xda94_ebdc,
+                sv_core::sym!("RetailMapSemanticCell22") + 0x10000,
+            ),
+            (
+                3,
+                0x7925_3b68,
+                sv_core::sym!("RetailMapSemanticCell23") + 0x10000,
+            ),
+            (
+                3,
+                0x2350_8dca,
+                sv_core::sym!("RetailMapSemanticCell24") + 0x10000,
+            ),
+            (
+                3,
+                0xaf83_4cc4,
+                sv_core::sym!("RetailMapSemanticCell25") + 0x10000,
+            ),
+            (
+                3,
+                0xbf43_a27f,
+                sv_core::sym!("RetailMapSemanticCell26") + 0x10000,
+            ),
+        ]
+    });
 
 // Ordered scans over uiMap technique names at 0363C84F..0363CB87.
-const SELECTORS: [(u32, usize); 19] = [
-    (0x547f_d8a7, 0x0af1_9bae),
-    (0x5d6c_39bb, 0x0af1_9baf),
-    (0xfcc6_4ecc, 0x0af1_9bb0),
-    (0x320c_32c7, 0x0af1_9bb1),
-    (0xffba_55b5, 0x0af1_9bb2),
-    (0xa2a3_c59d, 0x0af1_9bb5),
-    (0xd326_3333, 0x0af1_9bb6),
-    (0x96b6_3bd9, 0x0af1_9bb3),
-    (0x6e70_4376, 0x0af1_9bb4),
-    (0xa8b5_0130, 0x0af1_9bb7),
-    (0x2650_f7d9, 0x0af1_9bb8),
-    (0x9809_9412, 0x0af1_9bb9),
-    (0x27d4_dd22, 0x0af1_9bba),
-    (0xd9f9_a1f8, 0x0af1_9bbb),
-    (0x9ad3_748c, 0x0af1_9bbc),
-    (0xef4c_edf3, 0x0af1_9bbd),
-    (0xae7f_faf2, 0x0af1_9bbe),
-    (0xd7a4_2d47, 0x0af1_9bbf),
-    (0x25d8_3550, 0x0af1_9bc0),
-];
+const SELECTORS_COUNT: usize = 19;
+static SELECTORS: std::sync::LazyLock<[(u32, usize); SELECTORS_COUNT]> =
+    std::sync::LazyLock::new(|| {
+        [
+            (
+                0x547f_d8a7,
+                sv_core::sym!("RetailMapSelectorCell1") + 0x10000,
+            ),
+            (
+                0x5d6c_39bb,
+                sv_core::sym!("RetailMapSelectorCell2") + 0x10000,
+            ),
+            (
+                0xfcc6_4ecc,
+                sv_core::sym!("RetailMapSelectorCell3") + 0x10000,
+            ),
+            (
+                0x320c_32c7,
+                sv_core::sym!("RetailMapSelectorCell4") + 0x10000,
+            ),
+            (
+                0xffba_55b5,
+                sv_core::sym!("RetailMapSelectorCell5") + 0x10000,
+            ),
+            (
+                0xa2a3_c59d,
+                sv_core::sym!("RetailMapSelectorCell6") + 0x10000,
+            ),
+            (
+                0xd326_3333,
+                sv_core::sym!("RetailMapSelectorCell7") + 0x10000,
+            ),
+            (
+                0x96b6_3bd9,
+                sv_core::sym!("RetailMapSelectorCell8") + 0x10000,
+            ),
+            (
+                0x6e70_4376,
+                sv_core::sym!("RetailMapSelectorCell9") + 0x10000,
+            ),
+            (
+                0xa8b5_0130,
+                sv_core::sym!("RetailMapSelectorCell10") + 0x10000,
+            ),
+            (
+                0x2650_f7d9,
+                sv_core::sym!("RetailMapSelectorCell11") + 0x10000,
+            ),
+            (
+                0x9809_9412,
+                sv_core::sym!("RetailMapSelectorCell12") + 0x10000,
+            ),
+            (
+                0x27d4_dd22,
+                sv_core::sym!("RetailMapSelectorCell13") + 0x10000,
+            ),
+            (
+                0xd9f9_a1f8,
+                sv_core::sym!("RetailMapSelectorCell14") + 0x10000,
+            ),
+            (
+                0x9ad3_748c,
+                sv_core::sym!("RetailMapSelectorCell15") + 0x10000,
+            ),
+            (
+                0xef4c_edf3,
+                sv_core::sym!("RetailMapSelectorCell16") + 0x10000,
+            ),
+            (
+                0xae7f_faf2,
+                sv_core::sym!("RetailMapSelectorCell17") + 0x10000,
+            ),
+            (
+                0xd7a4_2d47,
+                sv_core::sym!("RetailMapSelectorCell18") + 0x10000,
+            ),
+            (0x25d8_3550, sv_core::sym!("ArenaAttachGlobal439") + 0x10000),
+        ]
+    });

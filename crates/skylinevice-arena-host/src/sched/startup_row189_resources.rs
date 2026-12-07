@@ -14,21 +14,49 @@ const REJECT: u32 = 2;
 const NULL: u32 = 3;
 const STOCK_NULL_TRAP: u32 = 4;
 const SHIFT: usize = 0x10000;
-const CONSTRUCTOR_CALLER: usize = 0x02f3df6e;
-const TEMPLATE_CALLER: usize = 0x025d4a0b;
-const SHELL_CALLER: usize = 0x0394ffb1;
-const SHELL_PARENT: usize = 0x025d4a5d;
-const TEMPLATE_OWNER: usize = 0x0e774b68;
-const ROTATING_OWNER: usize = 0x0e77cbb0;
-const NESTED_CALLER: usize = 0x025d4b86;
-const NESTED_TEMPLATE_CALLER: usize = 0x025d66fe;
-const TAIL_SHELL_PARENT: usize = 0x0394fe90;
-const TAIL_CONSTRUCTOR_PARENT: usize = 0x025d4b8b;
-const NESTED_TEMPLATE_OWNER: usize = 0x0e77bb90;
-const TAIL_SHELL_OWNER: usize = 0x0e77cde0;
-const TEMPLATE_ROOT: [usize; 3] = [0x025d3426, 0x025d3458, 0x025d3483];
-const TEMPLATE_VIEWS: usize = 0x025d34fa;
-const ROTATING_ROOTS: usize = 0x02f3fc79;
+static CONSTRUCTOR_CALLER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row188189Row188189Anchor15"));
+static TEMPLATE_CALLER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesTemplateCaller"));
+static SHELL_CALLER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row181FrameRecordRow181FrameRecordsAnchor5")
+    });
+static SHELL_PARENT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesShellParent"));
+static TEMPLATE_OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesTemplateOwner"));
+static ROTATING_OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesRotatingOwner"));
+static NESTED_CALLER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row189ResourcesRow189ResourcesAnchor83")
+    });
+static NESTED_TEMPLATE_CALLER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesNestedTemplateCaller"));
+static TAIL_SHELL_PARENT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row188189Row188189Anchor17"));
+static TAIL_CONSTRUCTOR_PARENT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row189ResourcesTailConstructorParent")
+    });
+static NESTED_TEMPLATE_OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesNestedTemplateOwner"));
+static TAIL_SHELL_OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesTailShellOwner"));
+static TEMPLATE_ROOT: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("Row189ResourcesRoot"),
+        sv_core::sym!("Row189ResourcesRoot2"),
+        sv_core::sym!("Row189ResourcesRoot3"),
+    ]
+});
+static TEMPLATE_VIEWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ResourcesInline"));
+static ROTATING_ROOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("ConstructRetailRootChildPairThroughFactory")
+    });
 
 #[derive(Clone, Copy)]
 struct Pair {
@@ -39,36 +67,50 @@ struct Pair {
     stride: usize,
 }
 
-const PAIRS: [Pair; 4] = [
-    Pair {
-        root: 0x025d48d0,
-        view: 0x025d48f4,
-        retire: 0x081e45d3,
-        cells: [0x0e774b08, 0x0e774b10],
-        stride: 0xc,
-    },
-    Pair {
-        root: 0x025d4928,
-        view: 0x025d494c,
-        retire: 0x081e4664,
-        cells: [0x0e774b18, 0x0e774b20],
-        stride: 0xa4,
-    },
-    Pair {
-        root: 0x025d4acb,
-        view: 0x025d4b02,
-        retire: 0x081e4777,
-        cells: [0x0e77cc00, 0x0e77cc10],
-        stride: 8,
-    },
-    Pair {
-        root: 0x025d4b47,
-        view: 0x025d4b6d,
-        retire: 0x081e4883,
-        cells: [0x0e77cc08, 0x0e77cc18],
-        stride: 8,
-    },
-];
+static PAIRS: std::sync::LazyLock<[Pair; 4]> = std::sync::LazyLock::new(|| {
+    [
+        Pair {
+            root: sv_core::sym!("Row189ResourcesRoot4"),
+            view: sv_core::sym!("Row189ResourcesView"),
+            retire: sv_core::sym!("Row189ResourcesRetirementAnchor45"),
+            cells: [
+                sv_core::sym!("Row189ResourcesGlobal0E774B08"),
+                sv_core::sym!("Row189ResourcesGlobal0E774B10"),
+            ],
+            stride: 0xc,
+        },
+        Pair {
+            root: sv_core::sym!("Row189ResourcesRoot5"),
+            view: sv_core::sym!("Row189ResourcesView2"),
+            retire: sv_core::sym!("Row189ResourcesRetirementAnchor46"),
+            cells: [
+                sv_core::sym!("Row189ResourcesGlobal0E774B18"),
+                sv_core::sym!("Row189ResourcesGlobal0E774B20"),
+            ],
+            stride: 0xa4,
+        },
+        Pair {
+            root: sv_core::sym!("Row189ResourcesRoot6"),
+            view: sv_core::sym!("Row189ResourcesView3"),
+            retire: sv_core::sym!("Row189ResourcesRetirementAnchor47"),
+            cells: [
+                sv_core::sym!("Row189ResourcesGlobal0E77CC00"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CC10"),
+            ],
+            stride: 8,
+        },
+        Pair {
+            root: sv_core::sym!("Row189ResourcesRoot7"),
+            view: sv_core::sym!("Row189ResourcesView4"),
+            retire: sv_core::sym!("Row189ResourcesRetirementAnchor48"),
+            cells: [
+                sv_core::sym!("Row189ResourcesGlobal0E77CC08"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CC18"),
+            ],
+            stride: 8,
+        },
+    ]
+});
 
 #[derive(Clone, Copy)]
 enum Binding {
@@ -131,173 +173,293 @@ const fn recipe(
 // routing for FF/2A, FF/2B and FF/29 respectively. The 2D and buffer
 // format witnesses are 09E8DF00 and the pinned AGC format decoder.
 use Binding::{R32Float, R32Sint, R32Uint, Raw, Structured};
-const NESTED: [Recipe; 14] = [
-    recipe(
-        [0x025d64d9, 0x025d6510, 0x081e49a1],
-        [0x0e774b28, 0x0e774b38],
-        [0x200, 4],
-        0x188,
-        [0xff, 0x2a],
-        true,
-        R32Uint,
-    ),
-    recipe(
-        [0x025d654d, 0x025d6573, 0x081e4a10],
-        [0x0e774b30, 0x0e774b40],
-        [0x200, 4],
-        0x188,
-        [0xff, 0x2a],
-        true,
-        R32Uint,
-    ),
-    recipe(
-        [0x025d65ac, 0x025d65d2, 0x081e4a7f],
-        [0x0e774b48, 0x0e774b50],
-        [0x200, 4],
-        0x88,
-        [0xff, 0x2b],
-        true,
-        R32Sint,
-    ),
-    recipe(
-        [0x025d660f, 0x025d6635, 0x081e4aee],
-        [0x0e77cc20, 0x0e77cc28],
-        [0x200, 4],
-        0x88,
-        [0xff, 0x2a],
-        true,
-        R32Uint,
-    ),
-    recipe(
-        [0x025d666a, 0x025d6697, 0x081e4b5d],
-        [0x0e774b58, 0x0e774b60],
-        [0x200, 0xc],
-        0x88,
-        [0x2d, 0],
-        true,
-        Structured,
-    ),
-    recipe(
-        [0x025d6726, 0x025d675b, 0x081e4bcc],
-        [0x0e77cce0, 0x0e77cce8],
-        [0x800, 0x30],
-        0x88,
-        [0x2d, 0],
-        false,
-        Structured,
-    ),
-    recipe(
-        [0x025d6793, 0x025d67b7, 0x081e4c3b],
-        [0x0e77ccf0, 0x0e77ccf8],
-        [0x200, 8],
-        0x88,
-        [0x2d, 0],
-        true,
-        Structured,
-    ),
-    recipe(
-        [0x025d67f3, 0x025d6817, 0x081e4caa],
-        [0x0e77cd10, 0x0e77cd18],
-        [1, 4],
-        0x88,
-        [0xff, 0x2a],
-        false,
-        R32Uint,
-    ),
-    recipe(
-        [0x025d687f, 0x025d68aa, 0x081e4d19],
-        [0x0e77cc30, 0x0e77cc38],
-        [0x1000, 4],
-        0x90,
-        [0x27, 0],
-        true,
-        Raw,
-    ),
-    recipe(
-        [0x025d68de, 0x025d6902, 0x081e4d88],
-        [0x0e77cc40, 0x0e77cc48],
-        [0x1000, 4],
-        0x90,
-        [0x27, 0],
-        true,
-        Raw,
-    ),
-    recipe(
-        [0x025d6936, 0x025d6961, 0x081e4df7],
-        [0x0e77cd00, 0x0e77cd08],
-        [0x1000, 4],
-        0x90,
-        [0x27, 0],
-        true,
-        Raw,
-    ),
-    recipe(
-        [0x025d69bc, 0x025d69e7, 0x081e4e66],
-        [0x0e77bb70, 0x0e77bb78],
-        [0xa00, 4],
-        0x90,
-        [0x27, 0],
-        true,
-        Raw,
-    ),
-    recipe(
-        [0x025d6a22, 0x025d6a4d, 0x081e4ed5],
-        [0x0e77bb80, 0x0e77bb88],
-        [0x200, 8],
-        0x88,
-        [0x2d, 0],
-        true,
-        Structured,
-    ),
-    recipe(
-        [0x025d6a7d, 0x025d6aa5, 0x081e4f44],
-        [0x0e77cba0, 0x0e77cba8],
-        [1, 4],
-        0x88,
-        [0x2d, 0],
-        false,
-        Structured,
-    ),
-];
+const NESTED_COUNT: usize = 14;
+static NESTED: std::sync::LazyLock<[Recipe; NESTED_COUNT]> = std::sync::LazyLock::new(|| {
+    [
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot12"),
+                sv_core::sym!("Row189ResourcesView5"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor56"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E774B28"),
+                sv_core::sym!("Row189ResourcesGlobal0E774B38"),
+            ],
+            [0x200, 4],
+            0x188,
+            [0xff, 0x2a],
+            true,
+            R32Uint,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot13"),
+                sv_core::sym!("Row189ResourcesView6"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor57"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E774B30"),
+                sv_core::sym!("Row189ResourcesGlobal0E774B40"),
+            ],
+            [0x200, 4],
+            0x188,
+            [0xff, 0x2a],
+            true,
+            R32Uint,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot14"),
+                sv_core::sym!("Row189ResourcesView7"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor58"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E774B48"),
+                sv_core::sym!("Row189ResourcesGlobal0E774B50"),
+            ],
+            [0x200, 4],
+            0x88,
+            [0xff, 0x2b],
+            true,
+            R32Sint,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot15"),
+                sv_core::sym!("Row189ResourcesView8"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor59"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CC20"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CC28"),
+            ],
+            [0x200, 4],
+            0x88,
+            [0xff, 0x2a],
+            true,
+            R32Uint,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot16"),
+                sv_core::sym!("Row189ResourcesView9"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor60"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E774B58"),
+                sv_core::sym!("Row189ResourcesGlobal0E774B60"),
+            ],
+            [0x200, 0xc],
+            0x88,
+            [0x2d, 0],
+            true,
+            Structured,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot17"),
+                sv_core::sym!("Row189ResourcesView10"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor61"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CCE0"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CCE8"),
+            ],
+            [0x800, 0x30],
+            0x88,
+            [0x2d, 0],
+            false,
+            Structured,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot18"),
+                sv_core::sym!("Row189ResourcesView11"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor62"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CCF0"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CCF8"),
+            ],
+            [0x200, 8],
+            0x88,
+            [0x2d, 0],
+            true,
+            Structured,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot19"),
+                sv_core::sym!("Row189ResourcesView12"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor63"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CD10"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CD18"),
+            ],
+            [1, 4],
+            0x88,
+            [0xff, 0x2a],
+            false,
+            R32Uint,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot20"),
+                sv_core::sym!("Row189ResourcesView13"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor64"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CC30"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CC38"),
+            ],
+            [0x1000, 4],
+            0x90,
+            [0x27, 0],
+            true,
+            Raw,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot21"),
+                sv_core::sym!("Row189ResourcesView14"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor65"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CC40"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CC48"),
+            ],
+            [0x1000, 4],
+            0x90,
+            [0x27, 0],
+            true,
+            Raw,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot22"),
+                sv_core::sym!("Row189ResourcesView15"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor66"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CD00"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CD08"),
+            ],
+            [0x1000, 4],
+            0x90,
+            [0x27, 0],
+            true,
+            Raw,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot23"),
+                sv_core::sym!("Row189ResourcesView16"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor67"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77BB70"),
+                sv_core::sym!("Row189ResourcesGlobal0E77BB78"),
+            ],
+            [0xa00, 4],
+            0x90,
+            [0x27, 0],
+            true,
+            Raw,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot24"),
+                sv_core::sym!("Row189ResourcesView17"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor68"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77BB80"),
+                sv_core::sym!("Row189ResourcesGlobal0E77BB88"),
+            ],
+            [0x200, 8],
+            0x88,
+            [0x2d, 0],
+            true,
+            Structured,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot25"),
+                sv_core::sym!("Row189ResourcesView18"),
+                sv_core::sym!("Row189ResourcesRetirementAnchor69"),
+            ],
+            [
+                sv_core::sym!("Row189ResourcesGlobal0E77CBA0"),
+                sv_core::sym!("Row189ResourcesGlobal0E77CBA8"),
+            ],
+            [1, 4],
+            0x88,
+            [0x2d, 0],
+            false,
+            Structured,
+        ),
+    ]
+});
 
-const TAIL: [Recipe; 4] = [
-    recipe(
-        [0x025d4bbe, 0, 0x081e4971],
-        [0x0e77cdc0, 0],
-        [1, 4],
-        8,
-        [0x27, 0],
-        true,
-        Raw,
-    ),
-    recipe(
-        [0x025d4bf9, 0, 0x081e497d],
-        [0x0e77cdc8, 0],
-        [1, 4],
-        8,
-        [0xff, 0x2a],
-        true,
-        R32Uint,
-    ),
-    recipe(
-        [0x025d4c2e, 0, 0x081e4989],
-        [0x0e77cdd0, 0],
-        [1, 4],
-        8,
-        [0xff, 0x2b],
-        true,
-        R32Sint,
-    ),
-    recipe(
-        [0x025d4c63, 0, 0x081e4995],
-        [0x0e77cdd8, 0],
-        [1, 4],
-        8,
-        [0xff, 0x29],
-        true,
-        R32Float,
-    ),
-];
+const TAIL_COUNT: usize = 4;
+static TAIL: std::sync::LazyLock<[Recipe; TAIL_COUNT]> = std::sync::LazyLock::new(|| {
+    [
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot8"),
+                0,
+                sv_core::sym!("Row189ResourcesRetirementAnchor52"),
+            ],
+            [sv_core::sym!("Row189ResourcesGlobal0E77CDC0"), 0],
+            [1, 4],
+            8,
+            [0x27, 0],
+            true,
+            Raw,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot9"),
+                0,
+                sv_core::sym!("Row189ResourcesRetirementAnchor53"),
+            ],
+            [sv_core::sym!("Row189ResourcesGlobal0E77CDC8"), 0],
+            [1, 4],
+            8,
+            [0xff, 0x2a],
+            true,
+            R32Uint,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot10"),
+                0,
+                sv_core::sym!("Row189ResourcesRetirementAnchor54"),
+            ],
+            [sv_core::sym!("Row189ResourcesGlobal0E77CDD0"), 0],
+            [1, 4],
+            8,
+            [0xff, 0x2b],
+            true,
+            R32Sint,
+        ),
+        recipe(
+            [
+                sv_core::sym!("Row189ResourcesRoot11"),
+                0,
+                sv_core::sym!("Row189ResourcesRetirementAnchor55"),
+            ],
+            [sv_core::sym!("Row189ResourcesGlobal0E77CDD8"), 0],
+            [1, 4],
+            8,
+            [0xff, 0x29],
+            true,
+            R32Float,
+        ),
+    ]
+});
 
 struct TexelView {
     device: ash::Device,
@@ -470,8 +632,8 @@ impl Buffer {
 struct Owner {
     image: usize,
     direct: [Buffer; 4],
-    nested: [Buffer; NESTED.len()],
-    tail: [Buffer; TAIL.len()],
+    nested: [Buffer; NESTED_COUNT],
+    tail: [Buffer; TAIL_COUNT],
     nested_template_shell: usize,
     nested_template: [Buffer; 3],
     tail_rotating_shell: usize,
@@ -559,39 +721,39 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_resources(
 ) -> u32 {
     effect_bridge_result("row 189 resource producer", || {
         let template_index = TEMPLATE_ROOT.iter().position(|&root| root == site);
-        let template = template_index.is_some() || site == TEMPLATE_VIEWS;
-        let nested_template = caller == at(image, NESTED_TEMPLATE_CALLER);
+        let template = template_index.is_some() || site == *TEMPLATE_VIEWS;
+        let nested_template = caller == at(image, *NESTED_TEMPLATE_CALLER);
         let nested = NESTED
             .iter()
             .position(|r| r.sites.root == site || r.sites.view == site);
         let tail = TAIL.iter().position(|r| r.sites.root == site);
         let parent = if template {
             if nested_template {
-                NESTED_TEMPLATE_CALLER
+                *NESTED_TEMPLATE_CALLER
             } else {
-                TEMPLATE_CALLER
+                *TEMPLATE_CALLER
             }
-        } else if site == ROTATING_ROOTS {
-            SHELL_CALLER
+        } else if site == *ROTATING_ROOTS {
+            *SHELL_CALLER
         } else if nested.is_some() {
-            NESTED_CALLER
+            *NESTED_CALLER
         } else {
-            CONSTRUCTOR_CALLER
+            *CONSTRUCTOR_CALLER
         };
         if image == 0 || caller != at(image, parent) || !native_enabled() {
             return Ok(STOCK);
         }
         let mut tail_shell = false;
-        if site == ROTATING_ROOTS {
+        if site == *ROTATING_ROOTS {
             let outer = unsafe { read::<usize>(frame, 0) };
             let outer_return = unsafe { read::<usize>(outer, 8) };
-            if outer_return == at(image, TAIL_SHELL_PARENT) {
+            if outer_return == at(image, *TAIL_SHELL_PARENT) {
                 let parent = unsafe { read::<usize>(outer, 0) };
-                if unsafe { read::<usize>(parent, 8) } != at(image, TAIL_CONSTRUCTOR_PARENT) {
+                if unsafe { read::<usize>(parent, 8) } != at(image, *TAIL_CONSTRUCTOR_PARENT) {
                     return Ok(STOCK);
                 }
                 tail_shell = true;
-            } else if outer_return != at(image, SHELL_PARENT) {
+            } else if outer_return != at(image, *SHELL_PARENT) {
                 return Ok(STOCK);
             }
         }
@@ -613,7 +775,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_resources(
         if template {
             let (cell, owner_shell, buffers, stride, flags, format, binding) = if nested_template {
                 (
-                    NESTED_TEMPLATE_OWNER,
+                    *NESTED_TEMPLATE_OWNER,
                     &mut owner.nested_template_shell,
                     &mut owner.nested_template,
                     4,
@@ -623,7 +785,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_resources(
                 )
             } else {
                 (
-                    TEMPLATE_OWNER,
+                    *TEMPLATE_OWNER,
                     &mut owner.template_shell,
                     &mut owner.template,
                     0x1c,
@@ -668,10 +830,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_resources(
             }
             return Ok(STOCK); // Keep the stock CPU null-slot stores.
         }
-        if site == ROTATING_ROOTS {
+        if site == *ROTATING_ROOTS {
             let (cell, owner_shell, buffers, count, stride, mode) = if tail_shell {
                 (
-                    TAIL_SHELL_OWNER,
+                    *TAIL_SHELL_OWNER,
                     &mut owner.tail_rotating_shell,
                     &mut owner.tail_rotating,
                     0x2000,
@@ -680,7 +842,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_resources(
                 )
             } else {
                 (
-                    ROTATING_OWNER,
+                    *ROTATING_OWNER,
                     &mut owner.rotating_shell,
                     &mut owner.rotating,
                     0x200,
@@ -860,24 +1022,24 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_row189_resources(
             }
         } else {
             let (shell, cell, buffers) = match site {
-                0x081e4919 => (
+                candidate if candidate == sv_core::sym!("Row189ResourcesRetirementAnchor50") => (
                     &mut owner.template_shell,
-                    TEMPLATE_OWNER,
+                    *TEMPLATE_OWNER,
                     &mut owner.template,
                 ),
-                0x081e4909 => (
+                candidate if candidate == sv_core::sym!("Row189ResourcesRetirementAnchor49") => (
                     &mut owner.rotating_shell,
-                    ROTATING_OWNER,
+                    *ROTATING_OWNER,
                     &mut owner.rotating,
                 ),
-                0x081e4945 => (
+                candidate if candidate == sv_core::sym!("Row189ResourcesRetirementAnchor51") => (
                     &mut owner.nested_template_shell,
-                    NESTED_TEMPLATE_OWNER,
+                    *NESTED_TEMPLATE_OWNER,
                     &mut owner.nested_template,
                 ),
-                0x081e504b => (
+                candidate if candidate == sv_core::sym!("Row189ResourcesRetirementAnchor70") => (
                     &mut owner.tail_rotating_shell,
-                    TAIL_SHELL_OWNER,
+                    *TAIL_SHELL_OWNER,
                     &mut owner.tail_rotating,
                 ),
                 _ => anyhow::bail!("unknown row 189 cleanup cut"),
@@ -893,7 +1055,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_row189_resources(
                         .all(|offset| unsafe { read::<usize>(*shell, offset) } == 0),
                     "row 189 legacy shell roots changed"
                 );
-                if matches!(cell, TEMPLATE_OWNER | NESTED_TEMPLATE_OWNER) {
+                if cell == *TEMPLATE_OWNER || cell == *NESTED_TEMPLATE_OWNER {
                     ensure!(
                         [0x58, 0x60, 0x68, 0x70]
                             .into_iter()

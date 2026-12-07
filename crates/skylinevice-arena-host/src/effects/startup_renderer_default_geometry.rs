@@ -7,46 +7,58 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x1_0000;
-const DEFAULT_SLOTS: usize = 0x0e77_d008;
-const GRID_SLOTS: usize = 0x0e77_d040;
-const GRID_VERTEX_COUNTS: usize = 0x0e77_d160;
-const GRID_REPLICAS: usize = 0x0e77_d1b0;
+static DEFAULT_SLOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row188189Row188189Global148"));
+static GRID_SLOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RendererDefaultGeometryGridSlots"));
+static GRID_VERTEX_COUNTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RendererDefaultGeometryGridVertexCounts")
+    });
+static GRID_REPLICAS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RendererDefaultGeometryGridReplicas"));
 const GRID_DIMENSIONS: usize = 6;
 
-const INDEX_96: &[usize] = &[
-    0x09c8_82e0,
-    0x09c9_2d80,
-    0x09c9_2d60,
-    0x09c8_eaa0,
-    0x09c8_1280,
-    0x09c8_2940,
-];
-const INDEX_168: &[usize] = &[
-    0x09c8_ff00,
-    0x09c9_0ac0,
-    0x09c9_0ae0,
-    0x09c9_20e0,
-    0x09c7_fe40,
-    0x09c8_07c0,
-    0x09c8_6780,
-    0x09c8_12a0,
-    0x09c8_aa20,
-    0x09c9_0b00,
-];
-const INDEX_192: &[usize] = &[
-    0x09c7_f240,
-    0x09c8_5ce0,
-    0x09c8_eac0,
-    0x09c8_07e0,
-    0x09c9_2da0,
-    0x09c7_f260,
-    0x09c8_aa40,
-    0x09c9_2dc0,
-    0x09c8_8300,
-    0x09c8_eae0,
-    0x09c8_9620,
-    0x09c9_2100,
-];
+static INDEX_96: std::sync::LazyLock<[usize; 6]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("RendererDefaultGeometrySeed17"),
+        sv_core::sym!("RendererDefaultGeometrySeed18"),
+        sv_core::sym!("RendererDefaultGeometrySeed19"),
+        sv_core::sym!("RendererDefaultGeometrySeed20"),
+        sv_core::sym!("RendererDefaultGeometrySeed21"),
+        sv_core::sym!("RendererDefaultGeometrySeed22"),
+    ]
+});
+static INDEX_168: std::sync::LazyLock<[usize; 10]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("RendererDefaultGeometrySeed25"),
+        sv_core::sym!("RendererDefaultGeometrySeed26"),
+        sv_core::sym!("RendererDefaultGeometrySeed27"),
+        sv_core::sym!("RendererDefaultGeometrySeed28"),
+        sv_core::sym!("RendererDefaultGeometrySeed29"),
+        sv_core::sym!("RendererDefaultGeometrySeed30"),
+        sv_core::sym!("RendererDefaultGeometrySeed31"),
+        sv_core::sym!("RendererDefaultGeometrySeed32"),
+        sv_core::sym!("RendererDefaultGeometrySeed33"),
+        sv_core::sym!("RendererDefaultGeometrySeed34"),
+    ]
+});
+static INDEX_192: std::sync::LazyLock<[usize; 12]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("RendererDefaultGeometrySeed37"),
+        sv_core::sym!("RendererDefaultGeometrySeed38"),
+        sv_core::sym!("RendererDefaultGeometrySeed39"),
+        sv_core::sym!("RendererDefaultGeometrySeed40"),
+        sv_core::sym!("RendererDefaultGeometrySeed41"),
+        sv_core::sym!("RendererDefaultGeometrySeed42"),
+        sv_core::sym!("RendererDefaultGeometrySeed43"),
+        sv_core::sym!("RendererDefaultGeometrySeed44"),
+        sv_core::sym!("RendererDefaultGeometrySeed45"),
+        sv_core::sym!("RendererDefaultGeometrySeed46"),
+        sv_core::sym!("RendererDefaultGeometrySeed47"),
+        sv_core::sym!("RendererDefaultGeometrySeed48"),
+    ]
+});
 
 #[derive(Clone, Copy)]
 pub(crate) enum DefaultGeometryResource {
@@ -206,20 +218,23 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_renderer_default_geometry(imag
             std::slice::from_raw_parts(image.add(PE_SHIFT + elf), len)
         };
         ensure!(
-            title_bytes(0x02c1_f840, 13)
+            title_bytes(sv_core::sym!("RendererDefaultGeometrySite02C1F840"), 13)
                 == [
                     0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53
                 ]
-                && title_bytes(0x02c1_fa55, 5) == [0xe8, 0xe6, 0x7d, 0x34, 0x06]
-                && title_bytes(0x02c1_fb1a, 5) == [0xe8, 0x71, 0x9e, 0x8a, 0xfe]
-                && title_bytes(0x02c1_fe5d, 5) == [0xe8, 0x0e, 0xf5, 0xff, 0xff],
+                && title_bytes(sv_core::sym!("RendererDefaultGeometrySite02C1FA55"), 5)
+                    == [0xe8, 0xe6, 0x7d, 0x34, 0x06]
+                && title_bytes(sv_core::sym!("RendererDefaultGeometrySite02C1FB1A"), 5)
+                    == [0xe8, 0x71, 0x9e, 0x8a, 0xfe]
+                && title_bytes(sv_core::sym!("RendererDefaultGeometrySite02C1FE5D"), 5)
+                    == [0xe8, 0x0e, 0xf5, 0xff, 0xff],
             "unexpected renderer default geometry producer"
         );
         ensure!(
-            title_bytes(DEFAULT_SLOTS, 6 * 8)
+            title_bytes(*DEFAULT_SLOTS, 6 * 8)
                 .iter()
                 .chain(title_bytes(
-                    GRID_SLOTS,
+                    *GRID_SLOTS,
                     GRID_DIMENSIONS * GRID_DIMENSIONS * 8
                 ))
                 .all(|&byte| byte == 0),
@@ -231,12 +246,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_renderer_default_geometry(imag
         first[0x14..0x18].copy_from_slice(&one);
         first[0x20..0x24].copy_from_slice(&one);
         for word in first[0x30..].chunks_exact_mut(4) {
-            word.copy_from_slice(title_bytes(0x09c7_a2dc, 4));
+            word.copy_from_slice(title_bytes(
+                sv_core::sym!("RegularUiSkylinevicePrepareRegularUiOutputImageOperand2"),
+                4,
+            ));
         }
         let structured_sources = [
             &first[..],
-            title_bytes(0x09eb_d390, 0x90),
-            title_bytes(0x09eb_d420, 0x80),
+            title_bytes(sv_core::sym!("RendererDefaultGeometryTable09EBD390"), 0x90),
+            title_bytes(sv_core::sym!("RendererDefaultGeometryTable09EBD420"), 0x80),
         ];
         let mut owner = OWNER
             .lock()
@@ -260,7 +278,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_renderer_default_geometry(imag
             let mut static_indices = [const { None }; 3];
             for (index, (slot, sources)) in static_indices
                 .iter_mut()
-                .zip([INDEX_96, INDEX_168, INDEX_192])
+                .zip([&INDEX_96[..], &INDEX_168[..], &INDEX_192[..]])
                 .enumerate()
             {
                 let mut bytes = Vec::with_capacity(sources.len() * 32 + 16);
@@ -268,7 +286,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_renderer_default_geometry(imag
                     bytes.extend_from_slice(title_bytes(source, 32));
                 }
                 if index == 1 {
-                    bytes.extend_from_slice(title_bytes(0x09ab_1560, 16));
+                    bytes.extend_from_slice(title_bytes(
+                        sv_core::sym!("RendererDefaultGeometryTable09AB1560"),
+                        16,
+                    ));
                 }
                 *slot = initialize_buffer(
                     device,
@@ -315,11 +336,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_renderer_default_geometry(imag
                 let offset = PE_SHIFT + (row * GRID_DIMENSIONS + column) * 2;
                 unsafe {
                     image
-                        .add(GRID_VERTEX_COUNTS + offset)
+                        .add(*GRID_VERTEX_COUNTS + offset)
                         .cast::<u16>()
                         .write_unaligned(entry.dimensions.vertices_per_patch);
                     image
-                        .add(GRID_REPLICAS + offset)
+                        .add(*GRID_REPLICAS + offset)
                         .cast::<u16>()
                         .write_unaligned(entry.dimensions.patches_per_buffer);
                 }

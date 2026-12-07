@@ -88,7 +88,7 @@ pub unsafe extern "sysv64" fn skylinevice_startup_preset_row(
         let tid = crate::startup_witness_trace::tid();
         crate::startup_witness_trace::emit(
             "g6",
-            0x0654_E6F2,
+            sv_core::sym!("ResolveRetailMountedPresetRowEffect") as u32,
             "sps1_preset_result",
             format_args!(
                 "tid={tid:x} hit={hit:x} row={:016x} name_len={name_len} status={status}",

@@ -30,7 +30,12 @@ impl UiCommandContinuation {
             return Ok(Self::CpuCacheTail);
         }
         // 01A213E1: reread the header for the high-byte watermark.
-        let limit = dword(at(image, 0x0abb_4028)?)? >> 1;
+        let limit = dword(at(
+            image,
+            sv_core::sym!(
+                "UiContinuationUiContinuationPreservesHeaderShortCircuitAndRereadsImageOperand1"
+            ) + 0x10000,
+        )?)? >> 1;
         if (dword(header)? >> 8) & 0xff <= limit {
             let head = dword(at(ctx, 0x12140)?)?;
             let capacity = dword(at(ctx, 0x12138)?)?;

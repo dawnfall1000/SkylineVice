@@ -69,10 +69,12 @@ use crate::startup_reader_draws::{SlotKey, Table};
 const PE_SHIFT: usize = 0x10000;
 /// `FxdbSemanticPrimaryClassTables` (`0299ADEC lea rax,[rip+..]`): 16 bytes per class,
 /// `u32` capacity, `u64` entries of `{u32 hash, u16 id}` (8-byte stride).
-const SEMANTIC_PRIMARY: usize = 0x0E3A_6AF8;
+static SEMANTIC_PRIMARY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("FxdbSemanticPrimaryClassTables"));
 /// `FxdbSemanticFallbackClassTables`: second probe on a primary miss (`0299AEAB lea r8,[rip+..]`),
 /// same shape.
-const SEMANTIC_ALIAS: usize = 0x0E3A_6B38;
+static SEMANTIC_ALIAS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("FxdbSemanticFallbackClassTables"));
 const SEMANTIC_CLASSES: u8 = 4;
 
 /// Deprecated (r54-p7 inference, superseded): native slot keys carry the engine table index.
@@ -405,8 +407,8 @@ pub(crate) fn engine_semantic_id(image: usize, class: u8, hash: u32) -> u16 {
     if image != 0 {
         // SAFETY: fixed .bss class headers of the mapped title image; same read as the stock probe.
         let stock = unsafe {
-            probe(image + PE_SHIFT + SEMANTIC_PRIMARY + offset, hash)
-                .or_else(|| probe(image + PE_SHIFT + SEMANTIC_ALIAS + offset, hash))
+            probe(image + PE_SHIFT + *SEMANTIC_PRIMARY + offset, hash)
+                .or_else(|| probe(image + PE_SHIFT + *SEMANTIC_ALIAS + offset, hash))
         };
         if let Some(id) = stock.filter(|&id| id != 0) {
             return id;
