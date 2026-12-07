@@ -2,13 +2,33 @@
 
 ## Goal
 
-Reach the actual PS5 retail main menu in a visible Windows window through normal title startup, with audible title audio and physical controller navigation through SDL3. Use the pinned AnyPS5 providers and the Rust/Vulkan runtime. Keep rendering and memory replacements at their original engine producers, preserve title state and failure paths, and keep retail assets local. Save and reopen the relevant canonical PS5 IDA annotations. [Project instructions](AGENTS.md)
+Reach the actual PS5 retail main menu in a visible Windows window through normal title startup, with audible title audio and physical controller navigation through SDL3. Run on the executing base (AnyPS5 today, KytyPS5 in progress) with the Rust/Vulkan renderer and native SDL3 input. Keep rendering and memory replacements at their original engine producers, preserve title state and failure paths, and keep retail assets local. Save and reopen the relevant canonical PS5 IDA annotations. [Project instructions](AGENTS.md)
 
-**Status as of 2026-12-02 — the main menu has yet to appear.** Normal boot published the native SMH registry and empty 4,000-slot pool from the title's sizing config, then reached stock ELF `0x0647E1A1`. It stopped in the first hair resource tail (`0x0647E376 → 0x040B98F0`) at the raw-view descriptor assertion `0x0135E49C`. The startup group still has **9 of 253 jobs pending**. [SMH registration](target/ps5-menu-regular-ui-smh-pe.log#L1488) · [New stop](target/ps5-menu-regular-ui-smh-pe.log#L1516) · [Call-tree ledger](docs/ps5-menu-call-tree-frontier.md)
+**Status as of 2026-12-05 — the native renderer presents frames, but the main menu has yet to appear.** Frames are black: the startup group is still pending on the main thread at `0449D67D`/`0449D682` (event wait inside `0449D640`; see `target/wk-r61-group/handoff.md`). No menu, title audio or controller navigation is confirmed. Latest recorded boot: r70g (`target/ps5-menu-r70g-222250-menu.log`). [Stop log](#boot-log-r59-r70) · [Discovery boots](docs/discovery-boots.md) · [Boot how-to](docs/boot-howto.md) · [Executing base](docs/executing-base.md)
 
-**Time-box checkpoint:** The menu, its title audio, and physical controller navigation were not reached in the allotted run. The next boot needs the first tail's native typed aliases and a safe route through the separate history tail. The nine-job join is not yet a basis for a menu ETA: prepared later callbacks still include unimplemented vertex uploads and transient placement. [Rows 181–182](target/row181-182-next-cuts.md) · [Rows 183–252](target/pending-183-184-186-188-189-252-frontier.md)
+**Scope.** Only the renderer (resources, descriptors, views, command spans, shader/state, GPU memory) and input (native SDL3, `crates/sv-input`) are replaced at the engine. Everything else runs through the executing base: AnyPS5 today, switching to KytyPS5 (vendored at `third_party/KytyPS5`, pinned `d3e3251`, in progress; 730 imports, 475 real / 42 stub / 213 missing in Kyty).
 
-**Paused at user request.** No new boot or implementation is in progress. `main` still has no commits. The SMH address fix passed 13 focused tests and the normal-boot witness above. The broader arena test run had not finished and was stopped; no full-suite pass is claimed. [Focused tests](target/smh-pe-focused.log) · [Interrupted suite](target/smh-pe-green.log)
+**In flight (not in the integration branch):** KytyPS5 base switch (`target/wk-r72-kyty-core`, `wk-r72-kyty-net`, `wk-r71-kytybase`); script move from `target/` into `tools/boot`; windowed output (`target/wk-r71-windowed`) is integrated but not yet witnessed in a boot.
+
+### Boot log (r59-r70)
+
+Stops are as recorded in the worker handoffs and boot logs under `target/` (`ps5-menu-r6*-menu.log`, `r70*`). Addresses are ELF VAs.
+
+| Boot | Stop or finding | Resolution |
+|---|---|---|
+| r59-r61 | Clip, ambient, grid and wind boots (logs `ps5-menu-r59clip`, `r60ambient`, `r61grid`, `r61wind`); stop details not re-derived here | Folded into the r62 integration (row 180-189/252 owners, wave-2 packages) |
+| r62 | `03C67322` decal null (row 189; `shader-r63/registry/handoff.md`: not a shader failure, the effect registry was never asked for `vfx_proj_decal_*`; the native row-188 decal owner skipped it) | Effect-registry arm |
+| r63 | `0299F01D` decal readers | Decal reader lowering and native decal compute dispatch owner (`wk-r65-decal`) |
+| r64, r66c | Title frame-end watchdog kill at `0847C55A`. Not a renderer item (`wk-r65-hang`): r66c minidump shows the frame thread stalled 39 s in `NtWriteFile` on stderr | Stderr relay (`startup_stderr_relay.rs`) and heartbeat witness (`startup_heartbeat_witness.rs`) |
+| r65 | `03C55BAF` triple (`025D3360`), outer return `03C55BB4` | 7 G5 caller arms (`wk-r66-triple`, `sched/startup_row180_ph_g5.rs`) |
+| r67-r70 | Sampler table `0394D423` reads null `[0E3BECD0]` (survey stub return at `0394D423` in r70g) | Null sink and AGC sink discovery boots; AGC device-state census `wk-r68-agcsink` |
+| r70g | Row-252 placement thunk restored twice | Double-restore fixed; boot continued to presentation |
+
+Open frontier: pending startup group on the main thread (`0449D67D`/`0449D682`), the null sampler table `[0E3BECD0]` (sunk, not produced), unproduced AGC GPU label banks (`0E3BEE18`), menu UI draws (`wk-r65-menuui`, `wk-r66-menuui1/2`: partial, not boot-verified), and descriptor/shader classes tracked in `target/shader-r63/*` and `wk-r65-*`/`wk-r66-*`.
+
+### Previous status (2026-12-02)
+
+The 2026-12-02 checkpoint stopped in the first hair resource tail (`0x0647E376 → 0x040B98F0`) at the raw-view descriptor assertion `0x0135E49C` with 9 of 253 startup jobs pending. Later rounds got past it. The paused-at-user-request note and its time-box no longer apply. [Call-tree ledger](docs/ps5-menu-call-tree-frontier.md)
 
 ## Verified
 
@@ -32,7 +52,7 @@ Reach the actual PS5 retail main menu in a visible Windows window through normal
 
 ## Remaining
 
-- [ ] Create the first local Git commit for source and docs. Keep retail dumps, SDK files, generated outputs, and local IDA databases out of Git. Commit each subsequent verified batch.
+- [x] Local Git history exists (integration branch `integ/r62-menu`). Keep retail dumps, SDK files, generated outputs, and local IDA databases out of Git. Commit each verified batch.
 - [ ] Lower the two hair resource tails and verify empty SMH frame maintenance. The first tail reaches a raw-view descriptor assertion; the second tail was not reached. Keep nonempty hair rendering guarded. The UINT16 lane registration and compute graph are attached but not yet witnessed. [Current stop](target/ps5-menu-regular-ui-smh-pe.log#L1516)
 - [ ] Keep the separate ripple/puddle passes and G-buffer compute consumers guarded until their runtime lowering is established.
 - [ ] Finish row 180 and the other pending jobs in the current startup group. Witness the main thread returning from the group at ELF `0x0449C70B`. [Startup phase trace](target/ps5-regular-ui-continuation.md#after-the-outer-startup-barrier)
