@@ -4,7 +4,9 @@ use crate::startup_prim_textureview::retire_publication;
 use anyhow::{Context, Result, bail};
 
 const SHIFT: usize = 0x10000;
-const HAIR_SHELL: usize = 0x0BEFFFE8;
+fn hair_shell() -> usize {
+    sv_core::sym!("Row180HairExtentBankShell")
+}
 
 fn address(image: usize, elf: usize) -> Result<usize> {
     image
@@ -23,11 +25,15 @@ pub unsafe extern "sysv64" fn skylinevice_prim_bindreaders_retire(
     owner: usize,
 ) -> u32 {
     let run = || -> Result<()> {
-        let cell = match site {
-            0x0647E4A7 if owner == address(image, HAIR_SHELL)? => HAIR_SHELL + 8,
-            0x0647E4A7 => return Ok(()), // a distinct stock shell
-            0x062E1064 => 0x0BF68E80,
-            _ => bail!("unexpected texture retirement site"),
+        let cell = if site == sv_core::sym!("PrimBindreadersHair") as u32 {
+            if owner != address(image, hair_shell())? {
+                return Ok(()); // a distinct stock shell
+            }
+            hair_shell() + 8
+        } else if site == sv_core::sym!("PrimBindreadersNear") as u32 {
+            sv_core::sym!("PrimBindreadersNearCell")
+        } else {
+            bail!("unexpected texture retirement site");
         };
         let word = address(image, cell)? as *mut usize;
         // SAFETY: the corresponding exact publication is writable and quiesced

@@ -1,5 +1,6 @@
 //! CPU publications after the mounted startup default textures and attachment pair.
 
+use std::sync::LazyLock;
 use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry, PassStages, StageId};
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
 use anyhow::{Context, Result, ensure};
@@ -25,50 +26,72 @@ pub struct TailTextureSource {
 }
 
 /// Ordered by the original borrowed-view store followed by the six heap-index stores.
-pub const TAIL_TEXTURE_SOURCES: [TailTextureSource; 7] = [
+/// Runtime-backed view of the stock texture sources.
+pub struct TailTextureSources;
+
+pub const TAIL_TEXTURE_SOURCES: TailTextureSources = TailTextureSources;
+
+impl std::ops::Deref for TailTextureSources {
+    type Target = [TailTextureSource; 7];
+
+    fn deref(&self) -> &Self::Target {
+        &TAIL_TEXTURE_ROWS
+    }
+}
+
+impl IntoIterator for TailTextureSources {
+    type Item = TailTextureSource;
+    type IntoIter = std::array::IntoIter<TailTextureSource, 7>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        (*self).into_iter()
+    }
+}
+
+static TAIL_TEXTURE_ROWS: LazyLock<[TailTextureSource; 7]> = LazyLock::new(|| [
     TailTextureSource {
-        backing_global: 0x0e3d_1cb0,
-        consumer_global: 0x0e3d_1cd0,
+        backing_global: sv_core::sym!("RetailDefaultWhiteSrgb1dSlot") as u32,
+        consumer_global: sv_core::sym!("RetailDefault1dSrgbViewAlias") as u32,
         shape: TailTextureShape::D1,
         engine_format: 0x1d,
     },
     TailTextureSource {
-        backing_global: 0x0e76_9ee8,
-        consumer_global: 0x0e3d_1cb8,
+        backing_global: sv_core::sym!("RetailImOptionalContextImage") as u32,
+        consumer_global: sv_core::sym!("RetailWhite2dDefaultViewIndex") as u32,
         shape: TailTextureShape::D2,
         engine_format: 0x1c,
     },
     TailTextureSource {
-        backing_global: 0x0e76_9ef8,
-        consumer_global: 0x0e3d_1cbc,
+        backing_global: sv_core::sym!("RetailDefaultWhiteZeroAlpha2dSlot") as u32,
+        consumer_global: sv_core::sym!("RetailTransparentWhite2dDefaultViewIndex") as u32,
         shape: TailTextureShape::D2,
         engine_format: 0x1c,
     },
     TailTextureSource {
-        backing_global: 0x0e76_9ef0,
-        consumer_global: 0x0e3d_1cc0,
+        backing_global: sv_core::sym!("RetailDefaultBlackOpaque2dSlot") as u32,
+        consumer_global: sv_core::sym!("RetailOpaqueBlack2dDefaultViewIndex") as u32,
         shape: TailTextureShape::D2,
         engine_format: 0x1c,
     },
     TailTextureSource {
-        backing_global: 0x0e77_d1f8,
-        consumer_global: 0x0e3d_1cc4,
+        backing_global: sv_core::sym!("RetailDefaultTransparentBlack2dSlot") as u32,
+        consumer_global: sv_core::sym!("RetailTransparentBlack2dDefaultViewIndex") as u32,
         shape: TailTextureShape::D2,
         engine_format: 0x1c,
     },
     TailTextureSource {
-        backing_global: 0x0e3d_1c68,
-        consumer_global: 0x0e3d_1cc8,
+        backing_global: sv_core::sym!("RetailDefaultBlackArray6Slot") as u32,
+        consumer_global: sv_core::sym!("RetailBlackArray6DefaultViewIndex") as u32,
         shape: TailTextureShape::D2ArraySix,
         engine_format: 0x1c,
     },
     TailTextureSource {
-        backing_global: 0x0e54_01e0,
-        consumer_global: 0x0e3d_1ccc,
+        backing_global: sv_core::sym!("RetailDefaultMidRedGreenBlueOne2dSlot") as u32,
+        consumer_global: sv_core::sym!("RetailBlue2dDefaultViewIndex") as u32,
         shape: TailTextureShape::D2,
         engine_format: 0x1c,
     },
-];
+]);
 
 /// Values are real view owners or stable handles into a retained native resource owner.
 /// The lookup must verify renderer/generation, completed upload, and the requested shape.
@@ -306,7 +329,7 @@ impl<T> DefaultTail<T> {
             key: &self.recipes[index],
         };
         [
-            vertex(0x0e3d_1d08, 0),
+            vertex(sv_core::sym!("RetailMipmapVertexRecipe") as u32, 0),
             RecipeRegistration::RetainedColor(ColorRecipe {
                 target_blend: [
                     ColorBlend::DestinationAlphaAdd,
@@ -320,10 +343,10 @@ impl<T> DefaultTail<T> {
                 ],
                 target_write_mask: [0xf; 8],
             }),
-            vertex(0x0e7b_b878, 1),
-            vertex(0x0e3f_5198, 2),
-            vertex(0x0e3f_51a0, 3),
-            vertex(0x0e3f_5200, 4),
+            vertex(sv_core::sym!("RetailImRectangleVertexRecipeOwner") as u32, 1),
+            vertex(sv_core::sym!("RetailDefaultTailVertexRecipeThird") as u32, 2),
+            vertex(sv_core::sym!("RetailDefaultTailVertexRecipeFourth") as u32, 3),
+            vertex(sv_core::sym!("RetailDefaultTailVertexRecipeFifth") as u32, 4),
         ]
     }
 }

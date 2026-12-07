@@ -6,8 +6,12 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeSet;
 
-const STOCK_DESCRIPTOR_BACKING: usize = 0x0e3c_ecd0;
-const PED_OWNER: usize = 0x0d75_8e00;
+fn stock_descriptor_backing() -> usize {
+    sv_core::sym!("SamplerDescriptorCpuTable") + 0x10000
+}
+fn ped_owner() -> usize {
+    sv_core::sym!("PedSamplersPedOwner") + 0x10000
+}
 const FIELD_OFFSETS: [usize; 4] = [0x38, 0x3c, 0x40, 0x44];
 const FIRST_KEY: [u8; 36] = [
     0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -145,7 +149,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ped_samplers(
         );
         let backing = unsafe {
             image
-                .add(STOCK_DESCRIPTOR_BACKING)
+                .add(stock_descriptor_backing())
                 .cast::<usize>()
                 .read_unaligned()
         };
@@ -179,7 +183,7 @@ pub unsafe extern "sysv64" fn skylinevice_check_startup_ped_sampler_field(
 ) -> u32 {
     effect_bridge_result("row 180 ped sampler field", || {
         ensure!(!image.is_null(), "missing ped sampler image");
-        let receiver = unsafe { image.add(PED_OWNER).cast::<usize>().read_unaligned() };
+        let receiver = unsafe { image.add(ped_owner()).cast::<usize>().read_unaligned() };
         if receiver == 0
             || !address
                 .checked_sub(receiver)

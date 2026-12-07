@@ -511,7 +511,7 @@ E3BF148\t64\t0x30\tpointer\t-\t-\tyes\t-\t-\r\n";
             e.cell.store(cell, Ordering::Relaxed);
             e.base.store(base, Ordering::Relaxed);
             e.len.store(len, Ordering::Relaxed);
-            e.site_elf.store(0x14C_A5DB, Ordering::Relaxed);
+            e.site_elf.store(sv_core::sym!("AssertRetailSlotChildDescriptorPoolCapacity") as u64, Ordering::Relaxed);
             e.kind.store(kind, Ordering::Relaxed);
         };
         fill(0, 0x1000, 0x7000_0000, 0x10_0000, KIND_GLOBAL);
@@ -523,7 +523,7 @@ E3BF148\t64\t0x30\tpointer\t-\t-\tyes\t-\t-\r\n";
         assert_eq!(taken, 2);
         ring.count.store(3, Ordering::Release);
         let second = take_ring(&ring, &mut taken);
-        assert_eq!(second, vec![Range { cell: 0x3000, base: 0x7100_0000, len: 0x1000, site_elf: 0x14C_A5DB, kind: KIND_FIELD }]);
+        assert_eq!(second, vec![Range { cell: 0x3000, base: 0x7100_0000, len: 0x1000, site_elf: sv_core::sym!("AssertRetailSlotChildDescriptorPoolCapacity"), kind: KIND_FIELD }]);
         ring.count.store(u64::MAX, Ordering::Release); // clamps to capacity
         assert!(take_ring(&ring, &mut taken).iter().all(|r| r.base != 0));
         assert_eq!(taken, NULL_SINK_RING_ENTRIES);

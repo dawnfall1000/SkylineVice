@@ -32,7 +32,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{LazyLock, Arc, Mutex};
 
 const PE: usize = 0x10000;
 
@@ -146,8 +146,8 @@ fn nested_image_recipe(
     usage: u32,
 ) -> Result<(u8, vk::Extent2D, vk::Format, u32)> {
     let (slot, engine_format, format, levels) = match site {
-        0x0386_e98c => (0, 0x39, vk::Format::R16_UINT, 1),
-        0x0386_ed5a => (0x90, 0x0a, vk::Format::R16G16B16A16_SFLOAT, 4),
+        candidate if candidate == sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor26") => (0, 0x39, vk::Format::R16_UINT, 1),
+        candidate if candidate == sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor29") => (0x90, 0x0a, vk::Format::R16G16B16A16_SFLOAT, 4),
         _ => bail!("unknown G4 nested image site {site:#x}"),
     };
     ensure!(
@@ -283,7 +283,7 @@ pub extern "sysv64" fn skylinevice_create_ph_g4_nested_image_view(
             .context("missing G4 nested R16 backing")?;
         ensure!(source == token(&root.view), "wrong G4 nested R16 backing");
         let result = unsafe { OwnedImageView::create(root, vk::ImageUsageFlags::STORAGE) };
-        let Some(alias) = nullable(0x0386_e9ef, "image alias", result.map_err(Into::into))? else {
+        let Some(alias) = nullable(sv_core::sym!("Row180NestedSubsurfaceAnchorsAnchor16"), "image alias", result.map_err(Into::into))? else {
             return Ok(0);
         };
         let alias = Box::new(alias);
@@ -294,16 +294,16 @@ pub extern "sysv64" fn skylinevice_create_ph_g4_nested_image_view(
 }
 
 /// (root site, alias site, root slot, alias slot, stride)
-const PAIRS: [(usize, usize, u8, u8, u32); 8] = [
-    (0x0386_ea31, 0x0386_ea5d, 0x10, 0x18, 8),
-    (0x0386_ea95, 0x0386_eab3, 0x20, 0x28, 4),
-    (0x0386_eae3, 0x0386_eb01, 0x30, 0x38, 8),
-    (0x0386_eb37, 0x0386_eb59, 0x40, 0x48, 4),
-    (0x0386_eb9b, 0x0386_ebc6, 0x50, 0x70, 4),
-    (0x0386_ec02, 0x0386_ec2d, 0x58, 0x78, 4),
-    (0x0386_ec6b, 0x0386_ec99, 0x60, 0x80, 4),
-    (0x0386_ecda, 0x0386_ed08, 0x68, 0x88, 4),
-];
+static PAIRS: LazyLock<[(usize, usize, u8, u8, u32); 8]> = LazyLock::new(|| [
+    (sv_core::sym!("Row181MirrorBuffersAnchor48"), sv_core::sym!("Row181MirrorBufferViewsAnchor56"), 0x10, 0x18, 8),
+    (sv_core::sym!("Row181MirrorBuffersAnchor49"), sv_core::sym!("Row181MirrorBufferViewsAnchor57"), 0x20, 0x28, 4),
+    (sv_core::sym!("Row181MirrorBuffersAnchor50"), sv_core::sym!("Row181MirrorBufferViewsAnchor58"), 0x30, 0x38, 8),
+    (sv_core::sym!("Row181MirrorBuffersAnchor51"), sv_core::sym!("Row181MirrorBufferViewsAnchor59"), 0x40, 0x48, 4),
+    (sv_core::sym!("Row181MirrorBuffersAnchor52"), sv_core::sym!("Row181MirrorBufferViewsAnchor60"), 0x50, 0x70, 4),
+    (sv_core::sym!("Row181MirrorBuffersAnchor53"), sv_core::sym!("Row181MirrorBufferViewsAnchor61"), 0x58, 0x78, 4),
+    (sv_core::sym!("Row181MirrorBuffersAnchor54"), sv_core::sym!("Row181MirrorBufferViewsAnchor62"), 0x60, 0x80, 4),
+    (sv_core::sym!("Row181MirrorBuffersAnchor55"), sv_core::sym!("Row181MirrorBufferViewsAnchor63"), 0x68, 0x88, 4),
+]);
 
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_create_ph_g4_nested_buffer(
@@ -574,38 +574,38 @@ const REJECT: u32 = 2;
 /// `first` are the accepted `[rbp+8]` words, `second` the `[[rbp]+8]` word (0: unchecked).
 #[derive(Clone, Copy)]
 struct Chain {
-    first: &'static [u32],
+    first: [u32; 2],
     second: u32,
 }
 
-const C11: Chain = Chain {
-    first: &[0x064D_69D5],
+static C11: LazyLock<Chain> = LazyLock::new(|| Chain {
+    first: [sv_core::sym!("Row180NestedSubsurfaceThirdSite6") as u32, 0],
     second: 0,
-};
-const C16_DIRECT: Chain = Chain {
-    first: &[0x02F2_F967],
-    second: 0x02F3_0E05,
-};
-const C16_NESTED: Chain = Chain {
-    first: &[0x02F2_F0B8, 0x02F2_F0D8],
-    second: 0x02F2_F967,
-};
-const C17_KEYED: Chain = Chain {
-    first: &[0x02F3_206E],
-    second: 0x064D_7DE2,
-};
-const C17_BUFFER: Chain = Chain {
-    first: &[0x02F3_2078],
-    second: 0x064D_7DE2,
-};
-const C18: Chain = Chain {
-    first: &[0x064D_7DE7],
+});
+static C16_DIRECT: LazyLock<Chain> = LazyLock::new(|| Chain {
+    first: [sv_core::sym!("Row180PhG4C16DirectReturn02F2F967") as u32, 0],
+    second: sv_core::sym!("Row180PhG4C16DirectParentReturn02F30E05") as u32,
+});
+static C16_NESTED: LazyLock<Chain> = LazyLock::new(|| Chain {
+    first: [sv_core::sym!("Row180PhG4C16NestedReturn02F2F0B8") as u32, sv_core::sym!("Row180PhG4C16NestedReturn02F2F0D8") as u32],
+    second: sv_core::sym!("Row180PhG4C16DirectReturn02F2F967") as u32,
+});
+static C17_KEYED: LazyLock<Chain> = LazyLock::new(|| Chain {
+    first: [sv_core::sym!("Row180PhG4Site02F3206E") as u32, 0],
+    second: sv_core::sym!("Row180PhG4CallerAnchorsAnchor84") as u32,
+});
+static C17_BUFFER: LazyLock<Chain> = LazyLock::new(|| Chain {
+    first: [sv_core::sym!("Row180PhG4Site02F32078") as u32, 0],
+    second: sv_core::sym!("Row180PhG4CallerAnchorsAnchor84") as u32,
+});
+static C18: LazyLock<Chain> = LazyLock::new(|| Chain {
+    first: [sv_core::sym!("Row180P4CensusAnchorsSite5") as u32, 0],
     second: 0,
-};
-const C16_BUFFER: Chain = Chain {
-    first: &[0x02F3_0341],
-    second: 0x02F2_F936,
-};
+});
+static C16_BUFFER: LazyLock<Chain> = LazyLock::new(|| Chain {
+    first: [sv_core::sym!("Row180PhG4C16BufferReturn02F30341") as u32, 0],
+    second: sv_core::sym!("Row180PhG4C16BufferParentReturn02F2F936") as u32,
+});
 
 unsafe fn chain_ok(image: usize, rbp: usize, chain: Chain) -> bool {
     if rbp == 0 || rbp % 8 != 0 {
@@ -615,7 +615,7 @@ unsafe fn chain_ok(image: usize, rbp: usize, chain: Chain) -> bool {
     if !chain
         .first
         .iter()
-        .any(|&word| first == image + PE + word as usize)
+        .any(|&word| word != 0 && first == image + PE + word as usize)
     {
         return false;
     }
@@ -650,7 +650,7 @@ struct Keyed {
 }
 
 macro_rules! keyed {
-    ($site:expr, $op:ident, $flags:expr, $chain:ident) => {
+    ($site:expr, $op:ident, $flags:expr, $chain:expr) => {
         Keyed {
             site: $site,
             op: Op::$op,
@@ -662,55 +662,55 @@ macro_rules! keyed {
 
 /// Every site is inline in the named engine function; keyed zero (standalone)
 /// and non-null priors replay stock at run time.
-const KEYED: &[Keyed] = &[
+static KEYED: LazyLock<[Keyed; 42]> = LazyLock::new(|| [
     // C11/C13: 03869510 (caller 064D69D0). Stock rounds the size at 064D69CA.
-    keyed!(0x0386_9589, Key, 0x1a8, C11),
-    keyed!(0x0386_961a, Key, 0x1a8, C11),
-    keyed!(0x0386_967a, Key, 0x1a8, C11),
-    keyed!(0x0386_96da, Key, 0x1a8, C11),
-    keyed!(0x0386_973a, Key, 0xa8, C11),
-    keyed!(0x0386_97c1, Key, 0x1a8, C11),
-    keyed!(0x0386_9873, Key, 0xa8, C11),
-    keyed!(0x0386_98d7, Key, 0xa8, C11),
-    keyed!(0x0386_995a, Key, 0x48, C11),
-    keyed!(0x0386_9a06, Image, 0x88, C11),
-    keyed!(0x0386_9aa4, Key, 0x48, C11),
-    keyed!(0x0386_9b94, Key, 0x28, C11),
-    keyed!(0x0386_9bd2, Key, 0x28, C11),
-    keyed!(0x0386_9c10, Key, 0x28, C11),
-    keyed!(0x0386_9c74, Key, 0x28, C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite19") as u32, Key, 0x1a8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite20") as u32, Key, 0x1a8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite21") as u32, Key, 0x1a8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite22") as u32, Key, 0x1a8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite23") as u32, Key, 0xa8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite24") as u32, Key, 0x1a8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite25") as u32, Key, 0xa8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite26") as u32, Key, 0xa8, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite27") as u32, Key, 0x48, *C11),
+    keyed!(sv_core::sym!("PostgroupSitesSite92") as u32, Image, 0x88, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite29") as u32, Key, 0x48, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite30") as u32, Key, 0x28, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite31") as u32, Key, 0x28, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite32") as u32, Key, 0x28, *C11),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite33") as u32, Key, 0x28, *C11),
     // C16: 02F2DB00 (caller 02F2F962)
-    keyed!(0x02f2_dc13, Key, 0x48, C16_DIRECT),
-    keyed!(0x02f2_dcd0, Key, 0x48, C16_DIRECT),
-    keyed!(0x02f2_dd7b, Key, 0x48, C16_DIRECT),
-    keyed!(0x02f2_de35, Key, 0x28, C16_DIRECT),
-    keyed!(0x02f2_de7e, Key, 0x28, C16_DIRECT),
-    keyed!(0x02f2_dee7, Key, 0x48, C16_DIRECT),
-    keyed!(0x02f2_e1ea, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e2c3, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e364, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e43e, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e573, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e617, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e6be, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e765, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e80c, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_e9f0, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_eabd, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_ebee, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_edc2, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_ee66, Image, 0x88, C16_DIRECT),
-    keyed!(0x02f2_f22b, Key, 0xa8, C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite34") as u32, Key, 0x48, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite35") as u32, Key, 0x48, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite36") as u32, Key, 0x48, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite37") as u32, Key, 0x28, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite38") as u32, Key, 0x28, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite39") as u32, Key, 0x48, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite40") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite41") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite42") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite43") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite44") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite45") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite46") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite47") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite48") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite49") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite50") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite51") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite52") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite53") as u32, Image, 0x88, *C16_DIRECT),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite54") as u32, Key, 0xa8, *C16_DIRECT),
     // C16: 01BC7390 (callers 02F2F0B3, 02F2F0D3)
-    keyed!(0x01bc_74b0, Image, 0x88, C16_NESTED),
-    keyed!(0x01bc_74fa, Image, 0x88, C16_NESTED),
-    keyed!(0x01bc_787c, Image, 0x88, C16_NESTED),
+    keyed!(sv_core::sym!("G4_keyed_image_R16G16_mip8_site") as u32, Image, 0x88, *C16_NESTED),
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite56") as u32, Image, 0x88, *C16_NESTED),
+    keyed!(sv_core::sym!("G4_keyed_image_R16_mip3_site") as u32, Image, 0x88, *C16_NESTED),
     // C17: 0386B320 (caller 02F32069)
-    keyed!(0x0386_b3cb, Key, 0x28, C17_KEYED),
-    keyed!(0x0386_b3ff, Key650, 0x48, C17_KEYED),
+    keyed!(sv_core::sym!("call_ColorPickerTargetKeyedRoot") as u32, Key, 0x28, *C17_KEYED),
+    keyed!(sv_core::sym!("DeclareColorPickerDepthTarget") as u32, Key650, 0x48, *C17_KEYED),
     // C18: 0386B4A0 (caller 064D7DE2)
-    keyed!(0x0386_b4fb, Key650, 0x48, C18),
-];
+    keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite60") as u32, Key650, 0x48, *C18),
+]);
 
 #[derive(Debug)]
 struct Recipe {
@@ -1123,7 +1123,7 @@ fn publish_keyed(image: usize, site: u32, bank: usize, wrapper: usize, key: u32,
     if registry()?.get(&slot).is_some_and(|old| old.backing == backing) {
         return Ok(());
     }
-    let c16 = matches!(site, 0x01bc_74b0 | 0x01bc_74fa | 0x01bc_787c);
+    let c16 = [sv_core::sym!("G4_keyed_image_R16G16_mip8_site") as u32, sv_core::sym!("Row180PhG4KeyedSitesSite56") as u32, sv_core::sym!("G4_keyed_image_R16_mip3_site") as u32].contains(&site);
     // The title serializes construction with teardown. Do not hold PUBLISHED
     // across renderer-pool acquisition or Vulkan allocation.
     let (lease, vk_image, views, g4_mips) = build_target(recipe, c16)?;
@@ -1172,7 +1172,7 @@ unsafe fn run_stock(image: usize, site: &Keyed, frame: usize) -> usize {
         let stack = |at: usize| get::<u64>(frame, frame::STACK + at);
         match site.op {
             Op::Key => {
-                let f: KeyFn = std::mem::transmute(image + PE + 0x0386_a690);
+                let f: KeyFn = std::mem::transmute(image + PE + sv_core::sym!("PrimKeyedtargetTexture"));
                 f(
                     reg(frame::RDI) as u32,
                     reg(frame::RSI) as usize,
@@ -1186,7 +1186,7 @@ unsafe fn run_stock(image: usize, site: &Keyed, frame: usize) -> usize {
                 )
             }
             Op::Image => {
-                let f: ImageFn = std::mem::transmute(image + PE + 0x01bc_6540);
+                let f: ImageFn = std::mem::transmute(image + PE + sv_core::sym!("CreateRetailColorTargetBacking"));
                 f(
                     reg(frame::RDI) as u32,
                     reg(frame::RSI) as u32,
@@ -1199,7 +1199,7 @@ unsafe fn run_stock(image: usize, site: &Keyed, frame: usize) -> usize {
                 )
             }
             Op::Key650 => {
-                let f: Key650Fn = std::mem::transmute(image + PE + 0x0386_a650);
+                let f: Key650Fn = std::mem::transmute(image + PE + sv_core::sym!("Row180PhG5AnchorsAnchor330"));
                 f(
                     reg(frame::RDI) as u32,
                     reg(frame::RSI) as usize,
@@ -1293,7 +1293,7 @@ unsafe fn admit_keyed(
 /// `01BC7390` serves two simultaneously live banks. Never evict the other
 /// call's texture just because it ran the same producer instruction.
 fn c16_bank(site: u32, caller: usize) -> usize {
-    if matches!(site, 0x01bc_74b0 | 0x01bc_74fa | 0x01bc_787c) {
+    if [sv_core::sym!("G4_keyed_image_R16G16_mip8_site") as u32, sv_core::sym!("Row180PhG4KeyedSitesSite56") as u32, sv_core::sym!("G4_keyed_image_R16_mip3_site") as u32].contains(&site) {
         caller
     } else {
         0
@@ -1304,16 +1304,16 @@ fn desc_ptr_null(value: u64) -> bool {
     value == 0
 }
 
-const C16_RETIRE: [(u32, usize, usize); 2] = [
-    (0x064e_389a, 0x0be8_5bf8, 0x02f2_f0b8),
-    (0x064e_38a6, 0x0be8_5cd0, 0x02f2_f0d8),
-];
+static C16_RETIRE: LazyLock<[(u32, usize, usize); 2]> = LazyLock::new(|| [
+    (sv_core::sym!("CallRetireC16FirstMipBank") as u32, sv_core::sym!("Row180PhG4C16MipBankRetire0BE85BF8"), sv_core::sym!("Row180PhG4C16NestedReturn02F2F0B8")),
+    (sv_core::sym!("Row180PhG4MipRetireAnchor64") as u32, sv_core::sym!("Row180PhG4C16MipBankRetire0BE85CD0"), sv_core::sym!("Row180PhG4C16NestedReturn02F2F0D8")),
+]);
 
 fn retire_c16_mip_bank(image: usize, caller: usize) -> Result<()> {
     // Same lock order as keyed publication. Removing the registry reference
     // does not invalidate placement/recording leases already handed out.
     let mut published = PUBLISHED.lock().map_err(|_| anyhow::anyhow!("G4 keyed registry poisoned"))?;
-    for site in [0x01bc_74b0, 0x01bc_74fa, 0x01bc_787c] {
+    for site in [sv_core::sym!("G4_keyed_image_R16G16_mip8_site") as u32, sv_core::sym!("Row180PhG4KeyedSitesSite56") as u32, sv_core::sym!("G4_keyed_image_R16_mip3_site") as u32] {
         let key = (image, site, caller);
         if let Some(old) = published.get(&key) {
             retire_transient_texture(image as *const u8, old.backing)?;
@@ -1323,13 +1323,17 @@ fn retire_c16_mip_bank(image: usize, caller: usize) -> Result<()> {
     Ok(())
 }
 
-const COLOR_PICKER_TARGET_SITE: u32 = 0x0386_B3CB;
-const COLOR_PICKER_DEPTH_SITE: u32 = 0x0386_B3FF;
+fn color_picker_target_site() -> u32 {
+    sv_core::sym!("call_ColorPickerTargetKeyedRoot") as u32
+}
+fn color_picker_depth_site() -> u32 {
+    sv_core::sym!("DeclareColorPickerDepthTarget") as u32
+}
 const COLOR_PICKER_TARGET_KEY: u32 = 0x000D_000C;
-const COLOR_PICKER_TARGETS: [(u32, usize); 2] = [
-    (COLOR_PICKER_TARGET_SITE, 0x0BED19F0),
-    (COLOR_PICKER_DEPTH_SITE, 0x0BED19F8),
-];
+static COLOR_PICKER_TARGETS: LazyLock<[(u32, usize); 2]> = LazyLock::new(|| [
+    (color_picker_target_site(), sv_core::sym!("Row180PhG4ColorPickerTargetPublication0BED19F0")),
+    (color_picker_depth_site(), sv_core::sym!("Row180PhG4ColorPickerDepthPublication0BED19F8")),
+]);
 
 /// The exact G4 ColorPicker attachment or the distinct SAMPLED view of that
 /// same image. Stock reduction reads the wrapper's backing+0x28 at
@@ -1349,7 +1353,7 @@ pub(crate) unsafe fn color_picker_target(
         return Ok(None);
     }
     let texture = unsafe { acquire_transient_texture(image as *const u8, backing, pass) }?;
-    let engine_format = if site == COLOR_PICKER_DEPTH_SITE { 0x37 } else { 0x1d };
+    let engine_format = if site == color_picker_depth_site() { 0x37 } else { 0x1d };
     ensure!(
         (texture.first_pass, texture.last_pass) == (0xc, 0xd)
             && unsafe { get::<[u16; 3]>(backing, 0x38) } == [560, 16, 1]
@@ -1359,7 +1363,7 @@ pub(crate) unsafe fn color_picker_target(
     );
     let view = if sampled { texture.views.sampled } else { texture.views.attachment }
         .context("ColorPicker requested view is not published")?;
-    let (role, format, aspect, attachment) = if site == COLOR_PICKER_DEPTH_SITE {
+    let (role, format, aspect, attachment) = if site == color_picker_depth_site() {
         (ImageRole::Depth, vk::Format::D16_UNORM, vk::ImageAspectFlags::DEPTH,
             vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
     } else {
@@ -1439,7 +1443,7 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
         });
         return result.unwrap_or(REJECT);
     }
-    if let Some(i) = [0x0386_b46e, 0x0386_b480].iter().position(|&cut| cut == site) {
+    if let Some(i) = [sv_core::sym!("ReleaseColorPickerColorTarget") as u32, sv_core::sym!("ReleaseColorPickerDepthTarget") as u32].iter().position(|&cut| cut == site) {
         let result = std::panic::catch_unwind(|| -> Result<()> {
             let (producer, cell) = COLOR_PICKER_TARGETS[i];
             // Checked call sites: stock loaded RDI from exactly this cell.
@@ -1461,7 +1465,7 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
     // Creation of the exact 560x16 pair is verified, but the raster work
     // before CS_Reduction still lacks a verified native pipeline. A texture
     // allocation alone is not evidence that the sampled targets contain it.
-    let arm_color_picker = site == COLOR_PICKER_TARGET_SITE
+    let arm_color_picker = site == color_picker_target_site()
         && color_picker_target_armed(std::env::var_os("SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET").as_deref());
     unsafe { keyed_root(image, site, frame, rbp, arm_color_picker) }
 }
@@ -1474,7 +1478,7 @@ unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_colo
         let Some((key, desc, clear)) = admit_keyed(image, entry, frame, rbp) else {
             return STOCK;
         };
-        if site == COLOR_PICKER_TARGET_SITE && key == COLOR_PICKER_TARGET_KEY && !arm_color_picker {
+        if site == color_picker_target_site() && key == COLOR_PICKER_TARGET_KEY && !arm_color_picker {
             if crate::startup_witness_trace::enabled()
                 && crate::startup_witness_trace::first("color_picker_target_disarmed", u64::from(site))
             {
@@ -1483,7 +1487,7 @@ unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_colo
             }
             return STOCK;
         }
-        let selected = if arm_color_picker && site == COLOR_PICKER_TARGET_SITE && key == COLOR_PICKER_TARGET_KEY {
+        let selected = if arm_color_picker && site == color_picker_target_site() && key == COLOR_PICKER_TARGET_KEY {
             recipe_impl(desc, entry.flags, clear, true)
         } else {
             recipe(desc, entry.flags, clear)
@@ -1497,7 +1501,7 @@ unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_colo
                 return STOCK;
             }
         };
-        let wrapper = if site == COLOR_PICKER_DEPTH_SITE && key == COLOR_PICKER_TARGET_KEY {
+        let wrapper = if site == color_picker_depth_site() && key == COLOR_PICKER_TARGET_KEY {
             crate::startup_prim_keyedtarget::with_g4_color_picker_depth_replay(image, || {
                 run_stock(image, entry, frame)
             })
@@ -1545,53 +1549,53 @@ struct GridSite {
     chain: Chain,
 }
 
-const GRIDS: &[GridSite] = &[
+static GRIDS: LazyLock<[GridSite; 5]> = LazyLock::new(|| [
     GridSite {
-        site: 0x0299_64a1,
+        site: sv_core::sym!("Row180PhG4RootSitesSite65") as u32,
         family: Family::C16,
         stride: 4,
         usage: 0x90,
         kind: 0x27,
         secondary: 0,
-        chain: C16_BUFFER,
+        chain: *C16_BUFFER,
     },
     GridSite {
-        site: 0x0299_6501,
+        site: sv_core::sym!("Row180PhG4RootSitesSite66") as u32,
         family: Family::C16,
         stride: 8,
         usage: 0x88,
         kind: 0x2d,
         secondary: 0,
-        chain: C16_BUFFER,
+        chain: *C16_BUFFER,
     },
     GridSite {
-        site: 0x0299_65a6,
+        site: sv_core::sym!("Row180PhG4RootSitesSite67") as u32,
         family: Family::C16,
         stride: 0x64,
         usage: 0x88,
         kind: 0x2d,
         secondary: 0,
-        chain: C16_BUFFER,
+        chain: *C16_BUFFER,
     },
     GridSite {
-        site: 0x0299_6628,
+        site: sv_core::sym!("Row180PhG4RootSitesSite68") as u32,
         family: Family::C16,
         stride: 4,
         usage: 0x88,
         kind: 0xff,
         secondary: 0x2a,
-        chain: C16_BUFFER,
+        chain: *C16_BUFFER,
     },
     GridSite {
-        site: 0x02f3_2192,
+        site: sv_core::sym!("Row180PhG4RootSitesSite69") as u32,
         family: Family::C17,
         stride: 4,
         usage: 0x88,
         kind: 0x2d,
         secondary: 0,
-        chain: C17_BUFFER,
+        chain: *C17_BUFFER,
     },
-];
+]);
 
 /// Alias constructors (`0135DB40` and `014CCAA0`) → the root site they view.
 struct RawSite {
@@ -1599,40 +1603,40 @@ struct RawSite {
     root: u32,
 }
 
-const RAWS: &[RawSite] = &[
+static RAWS: LazyLock<[RawSite; 8]> = LazyLock::new(|| [
     RawSite {
-        site: 0x0299_64cf,
-        root: 0x0299_64a1,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite70") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite65") as u32,
     },
     RawSite {
-        site: 0x0299_6521,
-        root: 0x0299_6501,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite71") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite66") as u32,
     },
     RawSite {
-        site: 0x0299_6542,
-        root: 0x0299_6501,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite72") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite66") as u32,
     },
     RawSite {
-        site: 0x0299_65c5,
-        root: 0x0299_65a6,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite73") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite67") as u32,
     },
     RawSite {
-        site: 0x0299_65e1,
-        root: 0x0299_65a6,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite74") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite67") as u32,
     },
     RawSite {
-        site: 0x0299_664b,
-        root: 0x0299_6628,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite75") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite68") as u32,
     },
     RawSite {
-        site: 0x0299_6669,
-        root: 0x0299_6628,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite76") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite68") as u32,
     },
     RawSite {
-        site: 0x02f3_21c1,
-        root: 0x02f3_2192,
+        site: sv_core::sym!("Row180PhG4AliasSitesSite77") as u32,
+        root: sv_core::sym!("Row180PhG4RootSitesSite69") as u32,
     },
-];
+]);
 
 pub(crate) struct BufferRoot {
     buffer: OwnedBuffer,
@@ -1645,8 +1649,12 @@ impl BufferRoot {
     }
 }
 
-const C17_ROOT: u32 = 0x02F3_2192;
-const C17_ALIAS: u32 = 0x02F3_21C1;
+fn c17_root() -> u32 {
+    sv_core::sym!("Row180PhG4RootSitesSite69") as u32
+}
+fn c17_alias() -> u32 {
+    sv_core::sym!("Row180PhG4AliasSitesSite77") as u32
+}
 const C17_DWORDS: u32 = 0x2304;
 
 // (image, owner key, root site) → root; (image, owner key, alias site) → root site.
@@ -1679,7 +1687,7 @@ impl Buffers {
 
     fn retire_c17(&mut self, image: usize) -> Option<Arc<BufferRoot>> {
         self.c17_live.remove(&image);
-        self.roots.remove(&(image, 0, C17_ROOT))
+        self.roots.remove(&(image, 0, c17_root()))
     }
 }
 
@@ -1690,7 +1698,7 @@ pub(crate) fn c17_table_root(image: usize) -> Result<Option<Arc<BufferRoot>>> {
     if !buffers.c17_live.contains_key(&image) {
         return Ok(None);
     }
-    Ok(buffers.roots.get(&(image, 0, C17_ROOT)).cloned())
+    Ok(buffers.roots.get(&(image, 0, c17_root())).cloned())
 }
 
 pub(crate) fn c17_graphics_binding(
@@ -1703,7 +1711,7 @@ pub(crate) fn c17_graphics_binding(
     };
     ensure!(*owner == image, "foreign ColorPicker table alias");
     ensure!(buffers.c17_live.get(&image) == Some(&token), "retired ColorPicker table alias");
-    let root = buffers.roots.get(&(image, 0, C17_ROOT)).context("missing ColorPicker root")?;
+    let root = buffers.roots.get(&(image, 0, c17_root())).context("missing ColorPicker root")?;
     Ok(Some(crate::startup_reader_chokes::NativeBinding::Buffer {
         owner: "ColorPicker colour table",
         buffer: root.handle(),
@@ -1725,7 +1733,7 @@ fn retire_c17(image: usize) -> Result<bool> {
 pub(crate) fn retire_c17_device() -> bool {
     let roots = {
         let Ok(mut buffers) = BUFFERS.lock() else { return false };
-        let images: Vec<_> = buffers.roots.keys().filter(|key| key.2 == C17_ROOT).map(|key| key.0).collect();
+        let images: Vec<_> = buffers.roots.keys().filter(|key| key.2 == c17_root()).map(|key| key.0).collect();
         images.into_iter().filter_map(|image| buffers.retire_c17(image)).collect::<Vec<_>>()
     };
     let images: Vec<_> = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()).keys()
@@ -1748,21 +1756,21 @@ pub(crate) fn retire_c17_device() -> bool {
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_ph_g4_c17_fence(image: usize, site: u32) -> u32 {
     let result = std::panic::catch_unwind(|| -> Result<u32> {
-        if matches!(site, 0x0645_75CF | 0x0645_75D9 | 0x0645_762C) {
+        if [sv_core::sym!("Row180PhG4C17FencesAnchor104") as u32, sv_core::sym!("Row180PhG4C17FencesAnchor106") as u32, sv_core::sym!("Row180PhG4C17FencesAnchor108") as u32].contains(&site) {
             return Ok(if retire_c17(image)? { DONE } else { STOCK });
         }
         let token = {
             let buffers = BUFFERS.lock().ok().context("G4 buffer lock poisoned")?;
-            if !buffers.roots.contains_key(&(image, 0, C17_ROOT)) {
+            if !buffers.roots.contains_key(&(image, 0, c17_root())) {
                 return Ok(STOCK);
             }
             *buffers.c17_live.get(&image).context("C17 root published without its alias")?
         };
         match site {
-            0x0021_AAD1 | 0x0131_888F => {} // stock enumeration / access metadata only
-            0x0136_ED71 => {} // live alias: take the original non-null branch
-            0x0133_94FE => unsafe {
-                let semantic = get::<u16>(image, PE + 0x0C03_6AD4);
+            candidate if candidate == sv_core::sym!("Row180PhG4C17FencesAnchor96") as u32 || candidate == sv_core::sym!("Row180PhG4C17FencesAnchor98") as u32 => {} // stock enumeration / access metadata only
+            candidate if candidate == sv_core::sym!("Row180PhG4C17FencesAnchor102") as u32 => {} // live alias: take the original non-null branch
+            candidate if candidate == sv_core::sym!("Row180PhG4C17FencesAnchor100") as u32 => unsafe {
+                let semantic = get::<u16>(image, PE + sv_core::sym!("Row180PhG4ColorPickerGraphicsSemantic0C036AD4"));
                 if semantic != 0 {
                     let (tls, primary) = crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image);
                     ensure!(tls != 0, "ColorPicker graphics bind without guest TLS");
@@ -1972,7 +1980,7 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_buffer_alias(
             return STOCK;
         };
         debug_assert!(root.size != 0);
-        if site == C17_ALIAS {
+        if site == c17_alias() {
             buffers.publish_c17_alias(image);
         } else {
             if buffers.aliases.contains_key(&(image, owner, site)) {
@@ -2043,15 +2051,15 @@ mod tests {
 
     #[test]
     fn chain_is_exact_and_two_level() {
-        let (mem, rbp) = Chainmem::new(0x064D_69D5, 0);
-        assert!(unsafe { chain_ok(IMAGE, rbp, C11) });
-        assert!(!unsafe { chain_ok(IMAGE, rbp, C18) });
-        assert!(!unsafe { chain_ok(IMAGE + 0x1000, rbp, C11) });
-        let (mem2, rbp2) = Chainmem::new(0x02F2_F0D8, 0x02F2_F967);
-        assert!(unsafe { chain_ok(IMAGE, rbp2, C16_NESTED) });
-        assert!(!unsafe { chain_ok(IMAGE, rbp2, C16_DIRECT) });
-        let (mem3, rbp3) = Chainmem::new(0x02F2_F0D8, 0x0000_1234);
-        assert!(!unsafe { chain_ok(IMAGE, rbp3, C16_NESTED) });
+        let (mem, rbp) = Chainmem::new(sv_core::sym!("Row180NestedSubsurfaceThirdSite6") as u32, 0);
+        assert!(unsafe { chain_ok(IMAGE, rbp, *C11) });
+        assert!(!unsafe { chain_ok(IMAGE, rbp, *C18) });
+        assert!(!unsafe { chain_ok(IMAGE + 0x1000, rbp, *C11) });
+        let (mem2, rbp2) = Chainmem::new(sv_core::sym!("Row180PhG4C16NestedReturn02F2F0D8") as u32, sv_core::sym!("Row180PhG4C16DirectReturn02F2F967") as u32);
+        assert!(unsafe { chain_ok(IMAGE, rbp2, *C16_NESTED) });
+        assert!(!unsafe { chain_ok(IMAGE, rbp2, *C16_DIRECT) });
+        let (mem3, rbp3) = Chainmem::new(sv_core::sym!("Row180PhG4C16NestedReturn02F2F0D8") as u32, 0x0000_1234);
+        assert!(!unsafe { chain_ok(IMAGE, rbp3, *C16_NESTED) });
         drop((mem, mem2, mem3));
     }
 
@@ -2149,10 +2157,10 @@ mod tests {
 
     #[test]
     fn c16_g4_publishers_keep_the_two_return_chains_separate() {
-        for site in [0x01bc_74b0, 0x01bc_74fa, 0x01bc_787c] {
-            assert_ne!(c16_bank(site, 0x02f2_f0b8), c16_bank(site, 0x02f2_f0d8));
+        for site in [sv_core::sym!("G4_keyed_image_R16G16_mip8_site") as u32, sv_core::sym!("Row180PhG4KeyedSitesSite56") as u32, sv_core::sym!("G4_keyed_image_R16_mip3_site") as u32] {
+            assert_ne!(c16_bank(site, sv_core::sym!("Row180PhG4C16NestedReturn02F2F0B8")), c16_bank(site, sv_core::sym!("Row180PhG4C16NestedReturn02F2F0D8")));
         }
-        assert_eq!(c16_bank(0x0386_9b94, 0x064d_69d5), 0);
+        assert_eq!(c16_bank(sv_core::sym!("Row180PhG4KeyedSitesSite30") as u32, sv_core::sym!("Row180NestedSubsurfaceThirdSite6")), 0);
     }
 
     fn call_keyed(site: u32, rbp: usize, block: &mut Vec<u64>) -> u32 {
@@ -2161,8 +2169,8 @@ mod tests {
 
     #[test]
     fn r18_survey_g4_admits_only_single_mip_color_picker() {
-        let (_mem, rbp) = Chainmem::new(0x02F3_206E, 0x064D_7DE2);
-        let (_other, other_rbp) = Chainmem::new(0x064D_69D5, 0);
+        let (_mem, rbp) = Chainmem::new(sv_core::sym!("Row180PhG4Site02F3206E") as u32, sv_core::sym!("Row180PhG4CallerAnchorsAnchor84") as u32);
+        let (_other, other_rbp) = Chainmem::new(sv_core::sym!("Row180NestedSubsurfaceThirdSite6") as u32, 0);
         let seen = [0x30, 2, 0x10, 0, 1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
         let clear = [0u32; 4];
         let frame = |d: &[u8; 14], flags| {
@@ -2176,7 +2184,7 @@ mod tests {
         let call = |site, rbp, block: &mut Vec<u64>, armed| unsafe {
             keyed_root(IMAGE, site, block.as_mut_ptr().addr(), rbp, armed)
         };
-        let site = COLOR_PICKER_TARGET_SITE;
+        let site = color_picker_target_site();
         STOCK_RESULT.with(|r| r.set(0));
         STOCK_CALLS.with(|c| c.set(0));
         assert_eq!(call(site, rbp, &mut frame(&seen, 0x28), false), STOCK);
@@ -2185,7 +2193,7 @@ mod tests {
             other[byte] = value;
             assert_eq!(call(site, rbp, &mut frame(&other, 0x28), true), STOCK);
         }
-        assert_eq!(call(0x0386_9b94, other_rbp, &mut frame(&seen, 0x28), true), STOCK);
+        assert_eq!(call(sv_core::sym!("Row180PhG4KeyedSitesSite30") as u32, other_rbp, &mut frame(&seen, 0x28), true), STOCK);
         assert_eq!(call(site, other_rbp, &mut frame(&seen, 0x28), true), STOCK);
         let mut wrong_key = frame(&seen, 0x28);
         set(&mut wrong_key, frame::RDI, 0x000D_000B);
@@ -2199,7 +2207,7 @@ mod tests {
 
     #[test]
     fn keyed_admission_replays_stock_unless_exact() {
-        let (_mem, rbp) = Chainmem::new(0x064D_69D5, 0);
+        let (_mem, rbp) = Chainmem::new(sv_core::sym!("Row180NestedSubsurfaceThirdSite6") as u32, 0);
         let d = desc(0x1c, 8, 8);
         let clear = [0u32; 4];
         let make = |key: u64, prior: u64| {
@@ -2214,19 +2222,19 @@ mod tests {
         STOCK_CALLS.with(|c| c.set(0));
         // key zero (standalone), non-cold prior and wrong flags never reach the stock call here
         let mut block = make(0, 0);
-        assert_eq!(call_keyed(0x0386_961a, rbp, &mut block), STOCK);
+        assert_eq!(call_keyed(sv_core::sym!("Row180PhG4KeyedSitesSite20") as u32, rbp, &mut block), STOCK);
         let mut block = make(0x0032_0032, 0x1234);
-        assert_eq!(call_keyed(0x0386_961a, rbp, &mut block), STOCK);
+        assert_eq!(call_keyed(sv_core::sym!("Row180PhG4KeyedSitesSite20") as u32, rbp, &mut block), STOCK);
         let mut block = make(0x0032_0032, 0);
         block[(frame::STACK) / 8] = 0xa8;
-        assert_eq!(call_keyed(0x0386_961a, rbp, &mut block), STOCK);
+        assert_eq!(call_keyed(sv_core::sym!("Row180PhG4KeyedSitesSite20") as u32, rbp, &mut block), STOCK);
         let mut block = make(0x0032_0032, 0);
-        assert_eq!(call_keyed(0x0386_9aa4, rbp + 8, &mut block), STOCK); // wrong chain
+        assert_eq!(call_keyed(sv_core::sym!("Row180PhG4KeyedSitesSite29") as u32, rbp + 8, &mut block), STOCK); // wrong chain
         assert_eq!(STOCK_CALLS.with(std::cell::Cell::get), 0);
         // exact arguments run stock once; a null stock result stays null and publishes nothing
         STOCK_RESULT.with(|r| r.set(0));
         let mut block = make(0x0032_0032, 0);
-        assert_eq!(call_keyed(0x0386_961a, rbp, &mut block), DONE);
+        assert_eq!(call_keyed(sv_core::sym!("Row180PhG4KeyedSitesSite20") as u32, rbp, &mut block), DONE);
         assert_eq!(block[frame::RAX / 8], 0);
         assert_eq!(STOCK_CALLS.with(std::cell::Cell::get), 1);
         assert_eq!(call_keyed(0x1234_5678, rbp, &mut block), REJECT);
@@ -2307,9 +2315,9 @@ mod tests {
         crate::startup_sched_reader_hooks::register();
         let image = IMAGE + 0x1000;
         let fence = |site| unsafe { skylinevice_ph_g4_c17_fence(image, site) };
-        let reads = [0x0021_AAD1, 0x0131_888F, 0x0136_ED71];
-        let closes = [0x0645_75CF, 0x0645_75D9, 0x0645_762C];
-        for site in reads.into_iter().chain(closes).chain([0x0133_94FE]) {
+        let reads = [sv_core::sym!("Row180PhG4C17FencesAnchor96") as u32, sv_core::sym!("Row180PhG4C17FencesAnchor98") as u32, sv_core::sym!("Row180PhG4C17FencesAnchor102") as u32];
+        let closes = [sv_core::sym!("Row180PhG4C17FencesAnchor104") as u32, sv_core::sym!("Row180PhG4C17FencesAnchor106") as u32, sv_core::sym!("Row180PhG4C17FencesAnchor108") as u32];
+        for site in reads.into_iter().chain(closes).chain([sv_core::sym!("Row180PhG4C17FencesAnchor100") as u32]) {
             assert_eq!(fence(site), STOCK);
         }
         let mut old_token = 0;
@@ -2318,7 +2326,7 @@ mod tests {
             let weak = Arc::downgrade(&root);
             let token = {
                 let mut buffers = BUFFERS.lock().unwrap();
-                buffers.roots.insert((image, 0, C17_ROOT), root.clone());
+                buffers.roots.insert((image, 0, c17_root()), root.clone());
                 buffers.publish_c17_alias(image);
                 buffers.c17_live[&image]
             };
@@ -2372,7 +2380,7 @@ mod tests {
         let uint = [32, 0, 16, 0, 1, 0, 1, 0x39, 0xff, 0, 1, 0, 0, 0];
         let float = [128, 0, 64, 0, 1, 0, 1, 0x0a, 0xff, 0, 4, 0, 0, 0];
         let root = unsafe {
-            skylinevice_create_ph_g4_nested_image(0x0386_e98c, owner, &uint, 0x88, &[0; 4], 0)
+            skylinevice_create_ph_g4_nested_image(sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor26"), owner, &uint, 0x88, &[0; 4], 0)
         };
         assert!(valid(root));
         assert_eq!(
@@ -2384,7 +2392,7 @@ mod tests {
         assert_eq!(
             unsafe {
                 skylinevice_create_ph_g4_nested_image(
-                    0x0386_ed5a,
+                    sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor29"),
                     owner + 16,
                     &float,
                     0x88,
@@ -2397,7 +2405,7 @@ mod tests {
         );
         let float_root = unsafe {
             skylinevice_create_ph_g4_nested_image(
-                0x0386_ed5a,
+                sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor29"),
                 owner,
                 &float,
                 0x88,
@@ -2407,7 +2415,7 @@ mod tests {
         };
         assert!(valid(float_root));
         let mut tokens = std::collections::BTreeSet::from([root, alias, float_root]);
-        for (root_site, alias_site, root_slot, _, stride) in PAIRS {
+        for (root_site, alias_site, root_slot, _, stride) in *PAIRS {
             let count = if matches!(root_slot, 0x20 | 0x40) {
                 1
             } else {
@@ -2514,28 +2522,28 @@ mod tests {
         let key = 0x0034_0033;
         let stock = FakeStock::new(key, 0x0a, 16, 16);
         let recipe0 = recipe(desc(0x0a, 16, 16), 0x28, [0; 4])?;
-        publish_keyed(IMAGE, 0x0386_9b94, 0, stock.address(), key, &recipe0)?;
-        publish_keyed(IMAGE, 0x0386_9b94, 0, stock.address(), key, &recipe0)?; // same backing: no-op
+        publish_keyed(IMAGE, sv_core::sym!("Row180PhG4KeyedSitesSite30") as u32, 0, stock.address(), key, &recipe0)?;
+        publish_keyed(IMAGE, sv_core::sym!("Row180PhG4KeyedSitesSite30") as u32, 0, stock.address(), key, &recipe0)?; // same backing: no-op
         let second = FakeStock::new(key, 0x0a, 16, 16);
-        publish_keyed(IMAGE, 0x0386_9b94, 0, second.address(), key, &recipe0)?; // retires the old one
+        publish_keyed(IMAGE, sv_core::sym!("Row180PhG4KeyedSitesSite30") as u32, 0, second.address(), key, &recipe0)?; // retires the old one
         assert_eq!(
-            PUBLISHED.lock().unwrap()[&(IMAGE, 0x0386_9b94, 0)].generation,
+            PUBLISHED.lock().unwrap()[&(IMAGE, sv_core::sym!("Row180PhG4KeyedSitesSite30") as u32, 0)].generation,
             2
         );
         let bad = FakeStock::new(0x0035_0033, 0x0a, 16, 16);
-        assert!(publish_keyed(IMAGE, 0x0386_9bd2, 0, bad.address(), key, &recipe0).is_err());
+        assert!(publish_keyed(IMAGE, sv_core::sym!("Row180PhG4KeyedSitesSite31") as u32, 0, bad.address(), key, &recipe0).is_err());
 
         c17_vulkan_lifetime()?;
 
         // --- typed raw buffers: root, aliases, republish, foreign shapes ------------------
-        let (_mem, rbp) = Chainmem::new(0x02F3_0341, 0x02F2_F936);
+        let (_mem, rbp) = Chainmem::new(sv_core::sym!("Row180PhG4C16BufferReturn02F30341") as u32, sv_core::sym!("Row180PhG4C16BufferParentReturn02F2F936") as u32);
         let mut block = frame_block([0x27, 0, 0]);
         set(&mut block, frame::RDI, 200);
         set(&mut block, frame::RSI, 4);
         set(&mut block, frame::RDX, 1);
         set(&mut block, frame::R8, 0x90);
         let rooted = |block: &mut Vec<u64>, rbp: usize, owner: usize| unsafe {
-            skylinevice_ph_g4_buffer_root(IMAGE, 0x0299_64a1, block.as_mut_ptr().addr(), rbp, owner)
+            skylinevice_ph_g4_buffer_root(IMAGE, sv_core::sym!("Row180PhG4RootSitesSite65") as u32, block.as_mut_ptr().addr(), rbp, owner)
         };
         assert_eq!(
             rooted(&mut block, rbp, 0),
@@ -2559,7 +2567,7 @@ mod tests {
             skylinevice_ph_g4_c16_buffers_active.load(Ordering::Acquire),
             1
         );
-        assert_eq!(buffer_root_size(IMAGE, 0x1000, 0x0299_64a1), Some(800));
+        assert_eq!(buffer_root_size(IMAGE, 0x1000, sv_core::sym!("Row180PhG4RootSitesSite65") as u32), Some(800));
         assert_eq!(rooted(&mut block, rbp, 0x1000), REJECT, "republish");
         // alias: guest root null, no prior, the {0,-1,0} descriptor
         let shape: [u8; 12] = [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0];
@@ -2569,20 +2577,20 @@ mod tests {
             skylinevice_ph_g4_buffer_alias(IMAGE, site, block.as_mut_ptr().addr(), rbp, owner)
         };
         assert_eq!(
-            alias(&mut alias_block, 0x0299_6521, 0x1000),
+            alias(&mut alias_block, sv_core::sym!("Row180PhG4AliasSitesSite71") as u32, 0x1000),
             STOCK,
             "no root behind this alias"
         );
         assert_eq!(
-            alias(&mut alias_block, 0x0299_64cf, 0x2000),
+            alias(&mut alias_block, sv_core::sym!("Row180PhG4AliasSitesSite70") as u32, 0x2000),
             STOCK,
             "another owner"
         );
-        assert_eq!(alias(&mut alias_block, 0x0299_64cf, 0x1000), DONE);
-        assert_eq!(alias(&mut alias_block, 0x0299_64cf, 0x1000), REJECT);
+        assert_eq!(alias(&mut alias_block, sv_core::sym!("Row180PhG4AliasSitesSite70") as u32, 0x1000), DONE);
+        assert_eq!(alias(&mut alias_block, sv_core::sym!("Row180PhG4AliasSitesSite70") as u32, 0x1000), REJECT);
         set(&mut alias_block, frame::RDI, 0x5555);
         assert_eq!(
-            alias(&mut alias_block, 0x0299_64cf, 0x1000),
+            alias(&mut alias_block, sv_core::sym!("Row180PhG4AliasSitesSite70") as u32, 0x1000),
             STOCK,
             "a stock (non-null) root"
         );

@@ -39,7 +39,7 @@ pub unsafe extern "sysv64" fn skylinevice_select_regular_decoration_mode(
                 .context("missing regular recording")?
                 .key();
             let next = select_mode(frame.recording_snapshot(owner, recording),
-                (word(0x0e7c_b964), word(0x0e7c_b968)), frame.decoration_mode, receiver, selector)?;
+                (word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000), word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000)), frame.decoration_mode, receiver, selector)?;
             // Vulkan producers record directly on this generation. Stock
             // packet/marker work remains guarded at its original producer.
             context.slot.invalidate_recorded_viewport(owner)?;

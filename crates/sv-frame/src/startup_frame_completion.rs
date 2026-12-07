@@ -35,8 +35,12 @@ pub const LANES: usize = 16;
 /// E3BED00 holds 13 published lanes (0851A0E1..0851A0F9).
 pub const PUBLISHED_LANES: usize = 13;
 const COUNTER_MASK: u64 = (1 << 56) - 1;
-const LABEL_BASE_RVA: usize = 0x0e3c_f118; // ELF E3BF118
-const LAST_STAMP_RVA: usize = 0x0e3c_ed00; // ELF E3BED00
+fn label_base_rva() -> usize {
+    sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000
+} // ELF E3BF118
+fn last_stamp_rva() -> usize {
+    sv_core::sym!("FrameCompletionLastStampRva") + 0x10000
+} // ELF E3BED00
 
 /// Stock 0x08524E40 / 0x08BC0FC1 / 0x000A87A5 nonempty gate.
 pub fn acb_is_nonempty(dwords: u32) -> bool {
@@ -325,7 +329,7 @@ pub unsafe fn publish_last_stamp(image: *mut u8, stamp: u64) -> Result<()> {
     ensure!(lane < PUBLISHED_LANES, "lane {lane} has no E3BED00 slot");
     unsafe {
         image
-            .add(LAST_STAMP_RVA + 8 * lane)
+            .add(last_stamp_rva() + 8 * lane)
             .cast::<u64>()
             .write_unaligned(stamp)
     };
@@ -333,7 +337,7 @@ pub unsafe fn publish_last_stamp(image: *mut u8, stamp: u64) -> Result<()> {
 }
 
 unsafe fn native_labels(image: *const u8) -> bool {
-    unsafe { image.add(LABEL_BASE_RVA).cast::<u64>().read_unaligned() == 0 }
+    unsafe { image.add(label_base_rva()).cast::<u64>().read_unaligned() == 0 }
 }
 
 /// 0 = stock, 1 = native answered, 2 = refuse at the focused trap.
@@ -528,16 +532,16 @@ impl ResetCells {
         let d = |rva: usize| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let b = |rva: usize| unsafe { image.add(rva).read() };
         Self {
-            color_cell: q(0x0e7c_bb58),
-            alt_cell: q(0x0e7c_bb68),
-            secondary: b(0x0e7c_baac),
-            format: b(0x0e7c_ba94),
-            interval: d(0x0e3c_e220),
-            mode: b(0x0e3c_e228),
-            request: b(0x0e7c_bb08),
-            committed_rate: d(0x0e3c_f2d4),
-            committed_hz: d(0x0e3c_f2d8),
-            numerator: f32::from_bits(d(0x09c8_c76c)),
+            color_cell: q(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000),
+            alt_cell: q(sv_core::sym!("RendererAlternateOutputTargetArray") + 0x10000),
+            secondary: b(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000),
+            format: b(sv_core::sym!("RendererConfiguredPrimaryColorFormat") + 0x10000),
+            interval: d(sv_core::sym!("RetailAppPacingIntervalUsec") + 0x10000),
+            mode: b(sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000),
+            request: b(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand30") + 0x10000),
+            committed_rate: d(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000),
+            committed_hz: d(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000),
+            numerator: f32::from_bits(d(sv_core::sym!("FrameCompletionData09C7C76C") + 0x10000)),
         }
     }
 }
@@ -803,7 +807,7 @@ mod tests {
                 );
                 // Install as the process ledger and exercise the blocking export.
                 *ledger_slot() = Some(ledger);
-                let label_image = vec![0u8; LABEL_BASE_RVA + 8];
+                let label_image = vec![0u8; label_base_rva() + 8];
                 let waiter = std::thread::spawn(move || {
                     let mut out = u64::MAX;
                     let status = unsafe {
@@ -850,9 +854,9 @@ mod tests {
     fn exports_stock_and_native() {
         let _serial = ledger_slot(); // keep other tests off the process ledger
         drop(_serial);
-        let mut image = vec![0u8; LABEL_BASE_RVA + 8];
+        let mut image = vec![0u8; label_base_rva() + 8];
         let mut out = 7u64;
-        image[LABEL_BASE_RVA] = 1; // legacy labels exist
+        image[label_base_rva()] = 1; // legacy labels exist
         unsafe {
             assert_eq!(
                 frame_completion_query(image.as_ptr(), 0, &mut out),
@@ -864,7 +868,7 @@ mod tests {
             );
         }
         assert_eq!(out, 7);
-        image[LABEL_BASE_RVA] = 0;
+        image[label_base_rva()] = 0;
         unsafe {
             assert_eq!(
                 frame_completion_empty(image.as_ptr(), 4, 1, 3),

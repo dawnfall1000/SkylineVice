@@ -1,4 +1,5 @@
 //! Renderer-owned CPU state keys for the main-thread map initializer.
+use std::sync::LazyLock;
 use crate::sched::renderer_banks::with_startup_map_states;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_map_effects::{MapEffect, map_effect};
@@ -7,17 +8,21 @@ use anyhow::{Context, Result, ensure};
 pub(crate) use crate::startup_vk_map_state_keys::{MapColorKey, MapDepthStencilKey};
 use std::sync::Arc;
 
-const MAP_READY: usize = 0x0af1_9d30;
-const STENCIL_MASKS: usize = 0x0af1_9b78;
-const LEGACY_EFFECTS: [usize; 3] = [0x0af1_9b58, 0x0af1_9b60, 0x0af1_9b68];
+fn map_ready() -> usize {
+    sv_core::sym!("RetailModeTwoMapReadyByte") + 0x10000
+}
+fn stencil_masks() -> usize {
+    sv_core::sym!("MapStatesStencilMasks") + 0x10000
+}
+static LEGACY_EFFECTS: LazyLock<[usize; 3]> = LazyLock::new(|| [sv_core::sym!("RetailUiMapEffect") + 0x10000, sv_core::sym!("RetailMinimapEffect") + 0x10000, sv_core::sym!("RetailMinimapInteriorEffect") + 0x10000]);
 
 pub(crate) struct MapStates {
     image: usize,
     catalog: Arc<EffectReadiness>,
     colors: Vec<MapColorKey>,
     depth_stencils: Vec<MapDepthStencilKey>,
-    color_slots: [usize; COLOR_KEYS.len()],
-    depth_slots: [usize; DEPTH_KEYS.len()],
+    color_slots: [usize; 7],
+    depth_slots: [usize; 6],
 }
 
 impl MapStates {
@@ -88,7 +93,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_states(image: *mut
     effect_bridge_result("startup map states", || {
         ensure!(!image.is_null(), "missing guarded map image");
         ensure!(
-            unsafe { image.add(MAP_READY).read() } == 0,
+            unsafe { image.add(map_ready()).read() } == 0,
             "map startup already complete"
         );
         if LEGACY_EFFECTS
@@ -121,7 +126,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_states(image: *mut
             // ELF 0363CD8C publishes these masks independently of the interner.
             unsafe {
                 image
-                    .add(STENCIL_MASKS)
+                    .add(stencil_masks())
                     .cast::<u16>()
                     .write_unaligned(0x8040)
             };
@@ -150,9 +155,9 @@ const fn color_key(header: [u8; 4], first: [u8; 8], second_mask: u8) -> MapColor
     MapColorKey::from_engine_bytes(key)
 }
 
-const COLOR_KEYS: [(u32, MapColorKey); 7] = [
+static COLOR_KEYS: LazyLock<[(u32, MapColorKey); 7]> = LazyLock::new(|| [
     (
-        0x0af0_9bc6,
+        sv_core::sym!("MapStatesCell0AF09BC6") as u32,
         color_key(
             [0x00, 0x00, 0x00, 0x00],
             [0x01, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01, 0x08],
@@ -160,7 +165,7 @@ const COLOR_KEYS: [(u32, MapColorKey); 7] = [
         ),
     ),
     (
-        0x0af0_9bc4,
+        sv_core::sym!("MapStatesCell0AF09BC4") as u32,
         color_key(
             [0x00, 0x00, 0x00, 0x00],
             [0x01, 0x02, 0x02, 0x04, 0x02, 0x02, 0x04, 0x08],
@@ -168,7 +173,7 @@ const COLOR_KEYS: [(u32, MapColorKey); 7] = [
         ),
     ),
     (
-        0x0af0_9bc2,
+        sv_core::sym!("MapStatesCell0AF09BC2") as u32,
         color_key(
             [0x00, 0x00, 0x00, 0x00],
             [0x01, 0x05, 0x06, 0x01, 0x05, 0x06, 0x01, 0x07],
@@ -176,7 +181,7 @@ const COLOR_KEYS: [(u32, MapColorKey); 7] = [
         ),
     ),
     (
-        0x0af0_9bc8,
+        sv_core::sym!("RetailImRectangleColorRecipeId") as u32,
         color_key(
             [0x00, 0x00, 0x00, 0x00],
             [0x01, 0x07, 0x08, 0x01, 0x07, 0x08, 0x01, 0x07],
@@ -184,7 +189,7 @@ const COLOR_KEYS: [(u32, MapColorKey); 7] = [
         ),
     ),
     (
-        0x0af0_9bca,
+        sv_core::sym!("MapStatesCell0AF09BCA") as u32,
         color_key(
             [0x00, 0x01, 0x00, 0x00],
             [0x01, 0x05, 0x06, 0x01, 0x02, 0x02, 0x05, 0x0f],
@@ -192,7 +197,7 @@ const COLOR_KEYS: [(u32, MapColorKey); 7] = [
         ),
     ),
     (
-        0x0af0_9bcc,
+        sv_core::sym!("MapStatesCell0AF09BCC") as u32,
         color_key(
             [0x00, 0x01, 0x00, 0x00],
             [0x01, 0x05, 0x06, 0x01, 0x02, 0x02, 0x01, 0x0f],
@@ -200,56 +205,56 @@ const COLOR_KEYS: [(u32, MapColorKey); 7] = [
         ),
     ),
     (
-        0x0af0_9bce,
+        sv_core::sym!("MapStatesCell0AF09BCE") as u32,
         color_key(
             [0x00, 0x01, 0x00, 0x00],
             [0x00, 0x05, 0x06, 0x01, 0x02, 0x02, 0x01, 0x00],
             0x00,
         ),
     ),
-];
+]);
 
-const DEPTH_KEYS: [(u32, MapDepthStencilKey); 6] = [
+static DEPTH_KEYS: LazyLock<[(u32, MapDepthStencilKey); 6]> = LazyLock::new(|| [
     (
-        0x0af0_9bd0,
+        sv_core::sym!("MapStatesCell0AF09BD0") as u32,
         MapDepthStencilKey::from_engine_bytes([
             0x01, 0x01, 0x07, 0x01, 0x40, 0x40, 0x01, 0x01, 0x03, 0x08, 0x01, 0x01, 0x03, 0x08,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
         ]),
     ),
     (
-        0x0af0_9bd2,
+        sv_core::sym!("MapStatesCell0AF09BD2") as u32,
         MapDepthStencilKey::from_engine_bytes([
             0x01, 0x01, 0x08, 0x00, 0x40, 0x40, 0x01, 0x01, 0x03, 0x08, 0x01, 0x01, 0x03, 0x08,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
         ]),
     ),
     (
-        0x0af0_9bd4,
+        sv_core::sym!("MapStatesCell0AF09BD4") as u32,
         MapDepthStencilKey::from_engine_bytes([
             0x00, 0x00, 0x01, 0x01, 0xff, 0xff, 0x01, 0x01, 0x03, 0x06, 0x01, 0x01, 0x03, 0x06,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
         ]),
     ),
     (
-        0x0af0_9bd6,
+        sv_core::sym!("MapStatesCell0AF09BD6") as u32,
         MapDepthStencilKey::from_engine_bytes([
             0x00, 0x00, 0x01, 0x01, 0xff, 0xff, 0x01, 0x01, 0x01, 0x03, 0x01, 0x01, 0x01, 0x03,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
         ]),
     ),
     (
-        0x0af0_9bda,
+        sv_core::sym!("MapStatesCell0AF09BDA") as u32,
         MapDepthStencilKey::from_engine_bytes([
             0x00, 0x00, 0x01, 0x00, 0xff, 0xff, 0x01, 0x01, 0x01, 0x03, 0x01, 0x01, 0x01, 0x03,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
         ]),
     ),
     (
-        0x0af0_9bd8,
+        sv_core::sym!("MapStatesCell0AF09BD8") as u32,
         MapDepthStencilKey::from_engine_bytes([
             0x00, 0x00, 0x01, 0x01, 0x80, 0x00, 0x01, 0x01, 0x01, 0x04, 0x01, 0x01, 0x01, 0x04,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
         ]),
     ),
-];
+]);

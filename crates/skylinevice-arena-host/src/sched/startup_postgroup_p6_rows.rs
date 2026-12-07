@@ -25,7 +25,9 @@ use std::sync::{LazyLock, Mutex};
 
 use crate::startup_postgroup_map::{Guest, PE_SHIFT};
 
-const SCHEDULER: usize = 0x0DCD_BCA0; // g_retailStartupScheduler
+fn scheduler() -> usize {
+    sv_core::sym!("MenuWitnessR56MenuA3Operand0DCDBCA0")
+} // g_retailStartupScheduler
 const S_ROW_COUNT: usize = 0x3C;
 const S_ROW_ARRAY: usize = 0x40;
 const S_PENDING: usize = 0xB0; // counted remaining rows
@@ -40,20 +42,20 @@ const ROW_PHASE: usize = 0xE0;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Cell {
     pub(crate) name: &'static str,
-    pub(crate) elf: usize,
+    pub(crate) elf: fn() -> usize,
 }
 
 pub(crate) const PED_ARENA: Cell = Cell {
     name: "ped_arena",
-    elf: 0x0D6F_FD90,
+    elf: || sv_core::sym!("PostgroupP6RowsPedArena0D6FFD90"),
 };
 pub(crate) const RIVER_OWNER: Cell = Cell {
     name: "river_owner",
-    elf: 0x0CB2_5F88,
+    elf: || sv_core::sym!("PostgroupP6RowsRiverOwner0CB25F88"),
 };
 pub(crate) const DEFAULT_POOL: Cell = Cell {
     name: "default_pool",
-    elf: 0x0C98_2168,
+    elf: || sv_core::sym!("PostgroupP6RowsDefaultPool0C982168"),
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -74,11 +76,11 @@ pub(crate) const H183: u32 = 0x8512_CC92;
 pub(crate) const H188: u32 = 0x64F9_373C;
 
 /// Static registration graph of the nine rows pending in the r12 snapshot.
-pub(crate) const ROWS: [RowSpec; 9] = [
+pub(crate) static ROWS: LazyLock<[RowSpec; 9]> = LazyLock::new(|| [
     RowSpec {
         index: 180,
         hash: H180,
-        callback: 0x064E_8D00,
+        callback: sv_core::sym!("RunRetailWeatheringStartupWorker") as u32,
         deps: &[],
         needs: &[],
         publishes: &[],
@@ -87,7 +89,7 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 181,
         hash: H181,
-        callback: 0x069A_1160,
+        callback: sv_core::sym!("RunRetailDeferredMirrorStartupWorker") as u32,
         deps: &[0x1983_52B0, H180, 0xA599_B5CB, 0x36CC_186C],
         needs: &[],
         publishes: &[PED_ARENA, RIVER_OWNER],
@@ -95,7 +97,7 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 182,
         hash: 0xADCF_CF9E,
-        callback: 0x07D9_9180,
+        callback: sv_core::sym!("RunRetailStartupJobADCFCF9E") as u32,
         deps: &[H181],
         needs: &[PED_ARENA],
         publishes: &[DEFAULT_POOL],
@@ -104,7 +106,7 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 183,
         hash: H183,
-        callback: 0x0449_DA40,
+        callback: sv_core::sym!("RunRetailModeTwoCameraListStartupWorker") as u32,
         deps: &[H181],
         needs: &[],
         publishes: &[],
@@ -113,7 +115,7 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 184,
         hash: 0xEB55_43D3,
-        callback: 0x0191_4620,
+        callback: sv_core::sym!("CompleteRetailMetadataStoreStreamingRecord") as u32,
         deps: &[H181, H183],
         needs: &[],
         publishes: &[],
@@ -121,7 +123,7 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 186,
         hash: 0x096E_AB44,
-        callback: 0x05EA_1C00,
+        callback: sv_core::sym!("RunRetailStartupJob096EAB44") as u32,
         deps: &[H181],
         needs: &[RIVER_OWNER],
         publishes: &[],
@@ -130,7 +132,7 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 188,
         hash: H188,
-        callback: 0x081E_76D0,
+        callback: sv_core::sym!("RunRetailVfxProjectedDecalStartupWorker") as u32,
         deps: &[0x5FDC_36D5, 0xF800_FF29, 0x038A_CC24, H180],
         needs: &[],
         publishes: &[],
@@ -139,7 +141,7 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 189,
         hash: 0x35EA_EE1E,
-        callback: 0x081E_7720,
+        callback: sv_core::sym!("RunRetailStartupJob35EAEE1E") as u32,
         deps: &[H188, H181],
         needs: &[],
         publishes: &[],
@@ -148,12 +150,12 @@ pub(crate) const ROWS: [RowSpec; 9] = [
     RowSpec {
         index: 252,
         hash: 0xA3EB_99CC,
-        callback: 0x0449_D8C0,
+        callback: sv_core::sym!("WitnessR36C2WitnessRow252EnqueueGate19") as u32,
         deps: &[],
         needs: &[],
         publishes: &[],
     },
-];
+]);
 
 pub(crate) fn spec_for(hash: u32) -> Option<&'static RowSpec> {
     ROWS.iter().find(|r| r.hash == hash)
@@ -235,12 +237,12 @@ impl Ledger {
                 .filter(|d| ROWS.iter().any(|x| x.hash == *d) && !self.done.contains(d))
                 .collect();
             for c in s.needs {
-                if g.u64(va(image, c.elf)).unwrap_or(0) == 0 {
+                if g.u64(va(image, (c.elf)())).unwrap_or(0) == 0 {
                     r.null_needs.push(c.name);
                 }
             }
             for c in s.publishes {
-                r.cells.push((c.name, g.u64(va(image, c.elf))));
+                r.cells.push((c.name, g.u64(va(image, (c.elf)()))));
             }
             self.done.push(hash);
         }
@@ -339,7 +341,7 @@ pub unsafe extern "sysv64" fn skylinevice_postgroup_p6_row_retire(
     row: usize,
     sched: usize,
 ) -> u32 {
-    if image == 0 || site != 0x08AB_F0A2 || row == 0 || sched == 0 {
+    if image == 0 || site != sv_core::sym!("PostgroupP6RowsSite") as u32 || row == 0 || sched == 0 {
         return 0;
     }
     // Lock audit: LEDGER is process-local and never nested. While it is held only
@@ -360,7 +362,7 @@ pub unsafe extern "sysv64" fn skylinevice_postgroup_p6_row_retire(
     }
     if r.last {
         let d = drain_receipt(&Live, sched);
-        let expected = Live.u64(va(image, SCHEDULER));
+        let expected = Live.u64(va(image, scheduler()));
         eprintln!(
             "SkylineVice postgroup p6 group-drain: completion_slot={:#x?} event_counters={:?} sched_matches_global={}",
             d.completion_slot,
@@ -444,9 +446,9 @@ mod tests {
     #[test]
     fn retirement_in_registered_order_has_no_violation_and_reports_published_cells() {
         let mut g = world(9);
-        g.put64(va(IMAGE, PED_ARENA.elf), 0x10_0000);
-        g.put64(va(IMAGE, RIVER_OWNER.elf), 0x20_0000);
-        g.put64(va(IMAGE, DEFAULT_POOL.elf), 0x30_0000);
+        g.put64(va(IMAGE, (PED_ARENA.elf)()), 0x10_0000);
+        g.put64(va(IMAGE, (RIVER_OWNER.elf)()), 0x20_0000);
+        g.put64(va(IMAGE, (DEFAULT_POOL.elf)()), 0x30_0000);
         let mut l = Ledger::default();
         for h in [H180, H181] {
             let r = l.retire(&g, IMAGE, row(at(h)), SCHED);
@@ -501,7 +503,7 @@ mod tests {
 
     #[test]
     fn spec_table_is_consistent() {
-        for r in &ROWS {
+        for r in ROWS.iter() {
             assert!(!r.deps.contains(&r.hash));
             assert_eq!(spec_for(r.hash).map(|s| s.index), Some(r.index));
         }

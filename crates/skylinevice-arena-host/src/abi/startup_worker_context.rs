@@ -200,15 +200,15 @@ pub(crate) unsafe fn complete_regular_transient_handoff(image: *const u8) -> any
             .first_frame
             .as_mut()
             .context("missing regular frame owner")?;
-        let timing = unsafe { image.add((sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000)).cast::<usize>().read_unaligned() };
+        let timing = unsafe { image.add(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000).cast::<usize>().read_unaligned() };
         ensure!(
             timing == frame.timing_owner.get(),
             "transient handoff timing owner changed"
         );
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        let count = word(0x0e7c_b96c);
-        let stock_epoch = word(0x0e7c_b964);
-        let stock_slot = word(0x0e7c_b968);
+        let count = word(sv_core::sym!("OutputInitializeFramePublicationImageOperand17") + 0x10000);
+        let stock_epoch = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000);
+        let stock_slot = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000);
         let (next_epoch, next_slot) = frame.next_frame.context("missing next regular frame")?;
         // The stock handoff retires one empty receipt per output slot
         // at ELF 0x0113D5B5. Each advances the logical title cursor.

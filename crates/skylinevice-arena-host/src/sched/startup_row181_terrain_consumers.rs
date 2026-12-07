@@ -16,24 +16,44 @@ use crate::startup_row181_rest::{
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{LazyLock, Arc, Mutex};
 
 const SHIFT: usize = 0x10000;
-const SHELL: usize = 0x0C36_BA20;
-const ATLAS: usize = 0x0C36_BA28;
-const ALIAS_COUNT: usize = 0x0C36_BA34;
-const ALIAS_VECTOR: usize = 0x0C36_BA38;
-const LOOKUP_OWNER: usize = 0x0C36_BA40;
-const LOOKUP: usize = 0x0C36_BA48;
-const TABLE_ROOT: usize = 0x0C36_BA58;
-const TABLE: usize = 0x0C36_BA60;
-const PAGED_OWNER: usize = 0x0C36_C2D0;
-const BC: [usize; 3] = [0x0C36_BA08, 0x0C36_BA10, 0x0C36_BA18];
-const DEFAULTS: [usize; 3] = [0x0E76_9EF0, 0x0E54_01E0, 0x0E77_D1F8];
+fn shell_cell() -> usize {
+    sv_core::sym!("Row181TerrainConsumersShell")
+}
+fn atlas() -> usize {
+    sv_core::sym!("Row181RestAtlasCell")
+}
+fn alias_count() -> usize {
+    sv_core::sym!("Row181TerrainConsumersAliasCount")
+}
+fn alias_vector() -> usize {
+    sv_core::sym!("Row181TerrainConsumersAliasVector")
+}
+fn lookup_owner() -> usize {
+    sv_core::sym!("Row181TerrainConsumersLookupOwner")
+}
+fn lookup() -> usize {
+    sv_core::sym!("Row181TerrainPedRow181TerrainPedGlobal46")
+}
+fn table_root() -> usize {
+    sv_core::sym!("Row181RestPageRootCell")
+}
+fn table() -> usize {
+    sv_core::sym!("Row181TerrainConsumersTable")
+}
+fn paged_owner() -> usize {
+    sv_core::sym!("Row181RestPagedOwnerCell")
+}
+static BC: LazyLock<[usize; 3]> = LazyLock::new(|| [sv_core::sym!("Row181TerrainConsumersBcRoot0C36BA08"), sv_core::sym!("Row181TerrainConsumersBcRoot0C36BA10"), sv_core::sym!("Row181TerrainConsumersBcRoot0C36BA18")]);
+static DEFAULTS: LazyLock<[usize; 3]> = LazyLock::new(|| [sv_core::sym!("RetailDefaultBlackOpaque2dSlot"), sv_core::sym!("RetailDefaultMidRedGreenBlueOne2dSlot"), sv_core::sym!("RetailDefaultTransparentBlack2dSlot")]);
 const PAGE_TEXELS: u32 = 0x108;
 const PAGE_BLOCKS: u32 = PAGE_TEXELS / 4;
 pub(crate) const PAGE_BYTES: u64 = PAGE_BLOCKS as u64 * PAGE_BLOCKS as u64 * 8;
-const LEGACY_READY: usize = 0x0C36_F578;
+fn legacy_ready() -> usize {
+    sv_core::sym!("Row181TerrainConsumersLegacyReady")
+}
 
 /// Refuse the legacy five-way publication if even one member has a native
 /// owner. Never publish host pointer arithmetic as a bindless index. Stock
@@ -51,10 +71,10 @@ pub unsafe extern "sysv64" fn skylinevice_row181_terrain_index_mode(
             let bc = BC
                 .into_iter()
                 .any(|va| tex::resolve_backing(image, unsafe { cell(image, va) }).is_some());
-            let owner = unsafe { cell(image, PAGED_OWNER) };
+            let owner = unsafe { cell(image, paged_owner()) };
             let paged =
                 owner != 0 && tex::resolve_backing(image, unsafe { read(owner + 8) }).is_some();
-            let lookup = sampled(image, unsafe { cell(image, LOOKUP) }).is_some();
+            let lookup = sampled(image, unsafe { cell(image, lookup()) }).is_some();
             bc || paged || lookup
         }
         1 => unsafe { default_is_native(image, DEFAULTS[0]) }, // EE70 fallback restore
@@ -63,7 +83,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_terrain_index_mode(
     if !native {
         return 0;
     }
-    unsafe { ((image + SHIFT + LEGACY_READY) as *mut u8).write(0) };
+    unsafe { ((image + SHIFT + legacy_ready()) as *mut u8).write(0) };
     1
 }
 
@@ -84,20 +104,20 @@ struct ShellOwner {
 static SHELLS: Mutex<BTreeMap<usize, ShellOwner>> = Mutex::new(BTreeMap::new());
 
 fn remember_shell(image: usize, shell: usize) -> Result<bool> {
-    if image == 0 || shell == 0 || shell != unsafe { cell(image, SHELL) } {
+    if image == 0 || shell == 0 || shell != unsafe { cell(image, shell_cell()) } {
         return Ok(false);
     }
     let mut shells = SHELLS
         .lock()
         .map_err(|_| anyhow::anyhow!("terrain shell registry poisoned"))?;
     shells.remove(&image);
-    let backing = unsafe { cell(image, ATLAS) };
+    let backing = unsafe { cell(image, atlas()) };
     if backing == 0 || terrain_atlas(image)?.is_none() {
         return Ok(false);
     }
     // Prove the transient still exists for this exact backing, not merely this image.
     let _atlas = unsafe { acquire_transient_texture(image as *const u8, backing, 0x22) }?;
-    let aliases = unsafe { cell(image, ALIAS_VECTOR) };
+    let aliases = unsafe { cell(image, alias_vector()) };
     ensure!(
         unsafe {
             read::<[u16; 3]>(shell) == [0x528, 0x528, 1]
@@ -113,7 +133,7 @@ fn remember_shell(image: usize, shell: usize) -> Result<bool> {
                 && aliases != 0
                 && read::<usize>(shell + 0x38) == aliases
                 && read::<u32>(shell + 0x40) == 1
-                && read::<u32>(image + SHIFT + ALIAS_COUNT) == 1
+                && read::<u32>(image + SHIFT + alias_count()) == 1
         },
         "terrain external-root shell no longer aliases the stock atlas vector/backing"
     );
@@ -136,26 +156,26 @@ pub(crate) unsafe fn publish_default_scalars(image: usize) {
     }
     unsafe {
         let dword = |va| read::<u32>(image + SHIFT + va);
-        let f = dword(0x09C7_A2DC);
-        put(image, 0x0C36_F35C, 0x4000_0000u32);
-        put(image, 0x0C36_F360, 0u8);
-        put(image, 0x0C36_F364, [0u8; 64]);
-        put(image, 0x0C36_F4CC, [0u8; 12]);
+        let f = dword(sv_core::sym!("RegularUiSkylinevicePrepareRegularUiOutputImageOperand2"));
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F35C"), 0x4000_0000u32);
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F360"), 0u8);
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F364"), [0u8; 64]);
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F4CC"), [0u8; 12]);
         put(
             image,
-            0x0C36_F4E0,
-            [read::<u64>(image + SHIFT + 0x09AA_C210), 0],
+            sv_core::sym!("Row181TerrainConsumersCell0C36F4E0"),
+            [read::<u64>(image + SHIFT + sv_core::sym!("Row181TerrainConsumersTerrainAtlasDefaultQword09AAC210")), 0],
         );
-        put(image, 0x0C36_F4F0, [f; 4]);
-        put(image, 0x0C36_F500, 0x3f80_0000u32);
-        put(image, 0x0C36_F504, [0u8; 16]);
-        put(image, 0x0C36_F514, [f, 0, 0]);
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F4F0"), [f; 4]);
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F500"), 0x3f80_0000u32);
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F504"), [0u8; 16]);
+        put(image, sv_core::sym!("Row181TerrainConsumersCell0C36F514"), [f, 0, 0]);
         put(
             image,
-            0x0C36_F520,
-            read::<[u32; 4]>(image + SHIFT + 0x09AB_69B0),
+            sv_core::sym!("Row181TerrainConsumersCell0C36F520"),
+            read::<[u32; 4]>(image + SHIFT + sv_core::sym!("Row181TerrainConsumersTerrainAtlasDefaultVector09AB69B0")),
         );
-        put(image, 0x0C36_F530, [dword(0x09C7_BE34), 0, 0, 0]);
+        put(image, sv_core::sym!("Row181TerrainConsumersTerrainAtlasScalarOwner0C36F530"), [dword(sv_core::sym!("Row181TerrainConsumersTerrainAtlasScalarOwner09C7BE34")), 0, 0, 0]);
     }
 }
 
@@ -168,7 +188,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_terrain_shell(image: usize, she
             2 // Diagnostic only; startup has no nonempty trap.
         }
     };
-    if image == 0 || shell == 0 || shell != unsafe { cell(image, SHELL) } {
+    if image == 0 || shell == 0 || shell != unsafe { cell(image, shell_cell()) } {
         return status;
     }
     if DEFAULTS
@@ -261,9 +281,9 @@ pub(crate) unsafe fn shell_recipe(
     let Some(owner) = owner.filter(|owner| owner.shell == shell) else {
         return Ok(None);
     };
-    if unsafe { cell(image, SHELL) } != shell
-        || unsafe { cell(image, ATLAS) } != owner.backing
-        || unsafe { cell(image, ALIAS_VECTOR) } != owner.aliases
+    if unsafe { cell(image, shell_cell()) } != shell
+        || unsafe { cell(image, atlas()) } != owner.backing
+        || unsafe { cell(image, alias_vector()) } != owner.aliases
     {
         return Ok(None);
     }
@@ -296,7 +316,7 @@ pub(crate) unsafe fn shell_recipe(
 /// The broad keyed raw-view resolver must defer this exact root to the
 /// terrain resolver. Comparing the publication prevents double ownership.
 pub(crate) unsafe fn is_page_table_root(image: usize, root: usize) -> bool {
-    image != 0 && root != 0 && root == unsafe { cell(image, TABLE_ROOT) }
+    image != 0 && root != 0 && root == unsafe { cell(image, table_root()) }
 }
 
 /// Descriptor-builder input. `record` is a CPU view record, not its +18 token.
@@ -305,12 +325,12 @@ pub(crate) unsafe fn binding(image: usize, record: usize) -> Result<Option<Nativ
     if image == 0 || record == 0 {
         return Ok(None);
     }
-    if record == unsafe { cell(image, TABLE) } {
+    if record == unsafe { cell(image, table()) } {
         let Some(view) = rawview::acquire(image, record)? else {
             return Ok(None);
         };
         ensure!(
-            view.root == unsafe { cell(image, TABLE_ROOT) },
+            view.root == unsafe { cell(image, table_root()) },
             "stale terrain page-table root"
         );
         let (range, _) =
@@ -329,12 +349,12 @@ pub(crate) unsafe fn binding(image: usize, record: usize) -> Result<Option<Nativ
             lease: view,
         }));
     }
-    if record == unsafe { cell(image, LOOKUP) } {
+    if record == unsafe { cell(image, lookup()) } {
         let Some(binding @ NativeBinding::Image { image: handle, .. }) = sampled(image, record)
         else {
             return Ok(None);
         };
-        let owner = unsafe { cell(image, LOOKUP_OWNER) };
+        let owner = unsafe { cell(image, lookup_owner()) };
         ensure!(owner != 0, "native BA48 alias has no lookup owner");
         let backing = unsafe { read::<usize>(owner + 8) };
         ensure!(
@@ -349,7 +369,7 @@ pub(crate) unsafe fn binding(image: usize, record: usize) -> Result<Option<Nativ
     else {
         return Ok(None);
     };
-    for (which, va) in BC.into_iter().enumerate() {
+    for (which, va) in (*BC).into_iter().enumerate() {
         let backing = unsafe { cell(image, va) };
         if tex::resolve_backing(image, backing).is_some()
             && unsafe { read::<usize>(backing + 0x28) } == record
@@ -362,7 +382,7 @@ pub(crate) unsafe fn binding(image: usize, record: usize) -> Result<Option<Nativ
             return Ok(Some(candidate));
         }
     }
-    let owner = unsafe { cell(image, PAGED_OWNER) };
+    let owner = unsafe { cell(image, paged_owner()) };
     if owner != 0 {
         let backing = unsafe { read::<usize>(owner + 8) };
         // Avoid walking the mip vector for any non-terrain sampled view.
@@ -392,7 +412,7 @@ pub(crate) unsafe fn bc_access(image: usize, backing: usize) -> Result<Option<Bc
     if backing == 0 {
         return Ok(None);
     }
-    for (which, va) in BC.into_iter().enumerate() {
+    for (which, va) in (*BC).into_iter().enumerate() {
         if backing == unsafe { cell(image, va) } {
             return terrain_bc_root(image, which);
         }
@@ -402,7 +422,7 @@ pub(crate) unsafe fn bc_access(image: usize, backing: usize) -> Result<Option<Bc
 
 /// Paged owner, qualified by exact shell pointer before reading its CPU fields.
 pub(crate) unsafe fn paged_access(image: usize, owner: usize) -> Result<Option<PagedImage>> {
-    if owner == 0 || owner != unsafe { cell(image, PAGED_OWNER) } {
+    if owner == 0 || owner != unsafe { cell(image, paged_owner()) } {
         return Ok(None);
     }
     terrain_paged_image(image)
@@ -519,7 +539,7 @@ pub(crate) unsafe fn decode_atlas_page_copy(
     dst: usize,
     src: usize,
 ) -> Result<Option<AtlasPageCopy>> {
-    if return_va != 0x0374_5726 || dst == 0 || src == 0 {
+    if return_va != sv_core::sym!("Row181TerrainConsumersTerrainAtlasPageCopyReturn03745726") || dst == 0 || src == 0 {
         return Ok(None);
     }
     let dest = unsafe { read::<usize>(dst + 8) };
@@ -529,7 +549,7 @@ pub(crate) unsafe fn decode_atlas_page_copy(
     let Some(root) = (unsafe { bc_access(image, dest) })? else {
         return Ok(None);
     };
-    let shell = unsafe { cell(image, SHELL) };
+    let shell = unsafe { cell(image, shell_cell()) };
     let shell = unsafe { shell_recipe(image, shell, pass) }?
         .context("native BC copy lacks the external atlas shell")?;
     let src_bounds = unsafe { read::<[u32; 6]>(src + 0x20) };
@@ -538,7 +558,7 @@ pub(crate) unsafe fn decode_atlas_page_copy(
         unsafe {
             read::<u32>(dst) == 0
                 && read::<u32>(src) == 0
-                && read::<usize>(src + 8) == cell(image, ATLAS)
+                && read::<usize>(src + 8) == cell(image, atlas())
                 && read::<u64>(dst + 0x10) == 0
                 && read::<u64>(src + 0x10) == 0
                 && read::<u64>(dst + 0x18) == u64::MAX

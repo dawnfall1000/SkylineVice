@@ -15,7 +15,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::task::Poll;
 
+// Compatibility for startup_txd_pins until its bank read is migrated.
 const BANK_RVA: usize = 0x0e56_5d58;
+
+fn bank_rva() -> usize {
+    sv_core::sym!("RetailAlternateStreamingRequestBank") + 0x10000
+}
 static SCRATCH_VTABLE_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("StreamScratchScratchVtableRva") + 0x10000);
 const PRIMARY_POOL: usize = 0x18;
@@ -549,7 +554,7 @@ unsafe fn primary_scratch_allocator(image: *const u8, nodes: &[*const u8]) -> Op
     if image.is_null() || nodes.iter().any(|node| node.is_null()) {
         return None;
     }
-    let bank = unsafe { image.add(BANK_RVA).cast::<*const u8>().read_unaligned() };
+    let bank = unsafe { image.add(bank_rva()).cast::<*const u8>().read_unaligned() };
     if bank.is_null() {
         return None;
     }
@@ -713,7 +718,7 @@ pub unsafe fn begin_startup_stream_scratch<S>(
     if image.is_null() || pool.is_null() || !(2..=SLOT_LIMIT as u32 + 1).contains(&credits) {
         return -1;
     }
-    let bank = unsafe { image.add(BANK_RVA).cast::<*mut u8>().read_unaligned() };
+    let bank = unsafe { image.add(bank_rva()).cast::<*mut u8>().read_unaligned() };
     if bank.is_null() || unsafe { bank.add(PRIMARY_POOL) }.cast_const() != pool {
         return -1;
     }
@@ -1350,7 +1355,7 @@ pub unsafe fn startup_scratch_stage_seven<S>(
     if image.is_null() || pool.is_null() {
         return refused(format_args!("missing image or pool"));
     }
-    let bank = unsafe { image.add(BANK_RVA).cast::<*const u8>().read_unaligned() };
+    let bank = unsafe { image.add(bank_rva()).cast::<*const u8>().read_unaligned() };
     if bank.is_null() || unsafe { bank.add(PRIMARY_POOL) } != pool {
         return 0;
     }

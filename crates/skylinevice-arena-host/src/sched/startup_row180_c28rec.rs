@@ -1,16 +1,19 @@
 //! Detached C28 record ingress. Does not publish a guest root or bank word.
 //! Read the handoff before adding this module to a runtime build.
 
-use std::sync::{Arc, atomic::Ordering};
+use std::sync::{LazyLock, Arc, atomic::Ordering};
 
 use crate::{startup_output::startup_row180_tailB as selectors, startup_row180_tail_a};
 
 const PE_SHIFT: usize = 0x10000;
-const ROW_RETURN: usize = 0x064d_899c;
-const STOCK_RETURNS: &[&[usize]] = &[
-    &[0x0350_814d, ROW_RETURN],
-    &[0x0382_8772, 0x0350_9c34, ROW_RETURN],
-];
+fn row_return() -> usize {
+    sv_core::sym!("Row180C28recRowReturn")
+}
+fn stock_returns() -> [&'static [usize]; 2] {
+    static DIRECT: LazyLock<[usize; 2]> = LazyLock::new(|| [sv_core::sym!("Row180C28recStockInnerReturn0350814D"), row_return()]);
+    static NESTED: LazyLock<[usize; 3]> = LazyLock::new(|| [sv_core::sym!("Row180C28recStockNestedReturn03828772"), sv_core::sym!("Row180C28recStockNestedReturn03509C34"), row_return()]);
+    [&*DIRECT, &*NESTED]
+}
 pub(crate) const STRIDE: usize = 80;
 const MAX_RECORDS: u32 = 257; // 064DA0E8..064DA11A clears 257 entries.
 const FALLBACK_COUNT: u32 = 256;
@@ -35,7 +38,7 @@ pub(crate) fn capture_keyed_input(
     listed_count: u32,
     bytes: &[u8],
 ) -> Option<KeyedInput> {
-    if !STOCK_RETURNS.iter().any(|chain| {
+    if !stock_returns().iter().any(|chain| {
         returns.len() == chain.len()
             && returns
                 .iter()
@@ -105,7 +108,7 @@ mod tests {
     fn ingress_requires_exact_ancestry_and_copies_terminal_row() {
         let mut bytes = [0x12u8; 160];
         bytes[80..].fill(0x9a);
-        for chain in STOCK_RETURNS {
+        for chain in stock_returns() {
             let chain: Vec<_> = chain.iter().map(|va| va + PE_SHIFT).collect();
             let input = capture_keyed_input(&chain, 0x0123_4567_7654_3210, 1, &bytes).unwrap();
             assert_eq!(input.count, 2);
@@ -118,7 +121,7 @@ mod tests {
             assert!(capture_keyed_input(&chain, 0, 256, &[0; 257 * STRIDE]).is_some());
             assert!(capture_keyed_input(&chain[..1], 0, 1, &bytes).is_none());
         }
-        assert!(capture_keyed_input(STOCK_RETURNS[0], 0, 1, &bytes).is_none());
+        assert!(capture_keyed_input(stock_returns()[0], 0, 1, &bytes).is_none());
     }
 
     #[test]
@@ -136,7 +139,7 @@ mod tests {
     fn selector_hash_uses_tail_b_cells_and_preserves_missing() {
         assert_eq!(
             selector_by_hash(0x6ac7_10c2, |cell| {
-                assert_eq!(cell, 0x0bf2_af48);
+                assert_eq!(cell, sv_core::sym!("Row180TailBSelectorAf48"));
                 41
             }),
             Some(41)

@@ -12,12 +12,24 @@ use ash::vk;
 use std::sync::{Arc, Mutex};
 
 const EFFECT: &str = "TurbulentDisplace";
-const STOCK_EFFECT: usize = 0x0cd2_8240;
-const STOCK_SELECTORS: usize = 0x0cd2_8248;
-const STOCK_SEMANTICS: usize = 0x0cd2_8264;
-const STOCK_BUFFER: usize = 0x0cd2_8270;
-const STOCK_HASH_CAPACITY: usize = 0x0e3f_2000;
-const STOCK_HASH_ROWS: usize = 0x0e3f_2008;
+fn stock_effect() -> usize {
+    sv_core::sym!("TurbulentDisplaceStockEffect") + 0x10000
+}
+fn stock_selectors() -> usize {
+    sv_core::sym!("TurbulentDisplaceStockSelectors") + 0x10000
+}
+fn stock_semantics() -> usize {
+    sv_core::sym!("TurbulentDisplaceStockSemantics") + 0x10000
+}
+fn stock_buffer() -> usize {
+    sv_core::sym!("TurbulentDisplaceStockBuffer") + 0x10000
+}
+fn stock_hash_capacity() -> usize {
+    sv_core::sym!("TurbulentDisplaceStockHashCapacity") + 0x10000
+}
+fn stock_hash_rows() -> usize {
+    sv_core::sym!("TurbulentDisplaceStockHashRows") + 0x10000
+}
 const BUFFER_COUNT: u32 = 0x300;
 const BUFFER_STRIDE: u32 = 4;
 const BUFFER_SIZE: usize = (BUFFER_COUNT * BUFFER_STRIDE) as usize;
@@ -78,11 +90,11 @@ unsafe fn read<T: Copy>(image: *const u8, offset: usize) -> T {
 /// its missing-effect diagnostic. Preserve any stock hash hit including its
 /// original payload and its lookup/TLS side effects.
 unsafe fn stock_has_effect(image: *const u8) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, STOCK_HASH_CAPACITY) };
+    let capacity = unsafe { read::<u32>(image, stock_hash_capacity()) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u8>(image, STOCK_HASH_ROWS) };
+    let rows = unsafe { read::<*const u8>(image, stock_hash_rows()) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"
@@ -114,7 +126,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_displace(
 ) -> u32 {
     effect_bridge_result("startup TurbulentDisplace declaration", || {
         ensure!(!image.is_null(), "missing TurbulentDisplace image");
-        if unsafe { read::<usize>(image, STOCK_EFFECT) != 0 || stock_has_effect(image)? } {
+        if unsafe { read::<usize>(image, stock_effect()) != 0 || stock_has_effect(image)? } {
             return Ok(0);
         }
         let Ok(catalog) = full_effects() else {
@@ -140,10 +152,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_displace(
         });
         let semantics = SEMANTICS.map(|(class, hash)| catalog.semantics().lookup(class, hash).map_or(0, |id| id.value()));
         for (index, selector) in selectors.iter().copied().enumerate() {
-            unsafe { image.add(STOCK_SELECTORS + index).write(selector) };
+            unsafe { image.add(stock_selectors() + index).write(selector) };
         }
         for (index, semantic) in semantics.iter().copied().enumerate() {
-            unsafe { image.add(STOCK_SEMANTICS + index * 2).cast::<u16>().write_unaligned(semantic) };
+            unsafe { image.add(stock_semantics() + index * 2).cast::<u16>().write_unaligned(semantic) };
         }
         eprintln!("SkylineVice retained TurbulentDisplace declaration {}: selectors {selectors:02x?}, semantics {semantics:04x?}", effect.ordinal);
         *slot = Some(Binding {
@@ -171,14 +183,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_buffer(
         let Some(binding) = slot.as_mut() else {
             return Ok(0);
         };
-        if unsafe { read::<usize>(image, STOCK_EFFECT) != 0 } {
+        if unsafe { read::<usize>(image, stock_effect()) != 0 } {
             return Ok(0);
         }
         ensure!(
             binding.image == image.addr()
                 && !initializer.is_null()
                 && (count, stride) == (BUFFER_COUNT, BUFFER_STRIDE)
-                && unsafe { read::<usize>(image, STOCK_BUFFER) } == 0,
+                && unsafe { read::<usize>(image, stock_buffer()) } == 0,
             "unexpected TurbulentDisplace lookup buffer input"
         );
         let source = unsafe { read::<*const u8>(initializer, 0) };
@@ -189,7 +201,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_buffer(
                     .iter()
                     .all(|&b| b == 0)
                 && unsafe { std::slice::from_raw_parts(source, BUFFER_SIZE) }
-                    == unsafe { std::slice::from_raw_parts(image.add(0x09dd_9160), BUFFER_SIZE) },
+                    == unsafe { std::slice::from_raw_parts(image.add(sv_core::sym!("TurbulentDisplaceLookupInitializerOperand09DC9160") + 0x10000), BUFFER_SIZE) },
             "unexpected TurbulentDisplace lookup buffer initializer"
         );
         ensure!(
@@ -248,7 +260,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_recipes(
         let Some(binding) = slot.as_mut() else {
             return Ok(0);
         };
-        if unsafe { read::<usize>(image, STOCK_EFFECT) != 0 } {
+        if unsafe { read::<usize>(image, stock_effect()) != 0 } {
             return Ok(0);
         }
         ensure!(
@@ -258,10 +270,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_recipes(
         if binding.inputs.is_some() {
             return Ok(1);
         }
-        let color = unsafe { read::<u16>(image, 0x0e76_93f0) };
-        let depth = unsafe { read::<u16>(image, 0x0e7b_b7c0) };
-        let raster = unsafe { read::<u8>(image, 0x0e76_91c6) };
-        let lane = unsafe { read::<u8>(image, 0x0e7b_bbb4) } as usize;
+        let color = unsafe { read::<u16>(image, sv_core::sym!("TurbulentDisplaceColorMaskOperand0E7593F0") + 0x10000) };
+        let depth = unsafe { read::<u16>(image, sv_core::sym!("TurbulentDisplaceDepthStencilOperand0E7AB7C0") + 0x10000) };
+        let raster = unsafe { read::<u8>(image, sv_core::sym!("TurbulentDisplaceRasterPresetOperand0E7591C6") + 0x10000) };
+        let lane = unsafe { read::<u8>(image, sv_core::sym!("TurbulentDisplaceOutputLaneOperand0E7ABBB4") + 0x10000) } as usize;
         ensure!(lane < 2, "unexpected TurbulentDisplace target format lane");
         let effect = binding
             .readiness
