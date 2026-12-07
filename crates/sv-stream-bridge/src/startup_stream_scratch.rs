@@ -33,6 +33,8 @@ const CPU_CLASS: u64 = 0x5000_0000;
 const RESOURCE_CLASS: u64 = 0x6000_0000;
 const RESOURCE_CLASS_END: u64 = 0x7000_0000;
 
+#[path = "startup_allocation_store.rs"]
+pub mod startup_allocation_store;
 #[path = "startup_txd_pins.rs"]
 pub mod startup_txd_pins;
 

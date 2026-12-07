@@ -128,6 +128,10 @@ pub mod formats {
 }
 use formats::{engine_format_to_vk_mapped, is_identity, same_swizzle};
 
+#[path = "startup_bink_planes.rs"]
+mod startup_bink_planes;
+pub use startup_bink_planes::{BinkPlaneStaging, resolve_bink_plane};
+
 // ---------------------------------------------------------------- pure engine math
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Desc {
@@ -521,6 +525,7 @@ struct Bank {
     backings: HashMap<usize, Arc<NativeBacking>>,
     records: HashMap<usize, Record>,
     states: HashMap<usize, StateBlock>,
+    bink_planes: HashMap<usize, BinkPlaneStaging>,
 }
 
 static BANKS: Mutex<Option<HashMap<usize, Bank>>> = Mutex::new(None);
@@ -959,6 +964,7 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
     let removed = with_bank(image, |b| {
         b.records.retain(|_, r| r.backing != backing);
         b.states.remove(&backing);
+        b.bink_planes.remove(&backing);
         b.backings.remove(&backing)
     });
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
@@ -978,6 +984,7 @@ pub fn retire_all(image: usize) {
         if let Some(b) = m.get_mut(&image) {
             b.records.clear();
             b.states.clear();
+            b.bink_planes.clear();
             b.backings.clear();
         }
         m.remove(&image);
@@ -992,7 +999,7 @@ pub fn retire_device() -> bool {
             retire(image);
         }
     }
-    let live = m.values().any(|b| !b.records.is_empty() || !b.states.is_empty() || !b.backings.is_empty());
+    let live = m.values().any(|b| !b.records.is_empty() || !b.states.is_empty() || !b.backings.is_empty() || !b.bink_planes.is_empty());
     for b in m.values_mut() {
         b.records.clear();
     }
@@ -1000,6 +1007,7 @@ pub fn retire_device() -> bool {
         b.states.clear();
     }
     for b in m.values_mut() {
+        b.bink_planes.clear();
         b.backings.clear();
     }
     m.clear();
@@ -3169,6 +3177,18 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 // (01BCBCF2..01BCBF9F); that original failure path stays stock for every caller.
                 if a.desc == 0 || !desc_valid(&read_desc(a.desc)) {
                     return Ok(STOCK);
+                }
+                if startup_bink_planes::bink_plane_caller(ret) {
+                    match startup_bink_planes::admit_bink_plane(image, &a, read_desc(a.desc)) {
+                        Ok((DONE, backing)) => { rax(backing); return Ok(DONE); }
+                        Ok((REJECT, _)) => return Ok(REJECT),
+                        Ok(_) => {},
+                        Err(error) => sv_core::startup_guard_log::log_now(&format!("SkylineVice Bink plane: {error:#}")),
+                    }
+                    if a.flags & 8 != 0 {
+                        return Ok(texture_backing_stock(image, ret, &a,
+                            "bink-plane-staging-not-admitted-inline-view-would-pop-legacy-pool"));
+                    }
                 }
                 if is_borrowed_texture_caller(ret) {
                     let native_shell = a.existing != 0 && resolve_backing(image, a.existing).is_some();
