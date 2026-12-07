@@ -362,7 +362,15 @@ fn verify_depth(base: usize, record: usize, sampled: usize, stencil: usize, code
     let (format, aspect) = match code {
         0x14 => (F::D32_SFLOAT_S8_UINT, A::DEPTH | A::STENCIL),
         0x28 => (F::D32_SFLOAT, A::DEPTH),
-        0x37 | 0x76 => (F::D16_UNORM, A::DEPTH),
+        0x37 => (F::D16_UNORM, A::DEPTH),
+        0x76 => {
+            let root = resolve_transient_view(image, record, 0x10)?;
+            let PlacedView::Image { format, .. } = root.view else {
+                anyhow::bail!("missing combined D16/S8 attachment")
+            };
+            ensure!(matches!(format, F::D16_UNORM_S8_UINT | F::D32_SFLOAT_S8_UINT));
+            (format, A::DEPTH | A::STENCIL)
+        },
         _ => anyhow::bail!("unknown fixture format"),
     };
     let check = |view, expected| -> Result<_> {
@@ -691,7 +699,7 @@ def execute(scene, iats, patches, dll_path):
         for fmt in (0x14, 0x28, 0x37, 0x76):
             backing(ta, 0x0981, 0x31, 0x40, w=64, h=32, fmt=fmt)
             sampled = [view(sa, ta, recipe=sampled_recipe(mode=1))]
-            if fmt == 0x14:
+            if fmt in (0x14, 0x76):
                 sampled.append(view(sc, ta, recipe=sampled_recipe(mode=2)))
             final = struct.pack("<IIIBBB", 0, 0, 1, fmt, 1, 0)
             setup([(ta, 0x10, 0x12)], (sampled, [], [view(fa, ta, recipe=final)]))

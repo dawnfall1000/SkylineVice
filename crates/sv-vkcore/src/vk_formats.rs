@@ -29,7 +29,7 @@ pub fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
     if view_mode != 0 {
         return match (view_mode, code) {
             (1, 0x14 | 0x28 | 0x37 | 0x76) => depth_format(code, false, false),
-            (2, 0x14) => depth_format(code, true, false),
+            (2, 0x14 | 0x76) => depth_format(code, true, false),
             _ => None,
         };
     }
@@ -238,6 +238,18 @@ pub fn engine_depth_attachment_to_vk(code: u8) -> Option<EngineVkFormat> {
     depth_format(code, false, true)
 }
 
+/// Widen the depth plane only when the device cannot allocate native D16+S8.
+/// The stencil plane remains 8-bit UINT, and existing borrowed images are
+/// never reinterpreted as a combined image by this routine.
+pub fn widen_d16_stencil(mut mapped: EngineVkFormat) -> Option<EngineVkFormat> {
+    if mapped.format != vk::Format::D16_UNORM_S8_UINT {
+        return None;
+    }
+    mapped.format = vk::Format::D32_SFLOAT_S8_UINT;
+    mapped.bytes_per_block = 5;
+    Some(mapped)
+}
+
 fn depth_format(code: u8, stencil: bool, attachment: bool) -> Option<EngineVkFormat> {
     use vk::{Format as F, ImageAspectFlags as A};
     let (format, bytes) = match code {
@@ -245,12 +257,15 @@ fn depth_format(code: u8, stencil: bool, attachment: bool) -> Option<EngineVkFor
         // actual tiling/allocation are implementation-defined.
         0x14 => (F::D32_SFLOAT_S8_UINT, 5),
         0x28 => (F::D32_SFLOAT, 4),
-        0x37 | 0x76 => (F::D16_UNORM, 2),
+        0x37 => (F::D16_UNORM, 2),
+        // 002566E4/F1 chooses depth type 1, 0025673C..4D
+        // enables the S8 plane; 08F25BFB samples that plane as UINT.
+        0x76 => (F::D16_UNORM_S8_UINT, 3),
         _ => return None,
     };
     let aspect = match (attachment, stencil, code) {
-        (true, _, 0x14) => A::DEPTH | A::STENCIL,
-        (false, true, 0x14) => A::STENCIL,
+        (true, _, 0x14 | 0x76) => A::DEPTH | A::STENCIL,
+        (false, true, 0x14 | 0x76) => A::STENCIL,
         (false, true, _) => return None,
         _ => A::DEPTH,
     };

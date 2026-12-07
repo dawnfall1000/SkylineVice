@@ -55,7 +55,7 @@ fn all_128_modes_and_selectors_match_retail_census() {
             assert_eq!(result.required_features, F::SAMPLED_IMAGE);
         }
         for mode in 1..=u8::MAX {
-            let supported = matches!((mode, c), (1, 0x14 | 0x28 | 0x37 | 0x76) | (2, 0x14));
+            let supported = matches!((mode, c), (1, 0x14 | 0x28 | 0x37 | 0x76) | (2, 0x14 | 0x76));
             assert_eq!(
                 engine_format_to_vk(c, mode).is_some(),
                 supported,
@@ -519,4 +519,20 @@ unsafe fn create_view(
         }
     }
     result
+}
+
+#[test]
+fn d16_stencil_plane_has_combined_storage_and_uint_view() {
+    use ash::vk::{Format as F, ImageAspectFlags as A};
+    let stencil = engine_format_to_vk(0x76, 2).unwrap();
+    let depth = engine_format_to_vk(0x76, 1).unwrap();
+    let attachment = engine_depth_attachment_to_vk(0x76).unwrap();
+    assert_eq!(stencil.format, F::D16_UNORM_S8_UINT);
+    assert_eq!(stencil.aspect, A::STENCIL);
+    assert_eq!(depth.aspect, A::DEPTH);
+    assert_eq!(attachment.aspect, A::DEPTH | A::STENCIL);
+    let widened = widen_d16_stencil(stencil).unwrap();
+    assert_eq!(widened.format, F::D32_SFLOAT_S8_UINT);
+    assert_eq!(widened.aspect, A::STENCIL);
+    assert!(engine_format_to_vk(0x37, 2).is_none());
 }

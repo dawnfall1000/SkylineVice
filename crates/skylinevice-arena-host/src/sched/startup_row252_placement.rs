@@ -57,7 +57,7 @@ use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_guard_log::effect_bridge_result;
 use crate::vk_formats::{
     EngineVkFormat, alternate_recipe_format_to_vk, engine_bgra_attachment_to_vk,
-    engine_depth_attachment_to_vk,
+    engine_depth_attachment_to_vk, widen_d16_stencil,
     engine_format_to_vk, engine_view_type_to_vk, recipe_view_formats_compatible,
     sampled_recipe_format_to_vk,
 };
@@ -1185,11 +1185,16 @@ impl ViewFailures {
     }
 }
 
+fn attachment_layer_limit(volume: bool, layers_or_depth: u32, mip: u32) -> u32 {
+    if volume { layers_or_depth.checked_shr(mip).unwrap_or(0).max(1) } else { layers_or_depth }
+}
+
 /// F18 packs one mip and an inclusive layer interval (085174C1..751E,
 /// 08517B52..7C03). Do not clamp an invalid request to a different layer.
 fn attachment_range(shape: TextureShape, mip: u32, first_layer: u32, layers: u32) -> Result<vk::ImageSubresourceRange> {
-    ensure!(shape.dimension == 1 && mip < u32::from(shape.mips) && layers != 0
-        && first_layer.checked_add(layers).is_some_and(|end| end <= u32::from(shape.layers)),
+    let limit = attachment_layer_limit(shape.dimension == 3, u32::from(shape.layers), mip);
+    ensure!(matches!(shape.dimension, 1 | 3) && mip < u32::from(shape.mips) && layers != 0
+        && first_layer.checked_add(layers).is_some_and(|end| end <= limit),
         "invalid F18 range: mip {mip}, layers {first_layer}+{layers}, backing {shape:?}");
     Ok(single_color_range().base_mip_level(mip).base_array_layer(first_layer).layer_count(layers))
 }
@@ -1535,6 +1540,7 @@ unsafe fn decode_views(
                                     context()
                                 );
                                 let [mip, first_layer, requested_layers] = unsafe { read::<[u32; 3]>(current, 0x18) };
+                                ensure!(texture.dimension == 1, "{}: F18 depth requires a 2D image", context());
                                 let layers = depth_attachment_layer_count(texture, first_layer, requested_layers);
                                 let [format, ro_depth, ro_stencil] =
                                     unsafe { read::<[u8; 3]>(current, 0x24) };
@@ -1826,6 +1832,11 @@ unsafe fn build(
     let mut maintenance3 = vk::PhysicalDeviceMaintenance3Properties::default();
     let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut maintenance3);
     unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+    let mut texel_properties = vk::PhysicalDeviceVulkan13Properties::default();
+    unsafe {
+        instance.get_physical_device_properties2(physical,
+            &mut vk::PhysicalDeviceProperties2::default().push_next(&mut texel_properties));
+    }
     let limits = properties.properties.limits;
     let max_allocation = maintenance3.max_memory_allocation_size;
     let memory_properties = unsafe { instance.get_physical_device_memory_properties(physical) };
@@ -1860,6 +1871,7 @@ unsafe fn build(
         }
     }
     let mut guest_codes = BTreeMap::new();
+    let mut volume_targets = BTreeSet::new();
     let mut guest_usages = BTreeMap::new();
     let mut unplaced_roots = BTreeMap::new();
     for (key, source) in sources {
@@ -1879,7 +1891,7 @@ unsafe fn build(
                                 0 => shape.height == 1 && row.usage & 0x60 == 0,
                                 1 => true,
                                 2 => shape.width == shape.height && shape.layers % 6 == 0 && row.usage & 0x60 == 0,
-                                3 => row.usage & 0x60 == 0,
+                                3 => row.usage & 0x40 == 0,
                                 _ => false,
                             })
                                 && shape.samples == 0
@@ -1900,11 +1912,19 @@ unsafe fn build(
                             info.format
                         } else if packed_rgba8.contains(&row.backing) {
                             vk::Format::R8G8B8A8_UNORM
+                        } else if mapped.format == vk::Format::D16_UNORM_S8_UINT
+                            && !prebound.contains_key(&row.backing)
+                            && image_usage(instance, physical, mapped.format).is_err()
+                        {
+                            widen_d16_stencil(mapped).context("missing combined depth/stencil fallback")?.format
                         } else {
                             mapped.format
                         };
                         guest_codes.insert(key, shape.format);
                         guest_usages.insert(key, row.usage);
+                        if shape.dimension == 3 {
+                            volume_targets.insert(key);
+                        }
                         if let Some(texture) = prebound.get(&row.backing) {
                             ensure!(
                                 texture.id == row.id
@@ -1967,6 +1987,7 @@ unsafe fn build(
                         pending.push(unsafe {
                             create_pending(
                                 instance, physical, device, &mut owned, key, desc, volume_depth, shape.dimension,
+                                row.usage & 0x20 != 0,
                                 format_views.get(&row.backing).map(Vec::as_slice).unwrap_or_default(),
                                 row.first, row.last,
                             )?
@@ -1976,7 +1997,7 @@ unsafe fn build(
                         let desc = NativeTransientDesc::Buffer { size: shape.size };
                         pending.push(unsafe {
                             create_pending(
-                                instance, physical, device, &mut owned, key, desc, None, 1, &[],
+                                instance, physical, device, &mut owned, key, desc, None, 1, false, &[],
                                 row.first, row.last,
                             )?
                         });
@@ -2010,6 +2031,7 @@ unsafe fn build(
                     enrollment.desc,
                     None,
                     1,
+                    false,
                     &[],
                     enrollment.first_pass,
                     enrollment.last_pass,
@@ -2287,20 +2309,26 @@ unsafe fn build(
                     let features =
                         unsafe { instance.get_physical_device_format_properties(physical, format) }
                             .buffer_features;
-                    let elements = range / u64::from(elem.max(1));
-                    let alignment = limits.min_texel_buffer_offset_alignment.max(1);
-                    // Keyed prebound buffers carry STORAGE_BUFFER but not texel usage.
-                    // As with an unsupported texel format/alignment, publish the
-                    // byte range rather than constructing an invalid VkBufferView.
-                    let required = if guest.role == ViewRole::Storage {
-                        vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER
+                    let element = u64::from(elem);
+                    ensure!(element != 0 && range.is_multiple_of(element),
+                        "{key:?}: texel extent {range:#x} is not a whole number of {element}-byte elements");
+                    let elements = range / element;
+                    let usage = if residence == Residence::Prebound {
+                        pending.iter().find_map(|entry| match &entry.kind {
+                            PendingKind::PreboundBuffer(root) if entry.key == key => Some(root.usage()),
+                            _ => None,
+                        }).context("texel view lost its prebound buffer owner")?
+                    } else { PLACED_BUFFER_USAGE };
+                    let alignment = texel_alignment(&texel_properties, usage, element);
+                    let required_usage = if guest.role == ViewRole::Storage {
+                        vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
                     } else {
-                        vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER
+                        vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
                     };
-                    if residence != Residence::Prebound
-                        && features.contains(required)
+                    let required_features = texel_features(usage);
+                    if usage.contains(required_usage) && features.contains(required_features)
                         && elements <= u64::from(limits.max_texel_buffer_elements)
-                        && offset % alignment == 0
+                        && offset.is_multiple_of(alignment)
                     {
                         let info = vk::BufferViewCreateInfo::default()
                             .buffer(buffer)
@@ -2325,7 +2353,8 @@ unsafe fn build(
                         // binding cannot substitute for a storage imageBuffer.
                         if guest.role == ViewRole::Storage {
                             return Err(allocation(format!(
-                                "{key:?}: storage texel view {format:?} at {offset:#x}+{range:#x} lacks native usage, features or alignment"
+                                "{key:?}: storage texel view {format:?} at {offset:#x}+{range:#x}: usage {usage:?}, features {features:?}, required alignment {alignment}, elements {elements}/{}",
+                                limits.max_texel_buffer_elements
                             )));
                         }
                         if range > u64::from(limits.max_storage_buffer_range) {
@@ -2412,7 +2441,13 @@ unsafe fn build(
                     } else {
                         None
                     }
-                    .filter(|recipe| format_override.is_some() || recipe.format == format)
+                    .and_then(|recipe| {
+                        if format_override.is_some() || recipe.format == format {
+                            Some(recipe)
+                        } else {
+                            widen_d16_stencil(recipe).filter(|wider| wider.format == format)
+                        }
+                    })
                     .ok_or_else(|| {
                         allocation(format!(
                             "{key:?}: format {code:#x} mode {mode:#x} has no compatible native view"
@@ -2611,13 +2646,18 @@ unsafe fn build(
                         format,
                         usage,
                         layers: native_layers,
+                        depth,
                         mip_levels,
                         ..
                     },
                     residence,
                 ) => {
+                    let volume = volume_targets.contains(&key);
+                    ensure!(!volume || residence != Residence::Prebound,
+                        "{key:?}: borrowed 3D slice target did not publish compatible image flags");
+                    let layer_limit = attachment_layer_limit(volume, if volume { depth } else { native_layers }, mip);
                     ensure!(mip < mip_levels
-                        && first_layer.checked_add(layers).is_some_and(|end| end <= native_layers),
+                        && first_layer.checked_add(layers).is_some_and(|end| end <= layer_limit),
                         "{key:?}: attachment mip {mip}, layers {first_layer}+{layers} exceed native backing {mip_levels} mips, {native_layers} layers");
                     let mapped = texture_format(guest_codes[&key], 0x20)
                         .context("missing color attachment format")?;
@@ -2792,6 +2832,49 @@ fn single_color_range() -> vk::ImageSubresourceRange {
 }
 
 #[allow(clippy::too_many_arguments)]
+// Keep the recorded allocation contract and view validation in sync.
+const PLACED_BUFFER_USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
+    vk::BufferUsageFlags::STORAGE_BUFFER.as_raw()
+        | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER.as_raw()
+        | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER.as_raw()
+        | vk::BufferUsageFlags::TRANSFER_SRC.as_raw()
+        | vk::BufferUsageFlags::TRANSFER_DST.as_raw()
+);
+
+fn texel_features(usage: vk::BufferUsageFlags) -> vk::FormatFeatureFlags {
+    let mut features = vk::FormatFeatureFlags::empty();
+    if usage.contains(vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER) {
+        features |= vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER;
+    }
+    if usage.contains(vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER) {
+        features |= vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER;
+    }
+    features
+}
+
+fn texel_alignment(
+    properties: &vk::PhysicalDeviceVulkan13Properties<'_>,
+    usage: vk::BufferUsageFlags,
+    element: u64,
+) -> u64 {
+    // Legacy buffer views inherit all texel usages of the buffer (no
+    // maintenance5 pNext narrowing). Meet both alignments when both apply.
+    let unit = if element.is_multiple_of(3) { element / 3 } else { element };
+    let align = |bytes: u64, single: vk::Bool32| {
+        if single == vk::TRUE { bytes.min(unit).max(1) } else { bytes.max(1) }
+    };
+    let mut required = 1;
+    if usage.contains(vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER) {
+        required = align(properties.storage_texel_buffer_offset_alignment_bytes,
+            properties.storage_texel_buffer_offset_single_texel_alignment);
+    }
+    if usage.contains(vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER) {
+        required = required.max(align(properties.uniform_texel_buffer_offset_alignment_bytes,
+            properties.uniform_texel_buffer_offset_single_texel_alignment));
+    }
+    required
+}
+
 unsafe fn create_pending(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
@@ -2801,6 +2884,7 @@ unsafe fn create_pending(
     desc: NativeTransientDesc,
     volume_depth: Option<u32>,
     dimension: u8,
+    color_target: bool,
     formats: &[(EngineVkFormat, ViewRole)],
     first: u32,
     last: u32,
@@ -2814,8 +2898,11 @@ unsafe fn create_pending(
             mip_levels,
         } => {
             let mut usage = image_usage(instance, physical, format)?;
-            if dimension != 1 {
-                // No stock attachment role has been admitted on these roots.
+            let slice_target = dimension == 3 && color_target;
+            if slice_target && !usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+                return Err(allocation(format!("{key:?}: 3D color format {format:?} lacks attachment support")));
+            }
+            if dimension != 1 && !slice_target {
                 usage &= !vk::ImageUsageFlags::COLOR_ATTACHMENT;
             }
             let image_type = match dimension {
@@ -2854,6 +2941,8 @@ unsafe fn create_pending(
                 vk::ImageCreateFlags::empty()
             } | if dimension == 2 {
                 vk::ImageCreateFlags::CUBE_COMPATIBLE
+            } else if slice_target {
+                vk::ImageCreateFlags::TYPE_2D_ARRAY_COMPATIBLE
             } else {
                 vk::ImageCreateFlags::empty()
             };
@@ -2924,13 +3013,7 @@ unsafe fn create_pending(
         NativeTransientDesc::Buffer { size } => {
             let info = vk::BufferCreateInfo::default()
                 .size(size)
-                .usage(
-                    vk::BufferUsageFlags::STORAGE_BUFFER
-                        | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
-                        | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
-                        | vk::BufferUsageFlags::TRANSFER_SRC
-                        | vk::BufferUsageFlags::TRANSFER_DST,
-                )
+                .usage(PLACED_BUFFER_USAGE)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE);
             let buffer = unsafe { device.create_buffer(&info, None) }
                 .map_err(|error| allocation(format!("vkCreateBuffer {key:?}: {error}")))?;
@@ -3185,6 +3268,35 @@ pub unsafe extern "sysv64" fn skylinevice_reset_transient_placement(image: *cons
 #[cfg(test)]
 mod first_drain_tests {
     use super::*;
+
+    #[test]
+    fn row252_volume_lut_uses_z_slices_instead_of_array_layers() -> Result<()> {
+        let shape = TextureShape {
+            width: 33, height: 33, layers: 33, dimension: 3,
+            format: 0x0a, samples: 0, mips: 2,
+        };
+        let range = attachment_range(shape, 0, 0, 1)?;
+        assert_eq!(view_type(range.layer_count), vk::ImageViewType::TYPE_2D);
+        assert!(attachment_range(shape, 0, 32, 1).is_ok());
+        assert!(attachment_range(shape, 1, 15, 1).is_ok());
+        assert!(attachment_range(shape, 1, 16, 1).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn row252_texel_validation_uses_both_inherited_usages() {
+        let mut properties = vk::PhysicalDeviceVulkan13Properties::default()
+            .storage_texel_buffer_offset_alignment_bytes(16)
+            .uniform_texel_buffer_offset_alignment_bytes(32)
+            .storage_texel_buffer_offset_single_texel_alignment(true);
+        assert_eq!(texel_alignment(&properties, PLACED_BUFFER_USAGE, 2), 32);
+        assert_eq!(texel_alignment(&properties, vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER, 2), 2);
+        properties.uniform_texel_buffer_offset_single_texel_alignment = vk::TRUE;
+        assert_eq!(texel_alignment(&properties, PLACED_BUFFER_USAGE, 8), 8);
+        assert_eq!(texel_alignment(&properties, PLACED_BUFFER_USAGE, 12), 4);
+        assert_eq!(texel_features(PLACED_BUFFER_USAGE), vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER
+            | vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER);
+    }
 
     #[test]
     fn row252_attachment_subranges_and_refusal_batch() -> Result<()> {

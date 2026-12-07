@@ -928,6 +928,14 @@ pub unsafe fn create_texture(
 
 /// Native storage for one transient buffer backing: a device-local
 /// storage-buffer range (offset 0, full size). No texel view is created.
+const KEYED_BUFFER_USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
+    vk::BufferUsageFlags::STORAGE_BUFFER.as_raw()
+        | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER.as_raw()
+        | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER.as_raw()
+        | vk::BufferUsageFlags::TRANSFER_SRC.as_raw()
+        | vk::BufferUsageFlags::TRANSFER_DST.as_raw()
+);
+
 pub struct NativeBuffer {
     device: Device,
     buffer: vk::Buffer,
@@ -971,9 +979,7 @@ pub unsafe fn create_buffer(
                     &vk::BufferCreateInfo::default()
                         .size(size)
                         .usage(
-                            vk::BufferUsageFlags::STORAGE_BUFFER
-                                | vk::BufferUsageFlags::TRANSFER_SRC
-                                | vk::BufferUsageFlags::TRANSFER_DST,
+                            KEYED_BUFFER_USAGE,
                         )
                         .sharing_mode(vk::SharingMode::EXCLUSIVE),
                     None,
@@ -1100,6 +1106,10 @@ pub struct TransientBuffer {
 
 #[allow(dead_code)]
 impl TransientBuffer {
+    pub fn usage(&self) -> vk::BufferUsageFlags {
+        KEYED_BUFFER_USAGE
+    }
+
     /// Storage-buffer range for a descriptor (offset 0, whole allocation).
     pub fn range(&self) -> vk::DescriptorBufferInfo {
         vk::DescriptorBufferInfo {
