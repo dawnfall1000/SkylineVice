@@ -13,33 +13,34 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_unlink_ui_deferred_view",)
-F08 = (0x03E93650, "554889e54157")
-F18 = (0x03E47B11, "4c8b3500a4580a")
+F08 = (sym("UiShaderFuseF08Anchor1"), "554889e54157")
+F18 = (sym("UiShaderFuseF18Anchor2"), "4c8b3500a4580a")
 CUTS = F08, F18
 F18_PROLOGUE = "554889e54157415641554154534883ec18"
 F18_EPILOGUE = "4883c4185b415c415d415e415f5d"
 ANCHORS = (
-    (0x03E934F7, "e854010000"),
-    (0x03E93663, "488b1d9ee8530a"),
-    (0x03E936A6, "4c8b2d5be8530a"),
-    (0x03E47AE0, F18_PROLOGUE),
-    (0x03E47B5E, "4c8b3db3a3580a"),
-    (0x03E47BDD, F18_EPILOGUE),
-    (0x0532D2B8, "e823a8b1fe498b7f08"),
+    (sym("MenuWitnessR63ShotWarmUnlinkCall"), "e854010000"),
+    (sym("MenuWitnessR63ShotWarmSlotLookup"), "488b1d9ee8530a"),
+    (sym("MenuWitnessR63ShotWarmRecordMatch"), "4c8b2d5be8530a"),
+    (sym("UiShaderFuseAnchorsSite6"), F18_PROLOGUE),
+    (sym("UiShaderFuseAnchorsAnchor7"), "4c8b3db3a3580a"),
+    (sym("UiShaderFuseAnchorsSite8"), F18_EPILOGUE),
+    (sym("UiShaderFuseAnchorsAnchor9"), "e823a8b1fe498b7f08"),
 )
 # Evidence anchors, separate from install checks. Other installers own some
 # derived readers and are free to guard/bypass them; none patches the loader
 # here. Addresses are ELF VAs.
 SHADER_ANCHORS = (
-    (0x0851E830, "554889e54157"),
-    (0x0851E48D, "e89e030000"),
-    (0x0854926F, "e8bc55fdff"),
-    (0x0851FC70, "e84b51ffff"),
+    (sym("UiShaderFuseShaderAnchorsAnchor10"), "554889e54157"),
+    (sym("UiShaderFuseShaderAnchorsAnchor11"), "e89e030000"),
+    (sym("assemble_effect_record_from_stage_references"), "e8bc55fdff"),
+    (sym("LinkRetailFxdbGraphicsPass"), "e84b51ffff"),
 )
 
 

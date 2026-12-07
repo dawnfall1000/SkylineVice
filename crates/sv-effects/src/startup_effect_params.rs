@@ -570,9 +570,7 @@ mod tests {
     use std::sync::Arc;
     use std::io::{Read, Seek, SeekFrom};
 
-    fn mounted() -> Result<Arc<EffectCatalog>> {
-        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
-            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+    fn mounted(path: std::path::PathBuf) -> Result<Arc<EffectCatalog>> {
         let mut file = std::fs::File::open(path)?;
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
@@ -608,7 +606,8 @@ mod tests {
     /// emulator differential against the stock `0851FE00`.
     #[test]
     fn mounted_every_effect_builds() -> Result<()> {
-        let catalog = mounted()?;
+        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
+        let catalog = mounted(path)?;
         let bytes = catalog.bytes();
         let mut dump = String::from("[");
         let (mut ok, mut failed) = (0usize, Vec::new());

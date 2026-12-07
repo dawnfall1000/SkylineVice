@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -66,24 +67,24 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
             t.replay(1, 5) if call else t.replay()
         install(elf, original, emit)
 
-    publish(0x062E814C, "e86f0e66fd", "taa2", 0x062E8158,
+    publish(sym("lookup_selected_taa2_shader_set"), "e86f0e66fd", "taa2", sym("Row179TaaRow179TaaSite2"),
             setup="4889fa4c89f6", call=True)
-    publish(0x062E8184, "b1ff0fb790f80c0000", "taa2_native", 0x062E92C4,
+    publish(sym("SelectRetailTaa2ReceiverTechnique"), "b1ff0fb790f80c0000", "taa2_native", sym("Row179TaaRow179TaaSite4"),
             setup="4c89f6")
-    publish(0x062E9321, "498b86d8010000", "taa2_configs", 0x062E938F,
+    publish(sym("PrepareRetailTaa2ReceiverConfigurations"), "498b86d8010000", "taa2_configs", sym("Row179TaaRow179TaaSite6"),
             setup="4c89f6")
 
     def nested_state(t):
-        t.rel("0fb735", _pe(0x0B3D3128))
-        t.rel("0fb70d", _pe(0x0B3D312C))
+        t.rel("0fb735", _pe(sym("RetailNestedTaa2Width")))
+        t.rel("0fb70d", _pe(sym("RetailNestedTaa2Height")))
         t.emit("488d55b2")
 
     def utilities_scope_pop(t):
-        t.rel("e8", _pe(0x01C9CC60))
+        t.rel("e8", _pe(sym("ArenaAttachSite1238")))
         t.emit("ff88000c0000")
 
-    publish(0x029A0370, "e84b8cfa00", "nested", 0x029A04D9, native=nested_state, call=True)
-    publish(0x029A20ED, "e8ce6efa00", "utilities", 0x029A22AB,
+    publish(sym("RequireRetailNestedTaa2Effect"), "e84b8cfa00", "nested", sym("Row179TaaRow179TaaSite8"), native=nested_state, call=True)
+    publish(sym("RequireRetailTaaUtilitiesEffect"), "e8ce6efa00", "utilities", sym("Row179TaaRow179TaaSite10"),
             native=utilities_scope_pop, call=True)
 
     def resource(elf, original, kind, rejoin=None):
@@ -116,19 +117,19 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
             t.replay(1, 5)
         install(elf, original, emit)
 
-    resource(0x062E92DE, "e8ad050000", "history")
-    resource(0x062E93F7, "e8745f93fc", "uniform")
-    resource(0x029A22F8, "e873d02700", "uniform")
+    resource(sym("CreateRetailTaa2HistoryTargets"), "e8ad050000", "history")
+    resource(sym("AllocateRetailTaa2ReceiverUniform"), "e8745f93fc", "uniform")
+    resource(sym("CreateRetailTaaUtilitiesUniform"), "e873d02700", "uniform")
     for elf, original in (
-        (0x029A0526, "e865a1ec00"), (0x029A0587, "e804a1ec00"),
-        (0x029A2374, "e81783ec00"), (0x029A23FB, "e8404122ff"),
-        (0x029A24B8, "e8834022ff"), (0x029A250F, "e82c4022ff"),
-        (0x029A256A, "e8d13f22ff"), (0x029A25EE, "e84d3f22ff"),
-        (0x029A2642, "e8f93e22ff"),
+        (sym("CreateRetailFirstNestedTaa2Target"), "e865a1ec00"), (sym("CreateRetailSecondNestedTaa2Target"), "e804a1ec00"),
+        (sym("Row179TaaRow179TaaAnchor34"), "e81783ec00"), (sym("Row179TaaRow179TaaAnchor35"), "e8404122ff"),
+        (sym("Row179TaaRow179TaaAnchor36"), "e8834022ff"), (sym("Row179TaaRow179TaaAnchor37"), "e82c4022ff"),
+        (sym("Row179TaaRow179TaaAnchor38"), "e8d13f22ff"), (sym("Row179TaaRow179TaaAnchor39"), "e84d3f22ff"),
+        (sym("Row179TaaRow179TaaAnchor40"), "e8f93e22ff"),
     ):
         resource(elf, original, "pair")
-    resource(0x029A0674, "e817a0ec00", "pair", 0x029A0693)
-    resource(0x029A06CD, "e8be9fec00", "pair", 0x029A06EC)
+    resource(sym("CreateRetailFirstOptionalNestedTaa2TargetPair"), "e817a0ec00", "pair", sym("Row179TaaRow179TaaSite15"))
+    resource(sym("CreateRetailSecondOptionalNestedTaa2TargetPair"), "e8be9fec00", "pair", sym("Row179TaaRow179TaaSite17"))
 
     def retire(elf, original, symbol, relocation=None):
         def emit(t):
@@ -145,11 +146,11 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
             t.replay(*(relocation or ()))
         install(elf, original, emit)
 
-    retire(0x062E7FF0, "554889e55350", "taa2_retire")
-    retire(0x062ED500, "488d05d9ef0504", "taa2_retire", (3, 7))
-    retire(0x062E9F2A, "4c8b77604889fb", "resource_retire")
-    retire(0x062C5D56, "488b1d0bd41005", "resource_retire", (3, 7))
-    retire(0x062B51F7, "488d3dcac51105", "resource_retire", (3, 7))
+    retire(sym("RetireRetailTaa2ReceiverEffect"), "554889e55350", "taa2_retire")
+    retire(sym("Row179TaaRow179TaaAnchor19"), "488d05d9ef0504", "taa2_retire", (3, 7))
+    retire(sym("RetireRetailTaa2ReceiverResources"), "4c8b77604889fb", "resource_retire")
+    retire(sym("Row179TaaRow179TaaAnchor21"), "488b1d0bd41005", "resource_retire", (3, 7))
+    retire(sym("Row179TaaRow179TaaAnchor22"), "488d3dcac51105", "resource_retire", (3, 7))
 
     def transient_pair(t):
         # RBX is the base owner. Forward the real caller, registration and description.
@@ -161,7 +162,7 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
         t.restore()
         t.replay(3, 7)
 
-    install(0x0386B6AF, "488b05f2e8b706", transient_pair)
+    install(sym("reference___stack_chk_guard_386b6af"), "488b05f2e8b706", transient_pair)
 
     def transient_slot(elf, original, symbol, slot, receiver, replay=None):
         def emit(t):
@@ -181,20 +182,20 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
         install(elf, original, emit)
 
     # Stock frees +60 and +78 first, then roots +58 and +70 in that order.
-    transient_slot(0x062E9FDD, "488b7b584885ff", "transient_root_retire", 0x58, "rbx")
-    transient_slot(0x062E9FF3, "488b7b704885ff", "transient_root_retire", 0x70, "rbx")
+    transient_slot(sym("RetireRetailTaa2FirstTransientBaseRoot"), "488b7b584885ff", "transient_root_retire", 0x58, "rbx")
+    transient_slot(sym("RetireRetailTaa2SecondTransientBaseRoot"), "488b7b704885ff", "transient_root_retire", 0x70, "rbx")
 
-    transient_slot(0x062EBB6D, "498b4e6048898540feffff", "transient_use_guard", 0x60, "r14")
-    transient_slot(0x062EC6DE, "48833ddad50f0400", "transient_use_guard", 0x78, "r14",
+    transient_slot(sym("Row179TaaRow179TaaAnchor26"), "498b4e6048898540feffff", "transient_use_guard", 0x60, "r14")
+    transient_slot(sym("Row179TaaRow179TaaAnchor27"), "48833ddad50f0400", "transient_use_guard", 0x78, "r14",
                    lambda t: t.replay(3, 8))
 
     def transient_fallback(t):
         t.emit("498b4658")
-        t.resume(0x062EC6C7)
+        t.resume(sym("Row179TaaTransientFallbackSite41"))
 
-    transient_slot(0x062ECBB8, "498b4658e906fbffff", "transient_use_guard", 0x58, "r14",
+    transient_slot(sym("LoadRetailTaa2BaseRootFallback"), "498b4658e906fbffff", "transient_use_guard", 0x58, "r14",
                    transient_fallback)
-    transient_slot(0x062ECB84, "c4c17c104658", "transient_use_guard", 0x58, "r14")
+    transient_slot(sym("ReadRetailTaa2TransientBaseBeforeEscapedCopy"), "c4c17c104658", "transient_use_guard", 0x58, "r14")
 
     def guard(elf, original, symbol, receiver=None, relocation=None):
         def emit(t):
@@ -212,19 +213,19 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
         install(elf, original, emit)
 
     for elf, original, receiver in (
-        (0x062EA618, "488b84c8a8020000", "r15"),
-        (0x062EA78B, "498b87d8010000", "r15"),
-        (0x062EB8C2, "4d8b9ed8010000", "r14"),
-        (0x062EC4AB, "4d8b96d8010000", "r14"),
-        (0x062EC8B0, "4d8b96d8010000", "r14"),
+        (sym("ReadRetailTaa2HistoryForRecording"), "488b84c8a8020000", "r15"),
+        (sym("Row179TaaRow179TaaAnchor43"), "498b87d8010000", "r15"),
+        (sym("load_selected_taa2_frame_shader_set"), "4d8b9ed8010000", "r14"),
+        (sym("Row179TaaRow179TaaAnchor45"), "4d8b96d8010000", "r14"),
+        (sym("Row179TaaRow179TaaAnchor46"), "4d8b96d8010000", "r14"),
     ):
         guard(elf, original, "taa2_native", receiver)
-    guard(0x062BB38F, "4c8b05a27d1105", "nested_native", relocation=(3, 7))
-    guard(0x062E7690, "488b3da1ba0e05", "nested_native", relocation=(3, 7))
+    guard(sym("Row179TaaRow179TaaAnchor30"), "4c8b05a27d1105", "nested_native", relocation=(3, 7))
+    guard(sym("Row179TaaRow179TaaAnchor31"), "488b3da1ba0e05", "nested_native", relocation=(3, 7))
     for elf, original in (
-        (0x0383902B, "4c8b15de87b907"), (0x03839684, "4c8b158581b907"),
-        (0x0383A13E, "488b05cb76b907"), (0x0383A1D3, "488b053676b907"),
-        (0x0383A280, "488b058975b907"), (0x0383A5F7, "488b051272b907"),
-        (0x0383A8E1, "488b05286fb907"),
+        (sym("GuardRetailTaaUtilitiesRecording"), "4c8b15de87b907"), (sym("Row179TaaRow179TaaAnchor48"), "4c8b158581b907"),
+        (sym("Row179TaaRow179TaaAnchor49"), "488b05cb76b907"), (sym("Row179TaaRow179TaaAnchor50"), "488b053676b907"),
+        (sym("Row179TaaRow179TaaAnchor51"), "488b058975b907"), (sym("Row179TaaRow179TaaAnchor52"), "488b051272b907"),
+        (sym("Row179TaaRow179TaaAnchor53"), "488b05286fb907"),
     ):
         guard(elf, original, "utilities_native", relocation=(3, 7))

@@ -40,6 +40,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import hashlib
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -54,17 +55,17 @@ _SYMBOLS = {
 IS_NATIVE = b"skylinevice_rawview_pool_is_native"
 EXPORTS = tuple(_SYMBOLS.values()) + (IS_NATIVE,)
 
-PLACE = 0x01357E72  # inside 01357CF0
+PLACE = sym("RawviewPoolPlace")  # inside 01357CF0
 PLACE_ORIGINAL = "0fb7730c8b4308"  # movzx esi,[rbx+0Ch]; mov eax,[rbx+8]
-PLACE_JOIN = 0x013582B5  # mov rax,[r14]; jmp epilogue (stock success join)
-PLACE_FAIL = 0x01358007  # stock INT 41 (descriptor validation failure)
-ARRAY = 0x0135712D  # inside 01356D80
+PLACE_JOIN = sym("RawviewPoolPlaceJoin")  # mov rax,[r14]; jmp epilogue (stock success join)
+PLACE_FAIL = sym("RawviewPoolPlaceFail")  # stock INT 41 (descriptor validation failure)
+ARRAY = sym("RawviewPoolArray")  # inside 01356D80
 ARRAY_ORIGINAL = "410fb7750c"  # movzx esi,[r13+0Ch]
-ARRAY_JOIN = 0x0135723B  # lea rax,[A3DB230]: stock continuation after the block
-ARRAY_FAIL = 0x01357C38  # stock pool-exhaustion INT 41 + UD2
-INDEX = 0x01375960
+ARRAY_JOIN = sym("RawviewPoolArrayJoin")  # lea rax,[A3DB230]: stock continuation after the block
+ARRAY_FAIL = sym("RawviewPoolArrayFail")  # stock pool-exhaustion INT 41 + UD2
+INDEX = sym("RawviewPoolIndex")
 INDEX_PROLOGUE = "554889e541574156"
-RETIRE = 0x002F2734  # inside 02F2630, behind the prim_misc store cut at 002F272C
+RETIRE = sym("RawviewPoolRetire")  # inside 02F2630, behind the prim_misc store cut at 002F272C
 RETIRE_ORIGINAL = "4c8b732841f6461102"  # mov r14,[rbx+28h]; test byte [r14+11h],2
 
 # w2-10: 00AC46D0 (fix-up of one serialized raw-buffer root, class 0A3DB270; callers 0227409D
@@ -74,10 +75,10 @@ RETIRE_ORIGINAL = "4c8b732841f6461102"  # mov r14,[rbx+28h]; test byte [r14+11h]
 # (`[slot+0xC] = 0x30005004`, 00AC4882..00AC492E). Same owner/export as ARRAY with RBX = root.
 # 1 skips to the epilogue 00AC4933 (stock join of the null-aux and success paths), 3 takes the
 # stock pool INT 41 at 00AC4A71, 0 replays the two displaced instructions.
-ROOT_RAW = 0x00AC4841  # inside 00AC46D0
+ROOT_RAW = sym("RawviewPoolRootRaw")  # inside 00AC46D0
 ROOT_RAW_ORIGINAL = "0fb7730c8b4308"  # movzx esi,[rbx+0Ch]; mov eax,[rbx+8]
-ROOT_RAW_JOIN = 0x00AC4933
-ROOT_RAW_FAIL = 0x00AC4A71
+ROOT_RAW_JOIN = sym("RawviewPoolRootRawJoin")
+ROOT_RAW_FAIL = sym("RawviewPoolRootRawFail")
 
 WINDOWS = (
     (PLACE, PLACE_ORIGINAL),
@@ -89,58 +90,58 @@ WINDOWS = (
 
 # Stock edges the contract relies on (check-only).
 ANCHORS = (
-    (0x01357E62, "488b4b284889034885c90f8443040000"),  # rcx=[rbx+28h]; [rbx]=vt; test rcx; jz join
+    (sym("RawviewPoolAnchorsAnchor58"), "488b4b284889034885c90f8443040000"),  # rcx=[rbx+28h]; [rbx]=vt; test rcx; jz join
     (PLACE_JOIN, "498b06e956fdffff"),
     (PLACE_FAIL, "cd41488b05"),
-    (0x01357C38, "cd410f0b"),
-    (0x0135711C, "498b4d28498945004885c90f840e010000"),  # rcx=[r13+28h]; [r13]=vt; test; jz join
+    (sym("RawviewPoolArrayFail"), "cd410f0b"),
+    (sym("RawviewPoolAnchorsAnchor60"), "498b4d28498945004885c90f840e010000"),  # rcx=[r13+28h]; [r13]=vt; test; jz join
     (ARRAY_JOIN, "488d05ee3f0809"),
-    (0x01357EE9, "4c8b2d906d060d"),  # 01357CF0 pool-table base read
-    (0x013571AB, "4c8b25ce7a060d"),  # 01356D80 pool-table base read
-    (0x013759AD, "488b1dcc92040d"),  # 01375960 pool-table base read
-    (0x002F2734 + 9, "498b06"),
-    (0x084E5A2A, "e831ffe8f8"),  # call 01375960 in the index constructor 084E59A0
-    (0x0137585E, "4c89f85b41"),  # after the prim_misc-owned call at 01375859
+    (sym("RawviewPoolAnchorsAnchor61"), "4c8b2d906d060d"),  # 01357CF0 pool-table base read
+    (sym("RawviewPoolAnchorsAnchor62"), "4c8b25ce7a060d"),  # 01356D80 pool-table base read
+    (sym("RawviewPoolAnchorsAnchor63"), "488b1dcc92040d"),  # 01375960 pool-table base read
+    (sym("RawviewPoolRetire") + 9, "498b06"),
+    (sym("RawviewPoolAnchorsAnchor64"), "e831ffe8f8"),  # call 01375960 in the index constructor 084E59A0
+    (sym("RawviewPoolAnchorsAnchor65"), "4c89f85b41"),  # after the prim_misc-owned call at 01375859
     # direct callers of 01357CF0 / 01356D80 (every one reaches the cuts)
-    (0x0135674F, "e89c150000"),
-    (0x01357579, "e872070000"),
-    (0x064A871B, "e8d0f5eafa"),
-    (0x084E3297, "e8544ae7f8"),
-    (0x08BB9C39, "e8b2e079f8"),
-    (0x01356A3B, "e840030000"),
-    (0x084E30E1, "e89a3ce7f8"),
-    (0x084E33A7, "e8d439e7f8"),
+    (sym("RawviewPoolAnchorsAnchor66"), "e89c150000"),
+    (sym("RawviewPoolAnchorsAnchor67"), "e872070000"),
+    (sym("RawviewPoolAnchorsAnchor68"), "e8d0f5eafa"),
+    (sym("RawviewPoolAnchorsAnchor69"), "e8544ae7f8"),
+    (sym("RawviewPoolAnchorsAnchor70"), "e8b2e079f8"),
+    (sym("RawviewPoolAnchorsAnchor71"), "e840030000"),
+    (sym("RawviewPoolAnchorsAnchor72"), "e89a3ce7f8"),
+    (sym("RawviewPoolAnchorsAnchor73"), "e8d439e7f8"),
     # w2-10: 00AC46D0 raw-root block (aux publish, guard, pool read, V# words, join, failure).
-    (0x00AC480B, "488d0dce458d0948890848895808c640101466c74016ffffc74012ffffffff"),
-    (0x00AC4831, "488b4b284889034885c90f84f2000000"),  # rcx=[rbx+28h]; [rbx]=vt; test; jz join
-    (0x00AC48AA, "488b0dcfa38f0d"),  # 00AC46D0 pool-table base read
-    (0x00AC4914, "41c744240c04500030"),  # [slot+0Ch] = 30005004h (raw, as 01357215)
+    (sym("RawviewPoolAnchorsAnchor74"), "488d0dce458d0948890848895808c640101466c74016ffffc74012ffffffff"),
+    (sym("RawviewPoolAnchorsAnchor75"), "488b4b284889034885c90f84f2000000"),  # rcx=[rbx+28h]; [rbx]=vt; test; jz join
+    (sym("RawviewPoolAnchorsAnchor76"), "488b0dcfa38f0d"),  # 00AC46D0 pool-table base read
+    (sym("RawviewPoolAnchorsAnchor77"), "41c744240c04500030"),  # [slot+0Ch] = 30005004h (raw, as 01357215)
     (ROOT_RAW_JOIN, "4883c4085b415c415d415e415f5dc3"),
     (ROOT_RAW_FAIL, "cd410f0b"),
-    (0x0227409D, "e82e0685fe"),  # call 00AC46D0 in 02274090
-    (0x00AC45EC, "e9df000000"),  # tail jmp 00AC46D0 in 00AC44F0
+    (sym("RawviewPoolAnchorsAnchor78"), "e82e0685fe"),  # call 00AC46D0 in 02274090
+    (sym("RawviewPoolAnchorsAnchor79"), "e9df000000"),  # tail jmp 00AC46D0 in 00AC44F0
 )
 # The 18 INT 41 sites of the three bodies (stock assertions that stay reachable).
 INT41_SITES = (
-    0x01356DD3, 0x013576A4, 0x013576AD, 0x013576B6, 0x013576BF, 0x013576C8, 0x013576D1,
-    0x013576E5, 0x0135771F, 0x01357728, 0x01357C38, 0x01357D62, 0x01357DC5, 0x01358007,
-    0x013580E5, 0x013582D8, 0x0135830F, 0x01375AD4,
+    sym("RawviewPoolInt41SitesSite12"), sym("RawviewPoolInt41SitesSite13"), sym("RawviewPoolInt41SitesSite14"), sym("RawviewPoolInt41SitesSite15"), sym("RawviewPoolInt41SitesSite16"), sym("RawviewPoolInt41SitesSite17"), sym("RawviewPoolInt41SitesSite18"),
+    sym("RawviewPoolInt41SitesSite19"), sym("RawviewPoolInt41SitesSite20"), sym("RawviewPoolInt41SitesSite21"), sym("RawviewPoolArrayFail"), sym("RawviewPoolInt41SitesSite23"), sym("RawviewPoolInt41SitesSite24"), sym("RawviewPoolPlaceFail"),
+    sym("RawviewPoolInt41SitesSite26"), sym("RawviewPoolInt41SitesSite27"), sym("RawviewPoolInt41SitesSite28"), sym("RawviewPoolInt41SitesSite29"),
 )
-ANCHORS += tuple((va, "cd41") for va in INT41_SITES if va not in (0x01357C38, 0x01358007))
+ANCHORS += tuple((va, "cd41") for va in INT41_SITES if va not in (sym("RawviewPoolArrayFail"), sym("RawviewPoolPlaceFail")))
 
 # Whole stock bodies the Rust port mirrors (ELF SHA-256 prefixes).
 BODIES = (
-    (0x01357CF0, 0x01358319, "70ca0bcc70002ce0"),  # 01357CF0 root placement
-    (0x01375960, 0x01375ADD, "2c58ff28f91399d4"),  # 01375960 index view (same pin as prim_misc)
+    (sym("RawviewPoolBodiesSite80"), sym("RawviewPoolBodiesSite81"), "70ca0bcc70002ce0"),  # 01357CF0 root placement
+    (sym("RawviewPoolIndex"), sym("PrimMiscBodiesSite30"), "2c58ff28f91399d4"),  # 01375960 index view (same pin as prim_misc)
 )
 # 01356D80 reads the guest TLS (`mov reg, fs:0`, 9 bytes) at 26 sites that the staged PE replaces
 # with a 5-byte jmp to its TLS shim plus nops. Everything else must be byte-identical.
-MASKED_BODY = (0x01356D80, 0x01357CEC, "fc4643872fd32104")
+MASKED_BODY = (sym("RawviewPoolMaskedBodySite30"), sym("RawviewPoolMaskedBodySite31"), "fc4643872fd32104")
 TLS_SITES = (
-    0x01356E1F, 0x01356EDD, 0x01356FB9, 0x013572BB, 0x013572F9, 0x013573A5, 0x01357415,
-    0x0135748E, 0x0135776D, 0x01357793, 0x0135780A, 0x0135783F, 0x01357880, 0x013578EE,
-    0x01357936, 0x01357960, 0x013579D6, 0x01357A0E, 0x01357A2A, 0x01357AA5, 0x01357AC1,
-    0x01357B40, 0x01357B58, 0x01357BD7, 0x01357C08, 0x01357CB8,
+    sym("RawviewPoolTlsSitesSite32"), sym("RawviewPoolTlsSitesSite33"), sym("RawviewPoolTlsSitesSite34"), sym("RawviewPoolTlsSitesSite35"), sym("RawviewPoolTlsSitesSite36"), sym("RawviewPoolTlsSitesSite37"), sym("RawviewPoolTlsSitesSite38"),
+    sym("RawviewPoolTlsSitesSite39"), sym("RawviewPoolTlsSitesSite40"), sym("RawviewPoolTlsSitesSite41"), sym("RawviewPoolTlsSitesSite42"), sym("RawviewPoolTlsSitesSite43"), sym("RawviewPoolTlsSitesSite44"), sym("RawviewPoolTlsSitesSite45"),
+    sym("RawviewPoolTlsSitesSite46"), sym("RawviewPoolTlsSitesSite47"), sym("RawviewPoolTlsSitesSite48"), sym("RawviewPoolTlsSitesSite49"), sym("RawviewPoolTlsSitesSite50"), sym("RawviewPoolTlsSitesSite51"), sym("RawviewPoolTlsSitesSite52"),
+    sym("RawviewPoolTlsSitesSite53"), sym("RawviewPoolTlsSitesSite54"), sym("RawviewPoolTlsSitesSite55"), sym("RawviewPoolTlsSitesSite56"), sym("RawviewPoolTlsSitesSite57"),
 )
 
 
@@ -156,9 +157,9 @@ def masked_body(body):
     return bytes(out)
 # Title tables read at runtime (identity pinned by head bytes), shared with prim_misc.
 TABLES = (
-    (0x09EC51A0, "000000000000000001000000"),
-    (0x09EC5760, "000000000000000000000001"),
-    (0x09E8DC40, "800000008000000080000000"),
+    (sym("ClearFormatNumericConversionTable"), "000000000000000001000000"),
+    (sym("ClearAliasFormatTable"), "000000000000000000000001"),
+    (sym("RetailEngineSelectorStrideBits"), "800000008000000080000000"),
 )
 
 

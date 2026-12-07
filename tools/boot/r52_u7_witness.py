@@ -13,10 +13,14 @@ import argparse
 import sys
 from pathlib import Path
 
+import sys as _symbols_sys
+_symbols_sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "title-startup"))
+from installers.symbols import sym as _symbol
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from r25_witness_gen import Emitter, Elf, Pe, W, d, decode, q
 
-ROW_CALL = 0x08ABEFBD
+ROW_CALL = _symbol("WitnessR52U7WitnessRowCall1")
 
 
 def witnesses():

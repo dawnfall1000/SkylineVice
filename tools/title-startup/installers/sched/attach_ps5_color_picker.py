@@ -28,27 +28,28 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_color_picker_admit", b"skylinevice_color_picker_pass")
 # (site, original bytes, mode, join)
-REDUCTION = (0x013182FD, "48833dbb190d0900", 0, 0x01318766)
-SET_PICKED = (0x0131761D, "48833d9b260d0900", 1, 0x01317B27)
+REDUCTION = (sym("ColorPickerReductionAnchor1"), "48833dbb190d0900", 0, sym("ColorPickerAnchorsAnchor9"))
+SET_PICKED = (sym("ColorPickerSetPickedAnchor3"), "48833d9b260d0900", 1, sym("ColorPickerAnchorsAnchor12"))
 WINDOWS = (REDUCTION, SET_PICKED)
 # (site, original bytes = CALL 00219990, mode); receiver is in RCX (01317D4B).
-RASTER = (0x01317D61, "e82a1cf0fe", 2)
+RASTER = (sym("ColorPicker_RasterBranchEntry"), "e82a1cf0fe", 2)
 ANCHORS = (
     # 01317B80: stock gates (u8 +39A8, BED1A38), the 0x24 clamp, its rejoin stub, the stock dispatch
-    (0x013182D9, "8a87a839000084c00f847f04000048833d4997bb0a000f84710400003c240f83aa0c0000"),
-    (0x01318FA7, "c687a839000023e94af3ffff"),
-    (0x01318744, "41c6862421010001e82f8460ff"),
-    (0x01318766, "48833d52150d0900"),
+    (sym("ColorPickerAnchorsAnchor6"), "8a87a839000084c00f847f04000048833d4997bb0a000f84710400003c240f83aa0c0000"),
+    (sym("ColorPickerAnchorsAnchor7"), "c687a839000023e94af3ffff"),
+    (sym("ColorPickerAnchorsAnchor8"), "41c6862421010001e82f8460ff"),
+    (sym("ColorPickerAnchorsAnchor9"), "48833d52150d0900"),
     # 013175E0: stock gates (u16 +49AC, BED1A40), the stock dispatch, the epilogue join
-    (0x01317600, "0fb79fac49000085db0f841805000048833d29a4bb0a000f840a050000"),
-    (0x01317AD7, "41c6862421010001e89c9060ff"),
-    (0x01317B27, "498b4500483b45d0753a4883c4585b415c415d41"),
+    (sym("ColorPickerAnchorsAnchor10"), "0fb79fac49000085db0f841805000048833d29a4bb0a000f840a050000"),
+    (sym("ColorPickerAnchorsAnchor11"), "41c6862421010001e89c9060ff"),
+    (sym("ColorPickerAnchorsAnchor12"), "498b4500483b45d0753a4883c4585b415c415d41"),
     # 01317B80: receiver load and the nonempty raster gate to the 01318766 join
-    (0x01317D4B, "488b4d888a81b83400000a81a83400000f84050a0000"),
+    (sym("ColorPickerAnchorsAnchor13"), "488b4d888a81b83400000a81a83400000f84050a0000"),
 )
 
 

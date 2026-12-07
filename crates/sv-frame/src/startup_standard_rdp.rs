@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 const EFFECT_NAME: &str = "standard_rdp_base";
 const STOCK_EFFECT_RVA: usize = 0x0E40_52C8;
-const FULL_FXDB_READY_RVA: usize = 0x0E40_2031;
+static FULL_FXDB_READY_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailFullModeOneFxdbReady") + 0x10000);
 const PREFIX_COUNT: usize = 2;
 const STOCK_SEMANTICS: u32 = 0x1_0000;
 const INVALID_SEMANTICS: u32 = 0x2_0000;
@@ -124,7 +125,7 @@ pub unsafe fn prepare<S: Default + Send + Sync + 'static>(image: *mut u8, lookup
         ensure!(!image.is_null(), "missing default effect title image");
         let full = lookup()?;
         ensure!(
-            unsafe { image.add(FULL_FXDB_READY_RVA).read() } == 1,
+            unsafe { image.add((*FULL_FXDB_READY_RVA)).read() } == 1,
             "stock full FXDB ready byte is cold"
         );
         if !full.contains_effect(EFFECT_NAME) {

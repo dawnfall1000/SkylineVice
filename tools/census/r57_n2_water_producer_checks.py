@@ -24,6 +24,10 @@ import struct
 import sys
 from pathlib import Path
 
+import sys as _dump_sys
+_dump_sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dump_path import shader_argument
+
 from r54_p7_water_checks import ELF, INTEG, STOCK, MD, Elf, Pe
 from r55_n2_ctx_checks import verify_semantics  # noqa: F401  (0299A290 cell -> key table)
 from r30_w4_programs import parse  # noqa: F401
@@ -158,8 +162,9 @@ def main():
     p.add_argument('--elf', default=ELF, type=Path)
     p.add_argument('--stock', default=STOCK, type=Path)
     p.add_argument('--base-stage', default=INTEG, type=Path, help='stage without the r57 cuts')
-    p.add_argument('--archive', default=Path('G:/GTAVIPS5/shaders.rpf'), type=Path)
+    p.add_argument('--archive', type=Path)
     a = p.parse_args()
+    a.archive = shader_argument(p, a.archive)
     elf, stock = Elf(a.elf), Pe(a.stock)
     baseline = Pe(a.base_stage) if a.base_stage.exists() else None
     for va, raw in water.windows():

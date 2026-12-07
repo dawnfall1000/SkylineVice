@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -44,34 +45,34 @@ def install_deferred_frame_targets(scene_code, scene_code_rva, export_iat_rva, a
 
     # The source helpers have resolved the actual selected context dimensions at
     # RBP-6Eh. All stock conditional outputs have been published at this cut.
-    install(0x0386B19A, "498b0424483b45d8", "publish", "488d7592")
+    install(sym("DeferredFrameTargetsDeferredFrameTargetsAnchor1"), "498b0424483b45d8", "publish", "488d7592")
 
     for site, stock, slot in (
-        (0x064DD462, "488b3d57d72107", 0x0D6FABC0),
-        (0x064DD4DC, "488b3de5d62107", 0x0D6FABC8),
-        (0x064DD556, "488b3d73d62107", 0x0D6FABD0),
-        (0x064DD5D0, "488b3d01d62107", 0x0D6FABD8),
-        (0x064DD64A, "488b3d8fd52107", 0x0D6FABE0),
-        (0x064DD6C4, "488b3d1dd52107", 0x0D6FABE8),
-        (0x064DD7C3, "488b3d16262207", 0x0D6FFDE0),
-        (0x064DD83D, "488b3da4252207", 0x0D6FFDE8),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor2"), "488b3d57d72107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal29")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor4"), "488b3de5d62107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal5")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor6"), "488b3d73d62107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal7")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor8"), "488b3d01d62107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal9")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor10"), "488b3d8fd52107", sym("TemporalReconstructionInputReference28")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor12"), "488b3d1dd52107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal13")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor14"), "488b3d16262207", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal15")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor16"), "488b3da4252207", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal17")),
     ):
         install(site, stock, "retire", b"\xbe" + struct.pack("<I", slot), (3, 7))
 
     # Actual packet preparation and backing tracking. The stock CPU format
     # recipe at 0253192B is unaffected.
     for site, stock, slot in (
-        (0x011E1F8B, "488b054e8c510c", 0x0D6FABE0),  # Eighth color attachment.
-        (0x0120C174, "488b1d65ea4e0c", 0x0D6FABE0),  # Single-color motion draw.
-        (0x03839CAD, "488b052c0fec09", 0x0D6FABE0),  # TAA utilities source.
-        (0x03842134, "488b15a58aeb09", 0x0D6FABE0),  # Temporal reconstruction input.
-        (0x011E9A88, "488b05f996d10a", 0),
-        (0x0633B2E8, "4c8b05a17ebc05", 0),
-        (0x0092A484, "488b353507dd0c", 0x0D6FABC0),
-        (0x0092A4CD, "488b351407dd0c", 0x0D6FABE8),
-        (0x0092A509, "488b05d058dd0c", 0x0D6FFDE0),
-        (0x011EB513, "488b0da648510c", 0),
-        (0x036B46B8, "488b05e9ea8408", 0x0BF031A8),
-        (0x0642B1AB, "488b05ee7fad05", 0x0BF031A0),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor18"), "488b054e8c510c", sym("TemporalReconstructionInputReference28")),  # Eighth color attachment.
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor20"), "488b1d65ea4e0c", sym("TemporalReconstructionInputReference28")),  # Single-color motion draw.
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor22"), "488b052c0fec09", sym("TemporalReconstructionInputReference28")),  # TAA utilities source.
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor24"), "488b15a58aeb09", sym("TemporalReconstructionInputReference28")),  # Temporal reconstruction input.
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor26"), "488b05f996d10a", 0),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor27"), "4c8b05a17ebc05", 0),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor28"), "488b353507dd0c", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal29")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor30"), "488b351407dd0c", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal13")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor32"), "488b05d058dd0c", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal15")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor34"), "488b0da648510c", 0),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor35"), "488b05e9ea8408", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal36")),
+        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor37"), "488b05ee7fad05", sym("MotionFieldCompanionView")),
     ):
         install(site, stock, "guard", b"\xbe" + struct.pack("<I", slot), (3, 7))

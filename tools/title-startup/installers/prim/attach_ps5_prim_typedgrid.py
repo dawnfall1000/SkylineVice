@@ -18,24 +18,25 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_prim_typedgrid_entry", b"skylinevice_prim_typedgrid_lifecycle")
-ROOT = 0x025D58D0
-RAW = 0x0135DB40
-SAMPLED = 0x014CCAA0
+ROOT = sym("CreateRetailTypedDisplayGridBuffer")
+RAW = sym("PrimRawviewRaw")
+SAMPLED = sym("CreateRetailBufferSampledViewAlias")
 PROLOGUE = "554889e541574156"
 ENTRY_WINDOWS = ((ROOT, PROLOGUE), (SAMPLED, PROLOGUE))
-RECREATE = 0x01BC4FDB
+RECREATE = sym("PrimTypedgridRecreate")
 LIFECYCLE_WINDOWS = (
     (RECREATE, "48833d2d054f0b000f85f5050000"),
-    (0x01BC55DE, "488b3d53ff4e0b"),  # recreate: first alias release
-    (0x01BC5606, "488b3d03ff4e0b"),  # recreate: first root release
-    (0x062F3A02, "488b1d2f1bdc06"),  # teardown: first alias handling
-    (0x062F3AA8, "488b3d611adc06"),  # teardown: first root release
-    (0x03C627DD, "c5f811052b2d4509"),  # clear publications before init
+    (sym("PrimTypedgridLifecycleWindowsAnchor6"), "488b3d53ff4e0b"),  # recreate: first alias release
+    (sym("PrimTypedgridLifecycleWindowsAnchor7"), "488b3d03ff4e0b"),  # recreate: first root release
+    (sym("PrimTypedgridLifecycleWindowsAnchor8"), "488b1d2f1bdc06"),  # teardown: first alias handling
+    (sym("PrimTypedgridLifecycleWindowsAnchor9"), "488b3d611adc06"),  # teardown: first root release
+    (sym("PrimTypedgridLifecycleWindowsAnchor10"), "c5f811052b2d4509"),  # clear publications before init
 )
-PRERENDER_STORE = 0x025D5B20
+PRERENDER_STORE = sym("ComputeRetailBufferByteExtent")
 PRERENDER_WINDOW = "0fafd685d2"  # imul edx,esi; test edx,edx (stock JE follows)
 WINDOWS = ENTRY_WINDOWS + LIFECYCLE_WINDOWS + ((PRERENDER_STORE, PRERENDER_WINDOW),)
 
@@ -56,13 +57,13 @@ def prerender_thunk(base, iat):
     t.emit("83f804")
     t.rel("0f85", "reject")
     t.restore()
-    t.resume(0x025D5BBF)  # stock embedded-view validation assert, not a bypass
+    t.resume(sym("PrimTypedgridPrerenderThunkSite11"))  # stock embedded-view validation assert, not a bypass
     t.at("allocation_failure")
     t.restore()
-    t.resume(0x025D5BB0)  # real backing allocation failure: stock free and null
+    t.resume(sym("Row180HairGlobalBuffersAnchorsAnchor77"))  # real backing allocation failure: stock free and null
     t.at("ready")
     t.restore()
-    t.resume(0x025D5AFA)  # stock canary and RAX=RBX return
+    t.resume(sym("PrimTypedgridPrerenderThunkSite13"))  # stock canary and RAX=RBX return
     t.at("stock")
     t.restore()
     t.replay()  # set original flags for the stock zero-size JE
@@ -104,18 +105,18 @@ def lifecycle_thunk(base, elf, iat, original):
         t.rel("0f87", "reject")
         t.rel("0f82", "stock")
         t.restore()
-        t.resume(0x01BC55DE)  # same release path as a non-null stock root
+        t.resume(sym("PrimTypedgridLifecycleWindowsAnchor6"))  # same release path as a non-null stock root
         t.at("stock")
         t.restore()
-        t.rel("48833d", _pe(0x0D0B5510) - 1)  # CMP disp32 precedes the imm8
+        t.rel("48833d", _pe(sym("PrimTypedgridLifecycleThunkGlobal17")) - 1)  # CMP disp32 precedes the imm8
         t.emit("00")
-        t.rel("0f85", _pe(0x01BC55DE))
+        t.rel("0f85", _pe(sym("PrimTypedgridLifecycleWindowsAnchor6")))
         t.resume()
     else:
         t.emit("85c0")
         t.rel("0f85", "reject")
         t.restore()
-        t.replay(4, 8) if elf == 0x03C627DD else t.replay(3, 7)
+        t.replay(4, 8) if elf == sym("PrimTypedgridLifecycleWindowsAnchor10") else t.replay(3, 7)
     return t.finish()
 
 

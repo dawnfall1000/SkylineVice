@@ -18,6 +18,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -29,119 +30,119 @@ EXPORTS = (b"skylinevice_row180_ph_g2",)
 # state: null-result, allow-AL=0/1, or void native continuation.
 # qv exits via the real destructor of the temporary quad vertex shell.
 PRODUCERS = (
-    (0x02C22A0A, "e891feffff", "pointer"),
-    (0x02C22A46, "e865beffff", "pointer"),
-    (0x02C22A52, "e829000000", "void"),
-    (0x063EF56F, "e8fcfd82fc", "qv"),
-    (0x063EF5AE, "e8fdf282fc", "pointer"),
-    (0x063EF5BA, "e8c13483fc", "void"),
-    (0x02C1BF9B, "e8e0410000", "pointer"),
-    (0x02C1BFB0, "e8fb280000", "pointer"),
-    (0x02C21182, "e8e9e1ffff", "bool"),
-    (0x02C211DE, "e8ad878afe", "pointer"),
-    (0x02C21235, "e856878afe", "pointer"),
-    (0x02C22ED4, "e8c7f9ffff", "pointer"),
-    (0x02C22F04, "e807d0ffff", "pointer"),
-    (0x0386A19B, "e8f0040000", "rax"),
-    (0x0386A1FC, "e88f040000", "rax"),
-    (0x0386A25E, "e82d040000", "rax"),
-    (0x0386A2F4, "e897030000", "rax"),
-    (0x0386A353, "e838030000", "rax"),
-    (0x0386A3B2, "e8d9020000", "rax"),
-    (0x0386A455, "e836020000", "rax"),
-    (0x0386A4DF, "e8ac010000", "rax"),
-    (0x0386A55C, "e8ef000000", "rax"),
-    (0x0386A607, "e884000000", "rax"),
-    (0x0386A1B5, "e846f535fe", "pointer"),
-    (0x0386A216, "e8e5f435fe", "pointer"),
-    (0x0386A278, "e883f435fe", "pointer"),
-    (0x0386A30F, "e8ecf335fe", "pointer"),
-    (0x0386A36E, "e88df335fe", "pointer"),
-    (0x0386A3CD, "e82ef335fe", "pointer"),
-    (0x0386A46F, "e88cf235fe", "pointer"),
-    (0x0386A4F9, "e802f235fe", "pointer"),
-    (0x03509410, "e87b05fcfd", "pointer"),
-    (0x02C1CC99, "e8e2340000", "pointer"),
-    (0x02C1CCD8, "e8d31b0000", "pointer"),
-    (0x02C1CF9A, "e8e1310000", "pointer"),
-    (0x02C1CFC2, "e8e9180000", "pointer"),
-    (0x035095D4, "e837f6e4fd", "void"),
-    (0x035095E0, "e82bf6e4fd", "void"),
-    (0x03509891, "e8fa00fcfd", "pointer"),
-    (0x035098EC, "e89f00fcfd", "pointer"),
-    (0x035099DE, "e87d990cff", "void"),
+    (sym("Row180PhG2Pointer9"), "e891feffff", "pointer"),
+    (sym("Row180PhG2Pointer10"), "e865beffff", "pointer"),
+    (sym("Row180PhG2Void"), "e829000000", "void"),
+    (sym("Row180PhG2ProducersAnchor4"), "e8fcfd82fc", "qv"),
+    (sym("Row180PhG2Pointer24"), "e8fdf282fc", "pointer"),
+    (sym("Row180PhG2Void5"), "e8c13483fc", "void"),
+    (sym("Row180PhG2Pointer"), "e8e0410000", "pointer"),
+    (sym("Row180PhG2Pointer2"), "e8fb280000", "pointer"),
+    (sym("Row180PhG2Bool"), "e8e9e1ffff", "bool"),
+    (sym("Row180PhG2Pointer7"), "e8ad878afe", "pointer"),
+    (sym("Row180PhG2Pointer8"), "e856878afe", "pointer"),
+    (sym("Row180PhG2Pointer11"), "e8c7f9ffff", "pointer"),
+    (sym("Row180PhG2Pointer12"), "e807d0ffff", "pointer"),
+    (sym("Row180PhG2ProducersAnchor14"), "e8f0040000", "rax"),
+    (sym("Row180PhG2ProducersAnchor15"), "e88f040000", "rax"),
+    (sym("Row180PhG2ProducersAnchor16"), "e82d040000", "rax"),
+    (sym("Row180PhG2ProducersAnchor17"), "e897030000", "rax"),
+    (sym("Row180PhG2ProducersAnchor18"), "e838030000", "rax"),
+    (sym("Row180PhG2ProducersAnchor19"), "e8d9020000", "rax"),
+    (sym("Row180PhG2ProducersAnchor20"), "e836020000", "rax"),
+    (sym("Row180PhG2ProducersAnchor21"), "e8ac010000", "rax"),
+    (sym("Row180PhG2ProducersAnchor22"), "e8ef000000", "rax"),
+    (sym("Row180PhG2ProducersAnchor23"), "e884000000", "rax"),
+    (sym("Row180PhG2Pointer16"), "e846f535fe", "pointer"),
+    (sym("Row180PhG2Pointer17"), "e8e5f435fe", "pointer"),
+    (sym("Row180PhG2Pointer18"), "e883f435fe", "pointer"),
+    (sym("Row180PhG2Pointer19"), "e8ecf335fe", "pointer"),
+    (sym("Row180PhG2Pointer20"), "e88df335fe", "pointer"),
+    (sym("Row180PhG2Pointer21"), "e82ef335fe", "pointer"),
+    (sym("Row180PhG2Pointer22"), "e88cf235fe", "pointer"),
+    (sym("Row180PhG2Pointer23"), "e802f235fe", "pointer"),
+    (sym("Row180PhG2Pointer13"), "e87b05fcfd", "pointer"),
+    (sym("Row180PhG2Pointer3"), "e8e2340000", "pointer"),
+    (sym("Row180PhG2Pointer4"), "e8d31b0000", "pointer"),
+    (sym("Row180PhG2Pointer5"), "e8e1310000", "pointer"),
+    (sym("Row180PhG2Pointer6"), "e8e9180000", "pointer"),
+    (sym("Row180PhG2Void2"), "e837f6e4fd", "void"),
+    (sym("Row180PhG2Void3"), "e82bf6e4fd", "void"),
+    (sym("Row180PhG2Pointer14"), "e8fa00fcfd", "pointer"),
+    (sym("Row180PhG2Pointer15"), "e89f00fcfd", "pointer"),
+    (sym("Row180PhG2Void4"), "e87d990cff", "void"),
 )
 
 # These are original direct RIP-relative loads. RETIRE replays the null load
 # after removing the side registry entry. All other listed reads fail closed.
 READERS = (
-    (0x063F16AF, "488b3d7a679c05"), (0x063F16D5, "488b1d5c679c05"),
-    (0x06401D14, "488b0515619b05"), (0x06401D1B, "488b0d16619b05"),
-    (0x06491629, "488b05c0e5a805"), (0x06491640, "488b05b1e5a805"),
-    (0x06505BE4, "488b1505a0a105"), (0x06505CC7, "488b152a9fa105"),
-    (0x0323437D, "488b15d46dcf08"), (0x06349CB5, "488b0d9c14be05"),
-    (0x00193013, "488d15264dc20b"), (0x063F2ADF, "4c8d2d5a529c05"),
-    (0x063F30F7, "488d15424c9c05"), (0x063F316D, "4c8d2dcc4b9c05"),
-    (0x063F5804, "488b0d4d259c05"), (0x063F5812, "488b054f259c05"),
-    (0x063F581D, "4c8b0dbc259c05"), (0x063F5835, "488b0d94259c05"),
-    (0x063FD524, "488b3d2da89b05"), (0x063FF530, "488b3d21889b05"),
-    (0x064004A3, "488d150e799b05"), (0x0640064E, "488b3d03779b05"),
-    (0x064049E6, "488d1553339b05"),
-    (0x063F1309, "488b3d986a9c05"), (0x063F1326, "488b1d836a9c05"),
-    (0x063F13C0, "488b3d596a9c05"), (0x063F13DD, "488b1d446a9c05"),
-    (0x06466EE5, "488b05fcafa605"), (0x06466F48, "488b05a1afa605"), (0x06466F86, "488b0563afa605"),
-    (0x06468FB8, "488b05298fa605"), (0x0646901B, "488b05ce8ea605"), (0x06469059, "488b05908ea605"),
-    (0x064E4CB5, "488b3d2cd29e05"), (0x064E4CC1, "488b3d28d29e05"),
-    (0x03160E5F, "488d0d4aeddb08"), (0x031613BE, "488d0debe7db08"),
-    (0x031613D3, "488d0dd6e7db08"), (0x031619D7, "488d0dd2e1db08"),
-    (0x06505B09, "0fb705b2a0a105"), (0x06505B1B, "488d158ea0a105"), (0x06505B4A, "488d055fa0a105"),
-    (0x06505BAA, "0fb70511a0a105"), (0x06505BBC, "488d15ed9fa105"),
-    (0x065079D4, "488d0dd581a105"), (0x06507EF3, "488d0db67ca105"),
-    (0x06508CDF, "488d0dca6ea105"), (0x065092E7, "488d0dc268a105"),
-    (0x035093AB, "488b3da61da208"), (0x0699E707, "488b3d4aca5805"),
-    (0x0699E640, "488b1dc1c95805"),
-    (0x0699E677, "488b1d82c95805"), (0x0699E6A3, "488b3d56c85805"),
-    (0x0699E6BF, "488b3d4ac85805"),
-    (0x0021C667, "488b3592e8d00b"), (0x0699E6DB, "488b1d5ec85805"),
-    (0x011F5EE4, "488b152550d30a"), (0x011F5F6B, "488b059e4fd30a"),
-    (0x011F5FBD, "488b154c4fd30a"), (0x063F5A82, "488b357754b305"),
-    (0x06405D7C, "488b357d51b205"),
+    (sym("Row180PhG2ReadersAnchor42"), "488b3d7a679c05"), (sym("Row180PhG2ReadersAnchor43"), "488b1d5c679c05"),
+    (sym("Row180PhG2ReadersAnchor44"), "488b0515619b05"), (sym("Row180PhG2ReadersAnchor45"), "488b0d16619b05"),
+    (sym("Row180PhG2ReadersAnchor46"), "488b05c0e5a805"), (sym("Row180PhG2ReadersAnchor47"), "488b05b1e5a805"),
+    (sym("Row180PhG2ReadersAnchor48"), "488b1505a0a105"), (sym("Row180PhG2ReadersAnchor49"), "488b152a9fa105"),
+    (sym("Row180PhG2ReadersAnchor50"), "488b15d46dcf08"), (sym("Row180PhG2ReadersAnchor51"), "488b0d9c14be05"),
+    (sym("Row180PhG2ReadersAnchor52"), "488d15264dc20b"), (sym("Row180PhG2ReadersAnchor53"), "4c8d2d5a529c05"),
+    (sym("Row180PhG2ReadersAnchor54"), "488d15424c9c05"), (sym("Row180PhG2ReadersAnchor55"), "4c8d2dcc4b9c05"),
+    (sym("Row180PhG2ReadersAnchor56"), "488b0d4d259c05"), (sym("Row180PhG2ReadersAnchor57"), "488b054f259c05"),
+    (sym("Row180PhG2ReadersAnchor58"), "4c8b0dbc259c05"), (sym("Row180PhG2ReadersAnchor59"), "488b0d94259c05"),
+    (sym("Row180PhG2ReadersAnchor60"), "488b3d2da89b05"), (sym("Row180PhG2ReadersAnchor61"), "488b3d21889b05"),
+    (sym("Row180PhG2ReadersAnchor62"), "488d150e799b05"), (sym("Row180PhG2ReadersAnchor63"), "488b3d03779b05"),
+    (sym("Row180PhG2ReadersAnchor64"), "488d1553339b05"),
+    (sym("Row180PhG2ReadersAnchor65"), "488b3d986a9c05"), (sym("Row180PhG2ReadersAnchor66"), "488b1d836a9c05"),
+    (sym("Row180PhG2ReadersAnchor67"), "488b3d596a9c05"), (sym("Row180PhG2ReadersAnchor68"), "488b1d446a9c05"),
+    (sym("Row180PhG2ReadersAnchor69"), "488b05fcafa605"), (sym("Row180PhG2ReadersAnchor70"), "488b05a1afa605"), (sym("Row180PhG2ReadersAnchor71"), "488b0563afa605"),
+    (sym("Row180PhG2ReadersAnchor72"), "488b05298fa605"), (sym("Row180PhG2ReadersAnchor73"), "488b05ce8ea605"), (sym("Row180PhG2ReadersAnchor74"), "488b05908ea605"),
+    (sym("Row180PhG2ReadersAnchor75"), "488b3d2cd29e05"), (sym("Row180PhG2ReadersAnchor76"), "488b3d28d29e05"),
+    (sym("Row180PhG2ReadersAnchor77"), "488d0d4aeddb08"), (sym("Row180PhG2ReadersAnchor78"), "488d0debe7db08"),
+    (sym("Row180PhG2ReadersAnchor79"), "488d0dd6e7db08"), (sym("Row180PhG2ReadersAnchor80"), "488d0dd2e1db08"),
+    (sym("Row180PhG2ReadersAnchor81"), "0fb705b2a0a105"), (sym("Row180PhG2ReadersAnchor82"), "488d158ea0a105"), (sym("Row180PhG2ReadersAnchor83"), "488d055fa0a105"),
+    (sym("Row180PhG2ReadersAnchor84"), "0fb70511a0a105"), (sym("Row180PhG2ReadersAnchor85"), "488d15ed9fa105"),
+    (sym("Row180PhG2ReadersAnchor86"), "488d0dd581a105"), (sym("Row180PhG2ReadersAnchor87"), "488d0db67ca105"),
+    (sym("Row180PhG2ReadersAnchor88"), "488d0dca6ea105"), (sym("Row180PhG2ReadersAnchor89"), "488d0dc268a105"),
+    (sym("Row180PhG2ReadersAnchor90"), "488b3da61da208"), (sym("Row180PhG2ReadersAnchor91"), "488b3d4aca5805"),
+    (sym("Row180PhG2ReadersAnchor92"), "488b1dc1c95805"),
+    (sym("Row180PhG2ReadersAnchor93"), "488b1d82c95805"), (sym("Row180PhG2ReadersAnchor94"), "488b3d56c85805"),
+    (sym("Row180PhG2ReadersAnchor95"), "488b3d4ac85805"),
+    (sym("Row180PhG2ReadersAnchor96"), "488b3592e8d00b"), (sym("Row180PhG2ReadersAnchor97"), "488b1d5ec85805"),
+    (sym("Row180PhG2ReadersAnchor98"), "488b152550d30a"), (sym("Row180PhG2ReadersAnchor99"), "488b059e4fd30a"),
+    (sym("Row180PhG2ReadersAnchor100"), "488b154c4fd30a"), (sym("Row180PhG2ReadersAnchor101"), "488b357754b305"),
+    (sym("Row180PhG2ReadersAnchor102"), "488b357d51b205"),
 )
 # Inline cuts: native status 1 branches past only the console operation.
 # 025D33DE follows stock TLS initialization/conditional prior-shell cleanup.
 # 025D34E9 is reached only when the TLS alias flag != -1.
 INLINE = (
-    (0x025D33DE, "448963544181cd88000000", 0x025D3490),
-    (0x025D34E9, "c7435800000000", 0x025D356B),
-    (0x0133CD12, "488b04d74889f7", 0x0133CD3F),
-    (0x0134F8B4, "4c8b7cd758", 0x0134F931),
-    (0x0021C636, "488b44d658", 0x0021C52C),
-    (0x026AA1C, "833a01488b4e08", 0x026C1B5),
-    (0x024A2612, "488b54d658", 0),
-    (0x06349176, "48833dda1fbe0500", 0x06349184),
+    (sym("Row180PhG2InlineAnchor103"), "448963544181cd88000000", sym("Row181RestRow181RestAnchor106")),
+    (sym("Row180PhG2InlineAnchor105"), "c7435800000000", sym("Row181RestRow181RestAnchor108")),
+    (sym("SelectFrameFeedbackMappedRoot"), "488b04d74889f7", sym("Row180PhG2InlineSite108")),
+    (sym("Row180PhG2InlineAnchor109"), "4c8b7cd758", sym("Row180BillboardReadersBindAnchor3")),
+    (sym("Row180PhG2InlineAnchor111"), "488b44d658", sym("Row180PhG2InlineSite112")),
+    (sym("Row180PhG2InlineAnchor113"), "833a01488b4e08", sym("Row180PhG2InlineSite114")),
+    (sym("Row180PhG2InlineAnchor115"), "488b54d658", 0),
+    (sym("Row180PhG2InlineAnchor116"), "48833dda1fbe0500", sym("Row180PhG2InlineSite117")),
     # BLAS input producer: keep material/shell null and capacity branches
     # before the first dereference of G2's deliberately null geometry slots.
-    (0x06401496, "488b4a08488b5210", 0),
+    (sym("ReadBillboard32BlasGeometryChildren"), "488b4a08488b5210", 0),
 )
-RETIRE_CALLS = ((0x064E1AD2, "e8b9aae2fc", "retire"),)
+RETIRE_CALLS = ((sym("Row180PhG2Retire"), "e8b9aae2fc", "retire"),)
 # The four stock loads select two shells but lead to just two shared calls.
 # Neither call may replay stock for a side-owned shell until its draw is lowered.
 BILLBOARD_CALLS = (
-    (0x0634A296, "e8a5021c00", "guard"),  # item +0x58 is present
-    (0x0634A2AA, "e85141fbf9", "guard"),  # no item +0x58
+    (sym("EmitBillboardMaterialModePacket"), "e8a5021c00", "guard"),  # item +0x58 is present
+    (sym("EmitBillboardMeshDraw"), "e85141fbf9", "guard"),  # no item +0x58
 )
 
 # Parent ancestry anchors (checked but never overwritten).
 ANCHORS = (
-    (0x064D4623, "e838e374fc"), (0x064D4662, "e8d9adf1ff"),
-    (0x064D469E, "e80d7574fc"), (0x064D6ACA, "e831a674fc"),
-    (0x064D7EF6, "e885bea5fc"), (0x02F3401F, "e8ccebceff"),
-    (0x02F3406E, "e96d609300"), (0x064D8997, "e8b4f102fd"),
-    (0x035095BC, "e86f3471ff"), (0x035095C8, "e8e33771ff"),
-    (0x0634A261, "488b3da00dbe05"), (0x0634A27B, "488b3d860dbe05"),
-    (0x0634A284, "488b3d750dbe05"), (0x0634A29D, "488b3d5c0dbe05"),
-    (0x064013D0, "488b15319cb205"),
-    (0x0640143E, "3905a8669b050f8368d6ffff"),  # budget exit -> 063FEAB2
+    (sym("Row180PhG2AnchorsAnchor122"), "e838e374fc"), (sym("call_initialize_unit_quad_geometry"), "e8d9adf1ff"),
+    (sym("Row180PhG2AnchorsAnchor124"), "e80d7574fc"), (sym("Row180PhG2AnchorsAnchor125"), "e831a674fc"),
+    (sym("Row180PhG2AnchorsAnchor126"), "e885bea5fc"), (sym("Row180PhG2AnchorsAnchor127"), "e8ccebceff"),
+    (sym("Row180PhG2AnchorsAnchor128"), "e96d609300"), (sym("Row180PhG2AnchorsAnchor129"), "e8b4f102fd"),
+    (sym("Row180PhG2AnchorsAnchor130"), "e86f3471ff"), (sym("Row180PhG2AnchorsAnchor131"), "e8e33771ff"),
+    (sym("Row180PhG2AnchorsAnchor132"), "488b3da00dbe05"), (sym("Row180PhG2AnchorsAnchor133"), "488b3d860dbe05"),
+    (sym("Row180PhG2AnchorsAnchor134"), "488b3d750dbe05"), (sym("Row180PhG2AnchorsAnchor135"), "488b3d5c0dbe05"),
+    (sym("LoadBillboard32ShellForRayScene"), "488b15319cb205"),
+    (sym("Row180PhG2AnchorsAnchor137"), "3905a8669b050f8368d6ffff"),  # budget exit -> 063FEAB2
 )
 
 
@@ -162,10 +163,10 @@ def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarge
         patches.append((_pe(site), raw, address, b"\xe9"))
         t = _Thunk(address, _pe(site), raw, iats)
         if row181_grid:
-            if site == 0x025D33DE:
-                emit_row181_grid_route(t, 0, 0x025D3490)
-            elif site == 0x025D34E9:
-                emit_row181_grid_route(t, 1, 0x025D356B)
+            if site == sym("Row180PhG2InlineAnchor103"):
+                emit_row181_grid_route(t, 0, sym("Row181RestRow181RestAnchor106"))
+            elif site == sym("Row180PhG2InlineAnchor105"):
+                emit_row181_grid_route(t, 1, sym("Row181RestRow181RestAnchor108"))
         t.image()
         t.emit(b"\xbe" + struct.pack("<I", site))
         # RSI=site; RDX=RBP; RCX=_SAVE spill; R8=RBX; R9=R15.

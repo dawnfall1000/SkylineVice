@@ -223,8 +223,7 @@ mod tests {
     use std::io::{Read, Seek, SeekFrom};
 
     fn mounted() -> Option<Arc<EffectCatalog>> {
-        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
-            .unwrap_or("G:/GTAVIPS5/shaders.rpf".into());
+        let path = sv_core::dump::shaders_rpf_for_test()?;
         let mut file = std::fs::File::open(path).ok()?;
         file.seek(SeekFrom::Start(0x40000)).ok()?;
         let mut bytes = vec![0; 0x0E90_0DBF];

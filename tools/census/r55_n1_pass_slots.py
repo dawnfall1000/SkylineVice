@@ -15,7 +15,7 @@ Two halves:
      * 08515283..0851536A and 08515EE3: the user-dword layout bytes +0x50..+0x5B;
      * 0851FA08..0851FB64 / 0851FCAD: the same layout for compute at stage +0xF0..+0xFB;
      * 0008E42A: the emitter pops `u16 [table+8]` qwords per table block.
-2. Mounted FXDB census (default G:/GTAVIPS5/shaders.rpf at 0x40000, full member): for every
+2. Mounted FXDB census (default $SKYLINEVICE_DUMP/shaders.rpf at 0x40000, full member): for every
    effect pass, decode its side records exactly as the owner does (raw +0E must be 0, entries
    in A,B,C,D,F order, kind <= 0x0E, every field inside the block), compute the user-dword
    layout from the linked stages' metadata[8..16] and check it fits the 16-dword mirror.
@@ -29,10 +29,13 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import sys as _dump_sys
+_dump_sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dump_path import shader_argument
+
 import capstone
 
 ELF = Path('D:/SkylineVice/_decomp/ps5-retail/eboot.elf')
-RPF = Path('G:/GTAVIPS5/shaders.rpf')
 MEMBER = (0x40000, 0x0E90_0DBF)
 SHARED = 0x8000_0000
 NONE = 0xFF
@@ -328,10 +331,11 @@ def census(path, out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--elf', type=Path, default=ELF)
-    ap.add_argument('--rpf', type=Path, default=RPF)
+    ap.add_argument('--rpf', type=Path)
     ap.add_argument('--out', type=Path)
     ap.add_argument('--effect', action='append', default=[])
     args = ap.parse_args()
+    args.rpf = shader_argument(ap, args.rpf)
     elf_checks(Elf(args.elf))
     effects, data, stages = census(args.rpf, args.out)
     for want in args.effect:

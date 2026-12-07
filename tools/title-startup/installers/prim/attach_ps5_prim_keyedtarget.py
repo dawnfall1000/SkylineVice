@@ -27,11 +27,12 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_prim_keyedtarget_entry",)
-TEXTURE = 0x0386A690
-BUFFER = 0x0386BC10
+TEXTURE = sym("PrimKeyedtargetTexture")
+BUFFER = sym("PrimKeyedtargetBuffer")
 # push rbp; mov rbp,rsp; push r15; push r14 -- position independent.
 PROLOGUE = "554889e541574156"
 ENTRY_WINDOWS = ((TEXTURE, PROLOGUE), (BUFFER, PROLOGUE))

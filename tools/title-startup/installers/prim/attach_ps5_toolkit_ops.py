@@ -34,22 +34,23 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-CLEAR = 0x022EDB90
+CLEAR = sym("ToolkitOpsClear")
 CLEAR_PROLOGUE = "554889e54157415641554154"
-WRAPPED_UI_CLEAR = 0x051E26AB
-DRAW = 0x022EDE80
+WRAPPED_UI_CLEAR = sym("ToolkitOpsWrappedUiClear")
+DRAW = sym("RecordDefaultClearDraw")
 DRAW_PROLOGUE = "554889e541574156"          # push rbp; mov rbp,rsp; push r15; push r14
 DRAW_FUNCTION_SIZE = 0x89B
 CALLERS = (
-    (0x022EDDAE, "e8cd000000"),             # ClearRetailBoundRenderTargets
-    (0x0198A2C7, "e8b43b9600"),             # PrepareSelectedRenderTargets
+    (sym("deferred_clear_call_draw_fallback"), "e8cd000000"),             # ClearRetailBoundRenderTargets
+    (sym("prepare_targets_call_grouped_clear_draw"), "e8b43b9600"),             # PrepareSelectedRenderTargets
 )
 # Check-only anchors the contract relies on.
 ANCHORS = CALLERS + (
     (WRAPPED_UI_CLEAR, "e8e0b410fd"),        # exact caller of the color-only producer arm
-    (0x022EDE80 + 8, "415541545350488b"),   # rest of the stock prologue
+    (sym("RecordDefaultClearDraw") + 8, "415541545350488b"),   # rest of the stock prologue
 )
 WINDOWS = ((DRAW, DRAW_PROLOGUE), (CLEAR, CLEAR_PROLOGUE))
 SYMBOLS = {"clear": b"skylinevice_toolkit_default_clear"}
@@ -62,23 +63,23 @@ SPILL_R11 = "4c8b9c2400020000"              # mov r11, [rsp+0x200]  (saved regis
 # wrapper that loads the cell). Programs absent from SITES have no reference
 # outside the constructor (statically dead).
 WRAPPERS = {
-    "fill": 0x031DD2E0,        # Toolkit setUint/memset(cb, dst, dwords, pattern, ncomp, mask, elem)
-    "fill_bytes": 0x08F26510,  # metadata byte fill per mip/slice range (calls fill)
-    "fill_pattern": 0x02CF6030,  # metadata dword pattern per range (calls fill)
-    "clear_texture": 0x08F26700,  # clearTexture(cb, T#, mips, value, ncomp, frag)
-    "storage_alias": 0x08F260F0,  # builds the console storage T# for a backing (not a clear)
-    "materialize": 0x001945B0,  # MaterializeColorTargetClear
+    "fill": sym("ToolkitOpsWrappersSite4"),        # Toolkit setUint/memset(cb, dst, dwords, pattern, ncomp, mask, elem)
+    "fill_bytes": sym("ToolkitOpsWrappersSite5"),  # metadata byte fill per mip/slice range (calls fill)
+    "fill_pattern": sym("ToolkitOpsWrappersSite6"),  # metadata dword pattern per range (calls fill)
+    "clear_texture": sym("ToolkitOpsWrappersSite7"),  # clearTexture(cb, T#, mips, value, ncomp, frag)
+    "storage_alias": sym("UploadOwnerAnchorsAnchor9"),  # builds the console storage T# for a backing (not a clear)
+    "materialize": sym("MaterializeColorTargetClear"),  # MaterializeColorTargetClear
 }
 SITES = {
-    "fill": (0x0003E5DB, 0x00041395, 0x00195490, 0x00195565, 0x0019562A, 0x00195911,
-             0x0198C438, 0x0198C524, 0x02CF60B4, 0x02CF6169, 0x08F26611, 0x08F266AE),
-    "clear_texture": (0x0019535E, 0x00195715, 0x00195891, 0x00195967, 0x0314998E),
-    "dcc_cleartopixel_frags": (0x001959F0,),
-    "dcc_retile_32": (0x0003D36F,), "dcc_retile_64": (0x000407CA,),
-    "htile_fixup": (0x00038166,), "htile_his_fixup": (0x00036EAD,),
-    "vex_clear_vv": (0x000288B2, 0x0002890F, 0x00028D04, 0x0002BCFB, 0x0002BD82, 0x0002C367,
-                     0x0002EDEE, 0x0002EE72, 0x0002F400, 0x08535696, 0x085356F0, 0x085357FD),
-    "pix_dummy_exp32gr": (0x0002B4BD, 0x0002E5A1),
+    "fill": (sym("ToolkitOpsSitesSite12"), sym("ToolkitOpsSitesSite13"), sym("ToolkitOpsSitesSite14"), sym("ToolkitOpsSitesSite15"), sym("ToolkitOpsSitesSite16"), sym("ToolkitOpsSitesSite17"),
+             sym("ToolkitOpsSitesSite18"), sym("ToolkitOpsSitesSite19"), sym("ToolkitOpsSitesSite20"), sym("ToolkitOpsSitesSite21"), sym("ToolkitOpsSitesSite22"), sym("ToolkitOpsSitesSite23")),
+    "clear_texture": (sym("materialize_apply_split_mip_clear"), sym("ToolkitOpsSitesSite25"), sym("ToolkitOpsSitesSite26"), sym("ToolkitOpsSitesSite27"), sym("ToolkitOpsSitesSite28")),
+    "dcc_cleartopixel_frags": (sym("load_clear_to_pixel_compute_program"),),
+    "dcc_retile_32": (sym("ReaderDeferredAnchorsAnchor23"),), "dcc_retile_64": (sym("ReaderDeferredAnchorsAnchor24"),),
+    "htile_fixup": (sym("ToolkitOpsSitesSite32"),), "htile_his_fixup": (sym("ToolkitOpsSitesSite33"),),
+    "vex_clear_vv": (sym("ToolkitOpsSitesSite34"), sym("ToolkitOpsSitesSite35"), sym("ToolkitOpsSitesSite36"), sym("ToolkitOpsSitesSite37"), sym("ToolkitOpsSitesSite38"), sym("ToolkitOpsSitesSite39"),
+                     sym("ToolkitOpsSitesSite40"), sym("ToolkitOpsSitesSite41"), sym("ToolkitOpsSitesSite42"), sym("ToolkitOpsSitesSite43"), sym("ToolkitOpsSitesSite44"), sym("ToolkitOpsSitesSite45")),
+    "pix_dummy_exp32gr": (sym("ToolkitOpsSitesSite46"), sym("ToolkitOpsSitesSite47")),
 }
 LIVE = {
     "cs_set_uint_c": "fill", "cs_set_uint4_c": "fill", "cs_set_uint_mask_c": "fill",

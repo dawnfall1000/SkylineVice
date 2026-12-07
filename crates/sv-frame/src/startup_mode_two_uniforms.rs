@@ -8,10 +8,14 @@ use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const PRESETS_RVA: usize = 0x0d4f_5ec8;
-const PRESET_COUNT_RVA: usize = 0x0d4f_5ed0;
-const UNIFORM_COUNT_RVA: usize = 0x0d0c_51b0;
-const SHELL_VTABLE_RVA: usize = 0x0a3e_b3b0;
+static PRESETS_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ModeTwoUniformsPresetsRva") + 0x10000);
+static PRESET_COUNT_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ModeTwoUniformsPresetCountRva") + 0x10000);
+static UNIFORM_COUNT_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189VfxVbufferWordCell") + 0x10000);
+static SHELL_VTABLE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CameraConstantResourceRecordVtable") + 0x10000);
 const BYTES: usize = 5 * 16;
 
 struct Uniform {
@@ -48,9 +52,9 @@ pub unsafe fn prepare_startup_mode_two_uniform(
             !image.is_null() && !shell.is_null() && !source.is_null(),
             "missing mode-two preset uniform inputs"
         );
-        let preset_count = unsafe { image.add(PRESET_COUNT_RVA).cast::<u16>().read_unaligned() };
-        let stock_count = unsafe { image.add(UNIFORM_COUNT_RVA).cast::<u16>().read_unaligned() };
-        let table = unsafe { image.add(PRESETS_RVA).cast::<*const u8>().read_unaligned() };
+        let preset_count = unsafe { image.add((*PRESET_COUNT_RVA)).cast::<u16>().read_unaligned() };
+        let stock_count = unsafe { image.add((*UNIFORM_COUNT_RVA)).cast::<u16>().read_unaligned() };
+        let table = unsafe { image.add((*PRESETS_RVA)).cast::<*const u8>().read_unaligned() };
         ensure!(
             index < usize::from(preset_count) && !table.is_null(),
             "mode-two uniform table index is out of range"
@@ -63,7 +67,7 @@ pub unsafe fn prepare_startup_mode_two_uniform(
         let vtable = unsafe { shell.cast::<usize>().read_unaligned() };
         let shell_fields = unsafe { std::slice::from_raw_parts(shell.add(8), 0x38) };
         ensure!(
-            vtable == image.addr() + SHELL_VTABLE_RVA && shell_fields.iter().all(|&b| b == 0),
+            vtable == image.addr() + (*SHELL_VTABLE_RVA) && shell_fields.iter().all(|&b| b == 0),
             "unexpected mode-two uniform shell"
         );
         let (bytes, len, alternate) = unsafe {

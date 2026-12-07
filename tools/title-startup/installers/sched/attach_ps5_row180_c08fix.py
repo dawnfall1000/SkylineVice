@@ -18,24 +18,25 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _pe
 
 EXPORTS = ()
-GRID, RAW = 0x025D58D0, 0x0135DB40
+GRID, RAW = sym("CreateRetailTypedDisplayGridBuffer"), sym("PrimRawviewRaw")
 
 # Loop control of the C08 builder (063263F0): lane register R15 is a byte offset.
 LOOP = {
-    0x06328174: bytes.fromhex("4531ff"),        # xor r15d, r15d
-    0x06328F4F: bytes.fromhex("4983c708"),      # add r15, 8
-    0x06328F5E: bytes.fromhex("4983ff18"),      # cmp r15, 18h
-    0x06328F62: bytes.fromhex("0f85"),          # jne 0632818B (rel32 follows)
+    sym("Row180C08fixLoopSite3"): bytes.fromhex("4531ff"),        # xor r15d, r15d
+    sym("Row180C08fixLoopSite4"): bytes.fromhex("4983c708"),      # add r15, 8
+    sym("Row180C08fixLoopSite5"): bytes.fromhex("4983ff18"),      # cmp r15, 18h
+    sym("Row180C08fixLoopBackedgeSite7"): bytes.fromhex("0f85"),          # jne 0632818B (rel32 follows)
 }
-LOOP_BACKEDGE = (0x06328F62, 0x0632818B)
+LOOP_BACKEDGE = (sym("Row180C08fixLoopBackedgeSite7"), sym("Row180C08fixLoopBackedgeSite8"))
 
 # The four lane-indexed typed-grid / alias call sites and the checks the tests make.
-SITES = ((0x06328CE0, GRID), (0x06328D17, RAW), (0x06328DD4, GRID), (0x06328E0F, RAW))
+SITES = ((sym("Row180PhG3BankAnchor179"), GRID), (sym("Row180PhG3BankAnchor180"), RAW), (sym("Row180PhG3BankAnchor183"), GRID), (sym("Row180PhG3BankAnchor184"), RAW))
 LANES = (0, 8, 16)
 
 

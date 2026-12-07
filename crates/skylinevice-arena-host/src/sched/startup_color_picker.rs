@@ -67,7 +67,8 @@ const STAGE_FIXED: usize = 0x0BED_1A10;
 const COLOR_VIEW: usize = 0x0BED_19F0;
 const DEPTH_VIEW: usize = 0x0BED_19F8;
 const TABLE_ROOT: usize = 0x0BED_1A20;
-const TABLE_ALIAS: usize = 0x0BED_1A28;
+static TABLE_ALIAS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ColorPickerTableAlias"));
 const TECHNIQUE_PICKER: u32 = 0x9e33_354b;
 const NAME_HASH_COLOR_PICKER: u32 = 0x26b4_3b10;
 
@@ -185,7 +186,7 @@ struct Resolved {
 
 unsafe fn resolve_table(image: usize) -> Result<Arc<crate::sched::startup_row180_ph_g4::BufferRoot>> {
     ensure!(
-        unsafe { cell::<usize>(image, TABLE_ROOT) } == 0 && unsafe { cell::<usize>(image, TABLE_ALIAS) } == 0,
+        unsafe { cell::<usize>(image, TABLE_ROOT) } == 0 && unsafe { cell::<usize>(image, (*TABLE_ALIAS)) } == 0,
         "ColorPicker table root is a stock console root; its native owner is not active"
     );
     let root = crate::sched::startup_row180_ph_g4::c17_table_root(image)?
@@ -470,7 +471,7 @@ mod tests {
     fn mounted_stages_verify() -> Result<()> {
         use crate::startup_effect_db::{MountedMember, decode_mode_one};
         use std::io::{Read, Seek, SeekFrom};
-        let path = std::env::var("SKYLINEVICE_SHADERS_RPF").unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
         let mut file = std::fs::File::open(path)?;
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0e90_0dbf];

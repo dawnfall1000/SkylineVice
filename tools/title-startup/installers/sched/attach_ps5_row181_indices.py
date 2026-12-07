@@ -30,6 +30,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
@@ -43,19 +44,19 @@ EXPORTS = tuple(_SYMBOLS.values())
 
 ROOT_36 = 0  # ELF shell/count 0x0BE45C58/0x0BE45C60, 72 bytes.
 ROOT_42 = 1  # ELF shell/count 0x0B3EFC88/0x0B3EFC90, 84 bytes.
-_SLOTS = (0x0BE45C58, 0x0B3EFC88)
+_SLOTS = (sym("g_Row181IndexRoot36"), sym("g_Row181IndexRoot42"))
 _PRODUCERS = (
-    (0x02C170EF, "e85cfcffff", ROOT_36, 36, 72),
-    (0x02C17169, "e8e2fbffff", ROOT_42, 42, 84),
+    (sym("Row181IndicesProducersAnchor3"), "e85cfcffff", ROOT_36, 36, 72),
+    (sym("Row181IndicesProducersAnchor4"), "e8e2fbffff", ROOT_42, 42, 84),
 )
 _READS = (
-    (0x06424BB2, "488b059f10a205", ROOT_36),  # Cache/bind the shell.
-    (0x062FA395, "4c8d3dbcb8b405", ROOT_36),  # Pass slot to three legacy draws.
-    (0x062FA412, "4c8d0d6f580f05", ROOT_42),  # Pass slot to fourth legacy draw.
+    (sym("Row181IndicesReadsAnchor5"), "488b059f10a205", ROOT_36),  # Cache/bind the shell.
+    (sym("Row181IndicesReadsAnchor6"), "4c8d3dbcb8b405", ROOT_36),  # Pass slot to three legacy draws.
+    (sym("Row181IndicesReadsAnchor7"), "4c8d0d6f580f05", ROOT_42),  # Pass slot to fourth legacy draw.
 )
 _RETIRE = (
-    (0x0699EE8B, "488b3dc66d4a05", "b06d4a05", 0x0699EEA8, ROOT_36),
-    (0x0699EEA8, "488b3dd90da504", "c30da504", 0x0699EEC5, ROOT_42),
+    (sym("Row181IndicesRetireAnchor8"), "488b3dc66d4a05", "b06d4a05", sym("Row181IndicesRetireAnchor10"), ROOT_36),
+    (sym("Row181IndicesRetireAnchor10"), "488b3dd90da504", "c30da504", sym("Row181IndicesRetireSite11"), ROOT_42),
 )
 
 
@@ -70,27 +71,27 @@ def install_row181_indices(scene_code, scene_code_rva, export_iat_rva,
     # The stock initializer builds both tight payloads on its stack before
     # each hook; keep those stores, the post-call count stores, and the next
     # producer untouched. Check these instructions, not the title payload.
-    check(0x02C1707B, "c5fc10053d6007074c8d9424a000000048b90500050007000600"
+    check(sym("Row181IndicesRow181IndicesAnchor12"), "c5fc10053d6007074c8d9424a000000048b90500050007000600"
                       "488d5c2418bf24000000be0200000041b8020000004531ff31d2"
                       "4531c9498b0648898424f0000000c4c17c1102c5fc100536be0607"
                       "4c891348c7430848000000c4c17c11422049894a404889d9"
                       "c5f857c0c5f81143104c897b1d")
-    check(0x02C170F4, "c5fc10058488070748890555eb2209488d442440488d4c2418"
+    check(sym("Row181IndicesRow181IndicesAnchor13"), "c5fc10058488070748890555eb2209488d442440488d4c2418"
                       "bf2a000000be0200000041b802000000c70539eb220924000000"
                       "31d24531c948890348c7430854000000c5fc1100c5fc10059d7e0707"
                       "c5fc114020c5f810050092ea06c5f8114040c5f857c0c5f8114310"
                       "c74050020006004c897b1d")
-    check(0x02C1716E, "488d3d8bc68008be0400000041b801000000488905018b7d08"
+    check(sym("Row181IndicesRow181IndicesAnchor14"), "488d3d8bc68008be0400000041b801000000488905018b7d08"
                       "c705ff8a7d082a00000031d231c9e8361b0000")
     # Flag 2 steers to the first allocator below; child's false result invokes
     # the stock destructor and returns null. A failed native upload has no
     # guest shell to destroy and uses the same caller null-result continuation.
-    check(0x02C16D89, "f6c3020f85ac000000")
-    check(0x02C16E3E, "e8bd929bfd4989c74885c0741a")
-    check(0x02C16F8E, "e8dd83000084c0750c498b074c89ffff50084531ff4c89f8")
-    check(0x06424BB9, "493987c8240100740f498987c8240100")
-    check(0x062FA3AF, "4d89f96a01e8c7290000")
-    check(0x062FA419, "4c89f741b8030000006a04e857290000")
+    check(sym("Row181IndicesRow181IndicesAnchor15"), "f6c3020f85ac000000")
+    check(sym("Row181IndicesRow181IndicesAnchor16"), "e8bd929bfd4989c74885c0741a")
+    check(sym("PrimMiscPrimMiscAnchor46"), "e8dd83000084c0750c498b074c89ffff50084531ff4c89f8")
+    check(sym("Row181IndicesRow181IndicesAnchor18"), "493987c8240100740f498987c8240100")
+    check(sym("Row181IndicesRow181IndicesAnchor19"), "4d89f96a01e8c7290000")
+    check(sym("Row181IndicesRow181IndicesAnchor20"), "4c89f741b8030000006a04e857290000")
 
     base = scene_code_rva + len(scene_code)
     iats = {key: export_iat_rva(symbol) for key, symbol in _SYMBOLS.items()}

@@ -8,17 +8,18 @@ stock `00933580` with the original registers and return address (the CPU record 
 Status 2 from the export is a focused UD2 at the site.
 """
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_terrain_cpu_bind",)
-BINDER = 0x00933580
+BINDER = sym("TerrainCpuBindsBinder")
 CALLS = {
-    0x0091F28B: "e8f0420100",  # rows, null item:      rdx=[0C36F590], ecx=0x80, r8d=0x80
-    0x0091F2CD: "e8ae420100",  # rows, item:           rdx=[item+D10], ecx=[item+CDC]<<7, r8d=0x80
-    0x0091F305: "e876420100",  # rows, null item (profiled)
-    0x0091F3B3: "e8c8410100",  # rows, item (profiled)
-    0x0091F338: "e843420100",  # constants, null item: rdx=[0C36F588], ecx=r8d=0x174
-    0x0091F3E6: "e895410100",  # constants, item:      rdx=[item+D08], ecx=r8d=0x174
+    sym("TerrainCpuBindsCallsSite2"): "e8f0420100",  # rows, null item:      rdx=[0C36F590], ecx=0x80, r8d=0x80
+    sym("TerrainCpuBindsCallsSite3"): "e8ae420100",  # rows, item:           rdx=[item+D10], ecx=[item+CDC]<<7, r8d=0x80
+    sym("TerrainCpuBindsCallsSite4"): "e876420100",  # rows, null item (profiled)
+    sym("TerrainCpuBindsCallsSite5"): "e8c8410100",  # rows, item (profiled)
+    sym("TerrainCpuBindsCallsSite6"): "e843420100",  # constants, null item: rdx=[0C36F588], ecx=r8d=0x174
+    sym("TerrainCpuBindsCallsSite7"): "e895410100",  # constants, item:      rdx=[item+D08], ecx=r8d=0x174
 }
 
 

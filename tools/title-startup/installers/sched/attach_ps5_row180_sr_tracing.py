@@ -12,6 +12,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.sched.attach_ps5_row180_recipe_effects import RECIPES, INTERN, WINDOWS as OLD_WINDOWS, install_row180_recipe_effects
 from installers.sched.attach_ps5_row180_passtables import SR_BIND_INPUT, WINDOWS as TABLE_WINDOWS, install_row180_passtables, passtables_recipe_iat
@@ -19,10 +20,10 @@ from installers.sched.attach_ps5_row180_passtables import SR_BIND_INPUT, WINDOWS
 EXPORTS = (b'skylinevice_row180_sr_recipe', b'skylinevice_row180_sr_denoise_upscale_frame_gate')
 WINDOWS = {**{site: OLD_WINDOWS[site] for site in RECIPES}, SR_BIND_INPUT: TABLE_WINDOWS[SR_BIND_INPUT]}
 ANCHORS = {
-    0x06325B05: bytes.fromhex('4d896e086641c7461500046645896612'),
-    0x06325B35: bytes.fromhex('4d896e170f45c841884e1f'),
-    0x06334507: bytes.fromhex('440fb6054b010c054889da4589f14a8b0cf1'),
-    0x06334520: bytes.fromhex('488bb0700c0000e8c46264fb'),
+    sym("Row180SrTracingAnchorsSite1"): bytes.fromhex('4d896e086641c7461500046645896612'),
+    sym("Row180SrTracingAnchorsSite2"): bytes.fromhex('4d896e170f45c841884e1f'),
+    sym("Row180SrTracingAnchorsSite3"): bytes.fromhex('440fb6054b010c054889da4589f14a8b0cf1'),
+    sym("Row180SrTracingAnchorsSite4"): bytes.fromhex('488bb0700c0000e8c46264fb'),
 }
 
 

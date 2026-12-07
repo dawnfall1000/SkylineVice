@@ -15,6 +15,7 @@ sv-effects = { path = "../sv-effects" }
 sv-shader = { path = "../sv-shader" }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
+sv-core = { path = "../sv-core" }
 sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }
 
 # GPU fixtures with their own `main` (RTX 5080; run serially). Local-dump/FXDB inputs are optional and skip when absent.

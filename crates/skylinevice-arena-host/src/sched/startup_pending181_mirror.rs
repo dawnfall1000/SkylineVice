@@ -342,7 +342,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror_recipes(
         if skylinevice_startup_pending181_mirror_native.load(Ordering::Acquire) == 0 {
             return Ok(0);
         }
-        let current = usize::from(unsafe { image.add(0x0bf7_dd91).read() });
+        let current = usize::from(unsafe { image.add((sv_core::sym!("Pending181MirrorSkylinevicePreparePending181MirrorRecipesImageOperand1") + 0x10000)).read() });
         ensure!(current < 2, "invalid deferred mirror color slot");
         let mut formats = [0; 5];
         for (format, slot) in formats.iter_mut().zip([

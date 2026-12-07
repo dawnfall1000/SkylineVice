@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex};
 
 const BANK: usize = 0x0bf1_3728;
 const ALIASES: usize = 0x0bf1_d488;
-const STOCK_RETURN: usize = 0x0387_8cad;
+static STOCK_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("LuminancePyramidStockReturn"));
 const RASTER_FORMAT: vk::Format = vk::Format::R32G32B32A32_SFLOAT;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -217,7 +218,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_pyramid_level(
     caller: usize,
 ) -> u32 {
     effect_bridge_result("create luminance pyramid level", || {
-        if caller.checked_sub(image) != Some(STOCK_RETURN) {
+        if caller.checked_sub(image) != Some((*STOCK_RETURN)) {
             return Ok(STOCK);
         }
         ensure!(

@@ -14,37 +14,38 @@ are other flush emitters (state flush / compute / indirect variants) that
 still read the F slot through stock code.
 """
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 from installers.prim.attach_ps5_seeded_uniform import EXPORTS
 
 # (ELF site, original 7 bytes, register holding the F slot's shell record)
 SITES = (
-    (0x00012114, "4883c2184889d6", "rdx"),
-    (0x00015164, "4883c2184889d6", "rdx"),
-    (0x00020104, "4883c2184889d6", "rdx"),
-    (0x00052D38, "488d72184885d2", "rdx"),
-    (0x0006C364, "4883c2184889d6", "rdx"),
-    (0x0006F424, "4883c2184889d6", "rdx"),
-    (0x00072504, "4883c2184889d6", "rdx"),
-    (0x00075674, "4883c2184889d6", "rdx"),
-    (0x0009E134, "4883c2184889d6", "rdx"),
-    (0x000A0E98, "488d72184885d2", "rdx"),
-    (0x000A2F98, "488d72184885d2", "rdx"),
-    (0x000B0968, "488d72184885d2", "rdx"),
-    (0x000B68C8, "488d72184885d2", "rdx"),
-    (0x000F5018, "488d72184885d2", "rdx"),
-    (0x000F9E58, "488d72184885d2", "rdx"),
-    (0x00124A98, "488d72184885d2", "rdx"),
-    (0x00128504, "4883c2184889d6", "rdx"),
-    (0x00134EA8, "488d72184885d2", "rdx"),
-    (0x001517C8, "488d72184885d2", "rdx"),
-    (0x002E6FA8, "488d72184885d2", "rdx"),
-    (0x003042A8, "488d72184885d2", "rdx"),
-    (0x00B77651, "4883c2184889d6", "rdx"),
-    (0x01208A4E, "488d48184885c0", "rax"),
-    (0x01208D26, "488d48184885c0", "rax"),
-    (0x01209658, "488d48184885c0", "rax"),
+    (sym("f_table_slot_descriptor_read_00012114"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_00015164"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_00020104"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_00052D38"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_0006C364"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_0006F424"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_00072504"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_00075674"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_0009E134"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_000A0E98"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_000A2F98"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_000B0968"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_000B68C8"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_000F5018"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_000F9E58"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_00124A98"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_00128504"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_00134EA8"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_001517C8"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_002E6FA8"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_003042A8"), "488d72184885d2", "rdx"),
+    (sym("f_table_slot_descriptor_read_00B77651"), "4883c2184889d6", "rdx"),
+    (sym("f_table_slot_descriptor_read_01208A4E"), "488d48184885c0", "rax"),
+    (sym("f_table_slot_descriptor_read_01208D26"), "488d48184885c0", "rax"),
+    (sym("f_table_slot_descriptor_read_01209658"), "488d48184885c0", "rax"),
 )
 GUARD_OP = "02000000"
 # mov rsi, <reg> (SysV argument 2 of skylinevice_stage3_seeded_uniform).

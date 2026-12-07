@@ -33,32 +33,33 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {"post": b"skylinevice_c25_post_admission"}
 EXPORTS = tuple(_SYMBOLS.values())
 
-SITE = 0x000B561C
+SITE = sym("EnterRetailC25FrameOwnerWhenEnabled")
 ORIGINAL = "486305c919600e"  # movsxd rax, dword [rip -> 0E6B6FEC] (bank index)
-EPILOGUE = 0x000B83A8  # mov rax,[r14]; cmp rax,[rbp-30h]; jne 000B8909; ...; ret
+EPILOGUE = sym("C25PostAdmissionEpilogue")  # mov rax,[r14]; cmp rax,[rbp-30h]; jne 000B8909; ...; ret
 
 # Check-only windows (retail bytes). They pin the frame the thunk resumes into:
 # r14 = cookie pointer and [rbp-30h] = cookie, both enable tests branch to the
 # same epilogue, and the sole caller is the regular callback.
 _ANCHORS = (
-    (0x000B55E0, "554889e54157415641554154534881ec88150000"),
-    (0x000B55F4, "4c8b35ad49330a498b06488945d0"),
-    (0x000B5602, "803de563570c010f85992d0000"),  # [0C62B9EE] != 1 -> 000B83A8
-    (0x000B560F, "803dcaa74e0c010f858c2d0000"),  # [0C59FDE0] != 1 -> 000B83A8
-    (0x000B5623, "488d0da6a74e0c4869c01cf9010083bc088400000000"),  # row 0C59FDD0, +84h
-    (0x000B82A7, "803d3e37570c01"),  # [0C62B9EC] == 1
-    (0x000B82CC, "c6051937570c00803d1337570c01"),  # clear EC, test ED
-    (0x000B82E7, "c605ff36570c00"),  # clear ED
-    (0x000B834B, "488b05f67a4e0c"),  # CPU block [0C59FE48]
-    (0x000B8397, "48c7421044000000"),  # 0x44 bytes
-    (0x000B83A3, "e858251b00"),  # -> 0026A900 RendererCopyRegion
+    (sym("RunRetailRegularPostAdmissionOwner"), "554889e54157415641554154534881ec88150000"),
+    (sym("C25PostAdmissionAnchorsAnchor4"), "4c8b35ad49330a498b06488945d0"),
+    (sym("C25PostAdmissionAnchorsAnchor5"), "803de563570c010f85992d0000"),  # [0C62B9EE] != 1 -> 000B83A8
+    (sym("C25PostAdmissionAnchorsAnchor6"), "803dcaa74e0c010f858c2d0000"),  # [0C59FDE0] != 1 -> 000B83A8
+    (sym("C25PostAdmissionAnchorsAnchor7"), "488d0da6a74e0c4869c01cf9010083bc088400000000"),  # row 0C59FDD0, +84h
+    (sym("TestRetailC25ConstantUploadFlags"), "803d3e37570c01"),  # [0C62B9EC] == 1
+    (sym("C25PostAdmissionAnchorsAnchor9"), "c6051937570c00803d1337570c01"),  # clear EC, test ED
+    (sym("C25PostAdmissionAnchorsAnchor10"), "c605ff36570c00"),  # clear ED
+    (sym("C25PostAdmissionAnchorsAnchor11"), "488b05f67a4e0c"),  # CPU block [0C59FE48]
+    (sym("C25PostAdmissionAnchorsAnchor12"), "48c7421044000000"),  # 0x44 bytes
+    (sym("DispatchRetailRegularPostAdmissionWork"), "e858251b00"),  # -> 0026A900 RendererCopyRegion
     (EPILOGUE, "498b06483b45d00f8554050000"),
-    (0x0113C930, "e8ab8cf7fe"),  # regular callback -> 000B55E0
+    (sym("RunRetailRegularPostAdmissionWork"), "e8ab8cf7fe"),  # regular callback -> 000B55E0
 )
 
 

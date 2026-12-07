@@ -36,6 +36,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {"retire": b"skylinevice_retire_regular_owner"}
@@ -43,19 +44,19 @@ EXPORTS = tuple(_SYMBOLS.values())
 
 # (ELF VA, original bytes): `call 039CED00` at each drain site.
 CUTS = (
-    (0x0113D5CF, "e82c178902"),  # color owner, RDI = r13
-    (0x0113D5F1, "e80a178902"),  # depth owner, RDI = r14
+    (sym("RegularOwnerRetireCutsAnchor1"), "e82c178902"),  # color owner, RDI = r13
+    (sym("RegularOwnerRetireCutsAnchor2"), "e80a178902"),  # depth owner, RDI = r14
 )
 
 # Context that proves the ABI and the continuation. Never part of a patch window.
 ANCHORS = (
-    (0x0113D58D, "4c872d6418e709"),                  # xchg [AFAEDF8], r13
-    (0x0113D5C4, "4c89ef41c7452000000080"),          # mov rdi,r13 ; mov dword [r13+20h], 80000000h
-    (0x0113D5D4, "be280000004c89efe8bf7626ff"),      # sized delete of the shell
-    (0x0113D5E6, "4c89f741c7462000000080"),          # mov rdi,r14 ; mov dword [r14+20h], 80000000h
-    (0x0113D5FB, "4c89f7e89d7626ff4885db0f85"),      # sized delete, then test rbx (AFAEE08 path)
-    (0x039CED00, "554889e553"),                      # stock owner destructor prologue
-    (0x039CED5A, "66f00fc15f10"),                    # lock xadd word [rdi+10h], bx
+    (sym("RegularOwnerRetireAnchorsAnchor3"), "4c872d6418e709"),                  # xchg [AFAEDF8], r13
+    (sym("RegularOwnerRetireAnchorsAnchor4"), "4c89ef41c7452000000080"),          # mov rdi,r13 ; mov dword [r13+20h], 80000000h
+    (sym("RegularOwnerRetireAnchorsAnchor5"), "be280000004c89efe8bf7626ff"),      # sized delete of the shell
+    (sym("RegularOwnerRetireAnchorsAnchor6"), "4c89f741c7462000000080"),          # mov rdi,r14 ; mov dword [r14+20h], 80000000h
+    (sym("RegularOwnerRetireAnchorsAnchor7"), "4c89f7e89d7626ff4885db0f85"),      # sized delete, then test rbx (AFAEE08 path)
+    (sym("RegularOwnerRetireAnchorsAnchor8"), "554889e553"),                      # stock owner destructor prologue
+    (sym("RegularOwnerRetireAnchorsAnchor9"), "66f00fc15f10"),                    # lock xadd word [rdi+10h], bx
 )
 
 

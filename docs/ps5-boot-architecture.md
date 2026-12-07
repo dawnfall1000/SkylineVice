@@ -112,7 +112,7 @@ if ($LASTEXITCODE) { throw 'AnyPS5 provider or relinker build failed' }
 $stage = 'target/ps5-boot-input/sce_module'
 New-Item -ItemType Directory -Force $stage | Out-Null
 foreach ($module in 'libc.prx','libSceNpCppWebApi.prx') {
-    py -3.12 external/AnyPS5/tools/unwrap_self.py (Join-Path 'G:/GTAVIPS5/sce_module' $module) (Join-Path $stage $module)
+    py -3.12 external/AnyPS5/tools/unwrap_self.py (Join-Path "$env:SKYLINEVICE_DUMP/sce_module" $module) (Join-Path $stage $module)
     if ($LASTEXITCODE) { throw "Module preparation failed for $module" }
 }
 New-Item -ItemType Directory -Force target/ps5-boot-current | Out-Null
@@ -120,7 +120,7 @@ New-Item -ItemType Directory -Force target/ps5-boot-current | Out-Null
 if ($LASTEXITCODE) { throw 'Windows conversion failed' }
 ```
 
-The Windows stack helper `EnterGuestMainStack_nid_no_patch` is a host libc export. Copy the patched provider output directory and the three runtime DLLs from the same MSYS2 UCRT compiler used for the build. Stage the title's content under `app0` and keep the relinker's converted modules in `app0/sce_module`. The staged run used the local dump at `G:/GTAVIPS5`, with links for its top-level assets and a junction for the converted module directory. [Pinned Windows build workflow](../external/AnyPS5/.github/workflows/windows-msys2.yml) · [Windows helper](../external/AnyPS5/core/libs/prx/libc/src/GuestStacks.cpp)
+The Windows stack helper `EnterGuestMainStack_nid_no_patch` is a host libc export. Copy the patched provider output directory and the three runtime DLLs from the same MSYS2 UCRT compiler used for the build. Stage the title's content under `app0` and keep the relinker's converted modules in `app0/sce_module`. The staged run used the local dump at `$SKYLINEVICE_DUMP`, with links for its top-level assets and a junction for the converted module directory. [Pinned Windows build workflow](../external/AnyPS5/.github/workflows/windows-msys2.yml) · [Windows helper](../external/AnyPS5/core/libs/prx/libc/src/GuestStacks.cpp)
 
 ```powershell
 $boot = 'target/ps5-boot-current'

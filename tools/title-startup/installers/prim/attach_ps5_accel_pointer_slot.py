@@ -33,20 +33,21 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-SITE = 0x0148C511
+SITE = sym("PublishRetailAccelerationPointerAuxSlot")
 CALL = "e8da3ac9fe"  # call 0011FFF0
 # Check-only anchors: the stock facts the Rust contract relies on.
 ANCHORS = (
-    (0x0148C4DA, "4889fb"),                  # mov rbx, rdi   (backing)
-    (0x0148C4E7, "4989c6"),                  # mov r14, rax   (aux record)
-    (0x0148C4F1, "4531ff"),                  # xor r15d, r15d
-    (0x0148C4FB, "6641c74610c402"),          # mov word [r14+10h], 2C4h
-    (0x0148C516, "49894618"),                # mov [r14+18h], rax
-    (0x0148C51A, "488918"),                  # mov [rax], rbx
-    (0x0148C51D, "4c897808"),                # mov [rax+8], r15
-    (0x00120072, "cd41"),                    # stock pool exhaustion INT 41
+    (sym("AccelPointerSlotAnchorsAnchor2"), "4889fb"),                  # mov rbx, rdi   (backing)
+    (sym("AccelPointerSlotAnchorsAnchor3"), "4989c6"),                  # mov r14, rax   (aux record)
+    (sym("AccelPointerSlotAnchorsAnchor4"), "4531ff"),                  # xor r15d, r15d
+    (sym("AccelPointerSlotAnchorsAnchor5"), "6641c74610c402"),          # mov word [r14+10h], 2C4h
+    (sym("AccelPointerSlotAnchorsAnchor6"), "49894618"),                # mov [r14+18h], rax
+    (sym("AccelPointerSlotAnchorsAnchor7"), "488918"),                  # mov [rax], rbx
+    (sym("AccelPointerSlotAnchorsAnchor8"), "4c897808"),                # mov [rax+8], r15
+    (sym("AccelPointerSlotAnchorsAnchor9"), "cd41"),                    # stock pool exhaustion INT 41
 )
 SYMBOLS = {"slot": b"skylinevice_accel_pointer_slot"}
 EXPORTS = tuple(SYMBOLS.values())

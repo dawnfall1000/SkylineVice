@@ -40,7 +40,8 @@ pub(crate) fn register_extra_claim(claim: ExtraClaim) {
 }
 
 const PE_SHIFT: usize = 0x10000;
-const ROOT_CELL: usize = 0x0B3F_3DC0;
+static ROOT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C08PostRootCell"));
 const ALIAS_CELL: usize = 0x0B3F_3DC8;
 /// Return word of the `014CCAA0` call in `04015320` (`call 014CCAA0` at `040153BC`).
 const RETURN: usize = 0x0401_53C1;
@@ -64,7 +65,7 @@ unsafe fn qualify(image: usize, rbp: usize, obj: usize, range: *const u32) -> Ve
             return Verdict::Foreign("return chain");
         }
         let cell = |va: usize| ((image + PE_SHIFT + va) as *const usize).read();
-        if obj == 0 || cell(ROOT_CELL) != obj {
+        if obj == 0 || cell((*ROOT_CELL)) != obj {
             return Verdict::Foreign("root cell");
         }
         if cell(ALIAS_CELL) != 0 {

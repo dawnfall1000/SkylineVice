@@ -694,7 +694,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_resources(
                     && shell == unsafe { read(at(image, cell), 0) }
                     && *owner_shell == 0
                     && arg(0x28) as u32 == mode
-                    && arg(0x38) == at(image, crate::startup_bank_ring::CHILD_THUNK_ELF)
+                    && arg(0x38) == at(image, (*crate::startup_bank_ring::CHILD_THUNK_ELF))
                     && [0, 8, 0x10, 0x18]
                         .into_iter()
                         .all(|off| unsafe { read::<usize>(shell, off) } == 0),

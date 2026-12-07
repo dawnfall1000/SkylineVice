@@ -208,7 +208,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_avg_luminance(
         let mut base = [0; 16];
         base[..2].copy_from_slice(&word(0x0e76_93f0).to_le_bytes());
         base[2..4].copy_from_slice(&word(0x0e7b_b7c0).to_le_bytes());
-        base[4] = unsafe { image.add(0x0e76_91c6 + PE_SHIFT).read() };
+        base[4] = unsafe { image.add(sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") + PE_SHIFT).read() };
         base[5..7].copy_from_slice(&0x0400_u16.to_le_bytes());
         let effect = owner
             .effect

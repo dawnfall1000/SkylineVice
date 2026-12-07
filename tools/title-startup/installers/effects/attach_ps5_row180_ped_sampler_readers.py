@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _move
 
@@ -22,16 +23,16 @@ EXPORTS = (b"skylinevice_check_startup_ped_sampler_field",)
 # All windows contain complete, relocation-free instructions. Stock material
 # flags and selection remain before the cut, including the default sampler.
 _READS = (
-    (0x06367A41, "8b00488b8c24d0010000", "rax"),
-    (0x06368A93, "8b00488b4c2418", "rax"),
-    (0x06369E20, "8b00488b4c2418", "rax"),
-    (0x0636AE46, "8b09488b542418", "rcx"),
-    (0x0636BC57, "8b08488b9424d0010000", "rax"),
-    (0x063A3619, "8b00488b8c2440010000", "rax"),
-    (0x063A4692, "8b00488b4c2410", "rax"),
-    (0x063A5A62, "8b00488b4c2410", "rax"),
-    (0x063A6A89, "8b00488b4c2410", "rax"),
-    (0x063A787C, "8b0089041a", "rax"),
+    (sym("load_selected_sampler_id_from_cpu_address"), "8b00488b8c24d0010000", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor2"), "8b00488b4c2418", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor3"), "8b00488b4c2418", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor4"), "8b09488b542418", "rcx"),
+    (sym("Row180PedSamplerReadersReadsAnchor5"), "8b08488b9424d0010000", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor6"), "8b00488b8c2440010000", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor7"), "8b00488b4c2410", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor8"), "8b00488b4c2410", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor9"), "8b00488b4c2410", "rax"),
+    (sym("Row180PedSamplerReadersReadsAnchor10"), "8b0089041a", "rax"),
 )
 
 

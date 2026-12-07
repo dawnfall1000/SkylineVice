@@ -35,6 +35,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk
@@ -46,22 +47,22 @@ EXPORTS = (SF_SURFACE_FILL,)
 OP_CLIP = 0
 OP_DRAW = 1
 # (ELF VA, original, rejoin, op). Both sites are in the 08D05150 frame (RBP).
-CLIP_SITE = (0x08D05372, "488b8b58020000", 0x08D05379, OP_CLIP)    # mov rcx,[rbx+258]
-DRAW_SITE = (0x08D054C8, "e8f3bbc1f7", 0x08D0551D, OP_DRAW)        # call 009210C0 .. Submit
+CLIP_SITE = (sym("SfSurfaceFillClipSiteAnchor1"), "488b8b58020000", sym("SfSurfaceFillClipSiteSite2"), OP_CLIP)    # mov rcx,[rbx+258]
+DRAW_SITE = (sym("SfSurfaceFillDrawSiteAnchor3"), "e8f3bbc1f7", sym("SfSurfaceFillAnchorsAnchor14"), OP_DRAW)        # call 009210C0 .. Submit
 SITES = (CLIP_SITE, DRAW_SITE)
 ANCHORS = (
-    (0x08D05150, "554889e54157415641554154534883ec58"),   # prologue (frame layout: saved RBX at -0x28)
-    (0x08D0517B, "488b07ff9018010000"),                   # vcall +118 (FrameCleanupVtableA_Slot118)
-    (0x08D05184, "83bb0802000000"),                       # [HAL+208] == 0 gate: no legacy context deref
-    (0x08D05208, "4885c00f8491000000"),                   # null ctx skips the colour-id store
-    (0x08D0543B, "e870e4d1f8"),                           # ApplyRetailUiMaterialSelection; return 08D05440
-    (0x08D05440, "80bba812000000"),
-    (0x08D054C5, "4c89f7"),                               # mov rdi,r14 (interface) before the cut
-    (0x08D054CD, "488b83c89d0000"),                       # source object [HAL+9DC8]: first skipped insn
-    (0x08D05518, "e8d39ed1f8"),                           # SubmitRetailScaleformNonIndexedBatch
-    (0x08D0551D, "488b034889df"),                         # CPU tail: vcall +D0, pool rotation, mode restore
-    (0x00514EC5, "e886027f08"),                           # sole caller of 08D05150 on this path
-    (0x00514E98, "41f6463d020f85d3fcffff"),               # [r14+3D] & 2 skips the fill
+    (sym("SfSurfaceFillAnchorsAnchor5"), "554889e54157415641554154534883ec58"),   # prologue (frame layout: saved RBX at -0x28)
+    (sym("SfSurfaceFillAnchorsAnchor6"), "488b07ff9018010000"),                   # vcall +118 (FrameCleanupVtableA_Slot118)
+    (sym("SfSurfaceFillAnchorsAnchor7"), "83bb0802000000"),                       # [HAL+208] == 0 gate: no legacy context deref
+    (sym("SfSurfaceFillAnchorsAnchor8"), "4885c00f8491000000"),                   # null ctx skips the colour-id store
+    (sym("SfSurfaceFillAnchorsAnchor9"), "e870e4d1f8"),                           # ApplyRetailUiMaterialSelection; return 08D05440
+    (sym("SfSurfaceFillAnchorsAnchor10"), "80bba812000000"),
+    (sym("SfSurfaceFillAnchorsAnchor11"), "4c89f7"),                               # mov rdi,r14 (interface) before the cut
+    (sym("SfSurfaceFillAnchorsAnchor12"), "488b83c89d0000"),                       # source object [HAL+9DC8]: first skipped insn
+    (sym("SfSurfaceFillAnchorsAnchor13"), "e8d39ed1f8"),                           # SubmitRetailScaleformNonIndexedBatch
+    (sym("SfSurfaceFillAnchorsAnchor14"), "488b034889df"),                         # CPU tail: vcall +D0, pool rotation, mode restore
+    (sym("SfSurfaceFillAnchorsAnchor15"), "e886027f08"),                           # sole caller of 08D05150 on this path
+    (sym("SfSurfaceFillAnchorsAnchor16"), "41f6463d020f85d3fcffff"),               # [r14+3D] & 2 skips the fill
 )
 
 
@@ -110,7 +111,7 @@ def build_draw(base, iat):
     t.resume(rejoin)
     t.at("stock")
     t.restore()
-    _exact_call(t, 0x009210C0)
+    _exact_call(t, sym("SfSurfaceFillBuildDrawSite17"))
     return t
 
 

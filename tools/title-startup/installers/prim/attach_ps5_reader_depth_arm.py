@@ -35,18 +35,19 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-DEPTH_ARM = 0x01989CBF
+DEPTH_ARM = sym("ReaderDepthArmDepthArm")
 DEPTH_ARM_BYTES = "498b9c2410250100"      # mov rbx, [r12+0x12510]
-DEPTH_ARM_RESUME = 0x01989EDA             # mov rax, 0x700002F0FF; or [r12+123B8h], rax ...
+DEPTH_ARM_RESUME = sym("ReaderDepthArmDepthArmResume")             # mov rax, 0x700002F0FF; or [r12+123B8h], rax ...
 ANCHORS = (
-    (0x01989CAB, "80bd24f7ffff00"),       # cmp byte [rbp-8DCh], 0
-    (0x01989CB2, "4c8ba598f7ffff"),       # mov r12, [rbp-868h]  (ctx)
-    (0x01989CB9, "0f841b020000"),         # jz 01989EDA
-    (0x01989CDA, "e8617667fe"),           # call InitAgcToolkitProgramBank (dominated by the cut)
-    (0x01989DC6, "848d6cf7ffff"),         # test [rbp-894h], cl   (depth request)
-    (0x01989DD5, "8b8d60f7ffff"),         # mov ecx, [rbp-8A0h]  (stencil selection)
+    (sym("ReaderDepthArmAnchorsAnchor3"), "80bd24f7ffff00"),       # cmp byte [rbp-8DCh], 0
+    (sym("ReaderDepthArmAnchorsAnchor4"), "4c8ba598f7ffff"),       # mov r12, [rbp-868h]  (ctx)
+    (sym("ReaderDepthArmAnchorsAnchor5"), "0f841b020000"),         # jz 01989EDA
+    (sym("ReaderDepthArmAnchorsAnchor6"), "e8617667fe"),           # call InitAgcToolkitProgramBank (dominated by the cut)
+    (sym("ReaderDepthArmAnchorsAnchor7"), "848d6cf7ffff"),         # test [rbp-894h], cl   (depth request)
+    (sym("ReaderDepthArmAnchorsAnchor8"), "8b8d60f7ffff"),         # mov ecx, [rbp-8A0h]  (stencil selection)
     (DEPTH_ARM_RESUME, "48b8fff0020070000000"),
     (DEPTH_ARM_RESUME + 10, "8bb540f7ffff"),
 )

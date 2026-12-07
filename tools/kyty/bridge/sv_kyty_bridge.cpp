@@ -643,6 +643,16 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 		return false;
 	}
 
+	// The resolver's symbol sidecar follows the plan, not the separately located arena DLL.
+	auto symbol_path = std::filesystem::u8path(plan->path);
+	symbol_path.replace_extension(".svsym");
+	std::error_code symbol_error;
+	if (!std::filesystem::is_regular_file(symbol_path, symbol_error) ||
+	    !SetEnvironmentVariableW(L"SKYLINEVICE_RUNTIME_SYMBOLS", symbol_path.c_str())) {
+		Report(fmt::format("cannot select arena symbol sidecar {}", symbol_path.string()));
+		return false;
+	}
+
 	// 2. Load the arena DLL before any write so a missing export leaves the image stock.
 	const char*  dll_env = Env("SKYLINEVICE_KYTY_ARENA");
 	std::wstring dll =

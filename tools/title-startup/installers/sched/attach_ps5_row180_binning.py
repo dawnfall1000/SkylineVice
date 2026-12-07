@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -39,7 +40,7 @@ def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retar
         # Stock resumes at a store of AX (the last skipped 029AADE0 lookup) into the final
         # semantic-id cell the native owner just published (PE RVA of root + 0xa + 2*(n-1));
         # hand that same word back in AX instead of the caller's stale RAX (r50-r3 audit).
-        last_cell = 0x0BDC7D10 if binning else 0x0BDC7CD6
+        last_cell = sym("Row180BinningLastCellGlobal10") if binning else sym("Row180BinningLastCellGlobal11")
 
         def emit(thunk):
             thunk.emit(b"\xbe" + struct.pack("<I", site))  # ESI = ELF call site
@@ -60,7 +61,7 @@ def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retar
             thunk.at("native")
             thunk.restore()
             if binning:
-                thunk.rel("0fb61d", _pe(0x0BDB7CE0))  # movzx EBX, selector
+                thunk.rel("0fb61d", _pe(sym("Row180BinningEmitGlobal13")))  # movzx EBX, selector
             else:
                 thunk.emit("b3ff")  # 064D3F4F leaves BL at 0xff.
             thunk.rel("0fb705", last_cell)  # movzx eax, word [last semantic cell]
@@ -71,12 +72,12 @@ def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retar
             thunk.emit("50")
             thunk.rel("488d05", _pe(site + 5))
             thunk.emit("48870424")
-            thunk.rel("e9", _pe(0x03948FC0))
+            thunk.rel("e9", _pe(sym("RequireRetailRegisteredShaderEffect")))
 
         install(site, stock, emit)
 
-    prepare(0x064D3F43, "e8785047fd", 0x064D3FB6)
-    prepare(0x064D3FC6, "e8f54f47fd", 0x064D41ED, binning=True)
+    prepare(sym("RequireRetailRow180BinningSupportEffect"), "e8785047fd", sym("row180_rotation_fixup_binding_store_resume"))
+    prepare(sym("RequireRetailRow180GeometryBinningEffect"), "e8f54f47fd", sym("row180_shader_binning_utils_binding_store_resume"), binning=True)
 
     def guard(site, stock, mask):
         def emit(thunk):
@@ -88,8 +89,8 @@ def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retar
         install(site, stock, emit)
 
     # Each selected load immediately commits to the legacy pass table.
-    guard(0x063F58D6, "488b05eb239c05", 1)
-    guard(0x001FCED1, "488b0500aebb0b", 2)
-    guard(0x06336FC2, "488b050f0da805", 2)
-    guard(0x06413CDC, "488b05f53f9a05", 2)
-    guard(0x06413FED, "488b05e43c9a05", 2)
+    guard(sym("Row180BinningRow180BinningAnchor5"), "488b05eb239c05", 1)
+    guard(sym("Row180BinningRow180BinningAnchor6"), "488b0500aebb0b", 2)
+    guard(sym("Row180BinningRow180BinningAnchor7"), "488b050f0da805", 2)
+    guard(sym("Row180BinningRow180BinningAnchor8"), "488b05f53f9a05", 2)
+    guard(sym("Row180BinningRow180BinningAnchor9"), "488b05e43c9a05", 2)

@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -20,7 +21,7 @@ from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
 
 _PE = 0x10000
-_CANARY = 0x0A3F9FA8
+_CANARY = sym("Row179SweepCanary")
 _BLUR = b"skylinevice_prepare_blurred_edges_configurations"
 _TELESCOPE = b"skylinevice_prepare_startup_telescopic_sweep"
 _HEAT = b"skylinevice_publish_startup_heat_haze"
@@ -122,21 +123,21 @@ def install_row179_sweep(scene_code, scene_code_rva, export_iat_rva, app_retarge
 
     if "blurred_edges" in groups:
         # Record +0x1b8 invokes the callback at 02522914.
-        prepare(0x02529042, "488b43080fb64b10", _BLUR, arguments="4889de",
-                rejoin=0x025291C7)
+        prepare(sym("Row179SweepRow179SweepAnchor2"), "488b43080fb64b10", _BLUR, arguments="4889de",
+                rejoin=sym("Row179SweepRow179SweepSite14"))
 
     if "telescopic_sight" in groups:
         # Record +0x230 is the final tail dispatch at 02522947.
-        prepare(0x02526010, "554889e541574156", _TELESCOPE, arguments="4889fe")
+        prepare(sym("Row179SweepRow179SweepAnchor3"), "554889e541574156", _TELESCOPE, arguments="4889fe")
 
     if "heat_haze" in groups:
         # Record +0xa0 dispatches the PMT receiver at 025228B2.
-        prepare(0x062A9A78, "488b8748030000", _HEAT, arguments="4889de",
-                rejoin=0x062A9C11, canary=True)
+        prepare(sym("ReadRetailHeatHazeFirstPmtFormatSource"), "488b8748030000", _HEAT, arguments="4889de",
+                rejoin=sym("ResumeRetailAfterHeatHazeFormatWarmup"), canary=True)
 
     if "job_footage" in groups:
-        prepare(0x0252D688, "488b8b88000000", _FOOTAGE, arguments="4889de",
-                rejoin=0x0252DBC1, canary=True)
+        prepare(sym("PrepareRetailJobFootageConfigurationMatrices"), "488b8b88000000", _FOOTAGE, arguments="4889de",
+                rejoin=sym("ResumeRetailAfterJobFootageConfigurationMatrices"), canary=True)
 
         def footage_draw(elf, stock):
             def emit(thunk, original):
@@ -155,39 +156,39 @@ def install_row179_sweep(scene_code, scene_code_rva, export_iat_rva, app_retarge
 
             install(elf, stock, emit)
 
-        footage_draw(0x06494FEE, "48833dca4cf50300")
-        footage_draw(0x064A60CE, "48833dea3bf40300")
+        footage_draw(sym("GuardRetailFirstJobFootageDrawReceiver"), "48833dca4cf50300")
+        footage_draw(sym("GuardRetailSecondJobFootageDrawReceiver"), "48833dea3bf40300")
 
     if "main_postfx" in groups:
-        prepare(0x02522879, "e842610000", _POSTFX, rejoin=0x0252287E)
-        lifecycle(0x062962E5, "48891decb11305", _POSTFX_RESET, "85c07402")
+        prepare(sym("WarmRetailRow179PostFxOwnerConfigurations"), "e842610000", _POSTFX, rejoin=sym("Row179SweepRow179SweepSite17"))
+        lifecycle(sym("Row179SweepRow179SweepAnchor9"), "48891decb11305", _POSTFX_RESET, "85c07402")
         for elf, stock in (
-            (0x0384CFEE, "488d0de344b807"),
-            (0x03840733, "488d0dae0db907"),
-            (0x0384ACED, "488d154c68b807"),
-            (0x0385604D, "488d15ecb4b707"),
+            (sym("Row179SweepRow179SweepAnchor18"), "488d0de344b807"),
+            (sym("Row179SweepRow179SweepAnchor19"), "488d0dae0db907"),
+            (sym("Row179SweepRow179SweepAnchor20"), "488d154c68b807"),
+            (sym("Row179SweepRow179SweepAnchor21"), "488d15ecb4b707"),
         ):
             native_guard(elf, stock, _POSTFX_ACTIVE)
 
     if "display" in groups:
         for elf, symbol, receiver in (
-            (0x062B0250, _LUMINANCE, 0x0BF03728),
-            (0x02525080, _BLOOM, 0x0BF0E1E0),
-            (0x062B7B60, _TEMPORAL, 0x0BF0E2D0),
+            (sym("Row179SweepRow179SweepSite22"), _LUMINANCE, sym("Row179SweepRow179SweepGlobal23")),
+            (sym("Row179SweepRow179SweepSite24"), _BLOOM, sym("Row179SweepRow179SweepGlobal25")),
+            (sym("Row179SweepRow179SweepSite26"), _TEMPORAL, sym("Row179SweepRow179SweepGlobal27")),
         ):
             if symbol == _LUMINANCE and not avg_luminance_entry:
                 continue
             prepare(elf, "554889e541574156", symbol, arguments="4889fe", receiver=receiver)
 
         # Same serialized teardown as the following TrailIntersect comparison.
-        lifecycle(0x064B33BD, "48891dd4a9a505", _DISPLAY_RETIRE, "84c07502")
+        lifecycle(sym("Row179SweepRow179SweepAnchor10"), "48891dd4a9a505", _DISPLAY_RETIRE, "84c07502")
         if avg_luminance_entry:
             for elf, stock in (
-                (0x000F2475, "488b354416e10b"),
-                (0x000F28F9, "488b35c811e10b"),
-                (0x03840B1F, "488b35aa2f6c08"),
+                (sym("Row179SweepRow179SweepAnchor28"), "488b354416e10b"),
+                (sym("Row179SweepRow179SweepAnchor29"), "488b35c811e10b"),
+                (sym("Row179SweepRow179SweepAnchor30"), "488b35aa2f6c08"),
             ):
                 native_guard(elf, stock, _DISPLAY_MASK, mask=1)
-        native_guard(0x062A05D8, "488b0dd9dcc605", _DISPLAY_MASK, mask=2)
-        native_guard(0x0384C64E, "488d0d8352b807", _DISPLAY_MASK, mask=4)
-        native_guard(0x03844F5C, "4b8b8cf4c8020000", _DISPLAY_MASK, mask=4, rip=False)
+        native_guard(sym("Row179SweepRow179SweepAnchor11"), "488b0dd9dcc605", _DISPLAY_MASK, mask=2)
+        native_guard(sym("Row179SweepRow179SweepAnchor12"), "488d0d8352b807", _DISPLAY_MASK, mask=4)
+        native_guard(sym("Row179SweepRow179SweepAnchor13"), "4b8b8cf4c8020000", _DISPLAY_MASK, mask=4, rip=False)

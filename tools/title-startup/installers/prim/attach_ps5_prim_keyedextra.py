@@ -20,24 +20,25 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.prim.attach_ps5_prim_keyedtarget import entry_thunk
 from installers.sched.attach_ps5_row188_189 import _pe
 
 EXPORTS = (b"skylinevice_prim_keyedextra_entry",)
-SAMPLED = 0x03868860
-INTERN = 0x08514DC0
+SAMPLED = sym("CreateKeyedSampledColorTexture")
+INTERN = sym("InternShaderStageCombination")
 # xor eax,eax; cmp word [rcx],0 (6 bytes, position independent) | push rbp; mov rbp,rsp; push r15
 ENTRY_WINDOWS = ((SAMPLED, "31c066833900"), (INTERN, "554889e54157"))
 # Check-only anchors: the calls this contract depends on.
 ANCHORS = (
-    (0x0649ABFA, "e861dc3cfd"), (0x0649AC40, "e81bdc3cfd"), (0x0649AC87, "e8d4db3cfd"),
-    (0x0649ACC9, "e892db3cfd"), (0x0649AD10, "e84bdb3cfd"),   # 0649AA30 -> 03868860
-    (0x02750F2B, "e830791101"), (0x02750FFC, "e85f781101"),   # 02750D50 -> 03868860 (r25 c4)
-    (0x0386894B, "e830b88600"),                               # 03868860 -> 040D4180
-    (0x085154BB, "e8303aa500"), (0x0851551A, "e8e139a500"),
-    (0x0851556F, "e87c39a500"), (0x085155CE, "e82d39a500"),   # console size/fuse imports
+    (sym("PrimKeyedextraAnchorsAnchor3"), "e861dc3cfd"), (sym("PrimKeyedextraAnchorsAnchor4"), "e81bdc3cfd"), (sym("PrimKeyedextraAnchorsAnchor5"), "e8d4db3cfd"),
+    (sym("PrimKeyedextraAnchorsAnchor6"), "e892db3cfd"), (sym("PrimKeyedextraAnchorsAnchor7"), "e84bdb3cfd"),   # 0649AA30 -> 03868860
+    (sym("PrimKeyedextraAnchorsAnchor8"), "e830791101"), (sym("PrimKeyedextraAnchorsAnchor9"), "e85f781101"),   # 02750D50 -> 03868860 (r25 c4)
+    (sym("PrimKeyedextraAnchorsAnchor10"), "e830b88600"),                               # 03868860 -> 040D4180
+    (sym("call_sceAgcGetFusedShaderSize_0080_85154bb"), "e8303aa500"), (sym("call_sceAgcFuseShaderHalves_0200_851551a"), "e8e139a500"),
+    (sym("call_sceAgcGetFusedShaderSize_0080_851556f"), "e87c39a500"), (sym("call_sceAgcFuseShaderHalves_0200_85155ce"), "e82d39a500"),   # console size/fuse imports
     # w2-18: the previous trail-map wrapper is a distinct, stock CPU planner arm.
-    (0x0386890D, "e86eb88600"),  # same 040D4180 primitive with non-null prior
+    (sym("PrimKeyedextraAnchorsAnchor15"), "e86eb88600"),  # same 040D4180 primitive with non-null prior
 )
 
 

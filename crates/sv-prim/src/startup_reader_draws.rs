@@ -120,7 +120,8 @@ const DRAW_ENABLE: u64 = 0xE000_0000;
 /// Deferred renderer operations 0026A900 processes first (0026A945).
 const CTX_DEFERRED: usize = 0x1E690;
 /// Global quad index object read by the 0x13 arm of 0006E830.
-const QUAD_INDEX_CELL: usize = 0x0E3C_F370;
+static QUAD_INDEX_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderDrawsQuadIndexCell"));
 // ---- linked pass (0008E124 r13 = pass; 0008E406 table = [pass+0x30+8*stage])
 const PASS_TABLES: usize = 0x30;
 const PASS_STAGE_BYTES: usize = 0x50;
@@ -1016,7 +1017,7 @@ pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: 
     let index_object = if indexed {
         Some(unsafe { rd::<usize>(ctx + CTX_INDEX_OBJECT) })
     } else if quads {
-        Some(unsafe { rd::<usize>(image + PE_SHIFT + QUAD_INDEX_CELL) })
+        Some(unsafe { rd::<usize>(image + PE_SHIFT + (*QUAD_INDEX_CELL)) })
     } else {
         None
     };

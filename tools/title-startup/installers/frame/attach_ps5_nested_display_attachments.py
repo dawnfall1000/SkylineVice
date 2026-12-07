@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -68,7 +69,7 @@ def install_nested_display_attachments(scene_code, scene_code_rva, export_iat_rv
 
     # The low-capability guards are owned by the shared attacher. Check the
     # original CALLs or the exact guards when applying to an intermediate PE.
-    for elf, stock in ((0x062B7290, "e87b0b91fb"), (0x062B7488, "e8830991fb")):
+    for elf, stock in ((sym("ArenaAttachAnchor1264"), "e87b0b91fb"), (sym("ArenaAttachAnchor1265"), "e8830991fb")):
         if read_bytes(elf + _PE, 5) not in (bytes.fromhex(stock), bytes.fromhex("0f0b909090")):
             raise ValueError(f"Unexpected low-capability display guard at ELF {elf:#x}")
 
@@ -83,8 +84,8 @@ def install_nested_display_attachments(scene_code, scene_code_rva, export_iat_rv
 
         install(factory + 5, store, after_store)
 
-    publish(0x03868D90, "e8fb180000", "4883c420488903", "4c8d45c24c8d4dd0")
-    publish(0x0386900A, "e881160000", "4883c4204c8d75a46641ba010040b60148898348030000",
+    publish(sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor1"), "e8fb180000", "4883c420488903", "4c8d45c24c8d4dd0")
+    publish(sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor2"), "e881160000", "4883c4204c8d75a46641ba010040b60148898348030000",
             "4c8d45b24c8d4dc0")
 
     def standalone(factory, call, original_store):
@@ -99,12 +100,12 @@ def install_nested_display_attachments(scene_code, scene_code_rva, export_iat_rv
 
         install(factory, call, create)
 
-    standalone(0x03869081, "e80a160000", "4883c42048898350030000")
-    standalone(0x038690BD, "e8ce150000", "4883c420488b0ddb0eb80648898358030000")
+    standalone(sym("CreateRetailHeatHazeStandaloneSecondPmtTarget"), "e80a160000", "4883c42048898350030000")
+    standalone(sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor4"), "e8ce150000", "4883c420488b0ddb0eb80648898358030000")
 
     for factory, releases in (
-        (0x03868D90, ((0x038652D2, "e8799a1600"), (0x064B3C48, "e803b151fd"))),
-        (0x0386900A, ((0x0386527E, "e8cd9a1600"), (0x064B32F7, "e854ba51fd"))),
+        (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor1"), ((sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor13"), "e8799a1600"), (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor14"), "e803b151fd"))),
+        (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor2"), ((sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor15"), "e8cd9a1600"), (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor16"), "e854ba51fd"))),
     ):
         for elf, stock in releases:
             # RDX = the original RDI wrapper.
@@ -121,15 +122,15 @@ def install_nested_display_attachments(scene_code, scene_code_rva, export_iat_rv
         install(elf, stock, emit)
 
     for factory, loads in (
-        (0x03869081, ((0x03865234, "488b3d458a6a08"), (0x064B3307, "488b3d72a9a505"))),
-        (0x038690BD, ((0x03865240, "488b3d418a6a08"), (0x064B3323, "488b3d5ea9a505"))),
+        (sym("CreateRetailHeatHazeStandaloneSecondPmtTarget"), ((sym("RetireRetailNestedDisplayPmtSecondRoot"), "488b3d458a6a08"), (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor18"), "488b3d72a9a505"))),
+        (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor4"), ((sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor19"), "488b3d418a6a08"), (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor20"), "488b3d5ea9a505"))),
     ):
         for elf, stock in loads:
             retire_at_load(factory, elf, stock)
 
     # The paired render bind selects the active and inactive RGBA slots with
     # the title's own index. Both consumers need genuine native lowering.
-    for elf, stock in ((0x0383B296, "498b9cc650030000"), (0x0383B300, "4d8ba4c650030000")):
+    for elf, stock in ((sym("GuardRetailLaterHeatHazePmtPairedRenderBind"), "498b9cc650030000"), (sym("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor12"), "4d8ba4c650030000")):
         install(elf, stock, lambda thunk, _: thunk.raw("0f0b"))
 
     for patch in patches:

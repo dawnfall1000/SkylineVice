@@ -34,6 +34,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -54,12 +55,12 @@ EXPORTS = tuple(_SYMBOLS.values())
 # Return words of 08B895E0 that admit native ownership: the ordinary call at
 # 0647E37E and the 0647E7C0 recreation callback, which tail-JMPs at 0647E987
 # and so returns to its own caller 0852FD9B (call [rdi+0x18]).
-_CALLER_RETURNS = (0x0647E383, 0x0852FD9E)
+_CALLER_RETURNS = (sym("Row180HairGlobalBuffersCallerReturnsSite1"), sym("Row180HairGlobalBuffersCallerReturnsSite2"))
 
 # (index, root call, alias call, alias cell, stride, stack tag)
 _PAIRS = (
-    (0, 0x08B8969B, "e830c2a4f9", 0x08B896CD, "e86e447df8", 0x0E676648, 0x04, 0x27),
-    (1, 0x08B896FE, "e8cdc1a4f9", 0x08B89723, "e818447df8", 0x0E676638, 0x24, 0x2D),
+    (0, sym("Row180HairGlobalBuffersPairsSite19"), "e830c2a4f9", sym("Row180HairGlobalBuffersPairsSite20"), "e86e447df8", sym("Row180HairGlobalBuffersPairsGlobal21"), 0x04, 0x27),
+    (1, sym("Row180HairGlobalBuffersPairsSite22"), "e8cdc1a4f9", sym("Row180HairGlobalBuffersPairsSite23"), "e818447df8", sym("Row180HairGlobalBuffersPairsGlobal24"), 0x24, 0x2D),
 )
 
 # Stock 064DEBBC..064DEDA3 releases alias 648, alias 638, root 640, root 630,
@@ -67,10 +68,10 @@ _PAIRS = (
 # and replay the load (null on the native arm, so stock skips its release).
 # (site, load, following bytes, index, part: 0 alias / 1 root)
 _TEARDOWN = (
-    (0x064DECB9, "4c8b3588791908", "48c7052d78190800000000", 0, 0),
-    (0x064DED23, "4c8b350e791908", "4d85f67447", 1, 0),
-    (0x064DED76, "488b3dc3781908", "e8ee697bfa", 0, 1),  # 00C95770 tests null RDI
-    (0x064DED82, "488b3da7781908", "e8e2697bfa", 1, 1),
+    (sym("Row180HairGlobalBuffersTeardownAnchor25"), "4c8b3588791908", "48c7052d78190800000000", 0, 0),
+    (sym("Row180HairGlobalBuffersTeardownAnchor26"), "4c8b350e791908", "4d85f67447", 1, 0),
+    (sym("Row180HairGlobalBuffersTeardownAnchor27"), "488b3dc3781908", "e8ee697bfa", 0, 1),  # 00C95770 tests null RDI
+    (sym("Row180HairGlobalBuffersTeardownAnchor28"), "488b3da7781908", "e8e2697bfa", 1, 1),
 )
 
 # Every direct RIP load of the four cells outside the producer and teardown
@@ -82,42 +83,42 @@ _TEARDOWN = (
 # hair body behind 030F299B/29A9, 064539C5 behind the 02AB5370/030F bind arms)
 # and trap on native ownership.
 _READS = (
-    (0x00924EE0, "488b0d5917d50d", 0),
-    (0x0092BC6F, "488b0dcaa9d40d", 0),
-    (0x00939C32, "488b0d0fcad30d", 0),  # alias 0E676648
-    (0x00939C6C, "488b0dc5c9d30d", 1),  # alias 0E676638
-    (0x00939CA6, "488b0d83c9d30d", 1),
-    (0x00939E62, "488b0dd7c7d30d", 0),
-    (0x029C3CFD, "488b353c29cb0b", 0),
-    (0x029C3D41, "488b35e828cb0b", 1),
-    (0x02AB54A3, "488b159611bc0b", 0),
-    (0x030F2C16, "488b35233a580b", 0),
-    (0x030F30BA, "488b356f35580b", 1),
-    (0x030F3321, "488b351833580b", 0),
-    (0x030F3339, "488b35f032580b", 1),
-    (0x030F357E, "488b35ab30580b", 1),
-    (0x030F3E8A, "488b359f27580b", 1),
-    (0x030F42F2, "488b353723580b", 1),
-    (0x030F4579, "488b35b020580b", 1),
-    (0x030F47CF, "488b355a1e580b", 1),
-    (0x030F4A6B, "488b35be1b580b", 1),
-    (0x030F4FEF, "488b354a16580b", 0),
-    (0x030F527E, "488b35bb13580b", 0),
-    (0x030F5296, "488b359313580b", 1),
-    (0x030F56E3, "488b35560f580b", 0),
-    (0x030F57EF, "488b354a0e580b", 0),
-    (0x030F593F, "488b35fa0c580b", 0),
-    (0x030F5A50, "488b35e90b580b", 0),
-    (0x030F5A68, "488b35c10b580b", 1),
-    (0x0628834A, "4c8b3defe23e08", 0),  # close callback: stride at 06288361
-    (0x062883DD, "488b054ce23e08", 1),
-    (0x06288BED, "488b054cda3e08", 0),
-    (0x06288FA9, "488b0590d63e08", 0),
-    (0x06289654, "4c8b3de5cf3e08", 0),
-    (0x06405A0D, "488b052c0c2708", 0),
-    (0x064539C5, "488b35742c2208", 0),
-    (0x06453D32, "488b3507292208", 0),
-    (0x06453D76, "488b35b3282208", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor29"), "488b0d5917d50d", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor30"), "488b0dcaa9d40d", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor31"), "488b0d0fcad30d", 0),  # alias 0E676648
+    (sym("Row180HairGlobalBuffersReadsAnchor32"), "488b0dc5c9d30d", 1),  # alias 0E676638
+    (sym("Row180HairGlobalBuffersReadsAnchor33"), "488b0d83c9d30d", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor34"), "488b0dd7c7d30d", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor35"), "488b353c29cb0b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor36"), "488b35e828cb0b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor37"), "488b159611bc0b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor38"), "488b35233a580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor39"), "488b356f35580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor40"), "488b351833580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor41"), "488b35f032580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor42"), "488b35ab30580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor43"), "488b359f27580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor44"), "488b353723580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor45"), "488b35b020580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor46"), "488b355a1e580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor47"), "488b35be1b580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor48"), "488b354a16580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor49"), "488b35bb13580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor50"), "488b359313580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor51"), "488b35560f580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor52"), "488b354a0e580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor53"), "488b35fa0c580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor54"), "488b35e90b580b", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor55"), "488b35c10b580b", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor56"), "4c8b3defe23e08", 0),  # close callback: stride at 06288361
+    (sym("Row180HairGlobalBuffersReadsAnchor57"), "488b054ce23e08", 1),
+    (sym("Row180HairGlobalBuffersReadsAnchor58"), "488b054cda3e08", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor59"), "488b0590d63e08", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor60"), "4c8b3de5cf3e08", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor61"), "488b052c0c2708", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor62"), "488b35742c2208", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor63"), "488b3507292208", 0),
+    (sym("Row180HairGlobalBuffersReadsAnchor64"), "488b35b3282208", 1),
 )
 
 # Readers lowered for the cold and empty-frame paths (hairB1b). Every other
@@ -129,11 +130,11 @@ _READS = (
 # in the low 12 bits) uses, so the native arm loads the register with the
 # address of an immutable 16-byte geometry record instead of the root.
 _GEOMETRY = {
-    0x0628834A: "r15",
-    0x062883DD: "rax",
-    0x06288BED: "rax",
-    0x06288FA9: "rax",
-    0x06289654: "r15",
+    sym("Row180HairGlobalBuffersReadsAnchor56"): "r15",
+    sym("Row180HairGlobalBuffersReadsAnchor57"): "rax",
+    sym("Row180HairGlobalBuffersReadsAnchor58"): "rax",
+    sym("Row180HairGlobalBuffersReadsAnchor59"): "rax",
+    sym("Row180HairGlobalBuffersReadsAnchor60"): "r15",
 }
 
 # State enumeration edges. site -> (resume ELF, or None to replay the original
@@ -144,41 +145,41 @@ _GEOMETRY = {
 # replayed and reads the null cell. Resume points were checked by register
 # liveness: only RBX is live in, and it is callee-saved.
 _STATE = {
-    0x06453D32: 0x06453D76,
-    0x06453D76: 0x06453DBA,
-    0x029C3CFD: 0x029C3D41,
-    0x029C3D41: 0x029C3D85,
-    0x06405A0D: 0x06405A57,
-    0x02AB54A3: None,
+    sym("Row180HairGlobalBuffersReadsAnchor63"): sym("Row180HairGlobalBuffersReadsAnchor64"),
+    sym("Row180HairGlobalBuffersReadsAnchor64"): sym("Row180HairGlobalBuffersStateSite15"),
+    sym("Row180HairGlobalBuffersReadsAnchor35"): sym("Row180HairGlobalBuffersReadsAnchor36"),
+    sym("Row180HairGlobalBuffersReadsAnchor36"): sym("Row180HairGlobalBuffersStateSite17"),
+    sym("Row180HairGlobalBuffersReadsAnchor61"): sym("Row180HairGlobalBuffersStateSite18"),
+    sym("Row180HairGlobalBuffersReadsAnchor37"): None,
 }
 
 # Check-only windows: producer setup and stores, selector table, stock
 # failure path, both entry edges, the release null test and the slot clear,
 # and the untouched TLS/history logic (PE bytes: 08B8976A is a TLS shim JMP).
 _ANCHORS = (
-    (0x08B89644, "8b83c8000000ffc883f802771a69f80000780089c0488d0d4ccd31018b1c8181c70000f000"
+    (sym("Row180HairGlobalBuffersAnchorsAnchor65"), "8b83c8000000ffc883f802771a69f80000780089c0488d0d4ccd31018b1c8181c70000f000"
                  "eb0abbf0490200bf0000b4004883ec084531e4be04000000ba0100000031c941b888000000"
                  "4531c9ff35a9cfae0541546a27"),
-    (0x08B896A0, "4883c42048890595cfae054c8d75c449bd00000000ffffffff4889c7488b1585cfae05"
+    (sym("Row180HairGlobalBuffersAnchorsAnchor66"), "4883c42048890595cfae054c8d75c449bd00000000ffffffff4889c7488b1585cfae05"
                  "4c89f64d892e45896608"),
-    (0x08B896D2, "4889056fcfae054883ec0889dfbe24000000ba0100000031c941b8880000004531c9"
+    (sym("Row180HairGlobalBuffersAnchorsAnchor67"), "4889056fcfae054883ec0889dfbe24000000ba0100000031c941b8880000004531c9"
                  "ff3536cfae0541546a2d"),
-    (0x08B89703, "4883c42048890522cfae05488d75c44889c74d892e45896608488b1515cfae05"),
-    (0x08B89728, "48890509cfae05"),
-    (0x08B89755, "4883f8ff745248833d35058601007405e8966847f7"),
-    (0x08B89773, "8b8010ffffffa8067409488b0544bcc305eb07488d052fbcc305b901ffffff0308"
+    (sym("Row180HairGlobalBuffersAnchorsAnchor68"), "4883c42048890522cfae05488d75c44889c74d892e45896608488b1515cfae05"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor69"), "48890509cfae05"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor70"), "4883f8ff745248833d35058601007405e8966847f7"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor71"), "8b8010ffffffa8067409488b0544bcc305eb07488d052fbcc305b901ffffff0308"
                  "890d7ecfae05890d7ccfae05890d7acfae05c6057dcfae0502"),
-    (0x09EA63AC, "90d003003057050040ef0700"),  # 250000, 350000, 520000
-    (0x0135DB69, "4885ff0f84c6040000"),  # alias null root -> 0135E038
-    (0x0135E038, "cd41e933fbffff"),
-    (0x0135E49C, "cd414531e4e949fdffff"),  # raw view pool diagnostic
-    (0x025D5B8C, "488b304885f60f84e5feffff488b50084c89efe89c1c9906e9d4feff"),
-    (0x025D5BB0, "4889dfe8e8f0dcfd31dbe93bffffffcd41e934ffffff"),  # stock null root
-    (0x0647E37E, "e85db27002"),
-    (0x0647E987, "e954ac7002"),
-    (0x0852FD9B, "ff5718"),
-    (0x00C9578D, "4885ff0f845e010000"),
-    (0x064DED9C, "c5fe7f058c781908"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor72"), "90d003003057050040ef0700"),  # 250000, 350000, 520000
+    (sym("PrimRawviewAnchorsAnchor7"), "4885ff0f84c6040000"),  # alias null root -> 0135E038
+    (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41e933fbffff"),
+    (sym("AssertRetailDisplayGridViewDescriptorFailure"), "cd414531e4e949fdffff"),  # raw view pool diagnostic
+    (sym("Row180HairGlobalBuffersAnchorsAnchor76"), "488b304885f60f84e5feffff488b50084c89efe89c1c9906e9d4feff"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor77"), "4889dfe8e8f0dcfd31dbe93bffffffcd41e934ffffff"),  # stock null root
+    (sym("Row180HairGlobalBuffersAnchorsAnchor78"), "e85db27002"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor79"), "e954ac7002"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor80"), "ff5718"),
+    (sym("Row180ComputeGraphAnchorsAnchor27"), "4885ff0f845e010000"),
+    (sym("Row180HairGlobalBuffersAnchorsAnchor82"), "c5fe7f058c781908"),
 )
 
 
@@ -313,7 +314,7 @@ def install_row180_hair_global_buffers(scene_code, scene_code_rva, export_iat_rv
         t.image()
         t.emit(b"\xbe" + struct.pack("<I", index))
         t.emit(b"\xba" + struct.pack("<I", site))
-        t.emit("4889d9" if site != 0x02AB54A3 else "31c9")  # rcx = RBX descriptor
+        t.emit("4889d9" if site != sym("Row180HairGlobalBuffersReadsAnchor37") else "31c9")  # rcx = RBX descriptor
         t.call("state")
         t.emit("83f802")
         t.rel("0f84", "reject")

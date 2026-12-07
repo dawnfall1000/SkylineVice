@@ -307,9 +307,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_ui_output(
             "regular UI output has an unhandled renderer callback"
         );
         // The original first UI consumer indexes these two rotating records.
-        let auxiliary_index = unsafe { image.add(0x0bf1_2f8c).cast::<u32>().read_unaligned() };
+        let auxiliary_index = unsafe { image.add((sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000)).cast::<u32>().read_unaligned() };
         ensure!(auxiliary_index <= 1, "invalid rotating UI auxiliary index");
-        let one = unsafe { image.add(0x09c8_a2dc).cast::<u32>().read_unaligned() };
+        let one = unsafe { image.add((sv_core::sym!("RegularUiSkylinevicePrepareRegularUiOutputImageOperand2") + 0x10000)).cast::<u32>().read_unaligned() };
         ensure!(one == 1.0_f32.to_bits(), "unexpected UI output constants");
         let (semantic, white) = with_effect_view(false, |view| {
             let owner = view.owner;

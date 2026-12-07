@@ -12,6 +12,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -29,27 +30,27 @@ _SYMBOLS["scope"] = b"skylinevice_project_row180_named_scope"
 EXPORTS = tuple(value for key, value in _SYMBOLS.items() if key != "scope")
 
 LOOKUPS = (
-    (0x0650D516, "e8a5ba43fd", 0), (0x0650D60A, "e8b1b943fd", 1),
-    (0x0650DD68, "e853b243fd", 2), (0x02996169, "e8522efb00", 3),
+    (sym("Row181RestLookupsAnchor12"), "e8a5ba43fd", 0), (sym("Row181RestLookupsAnchor13"), "e8b1b943fd", 1),
+    (sym("Row181RestLookupsAnchor14"), "e853b243fd", 2), (sym("Row181RestLookupsAnchor15"), "e8522efb00", 3),
 )
-TERRAIN_LOOKUP = (0x0643D8CB, "e8f0b650fd")
-TERRAIN_SCAN = (0x0643D8D7, "0fb788f80c0000")
-TERRAIN_WARMUP = (0x0643DB84, "498b90680c0000")
+TERRAIN_LOOKUP = (sym("Row181RestTerrainLookupAnchor2"), "e8f0b650fd")
+TERRAIN_SCAN = (sym("Row181RestTerrainScanAnchor3"), "0fb788f80c0000")
+TERRAIN_WARMUP = (sym("Row181RestTerrainWarmupAnchor4"), "498b90680c0000")
 # Package 05 completion. The atlas publishes after stock 08D4E480 returned
 # (CPU backing + alias vector exist, no console memory); teardown retires the
 # alias before the root. BC roots, paged image, page table and the five-way
 # index group are qualified anchors only: texfamily/keyed/raw-view own their
 # entries and this installer must not patch around them.
-ATLAS_PUBLISH = (0x0643DCDB, "4883c420bf60000000")
-ATLAS_RETIRE = (0x0643E7A3, "e8e8ff9002")
+ATLAS_PUBLISH = (sym("Row181RestAtlasPublishAnchor5"), "4883c420bf60000000")
+ATLAS_RETIRE = (sym("Row181RestAtlasRetireAnchor6"), "e8e8ff9002")
 TERRAIN_BANK_ANCHORS = (
-    (0x0643DCD6, "e8a5079102"), (0x0643DD8F, "e89c0b9102"),
-    (0x0643E14D, "e87edb78fb"), (0x0643E152, "4883c410c5f9efc0"),
-    (0x0643E184, "e847db78fb"), (0x0643E1BB, "e810db78fb"),
-    (0x0643E1F6, "e845d49afd"), (0x0643E250, "e8bbd942fd"),
-    (0x0643E284, "e8b7f8f1fa"), (0x0643E289, "488905d0d7f205"),
-    (0x0643E2E2, "488b051fd7f205"), (0x0643E375, "c605fc11f30501"),
-    (0x0643E782, "e8e9060000"), (0x0643EE70, "488b0579b03208"),
+    (sym("Row181RestTerrainBankAnchorsAnchor16"), "e8a5079102"), (sym("Row181RestTerrainBankAnchorsAnchor17"), "e89c0b9102"),
+    (sym("Row181RestTerrainBankAnchorsAnchor18"), "e87edb78fb"), (sym("Row181RestTerrainBankAnchorsAnchor19"), "4883c410c5f9efc0"),
+    (sym("Row181RestTerrainBankAnchorsAnchor20"), "e847db78fb"), (sym("Row181RestTerrainBankAnchorsAnchor21"), "e810db78fb"),
+    (sym("Row181RestTerrainBankAnchorsAnchor22"), "e845d49afd"), (sym("Row181RestTerrainBankAnchorsAnchor23"), "e8bbd942fd"),
+    (sym("Row181RestTerrainBankAnchorsAnchor24"), "e8b7f8f1fa"), (sym("Row181RestTerrainBankAnchorsAnchor25"), "488905d0d7f205"),
+    (sym("Row181TerrainConsumersFiveWay"), "488b051fd7f205"), (sym("Row181RestTerrainBankAnchorsAnchor27"), "c605fc11f30501"),
+    (sym("Row181RestTerrainBankAnchorsAnchor28"), "e8e9060000"), (sym("Row181TerrainConsumersRestoreDefault"), "488b0579b03208"),
 )
 # Reads of the terrain effect cell 0C36C290, which the native owner leaves null
 # (r27 t5): served with the native passtables object (+C60 zeroed compute shells,
@@ -57,79 +58,79 @@ TERRAIN_BANK_ANCHORS = (
 # the register the original instruction loaded; RBX/R14 are callee-saved, so the
 # _RESTORE sequence keeps them.
 TERRAIN_OBJECT_READS = (
-    (0x0354A58A, "488b1dff1ce208", "4889c3"), (0x0354BCC8, "4c8b35c105e208", "4989c6"),
-    (0x0354BD02, "4c8b358705e208", "4989c6"), (0x06445F7E, "4c8b350b63f205", "4989c6"),
+    (sym("Row181RestTerrainObjectReadsAnchor30"), "488b1dff1ce208", "4889c3"), (sym("Row181RestTerrainObjectReadsAnchor31"), "4c8b35c105e208", "4989c6"),
+    (sym("ReadTerrainEffectCell_C36C290_ForBind"), "4c8b358705e208", "4989c6"), (sym("Row181RestTerrainObjectReadsAnchor33"), "4c8b350b63f205", "4989c6"),
 )
 # Reader of the recipe cell 0C36C2B0 (the stock publication at 0643DBBB stores the
 # native record the warmup's 0252DC90 call interned): checked, then replayed.
-TERRAIN_RECORD_READ = (0x0354BD12, "488b0d9705e208")
+TERRAIN_RECORD_READ = (sym("ReadTerrainRecipeConfigCell_0C36C2B0"), "488b0d9705e208")
 # Per-frame compute and copy cuts live in the terrain_compute/terrain_copy installers.
 TERRAIN_ANCHORS = (
-    (0x0643D8D0, "488905b9e9f205"),
-    (0x0643D903, "88158fe9f205"),
-    (0x0643D92E, "bfefc24cfc31f688155ee9f205"),
-    (0x0643E092, "c605ffe1f205ffb2ffe98ef8ffff"),
-    (0x0643DB36, "0fb705b3b832080fb70d7cdc37088a157cb63208"),
-    (0x0643DB4A, "4c8b053fe7f205488d7da0be0f090000"),
-    (0x0643DB7D, "0fb60d14e7f205"),
-    (0x0643DB8B, "498b80780c0000c4e248f70c8a488b04c8"),
-    (0x0643DBAA, "c6471611e8dd000ffcc5f81005b5ef6703488905eee6f205"),
+    (sym("Row181RestTerrainAnchorsAnchor34"), "488905b9e9f205"),
+    (sym("Row181RestTerrainAnchorsAnchor35"), "88158fe9f205"),
+    (sym("Row181RestTerrainAnchorsAnchor36"), "bfefc24cfc31f688155ee9f205"),
+    (sym("Row181RestTerrainAnchorsAnchor37"), "c605ffe1f205ffb2ffe98ef8ffff"),
+    (sym("Row181RestTerrainAnchorsAnchor38"), "0fb705b3b832080fb70d7cdc37088a157cb63208"),
+    (sym("Row181RestTerrainAnchorsAnchor39"), "4c8b053fe7f205488d7da0be0f090000"),
+    (sym("Row181RestTerrainAnchorsAnchor40"), "0fb60d14e7f205"),
+    (sym("Row181RestTerrainAnchorsAnchor41"), "498b80780c0000c4e248f70c8a488b04c8"),
+    (sym("Row181RestTerrainAnchorsAnchor42"), "c6471611e8dd000ffcc5f81005b5ef6703488905eee6f205"),
 )
 # Water's TLS setup/refcounts and all original scalar stores remain stock.
 # The renderer-owned shader pointer stays null; only the selector is supplied.
 SCANS = (
-    (0x0650D557, "0fb790f80c0000", 0, 0x0650D581, "89c1", None),
-    (0x0650D644, "0fb790f80c0000", 1, 0x0650D66E, "89c1", None),
-    (0x02996B42, "0fb78bf80c0000", 2, 0x02996B6C, "", 0x0650DE56),
-    (0x02996177, "0fb790f80c0000", 3, 0x029961A1, "89c1", None),
+    (sym("Row181RestScansAnchor43"), "0fb790f80c0000", 0, sym("Row181RestScansSite44"), "89c1", None),
+    (sym("Row181RestScansAnchor45"), "0fb790f80c0000", 1, sym("Row181RestScansSite46"), "89c1", None),
+    (sym("Row181RestScansAnchor47"), "0fb78bf80c0000", 2, sym("Row181RestScansSite48"), "", sym("Row181RestScansSite49")),
+    (sym("Row181RestScansAnchor50"), "0fb790f80c0000", 3, sym("Row181RestScansSite51"), "89c1", None),
 )
 EFFECT_READS = (
-    (0x0647425B, "4c8b35d6f8f504", 0), (0x064742F1, "4c8b3d40f8f504", 0),
-    (0x02AE3581, "4c8b3d105d4809", 1), (0x03162ADF, "488b0d2aaae008", 2),
-    (0x0091F97F, "4c8b256ab04a0b", 3), (0x0091FD0F, "4c8b3ddaac4a0b", 3),
-    (0x009201D0, "4c8b3d19a84a0b", 3),
+    (sym("Row181RestEffectReadsAnchor52"), "4c8b35d6f8f504", 0), (sym("Row181RestEffectReadsAnchor53"), "4c8b3d40f8f504", 0),
+    (sym("Row181RestEffectReadsAnchor54"), "4c8b3d105d4809", 1), (sym("Row181RestEffectReadsAnchor55"), "488b0d2aaae008", 2),
+    (sym("Row181RestEffectReadsAnchor56"), "4c8b256ab04a0b", 3), (sym("Row181RestEffectReadsAnchor57"), "4c8b3ddaac4a0b", 3),
+    (sym("Row181RestEffectReadsAnchor58"), "4c8b3d19a84a0b", 3),
 )
 SCOPE_CALLS = (
-    (0x0650D3B0, "e80bbaa2fc"), (0x0650D3CB, "e8f0b9a2fc"),
-    (0x0650D3E6, "e8d5b9a2fc"), (0x0650D401, "e8bab9a2fc"),
+    (sym("Row181RestScopeCallsAnchor59"), "e80bbaa2fc"), (sym("Row181RestScopeCallsAnchor60"), "e8f0b9a2fc"),
+    (sym("Row181RestScopeCallsAnchor61"), "e8d5b9a2fc"), (sym("Row181RestScopeCallsAnchor62"), "e8bab9a2fc"),
 )
 SCOPE_READS = (
-    (0x01350927, "488b3d2a80c10a", 0x0BF68958),
-    (0x0249A8FE, "488b3d4be0ac09", 0x0BF68950),
-    (0x0249A91A, "4c8b252fe0ac09", 0x0BF68950),
-    (0x0249AEB2, "4c8b3d9fdaac09", 0x0BF68958),
-    (0x031620ED, "488b3d6c68e008", 0x0BF68960),
-    (0x03162119, "4c8b3d4068e008", 0x0BF68960),
-    (0x031636D6, "4c8b3d8b52e008", 0x0BF68968),
-    (0x065125BA, "488b3da763a505", 0x0BF68968),
+    (sym("Row181RestScopeReadsAnchor63"), "488b3d2a80c10a", sym("Row181RestScopeReadsGlobal64")),
+    (sym("Row181RestScopeReadsAnchor65"), "488b3d4be0ac09", sym("Row181RestScopeReadsGlobal66")),
+    (sym("Row181RestScopeReadsAnchor67"), "4c8b252fe0ac09", sym("Row181RestScopeReadsGlobal66")),
+    (sym("Row181RestScopeReadsAnchor69"), "4c8b3d9fdaac09", sym("Row181RestScopeReadsGlobal64")),
+    (sym("Row181RestScopeReadsAnchor71"), "488b3d6c68e008", sym("Row181RestScopeReadsGlobal72")),
+    (sym("Row181RestScopeReadsAnchor73"), "4c8b3d4068e008", sym("Row181RestScopeReadsGlobal72")),
+    (sym("Row181RestScopeReadsAnchor75"), "4c8b3d8b52e008", sym("Row181RestScopeReadsGlobal76")),
+    (sym("Row181RestScopeReadsAnchor77"), "488b3da763a505", sym("Row181RestScopeReadsGlobal76")),
 )
 SCOPE_RETIRE = (
     # Already inside the non-null stock shell branch. Keep first arm's RBX/R14
     # setup; bypass only the inline stock freelist push, not the destructor.
-    (0x06510022, "488b5750482b15d3eeea07", 0x06510058),
-    (0x06510074, "488b5750482b1581eeea07", 0x065100AA),
-    (0x065100C6, "488b5750482b152feeea07", 0x065100FC),
-    (0x06510118, "488b5750482b15ddedea07", 0x0651014E),
+    (sym("Row181RestScopeRetireAnchor79"), "488b5750482b15d3eeea07", sym("Row181RestScopeRetireSite80")),
+    (sym("Row181RestScopeRetireAnchor81"), "488b5750482b1581eeea07", sym("Row181RestScopeRetireSite82")),
+    (sym("Row181RestScopeRetireAnchor83"), "488b5750482b152feeea07", sym("Row181RestScopeRetireSite84")),
+    (sym("Row181RestScopeRetireAnchor85"), "488b5750482b15ddedea07", sym("Row181RestScopeRetireSite86")),
 )
 GRID = (
-    (0x025D33DE, "448963544181cd88000000", 0, 0x025D3490),
-    (0x025D34E9, "c7435800000000", 1, 0x025D356B),
+    (sym("Row180PhG2InlineAnchor103"), "448963544181cd88000000", 0, sym("Row181RestRow181RestAnchor106")),
+    (sym("Row180PhG2InlineAnchor105"), "c7435800000000", 1, sym("Row181RestRow181RestAnchor108")),
 )
-GRID_CELL = 0x0C36BA50
+GRID_CELL = sym("Row181RestGridCell")
 GRID_READS = (
     # The terrain compute owner handles the first feedback-setup read at A3C7.
-    (0x0354A4B5, "4c8b059415e208"),
-    (0x0354A7E8, "488b356112e208"), (0x0354AE80, "488b35c90be208"),
-    (0x0354AEFB, "4c8b3d4e0be208"), (0x0354AFF0, "4c8b35590ae208"),
-    (0x0354B049, "4c8b35000ae208"),
+    (sym("Row181RestGridReadsAnchor91"), "4c8b059415e208"),
+    (sym("Row181RestGridReadsAnchor92"), "488b356112e208"), (sym("Row181RestGridReadsAnchor93"), "488b35c90be208"),
+    (sym("Row181RestGridReadsAnchor94"), "4c8b3d4e0be208"), (sym("Row181RestGridReadsAnchor95"), "4c8b35590ae208"),
+    (sym("Row181RestGridReadsAnchor96"), "4c8b35000ae208"),
 )
-GRID_RETIRE = (0x0643E85F, "488b1dead1f205")
-UPLOAD = (0x02C2098C, "e8dfe9ffff")
-WATER_RETIRE = (0x06510484, "488d3df591a505")
-WATER_RESET = (0x06489643, "c5fc11055500ae05")
+GRID_RETIRE = (sym("Row181RestGridRetireAnchor8"), "488b1dead1f205")
+UPLOAD = (sym("Row181RestUploadAnchor9"), "e8dfe9ffff")
+WATER_RETIRE = (sym("Row181RestWaterRetireAnchor10"), "488d3df591a505")
+WATER_RESET = (sym("Row181RestWaterResetAnchor11"), "c5fc11055500ae05")
 EFFECT_RETIRE = (
-    (0x065104E6, "48c7051fd0a50500000000", 0),
-    (0x063E67C2, "4c893d27429e05", 1),
+    (sym("Row181RestEffectRetireAnchor97"), "48c7051fd0a50500000000", 0),
+    (sym("Row181RestEffectRetireAnchor98"), "4c893d27429e05", 1),
 )
 
 
@@ -238,12 +239,12 @@ def install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
         t.rel("0f84", "reject")
         t.keep_result()
         t.restore()
-        t.rel("8805", _pe(0x0C36C298))  # AL is the first selector, including 0xff.
+        t.rel("8805", _pe(sym("Row181RestTerrainScanGlobal109")))  # AL is the first selector, including 0xff.
         t.emit("88e2")  # DL=AH; the original second selector store runs at D935.
-        t.resume(0x0643D92E)
+        t.resume(sym("Row181RestTerrainAnchorsAnchor36"))
         t.at("zero_techniques")
         t.restore()
-        t.resume(0x0643E092)
+        t.resume(sym("Row181RestTerrainAnchorsAnchor37"))
         t.at("stock")
         t.restore()
         t.replay()
@@ -405,17 +406,17 @@ def install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
     for site, raw, cell in SCOPE_READS:
         build(site, raw, lambda t, c=cell: no_native(t, "scope", cell=c))
     for site, raw, destructor in SCOPE_RETIRE:
-        check(destructor, "e8" + struct.pack("<i", 0x03E11690 - destructor - 5).hex())
+        check(destructor, "e8" + struct.pack("<i", sym("Row180NamedScopesShellDtorAnchor6") - destructor - 5).hex())
         build(site, raw, lambda t, d=destructor: scope_retire(t, d))
     for site, raw, kind in EFFECT_RETIRE:
         build(site, raw, lambda t, k=kind: effect_retire(t, k))
     for site, raw in (
-        (0x0643DAAC, "488d1db5dff205ba0008000031f64889dfe86e9db202"),
-        (0x0643DAEC, "4889c7be02000000ba00020000b90400000041b8020000004d89f1"),
-        (0x0643DB1E, "4889052bdff205415441546a2d6a02e82e5819fc"),
-        (0x025D3490, "31c9488d7b408b4354a8080f94c1"),
-        (0x025D34DF, "4883f8ff0f8482000000"),
-        (0x025D356B, "488b05366ae107"),
+        (sym("Row181RestRow181RestAnchor103"), "488d1db5dff205ba0008000031f64889dfe86e9db202"),
+        (sym("Row181RestRow181RestAnchor104"), "4889c7be02000000ba00020000b90400000041b8020000004d89f1"),
+        (sym("Row181RestRow181RestAnchor105"), "4889052bdff205415441546a2d6a02e82e5819fc"),
+        (sym("Row181RestRow181RestAnchor106"), "31c9488d7b408b4354a8080f94c1"),
+        (sym("Row181RestRow181RestAnchor107"), "4883f8ff0f8482000000"),
+        (sym("Row181RestRow181RestAnchor108"), "488b05366ae107"),
     ):
         check(site, raw)
     for site, raw, mode, rejoin in GRID:
@@ -426,8 +427,8 @@ def install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
     for site, raw in GRID_READS:
         build(site, raw, lambda t: grid_state(t, 0))
     build(*GRID_RETIRE, lambda t: grid_state(t, 1))
-    check(0x0650D410, "e80b3571fc")
-    check(0x02C20991, "488b03483b842400020000")
+    check(sym("Row181RestRow181RestAnchor99"), "e80b3571fc")
+    check(sym("Row181RestRow181RestAnchor100"), "488b03483b842400020000")
     build(*UPLOAD, upload)
     build(*WATER_RETIRE, lambda t: water_retire(t, 3))
     build(*WATER_RESET, lambda t: water_retire(t, 4))

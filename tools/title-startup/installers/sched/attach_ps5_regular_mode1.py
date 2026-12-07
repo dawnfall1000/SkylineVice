@@ -45,6 +45,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -55,24 +56,24 @@ EXPORTS = tuple(_SYMBOLS.values())
 # Already exported by attach_ps5_arena.py (phase 0..2 bridges).
 _STATE = b"skylinevice_regular_attachment_state"
 
-TLS_INDEX = 0x0F621028  # PE RVA of the title TLS index (same as the D122/D213 bridges)
+TLS_INDEX = ANYPS5_TLS_INDEX_RVA  # PE RVA of the title TLS index (same as the D122/D213 bridges)
 
 # (ELF VA, original bytes) of each patch window.
 CUTS = (
-    (0x0113D77B, "31ffe83ecc3605"),            # xor edi,edi ; call 064AA3C0
-    (0x0113D4B7, "b90100000031f6e87de80a00"),  # mov ecx,1 ; xor esi,esi ; call 011EBD40
-    (0x0113D1FC, "4885db7417"),                # test rbx,rbx ; je 0113D218
+    (sym("RegularMode1CutsAnchor2"), "31ffe83ecc3605"),            # xor edi,edi ; call 064AA3C0
+    (sym("RegularMode1CutsAnchor3"), "b90100000031f6e87de80a00"),  # mov ecx,1 ; xor esi,esi ; call 011EBD40
+    (sym("TestRetailRegularOffscreenColorOwner"), "4885db7417"),                # test rbx,rbx ; je 0113D218
 )
 
 # Context that proves the ABI and continuations. Never part of a patch window.
 ANCHORS = (
-    (0x0113CB0C, "48899d60ffffff4885db0f845f0c0000"),  # [rbp-A0]=rbx ; je 0113D77B
-    (0x0113D782, "48898560ffffff4883bd60ffffff00"),    # [rbp-A0]=rax ; cmp
-    (0x0113CE94, "4c8b2d25d7dd0a"),                    # r13 = [0BF1A5C0]
-    (0x0113CF0B, "4d85ed0f84a3050000"),                # test r13 ; je 0113D4B7
-    (0x0113D4C3, "448aad6fffffff4d85f6"),              # mov r13b,[rbp-91h] ; test r14
-    (0x0113D201, "803da4e8670d00750e488bbd60ffffff31f6"),  # E7BBAAC ; color ; xor esi
-    (0x0113D218, "4584ed"),                            # test r13b,r13b (composition join)
+    (sym("SaveRetailRegularSelectedColorForPrimaryCompare"), "48899d60ffffff4885db0f845f0c0000"),  # [rbp-A0]=rbx ; je 0113D77B
+    (sym("RegularMode1AnchorsAnchor6"), "48898560ffffff4883bd60ffffff00"),    # [rbp-A0]=rax ; cmp
+    (sym("RegularMode1AnchorsAnchor7"), "4c8b2d25d7dd0a"),                    # r13 = [0BF1A5C0]
+    (sym("RegularMode1AnchorsAnchor8"), "4d85ed0f84a3050000"),                # test r13 ; je 0113D4B7
+    (sym("RegularMode1AnchorsAnchor9"), "448aad6fffffff4d85f6"),              # mov r13b,[rbp-91h] ; test r14
+    (sym("RegularMode1AnchorsAnchor10"), "803da4e8670d00750e488bbd60ffffff31f6"),  # E7BBAAC ; color ; xor esi
+    (sym("RegularMode1AnchorsAnchor11"), "4584ed"),                            # test r13b,r13b (composition join)
 )
 
 
@@ -117,7 +118,7 @@ def install_regular_mode1(scene_code, scene_code_rva, export_iat_rva,
     t.rel("0f84", "reject")
     t.restore()
     t.emit("448aad6fffffff")  # mov r13b,[rbp-91h] (stock 0113D4C3 / 0113CF23)
-    t.resume(0x0113CF44)
+    t.resume(sym("BeginRegularUiPrepassState"))
     fragment.extend(t.finish())
 
     # 0113D1FC: composition when RBX owns a color, else the direct primary write.
@@ -134,10 +135,10 @@ def install_regular_mode1(scene_code, scene_code_rva, export_iat_rva,
     t.emit("84c0")
     t.rel("0f84", "reject")
     t.restore()
-    t.resume(0x0113D218)
+    t.resume(sym("RegularMode1AnchorsAnchor11"))
     t.at("compose")
     t.restore()
-    t.resume(0x0113D201)
+    t.resume(sym("RegularMode1AnchorsAnchor10"))
     fragment.extend(t.finish())
 
     for patch in patches:

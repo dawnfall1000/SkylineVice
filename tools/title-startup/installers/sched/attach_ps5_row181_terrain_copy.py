@@ -13,31 +13,32 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 
 EXPORTS = (b"skylinevice_row181_terrain_copy", b"skylinevice_dispatch_texture_compression")
 # r53-g5: 0354CEE6 is the per-frame BA20 compression call (three page sources per frame inside
 # UpdateTerrainVirtualTextureState); it shares the register convention rdi=job rsi=src edx=mip rcx=override.
-COMPRESSION = ((0x03745536, "e8a5070000"), (0x02BB7577, "e864e7b800"), (0x0354CEE6, "e8f58d1f00"))
-WARMUP = ((0x03745721, "e8da51b2fc"), (0x03745CA4, "e8574cb2fc"))
-FRAME = (0x0354D139, "e8c2d7d1fc")
+COMPRESSION = ((sym("CallTextureCompressionMipZeroForTerrainWarmup"), "e8a5070000"), (sym("CallRunTextureCompressionMipComputeJob_DecorationList"), "e864e7b800"), (sym("Row181TerrainCopyCompressionAnchor4"), "e8f58d1f00"))
+WARMUP = ((sym("Row181TerrainConsumersAnchorsAnchor23"), "e8da51b2fc"), (sym("Row181TerrainCopyWarmupAnchor6"), "e8574cb2fc"))
+FRAME = (sym("CopyTerrainAtlasJobRegionsCall"), "e8c2d7d1fc")
 WINDOWS = WARMUP + (FRAME,)
 ANCHORS = (
-    (0x037455F4, "0fb742383d080100000f8258010000"),  # nonempty page-loop gate
-    (0x0374568B, "0fb64858488b44c818488b0d6d63c208"),  # atlas/BC0 identity
-    (0x037456F4, "48c7458401000000"),
-    (0x0374571A, "c6872421010001"),
-    (0x03745C05, "0fb64858488b44c818488b0df35dc208"),
-    (0x03745C9D, "c6872421010001"),
-    (0x09AB28F0, "00000000000000000000000042000000"),
-    (0x0354A541, "0fb7055e1de2084885c0742e488b0d0c15e208"),  # BA60 semantic
-    (0x0354A563, "48898cd7c0390000"),
-    (0x0026A945, "8b9f90e60100"),
-    (0x0354CFE6, "4d63be980100004d85ff"),   # selected job batch nonempty
-    (0x0354D007, "4c8b1d12eae108"),         # source atlas shell cell
-    (0x0354D0AB, "498b84c158190100"),       # selected destination backing
-    (0x0354D13E, "4983c510"),               # next 16-byte request
+    (sym("Row181TerrainCopyAnchorsAnchor7"), "0fb742383d080100000f8258010000"),  # nonempty page-loop gate
+    (sym("Row181TerrainConsumersAnchorsAnchor22"), "0fb64858488b44c818488b0d6d63c208"),  # atlas/BC0 identity
+    (sym("Row181TerrainCopyAnchorsAnchor9"), "48c7458401000000"),
+    (sym("Row181TerrainCopyAnchorsAnchor10"), "c6872421010001"),
+    (sym("Row181TerrainCopyAnchorsAnchor11"), "0fb64858488b44c818488b0df35dc208"),
+    (sym("Row181TerrainCopyAnchorsAnchor12"), "c6872421010001"),
+    (sym("Row181TerrainConsumersAnchorsAnchor24"), "00000000000000000000000042000000"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor28"), "0fb7055e1de2084885c0742e488b0d0c15e208"),  # BA60 semantic
+    (sym("Row181TerrainCopyAnchorsAnchor15"), "48898cd7c0390000"),
+    (sym("ReadRetailDeferredRendererOpCountBeforeCopy"), "8b9f90e60100"),
+    (sym("Row181TerrainCopyAnchorsAnchor17"), "4d63be980100004d85ff"),   # selected job batch nonempty
+    (sym("Row181TerrainCopyAnchorsAnchor18"), "4c8b1d12eae108"),         # source atlas shell cell
+    (sym("Row181TerrainCopyAnchorsAnchor19"), "498b84c158190100"),       # selected destination backing
+    (sym("Row181TerrainCopyAnchorsAnchor20"), "4983c510"),               # next 16-byte request
 )
 
 

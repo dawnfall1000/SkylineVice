@@ -29,6 +29,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import hashlib
 import struct
 
@@ -45,58 +46,58 @@ _SYMBOLS = {
 EXPORTS = tuple(_SYMBOLS.values())
 COUNT_STORE_EXPORT = b"skylinevice_prim_misc_count_store"  # s686: append in the composed IAT
 ROW189_SHELL_WRITE_EXPORT = b"skylinevice_prim_misc_row189_shell_write"
-_SHELL_WRITES = ((0x019772FB, "e840055f07"), (0x0197749B, "e8a0035f07"))
+_SHELL_WRITES = ((sym("PrimMiscShellWritesAnchor7"), "e840055f07"), (sym("PrimMiscShellWritesAnchor8"), "e8a0035f07"))
 
 # (ELF VA, stock bytes). The call/window start the detour replaces.
-_STRUCTURED_CALL = (0x014C9BB4, "e8b7060000")  # call 014CA270, rdi=aux rsi=obj rdx=range
-_STRUCTURED_SIBLING_CALL = (0x014C9F40, "e82b030000")  # same ABI in the LUT path
-_READ_VIEW = (0x02C1F6AE, "8b05ecf5790b")  # mov eax,[0E3BECA0]: pool head of the read view
-_RANGE_CALL = (0x01375859, "e802010000")  # call 01375960, rdi=aux rsi=obj rdx=range
-_RETIRE = (0x002F272C, "49c7451800000000")  # mov qword [r13+18h],0 (r13 = aux)
+_STRUCTURED_CALL = (sym("CreateRetailStartupSlotChildConsoleView"), "e8b7060000")  # call 014CA270, rdi=aux rsi=obj rdx=range
+_STRUCTURED_SIBLING_CALL = (sym("PrimMiscStructuredSiblingCallAnchor2"), "e82b030000")  # same ABI in the LUT path
+_READ_VIEW = (sym("PrimMiscReadViewAnchor3"), "8b05ecf5790b")  # mov eax,[0E3BECA0]: pool head of the read view
+_RANGE_CALL = (sym("PrimMiscRangeCallAnchor4"), "e802010000")  # call 01375960, rdi=aux rsi=obj rdx=range
+_RETIRE = (sym("PrimMiscRetireAnchor5"), "49c7451800000000")  # mov qword [r13+18h],0 (r13 = aux)
 
-_COUNT_STORE = (0x02C1F56E, "0fafd685d2")  # s686: multiply count*stride / test zero
+_COUNT_STORE = (sym("PrimMiscCountStoreAnchor6"), "0fafd685d2")  # s686: multiply count*stride / test zero
 
 
 # w2-20: exact admission windows for the shared count/stride seed lane.
 _COUNT_STORE_W2_20 = (
-    (0x014C78A4, "be03000000ba1000000031c941b9040000006a00e8b37a7501"),  # PED per-object constant
-    (0x029922A0, "488d0d0991a4074889c7be03000000ba100000004989d841b904000000c5f857c0c5fc114008c5fc114020488905fe9c9e0944893c2448890831c9e890d02800"),  # PED fallback constant
-    (0x03863760, "be01000000ba1000000031c94d89f841b9040000004155e8f4bb3bff"),  # PED material constant
-    (0x02C1E945, "ba02000000b90100000041b90a000000c5f857c0c4c17c114620c4c17c114608498906c7042400000000e8fc09000084c0"),  # rope index layout and false-result test
-    (0x02C20260, "4c8d45a84c89f7ba04000000b90100000041b909000000c7042400000000c1ee02e8eaf0ffff84c0"),  # rope vertex layout and false-result test
-    (0x02C1E433, "e878040000"),  # rope strip caller
-    (0x02C1E4BF, "e8ec030000"),  # rope triangle caller
-    (0x02C1A4F3, "e8885c0000"),  # rope vertex caller
+    (sym("PrimMiscCountStoreW220Anchor9"), "be03000000ba1000000031c941b9040000006a00e8b37a7501"),  # PED per-object constant
+    (sym("PrimMiscCountStoreW220Anchor10"), "488d0d0991a4074889c7be03000000ba100000004989d841b904000000c5f857c0c5fc114008c5fc114020488905fe9c9e0944893c2448890831c9e890d02800"),  # PED fallback constant
+    (sym("PrimMiscCountStoreW220Anchor11"), "be01000000ba1000000031c94d89f841b9040000004155e8f4bb3bff"),  # PED material constant
+    (sym("PrimMiscCountStoreW220Anchor12"), "ba02000000b90100000041b90a000000c5f857c0c4c17c114620c4c17c114608498906c7042400000000e8fc09000084c0"),  # rope index layout and false-result test
+    (sym("PrimMiscCountStoreW220Anchor13"), "4c8d45a84c89f7ba04000000b90100000041b909000000c7042400000000c1ee02e8eaf0ffff84c0"),  # rope vertex layout and false-result test
+    (sym("PrimMiscCountStoreW220Anchor14"), "e878040000"),  # rope strip caller
+    (sym("PrimMiscCountStoreW220Anchor15"), "e8ec030000"),  # rope triangle caller
+    (sym("PrimMiscCountStoreW220Anchor16"), "e8885c0000"),  # rope vertex caller
 )
 
 # Resume points and stock failure anchors that must not move.
 _ANCHORS = (
-    (0x014C99A8, "48894db0"),  # original source record saved in [rbp-50h]
-    (0x014C9B37, "4c8b69104d85ed0f84a3000000"),  # borrow if source[2] is nonzero
-    (0x014C9C49, "804b10044989c5488b45b04885c00f84e7feffff488b304885f60f84dbfeffff488b50084c89efe8cbdbA907"),  # owns bit, optional memcpy length
-    (0x014C9BB9, "84c00f84080100"),  # test al,al; jz 014C9CC9
-    (0x014C9F45, "84c00f8464020000"),  # sibling LUT view: test al,al; jz 014CA1B1
-    (0x014C9CC9, "cd41e9f1"),  # stock structured-view INT 41 (kept reachable)
-    (0x02C1F761, "4d897e28e92efcff"),  # mov [r14+28h],r15; jmp epilogue
-    (0x02C1F6BA, "0f8471010000"),  # pool-empty assert arm of the replaced window
-    (0x01375859 + 5, "4c89f85b41"),
-    (0x002F2734, "4c8b732841f64611"),
-    (0x002F267E, "4d8b75184d85f6"),  # stock (a TXD jump may replace it; checked below)
+    (sym("PrimMiscAnchorsAnchor17"), "48894db0"),  # original source record saved in [rbp-50h]
+    (sym("PrimMiscAnchorsAnchor18"), "4c8b69104d85ed0f84a3000000"),  # borrow if source[2] is nonzero
+    (sym("PrimMiscAnchorsAnchor19"), "804b10044989c5488b45b04885c00f84e7feffff488b304885f60f84dbfeffff488b50084c89efe8cbdbA907"),  # owns bit, optional memcpy length
+    (sym("PrimMiscAnchorsAnchor20"), "84c00f84080100"),  # test al,al; jz 014C9CC9
+    (sym("PrimMiscAnchorsAnchor21"), "84c00f8464020000"),  # sibling LUT view: test al,al; jz 014CA1B1
+    (sym("PrimMiscAnchorsAnchor22"), "cd41e9f1"),  # stock structured-view INT 41 (kept reachable)
+    (sym("PublishColdRetailImReadView"), "4d897e28e92efcff"),  # mov [r14+28h],r15; jmp epilogue
+    (sym("PrimMiscAnchorsAnchor24"), "0f8471010000"),  # pool-empty assert arm of the replaced window
+    (sym("PrimMiscRangeCallAnchor4") + 5, "4c89f85b41"),
+    (sym("RawviewPoolRetire"), "4c8b732841f64611"),
+    (sym("RetireRetailTextureAuxiliaryViewFromDestructor"), "4d8b75184d85f6"),  # stock (a TXD jump may replace it; checked below)
 )
 # Whole stock bodies whose semantics the Rust owner ports or calls; ELF SHA-256
 # prefixes from the checked retail image (identical in the baseline and staged PE).
 _BODIES = (
-    (0x014CA270, 0x014CA635, "0f797780e543af52"),  # sub_14CA270: view validation + pool pop
-    (0x01375960, 0x01375ADD, "2c58ff28f91399d4"),  # sub_1375960: range view + pool pop
-    (0x01342F90, 0x01343389, "c365ae7be7b7b873"),  # MapRetailBufferViewFormat (pure)
-    (0x01364420, 0x01364568, "2252d73fcba4f680"),  # descriptor format validator (pure)
-    (0x02C1F6AE, 0x02C1F76A, "39647fd28cf46b05"),  # read-view pool pop + descriptor words
+    (sym("CreateRetailBufferViewDescriptor"), sym("PrimMiscBodiesSite28"), "0f797780e543af52"),  # sub_14CA270: view validation + pool pop
+    (sym("RawviewPoolIndex"), sym("PrimMiscBodiesSite30"), "2c58ff28f91399d4"),  # sub_1375960: range view + pool pop
+    (sym("MapRetailBufferViewFormat"), sym("PrimMiscBodiesSite32"), "c365ae7be7b7b873"),  # MapRetailBufferViewFormat (pure)
+    (sym("PrimMiscBodiesSite33"), sym("PrimMiscBodiesSite34"), "2252d73fcba4f680"),  # descriptor format validator (pure)
+    (sym("PrimMiscReadViewAnchor3"), sym("PrimMiscBodiesSite36"), "39647fd28cf46b05"),  # read-view pool pop + descriptor words
 )
 # Title tables read at runtime by the validation port (identity pinned by head bytes).
 _TABLES = (
-    (0x09EC51A0, "000000000000000001000000"),
-    (0x09EC5760, "000000000000000000000001"),
-    (0x09E8DC40, "800000008000000080000000"),
+    (sym("ClearFormatNumericConversionTable"), "000000000000000001000000"),
+    (sym("ClearAliasFormatTable"), "000000000000000000000001"),
+    (sym("RetailEngineSelectorStrideBits"), "800000008000000080000000"),
 )
 
 
@@ -169,10 +170,10 @@ def _count_store(t):
     t.replay()
     t.at("native")
     t.restore()
-    t.resume(0x02C1F4B5)  # Original backing pointer store, flag-8 dispatch and return.
+    t.resume(sym("PrimMiscPrimMiscAnchor44"))  # Original backing pointer store, flag-8 dispatch and return.
     t.at("failed")
     t.restore()
-    t.resume(0x02C1F63A)  # Original false exit, caller destroys stock shell if applicable.
+    t.resume(sym("PrimMiscPrimMiscAnchor45"))  # Original false exit, caller destroys stock shell if applicable.
 
 
 def _read_view(t):
@@ -189,7 +190,7 @@ def _read_view(t):
     t.at("native")
     t.restore()
     t.emit("41b401")  # mov r12b,1 as the stock descriptor writer does
-    t.resume(0x02C1F761)  # stock `[r14+28h] = r15`
+    t.resume(sym("PublishColdRetailImReadView"))  # stock `[r14+28h] = r15`
 
 
 def _retire(t):
@@ -223,7 +224,7 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
         check(elf, raw)
     for elf, raw in _ANCHORS:
         # 002F267E may already be a TXD jump; both forms are valid stock lineage.
-        if elf == 0x002F267E and read_bytes(_pe(elf), 1) == b"\xe9":
+        if elf == sym("RetireRetailTextureAuxiliaryViewFromDestructor") and read_bytes(_pe(elf), 1) == b"\xe9":
             continue
         check(elf, raw)
     for lo, hi, digest in _BODIES:
@@ -231,13 +232,13 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
             raise ValueError(f"Unexpected misc buffer-view body at ELF {lo:#x}")
     # s686: pin the original return chains and both continuations.
     for elf, raw in (
-        (0x02C1F4B5, "4989461841f6c108"), (0x02C1F63A, "4531e4"),
-        (0x02C16F8E, "e8dd83000084c0"),
-        (0x02C16025, "e8260d0000"), (0x02C1606C, "e8df0c0000"),
-        (0x03C6AB97, "e8d447fbfe84c0"), (0x03C6AC65, "e80647fbfe84c0"),
-        (0x02F3F3BF, "e8acffcdff"),
+        (sym("PrimMiscPrimMiscAnchor44"), "4989461841f6c108"), (sym("PrimMiscPrimMiscAnchor45"), "4531e4"),
+        (sym("PrimMiscPrimMiscAnchor46"), "e8dd83000084c0"),
+        (sym("PrimMiscPrimMiscAnchor47"), "e8260d0000"), (sym("PrimMiscPrimMiscAnchor48"), "e8df0c0000"),
+        (sym("PrimMiscPrimMiscAnchor49"), "e8d447fbfe84c0"), (sym("PrimMiscPrimMiscAnchor50"), "e80647fbfe84c0"),
+        (sym("PrimMiscPrimMiscAnchor51"), "e8acffcdff"),
         # w2-09: 02997A00 water record 0B3D3858 (return 02997A7C, count_store_shape).
-        (0x02997A6D, "c7042400000000498900e8f4782800"),  # mov [rsp],0; mov [r8],rax; call
+        (sym("PrimMiscPrimMiscAnchor52"), "c7042400000000498900e8f4782800"),  # mov [rsp],0; mov [r8],rax; call
     ):
         check(elf, raw)
     for elf, raw in _COUNT_STORE_W2_20 + _TABLES:

@@ -12,6 +12,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -21,86 +22,86 @@ _SYMBOLS = {
     for name in ("buffer", "lifetime", "vehicle_state", "vehicle_warmup")
 }
 EXPORTS = tuple(_SYMBOLS.values())
-SKY, AMBIENT, ROOT = 0x0D51B820, 0x0D0B54A8, 0x0D51BC10
+SKY, AMBIENT, ROOT = sym("Row189RestGlobal1"), sym("Row189RestGlobal2"), sym("Row189RestGlobal3")
 _PRODUCERS = (
-    (0x0299FC8B, "e8e0f62700", 0x02C1F370, True, 0x03C56F76),
-    (0x03C62835, "e836cbfbfe", 0x02C1F370, True, 0x03C5E8A2),
-    (0x081D80BC, "e80fd83ffa", 0x025D58D0, False, None),
-    (0x081D80EE, "e84d5a18f9", 0x0135DB40, False, None),
+    (sym("Row189RestProducersAnchor6"), "e8e0f62700", sym("InitializeRetailCountStrideBufferBacking"), True, sym("Row189RestProducersSite8")),
+    (sym("Row189RestProducersAnchor9"), "e836cbfbfe", sym("InitializeRetailCountStrideBufferBacking"), True, sym("Row189RestProducersSite11")),
+    (sym("Row189RestProducersAnchor12"), "e80fd83ffa", sym("CreateRetailTypedDisplayGridBuffer"), False, None),
+    (sym("Row189RestProducersAnchor14"), "e84d5a18f9", sym("PrimRawviewRaw"), False, None),
 )
 # All simple RIP references to these cells, excluding producers and stock
 # object ctor/reset writes. Interior shell aliases and indirects are separate.
 _READERS = (
-    (0x0092BA0D, "488d0d0cfebe0c", SKY),
-    (0x0092B4EA, "488d0d2f03bf0c", SKY),
-    (0x031813D1, "488d1548a4390a", SKY),
-    (0x0318132E, "488d15eba4390a", SKY),
-    (0x0318135E, "488d1dbba4390a", SKY),
-    (0x0164F5D2, "488d0d47c2ec0b", SKY),
-    (0x0092C2F3, "488d0d26f5be0c", SKY),
-    (0x06427427, "488d0df2430f07", SKY),
-    (0x0164B754, "488d0dc500ed0b", SKY),
-    (0x016532BC, "488d0d5d85ec0b", SKY),
-    (0x018890B0, "488d0d6927c90b", SKY),
-    (0x03184B55, "488d154c09f309", AMBIENT),
-    (0x02D75A92, "4c8d350ffa330a", AMBIENT),
-    (0x03184BB8, "488d05e908f309", AMBIENT),
-    (0x062F4168, "4c8d353913dc06", AMBIENT),
-    (0x02D74931, "488b35d8727a0a", ROOT),
-    (0x002077F6, "488b051344310d", ROOT),
-    (0x0021FB82, "488b0587c02f0d", ROOT),
-    (0x02D7412E, "488b15db7a7a0a", ROOT),
-    (0x02D74A8E, "488b057b717a0a", ROOT),
-    (0x0164DD13, "488b05f6deec0b", ROOT),
-    (0x02D74669, "488b1518777a0a", ROOT),
-    (0x02D7464F, "488b3532777a0a", ROOT),
+    (sym("Row189RestReadersAnchor16"), "488d0d0cfebe0c", SKY),
+    (sym("Row189RestReadersAnchor17"), "488d0d2f03bf0c", SKY),
+    (sym("Row189RestReadersAnchor18"), "488d1548a4390a", SKY),
+    (sym("Row189RestReadersAnchor19"), "488d15eba4390a", SKY),
+    (sym("Row189RestReadersAnchor20"), "488d1dbba4390a", SKY),
+    (sym("Row189RestReadersAnchor21"), "488d0d47c2ec0b", SKY),
+    (sym("Row189RestReadersAnchor22"), "488d0d26f5be0c", SKY),
+    (sym("Row189RestReadersAnchor23"), "488d0df2430f07", SKY),
+    (sym("Row189RestReadersAnchor24"), "488d0dc500ed0b", SKY),
+    (sym("Row189RestReadersAnchor25"), "488d0d5d85ec0b", SKY),
+    (sym("Row189RestReadersAnchor26"), "488d0d6927c90b", SKY),
+    (sym("Row189RestReadersAnchor27"), "488d154c09f309", AMBIENT),
+    (sym("Row189RestReadersAnchor28"), "4c8d350ffa330a", AMBIENT),
+    (sym("Row189RestReadersAnchor29"), "488d05e908f309", AMBIENT),
+    (sym("Row189RestReadersAnchor30"), "4c8d353913dc06", AMBIENT),
+    (sym("Row189RestReadersAnchor31"), "488b35d8727a0a", ROOT),
+    (sym("Row189RestReadersAnchor32"), "488b051344310d", ROOT),
+    (sym("Row189RestReadersAnchor33"), "488b0587c02f0d", ROOT),
+    (sym("Row189RestReadersAnchor34"), "488b15db7a7a0a", ROOT),
+    (sym("Row189RestReadersAnchor35"), "488b057b717a0a", ROOT),
+    (sym("Row189RestReadersAnchor36"), "488b05f6deec0b", ROOT),
+    (sym("Row189RestReadersAnchor37"), "488b1518777a0a", ROOT),
+    (sym("Row189RestReadersAnchor38"), "488b3532777a0a", ROOT),
 )
 _RETIRES = (
-    (0x081E70A7, "488d3d72473305", SKY),
-    (0x062F3EF5, "488d3dac15dc06", AMBIENT),
-    (0x081E2C94, "488b1ded903305", ROOT),
-    (0x08217870, "48833d9843300500", ROOT),
+    (sym("Row189RestRetiresAnchor39"), "488d3d72473305", SKY),
+    (sym("Row189RestRetiresAnchor40"), "488d3dac15dc06", AMBIENT),
+    (sym("Row189RestRetiresAnchor41"), "488b1ded903305", ROOT),
+    (sym("Row189RestRetiresAnchor42"), "48833d9843300500", ROOT),
 )
 # PMT material parameter wrapper 014C9D40. Its embedded structured view
 # (`call 014CA270` at 014C9F40) is the integrated prim_misc cut; this module only
 # byte-checks the object/aux layout around it and never patches that call.
 # Vehicle interior depth-bounds: post-interner AX store and the warmup registration.
-_VEHICLE_STATE = (0x03C5CEA3, "668905a255e806")
-_VEHICLE_WARMUP = (0x03C5CFB2, "e8e9688cfe")
+_VEHICLE_STATE = (sym("Row189VehicleDepthStateStore"), "668905a255e806")
+_VEHICLE_WARMUP = (sym("Row189RestVehicleWarmupAnchor5"), "e8e9688cfe")
 _VEHICLE_KEY = bytes.fromhex("00010000" "0102020502020503") + bytes.fromhex("00020101020101" "0f") * 7
 _VEHICLE_CHECKS = (
-    (0x014C9F32, "498b7e28488d95d0f7ffff4c89f6"),  # RDI=aux, RDX=&range, RSI=object
-    (0x014C9F45, "84c00f8464020000"),  # test al,al; je INT 41
-    (0x014CA1B1, "cd41e995fdffff"),  # stock failure path stays reachable
-    (0x014C9E35, "488d0db414f108"),  # object class A3DB2F0
-    (0x014C9E58, "488d0581efec08"),  # aux class A398DE0
-    (0x014C9E4A, "49890e"),
-    (0x014C9E76, "49894640"),
-    (0x03C5CE73, "c4e27d19056c930306c5fc100d5cd90206488d7dac8905ba55e806"
+    (sym("Row189RestVehicleChecksAnchor43"), "498b7e28488d95d0f7ffff4c89f6"),  # RDI=aux, RDX=&range, RSI=object
+    (sym("PrimMiscAnchorsAnchor21"), "84c00f8464020000"),  # test al,al; je INT 41
+    (sym("Row189RestVehicleChecksAnchor45"), "cd41e995fdffff"),  # stock failure path stays reachable
+    (sym("Row189RestVehicleChecksAnchor46"), "488d0db414f108"),  # object class A3DB2F0
+    (sym("Row189RestVehicleChecksAnchor47"), "488d0581efec08"),  # aux class A398DE0
+    (sym("Row189RestVehicleChecksAnchor48"), "49890e"),
+    (sym("Row189RestVehicleChecksAnchor49"), "49894640"),
+    (sym("Row189RestVehicleChecksAnchor50"), "c4e27d19056c930306c5fc100d5cd90206488d7dac8905ba55e806"
                  "c70700010000c5fc114724c5fc114f04"),
-    (0x03C5CE9E, "e8cd0570fd"),
-    (0x03C5CEF9, "440fb7254b55e806"),  # reads the interned id
-    (0x03C5CF67, "49c70622000000" "6641c746081400"),  # attachments 0x22 ... 0x14
-    (0x03C5CF91, "31c0410fb6fc488d55c0488d4db0beffff0f0041b8ffffffff41b9ffffffff5050"),
-    (0x09C568B5, b"vehicleinteriordepthbounds\0".hex()),
-    (0x09C8A7E0, _VEHICLE_KEY[4:36].hex()),
-    (0x09C961E8, _VEHICLE_KEY[12:20].hex()),
-    (0x0135D470, "554889e54156534c8d35a255030d"),
-    (0x025238A0, "554889e54157415641554154534881ecb8000000"),
-    (0x0252A570, "554889e5"),
+    (sym("Row189VehicleDepthStateCall"), "e8cd0570fd"),
+    (sym("Row189VehicleDepthStateWarmupRead"), "440fb7254b55e806"),  # reads the interned id
+    (sym("Row189RestVehicleChecksAnchor53"), "49c70622000000" "6641c746081400"),  # attachments 0x22 ... 0x14
+    (sym("Row189RestVehicleChecksAnchor54"), "31c0410fb6fc488d55c0488d4db0beffff0f0041b8ffffffff41b9ffffffff5050"),
+    (sym("Row189VehicleDepthStateChecksAnchor8"), b"vehicleinteriordepthbounds\0".hex()),
+    (sym("Row189RestVehicleChecksTable56"), _VEHICLE_KEY[4:36].hex()),
+    (sym("ArenaAttachTable452"), _VEHICLE_KEY[12:20].hex()),
+    (sym("Row189VehicleDepthStateInterner"), "554889e54156534c8d35a255030d"),
+    (sym("Row189RestVehicleChecksAnchor59"), "554889e54157415641554154534881ecb8000000"),
+    (sym("Row189RestVehicleChecksAnchor60"), "554889e5"),
 )
 _CHECKS = (
     *((site, stock) for site, stock, *_ in _PRODUCERS + _READERS + _RETIRES),
     _VEHICLE_STATE, _VEHICLE_WARMUP, *_VEHICLE_CHECKS,
-    (0x03C56F71, "e83a8ad4fe"),
-    (0x03C5E89D, "e85e3a0000"),
-    (0x03C57B90, "e8ab045804"),
-    (0x082178F5, "e94607fcff"),
-    (0x08217878, "0f84c207fcff"),
-    (0x081D8072, "e8b9f7d800"),
-    (0x081D80E0, "488905293b3405"),
-    (0x081D810C, "488905753c3405"),
-    (0x0135E038, "cd41"),
+    (sym("Row189RestChecksAnchor61"), "e83a8ad4fe"),
+    (sym("Row189RestChecksAnchor62"), "e85e3a0000"),
+    (sym("Row189RestChecksAnchor63"), "e8ab045804"),
+    (sym("Row189RestChecksAnchor64"), "e94607fcff"),
+    (sym("Row189RestChecksAnchor65"), "0f84c207fcff"),
+    (sym("Row189RestChecksAnchor66"), "e8b9f7d800"),
+    (sym("Row189RestChecksAnchor67"), "488905293b3405"),
+    (sym("Row189RestChecksAnchor68"), "488905753c3405"),
+    (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41"),
 )
 
 
@@ -170,7 +171,7 @@ def install_row189_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
     t.emit("c3")  # return to 03C5CFB7 with the two stock stack arguments untouched
     t.at("stock")
     t.restore()
-    t.resume(0x025238A0)
+    t.resume(sym("Row189RestVehicleChecksAnchor59"))
     fragment.extend(t.finish())
 
     for retire, sites in ((False, _READERS), (True, _RETIRES)):

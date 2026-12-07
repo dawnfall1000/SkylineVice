@@ -1,18 +1,19 @@
 """Opt-in row-180-only diagnostic at the two shadowZCM effect loads."""
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_p5_shadowzcm_guard",)
-OWNER_RETURN = 0x064D89AB
-LOOKUP = 0x00329E30
+OWNER_RETURN = sym("Row180P5ShadowzcmOwnerReturn")
+LOOKUP = sym("LookupOrRegisterRetailTechniqueGroup")
 WINDOWS = {
-    0x0642E807: "4c8b30e821b6eff9",
-    0x0642E8C3: "4c8b30e865b5eff9",
+    sym("Row180P5ShadowzcmWindowsSite3"): "4c8b30e821b6eff9",
+    sym("Row180P5ShadowzcmWindowsSite4"): "4c8b30e865b5eff9",
 }
 ANCHORS = {
-    0x064D89A6: "e8455df5ff",
-    0x0642E800: "488b0521b1a105",
-    0x0642E8AA: "488b0577b0a1054c8d7db0c5f857c0bfe9170309c4c1781107",
+    sym("Row180P5ShadowzcmAnchorsSite5"): "e8455df5ff",
+    sym("Row180P5ShadowzcmAnchorsSite6"): "488b0521b1a105",
+    sym("Row180P5ShadowzcmAnchorsSite7"): "488b0577b0a1054c8d7db0c5f857c0bfe9170309c4c1781107",
 }
 
 

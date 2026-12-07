@@ -43,7 +43,7 @@ unsafe fn invalidate_rollover_cpu(image: usize, ctx: usize, drained: bool) {
         for offset in (0..64).step_by(8) {
             put64(0x12250 + offset, !get64(0x121e0 + offset));
         }
-        let default_float = ((image + 0x09c8_b790) as *const u32).read_unaligned();
+        let default_float = ((image + (sv_core::sym!("CommandSpanInvalidateRolloverCpuImageOperand1") + 0x10000)) as *const u32).read_unaligned();
         for offset in (0..16).step_by(4) {
             put32(0x12230 + offset, default_float);
         }

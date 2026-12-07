@@ -18,6 +18,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -27,36 +28,36 @@ _RETIRE = b"skylinevice_retire_row180_gpu_scratch"
 _GUARD = b"skylinevice_guard_row180_gpu_scratch"
 EXPORTS = (_PREPARE, _RETIRE, _GUARD)
 
-PRODUCER = 0x063F02D2
-CONTINUATION = 0x063F0317
-ALLOCATOR_FAILURE = 0x063F02FA
-TAIL_ENTRY = 0x02E854F0
-TAIL_RESUME = 0x02E8557F
-COMMAND_STORAGE_ALLOCATOR = 0x0E7911C0
-STACK_GUARD_SLOT = 0x0A3E9FA8
-RETIRE = 0x04179B08
-READS = (0x063F5859, 0x063F589E)
+PRODUCER = sym("Row180GpuScratchProducer")
+CONTINUATION = sym("Row180GpuScratchContinuation")
+ALLOCATOR_FAILURE = sym("Row180GpuScratchAllocatorFailure")
+TAIL_ENTRY = sym("Row180GpuScratchTailEntry")
+TAIL_RESUME = sym("Row180GpuScratchTailResume")
+COMMAND_STORAGE_ALLOCATOR = sym("Row180GpuScratchCommandStorageAllocator")
+STACK_GUARD_SLOT = sym("PrimTextureviewGuardSlot")
+RETIRE = sym("Row180GpuScratchRetire")
+READS = (sym("Row180GpuScratchWindowsAnchor11"), sym("Row180GpuScratchWindowsAnchor12"))
 
 # Patched windows (ELF VA, original bytes).
 WINDOWS = (
     (PRODUCER, "48833d06a79d0500"),
     (RETIRE, "488b3dd10ec507"),
-    (0x063F5859, "4c8b0d80519d05"),
-    (0x063F589E, "4c8b0d3b519d05"),
+    (sym("Row180GpuScratchWindowsAnchor11"), "4c8b0d80519d05"),
+    (sym("Row180GpuScratchWindowsAnchor12"), "4c8b0d3b519d05"),
 )
 
 # Byte-checked only: the semantics the thunks rely on.
 _CHECKS = (
     # Reservation block: one-shot jnz, 0x4000000/0x100 allocation, failure
     # path, publication to 0BDCA9E0 and the call to 02E854F0.
-    (0x063F02DA, "753b488b1ddd0e3a08be00000004ba00010000488b034889dfff104885c0750e"
+    (sym("Row180GpuScratchChecksAnchor13"), "753b488b1ddd0e3a08be00000004ba00010000488b034889dfff104885c0750e"
                  "807b18010f84c6060000cd4131c04889c7488905cea69d05e8d951a9fc"),
     (CONTINUATION, "c5f857c0"),
     # 02E854F0 frame: push rbp; mov rbp,rsp; push r14; push rbx; sub rsp,50h;
     # mov r14,[guard slot]; vxorps; mov rax,[r14]; mov [rbp-18h],rax.
     (TAIL_ENTRY, "554889e54156534883ec504c8b35a64a5607c5f857c0498b06488945e8"),
     # The descriptor publication that faults on the null global table.
-    (0x02E8556B, "488b05b69b530bc5f8114010c5f81003c5f81100"),
+    (sym("Row180GpuScratchChecksAnchor14"), "488b05b69b530bc5f8114010c5f81003c5f81100"),
     # Stock CPU tail through the epilogue and its two release blocks.
     (TAIL_RESUME, "c605baeb4f0b01488b3593eb4f0b4885f6757f488b3d17bc900bbe00a01e00"
                   "ba10000000e8d81a010048890571eb4f0b48c70576eb4f0b00000000488b35"
@@ -65,7 +66,7 @@ _CHECKS = (
                   "483b45e875094883c4505b415e5dc3e8f1330e060f0b488b3d98bb900b488b"
                   "07ff5010e96fffffff488b3d86bb900b488b07ff5010eb94"),
     # Teardown continuation after the cell read.
-    (0x04179B0F, "48c705aeabc307000000004885ff0f8583030000"),
+    (sym("Row180GpuScratchChecksAnchor15"), "48c705aeabc307000000004885ff0f8583030000"),
 )
 
 
@@ -90,14 +91,14 @@ def install_row180_gpu_scratch(scene_code, scene_code_rva, export_iat_rva, app_r
 
     for site, original in WINDOWS + _CHECKS:
         check(site, original)
-    if _rip_target(PRODUCER, WINDOWS[0][1], 3, 8) != 0x0BDCA9E0:
+    if _rip_target(PRODUCER, WINDOWS[0][1], 3, 8) != sym("Row180GpuScratchRow180GpuScratchGlobal16"):
         raise ValueError("GPU scratch cell moved")
-    if _rip_target(0x063F02DC, "488b1ddd0e3a08", 3, 7) != COMMAND_STORAGE_ALLOCATOR:
+    if _rip_target(sym("Row180GpuScratchRow180GpuScratchAnchor17"), "488b1ddd0e3a08", 3, 7) != COMMAND_STORAGE_ALLOCATOR:
         raise ValueError("GPU scratch allocator moved")
-    if _rip_target(0x02E854FB, "4c8b35a64a5607", 3, 7) != STACK_GUARD_SLOT:
+    if _rip_target(sym("Row180GpuScratchRow180GpuScratchAnchor18"), "4c8b35a64a5607", 3, 7) != STACK_GUARD_SLOT:
         raise ValueError("GPU scratch tail guard slot moved")
     for site, original in WINDOWS[1:]:
-        if _rip_target(site, original, 3, 7) != 0x0BDCA9E0:
+        if _rip_target(site, original, 3, 7) != sym("Row180GpuScratchRow180GpuScratchGlobal16"):
             raise ValueError(f"GPU scratch reader at ELF {site:#x} reads another cell")
 
     base = scene_code_rva + len(scene_code)

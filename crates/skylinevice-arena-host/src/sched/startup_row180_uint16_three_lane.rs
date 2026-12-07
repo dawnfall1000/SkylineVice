@@ -14,7 +14,8 @@ const SHELL: usize = 0x0e4b_53c8;
 const MAP: usize = 0x0e4b_53d0;
 const CACHE: usize = 0x0e4b_5418;
 const ROW_RETURN: usize = 0x064d_3dac;
-const FACTORY_RETURN: usize = 0x025d_3e23;
+static FACTORY_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Uint16ThreeLaneFactoryReturn"));
 const ROOTS: u32 = 0x025d_1e02;
 const ALIASES: u32 = 0x025d_1e59;
 const PREWARM: [u32; LANES] = [0x025d_3e87, 0x025d_3e97, 0x025d_3ea7];
@@ -268,7 +269,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
                 "row 180 primary factory identity changed"
             );
             ensure!(
-                unsafe { read::<usize>(frame, 8) } == at(FACTORY_RETURN)
+                unsafe { read::<usize>(frame, 8) } == at((*FACTORY_RETURN))
                     && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(ROW_RETURN),
                 "unexpected row 180 primary factory caller"
             );
@@ -344,7 +345,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
                     shell == arg(0x20)
                         && shell == rbx
                         && shell_cell() == 0
-                        && unsafe { read::<usize>(frame, 8) } == at(FACTORY_RETURN)
+                        && unsafe { read::<usize>(frame, 8) } == at((*FACTORY_RETURN))
                         && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(ROW_RETURN),
                     "unexpected row 180 primary explicit view caller"
                 );

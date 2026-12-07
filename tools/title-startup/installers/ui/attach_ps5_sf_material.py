@@ -27,6 +27,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk
 from installers.prim.attach_ps5_txd_views import _move
 
@@ -34,23 +35,23 @@ SHIFT = 0x10000
 SF_CHILD_MATERIAL = b"skylinevice_ordered_sf_child_material"
 EXPORTS = (SF_CHILD_MATERIAL,)
 # (ELF VA, original, stock resume, native rejoin)
-SITE = (0x01A23A60, "488b89a09b0000488bb9d8210100", 0x01A23A6E, 0x01A23A99)
+SITE = (sym("SfMaterialSiteAnchor1"), "488b89a09b0000488bb9d8210100", sym("SfMaterialAnchorsAnchor5"), sym("SfMaterialAnchorsAnchor6"))
 ANCHORS = (
     # RDX = entry.b8, RDI = [effect+C68], RCX = [interface+1318] (HAL),
     # R8 = [effect+C78], EDX = bextr(word, 15, 9): the live bridge inputs.
-    (0x01A23A3B, "410fb65708488bb8680c0000498b8d18130000be0f0900004c8b80780c0000c4e248f71497"),
+    (sym("SelectRetailUiMaterialLinkedPass"), "410fb65708488bb8680c0000498b8d18130000be0f0900004c8b80780c0000c4e248f71497"),
     # The skipped publication: linked-pass compare, ctx+125D8 store, flag byte.
-    (0x01A23A6E, "498b34d04839f7756b488b80700c0000488d1452488d14d0488991d82501000fb6420aa80f0f852a080000"),
-    (0x01A23A99, "41c7851889000000000000"),  # rejoin: interface+8918 = 0, CPU tail
-    (0x01A23A09, "4d8dbc1548130000"),          # entry = interface + 0x1348 + 32*key
-    (0x01A23A11, "41807f08ff"),                # entry.b8 == 0xFF leaves before the cut
-    (0x01A23A23, "4d89bd38130000"),            # interface+1338 = entry
-    (0x01A239E2, "498b8730120000"),            # effect = [HAL+1230][row]
-    (0x01A20431, "488bbd38ffffff4c89d2"),      # RDI = [rbp-C8] interface for 01A2043B
-    (0x01A2003D, "4c89a550ffffff"),            # [rbp-B0] = HAL in 01A1FFA0
-    (0x01A20062, "48898538ffffff"),            # [rbp-C8] = HAL+1248 in 01A1FFA0
-    (0x03F78D4D, "4c8db348120000"),            # HAL ctor: interface = HAL+1248
-    (0x03F7908A, "4889b718130000"),            # interface ctor: [+1318] = owner HAL
+    (sym("SfMaterialAnchorsAnchor5"), "498b34d04839f7756b488b80700c0000488d1452488d14d0488991d82501000fb6420aa80f0f852a080000"),
+    (sym("SfMaterialAnchorsAnchor6"), "41c7851889000000000000"),  # rejoin: interface+8918 = 0, CPU tail
+    (sym("SfMaterialAnchorsAnchor7"), "4d8dbc1548130000"),          # entry = interface + 0x1348 + 32*key
+    (sym("SfMaterialAnchorsAnchor8"), "41807f08ff"),                # entry.b8 == 0xFF leaves before the cut
+    (sym("SfMaterialAnchorsAnchor9"), "4d89bd38130000"),            # interface+1338 = entry
+    (sym("ReaderPipelinesAnchorsAnchor3"), "498b8730120000"),            # effect = [HAL+1230][row]
+    (sym("SfMaterialAnchorsAnchor11"), "488bbd38ffffff4c89d2"),      # RDI = [rbp-C8] interface for 01A2043B
+    (sym("SfMaterialAnchorsAnchor12"), "4c89a550ffffff"),            # [rbp-B0] = HAL in 01A1FFA0
+    (sym("SfMaterialAnchorsAnchor13"), "48898538ffffff"),            # [rbp-C8] = HAL+1248 in 01A1FFA0
+    (sym("SfMaterialAnchorsAnchor14"), "4c8db348120000"),            # HAL ctor: interface = HAL+1248
+    (sym("SfMaterialAnchorsAnchor15"), "4889b718130000"),            # interface ctor: [+1318] = owner HAL
 )
 
 

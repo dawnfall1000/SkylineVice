@@ -17,6 +17,7 @@ before the mode-two and deferred_tiled_cpu installers, and pass SITES to them
 as their exclusion set.
 """
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 PUBLISH = b"skylinevice_publish_tiled_bounds_alias"
@@ -24,32 +25,32 @@ RANGE = b"skylinevice_tiled_bounds_range"
 DISPATCH = b"skylinevice_dispatch_tiled_screen_bounds"
 EXPORTS = (DISPATCH, PUBLISH, RANGE)
 
-SITE = 0x062F9B83
+SITE = sym("SelectRetailTiledResetShadowMaskScreenBounds")
 STOCK = "488b05fe5e0f05"
-REJOIN = 0x062F9DD1
-ALIAS_SITE = 0x062F89AD
+REJOIN = sym("DeferredTiledBoundsRejoin")
+ALIAS_SITE = sym("DeferredTiledBoundsAliasSite")
 ALIAS_STOCK = "488b0cca488b1558216b05"  # load AD30[rcx]; load 0B9AAB10
-FIRST_RANGE = 0x062F8A5E
-FIRST_RANGE_REJOIN = 0x062F8AA6
-TAIL = 0x062F9D8D
+FIRST_RANGE = sym("DeferredTiledBoundsFirstRange")
+FIRST_RANGE_REJOIN = sym("DeferredTiledBoundsFirstRangeRejoin")
+TAIL = sym("DeferredTiledBoundsTail")
 JOB_ALIAS_LOAD = "488b8308010000"  # mov rax, [rbx+108]
 SITES = (ALIAS_SITE, FIRST_RANGE, SITE, TAIL)
 
 ANCHORS = (
-    (0x062F8979, "488d15b0236b05"),  # rdx = &0B9AAD30
-    (0x062F8999, "8b0db9246b05"),  # ecx = dword 0B9AAE58
-    (0x062F89C6, "48898b08010000"),  # job+108 = selected alias
-    (0x062F8A65, "488b50084885d27438"),  # backing test -> 062F8AA6
-    (0x062F8AA1, "e8ea6df4f9"),  # 0x85 call, returns to 062F8AA6
-    (0x062F9B54, "837b28004c8b6b080f842b0200004c8b7328"),
-    (0x062F9B7E, "e8ddfe5dfa"),
-    (0x062F9CF6, "488b8b08010000"),
-    (0x062F9D39, "e8426e62fa"),
-    (0x062F9D4E, "753d"),  # header bypass -> tail
-    (0x062F9D94, "488b50084885d27434"),  # backing test -> 062F9DD1
-    (0x062F9DCC, "e8bf5af4f9"),
+    (sym("DeferredTiledBoundsAnchorsAnchor7"), "488d15b0236b05"),  # rdx = &0B9AAD30
+    (sym("DeferredTiledBoundsAnchorsAnchor8"), "8b0db9246b05"),  # ecx = dword 0B9AAE58
+    (sym("PublishSelectedTiledScreenBoundsAlias"), "48898b08010000"),  # job+108 = selected alias
+    (sym("DeferredTiledBoundsAnchorsAnchor10"), "488b50084885d27438"),  # backing test -> 062F8AA6
+    (sym("DeferredTiledBoundsAnchorsAnchor11"), "e8ea6df4f9"),  # 0x85 call, returns to 062F8AA6
+    (sym("DeferredTiledBoundsAnchorsAnchor12"), "837b28004c8b6b080f842b0200004c8b7328"),
+    (sym("DeferredTiledBoundsAnchorsAnchor13"), "e8ddfe5dfa"),
+    (sym("DeferredTiledBoundsAnchorsAnchor14"), "488b8b08010000"),
+    (sym("DeferredTiledBoundsAnchorsAnchor15"), "e8426e62fa"),
+    (sym("DeferredTiledBoundsAnchorsAnchor16"), "753d"),  # header bypass -> tail
+    (sym("DeferredTiledBoundsAnchorsAnchor17"), "488b50084885d27434"),  # backing test -> 062F9DD1
+    (sym("DeferredTiledBoundsAnchorsAnchor18"), "e8bf5af4f9"),
     (REJOIN, "448a3df55c0f05"),
-    (0x062FB82D, "e95be5ffff"),  # budget flush -> tail
+    (sym("DeferredTiledBoundsAnchorsAnchor19"), "e95be5ffff"),  # budget flush -> tail
 )
 
 

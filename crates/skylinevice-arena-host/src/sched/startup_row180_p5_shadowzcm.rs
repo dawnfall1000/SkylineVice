@@ -266,7 +266,8 @@ pub unsafe extern "sysv64" fn skylinevice_row180_shadowzcm_prepare(
     .unwrap_or(2)
 }
 
-const OWNER_RETURN_RVA: usize = 0x064e_89ab;
+static OWNER_RETURN_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180P5ShadowzcmOwnerReturn") + 0x10000);
 
 fn disposition(
     image: usize,
@@ -275,7 +276,7 @@ fn disposition(
     effect: usize,
     is_native: impl FnOnce(usize, usize) -> u32,
 ) -> u32 {
-    if image == 0 || caller.checked_sub(image) != Some(OWNER_RETURN_RVA) {
+    if image == 0 || caller.checked_sub(image) != Some((*OWNER_RETURN_RVA)) {
         return 0;
     }
     if wrapper == 0 {
@@ -354,7 +355,7 @@ mod tests {
     #[test]
     fn owner_and_failure_classes_do_not_alias_stock() {
         let image = 0x4000_0000;
-        let caller = image + OWNER_RETURN_RVA;
+        let caller = image + (*OWNER_RETURN_RVA);
         let no_query = |_, _| panic!("must not query pass tables");
         assert_eq!(disposition(image, caller - 0x10000, 0, 0, no_query), 0);
         assert_eq!(disposition(image, 0, 0, 0, no_query), 0);

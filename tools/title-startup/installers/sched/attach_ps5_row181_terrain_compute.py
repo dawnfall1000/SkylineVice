@@ -13,57 +13,58 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row181_terrain_compute", b"skylinevice_dispatch_terrain_feedback")
 # Cut before stock stage binding/SetComputeUserData: those read +0x108 of
 # the GPU stage, which is intentionally null on the CPU-only effect shell.
 FEEDBACK = (
-    (0x0354A982, "488b1d0719e208", 0x0354AB6F, 0x0354ABBE),
-    (0x0354AC29, "488b1d6016e208", 0x0354AE19, 0x0354AE68),
+    (sym("SelectTerrainProcessFeedbackStage"), "488b1d0719e208", sym("Row181TerrainComputeFeedbackAnchorsAnchor21"), sym("Row181TerrainComputeFeedbackAnchorsAnchor23")),
+    (sym("SelectTerrainBuildFeedbackListStage"), "488b1d6016e208", sym("Row181TerrainComputeFeedbackAnchorsAnchor22"), sym("Row181TerrainComputeFeedbackAnchorsAnchor24")),
 )
 # Nonempty gates, before the stock transition, constants, and stage setup.
 # At both cuts [r14 + rax + batch_offset + 4] is the selected batch count.
 INDIRECTION = (
     # (site, stock bytes, lea of the selected batch, replay offset, native continuation):
     # 0354E09B is the remap loop exit (final C2D0 transition), 0354E601 the update tail.
-    (0x0354D6F4, "4c8b25c5c5e906", "498db40688420100", 3, 0x0354E09B),
-    (0x0354E126, "48833d92bbe90600", "498db40678220100", 3, 0x0354E601),
+    (sym("TerrainIndirectionNonemptyRemapProducer"), "4c8b25c5c5e906", "498db40688420100", 3, sym("TerrainIndirectionRemapLoopExit")),
+    (sym("TerrainIndirectionNonemptyUpdateProducer"), "48833d92bbe90600", "498db40678220100", 3, sym("TerrainIndirectionUpdateTail")),
 )
 INDIRECTION_ANCHORS = (
-    (0x0354D6E5, "4183bc068c420100000f84100a0000"),
-    (0x0354E115, "418b9c067c2201004885db0f84db040000"),
-    (0x0354DB7B, "e800303dfd"), (0x0354DE05, "e8762d3dfd"),
-    (0x0354DFAD, "e8ce2b3dfd"), (0x0354E54F, "e82c263dfd"),
+    (sym("Row181TerrainComputeIndirectionAnchorsAnchor15"), "4183bc068c420100000f84100a0000"),
+    (sym("Row181TerrainComputeIndirectionAnchorsAnchor16"), "418b9c067c2201004885db0f84db040000"),
+    (sym("DispatchTerrainIndirectionJobRange"), "e800303dfd"), (sym("DispatchTerrainIndirectionMipZeroCandidate"), "e8762d3dfd"),
+    (sym("DispatchTerrainIndirectionRetainedStage"), "e8ce2b3dfd"), (sym("DispatchTerrainIndirectionUpdateRecords"), "e82c263dfd"),
 )
 FEEDBACK_ANCHORS = (
-    (0x0354AB6F, "e80c603dfd"), (0x0354AE19, "e8625d3dfd"),
-    (0x0354ABBE, "48833dfaf0e90600"), (0x0354AE68, "48833d50eee90600"),
-    (0x0354A9C4, "488d44c630"),
-    (0x0354AC6B, "488d44c648"),
+    (sym("Row181TerrainComputeFeedbackAnchorsAnchor21"), "e80c603dfd"), (sym("Row181TerrainComputeFeedbackAnchorsAnchor22"), "e8625d3dfd"),
+    (sym("Row181TerrainComputeFeedbackAnchorsAnchor23"), "48833dfaf0e90600"), (sym("Row181TerrainComputeFeedbackAnchorsAnchor24"), "48833d50eee90600"),
+    (sym("Row181TerrainComputeFeedbackAnchorsAnchor25"), "488d44c630"),
+    (sym("Row181TerrainComputeFeedbackAnchorsAnchor26"), "488d44c648"),
 )
-SETUP = (0x0354A3C7, "488b358216e208", 0, 0x0354A85B)
-CLEAR = (0x0354D31B, "c5f96e0595efe108", 1, 0x0354D6C6)
+SETUP = (sym("TerrainFeedbackSetupEngineCut"), "488b358216e208", 0, sym("Row181TerrainComputeSetupAnchorsAnchor32"))
+CLEAR = (sym("TerrainPendingIndirectionClearEngineCut"), "c5f96e0595efe108", 1, sym("Row181TerrainComputeClearAnchorsAnchor42"))
 WINDOWS = (SETUP, CLEAR)
 SETUP_ANCHORS = (
-    (0x0354A3CE, "488bb8d8ffffff"),  # original RAX is the guest TLS anchor
-    (0x0354A541, "0fb7055e1de2084885c0742e488b0d0c15e208"),
-    (0x0354A770, "c1ea03ffc289d64889dfc6832421010001e8fa633dfd"),
-    (0x0354A7D0, "48833de8f4e90600"),
-    (0x0354A7EF, "488bb8d8ffffff8b4e5085c9"),
-    (0x0354A85B, "48833d5df4e90600"),
-    (0x0354E72E, "8b0530d2260bc1e00431c8a9f0ffff7f0f84bdc0ffff"),
-    (0x0354E6AA, "8b05b4d2260bc1e00431c8a9f0ffff7f0f8420bdffff"),
-    (0x0354E6DF, "f00fb1565089d1e9f5bcffff"),
-    (0x0354E6EB, "8b0573d2260bc1e00431c8a9f0ffff7f0f84d5bdffff"),
-    (0x0354E721, "f0410fb1505089d1"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor27"), "488bb8d8ffffff"),  # original RAX is the guest TLS anchor
+    (sym("Row181TerrainComputeSetupAnchorsAnchor28"), "0fb7055e1de2084885c0742e488b0d0c15e208"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor29"), "c1ea03ffc289d64889dfc6832421010001e8fa633dfd"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor30"), "48833de8f4e90600"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor31"), "488bb8d8ffffff8b4e5085c9"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor32"), "48833d5df4e90600"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor33"), "8b0530d2260bc1e00431c8a9f0ffff7f0f84bdc0ffff"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor34"), "8b05b4d2260bc1e00431c8a9f0ffff7f0f8420bdffff"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor35"), "f00fb1565089d1e9f5bcffff"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor36"), "8b0573d2260bc1e00431c8a9f0ffff7f0f84d5bdffff"),
+    (sym("Row181TerrainComputeSetupAnchorsAnchor37"), "f0410fb1505089d1"),
 )
 CLEAR_ANCHORS = (
-    (0x0354D30E, "803dabefe108010f85b2030000"),
-    (0x0354D323, "c4e279000584215606"),
-    (0x09AAF4B0, "80808080808080800001020380808080"),
-    (0x0354D610, "c1ea0389d6e866353dfd"),
-    (0x0354D6C6, "c605f3ebe108008b051999160b"),
+    (sym("Row181TerrainComputeClearAnchorsAnchor38"), "803dabefe108010f85b2030000"),
+    (sym("Row181TerrainComputeClearAnchorsAnchor39"), "c4e279000584215606"),
+    (sym("Row181TerrainComputeClearAnchorsAnchor40"), "80808080808080800001020380808080"),
+    (sym("Row181TerrainComputeClearAnchorsAnchor41"), "c1ea0389d6e866353dfd"),
+    (sym("Row181TerrainComputeClearAnchorsAnchor42"), "c605f3ebe108008b051999160b"),
 )
 
 ANCHORS = SETUP_ANCHORS + CLEAR_ANCHORS
@@ -89,7 +90,7 @@ def thunk(base, window, iat):
     t.resume(native)
     t.at("defer")
     t.restore()
-    t.resume(0x0354D6CD if mode == 1 else native)  # clear: leave pending set
+    t.resume(sym("Row181TerrainComputeThunkSite43") if mode == 1 else native)  # clear: leave pending set
     t.at("stock")
     t.restore()
     t.replay(3 if mode == 0 else 4, len(t.original))

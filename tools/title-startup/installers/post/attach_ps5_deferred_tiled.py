@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _PREPARE = b"skylinevice_prepare_startup_deferred_tiled"
@@ -20,8 +21,8 @@ EXPORTS = (_PREPARE,)
 
 
 def install_deferred_tiled(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
-    site = 0x0394BF58
-    rejoin = 0x0394BFCA
+    site = sym("DeferredTiledSite")
+    rejoin = sym("DeferredTiledRejoin")
     original = "e863d0ffff"
     if read_bytes(_pe(rejoin), 5) != bytes.fromhex("e811ee04ff"):
         raise ValueError(f"Unexpected deferred_tiled continuation at ELF {rejoin:#x}")
@@ -40,6 +41,6 @@ def install_deferred_tiled(scene_code, scene_code_rva, export_iat_rva, app_retar
     thunk.emit("50")
     thunk.rel("488d05", _pe(site + 5))
     thunk.emit("48870424")
-    thunk.rel("e9", _pe(0x03948FC0))
+    thunk.rel("e9", _pe(sym("RequireRetailRegisteredShaderEffect")))
     app_retarget(_pe(site), original, thunk.base, b"\xe9")
     scene_code.extend(thunk.finish())

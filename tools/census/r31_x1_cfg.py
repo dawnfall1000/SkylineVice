@@ -10,7 +10,7 @@ Emits only derived facts (no original or generated shader bytes):
   target/census/r31-x1-cfg.tsv          one row per unique stage
   target/census/r31-gates-x1.tsv        gate rows (pkg schema of target/r31-packages.md)
 
-  py -3.12 -B tools/census/r31_x1_cfg.py G:/GTAVIPS5/shaders.rpf [--repo D:/SkylineVice-wt/r31-x1] [--out-dir DIR]
+  py -3.12 -B tools/census/r31_x1_cfg.py $SKYLINEVICE_DUMP/shaders.rpf [--repo D:/SkylineVice-wt/r31-x1] [--out-dir DIR]
 """
 
 import argparse

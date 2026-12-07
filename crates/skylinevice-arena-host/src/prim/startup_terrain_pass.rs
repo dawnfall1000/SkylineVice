@@ -92,9 +92,11 @@ use super::bank::{self, TerrainClaims};
 const PE_SHIFT: usize = 0x10000;
 
 /// Semantic handle of the tile-row block (`fc4cc2ef`, stored at `0643D94A`).
-pub(crate) const ROWS_HANDLE_CELL: usize = 0x0C36_C29A;
+pub(crate) static ROWS_HANDLE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainPassRowsHandleCell"));
 /// Semantic handle of the page constants (`5ca7cb60`, stored at `0643D95D`).
-pub(crate) const CONSTANTS_HANDLE_CELL: usize = 0x0C36_C29C;
+pub(crate) static CONSTANTS_HANDLE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainPassConstantsHandleCell"));
 /// `00936560`: the CPU record a structured bind stores in `ctx+0x40+8*slot` (`00936597`).
 const CTX_STRUCTURED_RECORDS: usize = 0x1E840;
 const STRUCTURED_RECORD_BYTES: usize = 32;
@@ -204,7 +206,7 @@ pub unsafe extern "sysv64" fn skylinevice_terrain_cpu_bind(
     }
     let handle = handle as u16; // 00933580 `movzx esi, si`
     let (rows, constants) = unsafe {
-        (rd::<u16>(image + PE_SHIFT + ROWS_HANDLE_CELL), rd::<u16>(image + PE_SHIFT + CONSTANTS_HANDLE_CELL))
+        (rd::<u16>(image + PE_SHIFT + (*ROWS_HANDLE_CELL)), rd::<u16>(image + PE_SHIFT + (*CONSTANTS_HANDLE_CELL)))
     };
     let Some(bind) = classify_bind(rows, constants, handle, ptr, size, stride) else {
         // 0091F1A0 binds only these two handles here; anything else is not the mapped producer.

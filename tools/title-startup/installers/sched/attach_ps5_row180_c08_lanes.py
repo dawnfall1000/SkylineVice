@@ -33,9 +33,10 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-SITE = 0x063288E0
+SITE = sym("Row180C08LanesSite")
 WINDOW = "488b48080fb64012c5f96e4138"  # mov rcx,[rax+8]; movzx eax,[rax+12h]; vmovd xmm0,[rcx+38h]
 SYMBOLS = {"extent": b"skylinevice_row180_c08_depth_extent"}
 EXPORTS = tuple(SYMBOLS.values())
@@ -43,16 +44,16 @@ SPILL_R11 = "4c8b9c2400020000"  # mov r11,[rsp+200h]  (saved register block, see
 
 # Check-only anchors: the load of the publication, the consumers of the window, and the keyed call it sizes.
 ANCHORS = (
-    (0x063288BE, "488b05631bbf05"),        # mov rax,[0BF1A428]
-    (0x063288C5, "be01040000"),            # mov esi,401h
-    (0x063288D1, "bf6f008b00"),            # mov edi,8B006Fh
-    (0x063288ED, "c4e248f7c0"),            # bextr eax,eax,esi
-    (0x063288F2, "31f6"),                  # xor esi,esi
-    (0x063288F7, "c5f96ec8c5f9d1c1"),      # vmovd xmm1,eax; vpsrlw xmm0,xmm0,xmm1
-    (0x063288FF, "c4e2793e8380000000"),    # vpmaxuw xmm0,xmm0,[rbx+80h]
-    (0x06328908, "c5f97e83b0000000"),      # vmovd [rbx+0B0h],xmm0
-    (0x0632894D, "e8eedb89fb"),            # call 01BC6540 (key 8B006F)
-    (0x0423866A, "4c893db71dce07"),        # mov [0BF1A428],r15  (stock publication of the scene depth view)
+    (sym("Row180C08LanesAnchorsAnchor2"), "488b05631bbf05"),        # mov rax,[0BF1A428]
+    (sym("Row180C08LanesAnchorsAnchor3"), "be01040000"),            # mov esi,401h
+    (sym("Row180C08LanesAnchorsAnchor4"), "bf6f008b00"),            # mov edi,8B006Fh
+    (sym("Row180C08LanesAnchorsAnchor5"), "c4e248f7c0"),            # bextr eax,eax,esi
+    (sym("Row180C08LanesAnchorsAnchor6"), "31f6"),                  # xor esi,esi
+    (sym("Row180C08LanesAnchorsAnchor7"), "c5f96ec8c5f9d1c1"),      # vmovd xmm1,eax; vpsrlw xmm0,xmm0,xmm1
+    (sym("Row180C08LanesAnchorsAnchor8"), "c4e2793e8380000000"),    # vpmaxuw xmm0,xmm0,[rbx+80h]
+    (sym("Row180C08LanesAnchorsAnchor9"), "c5f97e83b0000000"),      # vmovd [rbx+0B0h],xmm0
+    (sym("Row180C08LanesAnchorsAnchor10"), "e8eedb89fb"),            # call 01BC6540 (key 8B006F)
+    (sym("publish_scene_depth_view"), "4c893db71dce07"),        # mov [0BF1A428],r15  (stock publication of the scene depth view)
 )
 
 

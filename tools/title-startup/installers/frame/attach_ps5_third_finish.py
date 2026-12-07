@@ -41,6 +41,7 @@ if _SV_START is None:  # standalone scratch copy with PYTHONPATH
 _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, pe_sym, sym
 
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -53,22 +54,22 @@ EXPORT_FINISH = b"skylinevice_finish_and_present_regular_frame"
 EXPORTS = ()  # nothing new
 
 # ELF VA, stock bytes.
-WEAK = (0x06F70AD2, "48833de6914703000f85e9010000")  # cmp [0A3E9CC0],0 ; jne 06F70CC9
-WEAK_FALL = 0x06F70AE0
-WEAK_TAKEN = 0x06F70CC9
-WEAK_CELL = 0x0A3E9CC0
-CLEANUP = (0x06F70B22, "488b3dc7ce0104")             # mov rdi,[AF8D9F0]
-CLEANUP2 = (0x06F70B2E, "488b3dc3ce0104")            # mov rdi,[AF8D9F8]
-MODE = (0x06F70AF5, "e8264628fa")                    # call 011F5120
-MODE_STOCK = 0x011F5120
-FINISH = (0x06F70B41, "e8aaccaafa")                  # call 01A1D7F0
-FINISH_STOCK = 0x01A1D7F0
-TLS_INDEX_RVA = 0x0F621028      # image TLS slot index (same word the sibling reads)
-TICK_RVA = 0x08F765C0           # stock clock stub passed to the owner (sibling: rdx)
+WEAK = (sym("cmp_weak_context_hook_third_copy"), "48833de6914703000f85e9010000")  # cmp [0A3E9CC0],0 ; jne 06F70CC9
+WEAK_FALL = sym("ThirdFinishWeakFall")
+WEAK_TAKEN = sym("ThirdFinishWeakTaken")
+WEAK_CELL = sym("ThirdFinishWeakCell")
+CLEANUP = (sym("load_cleanup_root_first_third_copy"), "488b3dc7ce0104")             # mov rdi,[AF8D9F0]
+CLEANUP2 = (sym("load_cleanup_root_second_third_copy"), "488b3dc3ce0104")            # mov rdi,[AF8D9F8]
+MODE = (sym("call_SetRegularFinishMode_third_copy"), "e8264628fa")                    # call 011F5120
+MODE_STOCK = sym("SwitchRetailLegacyCommandRange")
+FINISH = (sym("call_FinishRetailFrameEnd_third_copy"), "e8aaccaafa")                  # call 01A1D7F0
+FINISH_STOCK = sym("ThirdFinishFinishStock")
+TLS_INDEX_RVA = ANYPS5_TLS_INDEX_RVA      # image TLS slot index (same word the sibling reads)
+TICK_RVA = pe_sym("ThirdFinishTickRva")           # stock clock stub passed to the owner (sibling: rdx)
 WINDOWS = (WEAK, MODE, CLEANUP, CLEANUP2, FINISH)
 # Sibling sites this arm clones, for the byte-compare in tests.
-SIBLING_FINISH = (0x01A1E599, "e852f2ffff")
-SIBLING_MODE = (0x01A1E551, "e8ca6b7dff")
+SIBLING_FINISH = (sym("FinishRetailRegularFrameOnPublishedTimingOwner"), "e852f2ffff")
+SIBLING_MODE = (sym("SelectRetailRegularFrameEndModeC0"), "e8ca6b7dff")
 
 
 def _check_calls():

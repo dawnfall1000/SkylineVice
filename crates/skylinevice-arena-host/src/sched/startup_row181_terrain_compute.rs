@@ -949,8 +949,7 @@ mod prebuild_tests {
     fn creates_verified_terrain_bank_before_lookup() -> Result<()> {
         use crate::startup_effect_db::{MountedMember, decode_mode_one};
         use std::io::{Read, Seek, SeekFrom};
-        let path = std::env::var_os("SKYLINEVICE_SHADERS_RPF")
-            .unwrap_or_else(|| "G:/GTAVIPS5/shaders.rpf".into());
+        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
         let mut file = std::fs::File::open(path)?;
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0e90_0dbf];

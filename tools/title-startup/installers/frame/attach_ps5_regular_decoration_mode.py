@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE, _move
 
@@ -20,8 +21,8 @@ from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE, _move
 EXPORT = b"skylinevice_select_regular_decoration_mode"
 EXPORTS = (EXPORT,)
 _PE = 0x10000
-_REGULAR_RETURN = 0x0113C969
-_CALLS = ((0x02BB3CD4, "e8471464fe"), (0x02BB791B, "e800d863fe"))
+_REGULAR_RETURN = sym("UnlockRetailDecorationBlendManager")
+_CALLS = ((sym("EnterRetailDecorationSceneUpdateMode"), "e8471464fe"), (sym("LeaveRetailDecorationSceneUpdateMode"), "e800d863fe"))
 
 
 def install_regular_decoration_mode(

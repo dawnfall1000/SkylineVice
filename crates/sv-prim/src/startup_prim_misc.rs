@@ -38,11 +38,11 @@ use sv_vkcore::vk_buffers::OwnedBuffer;
 const PE_SHIFT: usize = 0x10000;
 
 // ELF VAs of the title tables/functions used by the stock validation.
-const CONVERSION_TABLE: usize = 0x09EC_51A0; // ClearFormatNumericConversionTable, u64[0xB7]
-const ALIAS_TABLE: usize = 0x09EC_5760; // ClearAliasFormatTable, 10-byte rows
-const BITS_TABLE: usize = 0x09E8_DC40; // bits per engine format, u32[fmt - 1]
-const MAP_FORMAT: usize = 0x0134_2F90; // MapRetailBufferViewFormat(int, u32) -> u64
-const VALIDATE: usize = 0x0136_4420; // (out*, fmt, swizzle) -> 0 on success
+// ClearFormatNumericConversionTable, u64[0xB7]
+// ClearAliasFormatTable, 10-byte rows
+// bits per engine format, u32[fmt - 1]
+// MapRetailBufferViewFormat(int, u32) -> u64
+// (out*, fmt, swizzle) -> 0 on success
 
 const CONVERSION_LEN: usize = 0xB7;
 const ALIAS_ROWS: usize = 0x3D;
@@ -610,11 +610,11 @@ pub unsafe fn with_guest_tables<T>(image: *const u8, run: impl FnOnce(&Tables<'_
     // SAFETY: caller contract.
     let (conversion, alias, bits, map, validate) = unsafe {
         (
-            std::slice::from_raw_parts(image.add(CONVERSION_TABLE + PE_SHIFT).cast::<u64>(), CONVERSION_LEN),
-            std::slice::from_raw_parts(image.add(ALIAS_TABLE + PE_SHIFT), ALIAS_ROWS * 10),
-            std::slice::from_raw_parts(image.add(BITS_TABLE + PE_SHIFT).cast::<u32>(), BITS_LEN),
-            std::mem::transmute::<*const u8, MapFn>(image.add(MAP_FORMAT + PE_SHIFT)),
-            std::mem::transmute::<*const u8, ValidateFn>(image.add(VALIDATE + PE_SHIFT)),
+            std::slice::from_raw_parts(image.add(sv_core::sym!("ClearFormatNumericConversionTable") + PE_SHIFT).cast::<u64>(), CONVERSION_LEN),
+            std::slice::from_raw_parts(image.add(sv_core::sym!("ClearAliasFormatTable") + PE_SHIFT), ALIAS_ROWS * 10),
+            std::slice::from_raw_parts(image.add(sv_core::sym!("RetailEngineSelectorStrideBits") + PE_SHIFT).cast::<u32>(), BITS_LEN),
+            std::mem::transmute::<*const u8, MapFn>(image.add(sv_core::sym!("MapRetailBufferViewFormat") + PE_SHIFT)),
+            std::mem::transmute::<*const u8, ValidateFn>(image.add(sv_core::sym!("PrimMiscBodiesSite33") + PE_SHIFT)),
         )
     };
     let map_format = move |code: i32, a2: u32| unsafe { map(code, a2) };
@@ -716,12 +716,12 @@ struct CountStore {
 }
 
 const S686_SHIFT: usize = 0x10000;
-const S686_INDEX_WRAPPER_RETURN: usize = 0x02C1_6F93;
+
 
 // w2-20: wrappers with a program-specific span (not a caller-independent
 // constant). Only their checked rope call chains join our exact-seed lane.
-const W2_20_ROPE_INDEX_RETURN: usize = 0x02C1_E974;
-const W2_20_ROPE_VERTEX_RETURN: usize = 0x02C2_0286;
+
+
 
 // w2-20: one allocation owner at 02C1F56E, no detours at these calls.
 #[cfg(test)]
@@ -754,40 +754,40 @@ mod w2_20_count_store {
 fn count_store_shape(ret: usize, wrapper: Option<usize>) -> Option<(Option<u32>, u32, u16, u16)> {
     // Fixed count (None = live geometry count from the CPU shell), stride, flags, and stock
     // kind/format word before ownership bit 4.
-    Some(match (ret, wrapper) {
-        (0x03C6_AB9C, None) => (Some(8), 20, 9, 0x1600),
-        (0x03C6_AC6A, None) => (Some(36), 2, 0x0a, 0x1600),
-        (0x02F3_F3C4, None) => (Some(192), 2, 0x0a, 0x1601),
-        (S686_INDEX_WRAPPER_RETURN, Some(0x02C1_602A)) => (Some(12), 12, 1, 0x1600),
-        (S686_INDEX_WRAPPER_RETURN, Some(0x02C1_6071)) => (Some(42), 2, 2, 0x1600),
+    Some(match () {
+        _ if ret == sv_core::sym!("CountStoreBillboardVerticesReturn") && wrapper.is_none() => (Some(8), 20, 9, 0x1600),
+        _ if ret == sv_core::sym!("CountStoreBillboardIndicesReturn") && wrapper.is_none() => (Some(36), 2, 0x0a, 0x1600),
+        _ if ret == sv_core::sym!("CountStoreShared192IndicesReturn") && wrapper.is_none() => (Some(192), 2, 0x0a, 0x1601),
+        _ if ret == sv_core::sym!("CountStoreSurfaceIndexWrapperReturn") && wrapper == Some(sv_core::sym!("CountStoreSurfaceBaseVerticesWrapperReturn")) => (Some(12), 12, 1, 0x1600),
+        _ if ret == sv_core::sym!("CountStoreSurfaceIndexWrapperReturn") && wrapper == Some(sv_core::sym!("CountStoreSurfaceBaseIndicesWrapperReturn")) => (Some(42), 2, 2, 0x1600),
         // w2-14: water surface-detail strip. 02C17766 adds selector 0x0A to
         // an initially empty declaration (8 bytes); 02C17892 passes 22 such
         // vertices, flags 1, and a live, exactly sized stack seed. The stock
         // wrapper publishes the shell or destroys it on the false exit.
-        (S686_INDEX_WRAPPER_RETURN, Some(0x02C1_7897)) => (Some(22), 8, 1, 0x1600),
+        _ if ret == sv_core::sym!("CountStoreSurfaceIndexWrapperReturn") && wrapper == Some(sv_core::sym!("CountStoreWaterSurfaceDetailWrapperReturn")) => (Some(22), 8, 1, 0x1600),
         // ---- w2-09 ----
         // `02997A00` (water setup, `0650C910 -> 02997A00`): `02997A77 call 02C1F370` builds the
         // static record `0B3D3858` (vtable `0A3DB3B0`) with RDI=0B3D3858, ESI=0x19, EDX=0x10, ECX=1,
         // R8={&[rsp+60h], 0x190, 0, 0}, R9D=0x104, [rsp]=0 -> kind 0x1601, no view (flag 8 clear).
         // Release: `062C8AF0 -> 0330C590` frees `+18` only with ownership bit 4, then tail-calls the
         // patched `002F2630` (retire cut, which 1) -- the s686 release contract.
-        (0x0299_7A7C, None) => (Some(25), 16, 0x104, 0x1601),
+        _ if ret == sv_core::sym!("CountStoreWaterStaticRecordReturn") && wrapper.is_none() => (Some(25), 16, 0x104, 0x1601),
         // ---- end w2-09 ----
         // ---- w2-15: 02C1D030 (row 180, caller 0252C4E4) seeds shell BDB0110 with 48 x 16 bytes
         // from the static span BDB0150 (written at 02C1D074..02C1D173; +0x20 of each 48-byte group
         // is the zero-filled BSS). Kind 1, flags 0x104 (no aux view), mode 0. ----
-        (0x02C1_D1A0, None) => (Some(48), 16, 0x104, 0x1601),
+        _ if ret == sv_core::sym!("CountStoreDeferredC11Constant48Return") && wrapper.is_none() => (Some(48), 16, 0x104, 0x1601),
         // ---- w2b: `02C20B90` (sole caller `0252C4DF`, deferred tiled mode two) zero-fills the
         // static span `0BDAF8C0` (2048 bytes, loop `02C20BB4..BCD`) and seeds shell `0BDAF880` with
         // 128 x 16, kind 1, flags 0x104 (no aux view, no registry ID), `02C20BEF..C13`. Same shape
         // class as the w2-15 / w2-09 0x104 constant records; the span is exactly count * stride. ----
-        (0x02C2_0C18, None) => (Some(128), 16, 0x104, 0x1601),
+        _ if ret == sv_core::sym!("CountStoreDeferredTiledModeTwoConstant128Return") && wrapper.is_none() => (Some(128), 16, 0x104, 0x1601),
         // ---- w2-20: PED constants and authored rope geometry. The latter uses the live count
         // from the CPU shell; the span must agree exactly. ----
-        (0x014C_78BD | 0x0299_22E0, None) => (Some(3), 16, 4, 0x1600),
-        (0x0386_377C, None) => (Some(1), 16, 4, 0x1600),
-        (W2_20_ROPE_INDEX_RETURN, Some(0x02C1_E438 | 0x02C1_E4C4)) => (None, 2, 0x0a, 0x1601),
-        (W2_20_ROPE_VERTEX_RETURN, Some(0x02C1_A4F8)) => (None, 4, 9, 0x1601),
+        _ if (ret == sv_core::sym!("CountStorePedConstant3PrimaryReturn") || ret == sv_core::sym!("CountStorePedConstant3SecondaryReturn")) && wrapper.is_none() => (Some(3), 16, 4, 0x1600),
+        _ if ret == sv_core::sym!("CountStorePedConstant1Return") && wrapper.is_none() => (Some(1), 16, 4, 0x1600),
+        _ if ret == sv_core::sym!("CountStoreSharedRopeIndexReturn") && (wrapper == Some(sv_core::sym!("CountStoreRopeIndicesFirstWrapperReturn")) || wrapper == Some(sv_core::sym!("CountStoreRopeIndicesSecondWrapperReturn"))) => (None, 2, 0x0a, 0x1601),
+        _ if ret == sv_core::sym!("CountStoreSharedRopeVertexReturn") && wrapper == Some(sv_core::sym!("CountStoreRopeVerticesWrapperReturn")) => (None, 4, 9, 0x1601),
         _ => return None,
     })
 }
@@ -802,7 +802,11 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_count_store(image: usize, fr
         let frame_word = |base, offset| ((base + offset) as *const usize).read_unaligned();
         let elf = |address: usize| address.checked_sub(image + S686_SHIFT);
         let Some(ret) = elf(frame_word(frame, 8)) else { return Ok(STOCK) };
-        let wrapper = if matches!(ret, S686_INDEX_WRAPPER_RETURN | W2_20_ROPE_INDEX_RETURN | W2_20_ROPE_VERTEX_RETURN) {
+        let wrapper = if [
+            sv_core::sym!("CountStoreSurfaceIndexWrapperReturn"),
+            sv_core::sym!("CountStoreSharedRopeIndexReturn"),
+            sv_core::sym!("CountStoreSharedRopeVertexReturn"),
+        ].contains(&ret) {
             elf(frame_word(frame_word(frame, 0), 8))
         } else { None };
         let Some((count, stride, flags, kind)) = count_store_shape(ret, wrapper) else { return Ok(STOCK) };

@@ -19,6 +19,7 @@ if _SV_START is None:  # standalone scratch copy with PYTHONPATH
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORT = b"skylinevice_sf_publish"
@@ -27,9 +28,9 @@ OP_RETIRE = 8
 # (ELF VA, original bytes, op, RCX argument)
 SITES = (
     # add rsp,0x188 -- the packer saved its RDX batch at [RBP-0x170].
-    (0x02FE2B29, "4881c488010000", OP_PUBLISH, "488b8d90feffff"),
+    (sym("ReturnRetailUiPackedMeshResult"), "4881c488010000", OP_PUBLISH, "488b8d90feffff"),
     # push rbp; mov rbp,rsp; push r15; push r14; push r13; push r12.
-    (0x02979DE0, "554889e54157415641554154", OP_RETIRE, "31c9"),
+    (sym("UnlinkRetireRetailUiMeshCacheEntry"), "554889e54157415641554154", OP_RETIRE, "31c9"),
 )
 
 

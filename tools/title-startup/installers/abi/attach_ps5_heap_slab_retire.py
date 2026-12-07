@@ -5,13 +5,14 @@ slots are an engine object, not the physical-offset ABI. Other receivers
 replay the stock prologue. The native singleton never reaches console free.
 """
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_retire_engine_heap_slabs",)
-CUT = (0x08486110, "554889e54157")
+CUT = (sym("ReleaseRetailEngineHeapSlabPairs"), "554889e54157")
 ANCHORS = (
-    (0x08486100, "488d05e9d6e001488907e901000000"),
-    (0x08486116, "41564154534c8b77084889fb"),
+    (sym("DestroyRetailEngineHeapSlabOwner"), "488d05e9d6e001488907e901000000"),
+    (sym("HeapSlabRetireAnchorsAnchor3"), "41564154534c8b77084889fb"),
 )
 
 

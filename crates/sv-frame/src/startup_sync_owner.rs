@@ -54,7 +54,8 @@ use crate::startup_sync_contexts::{
 // guard, `lock inc/dec dword`), plus the PE delta.
 const LABEL_BASE_RVA: usize = 0x0e3c_f118;
 const LAST_STAMP_RVA: usize = 0x0e3c_ed00;
-const PAUSE_GUARD_RVA: usize = 0x0e0f_75cc;
+static PAUSE_GUARD_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PumpWatchdogPauseGuard") + 0x10000);
 
 pub const K_ACQUIRE: u32 = 1;
 pub const K_EVENT: u32 = 2;
@@ -1122,7 +1123,7 @@ impl PauseGuard {
     /// `PAUSE_GUARD_RVA + 4` bytes long).
     pub unsafe fn new(image: *const u8, limit: Duration) -> Self {
         Self {
-            cell: unsafe { image.add(PAUSE_GUARD_RVA).cast::<AtomicI32>() },
+            cell: unsafe { image.add((*PAUSE_GUARD_RVA)).cast::<AtomicI32>() },
             engaged: false,
             since: Instant::now(),
             limit,
@@ -1505,7 +1506,7 @@ mod tests {
         assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x24a01ba, &mut worker), 1);
         assert_eq!(pending_host_gates(), 2);
         *cell = 0x1161;
-        let mut big = vec![0u8; PAUSE_GUARD_RVA + 8];
+        let mut big = vec![0u8; (*PAUSE_GUARD_RVA) + 8];
         // The first gate (0x7000_0300) is unreadable in a unit test: drop it, keep the live one.
         with_state(|s| {
             s.gates.retain(|g| g.address == gate_address);
@@ -1546,8 +1547,8 @@ mod tests {
 
     #[test]
     fn pause_guard_engages_once_and_always_releases() {
-        let mut image = vec![0u8; PAUSE_GUARD_RVA + 8];
-        let cell = |image: &Vec<u8>| i32::from_le_bytes(image[PAUSE_GUARD_RVA..PAUSE_GUARD_RVA + 4].try_into().unwrap());
+        let mut image = vec![0u8; (*PAUSE_GUARD_RVA) + 8];
+        let cell = |image: &Vec<u8>| i32::from_le_bytes(image[(*PAUSE_GUARD_RVA)..(*PAUSE_GUARD_RVA) + 4].try_into().unwrap());
         {
             let mut guard = unsafe { PauseGuard::new(image.as_mut_ptr(), Duration::from_millis(30)) };
             assert!(guard.tick());

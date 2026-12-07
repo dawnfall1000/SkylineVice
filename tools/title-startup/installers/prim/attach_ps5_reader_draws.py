@@ -32,41 +32,42 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 PROLOGUE = "554889e541574156"
-OP_DRAW_INDEXED, OP_DRAW_AUTO, OP_COPY = 0x0008DF30, 0x0006E830, 0x0026A900
+OP_DRAW_INDEXED, OP_DRAW_AUTO, OP_COPY = sym("RendererDrawIndexed"), sym("RendererDrawAuto"), sym("CrendererInitTransferTarget")
 # r27-t3: both mip-generation arms take (wrapper, first mip) like the draw ops' (ctx, a).
-OP_MIPGEN_IM, OP_MIPGEN_LIB = 0x01987BE0, 0x08540930
+OP_MIPGEN_IM, OP_MIPGEN_LIB = sym("GenerateMipsComputeArm"), sym("GenerateMipsLibraryArm")
 ENTRIES = (OP_DRAW_INDEXED, OP_DRAW_AUTO, OP_COPY, OP_MIPGEN_IM, OP_MIPGEN_LIB)
 WINDOWS = tuple((va, PROLOGUE) for va in ENTRIES)
 # Check-only anchors: the stock edges the native contract relies on.
 ANCHORS = (
-    (0x0008DF4B, "89955cffffff89b558ffffff4189ce4989fc"),  # edx/esi spill, r14d=ecx, r12=ctx
-    (0x0008DF6E, "c4e279594720c5f9db05a488a209c5f9eb87b0230100"),  # dirty merge, mask 09AB6820
-    (0x0008DFA5, "4d8b8424a0210100"),        # ctx+121A0 callback
-    (0x0008E063, "41c684242421010001"),      # ctx+12124 = 1
-    (0x0008E090, "498b8c2468900400"),        # ctx+49068 draw modifier
-    (0x0008E0A0, "418a942464900400"),        # ctx+49064 index shift
-    (0x0008E0A8, "498b8424c8240100"),        # ctx+124C8 index object
-    (0x0008E124, "4d8bac24d8210100"),        # ctx+121D8 linked pass
-    (0x0008E406, "4d8b74d530"),              # stage table = [pass+30+8*stage]
-    (0x0008E4A0, "498b44f440"),              # A slot ctx+40
-    (0x0008E4E4, "450fb7bc4400620000"),      # A pending size ctx+6200
-    (0x0008EA9A, "498b94ccc0390000"),        # C slot ctx+39C0
-    (0x0008EB20, "498b94f440550000"),        # F slot ctx+5540
-    (0x0008EB66, "450fb7bc5480700000"),      # F pending size ctx+7080
-    (0x0006E870, "c5f9db05a87fa409"),        # DRAW-AUTO dirty mask 09AB6820
-    (0x0006E967, "c6832421010001"),          # ctx+12124 = 1
-    (0x0006E98E, "80bb2d22010013"),          # primitive 0x13 quad arm
-    (0x0006EA12, "4d8ba6d8210100"),          # ctx+121D8 linked pass
-    (0x0006EDB0, "498b44f640"),              # A slot ctx+40
-    (0x0026A945, "8b9f90e60100"),            # COPY deferred ops ctx+1E690
+    (sym("ReaderDrawsAnchorsAnchor6"), "89955cffffff89b558ffffff4189ce4989fc"),  # edx/esi spill, r14d=ecx, r12=ctx
+    (sym("ReaderDrawsAnchorsAnchor7"), "c4e279594720c5f9db05a488a209c5f9eb87b0230100"),  # dirty merge, mask 09AB6820
+    (sym("ReaderDrawsAnchorsAnchor8"), "4d8b8424a0210100"),        # ctx+121A0 callback
+    (sym("ReaderDrawsAnchorsAnchor9"), "41c684242421010001"),      # ctx+12124 = 1
+    (sym("ReaderDrawsAnchorsAnchor10"), "498b8c2468900400"),        # ctx+49068 draw modifier
+    (sym("ReaderDrawsAnchorsAnchor11"), "418a942464900400"),        # ctx+49064 index shift
+    (sym("ReaderDrawsAnchorsAnchor12"), "498b8424c8240100"),        # ctx+124C8 index object
+    (sym("ReaderDrawsAnchorsAnchor13"), "4d8bac24d8210100"),        # ctx+121D8 linked pass
+    (sym("ReaderDrawsAnchorsAnchor14"), "4d8b74d530"),              # stage table = [pass+30+8*stage]
+    (sym("ReaderDrawsAnchorsAnchor15"), "498b44f440"),              # A slot ctx+40
+    (sym("ReaderDrawsAnchorsAnchor16"), "450fb7bc4400620000"),      # A pending size ctx+6200
+    (sym("ReaderDrawsAnchorsAnchor17"), "498b94ccc0390000"),        # C slot ctx+39C0
+    (sym("ReaderDrawsAnchorsAnchor18"), "498b94f440550000"),        # F slot ctx+5540
+    (sym("ReaderDrawsAnchorsAnchor19"), "450fb7bc5480700000"),      # F pending size ctx+7080
+    (sym("ReaderDrawsAnchorsAnchor20"), "c5f9db05a87fa409"),        # DRAW-AUTO dirty mask 09AB6820
+    (sym("ReaderDrawsAnchorsAnchor21"), "c6832421010001"),          # ctx+12124 = 1
+    (sym("ReaderDrawsAnchorsAnchor22"), "80bb2d22010013"),          # primitive 0x13 quad arm
+    (sym("ReaderDrawsAnchorsAnchor23"), "4d8ba6d8210100"),          # ctx+121D8 linked pass
+    (sym("ReaderDrawsAnchorsAnchor24"), "498b44f640"),              # A slot ctx+40
+    (sym("ReadRetailDeferredRendererOpCountBeforeCopy"), "8b9f90e60100"),            # COPY deferred ops ctx+1E690
     # 0026AA1C is byte-checked and patched earlier by the incumbent G2 installer.
-    (0x0026AF6E, "4903442410"),              # CPU DMA destination byte offset
-    (0x0026AF83, "e828e1cf08"),              # DMA producer
-    (0x0026B06F, "81e1f0ffff00"),            # raw dispatch 16-byte/24-bit range
-    (0x0026B0F6, "e835decf08"),              # raw dispatch
+    (sym("ReaderDrawsAnchorsAnchor26"), "4903442410"),              # CPU DMA destination byte offset
+    (sym("call_sceAgcDcbDmaData_26af83"), "e828e1cf08"),              # DMA producer
+    (sym("ReaderDrawsAnchorsAnchor28"), "81e1f0ffff00"),            # raw dispatch 16-byte/24-bit range
+    (sym("call_sceAgcCbDispatch_26b0f6"), "e835decf08"),              # raw dispatch
 )
 SYMBOLS = {"draw": b"skylinevice_reader_draw"}
 EXPORTS = tuple(SYMBOLS.values())

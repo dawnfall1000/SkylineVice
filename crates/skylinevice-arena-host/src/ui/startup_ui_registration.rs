@@ -151,7 +151,7 @@ pub unsafe fn append_startup_mount_payload(
                     return None;
                 }
                 let stock =
-                    unsafe { std::mem::transmute::<*const u8, StockRead>(image.add(0x084096F0)) };
+                    unsafe { std::mem::transmute::<*const u8, StockRead>(image.add((sv_core::sym!("ReadLegacyAppAprRangeFallback") + 0x10000))) };
                 scope.bytes = total;
                 Some(Payload {
                     stock,

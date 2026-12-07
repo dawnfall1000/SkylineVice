@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import hashlib
 import struct
 
@@ -25,42 +26,42 @@ _RETIRE = b"skylinevice_retire_indirect_lighting_resource"
 EXPORTS = (_SELECT, _PREPARE, _GUARD, _RETIRE)
 
 _SELECTORS = (
-    (0x02998362, 0x029983A7, "4889e04c8d7318", "b40995b04d2b9b224cf154ee4953a880db6845479b37e13d05edfe1337af35be"),
-    (0x062FE681, 0x062FE6EA, "4889e04c8d4318c5f857c0", "9f18e24dbf658f8443d2011b17ea433689ab3773fa47acf22a1d2e56371496ee"),
-    (0x0632554D, 0x063255E2, "4889e04c8d4360c5f857c0", "64eee7bfc8e2c0a179fd6619dd44851cc0cd2e37e407dbd415fe6f3fb382516f"),
+    (sym("IndirectLightingSelectorsSite1"), sym("IndirectLightingSelectorsSite2"), "4889e04c8d7318", "b40995b04d2b9b224cf154ee4953a880db6845479b37e13d05edfe1337af35be"),
+    (sym("IndirectLightingSelectorsSite3"), sym("IndirectLightingSelectorsSite4"), "4889e04c8d4318c5f857c0", "9f18e24dbf658f8443d2011b17ea433689ab3773fa47acf22a1d2e56371496ee"),
+    (sym("IndirectLightingSelectorsSite5"), sym("IndirectLightingSelectorsSite6"), "4889e04c8d4360c5f857c0", "64eee7bfc8e2c0a179fd6619dd44851cc0cd2e37e407dbd415fe6f3fb382516f"),
 )
 
 _FACTORIES = (
-    (0x029983F2, 0x02C1F370),
-    (0x062FE732, 0x02C1F370),
-    (0x0632562A, 0x02C1F370),
-    (0x0299844A, 0x014C9990),
+    (sym("IndirectLightingFactoriesSite7"), sym("InitializeRetailCountStrideBufferBacking")),
+    (sym("IndirectLightingFactoriesSite9"), sym("InitializeRetailCountStrideBufferBacking")),
+    (sym("IndirectLightingFactoriesSite11"), sym("InitializeRetailCountStrideBufferBacking")),
+    (sym("IndirectLightingFactoriesSite13"), sym("CreateRetailStructuredBufferWithEmbeddedView")),
 )
 
 _RETIREMENTS = (
-    (0x0630E985, 0x0330C590),
-    (0x06301DF5, 0x0330C590),
-    (0x063296D5, 0x0330C590),
-    (0x0630E9B3, 0x00C95770),
+    (sym("IndirectLightingRetirementsSite15"), sym("ReleaseCameraConstantResourceRecordBacking")),
+    (sym("IndirectLightingRetirementsSite17"), sym("ReleaseCameraConstantResourceRecordBacking")),
+    (sym("IndirectLightingRetirementsSite19"), sym("ReleaseCameraConstantResourceRecordBacking")),
+    (sym("IndirectLightingRetirementsSite21"), sym("ArenaAttachSite482")),
 )
 
 # RIP uses in stock binding caches, resource-transition and upload setup.
 # Retain the engine ranges for a native recorder with acquire() and the frame lease.
 _ROOT_READS = (
-    (0x0B3F2D08, (
-        0x0315D3AB, 0x0315D3DB, 0x0315D44F, 0x036A2880, 0x036A8DD4,
-        0x036A9801, 0x036AD8AA, 0x036AE7AE, 0x036AF1E3, 0x036AF827,
-        0x06313892, 0x06314547, 0x063183D5, 0x063196F4, 0x0631A53C,
-        0x0631DBF6, 0x0631E787, 0x06321F3B,
+    (sym("IndirectLightingRootReadsGlobal23"), (
+        sym("IndirectLightingRootReadsSite27"), sym("IndirectLightingRootReadsSite28"), sym("IndirectLightingRootReadsSite29"), sym("IndirectLightingRootReadsSite30"), sym("IndirectLightingRootReadsSite31"),
+        sym("IndirectLightingRootReadsSite32"), sym("IndirectLightingRootReadsSite33"), sym("IndirectLightingRootReadsSite34"), sym("IndirectLightingRootReadsSite35"), sym("IndirectLightingRootReadsSite36"),
+        sym("IndirectLightingRootReadsSite37"), sym("IndirectLightingRootReadsSite38"), sym("IndirectLightingRootReadsSite39"), sym("IndirectLightingRootReadsSite40"), sym("IndirectLightingRootReadsSite41"),
+        sym("IndirectLightingRootReadsSite42"), sym("IndirectLightingRootReadsSite43"), sym("IndirectLightingRootReadsSite44"),
     )),
-    (0x0B3F0440, (
-        0x036A3399, 0x06304D45, 0x06304DA8, 0x06304E1A, 0x0630534F,
-        0x06308CF7, 0x0630C78A, 0x0630D244,
+    (sym("IndirectLightingRootReadsGlobal24"), (
+        sym("IndirectLightingRootReadsSite45"), sym("IndirectLightingRootReadsSite46"), sym("IndirectLightingRootReadsSite47"), sym("IndirectLightingRootReadsSite48"), sym("IndirectLightingRootReadsSite49"),
+        sym("IndirectLightingRootReadsSite50"), sym("IndirectLightingRootReadsSite51"), sym("IndirectLightingRootReadsSite52"),
     )),
-    (0x0B3F4668, (
-        0x0092AFB9, 0x0092D777, 0x0632D1D8, 0x0632D23E, 0x0632D2B0, 0x06338C3C,
+    (sym("IndirectLightingRootReadsGlobal25"), (
+        sym("IndirectLightingRootReadsSite53"), sym("IndirectLightingRootReadsSite54"), sym("IndirectLightingRootReadsSite55"), sym("IndirectLightingRootReadsSite56"), sym("IndirectLightingRootReadsSite57"), sym("IndirectLightingRootReadsSite58"),
     )),
-    (0x0B3F2D50, (0x00928FF0, 0x0092DAEE, 0x036A0F4D, 0x036A0F91, 0x036A1389)),
+    (sym("IndirectLightingRootReadsGlobal26"), (sym("IndirectLightingRootReadsSite59"), sym("IndirectLightingRootReadsSite60"), sym("IndirectLightingRootReadsSite61"), sym("IndirectLightingRootReadsSite62"), sym("IndirectLightingRootReadsSite63"))),
 )
 
 
@@ -96,7 +97,7 @@ def install_indirect_lighting(scene_code, scene_code_rva, export_iat_rva,
         original_span = read_bytes(_pe(site), rejoin - site)
         if hashlib.sha256(original_span).hexdigest() != digest:
             raise ValueError(f"Indirect lighting selector span changed at ELF {site:#x}")
-        thunk = begin(site, _call_bytes(site, 0x03948FC0))
+        thunk = begin(site, _call_bytes(site, sym("RequireRetailRegisteredShaderEffect")))
         thunk.emit("4889fe")  # RSI = title-selected RDI.
         thunk.image()
         thunk.call("select")
@@ -109,7 +110,7 @@ def install_indirect_lighting(scene_code, scene_code_rva, export_iat_rva,
         thunk.resume(rejoin)
         thunk.at("stock")
         thunk.restore()
-        thunk.rel("e8", _pe(0x03948FC0))
+        thunk.rel("e8", _pe(sym("RequireRetailRegisteredShaderEffect")))
         thunk.resume()
         fragment.extend(thunk.finish())
 

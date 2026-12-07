@@ -13,15 +13,16 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import pe_sym, sym
 import struct
 
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
 
 EXPORT = b"skylinevice_read_startup_texture_scatter"
-_SITE = 0x08426B12
-_MOUNT_VTABLE = 0x0A3ECA50
-_NODE_COMPLETION = 0x08AF71F0
+_SITE = sym("TxdScatterSite")
+_MOUNT_VTABLE = sym("TxdScatterMountVtable")
+_NODE_COMPLETION = sym("TxdScatterNodeCompletion")
 _COUNT_TEST = "41837b6000"
 _ORIGINAL = _COUNT_TEST + "745a"
 
@@ -29,7 +30,7 @@ _ORIGINAL = _COUNT_TEST + "745a"
 # Stock CPU completion for a completed scatter job: callback, mounted handle
 # release when owned, and slot fields cleared. The internal branches all
 # stay within this copy or land at its end.
-_CALLBACK_RVA = 0x08425D1D
+_CALLBACK_RVA = pe_sym("SelectRetailStartupTxdScatterCompletion")
 _CALLBACK = bytes.fromhex(
     "41837e6000498b4630498b7e38740e498b7650498b5610498b4e18eb06"
     "31f631d231c94531c0ffd041803e007511498b7e58498b7628488b07"
@@ -38,7 +39,7 @@ _CALLBACK = bytes.fromhex(
 
 # Stock free-job ring enqueue. Its external destinations are the final
 # five-byte load and the instruction just after it, both joined below.
-_RECYCLE_RVA = 0x08425D7E
+_RECYCLE_RVA = pe_sym("RecycleRetailStartupTxdScatterRingSlot")
 _RECYCLE = bytes.fromhex(
     "418b842410e31100418b94240ce3110029d0418b942408e3110039d07372"
     "418b842410e31100ffca498bb42418e3110089c721d78b34be39c67511"
@@ -55,17 +56,17 @@ def install_txd_scatter(scene_code, scene_code_rva, export_iat_rva, app_retarget
         (_RECYCLE_RVA, _RECYCLE),
         (_NODE_COMPLETION, bytes.fromhex("b00186878a000000c3")),
         # Stock stream ID -> mounted token and store range table.
-        (0x006AC109, bytes.fromhex("488b15f074120e")),
-        (0x006AC152, bytes.fromhex("0fb73d1781120e488b0d0881120e")),
+        (pe_sym("TxdScatterTxdScatterAnchor12"), bytes.fromhex("488b15f074120e")),
+        (pe_sym("TxdScatterTxdScatterAnchor13"), bytes.fromhex("0fb73d1781120e488b0d0881120e")),
         # Producer resolves the member's mount slot and packs that same token.
-        (0x08AF5FCA, bytes.fromhex("488b0db720c70589f2c1ea100fb70139c2")),
-        (0x08AF617A, bytes.fromhex("418974150c")),
-        (0x0842660B, bytes.fromhex("ff90000200004c8b9c24800000004c01f04889442450")),
-        (0x084268E8, bytes.fromhex("4c8b54244885c00f841d020000")),
-        (0x08426B19, bytes.fromhex("488b8424b00000004531e44c8d3c18")),
-        (0x08426B73, bytes.fromhex("418b42244c8b642438488b742420")),
-        (0x08426BA6, bytes.fromhex("8b44242c4531ff39c1410f44c74531f68944242c")),
-        (0x08426CAE, bytes.fromhex("4531f6c744243400000000")),
+        (pe_sym("TxdScatterTxdScatterAnchor14"), bytes.fromhex("488b0db720c70589f2c1ea100fb70139c2")),
+        (pe_sym("TxdScatterTxdScatterAnchor15"), bytes.fromhex("418974150c")),
+        (pe_sym("TranslateRetailStartupTxdMountedPhysicalOffset"), bytes.fromhex("ff90000200004c8b9c24800000004c01f04889442450")),
+        (pe_sym("TxdScatterTxdScatterAnchor17"), bytes.fromhex("4c8b54244885c00f841d020000")),
+        (pe_sym("TxdScatterTxdScatterAnchor18"), bytes.fromhex("488b8424b00000004531e44c8d3c18")),
+        (pe_sym("DispatchRetailStartupTxdUntransformedScatter"), bytes.fromhex("418b42244c8b642438488b742420")),
+        (pe_sym("TxdScatterTxdScatterAnchor20"), bytes.fromhex("8b44242c4531ff39c1410f44c74531f68944242c")),
+        (pe_sym("TxdScatterTxdScatterAnchor21"), bytes.fromhex("4531f6c744243400000000")),
     ):
         if read_bytes(rva, len(expected)) != expected:
             raise ValueError(f"Unexpected TXD scatter instructions at {rva:#x}")
@@ -135,7 +136,7 @@ def install_txd_scatter(scene_code, scene_code_rva, export_iat_rva, app_retarget
     # The stock ring's two frame-RSI loads are immaterial here: no path in
     # its retry loop reads that value and the rejoin reloads the real RSI.
     recycle = bytearray(_RECYCLE)
-    for rva in (0x08425DDC, 0x08425E09):
+    for rva in (sym("TxdScatterTxdScatterSite6"), sym("TxdScatterTxdScatterSite7")):
         offset = rva - _RECYCLE_RVA
         assert recycle[offset:offset + 5] == bytes.fromhex("488b742420")
         recycle[offset:offset + 5] = b"\x90" * 5
@@ -145,8 +146,8 @@ def install_txd_scatter(scene_code, scene_code_rva, export_iat_rva, app_retarget
     # Slot is now reusable, so read only the still-owned worker frame.
     # +0x178/+0x17c were proven zero while the job was still ours.
     emit("4c8b642438488b7424208b4c24303b4c2434")
-    relative("0f84", 0x08426CAE)
-    relative("e9", 0x08426BA6)
+    relative("0f84", sym("TxdScatterTxdScatterSite8"))
+    relative("e9", sym("TxdScatterTxdScatterSite9"))
 
     labels["failure"] = start + len(code)
     code.extend(_RESTORE)
@@ -155,8 +156,8 @@ def install_txd_scatter(scene_code, scene_code_rva, export_iat_rva, app_retarget
     labels["stock"] = start + len(code)
     code.extend(_RESTORE)
     emit(_COUNT_TEST)
-    relative("0f84", 0x08426B73)
-    relative("e9", 0x08426B19)
+    relative("0f84", sym("TxdScatterTxdScatterSite10"))
+    relative("e9", sym("TxdScatterTxdScatterSite11"))
 
     for at, target in branches:
         target_rva = labels[target] if isinstance(target, str) else target

@@ -40,11 +40,11 @@ fn metadata_key(bytes: &[u8], fallback: u32) -> Result<u32> {
 }
 
 unsafe fn stock_has_effect(image: *const u8, key: u32) -> Result<bool> {
-    let count = unsafe { image.add(0x0e40_2000).cast::<u32>().read_unaligned() };
+    let count = unsafe { image.add((sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000)).cast::<u32>().read_unaligned() };
     if count == 0 {
         return Ok(false);
     }
-    let rows = unsafe { image.add(0x0e40_2008).cast::<*const u8>().read_unaligned() };
+    let rows = unsafe { image.add((sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000)).cast::<*const u8>().read_unaligned() };
     ensure!(
         count.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"

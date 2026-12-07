@@ -27,20 +27,21 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row180_hair_recipes import _original_call
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b'skylinevice_row180_smh_draw_entry',)
-LOOKUP = 0x025244F0
+LOOKUP = sym("Row180SmhDrawEntryLookup")
 SITES = (
-    (0x02524448, 'e8a3000000'),   # call 025244F0, key = ebx (selector 2/4/8/16), result deref at 0252444D
-    (0x025244A3, 'e848000000'),   # call 025244F0, key = ebx|1, result deref at 025244A8
+    (sym("Row180SmhDrawEntrySitesAnchor2"), 'e8a3000000'),   # call 025244F0, key = ebx (selector 2/4/8/16), result deref at 0252444D
+    (sym("Row180SmhDrawEntrySitesAnchor3"), 'e848000000'),   # call 025244F0, key = ebx|1, result deref at 025244A8
 )
 ANCHORS = (
-    (0x02524439, '8b3d7922150c'),   # mov edi,[0E6766B8]  (capacity)
-    (0x0252443F, '488b357a22150c'),                   # mov rsi,[0E6766C0]  (control bytes)
-    (0x02524491, '8b3d2122150c'),
-    (0x02524497, '488b352222150c'),
+    (sym("Row180SmhDrawEntryAnchorsAnchor4"), '8b3d7922150c'),   # mov edi,[0E6766B8]  (capacity)
+    (sym("Row180SmhDrawEntryAnchorsAnchor5"), '488b357a22150c'),                   # mov rsi,[0E6766C0]  (control bytes)
+    (sym("Row180SmhDrawEntryAnchorsAnchor6"), '8b3d2122150c'),
+    (sym("Row180SmhDrawEntryAnchorsAnchor7"), '488b352222150c'),
     (LOOKUP, '85ff0f84a9000000'),                      # test edi,edi; je 025245A1
 )
 

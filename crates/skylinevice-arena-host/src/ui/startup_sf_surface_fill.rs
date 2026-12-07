@@ -63,8 +63,10 @@ use super::restore::{
 use super::{WORKER_CONTEXT, effect_bridge_result, ordered_ui_target};
 
 const PE: usize = 0x10000;
-const SLOT_118_RVA: usize = 0x01a1_e6e0;
-const SLOT_D0_RVA: usize = 0x01a1_e6f0;
+static SLOT_118_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SfSurfaceFillSlot118Rva") + 0x10000);
+static SLOT_D0_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SfSurfaceFillSlotD0Rva") + 0x10000);
 const KEY_SOLID: u32 = 676;
 const KEY_BATCH_SOLID: u32 = 708;
 /// `dword_9C7CBC8`: binary32 `1/255`.
@@ -130,8 +132,8 @@ unsafe fn admit(image: usize, hal: usize, rbp: usize) -> Result<(usize, usize)> 
     let vt: usize = unsafe { read(hal) };
     ensure!(
         vt != 0
-            && unsafe { read::<usize>(vt + 0x118) } == image + PE + SLOT_118_RVA
-            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + SLOT_D0_RVA,
+            && unsafe { read::<usize>(vt + 0x118) } == image + PE + (*SLOT_118_RVA)
+            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + (*SLOT_D0_RVA),
         "unrecognized surface fill HAL methods"
     );
     ensure!(

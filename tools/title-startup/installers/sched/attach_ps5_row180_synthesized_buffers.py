@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -24,39 +25,39 @@ _NATIVE = b"skylinevice_row180_synthesized_native_mask"
 EXPORTS = (_PREPARE, _HALF_PRESENT, _RETIRE, _NATIVE)
 
 _FACTORIES = (
-    (0x066FEFC4, "e8c7a9dcfa", 0),
-    (0x066FEFF9, "e8a2dadcfa", 1),
-    (0x066FF052, "e839a9dcfa", 2),
-    (0x066FF07A, "e821dadcfa", 3),
-    (0x066FF159, "e832a8dcfa", 4),
+    (sym("Row180SynthesizedBuffersFactoriesAnchor1"), "e8c7a9dcfa", 0),
+    (sym("Row180SynthesizedBuffersFactoriesAnchor2"), "e8a2dadcfa", 1),
+    (sym("Row180SynthesizedBuffersFactoriesAnchor3"), "e839a9dcfa", 2),
+    (sym("Row180SynthesizedBuffersFactoriesAnchor4"), "e821dadcfa", 3),
+    (sym("Row180SynthesizedBuffersFactoriesAnchor5"), "e832a8dcfa", 4),
 )
 
 # The original destruction order drops the half root, both explicit view
 # publications, then their separate backings.
 _RETIREMENT = (
-    (0x064DC42A, "488b3de7efc805", 4),
-    (0x064DC446, "488b3dabf6ba05", 1),
-    (0x064DC462, "488b3d9ff6ba05", 3),
-    (0x064DC47E, "488b3d6bf6ba05", 0),
-    (0x064DC49A, "488b3d5ff6ba05", 2),
+    (sym("Row180SynthesizedBuffersRetirementAnchor6"), "488b3de7efc805", 4),
+    (sym("Row180SynthesizedBuffersRetirementAnchor7"), "488b3dabf6ba05", 1),
+    (sym("Row180SynthesizedBuffersRetirementAnchor8"), "488b3d9ff6ba05", 3),
+    (sym("Row180SynthesizedBuffersRetirementAnchor9"), "488b3d6bf6ba05", 0),
+    (sym("Row180SynthesizedBuffersRetirementAnchor10"), "488b3d5ff6ba05", 2),
 )
 
 _READS = (
-    (0x001ADAFE, "488b0df3dfed0b", 1),
-    (0x001ADBA7, "488b0d5adfed0b", 3),
-    (0x0091D24B, "488b0da6e8760b", 1),
-    (0x0091D2E2, "488b0d1fe8760b", 3),
-    (0x0091D374, "488b0d8de7760b", 3),
-    (0x0092F0A5, "488b0d4cca750b", 1),
-    (0x0092F13C, "488b0dc5c9750b", 3),
-    (0x0092F22E, "488b0dd3c8750b", 3),
-    (0x06340048, "488b0da9bad405", 1),
-    (0x063400B5, "488b0d4cbad405", 3),
-    (0x0634A102, "488b0def19d405", 1),
-    (0x0634A1DB, "488b052619d405", 3),
-    (0x06350A8A, "488b0d87a9e105", 4),
-    (0x0653AA63, "488b0d9e10b505", 3),
-    (0x0654027D, "488b0584b8b405", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor11"), "488b0df3dfed0b", 1),
+    (sym("Row180SynthesizedBuffersReadsAnchor12"), "488b0d5adfed0b", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor13"), "488b0da6e8760b", 1),
+    (sym("Row180SynthesizedBuffersReadsAnchor14"), "488b0d1fe8760b", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor15"), "488b0d8de7760b", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor16"), "488b0d4cca750b", 1),
+    (sym("Row180SynthesizedBuffersReadsAnchor17"), "488b0dc5c9750b", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor18"), "488b0dd3c8750b", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor19"), "488b0da9bad405", 1),
+    (sym("Row180SynthesizedBuffersReadsAnchor20"), "488b0d4cbad405", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor21"), "488b0def19d405", 1),
+    (sym("Row180SynthesizedBuffersReadsAnchor22"), "488b052619d405", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor23"), "488b0d87a9e105", 4),
+    (sym("Row180SynthesizedBuffersReadsAnchor24"), "488b0d9e10b505", 3),
+    (sym("Row180SynthesizedBuffersReadsAnchor25"), "488b0584b8b405", 3),
 )
 
 
@@ -82,11 +83,11 @@ def install_row180_synthesized_buffers(scene_code, scene_code_rva, export_iat_rv
         patches.append((_pe(site), original, address, b"\xe9"))
         return _Thunk(address, _pe(site), original, iats)
 
-    check(0x064D898D, "bf02000000e819652200")
-    check(0x066FEEDB, "83ff020f8561080000")
-    check(0x066FF08D, "0f85d6000000")
-    check(0x06350A85, "4885c97514")
-    check(0x06350A9E, "6685c0744c")
+    check(sym("Row180C26AnchorsAnchor18"), "bf02000000e819652200")
+    check(sym("Row180SynthesizedBuffersRow180SynthesizedBuffersAnchor27"), "83ff020f8561080000")
+    check(sym("Row180SynthesizedBuffersRow180SynthesizedBuffersAnchor28"), "0f85d6000000")
+    check(sym("Row180SynthesizedBuffersRow180SynthesizedBuffersAnchor29"), "4885c97514")
+    check(sym("Row180SynthesizedBuffersRow180SynthesizedBuffersAnchor30"), "6685c0744c")
 
     for site, original, member in _FACTORIES:
         thunk = begin(site, original)
@@ -108,7 +109,7 @@ def install_row180_synthesized_buffers(scene_code, scene_code_rva, export_iat_rv
         fragment.extend(thunk.finish())
 
     # A retained half-float root satisfies the genuine null-slot predicate.
-    thunk = begin(0x066FF086, "4c392d8bc3a605")
+    thunk = begin(sym("Row180SynthesizedBuffersThunkAnchor31"), "4c392d8bc3a605")
     thunk.emit("4889ee")  # RSI original RBP.
     thunk.image()
     thunk.call("half_present")
@@ -117,7 +118,7 @@ def install_row180_synthesized_buffers(scene_code, scene_code_rva, export_iat_rv
     thunk.emit("83f801")
     thunk.rel("0f85", "reject")
     thunk.restore()
-    thunk.resume(0x066FF169)
+    thunk.resume(sym("Row180SynthesizedBuffersRow180SynthesizedBuffersSite32"))
     thunk.at("stock")
     thunk.restore()
     thunk.replay(3, 7)

@@ -22,7 +22,8 @@ use std::{
 const SHIFT: usize = 0x10000;
 /// ELF cells: owner object (BF1A6A0) and tile table (BF1A6A8).
 const OWNER_CELL: usize = 0xbf1a6a0;
-const TABLE_CELL: usize = 0xbf1a6a8;
+static TABLE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RiverTableCell"));
 const TILES: usize = 32;
 const RECORD: usize = 0x290;
 /// Record i is table + i*0x290; root slot +0x278, alias slot +0x280 (069A0199/069A01FC teardown).
@@ -734,7 +735,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_river(
         ensure!(image != 0);
         match op {
             1 => {
-                let table = word(image + SHIFT + TABLE_CELL);
+                let table = word(image + SHIFT + (*TABLE_CELL));
                 ensure!(table != 0 && a < TILES, "retire outside the river table");
                 retire_cell(image, table + a * RECORD + ROOT_SLOT);
                 Ok(0)
@@ -754,7 +755,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_river(
             }
             0 => {
                 let (cell, offset) = (a, b);
-                let table = word(image + SHIFT + TABLE_CELL);
+                let table = word(image + SHIFT + (*TABLE_CELL));
                 ensure!(table != 0, "river table null");
                 ensure!(
                     offset % RECORD == 0 && offset / RECORD < TILES,

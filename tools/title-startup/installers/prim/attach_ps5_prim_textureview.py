@@ -13,31 +13,32 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
 EXPORTS = (b"skylinevice_prim_textureview", b"skylinevice_prim_textureview_late",
            b"skylinevice_prim_textureview_late_status")
 SPILL_RSI = "488bb42400020000"  # mov rsi, [rsp+0x200] (_SAVE spill pointer)
-ENTRY = (0x01BC9780, "554889e54157")  # whole instructions through push r15
+ENTRY = (sym("ConstructTextureViewOfExistingBacking"), "554889e54157")  # whole instructions through push r15
 CUTS = (ENTRY,)
-GUARD_SLOT = 0x0A3E9FA8
-NULL_RESULT = 0x01BC9E69
-DEFERRED_DESTROY = 0x08521AA0
-ENTRY_RESUME = 0x01BC9786  # stock body after the displaced `554889e54157`
+GUARD_SLOT = sym("PrimTextureviewGuardSlot")
+NULL_RESULT = sym("PrimTextureviewNullResult")
+DEFERRED_DESTROY = sym("PrimRawviewDestroy")
+ENTRY_RESUME = sym("TextureViewBodyAfterPrologue")  # stock body after the displaced `554889e54157`
 ANCHORS = (
-    (0x01BC9786, "415641554154534883ec38"),  # remaining frame setup
-    (0x01BC9794, "488b350d088208"),  # stock stack-canary slot
-    (0x01BC97A1, "488b06488945d04885ff0f84fa030000"),
-    (0x01BC9BAB, "cd41"),  # null backing: reached only by stock replay
+    (sym("TextureViewBodyAfterPrologue"), "415641554154534883ec38"),  # remaining frame setup
+    (sym("PrimTextureviewAnchorsAnchor7"), "488b350d088208"),  # stock stack-canary slot
+    (sym("PrimTextureviewAnchorsAnchor8"), "488b06488945d04885ff0f84fa030000"),
+    (sym("PrimTextureviewAnchorsAnchor9"), "cd41"),  # null backing: reached only by stock replay
     (NULL_RESULT, "4531e4e949feffff"),  # freed-record NULL path
-    (0x01BC9CBA, "488b03483b45d00f857a0100004c89e04883c4385b415c415d415e415f5dc3"),
-    (0x01BC9700, "554889e5534883ec28"),  # sibling is a CPU request adapter
-    (0x01BC9755, "488b7f08488d75d0e81e000000"),  # it enters the same hook
-    (0x09AB0C60, "02000000000000000f00000000000000"),  # sibling request seed
-    (0x01BC992E, "488b0ddb85800c"),  # native queue replaces only this texture branch
-    (0x01BC9CA5, "e806110000"),  # immediate AGC descriptor build
-    (0x08530747, "4c8b35c217ea05"),  # row 252 deferred-list drain
+    (sym("PrimTextureviewAnchorsAnchor10"), "488b03483b45d00f857a0100004c89e04883c4385b415c415d415e415f5dc3"),
+    (sym("ConstructDefaultAliasOfViewBacking"), "554889e5534883ec28"),  # sibling is a CPU request adapter
+    (sym("PrimTextureviewAnchorsAnchor12"), "488b7f08488d75d0e81e000000"),  # it enters the same hook
+    (sym("PrimaryCompanionViewRequestSeed"), "02000000000000000f00000000000000"),  # sibling request seed
+    (sym("MenuWitnessR63WindF10Enqueue"), "488b0ddb85800c"),  # native queue replaces only this texture branch
+    (sym("companion_view_call_descriptor_builder"), "e806110000"),  # immediate AGC descriptor build
+    (sym("PrimTextureviewAnchorsAnchor16"), "4c8b35c217ea05"),  # row 252 deferred-list drain
     # w2-01: shared descriptor retire + deferred-list destroy (rawview installs later).
     (DEFERRED_DESTROY, "554889e541574156"),
 )

@@ -11,7 +11,7 @@ pub unsafe fn frame_ring_lock(image: *mut u8) -> (TitleLockOperation, TitleLockO
         (
             std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11050)),
             std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11000)),
-            image.add(0x0e3c_5380),
+            image.add((sv_core::sym!("FrameRingLockFrameRingLockImageOperand1") + 0x10000)),
         )
     }
 }

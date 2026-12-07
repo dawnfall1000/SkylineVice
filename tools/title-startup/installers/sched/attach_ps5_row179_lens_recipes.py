@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
@@ -34,10 +35,10 @@ def install_row179_lens_recipes(scene_code, scene_code_rva, export_iat_rva, app_
     thunk.raw("83f80174020f0b")
     thunk.code.extend(_RESTORE)
     # RCX still holds the stack-cookie owner loaded in the original prologue.
-    thunk.rel("e9", 0x02524DEE + _PE)
+    thunk.rel("e9", sym("Row179LensRecipesRow179LensRecipesSite1") + _PE)
     thunk.bind([stock])
     thunk.code.extend(_RESTORE)
-    thunk.rel("0fb705", 0x0E7693F0 + _PE)
-    thunk.rel("e9", 0x02524713 + _PE)
-    app_retarget(0x0252470C + _PE, "0fb705dd4c240c", thunk.base, b"\xe9")
+    thunk.rel("0fb705", sym("StartupColorMaskAllStateId") + _PE)
+    thunk.rel("e9", sym("Row179LensRecipesRow179LensRecipesSite3") + _PE)
+    app_retarget(sym("Row179LensRecipesRow179LensRecipesSite4") + _PE, "0fb705dd4c240c", thunk.base, b"\xe9")
     scene_code.extend(thunk.code)

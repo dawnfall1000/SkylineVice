@@ -32,26 +32,27 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-BUFFER = 0x025D1FC0
-TYPED = 0x025D21D0
+BUFFER = sym("EncodeRetailRawBufferViewDescriptor")
+TYPED = sym("EncodeRetailTypedBufferViewDescriptor")
 PROLOGUE = "554889e541574156"  # push rbp; mov rbp,rsp; push r15; push r14
 # Check-only anchors: the stock facts the Rust contract relies on.
 ANCHORS = (
-    (0x025D1FD3, "e818e0b4fd"),            # 025D1FC0: call 0011FFF0 (pool pop)
-    (0x025D1FD8, "49894718"),              # [view+0x18] = slot
-    (0x025D200C, "89700889780c890889"),    # V# words through the slot (rax)
-    (0x025D21F9, "e8f2ddb4fd"),            # 025D21D0: call 0011FFF0
-    (0x025D21FE, "4989442418"),            # [view+0x18] = slot
-    (0x025D1F8D, "e82e000000"),            # 025D1EF0 -> call 025D1FC0 (return 025D1F92)
-    (0x025D20ED, "e8de000000"),            # 025D2050 -> call 025D21D0 (return 025D20F2)
-    (0x00120072, "cd41"),                  # stock pool exhaustion INT 41
+    (sym("PrimPoolviewsAnchorsAnchor3"), "e818e0b4fd"),            # 025D1FC0: call 0011FFF0 (pool pop)
+    (sym("PrimPoolviewsAnchorsAnchor4"), "49894718"),              # [view+0x18] = slot
+    (sym("PrimPoolviewsAnchorsAnchor5"), "89700889780c890889"),    # V# words through the slot (rax)
+    (sym("PrimPoolviewsAnchorsAnchor6"), "e8f2ddb4fd"),            # 025D21D0: call 0011FFF0
+    (sym("PrimPoolviewsAnchorsAnchor7"), "4989442418"),            # [view+0x18] = slot
+    (sym("PrimPoolviewsAnchorsAnchor8"), "e82e000000"),            # 025D1EF0 -> call 025D1FC0 (return 025D1F92)
+    (sym("PrimPoolviewsAnchorsAnchor9"), "e8de000000"),            # 025D2050 -> call 025D21D0 (return 025D20F2)
+    (sym("AccelPointerSlotAnchorsAnchor9"), "cd41"),                  # stock pool exhaustion INT 41
 )
 # Offline-only facts (inside the row-252 drain, which another owner may patch): 08530979
 # `e842160afa` call 025D1FC0 and 085309DC `e8ef170afa` call 025D21D0 (return words
 # 0853097E / 085309E1 stay stock here; see PRECEDENCE in the Rust owner).
-OFFLINE_ANCHORS = ((0x08530979, "e842160afa"), (0x085309DC, "e8ef170afa"))
+OFFLINE_ANCHORS = ((sym("PrimPoolviewsOfflineAnchorsAnchor11"), "e842160afa"), (sym("PrimPoolviewsOfflineAnchorsAnchor12"), "e8ef170afa"))
 WINDOWS = ((BUFFER, PROLOGUE), (TYPED, PROLOGUE))
 SYMBOLS = {
     "buffer": b"skylinevice_prim_poolview_buffer",

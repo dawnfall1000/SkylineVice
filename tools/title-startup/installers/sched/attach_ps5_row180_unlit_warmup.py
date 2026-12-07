@@ -12,27 +12,28 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-PUBLISH = 0x02F36BFC
-PUBLISH_END = 0x02F36CF7
+PUBLISH = sym("Row180UnlitWarmupPublish")
+PUBLISH_END = sym("Row180UnlitWarmupPublishEnd")
 PUBLISH_DIGEST = 'f2d89847b1c8137eeb11eae1de284ed547bfde2d8969bba6f325ee2c2f1eaab7'
-WARM = 0x064D8A69
-FRAME_BIND = 0x036B7DE5
+WARM = sym("Row180UnlitWarmupWarm")
+FRAME_BIND = sym("Row180UnlitWarmupFrameBind")
 EXPORTS = tuple(b'skylinevice_row180_unlit_' + n for n in (b'publish', b'warm', b'is_native'))
 WINDOWS = {WARM: 'e8e2860602', FRAME_BIND: 'e8a662b2fd'}
 ANCHORS = {
-    0x06F653B3: 'e88817fdfb',
-    0x064E8D28: 'e8639dfeff',
-    0x064D8A38: '488b35e96d8d050fb615ea6d8d054c8b058394ef07',
-    0x064D8A6E: '4d8b7c2408418b742404488d95c0fbffff4c89e94c89ffe8168506024d85ff',
-    0x036B7DB8: '4c8b35697a6f08',
-    0x036B7DD2: '0fb615577a6f084c89f731c9488bb0d8ffffff',
-    0x011DE090: '4c8b87680c0000',
-    0x08541184: '488bbe980c0000',
-    0x02C1EC02: '488905c7327b0b',
+    sym("Row180UnlitWarmupAnchorsSite5"): 'e88817fdfb',
+    sym("CallRetailModeTwoGeometryInitializer"): 'e8639dfeff',
+    sym("Row180UnlitWarmupAnchorsSite7"): '488b35e96d8d050fb615ea6d8d054c8b058394ef07',
+    sym("Row180UnlitWarmupAnchorsSite8"): '4d8b7c2408418b742404488d95c0fbffff4c89e94c89ffe8168506024d85ff',
+    sym("Row180UnlitWarmupAnchorsSite9"): '4c8b35697a6f08',
+    sym("Row180UnlitWarmupAnchorsSite10"): '0fb615577a6f084c89f731c9488bb0d8ffffff',
+    sym("ResolveRetailTechniquePassAndRecipe"): '4c8b87680c0000',
+    sym("ReadRetailGraphicsRecipeEffectPassTable"): '488bbe980c0000',
+    sym("Row180UnlitWarmupAnchorsSite13"): '488905c7327b0b',
 }
 
 
@@ -77,15 +78,15 @@ def install_row180_unlit_warmup(scene_code, scene_code_rva, export_iat_rva,
             t.rel('0f85', 'reject')
             t.restore()
             t.emit('41bf00000000')               # no guest temporary rows to free
-            t.resume(0x064D8A8A)                 # preserve both original list frees
-            stock = 0x08541150
+            t.resume(sym("Row180TailRow180TailSite5"))                 # preserve both original list frees
+            stock = sym("AppendRetailGraphicsRecipeStageRows")
         else:
             t.emit('4889fe')                     # classify exact bound effect
             t.image()
             t.call('frame')
             t.emit('85c0')
             t.rel('0f85', 'reject')              # no native renderer for this batch
-            stock = 0x011DE090
+            stock = sym("ResolveRetailTechniquePassAndRecipe")
         t.at('stock')
         t.restore()
         t.emit('50')

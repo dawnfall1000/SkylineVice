@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -71,13 +72,13 @@ def install_row179_postfx_history(scene_code, scene_code_rva, export_iat_rva, ap
 
         install(site, opcode, emit)
 
-    create_or_bind(0x03FD0CF9, "e8e2a489ff", _PREPARE)
-    create_or_bind(0x064B16EE, "e8ad733bfd", _BIND)
-    create_or_bind(0x064B0B77, "e8247f3bfd", _BIND)
+    create_or_bind(sym("CreateRetailRow179HistoryImagePair"), "e8e2a489ff", _PREPARE)
+    create_or_bind(sym("ResumeRetailRow179DisplayBankAndBindHistoryViews"), "e8ad733bfd", _BIND)
+    create_or_bind(sym("Row179PostfxHistoryRow179PostfxHistoryAnchor3"), "e8247f3bfd", _BIND)
 
     for site, opcode in (
-        (0x062AFE9D, "e88e545bfd"),  # Retire retained backing references.
-        (0x062B4B12, "488b3d67a5c505"),  # Retire roots before stock root cleanup.
+        (sym("RetireRetailRow179HistoryViewReferences"), "e88e545bfd"),  # Retire retained backing references.
+        (sym("Row179PostfxHistoryRow179PostfxHistoryAnchor5"), "488b3d67a5c505"),  # Retire roots before stock root cleanup.
     ):
         def retire(thunk, original):
             thunk.code.extend(_SAVE)
@@ -91,8 +92,8 @@ def install_row179_postfx_history(scene_code, scene_code_rva, export_iat_rva, ap
         install(site, opcode, retire)
 
     for site, opcode in (
-        (0x0383CB3C, "488d0d3d256d08"),  # Per-frame index rotation / raw pair selection.
-        (0x064B0BBE, "488d0dbbe4a505"),  # Resize raw title-pointer publication.
+        (sym("Row179PostfxHistoryRow179PostfxHistoryAnchor6"), "488d0d3d256d08"),  # Per-frame index rotation / raw pair selection.
+        (sym("Row179PostfxHistoryRow179PostfxHistoryAnchor7"), "488d0dbbe4a505"),  # Resize raw title-pointer publication.
     ):
         def guard(thunk, original):
             thunk.raw("488d6424809c50")

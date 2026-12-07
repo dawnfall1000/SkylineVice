@@ -76,20 +76,20 @@ impl RegularPacing {
             return Ok(());
         };
         unsafe {
-            image.add(0x0e7c_ba8c).cast::<u64>().write_unaligned(0x1_0000_003c);
-            image.add(0x0e7c_bb08).write(arm.rate as u8);
-            image.add(0x0e3c_f2d8).cast::<u32>().write_unaligned(arm.frequency);
-            image.add(0x0e3c_f1ac).cast::<u32>().write_unaligned(arm.period_us);
-            image.add(0x0e3c_f1a8).write(u8::from(arm.mode_two.is_some()));
+            image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand29") + 0x10000)).cast::<u64>().write_unaligned(0x1_0000_003c);
+            image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand30") + 0x10000)).write(arm.rate as u8);
+            image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000)).cast::<u32>().write_unaligned(arm.frequency);
+            image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand32") + 0x10000)).cast::<u32>().write_unaligned(arm.period_us);
+            image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand33") + 0x10000)).write(u8::from(arm.mode_two.is_some()));
             if let Some(two) = arm.mode_two {
-                image.add(0x0e3c_f1b0).cast::<u32>().write_unaligned(1);
-                image.add(0x0e3c_f1c0).cast::<u32>().write_unaligned(two.remainder_us);
-                image.add(0x0ab2_f9fc).cast::<u32>().write_unaligned(two.intervals);
+                image.add((sv_core::sym!("FramePacingAfterPresentImageOperand6") + 0x10000)).cast::<u32>().write_unaligned(1);
+                image.add((sv_core::sym!("FramePacingAfterPresentImageOperand7") + 0x10000)).cast::<u32>().write_unaligned(two.remainder_us);
+                image.add((sv_core::sym!("FramePacingAfterPresentImageOperand8") + 0x10000)).cast::<u32>().write_unaligned(two.intervals);
             }
         }
         set_pacing(arm.rate, arm.period_us, 60)?;
         unsafe {
-            image.add(0x0e3c_f2d4).cast::<u32>().write_unaligned(arm.rate);
+            image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000)).cast::<u32>().write_unaligned(arm.rate);
             image
                 .add(0x0e3c_f2d0)
                 .cast::<u32>()

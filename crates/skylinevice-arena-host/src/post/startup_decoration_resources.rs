@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex};
 
 const CONSTANT_BYTES: usize = 9 * 16;
 const CONSTANT_ROOT: usize = 0x678;
-const TITLE_ROOT_RVA: usize = 0x0bf8_1bd0;
+static TITLE_ROOT_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailDecorationBlendManager") + 0x10000);
 const COLOR_COUNT: usize = 10;
 const COLOR_MIPS: u32 = 12;
 
@@ -167,7 +168,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_colors(
                 && !title.is_null()
                 && unsafe {
                     image
-                        .add(TITLE_ROOT_RVA)
+                        .add((*TITLE_ROOT_RVA))
                         .cast::<*const u8>()
                         .read_unaligned()
                 } == title,
@@ -545,7 +546,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_depth(
                 && !title.is_null()
                 && unsafe {
                     image
-                        .add(TITLE_ROOT_RVA)
+                        .add((*TITLE_ROOT_RVA))
                         .cast::<*const u8>()
                         .read_unaligned()
                 } == title,

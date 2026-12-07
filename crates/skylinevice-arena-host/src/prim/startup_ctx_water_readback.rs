@@ -1172,7 +1172,8 @@ const EFFECT_CELL: usize = 0x0b17_75f8;
 /// `0284683F`: `movzx ecx, byte [0A8FBB36]` (technique selector).
 const SELECTOR_CELL: usize = 0x0a8f_bb36;
 /// `0284638B..028463A0`: wrapper `[0E3CF390 + 8*[ctx+12110h]]`, `ctx = [fs:0 - 28h]`.
-const WRAPPER_TABLE: usize = 0x0e3c_f390;
+static WRAPPER_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("AmbientComputeRbxAtJoin"));
 const CTX_WRAPPER_INDEX: usize = 0x12110;
 /// `028465AA`: `r13 = [r14+220740h]`.
 const OWNER_RING: usize = 0x0022_0740;
@@ -1279,7 +1280,7 @@ unsafe fn activate(image: usize, owner: usize) -> Result<Option<Activation>> {
     };
     ensure!(tls != 0 && ctx != 0, "CS 1409 producer off a bound guest thread");
     let index = unsafe { super::read::<u32>(ctx + CTX_WRAPPER_INDEX) } as usize;
-    let wrapper = unsafe { super::read::<usize>(image + PE_BIAS + WRAPPER_TABLE + 8 * index) };
+    let wrapper = unsafe { super::read::<usize>(image + PE_BIAS + (*WRAPPER_TABLE) + 8 * index) };
     // A null wrapper takes 02846ADD and never reaches +68.
     if wrapper == 0 {
         return Ok(None);

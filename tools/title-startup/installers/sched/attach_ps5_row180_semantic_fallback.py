@@ -13,33 +13,34 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 
 _BASE = 0x10000
-_OWNER = 0x0E676050
-_FACTORY = (0x029945E4, "e887ad2800")
-_RETIRE = (0x064DE7F4, "e897dde2fc")
+_OWNER = sym("Row180SemanticFallbackOwner")
+_FACTORY = (sym("Row180SemanticFallbackFactoryAnchor2"), "e887ad2800")
+_RETIRE = (sym("Row180SemanticFallbackRetireAnchor3"), "e897dde2fc")
 # All exact direct loads of the shell other than retirement. Guard before
 # +0x5540 cache comparison/publication (including the second context in each pair).
 _INGRESS = (
-    (0x00051D60, "488b0de942620e"),
-    (0x00051E30, "488b0d1942620e"),
-    (0x0032FF08, "488b0d4161340e"),
-    (0x0032FFED, "488b0d5c60340e"),
-    (0x003E967D, "488b0dccc9280e"),
-    (0x003E974C, "488b0dfdc8280e"),
-    (0x02604A6E, "488b0ddb15070c"),
-    (0x02604B14, "488b0d3515070c"),
+    (sym("Row180SemanticFallbackIngressAnchor4"), "488b0de942620e"),
+    (sym("Row180SemanticFallbackIngressAnchor5"), "488b0d1942620e"),
+    (sym("Row180SemanticFallbackIngressAnchor6"), "488b0d4161340e"),
+    (sym("Row180SemanticFallbackIngressAnchor7"), "488b0d5c60340e"),
+    (sym("Row180SemanticFallbackIngressAnchor8"), "488b0dccc9280e"),
+    (sym("Row180SemanticFallbackIngressAnchor9"), "488b0dfdc8280e"),
+    (sym("Row180SemanticFallbackIngressAnchor10"), "488b0ddb15070c"),
+    (sym("Row180SemanticFallbackIngressAnchor11"), "488b0d3515070c"),
 )
 _ANCHORS = (
-    (0x029945D1, "488905781ace0b"),  # original CPU shell publication
-    (0x029945E9, "498b06"),          # original cookie epilogue, AL is dead
-    (0x064DE7E5, "4c8b35647819084d85f674154c89f7"),
-    (0x064DE7F9, "be400000004c89f7e89a64ecf9"),  # original CPU free
-    (0x064DE80D, "48c7053878190800000000"),      # original owner clear
+    (sym("Row180SemanticFallbackAnchorsAnchor12"), "488905781ace0b"),  # original CPU shell publication
+    (sym("Row180SemanticFallbackAnchorsAnchor13"), "498b06"),          # original cookie epilogue, AL is dead
+    (sym("Row180SemanticFallbackAnchorsAnchor14"), "4c8b35647819084d85f674154c89f7"),
+    (sym("Row180SemanticFallbackAnchorsAnchor15"), "be400000004c89f7e89a64ecf9"),  # original CPU free
+    (sym("Row180SemanticFallbackAnchorsAnchor16"), "48c7053878190800000000"),      # original owner clear
 )
 _SYMBOLS = {
     "prepare": b"skylinevice_prepare_row180_semantic_fallback",

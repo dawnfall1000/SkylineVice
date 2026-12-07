@@ -29,6 +29,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _move
 
@@ -38,28 +39,28 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-TRANSFER = (0x06F6C49B, "e860e42ff9")  # call 0026A900 (copy builder)
-TRANSFER_TARGET = 0x0026A900
-RETIRE = (0x064DB8C8, "488b3d1946a305")  # mov rdi, [rip -> 0BF0FEE8]
+TRANSFER = (sym("CrendererInitTransferAnchor2"), "e860e42ff9")  # call 0026A900 (copy builder)
+TRANSFER_TARGET = sym("CrendererInitTransferTarget")
+RETIRE = (sym("CrendererInitRetireAnchor3"), "488b3d1946a305")  # mov rdi, [rip -> 0BF0FEE8]
 
 # Stock state outside the windows that the native contract depends on.
 ANCHORS = (
-    (0x06F6C433, "488db42480020000"),  # lea rsi, dst record
-    (0x06F6C43B, "488d9424b0010000"),  # lea rdx, src record
-    (0x06F6C443, "488d0da63afa04"),  # lea rcx, 0BF0FEF0
-    (0x06F6C44E, "488bb8d8ffffff"),  # rdi = renderer TLS context
-    (0x06F6C455, "488b058c3afa04"),  # rax = [0BF0FEE8]
-    (0x06F6C463, "c70600000000"),  # dst kind 0
-    (0x06F6C469, "48894608"),  # dst obj
-    (0x06F6C47D, "c70201000000"),  # src kind 1
-    (0x06F6C487, "48c7421000240000"),  # src size 0x2400
-    (0x06F6C48F, "48c74618ffffffff"),  # dst size -1
-    (0x06F6C4A0, "c6057974fa0400"),  # resume: byte_BF13920 = 0
-    (0x064DB8CF, "4885ff7410"),  # null test of the object
-    (0x064DB8D4, "e8979e7bfa"),  # call 00C95770 (object destroy)
-    (0x064DB8D9, "48c7050446a30500000000"),  # [0BF0FEE8] = 0
-    (0x033126E8, "e8a3721bfe"),  # producer: call 014C9990 (prim_misc)
-    (0x033126F8, "488905e9d7bf08"),  # producer publication to 0BF0FEE8
+    (sym("CrendererInitAnchorsAnchor4"), "488db42480020000"),  # lea rsi, dst record
+    (sym("CrendererInitAnchorsAnchor5"), "488d9424b0010000"),  # lea rdx, src record
+    (sym("CrendererInitAnchorsAnchor6"), "488d0da63afa04"),  # lea rcx, 0BF0FEF0
+    (sym("CrendererInitAnchorsAnchor7"), "488bb8d8ffffff"),  # rdi = renderer TLS context
+    (sym("CrendererInitAnchorsAnchor8"), "488b058c3afa04"),  # rax = [0BF0FEE8]
+    (sym("CrendererInitAnchorsAnchor9"), "c70600000000"),  # dst kind 0
+    (sym("CrendererInitAnchorsAnchor10"), "48894608"),  # dst obj
+    (sym("CrendererInitAnchorsAnchor11"), "c70201000000"),  # src kind 1
+    (sym("CrendererInitAnchorsAnchor12"), "48c7421000240000"),  # src size 0x2400
+    (sym("CrendererInitAnchorsAnchor13"), "48c74618ffffffff"),  # dst size -1
+    (sym("CrendererInitAnchorsAnchor14"), "c6057974fa0400"),  # resume: byte_BF13920 = 0
+    (sym("CrendererInitAnchorsAnchor15"), "4885ff7410"),  # null test of the object
+    (sym("CrendererInitAnchorsAnchor16"), "e8979e7bfa"),  # call 00C95770 (object destroy)
+    (sym("CrendererInitAnchorsAnchor17"), "48c7050446a30500000000"),  # [0BF0FEE8] = 0
+    (sym("CrendererInitAnchorsAnchor18"), "e8a3721bfe"),  # producer: call 014C9990 (prim_misc)
+    (sym("CrendererInitAnchorsAnchor19"), "488905e9d7bf08"),  # producer publication to 0BF0FEE8
 )
 
 

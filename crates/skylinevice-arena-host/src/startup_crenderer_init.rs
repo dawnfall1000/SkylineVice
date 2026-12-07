@@ -46,7 +46,8 @@ pub(crate) const STOP: u32 = 2;
 const PE_SHIFT: usize = 0x10000;
 
 /// `qword_BF0FEE8`: the 256 x 0x24 structured child made by `033126C0`.
-pub(crate) const KEY_CELL: usize = 0x0BF0_FEE8;
+pub(crate) static KEY_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CrendererInitKeyCell"));
 /// `unk_BF0FEF0`: the CPU staging the transfer copies from.
 pub(crate) const KEY_SOURCE: usize = 0x0BF0_FEF0;
 pub(crate) const KEY_BYTES: u64 = 0x2400;
@@ -350,7 +351,7 @@ pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
         ensure!(image != 0 && ctx != 0 && !dst.is_null() && !src.is_null(), "bad transfer arguments");
         // SAFETY: checked cut; the records are the stock stack records.
         let records = unsafe { read_records(dst, src) };
-        let cell = unsafe { (guest(image, KEY_CELL)? as *const usize).read() };
+        let cell = unsafe { (guest(image, (*KEY_CELL))? as *const usize).read() };
         let object = if cell != 0 && records.dst_obj == cell { unsafe { read_object(cell) } } else { None };
         let pending = unsafe { ((ctx + CTX_PENDING) as *const u32).read() };
         let admission = admit(cell, guest(image, KEY_SOURCE)?, &records, object.as_ref(), pending, |aux| {

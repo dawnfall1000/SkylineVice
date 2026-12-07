@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -22,11 +23,11 @@ _SYMBOLS = {key: f"skylinevice_hair_key_{key}".encode()
             for key in ("create", "map", "close", "guard")}
 EXPORTS = tuple(_SYMBOLS.values())
 
-CREATE = (0x08B893FD, 0x08B89432)
-MAP = (0x0626E7E1, 0x0626E8AC, 0x0626E977)
-COPY = (0x06F6A04E, 0x06F6A05D, 0x06F6A06C)
-RELEASE = (0x064DEBBC, 0x064DEBD8, 0x064DEC1C, 0x064DEC38, 0x064DEC7C, 0x064DEC98)
-CLOSE = 0x06288274
+CREATE = (sym("Row180HairKeyBanksCreateSite2"), sym("Row180HairKeyBanksCreateSite3"))
+MAP = (sym("Row180HairKeyBanksMapSite4"), sym("Row180HairKeyBanksMapSite5"), sym("Row180HairKeyBanksMapSite6"))
+COPY = (sym("Row180HairKeyBanksCopySite7"), sym("Row180HairKeyBanksCopySite8"), sym("Row180HairKeyBanksCopySite9"))
+RELEASE = (sym("Row180HairKeyBanksReleaseSite10"), sym("Row180HairKeyBanksReleaseSite11"), sym("Row180HairKeyBanksReleaseSite12"), sym("Row180HairKeyBanksReleaseSite13"), sym("Row180HairKeyBanksReleaseSite14"), sym("Row180HairKeyBanksReleaseSite15"))
+CLOSE = sym("Row180HairKeyBanksClose")
 _CLOSE_BYTES = "4889051de23e08488905aee13e0848890577e23e08"
 
 
@@ -38,18 +39,18 @@ def _call_bytes(site, target):
 # return PCs, desc/heap flag marshalling, original root writes and TLS skip,
 # mapper mode/cache and boolean branch, stock closes and post-copy root read.
 WITNESSES = (
-    (0x08B89613, "e858fdffff"), (0x08B89629, "e842fdffff"), (0x08B8963F, "e82cfdffff"),
-    (0x08B8939D, "31ffba0100000031c941b8080100004531c94c89e6"),
-    (0x08B893F9, "ff334155"),
-    (0x08B89402, "4883c410488903c5f857c031ff4c89e6ba0200000031c941b80001000041b901000000488b4308c4c178114500504155"),
-    (0x08B89437, "4883c41048894308"),
-    (0x08B89465, "4883f8ff0f84ac000000"),
-    (0x08B89506, "8b0481c1e003894360"),
-    (0x0626E7DA, "c605f37c400802"), (0x0626E7E6, "84c07407"),
-    (0x0626E8A5, "c605c07b400802"), (0x0626E8B1, "84c07407"),
-    (0x0626E970, "c605c57b400802"), (0x0626E97C, "84c07407"),
-    (0x06288272, "31c0"), (0x06288289, "803d7014510800"),
-    (0x06F6A071, "488b0508c47007488b4028"),
+    (sym("Row180HairKeyBanksWitnessesAnchor16"), "e858fdffff"), (sym("Row180HairKeyBanksWitnessesAnchor17"), "e842fdffff"), (sym("Row180HairKeyBanksWitnessesAnchor18"), "e82cfdffff"),
+    (sym("Row180HairKeyBanksWitnessesAnchor19"), "31ffba0100000031c941b8080100004531c94c89e6"),
+    (sym("Row180HairKeyBanksWitnessesAnchor20"), "ff334155"),
+    (sym("Row180HairKeyBanksWitnessesAnchor21"), "4883c410488903c5f857c031ff4c89e6ba0200000031c941b80001000041b901000000488b4308c4c178114500504155"),
+    (sym("Row180HairKeyBanksWitnessesAnchor22"), "4883c41048894308"),
+    (sym("Row180HairKeyBanksWitnessesAnchor23"), "4883f8ff0f84ac000000"),
+    (sym("Row180HairKeyBanksWitnessesAnchor24"), "8b0481c1e003894360"),
+    (sym("Row180HairKeyBanksWitnessesAnchor25"), "c605f37c400802"), (sym("Row180HairKeyBanksWitnessesAnchor26"), "84c07407"),
+    (sym("Row180HairKeyBanksWitnessesAnchor27"), "c605c07b400802"), (sym("Row180HairKeyBanksWitnessesAnchor28"), "84c07407"),
+    (sym("Row180HairKeyBanksWitnessesAnchor29"), "c605c57b400802"), (sym("Row180HairKeyBanksWitnessesAnchor30"), "84c07407"),
+    (sym("Row180HairKeyBanksWitnessesAnchor31"), "31c0"), (sym("Row180HairKeyBanksWitnessesAnchor32"), "803d7014510800"),
+    (sym("Row180HairKeyBanksWitnessesAnchor33"), "488b0508c47007488b4028"),
 )
 
 
@@ -115,10 +116,10 @@ def _route(t, key, stock_target):
 
 SPECS = tuple(
     (site, _call_bytes(site, target), key, target)
-    for sites, key, target in ((CREATE, "create", 0x01BCBCD0),
-                              (MAP, "map", 0x0133D230),
-                              (COPY, "guard", 0x0026A660),
-                              (RELEASE, "guard", 0x00C87990))
+    for sites, key, target in ((CREATE, "create", sym("CreateRetailTextureBacking")),
+                              (MAP, "map", sym("UiTextureMapTarget")),
+                              (COPY, "guard", sym("Row180HairKeyBanksSpecsSite36")),
+                              (RELEASE, "guard", sym("Row180HairKeyBanksSpecsSite37")))
     for site in sites
 ) + ((CLOSE, _CLOSE_BYTES, "close", None),)
 

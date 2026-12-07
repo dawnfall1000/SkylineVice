@@ -12,21 +12,22 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.sched.attach_ps5_row180_late_im import CALLS, LOADS, WINDOWS as LATE_WINDOWS
 from installers.sched.attach_ps5_row180_passtables import EXPORTS as TABLE_EXPORTS
 
 EXPORTS = (b"skylinevice_row180_intern_alt", b"skylinevice_row180_intern_alt_is_config")
-INTERN = (0x025263C0, 0x0252DC90)
-IM_BIND = 0x011EE9E0
+INTERN = (sym("InternRenderConfiguration"), sym("InternRenderConfigurationAlternateEntry"))
+IM_BIND = sym("Row180InternAltImBind")
 WINDOWS = {**dict.fromkeys(INTERN, bytes.fromhex('554889e54157')),
            IM_BIND: bytes.fromhex('483bb7e0210100')}
 ANCHORS = {
-    0x0252EB4F: bytes.fromhex('498b5168'),
-    0x0252EE73: bytes.fromhex('cd41'),
-    0x0252E8A9: bytes.fromhex('cd41'),
-    0x08505D3C: bytes.fromhex('e8ff1aa600'),
-    0x085151EF: bytes.fromhex('4c897308'),
+    sym("Row180InternAltAnchorsSite4"): bytes.fromhex('498b5168'),
+    sym("Row180InternAltAnchorsSite5"): bytes.fromhex('cd41'),
+    sym("Row180InternAltAnchorsSite6"): bytes.fromhex('cd41'),
+    sym("Row180InternAltAnchorsSite7"): bytes.fromhex('e8ff1aa600'),
+    sym("Row180InternAltAnchorsSite8"): bytes.fromhex('4c897308'),
     **{site: LATE_WINDOWS[site] for site in CALLS},
 }
 

@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE, _move
@@ -223,12 +224,12 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         install(elf, original, build)
 
     # Row 188. Keep the scope entry and its original decrement at CA5.
-    check(0x03949ca5, "e8b62f35fe")
-    publish(0x03949c6f, "e84cf3ffff", "decals", setup="4889fe",
-            rejoin=0x03949ca5, relocate=(1, 5))
-    retire(0x041697f1, "c5fc110d2f6ec108", "decals_retire", relocate=(4, 8))
-    publish(0x03c5cb8b, "488b15963a1209", "hit_selector",
-            rejoin=0x03c5cbee, relocate=(3, 7))
+    check(sym("Row188189Row188189Anchor1"), "e8b62f35fe")
+    publish(sym("RequireRetailProjectedDecalHitDetectionEffect"), "e84cf3ffff", "decals", setup="4889fe",
+            rejoin=sym("Row188189Row188189Anchor1"), relocate=(1, 5))
+    retire(sym("Row188189Row188189Anchor3"), "c5fc110d2f6ec108", "decals_retire", relocate=(4, 8))
+    publish(sym("Row188189Row188189Anchor4"), "488b15963a1209", "hit_selector",
+            rejoin=sym("Row188189Row188189Site47"), relocate=(3, 7))
     # 03C6731B (row 189 stage 03C66630): `mov rdx, [0CD80628]`, then the stock
     # scan of [rdx+C80][0..+CF8] for HitDetection 70A0E26E -> AL (0xFF absent),
     # stored to [0CD80624] at 03C67353. With the native owner the root is null
@@ -245,27 +246,27 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.rel("0f87", "reject")
         t.keep_result(low_byte=True)
         t.restore()
-        t.resume(0x03c6734c)
+        t.resume(sym("Row188189Row188189Anchor5"))
         t.at("stock")
         t.restore()
         t.replay(3, 7)
-    check(0x03c6734c, "bfad32412f")
-    install(0x03c6731b, "488b1506931109", hit_technique)
+    check(sym("Row188189Row188189Anchor5"), "bfad32412f")
+    install(sym("Row188189Row188189Anchor6"), "488b1506931109", hit_technique)
     # 0318412F: `cmp qword [0D0B5170], 0; je 031844FC`. The cell is the hit-detection
     # effect object that only 03C5CB92 (skipped by the native selector arm at
     # 03C5CB8B -> 03C5CBEE) and nothing else publishes; 081CA3E6 zeroes it. With the
     # native decal owner it stays null, so the original compare takes the stock
     # no-work early-out; a nonnull cell with a native owner is an ownership conflict.
-    guard(0x0318412f, "48833d3910f30900", "decals_native", relocate=(3, 8),
-          null_cell=0x0d0b5170)
+    guard(sym("DecalHitDetectionPassEntryGate"), "48833d3910f30900", "decals_native", relocate=(3, 8),
+          null_cell=sym("Row188189Row188189Global49"))
     # 0299EF9E (0299EF10, reached by the stock skeleton init 03C5E790 -> row 189): loads the
     # trail root CD80630 into R14, whose only use is `mov rsi, r14; call 041C2B20`; that
     # routine stores RSI at [obj+0x28] and returns at once for a null effect
     # (041C2B24 test/je 041C2EC5 -> ret). A null cell with the native owner is therefore
     # the stock null-effect path; a nonnull cell stays an ownership conflict.
-    guard(0x0299ef9e, "4c8b358b163e0a", "decals_native", relocate=(3, 7),
-          null_cell=0x0cd80630)
-    guard(0x03182954, "4c8b35cddcbf09", "decals_native", relocate=(3, 7))
+    guard(sym("LoadDecalTrailRootIntoR14"), "4c8b358b163e0a", "decals_native", relocate=(3, 7),
+          null_cell=sym("Row188189Row188189Global50"))
+    guard(sym("LoadDecalHitDetectionEffectForPassSelection"), "4c8b35cddcbf09", "decals_native", relocate=(3, 7))
 
     # Remaining readers of the three null decal roots (r63 decal-readers census,
     # target/shader-r63/registry/handoff.md). Pure +C80 technique scans get the
@@ -288,12 +289,12 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         ranged(t)
         t.emit("4c8b9c2400020000" + "41884330")  # saved RDX low byte = DL
         t.restore()
-        t.resume(0x0299f0ca)
+        t.resume(sym("Row188189Row188189Anchor10"))
         t.at("stock")
         t.restore()
         t.replay(3, 7)
-    check(0x0299f0ca, "bf93d2a9a7")
-    install(0x0299f016, "488b0d13163e0a", trail_techniques)
+    check(sym("Row188189Row188189Anchor10"), "bf93d2a9a7")
+    install(sym("Row188189Row188189Anchor11"), "488b0d13163e0a", trail_techniques)
 
     # 02F921C0 vbuffer scans. Each thunk reproduces the stock register effects
     # at its rejoin; RAX/RCX/RDX and flags are dead at all three rejoins.
@@ -329,9 +330,9 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.resume(rejoin)     # AL only; stock 02F92BD2 movzx ebx, al
 
     for site, original, rejoin, rejoin_bytes, epilogue in (
-        (0x02f9224f, "488b0de2e3de09", 0x02f92284, "c7458800000000", selector_r12),
-        (0x02f92378, "488b0db9e2de09", 0x02f924ef, "48833dc977450700", classify_r12),
-        (0x02f92b97, "488b159adade09", 0x02f92bca, "48833dee70450700", selector_al),
+        (sym("DecalVbufferTechniqueSelectorLookup"), "488b0de2e3de09", sym("Row188189Row188189Site53"), "c7458800000000", selector_r12),
+        (sym("Row188189Row188189Anchor54"), "488b0db9e2de09", sym("Row188189Row188189Site55"), "48833dc977450700", classify_r12),
+        (sym("Row188189Row188189Anchor56"), "488b159adade09", sym("Row188189Row188189Site57"), "48833dee70450700", selector_al),
     ):
         check(rejoin, rejoin_bytes)
         install(site, original, vbuffer_scan(site, epilogue, rejoin))
@@ -377,37 +378,37 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
 
     for site, original in (
         # hit root [0CD80628] in 03180380 (data-gated on [0CD7DB10] lists)
-        (0x031834da, "488b0547d1bf09"),
-        (0x03183801, "488b0520cebf09"),
-        (0x03183b59, "488b05c8cabf09"),
-        (0x03183e89, "488b0598c7bf09"),
+        (sym("Row188189Row188189Anchor58"), "488b0547d1bf09"),
+        (sym("Row188189Row188189Anchor59"), "488b0520cebf09"),
+        (sym("Row188189Row188189Anchor60"), "488b05c8cabf09"),
+        (sym("Row188189Row188189Anchor61"), "488b0598c7bf09"),
         # trail root [0CD80630]: 03180380 (item count [0CDA4394]) and 081571D0
         # (called at 031840D0; entry gate [0CDA406C] and trail buffers)
-        (0x03182ff3, "4c8b3d36d6bf09"),
-        (0x08157af2, "488b1d378bc204"),
-        (0x08157e2c, "488b1dfd87c204"),
-        (0x081583a6, "4c8b2d8382c204"),
-        (0x0815866d, "4c8b25bc7fc204"),
-        (0x0815867e, "4c8b25ab7fc204"),
-        (0x0815868e, "4c8b259b7fc204"),
-        (0x08158acd, "488b1d5c7bc204"),
-        (0x08158f35, "488b1df476c204"),
-        (0x081591f5, "488b1d3474c204"),
-        (0x08159759, "4c8b35d06ec204"),
-        (0x08159af6, "4c8b35336bc204"),
-        (0x08159f2f, "4c8b35fa66c204"),
-        (0x0815a1ac, "4c8b357d64c204"),
+        (sym("Row188189Row188189Anchor62"), "4c8b3d36d6bf09"),
+        (sym("Row188189Row188189Anchor63"), "488b1d378bc204"),
+        (sym("Row188189Row188189Anchor64"), "488b1dfd87c204"),
+        (sym("Row188189Row188189Anchor65"), "4c8b2d8382c204"),
+        (sym("Row188189Row188189Anchor66"), "4c8b25bc7fc204"),
+        (sym("Row188189Row188189Anchor67"), "4c8b25ab7fc204"),
+        (sym("Row188189Row188189Anchor68"), "4c8b259b7fc204"),
+        (sym("Row188189Row188189Anchor69"), "488b1d5c7bc204"),
+        (sym("Row188189Row188189Anchor70"), "488b1df476c204"),
+        (sym("Row188189Row188189Anchor71"), "488b1d3474c204"),
+        (sym("Row188189Row188189Anchor72"), "4c8b35d06ec204"),
+        (sym("Row188189Row188189Anchor73"), "4c8b35336bc204"),
+        (sym("Row188189Row188189Anchor74"), "4c8b35fa66c204"),
+        (sym("Row188189Row188189Anchor75"), "4c8b357d64c204"),
         # vbuffer root [0CD80638] in 02F921C0 (behind 02F921E7 / 02F9266D / 02F93028)
-        (0x02f92bf6, "4c8b353bdade09"),
-        (0x02f92c2f, "488b3d02dade09"),
-        (0x02f93457, "4c8b35dad1de09"),
-        (0x02f9374f, "4c8b35e2cede09"),
-        (0x02f93a8d, "4c8b35a4cbde09"),
-        (0x02f93cb6, "4c8b357bc9de09"),
-        (0x02f93ce6, "4c8b354bc9de09"),
-        (0x02f94550, "4c8b35e1c0de09"),
-        (0x02f94795, "4c8b359cbede09"),
-        (0x02f947c5, "4c8b356cbede09"),
+        (sym("Row188189Row188189Anchor76"), "4c8b353bdade09"),
+        (sym("Row188189Row188189Anchor77"), "488b3d02dade09"),
+        (sym("Row188189Row188189Anchor78"), "4c8b35dad1de09"),
+        (sym("Row188189Row188189Anchor79"), "4c8b35e2cede09"),
+        (sym("Row188189Row188189Anchor80"), "4c8b35a4cbde09"),
+        (sym("Row188189Row188189Anchor81"), "4c8b357bc9de09"),
+        (sym("Row188189Row188189Anchor82"), "4c8b354bc9de09"),
+        (sym("Row188189Row188189Anchor83"), "4c8b35e1c0de09"),
+        (sym("Row188189Row188189Anchor84"), "4c8b359cbede09"),
+        (sym("Row188189Row188189Anchor85"), "4c8b356cbede09"),
     ):
         install(site, original, decal_reader(site, original))
 
@@ -422,23 +423,23 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.keep_result(low_byte=True)
         t.restore()
         t.resume()
-    install(0x02c20aa7, "e8c4e8ffff", uniform)
-    retire(0x081d86fd, "0fb705accaed04", "uniform_retire", relocate=(3, 7))
+    install(sym("Row188189Row188189Anchor12"), "e8c4e8ffff", uniform)
+    retire(sym("Row188189Row188189Anchor13"), "0fb705accaed04", "uniform_retire", relocate=(3, 7))
     for elf, original in (
-        (0x00b85f36, "488b156bf2520c"),
-        (0x00bd212a, "488b0d77304e0c"),
-        (0x00bd349a, "4c8b05071d4e0c"),
+        (sym("Row188189Row188189Anchor86"), "488b156bf2520c"),
+        (sym("Row188189Row188189Anchor87"), "488b0d77304e0c"),
+        (sym("Row188189Row188189Anchor88"), "4c8b05071d4e0c"),
     ):
         guard(elf, original, "uniform_native", relocate=(3, 7))
 
     # Particle declarations, stock reflection and dependent CPU publications.
-    publish(0x02f3deae, "e80db1a000", "effects", setup="4c89f6",
-            rejoin=0x02f3df64, on_success="41bf1e000000", relocate=(1, 5))
-    publish(0x02f3df6e, "e80df3a5ff", "semantics", relocate=(1, 5))
-    publish(0x033e328a, "488b152f10390b", "attach_tree",
-            rejoin=0x033e32e2, relocate=(3, 7))
-    publish(0x0394fe90, "48833d3844e20a00", "emit_semantic",
-            rejoin=0x0394feaf, relocate=(3, 8))
+    publish(sym("Row188189Row188189Anchor14"), "e80db1a000", "effects", setup="4c89f6",
+            rejoin=sym("Row188189Row188189Site89"), on_success="41bf1e000000", relocate=(1, 5))
+    publish(sym("Row188189Row188189Anchor15"), "e80df3a5ff", "semantics", relocate=(1, 5))
+    publish(sym("Row188189Row188189Anchor16"), "488b152f10390b", "attach_tree",
+            rejoin=sym("Row188189Row188189Site90"), relocate=(3, 7))
+    publish(sym("Row188189Row188189Anchor17"), "48833d3844e20a00", "emit_semantic",
+            rejoin=sym("Row188189Row188189Site91"), relocate=(3, 8))
 
     def reflection(t):
         t.image()
@@ -449,11 +450,11 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.rel("0f84", "reject")
         t.keep_result()
         t.restore()
-        t.resume(0x02c245a1)
+        t.resume(sym("Row188189ReflectionSite92"))
         t.at("stock")
         t.restore()
         t.replay(3, 7)
-    install(0x02c2458e, "488b052bfdb40b", reflection)
+    install(sym("Row188189Row188189Anchor18"), "488b052bfdb40b", reflection)
 
     def collision(t):
         t.image()
@@ -466,60 +467,60 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.rel("0f87", "reject")
         t.keep_result(low_byte=True)
         t.restore()
-        t.resume(0x02f38a87)
+        t.resume(sym("Row188189CollisionSite93"))
         t.at("stock")
         t.restore()
         t.replay()
-    install(0x02f38a4e, "0fb78af80c0000", collision)
+    install(sym("Row188189Row188189Anchor19"), "0fb78af80c0000", collision)
 
-    publish(0x029a26d8, "e8e368fa00", "prerender", rejoin=0x029a2c12,
+    publish(sym("Row188189Row188189Anchor20"), "e8e368fa00", "prerender", rejoin=sym("Row188189Row188189Site94"),
             on_success="4531ff", relocate=(1, 5))
-    publish(0x029a2e47, "488d35783c420a", "prerender_aux",
-            rejoin=0x029a2e7b, relocate=(3, 7))
+    publish(sym("Row188189Row188189Anchor21"), "488d35783c420a", "prerender_aux",
+            rejoin=sym("Row188189Row188189Site95"), relocate=(3, 7))
     # LightModeData_Reset: after the original setup, before access preparation;
     # R12 is the live wrapper. Native consumes the whole reset and two trailing
     # transitions. Stock replays the displaced RIP-relative root load exactly.
-    publish(0x08210aad, "488b353c5fbb04", "prerender_reset", setup="4c89e6",
-            rejoin=0x08210ba8, relocate=(3, 7))
+    publish(sym("Row188189Row188189Anchor22"), "488b353c5fbb04", "prerender_reset", setup="4c89e6",
+            rejoin=sym("Row188189Row188189Site96"), relocate=(3, 7))
     # The next independent selected pass (CS1124) is not a reset. Refuse at
     # its first guest-only stage load on the mounted path; never dispatch it
     # with stale stock bindings. This is a deferral, not native CS1124 support.
-    guard(0x08210e40, "488b05895bbb04", "prerender_native", relocate=(3, 7))
-    guard(0x0325849e, "488b052be5b609", "prerender_native", relocate=(3, 7))
-    publish(0x02f397ca, "e87160ceff", "geometry", required=True)
-    retire(0x081e41da, "488b3d278e5906", "geometry_retire", relocate=(3, 7))
+    guard(sym("Row188189Row188189Anchor23"), "488b05895bbb04", "prerender_native", relocate=(3, 7))
+    guard(sym("Row188189Row188189Anchor24"), "488b052be5b609", "prerender_native", relocate=(3, 7))
+    publish(sym("Row188189Row188189Anchor25"), "e87160ceff", "geometry", required=True)
+    retire(sym("Row188189Row188189Anchor26"), "488b3d278e5906", "geometry_retire", relocate=(3, 7))
     for elf, original, register in (
-        (0x00b8613c, "488b11488b0f", "rcx"),
-        (0x00bd2270, "488b11498b4d00", "rcx"),
-        (0x00bd36a5, "488b124d8b06", "rdx"),
+        (sym("Row188189Row188189Anchor97"), "488b11488b0f", "rcx"),
+        (sym("Row188189Row188189Anchor98"), "488b11498b4d00", "rcx"),
+        (sym("Row188189Row188189Anchor99"), "488b124d8b06", "rdx"),
     ):
         guard(elf, original, "geometry_native", candidate=register,
-              matching_slots=(0x0e77d008, 0x0e77d010, 0x0e77d018))
-    guard(0x0012b77d, "4c8b3083bf7003000001", "geometry_native", candidate="rax",
-          matching_slots=(0x0e77d020, 0x0e77d028, 0x0e77d030))
+              matching_slots=(sym("Row188189Row188189Global148"), sym("Row188189Row188189Global149"), sym("Row188189Row188189Global150")))
+    guard(sym("Row188189Row188189Anchor27"), "4c8b3083bf7003000001", "geometry_native", candidate="rax",
+          matching_slots=(sym("Row188189Row188189Global137"), sym("Row188189Row188189Global138"), sym("Row188189Row188189Global139")))
 
     def grid_stock(t):
         t.emit("4c8b2cce")
-        t.rel("0f84", _pe(0x08d3aae5))
+        t.rel("0f84", _pe(sym("Row188189GridStockSite140")))
         t.resume()
-    guard(0x08d3aaca, "4c8b2cce7415", "geometry_native", stock=grid_stock)
+    guard(sym("Row188189Row188189Anchor28"), "4c8b2cce7415", "geometry_native", stock=grid_stock)
 
     # The two null-source factories share the original internal callback.
     # Check *both* return addresses before modifying argument registers.
-    check(0x0394ffac, "e8affb5eff4883c42084c0752a")
-    check(0x02f38aca, "e8c174a100")
-    check(0x039500d9, "e8b2feffff")
+    check(sym("DispatchRetailRootFactoryWithOptionAndSelector"), "e8affb5eff4883c42084c0752a")
+    check(sym("Row188189Row188189Anchor30"), "e8c174a100")
+    check(sym("Row188189Row188189Anchor31"), "e8b2feffff")
 
     def shared_factory(t):
-        t.rel("488d05", _pe(0x0394ffb1))
+        t.rel("488d05", _pe(sym("Row181FrameRecordRow181FrameRecordsAnchor5")))
         t.emit("48394508")
         t.rel("0f85", "stock")
         t.emit("4c8b5d00")  # outer wrapper RBP
         emit_row189_rotating_route(t)
-        t.rel("488d05", _pe(0x02f38acf))
+        t.rel("488d05", _pe(sym("Row188189SharedFactorySite142")))
         t.emit("49394308")
         t.rel("0f84", "bank")
-        t.rel("488d05", _pe(0x039500de))
+        t.rel("488d05", _pe(sym("Row188189SharedFactorySite143")))
         t.emit("49394308")
         t.rel("0f85", "stock")
         t.emit("4883ec10")  # native arg 7/8, not the original factory's stack
@@ -544,11 +545,11 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.at("stock")
         t.restore()
         t.replay(1, 5)
-    install(0x02f3fc79, "e802226005", shared_factory)
+    install(sym("ConstructRetailRootChildPairThroughFactory"), "e802226005", shared_factory)
 
     # Separate 0x58 child created by 03950010, before the variable-bank loop.
     def create_shell(t):
-        t.rel("488d05", _pe(0x0395004e))
+        t.rel("488d05", _pe(sym("Row188189CreateShellSite144")))
         t.emit("48394508")
         t.rel("0f85", "stock")
         t.emit("4889fe")
@@ -559,7 +560,7 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.rel("0f82", "failed")
         t.restore()
         t.emit("4883c420")
-        t.resume(0x03950490)
+        t.resume(sym("Row188189CreateShellSite100"))
         t.at("failed")
         t.keep_result()
         t.restore()
@@ -567,7 +568,7 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.at("stock")
         t.restore()
         t.replay(1, 5)
-    install(0x039503cf, "e88cf75eff", create_shell)
+    install(sym("Row188189Row188189Anchor33"), "e88cf75eff", create_shell)
 
     def map_shell(t):
         t.emit("4889fe")  # RSI = original RDI shell.
@@ -577,12 +578,12 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.rel("0f84", "reject")
         t.restore()
         t.emit("50")
-        t.rel("488d05", _pe(0x06203456))
+        t.rel("488d05", _pe(sym("Row188189MapShellSite145")))
         t.emit("48870424")
-        t.rel("e9", _pe(0x0133e600))
+        t.rel("e9", _pe(sym("ArenaAttachSite995")))
 
-    install(0x06203451, "e8aab113fb", map_shell)
-    retire(0x08d2adf2, "e8c96f81ff", "shell_retire", setup="4889fe",
+    install(sym("Row188189Row188189Anchor34"), "e8aab113fb", map_shell)
+    retire(sym("Row188189Row188189Anchor35"), "e8c96f81ff", "shell_retire", setup="4889fe",
            relocate=(1, 5), boolean=True)
 
     def retire_subbank(t):
@@ -593,7 +594,7 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.rel("0f84", "reject")
         t.restore()
         t.replay()
-    install(0x08d2a674, "8a833c950200", retire_subbank)
+    install(sym("Row188189Row188189Anchor36"), "8a833c950200", retire_subbank)
 
     def guard_subbank(elf, original, select_shell, relocation=None):
         def build(t):
@@ -606,54 +607,54 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             t.replay(*(relocation or ()))
         install(elf, original, build)
 
-    guard_subbank(0x062034a2, "e859b113fb", "", (1, 5))
+    guard_subbank(sym("Row188189Row188189Anchor37"), "e859b113fb", "", (1, 5))
     for elf, original, select in (
-        (0x00b7e91f, "498b8658950200", "488b38"),
-        (0x00b864e2, "498b8658950200", "488b3cd8"),
-        (0x00bd247a, "488b8358950200", "4a8b3cf0"),
-        (0x00bd3a65, "498b842458950200", "4a8b3cf8"),
-        (0x08d224f0, "498b8658950200", "488b3cc8"),
-        (0x06f6ba6e, "498b842458950200", "4a8b3ce8"),
-        (0x06f6cea2, "498b842458950200", "4a8b3ce8"),
+        (sym("Row188189Row188189Anchor101"), "498b8658950200", "488b38"),
+        (sym("Row188189Row188189Anchor102"), "498b8658950200", "488b3cd8"),
+        (sym("Row188189Row188189Anchor103"), "488b8358950200", "4a8b3cf0"),
+        (sym("Row188189Row188189Anchor104"), "498b842458950200", "4a8b3cf8"),
+        (sym("Row188189Row188189Anchor105"), "498b8658950200", "488b3cc8"),
+        (sym("Row188189Row188189Anchor106"), "498b842458950200", "4a8b3ce8"),
+        (sym("Row188189Row188189Anchor107"), "498b842458950200", "4a8b3ce8"),
     ):
         guard_subbank(elf, original, original + select)
 
     for elf, original in (
-        (0x02f38b63, "e858020000"),
-        (0x02f38b7e, "e83d020000"),
-        (0x02f38b9c, "e81f020000"),
-        (0x02f38bb7, "e804020000"),
+        (sym("Row188189Row188189Anchor108"), "e858020000"),
+        (sym("Row188189Row188189Anchor109"), "e83d020000"),
+        (sym("Row188189Row188189Anchor110"), "e81f020000"),
+        (sym("Row188189Row188189Anchor111"), "e804020000"),
     ):
         publish(elf, original, "marker", setup="4189c889d189f24889fe", required=True)
-    retire(0x081e3c1b, "488b1d6620c004", "particles_retire", relocate=(3, 7))
+    retire(sym("Row188189Row188189Anchor38"), "488b1d6620c004", "particles_retire", relocate=(3, 7))
 
     for elf, original, relocation in (
-        (0x06f6d428, "e8d3113dfa", (1, 5)),
-        (0x00bd22b1, "4c8b3dd039210c", (3, 7)),
-        (0x00bd3740, "4c8b254125210c", (3, 7)),
-        (0x08210fe9, "e812dc00f8", (1, 5)),
-        (0x08211032, "e8c9db00f8", (1, 5)),
+        (sym("Row188189Row188189Anchor112"), "e8d3113dfa", (1, 5)),
+        (sym("Row188189Row188189Anchor113"), "4c8b3dd039210c", (3, 7)),
+        (sym("Row188189Row188189Anchor114"), "4c8b254125210c", (3, 7)),
+        (sym("Row188189Row188189Anchor115"), "e812dc00f8", (1, 5)),
+        (sym("Row188189Row188189Anchor116"), "e8c9db00f8", (1, 5)),
     ):
         guard(elf, original, "bank_native", relocate=relocation)
 
     def bank_bind_stock(t):
         t.emit("458b6618")
-        t.rel("0f85", _pe(0x00b8849c))
+        t.rel("0f85", _pe(sym("Row188189BankBindStockSite147")))
         t.resume()
-    guard(0x00b861eb, "458b66180f85a7220000", "bank_native", stock=bank_bind_stock)
+    guard(sym("Row188189Row188189Anchor39"), "458b66180f85a7220000", "bank_native", stock=bank_bind_stock)
 
     for elf, original, mask, relocation in (
-        (0x08210871, "498b3e4c8dbc2488020000", 1, None),
-        (0x08212251, "488b5808488d842458030000", 2, None),
-        (0x0821259a, "498b7f08488d0dbb000000", 2, (7, 11)),
-        (0x036bec8c, "488b1d458d7009", 12, (3, 7)),
-        (0x0820ec7a, "498b7f08488d0dfb000000", 8, (7, 11)),
+        (sym("Row188189Row188189Anchor117"), "498b3e4c8dbc2488020000", 1, None),
+        (sym("Row188189Row188189Anchor118"), "488b5808488d842458030000", 2, None),
+        (sym("Row188189Row188189Anchor119"), "498b7f08488d0dbb000000", 2, (7, 11)),
+        (sym("Row188189Row188189Anchor120"), "488b1d458d7009", 12, (3, 7)),
+        (sym("Row188189Row188189Anchor121"), "498b7f08488d0dfb000000", 8, (7, 11)),
     ):
         guard(elf, original, "marker_mask", mask=mask, relocate=relocation)
 
-    publish(0x02c248ab, "e8c0aaffff", "ordinals",
+    publish(sym("Row188189Row188189Anchor40"), "e8c0aaffff", "ordinals",
             setup="89d189f24889fe", on_success="b001", relocate=(1, 5))
-    retire(0x081e502a, "488b1daff45806", "ordinals_retire", relocate=(3, 7))
+    retire(sym("Row188189Row188189Anchor41"), "488b1daff45806", "ordinals_retire", relocate=(3, 7))
 
     # Keep the original constructor and its bookkeeping stores. The native
     # root/view identity lives in Rust and no guest handle is published.
@@ -692,13 +693,13 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                 t.replay(1, 5)
         install(elf, original, build)
 
-    check(0x02f3df69, "e8326869ff")
-    check(0x0135e038, "cd41e933fbffff")
+    check(sym("Row188189Row188189Anchor42"), "e8326869ff")
+    check(sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41e933fbffff")
     for elf, original, key, successor in (
-        (0x025d47ef, "e8dc100000", "state_root", "4883c420"),
-        (0x025d4824, "e81793d8fe", "state_view", "c5f857c0"),
-        (0x025d4868, "e863100000", "state_root", "4883c420"),
-        (0x025d488c, "e8af92d8fe", "state_view", "c5f857c0"),
+        (sym("Row188189StateRoot"), "e8dc100000", "state_root", "4883c420"),
+        (sym("Row188189StateView"), "e81793d8fe", "state_view", "c5f857c0"),
+        (sym("Row188189StateRoot2"), "e863100000", "state_root", "4883c420"),
+        (sym("Row188189StateView2"), "e8af92d8fe", "state_view", "c5f857c0"),
     ):
         check(elf + 5, successor)
         particle_state(elf, original, key)
@@ -714,21 +715,21 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             t.restore()
             t.replay(3, 7)
         install(elf, original, build)
-    retire_particle_state(0x081e46f1, "488b3df0035906")
-    retire_particle_state(0x081e47fd, "488b3dec025906")
+    retire_particle_state(sym("Row188189Row188189Anchor44"), "488b3df0035906")
+    retire_particle_state(sym("Row188189Row188189Anchor45"), "488b3dec025906")
 
     for elf, original in (
-        (0x0021f0b4, "498b04c60fb75016"),
-        (0x0021f11d, "498b04c60fb75016"),
-        (0x08d2df2a, "488b14c1498b0b"),
-        (0x08d2e61f, "488b14c1498b02"),
-        (0x08d30b6b, "488b14c1498b08"),
-        (0x08d3173a, "488b34c1498b03"),
-        (0x08d336ff, "488b14c1498b00"),
-        (0x08d2e20f, "488b34c1488b03"),
-        (0x08d333ab, "488b34c1498b03"),
-        (0x08d335d6, "498b34c4488b81a8020000"),
-        (0x08d3360d, "498b14c4488b81d0000000"),
+        (sym("Row188189Row188189Anchor126"), "498b04c60fb75016"),
+        (sym("Row188189Row188189Anchor127"), "498b04c60fb75016"),
+        (sym("Row188189Row188189Anchor128"), "488b14c1498b0b"),
+        (sym("Row188189Row188189Anchor129"), "488b14c1498b02"),
+        (sym("Row188189Row188189Anchor130"), "488b14c1498b08"),
+        (sym("Row188189Row188189Anchor131"), "488b34c1498b03"),
+        (sym("Row188189Row188189Anchor132"), "488b14c1498b00"),
+        (sym("Row188189Row188189Anchor133"), "488b34c1488b03"),
+        (sym("Row188189Row188189Anchor134"), "488b34c1498b03"),
+        (sym("Row188189Row188189Anchor135"), "498b34c4488b81a8020000"),
+        (sym("Row188189Row188189Anchor136"), "498b14c4488b81d0000000"),
     ):
         guard(elf, original, "state_native", mask=3)
 

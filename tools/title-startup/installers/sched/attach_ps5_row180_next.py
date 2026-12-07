@@ -32,33 +32,34 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_effect_declare",)
 
-ENTRY = (0x03948FC0, "554889e54157")  # push rbp; mov rbp,rsp; push r15
+ENTRY = (sym("RequireRetailRegisteredShaderEffect"), "554889e54157")  # push rbp; mov rbp,rsp; push r15
 
 # (ELF call site, effect name, ELF `lea rdi,[rip+d]` that loads the name, its bytes)
 SITES = (
-    (0x02992DCD, "im", 0x02992DC4, "488d3d98032c07"),
-    (0x02996EE2, "InstanceCulling", 0x02996ED2, "488d3d369f2b07"),
-    (0x029981FD, "deferred_cube", 0x029981F4, "488d3db72f2c07"),
-    (0x06480229, "EntityCoarseVoxelization", 0x06480220, "488d3d5ede7d03"),
-    (0x03949B0E, "deferred_volume", 0x03949AFE, "488d3d80ae3006"),
-    (0x03949BB3, "height_buffer_offset", 0x03949BA3, "488d3dbd7d3106"),
+    (sym("Row180NextAnchorsAnchor15"), "im", sym("Row180NextSitesSite3"), "488d3d98032c07"),
+    (sym("Row180NextInstanceCulling"), "InstanceCulling", sym("Row180NextSitesSite5"), "488d3d369f2b07"),
+    (sym("Row180NextDeferredCube"), "deferred_cube", sym("Row180NextSitesSite7"), "488d3db72f2c07"),
+    (sym("Row180NextEntityCoarseVoxelization"), "EntityCoarseVoxelization", sym("Row180NextSitesSite9"), "488d3d5ede7d03"),
+    (sym("Row180NextDeferredVolume"), "deferred_volume", sym("Row180NextSitesSite11"), "488d3d80ae3006"),
+    (sym("Row180NextHeightBufferOffset"), "height_buffer_offset", sym("Row180NextSitesSite13"), "488d3dbd7d3106"),
 )
 
 # Byte-checked context. Whole instructions only; every window is position
 # independent between the ELF and the PE (constant +0x10000 shift).
 ANCHORS = (
-    (0x03948FC6, "41564155415453" "4881ec08010000"),  # rest of the prologue
-    (0x02992DCD, "e8ee61fb00" "488905c7915709"),       # call; mov [BF0BFA0], rax
-    (0x02996EE2, "e8d920fb00" "4889055a7d5d09"),       # call; mov [..], rax
-    (0x029981FD, "e8be0dfb00" "488905173a5609"),       # call; mov [..], rax
-    (0x06480229, "e8928d4cfd" "4889050b2ea805"),       # call; mov [..], rax
-    (0x03949B05, "31f6" "488905c25eaa07" "e8adf4ffff"),  # flag; previous publication; call
-    (0x03949B13, "488d3dd1bd3006" "31f6" "488905b55eaa07"),  # deferred_volume publication
-    (0x03949BAA, "31f6" "488905555eaa07" "e808f4ffff" "488905515eaa07"),
+    (sym("Row180NextAnchorsAnchor14"), "41564155415453" "4881ec08010000"),  # rest of the prologue
+    (sym("Row180NextAnchorsAnchor15"), "e8ee61fb00" "488905c7915709"),       # call; mov [BF0BFA0], rax
+    (sym("Row180NextInstanceCulling"), "e8d920fb00" "4889055a7d5d09"),       # call; mov [..], rax
+    (sym("Row180NextDeferredCube"), "e8be0dfb00" "488905173a5609"),       # call; mov [..], rax
+    (sym("Row180NextEntityCoarseVoxelization"), "e8928d4cfd" "4889050b2ea805"),       # call; mov [..], rax
+    (sym("Row180NextAnchorsAnchor19"), "31f6" "488905c25eaa07" "e8adf4ffff"),  # flag; previous publication; call
+    (sym("Row180NextAnchorsAnchor20"), "488d3dd1bd3006" "31f6" "488905b55eaa07"),  # deferred_volume publication
+    (sym("Row180NextAnchorsAnchor21"), "31f6" "488905555eaa07" "e808f4ffff" "488905515eaa07"),
     *((lea, bytes_) for _, _, lea, bytes_ in SITES),
 )
 

@@ -331,10 +331,9 @@ mod tests {
         use crate::startup_effect_readiness::EffectReadiness;
         use std::io::{Read, Seek, SeekFrom};
         use std::sync::Arc;
-        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
-            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
         let Ok(mut file) = std::fs::File::open(&path) else {
-            eprintln!("skipped: {path} not present");
+            eprintln!("skipped: {} not present", path.display());
             return Ok(());
         };
         file.seek(SeekFrom::Start(0x40000))?;

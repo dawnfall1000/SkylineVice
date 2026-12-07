@@ -59,44 +59,45 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_effect_params_inline_lookup",)
 
-READY = 0x0E3F2030  # RetailFxdbCompletionReady
+READY = sym("RetailFxdbCompletionReady")  # RetailFxdbCompletionReady
 
 # (site, stock bytes, `which` argument, register tested/replaced, saved-slot opcode,
 #  RIP-relative store?)  _SAVE slots from the spill pointer: rdx +0x30, rcx +0x38, rax +0x40.
 PROBES = (
-    (0x0637E3B8, "488915514a0a05", 0, "4885d2", "49894330", True),   # mov [0B422E10], rdx
-    (0x0637E43F, "488905d2490a05", 1, "4885c0", "49894340", True),   # mov [0B422E18], rax
-    (0x041CCA1B, "488915d6abfa06", 2, "4885d2", "49894330", True),   # mov [0B1775F8], rdx
-    (0x041CD0C9, "49898d80694400", 3, "4885c9", "49894338", False),  # mov [r13+446980], rcx
-    (0x03C6338A, "48890d7f838b09", 4, "4885c9", "49894338", True),   # mov [0D51B710], rcx
+    (sym("EffectParamsProbesAnchor2"), "488915514a0a05", 0, "4885d2", "49894330", True),   # mov [0B422E10], rdx
+    (sym("EffectParamsProbesAnchor3"), "488905d2490a05", 1, "4885c0", "49894340", True),   # mov [0B422E18], rax
+    (sym("WaterSim_StoreShallowWaterSimEffect"), "488915d6abfa06", 2, "4885d2", "49894330", True),   # mov [0B1775F8], rdx
+    (sym("WaterSim_StoreWaterSimMgrEffect"), "49898d80694400", 3, "4885c9", "49894338", False),  # mov [r13+446980], rcx
+    (sym("ShotTrajectory_StoreEffect"), "48890d7f838b09", 4, "4885c9", "49894338", True),   # mov [0D51B710], rcx
 )
 
 # Whole-instruction context: both probes, the merge points, the literal and the call.
 ANCHORS = (
-    (0x0637E332, "8b0dc83c0708"),   # mov ecx, [E3F2000]
-    (0x0637E3B6, "31d2"),           # xor edx, edx   (trailmap miss)
-    (0x0637E3BF, "85c9"),           # test ecx, ecx
-    (0x0637E436, "31c0"),           # xor eax, eax   (trailmapCompute miss)
-    (0x0637E438, "488d3d53578d03"),  # lea rdi, ['trailmaprender']
-    (0x0637E446, "e8e5a95cfd"),     # call 03948E30
-    (0x0637E452, "4889055f8ca606"),  # mov [0CDE70B8], rax   (wrapper)
-    (0x041CC98B, "48833d65acfa0600"),  # cmp qword [0B1775F8], 0 (cached ShallowWaterSim)
-    (0x041CC999, "8b056156220a"),   # mov eax, [E3F2000]
-    (0x041CC9B9, "4181f85a5b6cf2"),  # cmp r8d, F26C5B5A
-    (0x041CCA19, "31d2"),           # xor edx, edx   (ShallowWaterSim miss)
-    (0x041CCA24, "0fb78af80c0000"), # unconditional [rdx+CF8] after merge
-    (0x041CDC17, "e9ffedffff"),     # jmp 041CCA1B   (hit merge)
-    (0x041CD043, "8b05b74f220a"),   # mov eax, [E3F2000]
-    (0x041CD062, "81ff942ee39b"),   # cmp edi, 9BE32E94
-    (0x041CD0C7, "31c9"),           # xor ecx, ecx   (WaterSimMgr miss)
-    (0x041CD0D0, "0fb791f80c0000"), # unconditional [rcx+CF8] after merge
-    (0x03C63306, "8b05f4ec780a"),   # mov eax, [E3F2000]
-    (0x03C63329, "81ff65171a67"),   # cmp edi, 671A1765
-    (0x03C63388, "31c9"),           # xor ecx, ecx   (ShotTrajectory miss)
+    (sym("EffectParamsAnchorsAnchor7"), "8b0dc83c0708"),   # mov ecx, [E3F2000]
+    (sym("EffectParamsAnchorsAnchor8"), "31d2"),           # xor edx, edx   (trailmap miss)
+    (sym("EffectParamsAnchorsAnchor9"), "85c9"),           # test ecx, ecx
+    (sym("EffectParamsAnchorsAnchor10"), "31c0"),           # xor eax, eax   (trailmapCompute miss)
+    (sym("EffectParamsAnchorsAnchor11"), "488d3d53578d03"),  # lea rdi, ['trailmaprender']
+    (sym("EffectParamsAnchorsAnchor12"), "e8e5a95cfd"),     # call 03948E30
+    (sym("EffectParamsAnchorsAnchor13"), "4889055f8ca606"),  # mov [0CDE70B8], rax   (wrapper)
+    (sym("EffectParamsAnchorsAnchor14"), "48833d65acfa0600"),  # cmp qword [0B1775F8], 0 (cached ShallowWaterSim)
+    (sym("EffectParamsAnchorsAnchor15"), "8b056156220a"),   # mov eax, [E3F2000]
+    (sym("EffectParamsAnchorsAnchor16"), "4181f85a5b6cf2"),  # cmp r8d, F26C5B5A
+    (sym("EffectParamsAnchorsAnchor17"), "31d2"),           # xor edx, edx   (ShallowWaterSim miss)
+    (sym("EffectParamsAnchorsAnchor18"), "0fb78af80c0000"), # unconditional [rdx+CF8] after merge
+    (sym("EffectParamsAnchorsAnchor19"), "e9ffedffff"),     # jmp 041CCA1B   (hit merge)
+    (sym("EffectParamsAnchorsAnchor20"), "8b05b74f220a"),   # mov eax, [E3F2000]
+    (sym("EffectParamsAnchorsAnchor21"), "81ff942ee39b"),   # cmp edi, 9BE32E94
+    (sym("EffectParamsAnchorsAnchor22"), "31c9"),           # xor ecx, ecx   (WaterSimMgr miss)
+    (sym("EffectParamsAnchorsAnchor23"), "0fb791f80c0000"), # unconditional [rcx+CF8] after merge
+    (sym("EffectParamsAnchorsAnchor24"), "8b05f4ec780a"),   # mov eax, [E3F2000]
+    (sym("EffectParamsAnchorsAnchor25"), "81ff65171a67"),   # cmp edi, 671A1765
+    (sym("EffectParamsAnchorsAnchor26"), "31c9"),           # xor ecx, ecx   (ShotTrajectory miss)
 )
 WINDOWS = tuple((site, stock) for site, stock, *_ in PROBES) + ANCHORS
 

@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -65,22 +66,22 @@ def install_nested_display_dimensions(scene_code, scene_code_rva, export_iat_rva
         install(elf, stock, emit)
 
     for factory, call, store, frame_inputs in (
-        (0x03868F2D, "e8cef8ffff", "4889050f586a08", "488d4dd04c8d45e0"),
-        (0x0386B97B, "e810edffff", "4883c420488905dd2d6a08", "488d4da24c8d45b0"),
-        (0x0386B9E1, "e8aaecffff", "4883c4204889055f2d6a08", "488d4d944c8d45b0"),
+        (sym("CreateRetailRow179PackedDisplayTarget"), "e8cef8ffff", "4889050f586a08", "488d4dd04c8d45e0"),
+        (sym("CreateRetailPackedLensDisplayTarget"), "e810edffff", "4883c420488905dd2d6a08", "488d4da24c8d45b0"),
+        (sym("CreateRetailUintDisplayDimensionTarget"), "e8aaecffff", "4883c4204889055f2d6a08", "488d4d944c8d45b0"),
     ):
         checked_call(factory, call, _CHECK, factory, "4889f2")
         publish(factory + 5, store, _ROOT, factory, "4889c2" + frame_inputs)
 
-    publish(0x0386BA08, "488905492d6a08", _ALIAS, 0x0386B9FB, "4889c2")
-    publish(0x0386BA53, "488905062d6a08", _ALIAS, 0x0386BA47, "4889c2")
+    publish(sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor1"), "488905492d6a08", _ALIAS, sym("CreateRetailUintDisplaySampledAlias"), "4889c2")
+    publish(sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor3"), "488905062d6a08", _ALIAS, sym("CreateRetailUintDisplayWritableAlias"), "4889c2")
 
     for factory, releases in (
-        (0x03868F2D, ((0x03865673, "e8a8abcd04"), (0x03868F53, "e8c872cd04"))),
-        (0x0386B97B, ((0x03865685, "e8c6961600"), (0x0386BA7C, "e8cf321600"))),
-        (0x0386B9E1, ((0x038656B3, "e898961600"), (0x0386BAC8, "e883321600"))),
-        (0x0386B9FB, ((0x038656A9, "e8524836fe"), (0x0386BABB, "e840e435fe"))),
-        (0x0386BA47, ((0x03865697, "e8c48836fe"), (0x0386BA98, "e8c32436fe"))),
+        (sym("CreateRetailRow179PackedDisplayTarget"), ((sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor13"), "e8a8abcd04"), (sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor14"), "e8c872cd04"))),
+        (sym("CreateRetailPackedLensDisplayTarget"), ((sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor15"), "e8c6961600"), (sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor16"), "e8cf321600"))),
+        (sym("CreateRetailUintDisplayDimensionTarget"), ((sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor17"), "e898961600"), (sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor18"), "e883321600"))),
+        (sym("CreateRetailUintDisplaySampledAlias"), ((sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor19"), "e8524836fe"), (sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor20"), "e840e435fe"))),
+        (sym("CreateRetailUintDisplayWritableAlias"), ((sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor21"), "e8c48836fe"), (sym("NestedDisplayDimensionsNestedDisplayDimensionsAnchor22"), "e8c32436fe"))),
     ):
         for elf, stock in releases:
             checked_call(elf, stock, _RETIRE, factory, "4889fa")

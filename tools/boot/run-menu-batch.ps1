@@ -341,7 +341,10 @@ $profile | Set-Content (Join-Path $stage 'ps5-menu.cdb') -Encoding ascii
 if ($ObserveTxdDescriptors) { $attachOptions += '--observe-txd-descriptors' }
 if ($ObserveMapStream) { $attachOptions += '--observe-map-stream' }
 if ($PrebuiltPe) {
+    $sidecar = Join-Path (Split-Path -Parent $titleSource) 'skylinevice_arena.svsym'
+    if (-not (Test-Path -LiteralPath $sidecar -PathType Leaf)) { throw "missing $sidecar; reattach the prebuilt PE with its symbol table" }
     Copy-Item -LiteralPath $titleSource -Destination (Join-Path $stage 'retail.exe')
+    Copy-Item -LiteralPath $sidecar -Destination $stage
 } else {
     py -3.12 $attachScript $titleSource (Join-Path $stage 'retail.exe') @attachOptions
     if ($LASTEXITCODE) { exit $LASTEXITCODE }

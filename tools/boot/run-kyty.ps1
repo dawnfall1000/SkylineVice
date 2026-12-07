@@ -9,7 +9,7 @@ serves the system libraries from its HLE. Before any title code runs, the Skylin
 verifies and applies the attach plan (tools/kyty/export_kyty_plan.py) and loads the arena DLL,
 which owns the window, swapchain and pad input through SDL3 (Kyty's presenter is disabled).
 
-/app0 is a staged view of the original dump (-Dump, default G:/GTAVIPS5): every dump entry is
+/app0 is a staged view of the original dump (-Dump, default SKYLINEVICE_DUMP): every dump entry is
 linked into -App0 and the unwrapped retail ELF the plan was exported from is linked in as
 eboot.elf, so Kyty loads exactly that ELF while /app0/sce_module holds the dump's SELF PRXs.
 Never point -Dump at an AnyPS5 stage (its sce_module holds converted *.guest.prx PE files).
@@ -26,11 +26,11 @@ pwsh tools/boot/run-kyty.ps1 -Prefix r72s -Survey -Discovery -AgcSink census/agc
 param(
     [string]$Prefix = (Get-Date -Format 'MMdd-HHmmss'),
     [string]$Kyty = 'target/kyty/build/kyty_emulator.exe',
-    [string]$Plan = 'target/kyty-plan/retail.svkp',
+    [string]$Plan = '',
     [string]$Arena = 'target/wk-r57/release/skylinevice_arena.dll',
-    [string]$Elf = '_decomp/ps5-retail/eboot.elf',
-    [string]$Dump = 'G:/GTAVIPS5',
-    [string]$App0 = 'target/kyty-app0',
+    [string]$Elf = '',
+    [string]$Dump = '',
+    [string]$App0 = '',
     [string]$RunDir = 'target/kyty-run',
     # Map, apply and verify the plan, then exit before any title code (no window, no title run).
     [switch]$DryRun,
@@ -49,11 +49,28 @@ param(
     [string[]]$KytyArgs = @()
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../dump-path.ps1')
+$Dump = Get-SkylineViceDumpRoot $Dump
+$env:SKYLINEVICE_DUMP = $Dump
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Repo([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $repo $path } }
-$Kyty, $Plan, $Arena, $Elf, $App0, $RunDir = ($Kyty, $Plan, $Arena, $Elf, $App0, $RunDir) | ForEach-Object { Repo $_ }
-foreach ($file in $Kyty, $Plan, $Arena, $Elf) {
+$Elf = if ($Elf) { Repo $Elf } else { Join-Path $Dump 'eboot.elf' }
+if (-not (Test-Path -LiteralPath $Elf -PathType Leaf)) {
+    throw "Missing unwrapped ELF $Elf. Unwrap the SKYLINEVICE_DUMP eboot.bin first, or pass -Elf."
+}
+$elfHash = (Get-FileHash -LiteralPath $Elf -Algorithm SHA256).Hash.ToLowerInvariant()
+if (-not $Plan) { $Plan = "target/kyty-plan/$elfHash.svkp" }
+if (-not $App0) { $App0 = "target/kyty-app0/$elfHash" }
+$Kyty, $Plan, $Arena, $App0, $RunDir = ($Kyty, $Plan, $Arena, $App0, $RunDir) | ForEach-Object { Repo $_ }
+$symbolSidecar = [IO.Path]::ChangeExtension($Plan, '.svsym')
+$planSummary = [IO.Path]::ChangeExtension($Plan, '.json')
+foreach ($file in $Kyty, $Plan, $Arena, $symbolSidecar, $planSummary) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "missing $file" }
+}
+$metadata = Get-Content -Raw -LiteralPath $planSummary | ConvertFrom-Json
+if ($metadata.elf_sha256 -ne $elfHash) { throw "Plan $Plan does not identify ELF SHA-256 $elfHash" }
+if ((Get-FileHash -LiteralPath $symbolSidecar -Algorithm SHA256).Hash -ne $metadata.symbols_sha256) {
+    throw "Symbol sidecar $symbolSidecar does not match $planSummary"
 }
 foreach ($prx in 'libc.prx', 'libSceNpCppWebApi.prx') {
     $path = Join-Path $Dump "sce_module/$prx"
@@ -74,7 +91,6 @@ foreach ($entry in Get-ChildItem -LiteralPath $Dump -Force) {
     }
 }
 $eboot = Join-Path $App0 'eboot.elf'
-$elfHash = (Get-FileHash -LiteralPath $Elf -Algorithm SHA256).Hash
 if (-not (Test-Path -LiteralPath $eboot) -or (Get-FileHash -LiteralPath $eboot -Algorithm SHA256).Hash -ne $elfHash) {
     Remove-Item -LiteralPath $eboot -Force -ErrorAction SilentlyContinue
     try { New-Item -ItemType HardLink -Path $eboot -Target $Elf | Out-Null }

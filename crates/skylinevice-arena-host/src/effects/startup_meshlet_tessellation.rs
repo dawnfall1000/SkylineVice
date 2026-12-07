@@ -12,7 +12,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 const FULL_READY: usize = 0x0e40_2031;
-const STARTUP_RETURN: usize = 0x0655_e577;
+static STARTUP_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MeshletTessellationStartupReturn"));
 const TESSELLATION: Registration = Registration {
     name: "meshlet_tessellation",
     effect_key: 0x964d_eeb7,
@@ -114,7 +115,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_meshlet_culling(
     caller: usize,
 ) -> u32 {
     effect_bridge_result("startup meshlet culling effect", || {
-        if image.addr().checked_add(STARTUP_RETURN) != Some(caller) {
+        if image.addr().checked_add((*STARTUP_RETURN)) != Some(caller) {
             return Ok(0);
         }
         let native_prefix = {
@@ -145,7 +146,7 @@ unsafe fn publish_effect(
     registration: &Registration,
 ) -> Result<u32> {
     ensure!(!image.is_null(), "missing meshlet title image");
-    if image.addr().checked_add(STARTUP_RETURN) != Some(caller) {
+    if image.addr().checked_add((*STARTUP_RETURN)) != Some(caller) {
         return Ok(0);
     }
     let full = full_effects()?;

@@ -28,28 +28,29 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 PROLOGUE = "554889e541574156"
-OP_DRAW_INDIRECT = 0x0006B7D0
+OP_DRAW_INDIRECT = sym("EmitRetailDrawIndirectStateFlush_6B7D0")
 WINDOWS = ((OP_DRAW_INDIRECT, PROLOGUE),)
 # Check-only anchors: the stock edges the native contract relies on.
 ANCHORS = (
-    (0x0006B812, "c5f9db0506b0a409"),    # dirty merge, mask 09AB6820 (same as 0008DF6E)
-    (0x0006B83F, "4d8b87a0210100"),      # ctx+121A0 draw callback
-    (0x0006B906, "41c6872421010001"),    # ctx+12124 = 1
-    (0x0006B938, "498b9768900400"),      # ctx+49068 draw modifier (E0000000 gate)
-    (0x0633D990, "554889e541574156"),    # tiled consumer prologue
+    (sym("WeatheringTiledDrawAnchorsAnchor2"), "c5f9db0506b0a409"),    # dirty merge, mask 09AB6820 (same as 0008DF6E)
+    (sym("WeatheringTiledDrawAnchorsAnchor3"), "4d8b87a0210100"),      # ctx+121A0 draw callback
+    (sym("WeatheringTiledDrawAnchorsAnchor4"), "41c6872421010001"),    # ctx+12124 = 1
+    (sym("WeatheringTiledDrawAnchorsAnchor5"), "498b9768900400"),      # ctx+49068 draw modifier (E0000000 gate)
+    (sym("WeatheringTiledDrawAnchorsAnchor6"), "554889e541574156"),    # tiled consumer prologue
     # 0633D99A (`mov rax,[0B3F4EB8]`) is the weathering3 reader window: it is byte-checked
     # and patched there, so it is deliberately not an anchor here (install-order independence).
-    (0x0633D9A1, "448d4c1140"),          # r9d = ecx + edx + 0x40
-    (0x0633D9AA, "40f6c601"),            # test sil,1 (bank half)
-    (0x0633D9C3, "450f44ce"),            # cmove r9d,r14d (half 0 -> slot = bin)
+    (sym("WeatheringTiledDrawAnchorsAnchor7"), "448d4c1140"),          # r9d = ecx + edx + 0x40
+    (sym("WeatheringTiledDrawAnchorsAnchor8"), "40f6c601"),            # test sil,1 (bank half)
+    (sym("WeatheringTiledDrawAnchorsAnchor9"), "450f44ce"),            # cmove r9d,r14d (half 0 -> slot = bin)
     # 0633D9DE (`mov rsi,[0B3F53B8]`, the C09 args object) is the G3 bank-reader window of
     # attach_ps5_row180_c07c08: patched there, so not an anchor here either.
-    (0x0633D9E5, "41c1e604"),            # r14d <<= 4 (command byte offset)
-    (0x0633D9EC, "4489f2"),              # edx = r14d
-    (0x0633D9EF, "e8dcddd2f9"),          # call 0006B7D0
+    (sym("WeatheringTiledDrawAnchorsAnchor10"), "41c1e604"),            # r14d <<= 4 (command byte offset)
+    (sym("WeatheringTiledDrawAnchorsAnchor11"), "4489f2"),              # edx = r14d
+    (sym("DrawWeatheringVariantIndirect"), "e8dcddd2f9"),          # call 0006B7D0
 )
 SYMBOLS = {"draw": b"skylinevice_weathering_tiled_draw"}
 EXPORTS = tuple(SYMBOLS.values())

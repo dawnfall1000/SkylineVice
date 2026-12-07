@@ -36,6 +36,7 @@ if str(_SV_START) not in _SV_sys.path:
 
 import os
 import re
+from installers.symbols import sym
 import struct
 from hashlib import sha256
 from pathlib import Path
@@ -66,14 +67,14 @@ class Master:
 
 
 # 66 C7 05 <disp32> <imm16>; next IP is insn + 9.
-SR = Master('SR (byte_B3F3DD4)', 0x063254DF, 0x0B3F3DD4, '66c705ece80c050101')
-INDIRECT_DIFFUSE = Master('indirect diffuse (byte_B3EFE0C)', 0x062FE613, 0x0B3EFE0C, '66c705f0170f050101')
+SR = Master('SR (byte_B3F3DD4)', sym("SrEnableSrSite1"), sym("SrEnableSrGlobal2"), '66c705ece80c050101')
+INDIRECT_DIFFUSE = Master('indirect diffuse (byte_B3EFE0C)', sym("SrEnableIndirectDiffuseSite3"), sym("SrEnableIndirectDiffuseGlobal4"), '66c705f0170f050101')
 # Following instruction (byte-checked as part of the exact preflight).
 CONTEXT = {
     SR.insn + 9: bytes.fromhex('c605e7e80c0501'),               # mov byte [B3F3DD6], 1
     INDIRECT_DIFFUSE.insn + 9: bytes.fromhex('c605eb170f0501'),  # mov byte [B3EFE0E], 1
     # Creator gate that makes DD4=0 a clean early return: cmp byte [B3F3DD4],1; jz +0x1f
-    0x0632641C: bytes.fromhex('803db1d90c0501741f'),
+    sym("SrEnableContextSite5"): bytes.fromhex('803db1d90c0501741f'),
 }
 
 
@@ -128,8 +129,8 @@ def preflight(read):
             raise ValueError(f'Unexpected SR enable context at ELF {site:#010x}: {got.hex()}')
         seen[site] = got
     # The creator's gate must test the same cell.
-    disp, = struct.unpack_from('<i', CONTEXT[0x0632641C], 2)
-    if 0x0632641C + 7 + disp != SR.cell:
+    disp, = struct.unpack_from('<i', CONTEXT[sym("SrEnableContextSite5")], 2)
+    if sym("SrEnableContextSite5") + 7 + disp != SR.cell:
         raise ValueError('SR creator gate tests another cell')
     return seen
 

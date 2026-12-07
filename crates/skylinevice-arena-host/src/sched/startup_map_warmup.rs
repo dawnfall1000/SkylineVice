@@ -190,7 +190,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_warmup(image: *con
             fixed(map_color(0xca)?, depth_ge, raster[1]),
             fixed(map_color(0xca)?, map_depth(0xd0)?, raster[0]),
         ];
-        let exterior_row = unsafe { image.add(0x0af1_9b74).read() };
+        let exterior_row = unsafe { image.add((sv_core::sym!("MapWarmupSkylinevicePrepareStartupMapWarmupImageOperand1") + 0x10000)).read() };
         for row in [2, usize::from(exterior_row)] {
             cache.warm_effect(
                 &minimap, "minimap", &mesh(&minimap, "minimap", row)?,
@@ -211,7 +211,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_warmup(image: *con
             fixed(map_color(0xcc)?, stencil_ne, raster[0]),
             fixed(map_color(0xcc)?, depth_ge, raster[0]),
         ];
-        let interior_row = unsafe { image.add(0x0af1_9b70).read() };
+        let interior_row = unsafe { image.add((sv_core::sym!("MapWarmupSkylinevicePrepareStartupMapWarmupImageOperand2") + 0x10000)).read() };
         for row in [2, usize::from(interior_row)] {
             cache.warm_effect(
                 &interior, "minimap_interior", &mesh(&interior, "minimap_interior", row)?,

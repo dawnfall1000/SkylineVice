@@ -1,7 +1,7 @@
 """Preflight, x64 thunk fixture and Rust/RTX tests for the ambient_map grid arm.
 
 Usage: py -3.12 tools/title-startup/tests/post/test_ps5_ambient_compute.py --scratch <dir> [--vulkan]
-The Rust tests read the local dump (G:/GTAVIPS5/shaders.rpf, or
+The Rust tests read the local dump ($SKYLINEVICE_DUMP/shaders.rpf, or
 SKYLINEVICE_SHADERS_RPF). No title shader bytes are stored in the repository.
 """
 

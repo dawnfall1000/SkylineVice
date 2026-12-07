@@ -17,7 +17,8 @@ pub static skylinevice_startup_texture_compression_native: AtomicU8 = AtomicU8::
 
 const EFFECT_KEY: u32 = 0xb4dd_c514;
 const EFFECT_NAME: &str = "texturecompression";
-const FULL_READY_RVA: usize = 0x0e40_2031;
+static FULL_READY_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailFullModeOneFxdbReady") + 0x10000);
 const RECIPE_KEYS: [u32; 5] = [
     0xa628_663d,
     0x23d9_adf5,
@@ -101,7 +102,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_texture_compression(
     effect_bridge_result("startup texture compression cache", || {
         ensure!(!image.is_null(), "missing compression title image");
         let full = full_effects()?;
-        ensure!(unsafe { image.add(FULL_READY_RVA).read() } == 1, "stock full FXDB ready byte is cold");
+        ensure!(unsafe { image.add((*FULL_READY_RVA)).read() } == 1, "stock full FXDB ready byte is cold");
         let Some((ordinal, effect, source)) = full.effect_catalogs().into_iter()
             .find_map(|source| source.effect_by_hash(EFFECT_KEY).map(|(ordinal, effect)| (ordinal, effect, source)))
         else {

@@ -21,6 +21,10 @@ import ctypes as C
 import json
 import os
 from pathlib import Path
+
+import sys as _dump_sys
+_dump_sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from dump_path import optional_shaders_rpf
 import shutil
 import struct
 import subprocess
@@ -309,10 +313,12 @@ if __name__ == '__main__':
     p.add_argument('--elf', type=Path, default=ROOT / '_decomp/ps5-retail/eboot.elf')
     p.add_argument('--pe', type=Path, default=ROOT / 'target/ps5-boot-current/retail.exe')
     p.add_argument('--vulkan', action='store_true')
-    p.add_argument('--archive', type=Path, default=Path('G:/GTAVIPS5/shaders.rpf'))
+    p.add_argument('--archive', type=Path)
     p.add_argument('--crate', type=Path, default=WORK / 'crate')
     p.add_argument('--source-fixture', type=Path, default=ROOT / 'target/wk-terrain5/fixture')
     args = p.parse_args()
     preflight(args.elf, args.pe)
     if args.vulkan:
-        gpu(args.crate, args.source_fixture, args.archive)
+        archive = args.archive or optional_shaders_rpf()
+        if archive is not None:
+            gpu(args.crate, args.source_fixture, archive)

@@ -35,6 +35,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "title-startup"))
+from installers.symbols import select_cli, sym  # noqa: E402
+if __name__ == "__main__":
+    select_cli()
 
 import r25_witness_gen as g  # noqa: E402
 import r36_c2_witness as c2  # noqa: E402
@@ -59,7 +63,7 @@ EXTRAS = [  # name, source, plain-bp file to scan for reserved addresses
     ("r50-r4-audio.cdb", "D:/SkylineVice/target/wk-r50-r4/r50-r4-audio.cdb"),
     ("r51-s6-command-span.cdb", str(HERE.parent / "census/r51-s6-command-span.cdb")),
     ("r52-u6-witness.cdb", "D:/SkylineVice/target/census/r52-u6-witness.cdb"),
-    ("ps5-scaleform-store-load.cdb", str(HERE.parent / "title-startup/ps5-scaleform-store-load.cdb")),
+    ("ps5-scaleform-store-load.cdb", str(HERE / "ps5-scaleform-store-load.cdb")),
     ("r51-s10-pad-engine-witness.cdb", str(HERE / "r51-s10-pad-engine-witness.cdb")),
 ]
 
@@ -288,7 +292,7 @@ def write_menu(elf, pe, args, outdir, reserved, extras_out):
     specs = w1.new_specs(g.W, g.q, g.d, g.dump, g.cells, g.G)
     specs += r51_s11_probes.s11_specs(g.W, g.q, g.d, g.dump, g.cells, g.G)
     base = list(menu.probes(specs))
-    more, ledger = menu_fragments.read_fragments(args.menu_fragment, base)
+    more, ledger = menu_fragments.read_fragments(args.menu_fragment, base, sym)
     em = ProfEmitter(elf, pe, "menu", outdir)
     for reg in menu.SCOPE_REGS:
         em.regs.remove(reg)
@@ -334,6 +338,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--elf", type=Path, default=Path("D:/SkylineVice/_decomp/ps5-retail/eboot.elf"))
     ap.add_argument("--pe", type=Path, required=True, help="the exact staged retail.exe that will boot")
+    ap.add_argument("--symbols", type=Path, help="resolved ELF symbols (default: retail 1.0 carrier)")
+    ap.add_argument("--symbols-dir", type=Path, help="search this directory for <eboot SHA-256>.tsv")
     ap.add_argument("--outdir", type=Path, required=True)
     ap.add_argument("--native-hot", action="store_true", help="migrated owners print the 5 r25 hot sites natively")
     ap.add_argument("--row252-js", type=Path, help="row-252 decoder script (debugger-safe path, no spaces)")
@@ -341,6 +347,8 @@ def main() -> int:
     ap.add_argument("--menu", action="store_true", help="compose only the named menu profile")
     ap.add_argument("--menu-fragment", action="append", type=Path, default=[], help="reviewed owner JSON (repeat)")
     args = ap.parse_args()
+    if args.menu and not args.menu_fragment:
+        args.menu_fragment = sorted(HERE.glob("r56-menu-*.json"))
     outdir = args.outdir.resolve()
     outdir.mkdir(parents=True, exist_ok=True)
     row252_js = None

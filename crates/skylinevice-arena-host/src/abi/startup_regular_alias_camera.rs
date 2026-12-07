@@ -41,11 +41,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const SHIFT: usize = 0x10000;
 /// `0DCCA198`: camera-list alias published at `0196055C`.
-const ALIAS_ELF: usize = 0x0DCC_A198;
+static ALIAS_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RegularAliasCameraAliasElf"));
 /// `0A2EA158`: vptr the publisher matches (`01960542 lea r8,[0A2EA158]`).
-const ALIAS_VTABLE_ELF: usize = 0x0A2E_A158;
+static ALIAS_VTABLE_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RegularAliasCameraAliasVtableElf"));
 /// `0A3E9CC8`: weak override tested at `00136B5F`.
-const WEAK_OVERRIDE_ELF: usize = 0x0A3E_9CC8;
+static WEAK_OVERRIDE_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ArenaAttachGlobal1411"));
 
 static ADMITTED: AtomicU64 = AtomicU64::new(0);
 
@@ -67,14 +70,14 @@ pub unsafe extern "sysv64" fn skylinevice_admit_regular_alias_camera(
         let qword = |elf: usize| unsafe { image.add(SHIFT + elf).cast::<usize>().read_unaligned() };
         ensure!(mode == 1, "alias camera activation mode {mode} is not the stock 1");
         ensure!(unsafe { regular_frame_admitted(image) }, "alias camera outside an admitted regular frame");
-        let alias = qword(ALIAS_ELF);
+        let alias = qword((*ALIAS_ELF));
         ensure!(alias != 0 && camera == alias + 0x10, "camera {camera:#x} is not the published list alias {alias:#x}+0x10");
         let vptr = unsafe { (alias as *const usize).read_unaligned() };
         ensure!(
-            vptr == image as usize + SHIFT + ALIAS_VTABLE_ELF,
+            vptr == image as usize + SHIFT + (*ALIAS_VTABLE_ELF),
             "camera-list alias class changed (vptr {vptr:#x})"
         );
-        ensure!(qword(WEAK_OVERRIDE_ELF) == 0, "camera activation weak override 0A3E9CC8 is published");
+        ensure!(qword((*WEAK_OVERRIDE_ELF)) == 0, "camera activation weak override 0A3E9CC8 is published");
         ensure!(
             unsafe {
                 tls.sub(0x28).cast::<usize>().read_unaligned() == 0

@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -46,21 +47,21 @@ def install_row179_avg_luminance(scene_code, scene_code_rva, export_iat_rva, app
 
     def declaration(thunk):
         publish(thunk, "prepare")
-        thunk.rel("e8", _pe(0x01C9CC60))
+        thunk.rel("e8", _pe(sym("ArenaAttachSite1238")))
         thunk.emit("ff88000c0000")  # 02993C57 scope decrement
-        thunk.resume(0x02993EA4)
+        thunk.resume(sym("Row179AvgLuminanceDeclarationSite4"))
         thunk.at("stock")
         thunk.restore()
         # Preserve the title return address observed by the required lookup.
         thunk.emit("50")
-        thunk.rel("488d05", _pe(0x02993C4B))
+        thunk.rel("488d05", _pe(sym("Row179AvgLuminanceDeclarationSite24")))
         thunk.emit("48870424")
-        thunk.rel("e9", _pe(0x03948FC0))
+        thunk.rel("e9", _pe(sym("RequireRetailRegisteredShaderEffect")))
 
     def configurations(thunk):
         publish(thunk, "publish")
-        thunk.rel("488b0d", _pe(0x0A3E9FA8))  # 062B0424 stack-cookie pointer
-        thunk.resume(0x062B0432)
+        thunk.rel("488b0d", _pe(sym("PrimTextureviewGuardSlot")))  # 062B0424 stack-cookie pointer
+        thunk.resume(sym("Row179AvgLuminanceConfigurationsSite5"))
         thunk.at("stock")
         thunk.restore()
         thunk.replay(3, 7)
@@ -73,9 +74,9 @@ def install_row179_avg_luminance(scene_code, scene_code_rva, export_iat_rva, app
         thunk.restore()
         thunk.replay(3, 11)
 
-    install(0x02993C46, "e87553fb00", declaration)
-    install(0x062B0278, "488b0569efc505", configurations)
-    install(0x03866006, "48c705a7d7690800000000", retire)
+    install(sym("Row179AvgLuminanceRow179AvgLuminanceAnchor1"), "e87553fb00", declaration)
+    install(sym("Row179AvgLuminanceRow179AvgLuminanceAnchor2"), "488b0569efc505", configurations)
+    install(sym("Row179AvgLuminanceRow179AvgLuminanceAnchor3"), "48c705a7d7690800000000", retire)
 
     def guard(thunk):
         thunk.test_mask("native", 1)
@@ -86,22 +87,22 @@ def install_row179_avg_luminance(scene_code, scene_code_rva, export_iat_rva, app
     # Each selected load of the legacy receiver+90 pointer is followed by
     # pass binding or a direct technique table dereference.
     for site, stock in (
-        (0x000F248F, "488b3d2213e10b"),
-        (0x000F2913, "488b3d9e0ee10b"),
-        (0x000F3623, "4c8b2d8e01e10b"),
-        (0x000F4227, "488b1d8af5e00b"),
-        (0x000F7133, "4c8b357ec6e00b"),
-        (0x000F76C3, "4c8b35eec0e00b"),
-        (0x000F7CA5, "4c8b3d0cbbe00b"),
-        (0x000F8273, "4c8b353eb5e00b"),
-        (0x000F8828, "4c8b2d89afe00b"),
-        (0x000F8D88, "488b1d29aae00b"),
-        (0x000FAEC2, "4c8b35ef88e00b"),
-        (0x031805F0, "488b1dc131d808"),
-        (0x03840B3A, "488b3d772c6c08"),
-        (0x03856E71, "4c8b3540c96a08"),
-        (0x03858910, "4c8b35a1ae6a08"),
-        (0x062B0858, "488b1d592fc505"),
-        (0x062B0A6D, "488b1d442dc505"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor6"), "488b3d2213e10b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor7"), "488b3d9e0ee10b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor8"), "4c8b2d8e01e10b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor9"), "488b1d8af5e00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor10"), "4c8b357ec6e00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor11"), "4c8b35eec0e00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor12"), "4c8b3d0cbbe00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor13"), "4c8b353eb5e00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor14"), "4c8b2d89afe00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor15"), "488b1d29aae00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor16"), "4c8b35ef88e00b"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor17"), "488b1dc131d808"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor18"), "488b3d772c6c08"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor19"), "4c8b3540c96a08"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor20"), "4c8b35a1ae6a08"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor21"), "488b1d592fc505"),
+        (sym("Row179AvgLuminanceRow179AvgLuminanceAnchor22"), "488b1d442dc505"),
     ):
         install(site, stock, guard)

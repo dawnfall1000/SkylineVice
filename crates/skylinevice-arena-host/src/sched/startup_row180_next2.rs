@@ -44,7 +44,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 const PE_SHIFT: usize = 0x10000;
 /// Upper bound of retail ELF code (`plt_*` stubs start at `08F66580`).
-const ELF_CODE_END: usize = 0x0900_0000;
+static ELF_CODE_END: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Next2ElfCodeEnd"));
 
 /// Stock entry hooked by `attach_ps5_row180_next2.py`.
 #[allow(dead_code)]
@@ -72,7 +73,7 @@ pub(crate) fn fallback_id(
 pub(crate) fn caller_in_image(image: usize, guest_return: usize) -> bool {
     guest_return
         .checked_sub(image.wrapping_add(PE_SHIFT))
-        .is_some_and(|elf| elf < ELF_CODE_END)
+        .is_some_and(|elf| elf < (*ELF_CODE_END))
 }
 
 /// Stock misses seen / answered natively (witness for the first normal boot).
@@ -184,7 +185,7 @@ mod tests {
         let at = |elf: usize| image + PE_SHIFT + elf;
         assert!(caller_in_image(image, at(0x0252_f38e)));
         assert!(caller_in_image(image, at(0x08f6_657f)));
-        assert!(!caller_in_image(image, at(ELF_CODE_END)));
+        assert!(!caller_in_image(image, at((*ELF_CODE_END))));
         assert!(!caller_in_image(image, image + PE_SHIFT - 1));
         assert!(!caller_in_image(image, 0));
         assert!(!caller_in_image(image, usize::MAX));

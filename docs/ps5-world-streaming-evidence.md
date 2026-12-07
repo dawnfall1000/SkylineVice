@@ -4,7 +4,7 @@ The local retail dump contains distinct level, navigation, texture and BVH packa
 
 ## Retail files and layout
 
-Read-only inspection of `G:/GTAVIPS5` found these sizes and header bytes. Offsets are physical file offsets. The embedded hits repeat the surrounding RPF header structure as well as the magic. Member identities, index field meanings, compressed extents and offset bases still need the title's mounted index or reader.
+Read-only inspection of `$SKYLINEVICE_DUMP` found these sizes and header bytes. Offsets are physical file offsets. The embedded hits repeat the surrounding RPF header structure as well as the magic. Member identities, index field meanings, compressed extents and offset bases still need the title's mounted index or reader.
 
 | File | Bytes | Observed header layout |
 |---|---:|---|

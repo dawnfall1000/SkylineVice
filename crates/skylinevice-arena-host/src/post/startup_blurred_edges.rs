@@ -42,11 +42,11 @@ pub(crate) fn blurred_edges(image: usize) -> Result<Option<Arc<BlurredEdges>>> {
 // Probe the same key table as 039490C1..0394917A. Any hit leaves original
 // lookup and its exact result handling in charge, including a zero record.
 unsafe fn stock_has_effect(image: *const u8) -> Result<bool> {
-    let capacity = unsafe { image.add(0x0e40_2000).cast::<u32>().read_unaligned() };
+    let capacity = unsafe { image.add((sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000)).cast::<u32>().read_unaligned() };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { image.add(0x0e40_2008).cast::<*const u8>().read_unaligned() };
+    let rows = unsafe { image.add((sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000)).cast::<*const u8>().read_unaligned() };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"

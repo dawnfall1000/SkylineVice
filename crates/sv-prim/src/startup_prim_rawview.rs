@@ -44,7 +44,8 @@ pub const ELF_TO_PE: usize = 0x10000;
 pub const RAW_VIEW_ENTRY: u32 = 0x0135_DB40;
 pub const DEFERRED_VIEW_DESTROY: u32 = 0x0852_1AA0;
 const VIEW_VTABLE_ELF: usize = 0x0a29_5f50;
-const BITS_PER_FORMAT_ELF: usize = 0x09e8_dc40;
+static BITS_PER_FORMAT_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEngineSelectorStrideBits"));
 const VIEW_TYPE_RAW: u8 = 0x14;
 /// Root kinds whose explicit selector is a byte width (bitset 0x308000080000).
 const WIDTH_SELECTOR_KINDS: u64 = 0x3080_0008_0000;
@@ -219,7 +220,7 @@ fn bits_per_element(image: usize, selector: u32) -> Result<u32> {
     if byte == 0 || byte >= 0x80 {
         return Ok(0);
     }
-    u32_at(image + ELF_TO_PE + BITS_PER_FORMAT_ELF + 4 * usize::from(byte - 1))
+    u32_at(image + ELF_TO_PE + (*BITS_PER_FORMAT_ELF) + 4 * usize::from(byte - 1))
 }
 
 /// Element width used by the stock clamp and offset (`0135DC16..0135DC2C`).
@@ -816,9 +817,9 @@ mod tests {
     use super::*;
 
     fn guest_image(bits: &[(u8, u32)]) -> Vec<u8> {
-        let mut g = vec![0u8; ELF_TO_PE + BITS_PER_FORMAT_ELF + 0x200];
+        let mut g = vec![0u8; ELF_TO_PE + (*BITS_PER_FORMAT_ELF) + 0x200];
         for &(sel, b) in bits {
-            let at = ELF_TO_PE + BITS_PER_FORMAT_ELF + 4 * usize::from(sel - 1);
+            let at = ELF_TO_PE + (*BITS_PER_FORMAT_ELF) + 4 * usize::from(sel - 1);
             g[at..at + 4].copy_from_slice(&b.to_le_bytes());
         }
         g

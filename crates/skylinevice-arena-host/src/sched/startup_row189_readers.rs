@@ -29,7 +29,8 @@ pub(crate) const STOCK: u32 = 0;
 pub(crate) const STOP: u32 = 2;
 
 const SHIFT: usize = 0x10000;
-pub(crate) const SITE_GATE: usize = 0x0325_7b2e;
+pub(crate) static SITE_GATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ReadersGate"));
 /// Vehicle interior list `D65C1C0 {capacity, count, ptr}`: the gate compares `count`.
 pub(crate) const LIST_COUNT: usize = 0x0d65_c1c4;
 pub(crate) const OPT_IN_ENV: &str = "SKYLINEVICE_ROW189_VEHICLE_CUTS";
@@ -99,7 +100,7 @@ fn guard_patched(image: usize) -> bool {
     if image == 0 {
         return false;
     }
-    let at = image + SHIFT + SITE_GATE;
+    let at = image + SHIFT + (*SITE_GATE);
     unsafe { (at as *const u8).read_volatile() == 0xe9 }
 }
 
@@ -128,7 +129,7 @@ pub(crate) fn gate_counts() -> (u64, u64) {
 /// `image` is the guest image base; the cell is byte-checked by the installer.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row189_readers_gate(image: usize, site: u32) -> u32 {
-    if image == 0 || site as usize != SITE_GATE {
+    if image == 0 || site as usize != (*SITE_GATE) {
         return STOP;
     }
     let count = unsafe { ((image + SHIFT + LIST_COUNT) as *const u32).read_volatile() };

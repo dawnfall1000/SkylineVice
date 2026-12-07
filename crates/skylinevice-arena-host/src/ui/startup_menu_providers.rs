@@ -68,7 +68,8 @@ pub(crate) mod im_rects;
 const PE_SHIFT: usize = 0x10000;
 // ---- engine cells (ELF VA)
 const IM_EFFECT_CELL: usize = 0x0E7B_B868;
-const IM_TECHNIQUE_CELL: usize = 0x0E7B_B870;
+static IM_TECHNIQUE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEarlyImDefaultPosCpvTechnique"));
 const COLOR_TABLE: usize = 0x0E38_9002;
 const COLOR_RECORD: usize = 0x44;
 const DEPTH_TABLE: usize = 0x0E38_5E9A;

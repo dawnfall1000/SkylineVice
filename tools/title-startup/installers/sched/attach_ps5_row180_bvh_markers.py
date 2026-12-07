@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -23,22 +24,22 @@ _RETIRE = b"skylinevice_retire_row180_bvh_marker"
 EXPORTS = (_PREPARE, _MASK, _RETIRE)
 
 _PUBLISH = (
-    (0x064D422D, "e88e4ba6fc"),
-    (0x064D4248, "e8734ba6fc"),
-    (0x064D4263, "e8584ba6fc"),
+    (sym("Row180BvhMarkersPublishAnchor1"), "e88e4ba6fc"),
+    (sym("Row180BvhMarkersPublishAnchor2"), "e8734ba6fc"),
+    (sym("Row180BvhMarkersPublishAnchor3"), "e8584ba6fc"),
 )
 _READS = (
-    (0x03235BE0, "488b1d491fb808", 0),
-    (0x03236653, "488b1dd614b808", 0),
-    (0x032367AB, "4c8b258613b808", 1),
-    (0x032368D7, "488b356212b808", 1),
-    (0x06413814, "488b3d1d439a05", 1),
-    (0x082106C2, "4c8b257774ba03", 2),
+    (sym("Row180BvhMarkersReadsAnchor4"), "488b1d491fb808", 0),
+    (sym("Row180BvhMarkersReadsAnchor5"), "488b1dd614b808", 0),
+    (sym("Row180BvhMarkersReadsAnchor6"), "4c8b258613b808", 1),
+    (sym("Row180BvhMarkersReadsAnchor7"), "488b356212b808", 1),
+    (sym("Row180BvhMarkersReadsAnchor8"), "488b3d1d439a05", 1),
+    (sym("Row180BvhMarkersReadsAnchor9"), "4c8b257774ba03", 2),
 )
 _RETIREMENT = (
-    (0x063F1701, "488b3d30649c05", 1),
-    (0x063F1718, "488b3d11649c05", 0),
-    (0x063F1728, "488b3d11649c05", 2),
+    (sym("Row180BvhMarkersRetirementAnchor10"), "488b3d30649c05", 1),
+    (sym("Row180BvhMarkersRetirementAnchor11"), "488b3d11649c05", 0),
+    (sym("Row180BvhMarkersRetirementAnchor12"), "488b3d11649c05", 2),
 )
 
 
@@ -63,8 +64,8 @@ def install_row180_bvh_markers(scene_code, scene_code_rva, export_iat_rva,
         patches.append((_pe(elf), original, addr, b"\xe9"))
         return _Thunk(addr, _pe(elf), original, iats)
 
-    check(0x02F38E9F, "488b055a60480b")
-    check(0x02F38EB9, "48c7041000000000")
+    check(sym("LoadRetailNamedRegistryRecordBacking"), "488b055a60480b")
+    check(sym("ZeroRetailNamedRegistryRecordSlot"), "48c7041000000000")
     for (elf, original), next_bytes in zip(_PUBLISH, (
         "488d3dff388e05", "488d3dec388e05", "813d263c8e05ff170000",
     ), strict=True):
@@ -84,7 +85,7 @@ def install_row180_bvh_markers(scene_code, scene_code_rva, export_iat_rva,
         thunk.emit("50")
         thunk.rel("488d05", _pe(elf + 5))
         thunk.emit("48870424")
-        thunk.rel("e9", _pe(0x02F38DC0))
+        thunk.rel("e9", _pe(sym("ConstructRetailNamedRecordRegistryShell")))
         fragment.extend(thunk.finish())
 
     for elf, original, index in _READS:

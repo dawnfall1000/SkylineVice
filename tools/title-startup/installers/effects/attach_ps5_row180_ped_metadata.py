@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _move
 
@@ -21,17 +22,17 @@ EXPORTS = (b"skylinevice_startup_ped_effect_metadata",)
 
 
 def install_row180_ped_metadata(scene_code, scene_code_rva, export_iat_rva, app_retarget):
-    site = 0x0418A035
+    site = sym("Row180PedMetadataSite")
     address = scene_code_rva + len(scene_code)
     stock = "e886ef7bff"
     thunk = _Thunk(address, _pe(site), stock, {"metadata": export_iat_rva(EXPORTS[0])})
 
     # This constructor return and the row 180 parent's return must both match.
-    thunk.rel("488d05", _pe(0x04189F66))
+    thunk.rel("488d05", _pe(sym("ReturnToRetailPedStartupParentAfterSamplerInitializer")))
     thunk.emit("48394508")
     thunk.rel("0f85", "stock")
     thunk.emit("488b4d00")
-    thunk.rel("488d05", _pe(0x064D3CB5))
+    thunk.rel("488d05", _pe(sym("Row180GeometryRow180GeometryAnchor2")))
     thunk.emit("48394108")
     thunk.rel("0f85", "stock")
 
@@ -47,7 +48,7 @@ def install_row180_ped_metadata(scene_code, scene_code_rva, export_iat_rva, app_
     thunk.emit("4189c7")  # R15D = exact metadata key.
     thunk.restore()
     thunk.emit("4c89b570ffffff4c8b9578ffffff")  # Original name spill and map receiver.
-    thunk.resume(0x0418A0BA)
+    thunk.resume(sym("Row180PedMetadataRow180PedMetadataSite2"))
 
     thunk.at("stock")
     thunk.restore()
@@ -55,7 +56,7 @@ def install_row180_ped_metadata(scene_code, scene_code_rva, export_iat_rva, app_
     thunk.emit("50")
     thunk.rel("488d05", _pe(site + 5))
     thunk.emit("48870424")
-    thunk.rel("e9", _pe(0x03948FC0))
+    thunk.rel("e9", _pe(sym("RequireRetailRegisteredShaderEffect")))
 
     code = thunk.finish()
     app_retarget(_pe(site), stock, address, b"\xe9")

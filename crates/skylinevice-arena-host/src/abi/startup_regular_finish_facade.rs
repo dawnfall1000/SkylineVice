@@ -112,7 +112,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                 frame.mode = Some(0xc0);
                 // Stock 0x01A1D7FD..D861, using both real clock samples.
                 let first = unsafe { tick() };
-                unsafe { image.add(0x0e0f_75d0).cast::<u64>().write_unaligned(first) };
+                unsafe { image.add((sv_core::sym!("RetailFrameEndGlobalClockSample") + 0x10000)).cast::<u64>().write_unaligned(first) };
                 crate::startup_heartbeat_witness::note_frame_end(image, u64::from(key.epoch()));
                 let second = unsafe { tick() };
                 let prefix = calculate_worker_interval(scale, start, first, second, old)?;

@@ -18,6 +18,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import hashlib
 import struct
 
@@ -25,27 +26,27 @@ from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_prepare_row180_weathering", b"skylinevice_drop_row180_weathering")
-DECLARE = (0x0252F389, "e8329c4101")
-SECOND = (0x0252F83C, "488b0d7556ec08")
-BUFFER = (0x0252F803, "e868fb6e00")
-RECIPE = (0x0252F993, "488b051e55ec08")
+DECLARE = (sym("Row180WeatheringDeclareAnchor2"), "e8329c4101")
+SECOND = (sym("Row180WeatheringSecondAnchor3"), "488b0d7556ec08")
+BUFFER = (sym("Row180WeatheringBufferAnchor4"), "e868fb6e00")
+RECIPE = (sym("Row180WeatheringRecipeAnchor5"), "488b051e55ec08")
 CALLS = (
-    0x0252F3EC, 0x0252F3FF, 0x0252F412, 0x0252F425, 0x0252F438, 0x0252F44B,
-    0x0252F45E, 0x0252F471, 0x0252F484, 0x0252F497, 0x0252F4AD, 0x0252F4C3,
-    0x0252F4D9, 0x0252F4EF, 0x0252F505, 0x0252F51B, 0x0252F531, 0x0252F547,
-    0x0252F55D, 0x0252F573, 0x0252F589, 0x0252F59C, 0x0252F5AF, 0x0252F5F5,
-    0x0252F619, 0x0252F64E, 0x0252F672, 0x0252F696, 0x0252F6BA, 0x0252F6CD,
-    0x0252F6E0, 0x0252F7A5, 0x0252F8A4, 0x0252F8BA, 0x0252F8D0, 0x0252F8E6,
-    0x0252F8F9, 0x0252F90F, 0x0252F925, 0x0252F938, 0x0252FACD, 0x0252FAE0,
+    sym("Row180WeatheringCallsSite6"), sym("Row180WeatheringCallsSite7"), sym("Row180WeatheringCallsSite8"), sym("Row180WeatheringCallsSite9"), sym("Row180WeatheringCallsSite10"), sym("Row180WeatheringCallsSite11"),
+    sym("Row180WeatheringCallsSite12"), sym("Row180WeatheringCallsSite13"), sym("Row180WeatheringCallsSite14"), sym("Row180WeatheringCallsSite15"), sym("Row180WeatheringCallsSite16"), sym("Row180WeatheringCallsSite17"),
+    sym("Row180WeatheringCallsSite18"), sym("Row180WeatheringCallsSite19"), sym("Row180WeatheringCallsSite20"), sym("Row180WeatheringCallsSite21"), sym("Row180WeatheringCallsSite22"), sym("Row180WeatheringCallsSite23"),
+    sym("Row180WeatheringCallsSite24"), sym("Row180WeatheringCallsSite25"), sym("Row180WeatheringCallsSite26"), sym("Row180WeatheringCallsSite27"), sym("Row180WeatheringCallsSite28"), sym("Row180WeatheringCallsSite29"),
+    sym("Row180WeatheringCallsSite30"), sym("Row180WeatheringCallsSite31"), sym("Row180WeatheringCallsSite32"), sym("Row180WeatheringCallsSite33"), sym("Row180WeatheringCallsSite34"), sym("Row180WeatheringCallsSite35"),
+    sym("Row180WeatheringCallsSite36"), sym("Row180WeatheringCallsSite37"), sym("Row180WeatheringCallsSite38"), sym("Row180WeatheringCallsSite39"), sym("Row180WeatheringCallsSite40"), sym("Row180WeatheringCallsSite41"),
+    sym("Row180WeatheringCallsSite42"), sym("Row180WeatheringCallsSite43"), sym("Row180WeatheringCallsSite44"), sym("Row180WeatheringCallsSite45"), sym("Row180WeatheringCallsSite46"), sym("Row180WeatheringCallsSite47"),
 )
-SEMANTIC = 0x0299ADE0
+SEMANTIC = sym("LookupClassedFxdbSemanticId")
 SEM_WINDOWS = tuple((va, (b'\xe8' + struct.pack('<i', SEMANTIC - va - 5)).hex()) for va in CALLS)
 WINDOWS = (DECLARE, SECOND, BUFFER, RECIPE, *SEM_WINDOWS)
 ANCHORS = (
-    (0x09C59639, '77656174686572696e6700'),
-    (0x064D68BD, 'e88e8a05fc'),
+    (sym("Row180WeatheringAnchorsAnchor50"), '77656174686572696e6700'),
+    (sym("Row180WeatheringAnchorsAnchor51"), 'e88e8a05fc'),
 )
-_BODY = (0x0252F350, 0x0252FC29, 'c598496ab27acc141944cac12194f842fb57dcf36d7b6424bf4ede9e021b62ae')
+_BODY = (sym("Row180WeatheringBodySite48"), sym("Row180WeatheringBodySite49"), 'c598496ab27acc141944cac12194f842fb57dcf36d7b6424bf4ede9e021b62ae')
 
 
 def install_row180_weathering(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
@@ -81,9 +82,9 @@ def install_row180_weathering(scene_code, scene_code_rva, export_iat_rva, app_re
     t.rel('0f84', 'stock')
     t.restore()
     t.emit('488b43708a10')  # selector 0 in DL
-    t.rel('8815', _pe(0x0B3F4EC0))
+    t.rel('8815', _pe(sym("Row180Weathering3BuildGlobal45")))
     t.emit('8a5001')  # selector 1; stock 0252F3E3 stores DL
-    t.resume(0x0252F3DC)
+    t.resume(sym("Row180Weathering3BuildSite42"))
     t.at('stock')
     t.restore()
     stock_call(t, DECLARE[0])
@@ -93,11 +94,11 @@ def install_row180_weathering(scene_code, scene_code_rva, export_iat_rva, app_re
     t.emit('9c48837b7000')  # pushfq; cmp qword [rbx+70],0
     t.rel('0f84', 'stock')
     t.emit('9d')
-    t.rel('668905', _pe(0x0B3F55DC))  # replay original state ID publication from AX
+    t.rel('668905', _pe(sym("Row180Weathering3BuildGlobal46")))  # replay original state ID publication from AX
     t.emit('4189c6488b43708a5002')   # replay mov r14d,eax; DL=selector 2
-    t.rel('8815', _pe(0x0B3F54B8))
+    t.rel('8815', _pe(sym("Row180Weathering3BuildGlobal47")))
     t.emit('8a5003')  # selector 3; stock 0252F89B stores DL
-    t.resume(0x0252F894)
+    t.resume(sym("Row180Weathering3BuildSite43"))
     t.at('stock')
     t.emit('9d')
     t.replay(3, 7)

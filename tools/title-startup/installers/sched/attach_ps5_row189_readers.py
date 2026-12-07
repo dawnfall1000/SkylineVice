@@ -19,6 +19,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -26,26 +27,26 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 _SYMBOLS = {"gate": b"skylinevice_row189_readers_gate"}
 EXPORTS = tuple(_SYMBOLS.values())
 
-GATE = 0x03257B2E
+GATE = sym("Row189ReadersGate")
 GATE_STOCK = "833d8f46400a00" "0f84d7040000"  # cmp [0D65C1C4],0 ; jz 03258012
-LIST_COUNT = 0x0D65C1C4
-GATE_SKIP = 0x03258012  # stock target of the jz (no vehicle list)
-GATE_FALL = 0x03257B3B  # first block of the vehicle draw
+LIST_COUNT = sym("Row189ReadersListCount")
+GATE_SKIP = sym("Row189ReadersGateSkip")  # stock target of the jz (no vehicle list)
+GATE_FALL = sym("Row189ReadersGateFall")  # first block of the vehicle draw
 
 # Every reader of the cut outputs and of the list, byte-checked (preflight only).
 _CHECKS = (
     (GATE, GATE_STOCK),
-    (0x03257CBC, "448b2585a78807"),  # mov r12d,[AAE2448]
-    (0x03257D4C, "0fb70df9a68807"),  # movzx ecx,word [AAE244C]
-    (0x03257F31, "e80a00fc04"),  # call 08217F40(pass,4)
-    (0x03257F3E, "e8fdfffb04"),  # call 08217F40(pass,5)
-    (0x03C5CEF9, "440fb7254b55e806"),  # 03C5CED0 reads AAE244C
-    (0x03C5CF47, "448b25fa54e806"),  # 03C5CED0 reads AAE2448
-    (0x00821C19, "833da4a5e30c00"),  # 820AE0 list count test
-    (0x00B7F73D, "833d80caad0c00"),  # B7DE20 list count test
-    (0x00BD61AA, "833d1360a80c00"),  # BD5FD0 list count test
-    (0x00BD7420, "833d9d4da80c00"),  # BD5FD0 list count test
-    (0x0627EF6D, "8b0551d23d07"),  # 627EB70 list append reads count
+    (sym("Row189ReadersChecksAnchor5"), "448b2585a78807"),  # mov r12d,[AAE2448]
+    (sym("Row189VehicleDepthStateRuntimeRead"), "0fb70df9a68807"),  # movzx ecx,word [AAE244C]
+    (sym("Row189ReadersChecksAnchor7"), "e80a00fc04"),  # call 08217F40(pass,4)
+    (sym("Row189ReadersChecksAnchor8"), "e8fdfffb04"),  # call 08217F40(pass,5)
+    (sym("Row189VehicleDepthStateWarmupRead"), "440fb7254b55e806"),  # 03C5CED0 reads AAE244C
+    (sym("Row189ReadersChecksAnchor10"), "448b25fa54e806"),  # 03C5CED0 reads AAE2448
+    (sym("Row189ReadersChecksAnchor11"), "833da4a5e30c00"),  # 820AE0 list count test
+    (sym("Row189ReadersChecksAnchor12"), "833d80caad0c00"),  # B7DE20 list count test
+    (sym("Row189ReadersChecksAnchor13"), "833d1360a80c00"),  # BD5FD0 list count test
+    (sym("Row189ReadersChecksAnchor14"), "833d9d4da80c00"),  # BD5FD0 list count test
+    (sym("Row189ReadersChecksAnchor15"), "8b0551d23d07"),  # 627EB70 list append reads count
 )
 # The stock jz must still land on GATE_SKIP.
 assert GATE + 7 + 6 + struct.unpack("<i", bytes.fromhex(GATE_STOCK)[9:13])[0] == GATE_SKIP

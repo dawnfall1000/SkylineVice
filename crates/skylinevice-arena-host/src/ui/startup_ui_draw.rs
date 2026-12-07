@@ -377,7 +377,7 @@ mod batch_tests {
         ] {
             for (addr, value) in [
                 (header, flags),
-                (image + 0x0abb_4028, 20),
+                (image + (sv_core::sym!("UiContinuationUiContinuationPreservesHeaderShortCircuitAndRereadsImageOperand1") + 0x10000), 20),
                 (ctx.get() + 0x12138, 64),
                 (ctx.get() + 0x1213c, tail),
                 (ctx.get() + 0x12140, head),

@@ -24,14 +24,15 @@ if _SV_START is None:  # standalone scratch copy with PYTHONPATH
 _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_prim_keyedroot_publish",)
-SITE = 0x01BC6691
+SITE = sym("RetailRootFactory_AfterPlannerCall_NativePublishHook")
 WINDOW = "4883c420f6401004"  # add rsp,0x20 ; test byte ptr [rax+0x10],4
 # Keyed-arm argument setup and the planner call (01BC666D..01BC6691) anchor the site;
 # both the `je` at 01BC6588 and the `jmp` at 01BC6592 land inside it, never on the window.
-ANCHOR_ELF = 0x01BC666D
+ANCHOR_ELF = sym("PrimKeyedrootAnchorElf")
 ANCHOR = "31c0c4c17810004c8d5dc0c4c17811034883ec0841b8020000005041524153e8efda5002"
 assert len(ANCHOR) // 2 == SITE - ANCHOR_ELF
 

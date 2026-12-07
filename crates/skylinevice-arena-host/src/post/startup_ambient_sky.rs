@@ -3946,7 +3946,7 @@ pub(crate) fn lower_program(
 
 // ---------------------------------------------------------------------------
 // Tests. The CPU tests and the RTX 5080 dispatch tests read the local dump
-// (`G:/GTAVIPS5/shaders.rpf`, or `SKYLINEVICE_SHADERS_RPF`); no title bytes are stored.
+// (`$SKYLINEVICE_DUMP/shaders.rpf`, or `SKYLINEVICE_SHADERS_RPF`); no title bytes are stored.
 
 #[cfg(test)]
 mod tests {
@@ -3955,10 +3955,8 @@ mod tests {
     use sv_effects::startup_effect_readiness::EffectReadiness;
     use std::io::{Read, Seek, SeekFrom};
 
-    const DUMP: &str = "G:/GTAVIPS5/shaders.rpf";
-
     fn mounted() -> Option<Arc<EffectReadiness>> {
-        let path = std::env::var("SKYLINEVICE_SHADERS_RPF").unwrap_or(DUMP.into());
+        let path = sv_core::dump::shaders_rpf_for_test()?;
         let mut file = std::fs::File::open(path).ok()?;
         file.seek(SeekFrom::Start(0x40000)).ok()?;
         let mut bytes = vec![0; 0x0E90_0DBF];
@@ -4268,6 +4266,9 @@ mod tests {
     #[test]
     #[ignore = "uses the user's mounted FXDB; opens a Vulkan device"]
     fn prebuilt_sky_pipeline_uses_distinct_writable_sets() -> Result<()> {
+        if sv_core::dump::shaders_rpf_for_test().is_none() {
+            return Ok(());
+        }
         let readiness = mounted().context("missing mounted FXDB")?;
         let programs = resolve_sky(&readiness)?;
         let g = unsafe { Gpu::new()? };

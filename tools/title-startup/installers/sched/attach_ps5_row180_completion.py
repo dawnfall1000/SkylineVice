@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -26,22 +27,22 @@ _MASK = b"skylinevice_startup_row180_completion_mask"
 EXPORTS = (_PREPARE, _RETIRE, _MASK)
 
 _REGISTRATIONS = (
-    (0x03949A71, "e84af35eff"),
-    (0x03949A8C, "e82ff35eff"),
+    (sym("Row180CompletionRegistrationsAnchor1"), "e84af35eff"),
+    (sym("Row180CompletionRegistrationsAnchor2"), "e82ff35eff"),
 )
 _RETIREMENTS = (
-    (0x064DD342, "488b3d9727f104", 0x0B3EFAE0),
-    (0x064DD3BD, "488b3d1427f104", 0x0B3EFAD8),
+    (sym("Row180CompletionRetirementsAnchor3"), "488b3d9727f104", sym("Row180CompletionRetirementsGlobal4")),
+    (sym("Row180CompletionRetirementsAnchor5"), "488b3d1427f104", sym("Row180CompletionRetirementsGlobal6")),
 )
 _READERS = (
-    (0x0315DFA1, "4c8b25301b2908", 1),
-    (0x0315EF66, "488b1d6b0b2908", 1),
-    (0x0315F831, "4c8b3da8022908", 2),
-    (0x011D88FE, "488b3ddb71210a", 2),
-    (0x011F34E9, "488b3df0c51f0a", 2),
+    (sym("Row180CompletionReadersAnchor7"), "4c8b25301b2908", 1),
+    (sym("Row180CompletionReadersAnchor8"), "488b1d6b0b2908", 1),
+    (sym("Row180CompletionReadersAnchor9"), "4c8b3da8022908", 2),
+    (sym("Row180CompletionReadersAnchor10"), "488b3ddb71210a", 2),
+    (sym("Row180CompletionReadersAnchor11"), "488b3df0c51f0a", 2),
     # Stock cold initialization clears both guest cells. Do not lose an
     # active native generation through a reset before its teardown.
-    (0x062ED9D5, "c5f81105fb201005", 3),
+    (sym("Row180CompletionReadersAnchor12"), "c5f81105fb201005", 3),
 )
 
 

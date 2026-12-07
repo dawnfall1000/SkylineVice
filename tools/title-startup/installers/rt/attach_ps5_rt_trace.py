@@ -22,23 +22,24 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _pe
 
 EXPORTS = (b'skylinevice_rt_trace_admit',)
 
 # ELF VA -> first 16 bytes of each SR recorder (prologue; evidence in handoff).
 RECORDER_WINDOWS = {
-    0x0632D750: bytes.fromhex('554889e54157415641554154534883ec'),
-    0x0632EAF0: bytes.fromhex('554889e5415741564154534883ec104c'),
-    0x0632F110: bytes.fromhex('554889e54157415641554154534883ec'),
-    0x06332F60: bytes.fromhex('554889e5415741564154534883ec704c'),
-    0x06335980: bytes.fromhex('554889e54157415641554154534883ec'),
-    0x063374A0: bytes.fromhex('554889e54157415641554154534881ec'),
-    0x00921860: bytes.fromhex('554889e54157415641554154534883ec'),
-    0x06333430: bytes.fromhex('554889e54157415641554154534881ec'),
+    sym("RtTraceRecorderWindowsSite1"): bytes.fromhex('554889e54157415641554154534883ec'),
+    sym("RtTraceRecorderWindowsSite2"): bytes.fromhex('554889e5415741564154534883ec104c'),
+    sym("RtTraceRecorderWindowsSite3"): bytes.fromhex('554889e54157415641554154534883ec'),
+    sym("RtTraceRecorderWindowsSite4"): bytes.fromhex('554889e5415741564154534883ec704c'),
+    sym("RtTraceRecorderWindowsSite5"): bytes.fromhex('554889e54157415641554154534883ec'),
+    sym("RtTraceRecorderWindowsSite6"): bytes.fromhex('554889e54157415641554154534881ec'),
+    sym("RtTraceRecorderWindowsSite7"): bytes.fromhex('554889e54157415641554154534883ec'),
+    sym("RtTraceRecorderWindowsSite8"): bytes.fromhex('554889e54157415641554154534881ec'),
 }
 # SR frame-gate window owned by attach_ps5_row180_sr_tracing.py (read-only here).
-GATE_ANCHOR = {0x06334520: bytes.fromhex('488bb0700c0000e8c46264fb')}
+GATE_ANCHOR = {sym("Row180SrTracingAnchorsSite4"): bytes.fromhex('488bb0700c0000e8c46264fb')}
 WINDOWS = {**RECORDER_WINDOWS, **GATE_ANCHOR}
 
 

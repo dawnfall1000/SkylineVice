@@ -13,54 +13,55 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-DEFERRED = 0x00022DF0  # sorted/normalized records; the zero-count edge bypasses this
-DEFERRED_EXIT = 0x00031964  # stock canary and epilogue
-CLEAR = 0x08535088  # after stock deferred drain, before depth-register construction
-CLEAR_EXIT = 0x08535890  # stock CPU cache invalidation and epilogue
+DEFERRED = sym("EnterNormalizedDeferredRendererGroup")  # sorted/normalized records; the zero-count edge bypasses this
+DEFERRED_EXIT = sym("ReaderDeferredDeferredExit")  # stock canary and epilogue
+CLEAR = sym("ReaderDeferredClear")  # after stock deferred drain, before depth-register construction
+CLEAR_EXIT = sym("ReaderDeferredClearExit")  # stock CPU cache invalidation and epilogue
 WINDOWS = (
     (DEFERRED, 'c4e279230d0727c709'),
     (CLEAR, 'c5f8100d30ec5801'),
 )
 ANCHORS = (
-    (0x000227E0, '554889e5'),  # original caller word at [RBP+8]
-    (0x00022802, '48897b78'),  # incoming DCB saved at [RBX+78]
-    (0x00022861, '48895340'),  # raw record count at [RBX+40]
-    (0x00022886, '4889b310040000'),  # raw records at [RBX+410]
-    (0x00022DE7, '4585db0f8474eb0000'),  # normalized count and empty edge
-    (0x00022E08, 'b90a010000'),  # bit-10 extraction control
-    (0x00022E57, 'b808010000'),  # bit-8 extraction control
-    (0x00022E74, '41f7c10000002075e3'),  # typed records bypass range prepass
-    (0x00022EC1, 'c44278f7d9c5e1dbd94508dec44270f7d9'),  # local event flag extraction
-    (0x00022F1F, '8b350ba6390e8b153d8a790e488b7b78'),  # title VideoOut port/slot and owning DCB
-    (0x00022FD5, 'e8665ff408'),  # DCB-local release
-    (0x00022FFD, 'e8de61f408'),  # matching wait
-    (0x00023006, '41f6c7600f94c00a03a8010f84d0000000'),  # global acquire predicate
-    (0x000236A0, '4180fe060f87e9feffff'),  # unrecognized typed byte goes to next record
-    (0x00023A54, '8b050e7f790e488b0df780790e'),  # op 2 selects current output (not record operands)
-    (0x000315C8, '488b4b7848b8fff0020070000000480981a8fdffff'),  # ctx+123B8 dirty OR
-    (0x000315E4, '48c78108dafeff00000000c78118c1000000000000'),  # ctx+18 and DCB+C118 invalidation
-    (0x00031938, '4d8b4710458b4f08'),  # resource-local trailing acquire: address and length
-    (0x0003D36F, '488d0d224c780e'),  # retile program cell A
-    (0x000407CA, '488d0dcf17780e'),  # retile program cell B
-    (0x0023B1BB, '4489e2c1e20809d18908'),  # typed ordinal in header
-    (0x00023127, 'e8445ff408'),
+    (sym("ProcessDeferredRendererOperations"), '554889e5'),  # original caller word at [RBP+8]
+    (sym("SaveDeferredEmbeddedDcb"), '48897b78'),  # incoming DCB saved at [RBX+78]
+    (sym("DeferredDecoderSaveRawRecordCount"), '48895340'),  # raw record count at [RBX+40]
+    (sym("DeferredDecoderSaveRawRecordSpan"), '4889b310040000'),  # raw records at [RBX+410]
+    (sym("ReaderDeferredAnchorsAnchor9"), '4585db0f8474eb0000'),  # normalized count and empty edge
+    (sym("ReaderDeferredAnchorsAnchor10"), 'b90a010000'),  # bit-10 extraction control
+    (sym("ReaderDeferredAnchorsAnchor11"), 'b808010000'),  # bit-8 extraction control
+    (sym("ReaderDeferredAnchorsAnchor12"), '41f7c10000002075e3'),  # typed records bypass range prepass
+    (sym("CollectDeferredDcbLocalEventBits8And10"), 'c44278f7d9c5e1dbd94508dec44270f7d9'),  # local event flag extraction
+    (sym("LoadDeferredPresentPortAndSlot"), '8b350ba6390e8b153d8a790e488b7b78'),  # title VideoOut port/slot and owning DCB
+    (sym("call_sceAgcCbReleaseMem_22fd5"), 'e8665ff408'),  # DCB-local release
+    (sym("call_sceAgcDcbWaitRegMem_22ffd"), 'e8de61f408'),  # matching wait
+    (sym("ReaderDeferredAnchorsAnchor17"), '41f6c7600f94c00a03a8010f84d0000000'),  # global acquire predicate
+    (sym("SkipOutOfRangeDeferredTypedOpcode"), '4180fe060f87e9feffff'),  # unrecognized typed byte goes to next record
+    (sym("ResolveSelectedOutputForDccRetile"), '8b050e7f790e488b0df780790e'),  # op 2 selects current output (not record operands)
+    (sym("ReaderDeferredAnchorsAnchor20"), '488b4b7848b8fff0020070000000480981a8fdffff'),  # ctx+123B8 dirty OR
+    (sym("InvalidateDeferredRetileCachedTargetAndCount"), '48c78108dafeff00000000c78118c1000000000000'),  # ctx+18 and DCB+C118 invalidation
+    (sym("LoadDeferredTrailingAcquireAddressAndSize"), '4d8b4710458b4f08'),  # resource-local trailing acquire: address and length
+    (sym("ReaderDeferredAnchorsAnchor23"), '488d0d224c780e'),  # retile program cell A
+    (sym("ReaderDeferredAnchorsAnchor24"), '488d0dcf17780e'),  # retile program cell B
+    (sym("ReaderDeferredAnchorsAnchor25"), '4489e2c1e20809d18908'),  # typed ordinal in header
+    (sym("ReaderDeferredAnchorsAnchor26"), 'e8445ff408'),
     (DEFERRED_EXIT, '488b053d863b0a'),
-    (0x09C95500, '0008080002000100'),  # decoder masks (ELF rodata)
-    (0x09C7D4F4, '60102004'),
-    (0x08534FB0, '448ba790e60100'),
-    (0x08535158, '41f7c100000f00'),
-    (0x08535293, 'c5fa1044116c'),
+    (sym("ReaderDeferredAnchorsAnchor27"), '0008080002000100'),  # decoder masks (ELF rodata)
+    (sym("ReaderDeferredAnchorsAnchor28"), '60102004'),
+    (sym("ReaderDeferredAnchorsAnchor29"), '448ba790e60100'),
+    (sym("ReaderDeferredAnchorsAnchor30"), '41f7c100000f00'),
+    (sym("ReaderDeferredAnchorsAnchor31"), 'c5fa1044116c'),
     (CLEAR_EXIT, '488bb5a8f9ffff'),
     # Contract anchors outside the decoder: stock callers pass the embedded
     # DCB (ctx+12610). The selected UI rollover sources ctx from the HAL.
-    (0x011F71A1, '4c8dbf10260100'),
-    (0x011F7255, 'e886b5e2fe'),
-    (0x01A21269, '4d8bb424a09b0000'),
-    (0x01A21439, 'e8425d7dff'),
-    (0x0026A91B, '4c8dbf10260100'),
-    (0x0645A54B, 'e820aa0d02'),
+    (sym("ReaderDeferredAnchorsAnchor32"), '4c8dbf10260100'),
+    (sym("rollover_process_deferred_operations"), 'e886b5e2fe'),
+    (sym("ReaderDeferredAnchorsAnchor34"), '4d8bb424a09b0000'),
+    (sym("RollScaleformRendererCommandContextCall"), 'e8425d7dff'),
+    (sym("ReaderDeferredAnchorsAnchor36"), '4c8dbf10260100'),
+    (sym("ReaderDeferredAnchorsAnchor37"), 'e820aa0d02'),
 )
 SYMBOLS = {
     'deferred': b'skylinevice_reader_deferred_ranges',

@@ -22,6 +22,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -29,16 +30,16 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 EXPORTS = (b"skylinevice_row180_c26p_slice", b"skylinevice_row180_c26p_settexture")
 _KEYS = {"slice": EXPORTS[0], "settexture": EXPORTS[1]}
 
-LUT = 0x0D6FF3F8
-SLOT_WORD = 0x0BE45444  # the word every LUT setter loads into ESI
+LUT = sym("Row180C26PlannerLut")
+SLOT_WORD = sym("Row180C26PlannerSlotWord")  # the word every LUT setter loads into ESI
 # (site, stock window, native rejoin, stock-null arm target or None)
 SLICE_LOOPS = (
-    (0x06476991, "488b0cc8488b51084885d2", 0x064769DC, 0x064769DC),
-    (0x06476DE9, "488b0cc8488b5108", 0x06476E4D, None),
+    (sym("Row180C26PlannerSliceLoopsAnchor6"), "488b0cc8488b51084885d2", sym("Row180C26PlannerAnchorsAnchor18"), sym("Row180C26PlannerAnchorsAnchor18")),
+    (sym("Row180C26PlannerSliceLoopsAnchor9"), "488b0cc8488b5108", sym("Row180C26PlannerAnchorsAnchor20"), None),
 )
 # The loop A window also swallows the stock `jz 064769DC` (rel8 0x3E); it is checked and re-encoded.
 SLICE_LOOP_A_TAIL = "743e"
-SET_TEXTURE = (0x0164F7FB, 0x016534E6, 0x06427617)
+SET_TEXTURE = (sym("Row180C26GuardsAnchor26"), sym("Row180C26GuardsAnchor27"), sym("Row180C26GuardsAnchor35"))
 SET_TEXTURE_TAIL = "4889df488b4008488b5028488b03ff90d8000000"
 SET_TEXTURE_WINDOW = 34
 
@@ -46,23 +47,23 @@ SET_TEXTURE_WINDOW = 34
 # are plain table-base loads; the dereferences they fed are cut above, and 064769D5/06476E3F are
 # reloads after the stock record call, which the native arm skips.
 REPLACED_GUARDS = frozenset(
-    (0x06476977, 0x064769D5, 0x06476DC1, 0x06476E3F, *SET_TEXTURE)
+    (sym("Row180C26GuardsAnchor49"), sym("Row180C26GuardsAnchor50"), sym("Row180C26GuardsAnchor53"), sym("Row180C26GuardsAnchor54"), *SET_TEXTURE)
 )
 
 # Check-only anchors: loop increments (native rejoin targets), the table-base loads, the stock
 # record calls the loops skip, and the setter continuations.
 ANCHORS = (
-    (0x06476977, "488b05"),  # mov rax,[BEFBC48]
-    (0x0647699E, "0fb77212"),  # stock fallthrough: backing id of a tracked slice
-    (0x06476984, "4489e1"),
-    (0x064769DC, "49ffc449ffcd"),
-    (0x06476DC1, "488b05"),
-    (0x06476E4D, "49ffc449ffcf"),
-    (0x06476957, "e8348fdcf9"),
-    (0x06476E3A, "e8"),
-    (0x0164F81D, "488b05"),
-    (0x01653508, "488b05"),
-    (0x06427639, "488b05"),
+    (sym("Row180C26GuardsAnchor49"), "488b05"),  # mov rax,[BEFBC48]
+    (sym("Row180C26PlannerAnchorsAnchor16"), "0fb77212"),  # stock fallthrough: backing id of a tracked slice
+    (sym("Row180C26PlannerAnchorsAnchor17"), "4489e1"),
+    (sym("Row180C26PlannerAnchorsAnchor18"), "49ffc449ffcd"),
+    (sym("Row180C26GuardsAnchor53"), "488b05"),
+    (sym("Row180C26PlannerAnchorsAnchor20"), "49ffc449ffcf"),
+    (sym("Row180C26PlannerAnchorsAnchor21"), "e8348fdcf9"),
+    (sym("Row180C26PlannerAnchorsSite22"), "e8"),
+    (sym("Row180C26PlannerAnchorsAnchor23"), "488b05"),
+    (sym("Row180C26PlannerAnchorsAnchor24"), "488b05"),
+    (sym("Row180C26PlannerAnchorsAnchor25"), "488b05"),
 )
 
 
@@ -95,7 +96,7 @@ def install_row180_c26_planner(scene_code, scene_rva, export_iat_rva, app_retarg
     for site, window, rejoin, stock_null in SLICE_LOOPS:
         if stock_null is not None:
             # rel8 0x3E from 0647699E: the exact stock null target (checked in begin() below).
-            assert 0x0647699E + 0x3E == stock_null
+            assert sym("Row180C26PlannerAnchorsAnchor16") + 0x3E == stock_null
         else:
             check(site + len(bytes.fromhex(window)), "440fb74210")  # first use of the backing
         t = begin(site, window + (SLICE_LOOP_A_TAIL if stock_null is not None else ""))

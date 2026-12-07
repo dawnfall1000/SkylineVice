@@ -6,6 +6,7 @@ incumbent guards, and refuse unknown producer/encoder versions.
 """
 
 from enum import Enum
+from installers.symbols import sym
 import struct
 
 PE_SHIFT = 0x10000
@@ -13,24 +14,24 @@ PE_SHIFT = 0x10000
 # ELF instruction windows, not authorized write ranges. 173 and 17C are
 # distinct entries; the branch at 061AD144 skips 173.
 WINDOWS = {
-    0x03508148: 'e8a31efd02',
-    0x0382876D: 'e87e18cb02',
-    0x064DA1D0: 'e8bbf7fefa',
-    0x064DA1E2: '48898528afffff',
-    0x064DA4E5: '48895c08104889740818',
-    0x061ACF55: '8b0d39e0d7054885c90f8436030000',
-    0x061ACF94: '488d05553fd705',
-    0x061AD16E: '498b743018',
-    0x061AD173: '490fbf7b2e4c8d0cbf',
-    0x061AD17C: '488b7e288b7608488b7f18482bbd78ffffffc1e61448c1ef0409fe837d8000428974880c',
-    0x061AD287: '4883c2084289748810483b55c0',
-    0x011F5EEF: '4c8d35faafd20a',
-    0x011F5F97: '4c89720848c7421000500000',
+    sym("Row180C28recWindowsSite1"): 'e8a31efd02',
+    sym("Row180C28recWindowsSite2"): 'e87e18cb02',
+    sym("Row180C28recWindowsSite3"): 'e8bbf7fefa',
+    sym("Row180C28recWindowsSite4"): '48898528afffff',
+    sym("Row180C28recWindowsSite5"): '48895c08104889740818',
+    sym("DefaultReadersChecksAnchor9"): '8b0d39e0d7054885c90f8436030000',
+    sym("Row180C28recWindowsSite7"): '488d05553fd705',
+    sym("Row180C28recWindowsSite8"): '498b743018',
+    sym("Row180C28recWindowsSite9"): '490fbf7b2e4c8d0cbf',
+    sym("Row180C28recWindowsSite10"): '488b7e288b7608488b7f18482bbd78ffffffc1e61448c1ef0409fe837d8000428974880c',
+    sym("Row180C28recWindowsSite11"): '4883c2084289748810483b55c0',
+    sym("Row180C28recWindowsSite12"): '4c8d35faafd20a',
+    sym("Row180C28recWindowsSite13"): '4c89720848c7421000500000',
 }
 INCUMBENTS = {
-    0x061ACF6B: '488b3586025d08',  # default-texture nonempty guard
-    0x061ACF72: '488b3d4f235507',  # Tail A fallback lease frontier
-    0x0699E932: '488b3d8f09d606',  # Tail A retirement
+    sym("DefaultReadersNonemptyAnchor6"): '488b3586025d08',  # default-texture nonempty guard
+    sym("Row180C28recIncumbentsSite15"): '488b3d4f235507',  # Tail A fallback lease frontier
+    sym("Row180C28recIncumbentsSite16"): '488b3d8f09d606',  # Tail A retirement
 }
 
 

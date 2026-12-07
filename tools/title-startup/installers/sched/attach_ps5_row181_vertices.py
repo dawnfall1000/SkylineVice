@@ -42,6 +42,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _SAVE
@@ -55,30 +56,30 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-FIRST_RECORD = 0x0B423800
+FIRST_RECORD = sym("Row181VerticesFirstRecord")
 RECORD_STRIDE = 0x18
 AUTHORED = 9
 # (original caller return into 02C17060, (n, d)); record = FIRST + 0x18*ordinal.
 GENERATED = (
-    (0x02C1719A, (4, 0)), (0x02C171B5, (10, 0)), (0x02C171D0, (20, 0)),
-    (0x02C171EB, (4, 1)), (0x02C17206, (6, 1)), (0x02C17221, (15, 6)),
-    (0x02C1723F, (4, 1)), (0x02C1725D, (6, 4)), (0x02C1727B, (6, 8)),
+    (sym("Row181VerticesGeneratedSite14"), (4, 0)), (sym("Row181VerticesGeneratedSite15"), (10, 0)), (sym("Row181VerticesGeneratedSite16"), (20, 0)),
+    (sym("Row181VerticesGeneratedSite17"), (4, 1)), (sym("Row181VerticesGeneratedSite18"), (6, 1)), (sym("Row181VerticesGeneratedSite19"), (15, 6)),
+    (sym("Row181VerticesGeneratedSite20"), (4, 1)), (sym("Row181VerticesGeneratedSite21"), (6, 4)), (sym("Row181VerticesGeneratedSite22"), (6, 8)),
 )
-PARENT_RETURN = 0x02F34C07   # 02F34C02 -> 02C17060
-AUTHORED_RETURN = 0x02F34C0C  # 02F34C07 -> 02C16840
-ROW_RETURN = 0x0699BF1E       # 0699BF19 -> 02F34B00 (mode 2)
-AUTHORED_SLOT = 0x0B4238E0
+PARENT_RETURN = sym("Row181VerticesParentReturn")   # 02F34C02 -> 02C17060
+AUTHORED_RETURN = sym("Row181VerticesAuthoredReturn")  # 02F34C07 -> 02C16840
+ROW_RETURN = sym("Row181VerticesRowReturn")       # 0699BF19 -> 02F34B00 (mode 2)
+AUTHORED_SLOT = sym("Row181VerticesAuthoredSlot")
 
 # Typed refusal ids shared with startup_row181_vertices.rs (REFUSALS).
 CUT_GENERATED, CUT_AUTHORED = 1, 2
 G_RECORD, G_PARENT, G_ROW, G_ELEMENTS, G_MODE, G_FLAGS, G_STACK, G_SHELL = 1, 2, 3, 4, 5, 6, 7, 8
 G_DESCRIPTOR, G_DESC_10, G_DESC_18, G_HOST, G_COUNT, G_EDX, G_R8D, G_R9D = 9, 10, 11, 12, 13, 14, 15, 16
 
-GENERATED_CALL = (0x02C19A2D, "e83e590000", 0x02C19A32)
-AUTHORED_CALL = (0x02C169A7, "e8a4030000", 0x02C169AC)
-CONSUMER = (0x0120E17A, "498b4e080fb7510c", 0x0120E182)
-RESET = (0x062EEEEC, "44893d0d491305")
-RETIRE_FIRST = 0x0699ED69
+GENERATED_CALL = (sym("Row181VerticesGeneratedCallAnchor7"), "e83e590000", sym("Row181VerticesRow181VerticesAnchor24"))
+AUTHORED_CALL = (sym("Row181VerticesAuthoredCallAnchor9"), "e8a4030000", sym("Row181VerticesRow181VerticesAnchor26"))
+CONSUMER = (sym("ReadVertexRecordStream0DescriptorStride"), "498b4e080fb7510c", sym("Row181VerticesRow181VerticesAnchor28"))
+RESET = (sym("Row181VerticesResetAnchor13"), "44893d0d491305")
+RETIRE_FIRST = sym("Row181VerticesRetireFirst")
 RETIRE_STEP = 0x1D
 
 
@@ -112,22 +113,22 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
 
     # Generated: shell alloc/init, publication of count/stride/source, the
     # push 0 stack argument, then AL test, real destructor and +8 store.
-    check(0x02C199DD, "448b39e81b679bfd4989c64885c0741a488d057c187c07c5f857c0"
+    check(sym("Row181VerticesRow181VerticesAnchor23"), "448b39e81b679bfd4989c64885c0741a488d057c187c07c5f857c0"
                       "c4c17c114620c4c17c11460849890649c74628000000004883ec08"
                       "4c8d83f00100004c89f74489fe4489e231c941b9010000006a00")
-    check(0x02C19A32, "4883c41084c0750c498b064c89f7ff50084531f6488b4330"
+    check(sym("Row181VerticesRow181VerticesAnchor24"), "4883c41084c0750c498b064c89f7ff50084531f6488b4330"
                       "488b0d57057d074c897008")
     # Authored: descriptor and 240-byte stack payload, EDX=0, then the store.
-    check(0x02C1693F, "488d4b1841b8010000004531c948891148894108c5f81141104c89611d"
+    check(sym("Row181VerticesRow181VerticesAnchor25"), "488d4b1841b8010000004531c948891148894108c5f81141104c89611d"
                       "c5fc114a1cc5fc11723cc5f811525cc4e27d1a153cbae906c5f8136a6c"
                       "c7427400000000c5fc116278c5fc119298000000c5fc119ab8000000"
                       "c5f811aad8000000c5f813aae800000031d2")
-    check(0x02C169AC, "4889052dcf8008")
+    check(sym("Row181VerticesRow181VerticesAnchor26"), "4889052dcf8008")
     # Consumer: +0x10 layout update before, shell/stride update after the cut.
-    check(0x0120E15F, "498b4e1048398bd0210100740e48898bd0210100808bb223010080")
-    check(0x0120E182, "81e2ff0f000048398bb02201007509483993c8230100741548898bb0220100"
+    check(sym("Row181VerticesRow181VerticesAnchor27"), "498b4e1048398bd0210100740e48898bd0210100808bb223010080")
+    check(sym("Row181VerticesRow181VerticesAnchor28"), "81e2ff0f000048398bb02201007509483993c8230100741548898bb0220100"
                       "488993c8230100808bb323010020c783c023010001000000")
-    check(0x062EEEF3, "44893dde4913054c893d576db5054c893d800d100544893d490d4107"
+    check(sym("Row181VerticesRow181VerticesAnchor29"), "44893dde4913054c893d576db5054c893d800d100544893d490d4107"
                       "4c892dd2481305c5f81105ea48130544893df3481305c5f81105f3481305"
                       "44893dfc481305c5f81105fc48130544893d05491305c5f81105054913"
                       "0544893d0e491305c5f811050e49130544893d17491305c5f811051749"

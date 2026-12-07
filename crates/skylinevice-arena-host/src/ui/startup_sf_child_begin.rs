@@ -177,7 +177,7 @@ unsafe fn chain(image: usize, begin_rbp: usize) -> Result<(usize, usize, usize)>
     ensure!(
         unsafe { read::<usize>(producer + 8) } == image + CHILD_RETURN
             && parent != 0
-            && unsafe { read::<usize>(parent + 8) } == image + PARENT_RETURN_RVA,
+            && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
         "child begin is outside the ordered child producer"
     );
     // 005146A4 spills the selected record; 00514716 reloads it.
@@ -431,7 +431,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
                 // 0051357B..B0: restore ctx+1222D from hal+9F6B. Nothing was
                 // saved (0xFF, checked above); 005135B7 stores the sentinel.
                 ensure!(
-                    unsafe { read::<usize>(rbp + 8) } == image + PARENT_RETURN_RVA,
+                    unsafe { read::<usize>(rbp + 8) } == image + (*PARENT_RETURN_RVA),
                     "end join outside the ordered parent"
                 );
                 ensure!(flags & 4 == 0, "00511EA0 did not clear the begin flag");

@@ -311,7 +311,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
         ensure!(
             parent != 0
                 && unsafe { read::<usize>(rbp + 8) } == image + CHILD_RETURN
-                && unsafe { read::<usize>(parent + 8) } == image + PARENT_RETURN_RVA
+                && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA)
                 && unsafe { read::<usize>(rbp - 0x70) } == child
                 && unsafe { read::<usize>(hal + 0x258) } == 0
                 && unsafe { read::<usize>(hal + 0x9ba0) } == 0,

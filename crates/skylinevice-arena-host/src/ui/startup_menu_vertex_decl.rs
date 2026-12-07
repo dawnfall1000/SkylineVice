@@ -43,7 +43,8 @@ use sv_shader::fetch::{Fetch, FetchSource, authored_attributes};
 
 const PE_SHIFT: usize = 0x10000;
 /// `&unk_A295D80`, stored at `+0` by `0252B801`/`0252BAA1`.
-pub(crate) const DECLARATION_VTABLE: usize = 0x0A29_5D80;
+pub(crate) static DECLARATION_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MenuVertexDeclDeclarationVtable"));
 const COUNT: usize = 0x54;
 const FLAGS: usize = 0x55;
 const WORDS: usize = 0x118;
@@ -112,7 +113,7 @@ pub(crate) unsafe fn read_declaration(image: usize, record: usize) -> Result<Dec
         head[FLAGS] = p.add(FLAGS).read();
         head[WORDS..WORDS + 8].copy_from_slice(&p.add(WORDS).cast::<usize>().read_unaligned().to_le_bytes());
     }
-    declaration_from_parts(image + PE_SHIFT + DECLARATION_VTABLE, record, &head, |array, count| {
+    declaration_from_parts(image + PE_SHIFT + (*DECLARATION_VTABLE), record, &head, |array, count| {
         (0..count).map(|i| unsafe { (array as *const u32).add(i).read_unaligned() }).collect()
     })
 }

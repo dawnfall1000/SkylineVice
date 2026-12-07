@@ -14,7 +14,8 @@ use std::sync::{
 };
 
 const PE: usize = 0x10000;
-const INITIALIZER_RETURN: usize = 0x064d_3cba;
+static INITIALIZER_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180GeometryInitializerReturn"));
 const SLOTS: [usize; 4] = [0x0bf0_0f28, 0x0bf0_0f30, 0x0bf0_0f38, 0x0bf0_0f40];
 const BUILDER_RETURNS: [usize; 4] = [0x02c2_3c11, 0x02c2_31cd, 0x02c2_357f, 0x02c2_4533];
 const PARENT_RETURNS: [usize; 4] = [0x02c2_2f49, 0x02c2_2f55, 0x02c2_2f61, 0x02c2_2f6d];
@@ -130,7 +131,7 @@ pub unsafe extern "sysv64" fn skylinevice_upload_row180_geometry(
         let builder = unsafe { read::<usize>(frame, 0) };
         let parent = unsafe { read::<usize>(builder, 0) };
         if unsafe { read::<usize>(builder, 8) } != image + PE + PARENT_RETURNS[mesh_index]
-            || unsafe { read::<usize>(parent, 8) } != image + PE + INITIALIZER_RETURN {
+            || unsafe { read::<usize>(parent, 8) } != image + PE + (*INITIALIZER_RETURN) {
             return Ok(0);
         }
         // Keep the original abnormal stock outcome if its CPU shell allocation failed.

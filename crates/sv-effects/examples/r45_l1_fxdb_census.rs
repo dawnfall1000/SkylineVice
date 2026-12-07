@@ -9,7 +9,7 @@ use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
 use sv_effects::startup_effect_readiness::EffectReadiness;
 
 fn main() -> anyhow::Result<()> {
-    let path = std::env::var("SKYLINEVICE_SHADERS_RPF").unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+    let path = sv_core::dump::shaders_rpf()?;
     let mut file = std::fs::File::open(path)?;
     file.seek(SeekFrom::Start(0x40000))?;
     let mut bytes = vec![0; 0x0E90_0DBF];

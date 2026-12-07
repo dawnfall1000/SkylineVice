@@ -291,7 +291,7 @@ fn main() {
 fn run() -> Result<()> {
     unsafe {
         // Optional table validation against the locally mounted FXDB.
-        if let Ok(path) = std::env::var("SKYLINEVICE_SHADERS_RPF").or_else(|_| Ok::<_, ()>("G:/GTAVIPS5/shaders.rpf".to_string())) {
+        if let Some(path) = sv_core::dump::shaders_rpf_for_test() {
             if let Ok(mut file) = std::fs::File::open(&path) {
                 use std::io::{Read, Seek, SeekFrom};
                 file.seek(SeekFrom::Start(0x40000))?;

@@ -8,7 +8,7 @@ scratch dir, decodes with ffmpeg to s16, and prints per-stem peak / RMS /
 sample counts. CPU-only; writes only under --scratch.
 
   py -3.12 -I tools/census/r52_u11_awc_ffmpeg_crosscheck.py \
-      --archive G:/GTAVIPS5/audio_concat.rpf --offset 0xa904d80 \
+      --archive $SKYLINEVICE_DUMP/audio_concat.rpf --offset 0xa904d80 \
       --scratch D:/SkylineVice/target/wk-r52-u11/ffx [--ffmpeg ffmpeg]
 """
 import argparse, math, os, struct, subprocess, sys

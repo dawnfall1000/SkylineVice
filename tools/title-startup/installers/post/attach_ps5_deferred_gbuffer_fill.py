@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -29,8 +30,8 @@ EXPORTS = (_PREPARE, _BINDINGS, _RECIPES, _NATIVE)
 def install_deferred_gbuffer_fill(scene_code, scene_code_rva, export_iat_rva, app_retarget):
     # The intervening title name lookups and their byte stores still run.
     sites = (
-        (0x0299DD6D, "e84eb2fa00", _PREPARE, "8a0d", 0x0A90E14C, 0x0299DDA5),
-        (0x0299DDD9, "e802d0ffff", _BINDINGS, "668b05", 0x0B3EF9BC, 0x0299DE63),
+        (sym("lookup_required_deferred_gbuffer_fill"), "e84eb2fa00", _PREPARE, "8a0d", sym("DeferredGbufferFillSitesGlobal3"), sym("DeferredGbufferFillSitesSite4")),
+        (sym("lookup_deferred_gbuffer_fill_semantics"), "e802d0ffff", _BINDINGS, "668b05", sym("DeferredGbufferFillSitesGlobal6"), sym("DeferredGbufferFillSitesSite7")),
     )
     def install(elf, stock, emit):
         thunk = _Thunk(scene_code_rva + len(scene_code))
@@ -66,8 +67,8 @@ def install_deferred_gbuffer_fill(scene_code, scene_code_rva, export_iat_rva, ap
 
     # This is the original tail edge after fixed-state interning and canary
     # validation; the title caller's return address is already on the stack.
-    install(0x02534007, "e9642adc03", lambda t: bridge(
-        t, _RECIPES, lambda p: p.raw("c3"), lambda p: p.rel("e9", 0x062F6A70 + _PE)))
+    install(sym("tail_build_deferred_gbuffer_fill_cpu_recipes"), "e9642adc03", lambda t: bridge(
+        t, _RECIPES, lambda p: p.raw("c3"), lambda p: p.rel("e9", sym("build_deferred_gbuffer_fill_cpu_recipes") + _PE)))
 
     def guard(thunk, elf, stock):
         thunk.raw("488d6424809c4153")  # Keep the guest red zone intact.
@@ -79,5 +80,5 @@ def install_deferred_gbuffer_fill(scene_code, scene_code_rva, export_iat_rva, ap
         thunk.rel("e9", end)
 
     # The runtime compute paths are not part of CPU recipe publication.
-    for elf, stock in ((0x01205DA3, "488b052e7f1e0a"), (0x01207609, "488b0dc8661e0a")):
+    for elf, stock in ((sym("DeferredGbufferFillDeferredGbufferFillAnchor8"), "488b052e7f1e0a"), (sym("DeferredGbufferFillDeferredGbufferFillAnchor9"), "488b0dc8661e0a")):
         install(elf, stock, lambda t: guard(t, elf, stock))

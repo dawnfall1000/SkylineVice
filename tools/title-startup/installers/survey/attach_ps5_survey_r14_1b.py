@@ -18,18 +18,19 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_passtables_is_effect",)  # existing IAT ordinal
-SITE = 0x03948ED5
-RETURN = 0x0637E44B
-CTOR = 0x03949320
+SITE = sym("SurveyR141bSite")
+RETURN = sym("SurveyR141bReturn")
+CTOR = sym("SurveyR141bCtor")
 WINDOWS = (
     (SITE, "e846040000"),
-    (0x03948ECD, "4c89f74889de31d2"),  # wrapper, effect, mode=0
-    (0x0637E438, "488d3d53578d03488905d2490a05e8e5a95cfd"),
-    (0x09C53B92, "747261696c6d617072656e64657200"),  # trailmaprender
-    (0x03949343, "488b1680b830f5ffff000fb74a06"),  # effect+0 -> header+6
+    (sym("SurveyR141bWindowsAnchor4"), "4c89f74889de31d2"),  # wrapper, effect, mode=0
+    (sym("EffectParamsAnchorsAnchor11"), "488d3d53578d03488905d2490a05e8e5a95cfd"),
+    (sym("SurveyR141bWindowsAnchor6"), "747261696c6d617072656e64657200"),  # trailmaprender
+    (sym("SurveyR141bWindowsAnchor7"), "488b1680b830f5ffff000fb74a06"),  # effect+0 -> header+6
 )
 
 

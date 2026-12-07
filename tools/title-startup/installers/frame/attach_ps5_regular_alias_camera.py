@@ -35,23 +35,24 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {"admit": b"skylinevice_admit_regular_alias_camera"}
 EXPORTS = tuple(_SYMBOLS.values())
 
-TLS_INDEX = 0x0F621028  # PE RVA of the title TLS index (same as the D1FC bridge)
+TLS_INDEX = ANYPS5_TLS_INDEX_RVA  # PE RVA of the title TLS index (same as the D1FC bridge)
 
-CUT = (0x0113CCEE, "e8ed9dfffe")  # call 00136AE0
-ACTIVATE = 0x00136AE0
-REJOIN = 0x0113CCF3
+CUT = (sym("RegularAliasCameraCutAnchor4"), "e8ed9dfffe")  # call 00136AE0
+ACTIVATE = sym("ActivateCameraForRendererWorker")
+REJOIN = sym("RegularAliasCameraRejoin")
 
 # Context that proves the ABI and the continuation. Never part of a patch window.
 ANCHORS = (
-    (0x0113CCD9, "488b3db8d4b80c4885ff740e4883c710be01000000"),  # alias load .. esi=1
-    (0x0113CCF3, "4584ed"),                                    # test r13b,r13b
-    (0x0113D1EA, "488b3c08e8ed98fffe"),                        # selected camera, same helper
-    (0x00136AE0, "554889e5"),                                  # helper prologue (stock)
+    (sym("RegularAliasCameraAnchorsAnchor5"), "488b3db8d4b80c4885ff740e4883c710be01000000"),  # alias load .. esi=1
+    (sym("RegularAliasCameraRejoin"), "4584ed"),                                    # test r13b,r13b
+    (sym("RegularAliasCameraAnchorsAnchor7"), "488b3c08e8ed98fffe"),                        # selected camera, same helper
+    (sym("ActivateCameraForRendererWorker"), "554889e5"),                                  # helper prologue (stock)
 )
 
 

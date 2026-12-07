@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -28,14 +29,14 @@ _SYMBOLS = {key: f"skylinevice_{symbol}".encode() for key, symbol in (
 )}
 EXPORTS = tuple(_SYMBOLS.values())
 
-_CTOR = (0x02F38E5A, "488b15af62480b")
+_CTOR = (sym("Row180NamedScopesCtorAnchor3"), "488b15af62480b")
 _CTORS = (
     # Argument sequence start, cell, hash, kind, policy, actual return PC.
-    (0x02F38D04, 0x0BF00068, 0x825C49F7, 1, 2, 0x02F38D1F),
-    (0x02F38D1F, 0x0BF00070, 0xB3EECA53, 2, 1, 0x02F38D3A),
-    (0x02F38D3A, 0x0BF00078, 0xB5534D20, 2, 2, 0x02F38D55),
-    (0x0647CEB7, 0x0BF00088, 0x082D9447, 1, 2, 0x0647CED2),
-    (0x0647CED2, 0x0BF00090, 0xE6338380, 2, 1, 0x0647CEED),
+    (sym("Row180NamedScopesCtorsSite8"), sym("Row180NamedScopesCtorsGlobal9"), 0x825C49F7, 1, 2, sym("Row180NamedScopesCtorsSite10")),
+    (sym("Row180NamedScopesCtorsSite10"), sym("Row180NamedScopesCtorsGlobal12"), 0xB3EECA53, 2, 1, sym("Row180NamedScopesCtorsSite13")),
+    (sym("Row180NamedScopesCtorsSite13"), sym("Row180NamedScopesCtorsGlobal15"), 0xB5534D20, 2, 2, sym("Row180NamedScopesRow180NamedScopesAnchor83")),
+    (sym("Row180NamedScopesCtorsSite17"), sym("Row180NamedScopesCtorsGlobal18"), sym("Row180NamedScopesCtorsSite19"), 1, 2, sym("Row180NamedScopesCtorsSite20")),
+    (sym("Row180NamedScopesCtorsSite20"), sym("Row180NamedScopesCtorsGlobal22"), 0xE6338380, 2, 1, sym("Row180NamedScopesCtorsSite23")),
 )
 _GRAPH = (
     # Compute-graph owners reaching the same constructor. Fields: constructor
@@ -46,49 +47,49 @@ _GRAPH = (
     # First shells: ctor rbp -> wrapper rbp -> owner rbp (2 hops). Second
     # shells are the wrapper's tail JMP: ctor rbp is already the owner rbp's
     # saved value (1 hop). The wrapper itself is the 02F38D60 two-shell helper.
-    (0x02F38D9D, 0x59994470, 1, 2, 0x03871607, 0x064D3DB1, 2, None),
-    (0x03871607, 0x1EF94FC0, 2, 1, None, 0x064D3DB1, 1, None),
-    (0x02F38D9D, 0x5019564C, 1, 2, 0x029972F8, 0x064D7F00, 2, None),
-    (0x029972F8, 0x60257299, 2, 1, None, 0x064D7F00, 1, None),
-    (0x02F36927, 0x56A22F7A, 1, 2, None, None, 0, 0x0BEFBC60),
-    (0x064D7EEC, 0xF87E20C3, 2, 1, None, None, 0, 0x0BEFBC68),
+    (sym("Row180NamedScopesGraphSite24"), 0x59994470, 1, 2, sym("Row180NamedScopesRow180NamedScopesAnchor80"), sym("Row180NamedScopesGraphSite26"), 2, None),
+    (sym("Row180NamedScopesRow180NamedScopesAnchor80"), 0x1EF94FC0, 2, 1, None, sym("Row180NamedScopesGraphSite26"), 1, None),
+    (sym("Row180NamedScopesGraphSite24"), 0x5019564C, 1, 2, sym("Row180NamedScopesGraphSite30"), sym("Row180NamedScopesGraphSite31"), 2, None),
+    (sym("Row180NamedScopesGraphSite30"), 0x60257299, 2, 1, None, sym("Row180NamedScopesGraphSite31"), 1, None),
+    (sym("Row180NamedScopesGraphSite34"), 0x56A22F7A, 1, 2, None, None, 0, sym("Row180NamedScopesGraphGlobal35")),
+    (sym("Row180NamedScopesGraphSite36"), 0xF87E20C3, 2, 1, None, None, 0, sym("Row180NamedScopesGraphGlobal37")),
 )
-_GRAPH_WRAPPER = 0x02F38D60
+_GRAPH_WRAPPER = sym("Row180NamedScopesGraphWrapper")
 _CONSUMERS = (
     # These are recorder branch reads, not startup/menu availability tests.
-    (0x001258B8, "488b3dc9a7dd0b", 3),  # ACb scope helper
-    (0x00126196, "488b3dcb9edd0b", 0),  # ACb scope helper
-    (0x00127400, "4c8b3d718cdd0b", 2),  # ACb release arm
-    (0x00127475, "4c8b3df48bdd0b", 1),  # ACb release arm
-    (0x030F2A4A, "4c8b3537d6e008", 3),  # wait
-    (0x030F2B58, "4c8b3509d5e008", 0),  # wait
-    (0x030F5DD7, "4c8b3db2a2e008", 4),  # release
-    (0x030F611A, "4c8b35579fe008", 2),  # wait
-    (0x030F61DA, "488b3d8f9ee008", 1),  # DCB scope helper
-    (0x06456218, "488b3d719eaa05", 4),  # DCB scope helper
+    (sym("Row180NamedScopesConsumersAnchor38"), "488b3dc9a7dd0b", 3),  # ACb scope helper
+    (sym("Row180NamedScopesConsumersAnchor39"), "488b3dcb9edd0b", 0),  # ACb scope helper
+    (sym("Row180NamedScopesConsumersAnchor40"), "4c8b3d718cdd0b", 2),  # ACb release arm
+    (sym("Row180NamedScopesConsumersAnchor41"), "4c8b3df48bdd0b", 1),  # ACb release arm
+    (sym("Row180NamedScopesConsumersAnchor42"), "4c8b3537d6e008", 3),  # wait
+    (sym("Row180NamedScopesConsumersAnchor43"), "4c8b3509d5e008", 0),  # wait
+    (sym("Row180NamedScopesConsumersAnchor44"), "4c8b3db2a2e008", 4),  # release
+    (sym("Row180NamedScopesConsumersAnchor45"), "4c8b35579fe008", 2),  # wait
+    (sym("Row180NamedScopesConsumersAnchor46"), "488b3d8f9ee008", 1),  # DCB scope helper
+    (sym("Row180NamedScopesConsumersAnchor47"), "488b3d719eaa05", 4),  # DCB scope helper
 )
 _NONEMPTY = (
-    (0x001257A6, "48833d12452c0a00"),
-    (0x0012615D, "803d1c9fdd0b01"), (0x030F29B6, "803d2309e10801"),
+    (sym("Row180NamedScopesNonemptyAnchor48"), "48833d12452c0a00"),
+    (sym("Row180NamedScopesNonemptyAnchor49"), "803d1c9fdd0b01"), (sym("Row180NamedScopesNonemptyAnchor50"), "803d2309e10801"),
 )
 _RETIRE = (
     # Leave the original destructor CALL, clear stores and all CPU frees intact.
-    (0x064DEDDA, "488b3d8712a205", 0, 0x064DEE26),
-    (0x064DEE40, "488b3d2912a205", 1, 0x064DEE82),
-    (0x064DEE9C, "488b3dd511a205", 2, 0x064DEEDE),
-    (0x064DEEED, "488b3d9c11a20548c7057911a20500000000", 4, 0x064DEF3A),
-    (0x064DEF54, "488b3d2d11a205", 3, 0x064DEF96),
+    (sym("Row180NamedScopesRetireAnchor51"), "488b3d8712a205", 0, sym("Row180NamedScopesRetireSite52")),
+    (sym("Row180NamedScopesRetireAnchor53"), "488b3d2912a205", 1, sym("Row180NamedScopesRetireSite54")),
+    (sym("Row180NamedScopesRetireAnchor55"), "488b3dd511a205", 2, sym("Row180NamedScopesRetireSite56")),
+    (sym("Row180NamedScopesRetireAnchor57"), "488b3d9c11a20548c7057911a20500000000", 4, sym("Row180NamedScopesRetireSite58")),
+    (sym("Row180NamedScopesRetireAnchor59"), "488b3d2d11a205", 3, sym("Row180NamedScopesRetireSite60")),
 )
-_PROJECT = (0x000B4528, "8b705029d6c1ee05")
+_PROJECT = (sym("ProjectReservedCompletionNodeSlot"), "8b705029d6c1ee05")
 _SCANS = (
-    (0x044A42FE, "4e8b0c0e4939c1", "4885f6"),  # RSI = stock backing
-    (0x04F51372, "4e8b04024939c0", "4885d2"),  # RDX = stock backing
+    (sym("Row180NamedScopesScansAnchor61"), "4e8b0c0e4939c1", "4885f6"),  # RSI = stock backing
+    (sym("Row180NamedScopesScansAnchor62"), "4e8b04024939c0", "4885d2"),  # RDX = stock backing
 )
-_RESET = (0x063E7368, "4c8935098db105")
+_RESET = (sym("Row180NamedScopesResetAnchor5"), "4c8935098db105")
 # Entry of the shared stock shell destructor (lea rax,[A295D00]); every family
 # reaches it after its inline freelist push.
-_SHELL_DTOR = (0x03E11690, "488d0569464806")
-_FULL = 0x02F38EEC  # stock registry-full INT 41 (index >= 0x80)
+_SHELL_DTOR = (sym("Row180NamedScopesShellDtorAnchor6"), "488d0569464806")
+_FULL = sym("Row180NamedScopesFull")  # stock registry-full INT 41 (index >= 0x80)
 
 
 def _i32(value):
@@ -142,7 +143,7 @@ def _init(t):
     t.replay(3, 7)  # Original freelist head load: stock for a live stock namespace.
     t.at("generic_ok")
     t.restore()
-    t.resume(0x02F38EC5)
+    t.resume(sym("Row180NamedScopesRow180NamedScopesAnchor82"))
     t.at("generic_full")
     t.restore()
     t.resume(_FULL)  # Original registry-full INT 41.
@@ -153,7 +154,7 @@ def _init(t):
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
-    t.resume(0x02F38EC5)
+    t.resume(sym("Row180NamedScopesRow180NamedScopesAnchor82"))
     t.at("native")
     # RDI=image, RSI=cell, RDX=shell, ECX=hash, R8D=kind, R9D=policy.
     t.emit("4c89f64889ca4489e14589f84189d9")
@@ -162,7 +163,7 @@ def _init(t):
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
-    t.resume(0x02F38EC5)  # Original kind/policy stores, cell store and RET.
+    t.resume(sym("Row180NamedScopesRow180NamedScopesAnchor82"))  # Original kind/policy stores, cell store and RET.
 
 
 def _shell_retire(t):
@@ -250,37 +251,37 @@ def install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_
     for start, cell, name, kind, policy, ret in _CTORS:
         check(start, b"\x48\x8d\x3d" + _i32(cell - start - 7) + b"\xbe"
               + struct.pack("<I", name) + b"\xba" + _i32(kind) + b"\xb9" + _i32(policy)
-              + b"\xe8" + _i32(0x02F38DC0 - ret))
+              + b"\xe8" + _i32(sym("ConstructRetailNamedRecordRegistryShell") - ret))
     for _, _, _, call in _RETIRE:
-        check(call, b"\xe8" + _i32(0x03E11690 - call - 5))
-    ctor = 0x02F38DC0
+        check(call, b"\xe8" + _i32(sym("Row180NamedScopesShellDtorAnchor6") - call - 5))
+    ctor = sym("ConstructRetailNamedRecordRegistryShell")
     for site, op, target in (
-        (0x02F38D98, 0xe8, ctor), (0x02F38DB0, 0xe9, ctor),  # 02F38D60 wrapper
-        (0x02F36922, 0xe8, ctor), (0x02F3695B, 0xe9, ctor),  # 02F365B0 globals
-        (0x03871602, 0xe8, _GRAPH_WRAPPER), (0x029972F3, 0xe8, _GRAPH_WRAPPER),
-        (0x064D3DAC, 0xe8, 0x038701F0), (0x064D7EFB, 0xe8, 0x02997010),
-        (0x064D7EE7, 0xe8, 0x02F365B0),
+        (sym("Row180NamedScopesRow180NamedScopesSite66"), 0xe8, ctor), (sym("Row180NamedScopesRow180NamedScopesSite67"), 0xe9, ctor),  # 02F38D60 wrapper
+        (sym("Row180NamedScopesRow180NamedScopesSite68"), 0xe8, ctor), (sym("Row180NamedScopesRow180NamedScopesSite69"), 0xe9, ctor),  # 02F365B0 globals
+        (sym("Row180NamedScopesRow180NamedScopesSite70"), 0xe8, _GRAPH_WRAPPER), (sym("Row180NamedScopesRow180NamedScopesSite71"), 0xe8, _GRAPH_WRAPPER),
+        (sym("Row180ComputeGraphAnchorsAnchor11"), 0xe8, sym("Row180NamedScopesRow180NamedScopesSite73")), (sym("Row180NamedScopesRow180NamedScopesSite74"), 0xe8, sym("Row180NamedScopesRow180NamedScopesSite75")),
+        (sym("Row180NamedScopesRow180NamedScopesSite76"), 0xe8, sym("InitializePrefilterEnvMapNamedRecipeScopes")),
     ):
         check(site, bytes((op,)) + _i32(target - site - 5))
     for elf, raw in (
-        (0x02F38D9D, "4c89f789de" + "ba02000000b901000000"),  # first/second wrapper shells
-        (0x02F38D60, "554889e5415653488d"),
-        (0x03871607, "488b3d3a8dc70a"),  # owner cell reads continue after both shells
+        (sym("Row180NamedScopesGraphSite24"), "4c89f789de" + "ba02000000b901000000"),  # first/second wrapper shells
+        (sym("Row180NamedScopesGraphWrapper"), "554889e5415653488d"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor80"), "488b3d3a8dc70a"),  # owner cell reads continue after both shells
     ):
         check(elf, raw)
     for elf, raw in (
-        (0x02F38E57, "488911"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor81"), "488911"),
         (_FULL, "cd41eb8e"),  # registry-full INT 41 (the stock failure path)
-        (0x02F38EC5, "4488794888594949890e4883c4085b415c415d415e415f5dc3"),
-        (0x02F38D55, "66c7052273fc0800005dc3"),  # both hair scalar bytes
-        (0x030F299B, "48833d5d3c580b000f8457360000"),  # mask predicate
-        (0x030F29A9, "f6054609e108010f844a360000"),
-        (0x0628A6C2, "8b05ccbe3e084885c00f841f020000"),  # zero active instances
-        (0x0628A8F0, "31db4531f64c893504bd3e0848891d05bd3e08"),  # original mask stores
-        (0x000B4511, "488b47284885c0742c"),  # empty linked list
-        (0x000B4530, "408831"),  # stock bank append not available to native
-        (0x044A42ED, "4c0fbe043a4d85c07829"),
-        (0x04F5135D, "480fbe3c314885ff0f8891000000"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor82"), "4488794888594949890e4883c4085b415c415d415e415f5dc3"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor83"), "66c7052273fc0800005dc3"),  # both hair scalar bytes
+        (sym("Row180NamedScopesRow180NamedScopesAnchor84"), "48833d5d3c580b000f8457360000"),  # mask predicate
+        (sym("Row180NamedScopesRow180NamedScopesAnchor85"), "f6054609e108010f844a360000"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor86"), "8b05ccbe3e084885c00f841f020000"),  # zero active instances
+        (sym("Row180NamedScopesRow180NamedScopesAnchor87"), "31db4531f64c893504bd3e0848891d05bd3e08"),  # original mask stores
+        (sym("Row180NamedScopesRow180NamedScopesAnchor88"), "488b47284885c0742c"),  # empty linked list
+        (sym("Row180NamedScopesRow180NamedScopesAnchor89"), "408831"),  # stock bank append not available to native
+        (sym("Row180NamedScopesRow180NamedScopesAnchor90"), "4c0fbe043a4d85c07829"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor91"), "480fbe3c314885ff0f8891000000"),
     ):
         check(elf, raw)
 

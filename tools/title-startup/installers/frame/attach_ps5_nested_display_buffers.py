@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -23,20 +24,20 @@ _CHECK_READ = b"skylinevice_check_nested_display_buffer_read"
 EXPORTS = (_PREPARE, _RETIRE, _CHECK_READ)
 
 _FACTORIES = (
-    (0x025D6B24, "e8a7edffff", "4883c42048894350"),
-    (0x025D6B50, "e8eb6fd8fe", "48894358"),
-    (0x025D6CAC, "e81fecffff", "4883c42048894348"),
+    (sym("NestedDisplayBuffersFactoriesAnchor1"), "e8a7edffff", "4883c42048894350"),
+    (sym("NestedDisplayBuffersFactoriesAnchor2"), "e8eb6fd8fe", "48894358"),
+    (sym("NestedDisplayBuffersFactoriesAnchor3"), "e81fecffff", "4883c42048894348"),
 )
 _RETIRE_LOADS = (
-    (0x038653A4, "488b3dcd83d108"),
-    (0x038653BB, "488b3dae83d108"),
-    (0x038653D2, "488b3d8f83d108"),
+    (sym("NestedDisplayBuffersRetireLoadsAnchor4"), "488b3dcd83d108"),
+    (sym("NestedDisplayBuffersRetireLoadsAnchor5"), "488b3dae83d108"),
+    (sym("NestedDisplayBuffersRetireLoadsAnchor6"), "488b3d8f83d108"),
 )
 _READS = (
-    (0x0384787C, "4c8b3df55ed308"),
-    (0x03847957, "488b051a5ed308"),
-    (0x03847B32, "488b053f5cd308"),
-    (0x0384A816, "488b1d532fd308"),
+    (sym("NestedDisplayBuffersReadsAnchor7"), "4c8b3df55ed308"),
+    (sym("NestedDisplayBuffersReadsAnchor8"), "488b051a5ed308"),
+    (sym("NestedDisplayBuffersReadsAnchor9"), "488b053f5cd308"),
+    (sym("NestedDisplayBuffersReadsAnchor10"), "488b1d532fd308"),
 )
 
 
@@ -65,12 +66,12 @@ def install_nested_display_buffers(scene_code, scene_code_rva, export_iat_rva,
         thunk.emit(b"\xbe" + struct.pack("<I", elf))  # ESI = site.
         return thunk
 
-    check(0x025D6B6D, "e90e000000")  # The original computed-parameter tail.
-    check(0x0135E038, "cd41e933fbffff")  # Stock null-root diagnosis in the view factory.
+    check(sym("NestedDisplayBuffersNestedDisplayBuffersAnchor11"), "e90e000000")  # The original computed-parameter tail.
+    check(sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41e933fbffff")  # Stock null-root diagnosis in the view factory.
     for elf, code in (
-        (0x038653EB, "e8104b36feebbe"),
-        (0x038653F2, "e8790343fdebce"),
-        (0x038653F9, "e8720343fdebde"),
+        (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor13"), "e8104b36feebbe"),
+        (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor14"), "e8790343fdebce"),
+        (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor15"), "e8720343fdebde"),
     ):
         check(elf, code)
 
@@ -82,7 +83,7 @@ def install_nested_display_buffers(scene_code, scene_code_rva, export_iat_rva,
         thunk.call("prepare")
         thunk.emit("85c0")
         thunk.rel("0f84", "stock")
-        if elf == 0x025D6B50:
+        if elf == sym("NestedDisplayBuffersFactoriesAnchor2"):
             thunk.emit("83f804")
             thunk.rel("0f84", "stock")  # Missing backing: original RDI is null.
         thunk.emit("83f801")

@@ -13,33 +13,34 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_postdrain_vertex", b"skylinevice_row180_postdrain_frontier")
-ENTRY = (0x02C1F370, "554889e541574156")
-RETIRE = (0x0330C590, "488d0519ed0c07")
+ENTRY = (sym("InitializeRetailCountStrideBufferBacking"), "554889e541574156")
+RETIRE = (sym("ReleaseCameraConstantResourceRecordBacking"), "488d0519ed0c07")
 READERS = (
-    (0x009321D2,"488d0da7d6470b"), (0x036A0990,"488d0de9ee7008"),
-    (0x036A0A82,"488d0df7ed7008"), (0x04016C2F,"488d154a8cd907"),
-    (0x04016C92,"488d05e78bd907"), (0x04016CFF,"488d157a8bd907"),
-    (0x00932245,"488d0dc4de470b"), (0x036A09FD,"488d0d0cf77008"),
-    (0x036A0AE6,"488d0d23f67008"), (0x0404427C,"488d158dbed607"),
-    (0x040442DF,"488d052abed607"), (0x0404434C,"488d15bdbdd607"),
-    (0x00928A3B,"488d0d1e24080b"), (0x02E39DE1,"488d157810b708"),
-    (0x036A6666,"488d15f3473008"), (0x036A66CE,"488d058b473008"),
-    (0x036A6782,"488d15d7463008"), (0x036B3FB5,"488d15a46e2f08"),
-    (0x036B5DF8,"488d1561502f08"), (0x062F6DAF,"488d15aa406b05"),
-    (0x063D3CF2,"488d1567715d05"),
+    (sym("Row180PostdrainReadersAnchor3"),"488d0da7d6470b"), (sym("Row180PostdrainReadersAnchor4"),"488d0de9ee7008"),
+    (sym("Row180PostdrainReadersAnchor5"),"488d0df7ed7008"), (sym("Row180PostdrainReadersAnchor6"),"488d154a8cd907"),
+    (sym("Row180PostdrainReadersAnchor7"),"488d05e78bd907"), (sym("Row180PostdrainReadersAnchor8"),"488d157a8bd907"),
+    (sym("Row180PostdrainReadersAnchor9"),"488d0dc4de470b"), (sym("Row180PostdrainReadersAnchor10"),"488d0d0cf77008"),
+    (sym("Row180PostdrainReadersAnchor11"),"488d0d23f67008"), (sym("Row180PostdrainReadersAnchor12"),"488d158dbed607"),
+    (sym("Row180PostdrainReadersAnchor13"),"488d052abed607"), (sym("Row180PostdrainReadersAnchor14"),"488d15bdbdd607"),
+    (sym("Row180PostdrainReadersAnchor15"),"488d0d1e24080b"), (sym("Row180PostdrainReadersAnchor16"),"488d157810b708"),
+    (sym("Row180PostdrainReadersAnchor17"),"488d15f3473008"), (sym("Row180PostdrainReadersAnchor18"),"488d058b473008"),
+    (sym("Row180PostdrainReadersAnchor19"),"488d15d7463008"), (sym("Row180PostdrainReadersAnchor20"),"488d15a46e2f08"),
+    (sym("Row180PostdrainReadersAnchor21"),"488d1561502f08"), (sym("Row180PostdrainReadersAnchor22"),"488d15aa406b05"),
+    (sym("Row180PostdrainReadersAnchor23"),"488d1567715d05"),
 )
 # No inlined reset may replace a shell while the native registry still owns it.
-RESET = ((0x063E4271,"c5fc110d0fb69c05", 0x0BDAF880),
-         (0x063E4349,"c5fc110dc7bd9c05", 0x0BDB0110),
-         (0x062EFBE0,"c5fc110580b26b05", 0x0B9AAE60))
+RESET = ((sym("Row180PostdrainResetAnchor24"),"c5fc110d0fb69c05", sym("Row180PostdrainResetGlobal25")),
+         (sym("Row180PostdrainResetAnchor26"),"c5fc110dc7bd9c05", sym("Row180PostdrainResetGlobal27")),
+         (sym("Row180PostdrainResetAnchor28"),"c5fc110580b26b05", sym("Row180DescriptorBanksRow180DescriptorBanksGlobal36")))
 ANCHORS = (
-    (0x064D3CC4,"e8578005fc"), (0x0252C4DF,"e8ac466f00e8470b6f00"),
-    (0x0252C748,"e8b307cd01"), (0x041FCF5E,"e99d000000"),
-    (0x02C20C13,"e858e7ffff"), (0x02C1D19B,"e8d0210000"),
-    (0x0420003A,"e831f3a1fe"),
+    (sym("Row180Mode2BuffersRow180Mode2BuffersAnchor147"),"e8578005fc"), (sym("Row180PostdrainAnchorsAnchor31"),"e8ac466f00e8470b6f00"),
+    (sym("Row180PostdrainAnchorsAnchor32"),"e8b307cd01"), (sym("Row180PostdrainAnchorsAnchor33"),"e99d000000"),
+    (sym("Row180PostdrainAnchorsAnchor34"),"e858e7ffff"), (sym("Row180PostdrainAnchorsAnchor35"),"e8d0210000"),
+    (sym("Row180PostdrainAnchorsAnchor36"),"e831f3a1fe"),
 )
 CUTS = (ENTRY, RETIRE, *READERS, *((a, b) for a,b,_ in RESET))
 

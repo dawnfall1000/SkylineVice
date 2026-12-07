@@ -12,6 +12,10 @@ import re
 import struct
 import sys
 from pathlib import Path
+
+import sys as _dump_sys
+_dump_sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dump_path import shaders_rpf
 from typing import TypedDict
 
 
@@ -27,7 +31,6 @@ class Stage(TypedDict):
 
 
 ROOT = Path(__file__).resolve().parents[2]
-RPF = Path('G:/GTAVIPS5/shaders.rpf')
 _spec = importlib.util.spec_from_file_location('ps5_rt_isa_scan', ROOT / 'tools/census/ps5_rt_isa_scan.py')
 isam = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(isam)
@@ -36,7 +39,8 @@ LD = {0: 1, 1: 2, 2: 4, 3: 8, 4: 16, 8: 1, 9: 2, 10: 4, 11: 8, 12: 16}
 BVH_OPS = (0xE6, 0xE7)
 
 
-def open_rpf(path=RPF):
+def open_rpf(path=None):
+    path = path if path is not None else shaders_rpf()
     with open(path, 'rb') as f:
         return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
 

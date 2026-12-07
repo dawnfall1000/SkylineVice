@@ -5,30 +5,31 @@ target/handoff-bvh-stream.md) but no entry ABI for a typed request hook has
 been verified, so this module only byte-checks the windows a later hook would
 sit on and lists the planned cuts. ELF VAs; PE RVA = VA + 0x10000.
 """
+from installers.symbols import sym
 
 VA_TO_RVA = 0x10000
 
 # (va, stock bytes, role)
 STOCK = {
-    0x064060F0: ("554889e54157415641554154534883e4",
+    sym("BvhStreamStockSite1"): ("554889e54157415641554154534883e4",
                  "prepared-row builder; baked arm keyed by BVH object a24 / geometry slot a25"),
-    0x01366FC0: ("554889e54157415641554154534881ec",
+    sym("BvhStreamStockSite2"): ("554889e54157415641554154534881ec",
                  "EnqueueRendererPsrBuildRequest; PSR_BVHL admission, expansion allocation"),
-    0x00351970: ("554889e54157415641554154534881ec",
+    sym("BvhStreamStockSite3"): ("554889e54157415641554154534881ec",
                  "entity streaming-requirements walk; BVH store slot/kind, blob key check, format-vs-mode state"),
-    0x08C02790: ("554889e54157415641554154534881ec",
+    sym("LoadRetailMetadataStoreStreamingRecord"): ("554889e54157415641554154534881ec",
                  "LoadRetailMetadataStoreStreamingRecord; generic store resource placement"),
-    0x02621590: ("554889e55350488d3d3b370a0c488d35",
+    sym("BvhStreamStockSite5"): ("554889e55350488d3d3b370a0c488d35",
                  "BvhDrawableStore registration"),
-    0x08BEA0D0: ("8b0512acad0585c00f84230200005548",
+    sym("BvhStreamStockSite6"): ("8b0512acad0585c00f84230200005548",
                  "BvhDrawableStore per-slot drain pass"),
-    0x011D7730: ("81e6ffff3f0081feffff3f00740d0faf",
+    sym("BvhStreamStockSite7"): ("81e6ffff3f0081feffff3f00740d0faf",
                  "store GetPtr(slot) for drawable/dwd stores (slot 14)"),
-    0x08BF75B0: ("488b4e08448b8790000000488bb78800",
+    sym("BvhStreamStockSite8"): ("488b4e08448b8790000000488bb78800",
                  "store FindSlotByNameHash (slot 3)"),
     # movabs rax, 'PSR_BVHL' at the two 01366FC0 sites and one 064060F0 site
-    0x01367509: ("48b85053525f4256484c", "PSR_BVHL admission compare"),
-    0x06407BA1: ("48b85053525f4256484c", "PSR_BVHL compare in prepared-row builder"),
+    sym("BvhStreamStockSite9"): ("48b85053525f4256484c", "PSR_BVHL admission compare"),
+    sym("BvhStreamStockSite10"): ("48b85053525f4256484c", "PSR_BVHL compare in prepared-row builder"),
 }
 
 # Planned (not installed) cuts, in order of preference. See handoff.

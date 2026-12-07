@@ -14,7 +14,8 @@ const STRIDE: u64 = 0x10;
 pub(crate) const LANE_BYTES: u64 = ELEMENTS as u64 * STRIDE;
 const MAP_ALIGNMENT: usize = 0x80; // ELF 014C9BFD–014C9C42, mapped backing arm.
 const PE_SHIFT: usize = 0x10000;
-const OWNER_RETURN: usize = 0x025c_f03f;
+static OWNER_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PostDepthMode7PrepareSite48"));
 const ROW_RETURN: usize = 0x064d_3d9d;
 const TITLE_OWNER: usize = 0x0e63_efc8;
 const TITLE_WRITE_PTR: usize = 0x0e63_efd0;
@@ -558,7 +559,7 @@ unsafe fn prepare(
     row_return: usize,
     allocate: impl FnOnce() -> Result<[Arc<Backing>; LANE_COUNT]>,
 ) -> Result<u32> {
-    if owner_return != title_va(image, OWNER_RETURN)? || row_return != title_va(image, ROW_RETURN)?
+    if owner_return != title_va(image, (*OWNER_RETURN))? || row_return != title_va(image, ROW_RETURN)?
     {
         return Ok(0);
     }
@@ -833,7 +834,7 @@ mod tests {
         let image = title_slots.as_mut_ptr().expose_provenance() - (PE_SHIFT + TITLE_OWNER);
         let mut shell = [0u64; SHELL_BYTES / 8];
         let shell_ptr = shell.as_mut_ptr().expose_provenance();
-        let owner_pc = title_va(image, OWNER_RETURN)?;
+        let owner_pc = title_va(image, (*OWNER_RETURN))?;
         let row_pc = title_va(image, ROW_RETURN)?;
         let out = title_va(image, TITLE_WRITE_PTR)?;
         let owner_slot = title_va(image, TITLE_OWNER)? as *mut usize;

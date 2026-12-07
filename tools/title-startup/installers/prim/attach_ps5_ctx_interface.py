@@ -1,14 +1,15 @@
 """Byte-checked stock/native context interface entry cuts (retail ELF VAs)."""
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_ctx_interface_entry",)
 WINDOWS = (
-    (0x002266F0, "488b4708488b4810"),
-    (0x0195D440, "554889e541574156"),
-    (0x0195D300, "554889e541574156"),
-    (0x00226E30, "554889e541574156"),
-    (0x002272E0, "554889e541574156"),
+    (sym("SetRendererComputeStageAndUpdateDirtyGroups"), "488b4708488b4810"),
+    (sym("CtxInterfaceWindowsAnchor2"), "554889e541574156"),
+    (sym("CtxInterfaceWindowsAnchor3"), "554889e541574156"),
+    (sym("RetailGfxContextDispatch"), "554889e541574156"),
+    (sym("CtxInterfaceWindowsAnchor5"), "554889e541574156"),
 )
 
 

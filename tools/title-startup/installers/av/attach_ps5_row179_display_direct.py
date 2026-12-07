@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -45,12 +46,12 @@ def install_row179_display_direct(scene_code, scene_code_rva, export_iat_rva, ap
 
     # First stage uses the original display dimensions. The second uses
     # dimensions read from the real context before any of the factories.
-    install(0x03FD0CFE, "4489ee488bbd68ffffff", "publish",
+    install(sym("PublishRetailRow179InitialDirectDisplayRoots"), "4489ee488bbd68ffffff", "publish",
             "488b75088b9568ffffff8b8d60ffffff4531c0")
-    install(0x03FD1271, "c4c17a7f06", "projectors", "488b7508488d9558ffffff")
-    install(0x03FD17E0, "488b01483b45d0", "publish",
+    install(sym("PublishRetailRow179IndexedDisplayProjectorResources"), "c4c17a7f06", "projectors", "488b7508488d9558ffffff")
+    install(sym("PublishRetailRow179FinalDirectDisplayRoots"), "488b01483b45d0", "publish",
             "488b75088b9558ffffff8b8d5cffffff41b801000000")
-    install(0x062B4570, "554889e54157", "retire")
+    install(sym("Row179DisplayDirectRow179DisplayDirectAnchor4"), "554889e54157", "retire")
 
     def guard(site, stock, slot, relocation):
         arguments = b"\xbe" + struct.pack("<I", slot) + b"\xba" + struct.pack("<I", site)
@@ -59,37 +60,37 @@ def install_row179_display_direct(scene_code, scene_code_rva, export_iat_rva, ap
     # These branches enter stock frame binding. Earlier recipe construction
     # merely consumes logical root dimensions and format.
     for site, stock, slot in (
-        (0x018E5508, "4c8b05319e620a", 0x0BF0F340),
-        (0x038389C5, "488b157c676d08", 0x0BF0F148),
-        (0x03840918, "4c8b3df1dd6c08", 0x0BF0E710),
-        (0x038462E5, "488b156c8e6c08", 0x0BF0F158),
-        (0x03847733, "488b0d9e7a6c08", 0x0BF0F1D8),
-        (0x0384DA20, "488b0501186c08", 0x0BF0F228),
-        (0x0384FB07, "488b051af76b08", 0x0BF0F228),
-        (0x03856358, "488b05918d6b08", 0x0BF0F0F0),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor7"), "4c8b05319e620a", sym("Row179DisplayDirectRow179DisplayDirectGlobal8")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor9"), "488b157c676d08", sym("Row179DisplayDirectRow179DisplayDirectGlobal10")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor11"), "4c8b3df1dd6c08", sym("Row179DisplayDirectRow179DisplayDirectGlobal12")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor13"), "488b156c8e6c08", sym("Row179DisplayDirectRow179DisplayDirectGlobal14")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor15"), "488b0d9e7a6c08", sym("Row179DisplayDirectRow179DisplayDirectGlobal16")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor17"), "488b0501186c08", sym("Row179DisplayDirectRow179DisplayDirectGlobal18")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor19"), "488b051af76b08", sym("Row179DisplayDirectRow179DisplayDirectGlobal18")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor21"), "488b05918d6b08", sym("Row179DisplayDirectRow179DisplayDirectGlobal22")),
     ):
         guard(site, stock, slot, (3, 7))
 
     # 062B3420 copies the title arrays first, then filters its five recipe
     # elements by weight and mode. Guard only the selected binding calls.
     for callee, sites, slots in (
-        (0x062A0E40, (0x062B3627, 0x062B3BB8, 0x062B3C51, 0x062B3CE6), (0x0B3D1240,) * 4),
-        (0x062A0F50, (0x062B3542, 0x062B3992, 0x062B3A01, 0x062B3A70, 0x062B3ADF), (0x0B3D1240,) * 5),
-        (0x062A1300, (0x062B3773, 0x062B37CD, 0x062B3823, 0x062B387D, 0x062B38CF,
-                      0x062B3912, 0x062B3BFC, 0x062B3C95, 0x062B3D27),
-         tuple(0x0BF0F220 + 8 * level for level in (0, 1, 2, 3, 4, 0, 2, 3, 4))),
+        (sym("Row179DisplayDirectRow179DisplayDirectSite23"), (sym("Row179DisplayDirectRow179DisplayDirectSite34"), sym("Row179DisplayDirectRow179DisplayDirectSite35"), sym("Row179DisplayDirectRow179DisplayDirectSite36"), sym("Row179DisplayDirectRow179DisplayDirectSite37")), (sym("Row179DisplayDirectRow179DisplayDirectGlobal29"),) * 4),
+        (sym("Row179DisplayDirectRow179DisplayDirectSite24"), (sym("Row179DisplayDirectRow179DisplayDirectSite38"), sym("Row179DisplayDirectRow179DisplayDirectSite39"), sym("Row179DisplayDirectRow179DisplayDirectSite40"), sym("Row179DisplayDirectRow179DisplayDirectSite41"), sym("Row179DisplayDirectRow179DisplayDirectSite42")), (sym("Row179DisplayDirectRow179DisplayDirectGlobal29"),) * 5),
+        (sym("Row179DisplayDirectRow179DisplayDirectSite25"), (sym("Row179DisplayDirectRow179DisplayDirectSite43"), sym("Row179DisplayDirectRow179DisplayDirectSite44"), sym("Row179DisplayDirectRow179DisplayDirectSite45"), sym("Row179DisplayDirectRow179DisplayDirectSite46"), sym("Row179DisplayDirectRow179DisplayDirectSite47"),
+                      sym("Row179DisplayDirectRow179DisplayDirectSite48"), sym("Row179DisplayDirectRow179DisplayDirectSite49"), sym("Row179DisplayDirectRow179DisplayDirectSite50"), sym("Row179DisplayDirectRow179DisplayDirectSite51")),
+         tuple(sym("Row179DisplayDirectRow179DisplayDirectGlobal54") + 8 * level for level in (0, 1, 2, 3, 4, 0, 2, 3, 4))),
     ):
         for site, slot in zip(sites, slots, strict=True):
             stock = b"\xe8" + struct.pack("<i", callee - site - 5)
             guard(site, stock.hex(), slot, (1, 5))
 
     for site, stock, slot in (
-        (0x03848042, "e849789ffc", 0x0BF0F1F0),
-        (0x038526CB, "e870e7a402", 0x0B3D1240),
-        (0x038527A0, "e8abe7a402", 0x0B3D1240),
-        (0x03853104, "e8f7e1a402", 0x0BF0F2E0),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor26"), "e849789ffc", sym("Row179DisplayDirectRow179DisplayDirectGlobal27")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor28"), "e870e7a402", sym("Row179DisplayDirectRow179DisplayDirectGlobal29")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor30"), "e8abe7a402", sym("Row179DisplayDirectRow179DisplayDirectGlobal29")),
+        (sym("Row179DisplayDirectRow179DisplayDirectAnchor32"), "e8f7e1a402", sym("Row179DisplayDirectRow179DisplayDirectGlobal33")),
     ):
         guard(site, stock, slot, (1, 5))
 
     # Leave the following call's separately owned TelescopicSight guard in place.
-    guard(0x03852722, "31c94531c0", 0x0B3D1240, None)
+    guard(sym("Row179DisplayDirectRow179DisplayDirectAnchor5"), "31c94531c0", sym("Row179DisplayDirectRow179DisplayDirectGlobal29"), None)

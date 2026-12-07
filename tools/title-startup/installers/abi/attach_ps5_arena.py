@@ -13,6 +13,10 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, SIDECAR, pe_sym, select_cli, sym, table, write_runtime
+if __name__ == "__main__":
+    select_cli()
+
 import argparse
 import hashlib
 import struct
@@ -239,82 +243,82 @@ from installers.post.attach_ps5_transient_transition import (
 
 ANYPS5_REVISION = "184c5100c16702818cf09639a47ff1b17024943a"
 EXPECTED_PE = "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4"
-START = 0x0656B019
-CONTINUE = 0x0656B075
-APP_PARAMETER_CALL = 0x06F75B18
+START = pe_sym("call_sceKernelReserveVirtualRange_655b019")
+CONTINUE = pe_sym("startup_arena_continue_with_host_backing")
+APP_PARAMETER_CALL = pe_sym("call_sceAppContentAppParamGetInt_6f65b18")
 APP_PARAMETER_TRAMPOLINE = CONTINUE - 6
-DISPLAY_PROBE = 0x0418C03B
-DISPLAY_CONTINUE = 0x0418C114
-DISPLAY_CLOSE = 0x0418C77F
-DISPLAY_RESTORE_GUARD = 0x0418C78A
-DISPLAY_EPILOGUE = 0x0418C791
-RENDERER_POOL_ALLOCATE = 0x03E1FB89
-RENDERER_POOL_CONTINUE = 0x03E1FBC0
-LEGACY_TRANSIENT_PLANNER = 0x08540C20
-DEVICE_STAGE_CALL = 0x0855399C
-DEVICE_STAGE_CONFIG = 0x0E7CB970
-DEVICE_STAGE_CONFIG_COPY = 0x085534CE
-RENDERER_OWNER_CALL = 0x084F4C86
-RENDERER_INITIALIZER = 0x085534B0
+DISPLAY_PROBE = pe_sym("ArenaDisplayProbe")
+DISPLAY_CONTINUE = pe_sym("display_probe_enumerate_engine_modes")
+DISPLAY_CLOSE = pe_sym("ArenaDisplayClose")
+DISPLAY_RESTORE_GUARD = pe_sym("ArenaDisplayRestoreGuard")
+DISPLAY_EPILOGUE = pe_sym("ArenaDisplayEpilogue")
+RENDERER_POOL_ALLOCATE = pe_sym("renderer_begin_selected_pool_allocation")
+RENDERER_POOL_CONTINUE = pe_sym("reference___stack_chk_guard_3e0fbc0")
+LEGACY_TRANSIENT_PLANNER = pe_sym("PlanAndMapTransientRendererResources")
+DEVICE_STAGE_CALL = pe_sym("renderer_call_agc_device_setup")
+DEVICE_STAGE_CONFIG = pe_sym("RendererStartupConfig")
+DEVICE_STAGE_CONFIG_COPY = pe_sym("ArenaDeviceStageConfigCopy")
+RENDERER_OWNER_CALL = pe_sym("ArenaRendererOwnerCall")
+RENDERER_INITIALIZER = pe_sym("RendererInitialize_Candidate")
 POST_DEVICE_RESERVE = DEVICE_STAGE_CALL + 11
-POST_DEVICE_DESCRIPTOR = 0x08553A03
-POST_DEVICE_SHADER_PAIR = 0x08553A2C
-POST_DEVICE_STATE_DEFAULTS = 0x08553BD1
-POST_DEVICE_STENCIL_DEFAULTS = 0x08553DD8
-POST_DEVICE_SAMPLER_DEFAULT = 0x085540A3
-CPU_DEFAULTS = 0x085542D8
-CPU_DEFAULTS_SUFFIX = 0x08554336
-AMPR_STAGE = 0x08554375
-AMPR_OWNER_CALL = 0x0855437F
-AMPR_STATUS = 0x085543C8
-POST_AMPR_DEFAULT_CACHE = 0x085543CE
-POST_AMPR_CAMERA_OWNER = 0x0855448F
-CAMERA_ALLOCATOR_CALL = 0x0854EC04
-CAMERA_ALLOCATOR_THUNK = 0x08554450
-CAMERA_CALLBACK_TAIL_THUNK = 0x08554110
-CAMERA_CALLBACK_RETURN = 0x0854EE0E
+POST_DEVICE_DESCRIPTOR = pe_sym("renderer_read_legacy_descriptor_index")
+POST_DEVICE_SHADER_PAIR = pe_sym("renderer_call_first_shader_associated_constructor")
+POST_DEVICE_STATE_DEFAULTS = pe_sym("BeginRendererStartupStateDefaults")
+POST_DEVICE_STENCIL_DEFAULTS = pe_sym("begin_first_stencil_enabled_startup_recipe")
+POST_DEVICE_SAMPLER_DEFAULT = pe_sym("startup_sampler_boundary_after_fixed_state_publication")
+CPU_DEFAULTS = pe_sym("renderer_begin_cpu_defaults_candidate")
+CPU_DEFAULTS_SUFFIX = pe_sym("ArenaCpuDefaultsSuffix")
+AMPR_STAGE = pe_sym("renderer_check_ampr_owner")
+AMPR_OWNER_CALL = pe_sym("original_ampr_setup_before_native_import_bridge")
+AMPR_STATUS = pe_sym("check_real_native_ampr_owner_result")
+POST_AMPR_DEFAULT_CACHE = pe_sym("streaming_stage_success_continuation")
+POST_AMPR_CAMERA_OWNER = pe_sym("renderer_call_create_initial_context_objects")
+CAMERA_ALLOCATOR_CALL = pe_sym("ArenaCameraAllocatorCall")
+CAMERA_ALLOCATOR_THUNK = pe_sym("ArenaCameraAllocatorThunk")
+CAMERA_CALLBACK_TAIL_THUNK = pe_sym("ArenaCameraCallbackTailThunk")
+CAMERA_CALLBACK_RETURN = pe_sym("publish_startup_camera_slot_0")
 CAMERA_SLOT_STRIDE = 0x24D
-CAMERA_CONSTANTS = 0x0854F99D
-CAMERA_GUARD_STORE = 0x0854FA3B
+CAMERA_CONSTANTS = pe_sym("guard_camera_trailing_record_after_six_publications")
+CAMERA_GUARD_STORE = pe_sym("mark_startup_camera_slots_initialized")
 TEXT_OWNER = POST_AMPR_CAMERA_OWNER + 5
-TEXT_THUNK = 0x08554200
-ATLAS_CALL = 0x0330EF30
-ATLAS_THUNK = 0x08554240
-FONT_TEXTURE_THUNK = 0x08553E20
-FONT_TECHNIQUE_THUNK = 0x08553E50
-FONT_PUBLICATION_THUNK = 0x08553E90
-INITIALIZER_TAIL = 0x0855452E
-NESTED_TAIL_OWNER = 0x0855458B
-APP_THUNK = 0x0854F9D0
-OUTER_OWNER_THUNK = 0x08554560
-APP_COMMAND_BANK = 0x06F756AD
-APP_COMMAND_BANK_CONTINUE = 0x06F758A5
-ARCHIVE_DEVICE = 0x0DF6FDF0
-ARCHIVE_BACKING = 0x06552BCC
-ARCHIVE_BACKING_CONTINUE = 0x06552C5D
-FXDB_STREAM_SIZE = 0x0855807D
-FXDB_BUFFERED_READ = 0x085580CB
-FXDB_SIZE_THUNK = 0x06F75730
-FXDB_READ_THUNK = 0x06F757B0
-IM_STARTUP_THUNK = 0x06F75820
-DEFAULT_TEXTURE_THUNK = 0x06F75848
-AUXILIARY_INPUTS = 0x01BD4134
+TEXT_THUNK = pe_sym("ArenaTextThunk")
+ATLAS_CALL = pe_sym("create_texture_from_startup_atlas_pixels")
+ATLAS_THUNK = pe_sym("ArenaAtlasThunk")
+FONT_TEXTURE_THUNK = pe_sym("ArenaFontTextureThunk")
+FONT_TECHNIQUE_THUNK = pe_sym("ArenaFontTechniqueThunk")
+FONT_PUBLICATION_THUNK = pe_sym("ArenaFontPublicationThunk")
+INITIALIZER_TAIL = pe_sym("renderer_begin_tail_allocator_selection")
+NESTED_TAIL_OWNER = pe_sym("begin_allocate_nested_renderer_tail_owner")
+APP_THUNK = pe_sym("ArenaAppThunk")
+OUTER_OWNER_THUNK = pe_sym("ArenaOuterOwnerThunk")
+APP_COMMAND_BANK = pe_sym("CheckAppAprBank")
+APP_COMMAND_BANK_CONTINUE = pe_sym("ResumeAppSetupAfterNativeArchiveBank")
+ARCHIVE_DEVICE = pe_sym("AppAprArchiveDevice")
+ARCHIVE_BACKING = pe_sym("RequestFirstAppAprStreamingSlab")
+ARCHIVE_BACKING_CONTINUE = pe_sym("ArenaArchiveBackingContinue")
+FXDB_STREAM_SIZE = pe_sym("CaptureLiveMountedFxdbLogicalSize")
+FXDB_BUFFERED_READ = pe_sym("HandOffLiveMountedFxdbReadResult")
+FXDB_SIZE_THUNK = pe_sym("ArenaFxdbSizeThunk")
+FXDB_READ_THUNK = pe_sym("ArenaFxdbReadThunk")
+IM_STARTUP_THUNK = pe_sym("ArenaImStartupThunk")
+DEFAULT_TEXTURE_THUNK = pe_sym("ArenaDefaultTextureThunk")
+AUXILIARY_INPUTS = pe_sym("ArenaAuxiliaryInputs")
 # The aggregate console allocation has no native binding. Independently guard
 # its verified readers so no alternate caller can consume the unpublished index.
 LEGACY_AGGREGATE_READERS = (
-    (0x0132AC8F, bytes.fromhex("8b0df394060d")),
-    (0x0132AD9F, bytes.fromhex("8b05e393060d")),
-    (0x024B1815, bytes.fromhex("8b156d29ee0b")),
+    (pe_sym("indirect_compute_read_first_aggregate_scalar"), bytes.fromhex("8b0df394060d")),
+    (pe_sym("indirect_compute_read_second_aggregate_scalar"), bytes.fromhex("8b05e393060d")),
+    (pe_sym("scheduled_compute_item_read_fallback_aggregate_index"), bytes.fromhex("8b156d29ee0b")),
 )
 LEGACY_AGGREGATE_WORK = (
-    (0x01329F00, bytes.fromhex("554889e5")),
+    (pe_sym("RecordDoubleBufferedAggregateComputeBatch"), bytes.fromhex("554889e5")),
     # InstanceCulling: keep the original owner+0x196 zero-count return at
     # ELF 024A044F..024A05C7. Trap only the nonempty fallthrough, before TLS,
     # work-list reservations, or any aggregate allocation reads.
-    (0x024B045D, bytes.fromhex("48833d6398f40700")),
+    (pe_sym("scheduledCullingNonemptyFrontier"), bytes.fromhex("48833d6398f40700")),
 )
 DEVICE_STAGE_TRAMPOLINE = DISPLAY_CONTINUE - 17
-SYSTEM_EVENT_PUMP = 0x040D1BE0
+SYSTEM_EVENT_PUMP = pe_sym("PumpRetailSystemServiceEvents")
 SYSTEM_EVENT_PROLOGUE = "554889e54157"
 ORIGINAL = bytes.fromhex(
     "e8c2b9a00285c07402cd41e8d7b9a0024c8d4dd8ba00004001b9000001004889c6"
@@ -329,9 +333,10 @@ def align_up(value, alignment):
 
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
            arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=True,
-           arm_heap_slab=True, arm_startup_arena=False, arm_tiled_bounds=True):
-    if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
-        raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
+           arm_heap_slab=True, arm_startup_arena=False, arm_tiled_bounds=True, stock_pe_sha256=EXPECTED_PE):
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != stock_pe_sha256:
+        raise ValueError(f"Stock PE SHA-256 {actual} != expected {stock_pe_sha256} (AnyPS5 {ANYPS5_REVISION})")
     # Unpatched image: the relocated-call pass below checks original call sites against it.
     stock_image = bytes(data)
 
@@ -832,7 +837,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Verify the local embedded family which supplies the semantic mapping.
     # No program payload is added to the PE or sent to the native host.
-    blob = file_offset(0x0AB07440, 0x2A7E)
+    blob = file_offset(pe_sym("EmbeddedDefaultClearGraphics"), 0x2A7E)
     if hashlib.sha256(data[blob:blob + 0x2A7E]).hexdigest() != "47f44d4ea6a79784f499fa5b3e080a8a325e6f8d50b42dabd3f922230b8d1fe1":
         raise ValueError("Unexpected embedded default clear shader family")
     code = bytearray(b"\xff\x15" + struct.pack("<i", va + iat + 56 - (POST_DEVICE_SHADER_PAIR + 6)))
@@ -892,7 +897,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray(b"\x48\x8d\x3d" + struct.pack("<i", DEVICE_STAGE_CONFIG - (CPU_DEFAULTS + 7)))
     code += b"\xff\x15" + struct.pack("<i", va + iat + 64 - (CPU_DEFAULTS + 13))
     code += bytes.fromhex("84c07504cd410f0b31c9")
-    for opcode, target in ((b"\xc5\xfc\x10\x0d", 0x09C91180), (b"\xc5\xfc\x10\x15", 0x09CA1500)):
+    for opcode, target in ((b"\xc5\xfc\x10\x0d", pe_sym("ArenaAttachTable552")), (b"\xc5\xfc\x10\x15", pe_sym("ArenaAttachTable553"))):
         code += opcode + struct.pack("<i", target - (CPU_DEFAULTS + len(code) + 8))
     code += b"\xe9" + struct.pack("<i", CPU_DEFAULTS_SUFFIX - (CPU_DEFAULTS + len(code) + 5))
     replace_instructions(
@@ -901,7 +906,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     )
     for start, end, digest in (
         (CPU_DEFAULTS_SUFFIX, AMPR_STAGE, "016b1c42394abcae7bcd0dad3a8e842b95e97ab40726755d7f45e9e75dbc3ec9"),
-        (0x08554A6B, 0x08554A90, "357732ccb8481f73ddb1b5c88de00b03f228fd24e6488cece47bbc0c0b055681"),
+        (pe_sym("renderer_initialize_streaming_defaults_guard"), pe_sym("ArenaAttachSite555"), "357732ccb8481f73ddb1b5c88de00b03f228fd24e6488cece47bbc0c0b055681"),
         (AMPR_STAGE, AMPR_OWNER_CALL, "e93b460af48e030e3d4367dbea15a5539a9e4b5514789cde1d6c4f2754145e4e"),
         (AMPR_STATUS, POST_AMPR_DEFAULT_CACHE, "1884f045550cf6603303580644aa0824a2f075d5b833d66c4c73120a67df83f3"),
     ):
@@ -910,7 +915,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             raise ValueError(f"Unexpected preserved CPU/AMPR instructions at PE RVA {start:#x}")
 
     # Keep the original AMPR duplicate check, full EAX test, and int 0x41.
-    code = bytearray(b"\x48\x8d\x3d" + struct.pack("<i", 0x0E0FF090 - (AMPR_OWNER_CALL + 7)))
+    code = bytearray(b"\x48\x8d\x3d" + struct.pack("<i", pe_sym("RendererCpuDefaultsGuard") - (AMPR_OWNER_CALL + 7)))
     code += b"\xff\x15" + struct.pack("<i", va + iat + 72 - (AMPR_OWNER_CALL + 13))
     code += b"\xe9" + struct.pack("<i", AMPR_STATUS - (AMPR_OWNER_CALL + len(code) + 5))
     replace_instructions(
@@ -931,7 +936,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     for opcode, target in (
         (b"\x48\x8d\x3d", DEVICE_STAGE_CONFIG + 0x114),
         (b"\x48\x8d\x35", DEVICE_STAGE_CONFIG + 0x134),
-        (b"\x48\x8d\x15", 0x0E3E036C),
+        (b"\x48\x8d\x15", pe_sym("StartupCameraSlotsInitialized")),
     ):
         code += opcode + struct.pack("<i", target - (POST_AMPR_DEFAULT_CACHE + len(code) + 7))
     code += b"\xff\x15" + struct.pack("<i", va + iat + 112 - (POST_AMPR_DEFAULT_CACHE + len(code) + 6))
@@ -943,8 +948,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     thunk = bytearray()
     mismatch_branches = []
     for target, comparison in (
-        (0x0A3E90C8, bytes.fromhex("4c39d8")),
-        (0x0079B340, bytes.fromhex("4c3918")),
+        (pe_sym("MainHeapAllocateSlot"), bytes.fromhex("4c39d8")),
+        (pe_sym("AllocateFromConfiguredMainHeap"), bytes.fromhex("4c3918")),
     ):
         thunk += b"\x4c\x8d\x1d" + struct.pack("<i", target - (CAMERA_ALLOCATOR_THUNK + len(thunk) + 7))
         thunk += comparison + b"\x75\x00"
@@ -962,9 +967,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     )
 
     for start, end, digest in (
-        (0x0854EBA0, 0x0854F99D, "d0082f4e6fda14060bcd308731cad641b064d999775b8a2d8f46ccc172c9725d"),
-        (0x03B33410, 0x03B33564, "08201a8bfb0f1cab520b1b23049fb22ca785cb330c34ee99be4089696af10209"),
-        (0x01969C50, 0x0196A3D0, "1ac7a18460ced87fd0996f62d226e889b713183b255f18fe2800decab174d848"),
+        (pe_sym("InitializeRendererContextObjects"), pe_sym("guard_camera_trailing_record_after_six_publications"), "d0082f4e6fda14060bcd308731cad641b064d999775b8a2d8f46ccc172c9725d"),
+        (pe_sym("UpdatePreparedCamera"), pe_sym("ArenaAttachSite562"), "08201a8bfb0f1cab520b1b23049fb22ca785cb330c34ee99be4089696af10209"),
+        (pe_sym("ComputeDerivedCameraMatrices"), pe_sym("UpdateRendererForActiveCamera"), "1ac7a18460ced87fd0996f62d226e889b713183b255f18fe2800decab174d848"),
     ):
         at = file_offset(start, end - start)
         if hashlib.sha256(data[at:at + end - start]).hexdigest() != digest:
@@ -989,14 +994,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     other_calls.append(len(callback) - 1)
     callback += bytes.fromhex("4189c0")
     callback += b"\x48\x83\x3d" + struct.pack(
-        "<i", 0x0A3F9CC8 - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 8)
+        "<i", pe_sym("ArenaAttachGlobal1411") - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 8)
     ) + b"\x00\x75\x00"
     override_branch = len(callback) - 1
     # The pinned PE TLS vector and relinker index locate the current title
     # active-camera member at guest TLS +0x1340-0x20.
     callback += bytes.fromhex("65488b042558000000")
     callback += b"\x8b\x15" + struct.pack(
-        "<i", 0x0F621028 - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 6)
+        "<i", ANYPS5_TLS_INDEX_RVA - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 6)
     )
     callback += bytes.fromhex("488b04d0488bb0201300004489c250")
     callback += b"\xff\x15" + struct.pack(
@@ -1007,7 +1012,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     for displacement in other_calls:
         callback[displacement] = len(callback) - (displacement + 1)
     callback += b"\xe9" + struct.pack(
-        "<i", 0x0196A3D0 - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 5)
+        "<i", pe_sym("UpdateRendererForActiveCamera") - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 5)
     )
     for displacement in (override_branch, callback_failure):
         callback[displacement] = len(callback) - (displacement + 1)
@@ -1016,15 +1021,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     if data[at:at + len(callback)] != b"\x90" * len(callback):
         raise ValueError("Camera callback exceeds the available startup code padding")
     data[at:at + len(callback)] = callback
-    tail = 0x03B3355F
+    tail = pe_sym("tail_update_renderer_from_prepared_camera")
     at = file_offset(tail, 5)
     data[at:at + 5] = b"\xe9" + struct.pack("<i", CAMERA_CALLBACK_TAIL_THUNK - (tail + 5))
 
     # Preserve the flags from the stock initialized-size comparison across
     # the sixth slot store. The native producer owns new constant backing.
     code = bytearray(bytes.fromhex("0f95c00fb6f0"))
-    code += b"\x48\x8d\x3d" + struct.pack("<i", 0x0E3E0370 - (CAMERA_CONSTANTS + 13))
-    code += b"\x48\x8d\x15" + struct.pack("<i", 0x0E3E03A8 - (CAMERA_CONSTANTS + 20))
+    code += b"\x48\x8d\x3d" + struct.pack("<i", pe_sym("RendererStartupContextArray") - (CAMERA_CONSTANTS + 13))
+    code += b"\x48\x8d\x15" + struct.pack("<i", pe_sym("CameraTrailingRecordInitializationCount") - (CAMERA_CONSTANTS + 20))
     code += b"\xff\x15" + struct.pack("<i", va + iat + 128 - (CAMERA_CONSTANTS + 26))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack("<i", CAMERA_GUARD_STORE - (CAMERA_CONSTANTS + len(code) + 5))
@@ -1040,9 +1045,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     for rva, size, digest in (
         (TEXT_OWNER, 154, "0e6fa5e21abbc99d1758e33b916e332587a3115103922030363698db582e40c3"),
-        (0x0AB2FA20, 0x113B, "6759c9d5b4232f215e52fa4da2684d82bed89cb4441bb560f36960196a34226d"),
-        (0x09E909D0, 0x8000, "68745b44ee997005e05aeab1a8b59bbf1e2048bd7b8b9ec8a1dfb8fdc9ac0567"),
-        (0x0330EED0, 128, "b9f6df1626977a3ae8722fe166d2b64fbcd448deba6a5e05d64aff308a0b4be5"),
+        (pe_sym("EmbeddedStartupTextShaderArchive"), 0x113B, "6759c9d5b4232f215e52fa4da2684d82bed89cb4441bb560f36960196a34226d"),
+        (pe_sym("EmbeddedHelveticaAtlasR8Pixels"), 0x8000, "68745b44ee997005e05aeab1a8b59bbf1e2048bd7b8b9ec8a1dfb8fdc9ac0567"),
+        (pe_sym("ArenaAttachSite567"), 128, "b9f6df1626977a3ae8722fe166d2b64fbcd448deba6a5e05d64aff308a0b4be5"),
     ):
         at = file_offset(rva, size)
         if hashlib.sha256(data[at:at + size]).hexdigest() != digest:
@@ -1063,7 +1068,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         atlas += bytes.fromhex(comparison) + b"\x75\x00"
         failure_branches.append(len(atlas) - 1)
     atlas += bytes.fromhex("4889f74c89c64c89f1")  # descriptor, source, and CPU font (RCX)
-    atlas += b"\x48\x8d\x15" + struct.pack("<i", 0x09E909D0 - (ATLAS_THUNK + len(atlas) + 7))
+    atlas += b"\x48\x8d\x15" + struct.pack("<i", pe_sym("EmbeddedHelveticaAtlasR8Pixels") - (ATLAS_THUNK + len(atlas) + 7))
     atlas += b"\xff\x15" + struct.pack("<i", va + iat + 144 - (ATLAS_THUNK + len(atlas) + 6))
     atlas += bytes.fromhex("84c07400")
     failure_branches.append(len(atlas) - 1)
@@ -1081,13 +1086,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # The CPU companion retains its own real title allocations. Its two
     # legacy resource fields are cleared, with native state kept separately.
     for start, end, digest, thunk, code, bridge in (
-        (0x0330EF4D, 0x0330EF55,
+        (pe_sym("store_startup_atlas_texture_in_font"), pe_sym("ArenaAttachSite569"),
          "13af6b8322a1765cb38139d92845c97d6af18197f61d49b2b968e376083ecae9",
          FONT_TEXTURE_THUNK, "49c706000000004489e031d2", None),
-        (0x0330F585, 0x0330F5A2,
+        (pe_sym("SelectAtlasTextTechnique"), pe_sym("ArenaAttachSite571"),
          "45c98138e03d8fef1a4d1f9969b93dd4db5456fb52350ff0cf5314023fd81f6a",
          FONT_TECHNIQUE_THUNK, "48c74318000000004889df4889c6", 152),
-        (0x0855451E, 0x08554525,
+        (pe_sym("publish_startup_helvetica_font"), pe_sym("ArenaAttachSite573"),
          "5974d46b14f98e6d822c695316448acf746bd8fca5a3ed524d8a506329fe0710",
          FONT_PUBLICATION_THUNK, "4889c74889de", 160),
     ):
@@ -1103,18 +1108,18 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         replace_instructions(start, end, digest, b"\xe9" + struct.pack("<i", thunk - (start + 5)))
 
     for start, end, digest in (
-        (0x02926CC0, 0x02926D73, "2a34f3edc2ad9584e802c63d86cb9579310160ab4bfb78c6c0101dca6dc2d759"),
-        (NESTED_TAIL_OWNER, 0x0855472C, "0aa5b4af36fcf34c8ba2a2b3a671efeb26ded991ae7f75eab4cbec832e5119a3"),
-        (0x0855472C, 0x08554752, "80a8137b8b2f144356dd73a42a1052b520dd9c7ebd21da4c8a80a21e0b2d78bc"),
+        (pe_sym("ArenaAttachSite574"), pe_sym("ArenaAttachSite575"), "2a34f3edc2ad9584e802c63d86cb9579310160ab4bfb78c6c0101dca6dc2d759"),
+        (NESTED_TAIL_OWNER, pe_sym("reference___stack_chk_guard_854472c"), "0aa5b4af36fcf34c8ba2a2b3a671efeb26ded991ae7f75eab4cbec832e5119a3"),
+        (pe_sym("reference___stack_chk_guard_854472c"), pe_sym("ArenaAttachSite578"), "80a8137b8b2f144356dd73a42a1052b520dd9c7ebd21da4c8a80a21e0b2d78bc"),
     ):
         at = file_offset(start, end - start)
         if hashlib.sha256(data[at:at + end - start]).hexdigest() != digest:
             raise ValueError(f"Unexpected timer/helper or initializer tail bytes at {start:#x}")
     code = bytearray()
     for opcode, target in (
-        (b"\x48\x8d\x3d", 0x02926CC0),  # original CPU TSC helper
-        (b"\x48\x8d\x35", 0x0E3C5298),  # legacy list guard
-        (b"\x48\x8d\x15", 0x0E3C52A0),
+        (b"\x48\x8d\x3d", pe_sym("ArenaAttachSite574")),  # original CPU TSC helper
+        (b"\x48\x8d\x35", pe_sym("FrameSlotFreeListHead")),  # legacy list guard
+        (b"\x48\x8d\x15", pe_sym("FrameSlotFreeListLinks")),
     ):
         code += opcode + struct.pack("<i", target - (INITIALIZER_TAIL + len(code) + 7))
     code += b"\xff\x15" + struct.pack("<i", va + iat + 168 - (INITIALIZER_TAIL + len(code) + 6))
@@ -1124,7 +1129,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         INITIALIZER_TAIL, NESTED_TAIL_OWNER,
         "99a29a380ccf640c4be59de6837d611267a58dd0d4d6aeabb38489c0e1c089ac", code,
     )
-    for site in (0x085545C7, 0x0855464B, 0x085546A8):
+    for site in (pe_sym("ArenaAttachSite224"), pe_sym("ArenaAttachSite225"), pe_sym("ArenaAttachSite226")):
         at = file_offset(site, 5)
         if data[at:at + 5] != bytes.fromhex("4c89f7ff10"):
             raise ValueError(f"Unexpected nested tail allocation at {site:#x}")
@@ -1133,13 +1138,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Check the holder and exact pinned app class immediately before either
     # virtual dispatch. Both slots stay genuine, including the stock RET.
     code = bytearray(bytes.fromhex("41bad0000000eb0641bab8000000"))
-    code += b"\x48\x8b\x05" + struct.pack("<i", 0x0E77F510 - (APP_THUNK + len(code) + 7))
+    code += b"\x48\x8b\x05" + struct.pack("<i", pe_sym("RendererPostOwnerDispatchSource") - (APP_THUNK + len(code) + 7))
     code += bytes.fromhex("4885c07400488b78084885ff7400488b07")
     failure = [len(code) - 13, len(code) - 4]
     for rva, comparison in (
-        (0x0A3E8378, "4c39d8"),
-        (0x000112D0, "4c3998d0000000"),
-        (0x06F87990, "4c3998b8000000"),
+        (pe_sym("ConcreteAppRendererLifecycleVtable"), "4c39d8"),
+        (pe_sym("NullVirtual_ret"), "4c3998d0000000"),
+        (pe_sym("ProcessConcreteAppPostSetupSettings"), "4c3998b8000000"),
     ):
         code += b"\x4c\x8d\x1d" + struct.pack("<i", rva - (APP_THUNK + len(code) + 7))
         code += bytes.fromhex(comparison) + b"\x75\x00"
@@ -1156,8 +1161,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray(bytes.fromhex("4889df4885db7400488b03"))
     failure = [7]
     for target, comparison in (
-        (0x0A3A8B30, "4c39d8"),
-        (0x03C00220, "4c395810"),
+        (pe_sym("ArenaAttachAnchor584"), "4c39d8"),
+        (pe_sym("OuterOwnerPostInitializerVirtualTarget"), "4c395810"),
     ):
         code += b"\x4c\x8d\x1d" + struct.pack("<i", target - (OUTER_OWNER_THUNK + len(code) + 7))
         code += bytes.fromhex(comparison + "7500")
@@ -1172,9 +1177,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     data[at:at + len(code)] = code
 
     for start, end, digest, thunk in (
-        (0x06F7567A, 0x06F7568E, "f0e246e0ca4bb4b5a3f52fcb081b48b7900a2b0857d9d108dbc5b50df60e0a24", APP_THUNK),
-        (0x06F74C3C, 0x06F74C50, "7fa0b74d38b4c1b2d28f0444a367b92d5158913c6dd921abbeff54dd07a3905b", APP_THUNK + 8),
-        (0x084F4C97, 0x084F4CA0, "88bee2a2d8daf2c3f936c6d6e117ce40caa9245fbec26f099518110136f03286", OUTER_OWNER_THUNK),
+        (pe_sym("LoadAppHolderForPreSetup"), pe_sym("ArenaAttachSite587"), "f0e246e0ca4bb4b5a3f52fcb081b48b7900a2b0857d9d108dbc5b50df60e0a24", APP_THUNK),
+        (pe_sym("load_app_holder_before_worker_post_setup"), pe_sym("startup_worker_initialize_target_state"), "7fa0b74d38b4c1b2d28f0444a367b92d5158913c6dd921abbeff54dd07a3905b", APP_THUNK + 8),
+        (pe_sym("DispatchLiveRetailOuterOwnerPlusTen"), pe_sym("ResetRetailOuterOwnerAfterLiveCallback"), "88bee2a2d8daf2c3f936c6d6e117ce40caa9245fbec26f099518110136f03286", OUTER_OWNER_THUNK),
     ):
         replace_instructions(start, end, digest, b"\xe8" + struct.pack("<i", thunk - (start + 5)))
 
@@ -1198,16 +1203,16 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             code[offset] = len(code) - offset - 1
         code.extend(bytes.fromhex("cd410f0b"))
 
-    emit_rip(APP_COMMAND_BANK, b"\x80\x3d", 0x0DF6FE80, b"\x01")
+    emit_rip(APP_COMMAND_BANK, b"\x80\x3d", pe_sym("ArenaAttachGlobal227"), b"\x01")
     reject_if(0x75)
-    emit_rip(APP_COMMAND_BANK, b"\x48\x83\x3d", 0x0E6D4AC0, b"\x00")
+    emit_rip(APP_COMMAND_BANK, b"\x48\x83\x3d", pe_sym("AppAprBankPointerTable"), b"\x00")
     reject_if(0x75)
     emit_rip(APP_COMMAND_BANK, b"\x48\x8d\x3d", ARCHIVE_DEVICE)
     code.extend(bytes.fromhex("488b07"))
-    emit_rip(APP_COMMAND_BANK, b"\x4c\x8d\x15", 0x0A29F7B8)
+    emit_rip(APP_COMMAND_BANK, b"\x4c\x8d\x15", pe_sym("ArenaAttachGlobal229"))
     code.extend(bytes.fromhex("4c39d0"))
     reject_if(0x75)
-    for slot, target in ((0x218, 0x0840A0A0), (0x270, 0x0840A7A0)):
+    for slot, target in ((0x218, pe_sym("ConstructAppAprLane")), (0x270, pe_sym("ReserveStreamingRangeThroughAppAprLane"))):
         emit_rip(APP_COMMAND_BANK, b"\x4c\x8d\x15", target)
         code.extend(b"\x4c\x39\x90" + struct.pack("<I", slot))
         reject_if(0x75)
@@ -1226,11 +1231,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray()
     app_failures = []
     for opcode, target in (
-        (b"\x48\x83\x3d", 0x0E3CD420),
-        (b"\x48\x83\x3d", 0x0E3CD428),
-        (b"\x48\x83\x3d", 0x0E3CD430),
-        (b"\x80\x3d", 0x0E3CD438),
-        (b"\x83\x3d", 0x0E3CD440),
+        (b"\x48\x83\x3d", pe_sym("AppAprStreamingSlabBase")),
+        (b"\x48\x83\x3d", pe_sym("ArenaAttachGlobal595")),
+        (b"\x48\x83\x3d", pe_sym("AppAprStreamingSlabCursor")),
+        (b"\x80\x3d", pe_sym("AppAprStreamingSlabOwnershipFlags")),
+        (b"\x83\x3d", pe_sym("AppAprStreamingSlabOutstandingReferences")),
     ):
         emit_rip(ARCHIVE_BACKING, opcode, target, b"\x00")
         reject_if(0x75)
@@ -1239,7 +1244,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("84c0"))
     reject_if(0x74)
     code.extend(bytes.fromhex("31dbb164"))
-    emit_rip(ARCHIVE_BACKING, b"\x4c\x8d\x35", 0x09EC82D0)
+    emit_rip(ARCHIVE_BACKING, b"\x4c\x8d\x35", pe_sym("ArenaAttachTable230"))
     finish_archive_bridge(ARCHIVE_BACKING, ARCHIVE_BACKING_CONTINUE)
     replace_instructions(
         ARCHIVE_BACKING, ARCHIVE_BACKING_CONTINUE,
@@ -1272,22 +1277,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     full_effect = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89fe488d95d0feffff488b8d20feffff4189c0")
     emit_rip(full_effect, b"\x48\x8d\x3d", 0)
-    emit_rip(full_effect, b"\x4c\x8d\x0d", 0x0A3ECA50)
+    emit_rip(full_effect, b"\x4c\x8d\x0d", pe_sym("ArenaAttachGlobal231"))
     emit_rip(full_effect, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_load_full_effect_member"))
     code.extend(bytes.fromhex("0fb6d84c89ff"))
-    jump(full_effect, 0x01CACDA0, b"\xe8")  # both results close the original stream exactly once
+    jump(full_effect, pe_sym("ArenaAttachSite232"), b"\xe8")  # both results close the original stream exactly once
     code.extend(bytes.fromhex("84db"))
-    jump(full_effect, 0x08558045, b"\x0f\x84")
+    jump(full_effect, pe_sym("reference___stack_chk_guard_8548045"), b"\x0f\x84")
     code.extend(bytes.fromhex("31ffbe64000000"))
-    emit_rip(full_effect, b"\xff\x15", 0x0E394148)  # original terminal progress callback
-    jump(full_effect, 0x08558045)
+    emit_rip(full_effect, b"\xff\x15", pe_sym("EffectDatabaseLoadProgressCallback"))  # original terminal progress callback
+    jump(full_effect, pe_sym("reference___stack_chk_guard_8548045"))
     scene_code.extend(code)
 
     size_suffix = bytes.fromhex("8b9d14feffff4863f0")
     code = bytearray.fromhex("83bd14feffff01")
     jump(FXDB_SIZE_THUNK, full_effect, b"\x0f\x84")
     code.extend(bytes.fromhex("504883ec084c89ff488db5d0feffff488b9520feffff8b8d14feffff4189c0"))
-    emit_rip(FXDB_SIZE_THUNK, b"\x4c\x8d\x0d", 0x0A3ECA50)
+    emit_rip(FXDB_SIZE_THUNK, b"\x4c\x8d\x0d", pe_sym("ArenaAttachGlobal231"))
     emit_rip(FXDB_SIZE_THUNK, b"\xff\x15", va + iat + 192)
     code.extend(bytes.fromhex("4883c4085a84c07400"))
     size_failure = len(code) - 1
@@ -1295,9 +1300,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     jump(FXDB_SIZE_THUNK, FXDB_STREAM_SIZE + len(size_suffix))
     code[size_failure] = len(code) - size_failure - 1
     code.extend(bytes.fromhex("4c89ff"))
-    jump(FXDB_SIZE_THUNK, 0x01CACDA0, b"\xe8")  # close open stream, no buffer allocated yet
+    jump(FXDB_SIZE_THUNK, pe_sym("ArenaAttachSite232"), b"\xe8")  # close open stream, no buffer allocated yet
     code.extend(b"\x31\xdb")
-    jump(FXDB_SIZE_THUNK, 0x08558045)  # original cookie/false return
+    jump(FXDB_SIZE_THUNK, pe_sym("reference___stack_chk_guard_8548045"))  # original cookie/false return
     insert_fxdb_bridge(FXDB_STREAM_SIZE, size_suffix, FXDB_SIZE_THUNK)
 
     # Retain exactly the bytes returned by the existing mounted-device read.
@@ -1305,47 +1310,47 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # close the same stream and release its scratch buffer before the next gate.
     read_suffix = bytes.fromhex("4189472841894724")
     code = bytearray(read_suffix + bytes.fromhex("4c89ff89c68b9558feffff"))
-    emit_rip(FXDB_READ_THUNK, b"\x0f\xb6\x0d", 0x0E7D2180)
+    emit_rip(FXDB_READ_THUNK, b"\x0f\xb6\x0d", pe_sym("RetailFxdbExtendedStageGate"))
     emit_rip(FXDB_READ_THUNK, b"\xff\x15", va + iat + 200)
     code.extend(b"\x84\xc0")
-    jump(FXDB_READ_THUNK, 0x08558E9B, b"\x0f\x84")  # original buffer cleanup/false return
+    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite240"), b"\x0f\x84")  # original buffer cleanup/false return
     emit_rip(FXDB_READ_THUNK, b"\x48\x8d\x3d", 0)  # relocated image base for the original seeds
     emit_rip(FXDB_READ_THUNK, b"\xff\x15", va + iat + 208)
     code.extend(b"\x84\xc0")
-    jump(FXDB_READ_THUNK, 0x08558E9B, b"\x0f\x84")
+    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite240"), b"\x0f\x84")
     code.extend(bytes.fromhex("4c89ff"))
-    jump(FXDB_READ_THUNK, 0x01CACDA0, b"\xe8")
+    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite232"), b"\xe8")
     code.extend(bytes.fromhex("488dbd50feffff"))
-    jump(FXDB_READ_THUNK, 0x03F6F9C0, b"\xe8")
+    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite243"), b"\xe8")
     code.extend(bytes.fromhex("bb01000000"))  # complete CPU publication succeeded
-    jump(FXDB_READ_THUNK, 0x08558045)  # original cookie and status return
+    jump(FXDB_READ_THUNK, pe_sym("reference___stack_chk_guard_8548045"))  # original cookie and status return
     insert_fxdb_bridge(FXDB_BUFFERED_READ, read_suffix, FXDB_READ_THUNK)
 
     code = bytearray()
     emit_rip(IM_STARTUP_THUNK, b"\x48\x8d\x3d", 0)
     emit_rip(IM_STARTUP_THUNK, b"\xff\x15", va + iat + 216)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(IM_STARTUP_THUNK, 0x065573D7)
-    insert_fxdb_bridge(0x065573D2, bytes.fromhex("e8093bfefb"), IM_STARTUP_THUNK)
+    jump(IM_STARTUP_THUNK, pe_sym("post_renderer_call_construct_auxiliary_targets"))
+    insert_fxdb_bridge(pe_sym("initialize_auxiliary_shader_resource_and_state"), bytes.fromhex("e8093bfefb"), IM_STARTUP_THUNK)
 
     # Keep the original frame and parameter preparation. Transfer the four
     # semantic identities into the native owner instead of the guest slots.
     for start, end, digest in (
-        (0x01BD4120, AUXILIARY_INPUTS, "300962ebecdafa012ec26c7f8132ebf6006f1de20ef80c4579525026107e5528"),
-        (0x01BD4196, 0x01BD4461, "f6422bca6ebd2b72120416ceaafad41770d737660157085866f896c876f0c135"),
+        (pe_sym("ConstructInitialAuxiliaryTargetViews"), AUXILIARY_INPUTS, "300962ebecdafa012ec26c7f8132ebf6006f1de20ef80c4579525026107e5528"),
+        (pe_sym("ArenaAttachSite248"), pe_sym("StopBeforeLiveFirstAuxiliaryDefaultTextureProducer"), "f6422bca6ebd2b72120416ceaafad41770d737660157085866f896c876f0c135"),
     ):
         at = file_offset(start, end - start)
         if hashlib.sha256(data[at:at + end - start]).hexdigest() != digest:
             raise ValueError(f"Unexpected auxiliary CPU window at RVA {start:#x}")
     code = bytearray()
-    emit_rip(AUXILIARY_INPUTS, b"\x48\x8b\x05", 0x0A3F9FA8)
+    emit_rip(AUXILIARY_INPUTS, b"\x48\x8b\x05", pe_sym("PrimTextureviewGuardSlot"))
     code.extend(bytes.fromhex("488b00488945d0"))
     emit_rip(AUXILIARY_INPUTS, b"\x48\x8d\x3d", 0)
     emit_rip(AUXILIARY_INPUTS, b"\xff\x15", va + iat + 224)
     code.extend(bytes.fromhex("84c07504cd410f0b31db"))
-    jump(AUXILIARY_INPUTS, 0x01BD4196)
+    jump(AUXILIARY_INPUTS, pe_sym("ArenaAttachSite248"))
     replace_instructions(
-        AUXILIARY_INPUTS, 0x01BD4196,
+        AUXILIARY_INPUTS, pe_sym("ArenaAttachSite248"),
         "4ee7626ddb8675172b0eaa98efd6b22829efab417e6b590889e1ca534117f5b0", code,
     )
 
@@ -1362,27 +1367,27 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         raise ValueError("No guarded default texture bridge space")
     data[at:at + len(code)] = code
     for call, call_bytes, store, store_bytes in (
-        (0x01BD4461, "e8aa390000", 0x01BD4487, "4889055a5aba0c"),
-        (0x01BD44A1, "e86a390000", 0x01BD44CC, "488905255aba0c"),
-        (0x01BD44EB, "e820390000", 0x01BD4511, "488905d859ba0c"),
-        (0x01BD452B, "e8e0380000", 0x01BD4553, "488905e6d6800c"),
-        (0x01BD4572, "e899380000", 0x01BD459C, "488905558cbb0c"),
-        (0x01BD45B6, "e855380000", 0x01BD45E2, "4889056fd6800c"),
-        (0x01BD4601, "e80a380000", 0x01BD462B, "488905fed5800c"),
-        (0x01BD4645, "e8c6370000", 0x01BD4671, "488905c0d5800c"),
-        (0x01BD4690, "e87b370000", 0x01BD46BA, "4889050fb6970c"),
-        (0x01BD46D4, "e837370000", 0x01BD46FA, "48890547d5800c"),
-        (0x01BD4714, "e8f7360000", 0x01BD4742, "48890507d5800c"),
-        (0x01BD475C, "e8af360000", 0x01BD4786, "48890553ba970c"),
-        (0x01BD47A0, "e86b360000", 0x01BD47AC, "488905f5d4800c"),
-        (0x01BD4A6B, "e8a0330000", 0x01BD4A93, "488905c6d1800c"),
-        (0x01BD4AE7, "e824330000", 0x01BD4B0F, "48890552d1800c"),
-        (0x01BD4B32, "e8d9320000", 0x01BD4B5A, "4889050fd1800c"),
-        (0x01BD4BAE, "e85d320000", 0x01BD4BE0, "48890591d0800c"),
-        (0x01BD4C21, "e8ea310000", 0x01BD4C4A, "4889052fd0800c"),
-        (0x01BD4C8B, "e880310000", 0x01BD4CB5, "488905cccf800c"),
-        (0x01BD4CF8, "e813310000", 0x01BD4D0A, "4889057fcf800c"),
-        (0x01BD4D90, "e87b300000", 0x01BD4D95, "48890514cf800c"),
+        (pe_sym("StopBeforeLiveFirstAuxiliaryDefaultTextureProducer"), "e8aa390000", pe_sym("PublishRetailOptionalImImageFromAuxiliaryProducer"), "4889055a5aba0c"),
+        (pe_sym("UploadLiveRetailDefaultWhiteZeroAlpha2d"), "e86a390000", pe_sym("StoreOriginalRetailDefaultWhiteZeroAlpha2d"), "488905255aba0c"),
+        (pe_sym("UploadLiveRetailDefaultBlackOpaque2d"), "e820390000", pe_sym("StoreOriginalRetailDefaultBlackOpaque2d"), "488905d859ba0c"),
+        (pe_sym("UploadLiveRetailDefaultBlackOpaqueUint2d"), "e8e0380000", pe_sym("StoreOriginalRetailDefaultBlackOpaqueUint2d"), "488905e6d6800c"),
+        (pe_sym("UploadLiveRetailDefaultTransparentBlack2d"), "e899380000", pe_sym("StoreOriginalRetailDefaultTransparentBlack2d"), "488905558cbb0c"),
+        (pe_sym("UploadLiveRetailDefaultGrayOpaque2d"), "e855380000", pe_sym("StoreOriginalRetailDefaultGrayOpaque2d"), "4889056fd6800c"),
+        (pe_sym("UploadLiveRetailDefaultZeroScalar2d"), "e80a380000", pe_sym("StoreOriginalRetailDefaultZeroScalar2d"), "488905fed5800c"),
+        (pe_sym("UploadLiveRetailDefaultOneScalar2d"), "e8c6370000", pe_sym("StoreOriginalRetailDefaultOneScalar2d"), "488905c0d5800c"),
+        (pe_sym("UploadLiveRetailDefaultWhite3d"), "e87b370000", pe_sym("StoreOriginalRetailDefaultWhite3d"), "4889050fb6970c"),
+        (pe_sym("UploadLiveRetailDefaultBlackOpaque3d"), "e837370000", pe_sym("StoreOriginalRetailDefaultBlackOpaque3d"), "48890547d5800c"),
+        (pe_sym("UploadLiveRetailDefaultTransparentBlack3d"), "e8f7360000", pe_sym("StoreOriginalRetailDefaultTransparentBlack3d"), "48890507d5800c"),
+        (pe_sym("UploadLiveRetailDefaultMidRedGreenBlueOne2d"), "e8af360000", pe_sym("StoreOriginalRetailDefaultMidRedGreenBlueOne2d"), "48890553ba970c"),
+        (pe_sym("UploadLiveRetailDefaultAllOnesScalar2d"), "e86b360000", pe_sym("StoreOriginalRetailDefaultAllOnesScalar2d"), "488905f5d4800c"),
+        (pe_sym("ReachFirstRetailSampledCubeInputAfterAuxiliaryPair"), "e8a0330000", pe_sym("StoreOriginalRetailDefaultBlackCube"), "488905c6d1800c"),
+        (pe_sym("UploadLiveRetailDefaultBlackArray6"), "e824330000", pe_sym("StoreOriginalRetailDefaultBlackArray6"), "48890552d1800c"),
+        (pe_sym("UploadLiveRetailDefaultWhiteCube"), "e8d9320000", pe_sym("StoreOriginalRetailDefaultWhiteCube"), "4889050fd1800c"),
+        (pe_sym("UploadLiveRetailDefaultWhiteArray6"), "e85d320000", pe_sym("StoreOriginalRetailDefaultWhiteArray6"), "48890591d0800c"),
+        (pe_sym("UploadLiveRetailDefaultWhiteCubeArray"), "e8ea310000", pe_sym("StoreOriginalRetailDefaultWhiteCubeArray"), "4889052fd0800c"),
+        (pe_sym("UploadLiveRetailDefaultBlackCubeArray"), "e880310000", pe_sym("StoreOriginalRetailDefaultBlackCubeArray"), "488905cccf800c"),
+        (pe_sym("UploadLiveRetailDefaultBlueArray2"), "e813310000", pe_sym("StoreOriginalRetailDefaultBlueArray2"), "4889057fcf800c"),
+        (pe_sym("UploadLiveRetailDefaultWhiteSrgb1d"), "e87b300000", pe_sym("StoreOriginalRetailDefaultWhiteSrgb1d"), "48890514cf800c"),
     ):
         for rva, original in ((call, call_bytes), (store, store_bytes)):
             expected = bytes.fromhex(original)
@@ -1391,50 +1396,50 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
                 raise ValueError(f"Unexpected default texture operation at {rva:#x}")
         at = file_offset(call + 1, 4)
         struct.pack_into("<i", data, at, DEFAULT_TEXTURE_THUNK - call - 5)
-        if store != 0x01BD47AC:  # last store is removed with the capability lookup below
+        if store != pe_sym("StoreOriginalRetailDefaultAllOnesScalar2d"):  # last store is removed with the capability lookup below
             at = file_offset(store, 7)
             data[at:at + 7] = b"\x90" * 7
 
     # Query the selected native adapter, then retain retail construction of
     # both descriptors and their clear values. The native mode in AL replaces
     # the retired comparison input. No guest capability object is synthesized.
-    sample_producer = 0x01BD47A5
+    sample_producer = pe_sym("StopBeforeAuxiliaryAdapterCapabilityRead")
     code = bytearray()
     emit_rip(sample_producer, b"\x48\x8d\x3d", 0)
     emit_rip(sample_producer, b"\xff\x15", va + iat + 240)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(sample_producer, 0x01BD47E2)
+    jump(sample_producer, pe_sym("ResumeRetailAttachmentDescriptorAssemblyWithNativeMode"))
     # This span includes the last default's guest store, still stock here.
     replace_instructions(
-        sample_producer, 0x01BD47E2,
+        sample_producer, pe_sym("ResumeRetailAttachmentDescriptorAssemblyWithNativeMode"),
         "83da07ff95eaeede4ed3398cc882c6894836d3a224052fcbdea6333ed22954c6", code,
     )
-    at = file_offset(0x01BD481C, 7)
+    at = file_offset(pe_sym("auxiliary_target_compare_sample_capability"), 7)
     if data[at:at + 7] != bytes.fromhex("83b9c404000008"):
         raise ValueError("Unexpected auxiliary capability comparison")
     data[at:at + 7] = bytes.fromhex("3c039090909090")
-    for rva, original in ((0x01BD4897, "e874350000"), (0x01BD48D6, "e835350000")):
+    for rva, original in ((pe_sym("create_initial_auxiliary_color_backing"), "e874350000"), (pe_sym("create_initial_auxiliary_depth_backing"), "e835350000")):
         at = file_offset(rva, 5)
         if data[at:at + 5] != bytes.fromhex(original):
             raise ValueError(f"Unexpected auxiliary attachment call at {rva:#x}")
         struct.pack_into("<i", data, at + 1, DEFAULT_TEXTURE_THUNK - rva - 5)
-    for rva, original in ((0x01BD48BC, "488905d5d3800c"), (0x01BD497D, "4889055cd3800c")):
+    for rva, original in ((pe_sym("StoreRetailAuxiliaryColorBacking"), "488905d5d3800c"), (pe_sym("publish_initial_auxiliary_depth_view"), "4889055cd3800c")):
         at = file_offset(rva, 7)
         if data[at:at + 7] != bytes.fromhex(original):
             raise ValueError(f"Unexpected auxiliary attachment store at {rva:#x}")
         data[at:at + 7] = b"\x90" * 7
     code = bytearray()
-    jump(0x01BD48DB, 0x01BD493F)
+    jump(pe_sym("ArenaAttachSite253"), pe_sym("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair"))
     replace_instructions(
-        0x01BD48DB, 0x01BD493F,
+        pe_sym("ArenaAttachSite253"), pe_sym("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair"),
         "24d778c0bf25f483f6b3736582afdd4f6de5fe33230c1a6a31ddee85c6634e08", code,
     )
 
     # Keep both real stack frames. The first call publishes the resource tail,
     # then the stock cookie and RET run before the caller publishes early im.
     for start, end, import_slot, digest in (
-        (0x01BD4D9C, 0x01BD4E60, 248, "3477263994521b92587b27c0dce1abad477c38b8abd7eb6b7dcdce4c3e5b6dec"),
-        (0x065573E5, 0x065574D1, 256, "779e27890d3f1f436c831a1edee77075ffdc40eccd496f4d6749567a30f60ce3"),
+        (pe_sym("StopBeforeRetailDefaultViewConsumersAfterLiveUploads"), pe_sym("reference___stack_chk_guard_1bc4e60"), 248, "3477263994521b92587b27c0dce1abad477c38b8abd7eb6b7dcdce4c3e5b6dec"),
+        (pe_sym("resolve_im_effect_again_after_auxiliary_owner"), pe_sym("GuardNextRetailPostTailInitializer"), 256, "779e27890d3f1f436c831a1edee77075ffdc40eccd496f4d6749567a30f60ce3"),
     ):
         code = bytearray()
         emit_rip(start, b"\x48\x8d\x3d", 0)
@@ -1442,7 +1447,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("84c07504cd410f0b"))
         jump(start, end)
         replace_instructions(start, end, digest, code)
-    at = file_offset(0x01BD4E60, 0x27)
+    at = file_offset(pe_sym("reference___stack_chk_guard_1bc4e60"), 0x27)
     if hashlib.sha256(data[at:at + 0x27]).hexdigest() != (
         "0635139d42cff59968700f027ae9d368b2aaff1775d01de4b8600179d0078917"
     ):
@@ -1451,42 +1456,42 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep the original root-owner call and frame. The guarded stock CPU
     # memset and table transforms stay live. The guest callbacks stay cold.
     for lo, hi, digest in (
-        (0x03960510, 0x039605EC, "2790da4855b80d5ba957f264b7e9005711756e575948a7d1e1577ef845ed5156"),
-        (0x039606D3, 0x03960957, "d12cfac09a572573c9d7119f47117bda7c080d662614244ef086c58a6cbaed77"),
-        (0x03960978, 0x03960993, "b68986efe15c1ace2c1bea61ee12f04d976f969fd9ddcc5996f7d28cb0a3cd5e"),
-        (0x065574D1, 0x065574FC, "7b6b85f7ff62c345ce8d00604a63344d56e2a79401cad70c5381f0e1ffc4f90c"),
-        (0x03964E50, 0x03965C13, "70ceb6ab5a2bd252fa79d1106078d7626fcfe236bfcf97667cbe4e89a18a0501"),
-        (0x0396A9F0, 0x0396AB6C, "8d7fb62219c8e4205d7aa962d26c5e3d686c05b669310f787ddd2106d130ee85"),
-        (0x0396AD50, 0x0396AEFC, "bf269517a3e31414d93d7cd71542f86df3f1a6791ce870347628ed0165075534"),
-        (0x0165B270, 0x0165B43F, "51a467eeb989e958a0c4b6efaa178cfe3a23ec639d2a08519912078cdee29da1"),
+        (pe_sym("InitializeRetailPostTailCallbacksAndCpuState"), pe_sym("CreateLiveNativeSixPostDefaultRootBackings"), "2790da4855b80d5ba957f264b7e9005711756e575948a7d1e1577ef845ed5156"),
+        (pe_sym("ResumeLivePostDefaultCpuTableTransform"), pe_sym("FinalizeLivePostDefaultReflectionAtNativeBridge"), "d12cfac09a572573c9d7119f47117bda7c080d662614244ef086c58a6cbaed77"),
+        (pe_sym("CheckRetailRootsOwnerCookieAfterReflection"), pe_sym("ArenaAttachSite658"), "b68986efe15c1ace2c1bea61ee12f04d976f969fd9ddcc5996f7d28cb0a3cd5e"),
+        (pe_sym("GuardNextRetailPostTailInitializer"), pe_sym("ArenaAttachAnchor1364"), "7b6b85f7ff62c345ce8d00604a63344d56e2a79401cad70c5381f0e1ffc4f90c"),
+        (pe_sym("TransformRetailPostDefaultContextCpuTables"), pe_sym("ArenaAttachSite662"), "70ceb6ab5a2bd252fa79d1106078d7626fcfe236bfcf97667cbe4e89a18a0501"),
+        (pe_sym("ArenaAttachSite663"), pe_sym("ArenaAttachSite664"), "8d7fb62219c8e4205d7aa962d26c5e3d686c05b669310f787ddd2106d130ee85"),
+        (pe_sym("ArenaAttachSite665"), pe_sym("ArenaAttachSite666"), "bf269517a3e31414d93d7cd71542f86df3f1a6791ce870347628ed0165075534"),
+        (pe_sym("ArenaAttachSite667"), pe_sym("ArenaAttachSite668"), "51a467eeb989e958a0c4b6efaa178cfe3a23ec639d2a08519912078cdee29da1"),
     ):
         at = file_offset(lo, hi - lo)
         if hashlib.sha256(data[at:at + hi - lo]).hexdigest() != digest:
             raise ValueError(f"Unexpected post-default CPU sequence at RVA {lo:#x}")
-    for rva in (0x03960542, 0x03960550, 0x0396055E, 0x0396056A):
+    for rva in (pe_sym("PublishRetailPostDefaultFirstCallback"), pe_sym("PublishRetailPostDefaultSecondCallback"), pe_sym("PublishRetailPostDefaultThirdCallback"), pe_sym("PublishRetailPostDefaultFourthCallback")):
         at = file_offset(rva, 7)
         data[at:at + 7] = b"\x90" * 7
 
-    root_cut = 0x039605EC
+    root_cut = pe_sym("CreateLiveNativeSixPostDefaultRootBackings")
     code = bytearray(bytes.fromhex("65488b042558000000"))
-    emit_rip(root_cut, b"\x8b\x0d", 0x0F621028)
+    emit_rip(root_cut, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(root_cut, b"\x48\x8d\x3d", 0)
     emit_rip(root_cut, b"\xff\x15", va + iat + 264)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(root_cut, 0x039606D3)
+    jump(root_cut, pe_sym("ResumeLivePostDefaultCpuTableTransform"))
     replace_instructions(
-        root_cut, 0x039606D3,
+        root_cut, pe_sym("ResumeLivePostDefaultCpuTableTransform"),
         "986291340d30fee9cda472386738015d071d6636335f586286284081b4722717", code,
     )
-    reflected_cut = 0x03960957
+    reflected_cut = pe_sym("FinalizeLivePostDefaultReflectionAtNativeBridge")
     code = bytearray()
     emit_rip(reflected_cut, b"\x48\x8d\x3d", 0)
     emit_rip(reflected_cut, b"\xff\x15", va + iat + 272)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(reflected_cut, 0x03960978)
+    jump(reflected_cut, pe_sym("CheckRetailRootsOwnerCookieAfterReflection"))
     replace_instructions(
-        reflected_cut, 0x03960978,
+        reflected_cut, pe_sym("CheckRetailRootsOwnerCookieAfterReflection"),
         "bf2b60a2f0c6caa264ab5f9c87ae843b385d7606772d2eb2f4135dbe1f0966a5", code,
     )
 
@@ -1508,20 +1513,20 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # The preceding CMP at ELF 06F78057 feeds the original secondary branch.
     # Preserve its flags across the native query as well as SysV alignment.
-    extent_thunk = 0x03960628
+    extent_thunk = pe_sym("ArenaExtentThunk")
     code = bytearray(bytes.fromhex("9c4883ec08"))
     emit_rip(extent_thunk, b"\x48\x8d\x3d", 0)
     emit_rip(extent_thunk, b"\xff\x15", va + iat + 280)
     code.extend(bytes.fromhex("4883c4084885c0740d48898538ffffff9d"))
-    jump(extent_thunk, 0x06F880FC)
+    jump(extent_thunk, pe_sym("BranchRetailAppSettingsSecondaryExtentPath"))
     code.extend(bytes.fromhex("cd410f0b"))
-    app_code_cave(extent_thunk, 0x03960658)
-    app_retarget(0x06F880E3, "488b01488b4008c5f96e4038c4e27933c0c5f9d68538ffffff",
+    app_code_cave(extent_thunk, pe_sym("ArenaAttachSite268"))
+    app_retarget(pe_sym("ReadRetailPrimaryExtentInsideAppSettings"), "488b01488b4008c5f96e4038c4e27933c0c5f9d68538ffffff",
                  extent_thunk, b"\xe9")
 
-    early_settings_return = 0x03F82D3C
-    app_settings_return = 0x06F8818D
-    app_callback_return = 0x06F74C41
+    early_settings_return = pe_sym("ArenaEarlySettingsReturn")
+    app_settings_return = pe_sym("ArenaAppSettingsReturn")
+    app_callback_return = pe_sym("ArenaAppCallbackReturn")
 
     def app_parent(base, target, indirect=False):
         emit_rip(base, b"\x4c\x8d\x15", target)
@@ -1554,8 +1559,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(b"\x75\x00")
     ratio_recurring = len(code) - 1
     code.extend(bytes.fromhex("85f6"))
-    jump(ratio_thunk, 0x03A51C40, b"\x0f\x85")
-    jump(ratio_thunk, 0x03A51AE0)
+    jump(ratio_thunk, pe_sym("GetRetailDisplayHeightRatioInput"), b"\x0f\x85")
+    jump(ratio_thunk, pe_sym("GetRetailDisplayWidthRatioInput"))
     code[ratio_recurring] = len(code) - ratio_recurring - 1
     app_parent(ratio_thunk, quality_live.UPDATE_RETURN)
     reject_if(0x75)
@@ -1573,8 +1578,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("cd410f0b"))
     scene_code.extend(code)
     for rva, original, axis_entry in (
-        (0x06F88153, "e88899acfc", 0), (0x06F88160, "e8db9aacfc", 4),
-        (0x03F83DF6, "e8e5dcacff", 0), (0x03F83E03, "e838deacff", 4),
+        (pe_sym("ResolveRetailAppDisplayPolicyInputs"), "e88899acfc", 0), (pe_sym("GetAppB8EffectiveHeightMetric"), "e8db9aacfc", 4),
+        (pe_sym("GetSecondRetailAppWidthRatioInput"), "e8e5dcacff", 0), (pe_sym("GetSecondRetailAppHeightRatioInput"), "e838deacff", 4),
     ):
         app_retarget(rva, original, ratio_thunk + axis_entry, b"\xe8")
 
@@ -1584,19 +1589,19 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray()
     app_failures = []
     app_parent(listener_thunk, early_settings_return)
-    jump(listener_thunk, 0x02BBDF30, b"\x0f\x84")
+    jump(listener_thunk, pe_sym("WalkRetailAppSettingsListeners"), b"\x0f\x84")
     recurring_or_b8(listener_thunk)
     code.extend(bytes.fromhex("5756524889d14889f24889fe"))
     emit_rip(listener_thunk, b"\x48\x8d\x3d", 0)
     emit_rip(listener_thunk, b"\xff\x15", va + iat + 312)
     code.extend(bytes.fromhex("5a5e5f84c0"))
     reject_if(0x74)
-    jump(listener_thunk, 0x02BBDF30)
+    jump(listener_thunk, pe_sym("WalkRetailAppSettingsListeners"))
     for offset in app_failures:
         code[offset] = len(code) - offset - 1
     code.extend(bytes.fromhex("cd410f0b"))
     scene_code.extend(code)
-    app_retarget(0x03F83CF2, "e839a2c3fe", listener_thunk, b"\xe8")
+    app_retarget(pe_sym("NotifyLiveRetailAppSettingsListeners"), "e839a2c3fe", listener_thunk, b"\xe8")
 
     mode_cut = scene_code_rva + len(scene_code)
     code = bytearray()
@@ -1605,8 +1610,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(b"\x75\x00")
     b8_mode = len(code) - 1
     code.extend(bytes.fromhex("4584f6"))
-    jump(mode_cut, 0x03F83D5C, b"\x0f\x84")
-    jump(mode_cut, 0x03F83CFC)
+    jump(mode_cut, pe_sym("ResolveRetailB8RequestedDisplayMode"), b"\x0f\x84")
+    jump(mode_cut, pe_sym("ReselectAdapterOnEarlyAppSettingsRoute"))
     code[b8_mode] = len(code) - b8_mode - 1
     recurring_or_b8(mode_cut)
     code.extend(bytes.fromhex("4584f6"))
@@ -1616,10 +1621,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(mode_cut, b"\xff\x15", va + iat + 296)
     code.extend(bytes.fromhex("84c0"))
     reject_if(0x74)
-    finish_archive_bridge(mode_cut, 0x03F83DB4)
+    finish_archive_bridge(mode_cut, pe_sym("RejoinRetailAppExtentPublicationAfterModePolicy"))
     scene_code.extend(code)
-    app_retarget(0x03F83CF7, "4584f67460", mode_cut, b"\xe9")
-    at = file_offset(0x03F83D5C, 0x58)
+    app_retarget(pe_sym("ContinueRetailSettingsFromScopedListenerWalk"), "4584f67460", mode_cut, b"\xe9")
+    at = file_offset(pe_sym("ResolveRetailB8RequestedDisplayMode"), 0x58)
     if hashlib.sha256(data[at:at + 0x58]).hexdigest() != (
         "427ad55e16d56a3fe1a42b718ac88cb8f5fbf379b66268d0117772c745345ff5"
     ):
@@ -1628,11 +1633,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     policy_thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     app_failures = []
-    app_parent(policy_thunk, 0x03F83E24)
+    app_parent(policy_thunk, pe_sym("ArenaAttachSite280"))
     reject_if(0x75)
     code.extend(bytes.fromhex("4c8b5d00"))
     app_parent(policy_thunk, early_settings_return, indirect=True)
-    jump(policy_thunk, 0x03F81360, b"\x0f\x84")
+    jump(policy_thunk, pe_sym("ArenaAttachSite281"), b"\x0f\x84")
     recurring_or_b8(policy_thunk, indirect=True, color=True)
     code.extend(bytes.fromhex("4889de4883ec08"))
     emit_rip(policy_thunk, b"\x48\x8d\x3d", 0)
@@ -1644,47 +1649,47 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code[offset] = len(code) - offset - 1
     code.extend(bytes.fromhex("cd410f0b"))
     scene_code.extend(code)
-    app_retarget(0x03F8126C, "e8ef000000", policy_thunk, b"\xe8")
+    app_retarget(pe_sym("QueryNativeSurfacePolicyFromRetailAppSettings"), "e8ef000000", policy_thunk, b"\xe8")
 
     # The stock outer helper remains on the stack for both callers; identify
     # the admitted regular call by its own original return address.
-    frame_begin = 0x019986AF
+    frame_begin = pe_sym("begin_frame_recording_and_prior_timing_block")
     regular_begin = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889de")
     emit_rip(regular_begin, b"\x48\x8d\x3d", 0)
-    emit_rip(regular_begin, b"\x48\x8d\x15", 0x08F765C0)
+    emit_rip(regular_begin, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
     emit_rip(regular_begin, b"\xff\x15",
              va + iat + 8 * names.index(b"skylinevice_begin_regular_frame"))
     code.extend(bytes.fromhex("83f801"))  # only status 1 begins recording
-    jump(regular_begin, 0x01998713, b"\x0f\x84")
+    jump(regular_begin, pe_sym("test_startup_render_mode_for_auxiliary_branch"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))  # -1 is a diagnostic stop
     # Busy preserves the inner cookie and the stock outer AL-false edge.
     code.extend(bytes.fromhex("498b0424483b45d8"))
-    jump(regular_begin, 0x019989B8, b"\x0f\x85")
+    jump(regular_begin, pe_sym("ArenaAttachSite285"), b"\x0f\x85")
     code.extend(bytes.fromhex("31c0"))
-    jump(regular_begin, 0x01998906)
+    jump(regular_begin, pe_sym("ArenaAttachSite286"))
     scene_code.extend(code)
 
     inner_dispatch = scene_code_rva + len(scene_code)
     code = bytearray()
     app_failures = []
-    app_parent(inner_dispatch, 0x0319C89E)
+    app_parent(inner_dispatch, pe_sym("test_first_frame_preparation_result"))
     reject_if(0x75)
     code.extend(bytes.fromhex("4c8b5d00"))
-    app_parent(inner_dispatch, 0x0114C928, indirect=True)
+    app_parent(inner_dispatch, pe_sym("CheckAdmittedRetailRegularFrameBeginResult"), indirect=True)
     jump(inner_dispatch, regular_begin, b"\x0f\x84")
-    app_parent(inner_dispatch, 0x06F74C55, indirect=True)
+    app_parent(inner_dispatch, pe_sym("test_frame_setup_result_before_primary_target_preparation"), indirect=True)
     reject_if(0x75)
     code.extend(bytes.fromhex("4889de"))
     emit_rip(inner_dispatch, b"\x48\x8d\x3d", 0)
-    emit_rip(inner_dispatch, b"\x48\x8d\x15", 0x08F765C0)
+    emit_rip(inner_dispatch, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
     emit_rip(inner_dispatch, b"\xff\x15", va + iat + 320)
     code.extend(bytes.fromhex("84c0"))
-    jump(inner_dispatch, 0x01998713, b"\x0f\x85")
+    jump(inner_dispatch, pe_sym("test_startup_render_mode_for_auxiliary_branch"), b"\x0f\x85")
     code.extend(bytes.fromhex("498b0424483b45d8"))
-    jump(inner_dispatch, 0x019989B8, b"\x0f\x85")
+    jump(inner_dispatch, pe_sym("ArenaAttachSite285"), b"\x0f\x85")
     code.extend(bytes.fromhex("31c0"))
-    jump(inner_dispatch, 0x01998906)
+    jump(inner_dispatch, pe_sym("ArenaAttachSite286"))
     for offset in app_failures:
         code[offset] = len(code) - offset - 1
     code.extend(b"\x0f\x0b")
@@ -1692,15 +1697,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray()
     jump(frame_begin, inner_dispatch)
     replace_instructions(
-        frame_begin, 0x01998713,
+        frame_begin, pe_sym("test_startup_render_mode_for_auxiliary_branch"),
         "27fcb80d3bd74da2bbaa8eff3a21aa125daaadc341b188beee375c6998bf7eaf", code,
     )
     for site, expected in (
-        (0x0319C899, "e8e2bd7ffe"),
-        (0x08F765C0, "ff25d23a4801"),
-        (0x0114C915, "f00fb10dd324e709"),
-        (0x0114C923, "e848ff040284c00f8429090000"),
-        (0x0114D260, "f00fb11d881be709"),
+        (pe_sym("enter_first_frame_recording_and_attachment_preparation"), "e8e2bd7ffe"),
+        (pe_sym("ThirdFinishTickRva"), "ff25d23a4801"),
+        (pe_sym("AcquireRetailRegularFrameAdmission"), "f00fb10dd324e709"),
+        (pe_sym("BeginAdmittedRetailRegularFrame"), "e848ff040284c00f8429090000"),
+        (pe_sym("ReleaseRetailRegularFrameAdmissionAfterFailure"), "f00fb11d881be709"),
     ):
         anchor = bytes.fromhex(expected)
         at = file_offset(site, len(anchor))
@@ -1710,13 +1715,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Translate only the initial marker-free native frame. Keep the actual
     # stock scheduler route, and authenticate its enabled clock path again
     # after the epoch-pair helper returns.
-    marker_cut = 0x0319C8A6
-    clock_thunk = 0x0319C8E6
+    marker_cut = pe_sym("GuardContextImmediatelyAfterRetailBeginSuccess")
+    clock_thunk = pe_sym("ArenaClockThunk")
     code = bytearray(bytes.fromhex("88854fffffff31f6"))
     emit_rip(marker_cut, b"\x48\x8d\x3d", 0)
     emit_rip(marker_cut, b"\xff\x15", va + iat + 328)
     code.extend(bytes.fromhex("84c07504cd410f0b31db"))
-    jump(marker_cut, 0x0319CA72)
+    jump(marker_cut, pe_sym("RejoinRetailSchedulerAfterValidatedAbsentMarker"))
     # RBX is only the private stock context scratch in the scheduler. No
     # guest context exists here; the binding half remains guarded.
     code.extend(b"\x90" * (clock_thunk - marker_cut - len(code)))
@@ -1724,72 +1729,72 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(marker_cut, b"\x48\x8d\x3d", 0)
     emit_rip(marker_cut, b"\xff\x15", va + iat + 328)
     code.extend(bytes.fromhex("4883c40884c07504cd410f0b"))
-    jump(marker_cut, 0x0525F7B0)
+    jump(marker_cut, pe_sym("ArenaAttachSite296"))
     replace_instructions(
-        marker_cut, 0x0319CA72,
+        marker_cut, pe_sym("RejoinRetailSchedulerAfterValidatedAbsentMarker"),
         "114d80f4a7e3fd0527ea37e27283ec56c6ca728736ef63a707f711ecb326d42e", code,
     )
-    app_retarget(0x0319CAC0, "e8eb2c0c02", clock_thunk, b"\xe8")
+    app_retarget(pe_sym("GuardEnabledRetailSchedulerBeforeOriginalCall"), "e8eb2c0c02", clock_thunk, b"\xe8")
 
     # Lower the cold-hook CPU table and constant publication up to the
     # independent rotating-root bind. Read the actual worker's relinked TLS.
-    frame_constants = 0x0319CAC5
+    frame_constants = pe_sym("GuardRetailFrameContextBeforeDirtyUpdates")
     code = bytearray(bytes.fromhex("65488b042558000000"))
-    emit_rip(frame_constants, b"\x8b\x0d", 0x0F621028)
+    emit_rip(frame_constants, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(frame_constants, b"\x48\x8d\x3d", 0)
     emit_rip(frame_constants, b"\xff\x15", va + iat + 336)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(frame_constants, 0x0319D557)
+    jump(frame_constants, pe_sym("GuardRetailFrameRootBindingBeforeDereference"))
     replace_instructions(
-        frame_constants, 0x0319D557,
+        frame_constants, pe_sym("GuardRetailFrameRootBindingBeforeDereference"),
         "fc6a937a06c54e46d07b5e9c0dc04baadda364141fc1bf7a3eb24c273b7a64e0", code,
     )
 
     # Bind the three owner-scoped rotating ranges and consume a genuine
     # semantic miss before the stock compute/copy selection and cookie.
-    frame_roots = 0x0319D557
+    frame_roots = pe_sym("GuardRetailFrameRootBindingBeforeDereference")
     code = bytearray(bytes.fromhex("65488b042558000000"))
-    emit_rip(frame_roots, b"\x8b\x0d", 0x0F621028)
+    emit_rip(frame_roots, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(frame_roots, b"\x48\x8d\x3d", 0)
     emit_rip(frame_roots, b"\xff\x15", va + iat + 344)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(frame_roots, 0x0319D661)
+    jump(frame_roots, pe_sym("GuardRetailFrameOptionalComputeHook"))
     replace_instructions(
-        frame_roots, 0x0319D661,
+        frame_roots, pe_sym("GuardRetailFrameOptionalComputeHook"),
         "7b9d0e09007e2dfb9a6ee5377f903da7db713eabf3b5a1d2459be84612bcecef", code,
     )
 
     # The stock AL test stays above selection of the actual primary backend.
-    primary = 0x06F74C5D
+    primary = pe_sym("GuardRetailPrimaryViewBeforeSelection")
     code = bytearray()
     emit_rip(primary, b"\x48\x8d\x3d", 0)
     emit_rip(primary, b"\xff\x15", va + iat + 352)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(primary, 0x06F74CFC)
+    jump(primary, pe_sym("GuardRetailHookAfterPrimaryPrepare"))
     replace_instructions(
-        primary, 0x06F74CFC,
+        primary, pe_sym("GuardRetailHookAfterPrimaryPrepare"),
         "b5c3dff2f3b9b5ee314bfc2453988dca1ba33f2c8c86dca80a08842bd335d7e6", code,
     )
 
     # Keep the actual CPU camera selector and the original call/return edge.
-    camera_select = 0x06F74CFC
+    camera_select = pe_sym("GuardRetailHookAfterPrimaryPrepare")
     code = bytearray(bytes.fromhex("65488b042558000000"))
-    emit_rip(camera_select, b"\x8b\x0d", 0x0F621028)
+    emit_rip(camera_select, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(camera_select, b"\x48\x8d\x3d", 0)
     emit_rip(camera_select, b"\xff\x15", va + iat + 360)
     code.extend(bytes.fromhex("4885c07504cd410f0b4889c7be0100000031db4531f6"))
-    jump(camera_select, 0x06F74D78)
+    jump(camera_select, pe_sym("activate_indexed_startup_camera_for_worker"))
     replace_instructions(
-        camera_select, 0x06F74D78,
+        camera_select, pe_sym("activate_indexed_startup_camera_for_worker"),
         "39919162d28264e6e9359716319ae1b43c13e55ba4d14c9046f4dcfe036e5a3d", code,
     )
 
     def camera_bridge(start, operation):
         code = bytearray(bytes.fromhex("4889fa4189f065488b042558000000"))
-        emit_rip(start, b"\x8b\x0d", 0x0F621028, buffer=code)
+        emit_rip(start, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA, buffer=code)
         code.extend(bytes.fromhex("488b34c84881c6401300004489c1"))
         code.extend(b"\x41\xb8" + struct.pack("<I", operation))
         emit_rip(start, b"\x48\x8d\x3d", 0, buffer=code)
@@ -1803,60 +1808,60 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("4883c408c3"))
         app_code_cave(start, end, code)
 
-    camera_activate = 0x06F74C80
-    camera_thunk(camera_activate, 0x06F74CFC, 0)
-    app_retarget(0x06F74D78, "e8631d1df9", camera_activate, b"\xe8")
+    camera_activate = pe_sym("ArenaCameraActivate")
+    camera_thunk(camera_activate, pe_sym("GuardRetailHookAfterPrimaryPrepare"), 0)
+    app_retarget(pe_sym("activate_indexed_startup_camera_for_worker"), "e8631d1df9", camera_activate, b"\xe8")
 
-    worker_defaults = 0x06F74D7D
+    worker_defaults = pe_sym("GuardAfterActualCameraActivationBeforeState")
     code = bytearray(bytes.fromhex("65488b042558000000"))
-    emit_rip(worker_defaults, b"\x8b\x0d", 0x0F621028)
+    emit_rip(worker_defaults, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(worker_defaults, b"\x48\x8d\x3d", 0)
     emit_rip(worker_defaults, b"\xff\x15", va + iat + 376)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(worker_defaults, 0x06F751DF)
+    jump(worker_defaults, pe_sym("SelectSecondCameraAfterFirstPublication"))
     replace_instructions(
-        worker_defaults, 0x06F751DF,
+        worker_defaults, pe_sym("SelectSecondCameraAfterFirstPublication"),
         "d4b17e397b59ecdd6d9cda45f177587f813bd591cadd916214b8b8f8da98e901", code,
     )
 
     # Keep the second helper's CPU projection body, cookie and restoration
     # epilogue. Resolve the bounded selector before its original indexed load.
-    temporary_camera = 0x01969359
+    temporary_camera = pe_sym("ArenaTemporaryCamera")
     code = bytearray(bytes.fromhex("31ffbe01000000"))
     code.extend(camera_bridge(temporary_camera + len(code), 1))
-    jump(temporary_camera, 0x019693C9)
+    jump(temporary_camera, pe_sym("ArenaAttachSite315"))
     replace_instructions(
-        temporary_camera, 0x019693C9,
+        temporary_camera, pe_sym("ArenaAttachSite315"),
         "698ccc953e4a4939a078a7d5f3b422403d54d320e29cf05778ed038134a2d6c6", code,
     )
-    camera_refresh = 0x06F74DE0
-    camera_restore = 0x06F74E40
+    camera_refresh = pe_sym("ArenaCameraRefresh")
+    camera_restore = pe_sym("ArenaCameraRestore")
     camera_thunk(camera_refresh, camera_restore, 2)
-    camera_thunk(camera_restore, 0x06F74EA0, 3)
-    app_retarget(0x019695B5, "e8160e0000", camera_refresh, b"\xe8")
-    app_retarget(0x019695D5, "e906d57dfe", camera_restore, b"\xe9")
+    camera_thunk(camera_restore, pe_sym("ArenaFrameFinish"), 3)
+    app_retarget(pe_sym("ArenaAttachAnchor318"), "e8160e0000", camera_refresh, b"\xe8")
+    app_retarget(pe_sym("RestorePreviousRetailCameraThroughOriginalTailCall"), "e906d57dfe", camera_restore, b"\xe9")
 
-    frame_mode = 0x06F751E4
+    frame_mode = pe_sym("GuardAfterSecondCameraRestoration")
     code = bytearray()
     emit_rip(frame_mode, b"\x48\x8d\x3d", 0)
     emit_rip(frame_mode, b"\xff\x15", va + iat + 384)
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(frame_mode, 0x06F7520C)
+    jump(frame_mode, pe_sym("GuardWarmRetailSchedulerTailAfterModeChange"))
     replace_instructions(
-        frame_mode, 0x06F7520C,
+        frame_mode, pe_sym("GuardWarmRetailSchedulerTailAfterModeChange"),
         "9b00b2862d2049cbf59bb1e4fbbef13352c20470e58dc5f4f8d10b57943469c3", code,
     )
 
-    frame_finish = 0x06F74EA0
+    frame_finish = pe_sym("ArenaFrameFinish")
     code = bytearray(bytes.fromhex("4883ec084889fe"))
     emit_rip(frame_finish, b"\x48\x8d\x3d", 0)
-    emit_rip(frame_finish, b"\x48\x8d\x15", 0x08F765C0)
+    emit_rip(frame_finish, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
     emit_rip(frame_finish, b"\xff\x15", va + iat + 392)
     code.extend(bytes.fromhex("84c075040f0b90904883c408c3"))
-    post_present_im = 0x06F74EE0
+    post_present_im = pe_sym("ArenaPostPresentIm")
     app_code_cave(frame_finish, post_present_im)
-    app_retarget(0x06F75253, "e89885abfa", frame_finish, b"\xe8")
+    app_retarget(pe_sym("EnterRetailSuccessfulWorkerFrameTail"), "e89885abfa", frame_finish, b"\xe8")
 
     # Replace the worker's im producer as a unit. Keep its missing-effect
     # startup failure and the original successor, including semaphore setup.
@@ -1865,19 +1870,19 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_bind_post_present_im"
     ))
     code.extend(bytes.fromhex("84c07504cd410f0b4883c408c3"))
-    app_code_cave(post_present_im, 0x06F74F00)
-    app_retarget(0x06F7525F, "e8ac109efc", post_present_im, b"\xe8")
+    app_code_cave(post_present_im, pe_sym("ArenaPostSemaphoreColors"))
+    app_retarget(pe_sym("InitializeRetailPostFrameEffectSemantics"), "e8ac109efc", post_present_im, b"\xe8")
 
     # Keep the CPU pool allocations and record writes surrounding this call.
-    post_semaphore_colors = 0x06F74F00
+    post_semaphore_colors = pe_sym("ArenaPostSemaphoreColors")
     code = bytearray(bytes.fromhex("4883ec08"))
     emit_rip(post_semaphore_colors, b"\x48\x8d\x3d", 0)
     emit_rip(post_semaphore_colors, b"\xff\x15", va + iat + 8 * names.index(
         b"skylinevice_register_post_semaphore_colors"
     ))
     code.extend(bytes.fromhex("84c075020f0b4883c408c3"))
-    app_code_cave(post_semaphore_colors, 0x06F74F40)
-    app_retarget(0x06305AD0, "e8fb82b1fd", post_semaphore_colors, b"\xe8")
+    app_code_cave(post_semaphore_colors, pe_sym("ArenaAttachSite326"))
+    app_retarget(pe_sym("CreateRetailPostSemaphoreBlendState"), "e8fb82b1fd", post_semaphore_colors, b"\xe8")
 
     # Keep CPU pool/free-list setup; the exact unlit owner also publishes im.
     preflight_publication(read_instructions)
@@ -1885,8 +1890,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Keep the stock CPU record and its allocation, including the preceding
     # save of RBX. Replace the six authored sampler registrations and ID stores.
-    record_samplers = 0x03876780
-    record_suffix = 0x0387694D
+    record_samplers = pe_sym("ArenaRecordSamplers")
+    record_suffix = pe_sym("ResumeRetailStartupRecordAfterSamplers")
     code = bytearray(bytes.fromhex("4c89f7"))
     emit_rip(record_samplers, b"\xff\x15", va + iat + 8 * names.index(
         b"skylinevice_publish_startup_record_samplers"
@@ -1902,12 +1907,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # through three calls to the shared effect/cache helper. Keep its format
     # loop, effect work, bool result and cleanup. Redirect the clear operation
     # before it packs the console key, and only for those three producer edges.
-    format_clear = 0x0253D245
-    format_selector = 0x0253D281
+    format_clear = pe_sym("load_depth_preset_for_clear_configuration")
+    format_selector = pe_sym("select_config_pair_Clear")
     for site, original in (
-        (0x02F47F8B, "e810485fff"),
-        (0x02F47FA6, "e8f5475fff"),
-        (0x02F47FCF, "e8cc475fff"),
+        (pe_sym("ArenaAttachAnchor679"), "e810485fff"),
+        (pe_sym("ArenaAttachAnchor680"), "e8f5475fff"),
+        (pe_sym("ArenaAttachAnchor681"), "e8cc475fff"),
     ):
         at = file_offset(site, 5)
         if data[at:at + 5] != bytes.fromhex(original):
@@ -1920,14 +1925,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     if data[at:at + len(expected)] != expected:
         raise ValueError("Unexpected startup format clear key preparation")
     code = bytearray()
-    emit_rip(format_clear, b"\x48\x8d\x05", 0x02F47FD4)
+    emit_rip(format_clear, b"\x48\x8d\x05", pe_sym("ArenaAttachSite328"))
     code.extend(bytes.fromhex("482b4508740e4883f82974084883f84474020f0b"))
     code.extend(bytes.fromhex("488bbd48ffffff0fb6b554ffffff"))
     emit_rip(format_clear, b"\xff\x15", va + iat + 8 * names.index(
         b"skylinevice_prewarm_startup_format_pair"
     ))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(format_clear, 0x0253D397)
+    jump(format_clear, pe_sym("ArenaAttachSite329"))
     if len(code) > format_selector - format_clear:
         raise ValueError("Startup format clear bridge overlaps the legacy guard")
     data[at:at + len(expected)] = code.ljust(len(expected), b"\x90")
@@ -1935,31 +1940,31 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep the engine's live extent, logical image description, and previous
     # publication. Replace the backing and both view constructors together.
     # The stock suffix publishes the returned companion from RAX.
-    scene_color = 0x04246CCA
+    scene_color = pe_sym("ArenaSceneColor")
     code = bytearray(bytes.fromhex(
         "899d60feffff"  # preserve the full-width local
         "488dbda8feffff"  # logical description at rbp-0x158
         "89de4489ea"  # full live width and height in ESI / EDX
         "b9a8010000"  # logical usage from the original constructor
     ))
-    emit_rip(scene_color, b"\x4c\x8d\x05", 0x0BF2A3A0)
+    emit_rip(scene_color, b"\x4c\x8d\x05", pe_sym("RetailSceneColorAttachment"))
     code.extend(bytes.fromhex("4c8d8d70ffffff"))  # logical clear color
     emit_rip(scene_color, b"\xff\x15", va + iat + 8 * names.index(
         b"skylinevice_create_startup_scene_color"
     ))
     code.extend(bytes.fromhex("4885c0"))
-    jump(scene_color, 0x04249FF1, b"\x0f\x84")  # stock allocation failure
+    jump(scene_color, pe_sym("ArenaAttachSite331"), b"\x0f\x84")  # stock allocation failure
     code.extend(bytes.fromhex("4c8bad38feffff4989c6"))
-    emit_rip(scene_color, b"\x4c\x89\x35", 0x0BF2A3A0)
+    emit_rip(scene_color, b"\x4c\x89\x35", pe_sym("RetailSceneColorAttachment"))
     code.extend(bytes.fromhex("4889d0"))
-    jump(scene_color, 0x04246DAF)
-    code = code.ljust(0x04246D50 - scene_color, b"\x90")
+    jump(scene_color, pe_sym("ArenaAttachSite333"))
+    code = code.ljust(pe_sym("ArenaCodeSite682") - scene_color, b"\x90")
     # A resumed stock INT 41 reaches this join with a null color target.
     # Preserve the null publication and stop before using a failed resource.
-    emit_rip(scene_color, b"\x4c\x89\x35", 0x0BF2A3A0)
+    emit_rip(scene_color, b"\x4c\x89\x35", pe_sym("RetailSceneColorAttachment"))
     code.extend(b"\x0f\x0b")
     replace_instructions(
-        scene_color, 0x04246DAF,
+        scene_color, pe_sym("ArenaAttachSite333"),
         "9461b946a64a19c7e9e9aa55a92d4365213e47f30b1062d835f58a105fa1c323", code,
     )
 
@@ -1969,14 +1974,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # and then the extra sampled record.
     scene_target_iat = va + iat + 8 * names.index(b"skylinevice_create_startup_scene_target")
     for site, failure, success, end, primary, storage, sampled, digest in (
-        (0x04246F85, 0x04246F93, 0x04246FA3, 0x0424704E,
-         0x0BF2A3D0, 0x0BF2A3E0, 0x0BF2A3F0,
+        (pe_sym("CreateRetailStartupHalfResolutionSceneTarget"), pe_sym("ArenaAttachSite684"), pe_sym("ArenaAttachSite685"), pe_sym("ArenaAttachSite686"),
+         pe_sym("ArenaAttachGlobal687"), pe_sym("ArenaAttachGlobal688"), pe_sym("ArenaAttachGlobal689"),
          "7c6e3af6d89cc3f2d91c28890ac76e8dbb1e856dda88298fb01c7d9874f6d0eb"),
-        (0x042471D7, 0x042471E5, 0x042471F5, 0x042472A0,
-         0x0BF2A3D8, 0x0BF2A3E8, 0x0BF2A3F8,
+        (pe_sym("CreateRetailStartupSecondHalfResolutionSceneTarget"), pe_sym("ArenaAttachSite691"), pe_sym("ArenaAttachSite692"), pe_sym("ArenaAttachSite693"),
+         pe_sym("ArenaAttachGlobal694"), pe_sym("ArenaAttachGlobal695"), pe_sym("ArenaAttachGlobal696"),
          "b4be3f644b7c3ce3af67f04a09f9ebdda07789a14e897e66c764a11a0198e686"),
-        (0x04247433, 0x04247441, 0x04247451, 0x042474F9,
-         0x0BF2A3B0, 0x0BF2A3B8, 0x0BF2A3C0,
+        (pe_sym("CreateRetailStartupThirdHalfResolutionSceneTarget"), pe_sym("ArenaAttachSite698"), pe_sym("ArenaAttachSite699"), pe_sym("ArenaAttachSite700"),
+         pe_sym("ArenaAttachGlobal701"), pe_sym("ArenaAttachGlobal702"), pe_sym("ArenaAttachGlobal703"),
          "6042dd8f240a0f0d36ae24a191b83dc07bc8ad5558746a689048129274a7b565"),
     ):
         code = bytearray()
@@ -2006,8 +2011,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # The fourth producer has two views, a live white clear vector and a
     # different null edge. The original suffix publishes R14 even on failure.
-    site = 0x04247561
-    end = 0x042475D1
+    site = pe_sym("CreateRetailStartupPackedColorTarget")
+    end = pe_sym("ArenaEnd")
     code = bytearray(b"\xbf" + struct.pack("<I", site))
     code.extend(bytes.fromhex("4889d68b14244883c4204531c9"))
     emit_rip(site, b"\x4c\x8d\x05", 0)
@@ -2015,7 +2020,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("4883f8ff75020f0b4531f64885c0"))
     jump(site, end, b"\x0f\x84")
     code.extend(bytes.fromhex("4c8b30488b4008"))
-    emit_rip(site, b"\x48\x89\x05", 0x0BF2A408)
+    emit_rip(site, b"\x48\x89\x05", pe_sym("RetailPackedSceneColorWritableCompanion"))
     jump(site, end)
     replace_instructions(
         site, end, "e80bc1634d5e7b8d78db9575bc64861395ac602e18b40230ea0308c78e33cdac", code,
@@ -2025,28 +2030,28 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # The jump-entered thunks keep the stock SysV stack alignment, including
     # the attachment factories' original three stack arguments.
     for site, original, shuffle, bridge in (
-        (0x04247622, "e8793dbbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
-        (0x042476A9, "e8f23cbbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
-        (0x04247735, "e8562f63ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04247787, "e8c439bbff", "4889fa", b"skylinevice_create_startup_scene_mips"),
-        (0x042477FC, "e88f2e63ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x0424793C, "e84f2d63ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x042479B7, "e8e439bbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
-        (0x042479DD, "e8be39bbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
-        (0x042481AC, "e8df1729fd", None, b"skylinevice_create_startup_scene_dimensions"),
-        (0x042484A0, "e8eb2163ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04248581, "e80a2163ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04248D2D, "e85e1963ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04248DFD, "e88e1863ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04248F0B, "e8801763ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04248F51, "e83a1763ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04248F95, "e8f61663ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x042490EA, "e8a11563ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x0424915A, "e8311563ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x042491BE, "e8cd1463ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04249224, "e8671463ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x04249290, "e8fb1363ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (0x042492F3, "e8981363ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailStartupSceneMipChain"), "e8793dbbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
+        (pe_sym("CreateRetailStartupHalfResolutionMipChain"), "e8f23cbbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
+        (pe_sym("ArenaAttachAnchor706"), "e8562f63ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailStartupHalfResolutionMipChainSibling"), "e8c439bbff", "4889fa", b"skylinevice_create_startup_scene_mips"),
+        (pe_sym("CreateRetailStartupFullResolutionSceneDepth"), "e88f2e63ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailStartupFloatSceneAttachment"), "e84f2d63ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailStartupSmallFloatMipChain"), "e8e439bbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
+        (pe_sym("CreateRetailStartupSmallFloatMipChainSibling"), "e8be39bbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
+        (pe_sym("CreateRetailSceneDimensionConstants"), "e8df1729fd", None, b"skylinevice_create_startup_scene_dimensions"),
+        (pe_sym("CreateRetailSceneOptionalDisplayDepth"), "e8eb2163ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailSceneRg16Attachment"), "e80a2163ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailSceneModeSelectedColorTarget"), "e85e1963ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailSceneOutputExtentColorAttachment"), "e88e1863ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailSceneTailColorAttachmentFirst"), "e8801763ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailSceneTailColorAttachmentSecond"), "e83a1763ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailSceneTailColorAttachmentThird"), "e8f61663ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailScene256SquareFormat0AAttachment"), "e8a11563ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailScene256SquareFormat1AAttachment"), "e8311563ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailScene256SquareFormat22Attachment"), "e8cd1463ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailScene64By2Attachment"), "e8671463ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailScene127By128Attachment"), "e8fb1363ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
+        (pe_sym("CreateRetailScene64SquareAttachment"), "e8981363ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
@@ -2061,8 +2066,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # This producer publishes its writable view only when the primary
     # allocation succeeds. Keep the primary store and suffix at their join.
-    site = 0x04247865
-    end = 0x042478D6
+    site = pe_sym("CreateRetailStartupNarrowWritableSceneColor")
+    end = pe_sym("ArenaEnd2")
     code = bytearray(b"\xbf" + struct.pack("<I", site))
     code.extend(bytes.fromhex("4889d68b14244883c4204531c9"))
     emit_rip(site, b"\x4c\x8d\x05", 0)
@@ -2070,7 +2075,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("4883f8ff75020f0b4531f64885c0"))
     jump(site, end, b"\x0f\x84")
     code.extend(bytes.fromhex("4c8b30488b4008"))
-    emit_rip(site, b"\x48\x89\x05", 0x0BF13500)
+    emit_rip(site, b"\x48\x89\x05", pe_sym("ArenaAttachGlobal337"))
     jump(site, end)
     replace_instructions(
         site, end, "e076c39ad010b8a5707385cbcf8c8201c75b8fe388ba963e0beea1bcc4ea2800", code,
@@ -2079,12 +2084,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Each call consumes a logical attachment recipe and creates a writable
     # companion only on success. Keep the stock primary stores at the joins.
     for site, end, sibling, owner_reg, digest in (
-        (0x04247A44, 0x04247AB5, 0x0BF134E0, 14, "e9329db95dbe9ca912c76e3833a19a7996b64b61a9a7d510c683723a57f74d82"),
-        (0x04247B24, 0x04247B95, 0x0BF134F0, 14, "f37e9f968e08ba092f5c6fd3c1b4270dce3e737d9b1c1c8c1451a843c9039d7f"),
-        (0x04247BFE, 0x04247C6F, 0x0BF13518, 14, "298e057b6a0b5e6a6128cf71a5f5301c54bb07780f1e92413acc597d87003a32"),
-        (0x04247CE5, 0x04247D55, 0x0BF13528, 15, "4e09816db6938937bde02c055f899d2a858a070716ee1410cfa72234bd75d076"),
-        (0x04248217, 0x04248287, 0x0BF2A410, 14, "443448b1c8ba4276d173c7cb2440106f1a664db616a4090c747835546dceb62b"),
-        (0x042482E9, 0x04248359, 0x0BF2A420, 14, "0d11268e0a0c76f726dab7dc99666f1d567e85612d9cbf4599b2bf918bee8bf4"),
+        (pe_sym("CreateRetailStartupSceneFormat10Attachment"), pe_sym("ArenaAttachSite727"), pe_sym("g_retailSceneFormat10WritableView"), 14, "e9329db95dbe9ca912c76e3833a19a7996b64b61a9a7d510c683723a57f74d82"),
+        (pe_sym("CreateRetailSceneR8UintTarget"), pe_sym("ArenaAttachSite730"), pe_sym("g_retailSceneR8UintWritableView"), 14, "f37e9f968e08ba092f5c6fd3c1b4270dce3e737d9b1c1c8c1451a843c9039d7f"),
+        (pe_sym("CreateRetailSceneRg32UintTarget"), pe_sym("ArenaAttachSite733"), pe_sym("g_retailSceneRg32UintWritableView"), 14, "298e057b6a0b5e6a6128cf71a5f5301c54bb07780f1e92413acc597d87003a32"),
+        (pe_sym("CreateRetailSceneHalfResolutionR32UintTarget"), pe_sym("ArenaAttachSite736"), pe_sym("g_retailSceneHalfResolutionR32UintWritableView"), 15, "4e09816db6938937bde02c055f899d2a858a070716ee1410cfa72234bd75d076"),
+        (pe_sym("CreateRetailSceneSecondR8UintTarget"), pe_sym("ArenaAttachSite739"), pe_sym("g_retailSceneSecondR8UintWritableView"), 14, "443448b1c8ba4276d173c7cb2440106f1a664db616a4090c747835546dceb62b"),
+        (pe_sym("CreateRetailSceneFullResolutionR32UintTarget"), pe_sym("ArenaAttachSite742"), pe_sym("g_retailSceneFullResolutionR32UintWritableView"), 14, "0d11268e0a0c76f726dab7dc99666f1d567e85612d9cbf4599b2bf918bee8bf4"),
     ):
         code = bytearray(b"\xbf" + struct.pack("<I", site))
         code.extend(bytes.fromhex("4889d68b14244883c4204531c9"))
@@ -2102,107 +2107,107 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Quarter-size integer target. Route the warm branch through the same
     # owner validation before it can dereference the old console wrapper.
-    site = 0x04247DC5
-    code = bytearray(b"\xbf" + struct.pack("<I", 0x04247DF3))
+    site = pe_sym("SelectRetailSceneQuarterTargetBacking")
+    code = bytearray(b"\xbf" + struct.pack("<I", pe_sym("CreateRetailSceneQuarterUintBacking")))
     code.extend(bytes.fromhex("488db5c4feffffbaa8000000488d8d70ffffff4531c9"))
     emit_rip(site, b"\x4c\x8d\x05", 0)
     emit_rip(site, b"\xff\x15", scene_target_iat)
     code.extend(bytes.fromhex("4883f8ff75020f0b4885c0"))
-    jump(site, 0x0424A00B, b"\x0f\x84")
+    jump(site, pe_sym("ArenaAttachSite338"), b"\x0f\x84")
     code.extend(bytes.fromhex("4c8b30488b4008"))
-    emit_rip(site, b"\x48\x89\x05", 0x0BF13538)
+    emit_rip(site, b"\x48\x89\x05", pe_sym("g_retailSceneQuarterUintWritableView"))
     code.extend(bytes.fromhex("8b9d64feffff"))  # stock extent restored in EBX
-    jump(site, 0x04247EA9)
+    jump(site, pe_sym("ArenaAttachSite340"))
     replace_instructions(
-        site, 0x04247EA9, "b6a536bd7521640c6f2d2f4fd6e1e3ce5691a0c403c711ab083ed21ee890d9b4", code,
+        site, pe_sym("ArenaAttachSite340"), "b6a536bd7521640c6f2d2f4fd6e1e3ce5691a0c403c711ab083ed21ee890d9b4", code,
     )
 
     # The depth attachment and the texture view use one native depth image.
-    site = 0x042483BD
+    site = pe_sym("CreateRetailSceneSampledDepthTarget")
     code = bytearray(b"\xbf" + struct.pack("<I", site))
     code.extend(bytes.fromhex("4889d68b14244883c4204531c9"))
     emit_rip(site, b"\x4c\x8d\x05", 0)
     emit_rip(site, b"\xff\x15", scene_target_iat)
     code.extend(bytes.fromhex("4883f8ff75020f0b4885c0"))
-    jump(site, 0x0424A01B, b"\x0f\x84")
+    jump(site, pe_sym("ArenaAttachSite342"), b"\x0f\x84")
     code.extend(bytes.fromhex("488b10488b4008"))
-    emit_rip(site, b"\x48\x89\x15", 0x0BF2A450)
-    emit_rip(site, b"\x48\x89\x05", 0x0BF2A458)
-    jump(site, 0x04248419)
+    emit_rip(site, b"\x48\x89\x15", pe_sym("g_retailSceneSampledDepthAttachment"))
+    emit_rip(site, b"\x48\x89\x05", pe_sym("g_retailSceneSampledDepthShaderView"))
+    jump(site, pe_sym("ArenaAttachSite345"))
     replace_instructions(
-        site, 0x04248419, "393a135adc78ef07e65f4ada838e4fb4b961784df7fe8c618587cdff60029a54", code,
+        site, pe_sym("ArenaAttachSite345"), "393a135adc78ef07e65f4ada838e4fb4b961784df7fe8c618587cdff60029a54", code,
     )
     # Retain this branch's diagnostic interrupt and stop before its null dereference.
     replace_instructions(
-        0x0424A01D, 0x0424A022,
+        pe_sym("ArenaAttachSite347"), pe_sym("ArenaAttachSite348"),
         "8b5fafb7e323952f38932a8e7963b59ca38ed4a95ba6e2f61aaa7875ef185d22", b"\x0f\x0b",
     )
 
     # Create the reconstruction depth view from the title extent and
     # attachment recipe. Validate the old slot before any legacy reuse.
-    site = 0x042485D0
-    code = bytearray(b"\xbf" + struct.pack("<I", 0x042485FF))
+    site = pe_sym("SelectRetailSceneReconstructionDepthBacking")
+    code = bytearray(b"\xbf" + struct.pack("<I", pe_sym("construct_scene_depth_backing")))
     code.extend(bytes.fromhex("488db51affffff4c89fa488d4d9041b848010000"))
     emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_attachment"))
     code.extend(bytes.fromhex("4883f8ff75020f0b4885c0"))
-    jump(site, 0x0424A02B, b"\x0f\x84")
+    jump(site, pe_sym("ArenaAttachSite349"), b"\x0f\x84")
     code.extend(bytes.fromhex("4989c7"))
-    jump(site, 0x0424864B)
+    jump(site, pe_sym("ArenaAttachSite350"))
     replace_instructions(
-        site, 0x0424864B, "d55bc2f5950f6aa894f2e02a424050a30b8c4869d311a174924028e5b0927131", code,
+        site, pe_sym("ArenaAttachSite350"), "d55bc2f5950f6aa894f2e02a424050a30b8c4869d311a174924028e5b0927131", code,
     )
 
-    site = 0x042486AA
+    site = pe_sym("CreateRetailSceneFirstWritableFloatTarget")
     code = bytearray(b"\xbf" + struct.pack("<I", site))
     code.extend(bytes.fromhex("4889ce4c89c18b14244883c4104531c9"))
     emit_rip(site, b"\x4c\x8d\x05", 0)
     emit_rip(site, b"\xff\x15", scene_target_iat)
     code.extend(bytes.fromhex("4883f8ff75020f0b4531f64885c0"))
-    jump(site, 0x0424871A, b"\x0f\x84")
+    jump(site, pe_sym("ArenaAttachSite352"), b"\x0f\x84")
     code.extend(bytes.fromhex("4c8b30488b4008"))
-    emit_rip(site, b"\x48\x89\x05", 0x0BF2A430)
-    jump(site, 0x0424871A)
+    emit_rip(site, b"\x48\x89\x05", pe_sym("g_retailSceneFirstWritableFloatView"))
+    jump(site, pe_sym("ArenaAttachSite352"))
     replace_instructions(
-        site, 0x0424871A, "7e435a5988b20c0c3b7cc8d9a2dcbb2bf062ae9960ecacf3df9d936b9f0987a1", code,
+        site, pe_sym("ArenaAttachSite352"), "7e435a5988b20c0c3b7cc8d9a2dcbb2bf062ae9960ecacf3df9d936b9f0987a1", code,
     )
 
-    site = 0x04248767
+    site = pe_sym("CreateRetailSceneSecondWritableFloatTarget")
     code = bytearray.fromhex("4889cf8b34244883c410")
     emit_rip(site, b"\x48\x8d\x15", 0)
     emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_rw_mips"))
     code.extend(bytes.fromhex("4883f8ff75020f0b"))
-    for offset, slot in enumerate((0x0BF2A438, 0x0BF2A440, 0x0BF2A448)):
+    for offset, slot in enumerate((pe_sym("g_retailSceneWritableFloatMipBacking"), pe_sym("g_retailSceneWritableFloatMipZero"), pe_sym("g_retailSceneWritableFloatMipOne"))):
         code.extend(bytes.fromhex("488b50") + bytes([offset * 8]))
         emit_rip(site, b"\x48\x89\x15", slot)
-    jump(site, 0x04248853)
+    jump(site, pe_sym("ArenaAttachSite356"))
     replace_instructions(
-        site, 0x04248853, "b2f879dba838efa5d7e7760c4b8b68339561866f0590661d92fd4c9de6cf17bd", code,
+        site, pe_sym("ArenaAttachSite356"), "b2f879dba838efa5d7e7760c4b8b68339561866f0590661d92fd4c9de6cf17bd", code,
     )
 
     for site, end, primary, companion, shuffle, suffix, digest in (
-        (0x042488B7, 0x04248902, 0x0BF2A508, 0x0BF2A510, "4889d68b14244883c420", "4c8d65a0",
+        (pe_sym("CreateRetailSceneFullResolutionDepthPair"), pe_sym("ArenaAttachSite748"), pe_sym("g_retailSceneFullResolutionDepthPrimary"), pe_sym("g_retailSceneFullResolutionDepthCompanion"), "4889d68b14244883c420", "4c8d65a0",
          "801f7cc6b144734e0f7b69010de7bb65ffb4304ddc7a32826a76175985f97fdb"),
-        (0x04248967, 0x042489A7, 0x0BF2A5E8, 0, "4889d68b14244883c420", "bbff0f0000",
+        (pe_sym("CreateRetailSceneHalfResolutionDepthPair"), pe_sym("ArenaAttachSite752"), pe_sym("g_retailSceneHalfResolutionDepthPrimary"), 0, "4889d68b14244883c420", "bbff0f0000",
          "99078bb76f911e91a352cfd5548f0f7c6043fd339b4decb880fddcc17854451e"),
-        (0x042489E4, 0x04248A43, 0x0BF2A5D8, 0, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneSmallWritableFloatTarget"), pe_sym("ArenaAttachSite755"), pe_sym("g_retailSceneSmallWritableFloatPrimary"), 0, "4889ce4c89c18b14244883c410", "",
          "518420778efe3d69042f507766588474a9961a65afc3e46226e253ddf8316f00"),
-        (0x04248B38, 0x04248B9B, 0x0CD5E250, 0x0BF2A620, "4889d68b14244883c420", "",
+        (pe_sym("CreateRetailSceneTailPrimaryColorTarget"), pe_sym("ArenaAttachSite758"), pe_sym("g_retailSceneTailPrimaryColorTarget"), pe_sym("g_retailSceneTailPrimaryColorCompanion"), "4889d68b14244883c420", "",
          "974b5eea485a147fd53f125e4d04dad17e75e14d733bf652979b9edc6cc21405"),
-        (0x04248C19, 0x04248C83, 0x0BF2A628, 0x0BF2A630, "4889d68b14244883c420", "",
+        (pe_sym("CreateRetailSceneTailSecondColorTarget"), pe_sym("ArenaAttachSite762"), pe_sym("g_retailSceneTailSecondColorTarget"), pe_sym("g_retailSceneTailSecondColorCompanion"), "4889d68b14244883c420", "",
          "49386973aa2978425153632f5a572979a94e8883551eb74f8051ae02dbb62a87"),
-        (0x0424947D, 0x042494E0, 0x0BF2A470, 0, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneTileWritableTexture"), pe_sym("ArenaAttachSite766"), pe_sym("g_retailSceneTileFormat10Primary"), 0, "4889ce4c89c18b14244883c410", "",
          "ae29d54bafc91bdd9b898ab1662895022063e974815188cc5db95cafc2333f59"),
-        (0x04249514, 0x04249578, 0x0BF2A480, 0, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneSecondTileTarget"), pe_sym("ArenaAttachSite769"), pe_sym("g_retailSceneSecondTileTarget"), 0, "4889ce4c89c18b14244883c410", "",
          "14f49af890d1724396f5934384266bbfa21aa39e7a74589e782a01a87dc97a3b"),
-        (0x042497AF, 0x0424981A, 0x0BF2A4A0, 0x0BF2A4A8, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneTailTextureA4A0"), pe_sym("ArenaAttachSite772"), pe_sym("g_retailSceneTailTextureA4A0"), pe_sym("g_retailSceneTailTextureA4A0Companion"), "4889ce4c89c18b14244883c410", "",
          "7934802be92b9cbcacb842388d32022a36fabd9e3982401a41839fdfb70c33a9"),
-        (0x04249998, 0x04249A03, 0x0BF2A4B0, 0x0BF2A4B8, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneTailTextureA4B0"), pe_sym("ArenaAttachSite776"), pe_sym("g_retailSceneTailTextureA4B0"), pe_sym("g_retailSceneTailTextureA4B0Companion"), "4889ce4c89c18b14244883c410", "",
          "e4becbed73927ab83db9cdeb6f15814c61c42718f6e25b2f5e9611a5611dcc21"),
-        (0x04249B67, 0x04249BCD, 0x0BF2A4C0, 0, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneTailTextureA4C0"), pe_sym("ArenaAttachSite780"), pe_sym("g_retailSceneTailTextureA4C0"), 0, "4889ce4c89c18b14244883c410", "",
          "1487c96d86d82e7620863f776a08794895a2220755bdc560c90b9e04ddd3e0b1"),
-        (0x04249C29, 0x04249C94, 0x0BF2A4D0, 0x0BF2A4D8, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneTailTextureA4D0"), pe_sym("ArenaAttachSite783"), pe_sym("g_retailSceneTailTextureA4D0"), pe_sym("g_retailSceneTailTextureA4D0Companion"), "4889ce4c89c18b14244883c410", "",
          "5cc3ef72d4e3253793530fbb91dcf757ea8128f4e68f3dfe529ba038492f16ae"),
-        (0x04249E0A, 0x04249E6C, 0x0BF2A4E0, 0, "4889ce4c89c18b14244883c410", "",
+        (pe_sym("CreateRetailSceneTailTextureA4E0"), pe_sym("ArenaAttachSite787"), pe_sym("g_retailSceneTailTextureA4E0"), 0, "4889ce4c89c18b14244883c410", "",
          "64f1f3340347fb35de80b8e50c1aac4ebcba4fafaf7e307955035fb60fc2841e"),
     ):
         thunk = scene_code_rva + len(scene_code)
@@ -2223,71 +2228,71 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         replace_instructions(site, end, digest, code)
 
     # This tile target's null result follows the original optional companion edge.
-    site = 0x042495AF
+    site = pe_sym("CreateRetailSceneOptionalTileTarget")
     code = bytearray(b"\xbf" + struct.pack("<I", site))
     code.extend(bytes.fromhex("4889ce4c89c18b14244883c4104531c9"))
     emit_rip(site, b"\x4c\x8d\x05", 0)
     emit_rip(site, b"\xff\x15", scene_target_iat)
     code.extend(bytes.fromhex("4883f8ff75020f0b4531f64885c0"))
-    jump(site, 0x0424961F, b"\x0f\x84")
+    jump(site, pe_sym("PublishRetailSceneOptionalTileTargetPrimary"), b"\x0f\x84")
     code.extend(bytes.fromhex("4c8b30488b4008"))
-    emit_rip(site, b"\x48\x89\x05", 0x0BF2A498)
-    jump(site, 0x0424961F)
+    emit_rip(site, b"\x48\x89\x05", pe_sym("g_retailSceneOptionalTileTargetCompanion"))
+    jump(site, pe_sym("PublishRetailSceneOptionalTileTargetPrimary"))
     replace_instructions(
-        site, 0x0424961F, "af60f8d17d96519879349830b5bf943edc4269e8e8f9806c9c802087ef5124f1", code,
+        site, pe_sym("PublishRetailSceneOptionalTileTargetPrimary"), "af60f8d17d96519879349830b5bf943edc4269e8e8f9806c9c802087ef5124f1", code,
     )
 
-    site = 0x04248A8A
+    site = pe_sym("CreateRetailSceneTailBuffer")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    emit_rip(thunk, b"\x48\x8b\x05", 0x0BF2A468)
+    emit_rip(thunk, b"\x48\x8b\x05", pe_sym("g_retailSceneTailBufferCompanion"))
     code.extend(bytes.fromhex("4889442418"))  # former alignment slot carries prior view
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_storage"))
     code.extend(bytes.fromhex("4883f8ff75020f0b4883c420488b10"))
-    emit_rip(thunk, b"\x48\x89\x15", 0x0BF2A460)
+    emit_rip(thunk, b"\x48\x89\x15", pe_sym("g_retailSceneTailBuffer"))
     code.extend(bytes.fromhex("488b4008"))
-    emit_rip(thunk, b"\x48\x89\x05", 0x0BF2A468)
-    jump(thunk, 0x04248ABD)
+    emit_rip(thunk, b"\x48\x89\x05", pe_sym("g_retailSceneTailBufferCompanion"))
+    jump(thunk, pe_sym("ArenaAttachSite365"))
     scene_code.extend(code)
     code = bytearray()
     jump(site, thunk)
     replace_instructions(
-        site, 0x04248ABD, "3dd5163f945d9c0a124540c252081015f259204380949dcbfb9b9168ececa527", code,
+        site, pe_sym("ArenaAttachSite365"), "3dd5163f945d9c0a124540c252081015f259204380949dcbfb9b9168ececa527", code,
     )
 
     # Guard the original null branch and lower the four views of the
     # positively identified depth image as one alias publication.
-    site = 0x04248FE2
+    site = pe_sym("ReadRetailSceneReconstructionDepthBackingForLaterViews")
     code = bytearray.fromhex("4889c7")
     emit_rip(site, b"\x48\x8d\x35", 0)
     emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_depth_aliases"))
     code.extend(bytes.fromhex("4883f8ff75020f0b"))
-    for offset, slot in enumerate((0x0D70ABF8, 0x0D6763E0, 0x0D70ABB8, 0x0BF2A500)):
+    for offset, slot in enumerate((pe_sym("g_retailSceneReconstructionDepthSampledAlias"), pe_sym("g_retailSceneReconstructionDepth11Alias"), pe_sym("g_retailSceneReconstructionDepth10Alias"), pe_sym("g_retailSceneReconstructionDepth01Alias"))):
         code.extend(bytes.fromhex("488b50") + bytes([offset * 8]))
         emit_rip(site, b"\x48\x89\x15", slot)
     code.extend(bytes.fromhex("4c8d7da0"))  # retain the stock clear-tuple temporary
-    jump(site, 0x0424907A)
+    jump(site, pe_sym("ArenaAttachSite367"))
     replace_instructions(
-        site, 0x0424907A, "f168891154541784bb3b67b287f449ba3204d4a1745898b50596411db6145848", code,
+        site, pe_sym("ArenaAttachSite367"), "f168891154541784bb3b67b287f449ba3204d4a1745898b50596411db6145848", code,
     )
 
     # Bound untranslated producers before the stock factory can run.
     for start, end, digest in (
-        (0x04248D61, 0x04248D65, "441ed2e10f803bdbb139b56ae0d0bc6fb66bdbf304d4afd7785094f69ca2acb7"),
-        (0x04248E53, 0x04248E58, "8ce334cd5fb2c270447499f7c7b013e058d296b04ac57236cd964252c6e6e129"),
-        (0x05317C76, 0x05317C7B, "9715291b540342f2e1212b2e0c0b35b159a489eb70b00e609dd2e445d26e7cc4"),
-        (0x05317D48, 0x05317D4D, "0ef26400926dc1ef9d6320f680f56d901eeeec5458e0ee6991234a49cf1ff1d5"),
-        (0x05317DE2, 0x05317DE7, "a8c6ebc2737af03fa1161e28849a17215d8c3ff87b704382786242027b816ffa"),
-        (0x011FBCA3, 0x011FBCA8, "a35b96308042c404629c36addcd8350854e1c0c9881e9805e940cbf1e7557298"),
-        (0x038489B7, 0x038489BE, "7c6e4a063091ff295ac95d29d652a6154e553e3255cf2fd5d919bf959cc7577b"),
-        (0x031EA77A, 0x031EA781, "da404b0d55b9d7667c83241cab1d1b027ec8c85af86fda0f3925fa05480693bf"),
-        (0x064F6C5C, 0x064F6C60, "2864ae37a3551d2e2a9eaefbe1f2448abc63f3db58d7375ce2889ef2757b8a77"),
-        (0x064F6CBA, 0x064F6CBE, "ca71cff73dedf9a00832f3f082a25be3ac3260d287973a2659896fae620ba90e"),
+        (pe_sym("ReadRetailSceneModeSelectedColorBacking"), pe_sym("ArenaAttachSite794"), "441ed2e10f803bdbb139b56ae0d0bc6fb66bdbf304d4afd7785094f69ca2acb7"),
+        (pe_sym("ReleaseRetailSceneOptionalDisplayDepthOwner"), pe_sym("ArenaAttachSite796"), "8ce334cd5fb2c270447499f7c7b013e058d296b04ac57236cd964252c6e6e129"),
+        (pe_sym("CreateRetailRegularCallbackLookupSelectedColorTarget"), pe_sym("ArenaAttachSite798"), "9715291b540342f2e1212b2e0c0b35b159a489eb70b00e609dd2e445d26e7cc4"),
+        (pe_sym("ResolveRetailRegularCallbackConditionalTarget"), pe_sym("ArenaAttachSite800"), "0ef26400926dc1ef9d6320f680f56d901eeeec5458e0ee6991234a49cf1ff1d5"),
+        (pe_sym("ArenaAttachSite801"), pe_sym("ArenaAttachSite802"), "a8c6ebc2737af03fa1161e28849a17215d8c3ff87b704382786242027b816ffa"),
+        (pe_sym("GuardRetailSceneDependentCall"), pe_sym("ArenaAttachSite804"), "a35b96308042c404629c36addcd8350854e1c0c9881e9805e940cbf1e7557298"),
+        (pe_sym("GuardRetailSceneDependentRecordRead"), pe_sym("ArenaAttachSite806"), "7c6e4a063091ff295ac95d29d652a6154e553e3255cf2fd5d919bf959cc7577b"),
+        (pe_sym("GuardRetailSceneDependentLoad"), pe_sym("ArenaAttachSite808"), "da404b0d55b9d7667c83241cab1d1b027ec8c85af86fda0f3925fa05480693bf"),
+        (pe_sym("GuardRetailSceneDependentRetirement"), pe_sym("ArenaAttachSite810"), "2864ae37a3551d2e2a9eaefbe1f2448abc63f3db58d7375ce2889ef2757b8a77"),
+        (pe_sym("GuardRetailSceneAlternateDependentRetirement"), pe_sym("ArenaAttachSite812"), "ca71cff73dedf9a00832f3f082a25be3ac3260d287973a2659896fae620ba90e"),
     ):
         replace_instructions(start, end, digest, b"\x0f\x0b")
 
     # Keep both original conditional arms and CPU owner allocation/exchange.
-    for site, original in ((0x05317B86, "e8052b56fe"), (0x05317ECE, "e8bd2756fe")):
+    for site, original in ((pe_sym("CreateRetailRegularCallbackColorTarget"), "e8052b56fe"), (pe_sym("CreateRetailRegularCallbackDepthTarget"), "e8bd2756fe")):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray(b"\xbf" + struct.pack("<I", site))
         code.extend(bytes.fromhex("4889d68b1424"))
@@ -2300,42 +2305,42 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Keep the caller's setup and original stock lookup on native refusal.
     # The replaced helper takes no arguments. Save RAX and align the native call.
-    site = 0x029AF509
+    site = pe_sym("BindRetailRegularAnimImgFilter")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray(b"\x50")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_bind_regular_anim_img_filter"))
     code.extend(bytes.fromhex("84c0587505"))  # test al, al; pop rax; jnz ret
-    jump(thunk, 0x029AF520)
+    jump(thunk, pe_sym("InitializeStockRetailAnimImgFilterLookup"))
     code.extend(b"\xc3")
     scene_code.extend(code)
     app_retarget(site, "e812000000", thunk, b"\xe8")
 
     # Keep the original argument and return address on a mounted effect miss.
-    site = 0x029AF515
+    site = pe_sym("InitializeRetailPostFxFootageOwner")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray(b"\x57")  # push rdi and align the native call
     emit_rip(thunk, b"\x48\x8d\x35", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_bind_regular_footage"))
     code.extend(bytes.fromhex("5f83f8017501c385c074020f0b"))
-    jump(thunk, 0x029B17C0)
+    jump(thunk, pe_sym("InitializeStockRetailPostFxFootageOwner"))
     scene_code.extend(code)
     app_retarget(site, "e8a6220000", thunk, b"\xe8")
 
     # Native reservation is keyed by the stock scheduler's ordinal and record.
     # Rejoin the original event and child-launch path with an empty guest context.
-    site = 0x08BE1488
+    site = pe_sym("worker_call_construct_sibling_renderer_context")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4489e7488d73e8")  # mov edi,r12d; lea rsi,[rbx-18h]
     emit_rip(thunk, b"\x48\x8d\x15", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_reserve_regular_context"))
     code.extend(bytes.fromhex("85c075020f0b83f802740931c031c9"))
-    jump(thunk, 0x08BE14AB)
+    jump(thunk, pe_sym("ClearRetailModeZeroUnselectedCompanion"))
     code.extend(bytes.fromhex("4c8d73e8b90100000031c0"))  # r14 = record, ecx = mode one
-    jump(thunk, 0x08BE14C7)
+    jump(thunk, pe_sym("ResumeRetailModeZeroWorkerLaunchWithCompanion"))
     scene_code.extend(code)
     app_retarget(site, "e8b391f5fa", thunk, b"\xe9")
-    for site, original in ((0x08BE14AB, "488d157e50ae05"),
-                           (0x08BE14C7, "4c897da04c8d3ddec65105")):
+    for site, original in ((pe_sym("ClearRetailModeZeroUnselectedCompanion"), "488d157e50ae05"),
+                           (pe_sym("ResumeRetailModeZeroWorkerLaunchWithCompanion"), "4c897da04c8d3ddec65105")):
         resume = bytes.fromhex(original)
         start = file_offset(site, len(resume))
         if data[start:start + len(resume)] != resume:
@@ -2343,40 +2348,40 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # After the child publishes its role and ordinal, keep the stock inactive
     # branch and bind the reserved native owner only on the active path.
-    site = 0x08BCCFB3
+    site = pe_sym("AttachRetailModeZeroWorkerChild")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("418a47383c01")
-    jump(thunk, 0x08BD4117, b"\x0f\x85")
+    jump(thunk, pe_sym("reference___stack_chk_guard_8bc4117"), b"\x0f\x85")
     code.extend(bytes.fromhex("89df4c89fe"))  # mov edi,ebx; mov rsi,r15
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_attach_regular_context"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x08BCCFBF)
+    jump(thunk, pe_sym("ArenaAttachSite374"))
     scene_code.extend(code)
     app_retarget(site, "418a47383c010f8558710000", thunk, b"\xe9")
 
-    site = 0x08BD4117
+    site = pe_sym("reference___stack_chk_guard_8bc4117")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_detach_regular_context"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x05", 0x0A3F9FA8)
+    emit_rip(thunk, b"\x48\x8b\x05", pe_sym("PrimTextureviewGuardSlot"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b058a5e8201", thunk, b"\xe9")
 
     # The stock scheduler has already consumed its handoff request. Complete
     # the bootstrap renderer receipt before the original acknowledgement CAS.
-    site = 0x08BE29B7
+    site = pe_sym("CompleteRetailSchedulerRendererHandoff")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889fa4c89e6")  # legacy context, scheduler receiver
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_flush_scheduler_handoff"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x08BE29C3)
+    jump(thunk, pe_sym("ResumeRetailSchedulerRendererHandoffAcknowledgment"))
     scene_code.extend(code)
     app_retarget(site, "c6872421010001e8dd2496ff", thunk, b"\xe9")
 
-    site = 0x0114C9EA
+    site = pe_sym("SetRetailRegularFrameModeBeforeTargetSelection")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("89f24889fe")  # mode and original context
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -2386,20 +2391,20 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "e831870b00", thunk, b"\xe9")
 
-    site = 0x0114CB41
+    site = pe_sym("ReadRetailRegularPrimarySlotBeforeAttachmentOperations")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("488bb560ffffff4c89f2")  # selected color [rbp-0A0h] (incl. D77B fallback) and depth
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_record_regular_attachments"))
     code.extend(bytes.fromhex("84c075020f0b448aad6fffffff"))
-    jump(thunk, 0x0114CCD9)
+    jump(thunk, pe_sym("RegularAliasCameraAnchorsAnchor5"))
     scene_code.extend(code)
     app_retarget(site, "8b0521ee670d", thunk, b"\xe9")
 
     for phase, site, original, resume in (
-        (0, 0x0114D49E, "80b82c22010001", 0x0114CD8B),
-        (1, 0x0114CDBD, "488d358cbcdd0a", 0x0114CE52),
-        (2, 0x0114CF1E, "e81dee0a00", 0x0114CF44),
+        (0, pe_sym("ArenaAttachSite817"), "80b82c22010001", pe_sym("ArenaAttachSite818")),
+        (1, pe_sym("SaveRegularAttachmentSelection"), "488d358cbcdd0a", pe_sym("ArenaAttachSite820")),
+        (2, pe_sym("RebindRetailRegularSelectedColor"), "e81dee0a00", pe_sym("BeginRegularUiPrepassState")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("4c89ee" if phase == 2 else "488bb560ffffff")
@@ -2408,7 +2413,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_regular_attachment_state"))
         code.extend(bytes.fromhex("84c075020f0b"))
         if phase == 1:
-            emit_rip(thunk, b"\x80\x3d", 0x0BF2A5B8, b"\x01")
+            emit_rip(thunk, b"\x80\x3d", pe_sym("ArenaAttachGlobal1232"), b"\x01")
         if phase == 2:
             code.extend(bytes.fromhex("448aad6fffffff"))
         jump(thunk, resume)
@@ -2416,7 +2421,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, original, thunk, b"\xe9")
 
     # Keep D10C's stack-address calculation and D118's original UI call.
-    site = 0x0114CF44
+    site = pe_sym("BeginRegularUiPrepassState")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("488db570ffffff488b9560ffffff4c89f14d89f8")
     # rsi = original CPU local, rdx = saved color, rcx = rebound depth,
@@ -2425,41 +2430,41 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_record_regular_ui_prepass"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x0114D10C)
+    jump(thunk, pe_sym("PrepareRegularUiOutputLocalsAfterPrepass"))
     scene_code.extend(code)
     app_retarget(site, "48833d74cd2a0900", thunk, b"\xe9")
 
-    site = 0x0114D113
+    site = pe_sym("PrepareRetailRegularUiOutputState")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889fe")  # rsi = original output local from D10C
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_regular_ui_output"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x0114D118)
+    jump(thunk, pe_sym("RenderRetailRegularUiPass"))
     scene_code.extend(code)
     app_retarget(site, "e818040b00", thunk, b"\xe9")
-    for site, original in ((0x0114D10C, "488dbd70ffffff"), (0x0114D118, "e8839a0702")):
+    for site, original in ((pe_sym("PrepareRegularUiOutputLocalsAfterPrepass"), "488dbd70ffffff"), (pe_sym("RenderRetailRegularUiPass"), "e8839a0702")):
         expected = bytes.fromhex(original)
         at = file_offset(site, len(expected))
         if data[at:at + len(expected)] != expected:
             raise ValueError(f"Unexpected regular UI continuation at {site:#x}")
 
-    site = 0x0114D122
+    site = pe_sym("RestoreRetailRegularUiAttachmentSnapshot")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("65488b042558000000")
-    emit_rip(thunk, b"\x8b\x0d", 0x0F621028)
+    emit_rip(thunk, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_restore_regular_ui_attachments"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x0114D175)
+    jump(thunk, pe_sym("ContinueRetailRegularAfterUiRestore"))
     scene_code.extend(code)
     app_retarget(site, "48833d96cb2a0900", thunk, b"\xe9")
 
-    site = 0x0114D213
+    site = pe_sym("CompositeRetailRegularColorToCurrentPrimary")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889f24889fe65488b042558000000")
-    emit_rip(thunk, b"\x8b\x0d", 0x0F621028)
+    emit_rip(thunk, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b0cc84881c140130000"))
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_compose_regular_ui"))
@@ -2471,22 +2476,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep both original frame-end CPU helpers, the scheduler branch and
     # the stock tail. Only lower the mode and terminal recording operations.
     for site, original, stock, export in (
-        (0x01A2E551, "e8ca6b7dff", 0x01205120, b"skylinevice_set_regular_finish_mode"),
-        (0x01A2E599, "e852f2ffff", 0x01A2D7F0, b"skylinevice_finish_and_present_regular_frame"),
+        (pe_sym("SelectRetailRegularFrameEndModeC0"), "e8ca6b7dff", pe_sym("SwitchRetailLegacyCommandRange"), b"skylinevice_set_regular_finish_mode"),
+        (pe_sym("FinishRetailRegularFrameOnPublishedTimingOwner"), "e852f2ffff", pe_sym("ThirdFinishFinishStock"), b"skylinevice_finish_and_present_regular_frame"),
     ):
         thunk = scene_code_rva + len(scene_code)
-        if site == 0x01A2E551:
+        if site == pe_sym("SelectRetailRegularFrameEndModeC0"):
             code = bytearray.fromhex("4885ff")
         else:
             code = bytearray.fromhex("65488b042558000000")
-            emit_rip(thunk, b"\x8b\x0d", 0x0F621028)
+            emit_rip(thunk, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
             code.extend(bytes.fromhex("488b04c84883b81813000000"))
         code.extend(bytes.fromhex("740a"))
         jump(thunk, stock, b"\xe8")
         jump(thunk, site + 5)
-        if site == 0x01A2E599:
+        if site == pe_sym("FinishRetailRegularFrameOnPublishedTimingOwner"):
             code.extend(bytes.fromhex("4889fe"))
-            emit_rip(thunk, b"\x48\x8d\x15", 0x08F765C0)
+            emit_rip(thunk, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
         emit_rip(thunk, b"\x48\x8d\x3d", 0)
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(export))
         code.extend(bytes.fromhex("84c075020f0b"))
@@ -2497,15 +2502,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep the initial-thread lifecycle around the Bink effect registration
     # and its four CPU pass views. Result 0 requests the original producer.
     bink_sites = (
-        (0x02476474, "e8479a5300", 0x029AFEC0, b"skylinevice_bind_startup_bink"),
-        (0x02476481, "e95a480c00", 0x0253ACE0, b"skylinevice_prepare_startup_bink_views"),
-        (0x02476AF3, "e8c8980c00", 0x025403C0, b"skylinevice_prepare_bink_script_effect"),
+        (pe_sym("CallRetailRageBinkEffectOwner"), "e8479a5300", pe_sym("ResolveRetailRageBinkEffectOwner"), b"skylinevice_bind_startup_bink"),
+        (pe_sym("RegisterRetailRageBinkPassViews"), "e95a480c00", pe_sym("RegisterStockRetailRageBinkPassViews"), b"skylinevice_prepare_startup_bink_views"),
+        (pe_sym("PrepareRetailBinkScriptEffectCall"), "e8c8980c00", pe_sym("PrepareStockRetailBinkScriptEffect"), b"skylinevice_prepare_bink_script_effect"),
     )
     for site, original, stock, export in bink_sites:
         thunk = scene_code_rva + len(scene_code)
-        tail = site == 0x02476481
+        tail = site == pe_sym("RegisterRetailRageBinkPassViews")
         code = bytearray.fromhex("4883ec08" if tail else "")
-        if site == 0x02476AF3:
+        if site == pe_sym("PrepareRetailBinkScriptEffectCall"):
             emit_rip(thunk, b"\x48\x8d\x3d", 0)
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(export))
         if tail:
@@ -2523,7 +2528,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x089F0B6F
+    site = pe_sym("GuardRetailBinkDecodedPlaneConsumer")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_bink_native_owner"))
@@ -2532,46 +2537,46 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "4180bd0102000001", thunk, b"\xe9")
 
-    site = 0x081B8AFC
+    site = pe_sym("ArenaSite110")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    emit_rip(thunk, b"\x48\x83\x3d", 0x0CD5CEF8, b"\x00")
+    emit_rip(thunk, b"\x48\x83\x3d", pe_sym("g_retailBinkScriptGuestEffect"), b"\x00")
     code.extend(bytes.fromhex("75020f0b"))
-    emit_rip(thunk, b"\x0f\xb7\x05", 0x0CD5CF70)
+    emit_rip(thunk, b"\x0f\xb7\x05", pe_sym("g_retailBinkScriptSourceSemantic"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "0fb7056d44ba04", thunk, b"\xe9")
 
     # Keep the mode-2 CPU setup and rejoin at the original callback list.
-    site = 0x02D701F7
+    site = pe_sym("LookupRetailModeTwoOwnerImEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("488b7508")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_job_im"))
     code.extend(bytes.fromhex("85c07513"))
-    emit_rip(thunk, b"\x48\x8d\x3d", 0x09C63163)
+    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable385"))
     code.extend(bytes.fromhex("31f6"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x02D7034A, b"\x0f\x84")
+    jump(thunk, pe_sym("ResumeRetailModeTwoImCpuCallbackRegistration"), b"\x0f\x84")
     code.extend(bytes.fromhex("83f8037502cd410f0b"))
     scene_code.extend(code)
     app_retarget(site, "e8c48dbe00", thunk, b"\xe9")
     original = bytes.fromhex("488d3d7faf50ff")
-    at = file_offset(0x02D7034A, len(original))
+    at = file_offset(pe_sym("ResumeRetailModeTwoImCpuCallbackRegistration"), len(original))
     if data[at:at + len(original)] != original:
         raise ValueError("Unexpected mode-2 im callback registration continuation")
 
     # Preserve stock consumers when a real legacy shell exists. No native
     # Vulkan handle is published through either of these title globals.
     for site, original, load, target in (
-        (0x0626A464, "488d05edd87605", b"\x48\x8d\x05", 0x0B9D7D58),
-        (0x009431D1, "488b1d804b090b", b"\x48\x8b\x1d", 0x0B9D7D58),
+        (pe_sym("SelectRetailModeTwoImWritableResources"), "488d05edd87605", b"\x48\x8d\x05", pe_sym("g_retailModeTwoImFirstLegacyMipShell")),
+        (pe_sym("ReadRetailModeTwoImFirstMipForShaderBind"), "488b1d804b090b", b"\x48\x8b\x1d", pe_sym("g_retailModeTwoImFirstLegacyMipShell")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
-        targets = (target, target + 8) if site == 0x0626A464 else (target,)
+        targets = (target, target + 8) if site == pe_sym("SelectRetailModeTwoImWritableResources") else (target,)
         for shell in targets:
             emit_rip(thunk, b"\x48\x83\x3d", shell, b"\x00")
             code.extend(bytes.fromhex("75020f0b"))
@@ -2580,71 +2585,71 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x063F9C1F
+    site = pe_sym("ReadRetailModeTwoImFirstMipForRetirement")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_job_im_is_native"))
     code.extend(bytes.fromhex("84c074020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x1d", 0x0B9D7D58)
+    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("g_retailModeTwoImFirstLegacyMipShell"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b1d32e15d05", thunk, b"\xe9")
 
     # Keep the canonical CPU payload and lock. Resume the stock failure test
     # or unlock only after the native three-child resource factory returns.
-    site = 0x05C6B544
+    site = pe_sym("CreateRetailStartupSlotTableBackings")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89fe4489f24889d9")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_slot_buffer"))
     code.extend(bytes.fromhex("85c0"))
-    jump(thunk, 0x05C6B5B4, b"\x0f\x84")
+    jump(thunk, pe_sym("CheckRetailStartupSlotBufferAllocationFailure"), b"\x0f\x84")
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x05C6B5DE, b"\x0f\x84")
+    jump(thunk, pe_sym("UnlockRetailStartupSlotTableAfterFactory"), b"\x0f\x84")
     code.extend(bytes.fromhex("0f0b"))
     scene_code.extend(code)
     app_retarget(site, "bf40000000", thunk, b"\xe9")
-    for rva, original in ((0x05C6B5B4, "e9d3bdd00990909090"),
-                          (0x05C6B5DE, "488d3d0b154b05")):
+    for rva, original in ((pe_sym("CheckRetailStartupSlotBufferAllocationFailure"), "e9d3bdd00990909090"),
+                          (pe_sym("UnlockRetailStartupSlotTableAfterFactory"), "488d3d0b154b05")):
         expected = bytes.fromhex(original)
         at = file_offset(rva, len(expected))
         if data[at:at + len(expected)] != expected:
             raise ValueError(f"Unexpected startup slot-buffer continuation at {rva:#x}")
 
     for site, original, load in (
-        (0x0093B6CA, "488b1d07147e0a", b"\x48\x8b\x1d"),
-        (0x011F1B13, "488b1dbeaff209", b"\x48\x8b\x1d"),
-        (0x06415AA1, "4c8b353070d004", b"\x4c\x8b\x35"),
-        (0x05C84B06, "488b3dcb7f4905", b"\x48\x8b\x3d"),
+        (pe_sym("ReadRetailStartupSlotTableForSemanticBind"), "488b1d07147e0a", b"\x48\x8b\x1d"),
+        (pe_sym("ReadRetailStartupSlotTableForTrackedView"), "488b1dbeaff209", b"\x48\x8b\x1d"),
+        (pe_sym("ReadRetailStartupSlotTableForAlternateBind"), "4c8b353070d004", b"\x4c\x8b\x35"),
+        (pe_sym("ReadRetailStartupSlotTableShellForRefresh"), "488b3dcb7f4905", b"\x48\x8b\x3d"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
-        emit_rip(thunk, b"\x48\x83\x3d", 0x0B11CAD8, b"\x00")
+        emit_rip(thunk, b"\x48\x83\x3d", pe_sym("g_retailStartupSlotTableLegacyRotatingShell"), b"\x00")
         code.extend(bytes.fromhex("75020f0b"))
-        emit_rip(thunk, load, 0x0B11CAD8)
+        emit_rip(thunk, load, pe_sym("g_retailStartupSlotTableLegacyRotatingShell"))
         jump(thunk, site + 7)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x060485BB
+    site = pe_sym("RetireRetailStartupSlotTableUnderMutex")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_slot_buffer_is_native"))
     code.extend(bytes.fromhex("84c074020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x1d", 0x0B11CAD8)
+    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("g_retailStartupSlotTableLegacyRotatingShell"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b1d16450d05", thunk, b"\xe9")
 
     # Keep each title-generated sample row and substitute only its image.
-    site = 0x0409F826
+    site = pe_sym("PrepareRetailEasingCurveTextureReplacement")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex(
         "4889df4c89e6488d950affffff488d8d18ffffff4c8d8540ffffff4e8b8ce308020000"
     )
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_startup_curve"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x0409F847)
+    jump(thunk, pe_sym("ArenaAttachSite393"))
     scene_code.extend(code)
     app_retarget(
         site, "42ffb4e308020000488d8540ffffff50e895c4b3fd4883c4104a8984e308020000", thunk, b"\xe9"
@@ -2653,13 +2658,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # The three stock readers may see an absent curve. Preserve that branch
     # unless this exact owner and slot have a fence-complete native image.
     for site, original, owner_cmp, index_cmp, test_bit in (
-        (0x062B1FB9, "4a8b8cf908020000", "483b0d", "4983ff1a", "450fa33b"),
-        (0x062CB6F0, "488b84c808020000", "483b05", "4883f91a", "410fa30b"),
-        (0x062CCC8F, "488b84c808020000", "483b05", "4883f91a", "410fa30b"),
+        (pe_sym("ReadRetailStartupEasingCurveForFirstConsumer"), "4a8b8cf908020000", "483b0d", "4983ff1a", "450fa33b"),
+        (pe_sym("ReadRetailStartupEasingCurveForSecondConsumer"), "488b84c808020000", "483b05", "4883f91a", "410fa30b"),
+        (pe_sym("ReadRetailStartupEasingCurveForThirdConsumer"), "488b84c808020000", "483b05", "4883f91a", "410fa30b"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
-        emit_rip(thunk, bytes.fromhex(owner_cmp), 0x0D8370F0)
+        emit_rip(thunk, bytes.fromhex(owner_cmp), pe_sym("g_retailStartupEasingCurveOwner"))
         code.extend(bytes.fromhex("7515" + index_cmp + "730f"))
         emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_curve_ready_mask"))
         code.extend(bytes.fromhex(test_bit + "73020f0b415b9d" + original))
@@ -2667,35 +2672,35 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x044A90B7
+    site = pe_sym("RetireRetailStartupEasingCurveOwner")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    emit_rip(thunk, b"\x48\x8b\x1d", 0x0D8370F0)
+    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("g_retailStartupEasingCurveOwner"))
     code.extend(bytes.fromhex("4889df4885db740c"))
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_release_startup_curves"))
     code.extend(bytes.fromhex("84c075020f0b4531f6"))
-    jump(thunk, 0x044A92AF)
+    jump(thunk, pe_sym("ArenaAttachSite395"))
     scene_code.extend(code)
     app_retarget(site, "488b1d32e03809", thunk, b"\xe9")
 
     # All four original source texels are live before the first factory.
     # Leave the following CPU table initialization and original return.
-    site = 0x064FF626
+    site = pe_sym("ArenaSite96")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89f6488d55b0")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_scene_default_colors"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x064FF6DF)
+    jump(thunk, pe_sym("ArenaAttachSite396"))
     scene_code.extend(code)
     app_retarget(site, "415553e8a2c66dfb", thunk, b"\xe9")
 
-    site = 0x064FFA84
+    site = pe_sym("ArenaSite97")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_scene_default_colors"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x3d", 0x0BF289C0)
+    emit_rip(thunk, b"\x48\x8b\x3d", pe_sym("ArenaAttachGlobal1069"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b3d358fa205", thunk, b"\xe9")
@@ -2703,16 +2708,16 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep the loader's outstanding-count assertion and guest slab clears.
     # A stock backing keeps its original release. The native backing has
     # never published a guest address, so it reaches this call with RDI=0.
-    site = 0x0655D911
+    site = pe_sym("ReleaseRetailStartupSlabByRegisteredBase")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4885ff")
-    jump(thunk, 0x008DF900, b"\x0f\x85")
+    jump(thunk, pe_sym("ArenaAttachSite398"), b"\x0f\x85")
     code.extend(bytes.fromhex("4883ec08"))
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_archive_backing"))
     code.extend(bytes.fromhex("4883c40884c07504cd410f0bc3"))
     scene_code.extend(code)
     app_retarget(site, "e8ea1f38fa", thunk, b"\xe8")
-    for rva, original in ((0x0655D88F, "8b05abfbe60785c0"), (0x0655D916, "e8851d40fd")):
+    for rva, original in ((pe_sym("CheckStreamingSlabRetirement"), "8b05abfbe60785c0"), (pe_sym("ResumeRetailStartupAfterSlabRetirement"), "e8851d40fd")):
         expected = bytes.fromhex(original)
         at = file_offset(rva, len(expected))
         if data[at:at + len(expected)] != expected:
@@ -2720,34 +2725,34 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # The cold title shell stays allocated. Only its two GPU children move
     # to the native owner. Allocation refusal retains the stock TLS sentinel.
-    site = 0x0395F7E0
+    site = pe_sym("CreateRetailFullReadyRotatingBufferChildren")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x05", 0)
     code.extend(bytes.fromhex("50"))  # seventh SysV argument and stack alignment
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_full_rotating_buffer"))
     code.extend(bytes.fromhex("4883c40883f8017501c385c074020f0b554889e5"))
-    jump(thunk, 0x0395FFB9)
+    jump(thunk, pe_sym("ArenaAttachAnchor857"))
     scene_code.extend(code)
     app_retarget(site, "e9ab070000", thunk, b"\xe9")
-    for rva, original in ((0x0395FFB9, "e9ffd1f20b90909090"),
-                          (0x0395FFE3, "5dc3"),
-                          (0x0655D91B, "c5f81005391f8d03")):
+    for rva, original in ((pe_sym("ArenaAttachAnchor857"), "e9ffd1f20b90909090"),
+                          (pe_sym("ArenaAttachAnchor858"), "5dc3"),
+                          (pe_sym("ResumeRetailFullReadyAfterRotatingBuffer"), "c5f81005391f8d03")):
         expected = bytes.fromhex(original)
         at = file_offset(rva, len(expected))
         if data[at:at + len(expected)] != expected:
             raise ValueError(f"Unexpected full FXDB rotating buffer continuation at {rva:#x}")
 
-    for site, original in ((0x01150DDA, "e8d16c0c00"), (0x01150E17, "e8946c0c00")):
+    for site, original in ((pe_sym("CallRetailRotatingConstantUploadBranchOne"), "e8d16c0c00"), (pe_sym("CallRetailRotatingConstantUploadBranchTwo"), "e8946c0c00")):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c41534885d2740e")
         emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_full_rotating_buffer_shell"))
         code.extend(bytes.fromhex("493b1375020f0b"))
         code.extend(bytes.fromhex("415b9d"))
-        jump(thunk, 0x01217AB0)
+        jump(thunk, pe_sym("UploadRetailRotatingFrameConstantRows"))
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe8")
-    site = 0x06F77E5A
+    site = pe_sym("ReleaseRetailFullReadyRotatingBufferArm")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889df")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_full_rotating_buffer"))
@@ -2758,44 +2763,44 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Keep the loader's original interleaved CPU operation between the two
     # semantic blocks and its final AX store. A catalog miss runs stock lookup.
-    site = 0x0655DBA1
+    site = pe_sym("ResolveRetailFullReadyStandardRdpBaseEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_full_fxdb_standard_rdp"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x0655DBD3, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite400"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    emit_rip(thunk, b"\x48\x8d\x3d", 0x09C68636)
+    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable401"))
     code.extend(bytes.fromhex("31f6"))
-    jump(thunk, 0x03958FC0, b"\xe8")
-    jump(thunk, 0x0655DBA6)
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite403"))
     scene_code.extend(code)
     app_retarget(site, "e81ab43ffd", thunk, b"\xe9")
 
-    site = 0x0655DBD8
+    site = pe_sym("PublishRetailFullReadyStandardRdpSemantics")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_full_fxdb_standard_rdp_semantics"))
     code.extend(bytes.fromhex("3d00000100"))
-    jump(thunk, 0x0655E204, b"\x0f\x82")
+    jump(thunk, pe_sym("ArenaAttachSite404"), b"\x0f\x82")
     code.extend(bytes.fromhex("74020f0bbfcbae00fe"))
-    jump(thunk, 0x0655DBDD)
+    jump(thunk, pe_sym("ArenaAttachSite405"))
     scene_code.extend(code)
     app_retarget(site, "bfcbae00fe", thunk, b"\xe9")
 
-    site = 0x0855A69A
+    site = pe_sym("ArenaSite116")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("9c4153")
     emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_full_fxdb_standard_rdp_native"))
     code.extend(bytes.fromhex("41803b0074020f0b415b9d"))
-    emit_rip(thunk, b"\x48\x8b\x0d", 0x0E4052C8)
+    emit_rip(thunk, b"\x48\x8b\x0d", pe_sym("ArenaAttachGlobal406"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b0d27acea05", thunk, b"\xe9")
 
-    site = 0x0655E543
+    site = pe_sym("PublishRetailPostRdpContextConstantSemantics")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -2805,35 +2810,35 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "e8d8b944fc", thunk, b"\xe9")
 
-    site = 0x029A3FB4
+    site = pe_sym("ResolveRetailStartupMeshletTessellationEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("574883ec08488b7508")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_meshlet_tessellation"))
     code.extend(bytes.fromhex("4883c4085f83f801750b41b5ff4531ff"))
-    jump(thunk, 0x029A4009)
+    jump(thunk, pe_sym("CreateRetailMeshletFirstTessellationBuffer"))
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x025E00E0, b"\xe8")
+    jump(thunk, pe_sym("LookupPublishedEffectByKey"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e827c1c3ff", thunk, b"\xe9")
 
-    site = 0x029A420E
+    site = pe_sym("RegisterRetailFullReadyMeshletCullingEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("488b7508")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_meshlet_culling"))
     code.extend(bytes.fromhex("83f80175084531ed"))
-    jump(thunk, 0x029A4262)
+    jump(thunk, pe_sym("CreateRetailMeshletCullingBufferGroup"))
     code.extend(bytes.fromhex("85c074020f0b"))
-    emit_rip(thunk, b"\x48\x8d\x3d", 0x09C6595F)
+    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable410"))
     code.extend(bytes.fromhex("31f6"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e8ad4dfb00", thunk, b"\xe9")
 
-    site = 0x0655E577
+    site = pe_sym("ResumeRetailAfterMeshletAndInitializeVisibility")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -2841,17 +2846,17 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("83f801"))
     jump(thunk, site + 5, b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x0421BBE0, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite412"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e864d6bcfd", thunk, b"\xe9")
 
     for site in (
-        0x029A4081, 0x029A4097, 0x029A4107, 0x029A411A, 0x029A418A, 0x029A41F9,
-        0x029A4434, 0x029A4447, 0x029A445A, 0x029A4470, 0x029A4486, 0x029A4499,
-        0x029A44AC, 0x029A44BF,
+        pe_sym("ArenaAttachSite413"), pe_sym("ArenaAttachSite414"), pe_sym("ArenaAttachSite415"), pe_sym("ArenaAttachSite416"), pe_sym("ArenaAttachSite417"), pe_sym("ArenaAttachSite418"),
+        pe_sym("ArenaAttachSite419"), pe_sym("ArenaAttachSite420"), pe_sym("ArenaAttachSite421"), pe_sym("ArenaAttachSite422"), pe_sym("ArenaAttachSite423"), pe_sym("ArenaAttachSite424"),
+        pe_sym("ArenaAttachSite425"), pe_sym("ArenaAttachSite426"),
     ):
-        stock = 0x029AADE0
+        stock = pe_sym("LookupClassedFxdbSemanticId")
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("5756")
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_lookup_full_startup_semantic"))
@@ -2863,11 +2868,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, (b"\xe8" + struct.pack("<i", stock - site - 5)).hex(), thunk, b"\xe9")
 
     for site, rejoin, original in (
-        (0x029A4009, 0x029A4070, "4883ec0841be2a000000"),
-        (0x029A40A3, 0x029A40F6, "4883ec08b92a000000"),
-        (0x029A4126, 0x029A4179, "4883ec08b92a000000"),
-        (0x029A4196, 0x029A41E8, "4883ec0831c9"),
-        (0x029A4262, 0x029A4423, "4883ec08bf00000800"),
+        (pe_sym("CreateRetailMeshletFirstTessellationBuffer"), pe_sym("ArenaAttachSite864"), "4883ec0841be2a000000"),
+        (pe_sym("CreateRetailMeshletSecondTessellationBuffer"), pe_sym("ArenaAttachSite866"), "4883ec08b92a000000"),
+        (pe_sym("CreateRetailMeshletThirdTessellationBuffer"), pe_sym("ArenaAttachSite868"), "4883ec08b92a000000"),
+        (pe_sym("CreateRetailMeshletTessellationIndirectBuffer"), pe_sym("ArenaAttachSite870"), "4883ec0831c9"),
+        (pe_sym("CreateRetailMeshletCullingBufferGroup"), pe_sym("ArenaAttachSite872"), "4883ec08bf00000800"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("488b7508")
@@ -2875,7 +2880,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         emit_rip(thunk, b"\x48\x8d\x3d", 0)
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_meshlet_resources"))
         code.extend(bytes.fromhex("83f801"))
-        live_out = "488d5dc449bc00000000ffffffff41be2a000000" if site == 0x029A4009 else ""
+        live_out = "488d5dc449bc00000000ffffffff41be2a000000" if site == pe_sym("CreateRetailMeshletFirstTessellationBuffer") else ""
         code.extend(bytes((0x75, 7 + len(bytes.fromhex(live_out)))))
         code.extend(bytes.fromhex(live_out + "31c0"))
         jump(thunk, rejoin)
@@ -2885,15 +2890,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, load, target, mask in (
-        (0x0094F1E3, "488b0dce12470b", "488b0d", 0x0BDC04B8, 0x001),
-        (0x0094F23C, "488b0d8512470b", "488b0d", 0x0BDC04C8, 0x002),
-        (0x0094F2A6, "488b153b12470b", "488b15", 0x0BDC04E8, 0x004),
-        (0x000ABF54, "488b359d45d10b", "488b35", 0x0BDC04F8, 0x008),
-        (0x01329F80, "488b15a965a90a", "488b15", 0x0BDC0530, 0x060),
-        (0x01329FF7, "488b0d5265a90a", "488b0d", 0x0BDC0550, 0x080),
-        (0x0132A02D, "488b1d5464a90a", "488b1d", 0x0BDC0488, 0x1FF),
-        (0x00310D43, "488d15c6f7aa0b", "488d15", 0x0BDC0510, 0x030),
-        (0x00310E55, "488d0dd4f6aa0b", "488d0d", 0x0BDC0530, 0x1C0),
+        (pe_sym("ReadRetailMeshletFirstTessellationView"), "488b0dce12470b", "488b0d", pe_sym("RetailMeshletTessellationUint1Binding"), 0x001),
+        (pe_sym("ArenaAttachAnchor875"), "488b0d8512470b", "488b0d", pe_sym("RetailMeshletTessellationUint2Root"), 0x002),
+        (pe_sym("ArenaAttachAnchor877"), "488b153b12470b", "488b15", pe_sym("RetailMeshletTessellationUint3Binding"), 0x004),
+        (pe_sym("ArenaAttachAnchor879"), "488b359d45d10b", "488b35", pe_sym("RetailMeshletTessellationIndirect4Root"), 0x008),
+        (pe_sym("ArenaAttachAnchor881"), "488b15a965a90a", "488b15", pe_sym("RetailMeshletCullingIndirect7Root"), 0x060),
+        (pe_sym("ArenaAttachAnchor883"), "488b0d5265a90a", "488b0d", pe_sym("RetailMeshletCullingIndirect7Binding"), 0x080),
+        (pe_sym("ReadRetailMeshletCullingDispatchEffect"), "488b1d5464a90a", "488b1d", pe_sym("AggregateComputePassObjectFamily"), 0x1FF),
+        (pe_sym("ArenaAttachAnchor887"), "488d15c6f7aa0b", "488d15", pe_sym("RetailMeshletCullingUint5Root"), 0x030),
+        (pe_sym("ArenaAttachAnchor889"), "488d0dd4f6aa0b", "488d0d", pe_sym("RetailMeshletCullingIndirect7Root"), 0x1C0),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
@@ -2905,13 +2910,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, original, thunk, b"\xe9")
 
     for site, load in (
-        (0x024B0C4D, "488b05"), (0x024B2A85, "488b05"), (0x024B2F31, "488b05"),
-        (0x024B318D, "488b05"), (0x02E4358D, "488b1d"), (0x0635E929, "488b05"),
-        (0x0635ED3F, "488b0d"), (0x0635F372, "488b05"), (0x0635F6AA, "488b0d"),
-        (0x063FE597, "488b05"), (0x063FE807, "488b05"), (0x0132AB05, "4c8b35"),
-        (0x0132ADD5, "4c8b35"), (0x0132B086, "4c8b35"),
+        (pe_sym("ArenaAttachAnchor891"), "488b05"), (pe_sym("ArenaAttachAnchor892"), "488b05"), (pe_sym("ArenaAttachAnchor893"), "488b05"),
+        (pe_sym("ArenaAttachAnchor894"), "488b05"), (pe_sym("ArenaAttachAnchor895"), "488b1d"), (pe_sym("ArenaAttachAnchor896"), "488b05"),
+        (pe_sym("ArenaAttachAnchor897"), "488b0d"), (pe_sym("ArenaAttachAnchor898"), "488b05"), (pe_sym("ArenaAttachAnchor899"), "488b0d"),
+        (pe_sym("ArenaAttachAnchor900"), "488b05"), (pe_sym("ArenaAttachAnchor901"), "488b05"), (pe_sym("ArenaAttachAnchor902"), "4c8b35"),
+        (pe_sym("ArenaAttachAnchor903"), "4c8b35"), (pe_sym("ArenaAttachAnchor904"), "4c8b35"),
     ):
-        target = 0x0BDC0488
+        target = pe_sym("AggregateComputePassObjectFamily")
         prefix = bytes.fromhex(load)
         original = (prefix + struct.pack("<i", target - site - 7)).hex()
         thunk = scene_code_rva + len(scene_code)
@@ -2923,53 +2928,53 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x06F76BEA
+    site = pe_sym("ReleaseRetailMeshletResourceBank")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_release_startup_meshlet_resources"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x1d", 0x0BDC0520)
+    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("RetailMeshletCullingUint5Binding"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b1d2f99e404", thunk, b"\xe9")
 
     # Keep the mounted SPS1 stream, row override and both stock CPU maps.
     # The native row sidecar owns the linked effect instead of +0x38.
-    site = 0x0655E6F2
+    site = pe_sym("ResolveRetailMountedPresetRowEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89ff488db580feffff0fb69500feffff")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_preset_row"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x0655E7F5, b"\x0f\x84")
+    jump(thunk, pe_sym("ApplyRetailMountedPresetRowOverride"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b488dbd80feffff31f6"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e8c9a83ffd", thunk, b"\xe9")
 
-    site = 0x0655E947
+    site = pe_sym("ResolveRetailPresetCanonicalNameForMaskUnion")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89ff")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_preset_name"))
     code.extend(bytes.fromhex("4885c0740a450fb77f42"))
-    jump(thunk, 0x0655E960)
+    jump(thunk, pe_sym("ArenaAttachSite432"))
     code.extend(bytes.fromhex("498b47384885c075020f0b450fb77f42"))
-    jump(thunk, 0x0655E950)
+    jump(thunk, pe_sym("ArenaAttachSite433"))
     scene_code.extend(code)
     app_retarget(site, "498b4738450fb77f42", thunk, b"\xe9")
 
-    site = 0x084F4DB3
+    site = pe_sym("ArenaSite115")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_presets_clear"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x1d", 0x0E405138)
+    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("ArenaAttachGlobal434"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b1d7e03f105", thunk, b"\xe9")
 
-    site = 0x0655DB44
+    site = pe_sym("PrepareRetailFullReadyImmediateViews")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -2977,7 +2982,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("83f801"))
     jump(thunk, site + 5, b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x02535EC0, b"\xe8")
+    jump(thunk, pe_sym("ResolveRetailFullReadyImmediateViewEffect"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e87783fdfb", thunk, b"\xe9")
@@ -2985,8 +2990,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep the original fixed-state, format and selector producers for both
     # mode-two immediate recipes, including the original success suffix.
     for site, original in (
-        (0x065A78F9, "e88243f9fb"),
-        (0x065A791B, "e86043f9fb"),
+        (pe_sym("BuildRetailStartupImRecipeSelectorOne"), "e88243f9fb"),
+        (pe_sym("BuildRetailStartupImRecipeSelectorNine"), "e86043f9fb"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("5756525141504151415241534883ec10f30f7f0424")
@@ -2995,40 +3000,40 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("f30f6f04244883c410415b415a41594158595a5e5f83f801"))
         jump(thunk, site + 5, b"\x0f\x84")
         code.extend(bytes.fromhex("85c074020f0b"))
-        jump(thunk, 0x0253BC80, b"\xe8")
+        jump(thunk, pe_sym("BuildRetailStartupImSelectorRecipe"), b"\xe8")
         jump(thunk, site + 5)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
     # The corresponding native frame operation is still guarded. Both
     # instrumentation arms share this CPU setup before their first TLS write.
-    site = 0x03865DF1
+    site = pe_sym("GuardRetailStartupImRecipeDrawConsumer")
     original = "c784240c15000000000000"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray(b"\x9c")
-    emit_rip(thunk, b"\x48\x83\x3d", 0x0BF2B100, b"\0")
+    emit_rip(thunk, b"\x48\x83\x3d", pe_sym("RetailLateImRecipeEffect"), b"\0")
     code.extend(bytes.fromhex("75020f0b9d" + original))
     jump(thunk, site + len(bytes.fromhex(original)))
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, replay in (
-        (0x08C93662, "488b1def5dae05", b"\x48\x8b\x1d"),
-        (0x08C95ACB, "4c8b358639ae05", b"\x4c\x8b\x35"),
+        (pe_sym("ArenaAttachAnchor908"), "488b1def5dae05", b"\x48\x8b\x1d"),
+        (pe_sym("ArenaAttachAnchor909"), "4c8b358639ae05", b"\x4c\x8b\x35"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
         emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_claim_uimap_native"))
         code.extend(bytes.fromhex("41803b00415b74020f0b9d"))
-        emit_rip(thunk, replay, 0x0E779458)
+        emit_rip(thunk, replay, pe_sym("ArenaAttachGlobal910"))
         jump(thunk, site + 7)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
     # Guard the real draw and hierarchical-depth readers for this owner.
     for site, original, compare, root in (
-        (0x02BC3BA0, "554889e54157", "493b3b", None),
-        (0x064B0782, "4c8b054714ad05", "4d3b03", 0x0BF81BD0),
+        (pe_sym("ProcessRetailDecorationSceneLists"), "554889e54157", "493b3b", None),
+        (pe_sym("ArenaAttachAnchor912"), "4c8b054714ad05", "4d3b03", pe_sym("RetailDecorationBlendManager")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
@@ -3036,8 +3041,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             emit_rip(thunk, b"\x4c\x8b\x05", root)
         code.extend(bytes.fromhex("9c4153"))
         regular_return = None
-        if site == 0x02BC3BA0:
-            emit_rip(thunk, b"\x4c\x8d\x1d", 0x0114C969)
+        if site == pe_sym("ProcessRetailDecorationSceneLists"):
+            emit_rip(thunk, b"\x4c\x8d\x1d", pe_sym("UnlockRetailDecorationBlendManager"))
             code.extend(bytes.fromhex("4c395c24107400"))
             regular_return = len(code) - 1
         emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_decoration_resources_owner"))
@@ -3054,8 +3059,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Both instruction-site hooks retain the prepared stock constructor
     # inputs and original vector state for the legacy arm.
     for site, original, rejoin, symbol in (
-        (0x064AABB3, "8a93d0000000", 0x064AAD32, b"skylinevice_prepare_decoration_colors"),
-        (0x064AAD32, "41beb0050000", 0x064AAEE8, b"skylinevice_prepare_decoration_depth"),
+        (pe_sym("CreateRetailDecorationColorMipFamilies"), "8a93d0000000", pe_sym("CreateRetailDecorationDepthHiZFamilies"), b"skylinevice_prepare_decoration_colors"),
+        (pe_sym("CreateRetailDecorationDepthHiZFamilies"), "41beb0050000", pe_sym("ArenaAttachSite918"), b"skylinevice_prepare_decoration_depth"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
@@ -3074,7 +3079,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Replace the three console mapping calls as one owned CPU reservation.
     # The title still publishes the base and builds its page tables and slices.
-    site = 0x08ABF3B5
+    site = pe_sym("call_sceKernelReserveVirtualRange_8aaf3b5")
     original = (
         "e826764b0085c07402cd41e83b764b004c8d4dc0b9000001004889c64c89fa"
         "41b80b00000031ffe80f764b0085c07402cd414c8b45c0488d7dc841b900000100"
@@ -3084,60 +3089,60 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray.fromhex("4c89ff4c89e6")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_resource_arena_backing"))
     code.extend(bytes.fromhex("4885c07504cd410f0b488945c8"))
-    jump(thunk, 0x08ABF40D)
+    jump(thunk, pe_sym("ResumeRetailFixedCpuArenaPageSetup"))
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x06E424DB
+    site = pe_sym("call_sceKernelMunmap_6e324db")
     original = "e84045130285c07402cd414c89f74c89fee8bf44130285c07402cd41"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89f74c89fe")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_release_startup_resource_arena_backing"))
     code.extend(bytes.fromhex("83f8017404cd410f0b"))
-    jump(thunk, 0x06E424F7)
+    jump(thunk, pe_sym("ClearRetailFixedCpuArenaTeardownState"))
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
     # Resolve the original map declarations in order. A genuine catalog
     # miss reports the original missing effect through the title's lookup.
-    site = 0x0364C607
+    site = pe_sym("RequireRetailUiMapEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_map_effects"))
     code.extend(bytes.fromhex("83f801750b"))
-    emit_rip(thunk, b"\x8a\x15", 0x0AF19BC0)
-    jump(thunk, 0x0364CB88)
+    emit_rip(thunk, b"\x8a\x15", pe_sym("ArenaAttachGlobal439"))
+    jump(thunk, pe_sym("PrepareRetailMapFixedStateRecipes"))
     code.extend(bytes.fromhex("85c07513"))
-    emit_rip(thunk, b"\x48\x8d\x3d", 0x09C65E38)
+    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable441"))
     code.extend(bytes.fromhex("31f6"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
-    for status, literal in ((3, 0x09C780DE), (4, 0x09C61280)):
+    for status, literal in ((3, pe_sym("ArenaAttachTable919")), (4, pe_sym("ArenaAttachTable920"))):
         code.extend(bytes((0x83, 0xf8, status, 0x75, 0x10)))
         emit_rip(thunk, b"\x48\x8d\x3d", literal)
         code.extend(bytes.fromhex("31f6"))
-        jump(thunk, 0x03958FC0, b"\xe8")
+        jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
         code.extend(b"\x0f\x0b")
     code.extend(b"\x0f\x0b")
     scene_code.extend(code)
     app_retarget(site, "e8b4c93000", thunk, b"\xe9")
 
-    site = 0x0364CB88
+    site = pe_sym("PrepareRetailMapFixedStateRecipes")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("575652514150415141524153")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_map_states"))
     code.extend(bytes.fromhex("415b415a41594158595a5e5f83f801"))
-    jump(thunk, 0x0364CEDD, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite443"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    emit_rip(thunk, b"\xc5\xfb\x12\x05", 0x09CA5620)
+    emit_rip(thunk, b"\xc5\xfb\x12\x05", pe_sym("ArenaAttachTable444"))
     jump(thunk, site + 8)
     scene_code.extend(code)
     app_retarget(site, "c5fb1205908a6506", thunk, b"\xe9")
 
     # The stock streaming reference at D1F0 precedes the CPU warmup.
-    site = 0x0364D1F5
+    site = pe_sym("WarmRetailMapPipelineCacheRecipes")
     original = "bf0a000000be01000000"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
@@ -3146,36 +3151,36 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         emit_rip(thunk, b"\x48\x8d\x3d", 0)
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_map_warmup"))
         code.extend(bytes.fromhex("415b415a41594158595a5e5f83f801"))
-        jump(thunk, 0x0364E0C4, b"\x0f\x84")
+        jump(thunk, pe_sym("reference___stack_chk_guard_363e0c4"), b"\x0f\x84")
         code.extend(bytes.fromhex("85c0750f" + original))
         jump(thunk, site + len(bytes.fromhex(original)))
         code.extend(bytes.fromhex("83f803750e"))
-        emit_rip(thunk, b"\x48\x8d\x3d", 0x09C79F43)
+        emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable923"))
         code.extend(bytes.fromhex("31f6"))
-        jump(thunk, 0x03958FC0, b"\xe8")
+        jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     code.extend(b"\x0f\x0b")
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
     # Fog-of-war setup shares the mounted map effect but owns its own
     # selectors, raster keys, resource banks and CPU warmup.
-    site = 0x0364C068
+    site = pe_sym("RequireRetailFogUiMapEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_map_fow"))
     code.extend(bytes.fromhex("5e5f83f801"))
-    jump(thunk, 0x0364C216, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite445"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e853cf3000", thunk, b"\xe9")
 
     # Keep both stock shell allocations, counts, flags and failure branches.
     for site, original in (
-        (0x0364C291, "e8aa246402"),
-        (0x0364C2F6, "e845246402"),
+        (pe_sym("InitializeRetailFogGpsVertexBank"), "e8aa246402"),
+        (pe_sym("InitializeRetailFogGpsIndexBank"), "e845246402"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("4883ec10")
@@ -3187,14 +3192,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x0364C32D
+    site = pe_sym("WarmRetailMapFogOfWarPipelineRecipes")
     original = "48b80003000007880170"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_map_fow_recipes"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x0364C4F2, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite447"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b" + original))
     jump(thunk, site + len(bytes.fromhex(original)))
     scene_code.extend(code)
@@ -3202,7 +3207,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Keep stock allocation and cleanup of the two diagnostic warmup rows.
     # The native interner leaves the temporary stock program list empty.
-    site = 0x0364B4ED
+    site = pe_sym("ExpandRetailMapDiagnosticRectangleStages")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756525141504151")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -3210,41 +3215,41 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("41594158595a5e5f83f801"))
     jump(thunk, site + 5, b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x08551150, b"\xe8")
+    jump(thunk, pe_sym("AppendRetailGraphicsRecipeStageRows"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e85e5cf004", thunk, b"\xe9")
 
     # This independent scheduler callback runs its own uiMap publication.
-    site = 0x02F42C29
+    site = pe_sym("RequireRetailAreaUiMapEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_claim_uimap"))
     code.extend(bytes.fromhex("5e5f83f801"))
-    jump(thunk, 0x02F42CFE, b"\x0f\x84")
+    jump(thunk, pe_sym("PrepareRetailAreaUiMapFixedStates"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e89263a100", thunk, b"\xe9")
 
-    site = 0x02F42CFE
+    site = pe_sym("PrepareRetailAreaUiMapFixedStates")
     original = "c4e27d1905e134d606"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_claim_uimap_states"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x02F42EB5, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite451"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    emit_rip(thunk, b"\xc4\xe2\x7d\x19\x05", 0x09CA61E8)
+    emit_rip(thunk, b"\xc4\xe2\x7d\x19\x05", pe_sym("ArenaAttachTable452"))
     jump(thunk, site + 9)
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
     # Keep the original tail-call return to the marker and worker epilogue.
-    site = 0x0253F120
+    site = pe_sym("WarmRetailAreaUiMapGraphicsConfigurations")
     original = "554889e5415741564155415453"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4883ec08")
@@ -3256,27 +3261,27 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     app_retarget(site, original, thunk, b"\xe9")
 
     # QR startup keeps its original TLS balance and resource constructors.
-    site = 0x03033698
+    site = pe_sym("RequireRetailQrCodeEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_qr_effect"))
     code.extend(bytes.fromhex("5e5f85c0750a"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f80174020f0b"))
-    jump(thunk, 0x01CACC60, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite1238"), b"\xe8")
     code.extend(bytes.fromhex("ff88000c00004531e4bf40000000"))
-    jump(thunk, 0x030337BE)
+    jump(thunk, pe_sym("ArenaAttachSite455"))
     scene_code.extend(code)
     app_retarget(site, "e823599200", thunk, b"\xe9")
 
-    site = 0x0648F64B
+    site = pe_sym("SelectRetailQrDrawTarget")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("9c41 53")
     emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_qr_effect_native"))
     code.extend(bytes.fromhex("41803b00415b74020f0b9d"))
-    emit_rip(thunk, b"\x4c\x8b\x25", 0x0BF12F68)
+    emit_rip(thunk, b"\x4c\x8b\x25", pe_sym("RetailQrAnonymousColorTargetShell"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "4c8b251639a805", thunk, b"\xe9")
@@ -3284,9 +3289,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep the title shell, original allocation-failure branches and the
     # mounted request. The Vulkan objects have separate native ownership.
     for site, original, stock_target, native_export, args, result in (
-        (0x030337FC, "e85fc3f1ff", 0x02F4FB60, b"skylinevice_prepare_startup_qr_data", "", ""),
-        (0x0303389A, "e8f16d8400", 0x0387A690, b"skylinevice_prepare_startup_qr_target", "448b0c244989c84889d14889f289fe", "31c0"),
-        (0x030338D9, "e8b26d8400", 0x0387A690, b"skylinevice_prepare_startup_qr_target", "448b0c244989c84889d14889f289fe", "31c0"),
+        (pe_sym("CreateRetailQrDataBufferBank"), "e85fc3f1ff", pe_sym("CreateRetailRotatingSlotTableChildren"), b"skylinevice_prepare_startup_qr_data", "", ""),
+        (pe_sym("CreateRetailNamedQrColorTarget"), "e8f16d8400", pe_sym("PrimKeyedtargetTexture"), b"skylinevice_prepare_startup_qr_target", "448b0c244989c84889d14889f289fe", "31c0"),
+        (pe_sym("CreateRetailAnonymousQrColorTarget"), "e8b26d8400", pe_sym("PrimKeyedtargetTexture"), b"skylinevice_prepare_startup_qr_target", "448b0c244989c84889d14889f289fe", "31c0"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("4153")
@@ -3295,7 +3300,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         jump(thunk, stock_target, b"\xe8")
         jump(thunk, site + 5)
         code.extend(bytes.fromhex(args))
-        emit_rip(thunk, b"\x48\x8d\x35" if site == 0x030337FC else b"\x48\x8d\x3d", 0)
+        emit_rip(thunk, b"\x48\x8d\x35" if site == pe_sym("CreateRetailQrDataBufferBank") else b"\x48\x8d\x3d", 0)
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(native_export))
         code.extend(bytes.fromhex("83f80176020f0b" + result))
         jump(thunk, site + 5)
@@ -3304,7 +3309,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # QR payload upload, after the selected-record byte == 1 test and before
     # 0133E600 selects a legacy child. Keep the queue consumption/epilogue.
-    site = 0x0319D908
+    site = pe_sym("GuardRetailFrameActiveLateCopy")
     original = "4901c648833dadc3250700"
     thunk = scene_code_rva + len(scene_code)
     t = _Thunk(thunk, site, original, {
@@ -3314,10 +3319,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     t.test_mask("owner")
     t.rel("0f84", "stock")
     # The profiling/locking callbacks are not part of this native arm.
-    t.rel("48833d", 0x0A3F9CC0 - 1)
+    t.rel("48833d", pe_sym("ThirdFinishWeakCell") - 1)
     t.emit("00")
     t.rel("0f85", "reject")
-    t.rel("48833d", 0x0A3F9C98 - 1)
+    t.rel("48833d", pe_sym("ArenaAttachGlobal934") - 1)
     t.emit("00")
     t.rel("0f85", "reject")
     t.emit("4c8b9c2400020000498b4340498d3406")
@@ -3334,7 +3339,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
-    t.resume(0x0318D8C0)
+    t.resume(sym("ArenaAttachSite457"))
     t.at("stock")
     t.restore()
     # add r14, rax followed by cmp qword [rip+disp32], 0.
@@ -3343,128 +3348,128 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     app_retarget(site, original, thunk, b"\xe9")
 
     # Bind the procedural texture before stock publishes the dictionary.
-    site = 0x03033A25
+    site = pe_sym("LinkRetailAnonymousQrTargetToProceduralDictionary")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("575652514150415141524153")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_link_startup_qr_dictionary"))
     code.extend(bytes.fromhex("415b415a41594158595a5e5f85c0750c"))
-    emit_rip(thunk, b"\x48\x8b\x05", 0x0BF12F68)
+    emit_rip(thunk, b"\x48\x8b\x05", pe_sym("RetailQrAnonymousColorTargetShell"))
     jump(thunk, site + 7)
     code.extend(bytes.fromhex("83f80174020f0b"))
-    emit_rip(thunk, b"\x4c\x8b\x35", 0x0BF12F70)
-    emit_rip(thunk, b"\x48\x8d\x3d", 0x0E7A23B0)
-    jump(thunk, 0x03033A45)
+    emit_rip(thunk, b"\x4c\x8b\x35", pe_sym("RetailQrProceduralDictionary"))
+    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("RetailTxdStore"))
+    jump(thunk, pe_sym("ResumeRetailAfterQrProceduralDictionaryLink"))
     scene_code.extend(code)
     app_retarget(site, "488b053cf5ed08", thunk, b"\xe9")
 
-    site = 0x03033A97
+    site = pe_sym("PublishRetailQrProceduralDictionaryRegistration")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c8930505756525141504151415241534883ec084889c689da")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_startup_qr_dictionary"))
     code.extend(bytes.fromhex("83f80176020f0b4883c408415b415a41594158595a5e5f58"))
-    emit_rip(thunk, b"\x03\x35", 0x0E7A23B8)
-    jump(thunk, 0x03033AA0)
+    emit_rip(thunk, b"\x03\x35", pe_sym("ArenaAttachGlobal462"))
+    jump(thunk, pe_sym("ArenaAttachSite463"))
     scene_code.extend(code)
     app_retarget(site, "4c8930033518e9760b", thunk, b"\xe9")
 
     # Preserve the original caller's promotion predicate and CPU teardown.
-    site = 0x039DEDA0
+    site = pe_sym("PromoteRetailNamedQrTargetToProceduralDictionary")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4883ec08")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_promote_startup_qr_dictionary"))
     code.extend(bytes.fromhex("4883c40885c0750c"))
-    emit_rip(thunk, b"\x48\x8b\x05", 0x0BF12F70)
+    emit_rip(thunk, b"\x48\x8b\x05", pe_sym("RetailQrProceduralDictionary"))
     jump(thunk, site + 7)
     code.extend(bytes.fromhex("83f80174020f0bc3"))
     scene_code.extend(code)
     app_retarget(site, "488b05c9415308", thunk, b"\xe9")
 
-    site = 0x064EE670
+    site = pe_sym("ArenaSite95")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("575652514150415141524153")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_startup_qr_dictionary"))
     code.extend(bytes.fromhex("415b415a41594158595a5e5f83f80176020f0b"))
-    emit_rip(thunk, b"\x4c\x8b\x35", 0x0BF12F70)
+    emit_rip(thunk, b"\x4c\x8b\x35", pe_sym("RetailQrProceduralDictionary"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "4c8b35f948a205", thunk, b"\xe9")
 
-    site = 0x03954C62
+    site = pe_sym("RequireRetailBlurFiltersEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("57564c89f6")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_blur_effect"))
     code.extend(bytes.fromhex("5e5f85c0750a"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f80174020f0b"))
-    jump(thunk, 0x01CACC60, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite1238"), b"\xe8")
     code.extend(bytes.fromhex("ff88000c0000"))
-    jump(thunk, 0x039557DD)
+    jump(thunk, pe_sym("CreateRetailBlurFiltersSourceBuffers"))
     scene_code.extend(code)
     app_retarget(site, "e859430000", thunk, b"\xe9")
 
-    site = 0x029B0784
+    site = pe_sym("RequireRetailPostFxLutEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("57564889de")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_postfx_lut"))
     code.extend(bytes.fromhex("5e5f85c0750a"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f80174020f0b"))
-    jump(thunk, 0x01CACC60, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite1238"), b"\xe8")
     code.extend(bytes.fromhex("ff88000c0000"))
-    jump(thunk, 0x029B0D32)
+    jump(thunk, pe_sym("ArenaAttachSite471"))
     scene_code.extend(code)
     app_retarget(site, "e83788fa00", thunk, b"\xe9")
 
-    site = 0x02542233
+    site = pe_sym("RequireRetailLodLightsEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_lod_lights_effect"))
     code.extend(bytes.fromhex("5e5f85c0750a"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f80174020f0b"))
-    emit_rip(thunk, b"\x0f\xb6\x15", 0x0B5FAB8A)
-    jump(thunk, 0x025422AA)
+    emit_rip(thunk, b"\x0f\xb6\x15", pe_sym("ArenaAttachGlobal473"))
+    jump(thunk, pe_sym("PrepareRetailLodLightsFixedStates"))
     scene_code.extend(code)
     app_retarget(site, "e8886d4101", thunk, b"\xe9")
 
-    site = 0x029B1505
+    site = pe_sym("DeclareRetailDeadEyeTargetsEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_deadeye_targets"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x029B15A4, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite475"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    emit_rip(thunk, b"\x48\x8d\x3d", 0x09C64AE2)
+    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable476"))
     code.extend(bytes.fromhex("31f6"))
-    jump(thunk, 0x029B150E)
+    jump(thunk, pe_sym("RequireRetailLegacyDeadEyeTargetsEffect"))
     scene_code.extend(code)
     app_retarget(site, "488d3dd6352b0731f6", thunk, b"\xe9")
 
-    site = 0x064E2B11
+    site = pe_sym("RequireRetailWeatheringEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_weathering"))
     code.extend(bytes.fromhex("5e5f83f801"))
-    jump(thunk, 0x064E2CD0, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaSite94"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e8aa6447fd", thunk, b"\xe9")
 
-    site = 0x064E2CD0
+    site = pe_sym("ArenaSite94")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("575689de")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -3472,12 +3477,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("5e5f83f801"))
     jump(thunk, site + 5, b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x02C278D0, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite480"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e8fb4b74fc", thunk, b"\xe9")
 
-    site = 0x03FEC4AE
+    site = pe_sym("ArenaSite56")
     original = "48c7050f7a330800000000"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("9c5057565251415041514152415341544989e44883e4f04881ec00040000480fae0424")
@@ -3487,18 +3492,18 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("83f80174020f0b"))
     emit_ymm_stack_moves(0x6f, 0x200)
     code.extend(bytes.fromhex("480fae0c244c89e4415c415b415a41594158595a5e5f589d"))
-    emit_rip(thunk, b"\x48\xc7\x05", 0x0C323EC8, b"\0" * 4)
+    emit_rip(thunk, b"\x48\xc7\x05", pe_sym("ArenaAttachGlobal481"), b"\0" * 4)
     jump(thunk, site + 11)
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, symbol in (
-        (0x029B1855, "e86677fa00", b"skylinevice_prepare_job_footage"),
-        (0x029B17E5, "488b0f4885c9", b"skylinevice_probe_job_footage"),
+        (pe_sym("LookupRetailPostFxFootageEffect"), "e86677fa00", b"skylinevice_prepare_job_footage"),
+        (pe_sym("CheckRetailExistingEmbeddedFootageEffect"), "488b0f4885c9", b"skylinevice_probe_job_footage"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("4153")
-        emit_rip(thunk, b"\x4c\x8d\x1d", 0x064C0FBD)
+        emit_rip(thunk, b"\x4c\x8d\x1d", pe_sym("ResumeRetailAfterRow179FootageParent"))
         code.extend(bytes.fromhex("4c395d08415b"))
         branch = len(code)
         code.extend(b"\x0f\x85\0\0\0\0")
@@ -3509,24 +3514,24 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         stock = len(code)
         code.extend(b"\x0f\x84\0\0\0\0")
         code.extend(bytes.fromhex("83f80174020f0b"))
-        if site == 0x029B1855:
-            jump(thunk, 0x01CACC60, b"\xe8")
+        if site == pe_sym("LookupRetailPostFxFootageEffect"):
+            jump(thunk, pe_sym("ArenaAttachSite1238"), b"\xe8")
             code.extend(bytes.fromhex("ff88000c0000"))
-        jump(thunk, 0x029B1FA0)
+        jump(thunk, pe_sym("ArenaAttachSite939"))
         for offset in (branch, stock):
             struct.pack_into("<i", code, offset + 2, len(code) - offset - 6)
-        if site == 0x029B1855:
-            jump(thunk, 0x03958FC0, b"\xe8")
+        if site == pe_sym("LookupRetailPostFxFootageEffect"):
+            jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
         else:
             code.extend(bytes.fromhex(original))
         jump(thunk, site + len(bytes.fromhex(original)))
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x064C2CB2
+    site = pe_sym("ReleaseRetailRow179FootageBacking")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    jump(thunk, 0x00CA5770, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite482"), b"\xe8")
     code.extend(bytes.fromhex("4c89f6"))
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_job_footage"))
@@ -3535,30 +3540,30 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "e8b92a7efa", thunk, b"\xe9")
 
-    site = 0x062C0DC8
+    site = pe_sym("DeclareRetailLocalExposureEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_local_exposure"))
     code.extend(bytes.fromhex("85c0750a"))
-    jump(thunk, 0x029A4730, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite483"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f801740783f80374020f0b"))
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e863396efc", thunk, b"\xe9")
 
-    site = 0x038792E8
+    site = pe_sym("CreateRetailLocalExposureLuminanceGrid")
     original = "c4e279580d4f234106"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889fe")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_local_exposure_grid"))
     code.extend(bytes.fromhex("83f80176020f0b89c3"))
-    jump(thunk, 0x038793A5)
+    jump(thunk, pe_sym("ArenaAttachSite484"))
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x038791A0
+    site = pe_sym("CreateRetailLocalExposureLuminanceTargets")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4883ec0889f289fe")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -3567,23 +3572,23 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "554889e541574156", thunk, b"\xe9")
 
-    site = 0x03879153
+    site = pe_sym("ArenaSite42")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_local_exposure_image_status"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x0387916B, b"\x0f\x86")
+    jump(thunk, pe_sym("ArenaAttachSite485"), b"\x0f\x86")
     code.extend(bytes.fromhex("83f80374020f0b"))
-    emit_rip(thunk, b"\x48\x83\x3d", 0x0B3DF8E8, b"\0")
+    emit_rip(thunk, b"\x48\x83\x3d", pe_sym("ArenaAttachGlobal486"), b"\0")
     jump(thunk, site + 8)
     scene_code.extend(code)
     app_retarget(site, "48833d8d67b60700", thunk, b"\xe9")
 
     for site, original, scope, replay in (
-        (0x064C0DC3, "4c8b3de6eaf104", 1, b"\x4c\x8b\x3d"),
-        (0x064C3B4D, "488b1d5cbdf104", 1, b"\x48\x8b\x1d"),
-        (0x062AEF10, "554889e55350", 0, None),
+        (pe_sym("ArenaAttachAnchor941"), "4c8b3de6eaf104", 1, b"\x4c\x8b\x3d"),
+        (pe_sym("ArenaAttachAnchor942"), "488b1d5cbdf104", 1, b"\x48\x8b\x1d"),
+        (pe_sym("ArenaAttachAnchor943"), "554889e55350", 0, None),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
@@ -3594,40 +3599,40 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_startup_local_exposure_images"))
         code.extend(bytes.fromhex("83f80176020f0b"))
         if replay is not None:
-            emit_rip(thunk, replay, 0x0B3DF8B0)
+            emit_rip(thunk, replay, pe_sym("ArenaAttachGlobal1240"))
         jump(thunk, site + len(bytes.fromhex(original)))
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x064C3C19
+    site = pe_sym("ArenaSite92")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    jump(thunk, 0x02BCF520, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite1223"), b"\xe8")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_startup_local_exposure"))
     code.extend(bytes.fromhex("84c075020f0b"))
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e802b970fc", thunk, b"\xe9")
 
-    site = 0x03955D96
+    site = pe_sym("DeclareRetailTurbulentDisplaceEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_turbulent_displace"))
     code.extend(bytes.fromhex("85c0750c"))
-    emit_rip(thunk, b"\x48\x8d\x3d", 0x09C78CDB)
+    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable488"))
     jump(thunk, site + 7)
     code.extend(bytes.fromhex("83f80174020f0b"))
-    jump(thunk, 0x01CACC60, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite1238"), b"\xe8")
     code.extend(bytes.fromhex("ff88000c0000"))
-    jump(thunk, 0x03956201)
+    jump(thunk, pe_sym("ArenaAttachSite490"))
     scene_code.extend(code)
     app_retarget(site, "488d3d3e2f3206", thunk, b"\xe9")
 
     for site, original, stock_target, symbol, args, success in (
-        (0x062C0DCD, "e8de3727fc", 0x025345B0, b"skylinevice_configure_startup_local_exposure", "", ""),
-        (0x03955CEB, "e8a03cb8fd", 0x014D9990, b"skylinevice_prepare_startup_turbulent_buffer", "89f189fa4889ce", "31c0"),
-        (0x03955CFB, "e8e02abefe", 0x025387E0, b"skylinevice_prepare_startup_turbulent_recipes", "", ""),
+        (pe_sym("ConfigureRetailLocalExposureRecipes"), "e8de3727fc", pe_sym("ArenaAttachSite945"), b"skylinevice_configure_startup_local_exposure", "", ""),
+        (pe_sym("AllocateRetailTurbulentDisplaceLookupBuffer"), "e8a03cb8fd", pe_sym("CreateRetailStructuredBufferWithEmbeddedView"), b"skylinevice_prepare_startup_turbulent_buffer", "89f189fa4889ce", "31c0"),
+        (pe_sym("WarmRetailTurbulentDisplaceGraphicsConfigurations"), "e8e02abefe", pe_sym("ArenaAttachSite949"), b"skylinevice_prepare_startup_turbulent_recipes", "", ""),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("5756525141504151")
@@ -3643,22 +3648,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x064C31B6
+    site = pe_sym("ArenaSite91")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_startup_turbulent_displace"))
     code.extend(bytes.fromhex("83f80174020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x3d", 0x0CD38270)
+    emit_rip(thunk, b"\x48\x8b\x3d", pe_sym("RetailTurbulentDisplaceLegacyLookupBuffer"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b3db3508706", thunk, b"\xe9")
 
     for site, original, symbol, rip_relative in (
-        (0x03858300, "488b842410030000", b"skylinevice_startup_local_exposure_owns_declaration", False),
-        (0x062CA7F7, "488b3d42daa606", b"skylinevice_startup_turbulent_requires_native_draw", True),
-        (0x062CAF75, "488b3dc4d2a606", b"skylinevice_startup_turbulent_requires_native_draw", True),
-        (0x062CAD82, "488b0de7d4a606", b"skylinevice_startup_turbulent_requires_native_draw", True),
+        (pe_sym("ArenaAttachAnchor950"), "488b842410030000", b"skylinevice_startup_local_exposure_owns_declaration", False),
+        (pe_sym("GuardRetailTurbulentDisplaceDraw"), "488b3d42daa606", b"skylinevice_startup_turbulent_requires_native_draw", True),
+        (pe_sym("ArenaAttachAnchor952"), "488b3dc4d2a606", b"skylinevice_startup_turbulent_requires_native_draw", True),
+        (pe_sym("ArenaAttachAnchor953"), "488b0de7d4a606", b"skylinevice_startup_turbulent_requires_native_draw", True),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c5057565251415041514152415341544989e44883e4f04881ec00040000480fae0424")
@@ -3680,10 +3685,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, flag in (
-        (0x02DB5A4A, "0fb7354724f809", b"skylinevice_startup_deadeye_targets_native"),
-        (0x011EB6BF, "0fb7350c88130b", b"skylinevice_startup_weathering_native"),
-        (0x011EB985, "488d0d382d7309", b"skylinevice_startup_weathering_native"),
-        (0x011EBD07, "40488b1db981130b", b"skylinevice_startup_weathering_native"),
+        (pe_sym("GuardRetailDeadEyeTargetsSemanticConsumer"), "0fb7354724f809", b"skylinevice_startup_deadeye_targets_native"),
+        (pe_sym("ArenaAttachAnchor955"), "0fb7350c88130b", b"skylinevice_startup_weathering_native"),
+        (pe_sym("ArenaAttachAnchor956"), "488d0d382d7309", b"skylinevice_startup_weathering_native"),
+        (pe_sym("ArenaAttachAnchor957"), "40488b1db981130b", b"skylinevice_startup_weathering_native"),
     ):
         stock = bytes.fromhex(original)
         target = site + len(stock) + struct.unpack("<i", stock[-4:])[0]
@@ -3696,37 +3701,37 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x025422AA
+    site = pe_sym("PrepareRetailLodLightsFixedStates")
     original = "488d5c2458"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5752")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_lod_lights_configs"))
     code.extend(bytes.fromhex("5a5f83f801"))
-    jump(thunk, 0x025427AB, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite492"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b" + original))
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x02543385
+    site = pe_sym("EnsureRetailDistantObjectsMountedEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_distant_objects"))
     code.extend(bytes.fromhex("85c0750a"))
-    jump(thunk, 0x029A7360, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite493"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f80174020f0b488d7b10"))
-    jump(thunk, 0x0254351A)
+    jump(thunk, pe_sym("ArenaAttachAnchor958"))
     scene_code.extend(code)
     app_retarget(site, "e8d63f4600", thunk, b"\xe9")
 
     # Keep the independent file and buffer operations between recipe owners.
     for site, original, rejoin, symbol, success in (
-        (0x0254351A, "48b80000803f01010000", 0x0254354C, b"skylinevice_prepare_distant_objects_raster", "bf88f45a27"),
-        (0x02543731, "4c8d733841bc0f090000", 0x02543838, b"skylinevice_prepare_distant_objects_recipes", ""),
-        (0x02542EEF, "48833d09617f0a00", 0x025430A6, b"skylinevice_prepare_distant_horizon_recipes", ""),
+        (pe_sym("ArenaAttachAnchor958"), "48b80000803f01010000", pe_sym("ArenaAttachSite959"), b"skylinevice_prepare_distant_objects_raster", "bf88f45a27"),
+        (pe_sym("ArenaAttachAnchor960"), "4c8d733841bc0f090000", pe_sym("ArenaAttachSite961"), b"skylinevice_prepare_distant_objects_recipes", ""),
+        (pe_sym("ArenaAttachAnchor962"), "48833d09617f0a00", pe_sym("ArenaAttachSite963"), b"skylinevice_prepare_distant_horizon_recipes", ""),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
@@ -3734,29 +3739,29 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(symbol))
         # Both replay encodings occupy their original number of bytes.
         code.extend(bytes.fromhex("85c075") + bytes((len(bytes.fromhex(original)) + 5,)))
-        if site == 0x02542EEF:
-            emit_rip(thunk, b"\x48\x83\x3d", 0x0CD39000, b"\0")
+        if site == pe_sym("ArenaAttachAnchor962"):
+            emit_rip(thunk, b"\x48\x83\x3d", pe_sym("RetailDistantObjectsLegacyEffect"), b"\0")
         else:
             code.extend(bytes.fromhex(original))
         jump(thunk, site + len(bytes.fromhex(original)))
         code.extend(bytes.fromhex("83f80174020f0b" + success))
-        if site == 0x02542EEF:
-            emit_rip(thunk, b"\x80\x3d", 0x0B43351C, b"\0")
+        if site == pe_sym("ArenaAttachAnchor962"):
+            emit_rip(thunk, b"\x80\x3d", pe_sym("ArenaAttachGlobal1242"), b"\0")
         jump(thunk, rejoin)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
     # Keep the generated source records and the title's slot publications.
     for site, original, previous, owner in (
-        (0x02C28C35, "e816e1ffff", 0x02C26D50, None),
-        (0x02C28C73, "e8d8e0ffff", 0x02C26D50, None),
-        (0x025435BB, "e890376e00", 0x02C26D50, 0x0B9B4618),
-        (0x0254363F, "e80c376e00", 0x02C26D50, 0x0B9B4628),
-        (0x0254370A, "e881c84101", 0x0395FF90, None),
+        (pe_sym("ArenaAttachAnchor966"), "e816e1ffff", pe_sym("IndexBuffer_Create"), None),
+        (pe_sym("ArenaAttachAnchor968"), "e8d8e0ffff", pe_sym("IndexBuffer_Create"), None),
+        (pe_sym("ArenaAttachAnchor970"), "e890376e00", pe_sym("IndexBuffer_Create"), pe_sym("ArenaAttachGlobal972")),
+        (pe_sym("ArenaAttachAnchor973"), "e80c376e00", pe_sym("IndexBuffer_Create"), pe_sym("ArenaAttachGlobal975")),
+        (pe_sym("ArenaAttachAnchor976"), "e881c84101", pe_sym("ArenaAttachSite977"), None),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("5756525141504151")
-        if site == 0x0254370A:
+        if site == pe_sym("ArenaAttachAnchor976"):
             code.extend(bytes.fromhex("4189ca4c89c14889fa4189f04589d1"))
         else:
             code.extend(bytes.fromhex("4189f84189f1"))
@@ -3770,7 +3775,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("41594158595a5e5f83f803750a"))
         jump(thunk, previous, b"\xe8")
         jump(thunk, site + 5)
-        if site == 0x0254370A:
+        if site == pe_sym("ArenaAttachAnchor976"):
             code.extend(bytes.fromhex("83f80176020f0bc747180200000085c07504cd410f0b"))
         else:
             code.extend(bytes.fromhex("83f80176020f0b"))
@@ -3779,13 +3784,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x063D6366
+    site = pe_sym("ArenaSite82")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_startup_lod_buffers"))
     code.extend(bytes.fromhex("83f80176020f0b"))
-    emit_rip(thunk, b"\xc6\x05", 0x0B9B442A, b"\0")
+    emit_rip(thunk, b"\xc6\x05", pe_sym("ArenaAttachGlobal495"), b"\0")
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "c605bde05d0500", thunk, b"\xe9")
@@ -3793,8 +3798,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Register the two procedural render completion labels on their real
     # stock pointer-pair owner. Their legacy descriptor entries remain cold.
     for site, original in (
-        (0x02543686, "e83557a000"),
-        (0x025436A1, "e81a57a000"),
+        (pe_sym("RegisterRetailLod16NamedRegistryRecord"), "e83557a000"),
+        (pe_sym("RegisterRetailSecondLod16CompletionLabel"), "e81a57a000"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("4189c889d189f24889fe")
@@ -3805,22 +3810,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x063D629C
+    site = pe_sym("RetireRetailLod16CompletionLabels")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_startup_lod_markers"))
     code.extend(bytes.fromhex("83f80176020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x1d", 0x0B9B48F8)
+    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("ArenaAttachGlobal496"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b1d55e65d05", thunk, b"\xe9")
 
     for site, original, mask, tail in (
-        (0x036AEB5A, "4d8b2e488d842480030000", 1, None),
-        (0x063E002A, "4c8b38488d8550ffffff", 1, None),
-        (0x036C462A, "498b7e08488d0dbbc0d102", 2, 0x063E06F0),
-        (0x063E04DE, "4c8b7808488d8550ffffff", 2, None),
+        (pe_sym("ArenaAttachAnchor982"), "4d8b2e488d842480030000", 1, None),
+        (pe_sym("ArenaAttachAnchor983"), "4c8b38488d8550ffffff", 1, None),
+        (pe_sym("ArenaAttachAnchor984"), "498b7e08488d0dbbc0d102", 2, pe_sym("ArenaAttachSite985")),
+        (pe_sym("ArenaAttachAnchor986"), "4c8b7808488d8550ffffff", 2, None),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
@@ -3836,19 +3841,19 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, mask, replay in (
-        (0x063D7A76, "498b442418", 0x0FFF, None),
-        (0x036C4D3D, "488b00483983c8240100", 0x3000, None),
-        (0x036C776D, "488b05a4ce2e08", 0x1000, 0x0B9B4618),
-        (0x036C467F, "498b14c64885d2", 0x4000, None),
-        (0x0022CCE1, "498b34c64885ff", 0x4000, None),
-        (0x0022CADB, "498b34c64885ff", 0x4000, None),
-        (0x06282DFC, "e8ffb70cfb", 0x4000, 0x0134E600),
+        (pe_sym("ArenaAttachAnchor987"), "498b442418", 0x0FFF, None),
+        (pe_sym("ArenaAttachAnchor988"), "488b00483983c8240100", 0x3000, None),
+        (pe_sym("ArenaAttachAnchor989"), "488b05a4ce2e08", 0x1000, pe_sym("ArenaAttachGlobal972")),
+        (pe_sym("ArenaAttachAnchor991"), "498b14c64885d2", 0x4000, None),
+        (pe_sym("ArenaAttachAnchor992"), "498b34c64885ff", 0x4000, None),
+        (pe_sym("ArenaAttachAnchor993"), "498b34c64885ff", 0x4000, None),
+        (pe_sym("ArenaAttachAnchor994"), "e8ffb70cfb", 0x4000, pe_sym("ArenaAttachSite995")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
         emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_lod_buffer_mask"))
         code.extend(bytes.fromhex("41f703") + struct.pack("<I", mask) + bytes.fromhex("415b74020f0b9d"))
-        if site == 0x06282DFC:
+        if site == pe_sym("ArenaAttachAnchor994"):
             jump(thunk, replay, b"\xe8")
         elif replay is not None:
             emit_rip(thunk, b"\x48\x8b\x05", replay)
@@ -3858,21 +3863,21 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x0395D99A
+    site = pe_sym("RequireRetailDecorationBlendEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("57564889de")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_decoration_effect"))
     code.extend(bytes.fromhex("5e5f85c0750a"))
-    jump(thunk, 0x03958FC0, b"\xe8")
+    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f80174020f0b0fb6935a060000"))
-    jump(thunk, 0x0395DA28)
+    jump(thunk, pe_sym("ArenaAttachSite498"))
     scene_code.extend(code)
     app_retarget(site, "e821b6ffff", thunk, b"\xe9")
 
     # Stock retains the original constant-buffer shell on either AL result.
-    site = 0x0395DAD3
+    site = pe_sym("CreateRetailDecorationConstantsBacking")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89c14c89fa4889de")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -3882,7 +3887,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "e898182dff", thunk, b"\xe9")
 
-    site = 0x0395DB16
+    site = pe_sym("PrepareRetailDecorationPipelineConfigurations")
     original = "41c7450801011500"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
@@ -3895,13 +3900,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("83f80176020f0b"))
     emit_ymm_stack_moves(0x6f, 0x200)
     code.extend(bytes.fromhex("480fae0c244881c40004000085c0415b415a41594158595a5e5f5874069d"))
-    jump(thunk, 0x0395DBB3)
+    jump(thunk, pe_sym("ArenaAttachSite499"))
     code.extend(bytes.fromhex("9d" + original))
     jump(thunk, site + 8)
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x064A9CA0
+    site = pe_sym("ArenaSite86")
     original = "554889e54157"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("574889fe")
@@ -3916,9 +3921,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, owner in (
-        (0x02539DEE, "488b8350060000", "4889df"),
-        (0x02BC6032, "488b9650060000", "4889f7"),
-        (0x02BC7083, "488b8150060000", "4889cf"),
+        (pe_sym("ArenaAttachAnchor997"), "488b8350060000", "4889df"),
+        (pe_sym("ArenaAttachAnchor998"), "488b9650060000", "4889f7"),
+        (pe_sym("ArenaAttachAnchor999"), "488b8150060000", "4889cf"),
     ):
         thunk = scene_code_rva + len(scene_code)
         # R12 retains the pre-alignment stack through the SysV call.
@@ -3933,7 +3938,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x064AA3A6
+    site = pe_sym("ArenaSite87")
     original = "4d8bb778060000"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756525141504151415241534c89fe")
@@ -3947,9 +3952,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # These are the parent's CPU color recipes and graphics warmup. Keep
     # the intervening bake context and the live first-cube format separate.
     for site, original, stock_target, symbol, args in (
-        (0x0275E694, "e8c70a4a01", 0x03C0F160, b"skylinevice_prepare_postfx_lut_colors", ""),
-        (0x0275E69C, "e8df248201", 0x03F80B80, b"skylinevice_prepare_postfx_lut_bake", ""),
-        (0x0275E6A4, "e8376dddff", 0x025353E0, b"skylinevice_prepare_postfx_lut_graphics", "ba00010000488b87889700004885c074040fb65013"),
+        (pe_sym("ArenaAttachAnchor1000"), "e8c70a4a01", pe_sym("ArenaAttachSite1001"), b"skylinevice_prepare_postfx_lut_colors", ""),
+        (pe_sym("CallRetailPostFxLutBakeContext"), "e8df248201", pe_sym("InitializeRetailPostFxLutBakeContext"), b"skylinevice_prepare_postfx_lut_bake", ""),
+        (pe_sym("ArenaAttachAnchor1004"), "e8376dddff", pe_sym("WarmRetailPostFxLutGraphicsConfigurations"), b"skylinevice_prepare_postfx_lut_graphics", "ba00010000488b87889700004885c074040fb65013"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("5756" + args + "4889fe")
@@ -3965,8 +3970,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Detach native bake and effect ownership at the original call sites.
     for site, original, stock_target, symbol, owner in (
-        (0x064C289E, "e85d6fdfff", 0x062B9800, b"skylinevice_retire_postfx_lut_bake", "4c89e6"),
-        (0x064C29F9, "e8a222eff9", 0x003B4CA0, b"skylinevice_retire_startup_postfx_lut", "4889de"),
+        (pe_sym("ArenaAttachAnchor1006"), "e85d6fdfff", pe_sym("ArenaAttachSite1007"), b"skylinevice_retire_postfx_lut_bake", "4c89e6"),
+        (pe_sym("ArenaAttachAnchor1008"), "e8a222eff9", pe_sym("DeferredGraphRecordsDeferredGraphRecordsAnchor6"), b"skylinevice_retire_startup_postfx_lut", "4889de"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("5756" + owner)
@@ -3979,7 +3984,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, original, thunk, b"\xe9")
 
     # Native color recipes never acquire stock color table IDs.
-    site = 0x064C28C3
+    site = pe_sym("ArenaSite89")
     original = "410fb7bc249a980000"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4153")
@@ -3990,14 +3995,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_postfx_lut_configs"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x064C2933)
+    jump(thunk, pe_sym("ArenaAttachSite500"))
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
     # These readers need actual LUT bake or graphics recording inputs.
     for site, original in (
-        (0x064C9D38, "498b86c89e0000"),
-        (0x0384ED95, "0fb78998980000"),
+        (pe_sym("ArenaAttachAnchor1010"), "498b86c89e0000"),
+        (pe_sym("ArenaAttachAnchor1011"), "0fb78998980000"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
@@ -4007,34 +4012,34 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x03954BA0
+    site = pe_sym("InternRetailBlurFiltersParentColorState")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("57564889fa4889de")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_blur_color"))
     code.extend(bytes.fromhex("5e5f83f801"))
-    jump(thunk, 0x03954BA9, b"\x0f\x84")
+    jump(thunk, pe_sym("ResumeRetailBlurFiltersColorCanary"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x0136D470, b"\xe8")
+    jump(thunk, pe_sym("Row189VehicleDepthStateInterner"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e8cb88a1fd", thunk, b"\xe9")
 
     # Keep both exact CPU sources and the stock owner's canary and teardown.
-    site = 0x039557DD
+    site = pe_sym("CreateRetailBlurFiltersSourceBuffers")
     original = "498b86d0010000"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4c89f6")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_blur_buffers"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x03955895, b"\x0f\x84")
+    jump(thunk, pe_sym("ResumeRetailAfterBlurFiltersSourceBuffers"), b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b" + original))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x044ADB99
+    site = pe_sym("WarmRetailBlurFiltersWorkerRecipes")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -4042,17 +4047,17 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("83f801"))
     jump(thunk, site + 5, b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x02537D10, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite504"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e872a108fe", thunk, b"\xe9")
 
     # Other callers must not warm stock passes for this native Blur receiver.
-    site = 0x025380D0
+    site = pe_sym("ArenaSite11")
     original = "554889e54157"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray(b"\x9c")
-    emit_rip(thunk, b"\x48\x3b\x3d", 0x0CD5E258)
+    emit_rip(thunk, b"\x48\x3b\x3d", pe_sym("RetailBlurFiltersOwner"))
     code.extend(bytes.fromhex("75134153"))
     emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_blur_effect_native"))
     code.extend(bytes.fromhex("41803b00415b74020f0b9d" + original))
@@ -4060,7 +4065,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x0401EB00
+    site = pe_sym("CreateRetailBlurWorkerMountedBlobStorage")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("89fa4889ce")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -4071,8 +4076,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     app_retarget(site, "e88bae4bfd", thunk, b"\xe9")
 
     for site, original, symbol, owner, root in (
-        (0x044A9417, "488bbbc0010000", b"skylinevice_retire_startup_blur_buffers", "4889de", None),
-        (0x06F76BCE, "488b3d9b99e404", b"skylinevice_retire_startup_job_blob", "", 0x0BDC0570),
+        (pe_sym("RetireRetailBlurFiltersSourceChildren"), "488bbbc0010000", b"skylinevice_retire_startup_blur_buffers", "4889de", None),
+        (pe_sym("ArenaAttachAnchor1013"), "488b3d9b99e404", b"skylinevice_retire_startup_job_blob", "", pe_sym("RetailBlurWorkerMountedBlobLegacyRoot")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("575652514150415141524153" + owner)
@@ -4090,7 +4095,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # The fresh receiver's color ID is uninitialized until the stock interner.
     # Retire the native owner at that ID's release, before the stock shell free.
-    site = 0x044A9483
+    site = pe_sym("ReadRetailBlurFiltersColorIdentityForRelease")
     original = "0fb77b08e8542ab2ff"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {
         "retire": va + iat + 8 * names.index(b"skylinevice_retire_startup_blur_effect"),
@@ -4106,15 +4111,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     thunk.at("stock")
     thunk.restore()
     thunk.emit("0fb77b08")
-    thunk.rel("e8", 0x03FCBEE0)
+    thunk.rel("e8", pe_sym("ArenaAttachSite506"))
     thunk.resume()
     scene_code.extend(thunk.finish())
     app_retarget(site, original, thunk.base, b"\xe9")
 
     for site, original, symbol, replay, root in (
-        (0x062B16DB, "0fb781b6010000", b"skylinevice_startup_blur_buffers_native", None, None),
-        (0x0094F135, "488b0d3414470b", b"skylinevice_startup_job_blob_native", b"\x48\x8b\x0d", 0x0BDC0570),
-        (0x062CC860, "488d0da15a1105", b"skylinevice_startup_blur_recipes_native", b"\x48\x8d\x0d", 0x0B3E2308),
+        (pe_sym("GuardRetailBlurFiltersDrawBindings"), "0fb781b6010000", b"skylinevice_startup_blur_buffers_native", None, None),
+        (pe_sym("ArenaAttachAnchor1016"), "488b0d3414470b", b"skylinevice_startup_job_blob_native", b"\x48\x8b\x0d", pe_sym("RetailBlurWorkerMountedBlobLegacyRoot")),
+        (pe_sym("ArenaAttachAnchor1018"), "488d0da15a1105", b"skylinevice_startup_blur_recipes_native", b"\x48\x8d\x0d", pe_sym("ArenaAttachGlobal1019")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
@@ -4128,12 +4133,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x08C200C0
+    site = pe_sym("ArenaSite131")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray(b"\x9c")
-    emit_rip(thunk, b"\x48\x83\x3d", 0x0E7CB868, b"\0")
+    emit_rip(thunk, b"\x48\x83\x3d", pe_sym("RetailEarlyImEffectOwner"), b"\0")
     code.extend(bytes.fromhex("75020f0b9d"))
-    emit_rip(thunk, b"\x0f\xb7\x0d", 0x0AF1AD82)
+    emit_rip(thunk, b"\x0f\xb7\x0d", pe_sym("ArenaAttachGlobal508"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "0fb70dbbac2f02", thunk, b"\xe9")
@@ -4141,18 +4146,18 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # These are actual draw producers. Once native initialization is ready,
     # guard the first legacy context use or stock effect-pointer reader.
     for site, original, effect_load in (
-        (0x035BAAC0, "554889e5415741564155415453", False),
-        (0x08C927E0, "554889e5415741565350", False),
-        (0x08C8BA88, "4c8b35c9e02802", True),
+        (pe_sym("SelectRetailImRectangleFallback"), "554889e5415741564155415453", False),
+        (pe_sym("ArenaAttachAnchor1021"), "554889e5415741565350", False),
+        (pe_sym("ArenaAttachAnchor1022"), "4c8b35c9e02802", True),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray(b"\x9c")
-        emit_rip(thunk, b"\x80\x3d", 0x0AF19D30, b"\0")
+        emit_rip(thunk, b"\x80\x3d", pe_sym("RetailModeTwoMapReadyByte"), b"\0")
         code.extend(bytes.fromhex("740c"))
-        emit_rip(thunk, b"\x48\x83\x3d", 0x0AF19B58, b"\0")
+        emit_rip(thunk, b"\x48\x83\x3d", pe_sym("RetailUiMapEffect"), b"\0")
         code.extend(bytes.fromhex("75020f0b9d"))
         if effect_load:
-            emit_rip(thunk, b"\x4c\x8b\x35", 0x0AF19B58)
+            emit_rip(thunk, b"\x4c\x8b\x35", pe_sym("RetailUiMapEffect"))
         else:
             code.extend(bytes.fromhex(original))
         jump(thunk, site + len(bytes.fromhex(original)))
@@ -4160,16 +4165,16 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, load, target, flag in (
-        (0x052520BF, "488b1d8284cc05", b"\x48\x8b\x1d", 0x0AF1A548, b"skylinevice_startup_map_bank_ready_mask"),
-        (0x035BE381, "4c8b35a0c19507", b"\x4c\x8b\x35", 0x0AF1A528, b"skylinevice_startup_map_fow_native"),
-        (0x08C9083C, "4c8b35e59c2802", b"\x4c\x8b\x35", 0x0AF1A528, b"skylinevice_startup_map_fow_native"),
-        (0x036AFBE6, "4c8b2dbb40ce0a", b"\x4c\x8b\x2d", 0x0E393CA8, b"skylinevice_full_im_views_native"),
-        (0x011F11B8, "488b15e92c1a0d", b"\x48\x8b\x15", 0x0E393EA8, b"skylinevice_full_zero_constant_native"),
-        (0x012060B7, "488b15eadd180d", b"\x48\x8b\x15", 0x0E393EA8, b"skylinevice_full_zero_constant_native"),
-        (0x0326A89D, "488b150496120b", b"\x48\x8b\x15", 0x0E393EA8, b"skylinevice_full_zero_constant_native"),
-        (0x06464D2D, "488b1574f1f207", b"\x48\x8b\x15", 0x0E393EA8, b"skylinevice_full_zero_constant_native"),
-        (0x000B5282, "488b05b7ca320e", b"\x48\x8b\x05", 0x0E3E1D40, b"skylinevice_startup_visibility_buffer_native"),
-        (0x0634970E, "488b052b860908", b"\x48\x8b\x05", 0x0E3E1D40, b"skylinevice_startup_visibility_buffer_native"),
+        (pe_sym("ArenaAttachAnchor1025"), "488b1d8284cc05", b"\x48\x8b\x1d", pe_sym("RetailFogGpsVertexBankShell"), b"skylinevice_startup_map_bank_ready_mask"),
+        (pe_sym("ArenaAttachAnchor1027"), "4c8b35a0c19507", b"\x4c\x8b\x35", pe_sym("RetailMapFogLegacyUiMapEffect"), b"skylinevice_startup_map_fow_native"),
+        (pe_sym("ArenaAttachAnchor1029"), "4c8b35e59c2802", b"\x4c\x8b\x35", pe_sym("RetailMapFogLegacyUiMapEffect"), b"skylinevice_startup_map_fow_native"),
+        (pe_sym("ArenaAttachAnchor1031"), "4c8b2dbb40ce0a", b"\x4c\x8b\x2d", pe_sym("ArenaAttachGlobal1032"), b"skylinevice_full_im_views_native"),
+        (pe_sym("ArenaAttachAnchor1033"), "488b15e92c1a0d", b"\x48\x8b\x15", pe_sym("ArenaAttachGlobal1034"), b"skylinevice_full_zero_constant_native"),
+        (pe_sym("ArenaAttachAnchor1035"), "488b15eadd180d", b"\x48\x8b\x15", pe_sym("ArenaAttachGlobal1034"), b"skylinevice_full_zero_constant_native"),
+        (pe_sym("ArenaAttachAnchor1037"), "488b150496120b", b"\x48\x8b\x15", pe_sym("ArenaAttachGlobal1034"), b"skylinevice_full_zero_constant_native"),
+        (pe_sym("ArenaAttachAnchor1039"), "488b1574f1f207", b"\x48\x8b\x15", pe_sym("ArenaAttachGlobal1034"), b"skylinevice_full_zero_constant_native"),
+        (pe_sym("ReadRetailVisibilityBufferForGraphics"), "488b05b7ca320e", b"\x48\x8b\x05", pe_sym("RetailVisibilityBufferLegacyEffect"), b"skylinevice_startup_visibility_buffer_native"),
+        (pe_sym("ReadRetailVisibilityBufferForScene"), "488b052b860908", b"\x48\x8b\x05", pe_sym("RetailVisibilityBufferLegacyEffect"), b"skylinevice_startup_visibility_buffer_native"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
@@ -4180,7 +4185,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x03EC6D01
+    site = pe_sym("ArenaSite54")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_full_zero_constant_semantic"))
@@ -4189,52 +4194,52 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "e8da40aefe", thunk, b"\xe9")
 
-    site = 0x03EC6D72
+    site = pe_sym("CreateRetailFullReadyZeroConstantBuffer")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    emit_rip(thunk, b"\x48\x83\x3d", 0x0E393EA8, b"\x00")
+    emit_rip(thunk, b"\x48\x83\x3d", pe_sym("ArenaAttachGlobal1034"), b"\x00")
     code.extend(bytes.fromhex("75174889cf"))
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_full_zero_constant"))
     code.extend(bytes.fromhex("83f80176020f0b31c0"))
     jump(thunk, site + 5)
-    jump(thunk, 0x014D9990, b"\xe8")
+    jump(thunk, pe_sym("CreateRetailStructuredBufferWithEmbeddedView"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e8192c61fd", thunk, b"\xe9")
 
-    site = 0x06F77034
+    site = pe_sym("ArenaSite108")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_full_zero_constant"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x3d", 0x0E393EA8)
+    emit_rip(thunk, b"\x48\x8b\x3d", pe_sym("ArenaAttachGlobal1034"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b3d6dce4107", thunk, b"\xe9")
 
     # Keep the overlay's CPU math and its stock semantic-zero return. The
     # regular null-context arm reaches this sink with both CPU blocks ready.
-    site = 0x02BEAC15
+    site = pe_sym("PublishRetailRegularContextConstantPayloads")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4885db")
-    jump(thunk, 0x02BEAC15, b"\x0f\x85")  # patched to the stock replay below
+    jump(thunk, pe_sym("PublishRetailRegularContextConstantPayloads"), b"\x0f\x85")  # patched to the stock replay below
     fallback = len(code) - 4
-    emit_rip(thunk, b"\x4c\x8d\x1d", 0x0114CA2A)
+    emit_rip(thunk, b"\x4c\x8d\x1d", pe_sym("ResumeRetailRegularAfterContextConstants"))
     code.extend(bytes.fromhex("4c395d0874020f0b488d9540ffffff4c8d85d0feffff"))
-    emit_rip(thunk, b"\x0f\xb7\x0d", 0x0BF1D702)
+    emit_rip(thunk, b"\x0f\xb7\x0d", pe_sym("RetailOrdinaryContextConstantSemantic"))
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_regular_context_constants"))
     code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, 0x02BEAC97)
+    jump(thunk, pe_sym("ReturnRetailRegularContextConstantsThroughCookie"))
     struct.pack_into("<i", code, fallback, len(code) - fallback - 4)
     code.extend(bytes.fromhex("4885f6"))
-    jump(thunk, 0x02BEAC4E, b"\x0f\x84")
+    jump(thunk, pe_sym("ArenaAttachSite516"), b"\x0f\x84")
     code.extend(bytes.fromhex("4189f6"))
     jump(thunk, site + 8)
     scene_code.extend(code)
     app_retarget(site, "4885f674344189f6", thunk, b"\xe9")
 
-    site = 0x044ADEB4
+    site = pe_sym("CallRetailStartupTextureCompressionCache")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -4242,14 +4247,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("83f801"))
     jump(thunk, site + 5, b"\x0f\x84")
     code.extend(bytes.fromhex("85c074020f0b"))
-    jump(thunk, 0x025DFBA0, b"\xe8")
+    jump(thunk, pe_sym("PrepareRetailStartupTextureCompressionCache"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e8e71c13fe", thunk, b"\xe9")
     if data[file_offset(site + 5, 4):file_offset(site + 5, 4) + 4] != bytes.fromhex("b0015dc3"):
         raise ValueError("Unexpected texture-compression startup job return")
 
-    site = 0x03755D20
+    site = pe_sym("EnterRetailTextureCompressionWorkConsumer")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("9c4153")
     emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_texture_compression_native"))
@@ -4260,18 +4265,18 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Keep the mounted lookup and stock 0x20-byte metadata rows. The
     # admitted header reads use actual native scope completion at the sink.
-    site = 0x084132E0
+    site = pe_sym("ReserveRetailStartupMountedHeaderBatch")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("85f6741a89f789d689ca4489c1")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_begin_startup_header_reads"))
     code.extend(bytes.fromhex("84c075020f0b"))
     jump(thunk, site + 5)
-    jump(thunk, 0x002FEF00, b"\xe8")
+    jump(thunk, pe_sym("ReserveRetailStartupAprScope"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e81bbceef7", thunk, b"\xe9")
 
-    site = 0x0841345A
+    site = pe_sym("AppendRetailStartupMountedHeaderRead")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4885c974020f0b4889d14889f24889fe")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -4281,21 +4286,21 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "e8a1d34df8", thunk, b"\xe9")
 
-    site = 0x084136C6
+    site = pe_sym("FinishRetailStartupMountedHeaderBatch")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_startup_header_reads"))
     code.extend(bytes.fromhex("83f801"))
-    jump(thunk, 0x084136DE, b"\x0f\x84")
+    jump(thunk, pe_sym("ReturnRetailStartupMountedHeaderCount"), b"\x0f\x84")
     code.extend(bytes.fromhex("83f8ff7404cd410f0b807dcc01"))
-    jump(thunk, 0x084136DE, b"\x0f\x85")
+    jump(thunk, pe_sym("ReturnRetailStartupMountedHeaderCount"), b"\x0f\x85")
     jump(thunk, site + 6)
     scene_code.extend(code)
     app_retarget(site, "807dcc017512", thunk, b"\xe9")
 
     # Keep the stock batching selection, the real child mount construction
     # and its assigned destinations. Native scopes own the credits and wait.
-    site = 0x0404C9F1
+    site = pe_sym("ReserveRetailStartupPayloadRegistrationScope")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("89f789d689ca4489c1")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_begin_startup_mount_payloads"))
@@ -4304,10 +4309,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "e80a252bfc", thunk, b"\xe9")
 
-    site = 0x0404CE04
+    site = pe_sym("ResolveRetailStartupPayloadAppDevice")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    emit_rip(thunk, b"\x48\x8b\x3d", 0x0E6D4AB8)
+    emit_rip(thunk, b"\x48\x8b\x3d", pe_sym("ArenaAttachGlobal521"))
     code.extend(bytes.fromhex("4885ff"))
     jump(thunk, site + 7, b"\x0f\x85")
     code.extend(bytes.fromhex("504883ec08"))
@@ -4317,7 +4322,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "488b3dad7c680a", thunk, b"\xe9")
 
-    site = 0x008F066A
+    site = pe_sym("AppendRetailMountedStartupPayloadPhysicalRead")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("57565251415041514d89c14989c84889d14889f24889fe")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
@@ -4325,14 +4330,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("41594158595a5e5f85c0"))
     jump(thunk, site + 5, b"\x0f\x8f")
     code.extend(bytes.fromhex("7804cd410f0b"))
-    jump(thunk, 0x008F0800, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite522"), b"\xe8")
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e891010000", thunk, b"\xe9")
 
     for site, rejoin, original in (
-        (0x0404D2D5, 0x0404D494, "80bdc4fbffff01"),
-        (0x0404D412, 0x0404D43C, "488b8578fbffff"),
+        (pe_sym("DrainRetailMountedStartupPayloadBatch"), pe_sym("ResumeRetailStartupMountedPayloadParser"), "80bdc4fbffff01"),
+        (pe_sym("DrainRetailStartupNonBatchPayloadArm"), pe_sym("ArenaAttachSite1048"), "488b8578fbffff"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("bf01000000")
@@ -4346,26 +4351,26 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # The alternate streaming worker owns these CPU staging slices until
     # its original cleanup. Preserve the indirect allocator on stock routes.
-    site = 0x08AF118B
+    site = pe_sym("GateRetailAlternateStreamingStageSevenPromotion")
     original = "4983be8000000000"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex(original)
-    jump(thunk, 0x08AF1199, b"\x0f\x85")
+    jump(thunk, pe_sym("CheckRetailStageSevenNonzeroLegacyReceipt"), b"\x0f\x85")
     # This is an instruction-site hook. Save the guest's volatile registers
     # and keep the original stack aligned for the SysV call.
     code.extend(bytes.fromhex("505756525141504151415241534881ec08020000480fae04244c89f6"))
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_scratch_stage_seven"))
     code.extend(bytes.fromhex("83f80276020f0b480fae0c244881c40802000083f801415b415a41594158595a5e5f58"))
-    jump(thunk, 0x08AF14C2, b"\x0f\x82")
-    jump(thunk, 0x08AF11FD, b"\x0f\x84")
-    jump(thunk, 0x08AF11F6)
+    jump(thunk, pe_sym("ArenaAttachSite524"), b"\x0f\x82")
+    jump(thunk, pe_sym("PromoteRetailAlternateStreamingStageSevenList"), b"\x0f\x84")
+    jump(thunk, pe_sym("DeferRetailAlternateStreamingStageSevenPromotion"))
     scene_code.extend(code)
     app_retarget(site, original + "0f8429030000", thunk, b"\xe9")
 
     # Native small spans have owned backing and no legacy page-map entry.
     # Keep the original iteration and stage clear for both kinds of span.
-    site = 0x08AF12E1
+    site = pe_sym("ValidateRetailSmallScratchPagePromotion")
     original = "488b74d708"
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
@@ -4380,7 +4385,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes((0xc4, 0xe1 if reg < 8 else 0x61, 0x7e, 0x6f, 0x84 + 8 * (reg % 8), 0x24)))
         code.extend(struct.pack("<I", 0x200 + 32 * reg))
     code.extend(bytes.fromhex("480fae0c244881c40004000085c0415b415a41594158595a5e5f5874069d"))
-    jump(thunk, 0x08AF148A)
+    jump(thunk, pe_sym("AdvanceRetailStageSevenDescriptor"))
     code.extend(bytes.fromhex("9d" + original))
     jump(thunk, site + 5)
     scene_code.extend(code)
@@ -4388,7 +4393,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Keep the stock payload exchange and publish the resulting native
     # ownership before stock queues the displaced payload for retirement.
-    site = 0x08AF51A5
+    site = pe_sym("ExchangeRetailAlternateStreamingScratchNodePayloads")
     original = (
         "c4c17c104708c4c17c104f28c4c17c105748c4c17c105f58"
         "c5fc119d10feffffc5fc119500feffffc5fc118de0fdffffc5fc1185c0fdffff"
@@ -4418,34 +4423,34 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scratch_exchange_call(b"skylinevice_begin_startup_scratch_exchange")
     code.extend(bytes.fromhex(original))
     scratch_exchange_call(b"skylinevice_finish_startup_scratch_exchange")
-    jump(thunk, 0x08AF523D)
+    jump(thunk, pe_sym("ResumeRetailAfterWholeScratchExchange"))
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x08AF14E3
+    site = pe_sym("ReserveRetailAlternateStreamingScratchScope")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("575652514150415189f2488bb5b8fdffff")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_begin_startup_stream_scratch"))
     code.extend(bytes.fromhex("41594158595a5e5f83f801751a"))
     code.extend(bytes.fromhex("48c785c0fdffff00000000c78580fdffff00000000"))
-    jump(thunk, 0x08AF14FA)
+    jump(thunk, pe_sym("ArenaAttachSite529"))
     code.extend(bytes.fromhex("85c0750731db"))
-    jump(thunk, 0x08AF1BF4)
+    jump(thunk, pe_sym("reference___stack_chk_guard_8ae1bf4"))
     code.extend(bytes.fromhex("83f8ff7404cd410f0b"))
-    jump(thunk, 0x002FEF00, b"\xe8")
-    jump(thunk, 0x08AF14E8)
+    jump(thunk, pe_sym("ReserveRetailStartupAprScope"), b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite532"))
     scene_code.extend(code)
     app_retarget(site, "e818da80f7", thunk, b"\xe9")
 
     for site, original, resume, size_to_edx, native_epilogue, stock_load in (
-        (0x08AF16A2, "3b0d4834be05", 0x08AF16EA, "4889c2", "4531c0", b"\x3b\x0d"),
-        (0x08AF18FC, "8b0dea31be05", 0x08AF19AC, "4889ca", "", b"\x8b\x0d"),
+        (pe_sym("AllocateRetailAlternateStreamingLargeScratchFirstArm"), "3b0d4834be05", pe_sym("ArenaAttachSite1050"), "4889c2", "4531c0", b"\x3b\x0d"),
+        (pe_sym("AllocateRetailAlternateStreamingLargeScratchSecondArm"), "8b0dea31be05", pe_sym("PublishRetailAlternateStreamingScratchAddressSecondArm"), "4889ca", "", b"\x8b\x0d"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("505756525141504151415241534883ec08" + size_to_edx + "4889d9")
         emit_rip(thunk, b"\x48\x8d\x3d", 0)
-        emit_rip(thunk, b"\x48\x8b\x35", 0x0E565D58)
+        emit_rip(thunk, b"\x48\x8b\x35", pe_sym("RetailAlternateStreamingRequestBank"))
         code.extend(bytes.fromhex("488db6e8bb0000"))
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_alloc_startup_stream_scratch"))
         code.extend(bytes.fromhex("4883c408415b415a41594158595a5e5f4883f8ff"))
@@ -4453,30 +4458,30 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("4883c408" + native_epilogue))
         jump(thunk, resume)
         code.extend(b"\x58")
-        emit_rip(thunk, stock_load, 0x0E6D4AF0 if site == 0x08AF16A2 else 0x0E6D4AEC)
+        emit_rip(thunk, stock_load, pe_sym("AppAprBatchMemoryOperationLimit") if site == pe_sym("AllocateRetailAlternateStreamingLargeScratchFirstArm") else pe_sym("ArenaAttachGlobal1245"))
         jump(thunk, site + 6)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x08AF198E
+    site = pe_sym("ArenaSite122")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("57565251415041514889d94889f24889fe")
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_alloc_startup_stream_scratch"))
     code.extend(bytes.fromhex("41594158595a5e5f4883f8ff"))
-    jump(thunk, 0x08AF1993, b"\x0f\x85")
+    jump(thunk, pe_sym("ResumeRetailSmallAlternateScratchAllocation"), b"\x0f\x85")
     code.extend(bytes.fromhex("488b07ff10"))
-    jump(thunk, 0x08AF1993)
+    jump(thunk, pe_sym("ResumeRetailSmallAlternateScratchAllocation"))
     scene_code.extend(code)
     app_retarget(site, "488b07ff10", thunk, b"\xe9")
 
     for site, original, resume in (
-        (0x08AF241D, "8b0dc926be05", 0x08AF245A),
-        (0x08AF25AA, "483d01080000", 0x08AF2653),
+        (pe_sym("RetireRetailAlternateAllLargeTransferScratch"), "8b0dc926be05", pe_sym("ResumeRetailAlternateAfterAllLargeScratchRelease")),
+        (pe_sym("SelectRetailAlternateStreamingLargeScratchRelease"), "483d01080000", pe_sym("ResumeRetailAlternateScratchAfterLastUseRelease")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
-        mixed = site == 0x08AF25AA
+        mixed = site == pe_sym("SelectRetailAlternateStreamingLargeScratchRelease")
         if mixed:
             code.extend(bytes.fromhex(original))
             jump(thunk, site + 6, b"\x0f\x82")
@@ -4484,7 +4489,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         if mixed:
             code.extend(bytes.fromhex("4c89ff4889c2"))
         else:
-            emit_rip(thunk, b"\x48\x8b\x3d", 0x0E565D58)
+            emit_rip(thunk, b"\x48\x8b\x3d", pe_sym("RetailAlternateStreamingRequestBank"))
             code.extend(bytes.fromhex("488dbfe8bb00004889c64889ca"))
         code.extend(bytes.fromhex("488d4bf8"))
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_release_startup_stream_scratch"))
@@ -4494,35 +4499,35 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         if mixed:
             code.extend(bytes.fromhex(original))
         else:
-            emit_rip(thunk, b"\x8b\x0d", 0x0E6D4AEC)
+            emit_rip(thunk, b"\x8b\x0d", pe_sym("ArenaAttachGlobal1245"))
         jump(thunk, site + 6)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x08AF2649
+    site = pe_sym("ArenaSite124")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("57565251415041514889ca488d4bf8")
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_release_startup_stream_scratch"))
     code.extend(bytes.fromhex("41594158595a5e5f83f801"))
-    jump(thunk, 0x08AF2653, b"\x0f\x84")
+    jump(thunk, pe_sym("ResumeRetailAlternateScratchAfterLastUseRelease"), b"\x0f\x84")
     code.extend(bytes.fromhex("83f8ff7404cd410f0b498b86e8bb0000ff5010"))
-    jump(thunk, 0x08AF2653)
+    jump(thunk, pe_sym("ResumeRetailAlternateScratchAfterLastUseRelease"))
     scene_code.extend(code)
     app_retarget(site, "498b86e8bb0000ff5010", thunk, b"\xe9")
 
-    site = 0x08AF1BF4
+    site = pe_sym("reference___stack_chk_guard_8ae1bf4")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_startup_stream_scratch"))
     code.extend(bytes.fromhex("83f8ff740288c3"))
-    emit_rip(thunk, b"\x48\x8b\x05", 0x0A3F9FA8)
-    jump(thunk, 0x08AF1BFB)
+    emit_rip(thunk, b"\x48\x8b\x05", pe_sym("PrimTextureviewGuardSlot"))
+    jump(thunk, pe_sym("ArenaAttachSite538"))
     scene_code.extend(code)
     app_retarget(site, "488b05ad839001", thunk, b"\xe9")
 
     # Keep stock CPU relocation and delay dictionary publication until the
     # native default views for this completed mounted generation exist.
-    site = 0x08AF5503
+    site = pe_sym("DispatchRetailTxdStoreMixedSourceRelocation")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756525141504151")
     if observe_txd_descriptors:
@@ -4530,7 +4535,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_resource_staging"))
         code.extend(bytes.fromhex("41594158595a5e5f85c0"))
         code.extend(bytes.fromhex("741383f801750c"))
-        emit_rip(thunk, b"\x48\x8d\x05", 0x0E7A23B0)
+        emit_rip(thunk, b"\x48\x8d\x05", pe_sym("RetailTxdStore"))
         code.extend(bytes.fromhex("4839c774020f0b488b07ff5020"))
     else:
         code.extend(bytes.fromhex("4889d14c89fa4889fe"))
@@ -4539,13 +4544,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("41594158595a5e5f85c079020f0b4883ec10890424488b07ff5020"))
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_startup_txd_views"))
         code.extend(bytes.fromhex("3b0424488d64241074020f0b"))
-    jump(thunk, 0x08AF5509)
+    jump(thunk, pe_sym("ResumeRetailAfterStreamingStoreLoader"))
     scene_code.extend(code)
     app_retarget(site, "488b07ff5020", thunk, b"\xe9")
 
-    unlowered_txd_calls = [(0x00AD3A23, "e878791001")]
+    unlowered_txd_calls = [(pe_sym("AllocateMountedTxdSubresourceState"), "e878791001")]
     if observe_txd_descriptors:
-        unlowered_txd_calls.append((0x00AD41E4, "e8f7821001"))
+        unlowered_txd_calls.append((pe_sym("PrepareRetailTxdTextureRendererBacking"), "e8f7821001"))
     for site, original in unlowered_txd_calls:
         at = file_offset(site, 5)
         if data[at:at + 5] != bytes.fromhex(original):
@@ -4553,25 +4558,25 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         data[at:at + 5] = b"\x0f\x0b\x90\x90\x90"
 
     if not observe_txd_descriptors:
-        site = 0x00AD41E4
+        site = pe_sym("PrepareRetailTxdTextureRendererBacking")
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("57565251415041514889f24889fe")
         emit_rip(thunk, b"\x48\x8d\x3d", 0)
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_check_startup_txd_backing"))
         code.extend(bytes.fromhex("41594158595a5e5f85c079020f0b"))
-        jump(thunk, 0x01BDC4E0, b"\xe8")
+        jump(thunk, pe_sym("ConfigureRetailTextureBackingAndLayout"), b"\xe8")
         jump(thunk, site + 5)
         scene_code.extend(code)
         app_retarget(site, "e8f7821001", thunk, b"\xe9")
 
-        site = 0x00AD428B
+        site = pe_sym("CreateRetailMountedTxdEagerSampledView")
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("57565251415041514889f24889fe")
         emit_rip(thunk, b"\x48\x8d\x3d", 0)
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_txd_view"))
         code.extend(bytes.fromhex("41594158595a5e5f4883f8ff"))
         jump(thunk, site + 5, b"\x0f\x85")
-        jump(thunk, 0x01BDADB0, b"\xe8")
+        jump(thunk, pe_sym("CreateRetailNormalizedTextureView"), b"\xe8")
         jump(thunk, site + 5)
         scene_code.extend(code)
         app_retarget(site, "e8206b1001", thunk, b"\xe9")
@@ -4592,16 +4597,16 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # This one stock sentinel returns before touching the ring when bit 3 is
     # clear. Require the exact ordered caller and pair before running it.
-    site = 0x00523D50
+    site = pe_sym("ProcessRetailUiOrderedPrimitiveRing")
     original = "554889e541574156"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {})
     thunk.emit("4883bf5802000000")
     thunk.rel("0f85", "stock")
     thunk.emit("4c8b9c2400020000")  # The guest RSP is the saved spill plus 0xd0.
-    thunk.rel("488d05", 0x00523709)
+    thunk.rel("488d05", pe_sym("ResumeRetailAfterEmptyOrderedUiRing"))
     thunk.emit("493983d0000000")
     thunk.rel("0f85", "reject")
-    thunk.rel("488d05", 0x0ABE5338)
+    thunk.rel("488d05", pe_sym("ArenaAttachGlobal543"))
     thunk.emit("483906")
     thunk.rel("0f85", "reject")
     thunk.emit("48837e0800")
@@ -4619,7 +4624,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         for key in ("prepare", "retire")
     }
     bilateral_iats["native"] = export_iat_rva(b"skylinevice_startup_bilateral_grid_native")
-    site = 0x029A5887
+    site = pe_sym("ArenaSite19")
     original = "e83437fb00"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, bilateral_iats)
     thunk.image()
@@ -4634,14 +4639,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     thunk.at("ready")
     thunk.keep_result(low_byte=True)
     thunk.restore()
-    thunk.resume(0x02995979)
+    thunk.resume(pe_sym("ArenaAttachSite544"))
     thunk.at("stock")
     thunk.restore()
     thunk.replay(1, 5)
     scene_code.extend(thunk.finish())
     app_retarget(site, original, thunk.base, b"\xe9")
 
-    site = 0x062A559B
+    site = pe_sym("ArenaSite77")
     original = "e8809f92fc"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, bilateral_iats)
     thunk.image()
@@ -4653,10 +4658,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(thunk.finish())
     app_retarget(site, original, thunk.base, b"\xe9")
 
-    site = 0x0385868A
+    site = pe_sym("ArenaSite40")
     original = "833df766b80702"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, bilateral_iats)
-    thunk.rel("833d", 0x0B3DED88 - 1)
+    thunk.rel("833d", pe_sym("ArenaAttachGlobal1063") - 1)
     thunk.emit("02")
     thunk.rel("0f85", "stock")
     thunk.test_mask("native")
@@ -4692,7 +4697,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_trail_intersect_geometry(scene_code, scene_code_rva, export_iat_rva,
                                      app_retarget, read_instructions)
 
-    site = 0x062CA1FF
+    site = pe_sym("ArenaSite80")
     original = "488b47684885c0"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {
         "prepare": export_iat_rva(b"skylinevice_prepare_startup_trail_intersect_warmup"),
@@ -4704,14 +4709,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     thunk.rel("0f87", "reject")
     thunk.rel("0f82", "stock")
     thunk.restore()
-    thunk.resume(0x062BA455)
+    thunk.resume(pe_sym("ArenaAttachSite545"))
     thunk.at("stock")
     thunk.restore()
     thunk.replay()
     scene_code.extend(thunk.finish())
     app_retarget(site, original, thunk.base, b"\xe9")
 
-    site = 0x025392CB
+    site = pe_sym("RequireRetailRow179IndependentImRecipeEffect")
     original = "e8f0fc4101"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {
         "prepare": export_iat_rva(b"skylinevice_prepare_startup_type1_im"),
@@ -4722,15 +4727,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     thunk.rel("0f87", "reject")
     thunk.rel("0f82", "stock")
     thunk.restore()
-    thunk.rel("488b0d", 0x0A3F9FA8)
-    thunk.resume(0x025293FB)
+    thunk.rel("488b0d", pe_sym("PrimTextureviewGuardSlot"))
+    thunk.resume(pe_sym("ArenaAttachSite547"))
     thunk.at("stock")
     thunk.restore()
     thunk.replay(1, 5)
     scene_code.extend(thunk.finish())
     app_retarget(site, original, thunk.base, b"\xe9")
 
-    site = 0x062B9125
+    site = pe_sym("ArenaSite78")
     original = "48833d930b140400"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {
         "native": export_iat_rva(b"skylinevice_startup_type1_im_native"),
@@ -4917,9 +4922,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_retarget)
 
     for site, original, owner in (
-        (0x0022F980, "498b34c6488b3b", "4c89f7"),
-        (0x009371F4, "488b04d348833dc02aac0900", "4889df"),
-        (0x06F79FED, "498b14c64885d2", "4c89f7"),
+        (pe_sym("ArenaAttachAnchor1064"), "498b34c6488b3b", "4c89f7"),
+        (pe_sym("ArenaAttachAnchor1065"), "488b04d348833dc02aac0900", "4889df"),
+        (pe_sym("ArenaAttachAnchor1066"), "498b14c64885d2", "4c89f7"),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c5057565251415041514152415341544989e44883e4f04881ec00040000480fae0424")
@@ -4929,9 +4934,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("85c074020f0b"))
         emit_ymm_stack_moves(0x6f, 0x200)
         code.extend(bytes.fromhex("480fae0c244c89e4415c415b415a41594158595a5e5f589d"))
-        if site == 0x009371F4:
+        if site == pe_sym("ArenaAttachAnchor1065"):
             code.extend(bytes.fromhex(original[:8]))
-            emit_rip(thunk, b"\x48\x83\x3d", 0x0A3F9CC0, b"\0")
+            emit_rip(thunk, b"\x48\x83\x3d", pe_sym("ThirdFinishWeakCell"), b"\0")
         else:
             code.extend(bytes.fromhex(original))
         jump(thunk, site + len(bytes.fromhex(original)))
@@ -4941,82 +4946,82 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # These direct loads or addresses of the stock roots are valid on the
     # cold branch. On the native branch they must use the sampled owner.
     for site, original, target in (
-        (0x00C9A5C7, "488b35f2e3280b", 0x0BF289C0),
-        (0x00C9B0EE, "488d05dbd8280b", 0x0BF289D0),
-        (0x00C9B113, "488d05bed8280b", 0x0BF289D8),
-        (0x00C9B4E9, "488b15e0d4280b", 0x0BF289D0),
-        (0x00C9B4F2, "488b15dfd4280b", 0x0BF289D8),
-        (0x00C9B58F, "488b0d3ad4280b", 0x0BF289D0),
-        (0x00C9B5C2, "488b0d07d4280b", 0x0BF289D0),
-        (0x00C9B5CE, "488b0d03d4280b", 0x0BF289D8),
-        (0x00C9B6F2, "488d05d7d2280b", 0x0BF289D0),
-        (0x00C9B72C, "488b0da5d2280b", 0x0BF289D8),
-        (0x00C9B882, "488d0547d1280b", 0x0BF289D0),
-        (0x00C9B9BD, "488d0514d0280b", 0x0BF289D8),
-        (0x00C9B9D2, "488d05ffcf280b", 0x0BF289D8),
-        (0x014BC667, "488b0d6ac3a60a", 0x0BF289D8),
-        (0x014BC66E, "488b155bc3a60a", 0x0BF289D0),
-        (0x014BC810, "488b1dc1c1a60a", 0x0BF289D8),
-        (0x014BC83B, "4c8b158ec1a60a", 0x0BF289D0),
-        (0x014BCC6B, "4c8b1d66bda60a", 0x0BF289D8),
-        (0x014BCC96, "4c8b1533bda60a", 0x0BF289D0),
-        (0x014BD086, "488b154bb9a60a", 0x0BF289D8),
-        (0x014BD08D, "488b353cb9a60a", 0x0BF289D0),
-        (0x014BD561, "488b3570b4a60a", 0x0BF289D8),
-        (0x014BD579, "488b3d50b4a60a", 0x0BF289D0),
-        (0x018608CA, "4c8b05ff806c0a", 0x0BF289D0),
-        (0x018609D1, "4c8b0500806c0a", 0x0BF289D8),
-        (0x01860C20, "488b05a97d6c0a", 0x0BF289D0),
-        (0x01860DD3, "488b05fe7b6c0a", 0x0BF289D8),
-        (0x01860E02, "488b05c77b6c0a", 0x0BF289D0),
-        (0x01860E39, "488b05987b6c0a", 0x0BF289D8),
-        (0x021F1D65, "488b0d646cd309", 0x0BF289D0),
-        (0x021F1DDE, "488b0df36bd309", 0x0BF289D8),
-        (0x021F1E10, "488b05b96bd309", 0x0BF289D0),
-        (0x021F1E19, "488b05b86bd309", 0x0BF289D8),
-        (0x04D50254, "488b1575871d07", 0x0BF289D0),
-        (0x04D5025D, "488b1574871d07", 0x0BF289D8),
-        (0x04D502E4, "488b0de5861d07", 0x0BF289D0),
-        (0x04D502ED, "488b0de4861d07", 0x0BF289D8),
-        (0x04D5343A, "488b0d8f551d07", 0x0BF289D0),
-        (0x04D53443, "488b0d8e551d07", 0x0BF289D8),
-        (0x051E98DA, "488b15eff0d306", 0x0BF289D0),
-        (0x051E98E3, "488b15eef0d306", 0x0BF289D8),
-        (0x063606FE, "488b05bb82bc05", 0x0BF289C0),
-        (0x06360756, "488b056382bc05", 0x0BF289C0),
-        (0x063607B1, "488b050882bc05", 0x0BF289C0),
-        (0x0636080C, "488b05ad81bc05", 0x0BF289C0),
-        (0x06360867, "488b055281bc05", 0x0BF289C0),
-        (0x063608C2, "488b05f780bc05", 0x0BF289C0),
-        (0x0636091D, "488b059c80bc05", 0x0BF289C0),
-        (0x06360982, "488b053780bc05", 0x0BF289C0),
-        (0x063A171A, "488b059f72b805", 0x0BF289C0),
-        (0x063A1773, "488b054672b805", 0x0BF289C0),
-        (0x063A17DA, "488b05df71b805", 0x0BF289C0),
-        (0x063A1839, "488b058071b805", 0x0BF289C0),
-        (0x063A18A4, "488b051571b805", 0x0BF289C0),
-        (0x063A1903, "488b05b670b805", 0x0BF289C0),
-        (0x063A1975, "488b054470b805", 0x0BF289C0),
-        (0x063A19DA, "488b05df6fb805", 0x0BF289C0),
-        (0x064A4149, "488b0d8048a805", 0x0BF289D0),
-        (0x064A4152, "488b0d7f48a805", 0x0BF289D8),
-        (0x064B5711, "488b05b832a705", 0x0BF289D0),
-        (0x064B571C, "488b05b532a705", 0x0BF289D8),
-        (0x064B57FE, "4c8b25cb31a705", 0x0BF289D0),
-        (0x064B5807, "4c8b25ca31a705", 0x0BF289D8),
-        (0x0650B626, "488b05a3d3a105", 0x0BF289D0),
-        (0x0650B632, "488b059fd3a105", 0x0BF289D8),
-        (0x06E4A0BB, "488b150ee90d05", 0x0BF289D0),
-        (0x06E4A573, "488b155ee40d05", 0x0BF289D8),
-        (0x06E4A57F, "488b1542e40d05", 0x0BF289C8),
-        (0x07D24178, "488b0541482004", 0x0BF289C0),
-        (0x07D241D5, "488b05e4472004", 0x0BF289C0),
-        (0x07D2425F, "488b055a472004", 0x0BF289C0),
-        (0x07D242C5, "488b05f4462004", 0x0BF289C0),
-        (0x07D2433A, "488b057f462004", 0x0BF289C0),
-        (0x07D243A7, "488b0512462004", 0x0BF289C0),
-        (0x07D24423, "488b0596452004", 0x0BF289C0),
-        (0x07D2448D, "488b052c452004", 0x0BF289C0),
+        (pe_sym("ArenaAttachAnchor1068"), "488b35f2e3280b", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1070"), "488d05dbd8280b", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1072"), "488d05bed8280b", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1074"), "488b15e0d4280b", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1076"), "488b15dfd4280b", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1078"), "488b0d3ad4280b", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1080"), "488b0d07d4280b", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1082"), "488b0d03d4280b", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1084"), "488d05d7d2280b", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1086"), "488b0da5d2280b", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1088"), "488d0547d1280b", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1090"), "488d0514d0280b", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1092"), "488d05ffcf280b", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1094"), "488b0d6ac3a60a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1096"), "488b155bc3a60a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1098"), "488b1dc1c1a60a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1100"), "4c8b158ec1a60a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1102"), "4c8b1d66bda60a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1104"), "4c8b1533bda60a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1106"), "488b154bb9a60a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1108"), "488b353cb9a60a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1110"), "488b3570b4a60a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1112"), "488b3d50b4a60a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1114"), "4c8b05ff806c0a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1116"), "4c8b0500806c0a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1118"), "488b05a97d6c0a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1120"), "488b05fe7b6c0a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1122"), "488b05c77b6c0a", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1124"), "488b05987b6c0a", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1126"), "488b0d646cd309", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1128"), "488b0df36bd309", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1130"), "488b05b96bd309", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1132"), "488b05b86bd309", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1134"), "488b1575871d07", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1136"), "488b1574871d07", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1138"), "488b0de5861d07", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1140"), "488b0de4861d07", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1142"), "488b0d8f551d07", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1144"), "488b0d8e551d07", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1146"), "488b15eff0d306", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1148"), "488b15eef0d306", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1150"), "488b05bb82bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1152"), "488b056382bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1154"), "488b050882bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1156"), "488b05ad81bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1158"), "488b055281bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1160"), "488b05f780bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1162"), "488b059c80bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1164"), "488b053780bc05", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1166"), "488b059f72b805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1168"), "488b054672b805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1170"), "488b05df71b805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1172"), "488b058071b805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1174"), "488b051571b805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1176"), "488b05b670b805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1178"), "488b054470b805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1180"), "488b05df6fb805", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1182"), "488b0d8048a805", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1184"), "488b0d7f48a805", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1186"), "488b05b832a705", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1188"), "488b05b532a705", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1190"), "4c8b25cb31a705", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1192"), "4c8b25ca31a705", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1194"), "488b05a3d3a105", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1196"), "488b059fd3a105", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1198"), "488b150ee90d05", pe_sym("ArenaAttachGlobal1071")),
+        (pe_sym("ArenaAttachAnchor1200"), "488b155ee40d05", pe_sym("ArenaAttachGlobal1073")),
+        (pe_sym("ArenaAttachAnchor1202"), "488b1542e40d05", pe_sym("ArenaAttachGlobal1203")),
+        (pe_sym("ArenaAttachAnchor1204"), "488b0541482004", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1206"), "488b05e4472004", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1208"), "488b055a472004", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1210"), "488b05f4462004", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1212"), "488b057f462004", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1214"), "488b0512462004", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1216"), "488b0596452004", pe_sym("ArenaAttachGlobal1069")),
+        (pe_sym("ArenaAttachAnchor1218"), "488b052c452004", pe_sym("ArenaAttachGlobal1069")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("9c4153")
@@ -5027,25 +5032,25 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = 0x064C0FB3
+    site = pe_sym("RegisterRetailRow179PostFxAcesEffect")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_postfx_aces"))
     code.extend(bytes.fromhex("85c0750a"))
-    jump(thunk, 0x029A4610, b"\xe8")
+    jump(thunk, pe_sym("ArenaAttachSite548"), b"\xe8")
     jump(thunk, site + 5)
     code.extend(bytes.fromhex("83f80174020f0b"))
     jump(thunk, site + 5)
     scene_code.extend(code)
     app_retarget(site, "e858364efc", thunk, b"\xe9")
 
-    site = 0x038480DD
+    site = pe_sym("ArenaSite39")
     original = "803d647ab90701"
     thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {
         "volume": export_iat_rva(b"skylinevice_startup_aces_volume_status"),
         "compute": export_iat_rva(b"skylinevice_startup_postfx_aces_requires_native_compute"),
     })
-    thunk.rel("48833d", 0x0BF1E630 - 1)
+    thunk.rel("48833d", pe_sym("ArenaAttachGlobal1220") - 1)
     thunk.emit("00")
     thunk.rel("0f85", "check_compute")
     thunk.test_mask("volume", 2)
@@ -5060,36 +5065,36 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(thunk.finish())
     app_retarget(site, original, thunk.base, b"\xe9")
 
-    for site, original in ((0x064C35B5, "e866bf70fc"), (0x062A5C80, "e89b9892fc")):
+    for site, original in ((pe_sym("ArenaAttachAnchor1221"), "e866bf70fc"), (pe_sym("ArenaAttachAnchor1222"), "e89b9892fc")):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray.fromhex("574883ec08")
         emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_startup_postfx_aces"))
         code.extend(bytes.fromhex("4883c4085f"))
-        jump(thunk, 0x02BCF520, b"\xe8")
+        jump(thunk, pe_sym("ArenaAttachSite1223"), b"\xe8")
         jump(thunk, site + 5)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
     # Preserve the shared renderer's early no-op gates. Stop an admitted
     # footage pass before any legacy fields on this native-owned record are read.
-    site = 0x064A3DE1
+    site = pe_sym("AdmittedPostFxFootageConsumerBoundary")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    emit_rip(thunk, b"\x48\x8d\x05", 0x0B3E2320)
+    emit_rip(thunk, b"\x48\x8d\x05", pe_sym("g_retailPostFxFootageOwner"))
     code.extend(bytes.fromhex("48398568fdffff75020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x05", 0x0D70F3F0)
+    emit_rip(thunk, b"\x48\x8b\x05", pe_sym("ArenaAttachGlobal550"))
     jump(thunk, site + 7)
     scene_code.extend(code)
     app_retarget(site, "488b0508b62607", thunk, b"\xe9")
 
     # Raw app-device read after the mounted parser resolves its physical offset.
     # Preserve the selected original helper and its inputs on native refusal.
-    site = 0x0840A4D0
+    site = pe_sym("ReadMountedShaderFxdbPhysicalRange")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("575652514883ec084989c0")  # save args, align, mov r8,rax (backing size)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_read_mounted_startup_effect"))
     code.extend(bytes.fromhex("4883c408595a5e5f85c07801c3"))
-    jump(thunk, 0x084096F0)
+    jump(thunk, pe_sym("ReadLegacyAppAprRangeFallback"))
     scene_code.extend(code)
     app_retarget(site, "e81bf2ffff", thunk, b"\xe8")
 
@@ -5183,184 +5188,184 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     for slot in range(6):
         offset = slot * CAMERA_SLOT_STRIDE
         camera_guards.extend((
-            (0x0854EC1C + offset, b"\x31\xdb"),
-            (0x0854ECFB + offset, b"\x48\x83\x3d" + struct.pack("<i", 0x01EAAFC5 - offset) + b"\x00"),
-            (0x0854FA5A + slot * 0x1F, b"\xe9" + struct.pack("<i", 0x07566AEA + slot * 0xF) + b"\x90" * 4),
-            (0x0854FB14 + slot * 0x1C, b"\x4c\x8b\x35" + struct.pack("<i", 0x0625168D - slot * 0x1C)),
+            (pe_sym("ArenaAttachSite1414") + offset, b"\x31\xdb"),
+            (pe_sym("ArenaAttachSite1415") + offset, b"\x48\x83\x3d" + struct.pack("<i", 0x01EAAFC5 - offset) + b"\x00"),
+            (pe_sym("initialize_guest_camera_allocator_tls_cold_branch") + slot * 0x1F, b"\xe9" + struct.pack("<i", 0x07566AEA + slot * 0xF) + b"\x90" * 4),
+            (pe_sym("select_fallback_camera_heap") + slot * 0x1C, b"\x4c\x8b\x35" + struct.pack("<i", 0x0625168D - slot * 0x1C)),
         ))
     for rva, expected in LEGACY_AGGREGATE_READERS + LEGACY_AGGREGATE_WORK + tuple(camera_guards) + (
-        (0x03084042, bytes.fromhex("488b0df7f4e808")),  # scene mip backing extent
-        (0x03084B0E, bytes.fromhex("4c8b2d33eae808")),  # half-resolution mip wrapper
-        (0x03084B1C, bytes.fromhex("488b051deae808")),  # full-resolution mip wrapper
-        (0x0121A981, bytes.fromhex("488b0d788bcf0a")),  # scene-tail writable view bind
-        (0x0121A9CF, bytes.fromhex("488b0d228bcf0a")),  # scene-tail primary backing bind
-        (0x0121AC45, bytes.fromhex("488b159488cf0a")),  # RG32F writable view bind
-        (0x0121C1F8, bytes.fromhex("488b05d972cf0a")),  # RG32F attachment consumer
-        (0x0121C23C, bytes.fromhex("488b059572cf0a")),
-        (0x011E9952, bytes.fromhex("488b0d8f9bd20a")),  # R8 attachment consumer
-        (0x011EA6E5, bytes.fromhex("488b0dfc8dd20a")),
-        (0x0121A8CD, bytes.fromhex("488b0d448ccf0a")),  # RG32UI writable view
-        (0x0121A873, bytes.fromhex("488b0dae8ccf0a")),  # R32UI writable view
-        (0x0121A927, bytes.fromhex("488b0d0a8ccf0a")),  # R8UI writable view
-        (0x06438134, bytes.fromhex("488b05d522af05")),  # second R8 backing
-        (0x062C7290, bytes.fromhex("e87b0b91fb")),  # low-quality display bank attachment
-        (0x062C7488, bytes.fromhex("e8830991fb")),  # alternate low-quality display bank attachment
-        (0x036B1B98, bytes.fromhex("488b0581888708")),  # second R32UI writable view
-        (0x030841B2, bytes.fromhex("488b0d9ff3e808")),  # dimension constant binding
-        (0x064F03AD, bytes.fromhex("488b3da431a205")),  # dimension constant retirement
-        (0x011EC50E, bytes.fromhex("488b3d3bdfd30a")),  # sampled depth attachment consumer
-        (0x011EC51D, bytes.fromhex("4c8b3d2cdfd30a")),
-        (0x011F1F84, bytes.fromhex("4c8b3d9d84d30a")),  # reconstruction depth bind
-        (0x002184EB, bytes.fromhex("488b053e1fd10b")),  # R32F range record
-        (0x0316E9B0, bytes.fromhex("488b1589badb08")),  # mip 0 writable binding
-        (0x0316EA0A, bytes.fromhex("488b1537badb08")),  # mip 1 writable binding
-        (0x011ECB9B, bytes.fromhex("488b1dc6d8d30a")),  # whole bitfield view consumer
-        (0x01203673, bytes.fromhex("488b15e66dd20a")),  # bitfield backing consumer
-        (0x0120EEA4, bytes.fromhex("488b15b5b5d10a")),
-        (0x0633F1A4, bytes.fromhex("488b0db5b2be05")),
-        (0x0645CC00, bytes.fromhex("488b1559d8ac05")),
-        (0x0648A06F, bytes.fromhex("488b15ea03aa05")),
-        (0x0650DEC1, bytes.fromhex("488b1da0c5a105")),
-        (0x00218482, bytes.fromhex("488b055721d10b")),  # small R32F range record
-        (0x011EEA7F, bytes.fromhex("488b057abbd30a")),  # RGBA8 scene attachment bind
-        (0x00937594, bytes.fromhex("488b1d5d36dd0c")),  # scene depth sampled alias
-        (0x011E9959, bytes.fromhex("4c8b3580ca480c")),  # read-only depth variant
-        (0x0020D28E, bytes.fromhex("488b0523d94f0d")),  # depth-only read-only variant
-        (0x011FB79A, bytes.fromhex("488d055fedd20a")),  # stencil-only read-only variant
-        (0x08D3EAE1, bytes.fromhex("488b1dd0c09c04")),  # sampled depth/backing pair
-        (0x002183F2, bytes.fromhex("488b057f20d10b")),  # tile resource ranges
-        (0x00218422, bytes.fromhex("488b055f20d10b")),
-        (0x00218452, bytes.fromhex("488b054f20d10b")),
-        (0x002184B2, bytes.fromhex("488b05df1fd10b")),
-        (0x0316E794, bytes.fromhex("488b15ddbcdb08")),  # tile writable binding
-        (0x0316E7EE, bytes.fromhex("488b1593bcdb08")),
-        (0x02E4A462, bytes.fromhex("488b0557000e09")),  # additional tile backing
-        (0x02E4A505, bytes.fromhex("488b05c4ff0d09")),
-        (0x0525F80F, bytes.fromhex("488b3da2e1d305")),  # active scheduler cleanup
-        (0x0114CC76, bytes.fromhex("e8c5f00a00")),  # regular renderer legacy binding
-        (0x0114D797, bytes.fromhex("e8840d8e00")),  # same finish on null selected target
-        (0x062CCCDE, bytes.fromhex("0fb70d4b571105")),  # legacy AnimImgFilter semantic binding
-        (0x08BCD10C, bytes.fromhex("803dfee9bf0501")),  # dequeued mode-zero job
-        (0x08BE1864, bytes.fromhex("498b5e28488bb3d8900400")),  # legacy partial-start cleanup
-        (0x08BCCA23, bytes.fromhex("498b5e28")),  # legacy post-join context teardown
+        (pe_sym("ArenaAttachAnchor1250"), bytes.fromhex("488b0df7f4e808")),  # scene mip backing extent
+        (pe_sym("ArenaAttachAnchor1251"), bytes.fromhex("4c8b2d33eae808")),  # half-resolution mip wrapper
+        (pe_sym("ArenaAttachAnchor1252"), bytes.fromhex("488b051deae808")),  # full-resolution mip wrapper
+        (pe_sym("ArenaAttachAnchor1253"), bytes.fromhex("488b0d788bcf0a")),  # scene-tail writable view bind
+        (pe_sym("ArenaAttachAnchor1254"), bytes.fromhex("488b0d228bcf0a")),  # scene-tail primary backing bind
+        (pe_sym("ReadRetailSceneFormat10WritableBinding"), bytes.fromhex("488b159488cf0a")),  # RG32F writable view bind
+        (pe_sym("ReadRetailSceneFormat10PrimaryAttachment"), bytes.fromhex("488b05d972cf0a")),  # RG32F attachment consumer
+        (pe_sym("ReadRetailSceneFormat10AlternatePrimaryAttachment"), bytes.fromhex("488b059572cf0a")),
+        (pe_sym("ReadRetailSceneR8UintAttachment"), bytes.fromhex("488b0d8f9bd20a")),  # R8 attachment consumer
+        (pe_sym("ReadRetailSceneAlternateR8UintAttachment"), bytes.fromhex("488b0dfc8dd20a")),
+        (pe_sym("ReadRetailSceneRg32UintWritableBinding"), bytes.fromhex("488b0d448ccf0a")),  # RG32UI writable view
+        (pe_sym("ReadRetailSceneHalfR32UintWritableBinding"), bytes.fromhex("488b0dae8ccf0a")),  # R32UI writable view
+        (pe_sym("ReadRetailSceneQuarterUintWritableBinding"), bytes.fromhex("488b0d0a8ccf0a")),  # R8UI writable view
+        (pe_sym("ReadRetailSceneSecondR8WritableView"), bytes.fromhex("488b05d522af05")),  # second R8 backing
+        (pe_sym("ArenaAttachAnchor1264"), bytes.fromhex("e87b0b91fb")),  # low-quality display bank attachment
+        (pe_sym("ArenaAttachAnchor1265"), bytes.fromhex("e8830991fb")),  # alternate low-quality display bank attachment
+        (pe_sym("ReadRetailSceneFullResolutionR32UintWritableBinding"), bytes.fromhex("488b0581888708")),  # second R32UI writable view
+        (pe_sym("BindRetailSceneDimensionConstants"), bytes.fromhex("488b0d9ff3e808")),  # dimension constant binding
+        (pe_sym("ReadRetailSceneDimensionConstantsForRetirement"), bytes.fromhex("488b3da431a205")),  # dimension constant retirement
+        (pe_sym("ReadRetailSceneSampledDepthAttachment"), bytes.fromhex("488b3d3bdfd30a")),  # sampled depth attachment consumer
+        (pe_sym("ReadRetailSceneSampledDepthAttachmentAlternate"), bytes.fromhex("4c8b3d2cdfd30a")),
+        (pe_sym("ArenaAttachAnchor1271"), bytes.fromhex("4c8b3d9d84d30a")),  # reconstruction depth bind
+        (pe_sym("ArenaAttachAnchor1272"), bytes.fromhex("488b053e1fd10b")),  # R32F range record
+        (pe_sym("ArenaAttachAnchor1273"), bytes.fromhex("488b1589badb08")),  # mip 0 writable binding
+        (pe_sym("ArenaAttachAnchor1274"), bytes.fromhex("488b1537badb08")),  # mip 1 writable binding
+        (pe_sym("ReadRetailSceneTailBufferCompanionForRange"), bytes.fromhex("488b1dc6d8d30a")),  # whole bitfield view consumer
+        (pe_sym("ArenaAttachAnchor1276"), bytes.fromhex("488b15e66dd20a")),  # bitfield backing consumer
+        (pe_sym("ArenaAttachAnchor1277"), bytes.fromhex("488b15b5b5d10a")),
+        (pe_sym("ArenaAttachAnchor1278"), bytes.fromhex("488b0db5b2be05")),
+        (pe_sym("ArenaAttachAnchor1279"), bytes.fromhex("488b1559d8ac05")),
+        (pe_sym("ArenaAttachAnchor1280"), bytes.fromhex("488b15ea03aa05")),
+        (pe_sym("ArenaAttachAnchor1281"), bytes.fromhex("488b1da0c5a105")),
+        (pe_sym("ArenaAttachAnchor1282"), bytes.fromhex("488b055721d10b")),  # small R32F range record
+        (pe_sym("ArenaAttachAnchor1283"), bytes.fromhex("488b057abbd30a")),  # RGBA8 scene attachment bind
+        (pe_sym("ArenaAttachAnchor1284"), bytes.fromhex("488b1d5d36dd0c")),  # scene depth sampled alias
+        (pe_sym("ArenaAttachAnchor1285"), bytes.fromhex("4c8b3580ca480c")),  # read-only depth variant
+        (pe_sym("ArenaAttachAnchor1286"), bytes.fromhex("488b0523d94f0d")),  # depth-only read-only variant
+        (pe_sym("SelectRetailSceneReconstructionDepth01Alias"), bytes.fromhex("488d055fedd20a")),  # stencil-only read-only variant
+        (pe_sym("ArenaAttachAnchor1288"), bytes.fromhex("488b1dd0c09c04")),  # sampled depth/backing pair
+        (pe_sym("ArenaAttachAnchor1289"), bytes.fromhex("488b057f20d10b")),  # tile resource ranges
+        (pe_sym("ArenaAttachAnchor1290"), bytes.fromhex("488b055f20d10b")),
+        (pe_sym("ArenaAttachAnchor1291"), bytes.fromhex("488b054f20d10b")),
+        (pe_sym("ArenaAttachAnchor1292"), bytes.fromhex("488b05df1fd10b")),
+        (pe_sym("ArenaAttachAnchor1293"), bytes.fromhex("488b15ddbcdb08")),  # tile writable binding
+        (pe_sym("ArenaAttachAnchor1294"), bytes.fromhex("488b1593bcdb08")),
+        (pe_sym("ArenaAttachAnchor1295"), bytes.fromhex("488b0557000e09")),  # additional tile backing
+        (pe_sym("ArenaAttachAnchor1296"), bytes.fromhex("488b05c4ff0d09")),
+        (pe_sym("SelectActiveSchedulerCleanupRoots"), bytes.fromhex("488b3da2e1d305")),  # active scheduler cleanup
+        (pe_sym("BindRetailRegularSelectedColor"), bytes.fromhex("e8c5f00a00")),  # regular renderer legacy binding
+        (pe_sym("FinishRetailRegularFrameAfterNullTarget"), bytes.fromhex("e8840d8e00")),  # same finish on null selected target
+        (pe_sym("ReadRetailAnimImgFilterFirstSemanticForBind"), bytes.fromhex("0fb70d4b571105")),  # legacy AnimImgFilter semantic binding
+        (pe_sym("GuardRetailModeZeroWorkerJobBeforeContextUse"), bytes.fromhex("803dfee9bf0501")),  # dequeued mode-zero job
+        (pe_sym("ReadRetailModeZeroPrimaryForPartialCleanup"), bytes.fromhex("498b5e28488bb3d8900400")),  # legacy partial-start cleanup
+        (pe_sym("ReadRetailModeZeroPrimaryForRetirement"), bytes.fromhex("498b5e28")),  # legacy post-join context teardown
         # r54-q1: 0114CCEE (alternate post-clear camera) is a native thunk in
         # installers/frame/attach_ps5_regular_alias_camera.py.
-        (0x0114D9D4, bytes.fromhex("e8e716e201")),  # alternate regular compositor
-        (0x0114DA4D, bytes.fromhex("e8eeff3b05")),  # alternate regular terminal output
+        (pe_sym("CompositeRetailAlternateRegularSource"), bytes.fromhex("e8e716e201")),  # alternate regular compositor
+        (pe_sym("SelectRetailAlternateRegularPrimaryProducer"), bytes.fromhex("e8eeff3b05")),  # alternate regular terminal output
         # r33-z1: 0114D4BE (colorless rebind) and 0114D77D (selected-color fallback)
         # are native thunks in attach_ps5_regular_mode1.py.
-        (0x053187E3, bytes.fromhex("488b050e66ca05")),
-        (0x05318874, bytes.fromhex("488b059565ca05")),
-        (0x05318C07, bytes.fromhex("488b05ea61ca05")),
-        (0x05318EDA, bytes.fromhex("488b052f5fca05")),
-        (0x064EFFCB, bytes.fromhex("4c8b350635a205")),  # legacy retirement of the tail group
-        (0x064F028B, bytes.fromhex("4c8b35ae32a205")),  # legacy scene mip retirement
+        (pe_sym("ArenaAttachAnchor1306"), bytes.fromhex("488b050e66ca05")),
+        (pe_sym("ArenaAttachAnchor1307"), bytes.fromhex("488b059565ca05")),
+        (pe_sym("ArenaAttachAnchor1308"), bytes.fromhex("488b05ea61ca05")),
+        (pe_sym("ArenaAttachAnchor1309"), bytes.fromhex("488b052f5fca05")),
+        (pe_sym("ReadRetailSceneFormat10TargetForRetirement"), bytes.fromhex("4c8b350635a205")),  # legacy retirement of the tail group
+        (pe_sym("ArenaAttachAnchor1311"), bytes.fromhex("4c8b35ae32a205")),  # legacy scene mip retirement
         # The packed primary readers 2F318E5, 2F31979, 36B3F34 and 931DBF and the
         # writable-companion readers 92FE51 / 9304D9 (PE 0093FE51 / 009404D9) are
         # served by the native CPU objects (PackedSceneRecord, PackedSceneBacking,
         # companion record). The companion readers only copy the pointer into the
         # ctx+0x39C0 slot table; the slot consumers resolve it through the reader
         # choke (startup_packed_scene_reader).
-        (0x03849ACF, bytes.fromhex("488b05fa086e08")),  # half-size primary layout reader
-        (0x0384A471, bytes.fromhex("488b0558ff6d08")),  # half-size primary extent reader
-        (0x03849E28, bytes.fromhex("4c8d25c1056e08")),  # half-size sampled records
-        (0x03849FC8, bytes.fromhex("488d1d11046e08")),  # first two writable records
-        (0x0384A17E, bytes.fromhex("488b0533026e08")),  # third writable record
-        (0x03850E47, bytes.fromhex("488d1582956d08")),  # half-size primary records
-        (0x03850E55, bytes.fromhex("488d3d64956d08")),  # third sampled record
-        (0x06439F44, bytes.fromhex("488d158504af05")),  # half-size primary record binding
-        (0x08554784, bytes.fromhex("e9d928560790909090")),  # nested allocator TLS initialization
-        (0x085547A3, bytes.fromhex("e9e828560790909090")),
-        (0x085547C2, bytes.fromhex("e9f728560790909090")),
-        (0x085547FD, bytes.fromhex("4c8b35a4c92406")),  # nested fallback allocator
-        (0x0855484A, bytes.fromhex("4c8b3557c92406")),
-        (0x08554866, bytes.fromhex("4c8b353bc92406")),
-        (0x08554660, bytes.fromhex("31c0")),  # null nested child
-        (0x085546BD, bytes.fromhex("31c0")),
-        (0x085546E3, bytes.fromhex("31db")),  # null nested parent
-        (0x085546F6, bytes.fromhex("b800000080")),  # wait signaler unresolved for nonzero count
-        (0x08AF8BC0, bytes.fromhex("554889e541574156")),  # legacy streaming allocation
-        (0x021AA830, bytes.fromhex("554889e55350488b")),  # legacy scheduler flush
-        (0x085159A4, bytes.fromhex("ff104989c44885c0")),  # legacy slab shader copy
-        (0x08515AEF, bytes.fromhex("ff104885c0750f80")),
-        (0x085580D3, bytes.fromhex("4c8db54cfeffff")),  # unported unbuffered FXDB route
-        (0x08558274, bytes.fromhex("e807b9a5f8")),  # legacy common semantic registration
-        (0x085583E0, bytes.fromhex("e8bbd4fbff")),  # first FXDB shader family
-        (0x0851611E, bytes.fromhex("ff104885c0")),  # first original shader code backing
-        (0x08523216, bytes.fromhex("e86509a9f8")),  # legacy compute extension registration
-        (0x085503C9, bytes.fromhex("8b0d3119e905")),  # legacy mipmap parameter owner
-        (0x08550584, bytes.fromhex("488b3d5d17e905")),  # legacy mipmap pass bind
-        (0x08C945AC, bytes.fromhex("488b05c572b305")),  # legacy im rectangle recipe
-        (0x001593AD, bytes.fromhex("8b0d1589280e")),  # legacy 2D array descriptor index
-        (0x001593B8, bytes.fromhex("8b0d0a89280e")),
-        (0x001593C3, bytes.fromhex("8b0dff88280e")),
-        (0x00366365, bytes.fromhex("8b0d4db9070e")),  # legacy sampled descriptor indices
-        (0x0036653D, bytes.fromhex("8b0d89b7070e")),
-        (0x00366548, bytes.fromhex("8b0d72b7070e")),
-        (0x0855AD43, bytes.fromhex("488d0d866fe805")),  # legacy borrowed 1D view
-        (0x00939A1D, bytes.fromhex("488b352482aa0d")),  # legacy volume/default binds
-        (0x0093601E, bytes.fromhex("488b35c33ee40d")),  # original white default bind
-        (0x084F5565, bytes.fromhex("488b3d04c7ee05")),  # legacy default texture teardown
-        (0x06F880FE, bytes.fromhex("488b05633a8407")),  # unported secondary extent branch
-        (0x0319D693, bytes.fromhex("e9b82c6a0c90909090")),  # queued frame compute
-        (0x0319D6BB, bytes.fromhex("e84029e7fc")),  # weak queue-selection callback
-        (0x0319D8D9, bytes.fromhex("488b8d28ffffff")),  # unported marker completion
-        (0x0319D712, bytes.fromhex("8b05a0de620b")),  # unported scheduler status arm
-        (0x0319D74E, bytes.fromhex("83f8030f8546")),  # unported scheduler request arm
-        (0x06F7522D, bytes.fromhex("8b405ca801")),  # unsupported scheduler cleanup root
-        (0x002FDA8A, bytes.fromhex("807d8400")),  # nonempty deferred work root
-        (0x002FDB0A, bytes.fromhex("488d3d9f2cc70d")),  # nonempty second deferred root
-        (0x03956310, bytes.fromhex("554889e5415653")),  # retired im binding producer
-        (0x08531F70, bytes.fromhex("554889e5")),  # legacy flip owner
-        (0x0853232E, bytes.fromhex("e8cd56a400")),  # unreachable console rate change
-        (0x065574FC, bytes.fromhex("41b7ffe933ffffff")),  # retired empty-im branch
-        (0x06558E30, bytes.fromhex("4885ff")),  # legacy callback registration
-        (0x06558E50, bytes.fromhex("4885ff")),
-        (0x06558E70, bytes.fromhex("554889e5")),  # legacy callback execution
-        (0x065592A0, bytes.fromhex("4885ff")),
-        (0x0655ABE0, bytes.fromhex("4885ff")),
-        (0x0132FDAA, bytes.fromhex("e851e80100")),  # untranslated root update producers
-        (0x01343C28, bytes.fromhex("e8d3a90000")),
-        (0x01344099, bytes.fromhex("e862a50000")),
-        (0x01218295, bytes.fromhex("488b1de4e6e20a")),  # alternate legacy root readers
-        (0x012184AE, bytes.fromhex("488b1ddbe4e20a")),
-        (0x01218619, bytes.fromhex("488b1d68e3e20a")),
-        (0x06F77EBF, bytes.fromhex("488b3b")),  # legacy root release
-        (0x06F77F24, bytes.fromhex("488b3b")),
-        (0x06F77F89, bytes.fromhex("488b3b")),
-        (0x0253AEE0, bytes.fromhex("554889e5415653")),  # legacy im lookup and binding
-        (0x02532500, bytes.fromhex("e87bdc6f00")),  # legacy im aggregate backing
-        (0x0198B3A0, bytes.fromhex("554889e5415741565350")),  # legacy im position draw
-        (0x035BEBD2, bytes.fromhex("0fb61597cc200b")),  # untranslated im technique draw
-        (0x035BEA92, bytes.fromhex("488b3d4fb41b0b")),  # legacy white default sampler input
-        (0x06F770D9, bytes.fromhex("488b3de8cb4107")),  # first legacy im aggregate teardown
-        (0x06F78060, bytes.fromhex("488b3d61bc4107")),  # second legacy im aggregate teardown
-        (0x08526025, bytes.fromhex("e8e62ea500")),  # console pass interpolant mapping
-        (0x0852604F, bytes.fromhex("e8cc2ea500")),  # console pass primitive state
-        (0x084F5445, bytes.fromhex("488b1d0ccbf005")),  # unported nested owner teardown
-        (0x019989BF, bytes.fromhex("e83c7667fe")),  # untranslated weak context hook
-        (0x019989D0, bytes.fromhex("554889e54157")),  # legacy GPU frame begin
-        (0x0199873E, bytes.fromhex("e9018edf0d90909090")),  # legacy auxiliary bind
-        (0x01998874, bytes.fromhex("e9558ddf0d90909090")),  # legacy secondary bind
-        (0x01998913, bytes.fromhex("41807f0c01")),  # legacy prior timer events
-        (0x01761EA4, bytes.fromhex("488b15a500ca0c")),
-        (0x01A2DA0F, bytes.fromhex("4c8b353a459d0c")),
-        (0x01A2DC91, bytes.fromhex("488b05b8429d0c")),
-        (0x084F57DE, bytes.fromhex("488b3d6bc7f005")),  # retired guest timer teardown
-        (0x084F57FF, bytes.fromhex("488b1df2c6ee05")),  # legacy font teardown
-        (0x0197D692, bytes.fromhex("488d0d072da60c")),  # zero camera-mask constant binding
-        (0x011F0C2F, bytes.fromhex("488d0d6af71e0d")),  # reset default camera binding
-        (0x0197D630, bytes.fromhex("554889e5")),  # camera context update entry
-        (0x011F0630, bytes.fromhex("554889e5")),  # renderer context reset entry
-        (0x084F585E, bytes.fromhex("e82d6de2fa")),  # legacy constant teardown
-        (0x0854FD0E, bytes.fromhex("e928fdffff")),  # resumed legacy allocation failure
-        (0x0473C9CF, bytes.fromhex("e8cc21e103")),  # other camera initializer caller
-        (0x0197BC75, bytes.fromhex("48c745d000000000")),  # constructor renderer branch
+        (pe_sym("ArenaAttachAnchor1312"), bytes.fromhex("488b05fa086e08")),  # half-size primary layout reader
+        (pe_sym("ArenaAttachAnchor1313"), bytes.fromhex("488b0558ff6d08")),  # half-size primary extent reader
+        (pe_sym("ArenaAttachAnchor1314"), bytes.fromhex("4c8d25c1056e08")),  # half-size sampled records
+        (pe_sym("ArenaAttachAnchor1315"), bytes.fromhex("488d1d11046e08")),  # first two writable records
+        (pe_sym("ArenaAttachAnchor1316"), bytes.fromhex("488b0533026e08")),  # third writable record
+        (pe_sym("ArenaAttachAnchor1317"), bytes.fromhex("488d1582956d08")),  # half-size primary records
+        (pe_sym("ArenaAttachAnchor1318"), bytes.fromhex("488d3d64956d08")),  # third sampled record
+        (pe_sym("ArenaAttachAnchor1319"), bytes.fromhex("488d158504af05")),  # half-size primary record binding
+        (pe_sym("ArenaAttachAnchor1320"), bytes.fromhex("e9d928560790909090")),  # nested allocator TLS initialization
+        (pe_sym("ArenaAttachAnchor1321"), bytes.fromhex("e9e828560790909090")),
+        (pe_sym("ArenaAttachAnchor1322"), bytes.fromhex("e9f728560790909090")),
+        (pe_sym("ArenaAttachAnchor1323"), bytes.fromhex("4c8b35a4c92406")),  # nested fallback allocator
+        (pe_sym("ArenaAttachAnchor1324"), bytes.fromhex("4c8b3557c92406")),
+        (pe_sym("ArenaAttachAnchor1325"), bytes.fromhex("4c8b353bc92406")),
+        (pe_sym("ArenaAttachAnchor1326"), bytes.fromhex("31c0")),  # null nested child
+        (pe_sym("ArenaAttachAnchor1327"), bytes.fromhex("31c0")),
+        (pe_sym("ArenaAttachAnchor1328"), bytes.fromhex("31db")),  # null nested parent
+        (pe_sym("ArenaAttachAnchor1329"), bytes.fromhex("b800000080")),  # wait signaler unresolved for nonzero count
+        (pe_sym("ArenaAttachAnchor1330"), bytes.fromhex("554889e541574156")),  # legacy streaming allocation
+        (pe_sym("FlushRetailLegacyAprScopeLane"), bytes.fromhex("554889e55350488b")),  # legacy scheduler flush
+        (pe_sym("ArenaAttachAnchor1332"), bytes.fromhex("ff104989c44885c0")),  # legacy slab shader copy
+        (pe_sym("ArenaAttachAnchor1333"), bytes.fromhex("ff104885c0750f80")),
+        (pe_sym("ArenaAttachAnchor1334"), bytes.fromhex("4c8db54cfeffff")),  # unported unbuffered FXDB route
+        (pe_sym("RegisterFxdbCommonSemantics"), bytes.fromhex("e807b9a5f8")),  # legacy common semantic registration
+        (pe_sym("read_first_nonempty_effect_database_vertex_family"), bytes.fromhex("e8bbd4fbff")),  # first FXDB shader family
+        (pe_sym("allocate_console_effect_stage_code_backing"), bytes.fromhex("ff104885c0")),  # first original shader code backing
+        (pe_sym("RegisterRetailMaterializedComputeExtension"), bytes.fromhex("e86509a9f8")),  # legacy compute extension registration
+        (pe_sym("SizeRetailMipmapParameterScratchFromParent"), bytes.fromhex("8b0d3119e905")),  # legacy mipmap parameter owner
+        (pe_sym("BindRetailMipmapEffectAndSemanticSources"), bytes.fromhex("488b3d5d17e905")),  # legacy mipmap pass bind
+        (pe_sym("BindRetailImTransientRectangleLayout"), bytes.fromhex("488b05c572b305")),  # legacy im rectangle recipe
+        (pe_sym("ArenaAttachAnchor1342"), bytes.fromhex("8b0d1589280e")),  # legacy 2D array descriptor index
+        (pe_sym("ArenaAttachAnchor1343"), bytes.fromhex("8b0d0a89280e")),
+        (pe_sym("ArenaAttachAnchor1344"), bytes.fromhex("8b0dff88280e")),
+        (pe_sym("ArenaAttachAnchor1345"), bytes.fromhex("8b0d4db9070e")),  # legacy sampled descriptor indices
+        (pe_sym("ArenaAttachAnchor1346"), bytes.fromhex("8b0d89b7070e")),
+        (pe_sym("ArenaAttachAnchor1347"), bytes.fromhex("8b0d72b7070e")),
+        (pe_sym("ArenaAttachAnchor1348"), bytes.fromhex("488d0d866fe805")),  # legacy borrowed 1D view
+        (pe_sym("ArenaAttachAnchor1349"), bytes.fromhex("488b352482aa0d")),  # legacy volume/default binds
+        (pe_sym("ArenaAttachAnchor1350"), bytes.fromhex("488b35c33ee40d")),  # original white default bind
+        (pe_sym("ArenaAttachAnchor1351"), bytes.fromhex("488b3d04c7ee05")),  # legacy default texture teardown
+        (pe_sym("GuardUnsupportedSecondaryExtentForAppSettings"), bytes.fromhex("488b05633a8407")),  # unported secondary extent branch
+        (pe_sym("ArenaAttachAnchor1353"), bytes.fromhex("e9b82c6a0c90909090")),  # queued frame compute
+        (pe_sym("ArenaAttachAnchor1354"), bytes.fromhex("e84029e7fc")),  # weak queue-selection callback
+        (pe_sym("ArenaAttachAnchor1355"), bytes.fromhex("488b8d28ffffff")),  # unported marker completion
+        (pe_sym("ArenaAttachAnchor1356"), bytes.fromhex("8b05a0de620b")),  # unported scheduler status arm
+        (pe_sym("ArenaAttachAnchor1357"), bytes.fromhex("83f8030f8546")),  # unported scheduler request arm
+        (pe_sym("GuardNonNullRetailWorkerCleanupRoot"), bytes.fromhex("8b405ca801")),  # unsupported scheduler cleanup root
+        (pe_sym("ArenaAttachAnchor1359"), bytes.fromhex("807d8400")),  # nonempty deferred work root
+        (pe_sym("ArenaAttachAnchor1360"), bytes.fromhex("488d3d9f2cc70d")),  # nonempty second deferred root
+        (pe_sym("ArenaAttachAnchor1361"), bytes.fromhex("554889e5415653")),  # retired im binding producer
+        (pe_sym("FinalizeRetailPrimaryOutputFrame"), bytes.fromhex("554889e5")),  # legacy flip owner
+        (pe_sym("call_sceVideoOutSetFlipRate_852232e"), bytes.fromhex("e8cd56a400")),  # unreachable console rate change
+        (pe_sym("ArenaAttachAnchor1364"), bytes.fromhex("41b7ffe933ffffff")),  # retired empty-im branch
+        (pe_sym("ArenaAttachAnchor1365"), bytes.fromhex("4885ff")),  # legacy callback registration
+        (pe_sym("ArenaAttachAnchor1366"), bytes.fromhex("4885ff")),
+        (pe_sym("ArenaAttachAnchor1367"), bytes.fromhex("554889e5")),  # legacy callback execution
+        (pe_sym("ArenaAttachAnchor1368"), bytes.fromhex("4885ff")),
+        (pe_sym("ArenaAttachAnchor1369"), bytes.fromhex("4885ff")),
+        (pe_sym("DemandSelectedFirstRootForLaterCpuWrite"), bytes.fromhex("e851e80100")),  # untranslated root update producers
+        (pe_sym("MapRetailSecondRootBeforeLaterSourceCopy"), bytes.fromhex("e8d3a90000")),
+        (pe_sym("MapRetailThirdRootBeforeLaterCpuWrites"), bytes.fromhex("e862a50000")),
+        (pe_sym("ArenaAttachAnchor1373"), bytes.fromhex("488b1de4e6e20a")),  # alternate legacy root readers
+        (pe_sym("ArenaAttachAnchor1374"), bytes.fromhex("488b1ddbe4e20a")),
+        (pe_sym("ArenaAttachAnchor1375"), bytes.fromhex("488b1d68e3e20a")),
+        (pe_sym("ReleaseRetailFirstRootChildrenAtTeardown"), bytes.fromhex("488b3b")),  # legacy root release
+        (pe_sym("ReleaseRetailSecondRootChildrenAtTeardown"), bytes.fromhex("488b3b")),
+        (pe_sym("ReleaseRetailThirdRootChildrenAtTeardown"), bytes.fromhex("488b3b")),
+        (pe_sym("BuildRetailImPredecessorAndNativeHandoff"), bytes.fromhex("554889e5415653")),  # legacy im lookup and binding
+        (pe_sym("CreateRetailImColdBufferAggregate"), bytes.fromhex("e87bdc6f00")),  # legacy im aggregate backing
+        (pe_sym("ConsumeColdRetailImPositionRecipeAndAggregate"), bytes.fromhex("554889e5415741565350")),  # legacy im position draw
+        (pe_sym("ArenaAttachAnchor1382"), bytes.fromhex("0fb61597cc200b")),  # untranslated im technique draw
+        (pe_sym("ArenaAttachAnchor1383"), bytes.fromhex("488b3d4fb41b0b")),  # legacy white default sampler input
+        (pe_sym("LoadRetailImAggregateForFirstTeardown"), bytes.fromhex("488b3de8cb4107")),  # first legacy im aggregate teardown
+        (pe_sym("LoadRetailImAggregateForSecondTeardown"), bytes.fromhex("488b3d61bc4107")),  # second legacy im aggregate teardown
+        (pe_sym("call_sceAgcCreateInterpolantMapping_10000_8516025"), bytes.fromhex("e8e62ea500")),  # console pass interpolant mapping
+        (pe_sym("call_sceAgcCreatePrimState_851604f"), bytes.fromhex("e8cc2ea500")),  # console pass primitive state
+        (pe_sym("load_nested_renderer_tail_state_for_teardown"), bytes.fromhex("488b1d0ccbf005")),  # unported nested owner teardown
+        (pe_sym("ArenaAttachAnchor1389"), bytes.fromhex("e83c7667fe")),  # untranslated weak context hook
+        (pe_sym("BeginRendererFrameRecording"), bytes.fromhex("554889e54157")),  # legacy GPU frame begin
+        (pe_sym("begin_auxiliary_startup_target_preparation"), bytes.fromhex("e9018edf0d90909090")),  # legacy auxiliary bind
+        (pe_sym("GuardRetailSecondaryFrameContextFetch"), bytes.fromhex("e9558ddf0d90909090")),  # legacy secondary bind
+        (pe_sym("test_active_context_before_prior_timing_event"), bytes.fromhex("41807f0c01")),  # legacy prior timer events
+        (pe_sym("ArenaAttachAnchor1394"), bytes.fromhex("488b15a500ca0c")),
+        (pe_sym("ReadSeparateFrameEndTimerOwner"), bytes.fromhex("4c8b353a459d0c")),
+        (pe_sym("ArenaAttachAnchor1396"), bytes.fromhex("488b05b8429d0c")),
+        (pe_sym("ArenaAttachAnchor1397"), bytes.fromhex("488b3d6bc7f005")),  # retired guest timer teardown
+        (pe_sym("load_startup_font_for_teardown"), bytes.fromhex("488b1df2c6ee05")),  # legacy font teardown
+        (pe_sym("load_camera_trailing_record_for_context_constants"), bytes.fromhex("488d0d072da60c")),  # zero camera-mask constant binding
+        (pe_sym("select_zero_camera_constant_record_for_reset"), bytes.fromhex("488d0d6af71e0d")),  # reset default camera binding
+        (pe_sym("UpdateCameraConstantBinding"), bytes.fromhex("554889e5")),  # camera context update entry
+        (pe_sym("ResetCameraAndDefaultConstantBinding"), bytes.fromhex("554889e5")),  # renderer context reset entry
+        (pe_sym("release_camera_trailing_record_on_teardown"), bytes.fromhex("e82d6de2fa")),  # legacy constant teardown
+        (pe_sym("ArenaAttachAnchor1404"), bytes.fromhex("e928fdffff")),  # resumed legacy allocation failure
+        (pe_sym("call_camera_owner_from_separate_site"), bytes.fromhex("e8cc21e103")),  # other camera initializer caller
+        (pe_sym("ArenaAttachAnchor1406"), bytes.fromhex("48c745d000000000")),  # constructor renderer branch
         # The Toolkit owner verifies both stock callers (0x0199A2C7,
         # 0x022FDDAE) and owns the shared entry at 0x022FDE80.
-        (0x0253D281, bytes.fromhex("488d0d707fe80b")),
-        (0x0364D84D, bytes.fromhex("488b3d7cb9120b")),
-        (0x0364D984, bytes.fromhex("488b3d45b8120b")),
+        (pe_sym("select_config_pair_Clear"), bytes.fromhex("488d0d707fe80b")),
+        (pe_sym("ArenaAttachAnchor1408"), bytes.fromhex("488b3d7cb9120b")),
+        (pe_sym("ArenaAttachAnchor1409"), bytes.fromhex("488b3d45b8120b")),
     ):
         at = file_offset(rva, len(expected))
         if data[at:at + len(expected)] != expected:
@@ -5425,6 +5430,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--symbols", type=Path, help="resolved ELF symbols (default: retail 1.0 carrier)")
+    parser.add_argument("--elf", type=Path, help="unwrapped eboot; verify --symbols or select it by SHA-256")
+    parser.add_argument("--symbols-dir", type=Path, help="search this directory for <eboot SHA-256>.tsv")
+    parser.add_argument("--stock-pe-sha256", default=EXPECTED_PE, help="verified stock conversion digest (requires --elf for an alternate PE)")
     parser.add_argument("--observe-txd-descriptors", action="store_true")
     parser.add_argument("--observe-map-stream", action="store_true")
     parser.add_argument("--arm-c11-aliases", action="store_true", help="enable the four C11 alias routes")
@@ -5438,6 +5447,11 @@ def main():
                         help="compatibility flag; the 20 MiB startup arena is always native")
     parser.add_argument("--arm-c26", action="store_true", help="offline C26 planner + reader fixture; do not boot without the pass provider")
     args = parser.parse_args()
+    stock_sha = args.stock_pe_sha256.lower()
+    if len(stock_sha) != 64 or any(c not in "0123456789abcdef" for c in stock_sha):
+        parser.error("--stock-pe-sha256 requires an exact SHA-256 digest")
+    if stock_sha != EXPECTED_PE and args.elf is None:
+        parser.error("an alternate stock PE digest requires --elf and its resolved table")
     result = attach(
         bytearray(args.input.read_bytes()),
         observe_txd_descriptors=args.observe_txd_descriptors,
@@ -5445,9 +5459,11 @@ def main():
         arm_c11_aliases=args.arm_c11_aliases, arm_c26=args.arm_c26, arm_p2_c11_cont=args.arm_p2_c11_cont,
         arm_p5_shadowzcm=args.arm_p5_shadowzcm, arm_input=args.arm_input,
         arm_heap_slab=args.arm_heap_slab, arm_startup_arena=args.arm_startup_arena,
+        stock_pe_sha256=stock_sha,
     )
     with args.output.open("xb") as out:
         out.write(result)
+    write_runtime(args.output.with_name(SIDECAR), table())
 
 
 if __name__ == "__main__":

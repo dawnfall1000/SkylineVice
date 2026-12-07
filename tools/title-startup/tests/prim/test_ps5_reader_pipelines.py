@@ -11,7 +11,7 @@ real reader-draw path on a real Vulkan device.
    engine-shaped memory. Pixels are read back from the RTX 5080.
 3. SPIR-V audit / Wave64 policy unit checks, pipeline-cache accounting, identified-but-unlowered pass
    diagnostics, and a census of the catalog (mounted final-init FXDB and the local dump
-   G:/GTAVIPS5/shaders.rpf) against the lowering registry.
+   $SKYLINEVICE_DUMP/shaders.rpf) against the lowering registry.
 """
 
 from pathlib import Path as _SV_Path
@@ -31,6 +31,10 @@ import argparse
 import ctypes as C
 import mmap
 from pathlib import Path
+
+import sys as _dump_sys
+_dump_sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from dump_path import optional_shaders_rpf
 import re
 import struct
 import subprocess
@@ -53,7 +57,6 @@ ROOT = _SV_ROOT
 OUT = ROOT / 'target/wk-pipelines'
 SRC = ROOT / 'crates/skylinevice-arena-host/src'
 FXDB = ROOT / 'target/ps5-fxdb-mounted-input.bin'
-DUMP = Path('G:/GTAVIPS5/shaders.rpf')
 NO_DUMP = False
 U64, I32, U32 = struct.Struct('<Q'), struct.Struct('<i'), struct.Struct('<I')
 PE = lambda va: va + 0x10000
@@ -239,7 +242,8 @@ def audit_and_census(dll, check):
           n != 0xFFFFFFFF and n == len(lines) and sorted(l[6] for l in lowered) == ['ImDefaultPosCpv', 'SfSolid', 'SfTex'])
     owned = [l for l in lines if l[5] == 'owned-elsewhere']
     check(f'census: passes owned by bespoke producers are labelled, not claimed ({len(owned)})', len(owned) >= 1)
-    if DUMP.exists() and not NO_DUMP:
+    DUMP = None if NO_DUMP else optional_shaders_rpf()
+    if DUMP is not None and DUMP.is_file():
         with DUMP.open('rb') as fh:
             fh.seek(0xE980000)
             same = fh.read(FXDB.stat().st_size) == FXDB.read_bytes()
@@ -256,7 +260,7 @@ def audit_and_census(dll, check):
             for l in lines:
                 kinds[l[5]] = kinds.get(l[5], 0) + 1
             by = {(l[0], l[1]): l for l in lines if l[5] == 'lowered'}
-            check(f'census (local dump G:/GTAVIPS5/shaders.rpf, final-init member at 0xE980000): {n} graphics passes {kinds}; '
+            check(f'census (local dump $SKYLINEVICE_DUMP/shaders.rpf, final-init member at 0xE980000): {n} graphics passes {kinds}; '
                   f'lowered {sorted(l[6] for l in by.values())}',
                   n == len(lines) and sorted(l[6] for l in by.values()) == ['ImDefaultPosCpv', 'SfSolid', 'SfTex'])
             # the dump catalog links the same stage pairs as the mounted final-init catalog

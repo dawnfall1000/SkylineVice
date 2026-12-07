@@ -13,14 +13,15 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import (
     MIRROR_NESTED_ANCHORS, _BASE, _BUFFERS, _BUFFER_VIEWS, _NESTED,
     _NESTED_GEOMETRY as _MIRROR_GEOMETRY, _Thunk, mirror_nested_owner_or_trap,
 )
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
-_ROW = (0x0386E859, 0x0299784A)
-_OWNER = 0x0BF1FDB0
+_ROW = (sym("Row180SubsurfaceHalfTargetAnchorsAnchor12"), sym("Row180EffectsRow180EffectsSite5"))
+_OWNER = sym("Row180NestedSubsurfaceOwner")
 _ACTIVE = b"skylinevice_row180_nested_subsurface_active"
 _GEOMETRY = b"skylinevice_prepare_row180_nested_geometry"
 _KINDS = ("image", "image_view", "buffer", "buffer_view")
@@ -30,33 +31,33 @@ _MIRROR_EXPORTS = {kind: f"skylinevice_create_mirror_nested_{kind}".encode() for
 # published at 0BF1FBA0 by 038693D0, entered through 03869A40 -> 038693D0 -> JMP
 # 0386E900 from 03869510 (caller 064D69D0). Additive: row 180 and mirror arms are
 # byte-for-byte the same instructions as before.
-_THIRD = (0x03869A45, 0x064D69D5)
-_THIRD_CELL = 0x0BF1FBA0
+_THIRD = (sym("Row180NestedSubsurfaceThirdSite5"), sym("Row180NestedSubsurfaceThirdSite6"))
+_THIRD_CELL = sym("Row180NestedSubsurfaceThirdCell")
 _THIRD_ACTIVE = b"skylinevice_ph_g4_nested_bank_active"
 _THIRD_GEOMETRY = b"skylinevice_prepare_ph_g4_nested_geometry"
 _THIRD_EXPORTS = {kind: f"skylinevice_create_ph_g4_nested_{kind}".encode() for kind in _KINDS}
 _THIRD_ANCHORS = (
-    (0x038693E1, "488b3db8676b08"),   # rdi = [0BF1FBA0]
-    (0x03869469, "48893d30676b08"),   # [0BF1FBA0] = rdi
-    (0x0386948F, "e96c540000"),       # tail JMP 0386E900
-    (0x03869A40, "e88bf9ffff"),       # CALL 038693D0, return 03869A45
-    (0x064D69D0, "e83b2b39fd"),       # CALL 03869510, return 064D69D5
+    (sym("Row180NestedSubsurfaceThirdAnchorsAnchor7"), "488b3db8676b08"),   # rdi = [0BF1FBA0]
+    (sym("Row180NestedSubsurfaceThirdAnchorsAnchor8"), "48893d30676b08"),   # [0BF1FBA0] = rdi
+    (sym("Row180NestedSubsurfaceThirdAnchorsAnchor9"), "e96c540000"),       # tail JMP 0386E900
+    (sym("Row180NestedSubsurfaceThirdAnchorsAnchor10"), "e88bf9ffff"),       # CALL 038693D0, return 03869A45
+    (sym("Row180NestedSubsurfaceThirdAnchorsAnchor11"), "e83b2b39fd"),       # CALL 03869510, return 064D69D5
 )
 EXPORTS = (*_ROW_EXPORTS.values(), _ACTIVE, _GEOMETRY,
            *_THIRD_EXPORTS.values(), _THIRD_ACTIVE, _THIRD_GEOMETRY)
 
 _ANCHORS = (
-    (0x02997845, "e8866fed00"),  # parent return at 0299784A (a sibling detour)
-    (0x0386E81F, "488d3d8a156b08"),  # exact relocated BF1FDB0 address
-    (0x0386E854, "e8a7000000"),
-    (0x0386E99B, "745b"),  # R16 null skips the alias
-    (0x0386E9EF, "e88cad35fe48894308"),
-    (0x0386ED5F, "488983900000004883bb98000000007423"),
-    (0x0386EDFE, "ff104885c00f84fc000000"),  # cold CPU allocation, unmodified
-    (0x0386EE09, "4889c7ba08000000b91000000041b80100000041b904000000"
+    (sym("Row180NestedSubsurfaceAnchorsAnchor12"), "e8866fed00"),  # parent return at 0299784A (a sibling detour)
+    (sym("Row180NestedSubsurfaceAnchorsAnchor13"), "488d3d8a156b08"),  # exact relocated BF1FDB0 address
+    (sym("Row180NestedSubsurfaceAnchorsAnchor14"), "e8a7000000"),
+    (sym("Row180NestedSubsurfaceAnchorsAnchor15"), "745b"),  # R16 null skips the alias
+    (sym("Row180NestedSubsurfaceAnchorsAnchor16"), "e88cad35fe48894308"),
+    (sym("Row180NestedSubsurfaceAnchorsAnchor17"), "488983900000004883bb98000000007423"),
+    (sym("Row180NestedSubsurfaceAnchorsAnchor18"), "ff104885c00f84fc000000"),  # cold CPU allocation, unmodified
+    (sym("Row180NestedSubsurfaceAnchorsAnchor19"), "4889c7ba08000000b91000000041b80100000041b904000000"
                  "c5f857c031f6c5fc114020c5fc110048898398000000"),
-    (0x0386EE3D, "84c00f852bffffff"),
-    (0x0135E038, "cd41"),
+    (sym("Row180NestedSubsurfaceAnchorsAnchor20"), "84c00f852bffffff"),
+    (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41"),
 )
 
 # First accesses that can take the row-180 bank into still-legacy readers.
@@ -64,10 +65,10 @@ _ANCHORS = (
 # hand it to the subsurface passes. 064DDA53 otherwise enters the alias-first
 # legacy destructor at 064AECB0.
 _GUARDS = (
-    (0x01325D12, "e8c9810100"),
-    (0x036B68D2, "4c8d35d7948608"),
-    (0x036B697E, "4c8d352b948608"),
-    (0x064DDA53, "e85812fdff"),
+    (sym("Row180NestedSubsurfaceGuardsAnchor22"), "e8c9810100"),
+    (sym("Row180NestedSubsurfaceGuardsAnchor23"), "4c8d35d7948608"),
+    (sym("Row180NestedSubsurfaceGuardsAnchor24"), "4c8d352b948608"),
+    (sym("Row180NestedSubsurfaceGuardsAnchor25"), "e85812fdff"),
 )
 
 
@@ -190,11 +191,11 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
     for site, hex_bytes in (*_ANCHORS, *MIRROR_NESTED_ANCHORS, *_THIRD_ANCHORS):
         check(site, hex_bytes)
 
-    factory(0x0386E98C, "e8af7b35fe", "image",
+    factory(sym("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor26"), "e8af7b35fe", "image",
             "4989d14889de4889ca418b8bd0000000")
-    factory(0x0386E9BD, "410fb6442413", "image_view", "4889df4c89e6", 0x0386E9F4)
+    factory(sym("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor27"), "410fb6442413", "image_view", "4889df4c89e6", sym("Row180NestedSubsurfaceRow180NestedSubsurfaceSite28"))
     for site, original in _BUFFERS:
-        first_four = site < 0x0386EB9B
+        first_four = site < sym("Row181MirrorBuffersAnchor52")
         args = "89fa89f1" if first_four else "89d189f2"  # edx=count, ecx=stride
         # guest [rsp+0x10] vs [rsp]; saved r11 = guest rsp - 0xd0
         args += "4d8b83" + ("e0000000" if first_four else "d0000000") + "4889de"
@@ -207,7 +208,7 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
         # MOV RSI,RBX) so the mirror fixture's byte count of the 89-form stays exact.
         factory(site, original, "buffer_view", "4889d14889fa4889de",
                 third_args="488bca488bd7488bf3")
-    factory(0x0386ED5A, "e841c65700", "image", "4989d14889de4c89ea4489c14531c0")
+    factory(sym("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor29"), "e841c65700", "image", "4989d14889de4c89ea4489c14531c0")
 
     def admit_cold(t, export, check_owner):
         invalid = check_owner()
@@ -230,7 +231,7 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
         t.raw("4883c41083f80176020f0b")  # only false or true may resume
         t.raw("4c8b9c240002000049894340")
         t.code.extend(_RESTORE)
-        t.rel("e9", 0x0386EE3D + _BASE)
+        t.rel("e9", sym("Row180NestedSubsurfaceAnchorsAnchor20") + _BASE)
         t.bind(invalid)
         t.raw("0f0b")  # changed ABI, pointer or shell
 
@@ -268,9 +269,9 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
         admit_cold(t, third_geometry, third_cold_owner)
         t.bind(third_stock)
         t.raw("415a589d488da42480000000")
-        _stock(t, 0x0386EE38, original)
+        _stock(t, sym("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor30"), original)
 
-    install(0x0386EE38, "e803f94002", cold)
+    install(sym("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor30"), "e803f94002", cold)
 
     def guard(site, t, original):
         t.raw("488d6424809c50")

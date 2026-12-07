@@ -36,28 +36,29 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_effect_registry_probe_miss",)
 
-READY = 0x0E3F2030  # RetailFxdbCompletionReady
-MISS = 0x025D01A1
+READY = sym("RetailFxdbCompletionReady")  # RetailFxdbCompletionReady
+MISS = sym("EffectProbeMiss")
 MISS_STOCK = "31c0c3cccc"  # xor eax,eax ; ret ; int3 int3
 
 # Whole-instruction context of the probe and the enrolled call sites.
 ANCHORS = (
-    (0x025D00E0, "85ff0f84b9000000"),          # test edi,edi ; je 025D01A1
-    (0x025D00E8, "8b05121fe20b"),              # mov eax,[E3F2000]
-    (0x025D0195, "740a"),                      # je 025D01A1
-    (0x025D0197, "89c048030520d90a0c"),        # hit: mov eax,eax ; add rax,[E67DAC0]
-    (0x025D01A0, "c3"),
-    (0x025D01A6, "cccccccccccccccccc"),        # rest of the padding
-    (0x029A0E16, "bfbb42b48d"),                # mov edi, 8DB442BB  (shadowSmartBlit)
-    (0x029A0E22, "e8b9f2c2ff"),                # call 025D00E0 -> returns to 029A0E27
-    (0x029A0E44, "440fb7b3f80c0000"),          # movzx r14d, word [rbx+0xCF8]
-    (0x0299F299, "bf6ec17bb4"),                # mov edi, B47BC16E  (fallen_snow)
-    (0x0299F29E, "e83d0ec3ff"),                # call 025D00E0 -> returns to 0299F2A3
-    (0x0299F2AA, "0fb788f80c0000"),            # movzx ecx, word [rax+0xCF8]
+    (sym("LookupPublishedEffectByKey"), "85ff0f84b9000000"),          # test edi,edi ; je 025D01A1
+    (sym("EffectProbeAnchorsAnchor4"), "8b05121fe20b"),              # mov eax,[E3F2000]
+    (sym("EffectProbeAnchorsAnchor5"), "740a"),                      # je 025D01A1
+    (sym("EffectProbeAnchorsAnchor6"), "89c048030520d90a0c"),        # hit: mov eax,eax ; add rax,[E67DAC0]
+    (sym("EffectProbeAnchorsSite7"), "c3"),
+    (sym("EffectProbeAnchorsAnchor8"), "cccccccccccccccccc"),        # rest of the padding
+    (sym("EffectProbeAnchorsAnchor9"), "bfbb42b48d"),                # mov edi, 8DB442BB  (shadowSmartBlit)
+    (sym("EffectProbeAnchorsAnchor10"), "e8b9f2c2ff"),                # call 025D00E0 -> returns to 029A0E27
+    (sym("EffectProbeAnchorsAnchor11"), "440fb7b3f80c0000"),          # movzx r14d, word [rbx+0xCF8]
+    (sym("EffectProbeAnchorsAnchor12"), "bf6ec17bb4"),                # mov edi, B47BC16E  (fallen_snow)
+    (sym("EffectProbeAnchorsAnchor13"), "e83d0ec3ff"),                # call 025D00E0 -> returns to 0299F2A3
+    (sym("EffectProbeAnchorsAnchor14"), "0fb788f80c0000"),            # movzx ecx, word [rax+0xCF8]
 )
 WINDOWS = ((MISS, MISS_STOCK),) + ANCHORS
 

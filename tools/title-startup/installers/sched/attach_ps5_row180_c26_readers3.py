@@ -12,17 +12,18 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_c26_reader3",)
-LUT = 0x0D6FF3F8
-BIND = 0x06491FAC
+LUT = sym("Row180C26PlannerLut")
+BIND = sym("Row180C26Readers3Bind")
 ACCESS = (
-    (0x02D74551, "488b15a0ae980a", 0x02D745C4, "488bb8d8ffffff"),
-    (0x064768ED, "488b157c53a805", 0x0647695C, "4189c5"),
+    (sym("Row180C26GuardsAnchor30"), "488b15a0ae980a", sym("Row180C26Readers3Row180C26Readers3Anchor15"), "488bb8d8ffffff"),
+    (sym("Row180C26GuardsAnchor48"), "488b157c53a805", sym("Row180C26Readers3Row180C26Readers3Anchor19"), "4189c5"),
 )
 REPLACED_GUARDS = frozenset((BIND, *(site for site, *_ in ACCESS)))
 
@@ -39,17 +40,17 @@ def install_row180_c26_readers3(scene_code, scene_rva, export_iat_rva, app_retar
             raise ValueError(f"Unexpected C26 readers3 bytes at ELF {site:08X}")
 
     for site, original in (
-        (0x00929C60, "554889e541574156415541545350"),
-        (0x00929CA2, "4f397cec40743089d8b9010000004f897cec40"),
-        (0x00929D30, "4f397cf440742f80e303b8010000004f897cf440"),
-        (0x02D7458C, "6639f17333"),
-        (0x02D745A1, "6639f1731e"),
-        (0x02D745BF, "e8ccb24cfd"),
-        (0x02D745C4, "48833dfc56670700"),
-        (0x06476921, "6639f17336"),
-        (0x06476936, "6639f17321"),
-        (0x06476957, "e8348fdcf9"),
-        (0x0647695C, "8b8dfcfdffff410fb7c5"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor9"), "554889e541574156415541545350"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor10"), "4f397cec40743089d8b9010000004f897cec40"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor11"), "4f397cf440742f80e303b8010000004f897cf440"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor12"), "6639f17333"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor13"), "6639f1731e"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor14"), "e8ccb24cfd"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor15"), "48833dfc56670700"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor16"), "6639f17336"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor17"), "6639f17321"),
+        (sym("Row180C26PlannerAnchorsAnchor21"), "e8348fdcf9"),
+        (sym("Row180C26Readers3Row180C26Readers3Anchor19"), "8b8dfcfdffff410fb7c5"),
     ):
         check(site, original)
 
@@ -77,14 +78,14 @@ def install_row180_c26_readers3(scene_code, scene_rva, export_iat_rva, app_retar
     t = begin(BIND, "488b0545d426070fb73d7290a805488b7008e84d8349fa")
     t.emit("4c8b9c240002000049894328")  # replace saved RSI with opaque identity
     t.restore()
-    t.rel("0fb73d", _pe(0x0BF1B02C))
-    call_at(t, BIND + 18, 0x00929C60)
+    t.rel("0fb73d", _pe(sym("Row180C26Readers3Row180C26Readers3Global20")))
+    call_at(t, BIND + 18, sym("Row180C26Readers3Row180C26Readers3Anchor9"))
     t.at("stock")
     t.restore()
     t.rel("488b05", _pe(LUT))
-    t.rel("0fb73d", _pe(0x0BF1B02C))
+    t.rel("0fb73d", _pe(sym("Row180C26Readers3Row180C26Readers3Global20")))
     t.emit("488b7008")
-    call_at(t, BIND + 18, 0x0092A310)
+    call_at(t, BIND + 18, sym("BindRetailTextureSampledSemanticFromAuxiliary"))
     code.extend(t.finish())
 
     for site, original, rejoin, live_in in ACCESS:

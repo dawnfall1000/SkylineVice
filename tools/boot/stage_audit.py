@@ -16,6 +16,9 @@ import sys
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools' / 'title-startup'))
+from installers.symbols import select_cli  # noqa: E402
+if __name__ == '__main__':
+    select_cli()
 from installers.abi import attach_ps5_arena as arena  # noqa: E402
 
 MAIN = Path('D:/SkylineVice')
@@ -97,14 +100,18 @@ def main():
     ap.add_argument('staged', type=Path)
     ap.add_argument('label')
     ap.add_argument('mode', nargs='?', default='armed', choices=['armed', 'default'])
+    ap.add_argument('--symbols', type=Path, help='resolved ELF symbols (default: retail 1.0 carrier)')
+    ap.add_argument('--symbols-dir', type=Path, help='search this directory for <eboot SHA-256>.tsv')
     ap.add_argument('--stock-pe', type=Path, default=MAIN / 'target/ps5-boot-current/retail.exe')
+    ap.add_argument('--stock-pe-sha256', default=arena.EXPECTED_PE, help='verified stock conversion digest')
     ap.add_argument('--elf', type=Path, default=MAIN / '_decomp/ps5-retail/eboot.elf')
     ap.add_argument('--out', type=Path, default=None, help='default: directory of the staged exe')
     a = ap.parse_args()
     out = a.out or a.staged.resolve().parent
     out.mkdir(parents=True, exist_ok=True)
     armed = a.mode == 'armed'
-    image, rows = trace(a.stock_pe, a.staged, arm_c11_aliases=armed, arm_p2_c11_cont=armed, arm_input=armed)
+    image, rows = trace(a.stock_pe, a.staged, arm_c11_aliases=armed, arm_p2_c11_cont=armed, arm_input=armed,
+                        stock_pe_sha256=a.stock_pe_sha256.lower())
     with (out / f'{a.label}-app-windows.tsv').open('w', encoding='utf-8') as f:
         print('pe_rva\tbytes\tstock\ttarget\topcode\tcaller', file=f)
         for site, raw, target, op, own in sorted(rows):

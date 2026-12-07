@@ -17,18 +17,19 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.prim.attach_ps5_reader_draws import EXPORTS, WINDOWS, install_reader_draws
 
 ANCHORS = WINDOWS + (
-    (0x0026A945, '8b9f90e60100'),          # pending deferred operations
-    (0x0026AA1C, '833a01488b4e08'),        # kind == CPU, destination object
-    (0x0026AA43, '440fb7690c8b56208b5e2c8b46248b7630'),  # image rows
-    (0x0026AE76, '8b87402601004c8b7210488b9f28260100'),  # cursor and size
-    (0x0026AF3C, '418b742438e82ab82c08'),  # subresource -> storage base
-    (0x0026AF6E, '4903442410'),            # add destination byte offset
-    (0x0026AF83, 'e828e1cf08'),            # DMA
-    (0x03149700, '554889e541574156'),      # console descriptor input
-    (0x08F260F0, '554889e541574156'),      # console color-target input
+    (sym("ReadRetailDeferredRendererOpCountBeforeCopy"), '8b9f90e60100'),          # pending deferred operations
+    (sym("Row180PhG2InlineAnchor113"), '833a01488b4e08'),        # kind == CPU, destination object
+    (sym("UploadOwnerAnchorsAnchor3"), '440fb7690c8b56208b5e2c8b46248b7630'),  # image rows
+    (sym("MenuWitnessR63SeededCopyStockBranch"), '8b87402601004c8b7210488b9f28260100'),  # cursor and size
+    (sym("UploadOwnerAnchorsAnchor5"), '418b742438e82ab82c08'),  # subresource -> storage base
+    (sym("ReaderDrawsAnchorsAnchor26"), '4903442410'),            # add destination byte offset
+    (sym("call_sceAgcDcbDmaData_26af83"), 'e828e1cf08'),            # DMA
+    (sym("UploadOwnerAnchorsAnchor8"), '554889e541574156'),      # console descriptor input
+    (sym("UploadOwnerAnchorsAnchor9"), '554889e541574156'),      # console color-target input
 )
 
 

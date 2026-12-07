@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -24,18 +25,18 @@ _SYMBOLS = {
 EXPORTS = tuple(_SYMBOLS.values())
 
 CUTS = {
-    0x0382848B: 'e80015cafd',       # structured constructor
-    0x038283BF: '48833d016fed0900', # existing generation predicate
-    0x061ACF72: '488b3d4f235507',   # native descriptor consumer frontier
-    0x0699E932: '488b3d8f09d606',   # retirement before stock release
+    sym("Row180TailACutsSite1"): 'e80015cafd',       # structured constructor
+    sym("Row180TailACutsSite2"): '48833d016fed0900', # existing generation predicate
+    sym("Row180C28recIncumbentsSite15"): '488b3d4f235507',   # native descriptor consumer frontier
+    sym("Row180C28recIncumbentsSite16"): '488b3d8f09d606',   # retirement before stock release
 }
 WITNESSES = {
-    0x038283C7: '0f85ce000000',     # existing-generation rejoin = 0382849B
-    0x03828490: '4883c4204889052d6eed09',
-    0x03509C2F: 'e84ce73100',       # 03828380 from billboard
-    0x064D8997: 'e8b4f102fd',       # billboard from row 180
-    0x061ACF55: '8b0d39e0d7054885c90f8436030000', # nonempty count
-    0x0699E939: '4885ff7410',
+    sym("Row180TailAWitnessesSite5"): '0f85ce000000',     # existing-generation rejoin = 0382849B
+    sym("Row180TailAWitnessesSite6"): '4883c4204889052d6eed09',
+    sym("Row180TailAWitnessesSite7"): 'e84ce73100',       # 03828380 from billboard
+    sym("Row180PhG2AnchorsAnchor129"): 'e8b4f102fd',       # billboard from row 180
+    sym("DefaultReadersChecksAnchor9"): '8b0d39e0d7054885c90f8436030000', # nonempty count
+    sym("Row180TailAWitnessesSite10"): '4885ff7410',
 }
 
 
@@ -43,7 +44,7 @@ def emit_thunk(site, base, iats):
     original = CUTS[site]
     t = _Thunk(base, _pe(site), original, iats)
     t.image()
-    if site == 0x0382848B:
+    if site == sym("Row180TailACutsSite1"):
         t.emit('488bb424000200004889ea')           # RSI=spill, RDX=guest RBP
         t.call('seed')
         t.emit('85c0')
@@ -67,16 +68,16 @@ def emit_thunk(site, base, iats):
         t.emit('48870424')
         t.rel('e9', callee)
     else:
-        t.emit('be01000000' if site == 0x0699E932 else 'be00000000')
+        t.emit('be01000000' if site == sym("Row180C28recIncumbentsSite16") else 'be00000000')
         t.call('state')
         t.emit('83f801')
         t.rel('0f87', 'reject')
-        if site == 0x061ACF72:
+        if site == sym("Row180C28recIncumbentsSite15"):
             t.rel('0f84', 'reject')
-        if site == 0x038283BF:
+        if site == sym("Row180TailACutsSite2"):
             t.rel('0f85', 'stock')
             t.restore()
-            t.resume(0x0382849B)
+            t.resume(sym("Row180TailAEmitThunkSite14"))
             t.at('stock')
         t.restore()
         t.replay(3, len(t.original))

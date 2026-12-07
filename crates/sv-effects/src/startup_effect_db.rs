@@ -644,13 +644,12 @@ mod tests {
         use std::thread;
 
         // The row-92 IOCP receipt and the ambient-compute fixture identify this raw member.
-        const ARCHIVE: &str = "G:/GTAVIPS5/shaders.rpf";
         const OFFSET: u64 = 0x40000;
         const SIZE: usize = 0x0E90_0DBF;
         const MEMBER: &str = "platform:/shaders/v2/fxdb/sga_ps5_final.fxdb";
         const PARSERS: usize = 4;
         const PER_PARSER: usize = 5;
-        let path = std::env::var_os("SKYLINEVICE_SHADERS_RPF").unwrap_or_else(|| ARCHIVE.into());
+        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return };
         let mut file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("open {path:?}: {e}"));
         file.seek(std::io::SeekFrom::Start(OFFSET)).unwrap();
         let mut bytes = vec![0; SIZE];

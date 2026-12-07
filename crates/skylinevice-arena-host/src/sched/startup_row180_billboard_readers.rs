@@ -41,9 +41,11 @@ use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
 const EFFECT_CELL: usize = 0x0bf2_0ea8;
-const BLOCK_CELL: usize = 0x0bf2_0eb0;
+static BLOCK_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180BillboardReadersBlockCell"));
 /// Selector byte read by `063F5A1A`.
-const AS_SELECTOR_CELL: usize = 0x0bf2_0ed6;
+static AS_SELECTOR_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180BillboardReadersAsSelectorCell"));
 const MISSING: u8 = u8::MAX;
 const WARM_CLASS: u32 = 4;
 const WARM_CAP: usize = 4096;
@@ -195,7 +197,7 @@ unsafe fn consume(image: *mut u8, site: u32, a: u64, b: u64, c: u64, d: u64) -> 
         // The unbuilt block has nothing to release; the stock destructor
         // would read its uninitialised `+0x28`. Retire the registry too.
         ensure!(
-            unsafe { read_cell(image, BLOCK_CELL) } != 0,
+            unsafe { read_cell(image, (*BLOCK_CELL)) } != 0,
             "billboard parameter block is already gone"
         );
         state.warm.clear();
@@ -213,7 +215,7 @@ unsafe fn consume(image: *mut u8, site: u32, a: u64, b: u64, c: u64, d: u64) -> 
         }
         SITE_BIND => (a, b),
         SITE_AS_BIND => (
-            u64::from(unsafe { read_cell(image, AS_SELECTOR_CELL) } as u8),
+            u64::from(unsafe { read_cell(image, (*AS_SELECTOR_CELL)) } as u8),
             0,
         ),
         _ => (a, 0),

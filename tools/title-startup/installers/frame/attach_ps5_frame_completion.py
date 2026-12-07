@@ -23,6 +23,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _NAMES = {
@@ -35,25 +36,25 @@ EXPORTS = tuple(_NAMES.values())
 
 # Reader entries: push rbp; mov rbp,rsp; push r15 (no RIP-relative bytes).
 READERS = (
-    (0x00000070, "554889e54157", "query"),
-    (0x00255CC0, "554889e54157", "wait"),
+    (sym("FrameCompletionQueryEntry"), "554889e54157", "query"),
+    (sym("WaitForRendererStamp"), "554889e54157", "wait"),
 )
 # Producer windows end with `add rsi, [rip+E3BF118]` (one RIP-relative
 # displacement). setup loads lane (rsi), counter (rdx) and dword count (ecx).
 PRODUCERS = (
     # sub_8524CC0: lane [rbp-50], counter r13, dwords r14d + [rbp-60].
-    (0x08524E17, "488b75b0c1e6054c8b7b58480335efa2e905", (14, 18),
-     "488b75b0" "4c89ea" "4489f1" "034da0", 0x08524E80),
+    (sym("FrameCompletionProducersAnchor4"), "488b75b0c1e6054c8b7b58480335efa2e905", (14, 18),
+     "488b75b0" "4c89ea" "4489f1" "034da0", sym("FrameCompletionProducersSite5")),
     # RunRetailModeZeroWorkerChild: lane [rbp-70], counter [rbp-98],
     # dwords r13d + [rbp-B8].
-    (0x08BC0F85, "488b45a8488b7590c1e60548033581e17f05", (14, 18),
-     "488b7590" "488b9568ffffff" "4489e9" "038d48ffffff", 0x08BC0FFC),
+    (sym("FrameCompletionProducersAnchor6"), "488b45a8488b7590c1e60548033581e17f05", (14, 18),
+     "488b7590" "488b9568ffffff" "4489e9" "038d48ffffff", sym("FrameCompletionProducersSite7")),
     # sub_9B250: lane [rbp-198], counter [rbp-208], dwords r14d + [rbp-1F8].
-    (0x000A876B, "488b8560feffff488bb568feffffc1e6054803359569310e", (20, 24),
-     "488bb568feffff" "488b95f8fdffff" "4489f1" "038d08feffff", 0x000A87F5),
+    (sym("FrameCompletionProducersAnchor8"), "488b8560feffff488bb568feffffc1e6054803359569310e", (20, 24),
+     "488bb568feffff" "488b95f8fdffff" "4489f1" "038d08feffff", sym("FrameCompletionProducersSite9")),
 )
 # mov rax, [rip+RendererAlternateOutputTargetArray]
-RESET = (0x044A2E83, "488b05de8c310a", (3, 7), 0x044A3336)
+RESET = (sym("FrameCompletionResetAnchor1"), "488b05de8c310a", (3, 7), sym("FrameCompletionResetSite2"))
 WINDOWS = tuple((r[0], r[1]) for r in READERS) + tuple((p[0], p[1]) for p in PRODUCERS) \
     + ((RESET[0], RESET[1]),)
 

@@ -37,6 +37,10 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import sys as _symbols_sys
+_symbols_sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "title-startup"))
+from installers.symbols import sym as _symbol
+
 PE_DELTA = 0x10000
 BP_FIRST = 4200
 BP_LAST = 4998  # 4999 is the title PCM witness
@@ -192,11 +196,11 @@ def terrain_witnesses() -> list[W]:
                 *dump("dst_box", "@rsi+0x20", 3), d("dst_mip", "dwo(@rsi+0x38)"),
                 *dump("src_box", "@rdx+0x20", 3), d("src_mip", "dwo(@rdx+0x38)")]
 
-    key = [q("key", "@rdi"), *dump("key", "@rdi", 4), d("selector", f"by({G(0x0C36C298)})")]
+    key = [q("key", "@rdi"), *dump("key", "@rdi", 4), d("selector", f"by({G(_symbol("Row181RestTerrainScanGlobal109"))})")]
     # Bounds are the stock table's allocated slot counts. Only read state slots
     # on the interner path that has already established the final key pointer.
     color = f"wo(@rdi+0x10)"
-    depth = f"wo({G(0x0E7BB7C0)})"
+    depth = f"wo({G(_symbol("WitnessR25WitnessGenG174"))})"
     raster = f"by(@rdi+0x14)"
     for name, table, selector, index_mask in (
         ("color", 0x0E3877F0, color, 0x1ff), ("depth", 0x0E3851E0, depth, 0x1ff),
@@ -210,10 +214,10 @@ def terrain_witnesses() -> list[W]:
     key.append(d("def_depth", depth))
 
     witnesses = [
-        W("g6", 0x0643DBA3, "terrain_interner_vertex_decl", fields=[
+        W("g6", _symbol("WitnessR25WitnessGenTerrainInternerVertexDecl1"), "terrain_interner_vertex_decl", fields=[
             q("decl", "@rcx"), d("layout_flag", "by(@rcx+0x55)"), q("layout_identity", "poi(@rcx+0x60)"),
         ], cond="@rcx != 0", expect="mov qword ptr [rdi], rax"),
-        W("g6", 0x0643DBAE, "terrain_interner_key", fields=key, post=True,
+        W("g6", _symbol("WitnessR25WitnessGenTerrainInternerKey2"), "terrain_interner_key", fields=key, post=True,
           expect="call 0x252dc90", note="key0/8/10/18 cover all 32 consumed bytes; return precedes DBBB publication"),
     ]
     for site in (0x0354AB6F, 0x0354AE19, 0x0354D139, 0x0354DB7B, 0x0354DE05, 0x0354DFAD, 0x0354E54F):
@@ -235,14 +239,14 @@ def terrain_witnesses() -> list[W]:
         args = [q(r, f"@{r}") for r in ("rdi", "rsi", "rdx", "rcx")] + [q("caller_rva", "poi(@rsp)-retail")]
         witnesses.append(W("g6", site, "terrain_compression_dispatch", "at" if entry else "call",
                            (args if entry else []) + job, expect="push rbp" if entry else "call 0x3745ce0"))
-    witnesses.append(W("g6", 0x03745F66, "terrain_compression_stage_slot", fields=[
+    witnesses.append(W("g6", _symbol("WitnessR25WitnessGenTerrainCompressionStageSlot3"), "terrain_compression_stage_slot", fields=[
         q("slot_rva", "@rdx-retail"), q("stage", "poi(@rdx)"), d("recipe", "dwo(@rbx+0x10)"),
         d("fast_bc1", "by(@rbx+0x59)"), q("job", "@rbx"),
     ], expect="mov rcx, qword ptr [rdx]"))
     details = (
         (0x03745D36, "shape_decode", "call 0x264050", [q("src_shape", "poi(@rdx+0x38)")]),
         (0x03745ED7, "pre_transition", "call 0x23f890", []),
-        (0x03745F32, "constants", "call 0x9308d0", dump("const", G(0x0E7992F8), 2)),
+        (0x03745F32, "constants", "call 0x9308d0", dump("const", G(_symbol("WitnessR25WitnessGenG176")), 2)),
         (0x037460BB, "src_bind", "call 0x92e0d0", [q("src_alias", "@r14"), q("src_base", "poi(@r14+8)")]),
         (0x03746167, "dispatch", "call 0x920b80", ctx("@rdi") + [q("job", "@rbx"),
          q("dst_alias", "poi(@rbp-0xd8)"), d("mip", "dwo(@rbp-0xb4)")]),
@@ -289,105 +293,105 @@ def spec() -> list[W]:
     s: list[W] = []
     a = s.append
     # ---------------------------------------------------------------- g1/g2 frame begin and end
-    a(W("g2", 0x0113C928, "regular_begin_result", budget=24, expect="test al, al",
+    a(W("g2", _symbol("CheckAdmittedRetailRegularFrameBeginResult"), "regular_begin_result", budget=24, expect="test al, al",
         fields=[d("al", "@al")] + FRAME_WORDS,
         note="AL at 0113C928 per regular callback; frame-end refusal words BAAC/B960/EB40/5328/532C/5360/D3D8/D3DC"))
-    a(W("g2", 0x019889BF, "weak_renderer_ctx_hook", expect="call 0",
+    a(W("g2", _symbol("ArenaAttachAnchor1389"), "weak_renderer_ctx_hook", expect="call 0",
         fields=cells(("cellA3E9CC0", 0x0A3E9CC0, "q"))))
-    a(W("g2", 0x06F684EA, "alternate_frame_setup_caller", "call", expect="call 0x318c870",
+    a(W("g2", _symbol("WitnessR25WitnessGenAlternateFrameSetupCaller6"), "alternate_frame_setup_caller", "call", expect="call 0x318c870",
         fields=[q("ret0", "poi(@rsp)-retail")]))
-    a(W("g2", 0x01988913, "pending_prior_timestamp", expect="cmp byte ptr [r15 + 0xc], 1",
+    a(W("g2", _symbol("test_active_context_before_prior_timing_event"), "pending_prior_timestamp", expect="cmp byte ptr [r15 + 0xc], 1",
         fields=[q("ctx", "@r15"), d("c0C", "by(@r15+0xc)")] + dump("r15_", "@r15", 12)))
-    a(W("g2", 0x01988A1C, "packed_submission_accounting", expect="lock cmpxchg",
+    a(W("g2", _symbol("WitnessR25WitnessGenPackedSubmissionAccounting8"), "packed_submission_accounting", expect="lock cmpxchg",
         fields=[d("eax", "@eax"), d("ecx", "@ecx")] + cells(("w384150", 0x0E384150, "d"), ("w6B6668", 0x0E6B6668, "d"))))
-    a(W("g2", 0x01988A8B, "begin_latency_cpu_record", expect="mov rdi, qword ptr [rip",
+    a(W("g2", _symbol("WitnessR25WitnessGenBeginLatencyCpuRecord9"), "begin_latency_cpu_record", expect="mov rdi, qword ptr [rip",
         fields=cells(("w758040", 0x0E758040, "d"), ("w3BEB40", 0x0E3BEB40, "d"), ("wABA4020", 0x0ABA4020, "d"))))
-    a(W("g2", 0x01988B39, "latency_tag_assertion_int41", expect="int 0x41",
+    a(W("g2", _symbol("WitnessR25WitnessGenLatencyTagAssertionInt4110"), "latency_tag_assertion_int41", expect="int 0x41",
         fields=cells(("wABA4020", 0x0ABA4020, "d"), ("w3BEB40", 0x0E3BEB40, "d"))))
-    a(W("g2", 0x08521D23, "pacing_gpu_timestamp", "call", expect="call 0x8f68f40",
+    a(W("g2", _symbol("SyncPrimitivesSitesAnchor23"), "pacing_gpu_timestamp", "call", expect="call 0x8f68f40",
         fields=cells(("w3BEB40", 0x0E3BEB40, "d"))))
-    a(W("g2", 0x019893E3, "begin_resource_lock_sweep", "call", expect="call 0x1050",
-        fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q")) + dump("lock_", G(0x0E3D1F00), 5)))
-    a(W("g2", 0x0198873E, "aux_targets_once", expect="mov rax, qword ptr fs:[0]",
+    a(W("g2", _symbol("WitnessR25WitnessGenBeginResourceLockSweep12"), "begin_resource_lock_sweep", "call", expect="call 0x1050",
+        fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q")) + dump("lock_", G(_symbol("WitnessR25WitnessGenG181")), 5)))
+    a(W("g2", _symbol("begin_auxiliary_startup_target_preparation"), "aux_targets_once", expect="mov rax, qword ptr fs:[0]",
         fields=cells(("w3F1F60", 0x0E3F1F60, "d"), ("q3D1CD8", 0x0E3D1CD8, "q"), ("q3D1CE0", 0x0E3D1CE0, "q"))))
-    a(W("g2", 0x0318D74E, "scheduler_transition", expect="cmp eax, 3",
+    a(W("g2", _symbol("ArenaAttachAnchor1357"), "scheduler_transition", expect="cmp eax, 3",
         fields=[d("eax", "@eax")] + cells(("w7BB610", 0x0E7BB610, "d"), ("w7BB5B0", 0x0E7BB5B0, "d"),
                                           ("w7BB5B4", 0x0E7BB5B4, "d"), ("w7BB5B8", 0x0E7BB5B8, "d"))))
-    a(W("g2", 0x08D57CC0, "release_retired_epoch_pair", "call", expect="call 0x39ced50",
-        fields=dump("pair_", G(0x0E7BB7A0), 4)))
-    a(W("g2", 0x0524F7DF, "warm_scheduler_once", expect="mov al, byte ptr [rip",
+    a(W("g2", _symbol("WitnessR25WitnessGenReleaseRetiredEpochPair15"), "release_retired_epoch_pair", "call", expect="call 0x39ced50",
+        fields=dump("pair_", G(_symbol("WitnessR25WitnessGenG178")), 4)))
+    a(W("g2", _symbol("WitnessR25WitnessGenWarmSchedulerOnce16"), "warm_scheduler_once", expect="mov al, byte ptr [rip",
         fields=cells(("bAF08870", 0x0AF08870, "d"), ("bAFA9500", 0x0AFA9500, "d"), ("qAF8D9F0", 0x0AF8D9F0, "q"),
                      ("qAF8D9F8", 0x0AF8D9F8, "q"), ("qAF09C40", 0x0AF09C40, "q"))))
-    a(W("g2", 0x027520BD, "scheduler_request_clock_rows", expect="xchg byte ptr [rdi + 0x8a25a], al",
+    a(W("g2", _symbol("WitnessR25WitnessGenSchedulerRequestClockRows17"), "scheduler_request_clock_rows", expect="xchg byte ptr [rdi + 0x8a25a], al",
         fields=[q("owner", "@rdi"), d("al", "@al"), q("o8A258", "poi(@rdi+0x8a258)")]))
-    a(W("g2", 0x0318D693, "pending_frame_compute", expect="mov rcx, qword ptr fs:[0]",
+    a(W("g2", _symbol("ArenaAttachAnchor1353"), "pending_frame_compute", expect="mov rcx, qword ptr fs:[0]",
         fields=[q("rax", "@rax"), q("rdx", "@rdx"), q("r13", "@r13")] + cells(("w6B6FEC", 0x0E6B6FEC, "d"))))
-    a(W("g2", 0x0318D908, "selected_late_frame_copy", expect="add r14, rax",
+    a(W("g2", _symbol("GuardRetailFrameActiveLateCopy"), "selected_late_frame_copy", expect="add r14, rax",
         fields=[q("r14", "@r14"), q("rax", "@rax")] + cells(("wBF02F8C", 0x0BF02F8C, "d"), ("qBF02F58", 0x0BF02F58, "q"))))
-    a(W("g2", 0x0318D8D9, "pop_frame_progress_marker", expect="mov rcx, qword ptr [rbp - 0xd8]",
+    a(W("g2", _symbol("ArenaAttachAnchor1355"), "pop_frame_progress_marker", expect="mov rcx, qword ptr [rbp - 0xd8]",
         fields=cells(("w3F5374", 0x0E3F5374, "d"))))
-    a(W("g2", 0x02DE7D64, "deferred_cpu_ring_collision_int41", expect="int 0x41",
+    a(W("g2", _symbol("WitnessR25WitnessGenDeferredCpuRingCollisionInt4121"), "deferred_cpu_ring_collision_int41", expect="int 0x41",
         fields=cells(("w3BD3D8", 0x0E3BD3D8, "d"), ("w3BD3DC", 0x0E3BD3DC, "d"))))
-    a(W("g2", 0x02DE7CD6, "deferred_cpu_ring_callback", "call", budget=8, expect="call qword ptr [rax + 0x10]",
+    a(W("g2", _symbol("WitnessR25WitnessGenDeferredCpuRingCallback22"), "deferred_cpu_ring_callback", "call", budget=8, expect="call qword ptr [rax + 0x10]",
         fields=[q("obj", "@rdi"), q("vptr_rva", "poi(@rdi)-retail")]))
     # ---------------------------------------------------------------- g3 row 180 disarmed cuts
-    a(W("g3", 0x064D8979, "next4_call", "call", expect="call 0x394fd20",
+    a(W("g3", _symbol("Row180Next4AnchorsSite8"), "next4_call", "call", expect="call 0x394fd20",
         post_fields=cells(("qC62BA98", 0x0C62BA98, "q"))))
     # The first unqualified hit is not Next4: the helper is shared. The
     # 0394FDEE call supplies both lanes to 0394FF90; its return word remains
     # [rbp+8] at both 0394FFAC and 0394FFB1.
     parent = q("parent_rva", "poi(@rbp+8)-retail")
-    next4 = f"(poi(@rbp+8) = ({G(0x0394FDF3)}))"
-    a(W("g3", 0x0394FFAC, "next4_inner_alloc", "call", expect="call 0x2f3fb60",
+    next4 = f"(poi(@rbp+8) = ({G(_symbol("Row180Next4OwnerReturn"))}))"
+    a(W("g3", _symbol("DispatchRetailRootFactoryWithOptionAndSelector"), "next4_inner_alloc", "call", expect="call 0x2f3fb60",
         fields=[parent], cond=next4, post_cond=next4,
         post_fields=[parent, d("al", "@al")]))
-    a(W("g3", 0x03864662, "c26_planner", "call", expect="call 0x3864800",
+    a(W("g3", _symbol("Row180C26PlanAnchor4"), "c26_planner", "call", expect="call 0x3864800",
         post_fields=cells(("qD6FF3F8", 0x0D6FF3F8, "q"))))
-    a(W("g3", 0x0642E807, "shadowzcm_wrapper", expect="mov r14, qword ptr [rax]",
+    a(W("g3", _symbol("Row180P5ShadowzcmWindowsSite3"), "shadowzcm_wrapper", expect="mov r14, qword ptr [rax]",
         fields=[q("rax", "@rax"), q("wrapper", "poi(@rax)")]))
-    a(W("g3", 0x0650871D, "c11_alias_reader_first", expect="mov rax, qword ptr [rip",
+    a(W("g3", _symbol("WitnessR25WitnessGenC11AliasReaderFirst27"), "c11_alias_reader_first", expect="mov rax, qword ptr [rip",
         fields=[q("rsi", "@rsi"), q("rdi", "@rdi")]))
-    a(W("g3", 0x064D6A16, "row180_03819340", "call", expect="call 0x3819340"))
-    a(W("g3", 0x0633D99A, "weathering_reader_first", expect="mov rax, qword ptr [rip",
+    a(W("g3", _symbol("WitnessR25WitnessGenRow1800381934028"), "row180_03819340", "call", expect="call 0x3819340"))
+    a(W("g3", _symbol("Row180Weathering2AnchorsAnchor8"), "weathering_reader_first", expect="mov rax, qword ptr [rip",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rbx", "@rbx")]))
     # r28-u5: weathering pass entry/branch witnesses (0633D99A was silent through 95 frames in r27)
-    a(W("g3", 0x0633B210, "weathering_world_wrapper_entry", budget=4,
+    a(W("g3", _symbol("WitnessR25WitnessGenWeatheringWorldWrapperEntry30"), "weathering_world_wrapper_entry", budget=4,
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("rbx", "@rbx")]))
-    a(W("g3", 0x0633B760, "weathering_common_body_entry", budget=4,
+    a(W("g3", _symbol("WitnessR25WitnessGenWeatheringCommonBodyEntry31"), "weathering_common_body_entry", budget=4,
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("r8", "@r8"), q("r9", "@r9"), q("s0", "poi(@rsp+8)")]))
-    a(W("g3", 0x0315DEAB, "weathering_reset_dispatch_pre", budget=4, expect="call 0x1537b0",
+    a(W("g3", _symbol("WitnessR25WitnessGenWeatheringResetDispatchPre32"), "weathering_reset_dispatch_pre", budget=4, expect="call 0x1537b0",
         fields=[q("ctx", "@rdi"), q("userdata", "@rsi"), d("words", "@edx"), d("start", "@ecx")]
         + dump("ud", "@rsi", 2)))
-    a(W("g3", 0x0315DED9, "weathering_reset_dispatch_grid", budget=2, expect="call 0x920b80",
+    a(W("g3", _symbol("DispatchWeatheringTileAndArgsReset"), "weathering_reset_dispatch_grid", budget=2, expect="call 0x920b80",
         fields=[q("ctx", "@rdi"), d("gx", "@esi"), d("gy", "@edx"), d("gz", "@ecx"),
                 q("stage", "poi(@rdi+0x10)")]
         + cells(("flags_view", 0x0B3F53A8, "q"), ("args_view", 0x0B3F53C0, "q"),
                 ("list_view", 0x0B3F53D8, "q"), ("tiles_x", 0x0B3F53E4, "d"),
                 ("tiles_y", 0x0B3F53E8, "d"))))
-    a(W("g3", 0x0315DFA1, "weathering_reset_label_ingress", budget=2, expect="mov r12, qword ptr [rip",
+    a(W("g3", _symbol("Row180CompletionReadersAnchor7"), "weathering_reset_label_ingress", budget=2, expect="mov r12, qword ptr [rip",
         fields=cells(("label_owner", 0x0B3EFAD8, "q"))))
-    a(W("g3", 0x0633C15A, "weathering_classifier_dispatch", budget=4,
+    a(W("g3", _symbol("Row180Weathering3AnchorsAnchor26"), "weathering_classifier_dispatch", budget=4,
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("rbx", "@rbx")]))
-    a(W("g3", 0x0633C38D, "weathering_mirror_vs_tiled", budget=4,
+    a(W("g3", _symbol("WitnessR25WitnessGenWeatheringMirrorVsTiled36"), "weathering_mirror_vs_tiled", budget=4,
         fields=[q("rax", "@rax"), q("rbx", "@rbx")]))
-    a(W("g3", 0x0633CA6A, "weathering_args_generator_dispatch", budget=4,
+    a(W("g3", _symbol("DispatchWeatheringBinAndArgsGeneration"), "weathering_args_generator_dispatch", budget=4,
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rbx", "@rbx")]))
-    a(W("g3", 0x000B5631, "c25_post_admission", budget=2, expect="cmp dword ptr [rax + rcx + 0x84], 0",
-        fields=[d("bank", f"dwo({G(0x0E6B6FEC)})"), q("row", "@rax+@rcx"),
-                d("active", "dwo(@rax+@rcx+0x84)"), d("pending", f"by({G(0x0C62B9EC)})"),
-                d("armed", f"by({G(0x0C62B9ED)})")],
+    a(W("g3", _symbol("WitnessR25WitnessGenC25PostAdmission38"), "c25_post_admission", budget=2, expect="cmp dword ptr [rax + rcx + 0x84], 0",
+        fields=[d("bank", f"dwo({G(_symbol("DeferredTiledCpuPortalIndex"))})"), q("row", "@rax+@rcx"),
+                d("active", "dwo(@rax+@rcx+0x84)"), d("pending", f"by({G(_symbol("WitnessR25WitnessGenG183"))})"),
+                d("armed", f"by({G(_symbol("WitnessR25WitnessGenG184"))})")],
         note="Native owner samples each bank/idle-upload-active class once; CDB fallback is stock only"))
     # ---------------------------------------------------------------- g4 rows 176/178
-    a(W("g4", 0x018E58FD, "b9_conditional_pass", expect="lea rsi, [rbp - 0x9f0]",
+    a(W("g4", _symbol("TransientPostfxId16ObservationAnchor2"), "b9_conditional_pass", expect="lea rsi, [rbp - 0x9f0]",
         fields=[d("flags621", "by(@rbp-0x621)"), q("r12", "@r12")]))
-    a(W("g4", 0x062BAE96, "bind_postfx_scratch", expect="mov rax, qword ptr [rbx + 8]",
+    a(W("g4", _symbol("TransientPostfxTransientPostfxAnchor9"), "bind_postfx_scratch", expect="mov rax, qword ptr [rbx + 8]",
         fields=[q("rbx", "@rbx"), q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx")] + dump("rbx_", "@rbx", 4)))
-    a(W("g4", 0x06493D9E, "bind_selected_postfx_recipe", expect="mov r14, r8",
+    a(W("g4", _symbol("TransientPostfxTransientPostfxAnchor10"), "bind_selected_postfx_recipe", expect="mov r14, r8",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("r8", "@r8")]))
-    a(W("g4", 0x0649288C, "bind_postfx_bake_view", expect="mov rdx, qword ptr [r14 + 8]",
+    a(W("g4", _symbol("ReadRetailPostfxLutBakeTargetView"), "bind_postfx_bake_view", expect="mov rdx, qword ptr [r14 + 8]",
         fields=[q("r14", "@r14"), q("view", "poi(@r14+8)")]))
-    a(W("g4", 0x06492439, "recreate_postfx_scratch", "call", expect="call 0x386aa00"))
-    a(W("g4", 0x0394DB16, "decoration_deferred_uv_providers", expect="mov dword ptr [r13 + 8], 0x150101",
+    a(W("g4", _symbol("ResizeRetailPostfxScratchBankCall"), "recreate_postfx_scratch", "call", expect="call 0x386aa00"))
+    a(W("g4", _symbol("PrepareRetailDecorationPipelineConfigurations"), "decoration_deferred_uv_providers", expect="mov dword ptr [r13 + 8], 0x150101",
         fields=[q("r13", "@r13")] + dump("r13_", "@r13", 6)))
     for site, tag, exp in [(0x0649D81C, "decoration_alloc_storage", "call qword ptr [rax]"),
                            (0x0649DAEC, "decoration_alloc_blend_manager", "call qword ptr [rax]"),
@@ -396,20 +400,20 @@ def spec() -> list[W]:
                            (0x0649AFBE, "decoration_optional_chunk", "call qword ptr [rax + 0x10]"),
                            (0x0649B06F, "decoration_optional_chunk_tail", "call qword ptr [rax + 0x10]")]:
         a(W("g4", site, tag, "call", expect=exp))
-    a(W("g4", 0x03F70C00, "hdr_lut_capability", "call", expect="call 0x3f71360"))
+    a(W("g4", _symbol("WitnessR25WitnessGenHdrLutCapability45"), "hdr_lut_capability", "call", expect="call 0x3f71360"))
     # ---------------------------------------------------------------- g5 deferred ops (deferred-witness.cdb)
-    a(W("g5", 0x019886AF, "deferred_frame_input", fields=[q("gate", "@rcx")], note="survey-shared one-shot"))
-    a(W("g5", 0x01A21439, "deferred_menu_rollover", "call", expect="call 0x11f7180",
+    a(W("g5", _symbol("begin_frame_recording_and_prior_timing_block"), "deferred_frame_input", fields=[q("gate", "@rcx")], note="survey-shared one-shot"))
+    a(W("g5", _symbol("RollScaleformRendererCommandContextCall"), "deferred_menu_rollover", "call", expect="call 0x11f7180",
         fields=[q("hal", "@r12"), q("ctx", "@rdi"), d("count", "dwo(@rdi+0x1e690)")]))
-    a(W("g5", 0x0645A4C6, "deferred_mirror_frontier",
+    a(W("g5", _symbol("WitnessR25WitnessGenDeferredMirrorFrontier48"), "deferred_mirror_frontier",
         fields=[q("ctx", "@r14")] + cells(("qBF1C260", 0x0BF1C260, "q"))))
-    a(W("g5", 0x011F7180, "deferred_rollover_entry", budget=6,
+    a(W("g5", _symbol("RolloverRendererCommandContext"), "deferred_rollover_entry", budget=6,
         fields=[q("ctx", "@rdi"), q("caller", "poi(@rsp)-retail"), d("count", "dwo(@rdi+0x1e690)")]))
-    a(W("g5", 0x08534F70, "deferred_graphics_clear",
+    a(W("g5", _symbol("WitnessR25WitnessGenDeferredGraphicsClear50"), "deferred_graphics_clear",
         fields=[q("ctx", "@rdi"), q("caller", "poi(@rsp)-retail"), d("count", "dwo(@rdi+0x1e690)")]))
-    a(W("g5", 0x0026A900, "deferred_copy_entry",
+    a(W("g5", _symbol("CrendererInitTransferTarget"), "deferred_copy_entry",
         fields=[q("ctx", "@rdi"), q("caller", "poi(@rsp)-retail"), d("count", "dwo(@rdi+0x1e690)")]))
-    a(W("g5", 0x00022DF0, "deferred_normalized", budget=16,
+    a(W("g5", _symbol("EnterNormalizedDeferredRendererGroup"), "deferred_normalized", budget=16,
         fields=[d("count", "@r11d"), q("grp", "@r15"), q("rdi", "@rdi"), q("rsi", "@rsi")] + dump("grp_", "@r15", 4)))
     # Packet endpoints (DEFERRED_PACKETS) are kept for reference but not armed: the r24 gates need the
     # normalized group words and tid/ctx pairs, which the sites above capture.
@@ -419,7 +423,7 @@ def spec() -> list[W]:
         a(W("g5", va, "visibility_consumer_hit", fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
     for va in SKY_SITES:
         a(W("g5", va, "sky_ambient_operand_hit", fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx")]))
-    a(W("g5", 0x03C64EC3, "pmt_entry_94", expect="cmp dword ptr [rbx + 0x94], -1",
+    a(W("g5", _symbol("WitnessR25WitnessGenPmtEntry9453"), "pmt_entry_94", expect="cmp dword ptr [rbx + 0x94], -1",
         fields=[q("entry", "@rbx"), d("e94", "dwo(@rbx+0x94)")]))
     # ---------------------------------------------------------------- g6 rows 92/181
     for site, tag, exp in [(0x0654D8E6, "row92_alloc_vcall", "call qword ptr [rax + 0x10]"),
@@ -428,137 +432,137 @@ def spec() -> list[W]:
                            (0x0654DA73, "row92_temp_callback", "call qword ptr [rax]"),
                            (0x0654DA94, "row92_callback_58", "call qword ptr [r8 + 0x58]")]:
         a(W("g6", site, tag, "call", expect=exp))
-    a(W("g6", 0x0654E6F2, "sps1_preset_row", "call", expect="call 0x3948fc0",
+    a(W("g6", _symbol("ResolveRetailMountedPresetRowEffect"), "sps1_preset_row", "call", expect="call 0x3948fc0",
         fields=[q("row", "@r15"), q("name", "poi(@rbp-0x180)"), q("selector", "poi(@rbp-0x200)")]))
-    a(W("g6", 0x00573507, "index_member_dispatch", expect="jmp rax",
+    a(W("g6", _symbol("WitnessR25WitnessGenIndexMemberDispatch55"), "index_member_dispatch", expect="jmp rax",
         fields=[q("target_rva", "@rax-retail"), q("rdi", "@rdi")]))
-    a(W("g6", 0x059AD9B5, "optional_mode0_worker", expect="jmp 0xa6be20",
+    a(W("g6", _symbol("WitnessR25WitnessGenOptionalMode0Worker56"), "optional_mode0_worker", expect="jmp 0xa6be20",
         fields=[d("edi", "@edi")] + cells(("qB073EC8", 0x0B073EC8, "q"))))
-    a(W("g6", 0x0354A781, "terrain_feedback_setup", "call", expect="call 0x920b80",
+    a(W("g6", _symbol("WitnessR25WitnessGenTerrainFeedbackSetup57"), "terrain_feedback_setup", "call", expect="call 0x920b80",
         fields=cells(("qC36C2D0", 0x0C36C2D0, "q"), ("qC36C2C0", 0x0C36C2C0, "q"))))
-    a(W("g6", 0x0354D615, "terrain_indirection_clear", "call", expect="call 0x920b80",
+    a(W("g6", _symbol("WitnessR25WitnessGenTerrainIndirectionClear58"), "terrain_indirection_clear", "call", expect="call 0x920b80",
         fields=cells(("qC36C2D0", 0x0C36C2D0, "q"), ("qC36C2C0", 0x0C36C2C0, "q"), ("qC36B9E8", 0x0C36B9E8, "q"))))
     for witness in terrain_witnesses():
         a(witness)
     # ---------------------------------------------------------------- g7 post-group lifecycle
-    a(W("g7", 0x0449A4A3, "game_state", "change", budget=32, expect="cmp r14d, 0x10",
+    a(W("g7", _symbol("WitnessR25WitnessGenGameState59"), "game_state", "change", budget=32, expect="cmp r14d, 0x10",
         fields=[d("state", "@r14d")]))
-    a(W("g7", 0x018497D1, "pump_gate_byte", budget=4, expect="test al, al", fields=[d("al", "@al"), q("r13", "@r13")]))
-    a(W("g7", 0x061786C1, "gate_06178690", budget=4, expect="vucomiss xmm2, xmm1",
+    a(W("g7", _symbol("WitnessR25WitnessGenPumpGateByte60"), "pump_gate_byte", budget=4, expect="test al, al", fields=[d("al", "@al"), q("r13", "@r13")]))
+    a(W("g7", _symbol("WitnessR25WitnessGenGate0617869061"), "gate_06178690", budget=4, expect="vucomiss xmm2, xmm1",
         fields=[q("rsi", "@rsi"), d("f98_f32", "dwo(@rsi+0x98)"), q("q248", "poi(@rsi+0x248)")]))
-    a(W("g7", 0x01848C99, "handshake_polarity", expect="cmp byte ptr [rip",
+    a(W("g7", _symbol("WitnessR25WitnessGenHandshakePolarity62"), "handshake_polarity", expect="cmp byte ptr [rip",
         fields=cells(("bAFAD5F4", 0x0AFAD5F4, "d"), ("qDCECDE8", 0x0DCECDE8, "q")) +
-        [d("owner_1b3", f"by(poi({G(0x0DCECDE8)})+0x1b3)")]))
-    a(W("g7", 0x0386A8FE, "keyedtarget_planner_enqueue", "call", expect="call 0x40d4180"))
-    a(W("g7", 0x040D479B, "texfamily_state_block_040D", "call", expect="call 0x1bcb3a0"))
+        [d("owner_1b3", f"by(poi({G(_symbol("WitnessR25WitnessGenG191"))})+0x1b3)")]))
+    a(W("g7", _symbol("Row189VisibilityAttachmentChecksAnchor31"), "keyedtarget_planner_enqueue", "call", expect="call 0x40d4180"))
+    a(W("g7", _symbol("PostgroupSitesSite129"), "texfamily_state_block_040D", "call", expect="call 0x1bcb3a0"))
     for va in AUX_014C9990:
         a(W("g7", va, "prim_misc_aux_caller", "call", expect="call 0x14c9990"))
-    a(W("g7", 0x0184DAF0, "frame_textures_entry", fields=[q("rdi", "@rdi"), q("caller", "poi(@rsp)-retail")]))
+    a(W("g7", _symbol("PostgroupMapAnchorsAnchor5"), "frame_textures_entry", fields=[q("rdi", "@rdi"), q("caller", "poi(@rsp)-retail")]))
     # ---------------------------------------------------------------- g8 pump / skeleton
-    a(W("g8", 0x02C248AB, "particle_ordinal_factory", "call"))
-    a(W("g8", 0x0386B69D, "taa2_immediate_selection", expect="je",
+    a(W("g8", _symbol("Row188189Row188189Anchor40"), "particle_ordinal_factory", "call"))
+    a(W("g8", _symbol("WitnessR25WitnessGenTaa2ImmediateSelection67"), "taa2_immediate_selection", expect="je",
         fields=[q("rbx", "@rbx"), q("r15", "@r15")] + cells(("w384158", 0x0E384158, "d"))))
     for va, off in [(0x062EBB6D, 0x60), (0x062EC6DE, 0x78), (0x062ECB84, 0x58), (0x062ECBB8, 0x58)]:
         a(W("g8", va, "taa2_transient_consumer", fields=[q("recv", "@r14"), q("slot", f"poi(@r14+0x{off:x})")]))
-    a(W("g8", 0x064B1A24, "hdr_listener_e0", "call", expect="call qword ptr [rax + 0xe0]"))
-    a(W("g8", 0x064B1A73, "renderer_listener_e0", "call", expect="call qword ptr [rax + 0xe0]"))
-    a(W("g8", 0x03229F2F, "mode8_parser_frontier", "call", expect="call rax"))
-    a(W("g8", 0x011B34CE, "mode8_parser_frontier", "call", expect="call qword ptr [r14]"))
-    a(W("g8", 0x011B6024, "mode8_parser_frontier", "call", expect="call qword ptr [r13 + 0x60]"))
-    a(W("g8", 0x06F6C49B, "crenderer_key_upload", "call", expect="call 0x26a900",
+    a(W("g8", _symbol("WitnessR25WitnessGenHdrListenerE068"), "hdr_listener_e0", "call", expect="call qword ptr [rax + 0xe0]"))
+    a(W("g8", _symbol("WitnessR25WitnessGenRendererListenerE069"), "renderer_listener_e0", "call", expect="call qword ptr [rax + 0xe0]"))
+    a(W("g8", _symbol("WitnessR25WitnessGenMode8ParserFrontier70"), "mode8_parser_frontier", "call", expect="call rax"))
+    a(W("g8", _symbol("WitnessR25WitnessGenMode8ParserFrontier71"), "mode8_parser_frontier", "call", expect="call qword ptr [r14]"))
+    a(W("g8", _symbol("WitnessR25WitnessGenMode8ParserFrontier72"), "mode8_parser_frontier", "call", expect="call qword ptr [r13 + 0x60]"))
+    a(W("g8", _symbol("CrendererInitTransferAnchor2"), "crenderer_key_upload", "call", expect="call 0x26a900",
         fields=cells(("bBF13920", 0x0BF13920, "d")) + [d("pending", "dwo(@rdi+0x1e690)")]))
-    a(W("g8", 0x0275054C, "particle_mode8_setup_resource", "call", expect="call 0x1bcbcd0"))
-    a(W("g8", 0x044A31F8, "recreate_output_bank", "call", expect="call 0x851deb0"))
-    a(W("g8", 0x03C5E790, "skeleton_init_mode", budget=4, expect="push rbp", fields=[d("edi", "@edi"), q("caller", "poi(@rsp)-retail")]))
+    a(W("g8", _symbol("WitnessR25WitnessGenParticleMode8SetupResource74"), "particle_mode8_setup_resource", "call", expect="call 0x1bcbcd0"))
+    a(W("g8", _symbol("WitnessR25WitnessGenRecreateOutputBank75"), "recreate_output_bank", "call", expect="call 0x851deb0"))
+    a(W("g8", _symbol("WitnessR25WitnessGenSkeletonInitMode76"), "skeleton_init_mode", budget=4, expect="push rbp", fields=[d("edi", "@edi"), q("caller", "poi(@rsp)-retail")]))
     for va in SKELETON_BRANCHES:
         a(W("g8", va, "skeleton_branch_taken", "call", post=False))
     # ---------------------------------------------------------------- g9 frame path
-    a(W("g9", 0x01A1E581, "cleanup_roots", "call", expect="call 0x1a1e5e0",
+    a(W("g9", _symbol("WitnessR25WitnessGenCleanupRoots77"), "cleanup_roots", "call", expect="call 0x1a1e5e0",
         fields=cells(("qAF8D9F0", 0x0AF8D9F0, "q"), ("qAF8D9F8", 0x0AF8D9F8, "q"))))
     for va in KEYED_040C3AA0:
         a(W("g9", va, "keyedtarget_040C3AA0_return", "call", expect="call 0x386a690"))
-    a(W("g9", 0x041FDD03, "keyedtarget_storage_depth_caller", "call", expect="call 0x386a690",
+    a(W("g9", _symbol("WitnessR25WitnessGenKeyedtargetStorageDepthCaller78"), "keyedtarget_storage_depth_caller", "call", expect="call 0x386a690",
         fields=[d("format", "by(@rdx+7)")], post_fields=[q("root", "poi(@rax+8)")]))
     for va, receiver in ((0x009231B9, "@r14"), (0x06333AF6, "@rbx")):
-        alias = G(0x0B9AABA8)
+        alias = G(_symbol("WitnessR25WitnessGenG79"))
         a(W("g9", va, "keyed_depth_alias_slot", expect="mov rcx, qword ptr [rip",
             fields=[d("semantic", "@eax"), q("receiver", receiver), q("alias", f"poi({alias})"),
                     q("backing", f"poi(poi({alias})+8)")],
             note="CPU install only; correlate receiver and semantic with the shader/descriptor capture"))
-    a(W("g9", 0x0184DE42, "aux_color_view_0184DE42", "call", expect="call 0x1bc71c0"))
-    a(W("g9", 0x0386A7B4, "aux_color_view_0386A7B4", "call", expect="call 0x1bc71c0",
+    a(W("g9", _symbol("PostgroupMapAnchorsAnchor13"), "aux_color_view_0184DE42", "call", expect="call 0x1bc71c0"))
+    a(W("g9", _symbol("PrimTexfamilyStandaloneAnchorsAnchor13"), "aux_color_view_0386A7B4", "call", expect="call 0x1bc71c0",
         fields=[q("outer_rva", "poi(@rbp+8)-retail"), d("view_wh", "dwo(@rdi+0x38)")]
         + cells(("extent_w", 0x0BF02F94, "d"), ("extent_h", 0x0BF02F98, "d")),
         post_fields=[q("backing", "@r14"), q("view_body", "poi(@rax+0x20)")]))
     for va in (0x064EF65F, 0x064EF695, 0x064EF6CF):
         a(W("g9", va, "texture_backing_064EF4E0", "call"))
-    a(W("g9", 0x002EDACE, "borrowed_stream_head", expect="mov rdi, qword ptr [rip",
-        fields=cells(("head", 0x0E376318, "q")) + [q("h80", f"poi(poi({G(0x0E376318)})+0x80)"),
-                                                    d("h88", f"dwo(poi({G(0x0E376318)})+0x88)"),
-                                                    d("h8C", f"dwo(poi({G(0x0E376318)})+0x8c)")]))
-    a(W("g9", 0x002EDAD5, "borrowed_stream_materialize", "call", expect="call 0x3004da0"))
+    a(W("g9", _symbol("WitnessR25WitnessGenBorrowedStreamHead82"), "borrowed_stream_head", expect="mov rdi, qword ptr [rip",
+        fields=cells(("head", 0x0E376318, "q")) + [q("h80", f"poi(poi({G(_symbol("WitnessR25WitnessGenG192"))})+0x80)"),
+                                                    d("h88", f"dwo(poi({G(_symbol("WitnessR25WitnessGenG192"))})+0x88)"),
+                                                    d("h8C", f"dwo(poi({G(_symbol("WitnessR25WitnessGenG192"))})+0x8c)")]))
+    a(W("g9", _symbol("WitnessR25WitnessGenBorrowedStreamMaterialize83"), "borrowed_stream_materialize", "call", expect="call 0x3004da0"))
     # ---------------------------------------------------------------- g10 menu UI
-    a(W("g10", 0x00512C2A, "ordered_viewport", budget=2, expect="vmovups xmmword ptr [rcx + 0x1c0], xmm0",
+    a(W("g10", _symbol("WitnessR25WitnessGenOrderedViewport84"), "ordered_viewport", budget=2, expect="vmovups xmmword ptr [rcx + 0x1c0], xmm0",
         fields=[q("rcx", "@rcx"), q("caller", "poi(@rsp)-retail")]))
-    a(W("g10", 0x00512F1B, "ordered_primitive_ring", "call", budget=4, expect="call 0x513d50"))
-    a(W("g10", 0x0051373D, "type_one_target_setup", "call", budget=2, expect="call 0x510d00"))
-    a(W("g10", 0x01A2043B, "ui_material_selector", "call", budget=12, expect="call 0x1a238b0",
+    a(W("g10", _symbol("UiContextCallsAnchor19"), "ordered_primitive_ring", "call", budget=4, expect="call 0x513d50"))
+    a(W("g10", _symbol("UiContextCallsAnchor23"), "type_one_target_setup", "call", budget=2, expect="call 0x510d00"))
+    a(W("g10", _symbol("BindRetailUiMaterialFromOrdinarySelector"), "ui_material_selector", "call", budget=12, expect="call 0x1a238b0",
         fields=[d("selector", "@esi")]))
-    a(W("g10", 0x01A204F2, "ui_texture_bind", "call", budget=6, expect="call 0x1a22d20",
+    a(W("g10", _symbol("PrepareRetailUiTextureBinding"), "ui_texture_bind", "call", budget=6, expect="call 0x1a22d20",
         fields=[d("ordinal", "@esi"), d("cx", "@cx")] + dump("wrap_", "@rdi", 13)))
-    a(W("g10", 0x01A23A3B, "ui_linked_pass_recipe", budget=4, expect="movzx edx, byte ptr [r15 + 8]",
+    a(W("g10", _symbol("SelectRetailUiMaterialLinkedPass"), "ui_linked_pass_recipe", budget=4, expect="movzx edx, byte ptr [r15 + 8]",
         fields=[q("recipe", "@r15"), d("r8", "by(@r15+8)")] + dump("recipe_", "@r15", 4)))
-    a(W("g10", 0x01A22ECB, "ui_sampled_plane_slot", budget=6, expect="mov qword ptr [r13 + r15*8 + 0x40], r12",
+    a(W("g10", _symbol("PublishRetailUiSampledPlaneToContext"), "ui_sampled_plane_slot", budget=6, expect="mov qword ptr [r13 + r15*8 + 0x40], r12",
         fields=[q("ctx", "@r13"), q("slot", "@r15"), q("rec", "@r12")]))
-    a(W("g10", 0x01A21276, "ui_draw", "call", budget=3, expect="call 0x8df30",
+    a(W("g10", _symbol("SubmitRetailUiIndexedBatch"), "ui_draw", "call", budget=3, expect="call 0x8df30",
         post_fields=[q("r14", "@r14"), q("q12118", "poi(@r14+0x12118)")]))
-    a(W("g10", 0x01A21290, "ui_ref_exchange", budget=2, expect="mov rax, qword ptr [r12]", fields=[q("r12", "@r12")]))
-    a(W("g10", 0x026386ED, "store_request_v10", "call", expect="call qword ptr [rax + 0x10]"))
-    a(W("g10", 0x026386FF, "store_request_v18", "call", expect="call qword ptr [rax + 0x18]"))
-    a(W("g10", 0x026388C9, "store_streaming_service", "call", expect="call 0x21d14a0",
+    a(W("g10", _symbol("WitnessR25WitnessGenUiRefExchange92"), "ui_ref_exchange", budget=2, expect="mov rax, qword ptr [r12]", fields=[q("r12", "@r12")]))
+    a(W("g10", _symbol("WitnessR25WitnessGenStoreRequestV1093"), "store_request_v10", "call", expect="call qword ptr [rax + 0x10]"))
+    a(W("g10", _symbol("WitnessR25WitnessGenStoreRequestV1894"), "store_request_v18", "call", expect="call qword ptr [rax + 0x18]"))
+    a(W("g10", _symbol("WitnessR25WitnessGenStoreStreamingService95"), "store_streaming_service", "call", expect="call 0x21d14a0",
         fields=[q("ret0", "poi(@rsp)-retail")]))
-    a(W("g10", 0x02FE24FB, "scaleform_mesh_source_v20", "call", expect="call qword ptr [rax + 0x20]"))
-    a(W("g10", 0x0297A200, "scaleform_cache_page_retire", expect="push rbp",
+    a(W("g10", _symbol("WitnessR25WitnessGenScaleformMeshSourceV2096"), "scaleform_mesh_source_v20", "call", expect="call qword ptr [rax + 0x20]"))
+    a(W("g10", _symbol("WitnessR25WitnessGenScaleformCachePageRetire97"), "scaleform_cache_page_retire", expect="push rbp",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("caller", "poi(@rsp)-retail")]))
     # ---------------------------------------------------------------- g11 pipelines
-    a(W("g11", 0x024A26A3, "instance_culling_dispatch", "call", budget=4, expect="call qword ptr [rax + 0x168]",
-        fields=cells(("sel0BF6EC50", 0x0BF6EC50, "d")) + [d("sel54", f"by({G(0x0BF6EC54)})")]))
+    a(W("g11", _symbol("WitnessR25WitnessGenInstanceCullingDispatch98"), "instance_culling_dispatch", "call", budget=4, expect="call qword ptr [rax + 0x168]",
+        fields=cells(("sel0BF6EC50", 0x0BF6EC50, "d")) + [d("sel54", f"by({G(_symbol("WitnessR25WitnessGenG195"))})")]))
     # ---------------------------------------------------------------- g13 pad
     # r45-l3: the previous site 0x08422402 was the PE RVA of this instruction used as an ELF VA; it
     # landed in the JSON string UTF-8 encoder (`mov eax, esi`) and could never fire. The title's
     # pad update 0x084123B0 returns from `call scePadReadState` (stub 0x08F67390) at ELF 0x08412402
     # (PE RVA 0x08422402). ScePadData at [rbp-0xa0]: buttons +0, sticks +4, connected byte +0x4c
     # (= [rbp-0x54]); the pad object's handle is [rbx+0x5b0].
-    a(W("g13", 0x084123B0, "title_pad_update_entry", budget=3, expect="push rbp",
+    a(W("g13", _symbol("InputAnchorsSite73"), "title_pad_update_entry", budget=3, expect="push rbp",
         fields=[q("pad_obj", "@rdi"), d("handle", "dwo(@rdi+0x5b0)")]))
-    a(W("g13", 0x08412402, "title_pad_read", budget=6, expect="cmp dword ptr [rbx + 0x5b0], 0",
+    a(W("g13", _symbol("WitnessR25WitnessGenTitlePadRead100"), "title_pad_read", budget=6, expect="cmp dword ptr [rbx + 0x5b0], 0",
         cond="$vvalid(@rbx+0x5b0,4) and $vvalid(@rbp-0xa0,8) and $vvalid(@rbp-0x54,1)",
         fields=[d("rc", "@eax"), d("handle", "dwo(@rbx+0x5b0)"), d("connected", "by(@rbp-0x54)"),
                 d("buttons", "dwo(@rbp-0xa0)"), d("sticks", "dwo(@rbp-0x9c)")]))
-    a(W("g13", 0x06F525F0, "title_pad_startup_entry", budget=2, expect="push rbp"))
+    a(W("g13", _symbol("WitnessR25WitnessGenTitlePadStartupEntry101"), "title_pad_startup_entry", budget=2, expect="push rbp"))
     # ---------------------------------------------------------------- g13 title audio ring (r27-t11)
     # Short single-command probes (the r25 long PCM probe did not parse). Read-only.
-    a(W("g13", 0x083870B0, "audio_mixer_entry", budget=3, expect="push rbp",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMixerEntry102"), "audio_mixer_entry", budget=3, expect="push rbp",
         fields=[q("owner", "@rdi"), d("blocking_push", "by(@rdi+0x3d155)"), d("graph_count", "dwo(@rdi+0x14)"),
-                d("mode", f"dwo({G(0x0AAE9814)})")]))
-    a(W("g13", 0x08387C0A, "audio_ring_mode_gate", budget=3, expect="mov eax, dword ptr [rip + 0x2761c04]",
-        fields=[d("mode", f"dwo({G(0x0AAE9814)})")]))
-    a(W("g13", 0x08387C71, "audio_ring_avail_test", budget=6, expect="cmp eax, 0x201",
+                d("mode", f"dwo({G(_symbol("WitnessR25WitnessGenG185"))})")]))
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioRingModeGate103"), "audio_ring_mode_gate", budget=3, expect="mov eax, dword ptr [rip + 0x2761c04]",
+        fields=[d("mode", f"dwo({G(_symbol("WitnessR25WitnessGenG185"))})")]))
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioRingAvailTest104"), "audio_ring_avail_test", budget=6, expect="cmp eax, 0x201",
         fields=[d("avail", "@eax"), q("entry", "@r13"), q("ring", "@r14")]))
-    a(W("g13", 0x08387D40, "audio_ring_s16_first", budget=6, expect="mov rcx, 0xfffffffffffffff8",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioRingS16First105"), "audio_ring_s16_first", budget=6, expect="mov rcx, 0xfffffffffffffff8",
         fields=[d("w0", "dwo(@rbp-0x430)"), d("w1", "dwo(@rbp-0x42c)"), d("w2", "dwo(@rbp-0x428)"), d("w3", "dwo(@rbp-0x424)")]))
-    a(W("g13", 0x081A47AA, "audio_ring_append", budget=8, expect="add dword ptr [rbx + 8], r12d",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioRingAppend106"), "audio_ring_append", budget=8, expect="add dword ptr [rbx + 8], r12d",
         fields=[q("ring", "@r14"), d("prev_avail", "dwo(@rbx+8)"), d("append", "@r12d"), d("write", "dwo(@rbx+4)")]))
     # r28-u3: upstream-of-ring probes. r27 showed the ring never written and every provider port silent;
     # these answer whether the video/stream updater runs, whether the mixer graph entry exists, and whether AJM decode runs.
-    a(W("g13", 0x081A12C5, "audio_stream_update_gate", budget=4, expect="test al, al",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioStreamUpdateGate107"), "audio_stream_update_gate", budget=4, expect="test al, al",
         fields=[q("owner", "@r12"), d("active_byte", "@al"), q("obj", "@rdi"),
                 q("caller_elf", "poi(@rbp+8)-retail-0x10000"),
                 q("decoder", "poi(@r12+0x50)"), d("movie_state", "by(@r12+0x1c4)"),
-                d("route", f"by({G(0x0E53FC90)})")]))
+                d("route", f"by({G(_symbol("WitnessR25WitnessGenG187"))})")]))
     # The stream gate admits a movie shell, not a decoded track. Follow decoder
     # publication, its per-track PCM ring, and the engine's choice of destination.
-    a(W("g13", 0x0246ADBD, "audio_movie_arm", budget=2, expect="mov byte ptr [rbx + 0x69c], 1",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieArm108"), "audio_movie_arm", budget=2, expect="mov byte ptr [rbx + 0x69c], 1",
         fields=[q("slot", "@rbx"), q("movie", "poi(@rbx+8)"), d("asset_key", "dwo(@rbx+0x4c8)")]))
     for va, movie in ((0x089E06F0, "rbx"), (0x089E17CA, "r12")):
         a(W("g13", va, "audio_movie_open_result", budget=2, expect=f"mov qword ptr [{movie} + 0x50], rax",
@@ -567,47 +571,47 @@ def spec() -> list[W]:
     # route/match probe and a shell +50 of zero at the fourth updater sample. After the store, 089E1844
     # tests shell +23E and 089E1854 closes the decoder (BinkClose 044790C0) and clears +50. These split
     # "closed by the engine right after open" from "open kept, track factory never invoked".
-    a(W("g13", 0x089E17CF, "audio_movie_open_post", budget=4, expect="test rax, rax",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieOpenPost109"), "audio_movie_open_post", budget=4, expect="test rax, rax",
         fields=[q("movie", "@r12"), q("decoder", "@rax"), d("flag23e", "by(@r12+0x23e)"),
                 d("state1c4", "by(@r12+0x1c4)")]))
-    a(W("g13", 0x089E1854, "audio_movie_open_closed", budget=4, expect="mov qword ptr [r12 + 0x50], 0",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieOpenClosed110"), "audio_movie_open_closed", budget=4, expect="mov qword ptr [r12 + 0x50], 0",
         fields=[q("movie", "@r12"), q("decoder", "poi(@r12+0x50)"), d("flag23e", "by(@r12+0x23e)")]))
     # r32-y2: case 2 sets the metadata-only close latch before case 4 opens.
     # Record which writer runs and the request/decoder facts, not a forced latch or gain.
-    a(W("g13", 0x081A2036, "audio_movie_request_preflight_enqueue", budget=2,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieRequestPreflightEnqueue111"), "audio_movie_request_preflight_enqueue", budget=2,
         expect="call 0x2003e20",
         fields=[q("movie", "@rbx"), q("slot", "@r12"), d("type", "by(@rdi)"),
                 d("preflight", "by(@r12+0x5fa)"), q("word200", "poi(@rdi+0x218)")]))
-    a(W("g13", 0x081A1C1E, "audio_movie_request_open_enqueue", budget=2,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieRequestOpenEnqueue112"), "audio_movie_request_open_enqueue", budget=2,
         expect="call 0x2003e20",
         fields=[q("movie", "@rbx"), q("slot", "poi(@rbp-0x2eea8)"), d("type", "by(@rdi)"),
                 q("source_request", "poi(@rdi+0x2c0)")]))
-    a(W("g13", 0x089E1661, "audio_movie_request_existing_source", budget=2,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieRequestExistingSource113"), "audio_movie_request_existing_source", budget=2,
         expect="mov byte ptr [r12 + 0x23e], 1",
         fields=[q("movie", "@r12"), q("request_word200", "poi(@rbp-0x4c8)"),
                 d("resolve_requested", "by(@rbp-0x4b3)")]))
-    a(W("g13", 0x089E16F2, "audio_movie_request_resolved_source", budget=2,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieRequestResolvedSource114"), "audio_movie_request_resolved_source", budget=2,
         expect="setne byte ptr [r12 + 0x23e]",
         fields=[q("movie", "@r12"), q("resolved_source", "poi(@rbp-0x68)")]))
-    a(W("g13", 0x089E1714, "audio_movie_request_clear_close", budget=2,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieRequestClearClose115"), "audio_movie_request_clear_close", budget=2,
         expect="mov byte ptr [r12 + 0x23e], 0",
         fields=[q("movie", "@r12"), d("resolve_requested", "by(@rbp-0x4b3)")]))
-    a(W("g13", 0x089E17C5, "audio_movie_metadata_open", budget=2, expect="call 0x4477f50",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieMetadataOpen116"), "audio_movie_metadata_open", budget=2, expect="call 0x4477f50",
         fields=[q("movie", "@r12"), q("source", "poi(@rbx+0x298)"), d("flags", "@edx"),
                 d("track_policy", "by(@rbx+0x214)"), d("track_id", "dwo(@rbx+0x218)"),
                 *dump("movie_name", "@rbx", 4)]))
-    a(W("g13", 0x089E1844, "audio_movie_metadata_close_gate", budget=2,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieMetadataCloseGate117"), "audio_movie_metadata_close_gate", budget=2,
         expect="cmp byte ptr [r12 + 0x23e], 1",
         fields=[q("movie", "@r12"), q("decoder", "@rdi"),
                 d("flag23e", "by(@r12+0x23e)"), d("tracks", "dwo(@rdi+0x38)"),
                 d("frames", "dwo(@rdi+8)")]))
-    a(W("g13", 0x02466425, "audio_bink_factory_boot_gate", budget=2, expect="mov al, byte ptr [rip",
-        fields=[d("gate_byte", f"by({G(0x0E0EDB90)})")]))
-    a(W("g13", 0x0246646F, "audio_bink_factory_set", "call", budget=2, expect="call 0x44762b0",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioBinkFactoryBootGate118"), "audio_bink_factory_boot_gate", budget=2, expect="mov al, byte ptr [rip",
+        fields=[d("gate_byte", f"by({G(_symbol("WitnessR25WitnessGenG188"))})")]))
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioBinkFactorySet119"), "audio_bink_factory_set", "call", budget=2, expect="call 0x44762b0",
         fields=[q("factory", "@rdi"), q("arg", "@rsi")]))
-    a(W("g13", 0x02801A80, "audio_bink_track_factory_entry", budget=4, expect="push rbp",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioBinkTrackFactoryEntry120"), "audio_bink_track_factory_entry", budget=4, expect="push rbp",
         fields=[q("decoder", "@rdi"), d("rate", "@esi"), d("channels", "@edx"), q("desc", "@r8")]))
-    a(W("g13", 0x02801CD2, "audio_bink_track_register", budget=4, expect="vmovups xmmword ptr [rax], xmm0",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioBinkTrackRegister121"), "audio_bink_track_register", budget=4, expect="vmovups xmmword ptr [rax], xmm0",
         fields=[q("slot", "@rax"), q("decoder", "poi(@r14+0x74)"), q("track", "poi(@r14+0x6c)"),
                 d("rate", "dwo(@r14+0x34)"), d("channels", "dwo(@r14+0x38)")]))
     # Both pre-roll and steady state publish to the private Bink track ring.
@@ -618,39 +622,39 @@ def spec() -> list[W]:
         a(W("g13", va, "audio_bink_track_publish", budget=4, expect=expect,
             fields=[q("track", "@r15"), q("decoder", "poi(@r14+0x74)"),
                     d("bytes", f"@{count}"), d("prev_avail", f"dwo(@{entry}+8)")]))
-    a(W("g13", 0x081A2FD4, "audio_movie_route_gate", budget=4, expect="cmp byte ptr [rip + 0x639ccb5], 1",
-        fields=[q("slot", "@r12"), q("movie", "poi(@r12+8)"), d("route", f"by({G(0x0E53FC90)})"),
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieRouteGate122"), "audio_movie_route_gate", budget=4, expect="cmp byte ptr [rip + 0x639ccb5], 1",
+        fields=[q("slot", "@r12"), q("movie", "poi(@r12+8)"), d("route", f"by({G(_symbol("WitnessR25WitnessGenG187"))})"),
                 d("movie_route", "by(poi(@r12+8)+0x231)")]))
-    a(W("g13", 0x081A433D, "audio_movie_track_match", budget=4, expect="mov r15, qword ptr [rbx]",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieTrackMatch123"), "audio_movie_track_match", budget=4, expect="mov r15, qword ptr [rbx]",
         fields=[q("slot", "@rsi"), q("decoder", "@rax"), q("track", "poi(@rbx)")]))
-    a(W("g13", 0x081A4367, "audio_movie_track_avail", budget=4, expect="test r13d, r13d",
-        fields=[q("slot", "@rsi"), q("track", "@r15"), d("avail", "@r13d"), d("route", f"by({G(0x0E53FC90)})")]))
-    a(W("g13", 0x081A45A5, "audio_movie_bed_space", budget=4, expect="je 0x81a2ff9",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieTrackAvail124"), "audio_movie_track_avail", budget=4, expect="test r13d, r13d",
+        fields=[q("slot", "@rsi"), q("track", "@r15"), d("avail", "@r13d"), d("route", f"by({G(_symbol("WitnessR25WitnessGenG187"))})")]))
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieBedSpace125"), "audio_movie_bed_space", budget=4, expect="je 0x81a2ff9",
         fields=[q("slot", "@rsi"), d("bed_free", "@eax"), d("source_avail", "@r13d")]))
-    a(W("g13", 0x081A6131, "audio_movie_track_missing", budget=4, expect="mov dword ptr [rsi + 0x4fc], 0xc2c40000",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioMovieTrackMissing126"), "audio_movie_track_missing", budget=4, expect="mov dword ptr [rsi + 0x4fc], 0xc2c40000",
         fields=[q("slot", "@rsi"), q("movie", "@r13"), q("decoder", "@rax")]))
-    a(W("g13", 0x08387352, "audio_graph_select", budget=4, expect="mov qword ptr [rbp - 0x440], r13",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioGraphSelect127"), "audio_graph_select", budget=4, expect="mov qword ptr [rbp - 0x440], r13",
         fields=[q("entry", "@rax"), q("owner", "@r13"), d("blocking_push", "by(@r13+0x3d155)")]))
-    a(W("g13", 0x08387365, "audio_graph_ready_gate", budget=4, expect="cmp byte ptr [r13 + 0x3d125], 0",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioGraphReadyGate128"), "audio_graph_ready_gate", budget=4, expect="cmp byte ptr [r13 + 0x3d125], 0",
         fields=[q("entry", "@rax"), d("enabled", "by(@r13+0x3d125)"),
                 q("state", "poi(@r13+0x3cf30)"), d("slot_count", "dwo(@rax+0x7d0)"),
                 d("first_slot", "wo(@rax+0x628)")]))
     # The secondary-device graph bit is published from PortGetState, not AJM or Bink.
-    a(W("g13", 0x044DAF39, "audio_secondary_port_state_result", budget=3,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioSecondaryPortStateResult129"), "audio_secondary_port_state_result", budget=3,
         expect="test eax, eax",
         fields=[q("owner", "@r14"), q("port", "poi(@r14+0x3cf30)"), d("rc", "@eax")]))
-    a(W("g13", 0x044DAF51, "audio_secondary_port_graph_publish", budget=3,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioSecondaryPortGraphPublish130"), "audio_secondary_port_graph_publish", budget=3,
         expect="mov byte ptr [r14 + 0x3d125], al",
         fields=[q("owner", "@r14"), d("enabled", "@al"), d("output_mask", "wo(@rbp-0x60)"),
                 d("device_word4", "wo(@rbp-0x5c)")]))
     # The fingerprint at header+0x28 and +0x30 distinguishes the menu AWC from generic
     # AJM traffic. This is a bounded header read; never log or copy compressed payload.
-    a(W("g13", 0x0837CF49, "audio_awc_header", budget=10,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioAwcHeader131"), "audio_awc_header", budget=10,
         expect="mov eax, dword ptr [rax]",
         fields=[q("stream", "@rbx"), q("header", "@rax"), q("magic_format", "poi(@rax)"),
                 q("count_offset", "poi(@rax+8)"), q("stream_first", "poi(@rax+0x28)"),
                 q("stream_next", "poi(@rax+0x30)")]))
-    a(W("g13", 0x0078AB28, "audio_ajm_voice_pcm_publish", budget=4,
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioAjmVoicePcmPublish132"), "audio_ajm_voice_pcm_publish", budget=4,
         expect="add dword ptr [rcx + 4], r13d",
         fields=[q("voice", "@rdi"), q("ring", "@rcx"), d("produced", "@r13d"),
                 d("ring_fill_before", "dwo(@rcx+8)")]))
@@ -664,9 +668,9 @@ def spec() -> list[W]:
     ):
         a(W("g13", va, tag, budget=2, expect="xor ecx, ecx" if va == 0x00ADA59A else "test eax, eax",
             fields=[d("rc", "@eax")]))
-    a(W("g13", 0x08381750, "audio_ajm_split_decode_entry", budget=4, expect="push rbp",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioAjmSplitDecodeEntry133"), "audio_ajm_split_decode_entry", budget=4, expect="push rbp",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
-    a(W("g13", 0x08380210, "audio_ajm_codec_dispatch", budget=4, expect="xor eax, eax",
+    a(W("g13", _symbol("WitnessR25WitnessGenAudioAjmCodecDispatch134"), "audio_ajm_codec_dispatch", budget=4, expect="xor eax, eax",
         fields=[d("codec_sel", "@esi"), q("rdi", "@rdi")]))
     # ---------------------------------------------------------------- g14 memory and backing
     for va in G14_CALLS:
@@ -676,7 +680,7 @@ def spec() -> list[W]:
             # Earlier row-180 users hit these same triplet instructions. The
             # row-189 stage needs its actual parent, not a same-PC success.
             parent = "poi(@rbp+8)"
-            caller_filter = f"(({parent} = ({G(0x03C58D84)})) or ({parent} = ({G(0x03C58E10)})))"
+            caller_filter = f"(({parent} = ({G(_symbol("WitnessR25WitnessGenG179"))})) or ({parent} = ({G(_symbol("WitnessR25WitnessGenG180"))})))"
             outer = q("parent_rva", f"{parent}-retail")
             fields = [outer, d("root_count", "dwo(@rdi+8)"),
                       d("root_stride_word", "wo(@rdi+0xc)"), q("root_backing", "poi(@rdi+0x18)")]
@@ -694,42 +698,42 @@ def spec() -> list[W]:
         budget = 4 if va == 0x014C9BB4 else 1
         a(W("g14", va, "resource_primitive_caller", "call", fields=fields, post_fields=post_fields,
             budget=budget, post_budget=budget, cond=caller_filter, post_cond=caller_filter))
-    a(W("g14", 0x0847EC62, "heap_slab_claim", budget=4, expect="mov rax, qword ptr [rip",
+    a(W("g14", _symbol("EngineHeapSlabReserveAllocateMapWindow"), "heap_slab_claim", budget=4, expect="mov rax, qword ptr [rip",
         fields=[q("rbx", "@rbx"), d("r14d", "@r14d")] + cells(("qAAF1C00", 0x0AAF1C00, "q"))))
-    a(W("g14", 0x0847ECCB, "heap_slab_rejoin", budget=4, expect="mov rax, qword ptr [rbp - 0x28]",
+    a(W("g14", _symbol("HeapSlabSuccess"), "heap_slab_rejoin", budget=4, expect="mov rax, qword ptr [rbp - 0x28]",
         fields=[q("ptr", "poi(@rbp-0x28)")]))
-    a(W("g14", 0x00C82A60, "alternate_material_prepack", expect="push rbp",
+    a(W("g14", _symbol("WitnessR25WitnessGenAlternateMaterialPrepack137"), "alternate_material_prepack", expect="push rbp",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"),
                 q("caller", "poi(@rsp)-retail"), q("material_word", "poi(@rdi)")]))
-    a(W("g14", 0x00C83EE6, "alternate_material_alias", "call", expect="call 0xc81bd0",
+    a(W("g14", _symbol("WitnessR25WitnessGenAlternateMaterialAlias138"), "alternate_material_alias", "call", expect="call 0xc81bd0",
         post_fields=[d("index_word", "dwo(@r12)")]))
-    a(W("g14", 0x011F7771, "rollover_span_submit", "call", expect="call 0xb44e0",
+    a(W("g14", _symbol("WitnessR25WitnessGenRolloverSpanSubmit139"), "rollover_span_submit", "call", expect="call 0xb44e0",
         fields=[q("ctx28", "poi(@rdi+0x28)")]))
     # The null-head arm bypasses projection. On the nonempty path observe the
     # actual node and its slot field before subtraction of the legacy pool base.
-    a(W("g14", 0x000B4528, "rollover_completion_node", expect="mov esi, dword ptr [rax + 0x50]",
+    a(W("g14", _symbol("ProjectReservedCompletionNodeSlot"), "rollover_completion_node", expect="mov esi, dword ptr [rax + 0x50]",
         fields=[q("ctx", "@rdi"), q("head", "poi(@rdi+0x28)"), q("node", "@rax"),
                 q("node50", "poi(@rax+0x50)"), q("pool_base", "@rdx")]))
-    a(W("g14", 0x000B493C, "legacy_descriptor_table_read", expect="mov rcx, qword ptr [rip",
+    a(W("g14", _symbol("WitnessR25WitnessGenLegacyDescriptorTableRead141"), "legacy_descriptor_table_read", expect="mov rcx, qword ptr [rip",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
-    a(W("g14", 0x08D4E9F8, "shared_owner_storage", "call", expect="call 0x1bcbcd0",
+    a(W("g14", _symbol("WitnessR25WitnessGenSharedOwnerStorage142"), "shared_owner_storage", "call", expect="call 0x1bcbcd0",
         fields=dump("cfg", "@rcx", 4)))
-    a(W("g14", 0x08D4EACE, "shared_storage_sampled_view", "call", expect="call 0x1bca490"))
-    a(W("g14", 0x03FB04DA, "bink_plane_backing", "call", expect="call 0x1bcbcd0",
+    a(W("g14", _symbol("WitnessR25WitnessGenSharedStorageSampledView143"), "shared_storage_sampled_view", "call", expect="call 0x1bca490"))
+    a(W("g14", _symbol("CreateRetailBinkPlaneTextureView"), "bink_plane_backing", "call", expect="call 0x1bcbcd0",
         fields=dump("cfg", "@rcx", 4)))
-    a(W("g14", 0x081A2498, "bink_plane_backing", "call", expect="call 0x1bcbcd0",
+    a(W("g14", _symbol("cfg_arg_site_081A1290_01BCBCD0"), "bink_plane_backing", "call", expect="call 0x1bcbcd0",
         fields=dump("cfg", "@rcx", 4)))
-    a(W("g14", 0x03718DEC, "bink_plane_writer", expect="mov rcx, qword ptr [r14 + 0xb0]",
+    a(W("g14", _symbol("WitnessR25WitnessGenBinkPlaneWriter146"), "bink_plane_writer", expect="mov rcx, qword ptr [r14 + 0xb0]",
         fields=[q("r14", "@r14"), q("b0", "poi(@r14+0xb0)")]))
-    a(W("g14", 0x089E0B6F, "bink_plane_consumer", expect="cmp byte ptr [r13 + 0x201], 1",
+    a(W("g14", _symbol("GuardRetailBinkDecodedPlaneConsumer"), "bink_plane_consumer", expect="cmp byte ptr [r13 + 0x201], 1",
         fields=[q("r13", "@r13"), d("b201", "by(@r13+0x201)")]))
-    a(W("g14", 0x0300625E, "borrowed_slab_configure", "call", expect="call 0x1bcc4e0",
+    a(W("g14", _symbol("WitnessR25WitnessGenBorrowedSlabConfigure148"), "borrowed_slab_configure", "call", expect="call 0x1bcc4e0",
         fields=dump("cfg", "@rsi", 4)))
-    a(W("g14", 0x0300631C, "borrowed_normalized_view", "call", expect="call 0x1bcadb0"))
-    a(W("g14", 0x030068B2, "donor_alias_release", "call", expect="call 0x1bcbab0"))
-    a(W("g14", 0x03006A6B, "surviving_cache_residency", expect="mov r8, qword ptr [rbx]",
+    a(W("g14", _symbol("WitnessR25WitnessGenBorrowedNormalizedView149"), "borrowed_normalized_view", "call", expect="call 0x1bcadb0"))
+    a(W("g14", _symbol("WitnessR25WitnessGenDonorAliasRelease150"), "donor_alias_release", "call", expect="call 0x1bcbab0"))
+    a(W("g14", _symbol("WitnessR25WitnessGenSurvivingCacheResidency151"), "surviving_cache_residency", expect="mov r8, qword ptr [rbx]",
         fields=[q("rbx", "@rbx"), q("r8", "poi(@rbx)")]))
-    a(W("g14", 0x0184DDFE, "borrowed_owner_frame_texture", "call", expect="call 0x1bcbcd0",
+    a(W("g14", _symbol("CreateBorrowedOwnerFrameTextureBacking"), "borrowed_owner_frame_texture", "call", expect="call 0x1bcbcd0",
         budget=2, post_budget=2,
         fields=dump("cfg", "@rcx", 4) + [d("cfg20", "dwo(@rcx+0x20)"), d("cfg24", "by(@rcx+0x24)"),
             d("fixed", "by(@rbx+0x71)"), q("owner", "@rbx"), q("handle", "poi(@rbx+0x60)"),
@@ -740,65 +744,65 @@ def spec() -> list[W]:
     for pkg, sites, tag in EXTRA_AUTO:
         for va in sites:
             a(W(pkg, va, tag, "auto"))
-    a(W("g3", 0x064D8988, "c26_outer", "call", expect="call 0x3863e50",
+    a(W("g3", _symbol("WitnessR25WitnessGenC26Outer153"), "c26_outer", "call", expect="call 0x3863e50",
         post_fields=cells(("qD6FF3F8", 0x0D6FF3F8, "q"))))
     # r29 v3: post-row-180 rows. Row 188 decal consumers (0318412F guard relaxed to the
     # null-cell early-out) and the trail reader that still needs a native effect object.
-    a(W("v3", 0x031827B3, "decal_hit_pass_gate", expect="cmp qword ptr [rip + 0x9bfde15], 0",
+    a(W("v3", _symbol("WitnessR25WitnessGenDecalHitPassGate154"), "decal_hit_pass_gate", expect="cmp qword ptr [rip + 0x9bfde15], 0",
         fields=cells(("gate_cell_cd805d0", 0x0CD805D0, "q"), ("item_count_cda4394", 0x0CDA4394, "d"),
                      ("hit_effect_cell", 0x0D0B5170, "q"), ("hit_count", 0x0D0B50C8, "d"),
                      ("hit_root", 0x0CD80628, "q"), ("trail_root", 0x0CD80630, "q"),
                      ("vbuf_root", 0x0CD80638, "q"))))
-    a(W("v3", 0x031844FC, "decal_hit_early_out", expect="mov rcx, qword ptr [rip + 0x9f310d5]",
+    a(W("v3", _symbol("WitnessR25WitnessGenDecalHitEarlyOut155"), "decal_hit_early_out", expect="mov rcx, qword ptr [rip + 0x9f310d5]",
         fields=cells(("hit_effect_cell", 0x0D0B5170, "q"), ("hit_count", 0x0D0B50C8, "d"))))
-    a(W("v3", 0x03949CA5, "row188_decals_rejoin", fields=cells(
+    a(W("v3", _symbol("Row188189Row188189Anchor1"), "row188_decals_rejoin", fields=cells(
         ("hit_root", 0x0CD80628, "q"), ("trail_root", 0x0CD80630, "q"), ("vbuf_root", 0x0CD80638, "q"))))
     # r32 y4: first mode-1 frame after row 252 (08530BEA), row 252 first drain, decal item gate.
     # One-shot cell snapshots only (no memory chains): the values name the regular tail arm.
-    a(W("y4", 0x0113CA7F, "regular_mode1_select", expect="lea rax", fields=Y4_TAIL_CELLS,
+    a(W("y4", _symbol("WitnessR25WitnessGenRegularMode1Select157"), "regular_mode1_select", expect="lea rax", fields=Y4_TAIL_CELLS,
         note="Reached only with [0E384158]==1 and [0E7BBBB4]==0 after the HDR test; BF1A5B8/BF1A5C0/BF1A5C8 decide the selected color/depth"))
-    a(W("y4", 0x0113CB33, "regular_mode1_pre_record", expect="cmp qword ptr [rip", fields=[q("rbx", "@rbx"), q("r14", "@r14")] + Y4_TAIL_CELLS,
+    a(W("y4", _symbol("WitnessR25WitnessGenRegularMode1PreRecord158"), "regular_mode1_pre_record", expect="cmp qword ptr [rip", fields=[q("rbx", "@rbx"), q("r14", "@r14")] + Y4_TAIL_CELLS,
         note="selected color (rbx) and depth (r14) entering skylinevice_record_regular_attachments (0113CB41 cut)"))
-    a(W("y4", 0x0113D77B, "regular_selected_fallback", expect="xor edi, edi", fields=Y4_TAIL_CELLS,
+    a(W("y4", _symbol("RegularMode1CutsAnchor2"), "regular_selected_fallback", expect="xor edi, edi", fields=Y4_TAIL_CELLS,
         note="selected color was null: stock calls 064AA3C0(0), stamped UD2 at 0113D77D"))
-    a(W("y4", 0x0113D58D, "regular_handoff_drain", expect="xchg qword ptr [rip", fields=Y4_TAIL_CELLS + [q("r13", "@r13"), q("r14", "@r14"), q("rbx", "@rbx")],
+    a(W("y4", _symbol("RegularOwnerRetireAnchorsAnchor3"), "regular_handoff_drain", expect="xchg qword ptr [rip", fields=Y4_TAIL_CELLS + [q("r13", "@r13"), q("r14", "@r14"), q("rbx", "@rbx")],
         note="1->2 handoff drain: R13/R14/RBX are the zeros swapped into AFAEDF8/AFAEE10/AFAEE08 (the old owners come out in the same xchgs)"))
-    a(W("y4", 0x0852FE10, "row252_job_begin", fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("q3D1F00", 0x0E3D1F00, "q"),
+    a(W("y4", _symbol("PrimViewlistsEntryAnchor2"), "row252_job_begin", fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("q3D1F00", 0x0E3D1F00, "q"),
                                                            ("q3D1F08", 0x0E3D1F08, "q"), ("q3D1F10", 0x0E3D1F10, "q"), ("q3D1F18", 0x0E3D1F18, "q"))))
-    a(W("y4", 0x0852FEF2, "row252_first_drain", fields=[q("slot", "@rdi"), q("rows", "@rsi"), q("count", "@rdx")] + cells(
+    a(W("y4", _symbol("renderer_call_plan_transient_resources"), "row252_first_drain", fields=[q("slot", "@rdi"), q("rows", "@rsi"), q("count", "@rdx")] + cells(
         ("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("q3D1F08", 0x0E3D1F08, "q"), ("q3D1F10", 0x0E3D1F10, "q"),
         ("q3D1F18", 0x0E3D1F18, "q")), note="first call of skylinevice_place_transient_slot (patched JMP); budget 1 = first nonempty slot only"))
-    a(W("y4", 0x08530BEA, "row252_finish", fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("dAFAEDF0", 0x0AFAEDF0, "d"))))
+    a(W("y4", _symbol("PublishTransientRendererReady"), "row252_finish", fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("dAFAEDF0", 0x0AFAEDF0, "d"))))
     for va in Y4_MODE1_READERS:
         a(W("y4", va, "mode1_reader", fields=Y4_TAIL_CELLS[:1] + Y4_TAIL_CELLS[7:10],
             note="one-shot reachability of a [0E384158] reader after row 252 (first hit only; mode and HDR/secondary bytes)"))
     # r36 c1: row 181 after the vertex fix. Reachability of the row-181 terrain warmup and the
     # per-frame readers of the row 181 index/vertex roots (fenced by typed refusals when native).
-    a(W("c1", 0x0699D076, "row181_terrain_warmup_call", "call", expect="call 0x643d700",
+    a(W("c1", _symbol("WitnessR25WitnessGenRow181TerrainWarmupCall164"), "row181_terrain_warmup_call", "call", expect="call 0x643d700",
         note="row 181 callback 0699BEA0 -> 0643D700 (terrain lookup/scan/warmup 0643D8CB/D8D7/DB84)"))
-    a(W("c1", 0x062FA384, "row181_box_draw_counts", expect="sub rsp, 8", budget=2,
+    a(W("c1", _symbol("WitnessR25WitnessGenRow181BoxDrawCounts165"), "row181_box_draw_counts", expect="sub rsp, 8", budget=2,
         fields=[d("n_root36_a", "dwo(@rbx)"), d("n_root36_b", "dwo(@rbx+0x60)"), d("n_root36_c", "dwo(@rbx+0x18)"),
                 d("n_root42", "dwo(@rbx+0x50)")] + cells(("root36_shell", 0x0BE45C58, "q"), ("root42_shell", 0x0B3EFC88, "q")),
         note="062F6D30 (frame job 0369E590 @036A512C): 062FCD80 returns at once for a zero count; nonzero with a native root -> 062FA395/062FA412 refusal"))
-    a(W("c1", 0x02609760, "row181_vertex_reader_entry", expect="push rbp", budget=2,
+    a(W("c1", _symbol("WitnessR25WitnessGenRow181VertexReaderEntry166"), "row181_vertex_reader_entry", expect="push rbp", budget=2,
         fields=[d("mode", "@edi"), d("arg", "@esi"), q("caller", "poi(@rsp)-retail")] + cells(("record0_shell", 0x0B423808, "q")),
         note="callers 036B95FD (after 011DAFA0) / 011DD471; binds record 0B423800 via 0120E120 (0120E17A vertex consumer refusal when native)"))
-    a(W("c1", 0x011F50A5, "row181_terrain_frame_call", "call", expect="call 0x354a0f0",
+    a(W("c1", _symbol("WitnessR25WitnessGenRow181TerrainFrameCall167"), "row181_terrain_frame_call", "call", expect="call 0x354a0f0",
         fields=cells(("gate_c373101", 0x0C373101, "d"), ("terrain_effect_cell", 0x0C36C290, "q"), ("recipe_cell", 0x0C36C2B0, "q")),
         note="per-frame terrain 0354A0F0: feedback setup 0354A781, unlowered dispatches 0354AB6F..0354E54F, compression via 0354A300 -> 03745390"))
     # r40 g1: producers behind the remaining v3 scheduler/pool/release witness rows (static walk
     # in handoff-r40-g1.md). First hit only (budget 1 self-clears; the counter registers are full).
-    a(W("g1", 0x08D57AD0, "scheduler_transition_request", expect="push rbp",
+    a(W("g1", _symbol("WitnessR25WitnessGenSchedulerTransitionRequest168"), "scheduler_transition_request", expect="push rbp",
         fields=[d("mode", "@edi"), q("caller", "poi(@rsp)-retail")] + cells(
             ("w7BB5B0", 0x0E7BB5B0, "d"), ("w7BB610", 0x0E7BB610, "d"), ("w7BB964", 0x0E7BB964, "d"),
             ("q7BB7A0", 0x0E7BB7A0, "q"), ("q7BB7A8", 0x0E7BB7A8, "q"), ("q7BB7B0", 0x0E7BB7B0, "q"),
             ("q7BB7B8", 0x0E7BB7B8, "q")),
         note="code writer of the E7BB610 transition request (4) and E7BB7A0 epoch pair (besides 08D52DC0, "
              "vtable slot A3EB780); registered at 037D4862 with hash 52AE9CFF; rows 0318D74E / 08D57CC0"))
-    a(W("g1", 0x08BD2DD7, "frame_marker_magic_store", expect="mov dword ptr [rip + 0x5822597], eax",
+    a(W("g1", _symbol("WitnessR25WitnessGenFrameMarkerMagicStore169"), "frame_marker_magic_store", expect="mov dword ptr [rip + 0x5822597], eax",
         fields=[d("eax", "@eax")] + cells(("w3F5374", 0x0E3F5374, "d")),
         note="only code writer of E3F5374 (rows 0318CA69 / 0318D8D9, magic 29A5EE15), thread entry 08BD10E0"))
-    a(W("g1", 0x025D1FC0, "pool_buffer_view_encode", expect="push rbp",
+    a(W("g1", _symbol("EncodeRetailRawBufferViewDescriptor"), "pool_buffer_view_encode", expect="push rbp",
         fields=[q("caller", "poi(@rsp)-retail"), q("aux", "@rdi"), q("aux_vtbl", "poi(@rdi)-retail"),
                 q("root", "@rsi"), d("root_count", "dwo(@rsi+8)"), d("root_stride", "wo(@rsi+0xc)"),
                 d("root_kind", "dwo(@rsi+0x10)"), q("root_data", "poi(@rsi+0x18)"),
@@ -806,17 +810,17 @@ def spec() -> list[W]:
               + cells(("q3BEC80", 0x0E3BEC80, "q")),
         note="legacy pool pop 0011FFF0 + buffer V# (0x5204 / 0x30005004); live caller 025D1F8D "
              "(stage 03C66630 -> 0299EF10 -> 0299F25D -> 025D6CE0 -> 025D1EF0)"))
-    a(W("g1", 0x025D21D0, "pool_typed_view_encode", expect="push rbp",
+    a(W("g1", _symbol("EncodeRetailTypedBufferViewDescriptor"), "pool_typed_view_encode", expect="push rbp",
         fields=[q("caller", "poi(@rsp)-retail"), q("aux", "@rdi"), q("aux_vtbl", "poi(@rdi)-retail"),
                 q("root", "@rsi"), d("root_count", "dwo(@rsi+8)"), d("root_stride", "wo(@rsi+0xc)"),
                 d("root_kind", "dwo(@rsi+0x10)"), q("root_data", "poi(@rsi+0x18)"),
                 d("first", "dwo(@rdx)"), d("count", "dwo(@rdx+4)"), d("stride", "dwo(@rdx+8)")]
               + cells(("q3BEC80", 0x0E3BEC80, "q")),
         note="legacy pool pop 0011FFF0 + typed/raw V#; live caller 025D20ED (stage 03C59DE0 via 03C5A233/03C5A265)"))
-    a(W("g1", 0x0011FFF0, "legacy_pool_pop", expect="push rbp",
+    a(W("g1", _symbol("WitnessR25WitnessGenLegacyPoolPop172"), "legacy_pool_pop", expect="push rbp",
         fields=[q("caller", "poi(@rsp)-retail")] + cells(("q3BEC80", 0x0E3BEC80, "q")),
         note="callers 0148C511 / 025D1FD3 / 025D21F9; the PC runtime never initialises 0E3BEC80 (INT 41 at 00120072)"))
-    a(W("g1", 0x02235900, "deferred_release_enqueue", expect="push rbp",
+    a(W("g1", _symbol("WitnessR25WitnessGenDeferredReleaseEnqueue173"), "deferred_release_enqueue", expect="push rbp",
         fields=[q("caller", "poi(@rsp)-retail"), q("object", "@rdi"), q("vtbl", "poi(@rdi)-retail")],
         note="generic enqueue (13 callers) into the CPU release ring the native pump drains at 02DE7CB0"))
     return s

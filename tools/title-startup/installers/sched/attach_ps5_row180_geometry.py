@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -42,17 +43,17 @@ def install_row180_geometry(scene_code, scene_code_rva, export_iat_rva,
         return _Thunk(addr, _pe(elf), stock, iats)
 
     for elf, stock in (
-        (0x064D3CB5, "e886f274fc"),
-        (0x02C22F44, "e867060000"), (0x02C22F50, "e82b000000"),
-        (0x02C22F5C, "e88f020000"), (0x02C22F68, "e8d30c0000"),
-        (0x02C23C0C, "e82faeffff"), (0x02C231C8, "e873b8ffff"),
-        (0x02C2357A, "e8c1b4ffff"), (0x02C2452E, "e80da5ffff"),
-        (0x02C1EBE5, "e8a6c990ff"), (0x02C1EBFD, "e88ec990ff"),
+        (sym("Row180GeometryRow180GeometryAnchor2"), "e886f274fc"),
+        (sym("Row180GeometryRow180GeometryAnchor3"), "e867060000"), (sym("Row180GeometryRow180GeometryAnchor4"), "e82b000000"),
+        (sym("Row180GeometryRow180GeometryAnchor5"), "e88f020000"), (sym("Row180GeometryRow180GeometryAnchor6"), "e8d30c0000"),
+        (sym("Row180GeometryRow180GeometryAnchor7"), "e82faeffff"), (sym("Row180GeometryRow180GeometryAnchor8"), "e873b8ffff"),
+        (sym("Row180GeometryRow180GeometryAnchor9"), "e8c1b4ffff"), (sym("Row180GeometryRow180GeometryAnchor10"), "e80da5ffff"),
+        (sym("Row180GeometryRow180GeometryAnchor11"), "e8a6c990ff"), (sym("Row180GeometryRow180GeometryAnchor12"), "e88ec990ff"),
     ):
         check(elf, stock)
 
     for stream, elf, stock in (
-        (0, 0x02C1EB1A, "e851080000"), (1, 0x02C1EB5D, "e80e080000"),
+        (0, sym("Row180GeometryRow180GeometrySite13"), "e851080000"), (1, sym("Row180GeometryRow180GeometrySite14"), "e80e080000"),
     ):
         t = begin(elf, stock)
         # R9 = descriptor, R8 = shell, RCX = stride:count, RSI = frame.
@@ -87,14 +88,14 @@ def install_row180_geometry(scene_code, scene_code_rva, export_iat_rva,
         t.emit("50")
         t.rel("488d05", _pe(elf + 5))
         t.emit("48870424")
-        t.rel("e9", _pe(0x02C1F370))
+        t.rel("e9", _pe(sym("InitializeRetailCountStrideBufferBacking")))
         fragment.extend(t.finish())
 
     # Stock draw arms select the mesh wrapper before reading its subobjects.
     for mesh, elf, stock in (
-        (0, 0x01986BF4, "488b3d2da3570a"), (0, 0x036B8675, "488b3dac888408"),
-        (1, 0x036B82F5, "4c8b3d348c8408"), (2, 0x036B8751, "488b3de0878408"),
-        (3, 0x036B8569, "4c8b35d0898408"),
+        (0, sym("Row180GeometryRow180GeometrySite15"), "488b3d2da3570a"), (0, sym("Row180GeometryRow180GeometrySite16"), "488b3dac888408"),
+        (1, sym("Row180GeometryRow180GeometrySite17"), "4c8b3d348c8408"), (2, sym("Row180GeometryRow180GeometrySite18"), "488b3de0878408"),
+        (3, sym("Row180GeometryRow180GeometrySite19"), "4c8b35d0898408"),
     ):
         t = begin(elf, stock)
         t.test_mask("native", 1 << mesh)
@@ -103,7 +104,7 @@ def install_row180_geometry(scene_code, scene_code_rva, export_iat_rva,
         t.replay(3, 7)
         fragment.extend(t.finish())
 
-    t = begin(0x064DE3DF, "4c8b35422ba205")
+    t = begin(sym("Row180GeometryTAnchor1"), "4c8b35422ba205")
     t.image()
     t.call("retire")
     t.emit("84c0")

@@ -14,7 +14,8 @@ const KEY: u32 = 0xfdba_ead5;
 const EFFECT: &str = "MotionBlur";
 const FULL_READY: usize = 0x0E40_2031;
 const EFFECT_CELL: usize = 0x0C63_C1B0;
-const TECHNIQUE_CELL: usize = 0x0C63_C1B8;
+static TECHNIQUE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MotionBlurTechniqueCell"));
 const SEMANTICS: [(u8, u32); 11] = [
     (0, 0x87e0_44c1),
     (0, 0x18f6_66f3),
@@ -155,7 +156,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
             clear_owner(&mut active);
             unsafe {
                 image.add(EFFECT_CELL).cast::<usize>().write_unaligned(0);
-                image.add(TECHNIQUE_CELL).write(u8::MAX);
+                image.add((*TECHNIQUE_CELL)).write(u8::MAX);
             }
             return Ok(1); // An effect hit without a usable selector skips all eleven queries.
         }
@@ -172,8 +173,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
         unsafe {
             // Consumers use the typed owner. Leave the console pointer empty.
             image.add(EFFECT_CELL).cast::<usize>().write_unaligned(0);
-            image.add(TECHNIQUE_CELL).write(owner.technique);
-            let semantic_words = image.add(TECHNIQUE_CELL + 2).cast::<u16>();
+            image.add((*TECHNIQUE_CELL)).write(owner.technique);
+            let semantic_words = image.add((*TECHNIQUE_CELL) + 2).cast::<u16>();
             for (index, id) in owner.semantics.into_iter().enumerate() {
                 semantic_words.add(index).write_unaligned(id.map_or(0, SemanticId::value));
             }
@@ -214,7 +215,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur_recipes(
         let read_u16 = |rva| unsafe { image.add(rva).cast::<u16>().read_unaligned() };
         let first = read_u16(0x0E77_93F0).to_le_bytes();
         let second = read_u16(0x0E7C_B7C0).to_le_bytes();
-        let raster = unsafe { image.add(0x0E77_91C2).read() };
+        let raster = unsafe { image.add((sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1") + 0x10000)).read() };
         let recipe = |variation, recipe_lane| -> Result<_> {
             let (_, pass) = owner.pass(variation)?;
             let PassStages::Graphics {

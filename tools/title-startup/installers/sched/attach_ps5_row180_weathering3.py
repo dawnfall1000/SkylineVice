@@ -42,6 +42,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import hashlib
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -68,17 +69,17 @@ EXPORTS = (
 _KEYS = ('drop', 'prepare', 'effect', 'seed', 'gate', 'update', 'retire', 'reader',
          'generator', 'extent', 'reset', 'accumulate', 'classifier')
 
-UPDATE = (0x03160A1F, 'e8dc9e10fd')   # call 026A900 (full-range type-1 update of the shell)
-RETIRE = (0x0633A1FE, 'e88d23fdfc')   # call 0330C590 (shell destructor)
+UPDATE = (sym("Row180Weathering3UpdateAnchor5"), 'e8dc9e10fd')   # call 026A900 (full-range type-1 update of the shell)
+RETIRE = (sym("Row180Weathering2AnchorsAnchor10"), 'e88d23fdfc')   # call 0330C590 (shell destructor)
 READERS = (                           # mov reg,[0B3F4EB8]; each 7 bytes, rip-relative at +3
-    (0x0134F1F6, '488b1dbb5c0a0a'), (0x0134F3F4, '488b1dbd5a0a0a'),
-    (0x0315DCFC, '488b05b5712908'), (0x0633AF55, '488b055c9f0b05'),
-    (0x0633BFE2, '488b05cf8e0b05'), (0x0633C3E5, '488b3dcc8a0b05'),
-    (0x0633C8E8, '488b05c9850b05'), (0x0633D99A, '488b0517750b05'),
+    (sym("Row180Weathering2AnchorsAnchor1"), '488b1dbb5c0a0a'), (sym("Row180Weathering2AnchorsAnchor2"), '488b1dbd5a0a0a'),
+    (sym("Row180Weathering2AnchorsAnchor3"), '488b05b5712908'), (sym("Row180Weathering2AnchorsAnchor4"), '488b055c9f0b05'),
+    (sym("Row180Weathering2AnchorsAnchor5"), '488b05cf8e0b05'), (sym("Row180Weathering2AnchorsAnchor6"), '488b3dcc8a0b05'),
+    (sym("Row180Weathering2AnchorsAnchor7"), '488b05c9850b05'), (sym("Row180Weathering2AnchorsAnchor8"), '488b0517750b05'),
 )
 RESET = READERS[2]                     # 0315DCFC mov rax,[0B3F4EB8]: the reset cut, not a reader
-assert RESET[0] == 0x0315DCFC
-RESET_JOIN = 0x0315DEDE                # first byte after `call 00920B80` at 0315DED9
+assert RESET[0] == sym("Row180Weathering2AnchorsAnchor3")
+RESET_JOIN = sym("Row180Weathering3ResetJoin")                # first byte after `call 00920B80` at 0315DED9
 RESET_CTX = '4c89e2'                   # mov rdx,r12 (ctx, [r12+12198] is the first window store)
 # Registers live at the join, reproduced from the entry values (EBX = mip shift, R9D = width >> EBX
 # from 0315DCF7, R14D = height from 0315DCB7): 0315DD0F, 0315DE64, 0315DE8F, 0315DEA2, 0315DEA6.
@@ -90,46 +91,46 @@ RESET_LIVE = ('c44263f7f6'       # shrx r14d,r14d,ebx
               '44894c2460')      # mov [rsp+0x60],r9d
 ACCUMULATE = READERS[3]                # 0633AF55 mov rax,[0B3F4EB8]: the accumulate cut
 CLASSIFIER = READERS[4]                # 0633BFE2 mov rax,[0B3F4EB8]: the classifier cut
-assert (ACCUMULATE[0], CLASSIFIER[0]) == (0x0633AF55, 0x0633BFE2)
-ACCUMULATE_JOIN = 0x0633B0F8           # first byte after `call 00920B80` at 0633B0F3
-CLASSIFIER_JOIN = 0x0633C15F           # first byte after `call 00920B80` at 0633C15A
+assert (ACCUMULATE[0], CLASSIFIER[0]) == (sym("Row180Weathering2AnchorsAnchor4"), sym("Row180Weathering2AnchorsAnchor5"))
+ACCUMULATE_JOIN = sym("Row180Weathering3AccumulateJoin")           # first byte after `call 00920B80` at 0633B0F3
+CLASSIFIER_JOIN = sym("Row180Weathering3ClassifierJoin")           # first byte after `call 00920B80` at 0633C15A
 ACCUMULATE_CTX = '4889da'              # mov rdx,rbx (ctx: the window stores [rbx+12198])
 CLASSIFIER_CTX = '4c89f2'              # mov rdx,r14 (ctx: the window stores [r14+12198])
 GENERATOR = READERS[6]                 # 0633C8E8 mov rax,[0B3F4EB8]: the generator cut, not a reader
-assert GENERATOR[0] == 0x0633C8E8
-GENERATOR_JOIN = 0x0633CA6F            # first byte after `call 00920B80` at 0633CA6A
+assert GENERATOR[0] == sym("Row180Weathering2AnchorsAnchor7")
+GENERATOR_JOIN = sym("Row180Weathering3GeneratorJoin")            # first byte after `call 00920B80` at 0633CA6A
 GENERATOR_CTX = '4c89f2'               # mov rdx,r14 (ctx, set at 0633C728 before the window)
-EXTENT = (0x041EAFBB, '418d44241f')    # lea eax,[r12+0x1F] in the tile-resource factory 041EA650
+EXTENT = (sym("Row180Weathering3ExtentAnchor9"), '418d44241f')    # lea eax,[r12+0x1F] in the tile-resource factory 041EA650
 WINDOWS = (DECLARE, SECOND, BUFFER, RECIPE, *SEM_WINDOWS, UPDATE, RETIRE, *READERS, EXTENT)
 ANCHORS = (
     *V1_ANCHORS,
-    (0x0633D9AE, '488d0deb750b05'),   # bank 0B3F4FA0 reader behind 0633D99A (covered by it)
+    (sym("Row180Weathering2AnchorsAnchor9"), '488d0deb750b05'),   # bank 0B3F4FA0 reader behind 0633D99A (covered by it)
     # generator window: the skipped call and the join (r54_p9_cut_liveness.py)
-    (0x0633C728, '4c8bb0d8ffffff'),   # r14 = ctx (tls) before the window
-    (0x0633CA6A, 'e811415efa'),       # call 00920B80 (the stock dispatch the cut replaces)
-    (0x0633CA6F, '4d8bbe18210100'),   # join: mov r15,[r14+12118]
+    (sym("Row180Weathering3AnchorsAnchor21"), '4c8bb0d8ffffff'),   # r14 = ctx (tls) before the window
+    (sym("DispatchWeatheringBinAndArgsGeneration"), 'e811415efa'),       # call 00920B80 (the stock dispatch the cut replaces)
+    (sym("Row180Weathering3GeneratorJoin"), '4d8bbe18210100'),   # join: mov r15,[r14+12118]
     # reset window: the live-value computation the thunk reproduces and its join (r55-n3)
-    (0x0633B0F3, 'e8885a5efa'),       # call 00920B80 (accumulate dispatch the cut replaces)
-    (0x0633B0F8, '4c8bb318210100'),   # accumulate join: mov r14,[rbx+12118]
-    (0x0633C15A, 'e8214a5efa'),       # call 00920B80 (classifier dispatch the cut replaces)
-    (0x0633C15F, '4d8ba618210100'),   # classifier join: mov r12,[r14+12118]
-    (0x0315DCF7, 'c46263f7c8'),       # shrx r9d,eax,ebx (runs before the window)
-    (0x0315DD0F, 'c44263f7f6'),       # shrx r14d,r14d,ebx
-    (0x0315DE64, '41d1e941d1ee'),     # shr r9d,1 ; shr r14d,1
-    (0x0315DE8F, '4183c107'),         # add r9d,7
-    (0x0315DEA2, '4183c607'),         # add r14d,7
-    (0x0315DEA6, '44894c2460'),       # mov [rsp+0x60],r9d
-    (0x0315DED9, 'e8a22c7cfd'),       # call 00920B80 (the stock dispatch the cut replaces)
-    (0x0315DEDE, '498b9c2418210100'), # join: mov rbx,[r12+12118]
-    (0x0315DF2D, 'c16c246003'),       # shr dword [rsp+0x60],3 (reader of the reproduced value)
+    (sym("Row180Weathering3AnchorsAnchor24"), 'e8885a5efa'),       # call 00920B80 (accumulate dispatch the cut replaces)
+    (sym("Row180Weathering3AccumulateJoin"), '4c8bb318210100'),   # accumulate join: mov r14,[rbx+12118]
+    (sym("Row180Weathering3AnchorsAnchor26"), 'e8214a5efa'),       # call 00920B80 (classifier dispatch the cut replaces)
+    (sym("Row180Weathering3ClassifierJoin"), '4d8ba618210100'),   # classifier join: mov r12,[r14+12118]
+    (sym("Row180Weathering3AnchorsAnchor28"), 'c46263f7c8'),       # shrx r9d,eax,ebx (runs before the window)
+    (sym("Row180Weathering3AnchorsAnchor29"), 'c44263f7f6'),       # shrx r14d,r14d,ebx
+    (sym("Row180Weathering3AnchorsAnchor30"), '41d1e941d1ee'),     # shr r9d,1 ; shr r14d,1
+    (sym("Row180Weathering3AnchorsAnchor31"), '4183c107'),         # add r9d,7
+    (sym("Row180Weathering3AnchorsAnchor32"), '4183c607'),         # add r14d,7
+    (sym("Row180Weathering3AnchorsAnchor33"), '44894c2460'),       # mov [rsp+0x60],r9d
+    (sym("DispatchWeatheringTileAndArgsReset"), 'e8a22c7cfd'),       # call 00920B80 (the stock dispatch the cut replaces)
+    (sym("Row180Weathering3ResetJoin"), '498b9c2418210100'), # join: mov rbx,[r12+12118]
+    (sym("Row180Weathering3AnchorsAnchor36"), 'c16c246003'),       # shr dword [rsp+0x60],3 (reader of the reproduced value)
     # factory: R14D = w + 31 after cmovns, R12D = h at the window (extent capture)
-    (0x041EAF43, '418d461f'),         # lea eax,[r14+1F]
-    (0x041EAF47, '4183c63e'),         # add r14d,3E
-    (0x041EAF55, '85c0'),             # test eax,eax
-    (0x041EAF57, '440f49f0'),         # cmovns r14d,eax
+    (sym("Row180Weathering3AnchorsAnchor37"), '418d461f'),         # lea eax,[r14+1F]
+    (sym("Row180Weathering3AnchorsAnchor38"), '4183c63e'),         # add r14d,3E
+    (sym("Row180Weathering3AnchorsAnchor39"), '85c0'),             # test eax,eax
+    (sym("Row180Weathering3AnchorsAnchor40"), '440f49f0'),         # cmovns r14d,eax
     # 041EAFB2 `mov rcx,fs:[0]` is rewritten by the PE conversion (jmp + 4 nops that resume at
     # 041EAFBB), so the extent window starts exactly at that resume point and is not anchored here.
-    (0x041EAFE7, '41c1fe0541c1fc05'),    # sar r14d,5 ; sar r12d,5 (tile counts)
+    (sym("Row180Weathering3AnchorsAnchor41"), '41c1fe0541c1fc05'),    # sar r14d,5 ; sar r12d,5 (tile counts)
 )
 # 026A900's own entry is owned by startup_reader_draws (COPY), so it is not an anchor here:
 # the UPDATE cut sits at its call site and replays the stock call into that entry cut.
@@ -177,11 +178,11 @@ def build(scene_code_rva, iats, scene_len=0):
     t.rel('0f84', 'reject')
     t.keep_result()
     t.restore()
-    t.rel('488905', _pe(0x0B3F4EB8))         # the stock store at 0252F38E
+    t.rel('488905', _pe(sym("Row180Weathering3BuildGlobal44")))         # the stock store at 0252F38E
     t.emit('488b43708a10')                   # selector 0 in DL
-    t.rel('8815', _pe(0x0B3F4EC0))
+    t.rel('8815', _pe(sym("Row180Weathering3BuildGlobal45")))
     t.emit('8a5001')                         # selector 1; stock 0252F3E3 stores DL
-    t.resume(0x0252F3DC)
+    t.resume(sym("Row180Weathering3BuildSite42"))
     t.at('stock')
     t.restore()
     stock_call(t, DECLARE[0])
@@ -192,11 +193,11 @@ def build(scene_code_rva, iats, scene_len=0):
     t.emit('9c48837b7000')
     t.rel('0f84', 'stock')
     t.emit('9d')
-    t.rel('668905', _pe(0x0B3F55DC))
+    t.rel('668905', _pe(sym("Row180Weathering3BuildGlobal46")))
     t.emit('4189c6488b43708a5002')
-    t.rel('8815', _pe(0x0B3F54B8))
+    t.rel('8815', _pe(sym("Row180Weathering3BuildGlobal47")))
     t.emit('8a5003')
-    t.resume(0x0252F894)
+    t.resume(sym("Row180Weathering3BuildSite43"))
     t.at('stock')
     t.emit('9d')
     t.replay(3, 7)

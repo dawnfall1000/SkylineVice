@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -71,7 +72,7 @@ def install_row179_lens_flares(scene_code, scene_code_rva, export_iat_rva, app_r
             thunk.bind([native])
             thunk.code.extend(_RESTORE)
             if scoped:
-                thunk.rel("e8", 0x01C9CC60 + _PE)
+                thunk.rel("e8", sym("ArenaAttachSite1238") + _PE)
                 thunk.raw("ff88000c0000")  # Balance the original work scope.
             if live_out is not None:
                 live_out(thunk)
@@ -79,14 +80,14 @@ def install_row179_lens_flares(scene_code, scene_code_rva, export_iat_rva, app_r
 
         install(elf, stock, emit)
 
-    status_cut(0x062AA240, "e87bed69fd", _GRAPHICS, 0x062AA301, scoped=True,
-               live_out=lambda thunk: thunk.rel("668b05", 0x0BF1E746))
+    status_cut(sym("RequireRetailLensFlaresEffect"), "e87bed69fd", _GRAPHICS, sym("Row179LensFlaresRow179LensFlaresSite2"), scoped=True,
+               live_out=lambda thunk: thunk.rel("668b05", sym("Row179LensFlaresRow179LensFlaresGlobal18")))
     # 062AA35D remains the real stock call into the nested compute setup.
-    status_cut(0x02994D21, "e89a42fb00", _COMPUTE, 0x02995024, scoped=True)
+    status_cut(sym("Row179LensFlaresRow179LensFlaresAnchor3"), "e89a42fb00", _COMPUTE, sym("Row179LensFlaresRow179LensFlaresSite4"), scoped=True)
     # 025228C0 still invokes the sweep callback with its actual receiver.
-    status_cut(0x025259E1, "488b43080fb64b10", _WARMUP, 0x02525DB5,
+    status_cut(sym("Row179LensFlaresRow179LensFlaresAnchor5"), "488b43080fb64b10", _WARMUP, sym("Row179LensFlaresRow179LensFlaresSite6"),
                arguments="4889de4489e24489f1",
-               live_out=lambda thunk: thunk.rel("488b0d", 0x0A3F9FA8))
+               live_out=lambda thunk: thunk.rel("488b0d", sym("Row179SweepCanary")))
 
     def retire(thunk, original):
         thunk.code.extend(_SAVE)
@@ -94,16 +95,16 @@ def install_row179_lens_flares(scene_code, scene_code_rva, export_iat_rva, app_r
         thunk.rel("ff15", iat[_RETIRE])
         thunk.raw("83f80176020f0b")
         thunk.code.extend(_RESTORE)
-        replay(0x064B3465, thunk, original, rip=3)
+        replay(sym("Row179LensFlaresRow179LensFlaresAnchor7"), thunk, original, rip=3)
 
-    install(0x064B3465, "48833dbbb2a50500", retire)
+    install(sym("Row179LensFlaresRow179LensFlaresAnchor7"), "48833dbbb2a50500", retire)
 
     def format_header(thunk, original):
         thunk.raw("488d6424809c50")
         thunk.rel("488b05", iat[_GRAPHICS_NATIVE])
         thunk.raw("803800")
         stock = [thunk.branch("0f84")]
-        thunk.rel("488d05", 0x0BF1E720)
+        thunk.rel("488d05", sym("Row179LensFlaresFormatHeaderGlobal12"))
         thunk.raw("4839c3")
         stock.append(thunk.branch("0f85"))
         # Native recipes still require the real first target's stock header.
@@ -112,9 +113,9 @@ def install_row179_lens_flares(scene_code, scene_code_rva, export_iat_rva, app_r
         thunk.raw("4883380075020f0b")
         thunk.bind(stock)
         thunk.raw("589d488da42480000000")
-        replay(0x025259B9, thunk, original)
+        replay(sym("Row179LensFlaresRow179LensFlaresAnchor8"), thunk, original)
 
-    install(0x025259B9, "488b8188000000", format_header)
+    install(sym("Row179LensFlaresRow179LensFlaresAnchor8"), "488b8188000000", format_header)
 
     def guard(elf, stock, owner, *, rip=None, phase=False):
         def emit(thunk, original):
@@ -133,12 +134,12 @@ def install_row179_lens_flares(scene_code, scene_code_rva, export_iat_rva, app_r
 
         install(elf, stock, emit)
 
-    guard(0x062AA3C0, "554889e54157", _GRAPHICS_NATIVE)
+    guard(sym("Row179LensFlaresRow179LensFlaresAnchor9"), "554889e54157", _GRAPHICS_NATIVE)
     for elf, stock in (
-        (0x062AA7CF, "488b3d523fc605"),
-        (0x062AB063, "488b3dbe36c605"),
-        (0x062AE6EE, "488b3d3300c605"),
-        (0x062AED6C, "488b3db5f9c505"),
+        (sym("Row179LensFlaresRow179LensFlaresAnchor14"), "488b3d523fc605"),
+        (sym("Row179LensFlaresRow179LensFlaresAnchor15"), "488b3dbe36c605"),
+        (sym("Row179LensFlaresRow179LensFlaresAnchor16"), "488b3d3300c605"),
+        (sym("Row179LensFlaresRow179LensFlaresAnchor17"), "488b3db5f9c505"),
     ):
         guard(elf, stock, _GRAPHICS_NATIVE, rip=3)
-    guard(0x062AB526, "833db342120502", _COMPUTE_NATIVE, rip=2, phase=True)
+    guard(sym("Row179LensFlaresRow179LensFlaresAnchor10"), "833db342120502", _COMPUTE_NATIVE, rip=2, phase=True)

@@ -16,10 +16,13 @@ const WATER_CALLER: usize = 0x0650_d415;
 
 const TERRAIN_EFFECT: &str = "terrain_virtual_texture";
 const TERRAIN_LITERAL: usize = 0x09c6_ab8c;
-const TERRAIN_EFFECT_CELL: usize = 0x0c36_c290;
+static TERRAIN_EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestTerrainEffectCell"));
 const TERRAIN_SELECTORS: usize = 0x0c36_c298;
-const TERRAIN_RECIPE_CELL: usize = 0x0c36_c2b0;
-const TERRAIN_VERTEX_CELL: usize = 0x0e7b_b878;
+static TERRAIN_RECIPE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestTerrainRecipeCell"));
+static TERRAIN_VERTEX_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailImRectangleVertexRecipeOwner"));
 const TERRAIN_TECHNIQUES: [u32; 2] = [0x8602_3e32, 0xf435_a83b];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -52,14 +55,14 @@ unsafe fn guest<T: Copy>(image: usize, elf: usize) -> T {
 /// `0252DC90` owners), so that cell is ours once it holds one.
 unsafe fn stock_terrain_cells(image: usize) -> bool {
     unsafe {
-        guest::<usize>(image, TERRAIN_EFFECT_CELL) != 0
-            || (guest::<usize>(image, TERRAIN_RECIPE_CELL) != 0
+        guest::<usize>(image, (*TERRAIN_EFFECT_CELL)) != 0
+            || (guest::<usize>(image, (*TERRAIN_RECIPE_CELL)) != 0
                 && !native_recipe_record(image))
     }
 }
 
 unsafe fn native_recipe_record(image: usize) -> bool {
-    let record = unsafe { guest::<usize>(image, TERRAIN_RECIPE_CELL) };
+    let record = unsafe { guest::<usize>(image, (*TERRAIN_RECIPE_CELL)) };
     record != 0
         && crate::startup_output::startup_row180_effect_hooks::configuration_inputs(image, record)
             .is_some()
@@ -251,7 +254,7 @@ fn terrain_recipe(pass: &PassReadiness, selector: u8, desc: [u8; 32]) -> Result<
     Ok(TerrainWarmup {
         pass: pass.ordinal,
         selector,
-        vertex_declaration_cell: TERRAIN_VERTEX_CELL,
+        vertex_declaration_cell: (*TERRAIN_VERTEX_CELL),
         color_state_id: u16::from_le_bytes([desc[0x10], desc[0x11]]),
         depth_state_id: u16::from_le_bytes([desc[0x12], desc[0x13]]),
         raster_state_id: desc[0x14],
@@ -367,7 +370,8 @@ static EFFECTS: Mutex<BTreeMap<(usize, usize), EffectOwner>> = Mutex::new(BTreeM
 // until their completion fence; retirement only removes the publication.
 static WATER: Mutex<BTreeMap<usize, Arc<OwnedBuffer>>> = Mutex::new(BTreeMap::new());
 
-const GRID_CELL: usize = 0x0c36_ba50;
+static GRID_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestGridCell"));
 const GRID_BYTES: usize = 0x800;
 const GRID_PARENT: usize = 0x0643_db32;
 const GRID_CALLER: usize = 0x0643_d87d;
@@ -455,7 +459,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
             "unexpected terrain grid ancestry"
         );
         ensure!(
-            shell != 0 && word(image + SHIFT + GRID_CELL) == shell,
+            shell != 0 && word(image + SHIFT + (*GRID_CELL)) == shell,
             "terrain grid owner mismatch"
         );
         let mut state = GRIDS
@@ -864,14 +868,19 @@ use crate::startup_prim_keyedtarget as keyed;
 use crate::startup_prim_rawview::RootBacking;
 use crate::startup_prim_texfamily as tex;
 
-const ATLAS_CELL: usize = 0x0c36_ba28;
+static ATLAS_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestAtlasCell"));
 const ATLAS_ALIAS_LEN: usize = 0x0c36_ba34;
 const ATLAS_ALIAS_PTR: usize = 0x0c36_ba38;
 const BC_CELLS: [usize; 3] = [0x0c36_ba08, 0x0c36_ba10, 0x0c36_ba18];
-const PAGE_ROOT_CELL: usize = 0x0c36_ba58;
-const PAGED_OWNER_CELL: usize = 0x0c36_c2d0;
-const PAGED_SIDE_CELL: usize = 0x0c36_c2b8;
-const PAGED_MIPS_CELL: usize = 0x0c36_c2bc;
+static PAGE_ROOT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestPageRootCell"));
+static PAGED_OWNER_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestPagedOwnerCell"));
+static PAGED_SIDE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestPagedSideCell"));
+static PAGED_MIPS_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestPagedMipsCell"));
 /// first = 0x22, last = 0x23 for the atlas, the three targets and the page table.
 const TERRAIN_KEY: u32 = 0x0023_0022;
 /// 16-bit lane multiplier loaded by `vpbroadcastw` at 0643E0D8 from 09D1B732.
@@ -1002,7 +1011,7 @@ pub(crate) struct PagedBacking {
 }
 
 fn paged_backing(image: usize) -> Result<Option<(usize, PagedBacking)>> {
-    let owner = unsafe { guest::<usize>(image, PAGED_OWNER_CELL) };
+    let owner = unsafe { guest::<usize>(image, (*PAGED_OWNER_CELL)) };
     if owner == 0 {
         return Ok(None);
     }
@@ -1011,7 +1020,7 @@ fn paged_backing(image: usize) -> Result<Option<(usize, PagedBacking)>> {
         return Ok(None);
     };
     let (side, mips) = unsafe {
-        (guest::<u32>(image, PAGED_SIDE_CELL), guest::<u32>(image, PAGED_MIPS_CELL))
+        (guest::<u32>(image, (*PAGED_SIDE_CELL)), guest::<u32>(image, (*PAGED_MIPS_CELL)))
     };
     let d = native.desc;
     ensure!(
@@ -1248,7 +1257,7 @@ unsafe fn create_atlas_image(
 }
 
 fn publish_atlas(image: usize) -> Result<u32> {
-    let backing = unsafe { guest::<usize>(image, ATLAS_CELL) };
+    let backing = unsafe { guest::<usize>(image, (*ATLAS_CELL)) };
     if backing == 0 {
         return Ok(0);
     }
@@ -1355,10 +1364,10 @@ pub extern "sysv64" fn skylinevice_row181_rest_atlas_retire(image: usize) -> u32
 /// buffer geometry equals the paged image's `side * side * mips` bookkeeping.
 #[allow(dead_code)]
 pub(crate) fn terrain_page_root(image: usize, root: usize) -> Option<RootBacking> {
-    if root == 0 || unsafe { guest::<usize>(image, PAGE_ROOT_CELL) } != root {
+    if root == 0 || unsafe { guest::<usize>(image, (*PAGE_ROOT_CELL)) } != root {
         return None;
     }
-    let (side, mips) = unsafe { (guest::<u32>(image, PAGED_SIDE_CELL), guest::<u32>(image, PAGED_MIPS_CELL)) };
+    let (side, mips) = unsafe { (guest::<u32>(image, (*PAGED_SIDE_CELL)), guest::<u32>(image, (*PAGED_MIPS_CELL))) };
     let bytes = u64::from(side.checked_mul(side)?.checked_mul(mips)?);
     let buffer = keyed::acquire_transient_buffer(image, root, 0x22).ok()?;
     if bytes == 0 || buffer.size != bytes || buffer.engine_format != PAGE_TABLE_FORMAT || buffer.stride != 1 {
@@ -1377,7 +1386,7 @@ pub(crate) fn terrain_page_root(image: usize, root: usize) -> Option<RootBacking
 /// Storage-buffer range for a lowered consumer (bind builder / refresh).
 #[allow(dead_code)]
 pub(crate) fn terrain_page_table(image: usize) -> Result<Option<(vk::DescriptorBufferInfo, Arc<dyn Send + Sync>)>> {
-    let root = unsafe { guest::<usize>(image, PAGE_ROOT_CELL) };
+    let root = unsafe { guest::<usize>(image, (*PAGE_ROOT_CELL)) };
     Ok(terrain_page_root(image, root).map(|backing| {
         (
             vk::DescriptorBufferInfo::default().buffer(backing.buffer).offset(0).range(backing.size),

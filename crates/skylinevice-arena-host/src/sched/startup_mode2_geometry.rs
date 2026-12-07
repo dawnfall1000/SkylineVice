@@ -10,10 +10,13 @@ use std::sync::{Arc, Mutex};
 
 const PE: usize = 0x10000;
 const MODE_TWO_RETURN: usize = 0x064e_8d2d + PE;
-const SLOT_TABLE: usize = 0x0e63_9d00;
-const SIZE_TABLE: usize = 0x0e63_9d90;
+static SLOT_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassSlots"));
+static SIZE_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassCapacities"));
 const REPLICAS: usize = 0x0e63_9db0;
-const BIAS_TABLE: usize = 0x0e63_9dd0;
+static BIAS_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassAlignmentBiases"));
 const ROW_ITEMS: usize = 0x0e63_9de8;
 const ROW_ROOTS: usize = 0x0e63_9df8;
 const ROW_COUNT: usize = 0x0e63_9e00;
@@ -177,7 +180,7 @@ unsafe fn stack<T: Copy>(frame: *const u8, offset: usize) -> T {
 
 unsafe fn engine_plan(image: *const u8, frame: *const u8) -> Result<RowPlan> {
     let class_zero = unsafe { verify_class_zero(image)? };
-    let mut sizes: [u32; 6] = unsafe { read(image, SIZE_TABLE) };
+    let mut sizes: [u32; 6] = unsafe { read(image, (*SIZE_TABLE)) };
     ensure!(
         u64::from(sizes[0]) == class_zero.bytes as u64,
         "class-zero size changed"
@@ -293,7 +296,7 @@ impl Startup {
         let second = self.arena.base(RangeBank::Second);
         let pointer = |slot| unsafe { read::<usize>(image, slot) };
         ensure!(
-            pointer(SLOT_TABLE) == self.plan.class_zero,
+            pointer((*SLOT_TABLE)) == self.plan.class_zero,
             "geometry class zero changed"
         );
         for (class, capacity) in self.plan.sizes.into_iter().enumerate() {
@@ -310,13 +313,13 @@ impl Startup {
             let size = u64::from(self.plan.sizes[class]);
             ensure!(
                 pointer(0x0e63_9e30 + class * 8) == base + layout.offset as usize
-                    && unsafe { read::<u32>(image, BIAS_TABLE + class * 4) } == layout.relative,
+                    && unsafe { read::<u32>(image, (*BIAS_TABLE) + class * 4) } == layout.relative,
                 "geometry class {class} publication changed"
             );
             for slot in 0..self.plan.replicas[class] as usize {
                 let offset = layout.offset + slot as u64 * size;
                 ensure!(
-                    pointer(SLOT_TABLE + class * 24 + slot * 8) == base + offset as usize,
+                    pointer((*SLOT_TABLE) + class * 24 + slot * 8) == base + offset as usize,
                     "geometry class {class} slot {slot} changed"
                 );
                 self.arena.slice(bank, offset, size)?;
@@ -408,7 +411,7 @@ impl Startup {
             self.arena.base(RangeBank::Second) + self.arena.capacity(RangeBank::Second) as usize;
         // Stock already released its row wrappers and is clearing the slot
         // table. Its cached current/auxiliary aliases also borrow our mapping.
-        let slots = (3..18).map(|index| SLOT_TABLE + index * 8);
+        let slots = (3..18).map(|index| (*SLOT_TABLE) + index * 8);
         let aliases = slots
             .chain((1..=5).map(|class| 0x0e63_9e30 + class * 8))
             .chain([

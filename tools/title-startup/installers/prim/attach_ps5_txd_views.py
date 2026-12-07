@@ -1,5 +1,6 @@
 """Opcode-checked title edges for the native sampled TXD default view."""
 
+from installers.symbols import sym
 import struct
 
 
@@ -15,40 +16,40 @@ _REG = {name: index for index, name in enumerate(
 # Keep the normal renderer's unsupported-operation gates in force.
 _READS = (
     # Semantic bind passes the auxiliary record into the title context.
-    (0x0092A310, "554889e54157", "rsi"),
+    (sym("BindRetailTextureSampledSemanticFromAuxiliary"), "554889e54157", "rsi"),
     # Descriptor-copy and descriptor-address readers.
-    (0x085365E0, "554889e54157", "rsi"),
-    (0x08D84D60, "488b4628488b4018", "rsi"),
-    (0x08535804, "488b4028488b5018", "rax"),
+    (sym("CopyRetailTextureSampledViewDescriptor"), "554889e54157", "rsi"),
+    (sym("LoadRetailTextureSampledViewFromAuxiliary"), "488b4628488b4018", "rsi"),
+    (sym("TxdViewsReadsAnchor4"), "488b4028488b5018", "rax"),
     # Recipe CPU packing reduces a view pointer to a legacy heap index.
-    (0x00921649, "488b49284c8b7918", "rcx"),
-    (0x0092166B, "488b52284c8b6218", "rdx"),
-    (0x0092183A, "488b40284c8b6018", "rax"),
-    (0x002F0FC3, "488b49284c8b7918", "rcx"),
-    (0x002F0FE5, "488b52284c8b7218", "rdx"),
-    (0x002F149D, "488b49284c8b6118", "rcx"),
-    (0x002F14BF, "488b5228488b5a18", "rdx"),
-    (0x002F1A69, "488b40284c8b7018", "rax"),
-    (0x002F2002, "488b4028488b5818", "rax"),
-    (0x00356378, "498b4828488b4918", "r8"),
-    (0x00356398, "498b4928488b4918", "r9"),
-    (0x00356433, "488b4128488b4018", "rcx"),
-    (0x0134C04F, "488b79284c8b4718", "rcx"),
-    (0x0134C1F5, "4c8b41284d8b4018", "rcx"),
-    (0x0134C324, "488b79284c8b4718", "rcx"),
-    (0x0134C4CA, "4c8b41284d8b4018", "rcx"),
-    (0x0134C662, "488b4928488b5118", "rcx"),
-    (0x0134C821, "488b5628488b7a18", "rsi"),
-    (0x0134C9E4, "488b7e28488b7f18", "rsi"),
-    (0x0134CB94, "488b7628488b7e18", "rsi"),
-    (0x0134CD54, "488b4628488b4018", "rsi"),
+    (sym("TxdViewsReadsAnchor5"), "488b49284c8b7918", "rcx"),
+    (sym("TxdViewsReadsAnchor6"), "488b52284c8b6218", "rdx"),
+    (sym("TxdViewsReadsAnchor7"), "488b40284c8b6018", "rax"),
+    (sym("TxdViewsReadsAnchor8"), "488b49284c8b7918", "rcx"),
+    (sym("TxdViewsReadsAnchor9"), "488b52284c8b7218", "rdx"),
+    (sym("TxdViewsReadsAnchor10"), "488b49284c8b6118", "rcx"),
+    (sym("TxdViewsReadsAnchor11"), "488b5228488b5a18", "rdx"),
+    (sym("TxdViewsReadsAnchor12"), "488b40284c8b7018", "rax"),
+    (sym("TxdViewsReadsAnchor13"), "488b4028488b5818", "rax"),
+    (sym("TxdViewsReadsAnchor14"), "498b4828488b4918", "r8"),
+    (sym("TxdViewsReadsAnchor15"), "498b4928488b4918", "r9"),
+    (sym("TxdViewsReadsAnchor16"), "488b4128488b4018", "rcx"),
+    (sym("TxdViewsReadsAnchor17"), "488b79284c8b4718", "rcx"),
+    (sym("TxdViewsReadsAnchor18"), "4c8b41284d8b4018", "rcx"),
+    (sym("TxdViewsReadsAnchor19"), "488b79284c8b4718", "rcx"),
+    (sym("TxdViewsReadsAnchor20"), "4c8b41284d8b4018", "rcx"),
+    (sym("TxdViewsReadsAnchor21"), "488b4928488b5118", "rcx"),
+    (sym("TxdViewsReadsAnchor22"), "488b5628488b7a18", "rsi"),
+    (sym("TxdViewsReadsAnchor23"), "488b7e28488b7f18", "rsi"),
+    (sym("TxdViewsReadsAnchor24"), "488b7628488b7e18", "rsi"),
+    (sym("TxdViewsReadsAnchor25"), "488b4628488b4018", "rsi"),
 )
 
 _RELEASES = (
     # Shared complete/deleting texture destructor and the inlined owner
     # release. Jump to the original slot clear and allocator-matched tail.
-    (0x002F267E, "4d8b75184d85f6", "rbx", "r13", 0x002F272C),
-    (0x002EF308, "498b5f184885db", "r14", "r15", 0x002EF3BB),
+    (sym("RetireRetailTextureAuxiliaryViewFromDestructor"), "4d8b75184d85f6", "rbx", "r13", sym("PrimMiscRetireAnchor5")),
+    (sym("RetireRetailTextureAuxiliaryViewFromOwnerRelease"), "498b5f184885db", "r14", "r15", sym("TxdViewsReleasesSite29")),
 )
 
 
@@ -144,5 +145,5 @@ def install_txd_view_edges(scene_code, scene_code_rva, export_iat_rva, app_retar
 
     # Prevent a second stock normalization from replacing a retained native
     # view; register replacement deliberately once its ownership is proven.
-    install(0x00AC41BC, "488b4b1889c0", "rbx", operation=2)
-    install(0x00C879C2, "f64710044889fb", "rdi", owned=True)
+    install(sym("LoadRetailMountedTxdBorrowedSourceAddress"), "488b4b1889c0", "rbx", operation=2)
+    install(sym("TxdViewsTxdViewEdgesAnchor31"), "f64710044889fb", "rdi", owned=True)

@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -20,34 +21,34 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 _BRIDGE = b"skylinevice_row180_uint16_three_lane"
 EXPORTS = (_BRIDGE,)
 
-_ROOT = 0x025D1E02
+_ROOT = sym("Row180Uint16ThreeLaneRoot")
 _STARTUP = (
     (_ROOT, "e859dd9600"),
-    (0x025D1E59, "e852a38b01"),
-    (0x025D3E87, "e8747f0000"),
-    (0x025D3E97, "e8647f0000"),
-    (0x025D3EA7, "e8547f0000"),
+    (sym("Row180Uint16ThreeLaneStartupAnchor3"), "e852a38b01"),
+    (sym("Row180Uint16ThreeLaneStartupAnchor4"), "e8747f0000"),
+    (sym("Row180Uint16ThreeLaneStartupAnchor5"), "e8647f0000"),
+    (sym("Row180Uint16ThreeLaneStartupAnchor6"), "e8547f0000"),
 )
 _GUARDS = (
-    (0x06AAD200, "e8fb1389fa"),  # Before stock map and its root-0 read on success.
-    (0x025DAED6, "e8253dc4fd"),  # Before selector and legacy binder/batch publication.
+    (sym("Row180Uint16ThreeLaneGuardsAnchor7"), "e8fb1389fa"),  # Before stock map and its root-0 read on success.
+    (sym("Row180Uint16ThreeLaneGuardsAnchor8"), "e8253dc4fd"),  # Before selector and legacy binder/batch publication.
 )
-_RETIRE = (0x064DFAAE, "8b056859fd07")
+_RETIRE = (sym("Row180Uint16ThreeLaneRetireAnchor2"), "8b056859fd07")
 _ANCHORS = (
-    (0x064D3DA7, "e8440010fc"),  # Row caller.
-    (0x025D3E1E, "e8eddaffff"),  # Factory caller.
-    (0x025D1DF6, "6a3968ff0000006888000000"),  # Pre-CALL stack arguments.
-    (0x025D1E07, "4883c42084c07547"),  # Stack drop and AL test.
-    (0x025D1E39, "48891d8835ee0bc605c535ee0b02c705bf35ee0b00000000"),
-    (0x025D1E5E, "ebd9"),  # Keep original shell and scalar publication.
-    (0x025D3E61, "4c8d3db015ee0b4c8d65b831c9488b055315ee0b"),
-    (0x025D3E8C, "4c89e74c89fe4889da31c9"),
-    (0x025D3E9C, "4c89e74c89fe4c89f231c9"),
-    (0x025D3EAC, "488b15e515ee0b"),
-    (0x025DAEE8, "488dbb90000000498b54c740"),
-    (0x025DAEF8, "488d3519a5ed0b01c9e8fa0e0000"),
-    (0x06AAD205, "84c0741d488b030fb7480c"),
-    (0x064DFAB4, "85c00f85f1140000"),
+    (sym("Row180StrideTwoRow180StrideTwoAnchor9"), "e8440010fc"),  # Row caller.
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor10"), "e8eddaffff"),  # Factory caller.
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor11"), "6a3968ff0000006888000000"),  # Pre-CALL stack arguments.
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor12"), "4883c42084c07547"),  # Stack drop and AL test.
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor13"), "48891d8835ee0bc605c535ee0b02c705bf35ee0b00000000"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor14"), "ebd9"),  # Keep original shell and scalar publication.
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor15"), "4c8d3db015ee0b4c8d65b831c9488b055315ee0b"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor16"), "4c89e74c89fe4889da31c9"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor17"), "4c89e74c89fe4c89f231c9"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor18"), "488b15e515ee0b"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor19"), "488dbb90000000498b54c740"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor20"), "488d3519a5ed0b01c9e8fa0e0000"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor21"), "84c0741d488b030fb7480c"),
+    (sym("Row180Uint16ThreeLaneAnchorsAnchor22"), "85c00f85f1140000"),
 )
 
 

@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import argparse
 import hashlib
 import json
@@ -30,17 +31,17 @@ _SYMBOLS = {
     "guard": b"skylinevice_guard_row180_hair_extent_bank",
 }
 EXPORTS = tuple(_SYMBOLS.values())
-SHELL = 0x0BEFFFE8
-INITIAL, RECREATE = 0x0647E376, 0x0647E963
-EXTENT, ATTACH, RETIRE = 0x0628AA0A, 0x011EA1A8, 0x064DEDD5
-TEMPORAL = 0x0384622B
+SHELL = sym("Row180HairExtentBankShell")
+INITIAL, RECREATE = sym("Row180HairExtentBankSite4"), sym("Row180HairExtentBankSite5")
+EXTENT, ATTACH, RETIRE = sym("Row180HairExtentBankSite6"), sym("Row180HairExtentBankSite7"), sym("Row180HairExtentBankSite8")
+TEMPORAL = sym("Row180HairExtentBankTemporal")
 READS = {
-    0x011E986C: "be4f00000031d2",  # Nonempty hair callback, before its three shared callees.
-    0x06453E52: "488b0597c1aa05",  # +08 callback can also arrive from 06456190.
-    0x029C3E23: "488b05c6c15309",  # +08 callback; don't assume all indirect callers.
-    0x0643B92C: "488b05e546ac05",  # All three direct +30 global reads.
-    0x0643BB28: "488b0de944ac05",
-    0x0643C10D: "488b05043fac05",
+    sym("Row180HairExtentBankGuardSite31"): "be4f00000031d2",  # Nonempty hair callback, before its three shared callees.
+    sym("Row180HairExtentBankReadsSite10"): "488b0597c1aa05",  # +08 callback can also arrive from 06456190.
+    sym("Row180HairExtentBankReadsSite11"): "488b05c6c15309",  # +08 callback; don't assume all indirect callers.
+    sym("Row180HairExtentBankReadsSite12"): "488b05e546ac05",  # All three direct +30 global reads.
+    sym("Row180HairExtentBankReadsSite13"): "488b0de944ac05",
+    sym("Row180HairExtentBankReadsSite14"): "488b05043fac05",
     TEMPORAL: "e8d04cc302",        # RDI is the bank; replay the CALL only for stock.
 }
 PATCHES = {
@@ -52,28 +53,28 @@ PATCHES = {
     **READS,
 }
 ANCHORS = {
-    0x0647E350: "488d3d911ca805b92000000041b82c00000041b9940000004881c310040000c7042401000000",
-    0x0647E944: "488d3d9d16a805b92000000041b82c00000041b994000000c7042401000000",
-    0x0647E37B: "4889df",
-    0x0647E968: "498b07483b45d8753c",
-    0x0628AA1A: "40d0ef",
-    0x011EA1B3: "4d85e47442",
-    0x040B9925: "88477c",
-    0x0135E49C: "cd414531e4e949fdffff",
-    0x0647E4A0: "554889e54156534c8b7708",
-    0x064DEDB5: "488d3d2c12a205",  # Original teardown owner passed to the stock destructor.
+    sym("Row180HairExtentBankAnchorsSite15"): "488d3d911ca805b92000000041b82c00000041b9940000004881c310040000c7042401000000",
+    sym("Row180HairExtentBankAnchorsSite16"): "488d3d9d16a805b92000000041b82c00000041b994000000c7042401000000",
+    sym("Row180HairExtentBankAnchorsSite17"): "4889df",
+    sym("Row180HairExtentBankAnchorsSite18"): "498b07483b45d8753c",
+    sym("Row180HairExtentBankAnchorsSite19"): "40d0ef",
+    sym("Row180HairExtentBankAnchorsSite20"): "4d85e47442",
+    sym("Row180HairExtentBankAnchorsSite21"): "88477c",
+    sym("AssertRetailDisplayGridViewDescriptorFailure"): "cd414531e4e949fdffff",
+    sym("Row180HairExtentBankAnchorsSite23"): "554889e54156534c8b7708",
+    sym("Row180HairExtentBankAnchorsSite24"): "488d3d2c12a205",  # Original teardown owner passed to the stock destructor.
 }
 # Original ELF and exact historical staged PE. Fresh combined stages relocate
 # these JMPs; install requires previously emitted scene thunks.
 FENCES = {
-    0x030F29B6: ("803d2309e10801", "e95eace60c9090"),
-    0x001257A6: ("48833d12452c0a00", "e9d779e30f909090"),
-    0x0012615D: ("803d1c9fdd0b01", "e96c72e30f9090"),
-    0x0628A6D1: ("4c8b25c0be3e08", "e9294fcd099090"),
-    0x0647E7C0: ("554889e54157", "e99120ae0990"),
-    0x064DEDDA: ("488b3d8712a205", "e90defa7099090"),
+    sym("Row180NamedScopesNonemptyAnchor50"): ("803d2309e10801", "e95eace60c9090"),
+    sym("Row180NamedScopesNonemptyAnchor48"): ("48833d12452c0a00", "e9d779e30f909090"),
+    sym("Row180NamedScopesNonemptyAnchor49"): ("803d1c9fdd0b01", "e96c72e30f9090"),
+    sym("Row180SmhGuardsAnchor4"): ("4c8b25c0be3e08", "e9294fcd099090"),
+    sym("Row180SmhGuardsAnchor12"): ("554889e54157", "e99120ae0990"),
+    sym("Row180NamedScopesRetireAnchor51"): ("488b3d8712a205", "e90defa7099090"),
 }
-TLS_SITE = 0x011EA19F
+TLS_SITE = sym("Row180HairExtentBankTlsSite")
 TLS_STOCK = "64488b042500000000"
 TLS_PE = "e9acd5520e90909090"
 ELF_SHA256 = "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a"
@@ -183,7 +184,7 @@ def _guard(t, site):
     t.restore()
     if site == TEMPORAL:
         _stock_call(t)
-    elif site == 0x011E986C:
+    elif site == sym("Row180HairExtentBankGuardSite31"):
         t.replay()
     else:
         t.replay(3, 7)

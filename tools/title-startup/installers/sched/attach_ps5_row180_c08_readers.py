@@ -28,6 +28,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _pe
@@ -36,44 +37,44 @@ EXPORTS = ()
 
 # (ELF VA, stock bytes). Whole windows; rip-relative displacements are part of the bytes.
 CALLS = {
-    0x06327FEC: "e84fe589fb",  # 01BC6540 fmt 0x57 #1 (return 06327FF1)
-    0x0632805C: "e81f178afb",  # 01BC9780 view of it -> cell 0B3F4610
-    0x063280C1: "e87ae489fb",  # 01BC6540 fmt 0x57 #2 (return 063280C6)
-    0x06328131: "e84a168afb",  # 01BC9780 view of it -> cell 0B3F4618
-    0x0632820B: "e830e389fb",  # 01BC6540 lane roots, keys 6F004B/6F006F/670067 (transient arm)
-    0x06328351: "e8bafa89fb",  # 01BC7E10 key-0 colour backing per lane
-    0x0632838F: "e82cee89fb",  # 01BC71C0 aux view
-    0x0632841C: "e85f138afb",  # 01BC9780 view of the aux view's backing
-    0x06328498: "e8f31f8afb",  # 01BCA490 sampled view
-    0x0632932A: "e8b1bfcefd",  # 040152E0 (0x20000 x 4 structured root + view 014CCAA0)
+    sym("Row180C06c09CallsSite50"): "e84fe589fb",  # 01BC6540 fmt 0x57 #1 (return 06327FF1)
+    sym("Row180C08ReadersCallsSite2"): "e81f178afb",  # 01BC9780 view of it -> cell 0B3F4610
+    sym("Row180C06c09CallsSite51"): "e87ae489fb",  # 01BC6540 fmt 0x57 #2 (return 063280C6)
+    sym("Row180C08ReadersCallsSite4"): "e84a168afb",  # 01BC9780 view of it -> cell 0B3F4618
+    sym("Row180C06c09CallsSite52"): "e830e389fb",  # 01BC6540 lane roots, keys 6F004B/6F006F/670067 (transient arm)
+    sym("Row180C08ReadersCallsSite6"): "e8bafa89fb",  # 01BC7E10 key-0 colour backing per lane
+    sym("Row180C08ReadersCallsSite7"): "e82cee89fb",  # 01BC71C0 aux view
+    sym("Row180C08ReadersCallsSite8"): "e85f138afb",  # 01BC9780 view of the aux view's backing
+    sym("Row180C08ReadersCallsSite9"): "e8f31f8afb",  # 01BCA490 sampled view
+    sym("Row180C08PostAnchorsAnchor12"): "e8b1bfcefd",  # 040152E0 (0x20000 x 4 structured root + view 014CCAA0)
 }
 DESC_0X57 = {
-    0x06327FD2: "c741060157ff00",  # desc dword @+6: kind 1, fmt 0x57, tile ff
+    sym("Row180C08ReadersDesc0x57Site11"): "c741060157ff00",  # desc dword @+6: kind 1, fmt 0x57, tile ff
 }
 # Stock readers of the 0x57 cells: `lea base; mov ..,[base+idx*8]; mov ..,[..+8]; mov ..,[..+28h]`.
 READERS = {
-    0x00229479: "488d0d80b11c0b488b04c1488b4008488b4028",
-    0x002564C0: "488d0d39e1190b488b04c1488b4008488b4028",
-    0x00922D60: "488d0d9918ad0a488b04c1488b4008488b4028",
-    0x0092397D: "488d1d7c0cad0a488b0cc3488b4908488b4928",
-    0x0630C9B7: "488d15427c0e054189c641c1ee02488b0cca488b4908488b4928",
-    0x0630DF33: "488d15c6660e054189c641c1ee02488b0cca488b4908488b4928",
-    0x0632F3E5: "4c8d3d14520c05498b04c7488b4008488b4028",
-    0x063339F3: "488d15060c0c054189c641c1ee02488b0cca488b4908488b4928",
-    0x06333B4B: "488d15ae0a0c054189c641c1ee02488b0cca488b4908488b4928",
-    0x036A1D1F: "4c8d35ea28d507498b04c64885c07448",
+    sym("Row180C08ReadersReadersSite12"): "488d0d80b11c0b488b04c1488b4008488b4028",
+    sym("Row180C08ReadersReadersSite13"): "488d0d39e1190b488b04c1488b4008488b4028",
+    sym("Row180C08ReadersReadersSite14"): "488d0d9918ad0a488b04c1488b4008488b4028",
+    sym("Row180C08ReadersReadersSite15"): "488d1d7c0cad0a488b0cc3488b4908488b4928",
+    sym("Row180C08ReadersReadersSite16"): "488d15427c0e054189c641c1ee02488b0cca488b4908488b4928",
+    sym("Row180C08ReadersReadersSite17"): "488d15c6660e054189c641c1ee02488b0cca488b4908488b4928",
+    sym("Row180C08ReadersReadersSite18"): "4c8d3d14520c05498b04c7488b4008488b4028",
+    sym("Row180C08ReadersReadersSite19"): "488d15060c0c054189c641c1ee02488b0cca488b4908488b4928",
+    sym("Row180C08ReadersReadersSite20"): "488d15ae0a0c054189c641c1ee02488b0cca488b4908488b4928",
+    sym("Row180C08ReadersReadersSite21"): "4c8d35ea28d507498b04c64885c07448",
 }
 # The tail triple: stock call, and the three inner `call 025D58D0` cuts (stock call or G5's 5-byte JMP).
-TRIPLE_CALL = (0x063294F8, "e8639e2afc")
+TRIPLE_CALL = (sym("Row180C08ReadersTripleCallAnchor22"), "e8639e2afc")
 TRIPLE_CUTS = {
-    0x025D3426: "e8a5240000",
-    0x025D3458: "e873240000",
-    0x025D3483: "e848240000",
+    sym("Row189ResourcesRoot"): "e8a5240000",
+    sym("Row189ResourcesRoot2"): "e873240000",
+    sym("Row189ResourcesRoot3"): "e848240000",
 }
 # Guards: (site, window, resume = site + len(window)).
 GUARDS = (
-    (0x0325DF1F, "498b060fb7480c", "498b06", "0fb7480c"),
-    (0x063324DF, "488b44d658488b5008", "488b44d658", "488b5008"),
+    (sym("Row180C08ReadersGuardsAnchor26"), "498b060fb7480c", "498b06", "0fb7480c"),
+    (sym("Row180C08ReadersGuardsAnchor27"), "488b44d658488b5008", "488b44d658", "488b5008"),
 )
 
 

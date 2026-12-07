@@ -9,19 +9,28 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
-const ROOT_RVA: usize = 0x0bf1_2f58;
+static ROOT_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("QrResourcesRootRva") + 0x10000);
 const TARGET_RVAS: [usize; 2] = [0x0bf1_2f60, 0x0bf1_2f68];
-const DICTIONARY_RVA: usize = 0x0bf1_2f70;
-const DICTIONARY_NAME_RVA: usize = 0x0bf1_1038;
-const TEXTURE_HASH_RVA: usize = 0x0bf1_1030;
-const SEED_TEXTURE_RVA: usize = 0x0e77_9ef0;
+static DICTIONARY_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailQrProceduralDictionary") + 0x10000);
+static DICTIONARY_NAME_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailQrProceduralDictionaryKey") + 0x10000);
+static TEXTURE_HASH_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("QrResourcesTextureHashRva") + 0x10000);
+static SEED_TEXTURE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailDefaultBlackOpaque2dSlot") + 0x10000);
 const TEXTURE_HASH: u32 = 0x7edc_58cb;
 const BUFFER_BYTES: usize = 980 * 4;
-const REQUESTS_RVA: usize = 0x0bf1_1080;
-const REQUEST_SELECTOR_RVA: usize = 0x0bf1_2f8c;
+static REQUESTS_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("QrResourcesRequestsRva") + 0x10000);
+static REQUEST_SELECTOR_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000);
 const REQUEST_STRIDE: usize = 0xf5c;
-const APPLICATION_SERIAL_RVA: usize = 0x0e7d_53bc;
-const ROOT_SERIAL_POINTER_RVA: usize = 0x0e7d_53c8;
+static APPLICATION_SERIAL_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PostDepthMode7FrameGlobal46") + 0x10000);
+static ROOT_SERIAL_POINTER_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailApplicationRootSerialPointer") + 0x10000);
 const TARGET_DESC: [u8; 14] = [0x80, 3, 0x80, 3, 1, 0, 1, 0x1c, 0xff, 0, 1, 0, 0, 0];
 
 pub(crate) struct QrDataBuffer {
@@ -149,7 +158,7 @@ pub(crate) unsafe fn startup_qr_data_for_draw(image: *const u8, serial: u32) -> 
         owner.image == image.addr(),
         "QR draw belongs to another image"
     );
-    let shell = unsafe { image.add(ROOT_RVA).cast::<*const u8>().read_unaligned() };
+    let shell = unsafe { image.add((*ROOT_RVA)).cast::<*const u8>().read_unaligned() };
     ensure!(
         !shell.is_null() && shell.addr() == owner.shell,
         "QR draw shell changed"
@@ -191,12 +200,12 @@ pub unsafe extern "sysv64" fn skylinevice_upload_startup_qr_data(
         ensure!(!image.is_null(), "missing QR upload image");
         let selector = unsafe {
             image
-                .add(REQUEST_SELECTOR_RVA)
+                .add((*REQUEST_SELECTOR_RVA))
                 .cast::<u32>()
                 .read_unaligned()
         };
         ensure!(selector <= 1, "invalid QR request selector {selector}");
-        let offset = REQUESTS_RVA + (1 - selector as usize) * REQUEST_STRIDE;
+        let offset = (*REQUESTS_RVA) + (1 - selector as usize) * REQUEST_STRIDE;
         ensure!(
             unsafe { image.add(offset) } == request && unsafe { request.read() } == 1,
             "QR upload is not the selected active request"
@@ -219,7 +228,7 @@ pub unsafe extern "sysv64" fn skylinevice_upload_startup_qr_data(
         let owner = resources
             .as_mut()
             .context("missing native QR upload owner")?;
-        let shell = unsafe { image.add(ROOT_RVA).cast::<*mut u8>().read_unaligned() };
+        let shell = unsafe { image.add((*ROOT_RVA)).cast::<*mut u8>().read_unaligned() };
         ensure!(
             !shell.is_null() && shell.addr() == owner.shell && owner.image == image.addr(),
             "QR upload belongs to another shell or image"
@@ -231,12 +240,12 @@ pub unsafe extern "sysv64" fn skylinevice_upload_startup_qr_data(
         let serial = if tls_flags & 6 != 0 {
             unsafe {
                 image
-                    .add(ROOT_SERIAL_POINTER_RVA)
+                    .add((*ROOT_SERIAL_POINTER_RVA))
                     .cast::<*const u32>()
                     .read_unaligned()
             }
         } else {
-            unsafe { image.add(APPLICATION_SERIAL_RVA).cast::<u32>() }
+            unsafe { image.add((*APPLICATION_SERIAL_RVA)).cast::<u32>() }
         };
         ensure!(!serial.is_null(), "missing QR write serial");
         let cursor = unsafe { shell.add(0x20).cast::<u64>() };
@@ -297,7 +306,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_data(
             !shell.is_null() && !image.is_null(),
             "missing QR title owner"
         );
-        let published = unsafe { image.add(ROOT_RVA).cast::<*mut u8>().read_unaligned() };
+        let published = unsafe { image.add((*ROOT_RVA)).cast::<*mut u8>().read_unaligned() };
         ensure!(
             shell == published && unsafe { std::slice::from_raw_parts(shell, 0x40) } == [0; 0x40],
             "QR buffer shell changed or has legacy children"
@@ -474,14 +483,14 @@ pub unsafe extern "sysv64" fn skylinevice_link_startup_qr_dictionary(image: *con
                 && owner.targets[1].is_some(),
             "QR dictionary owner or anonymous target changed"
         );
-        let object = unsafe { image.add(DICTIONARY_RVA).cast::<*mut u8>().read_unaligned() };
+        let object = unsafe { image.add((*DICTIONARY_RVA)).cast::<*mut u8>().read_unaligned() };
         let name = unsafe {
             image
-                .add(DICTIONARY_NAME_RVA)
+                .add((*DICTIONARY_NAME_RVA))
                 .cast::<u64>()
                 .read_unaligned()
         };
-        let hash = unsafe { image.add(TEXTURE_HASH_RVA).cast::<u32>().read_unaligned() };
+        let hash = unsafe { image.add((*TEXTURE_HASH_RVA)).cast::<u32>().read_unaligned() };
         ensure!(
             !object.is_null() && name != 0 && hash == TEXTURE_HASH,
             "QR dictionary name or texture hash changed"
@@ -498,7 +507,7 @@ pub unsafe extern "sysv64" fn skylinevice_link_startup_qr_dictionary(image: *con
                 && unsafe { hashes.read_unaligned() } == TEXTURE_HASH,
             "QR dictionary has unexpected texture rows"
         );
-        let seed = unsafe { image.add(SEED_TEXTURE_RVA).cast::<usize>().read_unaligned() };
+        let seed = unsafe { image.add((*SEED_TEXTURE_RVA)).cast::<usize>().read_unaligned() };
         ensure!(
             unsafe { slots.read_unaligned() } == seed,
             "QR dictionary slot contains a foreign texture"
@@ -570,7 +579,7 @@ impl QrResources {
             .context("QR dictionary is not linked")?;
         let object = unsafe {
             image
-                .add(DICTIONARY_RVA)
+                .add((*DICTIONARY_RVA))
                 .cast::<*const u8>()
                 .read_unaligned()
         };
@@ -578,7 +587,7 @@ impl QrResources {
             object.addr() == dictionary.object
                 && unsafe {
                     image
-                        .add(DICTIONARY_NAME_RVA)
+                        .add((*DICTIONARY_NAME_RVA))
                         .cast::<u64>()
                         .read_unaligned()
                 } == dictionary.name,

@@ -18,6 +18,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -32,32 +33,32 @@ EXPORTS = tuple(_SYMBOLS.values())
 
 # ELF VAs: (root CALL, original bytes).
 _PAIRS = (
-    (0x041FFD6B, "e8d0679cfd"),  # B9AB658 / B9AB660
-    (0x041FFF5B, "e8e0659cfd"),  # B9AB668 / B9AB670
+    (sym("Row180ScaledTargetsPairsAnchor1"), "e8d0679cfd"),  # B9AB658 / B9AB660
+    (sym("Row180ScaledTargetsPairsAnchor2"), "e8e0659cfd"),  # B9AB668 / B9AB670
 )
 
 # The initial load in each teardown pair precedes both stock releases and
 # clears. The native retire must drop the alias before releasing the root.
 _TEARDOWN = (
-    (0x063D1D1B, "488b1d36995d05", 0x0B9AB658),
-    (0x063D1D82, "488b1ddf985d05", 0x0B9AB668),
+    (sym("Row180ScaledTargetsTeardownAnchor3"), "488b1d36995d05", sym("Row180ScaledTargetsTeardownGlobal4")),
+    (sym("Row180ScaledTargetsTeardownAnchor5"), "488b1ddf985d05", sym("Row180ScaledTargetsTeardownGlobal6")),
 )
 
 # Direct RIP-relative references across the executable PT_LOAD, excluding
 # the paired producer/recreation and teardown loads above. These paths bind
 # descriptor shells, read dispatch dimensions or forward a view to a pass.
 _READS = (
-    (0x0325F3B0, "488b05a9c27408", 0),
-    (0x0325F485, "488b0dd4c17408", 0),
-    (0x0325F60A, "488b0547c07408", 0),
-    (0x036A53B7, "488b159a623008", 0),
-    (0x0629EFE2, "4c8b2d87c67005", 1),
-    (0x063068F2, "488b055f4d6a05", 0),
-    (0x063361FC, "488b0d55546705", 0),
-    (0x06336260, "488b0501546705", 1),
-    (0x063384EB, "488b0d66316705", 0),
-    (0x06338545, "488b0d1c316705", 1),
-    (0x06338829, "488b0d282e6705", 0),
+    (sym("Row180ScaledTargetsReadsAnchor7"), "488b05a9c27408", 0),
+    (sym("Row180ScaledTargetsReadsAnchor8"), "488b0dd4c17408", 0),
+    (sym("Row180ScaledTargetsReadsAnchor9"), "488b0547c07408", 0),
+    (sym("Row180ScaledTargetsReadsAnchor10"), "488b159a623008", 0),
+    (sym("Row180ScaledTargetsReadsAnchor11"), "4c8b2d87c67005", 1),
+    (sym("Row180ScaledTargetsReadsAnchor12"), "488b055f4d6a05", 0),
+    (sym("Row180ScaledTargetsReadsAnchor13"), "488b0d55546705", 0),
+    (sym("Row180ScaledTargetsReadsAnchor14"), "488b0501546705", 1),
+    (sym("Row180ScaledTargetsReadsAnchor15"), "488b0d66316705", 0),
+    (sym("Row180ScaledTargetsReadsAnchor16"), "488b0d1c316705", 1),
+    (sym("Row180ScaledTargetsReadsAnchor17"), "488b0d282e6705", 0),
 )
 
 _ROOT_ARGS = ("4c8d83c0000000c5f857c031ff31f64c89f24531c9"
@@ -68,30 +69,30 @@ _VIEW_RECIPE = ("c5f8118390000000c783a0000000ff0f000048c783a400000000000000"
                 "410fb646134883f837771448b90000100000018000480fa3c1")
 _VIEW_ARGS = "498b7e08488db390000000"
 _ANCHORS = (
-    (0x041FFC44, "4c8b350dba7a07"),
-    (0x041FFD21, "488d4b60d1e8" + _ROOT_ARGS),
-    (0x041FFD70, _VIEW_PREFIX + "c5f81005dc0e8b05488b15d5b87a07" + _VIEW_RECIPE
+    (sym("Row180ScaledTargetsAnchorsAnchor18"), "4c8b350dba7a07"),
+    (sym("Row180ScaledTargetsAnchorsSite19"), "488d4b60d1e8" + _ROOT_ARGS),
+    (sym("Row180ScaledTargetsAnchorsSite20"), _VIEW_PREFIX + "c5f81005dc0e8b05488b15d5b87a07" + _VIEW_RECIPE
      + "0f82e004000083f8760f84d7040000" + _VIEW_ARGS
      + "e8a0999cfd48890579b87a074c89356ab87a07"),
-    (0x041FFE2C, "4c8b3535b87a07"),
-    (0x041FFF09, "4c8b2598a01e06488d4b60c1e802" + _ROOT_ARGS),
-    (0x041FFF60, _VIEW_PREFIX + "c5f81005ec0c8b05488b15f5b67a07" + _VIEW_RECIPE
+    (sym("Row180ScaledTargetsAnchorsAnchor21"), "4c8b3535b87a07"),
+    (sym("Row180ScaledTargetsAnchorsSite22"), "4c8b2598a01e06488d4b60c1e802" + _ROOT_ARGS),
+    (sym("Row180ScaledTargetsAnchorsSite23"), _VIEW_PREFIX + "c5f81005ec0c8b05488b15f5b67a07" + _VIEW_RECIPE
      + "0f82fc02000083f8760f84f3020000" + _VIEW_ARGS
      + "e8b0979cfd48890599b67a074889e04c8d8390000000c5f857c04c89357cb67a07"),
     # Formats 20, 40, 55 and 0x76 set alias recipe byte +0x18 before
     # entering the same stock view call; format 0x1a does not.
-    (0x042002A7, "c683a800000001e91dfbffffc683a800000001e901fdffff"),
-    (0x09AB0C60, "02000000000000000f00000000000000"),
-    (0x01BC65A8, "4885db0f85d1040000"),
-    (0x01BC6A82, "4c8b7b084889d74889ce4c8d5dc0ba01000000b9020000004989c0"
+    (sym("Row180ScaledTargetsAnchorsAnchor24"), "c683a800000001e91dfbffffc683a800000001e901fdffff"),
+    (sym("PrimaryCompanionViewRequestSeed"), "02000000000000000f00000000000000"),
+    (sym("Row180ScaledTargetsAnchorsAnchor26"), "4885db0f85d1040000"),
+    (sym("Row180ScaledTargetsAnchorsAnchor27"), "4c8b7b084889d74889ce4c8d5dc0ba01000000b9020000004989c0"
      "4157415241536a00e8661300004883c4204989c64885c00f8537feffffcd41"),
-    (0x01BCB387, "cd4131dbe91efbffff"),
-    (0x01BC97A8, "4885ff0f84fa030000"),
-    (0x01BC9A4A, "4c89f7e85e2000004d89f4e933feffff"),
-    (0x063D1D22, "4c8b3537995d054d85f67447"),
-    (0x063D1D60, "4c89f7e8489d7ffbbe200000004c89f7e82b2ffdf94885db74084889dfe8cecf5ffd"),
-    (0x063D1D89, "4c8b35e0985d0531c0488905c7985d05488905b8985d054d85f67447"),
-    (0x063D1DD7, "4c89f7e8d19c7ffbbe200000004c89f7e8b42efdf94885db74084889dfe857cf5ffd"
+    (sym("AssertRetailStartupTextureBackingCondition"), "cd4131dbe91efbffff"),
+    (sym("Row180ScaledTargetsAnchorsAnchor29"), "4885ff0f84fa030000"),
+    (sym("Row180ScaledTargetsAnchorsAnchor30"), "4c89f7e85e2000004d89f4e933feffff"),
+    (sym("Row180ScaledTargetsAnchorsAnchor31"), "4c8b3537995d054d85f67447"),
+    (sym("Row180ScaledTargetsAnchorsAnchor32"), "4c89f7e8489d7ffbbe200000004c89f7e82b2ffdf94885db74084889dfe8cecf5ffd"),
+    (sym("Row180ScaledTargetsAnchorsAnchor33"), "4c8b35e0985d0531c0488905c7985d05488905b8985d054d85f67447"),
+    (sym("Row180ScaledTargetsAnchorsAnchor34"), "4c89f7e8d19c7ffbbe200000004c89f7e8b42efdf94885db74084889dfe857cf5ffd"
      "488b1d98c1b90531c048890567985d0548890558985d05"),
 )
 

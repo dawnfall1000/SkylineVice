@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -55,32 +56,32 @@ def _first_live_ins(t):
     # D1AF clears R12D; AX carries the last binding into its original D273
     # store. Preserve the state-descriptor intern call at D2B8 and D2EC store.
     t.emit("4531e4")
-    t.rel("668b05", _pe(0x0BF03352))
+    t.rel("668b05", _pe(sym("Row180HairRecipesFirstLiveInsGlobal1")))
 
 
 def _second_live_ins(t):
     # Both original technique-count arms load the cookie pointer into R12.
     # The discarded prewarm result in RAX has no continuation consumer.
-    t.rel("4c8b25", _pe(0x0A3E9FA8))
+    t.rel("4c8b25", _pe(sym("PrimTextureviewGuardSlot")))
 
 
 def install_row180_hair_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
     """Append both banks; the SMH installer owns the registry frontier."""
     iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
     specs = (
-        (0x0647CFF6, "e8c5bf4cfd", lambda t: _bridge(
-            t, "first_declaration", 0x0647D258, 0x03948FC0, _first_live_ins)),
-        (0x0647D328, "488bb1680c0000", lambda t: _bridge(
-            t, "first_recipes", 0x0647DEA8)),
-        (0x0647DEB1, "e80ab14cfd", lambda t: _bridge(
-            t, "second", 0x0647E175, 0x03948FC0, _second_live_ins)),
+        (sym("Row180HairRecipesSpecsAnchor3"), "e8c5bf4cfd", lambda t: _bridge(
+            t, "first_declaration", sym("Row180HairRecipesRow180HairRecipesAnchor6"), sym("RequireRetailRegisteredShaderEffect"), _first_live_ins)),
+        (sym("Row180HairRecipesSpecsAnchor4"), "488bb1680c0000", lambda t: _bridge(
+            t, "first_recipes", sym("Row180HairRecipesRow180HairRecipesAnchor7"))),
+        (sym("Row180HairRecipesSpecsAnchor5"), "e80ab14cfd", lambda t: _bridge(
+            t, "second", sym("Row180HairRecipesRow180HairRecipesAnchor8"), sym("RequireRetailRegisteredShaderEffect"), _second_live_ins)),
 
     )
     # Check all cuts and native continuations before changing the image.
     for elf, stock in (*((site, stock) for site, stock, _ in specs),
-                       (0x0647D258, "c5fb1205806a8103"),
-                       (0x0647DEA8, "488d3d26587e0331f6"),
-                       (0x0647E175, "bff98b2283")):
+                       (sym("Row180HairRecipesRow180HairRecipesAnchor6"), "c5fb1205806a8103"),
+                       (sym("Row180HairRecipesRow180HairRecipesAnchor7"), "488d3d26587e0331f6"),
+                       (sym("Row180HairRecipesRow180HairRecipesAnchor8"), "bff98b2283")):
         expected = bytes.fromhex(stock)
         if read_bytes(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected row 180 hair instructions at PE {_pe(elf):#x}")

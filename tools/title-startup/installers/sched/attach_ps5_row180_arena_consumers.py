@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _EXPORTS = {
@@ -40,12 +41,12 @@ def install_row180_arena_consumers(scene_code, scene_code_rva, export_iat_rva,
         patches.append((_pe(site), original, entry, b"\xe9"))
         return _Thunk(entry, _pe(site), original, iats)
 
-    check(0x064D3CA6, "e8c5264c00e8e0800600")
+    check(sym("CallRetailModeTwoGeometryArchiveInstanceCopy"), "e8c5264c00e8e0800600")
 
     # Keep the original cursor reservation and trap on the stock full edge.
     # Bound the memcpy at the call instruction, using the original row in RBX.
-    check(0x069963CE, "f00fc115c63aca0701d63b35ba3aca070f877c020000")
-    thunk = begin(0x06996412, "e829145d02")
+    check(sym("ReserveRetailModeTwoGeometryArchiveInstanceBytes"), "f00fc115c63aca0701d63b35ba3aca070f877c020000")
+    thunk = begin(sym("call_memcpy_6996412"), "e829145d02")
     thunk.emit("4889fe4889d9")  # RSI = original destination, RCX = archive row.
     thunk.image()
     thunk.call("archive")
@@ -56,7 +57,7 @@ def install_row180_arena_consumers(scene_code, scene_code_rva, export_iat_rva,
     fragment.extend(thunk.finish())
 
     # Substitute only the CPU origin used by the stock row alignment divide.
-    thunk = begin(0x0653BE1E, "488b1d6b2fe807")
+    thunk = begin(sym("ReadRetailModeTwoGeometryFreeListOrigin"), "488b1d6b2fe807")
     thunk.emit("4889ee")  # RSI = original freelist frame.
     thunk.image()
     thunk.call("origin")
@@ -72,12 +73,12 @@ def install_row180_arena_consumers(scene_code, scene_code_rva, export_iat_rva,
 
     # Both cuts follow the stock capacity branch and are only reached when
     # the shell will actually write links. Preserve both nullable shell paths.
-    check(0x0653BECC, "4181fdffff01007751")
-    check(0x0653C21D, "4181ffffff5f007741")
+    check(sym("CheckRetailModeTwoGeometryFreeListLinkIndex"), "4181fdffff01007751")
+    check(sym("Row180ArenaConsumersRow180ArenaConsumersAnchor6"), "4181ffffff5f007741")
     for site, original, args in (
-        (0x0653BED5, "498b4608488b4dc8",
+        (sym("Row180ArenaConsumersRow180ArenaConsumersAnchor7"), "498b4608488b4dc8",
          "498b76084489ea8b4dc84531c0"),  # shell+8, R13D, slot stride, false
-        (0x0653C226, "488b430848894310",
+        (sym("Row180ArenaConsumersRow180ArenaConsumersAnchor8"), "488b430848894310",
          "488b73084489e2b93000000041b801000000"),  # shell+8, R12D, 48, true
     ):
         thunk = begin(site, original)

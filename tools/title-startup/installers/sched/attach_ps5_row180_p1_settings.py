@@ -1,22 +1,23 @@
 """Guard null settings dispatch inputs in row 180 without replacing the app."""
 
+from installers.symbols import sym
 import struct
 
 PE_BIAS = 0x10000
-CHAIN = 0x064D6966
-COLD_RESULT = 0x064D92C7
+CHAIN = sym("Row180P1SettingsChain")
+COLD_RESULT = sym("Row180P1SettingsColdResult")
 CUTS = {
     CHAIN: '4c8b7008498b06488b4050',  # holder+8, receiver->vptr, vptr+0x50
     COLD_RESULT: '4989c6e9b2d6ffff',  # R14=RAX; jmp settings+0x410 join
 }
 ANCHORS = {
-    0x064D694E: '488b05bb8b2908',          # load real holder publication
-    0x064D6955: 'c705558da40508000000',    # must keep original CPU count publication
-    0x064D695F: '488d0d4a4d85fb',          # get expected inline accessor address
-    0x064D6971: '4839c80f85482900004981c608080000',
-    0x064D6981: '4981c610040000',          # shared join; retain real size calculation
-    0x064D92C2: '4c89f7ffd0',              # preserve original alternate call and return address
-    0x01D2B6B0: '488d8708080000c3',        # getter for the inline arm
+    sym("Row180P1SettingsAnchorsSite3"): '488b05bb8b2908',          # load real holder publication
+    sym("Row180P1SettingsAnchorsSite4"): 'c705558da40508000000',    # must keep original CPU count publication
+    sym("Row180P1SettingsAnchorsSite5"): '488d0d4a4d85fb',          # get expected inline accessor address
+    sym("Row180P1SettingsAnchorsSite6"): '4839c80f85482900004981c608080000',
+    sym("Row180P1SettingsAnchorsSite7"): '4981c610040000',          # shared join; retain real size calculation
+    sym("Row180P1SettingsAnchorsSite8"): '4c89f7ffd0',              # preserve original alternate call and return address
+    sym("GetRetailAppSettingsStorage"): '488d8708080000c3',        # getter for the inline arm
 }
 
 
@@ -44,8 +45,8 @@ def install_row180_p1_settings(scene_code, scene_rva, retarget, read_bytes, *, e
              + bytes.fromhex('488b4050') + test_rax)
     cold = test_rax + bytes.fromhex('4989c6')
     code, patches = bytearray(), []
-    for va, block, continuation in ((CHAIN, chain, 0x064D6971),
-                                    (COLD_RESULT, cold, 0x064D6981)):
+    for va, block, continuation in ((CHAIN, chain, sym("Row180P1SettingsAnchorsSite6")),
+                                    (COLD_RESULT, cold, sym("Row180P1SettingsAnchorsSite7"))):
         dst = scene_rva+len(scene_code)+len(code)
         code += block + _jump(dst+len(block), continuation+PE_BIAS)
         patches.append((va+PE_BIAS, CUTS[va], dst, b'\xe9'))
