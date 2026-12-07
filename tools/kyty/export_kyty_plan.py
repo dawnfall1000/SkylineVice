@@ -11,7 +11,7 @@ bytes. This tool turns the attachment into a load-base-independent plan that
   arena DLL derives from ``lea r,[pe_base]`` stays identical;
 * ``.svboot`` and ``.svtext`` are copied verbatim to ``pe_base + rva``;
 * the ``skylinevice_arena.dll`` import table is bound by name at runtime;
-* the AnyPS5 static-TLS idiom in ``.svtext`` (``mov rax,gs:[58h]`` /
+* the AnyPS5 static-TLS idiom in ``.svtext`` and checked text writes (``mov rax,gs:[58h]`` /
   ``mov ecx,[_tls_index]`` / ``mov R,[rax+rcx*8]``) is lowered to Kyty's TCB slot
   (``mov R,gs:[tcb] ; lea R,[R-1340h]``) with a runtime fixup for the slot offset;
 * every text byte the attachment changed becomes a checked write: the expected
@@ -30,6 +30,7 @@ The tool fails closed on anything it cannot express. Usage::
 import argparse
 import hashlib
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -43,7 +44,7 @@ TLS_INDEX_RVA = symbols.ANYPS5_TLS_INDEX_RVA
 TLS_BLOCK = 0x1340          # PT_TLS memsz aligned to p_align (Kyty tls.image_size; AnyPS5 TCB bias); checked vs the ELF
 ARENA_DLL = "skylinevice_arena.dll"
 MAGIC = b"SVKP"
-VERSION = 2                 # v2: header carries the static TLS block size the bridge checks
+VERSION = 3                 # v3: TLS fixups may also land in checked text writes
 # Kinds of byte in a checked write's mask.
 EXACT, GS_OFFSET = 0, 1
 
@@ -206,8 +207,8 @@ def relinker_spans(elf_text, stock_text, pe, text_va):
     return spans
 
 
-def lower_tls_idioms(svtext, sv_rva):
-    """Rewrite AnyPS5 TLS reads in .svtext into Kyty TCB reads; return fixup RVAs."""
+def lower_tls_idioms(svtext, sv_rva, *, first_only=False):
+    """Rewrite AnyPS5 TLS reads into Kyty TCB reads; return fixup RVAs."""
     from iced_x86 import Decoder, InstructionInfoFactory, Register, RegisterExt, OpAccess, Mnemonic, OpKind
     code = bytearray(svtext)
     ins_list = list(Decoder(64, bytes(code), ip=sv_rva))
@@ -291,7 +292,42 @@ def lower_tls_idioms(svtext, sv_rva):
         code[start - sv_rva:end - sv_rva] = new
         fixups.append(start + 5)
         sites.append({"rva": f"{start:#x}", "len": end - start, "dest": str(dest)})
+        if first_only:
+            break
     return bytes(code), fixups, sites, unresolved
+
+
+# Inline installer caves are not a linear instruction stream: seed the decode
+# at the exact 9-byte GS TLS-array load, only where attachment changed bytes.
+_INLINE_TLS_ARRAY = re.compile(rb"\x65[\x48\x4c]\x8b[\x04\x0c\x14\x1c\x24\x2c\x34\x3c]\x25\x58\x00\x00\x00")
+
+
+def inline_tls_lowerings(att_text, stock_text, text_rva):
+    for match in _INLINE_TLS_ARRAY.finditer(att_text):
+        start = match.start()
+        # The array and index loads may commute; the RIP-relative index load
+        # is six bytes (legacy reg) or seven (REX). Require the exact target.
+        for lo in (start, start - 6, start - 7):
+            if lo < 0:
+                continue
+            ix = start + 9 if lo == start else lo
+            disp = ix + (3 if start - lo == 7 else 2)
+            if disp + 4 > len(att_text):
+                continue
+            if text_rva + disp + 4 + struct.unpack_from("<i", att_text, disp)[0] == TLS_INDEX_RVA:
+                end = max(match.end(), disp + 4)
+                if att_text[lo:end] != stock_text[lo:end]:
+                    break
+        else:
+            if att_text[start:match.end()] != stock_text[start:match.end()]:
+                fail(f"changed TLS array load at RVA {text_rva + start:#x} has no adjacent AnyPS5 TLS index")
+            continue
+        # Decode sufficient lookahead for the same register-liveness checks as .svtext.
+        lowered, fixups, sites, unresolved = lower_tls_idioms(
+            att_text[lo:lo + 630], text_rva + lo, first_only=True)
+        if len(fixups) != 1 or fixups[0] != text_rva + lo + 5:
+            fail(f"cannot lower inline TLS idiom at RVA {text_rva + lo:#x}")
+        yield lo, lowered[:sites[0]["len"]], fixups[0], sites[0], unresolved
 
 
 def build_plan(elf, stock, attached, accept_unmapped=()):
@@ -341,10 +377,19 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
             print(f"refused ELF {lo:08x}..{hi:08x}: {why}", file=sys.stderr)
         fail(f"{len(refused)} relinker-entangled sites need a Kyty-form installer edit")
 
+    # Apply each lowering as a full checked span, even where an encoded byte
+    # coincidentally matched stock and did not enter the original diff.
+    inline = list(inline_tls_lowerings(att_text, stock_text, t_va + PE_BIAS))
+    replacement = bytearray(att_text)
+    for start, lowered, _, _, _ in inline:
+        end = start + len(lowered)
+        replacement[start:end] = lowered
+        write[start:end] = bytes([1]) * len(lowered)
+
     # Written bytes must not keep relinker leftovers or branch into relinker-only code.
     writes = []
     for s, e in group(_positions(write)):
-        new = att_text[s:e]
+        new = replacement[s:e]
         expected = kyty_text[s:e]
         mask = gs_mask[s:e]
         # A runtime gs offset may only be replaced together with its instruction.
@@ -388,6 +433,10 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
         fail(f"{len(bad)} .svtext references are AnyPS5-relinker specific")
 
     svtext, tls_fixups, tls_sites, tls_unresolved = lower_tls_idioms(svb, sv[1])
+    for _, _, fixup, site, unresolved in inline:
+        tls_fixups.append(fixup)
+        tls_sites.append({**site, "section": "inline text"})
+        tls_unresolved.extend(unresolved)
     svboot_sec = pe.section(".svboot")
     svboot = attached[svboot_sec[4]:svboot_sec[4] + svboot_sec[2]]
 
@@ -433,6 +482,7 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
         "map_end_elf_offset": f"{max(r + n for r, n, _, _ in sections) - PE_BIAS:#x}",
         "arena_imports": len(imports),
         "tls_fixups": len(tls_fixups),
+        "inline_tls_fixups": len(inline),
         "tls_sites": tls_sites,
         "tls_clobbers_live_across_branch": [f"{a:#x}: {n}" for a, n in tls_unresolved],
         "text_writes": len(writes),

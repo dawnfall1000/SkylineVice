@@ -52,7 +52,7 @@ bool SkylineViceAprHostFile(uint32_t file_id, std::filesystem::path* path, uint6
 namespace SkylineVice::Kyty {
 namespace {
 
-constexpr uint32_t kVersion    = 2;
+constexpr uint32_t kVersion    = 3;
 constexpr uint8_t  kGsOffset   = 1; // mask kind: runtime gs offset byte (Kyty PatchGuestCode)
 constexpr uint64_t kPageAlign  = 0x4000;
 constexpr uint32_t kHostAbi    = 1; // sv_core::startup_core_win32::KYTY_HOST_ABI
@@ -167,7 +167,7 @@ std::optional<Plan> ParsePlan(const std::vector<uint8_t>& data, std::string* err
 	Reader   r(data);
 	uint32_t magic = 0, version = 0, count = 0;
 	Plan     plan;
-	if (!r.Get(&magic) || !r.Get(&version) || version != kVersion || !r.Get(&plan.identity) ||
+	if (!r.Get(&magic) || !r.Get(&version) || (version != 2 && version != kVersion) || !r.Get(&plan.identity) ||
 	    !r.Get(&plan.pe_bias) || !r.Get(&plan.tls_block) || !r.Get(&count)) {
 		*error = fmt::format("unsupported plan header (bridge reads version {})", kVersion);
 		return std::nullopt;
@@ -284,8 +284,14 @@ size_t VerifyAttached(const Plan& plan, const Loader::Program& program, uint64_t
 	size_t     bad  = 0;
 	const auto base = program.base_vaddr;
 	for (const auto& w: plan.writes) {
-		if (std::memcmp(reinterpret_cast<const void*>(base + w.elf_va), w.replacement.data(), w.replacement.size()) !=
-		    0) {
+		auto expected = w.replacement;
+		const uint64_t rva_begin = w.elf_va + plan.pe_bias;
+		for (const auto rva: plan.tls_fixups) {
+			if (rva >= rva_begin && rva + 4 <= rva_begin + expected.size()) {
+				std::memcpy(expected.data() + (rva - rva_begin), &tcb_gs_offset, 4);
+			}
+		}
+		if (std::memcmp(reinterpret_cast<const void*>(base + w.elf_va), expected.data(), expected.size()) != 0) {
 			if (bad++ < 16) {
 				Report(fmt::format("dry-run: write at ELF {:#x} did not stick", w.elf_va));
 			}
@@ -742,7 +748,7 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 		}
 	}
 
-	// 3. Copy .svboot/.svtext to pe_base + rva, then bind the IAT and lower TLS reads.
+	// 3. Copy .svboot/.svtext to pe_base + rva and bind the IAT.
 	for (const auto& s: plan->sections) {
 		auto* dst = reinterpret_cast<uint8_t*>(pe_base + s.rva);
 		std::memcpy(dst, s.bytes.data(), s.bytes.size());
@@ -750,9 +756,6 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 	}
 	for (size_t i = 0; i < plan->imports.size(); i++) {
 		std::memcpy(reinterpret_cast<void*>(pe_base + plan->imports[i].iat_rva), &bound[i], 8);
-	}
-	for (const auto rva: plan->tls_fixups) {
-		std::memcpy(reinterpret_cast<void*>(pe_base + rva), &tcb_gs_offset, 4);
 	}
 	for (const auto& s: plan->sections) {
 		Common::VirtualMemory::FlushInstructionCache(pe_base + s.rva, s.vsize);
@@ -764,6 +767,11 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 		std::memcpy(reinterpret_cast<void*>(base + w.elf_va), w.replacement.data(), w.replacement.size());
 		Common::VirtualMemory::FlushInstructionCache(base + w.elf_va, w.replacement.size());
 		bytes += w.replacement.size();
+	}
+	// 5. Bind TLS operands after both section copies and checked text writes.
+	for (const auto rva: plan->tls_fixups) {
+		std::memcpy(reinterpret_cast<void*>(pe_base + rva), &tcb_gs_offset, 4);
+		Common::VirtualMemory::FlushInstructionCache(pe_base + rva, 4);
 	}
 	PublishLayout(*plan, *program, pe_base, map_end);
 	Report(fmt::format("attached {} at base {:#x} (pe base {:#x}, map end {:#x}, tcb gs {:#x}): {} imports, {} TLS "

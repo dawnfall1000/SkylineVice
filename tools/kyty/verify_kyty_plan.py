@@ -37,7 +37,7 @@ def parse_plan(plan):
         raise SystemExit("not an SVKP plan")
     o = 4
     version, identity, bias, tls_block = struct.unpack_from("<IQQI", plan, o)
-    if version != k.VERSION:
+    if version not in (2, k.VERSION):
         raise SystemExit(f"plan version {version}, tool reads {k.VERSION}")
     o += 24
     n, = struct.unpack_from("<I", plan, o); o += 4
@@ -60,7 +60,7 @@ def parse_plan(plan):
         writes.append((va, plan[o:o + ln], plan[o + ln:o + 2 * ln], plan[o + 2 * ln:o + 3 * ln])); o += 3 * ln
     if o + 8 != len(plan) or k.fnv1a64(plan[:-8]) != struct.unpack_from("<Q", plan, o)[0]:
         raise SystemExit("plan checksum or length mismatch")
-    return dict(identity=identity, bias=bias, tls_block=tls_block, sections=sections, imports=imports,
+    return dict(version=version, identity=identity, bias=bias, tls_block=tls_block, sections=sections, imports=imports,
                 tls=tls, writes=writes)
 
 
@@ -72,6 +72,18 @@ def text_inputs(elf, stock, attached):
     atext = k.Pe(attached).read(va0 + k.PE_BIAS, fs)
     ktext, mask = k.kyty_patch_guest_code(etext + bytes(ms - fs))
     return va0, fs, etext, stext, atext, bytes(ktext[:fs]), bytes(mask[:fs])
+
+
+def inline_tls_reference(plan, attached, stock, base, gs):
+    if plan['version'] < 3:
+        return attached, {}
+    expected = bytearray(attached)
+    fixups = {}
+    for start, lowered, rva, _, _ in k.inline_tls_lowerings(attached, stock, base + k.PE_BIAS):
+        expected[start:start + len(lowered)] = lowered
+        struct.pack_into("<I", expected, start + 5, gs)
+        fixups[rva] = slice(start, start + len(lowered))
+    return bytes(expected), fixups
 
 
 def explain_text(final, atext, etext, stext, ktext, mask, label):
@@ -112,8 +124,15 @@ def simulate(args):
                 if pe.section_of(t) == ".gtcode":
                     gt += 1
     print(f"simulate: E8/E9 patterns into .gtcode inside written bytes: {gt} (byte patterns, not decoded)")
-    unexplained = explain_text(bytes(live), atext, etext, stext, ktext, mask, "simulate")
-    return 1 if bad or unexplained else 0
+    expected, required_fixups = inline_tls_reference(plan, atext, stext, va0, gs)
+    actual_fixups = {r for r in plan['tls'] if 0 <= r - k.PE_BIAS - va0 < fs}
+    for r in actual_fixups:
+        struct.pack_into("<I", live, r - k.PE_BIAS - va0, gs)
+    missing = actual_fixups != required_fixups.keys() or any(
+        live[span] != expected[span] for span in required_fixups.values())
+    print(f"simulate: inline TLS fixups: {len(actual_fixups)}; expected {len(required_fixups)}; match: {not missing}")
+    unexplained = explain_text(bytes(live), expected, etext, stext, ktext, mask, "simulate")
+    return 1 if bad or missing or unexplained else 0
 
 
 def dump(args):
@@ -148,9 +167,20 @@ def dump(args):
     wrong_gs = [i for i in wrong_gs if i not in written]
     print(f"dump: Kyty gs rewrites outside plan writes: {len(starts)}; not holding the TCB offset: {len(wrong_gs)}")
     failures += len(wrong_gs)
-    failures += explain_text(final, atext, etext, stext, ktext, mask, "dump")
-    # Plan writes landed.
-    stale = sum(1 for va, _, _, new in plan["writes"] if final[va - va0:va - va0 + len(new)] != new)
+    expected, required_fixups = inline_tls_reference(plan, atext, stext, va0, tcb_gs)
+    actual_fixups = {r for r in plan['tls'] if 0 <= r - k.PE_BIAS - va0 < fs}
+    failures += actual_fixups != required_fixups.keys()
+    failures += sum(final[span] != expected[span] for span in required_fixups.values())
+    failures += explain_text(final, expected, etext, stext, ktext, mask, "dump")
+    # Plan writes landed, with inline TLS operands filled after the copy.
+    stale = 0
+    for va, _, _, new in plan["writes"]:
+        bound_new = bytearray(new)
+        for r in actual_fixups:
+            at = r - k.PE_BIAS - va
+            if 0 <= at <= len(new) - 4:
+                struct.pack_into("<I", bound_new, at, tcb_gs)
+        stale += final[va - va0:va - va0 + len(new)] != bound_new
     print(f"dump: plan writes not present in the mapped text: {stale}")
     failures += stale
     # Sections: identical to the attached PE except arena IAT slots and lowered TLS operands.
