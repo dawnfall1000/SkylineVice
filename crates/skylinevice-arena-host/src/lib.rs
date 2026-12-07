@@ -334,6 +334,9 @@ mod startup_sf_publish;
 mod startup_sf_vertex_format;
 #[path = "ui/startup_ui_cache_mirror.rs"]
 mod startup_ui_cache_mirror;
+// r78: Scaleform HAL InitHAL step 6 (02C16B20) with a null console context.
+#[path = "ui/startup_sf_hal_init.rs"]
+mod startup_sf_hal_init;
 #[path = "sched/startup_row181_grid_roots.rs"]
 mod startup_row181_grid_roots;
 #[path = "sched/startup_row181_rest.rs"]

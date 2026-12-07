@@ -957,3 +957,4 @@ crate::input_abi (macro-generated)	abi/input.rs	81	sv_input_user_get_event	C	"pu
 crate::input_abi (macro-generated)	abi/input.rs	79	sv_input_user_get_initial_user	C	"pub extern ""C"" fn sv_input_user_get_initial_user"	#[unsafe(no_mangle)]	True
 crate::input_abi (macro-generated)	abi/input.rs	80	sv_input_user_get_login_user_id_list	C	"pub extern ""C"" fn sv_input_user_get_login_user_id_list"	#[unsafe(no_mangle)]	True
 crate::input_abi (macro-generated)	abi/input.rs	68	sv_input_user_initialize	C	"pub extern ""C"" fn sv_input_user_initialize"	#[unsafe(no_mangle)]	True
+crate::startup_sf_hal_init	ui/startup_sf_hal_init.rs	277	skylinevice_sf_hal_init	sysv64	"pub unsafe extern ""sysv64"" fn skylinevice_sf_hal_init(image: usize, op: u32, object: usize, arg: usize) -> u32"	#[unsafe(no_mangle)]	True

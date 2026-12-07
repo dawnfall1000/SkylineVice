@@ -585,9 +585,22 @@ def build_viewport_draw_frontier(base, end_draw_iat=None):
     return t
 
 
-def build_frontier(base, row, *, ring=False):
+def _log_frontier(t, va):
+    """r78: every ring frontier refusal logs its ELF site before the UD2."""
+    for index, (offset, target) in enumerate(t.fixups):
+        if target == "reject":
+            t.fixups[index] = (offset, "frontier_log")
+    t.at("frontier_log")
+    # (image, op 2, ELF site): skylinevice_sf_hal_init logs and returns 2.
+    t.emit(b"\xba" + struct.pack("<I", va) + b"\xbe\x02\x00\x00\x00")
+    t.image()
+    t.call("frontier_log")
+    t.rel("e9", "reject")
+
+
+def build_frontier(base, row, *, ring=False, log_iat=None):
     va, original, a, b = row
-    t = _Thunk(base, va + SHIFT, original, {})
+    t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
     if ring:
         callee, optional_slot = a, b
         t.rel("488d05", sym("UiContextBuildFrontierSite128") + SHIFT)
@@ -617,11 +630,14 @@ def build_frontier(base, row, *, ring=False):
         t.replay()
     else:
         _exact_call(t, callee)
+    if ring and log_iat is not None:
+        _log_frontier(t, va)
     return t
 
 
 def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget, *,
-                       live_ring=False, read_bytes=None):
+                       live_ring=False, read_bytes=None, frontier_log=None):
+    """``frontier_log``: export name whose op 2 logs a ring frontier before its UD2 (r78)."""
     """Install context and checked edges, with optional guarded CPU ring traversal."""
     if live_ring:
         anchors = ((sym("UiContextAnchorsAnchor130"), "415541545350"),  # first intact instructions after public entry cut
@@ -666,7 +682,8 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         for row in rows:
             if not is_ring and row[0] in COMPOSITE_OWNED:
                 continue  # package 12b lowers this site (attach_ps5_ui_composite.SITES)
-            t = build_frontier(scene_code_rva + len(scene_code), row, ring=is_ring)
+            t = build_frontier(scene_code_rva + len(scene_code), row, ring=is_ring,
+                               log_iat=export_iat_rva(frontier_log) if is_ring and frontier_log else None)
             scene_code.extend(t.finish())
             app_retarget(t.site, row[1], t.base, b"\xe9")
     if live_ring:

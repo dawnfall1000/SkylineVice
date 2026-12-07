@@ -724,6 +724,216 @@ const S686_SHIFT: usize = 0x10000;
 
 
 // w2-20: one allocation owner at 02C1F56E, no detours at these calls.
+/// r78 sf-hal: the generated quad stream of the Scaleform mesh cache (02C16C50 ->
+/// IndexBuffer_Create(144, 12, 0, span, 1, 0) -> 02C1F370) through the real count/stride
+/// bridge on a real Vulkan device. Run with `--features fixture-support`; the Khronos
+/// validation layer is enabled when installed and every message fails the test.
+#[cfg(all(test, feature = "fixture-support"))]
+mod r78_generated_quad_vulkan {
+    use super::*;
+    use ash::{Entry, vk};
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static MESSAGES: AtomicU32 = AtomicU32::new(0);
+
+    unsafe extern "system" fn messenger(
+        severity: vk::DebugUtilsMessageSeverityFlagsEXT,
+        _kind: vk::DebugUtilsMessageTypeFlagsEXT,
+        data: *const vk::DebugUtilsMessengerCallbackDataEXT<'_>,
+        _user: *mut c_void,
+    ) -> vk::Bool32 {
+        if severity.intersects(vk::DebugUtilsMessageSeverityFlagsEXT::WARNING | vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
+            MESSAGES.fetch_add(1, Ordering::SeqCst);
+            let text = unsafe { (*data).message_as_c_str() }.map(|m| m.to_string_lossy().into_owned()).unwrap_or_default();
+            eprintln!("validation: {text}");
+        }
+        vk::FALSE
+    }
+
+    struct Dev {
+        _entry: Entry,
+        instance: ash::Instance,
+        physical: vk::PhysicalDevice,
+        device: ash::Device,
+        validation: bool,
+        _messenger: Option<vk::DebugUtilsMessengerEXT>,
+    }
+    // SAFETY: the handles are internally synchronized for this single-threaded test.
+    unsafe impl Sync for Dev {}
+    unsafe impl Send for Dev {}
+    static DEV: OnceLock<Dev> = OnceLock::new();
+
+    fn dev() -> &'static Dev {
+        DEV.get_or_init(|| unsafe {
+            let entry = Entry::load().expect("vulkan loader");
+            let layer = c"VK_LAYER_KHRONOS_validation";
+            let validation = entry
+                .enumerate_instance_layer_properties()
+                .unwrap_or_default()
+                .iter()
+                .any(|l| l.layer_name_as_c_str().is_ok_and(|n| n == layer));
+            let layers = if validation { vec![layer.as_ptr()] } else { vec![] };
+            let extensions = if validation { vec![ash::ext::debug_utils::NAME.as_ptr()] } else { vec![] };
+            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+            let mut debug = vk::DebugUtilsMessengerCreateInfoEXT::default()
+                .message_severity(vk::DebugUtilsMessageSeverityFlagsEXT::WARNING | vk::DebugUtilsMessageSeverityFlagsEXT::ERROR)
+                .message_type(vk::DebugUtilsMessageTypeFlagsEXT::VALIDATION | vk::DebugUtilsMessageTypeFlagsEXT::GENERAL)
+                .pfn_user_callback(Some(messenger));
+            let mut info = vk::InstanceCreateInfo::default()
+                .application_info(&app)
+                .enabled_layer_names(&layers)
+                .enabled_extension_names(&extensions);
+            if validation {
+                info = info.push_next(&mut debug);
+            }
+            let instance = entry.create_instance(&info, None).expect("instance");
+            // The pNext messenger only covers instance creation; keep a real one for the device calls.
+            let messenger = validation.then(|| {
+                ash::ext::debug_utils::Instance::new(&entry, &instance)
+                    .create_debug_utils_messenger(&debug, None)
+                    .expect("debug messenger")
+            });
+            let physical = instance
+                .enumerate_physical_devices()
+                .expect("devices")
+                .into_iter()
+                .find(|&d| instance.get_physical_device_properties(d).device_type == vk::PhysicalDeviceType::DISCRETE_GPU)
+                .expect("a discrete GPU");
+            let device = instance
+                .create_device(
+                    physical,
+                    &vk::DeviceCreateInfo::default().queue_create_infos(&[
+                        vk::DeviceQueueCreateInfo::default().queue_family_index(0).queue_priorities(&[1.0]),
+                    ]),
+                    None,
+                )
+                .expect("device");
+            Dev { _entry: entry, instance, physical, device, validation, _messenger: messenger }
+        })
+    }
+
+    /// The exact 1728-byte stack span of 02C16C50: 24 records of six 12-byte vertices
+    /// {f32 x, f32 y, u8x4 instance} = quad (0,1),(0,0),(1,0),(0,1),(1,0),(1,1).
+    fn generated_quads() -> Vec<u8> {
+        let corners = [(0f32, 1f32), (0., 0.), (1., 0.), (0., 1.), (1., 0.), (1., 1.)];
+        let mut out = Vec::with_capacity(1728);
+        for instance in 0u32..24 {
+            for (x, y) in corners {
+                out.extend_from_slice(&x.to_le_bytes());
+                out.extend_from_slice(&y.to_le_bytes());
+                out.extend_from_slice(&(instance * 0x0101_0101).to_le_bytes());
+            }
+        }
+        out
+    }
+
+    unsafe fn read_back(d: &Dev, buffer: vk::Buffer, len: u64) -> Vec<u8> {
+        unsafe {
+            let dev = &d.device;
+            let staging = dev
+                .create_buffer(&vk::BufferCreateInfo::default().size(len).usage(vk::BufferUsageFlags::TRANSFER_DST), None)
+                .unwrap();
+            let req = dev.get_buffer_memory_requirements(staging);
+            let props = d.instance.get_physical_device_memory_properties(d.physical);
+            let want = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+            let index = (0..props.memory_type_count)
+                .find(|&i| req.memory_type_bits & (1 << i) != 0 && props.memory_types[i as usize].property_flags.contains(want))
+                .unwrap();
+            let memory = dev
+                .allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(index), None)
+                .unwrap();
+            dev.bind_buffer_memory(staging, memory, 0).unwrap();
+            let queue = dev.get_device_queue(0, 0);
+            let pool = dev.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(0), None).unwrap();
+            let cmd = dev
+                .allocate_command_buffers(
+                    &vk::CommandBufferAllocateInfo::default().command_pool(pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1),
+                )
+                .unwrap()[0];
+            dev.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default()).unwrap();
+            // Host writes to the coherent source happen-before the submission (spec:
+            // "Host Write Ordering Guarantees"); the copy's result is made host-visible
+            // by the transfer -> host barrier before the fence wait.
+            dev.cmd_copy_buffer(cmd, buffer, staging, &[vk::BufferCopy::default().size(len)]);
+            let barrier = vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                .dst_access_mask(vk::AccessFlags::HOST_READ);
+            dev.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::HOST,
+                vk::DependencyFlags::empty(),
+                &[barrier],
+                &[],
+                &[],
+            );
+            dev.end_command_buffer(cmd).unwrap();
+            let fence = dev.create_fence(&vk::FenceCreateInfo::default(), None).unwrap();
+            let cmds = [cmd];
+            dev.queue_submit(queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence).unwrap();
+            dev.wait_for_fences(&[fence], true, u64::MAX).unwrap();
+            let mapped = dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()).unwrap();
+            let out = std::slice::from_raw_parts(mapped.cast::<u8>(), len as usize).to_vec();
+            dev.unmap_memory(memory);
+            dev.destroy_fence(fence, None);
+            dev.destroy_command_pool(pool, None);
+            dev.destroy_buffer(staging, None);
+            dev.free_memory(memory, None);
+            out
+        }
+    }
+
+    #[test]
+    fn generated_quad_stream_is_a_native_vertex_buffer() {
+        crate::register_fixture_device(|| {
+            let d = dev();
+            (&d.instance, d.physical, &d.device)
+        });
+        let d = dev();
+        // Synthetic guest frames: the image is only an address base for the return words.
+        let image = 0x7000_0000_0000usize;
+        let parent = [0usize, image + S686_SHIFT + sv_core::sym!("CountStoreGeneratedQuadWrapperReturn")];
+        let frame = [parent.as_ptr() as usize, image + S686_SHIFT + sv_core::sym!("CountStoreSurfaceIndexWrapperReturn")];
+        let seed = generated_quads();
+        let record = [seed.as_ptr() as usize, seed.len(), 0, 0];
+        let mut saved = [0usize; 0x20];
+        saved[0x18 / 8] = record.as_ptr() as usize;
+        // Shell after the stock 02C1F370 stores: count 144, stride 12, flags 1, kind 0x1600.
+        let mut object = [0u8; 0x40];
+        object[8..12].copy_from_slice(&144u32.to_le_bytes());
+        object[0xc..0xe].copy_from_slice(&12u16.to_le_bytes());
+        object[0xe..0x10].copy_from_slice(&1u16.to_le_bytes());
+        object[0x10..0x12].copy_from_slice(&0x1600u16.to_le_bytes());
+        let status = unsafe {
+            skylinevice_prim_misc_count_store(image, frame.as_ptr() as usize, saved.as_mut_ptr() as usize, object.as_ptr() as usize)
+        };
+        assert_eq!(status, NATIVE, "generated quad must take the native seed lane");
+        let host = saved[0x40 / 8];
+        assert!(host != 0 && host % 16 == 0);
+        // SAFETY: the bridge returned its live coherent mapping of exactly 1728 bytes.
+        assert_eq!(unsafe { std::slice::from_raw_parts(host as *const u8, seed.len()) }, &seed[..]);
+        let (buffer, size, format, _lease) = count_store_parts(image, object.as_ptr() as usize).expect("native root");
+        assert_eq!((size, format), (1728, None), "vertex stream, not an index view");
+        assert_eq!(unsafe { read_back(d, buffer, size) }, seed, "device copy differs from the engine span");
+        // A different wrapper (or none) is not this producer.
+        let frame_other = [parent.as_ptr() as usize, image + S686_SHIFT + sv_core::sym!("CountStoreGeneratedQuadWrapperReturn")];
+        let mut saved2 = [0usize; 0x20];
+        saved2[0x18 / 8] = record.as_ptr() as usize;
+        let object2 = object;
+        let status = unsafe {
+            skylinevice_prim_misc_count_store(image, frame_other.as_ptr() as usize, saved2.as_mut_ptr() as usize, object2.as_ptr() as usize)
+        };
+        assert_eq!(status, STOCK);
+        retire_count_store(image, object.as_ptr() as usize);
+        assert!(count_store_parts(image, object.as_ptr() as usize).is_none());
+        let messages = MESSAGES.load(Ordering::SeqCst);
+        eprintln!("validation layer {}: {messages} warnings/errors", if d.validation { "enabled" } else { "not installed" });
+        assert_eq!(messages, 0);
+    }
+}
+
 #[cfg(test)]
 mod w2_20_count_store {
     use super::*;
@@ -748,6 +958,9 @@ mod w2_20_count_store {
         assert_eq!(count_store_shape(sv_core::sym!("CountStoreSharedRopeVertexReturn"), Some(sv_core::sym!("PrimMiscSite02522505"))), None);
         // r62 integration: w2-09 admits 02997A7C (w2-20 was written before w2-09 landed).
         assert_eq!(count_store_shape(sv_core::sym!("CountStoreWaterStaticRecordReturn"), None), Some((Some(25), 16, 0x104, 0x1601)));
+        // r78 sf-hal generated quad stream: only through the 02C16D18 wrapper edge.
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreSurfaceIndexWrapperReturn"), Some(sv_core::sym!("CountStoreGeneratedQuadWrapperReturn"))), Some((Some(144), 12, 1, 0x1600)));
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreGeneratedQuadWrapperReturn"), None), None);
     }
 }
 
@@ -760,6 +973,10 @@ fn count_store_shape(ret: usize, wrapper: Option<usize>) -> Option<(Option<u32>,
         _ if ret == sv_core::sym!("CountStoreShared192IndicesReturn") && wrapper.is_none() => (Some(192), 2, 0x0a, 0x1601),
         _ if ret == sv_core::sym!("CountStoreSurfaceIndexWrapperReturn") && wrapper == Some(sv_core::sym!("CountStoreSurfaceBaseVerticesWrapperReturn")) => (Some(12), 12, 1, 0x1600),
         _ if ret == sv_core::sym!("CountStoreSurfaceIndexWrapperReturn") && wrapper == Some(sv_core::sym!("CountStoreSurfaceBaseIndicesWrapperReturn")) => (Some(42), 2, 2, 0x1600),
+        // r78 sf-hal: `02C16C50` (mesh-cache init 02C16B20, InitHAL step 6) builds the 24-instance
+        // generated quad stream (6 vertices x {f32x2 corner, u8x4 instance index} = 12 bytes,
+        // 1728-byte stack span) and calls IndexBuffer_Create(144, 12, 0, span, flags 1, 0) at 02C16D18.
+        _ if ret == sv_core::sym!("CountStoreSurfaceIndexWrapperReturn") && wrapper == Some(sv_core::sym!("CountStoreGeneratedQuadWrapperReturn")) => (Some(144), 12, 1, 0x1600),
         // w2-14: water surface-detail strip. 02C17766 adds selector 0x0A to
         // an initially empty declaration (8 bytes); 02C17892 passes 22 such
         // vertices, flags 1, and a live, exactly sized stack seed. The stock

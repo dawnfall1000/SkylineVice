@@ -1,0 +1,49 @@
+root	site	callee	class	owner	evidence
+InitHAL 02F37A00	02F37A2D	[HAL+9BA0]=[params+38]	console-context publish	stays null (native)	static: mov [rdi+9BA0],rax; also +9EF8; observed null in r78g..n
+InitHAL 02F37A00	params+18 == 0 arm	ConstructRetailScaleformTextureManagerAndSamplerBank 03866610 (if params+18==0)	CPU (texture manager shell + sampler bank records)	stock	static decomp; no AGC import on path
+InitHAL 02F37A00	params+20 == 0 arm	sub_3866190/3866570 (object at HAL+260, vptr A3E5940) if params+20==0	CPU	stock	static decomp (list heads, budgets)
+InitHAL 02F37A00	02F37AFB	02F37940 (ring receiver bind HAL+9DD0)	CPU	stock	observed nonzero (integrator); decomp: vslot D0 compare
+InitHAL 02F37A00	02F37B08	PrepareAndInternRetailColorWriteState 0135D2E0 (41 color-write states)	CPU state interning	stock (interner is CPU)	observed nonzero
+InitHAL 02F37A00	02F37B1D	02F342D0 (10 depth/stencil states)	CPU state interning	stock	observed nonzero
+InitHAL 02F37A00	02F37B28	02F35560 (3 raster states)	CPU state interning	stock	observed nonzero
+InitHAL 02F37A00	02F37B46	02F37E40 (942 technique pairs, 0252AA20/0299AF70) unless flags&0x4000000	CPU shader-desc registration	stock (shaders lowered later by sv-shader owners)	observed nonzero
+InitHAL 02F37A00	02F37B64	02C16B20 mesh-cache init (this=HAL+9BA8,rsi=[HAL+9BA0],rdx=HAL+11C8)	console-context precondition	NATIVE r78: attach_ps5_sf_hal_init 02C16B29 cut + skylinevice_sf_hal_init op0	observed: returned 0 at 02C16B29 (rsi null) r78g..n
+02C16B20	02C16B29	test rsi,rsi / je 02C16BCF / mov [rbx+B0],rsi	console-context slot	native admission; +B0 stays null	static bytes 4885f60f849d0000004889b3b0000000
+02C16B20	02C16B8C	02C16BF0 CPU staging (heap [mesh+10], size max(+40, 2*+5C+4*+60))	CPU	stock	static decomp (sub_50D8B0 heap)
+02C16B20	02C16B98	CreateRetailGeneratedIndexBuffer 02C16C50 -> IndexBuffer_Create(144,12,0,span,1,0) 02C16D18	GPU vertex stream (24 instanced quads, f32x2+u8x4)	NATIVE: sv_prim count_store shape GeneratedQuad (host-visible VERTEX|STORAGE|TRANSFER buffer keyed by engine object)	static: 1728-byte stack span, flags 1 (vertex owner A3DB270), kind 0x1600
+02C16B20	02C16BAD	02C169E0 pages: 02C20730 VB page (3/4 of [mesh+20], 16-byte count, flags 1) / 02C20500 IB page (rest, 2-byte, flags 2)	CPU backing (allocator RendererTailFallbackAllocator[1]) + GPU mirror	stock CPU; Vulkan side startup_ui_cache_mirror (publish op7 at 02FE2B29)	static decomp 2C169E0/2C208A0/CreateRetailCountStrideIndexOwner; no view (flag 8 clear)
+02C16B20	02C16BCF	08CF6BF0 teardown (pages, lists, quad vslot+8, staging)	CPU	stock (original failure path kept)	static
+InitHAL 02F37A00	02F37B82	vcall [[HAL+260]+10] = 02F37DE0(texmgr) 	CPU (store texmgr, texmgr vslot A0)	stock	vt A3E5940+10
+InitHAL 02F37A00	02F37BB4/02F37BD9	ScaleformHal_MapVertexFormat 005157A0 (selectors 5, 2) -> InternScaleformVertexFormat 00516180	CPU format interning (HAL+11C8 table)	stock; Vulkan vertex input from startup_menu_vertex_decl / vk_formats	static decomp
+InitHAL 02F37A00	02F37BE4	InitializeScaleformHalMatrixState 02F38090 (base InitHAL)	CPU; sets [HAL+5C]|=1 at 02F38221	stock	static decomp; 02F38370 ring storage 16*n CPU; AllocateScaleformMatrixContext CPU
+02F38090	(bit1 already set)	sub_38B4550 (only if bit1 already set)	CPU	stock	static
+02F38090	tail of 02F38090	HAL vslot +288 if [HAL+1B0]==0 && !(byte5B&2)	unresolved vcall	stock (unmapped target, CPU expected)	static; target not resolved this round
+InitHAL 02F37A00	02F37BF1..(after base InitHAL success)	02F37840 -> QueueScaleformTextureShell 01A1AB30 -> MaterializeRetailScaleformTextureBacking 01A1AFD0 (flag 4 procedural path)	CPU (flag 4 path computes dims, no AGC)	stock	static decomp: (a1+72)&4 arm has no CreateColorTargetBacking/AcquireMem; QueueScaleformTextureShell may wait for owner thread
+InitHAL 02F37A00	LABEL_24 tail (always)	02F37F00 format producer (3x 0252C7A0)	CPU+console clear key	NATIVE (existing ArenaAttachAnchor679..681 prewarm)	attach_ps5_arena.py ~1908
+InitHAL 02F37A00	02F37C77	failure: or [rbx+5C],1; 08CF6570 shutdown	failure path	stock (kept)	static; observed taken in r78g..n
+mesh reconfig 08CF8DA0	08CF8E0C	cmp [r15+B0],0 / jz 08CF8E7E	console-context as 'initialised' flag	NATIVE r78: op1 selects rebuild for bound caches	static; pre-init callers 040A7ADF/040A7CCD take store-only in stock too
+per frame 018E4A50	018E4AAD/018E4B21/018E4B28	[HAL+9BA0]/[HAL+9EF8]/[HAL+9C58] = TLS [fs:0-28]	console-context publish	null in native build (thread render state null)	static
+mesh page lock 0133C8B0	vslot call ([v4]+18)	page vslot+18 0133C980(page, ctx, off, size, 0)	CPU map (mode 0 ignores ctx)	stock	static decomp; MapHairKeyBankWriteSource kind 0x1600 = backing+off
+mesh unlock 02547D30	vslot loop ([v1]+20)	page vslot+20 02547DA0(page, ctx, 0)	CPU (mode 0 ignores ctx; mode 1 = RendererCopyRegion DMA)	stock	static decomp
+BeginFrame 01A1E700	entry test	requires [HAL+5C]&1	gate	stock	static
+BeginFrame 01A1E700	01A1E7A7	or [HAL+5C],2	state bit	stock	integrator static
+BeginFrame 01A1E700	01A1E873	mesh vslot+20 (000012D0 ret)	CPU	stock	vt A3E5500+20
+BeginDisplay 00514670 via 00512E63	00512E63	SetRetailScaleformViewport	viewport producer	NATIVE existing (CHILD_VIEWPORT op1, startup_sf_child_viewport.rs)	attach_ps5_ui_context CHILD_VIEWPORT_SITES
+BeginDisplay 00514670	00514712	or [HAL+5C],8	state bit	stock (inside native child viewport rejoin / stock)	integrator static
+BeginDisplay 00514670	00514750 -> 0050E380 -> 0050E49E BeginScene 0050DFB0	requires 2, sets 4 (0050E1F0); ctx reads 0050E0AD(guarded) 0050E138/0050E1D0 (inlined 08CF7C50)	console state cache	NATIVE existing (CHILD_BEGIN op0/op1, startup_sf_child_begin.rs)	attach_ps5_ui_context CHILD_BEGIN_SITES
+BeginDisplay 00514670	00514785	ctx stencil word (guarded if ctx)	console	stock skip (null)	static decomp
+BeginDisplay 00514670	00514E2F	AcquireRetailTemporarySurface 02F66F80 (byte+40==1)	temp target	NATIVE existing (TEMP_ACQUIRE)	attach_ps5_ui_context
+BeginDisplay 00514670	00514B69..00514E98 (fill branch)	08D05150 solid surface fill	draw	NATIVE existing (attach_ps5_sf_surface_fill)	r66
+Ring 00513D50	00513D7B	test [HAL+5C]&8 / jz skip	gate	stock; will pass once InitHAL succeeds	observed: 0 in r78; stock 0x42F
+Ring 00513D50	00513E8B	PrepareRetailUiPrimitiveMeshBatches 005153A0	CPU tessellation/cache pack (PackRetailUiMeshBatchIntoCache 02FE2440 via mesh vslot+58)	stock CPU; mirror publish op7 at 02FE2B29	UiBatchesCallsAnchor30; 0 hits in r78
+Ring 00513D50	00513E97	retry prepare vcall	frontier	GUARD (RING_FRONTIERS Anchor37) + r78 site log	attach_ps5_ui_context RING_FRONTIERS
+Ring 00513D50	00513FC3	DrawRetailUiPreparedPrimitiveBatches 01A1FFA0 (nonempty)	DRAW	GUARD (DispatchRetailUiPreparedPrimitiveDraw) + r78 site log; expected next stop	stock spine 00513FC8; 13 draws/frame
+01A1FFA0	01A20D84	r14=[[..+2560]+9BA0]	console ctx read	unowned (behind 00513FC3 guard)	static bytes 4c8bb6a09b0000
+01A1FFA0	01A210A4	ctx blend word (guarded test rax)	console	unowned	static
+01A1FFA0	01A211E2	ctx+124C8 index object (unguarded)	console	unowned	static
+01A1FFA0	01A21269/01A21276	RendererDrawIndexed(ctx=[HAL+9BA0]) = SubmitRetailUiIndexedBatch 01A2127B	DRAW	unowned: next cut (record_prepared_ordered_draw exists, dead_code)	stock chain 0008E0D2<-000905B9<-01A2127B
+01A1FFA0	BindRetailUiMaterialFromOrdinarySelector	ApplyRetailUiMaterialSelection 01A238B0 -> 01A23A60 ctx read	material	NATIVE existing (attach_ps5_sf_material, null-ctx child material)	r60
+Ring 00513D50	UiContextRingFrontiersAnchor40/42/44/45/47/50 (symbols)	state stack / transform / draw vcall / drain / prepare vcall	frontiers	GUARD + r78 site log	RING_FRONTIERS
+Ring 00513D50	UiContextRingFrontiersAnchor48/49 (+FD8/+FE0)	nonnull auxiliary callbacks	frontier	GUARD + r78 site log	RING_FRONTIERS 48/49
+End 00512B40	0051357B	end flush -> 00511EA0 -> 005126D0 -> 005128DD draw	draw (end flush)	NATIVE existing for empty; nonempty draw guarded (skylinevice_ordered_sf_end_draw)	VIEWPORT_DRAW
+Composite	0113D218	RecordRetailRegularCompositeTriangle 02F5F907	draw	NATIVE existing (attach_ps5_ui_composite)	stock spine
