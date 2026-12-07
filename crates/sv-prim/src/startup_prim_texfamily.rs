@@ -442,6 +442,8 @@ pub struct NativeImage {
     // Created before replacing the old generation. `views` owns the handle.
     standalone_color_view: Option<vk::ImageView>,
     placement: Option<BorrowedPlacement>,
+    // Present only if both formats were named at VkImage creation.
+    frame_formats: Option<FrameFormats>,
     /// Externally owned image (r53-z1 engine default slots): the lease keeps the owner's image,
     /// memory and sampled view alive; this record only destroys views it created itself.
     borrowed: Option<Arc<dyn Send + Sync>>,
@@ -515,6 +517,7 @@ pub struct Record {
     pub role: Role,
     pub backing: usize,
     pub view: vk::ImageView,
+    pub format: vk::Format,
     pub image: Arc<NativeImage>,
     pub range: ViewRange,
     token: Box<Token>,
@@ -542,6 +545,10 @@ pub fn resolve_backing(image: usize, backing: usize) -> Option<Arc<NativeBacking
 }
 /// Lookup for native consumers: the Vulkan view behind a guest view record (`+24` token owner).
 pub fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
+    resolve_view_with_format(image, record).map(|(role, view, _, img, range)| (role, view, img, range))
+}
+
+pub fn resolve_view_with_format(image: usize, record: usize) -> Option<(Role, vk::ImageView, vk::Format, Arc<NativeImage>, vk::ImageSubresourceRange)> {
     with_bank(image, |b| {
         b.records.get(&record).map(|r| {
             let aspect = if r.role == Role::DepthAttachment || r.image.depth {
@@ -552,6 +559,7 @@ pub fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::ImageView,
             (
                 r.role,
                 r.view,
+                r.format,
                 r.image.clone(),
                 vk::ImageSubresourceRange {
                     aspect_mask: aspect,
@@ -567,9 +575,15 @@ pub fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::ImageView,
 /// Token-keyed lookup for native consumers that only hold the guest `+24` token (AGC bind /
 /// SetRenderTarget providers, the txd reader guards): returns (image base, record, backing, view).
 pub fn resolve_token(token: usize) -> Option<(usize, usize, usize, Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
+    resolve_token_with_format(token).map(|(image, record, backing, role, view, _, img, range)|
+        (image, record, backing, role, view, img, range))
+}
+
+// Do not label a mutable attachment with its backing image format.
+pub fn resolve_token_with_format(token: usize) -> Option<(usize, usize, usize, Role, vk::ImageView, vk::Format, Arc<NativeImage>, vk::ImageSubresourceRange)> {
     let (image, record, backing) = owner_of_token(token)?;
-    let (role, view, img, range) = resolve_view(image, record)?;
-    Some((image, record, backing, role, view, img, range))
+    let (role, view, format, img, range) = resolve_view_with_format(image, record)?;
+    Some((image, record, backing, role, view, format, img, range))
 }
 /// (image base, record address, backing address) owning a live native token, else None.
 pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
@@ -1021,9 +1035,39 @@ fn find_memory_type(inst: &Instance, phys: vk::PhysicalDevice, bits: u32) -> Res
         .context("no device-local memory type")
 }
 
+/// Only the regular frame-texture producer has proven that it can select
+/// either sibling (0184DE2E..0184DE47). Do not admit other 32-bit formats.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct FrameFormats([vk::Format; 2]);
+
+impl FrameFormats {
+    fn for_desc(d: Desc) -> Option<Self> {
+        if !matches!(d.fmt, 0x1c | 0x1d) || d.kind != 1 || d.cnt != 1 ||
+            d.samples != 0 || d.mips != 1 || is_depth_class(&d) {
+            return None;
+        }
+        let unorm = formats::engine_format_to_vk(0x1c, 0)?.format;
+        let srgb = formats::engine_format_to_vk(0x1d, 0)?.format;
+        Some(Self([unorm, srgb]))
+    }
+
+    fn allows(self, image: vk::Format, view: vk::Format) -> bool {
+        matches!((image, view),
+            (vk::Format::R8G8B8A8_UNORM, vk::Format::R8G8B8A8_SRGB) |
+            (vk::Format::R8G8B8A8_SRGB, vk::Format::R8G8B8A8_UNORM)) &&
+            self.0.contains(&image) && self.0.contains(&view)
+    }
+}
+
 /// Native image for an engine description. Format features are queried; missing features take the
 /// stock path (`Ok(None)`), never a default.
-fn make_image(d: &Desc, standalone_color: bool) -> Result<Option<NativeImage>> {
+fn make_image(d: &Desc, standalone_color: bool, frame_formats: Option<FrameFormats>) -> Result<Option<NativeImage>> {
+    with_startup_device(|inst, phys, dev| make_image_on_device(inst, phys, dev, d, standalone_color, frame_formats))
+}
+
+fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
+    d: &Desc, standalone_color: bool, frame_formats: Option<FrameFormats>,
+) -> Result<Option<NativeImage>> {
     if d.samples != 0 || d.kind > 3 || d.mips == 0 {
         return Ok(None);
     }
@@ -1044,9 +1088,16 @@ fn make_image(d: &Desc, standalone_color: bool) -> Result<Option<NativeImage>> {
     if d.mips as u32 > mip_chain(w, h, z) {
         return Ok(None);
     }
-    with_startup_device(|inst, phys, dev| unsafe {
+    unsafe {
         let props = inst.get_physical_device_format_properties(phys, format);
-        let f = props.optimal_tiling_features;
+        let mut f = props.optimal_tiling_features;
+        if let Some(FrameFormats(formats)) = frame_formats {
+            // Views inherit image usage. Advertise only features common to both
+            // (in particular, not storage if only the UNORM view supports it).
+            for sibling in formats {
+                f &= inst.get_physical_device_format_properties(phys, sibling).optimal_tiling_features;
+            }
+        }
         if !f.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE) {
             return Ok(None);
         }
@@ -1072,7 +1123,7 @@ fn make_image(d: &Desc, standalone_color: bool) -> Result<Option<NativeImage>> {
                 usage |= vk::ImageUsageFlags::STORAGE;
             }
         }
-        if standalone_color && !usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+        if (standalone_color || frame_formats.is_some()) && !usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
             return Ok(None);
         }
         let image_type = match d.kind {
@@ -1087,7 +1138,11 @@ fn make_image(d: &Desc, standalone_color: bool) -> Result<Option<NativeImage>> {
             }
             flags |= vk::ImageCreateFlags::CUBE_COMPATIBLE;
         }
-        let ci = vk::ImageCreateInfo::default()
+        let format_list = frame_formats.map_or([format; 2], |pair| pair.0);
+        if frame_formats.is_some() {
+            flags |= vk::ImageCreateFlags::MUTABLE_FORMAT;
+        }
+        let mut ci = vk::ImageCreateInfo::default()
             .flags(flags)
             .image_type(image_type)
             .format(format)
@@ -1098,10 +1153,18 @@ fn make_image(d: &Desc, standalone_color: bool) -> Result<Option<NativeImage>> {
             .tiling(vk::ImageTiling::OPTIMAL)
             .usage(usage)
             .initial_layout(vk::ImageLayout::UNDEFINED);
-        if inst
-            .get_physical_device_image_format_properties(phys, format, image_type, vk::ImageTiling::OPTIMAL, usage, flags)
-            .is_err()
-        {
+        let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&format_list);
+        if frame_formats.is_some() {
+            let query = vk::PhysicalDeviceImageFormatInfo2::default()
+                .format(format).ty(image_type).tiling(vk::ImageTiling::OPTIMAL)
+                .usage(usage).flags(flags).push_next(&mut list);
+            if inst.get_physical_device_image_format_properties2(phys, &query,
+                &mut vk::ImageFormatProperties2::default()).is_err() {
+                return Ok(None);
+            }
+            ci = ci.push_next(&mut list);
+        } else if inst.get_physical_device_image_format_properties(
+            phys, format, image_type, vk::ImageTiling::OPTIMAL, usage, flags).is_err() {
             return Ok(None);
         }
         let image = dev.create_image(&ci, None)?;
@@ -1138,9 +1201,10 @@ fn make_image(d: &Desc, standalone_color: bool) -> Result<Option<NativeImage>> {
             views: Mutex::new(Vec::new()),
             standalone_color_view: None,
             placement: None,
+            frame_formats,
             borrowed: None,
         }))
-    })
+    }
 }
 
 fn vk_view_type(ty: u8) -> Option<vk::ImageViewType> {
@@ -1158,8 +1222,8 @@ fn vk_view_type(ty: u8) -> Option<vk::ImageViewType> {
 
 fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<vk::Format>) -> Result<Option<(vk::ImageView, ViewRange)>> {
     let format = fmt_override.unwrap_or(img.format);
-    if format != img.format {
-        return Ok(None); // reinterpreting views need MUTABLE_FORMAT; not proven for any caller
+    if format != img.format && !img.frame_formats.is_some_and(|pair| pair.allows(img.format, format)) {
+        bail!("view format {format:?} not admitted for image format {:?}", img.format);
     }
     // A non-identity lane route exists only as a sampled-view component mapping; attachment
     // views cannot carry one, so those keep the stock path.
@@ -1303,7 +1367,7 @@ struct Prepared {
 /// sampled view (flag 8). `None` = take stock (stock returns NULL, or the input is not lowered).
 unsafe fn prepare_backing(
     image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, placement: Option<BorrowedPlacement>,
-    standalone_color: bool,
+    standalone_color: bool, frame_formats: Option<FrameFormats>,
 ) -> Result<Option<Prepared>> {
     unsafe {
         // Nonempty cfg is never treated as an empty image for an unknown caller.
@@ -1322,7 +1386,7 @@ unsafe fn prepare_backing(
         let (Some(elements), true) = (linear_elements(&d), d.fmt != 0 && bpe != 0) else {
             return Ok(None);
         };
-        let Some(mut native) = make_image(&d, standalone_color)? else { return Ok(None) };
+        let Some(mut native) = make_image(&d, standalone_color, frame_formats)? else { return Ok(None) };
         native.placement = placement;
         if standalone_color {
             let Some((view, _)) = make_view(&native, standalone_color_range(), Role::ColorAttachment, None)?
@@ -1413,8 +1477,15 @@ unsafe fn build_fresh_backing(
     image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, placement: Option<BorrowedPlacement>,
     standalone_color: bool,
 ) -> Result<(u32, usize)> {
+    unsafe { build_fresh_backing_with_formats(image, a, pixels, placement, standalone_color, None) }
+}
+
+unsafe fn build_fresh_backing_with_formats(
+    image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, placement: Option<BorrowedPlacement>,
+    standalone_color: bool, frame_formats: Option<FrameFormats>,
+) -> Result<(u32, usize)> {
     unsafe {
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, placement, standalone_color)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, placement, standalone_color, frame_formats)? else { return Ok((STOCK, 0)) };
         let size = 96 + if a.flags & 8 != 0 { 32 } else { 0 };
         let Some(p) = engine_alloc(image, size, 8) else {
             if pixels.is_some() {
@@ -1459,7 +1530,7 @@ unsafe fn build_fresh_backing(
             let tok = new_token(role, p, rec, view, generation);
             wr::<u64>(rec + 24, &*tok as *const Token as u64);
             wr::<u64>(p + 40, rec as u64);
-            (rec, Record { role, backing: p, view, image: native.clone(), range, token: tok })
+            (rec, Record { role, backing: p, view, format: native.format, image: native.clone(), range, token: tok })
         });
         with_bank(image, |b| {
             b.backings.insert(p, backing);
@@ -1554,6 +1625,7 @@ pub unsafe fn register_borrowed_inline_backing(
             views: Mutex::new(Vec::new()),
             standalone_color_view: None,
             placement: None,
+            frame_formats: None,
             borrowed: Some(b.keep),
         });
         let args = BackingArgs {
@@ -1596,7 +1668,7 @@ pub unsafe fn register_borrowed_inline_backing(
         let tok = new_token(Role::Sampled, p, rec, b.view, generation);
         wr::<u64>(rec + 24, &*tok as *const Token as u64);
         wr::<u64>(p + 40, rec as u64);
-        let record = Record { role: Role::Sampled, backing: p, view: b.view, image: native, range, token: tok };
+        let record = Record { role: Role::Sampled, backing: p, view: b.view, format: b.format, image: native, range, token: tok };
         with_bank(image, |bank| {
             bank.backings.insert(p, backing);
             bank.states.insert(p, StateBlock { states, generation });
@@ -1647,7 +1719,7 @@ unsafe fn rebuild_backing(
         if a.flags & 8 != 0 && inline == 0 {
             return Ok((STOCK, 0)); // stock dereferences the missing inline view; keep its behaviour
         }
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, None, standalone_color)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, None, standalone_color, None)? else { return Ok((STOCK, 0)) };
         let refs: u16 = rd(p + 70);
         write_entry_fields(p, a, elements, bpe);
         wr::<u16>(p + 70, refs);
@@ -1669,7 +1741,7 @@ unsafe fn rebuild_backing(
                 wr::<u16>(inline + 22, u16::MAX);
                 let tok = new_token(role, p, inline, view, generation);
                 wr::<u64>(inline + 24, &*tok as *const Token as u64);
-                new_record = Some(Record { role, backing: p, view, image: native.clone(), range, token: tok });
+                new_record = Some(Record { role, backing: p, view, format: native.format, image: native.clone(), range, token: tok });
             }
         }
         with_bank(image, |b| {
@@ -1778,7 +1850,10 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
         } else {
             match engine_format_to_vk_mapped(req.fmt, 0) {
                 // a reinterpreting request must carry the image's own lane route
-                Some(f) if same_swizzle(f.swizzle, bk.image.swizzle) => Some(f.format),
+                Some(f) if same_swizzle(f.swizzle, bk.image.swizzle) && (f.format == bk.image.format ||
+                    bk.image.frame_formats.is_some_and(|pair| pair.allows(bk.image.format, f.format))) => Some(f.format),
+                _ if bk.image.frame_formats.is_some() => bail!(
+                    "sampled format {:#04x} not admitted for backing format {:#04x} ({:?})", req.fmt, d.fmt, bk.image.format),
                 _ => return Ok((STOCK, 0)),
             }
         };
@@ -1850,7 +1925,7 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
         let generation = bk.generation;
         let token = new_token(Role::Sampled, backing, rec, view, generation);
         wr::<u64>(rec + 24, &*token as *const Token as u64);
-        with_bank(image, |b| b.records.insert(rec, Record { role: Role::Sampled, backing, view, image: bk.image.clone(), range, token }));
+        with_bank(image, |b| b.records.insert(rec, Record { role: Role::Sampled, backing, view, format: fmt_override.unwrap_or(bk.image.format), image: bk.image.clone(), range, token }));
         Ok((DONE, rec))
     }
 }
@@ -1882,7 +1957,7 @@ unsafe fn target_view_stock_reason(image: usize, backing: usize, req_p: usize, d
         let d = bk.desc;
         let _ = view_bits(&d, &mut mip, &mut s0, &mut ns, &mut fmt);
         if fmt != d.fmt {
-            return (5, "format-differs-from-backing", req);
+            return (5, "format-differs-from-backing", format!("{req} (backing_fmt={:#04x})", d.fmt));
         }
         if d.kind != 1 {
             return (6, "not-2d", req);
@@ -1910,9 +1985,15 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
         let (mut mip, mut s0, mut ns): (u32, u32, u32) = (rd(req_p), rd(req_p + 4), rd(req_p + 8));
         let mut fmt: u8 = rd(req_p + 12);
         let (lo, hi) = view_bits(&d, &mut mip, &mut s0, &mut ns, &mut fmt);
-        if fmt != d.fmt {
-            return Ok((STOCK, 0));
-        }
+        let fmt_override = if fmt == d.fmt { None } else {
+            match formats::engine_format_to_vk(fmt, 0) {
+                Some(f) if !depth && bk.image.frame_formats.is_some_and(|pair| pair.allows(bk.image.format, f.format)) => Some(f.format),
+                // No stock descriptor body can interpret a mutable native frame root.
+                _ if bk.image.frame_formats.is_some() => bail!(
+                    "target format {fmt:#04x} not admitted for backing format {:#04x} ({:?})", d.fmt, bk.image.format),
+                _ => return Ok((STOCK, 0)),
+            }
+        };
         let vt = if d.kind == 3 {
             vk::ImageViewType::TYPE_2D_ARRAY
         } else if d.cnt > 1 {
@@ -1925,12 +2006,26 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
         }
         let r = ViewRange { view_type: vt, first_mip: mip, mips: 1, first_layer: s0, layers: ns.max(1) };
         let role = if depth && !colour_target_record { Role::DepthAttachment } else { Role::ColorAttachment };
-        let Some((view, range)) = make_view(&bk.image, r, role, None)? else { return Ok((STOCK, 0)) };
+        let (view, range) = match make_view(&bk.image, r, role, fmt_override) {
+            Ok(Some(v)) => v,
+            Ok(None) => return Ok((STOCK, 0)),
+            Err(ref err) if bk.image.frame_formats.is_some() && existing == 0 && matches!(
+                err.downcast_ref::<vk::Result>().copied(), Some(vk::Result::ERROR_OUT_OF_HOST_MEMORY |
+                    vk::Result::ERROR_OUT_OF_DEVICE_MEMORY | vk::Result::ERROR_TOO_MANY_OBJECTS)) => {
+                // The caller's null-view continuation releases the frame owner.
+                return Ok((DONE, 0));
+            }
+            Err(err) => return Err(err),
+        };
         let size = if depth { 168 } else { 1056 };
         let rec = if existing != 0 {
             existing
         } else {
-            let Some(rec) = engine_alloc(image, size, 16) else { return Ok((STOCK, 0)) };
+            let Some(rec) = engine_alloc(image, size, 16) else {
+                bk.image.views.lock().unwrap().retain(|&v| v != view);
+                bk.image.dev.destroy_image_view(view, None);
+                return Ok((if bk.image.frame_formats.is_some() { DONE } else { STOCK }, 0));
+            };
             init_header(rec, g(image, if depth { (*VT_DEPTH) } else { (*VT_COLOR) }), if depth { 0 } else { 1 });
             wr::<u64>(rec + 8, backing as u64);
             let rc: u16 = rd(backing + 70);
@@ -1956,7 +2051,7 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
         std::ptr::write_bytes((rec + 32) as *mut u8, 0, size - 32);
         let token = new_token(role, backing, rec, view, bk.generation);
         wr::<u64>(rec + 32, &*token as *const Token as u64);
-        with_bank(image, |b| b.records.insert(rec, Record { role, backing, view, image: bk.image.clone(), range, token }));
+        with_bank(image, |b| b.records.insert(rec, Record { role, backing, view, format: fmt_override.unwrap_or(bk.image.format), image: bk.image.clone(), range, token }));
         Ok((DONE, rec))
     }
 }
@@ -2004,7 +2099,7 @@ unsafe fn normalized_inline_view(
     };
     let token = new_token(Role::Sampled, backing, rec, view, bk.generation);
     let value = &*token as *const Token as usize;
-    let mut pending = Some(Record { role: Role::Sampled, backing, view, image: bk.image.clone(), range, token });
+    let mut pending = Some(Record { role: Role::Sampled, backing, view, format: bk.image.format, image: bk.image.clone(), range, token });
     let published = with_bank(image, |bank| {
         if !bank.backings.get(&backing).is_some_and(|b| Arc::ptr_eq(b, &bk)) ||
             bank.records.contains_key(&rec) {
@@ -2196,7 +2291,7 @@ unsafe fn standalone_color_body(image: usize, frame: *mut u64) -> u32 {
         std::ptr::write_bytes((rec + 32) as *mut u8, 0, 1056 - 32);
         wr::<usize>(rec + 32, &*token as *const Token as usize);
         with_bank(image, |b| b.records.insert(rec, Record {
-            role: Role::ColorAttachment, backing, view, image: bk.image.clone(),
+            role: Role::ColorAttachment, backing, view, format: bk.image.format, image: bk.image.clone(),
             range: standalone_color_range(), token,
         }));
         DONE // 01BC7318 returns the stock wrapper in R14, not the helper's RAX
@@ -2508,7 +2603,9 @@ unsafe fn admit_frame_texture(image: usize, a: &BackingArgs) -> Result<(u32, usi
         };
         let mut b = *a;
         b.storage_borrowed = true;
-        let result = build_fresh_backing(image, &b, None, Some(BorrowedPlacement { address, lease }), false);
+        let frame_formats = FrameFormats::for_desc(read_desc(a.desc));
+        let result = build_fresh_backing_with_formats(image, &b, None,
+            Some(BorrowedPlacement { address, lease }), false, frame_formats);
         if sv_frame::startup_witness_trace::enabled() {
             if let Ok((DONE, backing)) = &result {
                 sv_frame::startup_witness_trace::emit("g14", (*FRAME_TEXTURE_RETURN) as u32,
@@ -2542,6 +2639,72 @@ mod borrowed_texture_tests {
         assert!(!is_borrowed_texture_caller(sv_core::sym!("PrimTexfamilySite03006263")));
         assert_eq!(borrowed_texture_status(false), STOCK);
         assert_eq!(borrowed_texture_status(true), REJECT);
+    }
+}
+
+#[cfg(test)]
+mod frame_format_tests {
+    use super::*;
+
+    const MOVIE: Desc = Desc { w: 3840, h: 2160, cnt: 1, kind: 1, fmt: 0x1d,
+        tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 3 };
+
+    #[test]
+    fn frame_format_list_admits_only_the_rgba8_unorm_srgb_pair() {
+        use vk::Format as F;
+        let pair = FrameFormats::for_desc(MOVIE).unwrap();
+        assert_eq!(pair.0, [F::R8G8B8A8_UNORM, F::R8G8B8A8_SRGB]);
+        assert!(pair.allows(pair.0[0], pair.0[1]));
+        assert!(pair.allows(pair.0[1], pair.0[0]));
+        assert!(!pair.allows(pair.0[1], F::R8G8B8A8_UINT));
+        assert!(!pair.allows(pair.0[1], F::B8G8R8A8_UNORM));
+        for d in [Desc { fmt: 0x57, ..MOVIE }, Desc { fmt: 0x1e, ..MOVIE },
+            Desc { kind: 3, ..MOVIE }, Desc { mips: 2, ..MOVIE }] {
+            assert_eq!(FrameFormats::for_desc(d), None);
+        }
+        let (mut mip, mut slice, mut n, mut fmt) = (0, 0, 0xfff, 0x1c);
+        assert_eq!(view_bits(&MOVIE, &mut mip, &mut slice, &mut n, &mut fmt), (u32::MAX, u16::MAX));
+        assert_eq!((mip, slice, n, fmt), (0, 0, 1, 0x1c));
+    }
+
+    #[test]
+    fn device_creates_4k_srgb_image_with_unorm_attachment_and_srgb_sample() -> Result<()> {
+        use vk::Format as F;
+        // Independent Linux/Windows Vulkan fixture: no title or WSI.
+        unsafe {
+            let entry = ash::Entry::load()?;
+            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
+            let inst = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)?;
+            let result = (|| {
+                let phys = inst.enumerate_physical_devices()?.into_iter().max_by_key(|&p|
+                    inst.get_physical_device_properties(p).device_type == vk::PhysicalDeviceType::DISCRETE_GPU)
+                    .context("no Vulkan physical device")?;
+                let family = inst.get_physical_device_queue_family_properties(phys).iter()
+                    .position(|f| f.queue_flags.contains(vk::QueueFlags::GRAPHICS)).context("no graphics queue")? as u32;
+                let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
+                let dev = inst.create_device(phys, &vk::DeviceCreateInfo::default().queue_create_infos(&queues), None)?;
+                let result = (|| {
+                    let native = make_image_on_device(&inst, phys, &dev, &MOVIE, false,
+                        FrameFormats::for_desc(MOVIE))?.context("no 4K mutable movie image")?;
+                    assert_eq!(native.format, F::R8G8B8A8_SRGB);
+                    assert!(make_view(&native, standalone_color_range(), Role::ColorAttachment,
+                        Some(F::R8G8B8A8_UNORM))?.is_some());
+                    assert!(make_view(&native, standalone_color_range(), Role::Sampled, None)?.is_some());
+                    let err = make_view(&native, standalone_color_range(), Role::ColorAttachment,
+                        Some(F::R8G8B8A8_UINT)).err().context("UINT view was not refused")?.to_string();
+                    assert!(err.contains("R8G8B8A8_UINT") && err.contains("R8G8B8A8_SRGB"));
+                    let immutable = make_image_on_device(&inst, phys, &dev, &MOVIE, false, None)?
+                        .context("no 4K immutable movie image")?;
+                    assert!(make_view(&immutable, standalone_color_range(), Role::ColorAttachment,
+                        Some(F::R8G8B8A8_UNORM)).is_err());
+                    Ok(())
+                })();
+                dev.destroy_device(None);
+                result
+            })();
+            inst.destroy_instance(None);
+            result
+        }
     }
 }
 

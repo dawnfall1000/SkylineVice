@@ -355,8 +355,8 @@ mod owners {
         // owner's token registry; console descriptor words are never read.
         let offset = if field == Field::Body { VIEW_BODY } else { VIEW_DESCRIPTOR };
         let token = unsafe { rd::<usize>(record + offset) };
-        if let Some((owner_image, owner_record, backing, role, view, img, range)) =
-            texfamily::resolve_token(token)
+        if let Some((owner_image, owner_record, backing, role, view, format, img, range)) =
+            texfamily::resolve_token_with_format(token)
         {
             ensure!(
                 owner_image == image && owner_record == record,
@@ -375,7 +375,7 @@ mod owners {
                 role,
                 image: img.image,
                 view,
-                format: img.format,
+                format,
                 extent: img.extent,
                 usage: img.usage,
                 range,
