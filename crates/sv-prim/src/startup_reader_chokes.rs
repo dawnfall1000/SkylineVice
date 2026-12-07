@@ -650,6 +650,12 @@ fn attachment_state(role: ImageRole) -> Tracked {
 /// First use of a native attachment on the active recording: creation clear
 /// (or discard) of the whole image, then the attachment layout. Later
 /// selections only re-establish the attachment layout.
+/// Prepare a directly owned color attachment for a dynamic-rendering scope.
+pub fn begin_color_image_attachment(rec: &mut Recording<'_>, image: usize, color: &NativeBinding) -> Result<()> {
+    ensure!(matches!(color, NativeBinding::Image { role: ImageRole::Color, .. }), "not a color attachment");
+    prepare_attachment(rec, image, color)
+}
+
 fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding) -> Result<()> {
     let NativeBinding::Image { role, image, format, usage, clear, lease, .. } = binding else {
         bail!("buffer bound as attachment");

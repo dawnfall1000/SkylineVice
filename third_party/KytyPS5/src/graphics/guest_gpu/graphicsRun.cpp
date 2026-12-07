@@ -4,7 +4,9 @@
 #include "common/debugCounters.h"
 #include "common/logging/log.h"
 #include "common/profiler.h"
-#include "trace/svtrace.h"
+#include "trace/svtraceGpu.h"
+
+#include <optional>
 #include "common/stringUtils.h"
 #include "common/threads.h"
 #include "graphics/guest_gpu/command_processor/commandProcessor.h"
@@ -593,7 +595,22 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 		const auto        packet_header = packet[0];
 		const auto        opcode        = (packet_header >> 8u) & 0xffu;
 
-		if (packet_header == 0x80000000u || Pm4::PacketSizeDw(packet_header) == 1u) {
+		const bool padding = packet_header == 0x80000000u || Pm4::PacketSizeDw(packet_header) == 1u;
+		const bool predicated = !padding && (packet_header & 1u) != 0 && ShouldSkipPredicatedPackets();
+		std::optional<SvTrace::Gpu::PacketScope> trace;
+		if (SvTrace::On(SvTrace::Gpu::PacketChannels)) {
+			const auto size = padding ? 1u : std::min(KYTY_PM4_LEN(packet_header), remaining_dw);
+			const auto retry = cursor.trace_last_offset == cursor.offset_dw;
+			trace.emplace(packet, size, cursor.offset_dw, cursor.trace_parent, cursor.trace_nesting,
+			              IsAsyncComputeQueue(), predicated ? "predicated" : "executed", !retry);
+			if (!retry) {
+				cursor.trace_last_offset = cursor.offset_dw;
+				cursor.trace_last_seq = trace->GetOrigin().packet;
+			} else {
+				trace->ReuseSequence(cursor.trace_last_seq);
+			}
+		}
+		if (padding) {
 			cursor.offset_dw++;
 			execution.m_made_progress = true;
 			continue;
@@ -607,7 +624,7 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 			     cursor.offset_dw, packet_header, opcode, KYTY_PM4_LEN(packet_header));
 		}
 
-		if ((packet_header & 1u) != 0 && ShouldSkipPredicatedPackets()) {
+		if (predicated) {
 			auto packet_dw = KYTY_PM4_LEN(packet_header);
 			EXIT_NOT_IMPLEMENTED(packet_dw > remaining_dw);
 			cursor.offset_dw += packet_dw;
@@ -616,14 +633,6 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 		}
 
 		auto handler = g_cp_op_func[opcode];
-
-		if (SvTrace::On(SvTrace::Channel::Gpu)) {
-			SvTrace::Event(SvTrace::Channel::Gpu, "gpu.packet")
-			    .X("addr", reinterpret_cast<uint64_t>(packet))
-			    .X("hdr", packet_header)
-			    .U("call", SvTrace::CallForPacket(packet))
-			    .Commit();
-		}
 
 		if (handler == nullptr) {
 			const auto offset = cursor.offset_dw;
@@ -649,14 +658,28 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 		if (execution.m_suspended) {
 			return;
 		}
+		if (trace && packet_dw > KYTY_PM4_LEN(packet_header)) {
+			// These are physical packets the handler folded into a compound AGC operation or
+			// skipped after evaluating COND_EXEC. Do not fetch any indirect children here.
+			const auto head = KYTY_PM4_LEN(packet_header);
+			SvTrace::Gpu::SkippedPackets({packet + head, packet_dw - head}, cursor.offset_dw + head,
+			                             trace->GetOrigin(), cursor.trace_nesting + 1,
+			                             IsAsyncComputeQueue(),
+			                             opcode == Pm4::IT_COND_EXEC ? "cond_exec" : "folded");
+		}
 		cursor.offset_dw += packet_dw;
 		execution.m_made_progress = true;
 		if (!execution.m_next_buffer.empty()) {
 			// Chains and taken branches reuse the fetcher; only calls retain a return cursor.
+			Pm4Execution::BufferCursor next {execution.m_next_buffer};
+			if (trace) {
+				next.trace_parent = trace->GetOrigin();
+				next.trace_nesting = cursor.trace_nesting + 1;
+			}
 			if (execution.m_chain) {
-				cursor = {execution.m_next_buffer};
+				cursor = next;
 			} else {
-				execution.m_buffer_stack.push_back({execution.m_next_buffer});
+				execution.m_buffer_stack.push_back(next);
 			}
 			execution.m_next_buffer = {};
 		}
@@ -755,28 +778,8 @@ void CommandProcessor::CountDraw() {
 	m_draws++;
 }
 
-static void SvTraceDraw(CommandProcessor& cp, const char* op, uint64_t count) {
-	const auto& rt = cp.GetCtx().GetRenderTarget(0);
-	SvTrace::Event(SvTrace::Channel::Gpu, "gpu.draw")
-	    .S("op", op)
-	    .U("count", count)
-	    .X("rt0", rt.base.addr)
-	    .U("w", rt.attrib2.width)
-	    .U("h", rt.attrib2.height)
-	    .U("fmt", static_cast<uint32_t>(rt.info.format))
-	    .X("mask", cp.GetCtx().GetRenderTargetMask())
-	    .X("z", cp.GetCtx().GetDepthRenderTarget().z_write_base_addr)
-	    .X("ps", cp.GetShCtx().GetPs().ps_regs.data_addr)
-	    .X("vs", cp.GetShCtx().GetVs().es_regs.data_addr)
-	    .X("cs", cp.GetShCtx().GetCs().cs_regs.data_addr)
-	    .Commit();
-}
-
 void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 	CountDraw();
-	if (SvTrace::On(SvTrace::Channel::Gpu)) {
-		SvTraceDraw(*this, "DrawIndex", args.index_count);
-	}
 	args.index_type_and_size = m_index_type_and_size;
 	if (args.instance_count == 0) {
 		args.instance_count = NumInstances();
@@ -842,9 +845,6 @@ void CommandProcessor::DrawIndirectMulti(uint32_t data_offset, uint32_t max_coun
                                          uint32_t stride_in_bytes, IndirectDrawRegisters registers,
                                          uint32_t draw_initiator, bool indexed) {
 	CountDraw();
-	if (SvTrace::On(SvTrace::Channel::Gpu)) {
-		SvTraceDraw(*this, indexed ? "DrawIndexIndirectMulti" : "DrawIndirectMulti", max_count_or_count);
-	}
 	EXIT_NOT_IMPLEMENTED((draw_initiator & ~0x20u) != (indexed ? 0u : 2u));
 	EXIT_NOT_IMPLEMENTED(m_draw_indirect_args_base_addr == 0);
 	// The guest records match Vulkan's indirect commands byte for byte.
@@ -910,9 +910,6 @@ void CommandProcessor::DrawIndirectMulti(uint32_t data_offset, uint32_t max_coun
 
 void CommandProcessor::DispatchDirect(uint32_t thread_group_x, uint32_t thread_group_y,
                                       uint32_t thread_group_z, uint32_t mode) {
-	if (SvTrace::On(SvTrace::Channel::Gpu)) {
-		SvTraceDraw(*this, "DispatchDirect", static_cast<uint64_t>(thread_group_x) * thread_group_y * thread_group_z);
-	}
 	m_sh_ctx.SetCsWaveSize(Pm4::ComputeWaveSize(mode));
 	m_renderer.GetRenderExecutor().DispatchDirect(CurrentBuffer(), thread_group_x, thread_group_y,
 	                                              thread_group_z, mode, IsAsyncComputeQueue());
@@ -938,9 +935,6 @@ void CommandProcessor::DispatchIndirect(uint64_t args_addr, uint32_t mode) {
 
 void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 	CountDraw();
-	if (SvTrace::On(SvTrace::Channel::Gpu)) {
-		SvTraceDraw(*this, "DrawIndexAuto", args.vertex_count);
-	}
 	if (args.instance_count == 0) {
 		args.instance_count = NumInstances();
 	}
@@ -1114,14 +1108,19 @@ void CommandProcessor::TriggerEvent(uint32_t event_type, uint32_t event_index,
 }
 
 void CommandProcessor::Flip(int handle, int index, int flip_mode, int64_t flip_arg) {
-	SvTrace::OnFlip(index);
 	if (graphics_debug_dump_enabled()) {
 		LOGF("CommandProcessor::Flip()\n");
 	}
 	m_renderer.GetOcclusionQueries().Publish();
 
 	auto& command = CurrentBuffer();
+	std::optional<SvTrace::Gpu::FlipScope> trace;
+	if (SvTrace::On(SvTrace::Channel::Gpu)) {
+		trace.emplace(handle, index);
+	}
 	auto  request = Sync::PrepareVideoOutFlip(command, handle, index, flip_mode, flip_arg);
+	if (trace) trace->Commit();
+	SvTrace::OnFlip(index); // Core counts flips independently of the rotating buffer index.
 	GetScheduler().DeferPriorityOperation(
 	    [&renderer = m_renderer, request] { renderer.GetVideoOut().CompleteFlip(request); });
 	GetScheduler().Flush();

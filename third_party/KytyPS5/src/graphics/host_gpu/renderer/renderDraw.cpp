@@ -1045,6 +1045,10 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
 	auto&      ucfg                     = buffer.GetUserConfig();
 	const bool primitive_restart_enable = state.primitive_restart_enable;
 	if (CopyDepthToColor(buffer, draw, emit, state)) {
+		if (SvTrace::On(SvTrace::Gpu::DrawChannels)) {
+			SvTrace::Gpu::FixedDraw("depth_to_color", draw.index_count, draw.instance_count,
+			                       buffer, &m_targets);
+		}
 		return;
 	}
 	const auto  vertex_stages = state.VertexStages();
@@ -1126,7 +1130,11 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
 		args_buffer = m_context.GetBufferCache().ObtainBuffer(emit.indirect.address, size, false);
 		EXIT_IF((args_buffer.second & 3u) != 0);
 	}
-	auto& pipeline = m_context.GetPipelineCache().GetGraphicsPipeline(buffer, state, m_targets);
+	const bool trace = SvTrace::On(SvTrace::Gpu::DrawChannels);
+	std::optional<PipelineStaticParameters> trace_params;
+	if (trace) trace_params.emplace();
+	auto& pipeline = m_context.GetPipelineCache().GetGraphicsPipeline(
+	    buffer, state, m_targets, trace ? &*trace_params : nullptr);
 	vk::ImageAspectFlags feedback_aspects;
 	const auto rendering = AcquireRenderTargets(buffer, m_targets.colors, m_targets.color_count,
 	                                            m_targets.depth, feedback_aspects, stages);
@@ -1207,6 +1215,16 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
 		buffer.EndRendering();
 		ShaderWriteHazardBarrier(vk_buffer, shader_write_stages);
 	}
+	uint64_t draw_seq = 0;
+	if (trace) {
+		auto sources = state.trace_sources;
+		if (state.ps_active) sources[stage_count - 1] = sources.back();
+		draw_seq = SvTrace::Gpu::Draw({draw.index_count, draw.instance_count,
+		    static_cast<uint32_t>(ucfg.GetPrimType()), index_source.address,
+		    index_source.guest_element_size, emit.vertex_offset, emit.first_instance,
+		    emit.indirect.address, emit.indirect.count, emit.indirect.stride},
+		    buffer, m_targets, dynamic_state, *trace_params, state.vertex_info[0], sources, stages);
+	}
 	buffer.BeginRendering(rendering);
 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline);
 	auto&         occlusion_queries = m_context.GetOcclusionQueries();
@@ -1231,6 +1249,9 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
 	if (shader_write_stages) {
 		buffer.EndRendering();
 		ShaderWriteBarrier(vk_buffer, shader_write_stages);
+	}
+	if (SvTrace::On(SvTrace::Channel::Image) && draw_seq != 0) {
+		SvTrace::Gpu::CaptureImage(draw_seq, buffer, m_targets);
 	}
 }
 
@@ -1281,8 +1302,13 @@ bool RenderExecutor::DrawIndex(CommandBuffer& buffer, const DrawIndexArgs& args)
 		return true;
 	}
 
-	if (ConsumeMetadataColorOperation(buffer) || DepthStencilCopy(buffer) ||
-	    ResolveColorTargets(buffer)) {
+	const bool metadata = ConsumeMetadataColorOperation(buffer);
+	const bool depth_copy = !metadata && DepthStencilCopy(buffer);
+	if (metadata || depth_copy || ResolveColorTargets(buffer)) {
+		if (SvTrace::On(SvTrace::Gpu::DrawChannels)) {
+			SvTrace::Gpu::FixedDraw(metadata ? "color_metadata" : depth_copy ? "depth_stencil_copy" : "resolve",
+			                       args.index_count, args.instance_count, buffer, nullptr);
+		}
 		ResetBindings();
 		return true;
 	}
@@ -1372,8 +1398,13 @@ bool RenderExecutor::DrawAuto(CommandBuffer& buffer, const DrawAutoArgs& args) {
 		return true;
 	}
 
-	if (ConsumeMetadataColorOperation(buffer) || DepthStencilCopy(buffer) ||
-	    ResolveColorTargets(buffer)) {
+	const bool metadata = ConsumeMetadataColorOperation(buffer);
+	const bool depth_copy = !metadata && DepthStencilCopy(buffer);
+	if (metadata || depth_copy || ResolveColorTargets(buffer)) {
+		if (SvTrace::On(SvTrace::Gpu::DrawChannels)) {
+			SvTrace::Gpu::FixedDraw(metadata ? "color_metadata" : depth_copy ? "depth_stencil_copy" : "resolve",
+			                       args.vertex_count, args.instance_count, buffer, nullptr);
+		}
 		ResetBindings();
 		return true;
 	}

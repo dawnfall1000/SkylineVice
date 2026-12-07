@@ -1311,9 +1311,35 @@ unsafe fn clear_draw(image: usize, saved: *const u64, depth: f32, color_only: bo
         stencil: if writes.stencil { unsafe { rd::<u8>(ctx + CTX_STENCIL_VALUE) } } else { 0 },
         writes,
     };
+    let mut generation = 0u64;
     chokes::with_recording(image, &mut |rec| {
+        generation = rec.frame;
         lower_default_clear(rec, image, &clear, &formats, &colors, depth_binding.as_ref()).map(|_| ())
     })?;
+    sv_core::svtrace::emit("native.clear", |e| {
+        // The hook owns RecordDefaultClearDraw (or the colour-only ToolkitOpsClear
+        // arm, which reaches it through 022EDDAE). The stock AGC draw both replace is
+        // record_default_clear_triangle, ELF 0x022EE37D = RecordDefaultClearDraw + 0x4FD
+        // (IDA-Names-PS5-Retail.md); it has no runtime symbol of its own.
+        let draw = sv_core::sym!("RecordDefaultClearDraw") as u64;
+        e.site(if color_only { sv_core::sym!("ToolkitOpsClear") as u64 } else { draw })
+            .replaces(draw + 0x4fd)
+            .owner(if color_only { "toolkit.color_only_clear" } else { "toolkit.default_clear" })
+            .u("mask", u64::from(clear.mask))
+            .b("depth_write", clear.writes.depth)
+            .b("stencil_write", clear.writes.stencil)
+            .u("count", 3)
+            .generation(generation);
+        let first = (0..MAX_COLOR).find(|&slot| clear.mask & (1 << slot) != 0);
+        if let Some(slot) = first {
+            if let Some(NativeBinding::Image { image: target, format, extent, .. }) = colors[slot].as_ref() {
+                e.target(vk::Handle::as_raw(*target), format.as_raw(), extent.width, extent.height);
+            }
+            if let Some(Some(view_format)) = formats.get(slot) {
+                e.u("view_fmt", u64::from(*view_format));
+            }
+        }
+    });
     Ok(NATIVE)
 }
 

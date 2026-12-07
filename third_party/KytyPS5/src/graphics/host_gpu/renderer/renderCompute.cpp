@@ -351,7 +351,11 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
 		}
 	}
 	m_context.GetImageHeap().BeginDraw();
-	if (!m_context.GetPipelineCache().GetComputeProgram(cs_regs, input_info)) return;
+	const bool trace = SvTrace::On(static_cast<SvTrace::Channel>(
+	    static_cast<uint32_t>(SvTrace::Channel::Gpu) | static_cast<uint32_t>(SvTrace::Channel::Shader)));
+	SvTrace::Gpu::ShaderSource trace_source;
+	if (!m_context.GetPipelineCache().GetComputeProgram(cs_regs, input_info,
+	                                                   trace ? &trace_source : nullptr)) return;
 	if (use_thread_dimensions) {
 		input_info.dispatch_threads_num[0]    = thread_group_x;
 		input_info.dispatch_threads_num[1]    = thread_group_y;
@@ -360,12 +364,15 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
 
 	const auto& program   = input_info.stage.module->info;
 	const auto& resources = *input_info.stage.resources;
-	if (resources.specialization_reads.empty() &&
-	    (TryConsumeComputeMetaClear(input_info, buffer) ||
-	     TryConsumeComputeFill(input_info, buffer, thread_group_x, thread_group_y,
-	                           thread_group_z, mode))) {
-		ResetBindings();
-		return;
+	if (resources.specialization_reads.empty()) {
+		const bool metadata = TryConsumeComputeMetaClear(input_info, buffer);
+		if (metadata || TryConsumeComputeFill(input_info, buffer, thread_group_x, thread_group_y,
+		                                     thread_group_z, mode)) {
+			if (trace) SvTrace::Gpu::Dispatch(metadata ? "metadata_clear" : "buffer_fill", input_info,
+			                                   trace_source, nullptr, m_context.GetBufferCache());
+			ResetBindings();
+			return;
+		}
 	}
 
 	if (use_thread_dimensions) {
@@ -466,6 +473,8 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
 		}
 	}
 
+	if (trace) SvTrace::Gpu::Dispatch("dispatch", input_info, trace_source, &bindings,
+	                                   m_context.GetBufferCache());
 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
 	constexpr uint32_t DISPATCH_INITIATOR_ORDERED_APPEND_ENABLE = 1u << 3u;
 	const uint64_t     group_threads = uint64_t {std::max(input_info.threads_num[0], 1u)} *
@@ -515,7 +524,11 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
 	input_info.async_compute = async_compute;
 	input_info.indirect_args_address = args_addr;
 	m_context.GetImageHeap().BeginDraw();
-	if (!m_context.GetPipelineCache().GetComputeProgram(cs_regs, input_info)) return;
+	const bool trace = SvTrace::On(static_cast<SvTrace::Channel>(
+	    static_cast<uint32_t>(SvTrace::Channel::Gpu) | static_cast<uint32_t>(SvTrace::Channel::Shader)));
+	SvTrace::Gpu::ShaderSource trace_source;
+	if (!m_context.GetPipelineCache().GetComputeProgram(cs_regs, input_info,
+	                                                   trace ? &trace_source : nullptr)) return;
 	buffer.EndRendering();
 	auto& pipeline = m_context.GetPipelineCache().GetComputePipeline(input_info);
 	auto& bindings = m_compute_bindings;
@@ -544,6 +557,8 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
 	if (HasStorageWrites(input_info, bindings)) {
 		ShaderWriteHazardBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
 	}
+	if (trace) SvTrace::Gpu::Dispatch("dispatch", input_info, trace_source, &bindings,
+	                                   m_context.GetBufferCache());
 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
 	vk_buffer.dispatchIndirect(args_buffer->Handle(), args_offset);
 	Common::DebugCounters::Add(Common::DebugCounters::Counter::Dispatches);

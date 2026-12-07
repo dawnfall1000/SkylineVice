@@ -30,6 +30,10 @@ namespace SkylineVice::Kyty {
 // SKYLINEVICE_KYTY_PLAN is set (the plan is parsed and validated on first use).
 bool Active();
 
+// Probe patch exclusion: half-open ELF VA window in the already-attached main image.
+// This includes text replacements and any TLS operand fixup touching that window.
+bool OverlapsPlanWrite(uint64_t elf_va, uint64_t size);
+
 // Active() and the arena owns presentation: Kyty must not create its window,
 // Vulkan device, VideoOut driver or SDL gamepad/keyboard input.
 bool ExternalPresenter();

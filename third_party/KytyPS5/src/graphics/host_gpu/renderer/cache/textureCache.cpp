@@ -1,4 +1,5 @@
 #include "graphics/host_gpu/renderer/cache/textureCache.h"
+#include "trace/svtraceGpu.h"
 
 #include "common/alignment.h"
 #include "common/assert.h"
@@ -1320,6 +1321,12 @@ ImageId TextureCache::AssociateStencil(ImageId depth_id, GuestRange stencil) {
 }
 
 ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format) {
+	if (desc.type == BindingType::VideoOut && SvTrace::On(SvTrace::Channel::Gpu)) {
+		// The presenter provides the validated guest surface here, before cache aliasing.
+		SvTrace::Gpu::FlipSource(desc.info.data.address, desc.info.extent.width,
+		                         desc.info.extent.height, static_cast<uint32_t>(desc.info.guest_format),
+		                         static_cast<uint32_t>(desc.info.pixel_format));
+	}
 	ValidateImageDesc(desc);
 	EXIT_IF(desc.info.data.Empty());
 	const auto metadata_base_layer = desc.view_info.base_layer;

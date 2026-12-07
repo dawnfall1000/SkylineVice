@@ -28,6 +28,7 @@
 #include "sv_kyty_bridge.h"
 #endif
 #include "trace/svtrace.h"
+#include "trace/svtraceProbe.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1140,6 +1141,11 @@ void RuntimeLinker::RelocateProgram(Program* program) {
 	if (!GamePatch::ApplyPending(program)) {
 		EXIT("Failed to apply pending game cheat\n");
 	}
+	if (SvTrace::ProbesOn()) {
+		// The core address table already registered the mapping. Probe bounds go live
+		// only after relocation; a named late PRX is then available for reload/on.
+		SvTrace::Probe::RegisterImage(*program);
+	}
 }
 
 void RuntimeLinker::UnloadProgram(Program* program) {
@@ -1150,6 +1156,9 @@ void RuntimeLinker::UnloadProgram(Program* program) {
 	auto it = std::find(m_programs.begin(), m_programs.end(), program);
 	EXIT_IF(it == m_programs.end());
 	m_programs.erase(it);
+	if (SvTrace::Enabled()) {
+		SvTrace::UnregisterModule(program->base_vaddr);
+	}
 
 	for (auto* importer: m_programs) {
 		const auto& info = *importer->dynamic_info;
@@ -1232,6 +1241,14 @@ Program* RuntimeLinker::LoadProgram(const std::filesystem::path& elf_name) {
 
 	m_programs.push_back(program_owner.release());
 
+	// SkylineVice tracer: every module (main image, libc, PRXs loaded later through
+	// sceKernelLoadStartModule) enters the guest address table as soon as it is mapped.
+	if (SvTrace::Enabled()) {
+		SvTrace::RegisterModule(elf_name.filename().string(), program->base_vaddr,
+		                        program->base_size_aligned, !program->elf->IsShared());
+		SvTrace::SetModulePath(program->base_vaddr, elf_name);
+	}
+
 	if (!program->elf->IsShared()) {
 		program->fail_if_global_not_resolved = false;
 		Libs::LibKernel::SetProgName(elf_name.filename().string());
@@ -1309,24 +1326,24 @@ void RuntimeLinker::Execute(const std::filesystem::path& game_patch) {
 	}
 #endif
 
-	// SkylineVice tracer: module table for guest address normalization (after the attach, so
-	// bridge-mode plan writes are in place before any probe is installed).
-	if (SvTrace::Enabled()) {
-		for (auto* p: m_programs) {
-			if (p != nullptr && p->elf != nullptr) {
-				SvTrace::RegisterModule(p->file_name.filename().string(), p->base_vaddr,
-				                        p->base_size_aligned, !p->elf->IsShared());
-			}
-		}
-		SvTrace::OnGuestImageMapped();
-	}
-
 	if (!game_patch.empty()) {
 		if (!GamePatch::Apply(game_patch, m_programs.empty() ? nullptr : m_programs.front(),
 		                      m_programs)) {
 			EXIT("Failed to apply game cheat\n");
 		}
 	}
+
+	// SkylineVice tracer: register executable spans after all startup code writers. This
+	// includes the bridge's checked writes and any explicitly enabled Kyty game patch.
+	if (SvTrace::Enabled()) {
+		for (auto* p: m_programs) {
+			if (p != nullptr && p->elf != nullptr) {
+				SvTrace::Probe::RegisterImage(*p);
+			}
+		}
+		SvTrace::OnGuestImageMapped();
+	}
+
 	CreateThreadTls();
 	Common::WriteFpEnv(Common::GuestFpEnv);
 	if (libc != nullptr && libc->dynamic_info->init_vaddr != 0) {
@@ -1832,6 +1849,7 @@ void RuntimeLinker::LoadProgramToMemory(Program* program) {
 }
 
 void RuntimeLinker::DeleteProgram(Program* p) {
+	SvTrace::Probe::ForgetImage(p->base_vaddr);
 	auto program = std::unique_ptr<Program>(p);
 	if (g_tls_main_program == program.get()) {
 		g_tls_main_program = nullptr;

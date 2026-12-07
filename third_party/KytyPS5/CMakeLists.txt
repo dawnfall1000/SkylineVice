@@ -485,6 +485,12 @@ if(SKYLINEVICE_KYTY_BRIDGE_DIR)
 endif()
 configure_macos_guest_address_space(kyty_emulator_core)
 
+if(WIN32)
+	add_kyty_full_emulator_test(svtrace_probe_tests tests/SvTraceProbeTests.cpp)
+	if(BUILD_TESTING)
+		add_test(NAME svtrace_probe_tests COMMAND svtrace_probe_tests)
+	endif()
+endif()
 add_kyty_full_emulator_test(shader_cfg_tests "${KYTY_TESTS_DIR}/shaderCfgTests.cpp")
 
 add_executable(scalar_provenance_tests EXCLUDE_FROM_ALL
@@ -798,6 +804,17 @@ add_kyty_full_emulator_test(virtual_memory_allocation_tests "${KYTY_TESTS_DIR}/V
 add_library(kyty_test_gtest STATIC EXCLUDE_FROM_ALL
 	"${KYTY_THIRD_PARTY_DIR}/fmt/test/gtest/gmock-gtest-all.cc")
 target_include_directories(kyty_test_gtest PUBLIC "${KYTY_THIRD_PARTY_DIR}/fmt/test/gtest")
+# SkylineVice svtrace core and AGC decode tables, standalone (no emulator, no title).
+add_executable(svtrace_tests EXCLUDE_FROM_ALL
+	"${KYTY_TESTS_DIR}/SvTraceTests.cpp"
+	"${KYTY_SOURCE_DIR}/trace/svtrace.cpp"
+	"${KYTY_SOURCE_DIR}/trace/svtraceControl.cpp"
+	"${KYTY_SOURCE_DIR}/trace/svtraceStack.cpp"
+	"${KYTY_SOURCE_DIR}/trace/svtraceAgcDecode.cpp"
+	"${KYTY_SOURCE_DIR}/trace/svtraceAgc.cpp")
+target_compile_definitions(svtrace_tests PRIVATE SVTRACE_STANDALONE=1)
+target_include_directories(svtrace_tests PRIVATE ${inc_headers} "${CMAKE_BINARY_DIR}")
+target_link_libraries(svtrace_tests kyty_test_gtest)
 target_sources(virtual_memory_allocation_tests PRIVATE "${KYTY_TESTS_DIR}/TrinityTests.cpp")
 target_link_libraries(virtual_memory_allocation_tests kyty_test_gtest)
 

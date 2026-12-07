@@ -61,6 +61,7 @@ pub(crate) struct ArchiveComposition {
     pub(crate) anim_img_filter: Option<AnimImgFilterBindings>,
     pub(crate) bink_effect: Option<BinkEffect>,
     pub(crate) bink_views: Option<BinkPassViews>,
+    pub(crate) bink_draws: Option<crate::startup_bink_draw::DrawPasses>,
     pub(crate) bink_script: Option<BinkScriptEffect>,
     pub(crate) footage: Option<crate::startup_footage::FootageOwner>,
     pub(crate) im: Option<StartupIm>,

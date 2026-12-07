@@ -17,7 +17,7 @@ use crate::startup_ui_ingress::{
     UiBatchKey, UiBoundTexture, UiGuestRead, UiIngressFrame, UiPreparedBatch, ordinary_targets,
 };
 use crate::startup_ui_material::{UiMaterialBranch, UiTransformRows};
-use crate::startup_ui_mesh::UiIndexedDraw;
+use crate::startup_ui_mesh::{UiDrawInstances, UiIndexedDraw};
 
 #[path = "startup_ui_transform.rs"]
 pub(crate) mod transform;
@@ -29,6 +29,23 @@ mod composite;
 #[path = "startup_bink_ui_frame.rs"]
 pub(crate) mod bink_ui_frame;
 pub(crate) use composite::prebuild_fade_pipeline;
+// Movie draws target the same ordered UI pass as the surrounding layer.
+pub(crate) fn movie_bound_target() -> anyhow::Result<(usize, usize)> {
+    composite::bound_target()
+}
+pub(crate) unsafe fn begin_direct_movie(image: usize, target: usize, flags: usize, ba: u64) -> anyhow::Result<u32> {
+    let pushed = unsafe { composite::begin_wrapped_movie(image as *const u8, [target, 0, ba as usize, flags])? };
+    Ok(0x100 | pushed)
+}
+pub(crate) unsafe fn end_direct_movie(image: usize, target: usize, metadata: usize) -> anyhow::Result<()> {
+    unsafe { composite::dispatch(image as *const u8, composite::op::MOVIE_END, [target, metadata, 0, 0])? };
+    Ok(())
+}
+pub(crate) unsafe fn unbind_missing_movie(image: usize) -> anyhow::Result<()> {
+    unsafe { composite::dispatch(image as *const u8, composite::op::BIND, [0, 0, 0, 0])? };
+    unsafe { composite::dispatch(image as *const u8, composite::op::TAKE_DIRTY, [0; 4])? };
+    Ok(())
+}
 // === end package 12b ===
 // === package 12c (temporary group target + typed surface restore; owner: startup_ui_restore.rs) ===
 #[path = "startup_ui_restore.rs"]
@@ -530,6 +547,13 @@ pub(crate) unsafe fn record_prepared_ordered_draw(
         );
         let content = &mut ui.ordered_content;
         let scope = content.require_scope(image, child_rbp)?;
+        let trace = sv_core::svtrace::on().then(|| {
+            let instances = match draw.indices.instances {
+                UiDrawInstances::Single => 1,
+                UiDrawInstances::Instanced(count) => u64::from(count),
+            };
+            (draw.indices.index_count, instances, draw.state.title_color.get(), draw.selector, ui.frame)
+        });
         // Pre-poison so panic unwind cannot leave an apparently recordable frame.
         content.failed = true;
         let result = (|| {
@@ -629,6 +653,19 @@ pub(crate) unsafe fn record_prepared_ordered_draw(
             }
         })();
         content.failed = result.is_err();
+        if let (Ok(()), Some((count, instances, title_color, selector, generation))) = (&result, trace) {
+            // Owner of the selected ordinary batch draw: replaces the stock
+            // RendererDrawIndexed call at SubmitRetailUiIndexedBatch.
+            sv_core::svtrace::emit("native.draw", |e| {
+                e.site(sv_core::sym!("SubmitRetailUiIndexedBatch") as u64)
+                    .owner("ui.indexed_batch")
+                    .u("count", u64::from(count))
+                    .u("instances", instances)
+                    .x("title_color", title_color as u64)
+                    .x("selector", u64::from(selector))
+                    .generation(u64::from(generation.epoch()));
+            });
+        }
         result
     })
 }

@@ -756,6 +756,21 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
             *access = next;
             let output_image = *binding.image;
             frame.commands.retain(recording.key(), Arc::new(retained))?;
+            // The thunk owns 081A8A40's entry; the engine site is its caller's call
+            // (051D9200's draw, return ReturnRetailUiVideoFrameTextureDraw).
+            sv_core::svtrace::emit("native.draw", |e| {
+                e.site(call.return_elf as u64 - 5)
+                    .chain(&[call.return_elf as u64])
+                    .owner("bink.ui_video_quad")
+                    .u("count", VERTEX_COUNT as u64)
+                    .target(vk::Handle::as_raw(output_image), binding.format.as_raw(), extent.width, extent.height)
+                    .x("source_backing", call.texture as u64)
+                    .x("movie", u64::from(hash))
+                    .u("variation", variation as u64)
+                    .u("recipe", u64::from(recipe))
+                    .pipeline(vk::Handle::as_raw(draw.pipeline))
+                    .generation(recording.key().generation());
+            });
             Ok(format!(
                 "bink_ui_frame_bind movie={hash:08x} source_backing={:#x} source_view={record:#x}/{source_view:?} format={source_format:?} variation={variation} recipe={recipe} output={output_view:#x}/{output_image:?} recording={:?}",
                 call.texture, recording.key(),

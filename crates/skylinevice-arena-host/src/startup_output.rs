@@ -2272,6 +2272,17 @@ impl StartupFirstFrame {
     }
 
     fn submit_selected_primary(&mut self, image: *mut u8, regular_frame: bool) -> Result<u64> {
+        let active = self.commands.active().context("missing primary recording for Bink completion drain")?;
+        let key = active.key();
+        let device = crate::vk_device::with_startup_device(|_, _, device| Ok(device.clone()))?;
+        crate::startup_bink_frames::drain(&mut crate::startup_reader_chokes::Recording {
+            device: &device,
+            command: active.command_buffer(),
+            frame: key.generation(),
+            key: Some(key),
+            dynamic_rendering: false,
+            retain: &mut |lease| self.commands.retain(key, lease),
+        }, image.addr())?;
         let (output, primary) = self.primary.take().context("missing selected primary lease")?;
         let image_index = primary.lease.image_index();
         let output_generation = primary.lease.generation();
@@ -3011,6 +3022,8 @@ pub extern "sysv64" fn skylinevice_prepare_startup_bink_views() -> u32 {
             ensure!(*previous == views, "rage_bink views changed before retirement");
             return Ok(1);
         }
+        let effects = archive.composition.effects.as_ref().context("missing rage_bink shader catalog")?;
+        archive.composition.bink_draws = Some(crate::startup_bink_draw::DrawPasses::prepare(&effects.readiness, effect)?);
         eprintln!("SkylineVice published native rage_bink pass views: {views:?}");
         archive.composition.bink_views = Some(views);
         Ok(1)

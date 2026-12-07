@@ -1,4 +1,44 @@
 name	kind	va	size	stock_bytes	evidence
+RetailBinkRingRegistered	site	0x004f6f1a	16	488b0d8730ef09c683b801000000488b	stock Bink ring registration return
+RetailBinkFrameCompleted	site	0x04478631	16	8b83cc060000894334c783e002000000	both sync and async stock decoder finish after frame publish
+RetailBinkSliceWriterCall	site	0x04478d1f	5	e88c430000	video slice writer on the 04492510 true arm
+RetailBinkAlternateSliceWriterCall	site	0x04478d57	5	e8945c0100	video slice writer on the 04492510 false arm
+RetailBinkSliceWriter	function	0x0447d0b0	0		stock Bink1/Bink2 pixel writer dispatcher
+RetailBinkAlternateSliceWriter	function	0x0448e9f0	0		stock alternate pixel writer
+RetailBinkClose	site	0x044790c0	16	4885ff0f848b000000554889e5415741	stock decoder close entry
+RetailBinkRejoinConstPack	site	0x089e0f32	16	c5f857c0c5f8118510ffffffc5f81185	stock Bink constant pack
+RetailBinkStageNativePass	site	0x089e0fbe	16	48833dfa8ca001007405e833f061f70f	stock Bink constant block is complete
+RetailBinkExtractEpilogue	site	0x089e0af2	16	498b0424483b45d00f859905000089d8	stock extraction success/canary return
+RetailBinkOffscreenExtractCall	site	0x02d20c4a	16	e861fecb0584c00f84e3030000c5fa10	stock offscreen presenter
+RetailBinkDirectExtractCall	site	0x052113e6	16	e8c5f67c0384c00f8493010000c5fa10	stock direct UI presenter
+RetailBinkOffscreenVertices	site	0x02d20d3a	16	e8d1b53dfd48833d798f6c07004c8d25	four authored vertices
+RetailBinkDirectVertices	site	0x052114f9	16	e812aeeefa488d0d0ba45a09c5f8284d	three authored vertices
+RetailBinkOffscreenDraw	site	0x02d20ed4	16	e8773b35fd4d8bbe18210100418b07a9	stock offscreen draw
+RetailBinkOffscreenVertexCleanup	site	0x02d20f26	16	498b86402501004885c0742d482b0557	stock vertex cleanup after command-ring credit checks
+RetailBinkDirectVertexCleanup	site	0x011ed421	16	488b83402501004885c0742d482b055c	stock vertex cleanup after command-ring credit checks
+RetailBinkDirectDrawHelper	site	0x011ed3a0	16	554889e54157415653508b8710210100	stock rect draw wrapper
+RetailBinkDirectDraw	site	0x05211574	16	e827befdfbe862fd14fc488b5d884c8b	stock direct draw
+RetailBinkAlphaClearValue	global	0x09d7b210	0		alpha lane 089E0BBA clear value
+RetailBinkOffscreenSelect	site	0x02d20b98	16	4c8ba0d8ffffff4c89e7e899b14cfe4c	offscreen target in r15 before console ctx writes
+RetailBinkOffscreenAdmission	site	0x02d20bd3	16	488b43084885c00f845a0400008a90c4	stock offscreen movie and bank predicates
+RetailBinkOffscreenAuthor	site	0x02d20c91	16	488bb8d8ffffff488b05d9aba90b4839	stock alpha in r15d and original four corners in frame
+RetailBinkOffscreenCpuTail	site	0x02d20f92	16	8b8300050000a808741b48837b080074	stock request-state tail
+RetailBinkOffscreenResetConfig	site	0x02d20fa3	16	e8380364fe8b830005000083e0f78983	context-only restore for stock shader configuration
+RetailBinkOffscreenResetFlag	site	0x02d21006	16	80b82c220100017507c6802c22010000	context-only flag reset
+RetailBinkOffscreenEpilogue	site	0x02d21016	16	488b01483b45d00f852f0100004883c4	stock cookie and epilogue
+RetailBinkOffscreenFallbackClear	site	0x02d21106	16	c6872421010001c5f857c031c94531c0	stock flagged clear, rdx = actual clear value
+RetailBinkOffscreenClearDone	site	0x02d2111e	16	e994feffff41bc0000000e418b074421	stock clear success continuation
+RetailBinkDirectState	site	0x05210d87	7	488b80d8ffffff	direct movie camera selected before console-only state setup
+RetailBinkDirectHdrGate	site	0x05210f65	7	803d48ac5a0901	preserved direct movie LUT and playback gates
+RetailBinkDirectAuthor	site	0x05211447	7	4c8bb8d8ffffff	authored direct rectangle after tint and size calculation
+RetailBinkDirectRejected	site	0x05211586	15	48833d32871d05007405e86beadefa	stock false path after the presenter returns
+RetailBinkDirectCameraRestore	site	0x05211782	8	488b7db0483bbd78	stock direct movie camera restore
+RetailBinkDirectCache	site	0x052112ad	8	4963476c488d1480	skip console cache writes only for native registered planes
+RetailBinkDirectPostCache	site	0x052113a4	9	31c0418687b6010000	stock reset of direct movie busy byte
+RetailBinkDirectWrappedCall	site	0x05210a60	5	e8db19fdff	wrapped direct movie selects its target before hash dispatch
+RetailBinkDirectWrappedRestore	site	0x05210aa1	5	e94a1cfdff	wrapped direct movie restore after stock epilogue
+RetailBinkNoWrappedTarget	site	0x05210bc3	7	488b98d8ffffff	wrapped movie has no target; native logical unbind
+RetailBinkVideoReturn	site	0x05210c27	8	498b4500483b45d0	stock canary check and return for video record
 FrameCompletionQueryEntry	site	0x00000070	16	554889e5415741564155415453504889	tools/title-startup/installers/frame/attach_ps5_frame_completion.py: FrameCompletionQueryEntry
 PedSamplerStockReplayCall	site	0x00001050	16	554889e541574156415541545350448b	tools/title-startup/installers/effects/attach_ps5_row180_ped_samplers.py: PedSamplerStockReplayCall
 NullVirtual_ret	site	0x000012d0	16	c331c0c3cccccccccccccccccccccccc	tools/title-startup/installers/abi/attach_ps5_arena.py: NullVirtual_ret

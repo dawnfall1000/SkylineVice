@@ -24,6 +24,7 @@ from pathlib import Path
 
 from installers.quality import attach_ps5_quality_live as quality_live
 from installers.abi import attach_ps5_return_words as return_words
+from installers.ui import attach_ps5_bink_frames as bink_frames
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
 from installers.stream.attach_ps5_txd_scatter import EXPORT as TXD_SCATTER, install_txd_scatter
 from installers.prim.attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
@@ -716,6 +717,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + SAMPLER_OWNER_EXPORTS  # r77 claiming 0394D3F0 owner; append only
         + SHADER_INSTANCE  # r77 drawable shader-instance effect + view guard; append only
         + (scheduler_mode.EXPORT,)
+        + bink_frames.EXPORTS  # r77 stock codec completion and native movie passes; append only
         + (SF_HAL_INIT_EXPORT,)  # r78 Scaleform HAL init + ring frontier log; append only
     )
     if observe_map_stream:
@@ -2536,14 +2538,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    site = pe_sym("GuardRetailBinkDecodedPlaneConsumer")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_bink_native_owner"))
-    code.extend(bytes.fromhex("85c074020f0b4180bd0102000001"))
-    jump(thunk, site + 8)
-    scene_code.extend(code)
-    app_retarget(site, "4180bd0102000001", thunk, b"\xe9")
+    bink_frames.install(scene_code, scene_code_rva,
+                        tuple(va + iat + 8 * names.index(name) for name in bink_frames.EXPORTS),
+                        ANYPS5_TLS_INDEX_RVA, read_instructions, app_retarget)
 
     # ArenaSite110 (081A8AFC) is no longer guarded: every 081A8A40 call enters
     # the native owner at its entry (attach_ps5_bink_ui_frame.py), which serves

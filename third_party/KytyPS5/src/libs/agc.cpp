@@ -23,26 +23,7 @@
 #include "kernel/pthread.h"
 #include "libs/errno.h"
 #include "libs/libs.h"
-#include "trace/svtrace.h"
-
-// SkylineVice render trace: every AGC import records its guest caller while a capture is armed.
-#undef PRINT_NAME
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define PRINT_NAME()                                                                               \
-	do {                                                                                           \
-		if (PRINT_NAME_ENABLED) {                                                                  \
-			Libs::PrintName(g_library, g_module, __func__);                                        \
-		}                                                                                          \
-		if (SvTrace::On(SvTrace::Channel::Agc)) {                                                  \
-			SvTrace::Chain sv_chain;                                                               \
-			SvTrace::CaptureChain(__builtin_return_address(0), __builtin_frame_address(0),         \
-			                      sv_chain);                                                       \
-			SvTrace::SetCurrentCall(SvTrace::Event(SvTrace::Channel::Agc, "agc.call")              \
-			                            .S("fn", __func__)                                         \
-			                            .C(sv_chain)                                               \
-			                            .Commit());                                                \
-		}                                                                                          \
-	} while (false)
+#include "trace/svtraceAgc.h"
 #include "loader/systemContent.h"
 #if defined(SKYLINEVICE_KYTY_BRIDGE)
 #include "sv_kyty_bridge.h"
@@ -356,8 +337,8 @@ struct CommandBuffer {
 		}
 		auto* ret_ptr = cursor_up;
 		cursor_up += size_dw;
-		if (SvTrace::On(SvTrace::Channel::Agc)) {
-			SvTrace::NoteCommandWrite(ret_ptr, size_dw, SvTrace::CurrentCall());
+		if (SvTrace::Agc::Tracing()) {
+			SvTrace::Agc::NoteAlloc(ret_ptr, size_dw);
 		}
 		return ret_ptr;
 	}
@@ -1685,14 +1666,29 @@ AgcDriverQueryResourceRegistrationUserMemoryRequirements(uint64_t* size_in_bytes
 	return 0x8a6c9018u;
 }
 
-int KYTY_SYSV_ABI AgcDriverRegisterOwner() {
+int KYTY_SYSV_ABI AgcDriverRegisterOwner(uint32_t* owner_handle, const char* name) {
 	PRINT_NAME();
+
+	// Parameters as in AnyPS5 Registration.cpp (svtrace decodes them); still unavailable.
+	(void)owner_handle;
+	(void)name;
 
 	return static_cast<int>(0x8a6c9018u);
 }
 
-int KYTY_SYSV_ABI AgcDriverRegisterResource() {
+int KYTY_SYSV_ABI AgcDriverRegisterResource(uint32_t* resource_handle, uint32_t owner_handle,
+                                             const void* memory, uint64_t size, const char* name,
+                                             uint32_t type, uint64_t user_data) {
 	PRINT_NAME();
+
+	// Parameters as in AnyPS5 Registration.cpp (svtrace decodes them); still unavailable.
+	(void)resource_handle;
+	(void)owner_handle;
+	(void)memory;
+	(void)size;
+	(void)name;
+	(void)type;
+	(void)user_data;
 
 	return static_cast<int>(0x8a6c9018u);
 }
@@ -1705,8 +1701,10 @@ int KYTY_SYSV_ABI AgcDriverUnregisterOwnerAndResources(uint32_t owner_handle) {
 	return static_cast<int>(0x8a6c9018u);
 }
 
-int KYTY_SYSV_ABI AgcDriverUnregisterResource() {
+int KYTY_SYSV_ABI AgcDriverUnregisterResource(uint32_t resource_handle) {
 	PRINT_NAME();
+
+	(void)resource_handle;
 
 	return static_cast<int>(0x8a6c9018u);
 }

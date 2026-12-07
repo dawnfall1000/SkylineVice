@@ -39,6 +39,10 @@ pub(crate) struct RegularUiState {
 }
 
 impl RegularUiState {
+    pub(crate) fn accepts_movie_draw(&self, key: FrameGeneration) -> bool {
+        self.frame == key && !self.restored && self.output.is_some()
+    }
+
     pub(super) fn take_primary_write(&mut self) -> Option<RegularPrimaryWrite> {
         self.primary_write.take()
     }
@@ -157,6 +161,27 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
             };
             ensure!(blit.as_ref().is_none_or(|recorded| recorded.frame == pass.frame),
                 "rectangle belongs to a different recording");
+            // The bridge at BeginRegularUiPrepassState resumes at
+            // PrepareRegularUiOutputLocalsAfterPrepass, skipping the stock mode-15
+            // im blit call at DrawRegularUiBlitTriangle (5 bytes before it).
+            let recorded = blit.is_some();
+            sv_core::svtrace::emit(if recorded { "native.draw" } else { "native.skip" }, |e| {
+                e.site(sv_core::sym!("BeginRegularUiPrepassState") as u64)
+                    .replaces(sv_core::sym!("PrepareRegularUiOutputLocalsAfterPrepass") as u64 - 5)
+                    .owner("ui.regular_blit")
+                    .u("count", 3)
+                    .u("mode", 15)
+                    .generation(u64::from(pass.frame.epoch()));
+                if let Some((output, _)) = pass.color.as_ref() {
+                    let binding = output.binding();
+                    e.target(color as u64, binding.format.as_raw(), binding.extent.width, binding.extent.height);
+                } else {
+                    e.x("title_color", color as u64);
+                }
+                if !recorded {
+                    e.s("reason", "selected primary: no colour bound, stock writes nothing");
+                }
+            });
             // CF60..CF6D initialize the entire stock immediate local. The
             // native upload replaces the guest immediate ring, leaving no
             // outstanding primitive or stage-side binding after the draw.

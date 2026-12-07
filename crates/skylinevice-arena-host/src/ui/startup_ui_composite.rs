@@ -251,7 +251,7 @@ pub unsafe extern "sysv64" fn skylinevice_thread_render_state(
     .unwrap_or(2)
 }
 
-unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -> Result<u32> {
+pub(super) unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -> Result<u32> {
     match operation {
         op::RANGE => unsafe { switch_ordered_range(image, p[0]) },
         op::MOVIE_BEGIN => unsafe { begin_wrapped_movie(image, p) },
@@ -529,7 +529,7 @@ unsafe fn refuse_alternate_composite(
 // the existing offscreen color lease can be rebound without changing where
 // the subsequent ordinary Scaleform draw records. A distinct movie-layer
 // target or depth configuration needs its own draw-time lease publication.
-unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Result<u32> {
+pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Result<u32> {
     let [target, rg, ba, flags] = p;
     with_state(|state| {
         ensure!(state.wrapped_movie.is_none(), "nested wrapped movie binding");

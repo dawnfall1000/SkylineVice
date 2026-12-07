@@ -38,6 +38,10 @@ mod renderer_output;
 mod renderer_resources;
 #[path = "ui/startup_bink.rs"]
 mod startup_bink;
+#[path = "ui/startup_bink_frames.rs"]
+mod startup_bink_frames;
+#[path = "ui/startup_bink_draw.rs"]
+mod startup_bink_draw;
 #[path = "post/startup_blur_resources.rs"]
 mod startup_blur_resources;
 #[path = "post/startup_blurred_edges.rs"]
