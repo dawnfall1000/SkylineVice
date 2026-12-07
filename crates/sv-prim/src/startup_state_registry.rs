@@ -64,27 +64,27 @@ pub struct Interner {
     pub ids: usize,
 }
 
-pub const COLOR: Interner = Interner {
-    base: 0x0E38_77F0,
+pub static COLOR: std::sync::LazyLock<Interner> = std::sync::LazyLock::new(|| Interner {
+    base: sv_core::sym!("WitnessR51S11ProbesG86"),
     key_off: 0x1812,
     key_len: 68,
     refcount_off: 0x1010,
     ids: 512,
-};
-pub const DEPTH: Interner = Interner {
-    base: 0x0E38_51E0,
+});
+pub static DEPTH: std::sync::LazyLock<Interner> = std::sync::LazyLock::new(|| Interner {
+    base: sv_core::sym!("StateRegistryDepthInternerBase_0E3851E0"),
     key_off: 0x0CBA,
     key_len: 24,
     refcount_off: 0x0880,
     ids: 270,
-};
-pub const RASTER: Interner = Interner {
-    base: 0x0E38_4990,
+});
+pub static RASTER: std::sync::LazyLock<Interner> = std::sync::LazyLock::new(|| Interner {
+    base: sv_core::sym!("StateRegistryRasterInternerBase_0E384990"),
     key_off: 0x036C,
     key_len: 16,
     refcount_off: 0x0280,
     ids: 78,
-};
+});
 
 /// `SamplerDescriptorCpuTable`: pointer to the 0x800-byte console S# table.
 pub static SAMPLER_TABLE_CELL: sv_core::startup_symbols::Address =
@@ -924,7 +924,7 @@ fn entry_state<T: Copy>(entry: &Entry<T>) -> Result<T> {
 /// # Safety
 /// `image` must be the title image.
 pub unsafe fn color_state(image: usize, id: u32) -> Result<Option<ColorBlendState>> {
-    let Some(key) = (unsafe { live_key::<68>(image, COLOR, id) }) else {
+    let Some(key) = (unsafe { live_key::<68>(image, *COLOR, id) }) else {
         return Ok(None);
     };
     with_registry(image, |r| {
@@ -938,7 +938,7 @@ pub unsafe fn color_state(image: usize, id: u32) -> Result<Option<ColorBlendStat
 /// # Safety
 /// `image` must be the title image.
 pub unsafe fn depth_state(image: usize, id: u32) -> Result<Option<DepthStencilState>> {
-    let Some(key) = (unsafe { live_key::<24>(image, DEPTH, id) }) else {
+    let Some(key) = (unsafe { live_key::<24>(image, *DEPTH, id) }) else {
         return Ok(None);
     };
     with_registry(image, |r| {
@@ -955,7 +955,7 @@ pub unsafe fn depth_state(image: usize, id: u32) -> Result<Option<DepthStencilSt
 /// # Safety
 /// `image` must be the title image.
 pub unsafe fn raster_state(image: usize, id: u32) -> Result<Option<RasterState>> {
-    let Some(key) = (unsafe { live_key::<16>(image, RASTER, id) }) else {
+    let Some(key) = (unsafe { live_key::<16>(image, *RASTER, id) }) else {
         return Ok(None);
     };
     with_registry(image, |r| {
@@ -1385,9 +1385,9 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_state_is_native(
             return 0;
         };
         let table = match kind {
-            KIND_COLOR => COLOR,
-            KIND_DEPTH => DEPTH,
-            KIND_RASTER => RASTER,
+            KIND_COLOR => *COLOR,
+            KIND_DEPTH => *DEPTH,
+            KIND_RASTER => *RASTER,
             _ => return 0,
         };
         u32::from(

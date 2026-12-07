@@ -68,21 +68,27 @@ pub const NATIVE: u32 = 1;
 pub const STOP: u32 = 2;
 
 const SHIFT: usize = 0x10000;
-const VIEW_VTABLE_ELF: usize = 0x0A29_5F50;
+fn view_vtable_elf() -> usize {
+    sv_core::sym!("PrimPoolviewsViewVtableElf_0A295F50")
+}
 const VIEW_TYPE_RAW: u8 = 0x14;
-pub const BUFFER_ENCODER: u32 = 0x025D_1FC0;
-pub const TYPED_ENCODER: u32 = 0x025D_21D0;
+pub fn buffer_encoder() -> u32 {
+    sv_core::sym!("EncodeRetailRawBufferViewDescriptor") as u32
+}
+pub fn typed_encoder() -> u32 {
+    sv_core::sym!("EncodeRetailTypedBufferViewDescriptor") as u32
+}
 
 /// Exact return words (ELF) this owner serves, with the constructor they return into.
-pub const ADMITTED: [(u32, u32, &str); 2] = [
-    (BUFFER_ENCODER, 0x025D_1F92, "025D1EF0 buffer view (call 025D1F8D)"),
-    (TYPED_ENCODER, 0x025D_20F2, "025D2050 index/raw view (call 025D20ED)"),
-];
+pub static ADMITTED: std::sync::LazyLock<[(u32, u32, &str); 2]> = std::sync::LazyLock::new(|| [
+    (buffer_encoder(), sv_core::sym!("PoolViewBufferAdmittedReturn") as u32, "025D1EF0 buffer view (call 025D1F8D)"),
+    (typed_encoder(), sv_core::sym!("PoolViewTypedAdmittedReturn") as u32, "025D2050 index/raw view (call 025D20ED)"),
+]);
 /// Callers served by an existing callsite arm (stock replay here keeps that precedence).
-pub const PRECEDENCE: [(u32, u32, &str); 2] = [
-    (BUFFER_ENCODER, 0x0853_097E, "row-252 F10 drain 08530979 (startup_row252_placement)"),
-    (TYPED_ENCODER, 0x0853_09E1, "row-252 F10 drain 085309DC (startup_row252_placement)"),
-];
+pub static PRECEDENCE: std::sync::LazyLock<[(u32, u32, &str); 2]> = std::sync::LazyLock::new(|| [
+    (buffer_encoder(), sv_core::sym!("PrimPoolviewsCallerReturn_0853097E") as u32, "row-252 F10 drain 08530979 (startup_row252_placement)"),
+    (typed_encoder(), sv_core::sym!("PrimPoolviewsCallerReturn_085309E1") as u32, "row-252 F10 drain 085309DC (startup_row252_placement)"),
+]);
 
 /// Engine format codes of the typed index views and their AGC ids (`MapRetailBufferViewFormat`).
 const INDEX16: (u8, u32) = (0x39, 0x0B);
@@ -97,8 +103,8 @@ pub enum Encoder {
 impl Encoder {
     fn entry(self) -> u32 {
         match self {
-            Self::Buffer => BUFFER_ENCODER,
-            Self::Typed => TYPED_ENCODER,
+            Self::Buffer => buffer_encoder(),
+            Self::Typed => typed_encoder(),
         }
     }
 }
@@ -214,7 +220,7 @@ fn record_matches(image: usize, view: usize, root: usize) -> bool {
     }
     // SAFETY: both pointers come from the stock constructor at the checked entry.
     unsafe {
-        rd::<usize>(view) == image + SHIFT + VIEW_VTABLE_ELF
+        rd::<usize>(view) == image + SHIFT + view_vtable_elf()
             && rd::<usize>(view + 8) == root
             && rd::<u8>(view + 0x10) == VIEW_TYPE_RAW
             && rd::<usize>(view + 0x18) == 0

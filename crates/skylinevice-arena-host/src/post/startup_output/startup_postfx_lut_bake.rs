@@ -45,7 +45,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_postfx_lut_bake(
 ) -> u32 {
     effect_bridge_result("postfx LUT bake context", || {
         ensure!(!image.is_null() && !receiver.is_null(), "missing postfx LUT bake receiver");
-        ensure!(unsafe { image.add(0x0d70_f3f0).cast::<usize>().read_unaligned() } == receiver.addr(),
+        ensure!(unsafe { image.add(sv_core::sym!("ArenaAttachGlobal550") + 0x10000).cast::<usize>().read_unaligned() } == receiver.addr(),
             "postfx LUT bake receiver changed");
         let word = |offset| unsafe { receiver.add(offset).cast::<usize>().read_unaligned() };
         if word(0x98b0) != 0 {
@@ -55,7 +55,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_postfx_lut_bake(
         let (mode_image, output) = SDR_MODE.lock().ok().context("LUT display policy lock poisoned")?
             .context("no verified selected SDR mode for LUT bake")?;
         ensure!(mode_image == image.addr() && unsafe { app_title_mode(image) } == output.title_mode
-            && unsafe { image.add(0x0e7c_bbb4).read() } == 0,
+            && unsafe { image.add(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000).read() } == 0,
             "selected LUT bake display policy changed");
         ensure!(word(0x9ec8) == 0 && word(0x9ed0) == 0,
             "LUT bake receiver already owns a legacy volume");
@@ -185,9 +185,9 @@ pub(super) unsafe fn create_lut_bake_context(
         );
         Ok(name_hash(bytes))
     };
-    let data_key = name(0x09c6_e09e, b"g_BakeLUTData")?;
-    let output_key = name(0x09c6_fd22, b"ColorLUTOutput")?;
-    let texture_key = name(0x09c6_b21b, b"ColorLUTOutputTexture")?;
+    let data_key = name(sv_core::sym!("PostfxLutBakeTable_09C5E09E") + 0x10000, b"g_BakeLUTData")?;
+    let output_key = name(sv_core::sym!("PostfxLutBakeTable_09C5FD22") + 0x10000, b"ColorLUTOutput")?;
+    let texture_key = name(sv_core::sym!("PostfxLutBakeTable_09C5B21B") + 0x10000, b"ColorLUTOutputTexture")?;
     let data = input
         .semantic(3, data_key)
         .context("missing g_BakeLUTData")?;
@@ -242,21 +242,21 @@ pub(super) unsafe fn create_lut_bake_context(
     };
     let mut hdr_tone = [0; 7];
     hdr_tone[..4].copy_from_slice(&std::array::from_fn::<_, 4, _>(|i| {
-        word(0x09ab_db30 + i * 4)
+        word(sv_core::sym!("PostfxLutBakeTable_09AADB30") + 0x10000 + i * 4)
     }));
-    hdr_tone[4] = word(0x09ac_3460);
-    hdr_tone[5] = word(0x09ac_3464);
+    hdr_tone[4] = word(sv_core::sym!("PostfxLutBakeTable_09AB3460") + 0x10000);
+    hdr_tone[5] = word(sv_core::sym!("PostfxLutBakeTable_09AB3464") + 0x10000);
     hdr_tone[6] = 0x43fa_0000;
-    let mut ui_adjustment = [word(0x09c8_a2dc); 29];
+    let mut ui_adjustment = [word(sv_core::sym!("RegularUiSkylinevicePrepareRegularUiOutputImageOperand2") + 0x10000); 29];
     ui_adjustment[12..16].fill(0);
     for (i, dst) in ui_adjustment[24..27].iter_mut().enumerate() {
-        *dst = word(0x09ac_8d60 + i * 4);
+        *dst = word(sv_core::sym!("PostfxLutBakeTable_09AB8D60") + 0x10000 + i * 4);
     }
-    ui_adjustment[27] = word(0x09ac_5c10);
-    ui_adjustment[28] = word(0x09ac_5c14);
+    ui_adjustment[27] = word(sv_core::sym!("PostfxLutBakeTable_09AB5C10") + 0x10000);
+    ui_adjustment[28] = word(sv_core::sym!("PostfxLutBakeTable_09AB5C14") + 0x10000);
     let parameters = LutBakeParameters {
-        primary_transfer: transfer(3, 0x09ab_b580),
-        hdr_transfer: transfer(1, 0x09ab_ab70),
+        primary_transfer: transfer(3, sv_core::sym!("PostfxLutBakeTable_09AAB580") + 0x10000),
+        hdr_transfer: transfer(1, sv_core::sym!("PostfxLutBakeTable_09AAAB70") + 0x10000),
         hdr_tone,
         ui_adjustment,
     };

@@ -13,7 +13,9 @@ use std::{ops::Range, sync::Arc};
 
 static LEGACY_IM_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailLateImRecipeEffect") + 0x10000);
-const VERTEX_DESTINATION: u32 = 0x0e7b_b878;
+fn vertex_destination() -> u32 {
+    sv_core::sym!("RetailImRectangleVertexRecipeOwner") as u32
+}
 const VERTEX_WORDS: &[u32] = &[0x0000_0300, 0x6001_8e06, 0x7002_0807];
 const ATTACHMENTS: [u8; 9] = [0x1c, 0, 0, 0, 0, 0, 0, 0, 0];
 
@@ -104,14 +106,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
         );
         let tail = archive.composition.default_tail.as_ref().context("missing default vertex owner")?;
         let vertex_slot = tail.vertex_slots.iter().find_map(|&(destination, slot)| {
-            (destination == VERTEX_DESTINATION).then_some(slot)
+            (destination == vertex_destination()).then_some(slot)
         }).context("missing TXD im vertex slot")?;
         ensure!(
             im.recipes.get(vertex_slot).copied() == Some(VERTEX_WORDS)
                 && tail.prepared.registrations().iter().any(|entry| matches!(
                     entry,
                     RecipeRegistration::Vertex { destination, key }
-                        if *destination == VERTEX_DESTINATION && key.words == VERTEX_WORDS
+                        if *destination == vertex_destination() && key.words == VERTEX_WORDS
                 )),
             "TXD im vertex declaration changed"
         );

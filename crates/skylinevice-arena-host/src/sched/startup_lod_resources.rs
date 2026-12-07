@@ -14,25 +14,37 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const SPHERE_VERTEX: u32 = 0x02c1_8c35;
-const SPHERE_INDEX: u32 = 0x02c1_8c73;
-const RECT_INDEX: u32 = 0x0253_35bb;
-const VOLUME_INDEX: u32 = 0x0253_363f;
-const STRUCTURED_BUFFER: u32 = 0x0253_370a;
-const STRUCTURED_OWNER: usize = 0x0b9a_45d8;
+fn sphere_vertex() -> u32 {
+    sv_core::sym!("ArenaAttachAnchor966") as u32
+}
+fn sphere_index() -> u32 {
+    sv_core::sym!("ArenaAttachAnchor968") as u32
+}
+fn rect_index() -> u32 {
+    sv_core::sym!("ArenaAttachAnchor970") as u32
+}
+fn volume_index() -> u32 {
+    sv_core::sym!("ArenaAttachAnchor973") as u32
+}
+fn structured_buffer() -> u32 {
+    sv_core::sym!("ArenaAttachAnchor976") as u32
+}
+fn structured_owner() -> usize {
+    sv_core::sym!("LodResourcesStructuredOwner_0B9A45D8")
+}
 const ROTATING_SLOTS: usize = 3;
 const GEOMETRY_COUNT: usize = 14;
 const STRUCTURED_BIT: u32 = 1 << GEOMETRY_COUNT;
 
 // ELF owner, sphere subdivision, variant, in original constructor order.
-const SHAPES: [(usize, u32, bool); 6] = [
-    (0x0b99_c540, 4, false),
-    (0x0b99_c5a0, 4, true),
-    (0x0b99_c560, 3, false),
-    (0x0b99_c5c0, 3, true),
-    (0x0b99_c580, 2, false),
-    (0x0b99_c5e0, 2, true),
-];
+static SHAPES: std::sync::LazyLock<[(usize, u32, bool); 6]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("LodResourcesCell_0B99C540"), 4, false),
+    (sv_core::sym!("LodResourcesCell_0B99C5A0"), 4, true),
+    (sv_core::sym!("LodResourcesCell_0B99C560"), 3, false),
+    (sv_core::sym!("LodResourcesCell_0B99C5C0"), 3, true),
+    (sv_core::sym!("LodResourcesCell_0B99C580"), 2, false),
+    (sv_core::sym!("LodResourcesCell_0B99C5E0"), 2, true),
+]);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LodBufferKind {
@@ -112,9 +124,9 @@ pub static skylinevice_startup_lod_buffer_mask: AtomicU32 = AtomicU32::new(0);
 
 fn geometry_receipt(site: u32, owner: usize) -> Option<(usize, LodBufferKind, u32, u32)> {
     match (site, owner) {
-        (RECT_INDEX, 0x0b9a_4618) => Some((12, LodBufferKind::Index, 6, 2)),
-        (VOLUME_INDEX, 0x0b9a_4628) => Some((13, LodBufferKind::Index, 30, 2)),
-        (SPHERE_VERTEX | SPHERE_INDEX, _) => {
+        (site, owner) if site == rect_index() && owner == sv_core::sym!("ArenaAttachGlobal972") => Some((12, LodBufferKind::Index, 6, 2)),
+        (site, owner) if site == volume_index() && owner == sv_core::sym!("ArenaAttachGlobal975") => Some((13, LodBufferKind::Index, 30, 2)),
+        (site, _) if site == sphere_vertex() || site == sphere_index() => {
             let (shape, &(_, n, variant)) = SHAPES
                 .iter()
                 .enumerate()
@@ -124,7 +136,7 @@ fn geometry_receipt(site: u32, owner: usize) -> Option<(usize, LodBufferKind, u3
             } else {
                 (4 * n * n + 2, 24 * n * n)
             };
-            if site == SPHERE_VERTEX {
+            if site == sphere_vertex() {
                 Some((2 * shape, LodBufferKind::Vertex, vertices, 8))
             } else {
                 Some((2 * shape + 1, LodBufferKind::Index, indices, 2))
@@ -197,7 +209,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lod_buffer(
             .checked_sub(image.addr())
             .and_then(|rva| rva.checked_sub(PE_SHIFT));
         let geometry = owner_elf.and_then(|owner| geometry_receipt(call_elf, owner));
-        if geometry.is_none() && matches!(call_elf, SPHERE_VERTEX | SPHERE_INDEX) {
+        if geometry.is_none() && [sphere_vertex(), sphere_index()].contains(&call_elf) {
             return Ok(3);
         }
 
@@ -244,8 +256,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lod_buffer(
             (1 << index, success)
         } else {
             ensure!(
-                call_elf == STRUCTURED_BUFFER
-                    && owner_elf == Some(STRUCTURED_OWNER)
+                call_elf == structured_buffer()
+                    && owner_elf == Some(structured_owner())
                     && source.is_null()
                     && count == 2
                     && stride == 28,
@@ -327,7 +339,9 @@ pub extern "sysv64" fn skylinevice_retire_startup_lod_buffers(image: *const u8) 
     .unwrap_or(2)
 }
 
-const MARKER_PAIR_RVA: usize = 0x0b9a_48f8 + PE_SHIFT;
+fn marker_pair_rva() -> usize {
+    sv_core::sym!("ArenaAttachGlobal496") + PE_SHIFT
+}
 const MARKER_RECIPES: [(u32, u32, u32); 2] = [(0x3569_acdc, 1, 2), (0x33af_480b, 2, 1)];
 
 /// The immutable engine input to a later recording operation. The original
@@ -372,7 +386,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lod_marker(
         );
         let pair = unsafe {
             image
-                .add(MARKER_PAIR_RVA)
+                .add(marker_pair_rva())
                 .cast::<*const *const u8>()
                 .read_unaligned()
         };
@@ -445,7 +459,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_lod_markers(image: *con
             markers.image == image.addr(),
             "LOD marker retirement image changed"
         );
-        let pair = unsafe { image.add(MARKER_PAIR_RVA).cast::<usize>().read_unaligned() };
+        let pair = unsafe { image.add(marker_pair_rva()).cast::<usize>().read_unaligned() };
         ensure!(markers.pair == pair, "LOD marker retirement pair changed");
         skylinevice_startup_lod_marker_mask.store(0, Ordering::Release);
         let retired = registry.take();

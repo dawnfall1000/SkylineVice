@@ -49,11 +49,15 @@ const STOCK_NULL: u32 = 2;
 const TRAP: u32 = 3;
 
 /// ELF 0A3DB270: vtable stored at shell+0 by 02C199ED..02C19A04.
-const SHELL_VTABLE: usize = 0x0a3d_b270;
+fn shell_vtable() -> usize {
+    sv_core::sym!("Row181VerticesShellVtable_0A3DB270")
+}
 /// 02C199F8/FE zero shell+8..+0x40; 02C19A07 rewrites +0x28 with zero.
 const SHELL_SIZE: usize = 0x40;
 /// First record (count +0, shell +8, layout +0x10); stride 0x18 for all ten.
-const FIRST_RECORD: usize = 0x0b42_3800;
+fn first_record() -> usize {
+    sv_core::sym!("Row181VerticesFirstRecord")
+}
 const RECORD_STRIDE: usize = 0x18;
 const AUTHORED: u32 = 9;
 /// FNV-1a of the 240 stack bytes stored by ELF 02C1691D..02C1699D, all from
@@ -182,7 +186,7 @@ impl Recipe {
 }
 
 fn record_address(image: usize, ordinal: u32) -> usize {
-    image + PE_SHIFT + FIRST_RECORD + RECORD_STRIDE * ordinal as usize
+    image + PE_SHIFT + first_record() + RECORD_STRIDE * ordinal as usize
 }
 
 struct Publication {
@@ -607,7 +611,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_vertices(
                 let vtable = unsafe { read::<usize>(shell) };
                 let body = unsafe { std::slice::from_raw_parts((shell + 8) as *const u8, SHELL_SIZE - 8) };
                 ensure!(
-                    vtable == image + PE_SHIFT + SHELL_VTABLE && body.iter().all(|&byte| byte == 0),
+                    vtable == image + PE_SHIFT + shell_vtable() && body.iter().all(|&byte| byte == 0),
                     "row 181 vertex {ordinal} shell {shell:#x} is not freshly constructed"
                 );
             }
@@ -715,7 +719,7 @@ pub extern "sysv64" fn skylinevice_row181_vertices_status(
     effect_bridge_result("guard row 181 vertex consumer", || {
         ensure!(image != 0, "missing row 181 title image");
         let offset = record
-            .checked_sub(image + PE_SHIFT + FIRST_RECORD)
+            .checked_sub(image + PE_SHIFT + first_record())
             .context("record below row 181 vertex table")?;
         ensure!(
             offset % RECORD_STRIDE == 0 && offset / RECORD_STRIDE < RECIPES.len(),
@@ -945,9 +949,9 @@ mod tests {
     fn row181_vertices_vulkan() -> Result<()> {
         assert!(crate::renderer_resources::skylinevice_initialize_renderer_pool(256));
         // Lazily zeroed pages; only the record table and vtable are touched.
-        let mut fake = vec![0u8; PE_SHIFT + FIRST_RECORD + 0x200];
+        let mut fake = vec![0u8; PE_SHIFT + first_record() + 0x200];
         let image = fake.as_mut_ptr().addr();
-        let vtable = image + PE_SHIFT + SHELL_VTABLE;
+        let vtable = image + PE_SHIFT + shell_vtable();
         let set_record = |ordinal: u32, count: u32, shell: usize| unsafe {
             let record = record_address(image, ordinal);
             (record as *mut u32).write_unaligned(count);
@@ -1016,10 +1020,10 @@ mod tests {
                 );
             }
             // A shell that is not freshly constructed is refused.
-            let other = vec![0u8; PE_SHIFT + FIRST_RECORD + 0x200];
+            let other = vec![0u8; PE_SHIFT + first_record() + 0x200];
             let other_image = other.as_ptr().addr();
             let mut dirty = [0usize; 8];
-            dirty[0] = other_image + PE_SHIFT + SHELL_VTABLE;
+            dirty[0] = other_image + PE_SHIFT + shell_vtable();
             dirty[3] = 1;
             let record = record_address(other_image, 0);
             ((record) as *mut u32).write_unaligned(288);

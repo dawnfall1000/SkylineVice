@@ -27,9 +27,15 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const CALLS: [u32; 2] = [0x041f_fd6b, 0x041f_ff5b];
-const ROOTS: [u32; 2] = [0x0b9a_b658, 0x0b9a_b668];
-const ALIASES: [u32; 2] = [0x0b9a_b660, 0x0b9a_b670];
+fn calls() -> [u32; 2] {
+    [sv_core::sym!("Row180ScaledTargetsPairsAnchor1") as u32, sv_core::sym!("Row180ScaledTargetsPairsAnchor2") as u32]
+}
+fn roots() -> [u32; 2] {
+    [sv_core::sym!("Row180ScaledTargetsTeardownGlobal4") as u32, sv_core::sym!("Row180ScaledTargetsTeardownGlobal6") as u32]
+}
+fn aliases() -> [u32; 2] {
+    [sv_core::sym!("Row180ScaledTargetsCell_0B9AB660") as u32, sv_core::sym!("Row180ScaledTargetsCell_0B9AB670") as u32]
+}
 const OPTIONS: [u8; 10] = [1, 0, 1, 0x1a, 0xff, 0, 1, 0, 0, 0];
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -107,12 +113,12 @@ static OWNERS: Mutex<[Option<Owner>; 2]> = Mutex::new([None, None]);
 pub static skylinevice_startup_row180_scaled_targets_native: AtomicU8 = AtomicU8::new(0);
 
 pub(crate) fn acquire(image: usize, slot_elf: u32) -> Result<Option<Arc<ScaledTarget>>> {
-    let (index, alias) = ROOTS
+    let (index, alias) = roots()
         .iter()
         .position(|&slot| slot == slot_elf)
         .map(|i| (i, false))
         .or_else(|| {
-            ALIASES
+            aliases()
                 .iter()
                 .position(|&slot| slot == slot_elf)
                 .map(|i| (i, true))
@@ -154,7 +160,7 @@ fn spec(extent: vk::Extent2D) -> AttachmentSpec {
 }
 
 unsafe fn guest_slots(image: usize, index: usize) -> [usize; 2] {
-    [ROOTS[index], ALIASES[index]].map(|slot| {
+    [roots()[index], aliases()[index]].map(|slot| {
         // SAFETY: the bridge supplies a live matching PE mapping containing both cells.
         unsafe { ptr::read_unaligned((image + PE_SHIFT + slot as usize) as *const usize) }
     })
@@ -168,7 +174,7 @@ unsafe fn prepare(
     prior: usize,
     usage: u32,
 ) -> Result<u32> {
-    let index = CALLS
+    let index = calls()
         .iter()
         .position(|&call| call == site)
         .context("unknown row 180 scaled target producer")?;
@@ -226,7 +232,7 @@ unsafe fn prepare(
             owner.root = Some(target);
             eprintln!(
                 "SkylineVice row 180 scaled target {:08X}/{:08X} {}x{} B10G11R11_UFLOAT_PACK32",
-                ROOTS[index], ALIASES[index], dimensions.width, dimensions.height
+                roots()[index], aliases()[index], dimensions.width, dimensions.height
             );
             NATIVE
         }
@@ -234,7 +240,7 @@ unsafe fn prepare(
             owner.root = None;
             eprintln!(
                 "SkylineVice row 180 scaled target {:08X} allocation failed: {error:#}",
-                ROOTS[index]
+                roots()[index]
             );
             NULL_RESULT
         }
@@ -282,7 +288,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_scaled_target(
     image: usize,
     root_slot_elf: u32,
 ) -> u32 {
-    let Some(index) = ROOTS.iter().position(|&slot| slot == root_slot_elf) else {
+    let Some(index) = roots().iter().position(|&slot| slot == root_slot_elf) else {
         return INVALID;
     };
     if image == 0 {

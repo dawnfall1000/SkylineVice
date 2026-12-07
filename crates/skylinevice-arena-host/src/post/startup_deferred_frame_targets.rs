@@ -27,64 +27,65 @@ struct Factory {
     clear: [f32; 4],
 }
 
-const FACTORIES: [Factory; 8] = [
+const FACTORY_COUNT: usize = 8;
+static FACTORIES: std::sync::LazyLock<[Factory; FACTORY_COUNT]> = std::sync::LazyLock::new(|| [
     Factory {
-        root: 0x0d6f_abc0,
-        view: 0x0bf0_3180,
+        root: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal29"),
+        view: sv_core::sym!("DeferredFrameTargetsCell_0BF03180"),
         format: 0x1d,
         passes: (0x28, 0xaa),
         clear: [0.; 4],
     },
     Factory {
-        root: 0x0d6f_abc8,
-        view: 0x0bf0_3188,
+        root: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal5"),
+        view: sv_core::sym!("DeferredFrameTargetsCell_0BF03188"),
         format: 0x1c,
         passes: (0x28, 0xa6),
         clear: [0.; 4],
     },
     Factory {
-        root: 0x0d6f_abd0,
-        view: 0x0bf0_3190,
+        root: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal7"),
+        view: sv_core::sym!("DeferredFrameTargetsCell_0BF03190"),
         format: 0x1c,
         passes: (0x28, 0x97),
         clear: [0.; 4],
     },
     Factory {
-        root: 0x0d6f_abd8,
-        view: 0x0bf0_3198,
+        root: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal9"),
+        view: sv_core::sym!("DeferredFrameTargetsCell_0BF03198"),
         format: 0x1c,
         passes: (0x28, 0xbb),
         clear: [0.; 4],
     },
     Factory {
-        root: 0x0d6f_abe0,
-        view: 0x0bf0_31a0,
+        root: sv_core::sym!("TemporalReconstructionInputReference28"),
+        view: sv_core::sym!("MotionFieldCompanionView"),
         format: 0x22,
         passes: (0x03, 0xa4),
         clear: [-10000.; 4],
     },
     Factory {
-        root: 0x0d6f_abe8,
-        view: 0x0bf0_31a8,
+        root: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal13"),
+        view: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal36"),
         format: 0x1c,
         passes: (0x28, 0x56),
         clear: [0.; 4],
     },
     Factory {
-        root: 0x0d6f_fde0,
-        view: 0x0cd4_e160,
+        root: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal15"),
+        view: sv_core::sym!("DeferredFrameTargetsCell_0CD4E160"),
         format: 0x1c,
         passes: (0x28, 0x55),
         clear: [0.5, 0.5, 0.5, 1.],
     },
     Factory {
-        root: 0x0d6f_fde8,
-        view: 0x0cd4_e168,
+        root: sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal17"),
+        view: sv_core::sym!("DeferredFrameTargetsCell_0CD4E168"),
         format: 0x1c,
         passes: (0x28, 0x45),
         clear: [0., 0., 0., 1.],
     },
-];
+]);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct StockRoot {
@@ -142,8 +143,8 @@ impl DeferredFrameTarget {
 #[derive(Default)]
 struct Bank {
     image: usize,
-    roots: [Option<Arc<DeferredFrameTarget>>; FACTORIES.len()],
-    aliases: [bool; FACTORIES.len()],
+    roots: [Option<Arc<DeferredFrameTarget>>; FACTORY_COUNT],
+    aliases: [bool; FACTORY_COUNT],
 }
 
 static BANK: Mutex<Option<Bank>> = Mutex::new(None);
@@ -326,8 +327,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_frame_targets(
         let extent = vk::Extent2D { width: width.into(), height: height.into() };
         let base = image.addr();
         let mut ids = BTreeSet::new();
-        let mut stocks = [None; FACTORIES.len()];
-        let mut aliases = [false; FACTORIES.len()];
+        let mut stocks = [None; FACTORY_COUNT];
+        let mut aliases = [false; FACTORY_COUNT];
         for (index, factory) in FACTORIES.iter().enumerate() {
             if let Some((stock, alias)) = unsafe { inspect(base, factory, extent)? } {
                 ensure!(ids.insert(stock.id), "repeated deferred backing ID {:#x}", stock.id);
@@ -378,8 +379,8 @@ pub(crate) fn deferred_frame_target(
         return Ok(None);
     };
     for (index, factory) in FACTORIES.iter().enumerate() {
-        let mirror_root = index < 4 && slot == 0x0d6f_fdc0 + index * 8;
-        let mirror_alias = index < 4 && slot == 0x0cd4_e140 + index * 8;
+        let mirror_root = index < 4 && slot == sv_core::sym!("DeferredFrameTargetsCell_0D6FFDC0") + index * 8;
+        let mirror_alias = index < 4 && slot == sv_core::sym!("DeferredFrameTargetsCell_0CD4E140") + index * 8;
         if slot == factory.root || mirror_root {
             return Ok(bank.roots[index].clone().map(|root| (root, false)));
         }

@@ -63,20 +63,20 @@ pub unsafe fn regular_begin(image: *const u8, status: i32) {
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     emit(
         "g2",
-        0x0113_C928,
+        sv_core::sym!("CheckAdmittedRetailRegularFrameBeginResult") as u32,
         "regular_begin_result",
         format_args!(
             "tid={tid:x} hit={hit:x} phase=owner_return status={status} sample_limit={budget} requested_epoch={} title_slot={} w7BBAAC={:x} w7BB960={:x} w3BEB40={:x} w3B5328={:x} w3B532C={:x} w3B5360={:x} w3BD3D8={:x} w3BD3DC={:x}",
-            word(0x0e7c_b964),
-            word(0x0e7c_b968),
-            word(0x0e7c_baac),
-            word(0x0e7c_b960),
-            word(0x0e3c_eb40),
-            word(0x0e3c_5328),
-            word(0x0e3c_532c),
-            word(0x0e3c_5360),
-            word(0x0e3c_d3d8),
-            word(0x0e3c_d3dc),
+            word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000),
+            word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000),
+            word(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000),
+            word(sv_core::sym!("RendererFrameRecordingReadyByte") + 0x10000),
+            word(sv_core::sym!("RendererFrameInstrumentationEnable") + 0x10000),
+            word(sv_core::sym!("RenderConfigurationPendingCache") + 0x10000),
+            word(sv_core::sym!("WitnessTraceCell_0E3B532C") + 0x10000),
+            word(sv_core::sym!("RenderConfigurationCacheReaderGate") + 0x10000),
+            word(sv_core::sym!("FrameRetireStampReaderSequence") + 0x10000),
+            word(sv_core::sym!("RetailSubmitStampPushed") + 0x10000),
         ),
     );
 }
@@ -108,7 +108,7 @@ pub fn regular_predecessor_poll(epoch: u32, key: FrameGeneration, complete: bool
         let tid = tid();
         emit(
             "t2",
-            0x0198_86AF,
+            sv_core::sym!("begin_frame_recording_and_prior_timing_block") as u32,
             "regular_predecessor_fence",
             format_args!(
                 "tid={tid:x} requested_epoch={epoch} predecessor_epoch={} bank={} generation={} result={result} busy_polls={busy_polls} observed_wait_us={observed_wait_us}",
@@ -124,7 +124,7 @@ pub fn heap_slab_claim(hint: usize, bytes: usize, kind: u32) -> Option<(u32, u32
     let tid = tid();
     emit(
         "g14",
-        0x0847_EC62,
+        sv_core::sym!("EngineHeapSlabReserveAllocateMapWindow") as u32,
         "heap_slab_claim",
         format_args!("tid={tid:x} hit={hit:x} rbx={bytes:016x} r14d={kind:x} qAAF1C00={hint:016x}"),
     );
@@ -147,7 +147,7 @@ pub fn ordered_viewport(
     let parent_rva = parent_return - image;
     emit(
         "g10",
-        0x0051_2C2A,
+        sv_core::sym!("WitnessR25WitnessGenOrderedViewport84") as u32,
         "ordered_viewport",
         format_args!(
             "tid={tid:x} hit={hit:x} rcx=0 parent_rva={parent_rva:x} receiver={receiver:016x} descriptor={descriptor:016x}"
@@ -230,8 +230,8 @@ mod tests {
     #[test]
     fn elf_va_is_relative_to_the_elf_base() {
         assert_eq!(
-            elf_va(0x1_4000_0000, 0x1_4001_0000 + 0x0113_C928),
-            0x0113_C928
+            elf_va(0x1_4000_0000, 0x1_4001_0000 + sv_core::sym!("CheckAdmittedRetailRegularFrameBeginResult")),
+            sv_core::sym!("CheckAdmittedRetailRegularFrameBeginResult") as u32
         );
         assert_eq!(elf_va(0x1_4000_0000, 0x1000), 0);
     }

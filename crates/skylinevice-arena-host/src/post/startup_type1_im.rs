@@ -12,13 +12,27 @@ use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId}
 use anyhow::{Context, Result, ensure};
 use std::{ops::Range, sync::Arc};
 
-const LEGACY_CONFIGS: usize = 0x0b3d_ee28;
-const FORMAT_PAIR: usize = 0x0b3e_14d2;
-const SECONDARY_ENABLED: usize = 0x0b3e_14d4;
-const FORMAT_LANE: usize = 0x0e7c_bbb4;
-const STOCK_HASH_CAPACITY: usize = 0x0e40_2000;
-const STOCK_HASH_ROWS: usize = 0x0e40_2008;
-const VERTEX_DESTINATION: u32 = 0x0e7b_b878;
+fn legacy_configs() -> usize {
+    sv_core::sym!("Type1ImLegacyConfigs_0B3CEE28") + 0x10000
+}
+fn format_pair() -> usize {
+    sv_core::sym!("Type1ImFormatPair_0B3D14D2") + 0x10000
+}
+fn secondary_enabled() -> usize {
+    sv_core::sym!("Type1ImSecondaryEnabled_0B3D14D4") + 0x10000
+}
+fn format_lane() -> usize {
+    sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000
+}
+fn stock_hash_capacity() -> usize {
+    sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000
+}
+fn stock_hash_rows() -> usize {
+    sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000
+}
+fn vertex_destination() -> u32 {
+    sv_core::sym!("RetailImRectangleVertexRecipeOwner") as u32
+}
 const TECHNIQUE_HASH: u32 = 0x93f6_a464;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -48,11 +62,11 @@ unsafe fn read<T: Copy>(image: *const u8, rva: usize) -> T {
 // Keep any matching stock row, including a zero record, on the mandatory
 // lookup path. This is the membership predicate of 039490C1..0394917A.
 unsafe fn stock_im(image: *const u8) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, STOCK_HASH_CAPACITY) };
+    let capacity = unsafe { read::<u32>(image, stock_hash_capacity()) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u8>(image, STOCK_HASH_ROWS) };
+    let rows = unsafe { read::<*const u8>(image, stock_hash_rows()) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"
@@ -84,7 +98,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
     effect_bridge_result("startup type-1 im configurations", || {
         ensure!(!image.is_null(), "missing guarded type-1 image");
         let stock =
-            unsafe { read::<[usize; 2]>(image, LEGACY_CONFIGS) != [0; 2] || stock_im(image)? };
+            unsafe { read::<[usize; 2]>(image, legacy_configs()) != [0; 2] || stock_im(image)? };
         crate::startup_post_services::with_archive(|owner| {
         let effects = owner.as_ref().and_then(|owner| owner.composition.effects.as_ref());
         let mounted = effects.and_then(|effects| effects.readiness.effect("im"));
@@ -150,7 +164,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
         let vertex_slot = tail
             .vertex_slots
             .iter()
-            .find_map(|&(destination, slot)| (destination == VERTEX_DESTINATION).then_some(slot))
+            .find_map(|&(destination, slot)| (destination == vertex_destination()).then_some(slot))
             .context("missing type-1 im vertex slot")?;
         ensure!(
             im.recipes.get(vertex_slot).copied() == Some(&[0x300, 0x6001_8e06, 0x7002_0807]),
@@ -159,13 +173,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
 
         // 02528550 uses the output lane and strips the paired-format marker
         // before interning each configuration.
-        let primary = unsafe { read::<[u8; 2]>(image, FORMAT_PAIR) };
-        let secondary = if unsafe { read::<u8>(image, SECONDARY_ENABLED) } == 0 {
+        let primary = unsafe { read::<[u8; 2]>(image, format_pair()) };
+        let secondary = if unsafe { read::<u8>(image, secondary_enabled()) } == 0 {
             [0, 0]
         } else {
             [0x18, 0x1a]
         };
-        let lane = usize::from(unsafe { read::<u8>(image, FORMAT_LANE) });
+        let lane = usize::from(unsafe { read::<u8>(image, format_lane()) });
         ensure!(lane < 2, "invalid type-1 im format lane");
         let mut blends = [None; 8];
         blends[0] = Some(StartupSamplerAndBlend::new().blends[1]);

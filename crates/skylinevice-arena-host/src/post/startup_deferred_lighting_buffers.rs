@@ -10,12 +10,18 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const ELF_TO_PE: usize = 0x10000;
-const CALLER_RETURN: usize = 0x0252_9439 + ELF_TO_PE;
+fn caller_return() -> usize {
+    sv_core::sym!("DeferredCpuRecipesDeferredCpuRecipesAnchor30") + ELF_TO_PE
+}
 const COUNT: u32 = 0x180;
 const STRIDE: u32 = 0x10;
 const SIZE: vk::DeviceSize = (COUNT as u64) * (STRIDE as u64);
-const ROOTS: [usize; 2] = [0x0b5e_8ed0, 0x0b5e_8ed8];
-const VIEWS: [usize; 2] = [0x0b5e_8ee0, 0x0b5e_8ee8];
+fn roots() -> [usize; 2] {
+    [sv_core::sym!("DeferredLightingBuffersCell_0B5E8ED0"), sv_core::sym!("DeferredLightingBuffersCell_0B5E8ED8")]
+}
+fn views() -> [usize; 2] {
+    [sv_core::sym!("DeferredLightingBuffersCell_0B5E8EE0"), sv_core::sym!("DeferredLightingBuffersCell_0B5E8EE8")]
+}
 
 pub(crate) struct DeferredLightingBuffer {
     backing: OwnedBuffer,
@@ -41,9 +47,9 @@ pub(crate) fn deferred_lighting_buffer(
     image: usize,
     slot: usize,
 ) -> Result<Option<Arc<DeferredLightingBuffer>>> {
-    let index = ROOTS
+    let index = roots()
         .into_iter()
-        .zip(VIEWS)
+        .zip(views())
         .position(|(root, view)| slot == root || slot == view)
         .context("unknown deferred lighting buffer slot")?;
     Ok(with_startup_deferred_lighting_buffers(|_, _, _, banks| {
@@ -59,12 +65,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_lighting_buffers(
     caller: usize,
 ) -> u32 {
     effect_bridge_result("prepare deferred lighting structured buffers", || {
-        if caller.checked_sub(image) != Some(CALLER_RETURN)
+        if caller.checked_sub(image) != Some(caller_return())
             || deferred_declarations(image)?.is_none()
         {
             return Ok(0);
         }
-        let occupied = ROOTS.into_iter().chain(VIEWS).any(|slot| unsafe {
+        let occupied = roots().into_iter().chain(views()).any(|slot| unsafe {
             ((image + ELF_TO_PE + slot) as *const usize).read_unaligned() != 0
         });
         Ok(with_startup_deferred_lighting_buffers(|instance, physical, device, banks| {
