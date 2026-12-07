@@ -13,7 +13,8 @@ pub const TRANSPARENT_BLACK_VIEW: u32 = 0x0e3d_1cc4;
 const C28_RECORDS: usize = 0x0bf2_afa0;
 const C28_ACTIVE_BILLBOARDS: usize = 0x0bf2_af94;
 pub const C28_COLD_WORDS: usize = 2 * 0x1400;
-const C28_RETIRE: u32 = 0x0699_ec2b;
+static C28_RETIRE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DefaultReadersRetireAnchor4"));
 
 /// Single owner: `sv_frame::startup_archive_facts` (shared with post).
 pub use sv_frame::startup_archive_facts::DefaultViewId;
@@ -86,7 +87,7 @@ pub unsafe fn apply_default_reader(
             stock
         };
         with_views(&mut |has_archive, views| {
-            if site == C28_RETIRE {
+            if site as usize == *C28_RETIRE {
                 if let Some(views) = views {
                     let state = views.reader_state();
                     if state.matches_image(image) {
@@ -112,8 +113,8 @@ pub unsafe fn apply_default_reader(
             ensure!(stock == 0, "mixed stock/native transparent-black ownership");
             let id = views.transparent_black()?;
             let state = views.reader_state();
-            match site {
-                0x0350_8fde => {
+            let site = site as usize;
+            if site == sv_core::sym!("DefaultReadersRecordAnchor1") {
                     let capacity = unsafe { guest::<u32>(image, C28_RECORDS) };
                     let count = unsafe { guest::<u32>(image, C28_RECORDS + 4) };
                     let base = unsafe { guest::<usize>(image, C28_RECORDS + 8) };
@@ -125,9 +126,9 @@ pub unsafe fn apply_default_reader(
                         "billboard record does not match the engine bank"
                     );
                     state.billboard_records.insert(ordinal);
-                }
-                0x0350_9a7b => state.billboard_defaults = Some(id),
-                0x011f_5fab => {
+            } else if site == sv_core::sym!("DefaultReadersArraysAnchor2") {
+                state.billboard_defaults = Some(id);
+            } else if site == sv_core::sym!("DefaultReadersRefreshAnchor3") {
                     ensure!(
                         state.billboard_defaults == Some(id),
                         "missing billboard cold fallback"
@@ -138,11 +139,10 @@ pub unsafe fn apply_default_reader(
                         unsafe { guest::<u32>(image, C28_ACTIVE_BILLBOARDS) } == 0,
                         "nonempty billboard refresh is not lowered"
                     );
-                }
-                0x061a_cd13 | 0x061a_cf6b | 0x0323_4651 => {
-                    anyhow::bail!("nonempty billboard descriptor consumer is not lowered")
-                }
-                _ => anyhow::bail!("unrecognized default reader"),
+            } else if site == sv_core::sym!("DefaultReadersNonemptyAnchor5") || site == sv_core::sym!("DefaultReadersNonemptyAnchor6") || site == sv_core::sym!("DefaultReadersNonemptyAnchor7") {
+                anyhow::bail!("nonempty billboard descriptor consumer is not lowered")
+            } else {
+                anyhow::bail!("unrecognized default reader")
             }
             Ok(NATIVE)
         })

@@ -7,9 +7,11 @@ use std::ptr;
 
 const PE_SHIFT: usize = 0x10000;
 const ARCHIVE_ORIGIN: usize = 0x0E63_9D48;
-const ARCHIVE_BASE: usize = 0x0E63_9E90;
+static ARCHIVE_BASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryArchiveInstanceSpan"));
 const ARCHIVE_CAPACITY: usize = 0x0E63_9E98;
-const FREELIST_BASE: usize = 0x0E63_9EB0;
+static FREELIST_BASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryFreeListSpan"));
 const FINAL_BASE: usize = 0x0E63_9E18;
 const FINAL_CAPACITY: usize = 0x0E63_9E20;
 static FREELIST_RETURN: sv_core::startup_symbols::Address =
@@ -65,7 +67,7 @@ pub unsafe extern "sysv64" fn skylinevice_check_row180_archive_copy(
         return true;
     };
     let mapped = image + PE_SHIFT;
-    let base = unsafe { read::<usize>(mapped, ARCHIVE_BASE) };
+    let base = unsafe { read::<usize>(mapped, *ARCHIVE_BASE) };
     let capacity = unsafe { read::<u32>(mapped, ARCHIVE_CAPACITY) } as usize;
     let origin = unsafe { read::<usize>(mapped, ARCHIVE_ORIGIN) };
     let width = unsafe { read::<u32>(row, 0x14) } as usize;
@@ -116,7 +118,7 @@ pub unsafe extern "sysv64" fn skylinevice_check_row180_freelist(
         let capacity = unsafe { read::<u32>(mapped, FINAL_CAPACITY) } as usize;
         base < arena.base(RangeBank::Second) && within(base, capacity, address, bytes)
     } else {
-        let base = unsafe { read::<usize>(mapped, FREELIST_BASE) };
+        let base = unsafe { read::<usize>(mapped, *FREELIST_BASE) };
         let parent = unsafe { read::<usize>(frame, 0) };
         let capacity = unsafe { read::<usize>(parent - PARENT_AUX_BYTES, 0) };
         base >= arena.base(RangeBank::Second) && within(base, capacity, address, bytes)

@@ -47,11 +47,11 @@ impl RegularPresentTail {
             // PE RVAs of ELF 0E7BB964 (title epoch) and 0E7BB968 (logical slot).
             let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
             let route = if self.sampled_title_view.is_some() { "sampled" } else { "direct" };
-            crate::startup_witness_trace::emit("u5", 0x0852_2217, "regular_terminal_present", format_args!(
+            crate::startup_witness_trace::emit("u5", sv_core::sym!("FinalizeAndSubmitRetailFrameCommandStream") as u32, "regular_terminal_present", format_args!(
                 "frame={frame:?} route={route} sampled_title_view={:#x} primary_image={:#x} title_slot={} output_generation={} image_index={} presented=1 next_epoch={} next_title_slot={} released={released} promoted={promoted}",
                 self.sampled_title_view.unwrap_or(0),
                 self.primary_image, self.lease.title_slot(), self.lease.generation(), self.lease.image_index(),
-                word(0x0e7c_b964), word(0x0e7c_b968),
+                word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000), word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000),
             ));
         }
         Ok(())

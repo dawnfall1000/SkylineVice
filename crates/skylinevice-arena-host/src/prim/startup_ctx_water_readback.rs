@@ -744,16 +744,16 @@ pub(crate) struct BindSite {
     pub(crate) kind: BindKind,
 }
 
-pub(crate) const BIND_SITES: [BindSite; 8] = [
-    BindSite { elf: 0x0284_6510, vslot: 0xb8, cell: 0x0b17_760c, hash: 0xa96b_9cf4, binding: 0, kind: BindKind::Constants(0x70) },
-    BindSite { elf: 0x0284_6573, vslot: 0xb8, cell: 0x0b17_760e, hash: 0xf9af_7960, binding: 2, kind: BindKind::Constants(0x10) },
-    BindSite { elf: 0x0284_66a5, vslot: 0x148, cell: 0x0b17_7636, hash: 0x8e0b_d7ce, binding: 1, kind: BindKind::Texture },
-    BindSite { elf: 0x0284_66bc, vslot: 0x140, cell: 0x0b17_7658, hash: 0xee10_59b3, binding: 5, kind: BindKind::Texture },
-    BindSite { elf: 0x0284_66d3, vslot: 0x140, cell: 0x0b17_765a, hash: 0x97ae_0023, binding: 6, kind: BindKind::Texture },
-    BindSite { elf: 0x0284_671d, vslot: 0x98, cell: 0x0b17_7670, hash: 0xfd73_2c1b, binding: 7, kind: BindKind::ResultView },
-    BindSite { elf: 0x0284_6811, vslot: 0x118, cell: 0x0b17_7656, hash: 0x824e_8435, binding: 4, kind: BindKind::Query },
-    BindSite { elf: 0x0284_6832, vslot: 0xb8, cell: 0x0b17_7612, hash: 0x5cdc_63c0, binding: 3, kind: BindKind::Constants(0x10) },
-];
+pub(crate) static BIND_SITES: std::sync::LazyLock<[BindSite; 8]> = std::sync::LazyLock::new(|| [
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor15") as u32, vslot: 0xb8, cell: sv_core::sym!("WaterReadbackBindCell0B17760C") as u32, hash: 0xa96b_9cf4, binding: 0, kind: BindKind::Constants(0x70) },
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor17") as u32, vslot: 0xb8, cell: sv_core::sym!("WaterReadbackBindCell0B17760E") as u32, hash: 0xf9af_7960, binding: 2, kind: BindKind::Constants(0x10) },
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor19") as u32, vslot: 0x148, cell: sv_core::sym!("WaterReadbackBindCell0B177636") as u32, hash: 0x8e0b_d7ce, binding: 1, kind: BindKind::Texture },
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor21") as u32, vslot: 0x140, cell: sv_core::sym!("WaterReadbackBindCell0B177658") as u32, hash: 0xee10_59b3, binding: 5, kind: BindKind::Texture },
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor23") as u32, vslot: 0x140, cell: sv_core::sym!("WaterReadbackBindCell0B17765A") as u32, hash: 0x97ae_0023, binding: 6, kind: BindKind::Texture },
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor25") as u32, vslot: 0x98, cell: sv_core::sym!("WaterReadbackBindCell0B177670") as u32, hash: 0xfd73_2c1b, binding: 7, kind: BindKind::ResultView },
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor27") as u32, vslot: 0x118, cell: sv_core::sym!("WaterReadbackBindCell0B177656") as u32, hash: 0x824e_8435, binding: 4, kind: BindKind::Query },
+    BindSite { elf: sv_core::sym!("WaterReadbackBindSitesAnchor29") as u32, vslot: 0xb8, cell: sv_core::sym!("WaterReadbackBindCell0B177612") as u32, hash: 0x5cdc_63c0, binding: 3, kind: BindKind::Constants(0x10) },
+]);
 
 /// Rows the stock scan `02846734..028467E4` can emit (one per 0x30-byte entry, 0x100 entries).
 const MAX_ROWS: u32 = 0x100;
@@ -1168,16 +1168,19 @@ pub(crate) unsafe fn record(
 
 const PE_BIAS: usize = 0x10000;
 /// `02846838`: `mov rax, [0B1775F8]` (ShallowWaterSim effect).
-const EFFECT_CELL: usize = 0x0b17_75f8;
+static EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_ShallowWaterSimEffect"));
 /// `0284683F`: `movzx ecx, byte [0A8FBB36]` (technique selector).
-const SELECTOR_CELL: usize = 0x0a8f_bb36;
+static SELECTOR_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_ShallowWaterSimTechniqueIndex"));
 /// `0284638B..028463A0`: wrapper `[0E3CF390 + 8*[ctx+12110h]]`, `ctx = [fs:0 - 28h]`.
 static WRAPPER_TABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("AmbientComputeRbxAtJoin"));
 const CTX_WRAPPER_INDEX: usize = 0x12110;
 /// `028465AA`: `r13 = [r14+220740h]`.
 const OWNER_RING: usize = 0x0022_0740;
-pub(crate) const PRODUCER_ENTRY: u32 = 0x0284_6300;
+pub(crate) static PRODUCER_ENTRY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CopyRetailWaterReadbackTripleToOwner"));
 
 /// `skylinevice_water_readback_producer` / `_bind` results.
 const STOCK_BODY: u32 = 0;
@@ -1195,11 +1198,11 @@ pub(crate) fn technique_base(word: u32) -> usize {
 /// `image` is the live PE base.
 unsafe fn selected_stage(image: usize) -> usize {
     unsafe {
-        let effect = super::read::<usize>(image + PE_BIAS + EFFECT_CELL);
+        let effect = super::read::<usize>(image + PE_BIAS + *EFFECT_CELL);
         if effect == 0 {
             return 0;
         }
-        let selector = super::read::<u8>(image + PE_BIAS + SELECTOR_CELL) as usize;
+        let selector = super::read::<u8>(image + PE_BIAS + *SELECTOR_CELL) as usize;
         let techniques = super::read::<usize>(effect + 0xc68);
         let stages = super::read::<usize>(effect + 0xc60);
         let passes = super::read::<usize>(effect + 0xc70);
@@ -1378,7 +1381,7 @@ pub unsafe extern "sysv64" fn skylinevice_water_readback_producer(
     trampoline: usize,
     _rbp: usize,
 ) -> u32 {
-    if image == 0 || spill == 0 || trampoline == 0 || entry != PRODUCER_ENTRY {
+    if image == 0 || spill == 0 || trampoline == 0 || entry as usize != *PRODUCER_ENTRY {
         return STOP;
     }
     let arg = |at: usize| unsafe { ((spill + at) as *const u64).read_unaligned() } as usize;
@@ -1723,7 +1726,7 @@ mod tests {
     #[test]
     fn water_bind_sites_join_srt_paths() {
         let mut seen = [false; 8];
-        for site in &BIND_SITES {
+        for site in BIND_SITES.iter() {
             assert!(!std::mem::replace(&mut seen[site.binding], true), "binding {} twice", site.binding);
             let ty = match site.kind {
                 BindKind::Texture => IMAGE,

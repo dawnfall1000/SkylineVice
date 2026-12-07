@@ -12,14 +12,23 @@ use ash::vk;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-const FULL_SIZE: u32 = 0x0386_8d90;
-const SMALL_BGRA: u32 = 0x0386_900a;
-const SMALL_RGBA_FIRST: u32 = 0x0386_9081;
-const SMALL_RGBA_SECOND: u32 = 0x0386_90bd;
-const FULL_SIZE_SLOT: usize = 0x0bf1_e1d0; // PE RVAs.
-const SMALL_RECEIVER: usize = 0x0bf1_d930;
-const COLOR_MODE: usize = 0x0e7c_bbb4;
-const TRANSIENT_MODE: usize = 0x0e39_4158;
+static FULL_SIZE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor1"));
+static SMALL_BGRA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor2"));
+static SMALL_RGBA_FIRST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailHeatHazeStandaloneSecondPmtTarget"));
+static SMALL_RGBA_SECOND: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayAttachmentsNestedDisplayAttachmentsAnchor4"));
+// PE RVAs (ELF VA + 0x10000).
+static FULL_SIZE_SLOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayFullSizeSlot") + 0x10000);
+static SMALL_RECEIVER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplaySmallReceiver") + 0x10000);
+static COLOR_MODE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayColorMode") + 0x10000);
+static TRANSIENT_MODE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererMode") + 0x10000);
 
 struct Factory {
     receiver: usize,
@@ -28,12 +37,17 @@ struct Factory {
 }
 
 fn factory(site: u32) -> Result<Factory> {
-    let (receiver, slot, passes) = match site {
-        FULL_SIZE => (FULL_SIZE_SLOT, FULL_SIZE_SLOT, Some((0xa3, 0xb9))),
-        SMALL_BGRA => (SMALL_RECEIVER, SMALL_RECEIVER + 0x348, Some((0x89, 0x99))),
-        SMALL_RGBA_FIRST => (SMALL_RECEIVER, SMALL_RECEIVER + 0x350, None),
-        SMALL_RGBA_SECOND => (SMALL_RECEIVER, SMALL_RECEIVER + 0x358, None),
-        _ => anyhow::bail!("unknown nested display factory ELF {site:08x}"),
+    let site = site as usize;
+    let (receiver, slot, passes) = if site == *FULL_SIZE {
+        (*FULL_SIZE_SLOT, *FULL_SIZE_SLOT, Some((0xa3, 0xb9)))
+    } else if site == *SMALL_BGRA {
+        (*SMALL_RECEIVER, *SMALL_RECEIVER + 0x348, Some((0x89, 0x99)))
+    } else if site == *SMALL_RGBA_FIRST {
+        (*SMALL_RECEIVER, *SMALL_RECEIVER + 0x350, None)
+    } else if site == *SMALL_RGBA_SECOND {
+        (*SMALL_RECEIVER, *SMALL_RECEIVER + 0x358, None)
+    } else {
+        anyhow::bail!("unknown nested display factory ELF {site:08x}")
     };
     Ok(Factory {
         receiver,
@@ -73,7 +87,7 @@ pub unsafe extern "sysv64" fn skylinevice_check_nested_display_create(
             "unverified temporary bank receiver at ELF {site:08x}"
         );
         ensure!(
-            factory.passes.is_some() && unsafe { read::<u8>(image, TRANSIENT_MODE) } == 0,
+            factory.passes.is_some() && unsafe { read::<u8>(image, *TRANSIENT_MODE) } == 0,
             "nested display interval requires mode-zero stock metadata"
         );
         let roots = ROOTS.lock().ok().context("nested display owner poisoned")?;
@@ -120,12 +134,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_display_attachment(
         );
         let fields = unsafe { description.read_unaligned() };
         let engine_format = match site {
-            FULL_SIZE => match unsafe { read::<u8>(image, COLOR_MODE) } {
+            site if site == *FULL_SIZE as u32 => match unsafe { read::<u8>(image, *COLOR_MODE) } {
                 0 => 0x18,
                 1 => 0x1a,
                 mode => anyhow::bail!("unsupported nested display color selector {mode}"),
             },
-            SMALL_BGRA => 0x57,
+            site if site == *SMALL_BGRA as u32 => 0x57,
             _ => unreachable!(),
         };
         ensure!(
@@ -220,7 +234,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_nested_display_standalone(
                 && receiver == image.addr() + factory.receiver
                 && prior == 0
                 && unsafe { read::<usize>(image, factory.slot) } == prior
-                && unsafe { read::<u8>(image, TRANSIENT_MODE) } == 0,
+                && unsafe { read::<u8>(image, *TRANSIENT_MODE) } == 0,
             "unexpected standalone display bank or prior wrapper"
         );
         ensure!(

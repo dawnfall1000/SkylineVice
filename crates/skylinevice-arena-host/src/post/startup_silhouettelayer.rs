@@ -22,8 +22,10 @@ const STOCK_EFFECT: usize = 0x0c16_b5e0;
 const SELECTOR_BASE: usize = 0x0c16_b5e8;
 const STOCK_WARMUP_READY: usize = 0x0bf0_5160;
 
-const STARTUP_COLOR_MASK_ALL: usize = 0x0e76_93f0;
-const STARTUP_RASTER_PRESET_1: usize = 0x0e76_91c2;
+static STARTUP_COLOR_MASK_ALL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StartupColorMaskAllStateId"));
+static STARTUP_RASTER_PRESET_1: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1"));
 const WATER_COLOR_ID: usize = 0x0c16_b64a;
 const MAIN_DEPTH_ID: usize = 0x0c16_b644;
 const WATER_DEPTH_ID: usize = 0x0c16_b646;
@@ -293,11 +295,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_silhouettelayer(image:
         };
         ensure!(owner.image == image.addr(), "silhouettelayer image changed");
         let word = |offset| unsafe { guest_cell::<u16>(image, offset).read_unaligned() };
-        let default_color = word(STARTUP_COLOR_MASK_ALL);
+        let default_color = word(*STARTUP_COLOR_MASK_ALL);
         let water_color = word(WATER_COLOR_ID);
         let main_depth = word(MAIN_DEPTH_ID);
         let water_depth = word(WATER_DEPTH_ID);
-        let raster = unsafe { guest_cell::<u8>(image, STARTUP_RASTER_PRESET_1).read() };
+        let raster = unsafe { guest_cell::<u8>(image, *STARTUP_RASTER_PRESET_1).read() };
         let mut configurations = [None; 4];
         for recipe in owner.layer.warmups() {
             let (color, depth) = match recipe.state.color {

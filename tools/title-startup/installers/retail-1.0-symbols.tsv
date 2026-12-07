@@ -9662,3 +9662,60 @@ PrimPoolviewsCallerReturn_0853097E	site	0x0853097e	16	ebc6448a9b880000004531d241
 PrimPoolviewsCallerReturn_085309E1	site	0x085309e1	16	e960ffffff4183fa0b0f840d01000041	crates/sv-prim/src/startup_prim_poolviews.rs:84 (CallerReturn; ELF VA)
 StateRegistryDepthInternerBase_0E3851E0	global	0x0e3851e0	0		crates/sv-prim/src/startup_state_registry.rs:75 (DepthInternerBase; ELF VA)
 StateRegistryRasterInternerBase_0E384990	global	0x0e384990	0		crates/sv-prim/src/startup_state_registry.rs:82 (RasterInternerBase; ELF VA)
+g_ShallowWaterSimEffect	global	0x0b1775f8	0		rust-5 title-VA conversion: 
+g_ShallowWaterSimTechniqueIndex	global	0x0a8fbb36	0		rust-5 title-VA conversion: 
+RetailModeTwoGeometryArchiveInstanceSpan	global	0x0e639e90	0		rust-5 title-VA conversion: 
+RetailModeTwoGeometryFreeListSpan	global	0x0e639eb0	0		rust-5 title-VA conversion: 
+Row180C07c08ReadersBankEnd	global	0x0b3f4460	0		rust-5 title-VA conversion: 
+g_shadowSmartBlitSourceVar	global	0x0be49938	0		rust-5 title-VA conversion: 
+g_shadowSmartBlitDestVar	global	0x0be4993c	0		rust-5 title-VA conversion: 
+g_shadowSmartBlitComputeTechniqueSelector	global	0x0a918c28	0		rust-5 title-VA conversion: 
+g_DeferredTiledRoot	global	0x0b3efa88	0		rust-5 title-VA conversion: 
+DeferredTiledSelectors	global	0x0b3efa90	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0D6FF308	global	0x0d6ff308	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAB88	global	0x0b9aab88	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0D6FF2E8	global	0x0d6ff2e8	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAB20	global	0x0b9aab20	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAB28	global	0x0b9aab28	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0D6FF310	global	0x0d6ff310	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAEB8	global	0x0b9aaeb8	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAEC0	global	0x0b9aaec0	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAEC8	global	0x0b9aaec8	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0BF6DFB0	global	0x0bf6dfb0	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AABC8	global	0x0b9aabc8	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAD60	global	0x0b9aad60	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAD70	global	0x0b9aad70	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAD40	global	0x0b9aad40	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAD50	global	0x0b9aad50	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAD20	global	0x0b9aad20	0		rust-5 title-VA conversion: 
+Row180Mode2BuffersCell0B9AAD30	global	0x0b9aad30	0		rust-5 title-VA conversion: 
+Row180TiledRawBuffersCell0B9AADB8	global	0x0b9aadb8	0		rust-5 title-VA conversion: 
+Row180TiledRawBuffersCell0B9AADD8	global	0x0b9aadd8	0		rust-5 title-VA conversion: 
+Row180TiledRawBuffersCell0B9AADC8	global	0x0b9aadc8	0		rust-5 title-VA conversion: 
+Row180TiledRawBuffersCell0B9AADE8	global	0x0b9aade8	0		rust-5 title-VA conversion: 
+ParticleOrdinalsTitleRoot	global	0x0e7744e0	0		rust-5 title-VA conversion: 
+ParticleOrdinalsReflectedCount	global	0x0e7744d0	0		rust-5 title-VA conversion: 
+TrailGeometryLegacyCell0BF1DD70	global	0x0bf1dd70	0		rust-5 title-VA conversion: 
+TrailGeometryLegacyCell0BF1DD88	global	0x0bf1dd88	0		rust-5 title-VA conversion: 
+TrailGeometryLegacyCell0BF1DD78	global	0x0bf1dd78	0		rust-5 title-VA conversion: 
+TrailGeometryLegacyCell0BF1DD90	global	0x0bf1dd90	0		rust-5 title-VA conversion: 
+TrailGeometryLegacyCell0BF1DD80	global	0x0bf1dd80	0		rust-5 title-VA conversion: 
+TrailGeometryLegacyCell0BF1DD98	global	0x0bf1dd98	0		rust-5 title-VA conversion: 
+FinalizeAndSubmitRetailFrameCommandStream	site	0x08522217	16	e8c422b9f78b0dfebfe905440fb635de	rust-5 title-VA conversion: 
+NestedDisplayFullSizeSlot	global	0x0bf0e1d0	0		rust-5 title-VA conversion: 
+NestedDisplaySmallReceiver	global	0x0bf0d930	0		rust-5 title-VA conversion: 
+NestedDisplayColorMode	global	0x0e7bbbb4	0		rust-5 title-VA conversion: 
+UiContextChildBeginHalMethod0050E380	site	0x0050e380	16	554889e5415741564154534883ec304c	rust-5 title-VA conversion: 
+UiContextChildBeginHalMethod08CF7900	site	0x08cf7900	16	c687009f000000488b87a09b00004885	rust-5 title-VA conversion: 
+UiContextChildBeginHalMethod08EE8230	site	0x08ee8230	16	4038b712020000746e488b07488b88b0	rust-5 title-VA conversion: 
+UiContextChildBeginHalMethod0050E320	site	0x0050e320	16	488b87a09b00004885c074438b8ff801	rust-5 title-VA conversion: 
+UiContextChildBeginHalMethod08CF7C50	site	0x08cf7c50	16	448b87f80100004439c6750c3997fc01	rust-5 title-VA conversion: 
+UiContextChildBeginHalEnd	site	0x08cf7ab0	16	554889e54156534889fbe8e1a381f748	rust-5 title-VA conversion: 
+WaterReadbackBindCell0B17760C	global	0x0b17760c	0		rust-5 title-VA conversion: 
+WaterReadbackBindCell0B17760E	global	0x0b17760e	0		rust-5 title-VA conversion: 
+WaterReadbackBindCell0B177636	global	0x0b177636	0		rust-5 title-VA conversion: 
+WaterReadbackBindCell0B177658	global	0x0b177658	0		rust-5 title-VA conversion: 
+WaterReadbackBindCell0B17765A	global	0x0b17765a	0		rust-5 title-VA conversion: 
+WaterReadbackBindCell0B177670	global	0x0b177670	0		rust-5 title-VA conversion: 
+WaterReadbackBindCell0B177656	global	0x0b177656	0		rust-5 title-VA conversion: 
+WaterReadbackBindCell0B177612	global	0x0b177612	0		rust-5 title-VA conversion: 

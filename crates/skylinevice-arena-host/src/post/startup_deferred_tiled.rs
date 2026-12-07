@@ -10,8 +10,10 @@ use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
 const NAME: &str = "deferred_tiled";
-const STOCK_ROOT: usize = 0x0b3f_fa88;
-const SELECTORS: usize = 0x0b3f_fa90;
+static STOCK_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_DeferredTiledRoot") + 0x10000);
+static SELECTORS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredTiledSelectors") + 0x10000);
 const TECHNIQUES: [u32; 2] = [0x9d5e_c887, 0x92dc_077b];
 static OWNER: Mutex<Option<Arc<DeferredTiled>>> = Mutex::new(None);
 
@@ -55,7 +57,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_deferred_tiled(image: 
     effect_bridge_result("deferred tiled startup declaration", || {
         ensure!(!image.is_null(), "missing deferred tiled image");
         let mut active = OWNER.lock().ok().context("deferred tiled owner poisoned")?;
-        if unsafe { image.add(STOCK_ROOT).cast::<usize>().read_unaligned() } != 0
+        if unsafe { image.add(*STOCK_ROOT).cast::<usize>().read_unaligned() } != 0
             || unsafe { stock_cache_has_selected_key(image, &[NAME])? }
         {
             *active = None;
@@ -95,7 +97,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_deferred_tiled(image: 
         });
         unsafe {
             image
-                .add(SELECTORS)
+                .add(*SELECTORS)
                 .cast::<[u8; 2]>()
                 .write_unaligned(owner.selectors())
         };

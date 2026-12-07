@@ -42,12 +42,24 @@ impl Kind {
             .context("unknown row 180 tiled raw buffer index")
     }
 
-    const fn cells(self) -> [usize; 2] {
+    fn cells(self) -> [usize; 2] {
         match self {
-            Self::First => [0x0B9A_ADB8, 0x0B9A_ADB0],
-            Self::Optional => [0x0B9A_ADD8, 0x0B9A_ADE0],
-            Self::Third => [0x0B9A_ADC8, 0x0B9A_ADC0],
-            Self::Fixed => [0x0B9A_ADE8, 0x0B9A_ADF0],
+            Self::First => [
+                sv_core::sym!("Row180TiledRawBuffersCell0B9AADB8"),
+                sv_core::sym!("Row180TiledRawBuffersPairsGlobal4"),
+            ],
+            Self::Optional => [
+                sv_core::sym!("Row180TiledRawBuffersCell0B9AADD8"),
+                sv_core::sym!("Row180TiledRawBuffersPairsGlobal7"),
+            ],
+            Self::Third => [
+                sv_core::sym!("Row180TiledRawBuffersCell0B9AADC8"),
+                sv_core::sym!("Row180TiledRawBuffersPairsGlobal10"),
+            ],
+            Self::Fixed => [
+                sv_core::sym!("Row180TiledRawBuffersCell0B9AADE8"),
+                sv_core::sym!("Row180TiledRawBuffersPairsGlobal13"),
+            ],
         }
     }
 

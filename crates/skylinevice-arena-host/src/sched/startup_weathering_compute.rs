@@ -43,11 +43,13 @@ use sv_shader::{BindingDetail, Comp, DescKind, ImageDim};
 /// Accumulate cut site (`mov rax,[0B3F4EB8]`) and join.
 pub(crate) static ACCUMULATE_SITE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2AnchorsAnchor4"));
-pub(crate) const ACCUMULATE_JOIN: usize = 0x0633_B0F8;
+pub(crate) static ACCUMULATE_JOIN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering3AccumulateJoin"));
 /// Classifier cut site and join.
 pub(crate) static CLASSIFIER_SITE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2AnchorsAnchor5"));
-pub(crate) const CLASSIFIER_JOIN: usize = 0x0633_C15F;
+pub(crate) static CLASSIFIER_JOIN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering3ClassifierJoin"));
 /// `mov rax,[0B3F4ED0]` at `0633B0AE`: the accumulate source object.
 static ACCUMULATE_OBJECT_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringComputeAccumulateObjectCell"));
@@ -617,7 +619,7 @@ mod tests {
 
     #[test]
     fn cut_windows_and_joins_are_distinct() {
-        assert!(ACCUMULATE_JOIN > (*ACCUMULATE_SITE) && CLASSIFIER_JOIN > (*CLASSIFIER_SITE));
+        assert!(*ACCUMULATE_JOIN > *ACCUMULATE_SITE && *CLASSIFIER_JOIN > *CLASSIFIER_SITE);
         assert_eq!(ComputeStage::Accumulate.site(), (*ACCUMULATE_SITE));
         assert_eq!(ComputeStage::Classify.recipe(), Recipe::Classify);
     }

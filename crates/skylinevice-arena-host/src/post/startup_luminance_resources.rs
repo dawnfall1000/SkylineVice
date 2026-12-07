@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const BANK: usize = 0x0bf1_3728;
+static BANK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row179SweepRow179SweepGlobal23") + 0x10000);
 const RGBA: vk::Format = vk::Format::R32G32B32A32_SFLOAT;
 
 enum ImageBacking {
@@ -274,7 +275,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_resource_image(
     source: usize,
 ) -> u32 {
     effect_bridge_result("create luminance resource image", || {
-        if receiver.checked_sub(image) != Some(BANK) || mode != 0 {
+        if receiver.checked_sub(image) != Some(*BANK) || mode != 0 {
             return Ok(0);
         }
         let (width, height, format_byte, format, source_size) = match offset {
@@ -430,7 +431,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_resource_buffers(
     region: u32,
 ) -> u32 {
     effect_bridge_result("create luminance resource buffers", || {
-        if receiver.checked_sub(image) != Some(BANK) || mode != 0 {
+        if receiver.checked_sub(image) != Some(*BANK) || mode != 0 {
             return Ok(0);
         }
         let mut slot = owner()?;
@@ -439,7 +440,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_resource_buffers(
         };
         ensure!(bank.image == image, "luminance resource image changed");
         let zero = [0; 1024];
-        let ones = unsafe { read::<[u8; 4]>(image, 0x09c8_a2dc) }.repeat(4);
+        let ones = unsafe { read::<[u8; 4]>(image, sv_core::sym!("RegularUiSkylinevicePrepareRegularUiOutputImageOperand2") + 0x10000) }.repeat(4);
         let buffers: &[(usize, u32, u32, vk::Format, &[u8])] = match region {
             0 => &[
                 (0x38, 1, 16, vk::Format::UNDEFINED, &zero[..16]),
@@ -499,12 +500,12 @@ mod w2_15_census {
 
     #[test]
     fn w2_15_rows_lie_inside_the_luminance_windows() {
-        const WINDOWS: [(u32, u32); 2] = [(0x0299_389F, 0x0299_3AD9), (0x0299_3B8E, 0x0299_3BD2)];
+        let windows: [(u32, u32); 2] = [(sv_core::sym!("Row179LuminanceResourcesRow179LuminanceResourcesAnchor39") as u32, sv_core::sym!("Row179LuminanceResourcesRow179LuminanceResourcesSite40") as u32), (sv_core::sym!("Row179LuminanceResourcesRow179LuminanceResourcesAnchor41") as u32, sv_core::sym!("Row179LuminanceResourcesRow179LuminanceResourcesSite42") as u32)];
         for &(site, ret, region, offset) in ROWS {
-            let (start, rejoin) = WINDOWS[region as usize];
+            let (start, rejoin) = windows[region as usize];
             assert!(start <= site && ret <= rejoin && ret == site + 5, "{site:08X}");
             assert_eq!(offset % 8, 0);
         }
-        assert_eq!(super::BANK, 0x0bf1_3728, "PE RVA of ELF 0BF03728");
+        assert_eq!(*super::BANK, sv_core::sym!("Row179SweepRow179SweepGlobal23") + 0x10000, "PE RVA of ELF 0BF03728");
     }
 }

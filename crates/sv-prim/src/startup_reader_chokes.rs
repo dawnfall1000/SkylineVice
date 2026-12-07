@@ -35,30 +35,69 @@
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
+
+/// Resolved ELF VA of a named retail symbol, as the `u32` site key the thunks pass.
+macro_rules! v {
+    ($name:literal) => {
+        sv_core::sym!($name) as u32
+    };
+}
 
 pub const STOCK: u32 = 0;
 pub const NATIVE: u32 = 1;
 pub const STOP: u32 = 2;
 
-pub const SITE_SELECT: u32 = 0x0198_9580;
-pub const SITE_MATERIALIZE: u32 = 0x0198_9C88;
-pub const SITE_DEFERRED_CLEAR: u32 = 0x0002_DDBC;
-pub const SITE_RT_COLOR: u32 = 0x0012_A4D5;
-pub const SITE_RT_DEPTH: u32 = 0x0012_A541;
+/// Engine call sites the thunks identify themselves by (ELF VAs resolved from the symbol sidecar).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Site {
+    Select,
+    Materialize,
+    DeferredClear,
+    RtColor,
+    RtDepth,
+    DepthArm,
+}
+
+impl Site {
+    pub fn va(self) -> u32 {
+        match self {
+            Site::Select => v!("PrepareSelectedRenderTargets"),
+            Site::Materialize => v!("prepare_call_materialize_color_target"),
+            Site::DeferredClear => v!("deferred_call_materialize_color_target"),
+            Site::RtColor => v!("ReaderChokesSite4"),
+            Site::RtDepth => v!("ReaderChokesSite6"),
+            Site::DepthArm => v!("ReaderDepthArmDepthArm"),
+        }
+    }
+}
+
+impl From<Site> for u32 {
+    fn from(site: Site) -> u32 {
+        site.va()
+    }
+}
+
+pub const SITE_SELECT: Site = Site::Select;
+pub const SITE_MATERIALIZE: Site = Site::Materialize;
+pub const SITE_DEFERRED_CLEAR: Site = Site::DeferredClear;
+pub const SITE_RT_COLOR: Site = Site::RtColor;
+pub const SITE_RT_DEPTH: Site = Site::RtDepth;
 /// Descriptor read sites: (ELF VA, choke, copy bytes).
-pub const READ_SITES: [(u32, &str, u8); 10] = [
-    (0x0006_EDC7, "DRAW-AUTO", 16),
-    (0x0006_F320, "DRAW-AUTO", 32),
-    (0x0006_F370, "DRAW-AUTO", 16),
-    (0x0006_F3C0, "DRAW-AUTO", 32),
-    (0x0008_E4B7, "DRAW-INDEXED", 16),
-    (0x0008_EA20, "DRAW-INDEXED", 32),
-    (0x0008_EA70, "DRAW-INDEXED", 16),
-    (0x0008_EAC0, "DRAW-INDEXED", 32),
-    (0x0026_B877, "COPY", 32),
-    (0x0026_BA64, "COPY", 32),
-];
+pub static READ_SITES: LazyLock<[(u32, &str, u8); 10]> = LazyLock::new(|| {
+    [
+        (v!("ReaderChokesReadsAnchor10"), "DRAW-AUTO", 16),
+        (v!("ReaderChokesReadsAnchor11"), "DRAW-AUTO", 32),
+        (v!("ReaderChokesReadsAnchor12"), "DRAW-AUTO", 16),
+        (v!("ReaderChokesReadsAnchor13"), "DRAW-AUTO", 32),
+        (v!("ReaderChokesReadsAnchor14"), "DRAW-INDEXED", 16),
+        (v!("ReaderChokesReadsAnchor15"), "DRAW-INDEXED", 32),
+        (v!("ReaderChokesReadsAnchor16"), "DRAW-INDEXED", 16),
+        (v!("ReaderChokesReadsAnchor17"), "DRAW-INDEXED", 32),
+        (v!("ReaderChokesReadsAnchor18"), "COPY", 32),
+        (v!("ReaderChokesReadsAnchor19"), "COPY", 32),
+    ]
+});
 
 /// r41-h1: slot-table descriptor copies (`mov reg,[view+18h]; vmov load [reg]`) of the remaining
 /// stock draw/dispatch emitters, `(ELF site, emitter entry)`. Each emitter copies the views bound
@@ -68,104 +107,106 @@ pub const READ_SITES: [(u32, &str, u8); 10] = [
 /// scheduled-compute flush of the dispatch `00226E30`. Static ELF scan, see
 /// `tools/census/r41_h1/guard_sites.json`. The thunk only calls in when `[view+0x18]` is null,
 /// so stock views and every non-null native token keep their exact stock path.
-pub const SLOT_READ_SITES: [(u32, u32); 96] = [
-    (0x0001_1AB8, 0x0001_15B0),
-    (0x0001_2000, 0x0001_15B0),
-    (0x0001_2050, 0x0001_15B0),
-    (0x0001_20A0, 0x0001_15B0),
-    (0x0001_4B17, 0x0001_4620),
-    (0x0001_5060, 0x0001_4620),
-    (0x0001_50B0, 0x0001_4620),
-    (0x0001_5100, 0x0001_4620),
-    (0x0001_F797, 0x0001_F280),
-    (0x0002_0000, 0x0001_F280),
-    (0x0002_0050, 0x0001_F280),
-    (0x0002_00A0, 0x0001_F280),
-    (0x0005_26D7, 0x0005_00F0),
-    (0x0005_2C40, 0x0005_00F0),
-    (0x0005_2C90, 0x0005_00F0),
-    (0x0005_2CE0, 0x0005_00F0),
-    (0x0006_BD08, 0x0006_B7D0),
-    (0x0006_C250, 0x0006_B7D0),
-    (0x0006_C2A0, 0x0006_B7D0),
-    (0x0006_C2F0, 0x0006_B7D0),
-    (0x0007_1EB7, 0x0007_1980),
-    (0x0007_2400, 0x0007_1980),
-    (0x0007_2450, 0x0007_1980),
-    (0x0007_24A0, 0x0007_1980),
-    (0x0007_4FF7, 0x0007_4A50),
-    (0x0007_5560, 0x0007_4A50),
-    (0x0007_55B0, 0x0007_4A50),
-    (0x0007_5600, 0x0007_4A50),
-    (0x0009_DAA7, 0x0009_B250),
-    (0x0009_E062, 0x0009_B250),
-    (0x0009_E0B1, 0x0009_B250),
-    (0x0009_E105, 0x0009_B250),
-    (0x000A_07E7, 0x0009_B250),
-    (0x000A_0D90, 0x0009_B250),
-    (0x000A_0DE0, 0x0009_B250),
-    (0x000A_0E30, 0x0009_B250),
-    (0x000A_2907, 0x0009_B250),
-    (0x000A_2EC3, 0x0009_B250),
-    (0x000A_2F12, 0x0009_B250),
-    (0x000A_2F66, 0x0009_B250),
-    (0x000A_3CE4, 0x0009_B250),
-    (0x000A_4429, 0x0009_B250),
-    (0x000A_4475, 0x0009_B250),
-    (0x000A_44C1, 0x0009_B250),
-    (0x000B_02E7, 0x000A_F2A0),
-    (0x000B_0870, 0x000A_F2A0),
-    (0x000B_08C0, 0x000A_F2A0),
-    (0x000B_0910, 0x000A_F2A0),
-    (0x000B_6247, 0x000B_55E0),
-    (0x000B_67C0, 0x000B_55E0),
-    (0x000B_6810, 0x000B_55E0),
-    (0x000B_6860, 0x000B_55E0),
-    (0x000F_49A7, 0x000F_22A0),
-    (0x000F_4F20, 0x000F_22A0),
-    (0x000F_4F70, 0x000F_22A0),
-    (0x000F_4FC0, 0x000F_22A0),
-    (0x000F_94D7, 0x000F_22A0),
-    (0x000F_9D50, 0x000F_22A0),
-    (0x000F_9DA0, 0x000F_22A0),
-    (0x000F_9DF0, 0x000F_22A0),
-    (0x0012_40F7, 0x0012_36D0),
-    (0x0012_4990, 0x0012_36D0),
-    (0x0012_49E0, 0x0012_36D0),
-    (0x0012_4A30, 0x0012_36D0),
-    (0x0012_7EC7, 0x0012_79C0),
-    (0x0012_8400, 0x0012_79C0),
-    (0x0012_8450, 0x0012_79C0),
-    (0x0012_84A0, 0x0012_79C0),
-    (0x0013_4847, 0x0012_B530),
-    (0x0013_4DA0, 0x0012_B530),
-    (0x0013_4DF0, 0x0012_B530),
-    (0x0013_4E40, 0x0012_B530),
-    (0x0015_1147, 0x0014_D220),
-    (0x0015_16D0, 0x0014_D220),
-    (0x0015_1720, 0x0014_D220),
-    (0x0015_1770, 0x0014_D220),
-    (0x002E_6927, 0x002E_2040),
-    (0x002E_6EB0, 0x002E_2040),
-    (0x002E_6F00, 0x002E_2040),
-    (0x002E_6F50, 0x002E_2040),
-    (0x0030_3C47, 0x0030_1320),
-    (0x0030_41B0, 0x0030_1320),
-    (0x0030_4200, 0x0030_1320),
-    (0x0030_4250, 0x0030_1320),
-    (0x00B7_7083, 0x00B7_6890),
-    (0x00B7_742D, 0x00B7_6890),
-    (0x00B7_7473, 0x00B7_6890),
-    (0x00B7_74B9, 0x00B7_6890),
-    (0x02E3_454C, 0x02E3_3470),
-    (0x02E3_47EE, 0x02E3_3470),
-    (0x02E3_4838, 0x02E3_3470),
-    (0x02E3_4882, 0x02E3_3470),
-    (0x0852_6913, 0x0852_67F0),
-    (0x0852_6969, 0x0852_67F0),
-    (0x0852_69BA, 0x0852_67F0),
-    (0x0852_6A0B, 0x0852_67F0),
-];
+pub static SLOT_READ_SITES: LazyLock<[(u32, u32); 96]> = LazyLock::new(|| {
+    [
+        (v!("DrawDirectIndexedReader"), v!("EmitRetailDrawIndirectStateFlush_115B0")),
+        (v!("DrawIndirectReader0"), v!("EmitRetailDrawIndirectStateFlush_115B0")),
+        (v!("DrawIndirectReader1"), v!("EmitRetailDrawIndirectStateFlush_115B0")),
+        (v!("DrawIndirectReader2"), v!("EmitRetailDrawIndirectStateFlush_115B0")),
+        (v!("DrawInstancedIndexedReader"), v!("EmitRetailDrawIndirectStateFlush_14620")),
+        (v!("DrawIndirectInstanceReader0"), v!("EmitRetailDrawIndirectStateFlush_14620")),
+        (v!("DrawIndirectInstanceReader1"), v!("EmitRetailDrawIndirectStateFlush_14620")),
+        (v!("DrawIndirectInstanceReader2"), v!("EmitRetailDrawIndirectStateFlush_14620")),
+        (v!("ReaderChokesSlotReadsAnchor20"), v!("DrawRetailDirectIndexAuto")),
+        (v!("DrawDirectIndexReader"), v!("DrawRetailDirectIndexAuto")),
+        (v!("ReaderChokesSlotReadsAnchor23"), v!("DrawRetailDirectIndexAuto")),
+        (v!("ReaderChokesSlotReadsAnchor25"), v!("DrawRetailDirectIndexAuto")),
+        (v!("ReaderChokesSlotReadsAnchor27"), v!("EmitRetailComputeDispatchStateFlush_500F0")),
+        (v!("ReaderChokesSlotReadsAnchor29"), v!("EmitRetailComputeDispatchStateFlush_500F0")),
+        (v!("ReaderChokesSlotReadsAnchor31"), v!("EmitRetailComputeDispatchStateFlush_500F0")),
+        (v!("ReaderChokesSlotReadsAnchor33"), v!("EmitRetailComputeDispatchStateFlush_500F0")),
+        (v!("ReaderChokesSlotReadsAnchor35"), v!("EmitRetailDrawIndirectStateFlush_6B7D0")),
+        (v!("ReaderChokesSlotReadsAnchor37"), v!("EmitRetailDrawIndirectStateFlush_6B7D0")),
+        (v!("ReaderChokesSlotReadsAnchor39"), v!("EmitRetailDrawIndirectStateFlush_6B7D0")),
+        (v!("ReaderChokesSlotReadsAnchor41"), v!("EmitRetailDrawIndirectStateFlush_6B7D0")),
+        (v!("ReaderChokesSlotReadsAnchor43"), v!("EmitRetailDrawIndexIndirectStateFlush_71980")),
+        (v!("ReaderChokesSlotReadsAnchor45"), v!("EmitRetailDrawIndexIndirectStateFlush_71980")),
+        (v!("ReaderChokesSlotReadsAnchor47"), v!("EmitRetailDrawIndexIndirectStateFlush_71980")),
+        (v!("ReaderChokesSlotReadsAnchor49"), v!("EmitRetailDrawIndexIndirectStateFlush_71980")),
+        (v!("ReaderChokesSlotReadsAnchor51"), v!("ApplyRetailRectanglePassAndDrawState")),
+        (v!("ReaderChokesSlotReadsAnchor53"), v!("ApplyRetailRectanglePassAndDrawState")),
+        (v!("ReaderChokesSlotReadsAnchor55"), v!("ApplyRetailRectanglePassAndDrawState")),
+        (v!("ReaderChokesSlotReadsAnchor57"), v!("ApplyRetailRectanglePassAndDrawState")),
+        (v!("ReaderChokesSlotReadsAnchor59"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor61"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor63"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor65"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor67"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor69"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor71"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor73"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor75"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor77"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor79"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor81"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor83"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor85"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor87"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor89"), v!("RunRetailPassDrawIndirectAndDispatch_9B250")),
+        (v!("ReaderChokesSlotReadsAnchor91"), v!("EmitRetailComputeDispatchStateFlush_AF2A0")),
+        (v!("ReaderChokesSlotReadsAnchor93"), v!("EmitRetailComputeDispatchStateFlush_AF2A0")),
+        (v!("ReaderChokesSlotReadsAnchor95"), v!("EmitRetailComputeDispatchStateFlush_AF2A0")),
+        (v!("ReaderChokesSlotReadsAnchor97"), v!("EmitRetailComputeDispatchStateFlush_AF2A0")),
+        (v!("ReaderChokesSlotReadsAnchor99"), v!("RunRetailRegularPostAdmissionOwner")),
+        (v!("ReaderChokesSlotReadsAnchor101"), v!("RunRetailRegularPostAdmissionOwner")),
+        (v!("ReaderChokesSlotReadsAnchor103"), v!("RunRetailRegularPostAdmissionOwner")),
+        (v!("ReaderChokesSlotReadsAnchor105"), v!("RunRetailRegularPostAdmissionOwner")),
+        (v!("ReaderChokesSlotReadsAnchor107"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor109"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor111"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor113"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor115"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor117"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor119"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor121"), v!("EmitRetailComputeDispatchStateFlush_F22A0")),
+        (v!("ReaderChokesSlotReadsAnchor123"), v!("EmitRetailComputeDispatchStateFlush_1236D0")),
+        (v!("ReaderChokesSlotReadsAnchor125"), v!("EmitRetailComputeDispatchStateFlush_1236D0")),
+        (v!("ReaderChokesSlotReadsAnchor127"), v!("EmitRetailComputeDispatchStateFlush_1236D0")),
+        (v!("ReaderChokesSlotReadsAnchor129"), v!("EmitRetailComputeDispatchStateFlush_1236D0")),
+        (v!("ReaderChokesSlotReadsAnchor131"), v!("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+        (v!("ReaderChokesSlotReadsAnchor133"), v!("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+        (v!("ReaderChokesSlotReadsAnchor135"), v!("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+        (v!("ReaderChokesSlotReadsAnchor137"), v!("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+        (v!("ReaderChokesSlotReadsAnchor139"), v!("EmitRetailDrawIndexedWithCameraStateFlush")),
+        (v!("ReaderChokesSlotReadsAnchor141"), v!("EmitRetailDrawIndexedWithCameraStateFlush")),
+        (v!("ReaderChokesSlotReadsAnchor143"), v!("EmitRetailDrawIndexedWithCameraStateFlush")),
+        (v!("ReaderChokesSlotReadsAnchor145"), v!("EmitRetailDrawIndexedWithCameraStateFlush")),
+        (v!("ReaderChokesSlotReadsAnchor147"), v!("EmitRetailComputeDispatchStateFlush_14D220")),
+        (v!("ReaderChokesSlotReadsAnchor149"), v!("EmitRetailComputeDispatchStateFlush_14D220")),
+        (v!("ReaderChokesSlotReadsAnchor151"), v!("EmitRetailComputeDispatchStateFlush_14D220")),
+        (v!("ReaderChokesSlotReadsAnchor153"), v!("EmitRetailComputeDispatchStateFlush_14D220")),
+        (v!("ReaderChokesSlotReadsAnchor155"), v!("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+        (v!("ReaderChokesSlotReadsAnchor157"), v!("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+        (v!("ReaderChokesSlotReadsAnchor159"), v!("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+        (v!("ReaderChokesSlotReadsAnchor161"), v!("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+        (v!("ReaderChokesSlotReadsAnchor163"), v!("RunRetailPassDrawIndirectAndDispatch_301320")),
+        (v!("ReaderChokesSlotReadsAnchor165"), v!("RunRetailPassDrawIndirectAndDispatch_301320")),
+        (v!("ReaderChokesSlotReadsAnchor167"), v!("RunRetailPassDrawIndirectAndDispatch_301320")),
+        (v!("ReaderChokesSlotReadsAnchor169"), v!("RunRetailPassDrawIndirectAndDispatch_301320")),
+        (v!("ReaderChokesSlotReadsAnchor171"), v!("RetailAcbCondExecHelper_B76890")),
+        (v!("ReaderChokesSlotReadsAnchor173"), v!("RetailAcbCondExecHelper_B76890")),
+        (v!("ReaderChokesSlotReadsAnchor175"), v!("RetailAcbCondExecHelper_B76890")),
+        (v!("ReaderChokesSlotReadsAnchor177"), v!("RetailAcbCondExecHelper_B76890")),
+        (v!("ReaderChokesSlotReadsAnchor179"), v!("ReaderChokesSlotReadsSite180")),
+        (v!("ReaderChokesSlotReadsAnchor181"), v!("ReaderChokesSlotReadsSite180")),
+        (v!("ReaderChokesSlotReadsAnchor183"), v!("ReaderChokesSlotReadsSite180")),
+        (v!("ReaderChokesSlotReadsAnchor185"), v!("ReaderChokesSlotReadsSite180")),
+        (v!("ReaderChokesSlotReadsAnchor187"), v!("ResolveResourcePointersWithNullFallback")),
+        (v!("ReaderChokesSlotReadsAnchor189"), v!("ResolveResourcePointersWithNullFallback")),
+        (v!("ReaderChokesSlotReadsAnchor191"), v!("ResolveResourcePointersWithNullFallback")),
+        (v!("ReaderChokesSlotReadsAnchor193"), v!("ResolveResourcePointersWithNullFallback")),
+    ]
+});
 
 const CTX_COLOR_VIEWS: usize = 0x124D0;
 const CTX_DEPTH_VIEW: usize = 0x12510;
@@ -711,8 +752,9 @@ pub unsafe fn select_targets(image: usize, ctx: usize, mask: u32, depth_arm: boo
 }
 
 /// RT-EMIT colour/depth case. `slot` 0xFF = depth.
-pub unsafe fn emit_target(image: usize, site: u32, view: usize, slot: u32, ctx: usize) -> Result<u32> {
-    let depth = site == SITE_RT_DEPTH;
+pub unsafe fn emit_target(image: usize, site: impl Into<u32>, view: usize, slot: u32, ctx: usize) -> Result<u32> {
+    let site = site.into();
+    let depth = site == SITE_RT_DEPTH.va();
     ensure!(depth == (slot == 0xFF) && (depth || (slot as usize) < MAX_COLOR), "bad RT-EMIT slot {slot}");
     match probe(image, view, Field::Body)? {
         Probe::Stock => {
@@ -831,14 +873,14 @@ pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize)
 /// deferred op's copy).
 pub unsafe fn materialize(image: usize, site: u32, record: usize) -> Result<u32> {
     ensure!(record != 0, "null clear record");
-    if site == SITE_MATERIALIZE {
+    if site == SITE_MATERIALIZE.va() {
         return match probe(image, record - VIEW_BODY, Field::Body)? {
             Probe::Stock => Ok(STOCK),
             Probe::Native(_) => bail!("native target selected for console fast-clear materialization (metadata fields must be zero)"),
             Probe::Unresolved(why) => bail!("materialize: {why}"),
         };
     }
-    ensure!(site == SITE_DEFERRED_CLEAR, "unknown clear site {site:#x}");
+    ensure!(site == SITE_DEFERRED_CLEAR.va(), "unknown clear site {site:#x}");
     // The deferred op holds a copy of the register record. Only a pointer
     // equal to a live texfamily token identifies a native body (no deref).
     let word = unsafe { rd::<usize>(record) };
@@ -868,7 +910,7 @@ pub unsafe fn materialize(image: usize, site: u32, record: usize) -> Result<u32>
 /// run. A stock record replays the original arm unchanged. Stencil clears and
 /// a backing without a creation clear stop: the logical stencil value lives
 /// only in the console word +0xA4 and is not recovered.
-pub const SITE_DEPTH_ARM: u32 = 0x0198_9CBF;
+pub const SITE_DEPTH_ARM: Site = Site::DepthArm;
 
 pub unsafe fn depth_arm(image: usize, ctx: usize, depth: bool, stencil: bool) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");

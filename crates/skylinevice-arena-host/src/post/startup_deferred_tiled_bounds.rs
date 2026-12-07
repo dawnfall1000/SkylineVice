@@ -33,12 +33,14 @@ use sv_shader::{BindingDetail, DescKind, ResourcePath};
 
 const PE_SHIFT: usize = 0x10000;
 const OWNER_SELECTION: usize = 0x0B9A_AE58 + PE_SHIFT;
-const VIEW_CELL: usize = 0x0B9A_AD30;
+static VIEW_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Mode2BuffersCell0B9AAD30"));
 const DIRTY_MASK: usize = 0x09AB_6820 + PE_SHIFT;
 /// job+108: the alias selected at 062F89AD.
 const JOB_ALIAS: usize = 0x108;
 /// The two whole-range alias cuts that share `skylinevice_tiled_bounds_range`.
-const RANGE_SITES: [u32; 2] = [0x062F_8A5E, 0x062F_9D8D];
+static RANGE_SITES: std::sync::LazyLock<[u32; 2]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("DeferredTiledBoundsFirstRange") as u32, sv_core::sym!("DeferredTiledBoundsTail") as u32]);
 type Prepared = (usize, std::result::Result<Arc<TiledPipeline>, String>);
 static PIPELINE: Mutex<Option<Prepared>> = Mutex::new(None);
 
@@ -208,7 +210,7 @@ unsafe fn selected_native(image: usize, job: usize) -> Result<Option<Arc<Row180M
     if unsafe { read::<usize>(job, JOB_ALIAS) } != 0 {
         return Ok(None);
     }
-    let owner = acquire(image, VIEW_CELL)?
+    let owner = acquire(image, *VIEW_CELL)?
         .context("null screen bounds alias without a native owner")?;
     let selector = unsafe { read::<u32>(image, OWNER_SELECTION) };
     ensure!(
@@ -233,11 +235,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_tiled_bounds_alias(
             // cell 0B9AAD30); the guest view is stock-owned.
             return Ok(0);
         }
-        let Some(_owner) = acquire(image, VIEW_CELL)? else {
+        let Some(_owner) = acquire(image, *VIEW_CELL)? else {
             return Ok(0);
         };
         ensure!(
-            unsafe { read::<usize>(image, PE_SHIFT + VIEW_CELL) } == 0,
+            unsafe { read::<usize>(image, PE_SHIFT + *VIEW_CELL) } == 0,
             "mixed native and guest screen bounds alias"
         );
         ensure!(
@@ -309,7 +311,7 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_screen_bounds(
     effect_bridge_result("deferred_tiled CS_ResetShadowMaskScreenBounds", || {
         if deferred_tiled(image)?.is_none() {
             // Preserve a stock pass only if it cannot see the owned null alias.
-            if acquire(image, VIEW_CELL)?.is_some() {
+            if acquire(image, *VIEW_CELL)?.is_some() {
                 ensure!(
                     job != 0 && unsafe { read::<usize>(job, JOB_ALIAS) } != 0,
                     "stock tiled effect with native bounds alias"
@@ -501,21 +503,21 @@ mod tests {
         }
         let mut job = [0usize; JOB_ALIAS / 8 + 1];
         job[JOB_ALIAS / 8] = 0x1000;
-        for site in RANGE_SITES {
+        for site in *RANGE_SITES {
             // A guest alias at either whole-range cut replays stock.
             let j = job.as_ptr() as usize;
             assert_eq!(unsafe { skylinevice_tiled_bounds_range(0, j, 0, site) }, 0);
         }
         job[JOB_ALIAS / 8] = 0;
         let j = job.as_ptr() as usize;
-        for site in RANGE_SITES {
+        for site in *RANGE_SITES {
             // Stock would dereference a null alias that no native owner
             // published: a refusal, never a replay or a silent rejoin.
             assert_eq!(unsafe { skylinevice_tiled_bounds_range(0, j, 0, site) }, 2);
         }
         // Only the two whole-range cuts share this export.
         assert_eq!(
-            unsafe { skylinevice_tiled_bounds_range(0, j, 0, 0x062F_9B83) },
+            unsafe { skylinevice_tiled_bounds_range(0, j, 0, sv_core::sym!("SelectRetailTiledResetShadowMaskScreenBounds") as u32) },
             2
         );
     }
