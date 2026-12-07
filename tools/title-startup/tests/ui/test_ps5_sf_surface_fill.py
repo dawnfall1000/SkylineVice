@@ -65,7 +65,7 @@ def thunk_shape():
                  for i in range(len(code) - 4) if code[i] == 0xE9}
         assert rejoin + SHIFT in jumps, f"native rejoin {rejoin:08X}"
         assert va + SHIFT + len(bytes.fromhex(sig)) in jumps, "stock resume"
-        assert bytes.fromhex("4883bb5802000000") in code, "live-context test on [HAL+258]"
+        assert bytes.fromhex("4883bba09b000000") in code, "live-context test on the console context [HAL+9BA0]"
         assert b"\xb9" + struct.pack("<I", op) in code, "op selector"
         assert code.endswith(b"\x0f\x0b"), "focused stop"
     clip = bytes(fill.build_clip(base, iat).finish())

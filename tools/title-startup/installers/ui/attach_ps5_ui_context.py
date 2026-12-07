@@ -340,8 +340,8 @@ RING_FRONTIERS = (
 )
 # (site, original, admitted RAX targets): the complex-mesh ring item.
 # Emit (vptr +18): 01A1FD90 / 08F0A490 tail-jump to 01A1FDF0, which calls 01A1FFA0.
-# Prepare (vptr +10): 005162B0 / 08F0A360 tail-jump to 005163F0, which fills
-# the mesh cache through 02FE2440 (ui cache mirror op 7).
+# Prepare (vptr +10): 005162B0 / 08F0A360, the complex-mesh prepare (guard
+# [item+2C]==0) that fills the mesh cache through 02FE2440 (ui cache mirror op 7).
 RING_VCALLS = (
     (sym("UiContextRingFrontiersAnchor44"), "488b55d04889f7",
      (sym("SfHalComplexEmitDispatch"), sym("SfHalComplexEmitDispatchAlt"))),

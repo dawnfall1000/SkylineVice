@@ -5252,7 +5252,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ArenaAttachAnchor1294"), bytes.fromhex("488b1593bcdb08")),
         (pe_sym("ArenaAttachAnchor1295"), bytes.fromhex("488b0557000e09")),  # additional tile backing
         (pe_sym("ArenaAttachAnchor1296"), bytes.fromhex("488b05c4ff0d09")),
-        (pe_sym("SelectActiveSchedulerCleanupRoots"), bytes.fromhex("488b3da2e1d305")),  # active scheduler cleanup
+        # r78: 0524F80F (HAL-initialised scheduler arm) is admitted by the scheduler
+        # validator (begin_frame_admission, ui/startup_sf_hal_init.rs) and runs stock.
         (pe_sym("BindRetailRegularSelectedColor"), bytes.fromhex("e8c5f00a00")),  # regular renderer legacy binding
         (pe_sym("FinishRetailRegularFrameAfterNullTarget"), bytes.fromhex("e8840d8e00")),  # same finish on null selected target
         (pe_sym("ReadRetailAnimImgFilterFirstSemanticForBind"), bytes.fromhex("0fb70d4b571105")),  # legacy AnimImgFilter semantic binding
