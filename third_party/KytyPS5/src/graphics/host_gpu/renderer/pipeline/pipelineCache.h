@@ -1,6 +1,8 @@
 #ifndef EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PIPELINECACHE_H_
 #define EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PIPELINECACHE_H_
 
+#include "trace/svtraceGpu.h"
+
 #include "common/abi.h"
 #include "common/assert.h"
 #include "common/common.h"
@@ -120,6 +122,7 @@ struct ShaderModule {
 	ShaderRecompiler::IR::CompiledShaderInfo     info;
 	ShaderRecompiler::IR::ResourceSpecialization specialization;
 	std::vector<uint32_t>                        function_code;
+	std::vector<uint32_t>                        trace_spirv;
 	// Rectangle-list PS: the parameters it reads.
 	std::vector<RectListParameter>               rect_parameters;
 	// Indirect mesh draw: a task shader reads the records and launches the groups.
@@ -140,6 +143,7 @@ struct DrawRenderState {
 	vk::PrimitiveTopology                topology = vk::PrimitiveTopology::ePointList;
 	bool                                 primitive_restart_enable = false;
 	bool                                 ps_active                = false;
+	std::array<SvTrace::Gpu::ShaderSource, 4> trace_sources; // Vertex stages, then PS.
 	std::array<ShaderVertexInputInfo, 3> vertex_info;
 	ShaderPixelInputInfo                 ps_input_info;
 	// Input: the user-data slots a GPU-read indirect draw patches.
@@ -202,10 +206,11 @@ public:
 	void GetGraphicsPrograms(const CommandBuffer& command, DrawRenderState& state);
 	// Null skips the dispatch.
 	const ShaderModule* GetComputeProgram(const HW::ComputeShaderInfo& regs,
-	                                      ShaderComputeInputInfo&      input_info);
+	                                      ShaderComputeInputInfo&      input_info,
+	                                      SvTrace::Gpu::ShaderSource* trace_source = nullptr);
 
 	Pipeline& GetGraphicsPipeline(const CommandBuffer& command, const DrawRenderState& state,
-	                              const DrawTargets& targets);
+	                              const DrawTargets& targets, PipelineStaticParameters* trace_params = nullptr);
 	Pipeline& GetComputePipeline(const ShaderComputeInputInfo& input_info);
 
 private:

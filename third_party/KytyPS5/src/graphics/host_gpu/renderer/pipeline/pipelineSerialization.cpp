@@ -81,7 +81,8 @@ template <class S, class Key> void IoKey(S& io, Key& key) {
 
 template <class S, class Module> void IoModule(S& io, Module& stage) {
 	// The handle comes from the SPIR-V; stored programs have no function code.
-	auto& [id, handle, info, specialization, function_code, rect_parameters, mesh_task] = stage;
+	// trace_spirv is a non-serialized copy of the SPIR-V payload immediately following this.
+	auto& [id, handle, info, specialization, function_code, trace_spirv, rect_parameters, mesh_task] = stage;
 	IoAll(io, id, info, specialization, rect_parameters, mesh_task);
 }
 
@@ -243,6 +244,7 @@ bool PipelineCache::LoadRecord(std::span<const uint8_t>& records) {
 				return false;
 			}
 			module.module = CompileSPV(spirv, m_graphics.device);
+			if (SvTrace::Gpu::PreserveSpirv()) module.trace_spirv = std::move(spirv);
 			program->second.modules.push_back(std::move(module));
 			break;
 		}
