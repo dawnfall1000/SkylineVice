@@ -7,7 +7,7 @@
 #   3. generates the profiles for exactly that PE (r53_w1_profiles.py) and proves they load and parse
 #      (r53_w1_verify.py: cdb stops at the loader break, nothing of the title runs);
 #   4. for each profile: the r25 witness environment, the pad-script variables cleared, then
-#      run-menu-batch-r21.ps1 -Batch <Prefix>-<profile> with -ExtraCdb <profile>,<the five small extras>;
+#      run-menu-batch.ps1 -Batch <Prefix>-<profile> with -ExtraCdb <profile>,<the five small extras>;
 #      the hashes are re-checked after every boot;
 #   5. merges everything keyed by (pkg, site_elf, tag) with r53_w1_merge.py.
 # The five extras (loaded in every profile): r50-r4 audio, r51-s6 command span, r52-u6 UI textures (+ scaleform store
@@ -126,7 +126,7 @@ foreach ($p in $profiles) {
         $menuCaptureDir = Join-Path 'D:/SkylineVice/target' ('menu-png-' + [guid]::NewGuid().ToString('N'))
     }
     Invoke-WitnessProfileRunner $p {
-        & ./target/wk-integ-r21/run-menu-batch-r21.ps1 -Batch $batch -Survey -MinRunSeconds $Seconds -MaxRunSeconds $Seconds `
+        & (Join-Path $PSScriptRoot 'run-menu-batch.ps1') -Batch $batch -Survey -MinRunSeconds $Seconds -MaxRunSeconds $Seconds `
             -PrebuiltPe $pe -PrebuiltDll $dll -LibsDir "$Stage/libs" @libsOverride -TraceAudio `
             -ExtraCdb (@("$ProfilesDir/$p.cdb") + $extras)
     } $menuCaptureDir

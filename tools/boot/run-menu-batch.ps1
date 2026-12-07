@@ -6,6 +6,8 @@ param(
     [switch]$RegularUi,
     [string]$KernelProvider,
     [string]$LibcProvider,
+    [string]$LibsDir,
+    [string]$LibsOverrideDir,
     [switch]$AlternateStreaming,
     [switch]$ObserveTxdDescriptors,
     [switch]$ObserveMapStream,
@@ -39,13 +41,65 @@ if ($RegularUi) {
 }
 if ($TraceStartupJoin) { $inputs += Join-Path $bootTools 'ps5-ordered-ui-movie-witness.cdb' }
 if ($TraceDistinctMovie) { $inputs += Join-Path $bootTools 'ps5-ordered-distinct-movie.js' }
-$inputs += @($KernelProvider, $LibcProvider) | Where-Object { $_ }
+$inputs += @($KernelProvider, $LibcProvider, $LibsDir, $LibsOverrideDir) | Where-Object { $_ }
+if ($LibsDir -and ($KernelProvider -or $LibcProvider)) { throw '-LibsDir already carries libkernel/libc' }
 foreach ($path in $inputs) { $null = Resolve-Path -LiteralPath $path }
 $titleSource = if ($PrebuiltPe) { $PrebuiltPe } else { 'target/ps5-boot-current/retail.exe' }
 $null = Get-Item -LiteralPath $titleSource
 New-Item -ItemType Directory $stage | Out-Null
 New-Item -ItemType Junction -Path (Join-Path $stage 'app0') -Target (Join-Path $base 'app0') | Out-Null
-if ($KernelProvider -or $LibcProvider) {
+if ($LibsOverrideDir) {
+    # Private witness provider-stage override (r55-n4). The stage libs becomes a real directory of NTFS hard links to the
+    # effective libs (no bytes copied, stock never opened for write), with only the override files swapped in.
+    if ($KernelProvider -or $LibcProvider) { throw '-LibsOverrideDir replaces -KernelProvider/-LibcProvider' }
+    $effLibs = if ($LibsDir) { (Resolve-Path -LiteralPath $LibsDir).Path } else { (Resolve-Path -LiteralPath (Join-Path $base 'libs')).Path }
+    $ovDir = (Resolve-Path -LiteralPath $LibsOverrideDir).Path
+    $stockRoots = @($effLibs, (Join-Path $base 'libs')) | ForEach-Object { (Resolve-Path -LiteralPath $_).Path.TrimEnd('\') + '\' }
+    $ovNorm = $ovDir.TrimEnd('\') + '\'
+    foreach ($root in $stockRoots) {
+        if ($ovNorm.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or $root.StartsWith($ovNorm, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "-LibsOverrideDir must be a private directory outside the stock libs ($root)"
+        }
+    }
+    $ovFiles = @(Get-ChildItem -LiteralPath $ovDir -Force)
+    if (!$ovFiles.Count) { throw "-LibsOverrideDir is empty: $ovDir" }
+    foreach ($f in $ovFiles) {
+        if ($f.PSIsContainer -or $f.LinkType) { throw "override entry must be a plain file: $($f.Name)" }
+        if ($f.Name -match 'AudioOut|Ajm') { throw "override must not replace the patched AudioOut/AJM provider: $($f.Name)" }
+    }
+    if ((Get-Item -LiteralPath $effLibs).PSDrive.Name -ne (Get-Item -LiteralPath $stage).PSDrive.Name) { throw 'hard-link staging needs the stage and libs on one volume (refusing to copy the whole libs)' }
+    $stageLibs = Join-Path $stage 'libs'
+    New-Item -ItemType Directory $stageLibs | Out-Null
+    $ovNames = @{}; foreach ($f in $ovFiles) { $ovNames[$f.Name.ToLowerInvariant()] = $f }
+    foreach ($f in Get-ChildItem -LiteralPath $effLibs -Force) {
+        if ($f.PSIsContainer) { throw "libs subdirectory not handled by the override stage: $($f.Name)" }
+        if ($ovNames.ContainsKey($f.Name.ToLowerInvariant())) { continue }
+        New-Item -ItemType HardLink -Path (Join-Path $stageLibs $f.Name) -Target $f.FullName | Out-Null
+    }
+    foreach ($f in $ovFiles) { Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $stageLibs $f.Name) }
+    # Prelaunch readback of the staged bytes: override aliases must equal their source, everything else must equal the stock file.
+    $readback = New-Object System.Collections.Generic.List[string]
+    $readback.Add("name`tkind`tstaged_sha256`tsource_sha256`tstock_sha256`tsource")
+    foreach ($f in $ovFiles) {
+        $staged = (Get-FileHash -LiteralPath (Join-Path $stageLibs $f.Name) -Algorithm SHA256).Hash
+        $src = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+        $stockPath = Join-Path $effLibs $f.Name
+        $stockHash = if (Test-Path -LiteralPath $stockPath) { (Get-FileHash -LiteralPath $stockPath -Algorithm SHA256).Hash } else { '-' }
+        if ($staged -ne $src) { throw "override readback mismatch: $($f.Name)" }
+        $readback.Add("$($f.Name)`toverride`t$staged`t$src`t$stockHash`t$($f.FullName)")
+    }
+    foreach ($f in Get-ChildItem -LiteralPath $effLibs -File | Where-Object { $_.Name -match 'AudioOut|Ajm|^libkernel\.prx$|^libc\.prx$' }) {
+        $staged = (Get-FileHash -LiteralPath (Join-Path $stageLibs $f.Name) -Algorithm SHA256).Hash
+        $stockHash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+        if ($staged -ne $stockHash) { throw "patched provider changed by the override stage: $($f.Name)" }
+        $readback.Add("$($f.Name)`tpreserved`t$staged`t-`t$stockHash`t$($f.FullName)")
+    }
+    $readback | Set-Content -LiteralPath (Join-Path $stage 'libs-override-readback.tsv') -Encoding ascii
+    Write-Host "LIBS_OVERRIDE stage=$stageLibs (hard links of $effLibs; $($ovFiles.Count) override file(s)); cwd(title)=$stage"
+    $readback | ForEach-Object { Write-Host "LIBS_OVERRIDE_READBACK $_" }
+} elseif ($LibsDir) {
+    New-Item -ItemType Junction -Path (Join-Path $stage 'libs') -Target (Resolve-Path -LiteralPath $LibsDir).Path | Out-Null
+} elseif ($KernelProvider -or $LibcProvider) {
     Copy-Item (Join-Path $base 'libs') (Join-Path $stage 'libs') -Recurse
     if ($KernelProvider) {
         Copy-Item -LiteralPath $KernelProvider -Destination (Join-Path $stage 'libs/libkernel.prx')
