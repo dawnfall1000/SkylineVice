@@ -9313,7 +9313,6 @@ TransientTransitionA9AaFirstRoot	global	0x0c064608	0		crates/skylinevice-arena-h
 TransientTransitionPlannerAllocatedPools	global	0x0e3d1f30	0		crates/skylinevice-arena-host/src/post/startup_transient_transition.rs (planner_allocated_pools; r74-rust-3)
 BuildRetailDeferredDepthAttachment	site	0x08530b8e	16	e8ed6efeffebc7f6c12074c24883c618	IDA-Names-PS5-Retail.md; crates/skylinevice-arena-host/src/post/startup_transient_transition.rs (DepthAttachmentConsumer; r74-rust-3)
 BuildRetailDeferredCompoundDepth	site	0x08530bb4	16	e8b79369f9eba14c89f7e83d04adf74c	IDA-Names-PS5-Retail.md; crates/skylinevice-arena-host/src/post/startup_transient_transition.rs (CompoundDepthConsumer; r74-rust-3)
-BuildRetailDeferredColorAttachment	site	0x08530b9e	16	e89d67feffebb70fb64e25440fb64626	IDA-Names-PS5-Retail.md; crates/skylinevice-arena-host/src/post/startup_transient_transition.rs (ColorAttachmentConsumer; r74-rust-3)
 TransientTransitionPlannerPool2Slots	global	0x0e3d1f18	0		crates/skylinevice-arena-host/src/post/startup_transient_transition.rs (PlannerPool2Slots; r74-rust-3)
 TransientTransitionPlannerPool2Capacity	global	0x0e7bbb38	0		crates/skylinevice-arena-host/src/post/startup_transient_transition.rs (PlannerPool2Capacity; r74-rust-3)
 TransientTransitionPlannerPool0Capacity	global	0x0e7bbb30	0		crates/skylinevice-arena-host/src/post/startup_transient_transition.rs (PlannerPool0Capacity; r74-rust-3)
@@ -9375,7 +9374,6 @@ Row181TerrainPedCell5Root	global	0x0bdcaa10	0		crates/skylinevice-arena-host/src
 Row181TerrainPedCell6Root	global	0x0bdcaa20	0		crates/skylinevice-arena-host/src/sched/startup_row181_terrain_ped.rs (Cell6Root; r74-rust-3)
 PrimAgcdirectCleanupVtableFirst	global	0x0a3e60e0	0		crates/sv-prim/src/startup_prim_agcdirect.rs (CleanupVtableFirst; r74-rust-3)
 PrimAgcdirectCleanupVtableSecond	global	0x0a3e64a0	0		crates/sv-prim/src/startup_prim_agcdirect.rs (CleanupVtableSecond; r74-rust-3)
-RetailAppPacingIntervalUsec	global	0x0e3be220	0		IDA-Names-PS5-Retail.md; crates/sv-prim/src/startup_prim_agcdirect.rs (x; r74-rust-3)
 Row189VfxVbufferCallerReturn	site	0x025235c3	16	488b0546bf240c488d0ddf8080ff488b	crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs (CallerReturn; r74-rust-3)
 Row189VfxVbufferViewCell	global	0x0d069c08	0		crates/skylinevice-arena-host/src/sched/startup_row189_vfx_vbuffer.rs (ViewCell; r74-rust-3)
 PrimAmbientShellDirectRootReturn	site	0x01bc5021	16	4883c420488905e4044f0b4883ec08bf	crates/sv-prim/src/startup_prim_ambient_shell.rs (DirectRootReturn; r74-rust-3)
@@ -9470,8 +9468,6 @@ LodResourcesCell_0B99C560	global	0x0b99c560	0		crates/skylinevice-arena-host/src
 LodResourcesCell_0B99C5C0	global	0x0b99c5c0	0		crates/skylinevice-arena-host/src/sched/startup_lod_resources.rs:32 (Cell; ELF VA)
 LodResourcesCell_0B99C580	global	0x0b99c580	0		crates/skylinevice-arena-host/src/sched/startup_lod_resources.rs:33 (Cell; ELF VA)
 LodResourcesCell_0B99C5E0	global	0x0b99c5e0	0		crates/skylinevice-arena-host/src/sched/startup_lod_resources.rs:34 (Cell; ELF VA)
-g_RetailTechniqueGroupCount	global	0x0e3f2080	0		crates/skylinevice-arena-host/src/sched/startup_map_warmup_selection.rs:9 (TechniqueRowCount; PE RVA minus 0x10000)
-g_RetailTechniqueGroupRows	global	0x0e3f2090	0		crates/skylinevice-arena-host/src/sched/startup_map_warmup_selection.rs:10 (TechniqueHashRows; PE RVA minus 0x10000)
 Row180C08PostAliasCell_0B3F3DC8	global	0x0b3f3dc8	0		crates/skylinevice-arena-host/src/sched/startup_row180_c08_post.rs:45 (AliasCell; ELF VA)
 Row180NextSite_06325567	site	0x06325567	16	488b3ddaf00c05488905dbf00c05b1ff	crates/skylinevice-arena-host/src/sched/startup_row180_next.rs:297 (Site; ELF VA)
 Row180PhG3Temporal_0BF0BFB0	global	0x0bf0bfb0	0		crates/skylinevice-arena-host/src/sched/startup_row180_ph_g3.rs:27 (Temporal; ELF VA)
@@ -9647,9 +9643,6 @@ Row181VerticesShellVtable_0A3DB270	global	0x0a3db270	0		crates/skylinevice-arena
 SfChildMaterialMaterialReturn_01A20440	site	0x01a20440	16	4c89ad18ffffff4183ff020f86e21c00	crates/skylinevice-arena-host/src/ui/startup_sf_child_material.rs:46 (MaterialReturn; ELF VA)
 SfChildMaterialDrawReturn_00513FC8	site	0x00513fc8	16	49833f00418b4424147424498b4c2408	crates/skylinevice-arena-host/src/ui/startup_sf_child_material.rs:48 (DrawReturn; ELF VA)
 SfChildMaterialFillReturn_00514ECA	site	0x00514eca	16	e9b5fdffffc5fb108e60010000c5fb10	crates/skylinevice-arena-host/src/ui/startup_sf_child_material.rs:55 (FillReturn; ELF VA)
-RetailAppPacingIntervalUsec	global	0x0e3be220	0		crates/sv-frame/src/startup_frame_pacing.rs:42 (Cell; PE RVA minus 0x10000)
-RendererFrameRecordingReadyByte	global	0x0e7bb960	0		crates/sv-frame/src/startup_witness_trace.rs:73 (Cell; PE RVA minus 0x10000)
-RendererFrameInstrumentationEnable	global	0x0e3beb40	0		crates/sv-frame/src/startup_witness_trace.rs:74 (Cell; PE RVA minus 0x10000)
 RenderConfigurationPendingCache	global	0x0e3b5328	0		crates/sv-frame/src/startup_witness_trace.rs:75 (Cell; PE RVA minus 0x10000)
 WitnessTraceCell_0E3B532C	global	0x0e3b532c	0		crates/sv-frame/src/startup_witness_trace.rs:76 (Cell; PE RVA minus 0x10000)
 RenderConfigurationCacheReaderGate	global	0x0e3b5360	0		crates/sv-frame/src/startup_witness_trace.rs:77 (Cell; PE RVA minus 0x10000)
@@ -9662,8 +9655,6 @@ PrimPoolviewsCallerReturn_0853097E	site	0x0853097e	16	ebc6448a9b880000004531d241
 PrimPoolviewsCallerReturn_085309E1	site	0x085309e1	16	e960ffffff4183fa0b0f840d01000041	crates/sv-prim/src/startup_prim_poolviews.rs:84 (CallerReturn; ELF VA)
 StateRegistryDepthInternerBase_0E3851E0	global	0x0e3851e0	0		crates/sv-prim/src/startup_state_registry.rs:75 (DepthInternerBase; ELF VA)
 StateRegistryRasterInternerBase_0E384990	global	0x0e384990	0		crates/sv-prim/src/startup_state_registry.rs:82 (RasterInternerBase; ELF VA)
-g_ShallowWaterSimEffect	global	0x0b1775f8	0		rust-5 title-VA conversion: 
-g_ShallowWaterSimTechniqueIndex	global	0x0a8fbb36	0		rust-5 title-VA conversion: 
 RetailModeTwoGeometryArchiveInstanceSpan	global	0x0e639e90	0		rust-5 title-VA conversion: 
 RetailModeTwoGeometryFreeListSpan	global	0x0e639eb0	0		rust-5 title-VA conversion: 
 Row180C07c08ReadersBankEnd	global	0x0b3f4460	0		rust-5 title-VA conversion: 
@@ -9742,18 +9733,11 @@ UiCompositePostBank	global	0x0cd4e270	0		crates/skylinevice-arena-host/src/ui/st
 UiCompositeWrappedMovieClearGate0E799700	global	0x0e799700	0		crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs:504 (ELF VA 0x0E79_9700)
 UiCompositeWrappedMovieClearGate0E7586B2	global	0x0e7586b2	0		crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs:504 (ELF VA 0x0E75_86B2)
 UiCompositeWrappedMovieClearGate0E799701	global	0x0e799701	0		crates/skylinevice-arena-host/src/ui/startup_ui_composite.rs:504 (ELF VA 0x0E79_9701)
-RetailDefaultWhiteSrgb1dSlot	global	0x0e3d1cb0	0		crates/sv-effects/src/startup_default_tail.rs:30 (ELF VA 0x0e3d_1cb0)
 RetailDefault1dSrgbViewAlias	global	0x0e3d1cd0	0		crates/sv-effects/src/startup_default_tail.rs:31 (ELF VA 0x0e3d_1cd0)
-RetailImOptionalContextImage	global	0x0e769ee8	0		crates/sv-effects/src/startup_default_tail.rs:36 (ELF VA 0x0e76_9ee8)
-RetailWhite2dDefaultViewIndex	global	0x0e3d1cb8	0		crates/sv-effects/src/startup_default_tail.rs:37 (ELF VA 0x0e3d_1cb8)
-RetailDefaultWhiteZeroAlpha2dSlot	global	0x0e769ef8	0		crates/sv-effects/src/startup_default_tail.rs:42 (ELF VA 0x0e76_9ef8)
 RetailTransparentWhite2dDefaultViewIndex	global	0x0e3d1cbc	0		crates/sv-effects/src/startup_default_tail.rs:43 (ELF VA 0x0e3d_1cbc)
 RetailOpaqueBlack2dDefaultViewIndex	global	0x0e3d1cc0	0		crates/sv-effects/src/startup_default_tail.rs:49 (ELF VA 0x0e3d_1cc0)
-RetailDefaultTransparentBlack2dSlot	global	0x0e77d1f8	0		crates/sv-effects/src/startup_default_tail.rs:54 (ELF VA 0x0e77_d1f8)
 RetailTransparentBlack2dDefaultViewIndex	global	0x0e3d1cc4	0		crates/sv-effects/src/startup_default_tail.rs:55 (ELF VA 0x0e3d_1cc4)
-RetailDefaultBlackArray6Slot	global	0x0e3d1c68	0		crates/sv-effects/src/startup_default_tail.rs:60 (ELF VA 0x0e3d_1c68)
 RetailBlackArray6DefaultViewIndex	global	0x0e3d1cc8	0		crates/sv-effects/src/startup_default_tail.rs:61 (ELF VA 0x0e3d_1cc8)
-RetailDefaultMidRedGreenBlueOne2dSlot	global	0x0e5401e0	0		crates/sv-effects/src/startup_default_tail.rs:66 (ELF VA 0x0e54_01e0)
 RetailBlue2dDefaultViewIndex	global	0x0e3d1ccc	0		crates/sv-effects/src/startup_default_tail.rs:67 (ELF VA 0x0e3d_1ccc)
 RetailMipmapVertexRecipe	global	0x0e3d1d08	0		crates/sv-effects/src/startup_default_tail.rs:309 (ELF VA 0x0e3d_1d08)
 RetailDefaultTailVertexRecipeThird	global	0x0e3f5198	0		crates/sv-effects/src/startup_default_tail.rs:324 (ELF VA 0x0e3f_5198)
@@ -9786,8 +9770,6 @@ RunRetailStartupJob096EAB44	site	0x05ea1c00	16	554889e5488b3d7d43c806ba00960000	
 RunRetailVfxProjectedDecalStartupWorker	site	0x081e76d0	16	554889e55350488d1d73661d064889df	crates/skylinevice-arena-host/src/sched/startup_postgroup_p6_rows.rs:133 (ELF VA 0x081E_76D0)
 RunRetailStartupJob35EAEE1E	site	0x081e7720	16	554889e55350488d1d23661d064889df	crates/skylinevice-arena-host/src/sched/startup_postgroup_p6_rows.rs:142 (ELF VA 0x081E_7720)
 FrameCompletionLastStampRva	global	0x0e3bed00	0		crates/sv-frame/src/startup_frame_completion.rs:39 (PE RVA 0x0e3c_ed00)
-RendererConfiguredPrimaryColorFormat	global	0x0e7bba94	0		crates/sv-frame/src/startup_frame_completion.rs:534 (PE RVA 0x0e7c_ba94)
-RetailAppPacingIntervalUsec	global	0x0e3be220	0		crates/sv-frame/src/startup_frame_completion.rs:535 (PE RVA 0x0e3c_e220)
 FrameCompletionData09C7C76C	table	0x09c7c76c	0		crates/sv-frame/src/startup_frame_completion.rs:540 (PE RVA 0x09c8_c76c)
 Row181TerrainConsumersShell	global	0x0c36ba20	0		crates/skylinevice-arena-host/src/sched/startup_row181_terrain_consumers.rs:22 (ELF VA 0x0C36_BA20)
 Row181TerrainConsumersAliasCount	global	0x0c36ba34	0		crates/skylinevice-arena-host/src/sched/startup_row181_terrain_consumers.rs:24 (ELF VA 0x0C36_BA34)
@@ -9824,8 +9806,6 @@ TurbulentDisplaceColorMaskOperand0E7593F0	global	0x0e7593f0	0		crates/skylinevic
 TurbulentDisplaceDepthStencilOperand0E7AB7C0	global	0x0e7ab7c0	0		crates/skylinevice-arena-host/src/effects/startup_turbulent_displace.rs:262 (PE RVA 0x0e7b_b7c0)
 TurbulentDisplaceRasterPresetOperand0E7591C6	global	0x0e7591c6	0		crates/skylinevice-arena-host/src/effects/startup_turbulent_displace.rs:263 (PE RVA 0x0e76_91c6)
 TurbulentDisplaceOutputLaneOperand0E7ABBB4	global	0x0e7abbb4	0		crates/skylinevice-arena-host/src/effects/startup_turbulent_displace.rs:264 (PE RVA 0x0e7b_bbb4)
-g_RetailTechniqueGroupCount	global	0x0e3f2080	0		crates/skylinevice-arena-host/src/sched/startup_row180_p5_shadowzcm.rs:29 (ELF VA 0x0e3f_2080)
-g_RetailTechniqueGroupRows	global	0x0e3f2090	0		crates/skylinevice-arena-host/src/sched/startup_row180_p5_shadowzcm.rs:30 (ELF VA 0x0e3f_2090)
 MapStatesStencilMasks	global	0x0af09b78	0		crates/skylinevice-arena-host/src/sched/startup_map_states.rs:11 (PE RVA 0x0af1_9b78)
 RetailMinimapEffect	global	0x0af09b60	0		crates/skylinevice-arena-host/src/sched/startup_map_states.rs:12 (PE RVA 0x0af1_9b60)
 RetailMinimapInteriorEffect	global	0x0af09b68	0		crates/skylinevice-arena-host/src/sched/startup_map_states.rs:12 (PE RVA 0x0af1_9b68)
@@ -9847,7 +9827,6 @@ Row180UnlitWarmupLayout	global	0x0e3d1ed0	0		crates/skylinevice-arena-host/src/s
 Row180UnlitWarmupAuthoredWordsCell	global	0x0e3d1ed8	0		crates/skylinevice-arena-host/src/sched/startup_row180_unlit_warmup.rs:180 (ELF VA 0x0e3d_1ed8)
 DeferredTiledLaserFallbackDirtyMask	table	0x09ab6820	0		crates/skylinevice-arena-host/src/post/startup_deferred_tiled_laser_fallback.rs:54 (ELF VA 0x09AB_6820)
 DeferredTiledLaserFallbackAliasCell	global	0x0b9aab88	0		crates/skylinevice-arena-host/src/post/startup_deferred_tiled_laser_fallback.rs:57 (ELF VA 0x0B9A_AB88)
-RetailNamedRegistryRecordBacking	global	0x0e3bef00	0		crates/skylinevice-arena-host/src/sched/startup_row180_completion.rs:10 (ELF VA 0x0e3b_ef00)
 TaaTransientPairCallerRva	site	0x062e8074	16	4183beb001000001b8080000007421c4	crates/skylinevice-arena-host/src/post/startup_taa_transient_pair.rs:23 (PE RVA 0x062f_8074)
 Row180BinningCell0BDB7CC8	global	0x0bdb7cc8	0		crates/skylinevice-arena-host/src/sched/startup_row180_binning.rs:26 (ELF VA 0x0bdb_7cc8)
 Row180BinningCell0BDB7CD8	global	0x0bdb7cd8	0		crates/skylinevice-arena-host/src/sched/startup_row180_binning.rs:32 (ELF VA 0x0bdb_7cd8)
@@ -9861,48 +9840,28 @@ Row180C28recStockNestedReturn03828772	site	0x03828772	16	8b35606bed09e9f6fdffffc
 Row180C28recStockNestedReturn03509C34	site	0x03509c34	16	8a051edabd0a84c00f8463040000803d	crates/skylinevice-arena-host/src/sched/startup_row180_c28rec.rs:12 (ELF VA 0x0350_9c34)
 ClearDepthTestStateId	global	0x0e392a4e	0		crates/sv-prim/src/startup_toolkit_ops.rs:732 (ID_DEPTH_TEST, 0x0E392A4E ELF VA); IDA-Names-PS5-Retail.md
 CreateVolumeOneElementGridRoot	site	0x06415823	16	e8a8001cfc4883c420488b1555fda205	crates/skylinevice-arena-host/src/prim/startup_prim_grid_roots.rs:998 (row189_volume_bank_owner_checks_all_eleven_sites, 0x06415823 ELF VA); IDA-Names-PS5-Retail.md
-FrameRetireStampReaderSequence	global	0x0e3bd3d8	0		crates/sv-frame/src/startup_witness_trace.rs:78 (regular_begin, 0x0E3BD3D8 ELF VA); IDA-Names-PS5-Retail.md
-RendererConfiguredTargetCount	global	0x0e7bbac4	0		crates/skylinevice-arena-host/src/startup_output.rs:6213 (skylinevice_finish_and_present_first_frame, 0x0E7BBAC4 ELF VA); IDA-Names-PS5-Retail.md
-RendererContextPublicationZeroField	global	0x0e7bbbbc	0		crates/skylinevice-arena-host/src/startup_output.rs:6183 (skylinevice_finish_and_present_first_frame, 0x0E7BBBBC ELF VA); IDA-Names-PS5-Retail.md
-RendererFrameInstrumentationEnable	global	0x0e3beb40	0		crates/sv-frame/src/startup_witness_trace.rs:74 (regular_begin, 0x0E3BEB40 ELF VA); IDA-Names-PS5-Retail.md
-RendererFrameRecordingReadyByte	global	0x0e7bb960	0		crates/sv-frame/src/startup_witness_trace.rs:73 (regular_begin, 0x0E7BB960 ELF VA); IDA-Names-PS5-Retail.md
-RendererInitialFrameSetupObject	global	0x0e3f1f50	0		crates/skylinevice-arena-host/src/startup_output.rs:6181 (skylinevice_finish_and_present_first_frame, 0x0E3F1F50 ELF VA); IDA-Names-PS5-Retail.md
 ResumeRetailRow179AfterTaa2Setup	site	0x064b13a9	16	48833dc75b2008004c8935800df20475	crates/skylinevice-arena-host/src/post/startup_taa_resources.rs:21 (TAA_CALLER, 0x064B13A9 ELF VA); IDA-Names-PS5-Retail.md
 ResumeRetailRow179AfterTaaUtilities	site	0x064b13e9	16	488dbde0feffffc5f857c08b0dba9724	crates/skylinevice-arena-host/src/post/startup_taa_resources.rs:23 (UTILITIES_CALLER, 0x064B13E9 ELF VA); IDA-Names-PS5-Retail.md
-RetailFrameEndCalibratedTscScale	global	0x0e758098	0		crates/skylinevice-arena-host/src/startup_output.rs:6187 (skylinevice_finish_and_present_first_frame, 0x0E758098 ELF VA); IDA-Names-PS5-Retail.md
 RetailStreamingStoreRangeTable	global	0x0e7c4268	0		crates/sv-stream-bridge/src/startup_texture_io.rs:22 (STREAM_STORE_RANGES, 0x0E7C4268 ELF VA); IDA-Names-PS5-Retail.md
-RetailSubmitStampPushed	global	0x0e3bd3dc	0		crates/sv-frame/src/startup_witness_trace.rs:79 (regular_begin, 0x0E3BD3DC ELF VA); IDA-Names-PS5-Retail.md
-RetailTypedGridRootVtable	global	0x0a3db2f0	0		crates/sv-prim/src/startup_prim_ambient_shell.rs:50 (store, 0x0A3DB2F0 ELF VA); IDA-Names-PS5-Retail.md
 StartupBlendPreset1StateId	global	0x0e769e06	0		crates/skylinevice-arena-host/src/sched/startup_row180_effects.rs:316 (resolve_recipes, 0x0E769E06 ELF VA); IDA-Names-PS5-Retail.md
-StartupBlendPreset2StateId	global	0x0e7691c8	0		crates/skylinevice-arena-host/src/sched/startup_row179_image_recipes.rs:415 (skylinevice_prepare_row179_bloom_recipes, 0x0E7691C8 ELF VA); IDA-Names-PS5-Retail.md
 TaaUtilitiesShaderSet	global	0x0b3d1810	0		crates/skylinevice-arena-host/src/post/startup_taa_utilities.rs:14 (STOCK_EFFECT, 0x0B3D1810 ELF VA); IDA-Names-PS5-Retail.md
 TaaUtilitiesTechniqueIndex	global	0x0b3d1818	0		crates/skylinevice-arena-host/src/post/startup_taa_utilities.rs:15 (SELECTOR, 0x0B3D1818 ELF VA); IDA-Names-PS5-Retail.md
-TemporalReconstructionInputReference08	global	0x0bf1a428	0		crates/sv-frame/src/startup_scene_retire.rs:16 (DEPTH_ROOT, 0x0BF1A428 ELF VA); IDA-Names-PS5-Retail.md
 construct_motion_field_companion_view	site	0x0386b0a6	16	e8d5e635fec5fc10050dfbe809488905	crates/skylinevice-arena-host/src/prim/startup_prim_seam_tests.rs:54 (SERVED, 0x0386B0A6 ELF VA); IDA-Names-PS5-Retail.md
-g_RetailC25BankRows	global	0x0c59fdd0	0		crates/skylinevice-arena-host/src/sched/startup_row180_vehicle_effects.rs:160 (publish_tint, 0x0C59FDD0 ELF VA); IDA-Names-PS5-Retail.md
 g_RetailC25ConstantCpuBlock	global	0x0c59fe48	0		crates/skylinevice-arena-host/src/sched/startup_c25_post_admission.rs:67 (CONSTANTS_CPU, 0x0C59FE48 ELF VA); IDA-Names-PS5-Retail.md
 g_RetailC25Ready	global	0x0c62b9ee	0		crates/skylinevice-arena-host/src/sched/startup_c25_post_admission.rs:56 (ENABLE_READY, 0x0C62B9EE ELF VA); IDA-Names-PS5-Retail.md
-g_RetailC25TechniquesResolved	global	0x0c59fde0	0		crates/skylinevice-arena-host/src/sched/startup_row180_vehicle_effects.rs:172 (publish_tint, 0x0C59FDE0 ELF VA); IDA-Names-PS5-Retail.md
-g_RetailTechniqueGroupCount	global	0x0e3f2080	0		crates/skylinevice-arena-host/src/sched/startup_row180_rope.rs:12 (GROUP_COUNT, 0x0E3F2080 ELF VA); IDA-Names-PS5-Retail.md
-g_RetailTechniqueGroupRows	global	0x0e3f2090	0		crates/skylinevice-arena-host/src/sched/startup_row180_rope.rs:13 (GROUP_ROWS, 0x0E3F2090 ELF VA); IDA-Names-PS5-Retail.md
 g_imEffect	global	0x0bf1a5a8	0		crates/skylinevice-arena-host/src/sched/startup_row180_late_effects.rs:43 (LOOKUPS, 0x0BF1A5A8 ELF VA); IDA-Names-PS5-Retail.md
 g_shadowSmartBlitGraphicsTechniqueSelector	global	0x0be49b90	0		crates/skylinevice-arena-host/src/sched/startup_shadow_blit_readers.rs:52 (BLIT_SELECTOR_CELL, 0x0BE49B90 ELF VA); IDA-Names-PS5-Retail.md
 g_shadowSmartBlitRenderConfiguration	global	0x0be4cad0	0		crates/skylinevice-arena-host/src/sched/startup_shadow_blit_draw.rs:83 (claim, 0x0BE4CAD0 ELF VA); IDA-Names-PS5-Retail.md
-g_shadowSmartBlitSourceVar	global	0x0be49938	0		crates/skylinevice-arena-host/src/sched/startup_shadow_depth_copy.rs:62 (SOURCE_SEMANTIC, 0x0BE49938 ELF VA); IDA-Names-PS5-Retail.md
 g_shadowSmartBlitUseCompute	global	0x0be4993e	0		crates/skylinevice-arena-host/src/sched/startup_shadow_blit_draw.rs:42 (claim, 0x0BE4993E ELF VA); IDA-Names-PS5-Retail.md
 g_terrainFeedbackGridCpu	global	0x0c36ba68	0		crates/skylinevice-arena-host/src/sched/startup_row181_rest.rs:506 (skylinevice_row181_rest_grid, 0x0C36BA68 ELF VA); IDA-Names-PS5-Retail.md
 reintern_multi4_clear_stage_pair	site	0x0363d9a4	16	e81774ed040fb71d36b8120b440fb72d	crates/skylinevice-arena-host/src/prim/startup_prim_seam_tests.rs:51 (SERVED, 0x0363D9A4 ELF VA); IDA-Names-PS5-Retail.md
 reintern_ordinary_clear_stage_pair	site	0x0363d85b	16	e86075ed04440fb7357ab9120b440fb7	crates/skylinevice-arena-host/src/prim/startup_prim_seam_tests.rs:50 (SERVED, 0x0363D85B ELF VA); IDA-Names-PS5-Retail.md
 RenderConfigurationSharedCache	global	0x0e3b5318	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:33 (0x0e3c_5318 PE RVA); writable PT_LOAD zero-fill
-RenderConfigurationPendingCache	global	0x0e3b5328	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:34 (0x0e3c_5328 PE RVA); writable PT_LOAD zero-fill
 RenderConfigurationCacheMutationLock	global	0x0e3b5340	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:35 (0x0e3c_5340 PE RVA); writable PT_LOAD zero-fill
-RenderConfigurationCacheReaderGate	global	0x0e3b5360	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:36 (0x0e3c_5360 PE RVA); writable PT_LOAD zero-fill
 RenderConfigurationCacheWriterGateCompanion	global	0x0e3b5370	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:37 (0x0e3c_5370 PE RVA); writable PT_LOAD zero-fill
 RenderConfigurationBucketAllocator	global	0x0e7911b0	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:38 (0x0e7a_11b0 PE RVA); writable PT_LOAD zero-fill
 DeferredReleaseRing	global	0x0e3b53b0	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:42 (0x0e3c_53b0 PE RVA); writable PT_LOAD zero-fill
 RetailSubmitStampRing	global	0x0e3bd3c0	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:44 (0x0e3c_d3c0 PE RVA); writable PT_LOAD zero-fill
-FrameRetireStampReaderSequence	global	0x0e3bd3d8	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:45 (0x0e3c_d3d8 PE RVA); writable PT_LOAD zero-fill
-RetailSubmitStampPushed	global	0x0e3bd3dc	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:46 (0x0e3c_d3dc PE RVA); writable PT_LOAD zero-fill
 GrowRenderConfigurationBuckets	site	0x0252eeb0	16	554889e541574156415541545350488b	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:52 (0x0253_eeb0 PE RVA)
 RetailCountingSemaphoreWaitSlowPath	site	0x00e8c1f0	16	554889e54157415641554154534883ec	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:53 (0x00e9_c1f0 PE RVA)
 ReleaseExclusiveReaderGate	site	0x017ade80	16	554889e54157415641554154534883ec	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:54 (0x017b_de80 PE RVA)
@@ -9976,7 +9935,6 @@ DisplayDirectSite064B0B6D	site	0x064b0b6d	16	e82eeeb1fde819f3dfffe8247f3bfdc5	cr
 RetailRow179PostEffectsParent	global	0x0c31d4a0	0		crates/skylinevice-arena-host/src/post/startup_job_footage_sweep.rs:20 (0x0c32_d4a0 PE RVA); writable PT_LOAD zero-fill
 LocalExposureLegacyEffect	global	0x0b3cf900	0		crates/skylinevice-arena-host/src/post/startup_local_exposure.rs:37 (0x0b3d_f900 PE RVA); writable PT_LOAD zero-fill
 LocalExposureLegacyPrimaryConfiguration	global	0x0b3cf910	0		crates/skylinevice-arena-host/src/post/startup_local_exposure.rs:38 (0x0b3d_f910 PE RVA); writable PT_LOAD zero-fill
-FxdbSemanticPrimaryClassTables	global	0x0e3a6af8	0		crates/skylinevice-arena-host/src/prim/startup_native_pass_slots.rs:72 (0x0E3A_6AF8 ELF VA); writable PT_LOAD zero-fill
 FxdbSemanticFallbackClassTables	global	0x0e3a6b38	0		crates/skylinevice-arena-host/src/prim/startup_native_pass_slots.rs:75 (0x0E3A_6B38 ELF VA); writable PT_LOAD zero-fill
 ReaderPipelinesColorTable	global	0x0e389002	0		crates/skylinevice-arena-host/src/prim/startup_reader_pipelines.rs:65 (0x0E38_9002 ELF VA); writable PT_LOAD zero-fill
 ReaderPipelinesDepthTable	global	0x0e385e9a	0		crates/skylinevice-arena-host/src/prim/startup_reader_pipelines.rs:67 (0x0E38_5E9A ELF VA); writable PT_LOAD zero-fill
@@ -9986,7 +9944,6 @@ GeometryRotationSelected	global	0x0e639e24	0		crates/skylinevice-arena-host/src/
 RetailModeTwoGeometryActiveClassPointers	global	0x0e639e30	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:21 (0x0e63_9e30 ELF VA); writable PT_LOAD zero-fill
 RetailModeTwoGeometryClassCapacityAndCursor	global	0x0e639e60	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:22 (0x0e63_9e60 ELF VA); writable PT_LOAD zero-fill
 GeometryRotationEpoch	global	0x0e639fb4	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:23 (0x0e63_9fb4 ELF VA); writable PT_LOAD zero-fill
-RetailRow179FirstPostFxHistoryRoot	global	0x0bf0f080	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:16 (0x0bf0_f080 ELF VA); writable PT_LOAD zero-fill
 MainPostfxWarmupMatrixDestinations0B3D14D8	global	0x0b3d14d8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:17 (0x0b3d_14d8 ELF VA); writable PT_LOAD zero-fill
 MainPostfxWarmupMatrixDestinations0B3D14E8	global	0x0b3d14e8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:17 (0x0b3d_14e8 ELF VA); writable PT_LOAD zero-fill
 MainPostfxWarmupMatrixDestinations0B3D14F8	global	0x0b3d14f8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:17 (0x0b3d_14f8 ELF VA); writable PT_LOAD zero-fill
@@ -9994,7 +9951,6 @@ MainPostfxWarmupGlobal0A91CCD6	global	0x0a91ccd6	0		crates/skylinevice-arena-hos
 MainPostfxWarmupGlobal0A91CCD8	global	0x0a91ccd8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:191 (0x0a91_ccd8 ELF VA)
 MainPostfxWarmupGlobal0E7BBBAC	global	0x0e7bbbac	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:199 (0x0e7b_bbac ELF VA); writable PT_LOAD zero-fill
 MainPostfxWarmupTable09E807A0	table	0x09e807a0	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:204 (0x09e8_07a0 ELF VA)
-StartupBlendPreset2StateId	global	0x0e7691c8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:219 (0x0e76_91c8 ELF VA); writable PT_LOAD zero-fill
 MainPostfxWarmupGlobal0A2DEB48	global	0x0a2deb48	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:287 (0x0a2d_eb48 ELF VA)
 MainPostfxWarmupTable09C86180	table	0x09c86180	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:323 (0x09c8_6180 ELF VA)
 MainPostfxWarmupTable09C93CE0	table	0x09c93ce0	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:324 (0x09c9_3ce0 ELF VA)
@@ -10008,8 +9964,6 @@ MainPostfxWarmupGlobal0B3D1520	global	0x0b3d1520	0		crates/skylinevice-arena-hos
 MainPostfxWarmupGlobal0B3D1530	global	0x0b3d1530	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:346 (0x0b3d_1530 ELF VA); writable PT_LOAD zero-fill
 MainPostfxWarmupGlobal0B3D1528	global	0x0b3d1528	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:347 (0x0b3d_1528 ELF VA); writable PT_LOAD zero-fill
 MainPostfxWarmupGlobal0B3D1538	global	0x0b3d1538	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:348 (0x0b3d_1538 ELF VA); writable PT_LOAD zero-fill
-RetailMinimapEffect	global	0x0af09b60	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:17 (0x0af1_9b60 PE RVA); writable PT_LOAD zero-fill
-RetailMinimapInteriorEffect	global	0x0af09b68	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:18 (0x0af1_9b68 PE RVA); writable PT_LOAD zero-fill
 RetailMapSemanticCell1	global	0x0af09b7a	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:135 (0x0af1_9b7a PE RVA); writable PT_LOAD zero-fill
 RetailMapSemanticCell2	global	0x0af09b7c	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:136 (0x0af1_9b7c PE RVA); writable PT_LOAD zero-fill
 RetailMapSemanticCell3	global	0x0af09b7e	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:137 (0x0af1_9b7e PE RVA); writable PT_LOAD zero-fill
@@ -10145,9 +10099,6 @@ Row189ResourcesGlobal0E77CDD0	global	0x0e77cdd0	0		crates/skylinevice-arena-host
 Row189ResourcesGlobal0E77CDD8	global	0x0e77cdd8	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:293 (0x0e77cdd8 ELF VA); writable PT_LOAD zero-fill
 SfEndFlushOrdinaryPrepare	site	0x08ed7740	16	4883c7f0e957dc63f7cccccccccccccc	crates/skylinevice-arena-host/src/ui/startup_sf_end_flush.rs:14 (0x08ed_7740 ELF VA)
 SfEndFlushOrdinaryDraw	site	0x08ed7980	16	53837a3000757e4889d0483bb2080100	crates/skylinevice-arena-host/src/ui/startup_sf_end_flush.rs:15 (0x08ed_7980 ELF VA)
-RetailCameraProjectionCallbackPublication	global	0x0e3d03e0	0		crates/sv-frame/src/startup_frame_projection.rs:5 (0x0e3e_03e0 PE RVA); writable PT_LOAD zero-fill
-RetailFullReadyCameraProjectionCallback	site	0x0654c590	16	554889e54157415641554154534883e4	crates/sv-frame/src/startup_frame_projection.rs:6 (0x0655_c590 PE RVA)
-RetailCameraProjectionParameterRows	global	0x0c036140	0		crates/sv-frame/src/startup_frame_projection.rs:7 (0x0c04_6140 PE RVA); writable PT_LOAD zero-fill
 FrameProjectionGlobal0A3E9CD0	global	0x0a3e9cd0	0		crates/sv-frame/src/startup_frame_projection.rs:42 (0x0a3f_9cd0 PE RVA)
 FrameProjectionGlobal0A3E9CD8	global	0x0a3e9cd8	0		crates/sv-frame/src/startup_frame_projection.rs:43 (0x0a3f_9cd8 PE RVA)
 FrameProjectionGlobal0A3E9D68	global	0x0a3e9d68	0		crates/sv-frame/src/startup_frame_projection.rs:44 (0x0a3f_9d68 PE RVA)
@@ -10218,7 +10169,6 @@ AgcToolkitPixClearUint16AbgrPProgramCell	global	0x0e7c2088	0		crates/sv-prim/src
 AgcToolkitPixClearUnorm16AbgrPProgramCell	global	0x0e7c2090	0		crates/sv-prim/src/startup_toolkit_ops.rs:130 (0x0E7C2090 ELF VA); writable PT_LOAD zero-fill
 ClearStencilStateId	global	0x0e392a54	0		crates/sv-prim/src/startup_toolkit_ops.rs:730 (0x0E39_2A54 ELF VA); writable PT_LOAD zero-fill
 ClearDepthWriteStencilStateId	global	0x0e7693e0	0		crates/sv-prim/src/startup_toolkit_ops.rs:731 (0x0E76_93E0 ELF VA); writable PT_LOAD zero-fill
-ClearDepthTestStateId	global	0x0e392a4e	0		crates/sv-prim/src/startup_toolkit_ops.rs:732 (0x0E39_2A4E ELF VA); writable PT_LOAD zero-fill
 FrameEndDeferredMutationUnlock	site	0x00001000	16	488b074c8b4708ff4f1875374989c148	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:51 (0x0001_1000 PE RVA; verified helper prologue)
 RetailMeshletTessellationUint1Root	global	0x0bdb04b0	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB04B0 ELF VA; IDA-Names-PS5-Retail.md
 RetailMeshletTessellationUint2Binding	global	0x0bdb04d0	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB04D0 ELF VA; IDA-Names-PS5-Retail.md
@@ -10234,12 +10184,8 @@ RetailAlternateContextConstantSemantic	global	0x0bf0d700	0		crates/skylinevice-a
 RetailThirdPostRdpSemantic	global	0x0bf0d704	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_tessellation.rs) 0x0BF0D704 ELF VA; IDA-Names-PS5-Retail.md
 RetailRow180StructuredDefaultBufferLegacySlot	global	0x0c02f010	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_default_buffer.rs) 0x0C02F010 ELF VA; IDA-Names-PS5-Retail.md
 ResumeRetailAfterWeatheringModeTwoCallbackIteration	site	0x064d2e4f	16	488b0db2672c08488985d8eaffff4c8b	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_default_buffer.rs) 0x064D2E4F ELF VA; IDA-Names-PS5-Retail.md
-RetailNamedRegistryRecordBacking	global	0x0e3bef00	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_named_scopes.rs) 0x0E3BEF00 ELF VA; IDA-Names-PS5-Retail.md
 invoke_mode_one_main_effect_database_loader	site	0x0654d2a0	16	e83bacff0180bd9afeffff01751448c7	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row181_terrain_compute.rs) 0x0654D2A0 ELF VA; IDA-Names-PS5-Retail.md
-g_retailSceneSecondR8UintPrimary	global	0x0d6ff330	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_scene_retire.rs) 0x0D6FF330 ELF VA; IDA-Names-PS5-Retail.md
-TemporalReconstructionInputReference08	global	0x0bf1a428	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_scene_retire.rs) 0x0BF1A428 ELF VA; IDA-Names-PS5-Retail.md
 rollover_process_final_deferred_batch	site	0x011f7282	16	e859b5e2fec78390e601000000000048	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_reader_deferred.rs) 0x011F7282 ELF VA; IDA-Names-PS5-Retail.md
-RendererAlternateOutputTargetArray	global	0x0e7bbb68	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_reader_deferred.rs) 0x0E7BBB68 ELF VA; IDA-Names-PS5-Retail.md
 RetailPrimaryVideoOutHandle	global	0x0e3bd530	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_reader_deferred.rs) 0x0E3BD530 ELF VA; IDA-Names-PS5-Retail.md
 DispatchRetailWeatheringCompute_Candidate	site	0x0633aa60	16	554889e5415741565350803dd7aa0b05	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_c06c09.rs) 0x0633AA60 ELF VA; IDA-Names-PS5-Retail.md
 PostHazeStateRoot	global	0x0e63d928	0		crates/skylinevice-arena-host/src/sched/startup_row180_ph_g1.rs:22 (ELF VA)
@@ -10579,7 +10525,6 @@ SfSurfaceFillAddress00920F81	site	0x00920f81	16	e8da7f6408c5fa7e832ce70100c4e279
 SfSurfaceFillAddress00920F86	site	0x00920f86	16	c5fa7e832ce70100c4e279584dc0c4e2	crates/skylinevice-arena-host/src/ui/startup_sf_surface_fill.rs:652 (ELF VA)
 SfSurfaceFillAddress022EDB77	site	0x022edb77	16	e8141df5fd488bbba09b00004c89e2e9	crates/skylinevice-arena-host/src/ui/startup_sf_surface_fill.rs:653 (ELF VA)
 SfSurfaceFillAddress022EDB7C	site	0x022edb7c	16	488bbba09b00004c89e2e9bffeffffcc	crates/skylinevice-arena-host/src/ui/startup_sf_surface_fill.rs:653 (ELF VA)
-RecordResourceAccessBookkeeping	site	0x0023f890	16	554889e54157415641554154534881ec	crates/skylinevice-arena-host/src/ui/startup_sf_surface_fill.rs:653 (ELF VA); IDA-Names-PS5-Retail.md
 SfSurfaceFillAddress00921300	site	0x00921300	16	0f4febe914feffffcccccccccccccccc	crates/skylinevice-arena-host/src/ui/startup_sf_surface_fill.rs:669 (ELF VA)
 NestedDisplayBuffersAddress0C57D720	global	0x0c57d720	0		crates/sv-frame/src/startup_output/startup_nested_display_buffers.rs:11 (ELF VA)
 AmbientReadersAddress0D0B5604	global	0x0d0b5604	0		crates/skylinevice-arena-host/src/post/startup_ambient_readers.rs:238 (ELF VA)
@@ -10602,8 +10547,6 @@ AmbientComputeAddress0E3BED00	global	0x0e3bed00	0		crates/skylinevice-arena-host
 Row180PostDepthMode7RowReturn	site	0x064d3d9d	16	e85e074cfce8e990faffe8440010fce8	crates/skylinevice-arena-host/src/sched/startup_row180_post_depth_mode7.rs:19 (ELF VA)
 Row180PostDepthMode7Address0622141A	site	0x0622141a	16	84c00f85590200008b05e8db410831c9	crates/skylinevice-arena-host/src/sched/startup_row180_post_depth_mode7.rs:23 (ELF VA)
 Row180PostDepthMode7Address08B7F93B	site	0x08b7f93b	16	84c00f85e40000008b05c7f6ab0531c9	crates/skylinevice-arena-host/src/sched/startup_row180_post_depth_mode7.rs:23 (ELF VA)
-RetailMinimapEffect	global	0x0af09b60	0		crates/skylinevice-arena-host/src/sched/startup_map_warmup.rs:23 (PE RVA); IDA-Names-PS5-Retail.md
-RetailMinimapInteriorEffect	global	0x0af09b68	0		crates/skylinevice-arena-host/src/sched/startup_map_warmup.rs:23 (PE RVA); IDA-Names-PS5-Retail.md
 MapWarmupAddress0AF09B00	global	0x0af09b00	0		crates/skylinevice-arena-host/src/sched/startup_map_warmup.rs:161 (PE RVA)
 UpdateRetailAppAndDrainPendingSettings	site	0x017519b0	16	554889e5535083bf00080000008a8f04	crates/skylinevice-arena-host/src/abi/startup_quality_live.rs:12 (PE RVA); IDA-Names-PS5-Retail.md
 QualityLiveCopySettings	site	0x03f73070	16	554889e54156538b46084989f64889fb	crates/skylinevice-arena-host/src/abi/startup_quality_live.rs:13 (PE RVA)
