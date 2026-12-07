@@ -18,7 +18,7 @@ param(
     [string]$Prefix = 'r53w1',
     [ValidateRange(60, 3600)][int]$Seconds = 600,
     [string]$Worktree = 'D:/SkylineVice-wt/r53-w1',
-    [string]$Stage = 'D:/SkylineVice/target/wk-integ-r21',
+    [string]$Stage = 'D:/SkylineVice/target/stage',
     [string]$ProfilesDir = 'D:/SkylineVice/target/wk-r53-w1/profiles',
     [string[]]$Only = @(),
     [string[]]$MenuFragment = @(),
