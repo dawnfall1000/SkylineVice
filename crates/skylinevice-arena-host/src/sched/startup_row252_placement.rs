@@ -2945,6 +2945,31 @@ mod first_drain_tests {
     use super::*;
 
     #[test]
+    fn row252_attachment_subranges_and_refusal_batch() -> Result<()> {
+        let shape = TextureShape {
+            width: 64, height: 32, layers: 4, dimension: 1,
+            format: 0x1c, samples: 0, mips: 3,
+        };
+        let range = attachment_range(shape, 2, 1, 3)?;
+        assert_eq!((range.base_mip_level, range.level_count, range.base_array_layer, range.layer_count),
+            (2, 1, 1, 3));
+        assert!(attachment_range(shape, 3, 0, 1).is_err());
+        assert!(attachment_range(shape, 0, 2, 3).is_err());
+        assert!(attachment_range(shape, 0, u32::MAX, 2).is_err());
+        let mut batch = ViewFailures::default();
+        let origin = ViewOrigin::new(1, ViewRole::Attachment, 152, 0x1000, 0x2000, &[1, 2]);
+        batch.add(origin, anyhow::anyhow!("bad extent"));
+        batch.add(ViewOrigin { index: 153, ..origin }, allocation("bad format".into()));
+        let mut lines = Vec::new();
+        let error = batch.finish_with(|line| lines.push(line.to_owned())).unwrap_err();
+        assert!(error.downcast_ref::<AllocationFailure>().is_none()); // preserve first refusal class
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].contains("slot 1 Attachment view 152 record 0x1000 backing 0x2000 recipe=[01, 02]"));
+        assert!(lines[1].contains("view 153"));
+        Ok(())
+    }
+
+    #[test]
     fn row252_first_drain_resolves_explicit_rgb9e5() -> Result<()> {
         let flat = TextureShape {
             width: 64, height: 32, layers: 1, dimension: 1,
