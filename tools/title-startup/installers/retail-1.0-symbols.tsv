@@ -11247,3 +11247,5 @@ RetailFrameSchedulerMovieCaptureCount	global	0x0af8da04	0		r78 sf-hal BeginFrame
 RetailFrameSchedulerMovieCaptures	global	0x0af8da08	0		r78 sf-hal BeginFrame admission (0524F7B0 HAL-initialised arm; ui/startup_sf_hal_init.rs begin_frame_admission)
 SfHalDeferredQueueDrain	site	0x022969b0	16	8b47148b4f1839c87501c3554889e541	r78 sf-hal BeginFrame admission (0524F7B0 HAL-initialised arm; ui/startup_sf_hal_init.rs begin_frame_admission)
 SfHalGlyphCacheCreate	site	0x038b4550	16	554889e54157415641554154534881ec	r78 sf-hal BeginFrame admission (0524F7B0 HAL-initialised arm; ui/startup_sf_hal_init.rs begin_frame_admission)
+UiTextureAbortGuardLoad	site	0x01a1c7d4	16	488b15cdd79c0831c0488b0a483b4dd0	r78 ui_texture abort edges (attach_ps5_ui_texture.py): no branch target inside the cut
+UiTextureEarlyFormatExit	site	0x01a1c4ac	16	663d00040f842503000048833d02d89c	r78 ui_texture abort edges (attach_ps5_ui_texture.py): no branch target inside the cut

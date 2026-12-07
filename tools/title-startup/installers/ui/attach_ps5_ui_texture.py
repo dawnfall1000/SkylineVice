@@ -4,7 +4,15 @@ Five windows, all byte-checked against the stock bytes before anything is append
 
 * RAW    01A1BE06  ImageData virtual update. 0 replays the original vcall with its exact return
                    PC, 1 rejoins cleanup after actual native submit; other results stop.
-* ABORT   01A1C7DB  common false exit, before the stock canary check. Drops any unpublished map leases.
+* ABORT   the two false exits of 01A1C240, before the stock canary check. Drops any unpublished map
+                    leases. r78: the former single cut at 01A1C7DB (5 bytes) covered 01A1C7DD, the target
+                    of the *success* exit `01A1C7C8 jmp 01A1C7DD`, so every successful map executed the
+                    middle of the patch JMP (r80c: #UD at 01A1C7DF). The exits are now cut where no
+                    branch lands inside the window:
+          01A1C7D4  `mov rdx,[stack guard slot]` (7 bytes; entered by fall-through from 01A1C7CA and by
+                    `01A1C5B9 je 01A1C7D4`); resumes 01A1C7DB.
+          01A1C4AC  `cmp ax,0x400; je 01A1C7DB` (10 bytes, the early format exit); the taken arm drops
+                    leases and continues at 01A1C7DB, the other arm at 01A1C4B6.
 * MAP     01A1C5B2  `call MapHairKeyBankWriteSource (0133D230)` inside the Scaleform plane map
                     `01A1C240`. A 5-byte callsite replacement. Native status (EAX): 0 STOCK (replay the
                     call), 1 OK (AL=1, desc pointer/pitch published), 2 FAIL (AL=0, the stock null-pointer
@@ -30,6 +38,7 @@ if str(_SV_START) not in _SV_sys.path:
 
 from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.prim.attach_ps5_txd_views import _SAVE
 
 EXPORT_MAP = b"skylinevice_ui_texture_map"
 EXPORT_UNMAP = b"skylinevice_ui_texture_unmap"
@@ -46,8 +55,17 @@ RAW_ANCHORS = (
     (sym("UiTextureRawAnchorsAnchor8"), "e8721c1e00"),                   # resolve plane + mip
     (sym("UiTextureRawAnchorsAnchor9"), "e8870e57f7"),                   # first raw console copy
 )
-ABORT_SITE = sym("AbortUnpublishedScaleformPlaneMap")
-ABORT_BYTES = "31c0488b0a"
+ABORT_SITE = sym("UiTextureAbortGuardLoad")          # 01A1C7D4
+ABORT_BYTES = "488b15cdd79c08"                        # mov rdx,[rip+089CD7CD] (stack guard slot)
+ABORT_EXIT = sym("AbortUnpublishedScaleformPlaneMap")  # 01A1C7DB: xor eax,eax (shared false exit)
+EARLY_SITE = sym("UiTextureEarlyFormatExit")          # 01A1C4AC
+EARLY_BYTES = "663d00040f8425030000"                  # cmp ax,400h; je 01A1C7DB
+EARLY_NEXT = EARLY_SITE + 10                          # 01A1C4B6
+# Bytes the abort edges depend on, unpatched: the success exit and the exit sequence.
+ABORT_ANCHORS = (
+    (sym("AbortUnpublishedScaleformPlaneMap") - 0x19, "49895850b001eb13"),  # 01A1C7C2 mov [r8+50],rbx; mov al,1; jmp 01A1C7DD
+    (sym("AbortUnpublishedScaleformPlaneMap"), "31c0488b0a483b4dd0"),              # 01A1C7DB xor eax; mov rcx,[rdx]; cmp
+)
 
 MAP_SITE = sym("MapScaleformNativeWritePlane")
 MAP_BYTES = "e8790c92ff"  # call 0133D230 (rel32 -0x6DF387)
@@ -57,7 +75,7 @@ ENTRIES = (
     (sym("FinishScaleformPlaneWrite"), "554889e55350", "unmap", "map-context unmap (push rbp; mov rbp,rsp; push rbx; push rax)"),
     (sym("UiTextureRetire"), "554889e54157", "retire", "Scaleform plane release (push rbp; mov rbp,rsp; push r15)"),
 )
-WINDOWS = ((MAP_SITE, MAP_BYTES), (ABORT_SITE, ABORT_BYTES), (RAW_SITE, RAW_BYTES)) + tuple((e, w) for e, w, _, _ in ENTRIES)
+WINDOWS = ((MAP_SITE, MAP_BYTES), (ABORT_SITE, ABORT_BYTES), (EARLY_SITE, EARLY_BYTES), (RAW_SITE, RAW_BYTES)) + tuple((e, w) for e, w, _, _ in ENTRIES)
 # The native mapper uses stock loop live-ins that the overwritten call does
 # not carry. Pin their definitions independently of the actual patch window.
 _MAP_ANCHORS = (
@@ -70,7 +88,7 @@ _MAP_ANCHORS = (
 
 def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying every window against the stock bytes."""
-    for elf, window in WINDOWS + _MAP_ANCHORS + RAW_ANCHORS:
+    for elf, window in WINDOWS + _MAP_ANCHORS + RAW_ANCHORS + ABORT_ANCHORS:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected ui-texture bytes at ELF {elf:#010x}")
@@ -116,7 +134,21 @@ def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     t.emit("4889df")                        # RDI = the unpublished context
     t.call("abort")
     t.restore()
-    t.replay()
+    t.rel("488b15", _pe(ABORT_EXIT) + 0x089CD7CD)   # the original RIP-relative load, re-encoded
+    t.rel("e9", _pe(ABORT_EXIT))
+    fragment.extend(t.finish())
+
+    entry = base + len(fragment)
+    t = _Thunk(entry, _pe(EARLY_SITE), EARLY_BYTES, iats)
+    patches.append((_pe(EARLY_SITE), EARLY_BYTES, entry, b"\xe9"))
+    t.restore()
+    t.emit("663d0004")                      # cmp ax,400h (flags for the original branch)
+    t.rel("0f85", _pe(EARLY_NEXT))          # not taken: 01A1C4B6
+    t.code.extend(_SAVE)                    # taken: drop leases, then the shared false exit
+    t.emit("4889df")
+    t.call("abort")
+    t.restore()
+    t.rel("e9", _pe(ABORT_EXIT))
     fragment.extend(t.finish())
 
     # The ImageData is fully CPU-produced. Native success resumes the
