@@ -2815,6 +2815,26 @@ mod first_drain_tests {
     use super::*;
 
     #[test]
+    fn row252_first_drain_resolves_explicit_rgb9e5() -> Result<()> {
+        let flat = TextureShape {
+            width: 64, height: 32, layers: 1, dimension: 1,
+            format: 0x2a, samples: 0, mips: 1,
+        };
+        let mut recipe = [0; 0x1c];
+        recipe[0x08] = 1;
+        recipe[0x10] = 1;
+        recipe[0x1a] = 0x43;
+        assert_eq!(color_recipe_override(&recipe, flat, 0, 0, false)?.unwrap().format,
+            vk::Format::E5B9G9R9_UFLOAT_PACK32);
+        assert!(texture_recipe(&recipe, flat).is_ok());
+        assert!(color_recipe_override(&recipe, TextureShape { format: 0x3d, ..flat }, 0, 0, false).is_err());
+        recipe[0x1b] = 1;
+        assert_eq!(color_recipe_override(&recipe, flat, 0, 0x2b, false)?.unwrap().format,
+            vk::Format::R32_SINT);
+        Ok(())
+    }
+
+    #[test]
     fn row252_first_drain_recipes_preserve_2d_and_3d_geometry() -> Result<()> {
         let flat = TextureShape {
             width: 256, height: 256, layers: 1, dimension: 1,
