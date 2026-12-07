@@ -820,8 +820,7 @@ mod tests {
 
     #[test]
     fn mounted_index_math_matches_typed_ordinals() -> Result<()> {
-        let Some(archive) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let mut file = std::fs::File::open(archive)?;
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;

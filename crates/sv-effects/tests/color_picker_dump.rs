@@ -9,9 +9,8 @@ use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages};
 #[test]
 #[ignore = "requires the local retail shaders.rpf dump and SKYLINEVICE_DUMP_DIR"]
 fn dump_color_picker_stages() -> anyhow::Result<()> {
-    let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
+    let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
     let out = std::env::var("SKYLINEVICE_DUMP_DIR")?;
-    let mut file = std::fs::File::open(path)?;
     file.seek(SeekFrom::Start(0x40000))?;
     let mut bytes = vec![0; 0x0e90_0dbf];
     file.read_exact(&mut bytes)?;

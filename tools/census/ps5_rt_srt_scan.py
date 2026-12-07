@@ -15,7 +15,7 @@ from pathlib import Path
 
 import sys as _dump_sys
 _dump_sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dump_path import shaders_rpf
+from dump_path import PackageMember, shaders_rpf
 from typing import TypedDict
 
 
@@ -41,6 +41,8 @@ BVH_OPS = (0xE6, 0xE7)
 
 def open_rpf(path=None):
     path = path if path is not None else shaders_rpf()
+    if isinstance(path, PackageMember):  # SKYLINEVICE_DUMP is a .pkg: no host file to map
+        return path.read_bytes()
     with open(path, 'rb') as f:
         return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
 

@@ -750,8 +750,7 @@ mod tests {
 
     #[test]
     fn passtables_mounted_sr_denoising_and_color_picker() -> Result<()> {
-        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let mut file = std::fs::File::open(path)?;
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;
@@ -869,8 +868,7 @@ mod tests {
 
     #[test]
     fn passtables_mounted_weathering_aux_slots_are_graphics_only_where_stock_reads() -> Result<()> {
-        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let mut file = std::fs::File::open(path)?;
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;
@@ -983,8 +981,7 @@ mod tests {
     /// effects share this builder: check a spread of them, not one arm.
     #[test]
     fn passtables_owned_object_satisfies_stock_reader_for_served_effects() -> Result<()> {
-        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let mut file = std::fs::File::open(path)?;
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;

@@ -18,6 +18,7 @@ members = [
     "crates/skylinevice-color-picker",
     "crates/skylinevice-native-streaming",
     "crates/sv-core",
+    "crates/sv-pkgfs",
     "crates/sv-vkcore",
     "crates/sv-effects",
     "crates/sv-frame",
@@ -30,7 +31,6 @@ members = [
     "crates/sv-shader",
     "crates/sv-stream-bridge",
     "crates/ps5-shader-input",
-    "crates/sv-pkgfs",
 ]
 exclude = [
     "crates/skylinevice-bvh-convert",

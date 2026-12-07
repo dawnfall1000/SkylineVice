@@ -157,7 +157,11 @@ void Run(const RunOptions& options) {
 		EXIT("ELF is required\n");
 	}
 
-	const auto         param_json = options.app0_dir / "sce_sys" / "param.json";
+	auto param_json = options.app0_dir / "sce_sys" / "param.json";
+	if (!options.app0_overlay.empty() &&
+	    Common::File::IsFileExisting(options.app0_overlay / "sce_sys" / "param.json")) {
+		param_json = options.app0_overlay / "sce_sys" / "param.json";
+	}
 	Common::Subsystems subsystems(true);
 	Init(options.config, param_json, subsystems);
 
@@ -182,9 +186,10 @@ void Run(const RunOptions& options) {
 	ok = at_quick_exit(Common::Subsystems::EmergencyShutdownActive);
 	EXIT_NOT_IMPLEMENTED(ok != 0);
 
-	// /hostapp mounts the same folder writable.
-	Libs::LibKernel::FileSystem::Mount(options.app0_dir, "/app0", true);
-	Libs::LibKernel::FileSystem::Mount(options.app0_dir, "/hostapp");
+	// /hostapp mounts the same folder writable (the overlay folder when app0 is a package).
+	Libs::LibKernel::FileSystem::Mount(options.app0_dir, "/app0", true, options.app0_overlay);
+	Libs::LibKernel::FileSystem::Mount(
+	    options.app0_overlay.empty() ? options.app0_dir : options.app0_overlay, "/hostapp");
 
 	MountSandboxDirs();
 

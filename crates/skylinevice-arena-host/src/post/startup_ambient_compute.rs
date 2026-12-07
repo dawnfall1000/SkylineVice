@@ -2649,8 +2649,7 @@ mod tests {
     use std::io::{Read, Seek, SeekFrom};
 
     fn mounted() -> Option<Arc<EffectReadiness>> {
-        let path = sv_core::dump::shaders_rpf_for_test()?;
-        let mut file = std::fs::File::open(path).ok()?;
+        let mut file = sv_core::dump::open_shaders_rpf_for_test()?;
         file.seek(SeekFrom::Start(0x40000)).ok()?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes).ok()?;
@@ -2700,7 +2699,7 @@ mod tests {
 
     #[test]
     fn classify_decodes_both_programs() -> Result<()> {
-        if sv_core::dump::shaders_rpf_for_test().is_none() {
+        if sv_core::dump::open_shaders_rpf_for_test().is_none() {
             return Ok(());
         }
         let readiness = mounted().context("local shaders.rpf required")?;
@@ -3656,7 +3655,7 @@ mod tests {
     #[test]
     #[ignore = "requires RTX 5080 and the local dump"]
     fn rtx5080_whole_ambient_arm_matches_cpu_references() -> Result<()> {
-        if sv_core::dump::shaders_rpf_for_test().is_none() {
+        if sv_core::dump::open_shaders_rpf_for_test().is_none() {
             return Ok(());
         }
         let readiness = mounted().context("local shaders.rpf required")?;
@@ -3720,7 +3719,7 @@ mod tests {
     #[test]
     #[ignore = "requires RTX 5080 and the local dump"]
     fn rtx5080_ambient_arm_dispatch_readback_and_completion() -> Result<()> {
-        if sv_core::dump::shaders_rpf_for_test().is_none() {
+        if sv_core::dump::open_shaders_rpf_for_test().is_none() {
             return Ok(());
         }
         let readiness = mounted().context("local shaders.rpf required")?;

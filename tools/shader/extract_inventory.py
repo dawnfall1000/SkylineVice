@@ -19,6 +19,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'census'))
 from r30_w4_programs import Cursor, parse  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from dump_path import map_readonly  # noqa: E402
+
 ARCHIVE_OFFSETS = (0x40000, 0xe980000)
 WATER_EFFECTS = ('shallowwatersim', 'watersimmgr')
 INVENTORY_FIELDS = ('effect effect_ordinal technique selector variation pass family ordinal '
@@ -61,7 +64,7 @@ def extract_inventory(archive, out, inventory=(), all_effects=WATER_EFFECTS):
 
     out.mkdir(parents=True, exist_ok=True)
     wanted = {}
-    with archive.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+    with map_readonly(archive) as data:
         banks = {off: stage_tables(data, off) for off in ARCHIVE_OFFSETS}
         membership = defaultdict(list)
         vertices = {}

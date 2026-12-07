@@ -16,7 +16,8 @@ input replacements and owns the window, swapchain and pad input through SDL3.
 | `tools/kyty/verify_kyty_plan.py` | offline `simulate` and dry-run `dump` verification |
 | `tools/kyty/build-kyty.ps1` | Windows build (clang-cl, Ninja) with the bridge |
 | `tools/kyty/vendor_kyty.py` | `check` the vendored tree, `export` a patch, `apply` an external patch |
-| `tools/boot/run-kyty.ps1` | launch (or `-DryRun`) the title under Kyty; optional cdb survey |
+| `tools/boot/run-kyty.ps1` | launch (or `-DryRun`) the title under Kyty (`-Dump` folder or `-Pkg` package); optional cdb survey |
+| `crates/sv-pkgfs` | package reader (C ABI `sv_pkgfs.h`) linked by the Kyty build for `--pkg` |
 
 ## Patch series
 
@@ -30,6 +31,14 @@ input replacements and owns the window, swapchain and pad input through SDL3.
    libc.prx: `sceKernelInternalMemoryGetModuleSegmentInfo`, `sceKernelMlock`, `sceKernelChmod`,
    `signal` (wired into Kyty's guest signal dispatch table), `getrusage`,
    `sceLibcInternalBacktraceForGame` (`sceKernelUtimes` came with 0001).
+5. `0005-skylinevice-pkg-app0` — `/app0` from a game package in place, no extraction:
+   `common/archive.cpp` gains a `.pkg` archive backend over the sv-pkgfs C ABI
+   (`crates/sv-pkgfs/include/sv_pkgfs.h`, under `SKYLINEVICE_PKGFS`; CMake
+   `SKYLINEVICE_PKGFS_INCLUDE`/`SKYLINEVICE_PKGFS_LIB`), so every `Common::File` user
+   (FileSystem open/stat/getdents, APR, the ELF/PRX loaders, param.sfo) reads package members
+   through `pkg.pkg!/member` paths. `main.cpp`: `--pkg <file>` (or `SKYLINEVICE_PKG`); a `--game`
+   folder/ELF becomes the overlay. `kernel/fileSystem.cpp`: mounts take an overlay folder whose
+   files shadow the package (directory listings are merged); `/hostapp` mounts the overlay.
 
 Accept a new Kyty-root-relative patch (HLE gap workers):
 

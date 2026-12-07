@@ -626,8 +626,7 @@ mod tests {
 
     #[test]
     fn intern_alt_mounted_startup_graphics_and_compute_split() -> Result<()> {
-        let Some(file) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let mut f = std::fs::File::open(file)?;
+        let Some(mut f) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
         let mut bytes = vec![0; 0x0e900dbf];
         f.seek(SeekFrom::Start(0x40000))?;
         f.read_exact(&mut bytes)?;

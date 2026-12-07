@@ -570,8 +570,7 @@ mod tests {
     use std::sync::Arc;
     use std::io::{Read, Seek, SeekFrom};
 
-    fn mounted(path: std::path::PathBuf) -> Result<Arc<EffectCatalog>> {
-        let mut file = std::fs::File::open(path)?;
+    fn mounted(mut file: sv_core::dump::DumpFile) -> Result<Arc<EffectCatalog>> {
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;
@@ -606,8 +605,8 @@ mod tests {
     /// emulator differential against the stock `0851FE00`.
     #[test]
     fn mounted_every_effect_builds() -> Result<()> {
-        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let catalog = mounted(path)?;
+        let Some(file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
+        let catalog = mounted(file)?;
         let bytes = catalog.bytes();
         let mut dump = String::from("[");
         let (mut ok, mut failed) = (0usize, Vec::new());

@@ -240,6 +240,15 @@ if(TARGET OpenAL AND CLANG)
 	endif()
 endif()
 add_subdirectory("${KYTY_SOURCE_DIR}/common" "${CMAKE_CURRENT_BINARY_DIR}/common")
+# SkylineVice: .pkg archives through sv-pkgfs (crates/sv-pkgfs; cargo-built DLL + import library).
+set(SKYLINEVICE_PKGFS_INCLUDE "" CACHE PATH "sv-pkgfs include directory (sv_pkgfs.h)")
+set(SKYLINEVICE_PKGFS_LIB "" CACHE FILEPATH "sv-pkgfs import library (sv_pkgfs.dll.lib)")
+if(SKYLINEVICE_PKGFS_INCLUDE AND SKYLINEVICE_PKGFS_LIB)
+	target_include_directories(common PRIVATE "${SKYLINEVICE_PKGFS_INCLUDE}")
+	target_compile_definitions(common PRIVATE SKYLINEVICE_PKGFS=1)
+	target_link_libraries(common PUBLIC "${SKYLINEVICE_PKGFS_LIB}")
+	message(STATUS "SkylineVice sv-pkgfs: ${SKYLINEVICE_PKGFS_LIB}")
+endif()
 
 file(GLOB kyty_emulator_src CONFIGURE_DEPENDS
 	"${KYTY_SOURCE_DIR}/libs/*.cpp"

@@ -13,6 +13,12 @@
 #include <utility>
 #include <zarchive/zarchivereader.h>
 
+#if defined(SKYLINEVICE_PKGFS)
+#include <deque>
+#include <string>
+#include <sv_pkgfs.h>
+#endif
+
 // POSIX hosts and MinGW's pthread-backed libstdc++ have cancellable condition waits.
 // MSVC/ClangCL and MinGW's native Win32 threading backend do not use pthread waits.
 #if !defined(_WIN32) || defined(_GLIBCXX_GCC_GTHR_POSIX_H)
@@ -87,12 +93,86 @@ std::shared_ptr<ArchiveReader> OpenZArchive(const std::filesystem::path& path) {
 	return reader ? std::make_shared<ZArchiveReaderBackend>(std::move(reader)) : nullptr;
 }
 
+#if defined(SKYLINEVICE_PKGFS)
+// SkylineVice: PS5 game packages are read in place through sv-pkgfs (crates/sv-pkgfs, C ABI
+// sv_pkgfs.h): no extraction. sv-pkgfs addresses members by path; ids index interned paths.
+class SvPkgReaderBackend final: public ArchiveReader {
+public:
+	explicit SvPkgReaderBackend(svpkg_handle* handle): m_handle(handle) {}
+	~SvPkgReaderBackend() override { svpkg_close(m_handle); }
+
+	KYTY_CLASS_NO_COPY(SvPkgReaderBackend);
+
+	std::optional<Entry> Find(std::string_view member) override {
+		const std::string path(member);
+		svpkg_stat_t      st {};
+		if (svpkg_stat(m_handle, path.c_str(), &st) != 0) {
+			return {};
+		}
+		return Entry {Intern(path), st.is_dir != 0 ? 0 : st.size, st.is_dir == 0};
+	}
+
+	std::vector<File::DirEntry> List(std::string_view member) override {
+		const std::string           path(member);
+		std::vector<File::DirEntry> result;
+		svpkg_list(
+		    m_handle, path.c_str(),
+		    [](void* ctx, const char* name, uint32_t is_dir) -> int {
+			    static_cast<std::vector<File::DirEntry>*>(ctx)->push_back(
+			        {std::string(name), is_dir == 0});
+			    return 0;
+		    },
+		    &result);
+		return result;
+	}
+
+	uint64_t Read(uint64_t id, uint64_t offset, uint32_t size, void* data) override {
+		const std::string* path = nullptr;
+		{
+			std::lock_guard lock(m_mutex);
+			if (id >= m_members.size()) {
+				return 0;
+			}
+			path = &m_members[id]; // deque elements never move
+		}
+		const auto n = svpkg_read(m_handle, path->c_str(), offset, data, size);
+		return n < 0 ? 0 : static_cast<uint64_t>(n);
+	}
+
+private:
+	uint64_t Intern(const std::string& path) {
+		std::lock_guard lock(m_mutex);
+		if (auto it = m_ids.find(path); it != m_ids.end()) {
+			return it->second;
+		}
+		const auto id = static_cast<uint64_t>(m_members.size());
+		m_members.push_back(path);
+		m_ids.emplace(path, id);
+		return id;
+	}
+
+	svpkg_handle*                             m_handle;
+	std::mutex                                m_mutex;
+	std::deque<std::string>                   m_members;
+	std::unordered_map<std::string, uint64_t> m_ids;
+};
+
+std::shared_ptr<ArchiveReader> OpenSvPkg(const std::filesystem::path& path) {
+	auto* handle = svpkg_open(PathToString(path).c_str());
+	return handle != nullptr ? std::make_shared<SvPkgReaderBackend>(handle) : nullptr;
+}
+#endif
+
 struct ArchiveFormat {
 	std::string_view extension;
 	std::shared_ptr<ArchiveReader> (*open)(const std::filesystem::path&);
 };
 
+#if defined(SKYLINEVICE_PKGFS)
+constexpr ArchiveFormat Formats[] = {{".zar", OpenZArchive}, {".pkg", OpenSvPkg}};
+#else
 constexpr ArchiveFormat Formats[] = {{".zar", OpenZArchive}};
+#endif
 using NativeView                  = std::basic_string_view<std::filesystem::path::value_type>;
 
 const ArchiveFormat* FindFormat(NativeView path) {

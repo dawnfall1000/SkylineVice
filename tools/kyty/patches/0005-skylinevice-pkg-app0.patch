@@ -1,0 +1,396 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c0507c6..835ee86 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -240,6 +240,15 @@ if(TARGET OpenAL AND CLANG)
+ 	endif()
+ endif()
+ add_subdirectory("${KYTY_SOURCE_DIR}/common" "${CMAKE_CURRENT_BINARY_DIR}/common")
++# SkylineVice: .pkg archives through sv-pkgfs (crates/sv-pkgfs; cargo-built DLL + import library).
++set(SKYLINEVICE_PKGFS_INCLUDE "" CACHE PATH "sv-pkgfs include directory (sv_pkgfs.h)")
++set(SKYLINEVICE_PKGFS_LIB "" CACHE FILEPATH "sv-pkgfs import library (sv_pkgfs.dll.lib)")
++if(SKYLINEVICE_PKGFS_INCLUDE AND SKYLINEVICE_PKGFS_LIB)
++	target_include_directories(common PRIVATE "${SKYLINEVICE_PKGFS_INCLUDE}")
++	target_compile_definitions(common PRIVATE SKYLINEVICE_PKGFS=1)
++	target_link_libraries(common PUBLIC "${SKYLINEVICE_PKGFS_LIB}")
++	message(STATUS "SkylineVice sv-pkgfs: ${SKYLINEVICE_PKGFS_LIB}")
++endif()
+ 
+ file(GLOB kyty_emulator_src CONFIGURE_DEPENDS
+ 	"${KYTY_SOURCE_DIR}/libs/*.cpp"
+diff --git a/src/common/archive.cpp b/src/common/archive.cpp
+index 6ab6841..53456d4 100644
+--- a/src/common/archive.cpp
++++ b/src/common/archive.cpp
+@@ -13,6 +13,12 @@
+ #include <utility>
+ #include <zarchive/zarchivereader.h>
+ 
++#if defined(SKYLINEVICE_PKGFS)
++#include <deque>
++#include <string>
++#include <sv_pkgfs.h>
++#endif
++
+ // POSIX hosts and MinGW's pthread-backed libstdc++ have cancellable condition waits.
+ // MSVC/ClangCL and MinGW's native Win32 threading backend do not use pthread waits.
+ #if !defined(_WIN32) || defined(_GLIBCXX_GCC_GTHR_POSIX_H)
+@@ -87,12 +93,86 @@ std::shared_ptr<ArchiveReader> OpenZArchive(const std::filesystem::path& path) {
+ 	return reader ? std::make_shared<ZArchiveReaderBackend>(std::move(reader)) : nullptr;
+ }
+ 
++#if defined(SKYLINEVICE_PKGFS)
++// SkylineVice: PS5 game packages are read in place through sv-pkgfs (crates/sv-pkgfs, C ABI
++// sv_pkgfs.h): no extraction. sv-pkgfs addresses members by path; ids index interned paths.
++class SvPkgReaderBackend final: public ArchiveReader {
++public:
++	explicit SvPkgReaderBackend(svpkg_handle* handle): m_handle(handle) {}
++	~SvPkgReaderBackend() override { svpkg_close(m_handle); }
++
++	KYTY_CLASS_NO_COPY(SvPkgReaderBackend);
++
++	std::optional<Entry> Find(std::string_view member) override {
++		const std::string path(member);
++		svpkg_stat_t      st {};
++		if (svpkg_stat(m_handle, path.c_str(), &st) != 0) {
++			return {};
++		}
++		return Entry {Intern(path), st.is_dir != 0 ? 0 : st.size, st.is_dir == 0};
++	}
++
++	std::vector<File::DirEntry> List(std::string_view member) override {
++		const std::string           path(member);
++		std::vector<File::DirEntry> result;
++		svpkg_list(
++		    m_handle, path.c_str(),
++		    [](void* ctx, const char* name, uint32_t is_dir) -> int {
++			    static_cast<std::vector<File::DirEntry>*>(ctx)->push_back(
++			        {std::string(name), is_dir == 0});
++			    return 0;
++		    },
++		    &result);
++		return result;
++	}
++
++	uint64_t Read(uint64_t id, uint64_t offset, uint32_t size, void* data) override {
++		const std::string* path = nullptr;
++		{
++			std::lock_guard lock(m_mutex);
++			if (id >= m_members.size()) {
++				return 0;
++			}
++			path = &m_members[id]; // deque elements never move
++		}
++		const auto n = svpkg_read(m_handle, path->c_str(), offset, data, size);
++		return n < 0 ? 0 : static_cast<uint64_t>(n);
++	}
++
++private:
++	uint64_t Intern(const std::string& path) {
++		std::lock_guard lock(m_mutex);
++		if (auto it = m_ids.find(path); it != m_ids.end()) {
++			return it->second;
++		}
++		const auto id = static_cast<uint64_t>(m_members.size());
++		m_members.push_back(path);
++		m_ids.emplace(path, id);
++		return id;
++	}
++
++	svpkg_handle*                             m_handle;
++	std::mutex                                m_mutex;
++	std::deque<std::string>                   m_members;
++	std::unordered_map<std::string, uint64_t> m_ids;
++};
++
++std::shared_ptr<ArchiveReader> OpenSvPkg(const std::filesystem::path& path) {
++	auto* handle = svpkg_open(PathToString(path).c_str());
++	return handle != nullptr ? std::make_shared<SvPkgReaderBackend>(handle) : nullptr;
++}
++#endif
++
+ struct ArchiveFormat {
+ 	std::string_view extension;
+ 	std::shared_ptr<ArchiveReader> (*open)(const std::filesystem::path&);
+ };
+ 
++#if defined(SKYLINEVICE_PKGFS)
++constexpr ArchiveFormat Formats[] = {{".zar", OpenZArchive}, {".pkg", OpenSvPkg}};
++#else
+ constexpr ArchiveFormat Formats[] = {{".zar", OpenZArchive}};
++#endif
+ using NativeView                  = std::basic_string_view<std::filesystem::path::value_type>;
+ 
+ const ArchiveFormat* FindFormat(NativeView path) {
+diff --git a/src/emulator.cpp b/src/emulator.cpp
+index 7053e28..c7dd5d9 100644
+--- a/src/emulator.cpp
++++ b/src/emulator.cpp
+@@ -157,7 +157,11 @@ void Run(const RunOptions& options) {
+ 		EXIT("ELF is required\n");
+ 	}
+ 
+-	const auto         param_json = options.app0_dir / "sce_sys" / "param.json";
++	auto param_json = options.app0_dir / "sce_sys" / "param.json";
++	if (!options.app0_overlay.empty() &&
++	    Common::File::IsFileExisting(options.app0_overlay / "sce_sys" / "param.json")) {
++		param_json = options.app0_overlay / "sce_sys" / "param.json";
++	}
+ 	Common::Subsystems subsystems(true);
+ 	Init(options.config, param_json, subsystems);
+ 
+@@ -182,9 +186,10 @@ void Run(const RunOptions& options) {
+ 	ok = at_quick_exit(Common::Subsystems::EmergencyShutdownActive);
+ 	EXIT_NOT_IMPLEMENTED(ok != 0);
+ 
+-	// /hostapp mounts the same folder writable.
+-	Libs::LibKernel::FileSystem::Mount(options.app0_dir, "/app0", true);
+-	Libs::LibKernel::FileSystem::Mount(options.app0_dir, "/hostapp");
++	// /hostapp mounts the same folder writable (the overlay folder when app0 is a package).
++	Libs::LibKernel::FileSystem::Mount(options.app0_dir, "/app0", true, options.app0_overlay);
++	Libs::LibKernel::FileSystem::Mount(
++	    options.app0_overlay.empty() ? options.app0_dir : options.app0_overlay, "/hostapp");
+ 
+ 	MountSandboxDirs();
+ 
+diff --git a/src/emulator.h b/src/emulator.h
+index bd0a0c7..ee4bea0 100644
+--- a/src/emulator.h
++++ b/src/emulator.h
+@@ -12,6 +12,8 @@ namespace Emulator {
+ struct RunOptions {
+ 	Config::ConfigOptions                config;
+ 	std::filesystem::path                app0_dir;
++	// Host folder shadowing app0_dir (set when app0_dir is a package root, see --pkg).
++	std::filesystem::path                app0_overlay;
+ 	std::filesystem::path                elf;
+ 	std::filesystem::path                game_patch;
+ 	std::filesystem::path                addcont_dir;
+diff --git a/src/kernel/fileSystem.cpp b/src/kernel/fileSystem.cpp
+index be4a247..124ce39 100644
+--- a/src/kernel/fileSystem.cpp
++++ b/src/kernel/fileSystem.cpp
+@@ -59,6 +59,7 @@ public:
+ 		std::string           point;
+ 		std::shared_ptr<Common::ArchiveReader> archive;
+ 		bool                                   read_only;
++		std::filesystem::path                  overlay;
+ 	};
+ 
+ 	MountPoints() { EXIT_NOT_IMPLEMENTED(!Common::Thread::IsMainThread()); }
+@@ -66,8 +67,11 @@ public:
+ 
+ 	KYTY_CLASS_NO_COPY(MountPoints);
+ 
+-	void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only);
++	void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only,
++	           const std::filesystem::path& overlay);
+ 	void Umount(const std::string& folder_or_point);
++	// The overlay directory shadowing real_name (a resolved path under a mount with an overlay).
++	[[nodiscard]] std::filesystem::path OverlayDirectory(const std::filesystem::path& real_name);
+ 
+ 	[[nodiscard]] std::filesystem::path ResolvePath(std::string_view mounted_name,
+ 	                                                bool*            read_only = nullptr);
+@@ -286,7 +290,7 @@ void FileDescriptors::CloseAll() {
+ }
+ 
+ void MountPoints::Mount(const std::filesystem::path& folder, const std::string& point,
+-                        bool read_only) {
++                        bool read_only, const std::filesystem::path& overlay) {
+ 	Common::LockGuard lock(m_mutex);
+ 
+ 	auto point_str  = Common::FixDirectorySlash(point);
+@@ -298,10 +302,33 @@ void MountPoints::Mount(const std::filesystem::path& folder, const std::string&
+ 	p.point = point_str;
+ 	p.archive = Common::OpenArchive(folder);
+ 	p.read_only = read_only || Common::IsArchivePath(folder);
++	p.overlay   = overlay;
+ 
+ 	m_mount_pairs.push_back(std::move(p));
+ }
+ 
++std::filesystem::path MountPoints::OverlayDirectory(const std::filesystem::path& real_name) {
++	Common::LockGuard lock(m_mutex);
++
++	const auto& real = real_name.native();
++	for (const auto& p: m_mount_pairs) {
++		const auto& base = p.dir.native();
++		if (p.overlay.empty() || !real.starts_with(base) ||
++		    (real.size() > base.size() && real[base.size()] != '/' && real[base.size()] != '\\' &&
++		     base.back() != '!')) {
++			continue;
++		}
++		auto rest = real.substr(base.size());
++		while (!rest.empty() && (rest.front() == '/' || rest.front() == '\\')) {
++			rest.erase(0, 1);
++		}
++		auto dir = rest.empty() ? p.overlay : p.overlay / rest;
++		const auto info = Common::File::GetInfo(dir);
++		return info && !info->is_file ? dir : std::filesystem::path {};
++	}
++	return {};
++}
++
+ void MountPoints::Umount(const std::string& folder_or_point) {
+ 	Common::LockGuard lock(m_mutex);
+ 
+@@ -405,6 +432,16 @@ std::filesystem::path MountPoints::ResolvePath(std::string_view mounted_name, bo
+ 		}
+ 
+ 		const auto native_rel_path = Common::PathFromUtf8(rel_path);
++		// Overlay files shadow the mounted folder or package; overlay-only directories resolve
++		// to the overlay. Listings of shared directories are merged (DirEntries).
++		if (!p.overlay.empty() && !rel_path.empty()) {
++			auto candidate = p.overlay / native_rel_path;
++			if (const auto over = Common::File::GetInfo(candidate)) {
++				if (over->is_file || !Common::File::GetInfo(p.dir / native_rel_path)) {
++					return candidate;
++				}
++			}
++		}
+ 		if (Common::IsArchivePath(p.dir)) {
+ 			return p.dir / native_rel_path;
+ 		}
+@@ -443,9 +480,24 @@ void Shutdown() {
+ 	g_mount_points = nullptr;
+ }
+ 
+-void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only) {
++void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only,
++           const std::filesystem::path& overlay) {
++
++	g_mount_points->Mount(folder, point, read_only, overlay);
++}
+ 
+-	g_mount_points->Mount(folder, point, read_only);
++// Entries of a resolved directory plus those of the overlay directory shadowing it.
++static std::vector<Common::File::DirEntry> DirEntries(const std::filesystem::path& real_name) {
++	auto entries = Common::File::GetDirEntries(real_name);
++	const auto overlay = g_mount_points->OverlayDirectory(real_name);
++	if (!overlay.empty() && overlay != real_name) {
++		for (auto& entry: Common::File::GetDirEntries(overlay)) {
++			if (std::ranges::none_of(entries, [&](const auto& e) { return e.name == entry.name; })) {
++				entries.push_back(std::move(entry));
++			}
++		}
++	}
++	return entries;
+ }
+ 
+ void Umount(const std::string& folder_or_point) {
+@@ -570,7 +622,7 @@ int KYTY_SYSV_ABI KernelOpen(const char* path, int flags, uint16_t mode) {
+ 
+ 		EXIT_NOT_IMPLEMENTED(rw_mode != Common::File::Mode::Read);
+ 
+-		const auto entries = Common::File::GetDirEntries(file->real_name);
++		const auto entries = DirEntries(file->real_name);
+ 		file->dirents      = PackDirents(entries);
+ 		file->dents_offset = 0;
+ 		file->directory    = true;
+@@ -1343,7 +1395,7 @@ int StatHostPath(const std::filesystem::path& real_file_name, FileStat* sb) {
+ 	FileStat stat {};
+ 	stat.st_mode = 0000777u | (is_dir ? 0040000u : 0100000u);
+ 	const uint64_t size =
+-	    is_dir ? PackDirents(Common::File::GetDirEntries(real_file_name)).size() : info->size;
++	    is_dir ? PackDirents(DirEntries(real_file_name)).size() : info->size;
+ 	SetStatSize(&stat, size, is_dir);
+ 	SetStatTimes(&stat, is_dir ? std::nullopt : Common::File::GetTimes(real_file_name));
+ 	*sb = stat;
+diff --git a/src/kernel/fileSystem.h b/src/kernel/fileSystem.h
+index 1372d42..8211d6b 100644
+--- a/src/kernel/fileSystem.h
++++ b/src/kernel/fileSystem.h
+@@ -52,7 +52,9 @@ struct Lifecycle {
+ 	static constexpr auto emergency_shutdown = Libs::LibKernel::FileSystem::EmergencyShutdown;
+ };
+ 
+-void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only = false);
++// overlay (optional): a host folder whose files take precedence over folder's (e.g. a package).
++void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only = false,
++           const std::filesystem::path& overlay = {});
+ void                  Umount(const std::string& folder_or_point);
+ // Returns an empty path when the guest path has no mounted filesystem.
+ std::filesystem::path GetRealFilename(const std::string& mounted_file_name);
+diff --git a/src/main.cpp b/src/main.cpp
+index 2bf02fc..9ec69a9 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -9,6 +9,7 @@
+ #include <algorithm>
+ #include <charconv>
+ #include <cstdio>
++#include <cstdlib>
+ #include <filesystem>
+ #include <string_view>
+ #include <vector>
+@@ -24,6 +25,9 @@ static void PrintUsage() {
+ 	::printf("kyty_emulator --game <dir|elf|zar> [options]\n\n");
+ 	::printf("Options:\n");
+ 	::printf("  --game <dir|elf|zar>                 Game directory, ELF, or ZArchive to load.\n");
++	::printf("  --pkg <pkg>                          Mount /app0 from a game package in place (also\n"
++	         "                                       SKYLINEVICE_PKG); a --game folder or ELF then\n"
++	         "                                       names the overlay whose files take precedence.\n");
+ 	::printf("  --game-patch <json>                  ETAHen cheat file.\n");
+ 	::printf("  --addcont-dir <dir>                  Add-ons (DLC) folder (default: none).\n");
+ 	::printf(
+@@ -233,8 +237,40 @@ static constexpr Flag FLAGS[] = {
+ #endif
+ };
+ 
++// --pkg / SKYLINEVICE_PKG: /app0 is the package root; the --game folder (if any) overlays it.
++static bool ApplyPackage(std::filesystem::path pkg, RunOptions& options) {
++	if (pkg.empty()) {
++		const char* env = std::getenv("SKYLINEVICE_PKG");
++		if (env == nullptr || *env == '\0') {
++			return true;
++		}
++		pkg = Common::PathFromUtf8(Common::FixFilenameSlash(env));
++	}
++	if (!Common::IsSupportedArchive(pkg)) {
++		::printf("--pkg needs a supported package (.pkg, .zar): %s\n", Common::PathToString(pkg).c_str());
++		return false;
++	}
++	const auto root = Common::MakeArchivePath(pkg);
++	const auto info = Common::File::GetInfo(root);
++	if (!info || info->is_file) {
++		::printf("cannot open package: %s\n", Common::PathToString(pkg).c_str());
++		return false;
++	}
++	if (options.app0_dir.empty()) {
++		options.elf = "/app0/eboot.bin";
++	} else {
++		options.app0_overlay = options.app0_dir;
++	}
++	options.app0_dir = root;
++	::printf("app0: package %s%s%s\n", Common::PathToString(pkg).c_str(),
++	         options.app0_overlay.empty() ? "" : ", overlay ",
++	         Common::PathToString(options.app0_overlay).c_str());
++	return true;
++}
++
+ static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_help) {
+ 	show_help = false;
++	std::filesystem::path pkg;
+ 
+ 	for (int i = 1; i < argc; i++) {
+ 		std::string arg = std::string(argv[i]);
+@@ -293,6 +329,8 @@ static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_he
+ 				         value.c_str());
+ 				return false;
+ 			}
++		} else if (arg == "--pkg") {
++			pkg = Common::PathFromUtf8(Common::FixFilenameSlash(value));
+ 		} else if (arg == "--guest-exec") {
+ 			options.elf = Common::PathFromUtf8(Common::FixFilenameSlash(value));
+ 			options.config.guest_arguments.assign(argv + i + 1, argv + argc);
+@@ -465,6 +503,10 @@ static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_he
+ 		options.config.vulkan_validation_enabled = true;
+ 	}
+ 
++	if (!show_help && !ApplyPackage(pkg, options)) {
++		return false;
++	}
++
+ 	return show_help || (!options.app0_dir.empty() && !options.elf.empty());
+ }
+ 

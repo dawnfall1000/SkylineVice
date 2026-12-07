@@ -291,8 +291,8 @@ fn main() {
 fn run() -> Result<()> {
     unsafe {
         // Optional table validation against the locally mounted FXDB.
-        if let Some(path) = sv_core::dump::shaders_rpf_for_test() {
-            if let Ok(mut file) = std::fs::File::open(&path) {
+        if sv_core::dump::source().is_ok() || std::env::var_os(sv_core::dump::SHADERS_ENV).is_some() {
+            if let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() {
                 use std::io::{Read, Seek, SeekFrom};
                 file.seek(SeekFrom::Start(0x40000))?;
                 let mut bytes = vec![0; 0x0E90_0DBF];

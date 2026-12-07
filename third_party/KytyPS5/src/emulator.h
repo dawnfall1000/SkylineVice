@@ -12,6 +12,8 @@ namespace Emulator {
 struct RunOptions {
 	Config::ConfigOptions                config;
 	std::filesystem::path                app0_dir;
+	// Host folder shadowing app0_dir (set when app0_dir is a package root, see --pkg).
+	std::filesystem::path                app0_overlay;
 	std::filesystem::path                elf;
 	std::filesystem::path                game_patch;
 	std::filesystem::path                addcont_dir;

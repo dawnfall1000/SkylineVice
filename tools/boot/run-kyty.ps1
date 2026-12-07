@@ -14,11 +14,18 @@ linked into -App0 and the unwrapped retail ELF the plan was exported from is lin
 eboot.elf, so Kyty loads exactly that ELF while /app0/sce_module holds the dump's SELF PRXs.
 Never point -Dump at an AnyPS5 stage (its sce_module holds converted *.guest.prx PE files).
 
+-Pkg <file> (or a SKYLINEVICE_DUMP that names a .pkg) mounts /app0 from the game package in
+place (Kyty --pkg, sv-pkgfs; nothing is extracted). -App0 is then an overlay holding only the
+eboot.elf hard link (and any file deliberately placed there to replace a package member); Kyty
+resolves every other /app0 path, including the LLE-loaded sce_module PRXs, from the package.
+-Elf is required with a package (its eboot.bin is a SELF; the plan pins the unwrapped ELF).
+
 Logs: target/ps5-kyty-<Prefix>.log (stdout) and .log.err (stderr; arena DLL eprintln).
 Kyty's sandbox directories (_TempData, _DownloadData) live in target/kyty-run.
 
 .EXAMPLE
 pwsh tools/boot/run-kyty.ps1 -Prefix dry -DryRun
+pwsh tools/boot/run-kyty.ps1 -Prefix drypkg -DryRun -Pkg G:/PS5DumpV1-002/<title>.pkg -Elf _decomp/ps5-retail/eboot.elf
 pwsh tools/boot/run-kyty.ps1 -Prefix r72a -TimeoutSeconds 600
 pwsh tools/boot/run-kyty.ps1 -Prefix r72s -Survey -Discovery -AgcSink census/agc-cells.tsv
 #>
@@ -30,6 +37,8 @@ param(
     [string]$Arena = 'target/wk-r57/release/skylinevice_arena.dll',
     [string]$Elf = '',
     [string]$Dump = '',
+    # Game package mounted in place as /app0 (alternative to -Dump).
+    [string]$Pkg = '',
     [string]$App0 = '',
     [string]$RunDir = 'target/kyty-run',
     # Map, apply and verify the plan, then exit before any title code (no window, no title run).
@@ -50,17 +59,20 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../dump-path.ps1')
-$Dump = Get-SkylineViceDumpRoot $Dump
+if ($Pkg -and $Dump) { throw 'pass -Dump or -Pkg, not both' }
+$Dump = Get-SkylineViceDumpRoot $(if ($Pkg) { $Pkg } else { $Dump })
+$fromPackage = Test-SkylineViceDumpPackage $Dump
 $env:SKYLINEVICE_DUMP = $Dump
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Repo([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $repo $path } }
+if (-not $Elf -and $fromPackage) { throw "-Elf is required with a package ($Dump): pass the unwrapped retail ELF" }
 $Elf = if ($Elf) { Repo $Elf } else { Join-Path $Dump 'eboot.elf' }
 if (-not (Test-Path -LiteralPath $Elf -PathType Leaf)) {
     throw "Missing unwrapped ELF $Elf. Unwrap the SKYLINEVICE_DUMP eboot.bin first, or pass -Elf."
 }
 $elfHash = (Get-FileHash -LiteralPath $Elf -Algorithm SHA256).Hash.ToLowerInvariant()
 if (-not $Plan) { $Plan = "target/kyty-plan/$elfHash.svkp" }
-if (-not $App0) { $App0 = "target/kyty-app0/$elfHash" }
+if (-not $App0) { $App0 = if ($fromPackage) { "target/kyty-app0/$elfHash-pkg" } else { "target/kyty-app0/$elfHash" } }
 $Kyty, $Plan, $Arena, $App0, $RunDir = ($Kyty, $Plan, $Arena, $App0, $RunDir) | ForEach-Object { Repo $_ }
 $symbolSidecar = [IO.Path]::ChangeExtension($Plan, '.svsym')
 $planSummary = [IO.Path]::ChangeExtension($Plan, '.json')
@@ -75,21 +87,33 @@ if ((Get-FileHash -LiteralPath $symbolSidecar -Algorithm SHA256).Hash -ne $metad
 # The arena DLL loads its title symbols from here; without it every sym! lookup refuses.
 $env:SKYLINEVICE_RUNTIME_SYMBOLS = $symbolSidecar
 foreach ($prx in 'libc.prx', 'libSceNpCppWebApi.prx') {
-    $path = Join-Path $Dump "sce_module/$prx"
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "missing original SELF $path" }
-    $magic = [IO.File]::ReadAllBytes($path)[0..1]
-    if ($magic[0] -eq 0x4D -and $magic[1] -eq 0x5A) { throw "$path is a converted PE; use the original dump" }
+    $item = Get-SkylineViceDumpItem $Dump "sce_module/$prx"
+    $shown = if ($fromPackage) { "$Dump!/sce_module/$prx" } else { Join-Path $Dump "sce_module/$prx" }
+    if (-not $item -or $item.IsDir) { throw "missing original SELF $shown" }
+    $magic = Read-SkylineViceDumpBytes $Dump "sce_module/$prx" 0 2
+    if ($magic[0] -eq 0x4D -and $magic[1] -eq 0x5A) { throw "$shown is a converted PE; use the original dump" }
 }
 
-# 1. /app0 view: the dump's entries plus the plan's ELF as eboot.elf.
+# 1. /app0 view: the dump's entries plus the plan's ELF as eboot.elf. With a package the view is
+#    an overlay: eboot.elf only (stale links are removed; real files are deliberate replacements).
 New-Item -ItemType Directory -Force -Path $App0, $RunDir | Out-Null
-foreach ($entry in Get-ChildItem -LiteralPath $Dump -Force) {
-    $link = Join-Path $App0 $entry.Name
-    if (Test-Path -LiteralPath $link) { continue }
-    if ($entry.PSIsContainer) {
-        New-Item -ItemType Junction -Path $link -Target $entry.FullName | Out-Null
-    } else {
-        New-Item -ItemType SymbolicLink -Path $link -Target $entry.FullName | Out-Null
+if ($fromPackage) {
+    foreach ($entry in Get-ChildItem -LiteralPath $App0 -Force) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            Remove-Item -LiteralPath $entry.FullName -Force -Recurse:$false
+        } elseif ($entry.Name -ne 'eboot.elf') {
+            Write-Host "overlay replaces package member: $($entry.Name)"
+        }
+    }
+} else {
+    foreach ($entry in Get-ChildItem -LiteralPath $Dump -Force) {
+        $link = Join-Path $App0 $entry.Name
+        if (Test-Path -LiteralPath $link) { continue }
+        if ($entry.PSIsContainer) {
+            New-Item -ItemType Junction -Path $link -Target $entry.FullName | Out-Null
+        } else {
+            New-Item -ItemType SymbolicLink -Path $link -Target $entry.FullName | Out-Null
+        }
     }
 }
 $eboot = Join-Path $App0 'eboot.elf'
@@ -109,7 +133,9 @@ $env:SKYLINEVICE_NULL_SINK = if ($Discovery) { '1' } else { $env:SKYLINEVICE_NUL
 if ($AgcSink) { $env:SKYLINEVICE_AGC_SINK = Repo $AgcSink }
 $env:PATH = "$(Split-Path $Arena);$env:PATH"
 
-$arguments = @('--game', "`"$eboot`"", '--no-splash') + $KytyArgs
+$arguments = @('--game', "`"$eboot`"", '--no-splash')
+if ($fromPackage) { $arguments += @('--pkg', "`"$Dump`"") }
+$arguments += $KytyArgs
 $log = Join-Path $repo "target/ps5-kyty-$Prefix.log"
 Write-Host "KytyPS5: $Kyty $($arguments -join ' ')"
 Write-Host "plan $Plan; arena $Arena; logs $log(.err)$(if ($DryRun) { '; DRY RUN' })"

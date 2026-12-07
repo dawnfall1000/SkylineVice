@@ -14,6 +14,8 @@
 //   u32 nimports { u32 iat_rva u64 bound u64 dll_base u64 dll_end }
 #include "sv_kyty_bridge.h"
 
+#include "common/archive.h"
+#include "common/file.h"
 #include "common/logging/log.h"
 #include "common/virtualMemory.h"
 #include "kernel/fileSystem.h"
@@ -734,8 +736,9 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 		for (const char* prx: {"/app0/sce_module/libc.prx", "/app0/sce_module/libSceNpCppWebApi.prx"}) {
 			const auto host = Libs::LibKernel::FileSystem::GetRealFilename(prx);
 			const auto* lle = rt->FindProgramByFileName(host);
-			const bool  present = std::filesystem::is_regular_file(host);
-			Report(fmt::format("dry-run: {} {}", prx,
+			// Archive members (/app0 mounted from a .pkg) are not host files.
+			const bool  present = Common::File::IsFileExisting(host);
+			Report(fmt::format("dry-run: {}{} {}", prx, Common::IsArchivePath(host) ? " (package)" : "",
 			                   lle != nullptr ? fmt::format("LLE-loaded at {:#x}", lle->base_vaddr)
 			                   : present      ? std::string("present (loaded on demand)")
 			                                  : std::string("MISSING")));

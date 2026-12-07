@@ -9,7 +9,10 @@ Build the vendored KytyPS5 (third_party/KytyPS5) with the SkylineVice bridge on 
    checkout); otherwise each submodule is fetched from its upstream URL.
 2. Enters the MSVC x64 environment (headers, libraries, Windows SDK) and puts LLVM
    clang-cl and the Visual Studio Ninja on PATH. Kyty builds with clang-cl only.
-3. Configures with -DSKYLINEVICE_KYTY_BRIDGE_DIR=tools/kyty/bridge (compiles
+3. Builds crates/sv-pkgfs (cargo, release, -CargoTarget) unless -NoPkgFs: Kyty links its
+   import library so /app0 can be mounted from a game .pkg in place (--pkg), and the
+   sv_pkgfs.dll is copied beside kyty_emulator.exe.
+4. Configures with -DSKYLINEVICE_KYTY_BRIDGE_DIR=tools/kyty/bridge (compiles
    sv_kyty_bridge.cpp into kyty_emulator_core and defines SKYLINEVICE_KYTY_BRIDGE)
    and builds the kyty_emulator target (no Qt launcher, no tests).
 
@@ -30,7 +33,11 @@ param(
     [string]$SubmoduleCache = "",
     [string]$Config = "Release",
     [switch]$SkipSubmodules,
-    [switch]$ConfigureOnly
+    [switch]$ConfigureOnly,
+    # Cargo target directory for sv-pkgfs (default: $env:CARGO_TARGET_DIR, else target/wk-r57).
+    [string]$CargoTarget = "",
+    # Build without .pkg support (no sv-pkgfs).
+    [switch]$NoPkgFs
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -98,16 +105,33 @@ if ($env:VULKAN_SDK) { $candidates += @("$env:VULKAN_SDK\Bin\glslang.exe", "$env
 $glslangExe = $candidates | Where-Object { $_ -and (Test-Path $_ -PathType Leaf) } | Select-Object -First 1
 if (-not $glslangExe) { throw 'glslang not found (pass -Glslang <dir or exe>, or install the Vulkan SDK)' }
 
-# 3. Configure and build.
+# 3. sv-pkgfs (Rust, C ABI) for in-place .pkg mounts.
+$pkgfsArgs = @()
+$pkgfsDll = $null
+if (-not $NoPkgFs) {
+    if (-not $CargoTarget) { $CargoTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target/wk-r57' } }
+    if (-not [IO.Path]::IsPathRooted($CargoTarget)) { $CargoTarget = Join-Path $repo $CargoTarget }
+    $env:CARGO_TARGET_DIR = $CargoTarget
+    cargo build --release --manifest-path (Join-Path $repo 'Cargo.toml') -p sv-pkgfs
+    if ($LASTEXITCODE) { throw 'sv-pkgfs build failed' }
+    $pkgfsLib = Join-Path $CargoTarget 'release/sv_pkgfs.dll.lib'
+    $pkgfsDll = Join-Path $CargoTarget 'release/sv_pkgfs.dll'
+    foreach ($file in $pkgfsLib, $pkgfsDll) { if (-not (Test-Path -LiteralPath $file)) { throw "missing $file" } }
+    $pkgfsArgs = @("-DSKYLINEVICE_PKGFS_INCLUDE=$((Join-Path $repo 'crates/sv-pkgfs/include') -replace '\\', '/')",
+        "-DSKYLINEVICE_PKGFS_LIB=$($pkgfsLib -replace '\\', '/')")
+}
+
+# 4. Configure and build.
 $cmakeArgs = @('-S', $kyty, '-B', $Build, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$Config",
     '-DCMAKE_C_COMPILER=clang-cl', '-DCMAKE_CXX_COMPILER=clang-cl',
     '-DKYTY_BUILD_LAUNCHER=OFF', '-DBUILD_TESTING=OFF',
     "-DKYTY_GLSLANG_VALIDATOR=$($glslangExe -replace '\\', '/')",
     "-DFETCHCONTENT_BASE_DIR=$($Deps -replace '\\', '/')",
-    "-DSKYLINEVICE_KYTY_BRIDGE_DIR=$bridge")
+    "-DSKYLINEVICE_KYTY_BRIDGE_DIR=$bridge") + $pkgfsArgs
 cmake @cmakeArgs
 if ($LASTEXITCODE) { throw 'KytyPS5 configure failed' }
 if ($ConfigureOnly) { return }
 cmake --build $Build --target kyty_emulator --parallel
 if ($LASTEXITCODE) { throw 'KytyPS5 build failed' }
+if ($pkgfsDll) { Copy-Item -LiteralPath $pkgfsDll -Destination $Build -Force }
 Write-Host "Built $(Join-Path $Build 'kyty_emulator.exe')"

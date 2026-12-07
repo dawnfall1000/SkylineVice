@@ -26,7 +26,7 @@ from pathlib import Path
 
 import sys as _dump_sys
 _dump_sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dump_path import shader_argument
+from dump_path import map_readonly, shader_argument
 
 from r54_p7_water_checks import ELF, INTEG, STOCK, MD, Elf, Pe
 from r55_n2_ctx_checks import verify_semantics  # noqa: F401  (0299A290 cell -> key table)
@@ -76,7 +76,7 @@ def verify_sites(elf, sites):
 
 
 def verify_join(archive, sites, paths):
-    with archive.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+    with map_readonly(archive) as data:
         _, key, _, end = stage_tables(data, 0x40000)[5][1409]
         assert key == 0xE64BA235C91CACE4
         size, = struct.unpack_from('<I', data, end + 0x98)

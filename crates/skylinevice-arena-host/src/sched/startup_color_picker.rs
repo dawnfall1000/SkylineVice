@@ -477,8 +477,7 @@ mod tests {
     fn mounted_stages_verify() -> Result<()> {
         use crate::startup_effect_db::{MountedMember, decode_mode_one};
         use std::io::{Read, Seek, SeekFrom};
-        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let mut file = std::fs::File::open(path)?;
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0e90_0dbf];
         file.read_exact(&mut bytes)?;

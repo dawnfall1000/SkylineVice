@@ -223,8 +223,7 @@ mod tests {
     use std::io::{Read, Seek, SeekFrom};
 
     fn mounted() -> Option<Arc<EffectCatalog>> {
-        let path = sv_core::dump::shaders_rpf_for_test()?;
-        let mut file = std::fs::File::open(path).ok()?;
+        let mut file = sv_core::dump::open_shaders_rpf_for_test()?;
         file.seek(SeekFrom::Start(0x40000)).ok()?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes).ok()?;

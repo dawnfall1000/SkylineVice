@@ -10,8 +10,7 @@ use sv_effects::startup_effect_db::{MountedMember, decode_mode_one, name_hash};
 use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages};
 
 fn main() -> anyhow::Result<()> {
-    let path = sv_core::dump::shaders_rpf()?;
-    let mut file = std::fs::File::open(path)?;
+    let mut file = sv_core::dump::open_shaders_rpf()?;
     file.seek(SeekFrom::Start(0x40000))?;
     let mut bytes = vec![0; 0x0E90_0DBF];
     file.read_exact(&mut bytes)?;

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string_view>
 #include <vector>
@@ -24,6 +25,9 @@ static void PrintUsage() {
 	::printf("kyty_emulator --game <dir|elf|zar> [options]\n\n");
 	::printf("Options:\n");
 	::printf("  --game <dir|elf|zar>                 Game directory, ELF, or ZArchive to load.\n");
+	::printf("  --pkg <pkg>                          Mount /app0 from a game package in place (also\n"
+	         "                                       SKYLINEVICE_PKG); a --game folder or ELF then\n"
+	         "                                       names the overlay whose files take precedence.\n");
 	::printf("  --game-patch <json>                  ETAHen cheat file.\n");
 	::printf("  --addcont-dir <dir>                  Add-ons (DLC) folder (default: none).\n");
 	::printf(
@@ -233,8 +237,40 @@ static constexpr Flag FLAGS[] = {
 #endif
 };
 
+// --pkg / SKYLINEVICE_PKG: /app0 is the package root; the --game folder (if any) overlays it.
+static bool ApplyPackage(std::filesystem::path pkg, RunOptions& options) {
+	if (pkg.empty()) {
+		const char* env = std::getenv("SKYLINEVICE_PKG");
+		if (env == nullptr || *env == '\0') {
+			return true;
+		}
+		pkg = Common::PathFromUtf8(Common::FixFilenameSlash(env));
+	}
+	if (!Common::IsSupportedArchive(pkg)) {
+		::printf("--pkg needs a supported package (.pkg, .zar): %s\n", Common::PathToString(pkg).c_str());
+		return false;
+	}
+	const auto root = Common::MakeArchivePath(pkg);
+	const auto info = Common::File::GetInfo(root);
+	if (!info || info->is_file) {
+		::printf("cannot open package: %s\n", Common::PathToString(pkg).c_str());
+		return false;
+	}
+	if (options.app0_dir.empty()) {
+		options.elf = "/app0/eboot.bin";
+	} else {
+		options.app0_overlay = options.app0_dir;
+	}
+	options.app0_dir = root;
+	::printf("app0: package %s%s%s\n", Common::PathToString(pkg).c_str(),
+	         options.app0_overlay.empty() ? "" : ", overlay ",
+	         Common::PathToString(options.app0_overlay).c_str());
+	return true;
+}
+
 static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_help) {
 	show_help = false;
+	std::filesystem::path pkg;
 
 	for (int i = 1; i < argc; i++) {
 		std::string arg = std::string(argv[i]);
@@ -293,6 +329,8 @@ static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_he
 				         value.c_str());
 				return false;
 			}
+		} else if (arg == "--pkg") {
+			pkg = Common::PathFromUtf8(Common::FixFilenameSlash(value));
 		} else if (arg == "--guest-exec") {
 			options.elf = Common::PathFromUtf8(Common::FixFilenameSlash(value));
 			options.config.guest_arguments.assign(argv + i + 1, argv + argc);
@@ -463,6 +501,10 @@ static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_he
 
 	if (options.config.gpu_assisted_validation_enabled) {
 		options.config.vulkan_validation_enabled = true;
+	}
+
+	if (!show_help && !ApplyPackage(pkg, options)) {
+		return false;
 	}
 
 	return show_help || (!options.app0_dir.empty() && !options.elf.empty());

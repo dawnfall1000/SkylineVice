@@ -59,6 +59,7 @@ public:
 		std::string           point;
 		std::shared_ptr<Common::ArchiveReader> archive;
 		bool                                   read_only;
+		std::filesystem::path                  overlay;
 	};
 
 	MountPoints() { EXIT_NOT_IMPLEMENTED(!Common::Thread::IsMainThread()); }
@@ -66,8 +67,11 @@ public:
 
 	KYTY_CLASS_NO_COPY(MountPoints);
 
-	void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only);
+	void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only,
+	           const std::filesystem::path& overlay);
 	void Umount(const std::string& folder_or_point);
+	// The overlay directory shadowing real_name (a resolved path under a mount with an overlay).
+	[[nodiscard]] std::filesystem::path OverlayDirectory(const std::filesystem::path& real_name);
 
 	[[nodiscard]] std::filesystem::path ResolvePath(std::string_view mounted_name,
 	                                                bool*            read_only = nullptr);
@@ -286,7 +290,7 @@ void FileDescriptors::CloseAll() {
 }
 
 void MountPoints::Mount(const std::filesystem::path& folder, const std::string& point,
-                        bool read_only) {
+                        bool read_only, const std::filesystem::path& overlay) {
 	Common::LockGuard lock(m_mutex);
 
 	auto point_str  = Common::FixDirectorySlash(point);
@@ -298,8 +302,31 @@ void MountPoints::Mount(const std::filesystem::path& folder, const std::string& 
 	p.point = point_str;
 	p.archive = Common::OpenArchive(folder);
 	p.read_only = read_only || Common::IsArchivePath(folder);
+	p.overlay   = overlay;
 
 	m_mount_pairs.push_back(std::move(p));
+}
+
+std::filesystem::path MountPoints::OverlayDirectory(const std::filesystem::path& real_name) {
+	Common::LockGuard lock(m_mutex);
+
+	const auto& real = real_name.native();
+	for (const auto& p: m_mount_pairs) {
+		const auto& base = p.dir.native();
+		if (p.overlay.empty() || !real.starts_with(base) ||
+		    (real.size() > base.size() && real[base.size()] != '/' && real[base.size()] != '\\' &&
+		     base.back() != '!')) {
+			continue;
+		}
+		auto rest = real.substr(base.size());
+		while (!rest.empty() && (rest.front() == '/' || rest.front() == '\\')) {
+			rest.erase(0, 1);
+		}
+		auto dir = rest.empty() ? p.overlay : p.overlay / rest;
+		const auto info = Common::File::GetInfo(dir);
+		return info && !info->is_file ? dir : std::filesystem::path {};
+	}
+	return {};
 }
 
 void MountPoints::Umount(const std::string& folder_or_point) {
@@ -405,6 +432,16 @@ std::filesystem::path MountPoints::ResolvePath(std::string_view mounted_name, bo
 		}
 
 		const auto native_rel_path = Common::PathFromUtf8(rel_path);
+		// Overlay files shadow the mounted folder or package; overlay-only directories resolve
+		// to the overlay. Listings of shared directories are merged (DirEntries).
+		if (!p.overlay.empty() && !rel_path.empty()) {
+			auto candidate = p.overlay / native_rel_path;
+			if (const auto over = Common::File::GetInfo(candidate)) {
+				if (over->is_file || !Common::File::GetInfo(p.dir / native_rel_path)) {
+					return candidate;
+				}
+			}
+		}
 		if (Common::IsArchivePath(p.dir)) {
 			return p.dir / native_rel_path;
 		}
@@ -443,9 +480,24 @@ void Shutdown() {
 	g_mount_points = nullptr;
 }
 
-void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only) {
+void Mount(const std::filesystem::path& folder, const std::string& point, bool read_only,
+           const std::filesystem::path& overlay) {
 
-	g_mount_points->Mount(folder, point, read_only);
+	g_mount_points->Mount(folder, point, read_only, overlay);
+}
+
+// Entries of a resolved directory plus those of the overlay directory shadowing it.
+static std::vector<Common::File::DirEntry> DirEntries(const std::filesystem::path& real_name) {
+	auto entries = Common::File::GetDirEntries(real_name);
+	const auto overlay = g_mount_points->OverlayDirectory(real_name);
+	if (!overlay.empty() && overlay != real_name) {
+		for (auto& entry: Common::File::GetDirEntries(overlay)) {
+			if (std::ranges::none_of(entries, [&](const auto& e) { return e.name == entry.name; })) {
+				entries.push_back(std::move(entry));
+			}
+		}
+	}
+	return entries;
 }
 
 void Umount(const std::string& folder_or_point) {
@@ -570,7 +622,7 @@ int KYTY_SYSV_ABI KernelOpen(const char* path, int flags, uint16_t mode) {
 
 		EXIT_NOT_IMPLEMENTED(rw_mode != Common::File::Mode::Read);
 
-		const auto entries = Common::File::GetDirEntries(file->real_name);
+		const auto entries = DirEntries(file->real_name);
 		file->dirents      = PackDirents(entries);
 		file->dents_offset = 0;
 		file->directory    = true;
@@ -1343,7 +1395,7 @@ int StatHostPath(const std::filesystem::path& real_file_name, FileStat* sb) {
 	FileStat stat {};
 	stat.st_mode = 0000777u | (is_dir ? 0040000u : 0100000u);
 	const uint64_t size =
-	    is_dir ? PackDirents(Common::File::GetDirEntries(real_file_name)).size() : info->size;
+	    is_dir ? PackDirents(DirEntries(real_file_name)).size() : info->size;
 	SetStatSize(&stat, size, is_dir);
 	SetStatTimes(&stat, is_dir ? std::nullopt : Common::File::GetTimes(real_file_name));
 	*sb = stat;

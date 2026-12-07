@@ -2,11 +2,13 @@
 # Prepare a PS5 retail update dump for SkylineVice: eboot.bin (SELF) -> ELF, modules -> ELF, AnyPS5
 # relink -> stock PE, PE bias check, then resolve the 1.0 carrier against the new ELF.
 # Read-only on the dump. Run only after the dump copy is complete.
-# usage: tools/port/prepare-update.sh <dump-dir> <label>      e.g. G:/PS5DumpV1-002 v1002
+# usage: tools/port/prepare-update.sh <dump-dir|game.pkg> <label>      e.g. G:/PS5DumpV1-002 v1002
+#   A .pkg is read in place through tools/dump_path.py (sv-pkgfs reader): only eboot.bin and
+#   sce_module/*.prx are copied out (to $W/pkg-input-<label>) for the SELF unwrapper.
 # env: MAIN (default D:/SkylineVice), W (default $MAIN/target/wk-r73-port)
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && { pwd -W 2>/dev/null || pwd; })"
-DUMP="${1:?dump dir}"; LABEL="${2:?label}"
+DUMP="${1:?dump dir or .pkg}"; LABEL="${2:?label}"
 MAIN="${MAIN:-D:/SkylineVice}"; W="${W:-$MAIN/target/wk-r73-port}"
 OUT="$MAIN/_decomp/ps5-retail-$LABEL"            # ELF lives beside the 1.0 one
 STAGE="$MAIN/target/ps5-boot-input-$LABEL"        # unwrapped modules for the relinker
@@ -16,11 +18,24 @@ RELINKER="$MAIN/target/anyps5-current-full/core/relinker/relinker.exe"
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 die() { log "FAIL: $*"; exit 1; }
 
-# 0. locate the executable; a bare .pkg cannot be used (PS5 PKG/PFS payloads are console-encrypted)
+# 0. locate the executable. A game .pkg is read through sv-pkgfs (tools/dump_path.py); copy out the
+#    executable and the title PRXs only (never write into the package's directory).
+case "$DUMP" in *.pkg|*.PKG) IS_PKG=1;; *) [ -f "$DUMP" ] && IS_PKG=1 || IS_PKG=0;; esac
+if [ "$IS_PKG" = 1 ]; then
+  DP=(py -3 -I "$ROOT/tools/dump_path.py" --dump "$DUMP")
+  PKGIN="$W/pkg-input-$LABEL"; mkdir -p "$PKGIN/sce_module"
+  "${DP[@]}" stat eboot.bin >/dev/null || die "no eboot.bin in package $DUMP (or sv-pkgfs cannot read it)"
+  "${DP[@]}" cat eboot.bin --out "$PKGIN/eboot.bin" || die "read eboot.bin from $DUMP"
+  for m in $("${DP[@]}" ls sce_module | tr -d '\r' | grep -i '\.prx$'); do
+    "${DP[@]}" cat "sce_module/$m" --out "$PKGIN/sce_module/$m" || die "read sce_module/$m from $DUMP"
+  done
+  log "package $DUMP: eboot.bin + $(ls "$PKGIN/sce_module" | wc -l) sce_module PRX read via sv-pkgfs into $PKGIN"
+  DUMP="$PKGIN"
+fi
 EBOOT="$(find "$DUMP" -maxdepth 3 -iname eboot.bin 2>/dev/null | head -1)"
 if [ -z "$EBOOT" ]; then
   find "$DUMP" -maxdepth 3 -iname '*.pkg' 2>/dev/null | head -5
-  die "no eboot.bin under $DUMP (a .pkg alone is not decryptable offline; dump the installed+patched title folder)"
+  die "no eboot.bin under $DUMP (pass the game .pkg itself, or the installed+patched title folder)"
 fi
 log "eboot: $EBOOT ($(stat -c %s "$EBOOT") bytes)"
 magic="$(od -An -tx1 -N4 "$EBOOT" | tr -d ' ')"

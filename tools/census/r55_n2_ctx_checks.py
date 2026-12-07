@@ -8,7 +8,7 @@ from pathlib import Path
 
 import sys as _dump_sys
 _dump_sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dump_path import shader_argument
+from dump_path import map_readonly, shader_argument
 
 from r54_p7_water_checks import ELF, INTEG, STOCK, MD, Elf, Pe, insns
 from r30_w4_programs import parse
@@ -149,7 +149,7 @@ def verify_semantics(elf):
 
 
 def verify_fxdb(archive):
-    with archive.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+    with map_readonly(archive) as data:
         off = 0x40000
         links = parse(data, off, {'shallowwatersim':None})
         rows = [r for r in links if r[5] in (14, 38) and r[6] == 5]

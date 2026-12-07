@@ -311,8 +311,7 @@ mod tests {
 
     #[test]
     fn mounted_recipe_bank() -> Result<()> {
-        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
-        let mut file = std::fs::File::open(path)?;
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;

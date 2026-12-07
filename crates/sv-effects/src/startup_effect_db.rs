@@ -649,8 +649,7 @@ mod tests {
         const MEMBER: &str = "platform:/shaders/v2/fxdb/sga_ps5_final.fxdb";
         const PARSERS: usize = 4;
         const PER_PARSER: usize = 5;
-        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return };
-        let mut file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("open {path:?}: {e}"));
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return };
         file.seek(std::io::SeekFrom::Start(OFFSET)).unwrap();
         let mut bytes = vec![0; SIZE];
         file.read_exact(&mut bytes).unwrap();
