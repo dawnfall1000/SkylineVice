@@ -102,6 +102,15 @@ if ($Survey) {
     if (-not $Cdb) {
         $Cdb = @("${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe", "$env:ProgramFiles\Windows Kits\10\Debuggers\x64\cdb.exe") |
             Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $Cdb) {
+            # WinDbg from the Store installs cdb inside its versioned package directory.
+            # (WindowsApps itself cannot be listed; ask the package manager for the location.)
+            $windbg = Get-AppxPackage Microsoft.WinDbg -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($windbg) {
+                $candidate = Join-Path $windbg.InstallLocation 'amd64\cdb.exe'
+                if (Test-Path -LiteralPath $candidate) { $Cdb = $candidate }
+            }
+        }
         if (-not $Cdb) { throw 'cdb.exe not found (pass -Cdb)' }
     }
     $titleStartup = Join-Path $repo 'tools/title-startup'
