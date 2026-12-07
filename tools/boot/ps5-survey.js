@@ -62,15 +62,21 @@ function kytyLayout() {
             const [functions, names, functionTable, nameTable, ordinalTable] = read(dir + 0x14, 5, 4);
             for (let i = 0; i < names; i++) {
                 const nameAt = base + read(base + nameTable + 4 * i, 1, 4)[0];
+                // 29 name bytes plus the terminating NUL, so a longer export cannot match.
                 const bytes = read(nameAt, 30, 1);
                 const name = String.fromCharCode(...bytes);
-                if (name !== "skylinevice_kyty_title_layout") continue;
+                if (name !== "skylinevice_kyty_title_layout\0") continue;
                 const ordinal = read(base + ordinalTable + 2 * i, 1, 2)[0];
                 if (ordinal >= functions) break;
                 kytyLayoutAddress = base + read(base + functionTable + 4 * ordinal, 1, 4)[0];
+                log("SURVEY_KYTY_LAYOUT", {module: String(module.Name), at: hex(kytyLayoutAddress)});
                 return kytyLayoutAddress;
             }
-        } catch (_) { return null; }
+        } catch (error) {
+            log("SURVEY_KYTY_LAYOUT", {module: String(module.Name), error: String(error)});
+            return null;
+        }
+        log("SURVEY_KYTY_LAYOUT", {module: String(module.Name), error: "export not found"});
         kytyLayoutAddress = null;
         return null;
     }
