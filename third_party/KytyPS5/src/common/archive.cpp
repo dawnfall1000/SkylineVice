@@ -14,8 +14,11 @@
 #include <zarchive/zarchivereader.h>
 
 #if defined(SKYLINEVICE_PKGFS)
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <string>
+#include <unordered_set>
 #include <sv_pkgfs.h>
 #endif
 
@@ -42,6 +45,10 @@ public:
 	virtual std::optional<Entry>        Find(std::string_view member)              = 0;
 	virtual std::vector<File::DirEntry> List(std::string_view member)              = 0;
 	virtual uint64_t Read(uint64_t id, uint64_t offset, uint32_t size, void* data) = 0;
+	// SkylineVice: absolute byte range of a member stored raw and contiguous in the archive file.
+	virtual bool HostRange(std::string_view /*member*/, uint64_t* /*offset*/, uint64_t* /*length*/) {
+		return false;
+	}
 };
 
 namespace {
@@ -98,28 +105,34 @@ std::shared_ptr<ArchiveReader> OpenZArchive(const std::filesystem::path& path) {
 // sv_pkgfs.h): no extraction. sv-pkgfs addresses members by path; ids index interned paths.
 class SvPkgReaderBackend final: public ArchiveReader {
 public:
-	explicit SvPkgReaderBackend(svpkg_handle* handle): m_handle(handle) {}
+	SvPkgReaderBackend(svpkg* handle, std::string name): m_handle(handle), m_name(std::move(name)) {}
 	~SvPkgReaderBackend() override { svpkg_close(m_handle); }
 
 	KYTY_CLASS_NO_COPY(SvPkgReaderBackend);
 
 	std::optional<Entry> Find(std::string_view member) override {
 		const std::string path(member);
-		svpkg_stat_t      st {};
-		if (svpkg_stat(m_handle, path.c_str(), &st) != 0) {
+		svpkg_info        info {};
+		if (svpkg_stat(m_handle, path.c_str(), &info) != SVPKG_OK) {
 			return {};
 		}
-		return Entry {Intern(path), st.is_dir != 0 ? 0 : st.size, st.is_dir == 0};
+		const bool is_dir = (info.attributes & SVPKG_DIRECTORY) != 0;
+		return Entry {Intern(path), is_dir ? 0 : info.size, !is_dir};
 	}
 
 	std::vector<File::DirEntry> List(std::string_view member) override {
 		const std::string           path(member);
 		std::vector<File::DirEntry> result;
+		// sv-pkgfs reports full member paths; Kyty lists names.
 		svpkg_list(
 		    m_handle, path.c_str(),
-		    [](void* ctx, const char* name, uint32_t is_dir) -> int {
+		    [](void* ctx, const char* child, const svpkg_info* info) -> int32_t {
+			    std::string_view name(child);
+			    if (const auto slash = name.rfind('/'); slash != std::string_view::npos) {
+				    name.remove_prefix(slash + 1);
+			    }
 			    static_cast<std::vector<File::DirEntry>*>(ctx)->push_back(
-			        {std::string(name), is_dir == 0});
+			        {std::string(name), (info->attributes & SVPKG_DIRECTORY) == 0});
 			    return 0;
 		    },
 		    &result);
@@ -135,8 +148,23 @@ public:
 			}
 			path = &m_members[id]; // deque elements never move
 		}
-		const auto n = svpkg_read(m_handle, path->c_str(), offset, data, size);
-		return n < 0 ? 0 : static_cast<uint64_t>(n);
+		size_t     count  = 0;
+		const auto status = svpkg_read(m_handle, path->c_str(), offset, static_cast<uint8_t*>(data), size, &count);
+		if (status != SVPKG_OK) {
+			// The archive interface has no error channel: report once and return a short read.
+			std::lock_guard lock(m_mutex);
+			if (m_failed.insert(*path).second) {
+				std::fprintf(stderr, "[sv-pkgfs] %s!/%s: read failed (%d%s)\n", m_name.c_str(), path->c_str(),
+				             static_cast<int>(status), status == SVPKG_UNSUPPORTED ? ", encrypted or unsupported" : "");
+			}
+			return 0;
+		}
+		return count;
+	}
+
+	bool HostRange(std::string_view member, uint64_t* offset, uint64_t* length) override {
+		const std::string path(member);
+		return svpkg_package_range(m_handle, path.c_str(), offset, length) == SVPKG_OK;
 	}
 
 private:
@@ -151,15 +179,26 @@ private:
 		return id;
 	}
 
-	svpkg_handle*                             m_handle;
+	svpkg*                                    m_handle;
+	std::string                               m_name;
 	std::mutex                                m_mutex;
 	std::deque<std::string>                   m_members;
 	std::unordered_map<std::string, uint64_t> m_ids;
+	std::unordered_set<std::string>           m_failed;
 };
 
 std::shared_ptr<ArchiveReader> OpenSvPkg(const std::filesystem::path& path) {
-	auto* handle = svpkg_open(PathToString(path).c_str());
-	return handle != nullptr ? std::make_shared<SvPkgReaderBackend>(handle) : nullptr;
+	// Optional explicit .svidx sidecar (SKYLINEVICE_PKGFS_INDEX); without one the index is rebuilt
+	// in memory on every open. sv-pkgfs never writes next to the package.
+	const char* index  = std::getenv("SKYLINEVICE_PKGFS_INDEX");
+	svpkg*      handle = nullptr;
+	const auto  name   = PathToString(path);
+	const auto  status = svpkg_open(name.c_str(), index != nullptr && index[0] != '\0' ? index : nullptr, &handle);
+	if (status != SVPKG_OK || handle == nullptr) {
+		std::fprintf(stderr, "[sv-pkgfs] cannot open %s (%d)\n", name.c_str(), static_cast<int>(status));
+		return nullptr;
+	}
+	return std::make_shared<SvPkgReaderBackend>(handle, name);
 }
 #endif
 
@@ -446,6 +485,20 @@ std::optional<File::Info> GetArchiveInfo(const std::filesystem::path& path) {
 		}
 	}
 	return {};
+}
+
+bool GetArchiveMemberHostRange(const std::filesystem::path& path, std::filesystem::path* archive,
+                               uint64_t* offset, uint64_t* length) {
+	const auto parsed = ParsePath(path);
+	if (!parsed || archive == nullptr || offset == nullptr || length == nullptr) {
+		return false;
+	}
+	auto reader = OpenArchive(parsed->archive);
+	if (reader == nullptr || !reader->HostRange(parsed->member, offset, length)) {
+		return false;
+	}
+	*archive = parsed->archive;
+	return true;
 }
 
 std::vector<File::DirEntry> GetArchiveDirEntries(const std::filesystem::path& path) {

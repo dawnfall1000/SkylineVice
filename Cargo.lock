@@ -877,6 +877,7 @@ name = "sv-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "sv-pkgfs",
 ]
 
 [[package]]

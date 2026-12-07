@@ -110,6 +110,67 @@ unsafe extern "C" fn svpkg_read(
     })
 }
 
+/// Writes up to `cap` extents and the total count; returns 0 even when `cap` was too small.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn svpkg_extents(
+    pkg: *const Package,
+    path: *const c_char,
+    out: *mut crate::Extent,
+    cap: usize,
+    total: *mut usize,
+) -> i32 {
+    call(|| {
+        if total.is_null() || (cap != 0 && out.is_null()) {
+            return Err(Error::run("invalid extent buffer"));
+        }
+        // SAFETY: ABI requires live handle/path, `cap` writable extents and a writable total.
+        unsafe {
+            total.write(0);
+        }
+        let pkg = unsafe { pkg.as_ref() }.ok_or_else(|| Error::run("null handle"))?;
+        let extents = pkg.extents(unsafe { text(path)? })?;
+        for (i, x) in extents.iter().take(cap).enumerate() {
+            unsafe {
+                out.add(i).write(*x);
+            }
+        }
+        unsafe {
+            total.write(extents.len());
+        }
+        Ok(0)
+    })
+}
+
+/// 0 with the absolute package range when the member is stored raw and contiguous; -4 when
+/// it is not (compressed, sparse, fragmented, empty or encrypted).
+#[unsafe(no_mangle)]
+unsafe extern "C" fn svpkg_package_range(
+    pkg: *const Package,
+    path: *const c_char,
+    offset: *mut u64,
+    length: *mut u64,
+) -> i32 {
+    call(|| {
+        if offset.is_null() || length.is_null() {
+            return Err(Error::run("null out"));
+        }
+        // SAFETY: ABI requires live handle/path and writable outputs.
+        unsafe {
+            offset.write(0);
+            length.write(0);
+        }
+        let pkg = unsafe { pkg.as_ref() }.ok_or_else(|| Error::run("null handle"))?;
+        let (at, n) = pkg
+            .package_range(unsafe { text(path)? })?
+            .ok_or_else(|| Error::unsupported("member is not stored raw and contiguous"))?;
+        unsafe {
+            offset.write(at);
+            length.write(n);
+        }
+        Ok(0)
+    })
+}
+
 type Visitor = unsafe extern "C" fn(*mut c_void, *const c_char, *const Stat) -> i32;
 
 #[unsafe(no_mangle)]

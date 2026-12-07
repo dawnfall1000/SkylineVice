@@ -1,7 +1,7 @@
 # Local title data: SKYLINEVICE_DUMP (or -Dump/-Pkg) names an extracted dump folder or a PS5 game
 # package (*.pkg, read in place through sv-pkgfs / tools/pkgfs/pkgfs.py; nothing is extracted).
 function Test-SkylineViceDumpPackage([string]$Root) {
-    (Test-Path -LiteralPath $Root -PathType Leaf) -or ([IO.Path]::GetExtension($Root) -ieq '.pkg')
+    Test-Path -LiteralPath $Root -PathType Leaf
 }
 
 function Get-SkylineViceDumpRoot([string]$Override) {

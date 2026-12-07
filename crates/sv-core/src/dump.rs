@@ -4,11 +4,9 @@
 //! read in process through sv-pkgfs; nothing is extracted). Open title files with [`open`] /
 //! [`open_shaders_rpf`]: the returned [`DumpFile`] serves positional reads from either source.
 
-use std::ffi::{CString, c_char, c_int, c_void};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
 use std::env;
 
@@ -83,10 +81,9 @@ pub enum Source {
     Pkg(Arc<Package>),
 }
 
-/// True when `path` names a package rather than a dump folder: any file, or a `*.pkg` name
-/// (a directory or junction named `*.pkg` exercises the folder-backed sv-pkgfs stub).
+/// True when `path` names a package file rather than a dump folder.
 pub fn is_package(path: &Path) -> bool {
-    path.is_file() || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg"))
+    path.is_file()
 }
 
 /// The configured dump. Packages are opened once per process and shared.
@@ -142,84 +139,79 @@ pub fn list(relative: &str) -> io::Result<Vec<(String, bool)>> {
     Ok(entries)
 }
 
-/// An opened PS5 package (sv-pkgfs C ABI; thread-safe, positional reads).
+/// An opened PS5 package (sv-pkgfs, read in place; thread-safe, positional reads).
 pub struct Package {
     path: PathBuf,
-    handle: NonNull<sv_pkgfs::svpkg_handle>,
+    inner: sv_pkgfs::Package,
 }
 
-// sv_pkgfs.h: every function is safe to call concurrently on one handle.
-unsafe impl Send for Package {}
-unsafe impl Sync for Package {}
+/// Optional explicit sv-pkgfs `.svidx` sidecar (never next to the package; see sv_pkgfs.h).
+pub const INDEX_ENV: &str = "SKYLINEVICE_PKGFS_INDEX";
 
-fn c_member(relative: &str) -> io::Result<CString> {
-    CString::new(relative.replace('\\', "/")).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))
+/// sv-pkgfs member paths are exact, root-relative and `/`-separated.
+fn member_path(relative: &str) -> String {
+    relative.replace('\\', "/").trim_start_matches('/').trim_end_matches('/').to_owned()
 }
 
-fn not_found(pkg: &Path, relative: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::NotFound, format!("{}!/{relative}: not in package", pkg.display()))
+fn pkg_error(pkg: &Path, relative: &str, e: sv_pkgfs::Error) -> io::Error {
+    let kind = match &e {
+        sv_pkgfs::Error::NotFound(_) => io::ErrorKind::NotFound,
+        sv_pkgfs::Error::Unsupported(_) => io::ErrorKind::Unsupported,
+        sv_pkgfs::Error::Format(_) => io::ErrorKind::InvalidData,
+        _ => io::ErrorKind::Other,
+    };
+    io::Error::new(kind, format!("{}!/{relative}: {e}", pkg.display()))
 }
 
 impl Package {
+    /// Opens read-only; uses the `SKYLINEVICE_PKGFS_INDEX` sidecar when set.
     pub fn open(path: &Path) -> io::Result<Self> {
-        let c = CString::new(path.to_string_lossy().into_owned())
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-        let handle = NonNull::new(unsafe { sv_pkgfs::svpkg_open(c.as_ptr()) }).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, format!("sv-pkgfs cannot open {}", path.display()))
-        })?;
-        Ok(Self { path: path.to_path_buf(), handle })
+        let index = env::var_os(INDEX_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let inner = sv_pkgfs::Package::open_cached(path, index.as_deref())
+            .map_err(|e| pkg_error(path, "", e))?;
+        Ok(Self { path: path.to_path_buf(), inner })
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    pub fn stat(&self, relative: &str) -> io::Result<(u64, bool)> {
-        let c = c_member(relative)?;
-        let mut st = sv_pkgfs::svpkg_stat_t::default();
-        if unsafe { sv_pkgfs::svpkg_stat(self.handle.as_ptr(), c.as_ptr(), &mut st) } < 0 {
-            return Err(not_found(&self.path, relative));
-        }
-        Ok((st.size, st.is_dir != 0))
+    /// The sv-pkgfs reader (extents, package ranges, raw stats).
+    pub fn reader(&self) -> &sv_pkgfs::Package {
+        &self.inner
     }
 
-    pub fn read_at(&self, member: &std::ffi::CStr, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
-        let n = unsafe {
-            sv_pkgfs::svpkg_read(self.handle.as_ptr(), member.as_ptr(), offset, buf.as_mut_ptr().cast(), buf.len() as u64)
-        };
-        if n < 0 {
-            return Err(io::Error::other(format!("{}!/{}: read failed", self.path.display(), member.to_string_lossy())));
-        }
-        Ok(n as usize)
+    pub fn stat(&self, relative: &str) -> io::Result<(u64, bool)> {
+        let st = self.inner.stat(&member_path(relative)).map_err(|e| pkg_error(&self.path, relative, e))?;
+        let is_dir = st.attributes & sv_pkgfs::DIRECTORY != 0;
+        Ok((if is_dir { 0 } else { st.size }, is_dir))
+    }
+
+    /// `member` is an sv-pkgfs member path (see [`DumpFile::member`]).
+    pub fn read_at(&self, member: &str, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+        self.inner.read(member, offset, buf).map_err(|e| pkg_error(&self.path, member, e))
+    }
+
+    /// `(package_offset, length)` when the member is stored raw and contiguous in the `.pkg`.
+    pub fn package_range(&self, relative: &str) -> io::Result<Option<(u64, u64)>> {
+        self.inner.package_range(&member_path(relative)).map_err(|e| pkg_error(&self.path, relative, e))
     }
 
     pub fn list(&self, relative: &str) -> io::Result<Vec<(String, bool)>> {
-        unsafe extern "C" fn push(ctx: *mut c_void, name: *const c_char, is_dir: u32) -> c_int {
-            let out = unsafe { &mut *(ctx as *mut Vec<(String, bool)>) };
-            out.push((unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned(), is_dir != 0));
-            0
-        }
-        let c = c_member(relative)?;
-        let mut out: Vec<(String, bool)> = Vec::new();
-        let rc = unsafe {
-            sv_pkgfs::svpkg_list(self.handle.as_ptr(), c.as_ptr(), Some(push), (&mut out as *mut Vec<_>).cast())
-        };
-        if rc < 0 {
-            return Err(not_found(&self.path, relative));
-        }
-        Ok(out)
-    }
-}
-
-impl Drop for Package {
-    fn drop(&mut self) {
-        unsafe { sv_pkgfs::svpkg_close(self.handle.as_ptr()) }
+        let dir = member_path(relative);
+        let entries = self.inner.list_dir(&dir).map_err(|e| pkg_error(&self.path, relative, e))?;
+        Ok(entries
+            .map(|(path, st)| {
+                let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+                (name, st.attributes & sv_pkgfs::DIRECTORY != 0)
+            })
+            .collect())
     }
 }
 
 enum Backing {
     Host(File),
-    Member { pkg: Arc<Package>, member: CString },
+    Member { pkg: Arc<Package>, member: String },
 }
 
 /// A dump file opened from a folder or a package. `Read + Seek` keep a private cursor;
@@ -253,7 +245,7 @@ impl DumpFile {
             return Err(io::Error::new(io::ErrorKind::IsADirectory, format!("{}!/{relative}", pkg.path.display())));
         }
         let name = format!("{}!/{relative}", pkg.path.display());
-        Ok(Self { backing: Backing::Member { member: c_member(relative)?, pkg }, name, len, pos: 0 })
+        Ok(Self { backing: Backing::Member { member: member_path(relative), pkg }, name, len, pos: 0 })
     }
 
     /// `host/path` or `package.pkg!/member`, for messages.
@@ -338,26 +330,49 @@ mod tests {
     }
 
     #[test]
-    fn folder_and_package_read_the_same_bytes() {
+    fn member_paths_are_exact() {
+        assert_eq!(member_path("/sce_module\\libc.prx"), "sce_module/libc.prx");
+        assert_eq!(member_path(""), "");
+        assert_eq!(member_path("sce_sys/"), "sce_sys");
+    }
+
+    #[test]
+    fn folder_dump_reads_positionally() {
         let dir = std::env::temp_dir().join(format!("sv-dump-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sce_module")).unwrap();
         std::fs::write(dir.join("shaders.rpf"), (0u8..=255).collect::<Vec<_>>()).unwrap();
         let Source::Dir(root) = source_at(&dir).unwrap() else { panic!("folder is a Dir") };
         let mut host = DumpFile::host(root.join("shaders.rpf")).unwrap();
-        // The folder-backed sv-pkgfs stub serves a directory as a package.
-        let pkg = Arc::new(Package::open(&dir).unwrap());
-        let mut member = DumpFile::member(pkg.clone(), "shaders.rpf").unwrap();
-        assert_eq!((host.len(), member.len()), (256, 256));
         host.seek(SeekFrom::Start(0x40)).unwrap();
-        member.seek(SeekFrom::Start(0x40)).unwrap();
-        let (mut a, mut b) = ([0u8; 16], [0u8; 16]);
+        let mut a = [0u8; 16];
         host.read_exact(&mut a).unwrap();
-        member.read_exact(&mut b).unwrap();
-        assert_eq!(a, b);
-        assert_eq!(member.read_range(0xf8, 8).unwrap(), (0xf8u8..=0xff).collect::<Vec<_>>());
-        assert!(member.read_range(0xf8, 9).is_err());
-        assert_eq!(pkg.list("").unwrap(), vec![("sce_module".into(), true), ("shaders.rpf".into(), false)]);
-        assert!(DumpFile::member(pkg, "missing").is_err());
+        assert_eq!(a, core::array::from_fn(|i| 0x40 + i as u8));
+        assert_eq!(host.read_range(0xf8, 8).unwrap(), (0xf8u8..=0xff).collect::<Vec<_>>());
+        assert!(host.read_range(0xf8, 9).is_err());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Real package: set SKYLINEVICE_TEST_PKG (and optionally SKYLINEVICE_PKGFS_INDEX).
+    #[test]
+    fn real_package_reads_members_in_place() {
+        let Some(pkg) = env::var_os("SKYLINEVICE_TEST_PKG").filter(|v| !v.is_empty()) else {
+            eprintln!("skipped: set SKYLINEVICE_TEST_PKG to a plaintext PS5 game .pkg");
+            return;
+        };
+        let pkg = Arc::new(Package::open(Path::new(&pkg)).unwrap());
+        let mut libc = DumpFile::member(pkg.clone(), "/sce_module/libc.prx").unwrap();
+        assert!(libc.len() > 0x1000);
+        let mut head = [0u8; 4];
+        libc.read_exact(&mut head).unwrap();
+        // Stored raw and contiguous: the in-place range must hold the same bytes.
+        let (at, len) = pkg.package_range("sce_module/libc.prx").unwrap().expect("libc.prx is raw");
+        assert_eq!(len, libc.len());
+        let raw = File::open(pkg.path()).unwrap();
+        let mut direct = [0u8; 4];
+        host_read_at(&raw, &mut direct, at).unwrap();
+        assert_eq!(head, direct);
+        assert!(pkg.list("sce_module").unwrap().iter().any(|(n, d)| n == "libc.prx" && !d));
+        assert!(pkg.stat("sce_module").unwrap().1);
+        assert_eq!(pkg.stat("missing").unwrap_err().kind(), io::ErrorKind::NotFound);
     }
 }

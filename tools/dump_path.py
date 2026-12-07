@@ -30,18 +30,74 @@ class DumpNotConfigured(ValueError):
 
 
 def is_package(root):
-    root = Path(root)
-    return root.is_file() or root.suffix.lower() == '.pkg'
+    return Path(root).is_file()
 
 
 _packages = {}
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _pkgfs_binary(name):
+    """sv-pkgfs release build (cargo build --release -p sv-pkgfs): SKYLINEVICE_PKGFS_BIN, else
+    $CARGO_TARGET_DIR/release, else target/wk-r57/release."""
+    dirs = [os.environ.get('SKYLINEVICE_PKGFS_BIN'),
+            os.environ.get('CARGO_TARGET_DIR') and Path(os.environ['CARGO_TARGET_DIR']) / 'release',
+            REPO / 'target' / 'wk-r57' / 'release']
+    for d in filter(None, dirs):
+        if (Path(d) / name).is_file():
+            return Path(d) / name
+    raise FileNotFoundError(f"{name} not found in {[str(d) for d in dirs if d]}: "
+                            "run cargo build --release -p sv-pkgfs or set SKYLINEVICE_PKGFS_BIN")
+
+
+def package_index(path):
+    """Explicit .svidx sidecar for `path`: SKYLINEVICE_PKGFS_INDEX, else
+    target/pkgfs-cache/<package name>.svidx. Never next to the package."""
+    if index := os.environ.get('SKYLINEVICE_PKGFS_INDEX'):
+        return Path(index)
+    return REPO / 'target' / 'pkgfs-cache' / (Path(path).name + '.svidx')
+
+
+class _Package:
+    """tools/pkgfs/pkgfs.py over the Rust-built sidecar, with the native Kraken codec."""
+
+    def __init__(self, path):
+        import pkgfs
+        import subprocess
+        self.path = Path(path)
+        index = package_index(path)
+        try:
+            self._pkg = pkgfs.Package(path, index, decode=pkgfs.native_kraken(_pkgfs_binary('sv_pkgfs.dll')))
+        except (OSError, ValueError):
+            # Missing or stale sidecar: let the Rust reader (re)build it, then retry once.
+            index.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run([str(_pkgfs_binary('pkgfs.exe')), '--index', str(index), 'stat', str(path), ''],
+                           check=True, stdout=subprocess.DEVNULL)
+            self._pkg = pkgfs.Package(path, index, decode=pkgfs.native_kraken(_pkgfs_binary('sv_pkgfs.dll')))
+        self._directory = pkgfs.DIRECTORY
+
+    def stat(self, member):
+        """(size, is_dir), or None when missing."""
+        try:
+            st = self._pkg.stat(member)
+        except KeyError:
+            return None
+        is_dir = bool(st.attributes & self._directory)
+        return (0 if is_dir else st.size, is_dir)
+
+    def list(self, member):
+        """Direct children as (name, is_dir)."""
+        return [(child.rsplit('/', 1)[-1], bool(st.attributes & self._directory))
+                for child, st in self._pkg.list_dir(member)]
+
+    def read(self, member, offset, length):
+        return self._pkg.read(member, offset, length)
 
 
 def open_package(path):
     key = os.path.abspath(path)
     if key not in _packages:
-        import pkgfs
-        _packages[key] = pkgfs.Package(path)
+        _packages[key] = _Package(path)
     return _packages[key]
 
 

@@ -40,6 +40,10 @@ private:
 [[nodiscard]] std::optional<File::Info>   GetArchiveInfo(const std::filesystem::path& path);
 [[nodiscard]] std::vector<File::DirEntry> GetArchiveDirEntries(const std::filesystem::path& path);
 [[nodiscard]] std::filesystem::path       GetArchiveHostPath(const std::filesystem::path& path);
+// SkylineVice: when an archive path's member is stored raw and contiguous inside the host archive
+// file, that file and the member's absolute [offset, offset + length) in it (read it in place).
+[[nodiscard]] bool GetArchiveMemberHostRange(const std::filesystem::path& path, std::filesystem::path* archive,
+                                             uint64_t* offset, uint64_t* length);
 [[nodiscard]] std::unique_ptr<ArchiveFile> OpenArchiveFile(const std::filesystem::path& path);
 
 // Retain this handle while a mount or metadata scan is active to reuse the index and block cache.

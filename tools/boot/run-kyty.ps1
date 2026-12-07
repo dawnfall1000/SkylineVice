@@ -64,6 +64,12 @@ $Dump = Get-SkylineViceDumpRoot $(if ($Pkg) { $Pkg } else { $Dump })
 $fromPackage = Test-SkylineViceDumpPackage $Dump
 $env:SKYLINEVICE_DUMP = $Dump
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+if ($fromPackage -and -not $env:SKYLINEVICE_PKGFS_INDEX) {
+    # Explicit sv-pkgfs sidecar (built on first open, revalidated by size/mtime/header hash).
+    # Kyty, sv_core::dump and dump_path.py share it; it never lives next to the package.
+    $env:SKYLINEVICE_PKGFS_INDEX = Join-Path $repo "target/pkgfs-cache/$([IO.Path]::GetFileName($Dump)).svidx"
+    New-Item -ItemType Directory -Force -Path (Split-Path $env:SKYLINEVICE_PKGFS_INDEX) | Out-Null
+}
 function Repo([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $repo $path } }
 if (-not $Elf -and $fromPackage) { throw "-Elf is required with a package ($Dump): pass the unwrapped retail ELF" }
 $Elf = if ($Elf) { Repo $Elf } else { Join-Path $Dump 'eboot.elf' }
@@ -74,6 +80,8 @@ $elfHash = (Get-FileHash -LiteralPath $Elf -Algorithm SHA256).Hash.ToLowerInvari
 if (-not $Plan) { $Plan = "target/kyty-plan/$elfHash.svkp" }
 if (-not $App0) { $App0 = if ($fromPackage) { "target/kyty-app0/$elfHash-pkg" } else { "target/kyty-app0/$elfHash" } }
 $Kyty, $Plan, $Arena, $App0, $RunDir = ($Kyty, $Plan, $Arena, $App0, $RunDir) | ForEach-Object { Repo $_ }
+# dump_path.py (PRX checks below) uses the sv-pkgfs build from the arena's cargo target.
+if ($fromPackage -and -not $env:SKYLINEVICE_PKGFS_BIN) { $env:SKYLINEVICE_PKGFS_BIN = Split-Path $Arena }
 $symbolSidecar = [IO.Path]::ChangeExtension($Plan, '.svsym')
 $planSummary = [IO.Path]::ChangeExtension($Plan, '.json')
 foreach ($file in $Kyty, $Plan, $Arena, $symbolSidecar, $planSummary) {

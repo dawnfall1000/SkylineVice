@@ -39,6 +39,32 @@ int32_t svpkg_read(const svpkg *pkg, const char *path, uint64_t offset,
 typedef int32_t (*svpkg_visitor)(void *user, const char *path, const svpkg_info *info);
 int32_t svpkg_list(const svpkg *pkg, const char *path, svpkg_visitor visitor, void *user);
 
+/* Where a file member's bytes live inside the .pkg. Raw extents are split wherever the stored
+   bytes stop being contiguous, so each one can be read in place at package_offset with any host
+   file API (e.g. an overlapped handle on the package itself). A Kraken extent is one NAPS block:
+   decode stored_length bytes at package_offset with svpkg_decode_kraken(codec_flags, split) and
+   skip block_skip decoded bytes; package_offset is UINT64_MAX for sparse extents and for Kraken
+   blocks whose stored bytes are not contiguous (use svpkg_read). */
+enum { SVPKG_EXTENT_RAW = 0, SVPKG_EXTENT_KRAKEN = 1, SVPKG_EXTENT_SPARSE = 2 };
+typedef struct svpkg_extent {
+    uint64_t member_offset;
+    uint64_t package_offset;
+    uint64_t length;        /* member (decoded) bytes */
+    uint64_t stored_length; /* package bytes: length (raw), compressed size (Kraken), 0 (sparse) */
+    uint32_t kind;
+    uint32_t codec_flags;
+    uint32_t block_skip;
+    uint32_t split;
+} svpkg_extent;
+/* Writes min(cap, total) extents in member order and sets *total; succeeds when cap is short. */
+int32_t svpkg_extents(const svpkg *pkg, const char *path, svpkg_extent *out, size_t cap,
+                      size_t *total);
+/* SVPKG_OK with the absolute [offset, offset+length) when the whole member is stored raw and
+   contiguous in the package file; SVPKG_UNSUPPORTED (-4) when it is not (compressed, sparse,
+   fragmented, empty or encrypted). */
+int32_t svpkg_package_range(const svpkg *pkg, const char *path, uint64_t *offset,
+                            uint64_t *length);
+
 /* Codec utility for readers using the same SVIDX001 block map. Decodes one
    header-stripped NAPS compressed block; no package handle required. */
 int32_t svpkg_decode_kraken(const uint8_t *src, size_t src_len, uint32_t flags,

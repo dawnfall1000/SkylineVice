@@ -434,6 +434,46 @@ extern "C" HANDLE SvOpenRegisteredAprBacking(uint32_t id, uint64_t expected_size
 	CloseHandle(handle);
 	return nullptr;
 }
+
+// skylinevice_open_registered_apr_backing_range_nid_no_patch: like SvOpenRegisteredAprBacking,
+// but also serves an APR id whose backing is a member of a mounted .pkg, when sv-pkgfs reports it
+// stored raw and contiguous there: the handle is then a fresh overlapped handle on the package
+// itself and *base_offset is the member's absolute offset in it (0 for a loose host file). Read
+// member byte X at package offset *base_offset + X. Compressed members return null (the caller
+// keeps the archive fallback).
+extern "C" HANDLE SvOpenRegisteredAprBackingRange(uint32_t id, uint64_t expected_size, uint64_t* base_offset) noexcept {
+	if (base_offset == nullptr) {
+		return nullptr;
+	}
+	*base_offset = 0;
+	std::filesystem::path path;
+	uint64_t              size = 0;
+	if (!Libs::AprShared::SkylineViceAprHostFile(id, &path, &size) || size != expected_size) {
+		return nullptr;
+	}
+	if (!Common::IsArchivePath(path)) {
+		return SvOpenRegisteredAprBacking(id, expected_size);
+	}
+	std::filesystem::path archive;
+	uint64_t              offset = 0;
+	uint64_t              length = 0;
+	if (!Common::GetArchiveMemberHostRange(path, &archive, &offset, &length) || length != expected_size) {
+		return nullptr;
+	}
+	HANDLE handle = CreateFileW(archive.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+	                            FILE_FLAG_OVERLAPPED, nullptr);
+	if (handle == INVALID_HANDLE_VALUE) {
+		return nullptr;
+	}
+	LARGE_INTEGER actual {};
+	if (GetFileType(handle) == FILE_TYPE_DISK && GetFileSizeEx(handle, &actual) && actual.QuadPart >= 0 &&
+	    offset + length >= offset && offset + length <= static_cast<uint64_t>(actual.QuadPart)) {
+		*base_offset = offset;
+		return handle;
+	}
+	CloseHandle(handle);
+	return nullptr;
+}
 #endif
 
 struct ProviderEntry {
@@ -468,6 +508,8 @@ constexpr ProviderEntry kProviders[] = {
 #if defined(_WIN32)
     {"libkernel.prx", "skylinevice_open_registered_apr_backing_nid_no_patch",
      [](const char*) { return reinterpret_cast<const void*>(&SvOpenRegisteredAprBacking); }},
+    {"libkernel.prx", "skylinevice_open_registered_apr_backing_range_nid_no_patch",
+     [](const char*) { return reinterpret_cast<const void*>(&SvOpenRegisteredAprBackingRange); }},
 #endif
 };
 

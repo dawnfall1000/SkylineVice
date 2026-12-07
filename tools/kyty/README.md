@@ -31,14 +31,22 @@ input replacements and owns the window, swapchain and pad input through SDL3.
    libc.prx: `sceKernelInternalMemoryGetModuleSegmentInfo`, `sceKernelMlock`, `sceKernelChmod`,
    `signal` (wired into Kyty's guest signal dispatch table), `getrusage`,
    `sceLibcInternalBacktraceForGame` (`sceKernelUtimes` came with 0001).
-5. `0005-skylinevice-pkg-app0` — `/app0` from a game package in place, no extraction:
+5. `0005-win32-follow-file-reparse-metadata` — Win32 stat/size follow staged symlinks.
+6. `0006-invalidate-without-kyty-renderer` — `InvalidateMemory` is a no-op without a Kyty renderer.
+7. `0007-pkg-app0-mount` — `/app0` from a game package in place, no extraction:
    `common/archive.cpp` gains a `.pkg` archive backend over the sv-pkgfs C ABI
    (`crates/sv-pkgfs/include/sv_pkgfs.h`, under `SKYLINEVICE_PKGFS`; CMake
    `SKYLINEVICE_PKGFS_INCLUDE`/`SKYLINEVICE_PKGFS_LIB`), so every `Common::File` user
    (FileSystem open/stat/getdents, APR, the ELF/PRX loaders, param.sfo) reads package members
-   through `pkg.pkg!/member` paths. `main.cpp`: `--pkg <file>` (or `SKYLINEVICE_PKG`); a `--game`
-   folder/ELF becomes the overlay. `kernel/fileSystem.cpp`: mounts take an overlay folder whose
-   files shadow the package (directory listings are merged); `/hostapp` mounts the overlay.
+   through `pkg.pkg!/member` paths. The optional `SKYLINEVICE_PKGFS_INDEX` names the `.svidx`
+   sidecar (run-kyty defaults it to `target/pkgfs-cache/<pkg>.svidx`). Failed member reads
+   (encrypted CNT entries, unsupported codec) are logged once and return a short read.
+   `archive.h` adds `GetArchiveMemberHostRange` (a member stored raw and contiguous: the host
+   archive and the absolute byte range), used by the bridge export
+   `skylinevice_open_registered_apr_backing_range_nid_no_patch`. `main.cpp`: `--pkg <file>` (or
+   `SKYLINEVICE_PKG`); a `--game` folder/ELF becomes the overlay. `kernel/fileSystem.cpp`: mounts
+   take an overlay folder whose files shadow the package (directory listings are merged);
+   `/hostapp` mounts the overlay.
 
 Accept a new Kyty-root-relative patch (HLE gap workers):
 
