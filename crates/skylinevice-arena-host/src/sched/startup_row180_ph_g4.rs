@@ -712,7 +712,7 @@ static KEYED: LazyLock<[Keyed; 42]> = LazyLock::new(|| [
     keyed!(sv_core::sym!("Row180PhG4KeyedSitesSite60") as u32, Key650, 0x48, *C18),
 ]);
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Recipe {
     extent: vk::Extent2D,
     engine_format: u8,
@@ -886,6 +886,20 @@ fn depth_aspects(recipe: &Recipe) -> (vk::ImageAspectFlags, vk::ImageAspectFlags
 
 fn build_target(recipe: &Recipe, c16: bool) -> Result<(Arc<KeyedTarget>, vk::Image, TransientViews, Option<G4MipViews>)> {
     with_startup_device(|instance, physical, device| {
+        // Engine 0x76 (D16+S8): the stencil plane is sampled as mode 2, so use the
+        // stencil-capable stand-in format (shared rule in `vk_formats`).
+        let mut stencil_recipe;
+        let recipe = if recipe.depth && recipe.engine_format == 0x76 {
+            stencil_recipe = recipe.clone();
+            stencil_recipe.format = sv_vkcore::vk_formats::stencil_depth_format_0x76(|f| unsafe {
+                instance.get_physical_device_format_properties(physical, f).optimal_tiling_features
+            })
+            .context("no stencil-capable depth format for engine 0x76")?;
+            stencil_recipe.stencil = true;
+            &stencil_recipe
+        } else {
+            recipe
+        };
         if c16 && recipe.mip_levels > 1 {
             // vk_device enables this optional feature whenever supported. A
             // VkImage format query alone does not establish shader capability.

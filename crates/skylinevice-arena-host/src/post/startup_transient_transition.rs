@@ -57,6 +57,12 @@ pub(crate) struct TransientTexture {
     pub(crate) views: TransientViews,
     pub(crate) g4_mips: Option<G4MipViews>,
     pub(crate) storage_alias: Option<TransientStorageAlias>,
+    /// Creation flags of `image` when the owner publishes them (3D slice targets need
+    /// TYPE_2D_ARRAY_COMPATIBLE); empty for owners that predate the field.
+    pub(crate) image_flags: vk::ImageCreateFlags,
+    /// Image usage the owner created beyond what its published views prove (for
+    /// example COLOR_ATTACHMENT on a 3D image that has only per-slice attachment views).
+    pub(crate) image_usage: vk::ImageUsageFlags,
     pub(crate) lease: Arc<dyn Send + Sync>,
 }
 
@@ -139,6 +145,30 @@ pub(crate) unsafe fn publish_transient_texture_views(
     g4_mips: Option<G4MipViews>,
     storage_alias: Option<TransientStorageAlias>,
 ) -> Result<()> {
+    unsafe {
+        publish_transient_texture_native(
+            image, backing, first_pass, last_pass, image_handle, views, lease, g4_mips,
+            storage_alias, vk::ImageCreateFlags::empty(), vk::ImageUsageFlags::empty(),
+        )
+    }
+}
+
+/// As `publish_transient_texture_views`, plus the native image's creation flags and
+/// the usage it was created with beyond its views. Row-252 placement uses these to
+/// build views of the borrowed image (e.g. per-slice attachments of a 3D target).
+pub(crate) unsafe fn publish_transient_texture_native(
+    image: *const u8,
+    backing: usize,
+    first_pass: u16,
+    last_pass: u16,
+    image_handle: vk::Image,
+    views: TransientViews,
+    lease: Arc<dyn Send + Sync>,
+    g4_mips: Option<G4MipViews>,
+    storage_alias: Option<TransientStorageAlias>,
+    image_flags: vk::ImageCreateFlags,
+    image_usage: vk::ImageUsageFlags,
+) -> Result<()> {
     let id = unsafe { backing_id(backing)? };
     if let Some(alias) = storage_alias {
         ensure!(alias.record != 0 && alias.engine_format != 0 && alias.format != vk::Format::UNDEFINED
@@ -183,6 +213,8 @@ pub(crate) unsafe fn publish_transient_texture_views(
                 && current.views == views
                 && current.g4_mips == g4_mips
                 && current.storage_alias == storage_alias
+                && current.image_flags == image_flags
+                && current.image_usage == image_usage
                 && Arc::ptr_eq(&current.lease, &lease),
             "transient ID {id:#x} requires retirement before replacement"
         );
@@ -204,6 +236,8 @@ pub(crate) unsafe fn publish_transient_texture_views(
             views,
             g4_mips,
             storage_alias,
+            image_flags,
+            image_usage,
             lease,
         },
     );
@@ -558,15 +592,18 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
                 && unsafe { clear.read_unaligned() } == [0; 4],
             "scene transient half-pair recipe changed"
         );
-        // The backing's own usage word (+0x0E) says whether the engine writes this
-        // resource as storage (0x80); the stock planner then requests storage views
-        // of it (row 252 refused them "prebound image lacks STORAGE").
+        // The stock factory call (04236C00..04236C21, `0386A690` with flags 0x28) gives
+        // the backing usage 0x28: no engine UAV bit. The planner nevertheless queues
+        // this backing's view on the F10 list (`01BCADB0` edx=1 -> `08516CB0` default
+        // view with descriptor bit +0x40&2, writable) and row 252 requests it as a
+        // Storage view. The builder never tests the usage word, so the engine's own
+        // request is the data: create the root with STORAGE and publish a storage view.
         let engine_usage: u16 = unsafe { read(backing as *const u8, 0x0e) };
         ensure!(
             engine_usage & 0x20 != 0 && engine_usage & !0xa8 == 0,
             "scene transient half-pair backing usage {engine_usage:#x} is outside the lowered set"
         );
-        let storage = engine_usage & 0x80 != 0;
+        let storage = true;
         let target = with_startup_device(|instance, physical, device| unsafe {
             let target = SceneAttachment::create(
                 instance,

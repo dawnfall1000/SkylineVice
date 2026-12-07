@@ -722,6 +722,15 @@ pub unsafe fn create_texture(
 ) -> Result<NativeTexture> {
     let mut vkr = vk_recipe(recipe)?;
     unsafe {
+        // Engine 0x76 depth roots are D16+S8 (stencil plane sampled as mode 2): allocate
+        // the stencil-capable stand-in the device supports instead of plain D16.
+        if recipe.depth() && recipe.engine_format == 0x76 {
+            vkr.format = sv_vkcore::vk_formats::stencil_depth_format_0x76(|f| {
+                instance.get_physical_device_format_properties(physical, f).optimal_tiling_features
+            })
+            .context("no stencil-capable depth format for engine 0x76")?;
+            vkr.attachment_aspect = vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL;
+        }
         // Per-usage fallback from the shared vk_formats table (r20-b): only a row
         // that the table marks as a fallback replaces the engine row; every other
         // format keeps the path below untouched.
@@ -2345,6 +2354,35 @@ mod tests {
         let recipe = TextureRecipe::from_backing(d, backing_with(d), 0x28)?;
         let texture = unsafe { create_texture(&t.instance, t.physical, &t.device, &recipe) }?;
         assert_eq!(texture.reinterpret_formats, [vk::Format::UNDEFINED; 3]);
+        drop(texture);
+        unsafe { t.device.device_wait_idle()? };
+        Ok(())
+    }
+
+    #[test]
+    fn device_0x76_depth_root_is_stencil_capable() -> Result<()> {
+        let t = test_device()?;
+        let d = desc(128, 64, 1, 1, 0x76, 1);
+        let recipe = TextureRecipe::from_backing(d, backing_with(d), 0x48)?;
+        let texture = unsafe { create_texture(&t.instance, t.physical, &t.device, &recipe) }?;
+        assert!(matches!(texture.format,
+            vk::Format::D16_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT), "{:?}", texture.format);
+        assert!(texture.handles.sampled.is_some() && texture.handles.attachment.is_some());
+        // The stencil plane must be viewable (mode 2).
+        let mut usage = vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::SAMPLED);
+        let view = unsafe {
+            t.device.create_image_view(
+                &vk::ImageViewCreateInfo::default()
+                    .image(texture.image)
+                    .view_type(vk::ImageViewType::TYPE_2D)
+                    .format(texture.format)
+                    .subresource_range(vk::ImageSubresourceRange::default()
+                        .aspect_mask(vk::ImageAspectFlags::STENCIL).level_count(1).layer_count(1))
+                    .push_next(&mut usage),
+                None,
+            )
+        }?;
+        unsafe { t.device.destroy_image_view(view, None) };
         drop(texture);
         unsafe { t.device.device_wait_idle()? };
         Ok(())

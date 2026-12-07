@@ -77,6 +77,8 @@ pub(crate) struct LutVolume {
     storage: Option<StorageAlias>,
     texture: DefaultTexture,
     spec: LutVolumeSpec,
+    image_flags: vk::ImageCreateFlags,
+    image_usage: vk::ImageUsageFlags,
 }
 
 impl LutVolume {
@@ -90,6 +92,17 @@ impl LutVolume {
 
     pub(crate) fn storage_view(&self) -> Option<vk::ImageView> {
         self.storage.as_ref().map(|alias| alias.view)
+    }
+
+    /// Creation flags of the image: TYPE_2D_ARRAY_COMPATIBLE when the engine's
+    /// per-slice F18 attachments of this 3D target (row 252 `Attachment` views over
+    /// the 33^3 volume) can be lowered as 2D views of single depth slices.
+    pub(crate) fn image_flags(&self) -> vk::ImageCreateFlags {
+        self.image_flags
+    }
+
+    pub(crate) fn image_usage(&self) -> vk::ImageUsageFlags {
+        self.image_usage
     }
 
     pub(crate) fn spec(&self) -> LutVolumeSpec {
@@ -123,18 +136,31 @@ pub(crate) fn create_lut_volume(spec: LutVolumeSpec) -> Result<Option<Arc<LutVol
     with_startup_device(|instance, physical, device| {
         let extent = spec.extent();
         let format = spec.format();
-        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE;
-        let properties = unsafe {
+        let base_usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE;
+        // Slice attachments need COLOR_ATTACHMENT + 2D_ARRAY_COMPATIBLE. Add them only
+        // when the device supports the combination for this exact format; otherwise
+        // the volume is the previous sampled/storage image and placement refuses.
+        let slice_usage = base_usage | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        let slice_flags = vk::ImageCreateFlags::TYPE_2D_ARRAY_COMPATIBLE;
+        let query = |usage, flags| unsafe {
             instance.get_physical_device_image_format_properties(
                 physical,
                 format,
                 vk::ImageType::TYPE_3D,
                 vk::ImageTiling::OPTIMAL,
                 usage,
-                vk::ImageCreateFlags::empty(),
+                flags,
             )
-        }
-        .with_context(|| format!("unsupported {spec:?} LUT volume format {format:?}"))?;
+        };
+        let (usage, flags, properties) = match query(slice_usage, slice_flags) {
+            Ok(properties) => (slice_usage, slice_flags, properties),
+            Err(_) => (
+                base_usage,
+                vk::ImageCreateFlags::empty(),
+                query(base_usage, vk::ImageCreateFlags::empty())
+                    .with_context(|| format!("unsupported {spec:?} LUT volume format {format:?}"))?,
+            ),
+        };
         ensure!(
             properties.max_extent.width >= extent.width
                 && properties.max_extent.height >= extent.height
@@ -148,6 +174,7 @@ pub(crate) fn create_lut_volume(spec: LutVolumeSpec) -> Result<Option<Arc<LutVol
         );
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         let image_info = vk::ImageCreateInfo::default()
+            .flags(flags)
             .image_type(vk::ImageType::TYPE_3D)
             .format(format)
             .extent(extent)
@@ -158,19 +185,24 @@ pub(crate) fn create_lut_volume(spec: LutVolumeSpec) -> Result<Option<Arc<LutVol
             .usage(usage)
             .sharing_mode(vk::SharingMode::EXCLUSIVE)
             .initial_layout(vk::ImageLayout::UNDEFINED);
+        // Whole-volume views never carry attachment usage.
+        // (SAMPLED|STORAGE as before: existing consumers may bind either through this view.)
+        let mut sampled_usage = vk::ImageViewUsageCreateInfo::default().usage(base_usage);
+        let mut storage_usage = vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::STORAGE);
         let view = vk::ImageViewCreateInfo::default()
             .view_type(vk::ImageViewType::TYPE_3D)
             .format(format)
             .subresource_range(RANGE);
+        let sampled_view = view.push_next(&mut sampled_usage);
         let texture =
-            match unsafe { DefaultTexture::create_sampled(device, &memory, &image_info, view) } {
+            match unsafe { DefaultTexture::create_sampled(device, &memory, &image_info, sampled_view) } {
                 Err(err) if allocation_refused(&err) => {
                     eprintln!("SkylineVice {spec:?} LUT volume allocation refused: {err:#}");
                     return Ok(None);
                 }
                 result => result?,
             };
-        let storage = match unsafe { device.create_image_view(&view.image(texture.image()), None) }
+        let storage = match unsafe { device.create_image_view(&view.push_next(&mut storage_usage).image(texture.image()), None) }
             .context("create LUT writable alias")
         {
             Ok(view) => Some(StorageAlias {
@@ -192,6 +224,8 @@ pub(crate) fn create_lut_volume(spec: LutVolumeSpec) -> Result<Option<Arc<LutVol
             storage,
             texture,
             spec,
+            image_flags: flags,
+            image_usage: usage,
         })))
     })
 }

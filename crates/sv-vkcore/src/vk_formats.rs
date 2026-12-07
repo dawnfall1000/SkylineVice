@@ -19,6 +19,20 @@ pub struct EngineVkFormat {
     pub required_features: vk::FormatFeatureFlags,
 }
 
+/// Native format for an engine `0x76` (D16 + S8) depth root. Mode 2 views its stencil
+/// plane (`08516D21 -> 00256670`), so the image must carry a stencil aspect:
+/// `D16_UNORM_S8_UINT` when the device supports it as a sampled depth/stencil
+/// attachment, otherwise the wider `D32_SFLOAT_S8_UINT` stand-in (D16 quantisation is
+/// then the writer's concern, like the other wide stand-ins). `None` if neither works.
+pub fn stencil_depth_format_0x76(
+    features: impl Fn(vk::Format) -> vk::FormatFeatureFlags,
+) -> Option<vk::Format> {
+    let need = vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT | vk::FormatFeatureFlags::SAMPLED_IMAGE;
+    [vk::Format::D16_UNORM_S8_UINT, vk::Format::D32_SFLOAT_S8_UINT]
+        .into_iter()
+        .find(|&f| features(f).contains(need))
+}
+
 /// The ordinary path (mode 0) uses the base table's default routing. For an
 /// active option-1 override at recipe+0x1b, call `alternate_recipe_format_to_vk`
 /// with the second engine format (backing+0x4b) instead. Resolve format
@@ -601,5 +615,21 @@ impl EngineVkFormat {
             return Err(EngineFormatError::NonIdentityComponents);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod stencil_0x76_tests {
+    use super::*;
+    #[test]
+    fn prefers_d16s8_then_d32s8_then_none() {
+        let all = vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT | vk::FormatFeatureFlags::SAMPLED_IMAGE;
+        let none = vk::FormatFeatureFlags::empty();
+        assert_eq!(stencil_depth_format_0x76(|_| all), Some(vk::Format::D16_UNORM_S8_UINT));
+        assert_eq!(
+            stencil_depth_format_0x76(|f| if f == vk::Format::D32_SFLOAT_S8_UINT { all } else { none }),
+            Some(vk::Format::D32_SFLOAT_S8_UINT)
+        );
+        assert_eq!(stencil_depth_format_0x76(|_| none), None);
     }
 }

@@ -1954,7 +1954,8 @@ unsafe fn build(
                                 usage: if let Some(info) = keyed.get(&row.backing) {
                                     info.usage
                                 } else {
-                                    let mut native = vk::ImageUsageFlags::empty();
+                                    // Usage the owner declared beyond its views (3D slice targets).
+                                    let mut native = texture.image_usage;
                                     if texture.views.sampled.is_some() {
                                         native |= vk::ImageUsageFlags::SAMPLED;
                                     }
@@ -2422,6 +2423,14 @@ unsafe fn build(
                             (2, _) => engine_format_to_vk(code, 2),
                             _ => None,
                         }
+                        // 0x76 (D16+S8): the owner allocates the stencil-capable stand-in the
+                        // device supports (D16_UNORM_S8_UINT, else D32_SFLOAT_S8_UINT).
+                        // Mode 1 views its depth plane, mode 2 its stencil plane (08516D21 ->
+                        // 00256670); both are the owner image's own format.
+                        .map(|mapped| if code == 0x76 && matches!(format,
+                                vk::Format::D16_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT) {
+                            EngineVkFormat { format, ..mapped }
+                        } else { mapped })
                     } else if mode == 0 {
                         if code == 0x73 && format == vk::Format::R8G8B8A8_UNORM {
                             // This existing keyed owner's verified wider view has
@@ -2459,15 +2468,19 @@ unsafe fn build(
                         .level_count(mips)
                         .base_array_layer(base_layer)
                         .layer_count(layers);
-                    let role_usage = if guest.role == ViewRole::Storage {
+                    // Vulkan cannot store to depth/stencil planes; an F10 (writable-list)
+                    // request for one is lowered as the read-only plane view. Depth roots
+                    // never carry the console UAV semantics (keyed 0x80 on depth = "readable").
+                    let depth_plane_read = depth && guest.role == ViewRole::Storage && mode != 0;
+                    let role_usage = if guest.role == ViewRole::Storage && !depth_plane_read {
                         vk::ImageUsageFlags::STORAGE
                     } else {
                         vk::ImageUsageFlags::SAMPLED
                     };
-                    let storage_features = guest.role != ViewRole::Storage ||
+                    let storage_features = guest.role != ViewRole::Storage || depth_plane_read ||
                         unsafe { instance.get_physical_device_format_properties(physical, mapped.format) }
                             .optimal_tiling_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE);
-                    if guest.role == ViewRole::Storage && (depth || !identity(mapped.swizzle) || !storage_features) {
+                    if guest.role == ViewRole::Storage && !depth_plane_read && (depth || !identity(mapped.swizzle) || !storage_features) {
                         return Err(allocation(format!(
                             "{key:?}: depth/non-identity storage view has no exact native mapping"
                         )));
@@ -2657,7 +2670,11 @@ unsafe fn build(
                     residence,
                 ) => {
                     let volume = volume_targets.contains(&key);
-                    ensure!(!volume || residence != Residence::Prebound,
+                    // A borrowed 3D image must say it was created 2D-array compatible.
+                    ensure!(
+                        !volume || residence != Residence::Prebound
+                            || prebound.get(&guest.backing)
+                                .is_some_and(|root| root.image_flags.contains(vk::ImageCreateFlags::TYPE_2D_ARRAY_COMPATIBLE)),
                         "{key:?}: borrowed 3D slice target did not publish compatible image flags");
                     let layer_limit = attachment_layer_limit(volume, if volume { depth } else { native_layers }, mip);
                     ensure!(mip < mip_levels

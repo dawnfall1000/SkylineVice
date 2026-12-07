@@ -5,7 +5,7 @@ use crate::startup_prim_keyedtarget::planner_node;
 use crate::startup_output::startup_transient_transition::TransientTexture;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::acquire_transient_texture;
-use crate::startup_output::startup_transient_transition::publish_transient_texture;
+use crate::startup_output::startup_transient_transition::{publish_transient_texture, publish_transient_texture_native};
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use sv_vkcore::vk_device::with_startup_device;
 use sv_vkcore::startup_default_textures::DefaultTexture;
@@ -93,6 +93,8 @@ pub(crate) struct PostfxBankOwner {
     /// Original engine format, including its channel-routing identity.
     pub engine_format: u8,
     pub views: TransientViews,
+    pub image_flags: vk::ImageCreateFlags,
+    pub image_usage: vk::ImageUsageFlags,
     pub lease: Arc<dyn Send + Sync>,
 }
 
@@ -177,6 +179,8 @@ fn create_scratch(extent: vk::Extent3D) -> Result<PostfxBankOwner> {
                 storage: None,
                 attachment: Some(owner.sampled_view()),
             },
+            image_flags: vk::ImageCreateFlags::empty(),
+            image_usage: vk::ImageUsageFlags::empty(),
             lease: owner,
         })
     })
@@ -196,6 +200,8 @@ fn create_volume(stock_writable: bool) -> Result<PostfxBankOwner> {
             storage: stock_writable.then(|| owner.storage_view()).flatten(),
             attachment: None,
         },
+        image_flags: owner.image_flags(),
+        image_usage: owner.image_usage(),
         lease: owner,
     })
 }
@@ -451,7 +457,7 @@ pub(crate) unsafe fn publish_postfx_bank_texture(
         "postfx bank ID {id:02x} native extent differs from the title"
     );
     unsafe {
-        publish_transient_texture(
+        publish_transient_texture_native(
             image,
             backing.addr(),
             record.first_pass,
@@ -459,6 +465,10 @@ pub(crate) unsafe fn publish_postfx_bank_texture(
             owner.image,
             owner.views,
             owner.lease,
+            None,
+            None,
+            owner.image_flags,
+            owner.image_usage,
         )
     }
 }
