@@ -6342,10 +6342,10 @@ index 0000000..c7c00f9
 +#endif
 diff --git b/src/trace/svtraceProbe.h b/src/trace/svtraceProbe.h
 new file mode 100644
-index 0000000..c5bc4be
+index 0000000..6c9a635
 --- /dev/null
 +++ b/src/trace/svtraceProbe.h
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,109 @@
 +#ifndef KYTY_TRACE_SVTRACE_PROBE_H_
 +#define KYTY_TRACE_SVTRACE_PROBE_H_
 +
@@ -6411,6 +6411,7 @@ index 0000000..c5bc4be
 +	S32,
 +	S64,
 +	String,
++	Hex, // hex[<address>,<bytes>]: up to MaxString / 2 raw bytes as a hex string
 +};
 +struct Node {
 +	Op       op;
@@ -6456,10 +6457,10 @@ index 0000000..c5bc4be
 +#endif
 diff --git b/src/trace/svtraceProbeSpec.cpp b/src/trace/svtraceProbeSpec.cpp
 new file mode 100644
-index 0000000..10487df
+index 0000000..5d4676a
 --- /dev/null
 +++ b/src/trace/svtraceProbeSpec.cpp
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,458 @@
 +#include "trace/svtraceProbe.h"
 +
 +#include <algorithm>
@@ -6634,8 +6635,9 @@ index 0000000..10487df
 +					return false;
 +				}
 +				if (std::any_of(expr.code.begin(), expr.code.end() - 1,
-+				                [](const Node& n) { return n.op == Op::String; }) ||
-+				    (label == "if" && expr.code.back().op == Op::String)) {
++				                [](const Node& n) { return n.op == Op::String || n.op == Op::Hex; }) ||
++				    (label == "if" &&
++				     (expr.code.back().op == Op::String || expr.code.back().op == Op::Hex))) {
 +					return Fail("str is only allowed as a field's result");
 +				}
 +				spec.registers |= expr.registers;
@@ -6715,8 +6717,8 @@ index 0000000..10487df
 +			e.registers |= 1ull << index;
 +			return Emit(e, Op::Register, index);
 +		}
-+		constexpr std::array<std::string_view, 7> types {"u8",  "u16", "u32", "u64",
-+		                                                 "s32", "s64", "str"};
++		constexpr std::array<std::string_view, 8> types {"u8",  "u16", "u32", "u64",
++		                                                 "s32", "s64", "str", "hex"};
 +		const auto type = std::find(types.begin(), types.end(), ident);
 +		if (type == types.end()) {
 +			m_pos = start;
@@ -6731,7 +6733,7 @@ index 0000000..10487df
 +		}
 +		SpaceAhead();
 +		const auto op = static_cast<Op>(static_cast<int>(Op::U8) + (type - types.begin()));
-+		if (op == Op::String) {
++		if (op == Op::String || op == Op::Hex) {
 +			if (!Match(",")) {
 +				return Fail("expected ',' before string bound");
 +			}
@@ -6871,6 +6873,23 @@ index 0000000..10487df
 +		} else {
 +			const auto rhs = stack[--top];
 +			auto&      lhs = stack[top - 1];
++			if (op == Op::Hex) {
++				if (!lhs.Numeric() || !rhs.Numeric() ||
++				    (rhs.kind == ValueKind::Signed && (rhs.bits >> 63))) {
++					return {};
++				}
++				Value      v {ValueKind::String};
++				const auto bytes = std::min<uint64_t>(rhs.bits, MaxString / 2);
++				for (uint64_t i = 0; i < bytes; i++) {
++					uint8_t byte = 0;
++					if (lhs.bits > UINT64_MAX - i || !ReadMemory(lhs.bits + i, &byte, 1)) {
++						return {};
++					}
++					v.text[v.size++] = "0123456789abcdef"[byte >> 4];
++					v.text[v.size++] = "0123456789abcdef"[byte & 15];
++				}
++				return v;
++			}
 +			if (op == Op::String) {
 +				if (!lhs.Numeric() || !rhs.Numeric() ||
 +				    (rhs.kind == ValueKind::Signed && (rhs.bits >> 63))) {

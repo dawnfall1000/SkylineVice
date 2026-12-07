@@ -163,7 +163,7 @@ Spec file (`KYTY_SVTRACE_PROBES`), one probe per line, `#` comments:
 
 Expressions: registers (`rax`..`r15`, `rip`, `eflags`, `xmm0`..`xmm15` as hex), integer
 literals, `+ - * & | ^ << >> == != < >`, parentheses, and dereference `u8/u16/u32/u64[<expr>]`
-(guarded: an unreadable address yields `null`, never a fault). Example:
+(guarded: an unreadable address yields `null`, never a fault). `str[<expr>,<max>]` reads a C string and `hex[<expr>,<bytes>]` dumps up to 128 raw bytes as a hex string (use several fields for larger ranges; a probe has at most 24 fields). Example:
 
 ```
 ring main:00513D78 limit=8 chain flags=u32[rbx+0x5c] count=u32[rbx+0xfc4] cap=u32[rbx+0xfc0]

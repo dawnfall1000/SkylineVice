@@ -172,8 +172,9 @@ public:
 					return false;
 				}
 				if (std::any_of(expr.code.begin(), expr.code.end() - 1,
-				                [](const Node& n) { return n.op == Op::String; }) ||
-				    (label == "if" && expr.code.back().op == Op::String)) {
+				                [](const Node& n) { return n.op == Op::String || n.op == Op::Hex; }) ||
+				    (label == "if" &&
+				     (expr.code.back().op == Op::String || expr.code.back().op == Op::Hex))) {
 					return Fail("str is only allowed as a field's result");
 				}
 				spec.registers |= expr.registers;
@@ -253,8 +254,8 @@ private:
 			e.registers |= 1ull << index;
 			return Emit(e, Op::Register, index);
 		}
-		constexpr std::array<std::string_view, 7> types {"u8",  "u16", "u32", "u64",
-		                                                 "s32", "s64", "str"};
+		constexpr std::array<std::string_view, 8> types {"u8",  "u16", "u32", "u64",
+		                                                 "s32", "s64", "str", "hex"};
 		const auto type = std::find(types.begin(), types.end(), ident);
 		if (type == types.end()) {
 			m_pos = start;
@@ -269,7 +270,7 @@ private:
 		}
 		SpaceAhead();
 		const auto op = static_cast<Op>(static_cast<int>(Op::U8) + (type - types.begin()));
-		if (op == Op::String) {
+		if (op == Op::String || op == Op::Hex) {
 			if (!Match(",")) {
 				return Fail("expected ',' before string bound");
 			}
@@ -409,6 +410,23 @@ Value Evaluate(const Expression& expression, const Registers& registers) {
 		} else {
 			const auto rhs = stack[--top];
 			auto&      lhs = stack[top - 1];
+			if (op == Op::Hex) {
+				if (!lhs.Numeric() || !rhs.Numeric() ||
+				    (rhs.kind == ValueKind::Signed && (rhs.bits >> 63))) {
+					return {};
+				}
+				Value      v {ValueKind::String};
+				const auto bytes = std::min<uint64_t>(rhs.bits, MaxString / 2);
+				for (uint64_t i = 0; i < bytes; i++) {
+					uint8_t byte = 0;
+					if (lhs.bits > UINT64_MAX - i || !ReadMemory(lhs.bits + i, &byte, 1)) {
+						return {};
+					}
+					v.text[v.size++] = "0123456789abcdef"[byte >> 4];
+					v.text[v.size++] = "0123456789abcdef"[byte & 15];
+				}
+				return v;
+			}
 			if (op == Op::String) {
 				if (!lhs.Numeric() || !rhs.Numeric() ||
 				    (rhs.kind == ValueKind::Signed && (rhs.bits >> 63))) {

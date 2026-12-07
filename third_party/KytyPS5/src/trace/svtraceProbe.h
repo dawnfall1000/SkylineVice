@@ -63,6 +63,7 @@ enum class Op : uint8_t {
 	S32,
 	S64,
 	String,
+	Hex, // hex[<address>,<bytes>]: up to MaxString / 2 raw bytes as a hex string
 };
 struct Node {
 	Op       op;
