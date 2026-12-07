@@ -4,6 +4,7 @@
 #include "common/debugCounters.h"
 #include "common/logging/log.h"
 #include "common/profiler.h"
+#include "common/svTrace.h"
 #include "common/stringUtils.h"
 #include "common/threads.h"
 #include "graphics/guest_gpu/command_processor/commandProcessor.h"
@@ -616,6 +617,10 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 
 		auto handler = g_cp_op_func[opcode];
 
+		if (SvTrace::On()) {
+			SvTrace::Packet(packet, packet_header);
+		}
+
 		if (handler == nullptr) {
 			const auto offset = cursor.offset_dw;
 			LOGF("unknown PM4 packet: data=0x%016" PRIx64 ", num_dw=%" PRIu32
@@ -746,8 +751,26 @@ void CommandProcessor::CountDraw() {
 	m_draws++;
 }
 
+static SvTrace::GpuState SvTraceState(CommandProcessor& cp) {
+	SvTrace::GpuState s;
+	const auto&       rt = cp.GetCtx().GetRenderTarget(0);
+	s.rt0                = rt.base.addr;
+	s.width              = rt.attrib2.width;
+	s.height             = rt.attrib2.height;
+	s.format             = static_cast<uint32_t>(rt.info.format);
+	s.mask               = cp.GetCtx().GetRenderTargetMask();
+	s.z                  = cp.GetCtx().GetDepthRenderTarget().z_write_base_addr;
+	s.ps                 = cp.GetShCtx().GetPs().ps_regs.data_addr;
+	s.vs                 = cp.GetShCtx().GetVs().es_regs.data_addr;
+	s.cs                 = cp.GetShCtx().GetCs().cs_regs.data_addr;
+	return s;
+}
+
 void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 	CountDraw();
+	if (SvTrace::On()) {
+		SvTrace::Gpu("DrawIndex", SvTraceState(*this), args.index_count);
+	}
 	args.index_type_and_size = m_index_type_and_size;
 	if (args.instance_count == 0) {
 		args.instance_count = NumInstances();
@@ -813,6 +836,10 @@ void CommandProcessor::DrawIndirectMulti(uint32_t data_offset, uint32_t max_coun
                                          uint32_t stride_in_bytes, IndirectDrawRegisters registers,
                                          uint32_t draw_initiator, bool indexed) {
 	CountDraw();
+	if (SvTrace::On()) {
+		SvTrace::Gpu(indexed ? "DrawIndexIndirectMulti" : "DrawIndirectMulti", SvTraceState(*this),
+		             max_count_or_count);
+	}
 	EXIT_NOT_IMPLEMENTED((draw_initiator & ~0x20u) != (indexed ? 0u : 2u));
 	EXIT_NOT_IMPLEMENTED(m_draw_indirect_args_base_addr == 0);
 	// The guest records match Vulkan's indirect commands byte for byte.
@@ -878,6 +905,10 @@ void CommandProcessor::DrawIndirectMulti(uint32_t data_offset, uint32_t max_coun
 
 void CommandProcessor::DispatchDirect(uint32_t thread_group_x, uint32_t thread_group_y,
                                       uint32_t thread_group_z, uint32_t mode) {
+	if (SvTrace::On()) {
+		SvTrace::Gpu("DispatchDirect", SvTraceState(*this),
+		             static_cast<uint64_t>(thread_group_x) * thread_group_y * thread_group_z);
+	}
 	m_sh_ctx.SetCsWaveSize(Pm4::ComputeWaveSize(mode));
 	m_renderer.GetRenderExecutor().DispatchDirect(CurrentBuffer(), thread_group_x, thread_group_y,
 	                                              thread_group_z, mode, IsAsyncComputeQueue());
@@ -903,6 +934,9 @@ void CommandProcessor::DispatchIndirect(uint64_t args_addr, uint32_t mode) {
 
 void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 	CountDraw();
+	if (SvTrace::On()) {
+		SvTrace::Gpu("DrawIndexAuto", SvTraceState(*this), args.vertex_count);
+	}
 	if (args.instance_count == 0) {
 		args.instance_count = NumInstances();
 	}
@@ -1076,6 +1110,7 @@ void CommandProcessor::TriggerEvent(uint32_t event_type, uint32_t event_index,
 }
 
 void CommandProcessor::Flip(int handle, int index, int flip_mode, int64_t flip_arg) {
+	SvTrace::FlipTick();
 	if (graphics_debug_dump_enabled()) {
 		LOGF("CommandProcessor::Flip()\n");
 	}

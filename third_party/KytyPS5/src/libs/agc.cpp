@@ -23,6 +23,20 @@
 #include "kernel/pthread.h"
 #include "libs/errno.h"
 #include "libs/libs.h"
+#include "common/svTrace.h"
+
+// SkylineVice render trace: every AGC import records its guest caller while a capture is armed.
+#undef PRINT_NAME
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define PRINT_NAME()                                                                               \
+	do {                                                                                           \
+		if (PRINT_NAME_ENABLED) {                                                                  \
+			Libs::PrintName(g_library, g_module, __func__);                                        \
+		}                                                                                          \
+		if (SvTrace::On()) {                                                                       \
+			SvTrace::Call(__func__, __builtin_return_address(0), __builtin_frame_address(0));      \
+		}                                                                                          \
+	} while (false)
 #include "loader/systemContent.h"
 #if defined(SKYLINEVICE_KYTY_BRIDGE)
 #include "sv_kyty_bridge.h"
@@ -336,6 +350,9 @@ struct CommandBuffer {
 		}
 		auto* ret_ptr = cursor_up;
 		cursor_up += size_dw;
+		if (SvTrace::On()) {
+			SvTrace::Alloc(ret_ptr, size_dw);
+		}
 		return ret_ptr;
 	}
 };
