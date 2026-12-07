@@ -117,7 +117,7 @@ impl BinkScriptEffect {
     }
 }
 
-fn recipe_order(formats: BinkScriptOutputFormats) -> [BinkScriptRecipe; 13] {
+pub(crate) fn recipe_order(formats: BinkScriptOutputFormats) -> [BinkScriptRecipe; 13] {
     std::array::from_fn(|index| {
         let (pass_variation, title_format, option_bits) = match index {
             0..=3 => (index as u8, RGBA8_UNORM, OUTPUT_OPTION_BITS),

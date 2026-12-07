@@ -265,6 +265,8 @@ def thunk_fixture():
         sec_cell = comp.SECONDARY_OUTPUT + SHIFT
         for row in comp.SITES:
             name, va, original, kind, extra = row
+            if kind == "video_peek":
+                continue  # RAX-relative TLS window; exercised by test_ps5_bink_ui_frame.py
             site = va + SHIFT
             n = len(bytes.fromhex(original))
             callee = extra.get("callee")

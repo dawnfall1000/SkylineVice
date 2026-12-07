@@ -2541,15 +2541,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "4180bd0102000001", thunk, b"\xe9")
 
-    site = pe_sym("ArenaSite110")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-    emit_rip(thunk, b"\x48\x83\x3d", pe_sym("g_retailBinkScriptGuestEffect"), b"\x00")
-    code.extend(bytes.fromhex("75020f0b"))
-    emit_rip(thunk, b"\x0f\xb7\x05", pe_sym("g_retailBinkScriptSourceSemantic"))
-    jump(thunk, site + 7)
-    scene_code.extend(code)
-    app_retarget(site, "0fb7056d44ba04", thunk, b"\xe9")
+    # ArenaSite110 (081A8AFC) is no longer guarded: every 081A8A40 call enters
+    # the native owner at its entry (attach_ps5_bink_ui_frame.py), which serves
+    # the null-context UI video quad, replays stock only with a live context and
+    # a guest effect, and otherwise refuses before the stock body.
 
     # Keep the mode-2 CPU setup and rejoin at the original callback list.
     site = pe_sym("LookupRetailModeTwoOwnerImEffect")

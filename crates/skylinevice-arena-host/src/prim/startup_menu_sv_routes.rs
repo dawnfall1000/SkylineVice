@@ -369,6 +369,8 @@ pub(crate) const MENU_PASSES: &[MenuPass] = &[
     pass!("im", "default_pos_cpv", 0, [(0, 7), (1, 14)], MenuRoute::Binder("ui/startup_menu_providers.rs Kind::Im")),
     pass!("im", "CS_BLIT_COLOUR", 0, [(0, 4), (1, 33)], MenuRoute::Binder("ui/startup_menu_im_rects.rs ImRect::Mode15 (regular blit)")),
     pass!("im", "default_pos_cpv_tex", 0, [(0, 3), (1, 74)], MenuRoute::Binder("ui/startup_menu_im_rects.rs ImRect::Composition (post/startup_composition.rs)")),
+    // UI video layer frame-texture quad (081A8A40 via 051D9200; recipes 9/13 select pass 1).
+    pass!("bink_script_utils", "bink_script_im", 1, [(0, 3), (1, 84)], MenuRoute::Binder("ui/startup_bink_ui_frame.rs BinkScriptQuadRoute")),
     // ---- Scaleform textured fills: the global sampler bank, value dword 4 and the device feature.
     // The generic binder stays refused for SF_TexTG. Its draw-uniform owner (opt-in, one published
     // sampler slot per draw, admitted by this exact identity) is ui/startup_menu_providers.rs TexturedSvRoute.
