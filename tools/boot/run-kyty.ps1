@@ -72,6 +72,8 @@ if ($metadata.elf_sha256 -ne $elfHash) { throw "Plan $Plan does not identify ELF
 if ((Get-FileHash -LiteralPath $symbolSidecar -Algorithm SHA256).Hash -ne $metadata.symbols_sha256) {
     throw "Symbol sidecar $symbolSidecar does not match $planSummary"
 }
+# The arena DLL loads its title symbols from here; without it every sym! lookup refuses.
+$env:SKYLINEVICE_RUNTIME_SYMBOLS = $symbolSidecar
 foreach ($prx in 'libc.prx', 'libSceNpCppWebApi.prx') {
     $path = Join-Path $Dump "sce_module/$prx"
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "missing original SELF $path" }

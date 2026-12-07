@@ -55,8 +55,10 @@ function kytyImage() {
     const at = number(line.trim().split(/\s+/)[1]);
     if (!at) return null;
     try {
-        if (ptr(at) !== 0x544b5653) return null; // "SVKT" little endian
-    } catch (_) { return null; }
+        // Bridge present but the title not attached yet: report pending so nobody caches
+        // the emulator executable as the title image.
+        if (ptr(at) !== 0x544b5653) return {pending: true}; // "SVKT" little endian
+    } catch (_) { return {pending: true}; }
     const [base, end, textBegin, textEnd, svBegin, svEnd] = [1, 2, 3, 4, 5, 6].map(i => ptr(at + 8 * i));
     if (!base || end <= base) return null;
     return {base, end, sections: [{start: textBegin, end: textEnd, code: true}, {start: svBegin, end: svEnd, code: true}]};
@@ -64,9 +66,14 @@ function kytyImage() {
 function image() {
     if (executable) return executable;
     const kyty = kytyImage();
-    if (kyty) {
+    if (kyty && !kyty.pending) {
         executable = kyty;
         return executable;
+    }
+    if (kyty && kyty.pending) {
+        // Before attach under Kyty there is no title image; an empty range makes every
+        // address "outside the title" for now, and the next event asks again.
+        return {base: 0, end: 0, sections: []};
     }
     // Match the loader's executable entry, not its debugger image-name alias.
     const line = command('.printf "ENTRY %p\\n", @$exentry').find(text => text.startsWith("ENTRY "));
