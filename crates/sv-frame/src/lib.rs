@@ -10,6 +10,7 @@ pub mod startup_clear;
 pub mod startup_cmd_recorders;
 pub mod startup_frame_capture;
 pub mod startup_frame_commands;
+mod startup_recording_labels;
 pub mod startup_frame_completion;
 pub mod startup_frame_end_timing;
 pub mod startup_frame_pacing;

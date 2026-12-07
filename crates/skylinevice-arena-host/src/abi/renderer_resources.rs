@@ -309,7 +309,10 @@ pub(crate) fn create_startup_frame_commands() -> Result<crate::startup_frame_com
         .context("missing renderer device for recording")?;
     unsafe {
         let queue = pool.device.get_device_queue(pool.family, 0);
-        crate::startup_frame_commands::FrameCommands::new(&pool.device, queue, pool.family)
+        let properties = pool.owner.instance.get_physical_device_memory_properties(pool.physical);
+        let mut frames = crate::startup_frame_commands::FrameCommands::new(&pool.device, queue, pool.family)?;
+        frames.enable_recording_labels(&properties)?;
+        Ok(frames)
     }
 }
 
