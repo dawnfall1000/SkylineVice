@@ -94,10 +94,13 @@ fn validate_transition(bytes: [u8; 8], root: impl Fn(ReleaseRoot) -> usize) -> R
         );
         // 02752570 -> 00E66EE0 -> 0494A0C0 uses the *separate* audio voice
         // handle. That branch stays stock even when the generation is live.
-        // The extra graph's virtual stop target is not pinned for this receiver.
+        // 01AC4420 is audio and stays on the executing base. Its only edge
+        // without a pinned target is the virtual stop of a +1D8 child row
+        // (01AC4508); the root reports the first such child. Boot r78d: live
+        // graph with two direct +D8 sound rows and no +1D8 child.
         ensure!(
             root(ReleaseRoot::AudioGraph) == 0,
-            "live secondary graph at 027525A4"
+            "secondary graph has an unresolved virtual child at 01AC4508"
         );
     }
     if work == ModeWork::Reset {
@@ -140,14 +143,24 @@ pub(super) unsafe fn validate_mode(
         };
         // These are aligned pointer cells in the pinned guest image, not
         // pointers into legacy renderer allocations.
-        unsafe { image.add(va + 0x10000).cast::<usize>().read_volatile() }
+        let cell = unsafe { image.add(va + 0x10000).cast::<usize>().read_volatile() };
+        if matches!(release, ReleaseRoot::AudioGraph) && cell != 0 {
+            // 01AC44DC walks 16 {child, sound} pairs at graph+0x1D8.
+            return (0..16)
+                .map(|row| unsafe {
+                    ((cell + 0x1d8 + row * 0x10) as *const usize).read_volatile()
+                })
+                .find(|&child| child != 0)
+                .unwrap_or(0);
+        }
+        cell
     });
     let work = work.map_err(|reason| {
         anyhow::anyhow!("enabled scheduler has an untranslated state {snapshot:02x?}: {reason}")
     })?;
     if dispatched && matches!(work, ModeWork::Suspend | ModeWork::EnterThenSuspend) {
         sv_core::startup_guard_log::log_now(&format!(
-            "SkylineVice frame scheduler admitted stock suppression {snapshot:02x?}: empty Timeline controller and secondary graph; stock voice stop retained"
+            "SkylineVice frame scheduler admitted stock suppression {snapshot:02x?}: empty Timeline controller, no unresolved graph child; stock audio stop retained"
         ));
     }
     Ok(())
