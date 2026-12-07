@@ -66,42 +66,44 @@ pub(crate) struct Site {
 
 /// Re-derived from the retail bytes by `test_ps5_row180_next.py` (lea of the
 /// name, `xor esi,esi`, `call 03948FC0`, scan-only taint walk).
-pub(crate) const SITES: &[Site] = &[
+pub(crate) static SITES: std::sync::LazyLock<[Site; 6]> = std::sync::LazyLock::new(|| [
     Site {
-        call: 0x0299_2DCD,
+        call: sv_core::sym!("Row180NextAnchorsAnchor15") as u32,
         effect: "im",
         chain: "064D68C2 -> 02992DC0",
     },
     Site {
-        call: 0x0299_6EE2,
+        call: sv_core::sym!("Row180NextInstanceCulling") as u32,
         effect: "InstanceCulling",
         chain: "064D7FC1 -> 02996CE0 -> 02996E60",
     },
     Site {
-        call: 0x0299_81FD,
+        call: sv_core::sym!("Row180NextDeferredCube") as u32,
         effect: "deferred_cube",
         chain: "064D7EE7 -> 02F365B0 -> 029981F0",
     },
     Site {
-        call: 0x0648_0229,
+        call: sv_core::sym!("Row180NextEntityCoarseVoxelization") as u32,
         effect: "EntityCoarseVoxelization",
         chain: "064D8299 -> 064801E0",
     },
     Site {
-        call: 0x0394_9B0E,
+        call: sv_core::sym!("Row180NextDeferredVolume") as u32,
         effect: "deferred_volume",
         chain: "064D3CBA -> 0252FCF0 -> 03949A20",
     },
     Site {
-        call: 0x0394_9BB3,
+        call: sv_core::sym!("Row180NextHeightBufferOffset") as u32,
         effect: "height_buffer_offset",
         chain: "064D3CBA -> 0252FCF0 -> 03949A20",
     },
-];
+]);
 
 /// The stock effect-declaration entry.
 #[allow(dead_code)]
-pub(crate) const ENTRY: u32 = 0x0394_8FC0;
+pub(crate) fn entry() -> u32 {
+    sv_core::sym!("RequireRetailRegisteredShaderEffect") as u32
+}
 
 struct Declared {
     _readiness: Arc<EffectReadiness>,
@@ -294,8 +296,8 @@ mod tests {
         calls.dedup();
         assert_eq!(calls.len(), SITES.len());
         assert_eq!(SITES.len(), 6);
-        assert!(site_for_return(0x0632_5567).is_none()); // sr_denoising needs pass tables
-        for site in SITES {
+        assert!(site_for_return(sv_core::sym!("Row180NextSite_06325567") as u32).is_none()); // sr_denoising needs pass tables
+        for site in SITES.iter() {
             assert!(!site.effect.is_empty() && site.effect.is_ascii());
             assert_eq!(
                 site_for_return(site.call + 5).map(|s| s.effect),

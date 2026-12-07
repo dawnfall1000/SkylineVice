@@ -43,18 +43,39 @@ use crate::startup_ui_material::MENU_TECHNIQUES;
 
 const PE: usize = 0x10000;
 /// `01A2043B -> 01A238B0`: the only admitted material caller.
-const MATERIAL_RETURN: usize = 0x01a2_0440 + PE;
+fn material_return() -> usize {
+    sv_core::sym!("SfChildMaterialMaterialReturn_01A20440") + PE
+}
 /// `00513FC3 -> 01A1FFA0`: the ordered ring's draw call.
-const DRAW_RETURN: usize = 0x0051_3fc8 + PE;
+fn draw_return() -> usize {
+    sv_core::sym!("SfChildMaterialDrawReturn_00513FC8") + PE
+}
 /// `00512F1B -> 00513D50`: the ordered parent's ring call.
-const RING_RETURN: usize = 0x0051_2f20 + PE;
+fn ring_return() -> usize {
+    sv_core::sym!("UiContextBuildFrontierSite128") + PE
+}
 /// `08D05150 -> 01A238B0` (`08D0543B`): the solid surface fill's material
 /// selection (`startup_sf_surface_fill.rs`), the second admitted caller.
-const FILL_MATERIAL_RETURN: usize = 0x08d0_5440 + PE;
+fn fill_material_return() -> usize {
+    sv_core::sym!("SfSurfaceFillAnchorsAnchor10") + PE
+}
 /// `00514EC5 -> 08D05150`: the fill's only admitted caller.
-pub(super) const FILL_RETURN: usize = 0x0051_4eca + PE;
+// Keep the shared PE-RVA operand usable by sibling modules without binding it at compile time.
+#[derive(Clone, Copy)]
+pub(super) struct FillReturn;
+pub(super) const FILL_RETURN: FillReturn = FillReturn;
+
+impl std::ops::Add<FillReturn> for usize {
+    type Output = usize;
+
+    fn add(self, _: FillReturn) -> Self::Output {
+        self + (sv_core::sym!("SfChildMaterialFillReturn_00514ECA") + PE)
+    }
+}
 /// `00512E63 -> 00514670`: the child viewport producer frame.
-const CHILD_RETURN: usize = 0x0051_2e68 + PE;
+fn child_return() -> usize {
+    sv_core::sym!("UiContextBuildChildViewportSite122") + PE
+}
 
 const INTERFACE: usize = 0x1248;
 const INTERFACE_OWNER: usize = 0x1318;
@@ -146,7 +167,7 @@ pub(super) fn menu_technique(key: u32, row: u32, technique: u8) -> Option<usize>
 unsafe fn fill_chain(image: usize, hal: usize, rbp: usize) -> Result<(usize, usize)> {
     ensure!(rbp != 0, "missing material frame");
     ensure!(
-        unsafe { read::<usize>(rbp + 8) } == image + FILL_MATERIAL_RETURN,
+        unsafe { read::<usize>(rbp + 8) } == image + fill_material_return(),
         "Scaleform material selection has another caller"
     );
     let fill: usize = unsafe { read(rbp) };
@@ -163,7 +184,7 @@ unsafe fn fill_chain(image: usize, hal: usize, rbp: usize) -> Result<(usize, usi
 pub(super) unsafe fn fill_parent(image: usize, fill: usize) -> Result<usize> {
     let child: usize = unsafe { read(fill) };
     ensure!(
-        child != 0 && unsafe { read::<usize>(child + 8) } == image + CHILD_RETURN,
+        child != 0 && unsafe { read::<usize>(child + 8) } == image + child_return(),
         "surface fill is outside the child viewport producer"
     );
     let parent: usize = unsafe { read(child) };
@@ -178,7 +199,7 @@ pub(super) unsafe fn fill_parent(image: usize, fill: usize) -> Result<usize> {
 unsafe fn material_chain(image: usize, rbp: usize) -> Result<(usize, usize)> {
     ensure!(rbp != 0, "missing material frame");
     ensure!(
-        unsafe { read::<usize>(rbp + 8) } == image + MATERIAL_RETURN,
+        unsafe { read::<usize>(rbp + 8) } == image + material_return(),
         "Scaleform material selection has another caller"
     );
     let draw: usize = unsafe { read(rbp) };
@@ -190,12 +211,12 @@ unsafe fn material_chain(image: usize, rbp: usize) -> Result<(usize, usize)> {
 unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
     ensure!(draw != 0, "missing ordered draw frame");
     ensure!(
-        unsafe { read::<usize>(draw + 8) } == image + DRAW_RETURN,
+        unsafe { read::<usize>(draw + 8) } == image + draw_return(),
         "material draw is not the ordered ring draw 00513FC3 (end flush 005128DD is not admitted)"
     );
     let ring: usize = unsafe { read(draw) };
     ensure!(
-        ring != 0 && unsafe { read::<usize>(ring + 8) } == image + RING_RETURN,
+        ring != 0 && unsafe { read::<usize>(ring + 8) } == image + ring_return(),
         "ordered draw is outside the ordered ring 00512F1B"
     );
     let parent: usize = unsafe { read(ring) };
@@ -228,7 +249,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_material(
             interface == hal + INTERFACE && unsafe { read::<usize>(interface + INTERFACE_OWNER) } == hal,
             "Scaleform material interface is not the HAL's own (03F78D4D)"
         );
-        let fill = unsafe { read::<usize>(rbp + 8) } == image + FILL_MATERIAL_RETURN;
+        let fill = unsafe { read::<usize>(rbp + 8) } == image + fill_material_return();
         let (draw, parent) = if fill {
             unsafe { fill_chain(image, hal, rbp)? }
         } else {

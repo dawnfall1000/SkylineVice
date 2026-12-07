@@ -1,5 +1,5 @@
 //! Row 180 G3: indirect-lighting resource banks (C06 04248F00, C07 062FEDB0,
-//! C08 063263F0, C09 041EA650 typed grids and raw aliases) and the C10
+//! C08 063263F0, C09 041EA650 typed grids and raw aliases) and the c10()
 //! temporal constant backing. No guest GPU objects are fabricated.
 //!
 //! The banks call four engine primitives. Image roots (01BC6540), backings
@@ -24,14 +24,28 @@ use std::{
 };
 
 const SHIFT: usize = 0x10000;
-const TEMPORAL: usize = 0x0BF0BFB0;
-const TEMPORAL_INDEX: usize = 0x0E76B398;
+fn temporal_cell() -> usize {
+    sv_core::sym!("Row180PhG3Temporal_0BF0BFB0")
+}
+fn temporal_index() -> usize {
+    sv_core::sym!("Row180PhG3TemporalIndex_0E76B398")
+}
 /// C06 bank cells (04248F00 publishes 0B3F2368..0B3F2C40; teardown 0630E970).
-const C06_CELLS: std::ops::Range<usize> = 0x0B3F2360..0x0B3F2C48;
-const C07_CELLS: std::ops::Range<usize> = 0x0B3F0190..0x0B3F0418;
-const C08_CELLS: std::ops::Range<usize> = 0x0B3F4038..0x0B3F4460;
-const C09_DRAW_ARGS: usize = 0x0B3F53B8;
-const C09_CELLS: std::ops::Range<usize> = C09_DRAW_ARGS..0x0B3F53E0;
+fn c06_cells() -> std::ops::Range<usize> {
+    sv_core::sym!("Row180PhG3Cell_0B3F2360")..sv_core::sym!("Row180PhG3Cell_0B3F2C48")
+}
+fn c07_cells() -> std::ops::Range<usize> {
+    sv_core::sym!("Row180C07c08ReadersGlobal33")..sv_core::sym!("Row180PhG3Cell_0B3F0418")
+}
+fn c08_cells() -> std::ops::Range<usize> {
+    sv_core::sym!("Row180C07c08ReadersGlobal34")..sv_core::sym!("Row180PhG3Cell_0B3F4460")
+}
+fn c09_draw_args() -> usize {
+    sv_core::sym!("g_weatheringIndirectArgsObject")
+}
+fn c09_cells() -> std::ops::Range<usize> {
+    c09_draw_args()..sv_core::sym!("Row180PhG3Cell_0B3F53E0")
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 struct Key {
@@ -133,8 +147,8 @@ pub(crate) unsafe fn weathering_indirect_root(
     ensure!(image != 0, "missing title image");
     let registry = bank()?;
     let lookup = |cell| registry.resources.get(&Key { image, cell });
-    let root = lookup(C09_DRAW_ARGS).context("C09 indirect root missing")?;
-    let alias = lookup(C09_DRAW_ARGS + 8).context("C09 indirect write alias missing")?;
+    let root = lookup(c09_draw_args()).context("C09 indirect root missing")?;
+    let alias = lookup(c09_draw_args() + 8).context("C09 indirect write alias missing")?;
     ensure!(
         !root.alias && root.offset == 0 && root.range == 0x400 && root.stride == 4
             && alias.alias && alias.offset == 0 && alias.range == root.range
@@ -145,8 +159,8 @@ pub(crate) unsafe fn weathering_indirect_root(
         "C09 indirect write no longer owns the exact args range"
     );
     ensure!(
-        unsafe { word(image + SHIFT + C09_DRAW_ARGS) } == 0
-            && unsafe { word(image + SHIFT + C09_DRAW_ARGS + 8) } == 0,
+        unsafe { word(image + SHIFT + c09_draw_args()) } == 0
+            && unsafe { word(image + SHIFT + c09_draw_args() + 8) } == 0,
         "C09 indirect args have conflicting guest handles"
     );
     Ok(root.clone())
@@ -240,177 +254,204 @@ pub(crate) struct BankSite {
 /// Generated from the original bytes (025D58D0 / 0135DB40 call, first RAX
 /// store after it, alias RDI source); see test_ps5_row180_ph_g3.py --bank.
 #[rustfmt::skip]
-pub(crate) const BANK_SITES: &[BankSite] = &[
-    BankSite { site: 0x041EB039, alias: false, cell: 0x0B3F53B8, scale: 0, root: 0, parent: 0x0252FBEB },
-    BankSite { site: 0x041EB067, alias: true, cell: 0x0B3F53C0, scale: 0, root: 0x0B3F53B8, parent: 0x0252FBEB },
-    BankSite { site: 0x041EB161, alias: false, cell: 0x0B3F53D0, scale: 0, root: 0, parent: 0x0252FBEB },
-    BankSite { site: 0x041EB18F, alias: true, cell: 0x0B3F53D8, scale: 0, root: 0x0B3F53D0, parent: 0x0252FBEB },
-    BankSite { site: 0x04249083, alias: false, cell: 0x0B3F2480, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x042490B2, alias: true, cell: 0x0B3F2490, scale: 8, root: 0x0B3F2480, parent: 0x02998C3E },
-    BankSite { site: 0x042491E6, alias: false, cell: 0x0B3F2500, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424921E, alias: true, cell: 0x0B3F2510, scale: 8, root: 0x0B3F2500, parent: 0x02998C3E },
-    BankSite { site: 0x042497EB, alias: false, cell: 0x0B3F2460, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249829, alias: true, cell: 0x0B3F2470, scale: 8, root: 0x0B3F2460, parent: 0x02998C3E },
-    BankSite { site: 0x0424986C, alias: false, cell: 0x0B3F25F0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x042498A3, alias: true, cell: 0x0B3F2600, scale: 8, root: 0x0B3F25F0, parent: 0x02998C3E },
-    BankSite { site: 0x042498E3, alias: false, cell: 0x0B3F26E0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424991A, alias: true, cell: 0x0B3F26F0, scale: 8, root: 0x0B3F26E0, parent: 0x02998C3E },
-    BankSite { site: 0x04249957, alias: false, cell: 0x0B3F2700, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249997, alias: true, cell: 0x0B3F2710, scale: 8, root: 0x0B3F2700, parent: 0x02998C3E },
-    BankSite { site: 0x042499D4, alias: false, cell: 0x0B3F2720, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249A0B, alias: true, cell: 0x0B3F2730, scale: 8, root: 0x0B3F2720, parent: 0x02998C3E },
-    BankSite { site: 0x04249C4B, alias: false, cell: 0x0B3F2790, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249C86, alias: true, cell: 0x0B3F27A0, scale: 8, root: 0x0B3F2790, parent: 0x02998C3E },
-    BankSite { site: 0x04249CC9, alias: false, cell: 0x0B3F27D0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249CFD, alias: true, cell: 0x0B3F27E0, scale: 8, root: 0x0B3F27D0, parent: 0x02998C3E },
-    BankSite { site: 0x04249D3E, alias: false, cell: 0x0B3F27F0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249D71, alias: true, cell: 0x0B3F2800, scale: 8, root: 0x0B3F27F0, parent: 0x02998C3E },
-    BankSite { site: 0x04249DAF, alias: false, cell: 0x0B3F2810, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249DE2, alias: true, cell: 0x0B3F2820, scale: 8, root: 0x0B3F2810, parent: 0x02998C3E },
-    BankSite { site: 0x04249E1F, alias: false, cell: 0x0B3F2970, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x04249E53, alias: true, cell: 0x0B3F2980, scale: 8, root: 0x0B3F2970, parent: 0x02998C3E },
-    BankSite { site: 0x0424A08B, alias: false, cell: 0x0B3F2870, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A0C7, alias: true, cell: 0x0B3F2880, scale: 8, root: 0x0B3F2870, parent: 0x02998C3E },
-    BankSite { site: 0x0424A100, alias: false, cell: 0x0B3F29B0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A13C, alias: true, cell: 0x0B3F29C0, scale: 8, root: 0x0B3F29B0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A175, alias: false, cell: 0x0B3F2890, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A1B2, alias: true, cell: 0x0B3F28A0, scale: 8, root: 0x0B3F2890, parent: 0x02998C3E },
-    BankSite { site: 0x0424A3EF, alias: false, cell: 0x0B3F23A0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A42C, alias: true, cell: 0x0B3F23B0, scale: 8, root: 0x0B3F23A0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A46A, alias: false, cell: 0x0B3F23C0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A49D, alias: true, cell: 0x0B3F23D0, scale: 8, root: 0x0B3F23C0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A4DE, alias: false, cell: 0x0B3F23E0, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A519, alias: true, cell: 0x0B3F23F0, scale: 8, root: 0x0B3F23E0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A555, alias: false, cell: 0x0B3F2400, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A590, alias: true, cell: 0x0B3F2410, scale: 8, root: 0x0B3F2400, parent: 0x02998C3E },
-    BankSite { site: 0x0424A5D3, alias: false, cell: 0x0B3F2420, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A60A, alias: true, cell: 0x0B3F2430, scale: 8, root: 0x0B3F2420, parent: 0x02998C3E },
-    BankSite { site: 0x0424A650, alias: false, cell: 0x0B3F2440, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A683, alias: true, cell: 0x0B3F2450, scale: 8, root: 0x0B3F2440, parent: 0x02998C3E },
-    BankSite { site: 0x0424A6BC, alias: false, cell: 0x0B3F2A20, scale: 8, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424A6EF, alias: true, cell: 0x0B3F2A30, scale: 8, root: 0x0B3F2A20, parent: 0x02998C3E },
-    BankSite { site: 0x0424AD3B, alias: false, cell: 0x0B3F2B18, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424AD66, alias: true, cell: 0x0B3F2B20, scale: 0, root: 0x0B3F2B18, parent: 0x02998C3E },
-    BankSite { site: 0x0424B040, alias: false, cell: 0x0B3F2780, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424B06B, alias: true, cell: 0x0B3F2788, scale: 0, root: 0x0B3F2780, parent: 0x02998C3E },
-    BankSite { site: 0x0424B583, alias: false, cell: 0x0B3F2B58, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424B5AE, alias: true, cell: 0x0B3F2B60, scale: 0, root: 0x0B3F2B58, parent: 0x02998C3E },
-    BankSite { site: 0x0424B5EC, alias: false, cell: 0x0B3F2B38, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424B619, alias: true, cell: 0x0B3F2B40, scale: 0, root: 0x0B3F2B38, parent: 0x02998C3E },
-    BankSite { site: 0x0424B651, alias: false, cell: 0x0B3F2B48, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424B681, alias: true, cell: 0x0B3F2B50, scale: 0, root: 0x0B3F2B48, parent: 0x02998C3E },
-    BankSite { site: 0x0424B6BD, alias: false, cell: 0x0B3F2B68, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424B6EB, alias: true, cell: 0x0B3F2B70, scale: 0, root: 0x0B3F2B68, parent: 0x02998C3E },
-    BankSite { site: 0x0424B98C, alias: false, cell: 0x0B3F2C18, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424B9B7, alias: true, cell: 0x0B3F2C20, scale: 0, root: 0x0B3F2C18, parent: 0x02998C3E },
-    BankSite { site: 0x0424B9F7, alias: false, cell: 0x0B3F2BF8, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424BA24, alias: true, cell: 0x0B3F2C00, scale: 0, root: 0x0B3F2BF8, parent: 0x02998C3E },
-    BankSite { site: 0x0424BA5E, alias: false, cell: 0x0B3F2C08, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424BA8E, alias: true, cell: 0x0B3F2C10, scale: 0, root: 0x0B3F2C08, parent: 0x02998C3E },
-    BankSite { site: 0x0424BAC6, alias: false, cell: 0x0B3F2C28, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424BAF4, alias: true, cell: 0x0B3F2C30, scale: 0, root: 0x0B3F2C28, parent: 0x02998C3E },
-    BankSite { site: 0x0424BBEC, alias: false, cell: 0x0B3F2BB8, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424BC17, alias: true, cell: 0x0B3F2BC0, scale: 0, root: 0x0B3F2BB8, parent: 0x02998C3E },
-    BankSite { site: 0x0424BC57, alias: false, cell: 0x0B3F2B98, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424BC84, alias: true, cell: 0x0B3F2BA0, scale: 0, root: 0x0B3F2B98, parent: 0x02998C3E },
-    BankSite { site: 0x0424BCBE, alias: false, cell: 0x0B3F2BA8, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424BCEE, alias: true, cell: 0x0B3F2BB0, scale: 0, root: 0x0B3F2BA8, parent: 0x02998C3E },
-    BankSite { site: 0x0424BD26, alias: false, cell: 0x0B3F2BC8, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424BD51, alias: true, cell: 0x0B3F2BD0, scale: 0, root: 0x0B3F2BC8, parent: 0x02998C3E },
-    BankSite { site: 0x0424C356, alias: false, cell: 0x0B3F2368, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424C381, alias: true, cell: 0x0B3F2370, scale: 0, root: 0x0B3F2368, parent: 0x02998C3E },
-    BankSite { site: 0x0424C3B5, alias: false, cell: 0x0B3F2378, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424C3E0, alias: true, cell: 0x0B3F2380, scale: 0, root: 0x0B3F2378, parent: 0x02998C3E },
-    BankSite { site: 0x0424C41C, alias: false, cell: 0x0B3F2388, scale: 0, root: 0, parent: 0x02998C3E },
-    BankSite { site: 0x0424C444, alias: true, cell: 0x0B3F2390, scale: 0, root: 0x0B3F2388, parent: 0x02998C3E },
-    BankSite { site: 0x062FFAE1, alias: false, cell: 0x0B3F01D0, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x062FFB16, alias: true, cell: 0x0B3F01D8, scale: 0, root: 0x0B3F01D0, parent: 0x062FED72 },
-    BankSite { site: 0x062FFB4E, alias: false, cell: 0x0B3F0280, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x062FFB72, alias: true, cell: 0x0B3F0288, scale: 0, root: 0x0B3F0280, parent: 0x062FED72 },
-    BankSite { site: 0x062FFBA4, alias: false, cell: 0x0B3F0310, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x062FFBC8, alias: true, cell: 0x0B3F0318, scale: 0, root: 0x0B3F0310, parent: 0x062FED72 },
-    BankSite { site: 0x06300064, alias: false, cell: 0x0B3F0190, scale: 8, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x0630009E, alias: true, cell: 0x0B3F01A0, scale: 8, root: 0x0B3F0190, parent: 0x062FED72 },
-    BankSite { site: 0x063000DD, alias: false, cell: 0x0B3F01B0, scale: 8, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06300109, alias: true, cell: 0x0B3F01C0, scale: 8, root: 0x0B3F01B0, parent: 0x062FED72 },
-    BankSite { site: 0x06300144, alias: false, cell: 0x0B3F0260, scale: 8, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06300170, alias: true, cell: 0x0B3F0270, scale: 8, root: 0x0B3F0260, parent: 0x062FED72 },
-    BankSite { site: 0x06300710, alias: false, cell: 0x0B3F0240, scale: 8, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x0630074E, alias: true, cell: 0x0B3F0250, scale: 8, root: 0x0B3F0240, parent: 0x062FED72 },
-    BankSite { site: 0x06300789, alias: false, cell: 0x0B3F02E0, scale: 8, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x063007C0, alias: true, cell: 0x0B3F02F0, scale: 8, root: 0x0B3F02E0, parent: 0x062FED72 },
-    BankSite { site: 0x06300BBB, alias: false, cell: 0x0B3F0300, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06300BED, alias: true, cell: 0x0B3F0308, scale: 0, root: 0x0B3F0300, parent: 0x062FED72 },
-    BankSite { site: 0x063011B5, alias: false, cell: 0x0B3F0400, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x063011D9, alias: true, cell: 0x0B3F0408, scale: 0, root: 0x0B3F0400, parent: 0x062FED72 },
-    BankSite { site: 0x0630134E, alias: false, cell: 0x0B3F0350, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06301385, alias: true, cell: 0x0B3F0358, scale: 0, root: 0x0B3F0350, parent: 0x062FED72 },
-    BankSite { site: 0x0630140F, alias: false, cell: 0x0B3F0360, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06301441, alias: true, cell: 0x0B3F0368, scale: 0, root: 0x0B3F0360, parent: 0x062FED72 },
-    BankSite { site: 0x063014E0, alias: false, cell: 0x0B3F0370, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06301518, alias: true, cell: 0x0B3F0378, scale: 0, root: 0x0B3F0370, parent: 0x062FED72 },
-    BankSite { site: 0x063015BA, alias: false, cell: 0x0B3F0390, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x063015E5, alias: true, cell: 0x0B3F0398, scale: 0, root: 0x0B3F0390, parent: 0x062FED72 },
-    BankSite { site: 0x06301639, alias: false, cell: 0x0B3F03C0, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x0630165D, alias: true, cell: 0x0B3F03C8, scale: 0, root: 0x0B3F03C0, parent: 0x062FED72 },
-    BankSite { site: 0x0630169B, alias: false, cell: 0x0B3F03A0, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x063016C0, alias: true, cell: 0x0B3F03A8, scale: 0, root: 0x0B3F03A0, parent: 0x062FED72 },
-    BankSite { site: 0x063016F8, alias: false, cell: 0x0B3F03B0, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06301720, alias: true, cell: 0x0B3F03B8, scale: 0, root: 0x0B3F03B0, parent: 0x062FED72 },
-    BankSite { site: 0x0630175C, alias: false, cell: 0x0B3F03D0, scale: 0, root: 0, parent: 0x062FED72 },
-    BankSite { site: 0x06301780, alias: true, cell: 0x0B3F03D8, scale: 0, root: 0x0B3F03D0, parent: 0x062FED72 },
-    BankSite { site: 0x063278B7, alias: false, cell: 0x0B3F4038, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x063278EC, alias: true, cell: 0x0B3F4040, scale: 0, root: 0x0B3F4038, parent: 0x06326315 },
-    BankSite { site: 0x06327937, alias: false, cell: 0x0B3F4108, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327964, alias: true, cell: 0x0B3F4110, scale: 0, root: 0x0B3F4108, parent: 0x06326315 },
-    BankSite { site: 0x063279AC, alias: false, cell: 0x0B3F4118, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x063279D9, alias: true, cell: 0x0B3F4120, scale: 0, root: 0x0B3F4118, parent: 0x06326315 },
-    BankSite { site: 0x06327A0F, alias: false, cell: 0x0B3F4168, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327A3F, alias: true, cell: 0x0B3F4170, scale: 0, root: 0x0B3F4168, parent: 0x06326315 },
-    BankSite { site: 0x06327A86, alias: false, cell: 0x0B3F4180, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327AB4, alias: true, cell: 0x0B3F4190, scale: 0, root: 0x0B3F4180, parent: 0x06326315 },
-    BankSite { site: 0x06327AF0, alias: false, cell: 0x0B3F41A0, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327B1E, alias: true, cell: 0x0B3F41B0, scale: 0, root: 0x0B3F41A0, parent: 0x06326315 },
-    BankSite { site: 0x06327B5A, alias: false, cell: 0x0B3F41C0, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327B85, alias: true, cell: 0x0B3F41D0, scale: 0, root: 0x0B3F41C0, parent: 0x06326315 },
-    BankSite { site: 0x06327BBB, alias: false, cell: 0x0B3F41E0, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327BE9, alias: true, cell: 0x0B3F41F0, scale: 0, root: 0x0B3F41E0, parent: 0x06326315 },
-    BankSite { site: 0x06327C23, alias: false, cell: 0x0B3F4200, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327C51, alias: true, cell: 0x0B3F4210, scale: 0, root: 0x0B3F4200, parent: 0x06326315 },
-    BankSite { site: 0x06327C8D, alias: false, cell: 0x0B3F4188, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327CB8, alias: true, cell: 0x0B3F4198, scale: 0, root: 0x0B3F4188, parent: 0x06326315 },
-    BankSite { site: 0x06327CF4, alias: false, cell: 0x0B3F41A8, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327D1C, alias: true, cell: 0x0B3F41B8, scale: 0, root: 0x0B3F41A8, parent: 0x06326315 },
-    BankSite { site: 0x06327D58, alias: false, cell: 0x0B3F41C8, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327D80, alias: true, cell: 0x0B3F41D8, scale: 0, root: 0x0B3F41C8, parent: 0x06326315 },
-    BankSite { site: 0x06327DB6, alias: false, cell: 0x0B3F41E8, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327DDE, alias: true, cell: 0x0B3F41F8, scale: 0, root: 0x0B3F41E8, parent: 0x06326315 },
-    BankSite { site: 0x06327E1C, alias: false, cell: 0x0B3F4208, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327E42, alias: true, cell: 0x0B3F4218, scale: 0, root: 0x0B3F4208, parent: 0x06326315 },
-    BankSite { site: 0x06327E7C, alias: false, cell: 0x0B3F4280, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327EA9, alias: true, cell: 0x0B3F4288, scale: 0, root: 0x0B3F4280, parent: 0x06326315 },
-    BankSite { site: 0x06327EEF, alias: false, cell: 0x0B3F42C8, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327F1C, alias: true, cell: 0x0B3F42D0, scale: 0, root: 0x0B3F42C8, parent: 0x06326315 },
-    BankSite { site: 0x06327F50, alias: false, cell: 0x0B3F42D8, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06327F7A, alias: true, cell: 0x0B3F42E0, scale: 0, root: 0x0B3F42D8, parent: 0x06326315 },
-    BankSite { site: 0x06328CE0, alias: false, cell: 0x0B3F4370, scale: 1, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06328D17, alias: true, cell: 0x0B3F4390, scale: 1, root: 0x0B3F4370, parent: 0x06326315 },
-    BankSite { site: 0x06328D59, alias: false, cell: 0x0B3F43A8, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06328D92, alias: true, cell: 0x0B3F43B0, scale: 0, root: 0x0B3F43A8, parent: 0x06326315 },
-    BankSite { site: 0x06328DD4, alias: false, cell: 0x0B3F4420, scale: 1, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x06328E0F, alias: true, cell: 0x0B3F4440, scale: 1, root: 0x0B3F4420, parent: 0x06326315 },
-    BankSite { site: 0x0632927F, alias: false, cell: 0x0B3F4400, scale: 0, root: 0, parent: 0x06326315 },
-    BankSite { site: 0x063292AC, alias: true, cell: 0x0B3F4408, scale: 0, root: 0x0B3F4400, parent: 0x06326315 },
-];
+pub(crate) struct BankSites;
+pub(crate) const BANK_SITES: BankSites = BankSites;
+
+impl std::ops::Deref for BankSites {
+    type Target = [BankSite];
+
+    fn deref(&self) -> &Self::Target {
+        &RESOLVED_BANK_SITES[..]
+    }
+}
+
+impl IntoIterator for BankSites {
+    type Item = &'static BankSite;
+    type IntoIter = std::slice::Iter<'static, BankSite>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        RESOLVED_BANK_SITES.iter()
+    }
+}
+
+#[rustfmt::skip]
+static RESOLVED_BANK_SITES: std::sync::LazyLock<[BankSite; 160]> = std::sync::LazyLock::new(|| {
+    let mut sites = [
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor27") as u32, alias: false, cell: sv_core::sym!("g_weatheringIndirectArgsObject") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_0252FBEB") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor28") as u32, alias: true, cell: sv_core::sym!("WeatheringDriverArgsAliasCell") as u32, scale: 0, root: sv_core::sym!("g_weatheringIndirectArgsObject") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_0252FBEB") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor29") as u32, alias: false, cell: sv_core::sym!("Row180C07c08C09BindGlobal22") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_0252FBEB") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor30") as u32, alias: true, cell: sv_core::sym!("WeatheringDriverListAliasCell") as u32, scale: 0, root: sv_core::sym!("Row180C07c08C09BindGlobal22") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_0252FBEB") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor31") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2480") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor32") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2490") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2480") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor33") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2500") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor34") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2510") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2500") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor35") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2460") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor36") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2470") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2460") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor37") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F25F0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor38") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2600") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F25F0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor39") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F26E0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor40") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F26F0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F26E0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor41") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2700") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor42") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2710") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2700") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor43") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2720") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor44") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2730") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2720") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor45") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2790") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor46") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F27A0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2790") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor47") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F27D0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor48") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F27E0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F27D0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor49") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F27F0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor50") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2800") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F27F0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor51") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2810") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor52") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2820") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2810") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor53") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2970") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor54") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2980") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2970") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor55") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2870") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor56") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2880") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2870") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor57") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F29B0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor58") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F29C0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F29B0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor59") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2890") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor60") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F28A0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2890") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor61") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F23A0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor62") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F23B0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F23A0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor63") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F23C0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor64") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F23D0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F23C0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor65") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F23E0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor66") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F23F0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F23E0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor67") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2400") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor68") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2410") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2400") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor69") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2420") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor70") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2430") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2420") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor71") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2440") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor72") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2450") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2440") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor73") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2A20") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor74") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2A30") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F2A20") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor75") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B18") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor76") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B20") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2B18") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor77") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2780") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor78") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2788") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2780") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor79") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B58") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor80") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B60") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2B58") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor81") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B38") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor82") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B40") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2B38") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor83") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B48") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor84") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B50") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2B48") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor85") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B68") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor86") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B70") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2B68") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor87") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2C18") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor88") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2C20") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2C18") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor89") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BF8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor90") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2C00") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2BF8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor91") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2C08") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor92") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2C10") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2C08") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor93") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2C28") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor94") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2C30") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2C28") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor95") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BB8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor96") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BC0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2BB8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor97") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2B98") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor98") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BA0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2B98") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor99") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BA8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor100") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BB0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2BA8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor101") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BC8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor102") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2BD0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2BC8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor103") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2368") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor104") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2370") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2368") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor105") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2378") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor106") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2380") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2378") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor107") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2388") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor108") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F2390") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F2388") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_02998C3E") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor109") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F01D0") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor110") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F01D8") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F01D0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor111") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0280") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor112") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0288") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F0280") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor113") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0310") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor114") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0318") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F0310") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor115") as u32, alias: false, cell: sv_core::sym!("Row180C07c08ReadersGlobal33") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor116") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F01A0") as u32, scale: 8, root: sv_core::sym!("Row180C07c08ReadersGlobal33") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor117") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F01B0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor118") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F01C0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F01B0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor119") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0260") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor120") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0270") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F0260") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor121") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0240") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor122") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0250") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F0240") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor123") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F02E0") as u32, scale: 8, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor124") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F02F0") as u32, scale: 8, root: sv_core::sym!("Row180PhG3BankCell_0B3F02E0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor125") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0300") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor126") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0308") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F0300") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor127") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0400") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor128") as u32, alias: true, cell: sv_core::sym!("Row180C07c08ReadersGlobal30") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F0400") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor129") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0350") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor130") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0358") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F0350") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor131") as u32, alias: false, cell: sv_core::sym!("Row180C07c08ReadersGlobal25") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor132") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0368") as u32, scale: 0, root: sv_core::sym!("Row180C07c08ReadersGlobal25") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor133") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0370") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor134") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0378") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F0370") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor135") as u32, alias: false, cell: sv_core::sym!("Row180C07c08ReadersGlobal24") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor136") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F0398") as u32, scale: 0, root: sv_core::sym!("Row180C07c08ReadersGlobal24") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor137") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F03C0") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor138") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F03C8") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F03C0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor139") as u32, alias: false, cell: sv_core::sym!("Row180C07c08ReadersGlobal23") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor140") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F03A8") as u32, scale: 0, root: sv_core::sym!("Row180C07c08ReadersGlobal23") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor141") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F03B0") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor142") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F03B8") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F03B0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor143") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F03D0") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor144") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F03D8") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F03D0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_062FED72") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor145") as u32, alias: false, cell: sv_core::sym!("Row180C07c08ReadersGlobal34") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor146") as u32, alias: true, cell: sv_core::sym!("Row180C07c08ReadersGlobal31") as u32, scale: 0, root: sv_core::sym!("Row180C07c08ReadersGlobal34") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor147") as u32, alias: false, cell: sv_core::sym!("Row180C07c08ReadersGlobal28") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor148") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4110") as u32, scale: 0, root: sv_core::sym!("Row180C07c08ReadersGlobal28") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor149") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4118") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor150") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4120") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F4118") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor151") as u32, alias: false, cell: sv_core::sym!("Row180C07c08ReadersGlobal27") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor152") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4170") as u32, scale: 0, root: sv_core::sym!("Row180C07c08ReadersGlobal27") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor153") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4180") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor154") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4190") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F4180") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor155") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41A0") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor156") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41B0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F41A0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor157") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41C0") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor158") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41D0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F41C0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor159") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41E0") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor160") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41F0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F41E0") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor161") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4200") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor162") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4210") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F4200") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor163") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4188") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor164") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4198") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F4188") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor165") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41A8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor166") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41B8") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F41A8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor167") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41C8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor168") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41D8") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F41C8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor169") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41E8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor170") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F41F8") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F41E8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor171") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4208") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor172") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4218") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F4208") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor173") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4280") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor174") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4288") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F4280") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor175") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F42C8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor176") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F42D0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F42C8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor177") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F42D8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor178") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F42E0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F42D8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor179") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4370") as u32, scale: 1, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor180") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4390") as u32, scale: 1, root: sv_core::sym!("Row180PhG3BankCell_0B3F4370") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor181") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F43A8") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor182") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F43B0") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F43A8") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor183") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4420") as u32, scale: 1, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor184") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4440") as u32, scale: 1, root: sv_core::sym!("Row180PhG3BankCell_0B3F4420") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor185") as u32, alias: false, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4400") as u32, scale: 0, root: 0, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    BankSite { site: sv_core::sym!("Row180PhG3BankAnchor186") as u32, alias: true, cell: sv_core::sym!("Row180PhG3BankCell_0B3F4408") as u32, scale: 0, root: sv_core::sym!("Row180PhG3BankCell_0B3F4400") as u32, parent: sv_core::sym!("Row180PhG3BankParentReturn_06326315") as u32 },
+    ];
+    sites.sort_unstable_by_key(|site| site.site);
+    sites
+});
 
 
-const C10: u32 = 0x02992E58;
+fn c10() -> u32 {
+    sv_core::sym!("Row180PhG3ProducersAnchor23") as u32
+}
 
 pub(crate) fn bank_site(site: u32) -> Option<&'static BankSite> {
     BANK_SITES
         .binary_search_by_key(&site, |s| s.site)
         .ok()
-        .map(|i| &BANK_SITES[i])
+        .map(|i| &RESOLVED_BANK_SITES[i])
 }
 
 /// Engine geometry decoded from the 025D58D0 registers (same decode as the
@@ -475,7 +516,7 @@ unsafe fn prepare(
     alloc: impl FnOnce(u64, u64) -> Result<Arc<G3Buffer>>,
 ) -> Result<u32> {
     ensure!(image != 0, "missing image");
-    if site == C10 {
+    if site == c10() {
         return unsafe { temporal(image, spill, frame, alloc) };
     }
     let entry = *bank_site(site).context("unknown G3 callsite")?;
@@ -610,12 +651,12 @@ unsafe fn temporal(
 ) -> Result<u32> {
     let key = Key {
         image,
-        cell: TEMPORAL,
+        cell: temporal_cell(),
     };
     let mut registry = bank()?;
     let present = registry.resources.contains_key(&key);
-    if unsafe { word(frame + 8) } != image + SHIFT + 0x064D68C7
-        || unsafe { word(image + SHIFT + TEMPORAL) } != 0
+    if unsafe { word(frame + 8) } != image + SHIFT + sv_core::sym!("Row180PhG3ProducersSite25")
+        || unsafe { word(image + SHIFT + temporal_cell()) } != 0
     {
         ensure!(!present, "stock G3 route conflicts with native ownership");
         return Ok(0);
@@ -628,7 +669,7 @@ unsafe fn temporal(
         "temporal backing arguments changed"
     );
     // A nonzero index could be a prior stock publication, not a native descriptor.
-    if unsafe { dword(image + SHIFT + TEMPORAL_INDEX) } != 0 {
+    if unsafe { dword(image + SHIFT + temporal_index()) } != 0 {
         ensure!(!present, "temporal index conflicts with native ownership");
         return Ok(0);
     }
@@ -649,7 +690,7 @@ unsafe fn temporal(
             Ok(1)
         }
         Err(error) if is_exhaustion(&error) => {
-            eprintln!("SkylineVice G3 {C10:08X} allocation returned null: {error:#}");
+            eprintln!("SkylineVice G3 {:08X} allocation returned null: {error:#}", c10());
             // Never confuse an old lease (retained by FrameCommands) with the failed publication.
             registry.resources.remove(&key);
             Ok(3)
@@ -677,7 +718,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g3_produce(
             lane,
             local,
             frame,
-            |size, generation| allocate(size, generation, site == 0x041E_B039),
+            |size, generation| allocate(size, generation, site == sv_core::sym!("Row180PhG3BankAnchor27") as u32),
         )
     } {
         Ok(result) => result,
@@ -711,9 +752,9 @@ unsafe fn bank_reader(image: usize, site: u32, cell: usize, mode: u32) -> Result
     ensure!(image != 0, "missing title image");
     if mode == 2 {
         let cells = match (site, cell) {
-            (0x06301DFA, 0x0B3F0190) => C07_CELLS,
-            (0x063296E1, 0x0B3F4038) => C08_CELLS,
-            (0x0633A80F, 0x0B3F53B8) => C09_CELLS,
+            (site, cell) if site == sv_core::sym!("Row180C07c08ReadersSite12") as u32 && cell == sv_core::sym!("Row180C07c08ReadersGlobal33") => c07_cells(),
+            (site, cell) if site == sv_core::sym!("Row180C07c08ReadersSite13") as u32 && cell == sv_core::sym!("Row180C07c08ReadersGlobal34") => c08_cells(),
+            (site, cell) if site == sv_core::sym!("Row180C07c08ReadersSite14") as u32 && cell == sv_core::sym!("g_weatheringIndirectArgsObject") => c09_cells(),
             _ => bail!("unknown bank teardown"),
         };
         unsafe { retire_cells(image, cells)? };
@@ -729,8 +770,8 @@ unsafe fn bank_reader(image: usize, site: u32, cell: usize, mode: u32) -> Result
     // primitive's own owner (`startup_reader_draws::tiled_indirect`) consumes the
     // native root; without it this stays the focused stop below.
     if mode == 1
-        && site == 0x0633_D9DE
-        && cell == C09_DRAW_ARGS
+        && site == sv_core::sym!("Row180C07c08ReadersSite11") as u32
+        && cell == c09_draw_args()
         && matches!(
             crate::startup_output::startup_row180_weathering3::indirect_args::with_generator(image, |_| Ok(())),
             Ok(Some(()))
@@ -762,14 +803,14 @@ pub unsafe extern "sysv64" fn skylinevice_row180_g3_bank_reader(
 unsafe fn edge(image: usize, site: u32) -> Result<()> {
     let mut registry = bank()?;
     match site {
-        0x0630E9BA => {
+        site if site == sv_core::sym!("Row180PhG3ProbeEdgesSite13") as u32 => {
             // C06 teardown: the whole 04248F00 bank is released by 0630E970
             // (lane 0 alias test 0630E9E2 first). Native cells are null in the
             // guest; drop aliases before roots, leases keep in-flight buffers.
             let live: Vec<Key> = registry
                 .resources
                 .keys()
-                .filter(|k| k.image == image && C06_CELLS.contains(&k.cell))
+                .filter(|k| k.image == image && c06_cells().contains(&k.cell))
                 .copied()
                 .collect();
             for key in &live {
@@ -787,23 +828,23 @@ unsafe fn edge(image: usize, site: u32) -> Result<()> {
             }
             Ok(())
         }
-        0x064E0472 => {
+        site if site == sv_core::sym!("Row180PhG3TemporalEdgesSite21") as u32 => {
             let key = Key {
                 image,
-                cell: TEMPORAL,
+                cell: temporal_cell(),
             };
             if registry.resources.contains_key(&key) {
                 ensure!(
-                    unsafe { word(image + SHIFT + TEMPORAL) } == 0,
+                    unsafe { word(image + SHIFT + temporal_cell()) } == 0,
                     "temporal retirement found a conflicting guest handle"
                 );
                 registry.resources.remove(&key);
             }
             Ok(())
         }
-        0x0384BFB0 | 0x0384C037 | 0x0384C08E | 0x08CF62E0 => {
+        site if site == sv_core::sym!("Row180PhG3TemporalEdgesSite17") as u32 || site == sv_core::sym!("Row180PhG3TemporalEdgesSite18") as u32 || site == sv_core::sym!("Row180PhG3TemporalEdgesSite19") as u32 || site == sv_core::sym!("Row180PhG3Row180PhG3Site187") as u32 => {
             ensure!(
-                !registry.resources.contains_key(&Key { image, cell: TEMPORAL }),
+                !registry.resources.contains_key(&Key { image, cell: temporal_cell() }),
                 "legacy reader awaits native binding"
             );
             Ok(())
@@ -814,7 +855,7 @@ unsafe fn edge(image: usize, site: u32) -> Result<()> {
                 !registry
                     .resources
                     .keys()
-                    .any(|k| k.image == image && C06_CELLS.contains(&k.cell)),
+                    .any(|k| k.image == image && c06_cells().contains(&k.cell)),
                 "legacy C06 reader awaits native binding"
             );
             Ok(())

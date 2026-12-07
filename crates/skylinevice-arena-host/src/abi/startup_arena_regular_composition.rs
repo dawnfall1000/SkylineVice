@@ -44,13 +44,13 @@ pub unsafe extern "sysv64" fn skylinevice_regular_primary_color_token(image: *co
         // 064AA3CF: `[A3E9CC0]!=0` calls the instrumentation hook.
         ensure!(
             unsafe { regular_frame_admitted(image) }
-                && byte(0x0e7c_bbb4) == 0
-                && byte(0x0e7c_baac) == 0
-                && qword(0x0a3f_9cc0) == 0
-                && qword(0x0e7c_bb58) == 0,
+                && byte(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000) == 0
+                && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
+                && qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0
+                && qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0,
             "selected-color fallback outside the SDR primary arm: E7BBBB4={:#x}, E7BBAAC={:#x}, \
              A3E9CC0={:#x}, E7BBB58={:#x}",
-            byte(0x0e7c_bbb4), byte(0x0e7c_baac), qword(0x0a3f_9cc0), qword(0x0e7c_bb58)
+            byte(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000), byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000), qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000), qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000)
         );
         WORKER_CONTEXT.with_borrow(|context| {
             let (owner, _) = context.binding.context("missing regular renderer")?;
@@ -106,10 +106,10 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
         let byte = |rva| unsafe { image.add(rva).read() };
         ensure!(
             unsafe { regular_frame_admitted(image) }
-                && byte(0x0e7c_bbb4) == 0
-                && byte(0x0e7c_baac) == 0
-                && qword(0x0e7c_bb58) == 0
-                && [0x0a3f_9cc0, 0x0a3f_9cc8, 0x0a3f_9cd0, 0x0a3f_9cd8]
+                && byte(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000) == 0
+                && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
+                && qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0
+                && [sv_core::sym!("ThirdFinishWeakCell") + 0x10000, sv_core::sym!("ArenaAttachGlobal1411") + 0x10000, sv_core::sym!("ArenaRegularCompositionCell_0A3E9CD0") + 0x10000, sv_core::sym!("ArenaRegularCompositionCell_0A3E9CD8") + 0x10000]
                     .into_iter()
                     .all(|rva| qword(rva) == 0),
             "regular composition is outside the native ordinary output route"
@@ -125,7 +125,7 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
             (camera, index)
         };
         ensure!(
-            index < 6 && qword(0x0e3e_0370 + index * 8) == camera.get(),
+            index < 6 && qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8) == camera.get(),
             "composition would switch cameras on the stock path"
         );
         with_effect_owner(|archive, owner| {
@@ -248,7 +248,7 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                         && state.restored
                         && state.frame == recording.key()
                         && state.primary_write.is_none()
-                        && frame.output_slot == word(0x0e7c_b968),
+                        && frame.output_slot == word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000),
                     "composition does not match the restored UI frame"
                 );
                 if let Some(activation) = state.projection_activation.take() {

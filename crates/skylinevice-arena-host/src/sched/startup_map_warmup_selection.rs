@@ -6,8 +6,12 @@ use crate::sched::effect_services::FullEffectCatalog;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 
-const TECHNIQUE_ROW_COUNT: usize = 0x0e40_2080;
-const TECHNIQUE_HASH_ROWS: usize = 0x0e40_2090;
+fn technique_row_count() -> usize {
+    sv_core::sym!("g_RetailTechniqueGroupCount") + 0x10000
+}
+fn technique_hash_rows() -> usize {
+    sv_core::sym!("g_RetailTechniqueGroupRows") + 0x10000
+}
 const MAX_ROWS: usize = 0x9b;
 const ROW_WIDTH: usize = 20;
 const EFFECT_NAME: &str = "minimap_hd_buildings";
@@ -66,7 +70,7 @@ pub(crate) unsafe fn select_technique_row(
     );
     let registered = unsafe {
         image
-            .add(TECHNIQUE_ROW_COUNT)
+            .add(technique_row_count())
             .cast::<u32>()
             .read_unaligned() as usize
     };
@@ -87,7 +91,7 @@ pub(crate) unsafe fn select_technique_row(
     let bytes = readiness.catalog().bytes();
     let row = unsafe {
         image
-            .add(TECHNIQUE_HASH_ROWS)
+            .add(technique_hash_rows())
             .cast::<[u32; ROW_WIDTH]>()
             .add(row)
     };

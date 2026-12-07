@@ -39,14 +39,14 @@ impl RegularPacing {
     pub unsafe fn read(image: *mut u8) -> Result<Self> {
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let byte = |rva| unsafe { image.add(rva).read() };
-        let period = word(0x0e3c_e220);
+        let period = word(sv_core::sym!("RetailAppPacingIntervalUsec") + 0x10000);
         // vcvtsi2ss of the zero-extended period, then vcvttss2si.
         let frequency = if period == 0 { 0 } else { (MICROS / period as f32) as u32 };
         // A zero frequency would fault in stock's `div esi` (FF or mode 2).
         ensure!(frequency != 0, "invalid regular output pacing period {period}");
-        let request = u32::from(byte(0x0e7c_bb08));
+        let request = u32::from(byte(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand30") + 0x10000));
         // 0x0852222F/0x0852224E compare the request *before* translating FF.
-        if request == word(0x0e3c_f2d4) && frequency == word(0x0e3c_f2d8) {
+        if request == word(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000) && frequency == word(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000) {
             return Ok(Self::Unchanged);
         }
         let rate = if request == 0xff {
@@ -54,7 +54,7 @@ impl RegularPacing {
         } else {
             request
         };
-        let mode_two = (byte(0x0e3c_e228) == 2).then(|| {
+        let mode_two = (byte(sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000) == 2).then(|| {
             let interval = (MICROS / frequency as f32) as u32;
             let (quotient, remainder) = (period / interval, period % interval);
             let remainder_us = if remainder == 0 { 0 } else { interval - remainder };
@@ -91,7 +91,7 @@ impl RegularPacing {
         unsafe {
             image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000)).cast::<u32>().write_unaligned(arm.rate);
             image
-                .add(0x0e3c_f2d0)
+                .add(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand35") + 0x10000)
                 .cast::<u32>()
                 .write_unaligned(if arm.rate == 0 { 2 } else { 1 });
         }

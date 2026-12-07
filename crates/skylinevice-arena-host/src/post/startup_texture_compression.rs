@@ -27,19 +27,22 @@ const RECIPE_KEYS: [u32; 5] = [
     0x9945_378c,
 ];
 // Stock store order. The BC1 fast slot is physically last.
-const STOCK_STAGE_RVAS: [usize; 5] = [
-    0x0e7a_9310,
-    0x0e7a_9330,
-    0x0e7a_9318,
-    0x0e7a_9320,
-    0x0e7a_9328,
-];
-const SEMANTICS: [(u8, u32, usize); 4] = [
-    (0, 0x95b0_f957, 0x0e7a_9338),
-    (1, 0xb39d_d399, 0x0e7a_933a),
-    (1, 0x66f8_02af, 0x0e7a_933c),
-    (3, 0x8aba_771b, 0x0e7a_933e),
-];
+fn stock_stage_rvas() -> [usize; 5] {
+    [
+        sv_core::sym!("RetailTextureCompressionBc1ComputeStage") + 0x10000,
+        sv_core::sym!("RetailTextureCompressionFastBc1ComputeStage") + 0x10000,
+        sv_core::sym!("RetailTextureCompressionFormatOneComputeStage") + 0x10000,
+        sv_core::sym!("RetailTextureCompressionFormatTwoComputeStage") + 0x10000,
+        sv_core::sym!("RetailTextureCompressionFormatThreeComputeStage") + 0x10000,
+    ]
+}
+const SEMANTIC_COUNT: usize = 4;
+static SEMANTICS: std::sync::LazyLock<[(u8, u32, usize); SEMANTIC_COUNT]> = std::sync::LazyLock::new(|| [
+    (0, 0x95b0_f957, sv_core::sym!("RetailTextureCompressionSemantic95B0F957") + 0x10000),
+    (1, 0xb39d_d399, sv_core::sym!("RetailTextureCompressionSemanticB39DD399") + 0x10000),
+    (1, 0x66f8_02af, sv_core::sym!("RetailTextureCompressionSemantic66F802AF") + 0x10000),
+    (3, 0x8aba_771b, sv_core::sym!("RetailTextureCompressionSemantic8ABA771B") + 0x10000),
+]);
 
 #[derive(Clone, Copy, Debug)]
 struct StageReference {
@@ -53,7 +56,7 @@ struct TextureCompressionCache {
     catalog: Arc<FullEffectCatalog>,
     readiness: Arc<EffectReadiness>,
     stages: [Option<StageReference>; RECIPE_KEYS.len()],
-    semantics: [u16; SEMANTICS.len()],
+    semantics: [u16; SEMANTIC_COUNT],
 }
 
 static CACHE: Mutex<Option<TextureCompressionCache>> = Mutex::new(None);
@@ -110,7 +113,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_texture_compression(
         };
         ensure!(&source.bytes()[effect.name.clone()] == EFFECT_NAME.as_bytes(),
             "compression effect hash names an unexpected effect");
-        for rva in STOCK_STAGE_RVAS {
+        for rva in stock_stage_rvas() {
             ensure!(unsafe { image.add(rva).cast::<usize>().read_unaligned() } == 0,
                 "compression cache already has a legacy stage at {rva:#x}");
         }
@@ -131,7 +134,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_texture_compression(
             *slot = Some(TextureCompressionCache { image: image.addr(), catalog: full, readiness, stages, semantics });
         }
         let cache = slot.as_ref().context("compression cache publication failed")?;
-        for ((_, _, destination), id) in SEMANTICS.into_iter().zip(cache.semantics) {
+        for ((_, _, destination), id) in SEMANTICS.iter().copied().zip(cache.semantics) {
             unsafe { image.add(destination).cast::<u16>().write_unaligned(id) };
         }
         skylinevice_startup_texture_compression_native.store(1, Ordering::Release);

@@ -57,13 +57,41 @@ use std::{
 };
 
 const SHIFT: usize = 0x10_000;
-const PARENT_RETURN: usize = 0x064D_68C2;
-const EFFECT_CELL: usize = 0x0B3F_4EB8;
-const SELECTOR_CELL: usize = 0x0B3F_4EC0;
-const VERTEX_CELL: usize = 0x0B3F_4F20;
-const BANK_CELL: usize = 0x0B3F_4FA0;
+fn parent_return() -> usize {
+    sv_core::sym!("Row180Weathering3ParentReturn_064D68C2")
+}
+// Child modules use these operands as `image + SHIFT + CELL`.
+#[derive(Clone, Copy)]
+struct TitleCell(fn() -> usize);
+
+impl std::ops::Add<TitleCell> for usize {
+    type Output = usize;
+
+    fn add(self, cell: TitleCell) -> Self::Output {
+        self + (cell.0)()
+    }
+}
+
+const EFFECT_CELL: TitleCell = TitleCell(effect_cell);
+const SELECTOR_CELL: TitleCell = TitleCell(selector_cell);
+const VERTEX_CELL: TitleCell = TitleCell(vertex_cell);
+
+fn effect_cell() -> usize {
+    sv_core::sym!("Row180Weathering3BuildGlobal44")
+}
+fn selector_cell() -> usize {
+    sv_core::sym!("Row180Weathering3BuildGlobal45")
+}
+fn vertex_cell() -> usize {
+    sv_core::sym!("Row180Weathering3VertexCell_0B3F4F20")
+}
+fn bank_cell() -> usize {
+    sv_core::sym!("Row180Weathering3BankCell_0B3F4FA0")
+}
 /// `mov rax,[0B3F4EB8]` at the head of the shared tiled consumer `0633D990`.
-const TILED_CONSUMER_EFFECT_LOAD: usize = 0x0633_D99A;
+fn tiled_consumer_effect_load() -> usize {
+    sv_core::sym!("Row180Weathering2AnchorsAnchor8")
+}
 #[path = "startup_weathering_args.rs"]
 pub(crate) mod indirect_args;
 #[path = "startup_weathering_pass.rs"]
@@ -296,10 +324,10 @@ fn admitted(image: usize, snapshot: usize, rbp: usize) -> Result<usize> {
         "missing weathering lane identity"
     );
     ensure!(
-        guest_u64(rbp + 8)? == image + SHIFT + PARENT_RETURN,
+        guest_u64(rbp + 8)? == image + SHIFT + parent_return(),
         "weathering parent changed"
     );
-    let effect = guest_u64(image + SHIFT + EFFECT_CELL)?;
+    let effect = guest_u64(image + SHIFT + effect_cell())?;
     ensure!(
         effect != 0 && skylinevice_row180_passtables_is_effect(image, effect) == 1,
         "weathering effect cell is not the owned object"
@@ -341,7 +369,7 @@ unsafe fn prepare_seed(
 ) -> Result<u32> {
     admitted(image, snapshot, rbp)?;
     let args = read::<0xD8>(spill)?;
-    let shell = image + SHIFT + VERTEX_CELL;
+    let shell = image + SHIFT + vertex_cell();
     ensure!(
         qword(&args, 0x20) == shell
             && (args[0x28], args[0x30], args[0x38], args[0xD0]) == (11, 16, 1, 0)
@@ -417,7 +445,7 @@ fn update(image: usize, target: usize, source: usize) -> Result<u32> {
     if image == 0 || target == 0 || source == 0 {
         return Ok(STOCK);
     }
-    let shell = image + SHIFT + VERTEX_CELL;
+    let shell = image + SHIFT + vertex_cell();
     let to = read::<0x20>(target)?;
     if qword(&to, 8) != shell {
         return Ok(STOCK);
@@ -444,7 +472,7 @@ fn update(image: usize, target: usize, source: usize) -> Result<u32> {
 /// tolerates the null `+0x18`). Returns 1 when something was retired.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_weathering3_retire(image: usize, shell: usize) -> u32 {
-    if image == 0 || shell != image + SHIFT + VERTEX_CELL {
+    if image == 0 || shell != image + SHIFT + vertex_cell() {
         return STOCK;
     }
     match VERTICES.lock() {
@@ -497,7 +525,7 @@ fn gate_inner(
             && word(&template, 0x15) == 0x1100,
         "unexpected weathering recipe key"
     );
-    let selectors = read::<2>(image + SHIFT + SELECTOR_CELL)?;
+    let selectors = read::<2>(image + SHIFT + selector_cell())?;
     ensure!(
         read::<2>(snapshot)? == selectors && selectors[0] != 0xFF && selectors[1] != 0xFF,
         "weathering selector publication changed"
@@ -574,7 +602,7 @@ static REPORTED: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// (`+C60` stages, remapped `+C70` rows) and bind through `0197A7F0`.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_weathering3_reader(image: usize, site: usize) -> u32 {
-    let Ok(cell) = guest_u64(image + SHIFT + EFFECT_CELL) else {
+    let Ok(cell) = guest_u64(image + SHIFT + effect_cell()) else {
         return STOCK;
     };
     if cell == 0 || skylinevice_row180_passtables_is_effect(image, cell) != 1 {
@@ -584,7 +612,7 @@ pub extern "sysv64" fn skylinevice_row180_weathering3_reader(image: usize, site:
     // (`0006B7D0`, `startup_reader_draws::tiled_indirect`) once the generator owner has
     // published its record in the active recording. The bind it performs is native
     // (`0197A7F0`); the draw refuses typed on any missing input.
-    if site.wrapping_sub(image + SHIFT) == TILED_CONSUMER_EFFECT_LOAD
+    if site.wrapping_sub(image + SHIFT) == tiled_consumer_effect_load()
         && matches!(indirect_args::with_generator(image, |_| Ok(())), Ok(Some(())))
     {
         return STOCK;
@@ -619,7 +647,6 @@ mod tests {
         caller: Box<[usize; 2]>,
         selectors: [u8; 4],
     }
-    const CELL_BASE: usize = EFFECT_CELL;
     impl World {
         fn new(words: Vec<u32>, pairs: Vec<usize>, hashes: Vec<u32>) -> Self {
             let selectors = stock_from(&hashes);
@@ -640,10 +667,10 @@ mod tests {
             w
         }
         fn image(&self) -> usize {
-            self.cells.as_ptr().addr() - SHIFT - CELL_BASE
+            self.cells.as_ptr().addr() - SHIFT - effect_cell()
         }
         fn put(&mut self, cell: usize, bytes: &[u8]) {
-            self.cells[cell - CELL_BASE..cell - CELL_BASE + bytes.len()].copy_from_slice(bytes);
+            self.cells[cell - effect_cell()..cell - effect_cell() + bytes.len()].copy_from_slice(bytes);
         }
     }
     fn stock_from(hashes: &[u32]) -> [u8; 4] {
@@ -672,16 +699,16 @@ mod tests {
 
     fn arm(w: &mut World, effect_owned: bool) -> (usize, usize, usize, usize) {
         let image = w.image();
-        w.caller[1] = image + SHIFT + PARENT_RETURN;
+        w.caller[1] = image + SHIFT + parent_return();
         let snapshot = w.selectors.as_ptr().addr();
         w.frame[0x70..0x78].copy_from_slice(&snapshot.to_le_bytes());
         w.frame[0x38 + 0x10..0x38 + 0x12].copy_from_slice(&0x1111_u16.to_le_bytes());
         w.frame[0x38 + 0x15..0x38 + 0x17].copy_from_slice(&0x1100_u16.to_le_bytes());
         w.frame[0x38 + 0x1F] = 0x76;
         let eff = if effect_owned { w.object.as_ptr().addr() } else { 0 };
-        w.put(EFFECT_CELL, &eff.to_le_bytes());
+        w.put(effect_cell(), &eff.to_le_bytes());
         let selectors = [w.selectors[0], w.selectors[1]];
-        w.put(SELECTOR_CELL, &selectors);
+        w.put(selector_cell(), &selectors);
         (image, snapshot, w.frame.as_ptr().addr(), w.caller.as_ptr().addr())
     }
 
@@ -706,7 +733,7 @@ mod tests {
         let mut w = banked([1, 6]);
         let (image, snapshot, frame, rbp) = arm(&mut w, true);
         let effect = w.object.as_ptr().addr();
-        w.put(BANK_CELL, &[0xAB; BANK_SLOTS * 8]);
+        w.put(bank_cell(), &[0xAB; BANK_SLOTS * 8]);
         let mut n = 0;
         let status = gate_body(image, snapshot, frame, rbp, effect, &mut |_| {
             n += 1;
@@ -771,9 +798,9 @@ mod tests {
     fn readers_replay_stock_for_foreign_pointers() {
         let mut w = banked([1, 6]);
         let (image, ..) = arm(&mut w, true);
-        assert_eq!(skylinevice_row180_weathering3_reader(image, image + SHIFT + 0x0134_F1F6), STOCK);
-        w.put(EFFECT_CELL, &0usize.to_le_bytes());
-        assert_eq!(skylinevice_row180_weathering3_reader(image, image + SHIFT + 0x0134_F1F6), STOCK);
+        assert_eq!(skylinevice_row180_weathering3_reader(image, image + SHIFT + sv_core::sym!("Row180Weathering2AnchorsAnchor1")), STOCK);
+        w.put(effect_cell(), &0usize.to_le_bytes());
+        assert_eq!(skylinevice_row180_weathering3_reader(image, image + SHIFT + sv_core::sym!("Row180Weathering2AnchorsAnchor1")), STOCK);
     }
 
     #[test]
@@ -783,9 +810,9 @@ mod tests {
         let mut to = [0u8; 0x40];
         let mut from = [0u8; 0x20];
         let src = [7u8; SEED_SIZE];
-        to[8..16].copy_from_slice(&(image + SHIFT + VERTEX_CELL + 8).to_le_bytes());
+        to[8..16].copy_from_slice(&(image + SHIFT + vertex_cell() + 8).to_le_bytes());
         assert_eq!(update(image, to.as_ptr().addr(), from.as_ptr().addr()).unwrap(), STOCK);
-        to[8..16].copy_from_slice(&(image + SHIFT + VERTEX_CELL).to_le_bytes());
+        to[8..16].copy_from_slice(&(image + SHIFT + vertex_cell()).to_le_bytes());
         // Shell without an owner: stock-owned.
         assert_eq!(update(image, to.as_ptr().addr(), from.as_ptr().addr()).unwrap(), STOCK);
         std::hint::black_box((&src, &mut from));

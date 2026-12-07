@@ -11,11 +11,21 @@ use ash::vk;
 use std::sync::{Arc, OnceLock};
 
 const ELF_BIAS: usize = 0x10000;
-const SHELL: usize = 0x0C36_BA20;
-const ATLAS: usize = 0x0C36_BA28;
-const BC0: usize = 0x0C36_BA08;
-const TABLE: usize = 0x0C36_BA60;
-const TABLE_SEMANTIC: usize = 0x0C36_C2A6;
+fn shell() -> usize {
+    sv_core::sym!("Row181TerrainCopyShell_0C36BA20")
+}
+fn atlas() -> usize {
+    sv_core::sym!("Row181RestAtlasCell")
+}
+fn bc0() -> usize {
+    sv_core::sym!("Row181TerrainCopyBc0_0C36BA08")
+}
+fn table() -> usize {
+    sv_core::sym!("Row181TerrainCopyTable_0C36BA60")
+}
+fn table_semantic() -> usize {
+    sv_core::sym!("Row181TerrainCopyTableSemantic_0C36C2A6")
+}
 const CTX_WORK: usize = 0x12124;
 const CTX_DEFERRED: usize = 0x1E690;
 const PAGE: u32 = 264;
@@ -49,11 +59,11 @@ pub(crate) unsafe fn page_table_descriptor(
     set: u32,
     descriptor: u32,
 ) -> Result<Option<DescriptorWrite>> {
-    let semantic = unsafe { cell::<u16>(image, TABLE_SEMANTIC) };
+    let semantic = unsafe { cell::<u16>(image, table_semantic()) };
     if semantic == 0 {
         return Ok(None);
     }
-    let record = unsafe { cell::<usize>(image, TABLE) };
+    let record = unsafe { cell::<usize>(image, table()) };
     if record == 0 {
         return Ok(None);
     }
@@ -94,8 +104,8 @@ pub(crate) unsafe fn page_table_descriptor(
 /// Existing Vk layout state is mandatory. In particular a stock dispatch or
 /// allocation of the R32G32 image does not prove that the atlas contains BC1.
 unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usize) -> Result<u32> {
-    let frame = return_va == 0x0354_D13E;
-    if !frame && !matches!(return_va, 0x0374_5726 | 0x0374_5CA9) {
+    let frame = return_va == sv_core::sym!("Row181TerrainCopyAnchorsAnchor20");
+    if !frame && ![sv_core::sym!("Row181TerrainCopySite_03745726"), sv_core::sym!("Row181TerrainCopySite_03745CA9")].contains(&return_va) {
         return Ok(STOCK);
     }
     ensure!(
@@ -103,7 +113,7 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
         "null terrain copy argument"
     );
     let (d, s) = unsafe { (read::<usize>(dst + 8), read::<usize>(src + 8)) };
-    let (bc0, atlas_cell) = unsafe { (cell::<usize>(image, BC0), cell::<usize>(image, ATLAS)) };
+    let (bc0, atlas_cell) = unsafe { (cell::<usize>(image, bc0()), cell::<usize>(image, atlas())) };
     let atlas = if s != 0 && s == atlas_cell {
         terrain_atlas(image)?
     } else {
@@ -125,7 +135,7 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
         anyhow::bail!("mixed terrain atlas/BC page copy")
     };
     ensure!(atlas.backing == s, "stale terrain atlas generation");
-    let shell = unsafe { cell::<usize>(image, SHELL) };
+    let shell = unsafe { cell::<usize>(image, shell()) };
     ensure!(
         shell != 0 && unsafe { read::<u8>(shell + 0x58) == 1 && read::<usize>(shell + 0x20) == s },
         "terrain shell no longer selects the atlas"

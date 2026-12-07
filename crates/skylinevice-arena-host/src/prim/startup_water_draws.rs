@@ -67,11 +67,17 @@ const CTX_STREAM_COUNT: usize = 0x123C0;
 const CTX_STREAM_WORDS: usize = 0x123C8;
 const CTX_BLEND_CONSTANTS: usize = 0x121C0;
 // ---- interner tables (startup_reader_pipelines)
-const COLOR_TABLE: usize = 0x0E38_9002;
+fn color_table() -> usize {
+    sv_core::sym!("WaterDrawsColorTable_0E389002")
+}
 const COLOR_RECORD: usize = 0x44;
-const DEPTH_TABLE: usize = 0x0E38_5E9A;
+fn depth_table() -> usize {
+    sv_core::sym!("WaterDrawsDepthTable_0E385E9A")
+}
 const DEPTH_RECORD: usize = 0x18;
-const RASTER_TABLE: usize = 0x0E38_4CFC;
+fn raster_table() -> usize {
+    sv_core::sym!("WaterDrawsRasterTable_0E384CFC")
+}
 const RASTER_RECORD: usize = 0x10;
 const POOL_IDS: usize = 0x200;
 const MAX_STREAMS: usize = 8;
@@ -117,17 +123,17 @@ pub(crate) struct Claim {
     pub draw: DrawShape,
 }
 
-pub(crate) const CLAIMS: [Claim; 4] = [
+pub(crate) static CLAIMS: std::sync::LazyLock<[Claim; 4]> = std::sync::LazyLock::new(|| [
     Claim {
         pass: WaterPass::QuadMaskDrawDisturbers,
         effect: "ShallowWaterSim",
         technique_hash: 0xF26C_5B5A,
         variation: 27,
-        effect_cell: 0x0B17_75F8,
-        selector_cell: 0x0A8F_BB36,
-        record_cell: 0x0B17_7690,
-        bind_site: 0x0615_780E,
-        draw_site: 0x0615_78F1,
+        effect_cell: sv_core::sym!("g_ShallowWaterSimEffect"),
+        selector_cell: sv_core::sym!("g_ShallowWaterSimTechniqueIndex"),
+        record_cell: sv_core::sym!("WaterDrawsCell_0B177690"),
+        bind_site: sv_core::sym!("WaterDrawsSite_0615780E"),
+        draw_site: sv_core::sym!("WaterDrawsSite_061578F1"),
         stages: (2606, 2918),
         draw: DrawShape::Vertexless { vertices: 6 },
     },
@@ -136,11 +142,11 @@ pub(crate) const CLAIMS: [Claim; 4] = [
         effect: "ShallowWaterSim",
         technique_hash: 0xF26C_5B5A,
         variation: 39,
-        effect_cell: 0x0B17_75F8,
-        selector_cell: 0x0A8F_BB36,
-        record_cell: 0x0B17_7698,
-        bind_site: 0x0249_8FDB,
-        draw_site: 0x0249_90DE,
+        effect_cell: sv_core::sym!("g_ShallowWaterSimEffect"),
+        selector_cell: sv_core::sym!("g_ShallowWaterSimTechniqueIndex"),
+        record_cell: sv_core::sym!("WaterDrawsCell_0B177698"),
+        bind_site: sv_core::sym!("WaterDrawsSite_02498FDB"),
+        draw_site: sv_core::sym!("WaterDrawsSite_024990DE"),
         stages: (2607, 2919),
         draw: DrawShape::Vertexless { vertices: 6 },
     },
@@ -149,11 +155,11 @@ pub(crate) const CLAIMS: [Claim; 4] = [
         effect: "ShallowWaterSim",
         technique_hash: 0xF26C_5B5A,
         variation: 44,
-        effect_cell: 0x0B17_B5B0,
-        selector_cell: 0x0B17_B5B8,
-        record_cell: 0x0B17_B5C8,
-        bind_site: 0x0249_6745,
-        draw_site: 0x0249_67C5,
+        effect_cell: sv_core::sym!("WaterDrawsCell_0B17B5B0"),
+        selector_cell: sv_core::sym!("WaterDrawsCell_0B17B5B8"),
+        record_cell: sv_core::sym!("WaterDrawsCell_0B17B5C8"),
+        bind_site: sv_core::sym!("WaterDrawsSite_02496745"),
+        draw_site: sv_core::sym!("WaterDrawsSite_024967C5"),
         stages: (2608, 2920),
         draw: DrawShape::Indexed,
     },
@@ -162,15 +168,15 @@ pub(crate) const CLAIMS: [Claim; 4] = [
         effect: "water_shading_surface_detail",
         technique_hash: 0x8602_3E32,
         variation: 0,
-        effect_cell: 0x0B3D_3920,
-        selector_cell: 0x0A90_D17C,
-        record_cell: 0x0B3D_3950,
-        bind_site: 0x0134_B412,
-        draw_site: 0x0134_B461,
+        effect_cell: sv_core::sym!("g_WaterShadingSurfaceDetailEffect"),
+        selector_cell: sv_core::sym!("WaterDrawsCell_0A90D17C"),
+        record_cell: sv_core::sym!("g_WaterSurfaceDetailRenderConfig"),
+        bind_site: sv_core::sym!("WaterDrawsSite_0134B412"),
+        draw_site: sv_core::sym!("WaterDrawsSite_0134B461"),
         stages: (6805, 6865),
         draw: DrawShape::Streamed { vertices: 22 },
     },
-];
+]);
 
 impl Claim {
     fn label(&self) -> String {
@@ -464,9 +470,9 @@ fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Res
         (ids.color, ids.depth, ids.raster)
     );
     let at = |va: usize| image + PE_SHIFT + va;
-    let color_key: [u8; COLOR_RECORD] = unsafe { rd(at(COLOR_TABLE) + ids.color as usize * COLOR_RECORD) };
-    let depth_key: [u8; 24] = unsafe { rd(at(DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD) };
-    let raster_key: [u8; 16] = unsafe { rd(at(RASTER_TABLE) + ids.raster as usize * RASTER_RECORD) };
+    let color_key: [u8; COLOR_RECORD] = unsafe { rd(at(color_table()) + ids.color as usize * COLOR_RECORD) };
+    let depth_key: [u8; 24] = unsafe { rd(at(depth_table()) + ids.depth as usize * DEPTH_RECORD) };
+    let raster_key: [u8; 16] = unsafe { rd(at(raster_table()) + ids.raster as usize * RASTER_RECORD) };
     let write_mask = unsafe { rd::<u64>(ctx + CTX_WRITE_MASK) };
     ensure!(request.color_formats.len() <= 8, "more than 8 colour attachments");
     let mut blend_keys = Vec::new();
