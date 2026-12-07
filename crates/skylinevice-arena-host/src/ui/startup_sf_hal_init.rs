@@ -642,7 +642,7 @@ mod tests {
         }
         for q in [Q0, Q1] {
             m.insert(q + 0x10, 64);
-            m.insert(q + 0x14, 7);
+            m.insert(q + 0x10, 7usize << 32); // read cursor: dword at +0x14
             m.insert(q + 0x18, 7);
         }
         Mem(m)
