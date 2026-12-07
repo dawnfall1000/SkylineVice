@@ -45,14 +45,39 @@ let executable;
 // KytyPS5 host (tools/kyty/bridge): the title is Kyty's ELF mapping, not a PE module. The bridge
 // publishes {magic "SVKT" (u64 0x544b5653), pe_base, image_end, text_begin, text_end, svtext_begin, svtext_end}
 // once the plan is attached; addresses keep the PE convention (ELF VA = ip - base - 0x10000).
+// Address of kyty_emulator.exe's exported skylinevice_kyty_title_layout, read from the
+// PE export directory itself: the MinGW build ships no PDB and cdb's export-symbol lookup
+// is not reliable, so a symbol expression silently fell back to the emulator image.
+let kytyLayoutAddress;
+function kytyLayout() {
+    if (kytyLayoutAddress !== undefined) return kytyLayoutAddress;
+    for (const module of host.currentProcess.Modules) {
+        if (!/kyty_emulator\.exe$/i.test(String(module.Name))) continue;
+        const base = number(pointerKey(module.BaseAddress));
+        try {
+            const pe = base + read(base + 0x3c, 1, 4)[0];
+            const exportRva = read(pe + 0x88, 1, 4)[0];
+            if (!exportRva) break;
+            const dir = base + exportRva;
+            const [functions, names, functionTable, nameTable, ordinalTable] = read(dir + 0x14, 5, 4);
+            for (let i = 0; i < names; i++) {
+                const nameAt = base + read(base + nameTable + 4 * i, 1, 4)[0];
+                const bytes = read(nameAt, 30, 1);
+                const name = String.fromCharCode(...bytes);
+                if (name !== "skylinevice_kyty_title_layout") continue;
+                const ordinal = read(base + ordinalTable + 2 * i, 1, 2)[0];
+                if (ordinal >= functions) break;
+                kytyLayoutAddress = base + read(base + functionTable + 4 * ordinal, 1, 4)[0];
+                return kytyLayoutAddress;
+            }
+        } catch (_) { return null; }
+        kytyLayoutAddress = null;
+        return null;
+    }
+    return null; // not a Kyty process (or the exe module is not listed yet)
+}
 function kytyImage() {
-    let line;
-    try {
-        line = command('.printf "KYTY %p\\n", kyty_emulator!skylinevice_kyty_title_layout')
-            .find(text => text.startsWith("KYTY "));
-    } catch (_) { return null; }
-    if (!line) return null;
-    const at = number(line.trim().split(/\s+/)[1]);
+    const at = kytyLayout();
     if (!at) return null;
     try {
         // Bridge present but the title not attached yet: report pending so nobody caches
