@@ -44,7 +44,7 @@ const HOLDER_DEPTH: usize = 0x28;
 
 /// `00514755`: return of BeginDisplay's call into `0050E380` (00514750).
 static BEGIN_DISPLAY_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextChildViewportAnchorsAnchor75") + 5);
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextChildViewportAnchorsAnchor75")); // 00514755 is the return word itself (call at 00514750); r82a refused it with a stray +5
 
 pub(super) const STOCK_NULL: u32 = 0;
 pub(super) const RECORDS: u32 = 1;
