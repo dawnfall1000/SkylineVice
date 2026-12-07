@@ -35,7 +35,7 @@
 //! linked pass named.
 //!
 //! Status protocol (same as the other entries): 0 stock, 1 native, 2 focused stop.
-use sv_prim::startup_reader_draws::{NATIVE, PE_SHIFT, STOCK, STOP, CTX_PASS, OP_DRAW_AUTO, rd};
+use sv_prim::startup_reader_draws::{NATIVE, PE_SHIFT, STOCK, STOP, CTX_PASS, rd};
 use crate::startup_output::startup_row180_weathering3::indirect_args::{self, BINS};
 use crate::startup_reader_chokes::Recording;
 use anyhow::{Context, Result, bail, ensure};
@@ -47,7 +47,8 @@ use std::{collections::BTreeMap, sync::Mutex};
 pub(crate) mod provider;
 
 /// The 0006B7D0 entry (8-byte prologue `55 48 89 E5 41 57 41 56`).
-pub(crate) const OP_DRAW_INDIRECT: u32 = 0x0006_B7D0;
+pub(crate) static OP_DRAW_INDIRECT: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| sv_core::sym!("EmitRetailDrawIndirectStateFlush_6B7D0") as u32);
 /// C09 args object cell (`mov rsi,[rip+..]` at `0633D9DE`).
 pub(crate) static C09_ARGS_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_weatheringIndirectArgsObject"));
@@ -96,11 +97,11 @@ pub(crate) fn bin_for(slot: u8, byte_offset: u32) -> Result<u32> {
 pub(crate) unsafe fn entry(image: usize, ctx: usize, args_object: usize, byte_offset: u32) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     // Only the C09 object. Every other caller keeps the stock body.
-    let cell = unsafe { rd::<usize>(image + PE_SHIFT + (*C09_ARGS_CELL)) };
+    let cell = unsafe { rd::<usize>(image + PE_SHIFT + *C09_ARGS_CELL) };
     if args_object != cell {
         return Ok(STOCK);
     }
-    if crate::startup_row180_ph_g3::acquire(image, (*C09_ARGS_CELL))?.is_none() {
+    if crate::startup_row180_ph_g3::acquire(image, *C09_ARGS_CELL)?.is_none() {
         return Ok(STOCK);
     }
     let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
@@ -114,7 +115,7 @@ pub(crate) unsafe fn entry(image: usize, ctx: usize, args_object: usize, byte_of
         };
         unsafe {
             sv_prim::startup_reader_draws::draw_primitive_with(
-                image, OP_DRAW_INDIRECT, ctx, 0, 0, 0, 1, true, false, 0, Some(&mut record),
+                image, *OP_DRAW_INDIRECT, ctx, 0, 0, 0, 1, true, false, 0, Some(&mut record),
             )
         }
     })?;
@@ -129,7 +130,11 @@ pub(crate) unsafe fn entry(image: usize, ctx: usize, args_object: usize, byte_of
     }
 }
 
-const _: () = assert!(OP_DRAW_AUTO != OP_DRAW_INDIRECT);
+#[cfg(test)]
+#[test]
+fn draw_entries_are_distinct() {
+    assert_ne!(sv_core::sym!("RendererDrawAuto") as u32, *OP_DRAW_INDIRECT);
+}
 
 fn stop_message(error: &anyhow::Error) {
     eprintln!("SkylineVice weathering tiled draw 0006B7D0 stop: {error:#}");
@@ -146,7 +151,7 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_tiled_draw(
     b: usize,
     _c: usize,
 ) -> u32 {
-    if op != OP_DRAW_INDIRECT {
+    if op != *OP_DRAW_INDIRECT {
         eprintln!("SkylineVice weathering tiled draw: unknown op {op:#x}");
         return STOP;
     }

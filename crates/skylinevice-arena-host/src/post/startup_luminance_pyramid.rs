@@ -10,8 +10,10 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const BANK: usize = 0x0bf1_3728;
-const ALIASES: usize = 0x0bf1_d488;
+static BANK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("LuminancePyramidBank"));
+static ALIASES: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("LuminancePyramidAliases"));
 static STOCK_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("LuminancePyramidStockReturn"));
 const RASTER_FORMAT: vk::Format = vk::Format::R32G32B32A32_SFLOAT;
@@ -218,11 +220,11 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_pyramid_level(
     caller: usize,
 ) -> u32 {
     effect_bridge_result("create luminance pyramid level", || {
-        if caller.checked_sub(image) != Some((*STOCK_RETURN)) {
+        if caller.checked_sub(image) != Some(*STOCK_RETURN) {
             return Ok(STOCK);
         }
         ensure!(
-            receiver.checked_sub(image) == Some(BANK),
+            receiver.checked_sub(image) == Some(*BANK),
             "unverified temporary pyramid"
         );
         let offset = root_slot
@@ -279,7 +281,7 @@ pub extern "sysv64" fn skylinevice_prepare_luminance_pyramid_aliases(
 ) -> u32 {
     effect_bridge_result("prepare luminance pyramid aliases", || {
         ensure!(
-            receiver.checked_sub(image) == Some(ALIASES),
+            receiver.checked_sub(image) == Some(*ALIASES),
             "unexpected alias bank receiver"
         );
         let mut slot = OWNER

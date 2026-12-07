@@ -6,12 +6,16 @@ use std::{
 };
 use sv_quality::{live::Request, overlay::Overlay};
 
-const APP_HOLDER: usize = 0x0e77_f510;
+static APP_HOLDER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RendererPostOwnerDispatchSource") + 0x10000);
 static APP_VTABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("QualityLiveVtable"));
-const ENGINE_TICK: usize = 0x0176_19b0;
-const COPY_SETTINGS: usize = 0x03f8_3070;
-const TRINITY: usize = 0x0e0f_7650;
+static ENGINE_TICK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UpdateRetailAppAndDrainPendingSettings") + 0x10000);
+static COPY_SETTINGS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("QualityLiveCopySettings") + 0x10000);
+static TRINITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_hasTrinityMode") + 0x10000);
 const CURRENT: usize = 0x808;
 const STAGED: usize = 0xea8;
 const COLLECTION: usize = 0x410;
@@ -123,14 +127,14 @@ unsafe fn owner_matches(image: *const u8, app: *const u8) -> bool {
     if image.is_null() || app.is_null() {
         return false;
     }
-    let holder = unsafe { image.add(APP_HOLDER).cast::<*const u8>().read_unaligned() };
+    let holder = unsafe { image.add(*APP_HOLDER).cast::<*const u8>().read_unaligned() };
     if holder.is_null() || unsafe { holder.add(8).cast::<*const u8>().read_unaligned() } != app {
         return false;
     }
-    let vtable = image.wrapping_add((*APP_VTABLE));
+    let vtable = image.wrapping_add(*APP_VTABLE);
     unsafe {
         app.cast::<*const u8>().read_unaligned() == vtable
-            && vtable.add(0x20).cast::<*const u8>().read_unaligned() == image.add(ENGINE_TICK)
+            && vtable.add(0x20).cast::<*const u8>().read_unaligned() == image.add(*ENGINE_TICK)
     }
 }
 
@@ -195,7 +199,7 @@ pub unsafe extern "sysv64" fn skylinevice_retail_quality_tick(
         }
         let load = |offset| unsafe { app.add(offset).read_volatile() };
         let free = load(PENDING) == 0 && load(DEFERRED) == 0 && load(RESTORE) == 0;
-        let pro = unsafe { image.add(TRINITY).read_volatile() } == 1;
+        let pro = unsafe { image.add(*TRINITY).read_volatile() } == 1;
         let Some(request) = QUEUE
             .lock()
             .ok()
@@ -231,7 +235,7 @@ pub unsafe extern "sysv64" fn skylinevice_retail_quality_tick(
         let staged = unsafe { app.add(STAGED) };
         // Stock typed copy, not a byte copy of the object or its CPU-owned fields.
         let copy: unsafe extern "sysv64" fn(*mut u8, *const u8) =
-            unsafe { std::mem::transmute(image.add(COPY_SETTINGS)) };
+            unsafe { std::mem::transmute(image.add(*COPY_SETTINGS)) };
         unsafe {
             copy(staged, current);
         }

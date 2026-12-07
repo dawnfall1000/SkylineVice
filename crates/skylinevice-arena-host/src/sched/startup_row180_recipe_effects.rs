@@ -9,8 +9,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const DECLARATION: usize = 0x0632_5567;
-const NAME: usize = 0x09C5_8596;
+static DECLARATION: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180RecipeEffectsDeclaration"));
+static NAME: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180RecipeEffectsAnchorsTable23"));
 pub(crate) const EFFECT: &str = "sr_denoising";
 pub(crate) const RECIPES: &[(u32, usize)] = &[(0xC849_FE51, 8)];
 
@@ -109,7 +111,7 @@ pub(crate) fn retain(
 }
 
 fn sr_literal(image: usize) -> Option<usize> {
-    image.checked_add(PE_SHIFT + NAME)
+    image.checked_add(PE_SHIFT + *NAME)
 }
 
 /// Shared declaration admission: exact caller, flags and NUL-terminated literal.
@@ -127,7 +129,7 @@ pub(crate) unsafe fn admit_declare(
 ) -> bool {
     if image == 0
         || flags != 0
-        || image.checked_add(PE_SHIFT + DECLARATION) != Some(ret)
+        || image.checked_add(PE_SHIFT + *DECLARATION) != Some(ret)
         || sr_literal(image) != Some(name.addr())
     {
         return false;
@@ -199,13 +201,13 @@ mod tests {
         }
         let mut literal = *b"sr_denoising\0";
         let name = literal.as_mut_ptr();
-        let image = name.addr() - PE_SHIFT - NAME;
+        let image = name.addr() - PE_SHIFT - *NAME;
         let addr = obj.pointer();
         EFFECTS.lock().unwrap().insert((image, EFFECT), obj);
         assert_eq!(skylinevice_row180_recipe_effect_guard(image, addr), 1);
         assert_eq!(skylinevice_row180_recipe_effect_guard(image + 1, addr), 0);
         assert_eq!(skylinevice_row180_recipe_effect_guard(image, addr + 8), 0);
-        let ret = image + PE_SHIFT + DECLARATION;
+        let ret = image + PE_SHIFT + *DECLARATION;
         let declare = |flags, ret| unsafe { admit_declare(image, name, flags, ret) };
         assert!(declare(0, ret));
         assert!(!declare(0x100, ret));

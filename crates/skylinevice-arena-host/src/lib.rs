@@ -584,7 +584,7 @@ pub unsafe extern "sysv64" fn skylinevice_engine_heap_slab(
             if let Some((hit, tid)) = witness {
                 startup_witness_trace::emit(
                     "g14",
-                    0x0847_ECCB,
+                    sv_core::sym!("HeapSlabSuccess") as u32,
                     "heap_slab_rejoin",
                     format_args!("tid={tid:x} hit={hit:x} phase=out_published ptr={base:016x}"),
                 );

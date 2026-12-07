@@ -96,16 +96,17 @@ pub const SR_DENOISING_COMPUTE_PASSES: usize = 27;
 /// Engine recorders of the SR passes (retail ELF VAs, static; named in IDA only
 /// by the owner of the canonical database). Effect slots: tracing `0B3F4648`,
 /// denoising `0B3F4650`, selectors `0B3F4658/59/5A`.
-pub const ENGINE_RECORDERS: [(u32, &str); 8] = [
-    (0x0632_D750, "tracing: 3 compute dispatches + scheduled-item dispatch"),
-    (0x0632_EAF0, "tracing: 1 compute dispatch group"),
-    (0x0632_F110, "tracing: main raytrace recorder (4 scheduled dispatches, called from 06335820)"),
-    (0x0633_2F60, "tracing: single dispatch"),
-    (0x0633_5980, "tracing: resolve-side dispatch"),
-    (0x0633_74A0, "tracing: resolve / miss group"),
-    (0x0092_1860, "denoising: compute passes (reads effect 0B3F4650 five times)"),
-    (0x0633_3430, "denoising: tiled upscale draw (frame gate 06334519)"),
-];
+#[cfg(test)]
+pub static ENGINE_RECORDERS: std::sync::LazyLock<[(u32, &str); 8]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("RtTraceRecorderWindowsSite1") as u32, "tracing: 3 compute dispatches + scheduled-item dispatch"),
+    (sv_core::sym!("RtTraceRecorderWindowsSite2") as u32, "tracing: 1 compute dispatch group"),
+    (sv_core::sym!("RtTraceRecorderWindowsSite3") as u32, "tracing: main raytrace recorder (4 scheduled dispatches, called from 06335820)"),
+    (sv_core::sym!("RtTraceRecorderWindowsSite4") as u32, "tracing: single dispatch"),
+    (sv_core::sym!("RtTraceRecorderWindowsSite5") as u32, "tracing: resolve-side dispatch"),
+    (sv_core::sym!("RtTraceRecorderWindowsSite6") as u32, "tracing: resolve / miss group"),
+    (sv_core::sym!("RtTraceRecorderWindowsSite7") as u32, "denoising: compute passes (reads effect 0B3F4650 five times)"),
+    (sv_core::sym!("RtTraceRecorderWindowsSite8") as u32, "denoising: tiled upscale draw (frame gate 06334519)"),
+]);
 
 pub static PASSES: [SrPass; 71] = [
     SrPass { effect: SrEffect::Tracing, pass: 0, stage: 2539, name: "CS_Tiling_Clear_254d52f3_Wrapped", workgroup: [8, 8, 1], modifier: 0x1, lds_dwords: 0, srt_dwords: 8, code_len: 688, fnv: 0x9ba2dcd829027bad, bvh: [0, 0], class: SrClass::Compute },

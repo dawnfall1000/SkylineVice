@@ -24,41 +24,44 @@ use std::sync::{
 };
 
 const SHIFT: usize = 0x10000;
-const CALLER_RVA: usize = 0x0252_35f4 + SHIFT;
-const CELL: usize = 0x0d06_9c00;
-const CELL_RVA: usize = CELL + SHIFT;
+static CALLER_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189VisibilityAttachmentAddress025235F4") + SHIFT);
+static CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189VisibilityAttachmentCell"));
+static CELL_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| *CELL + SHIFT);
 const PASS: u32 = 0x2e;
 const ORDINAL: u16 = 0;
-const REGISTRATIONS: [u32; 5] = [
-    0x0252_3727,
-    0x0252_3735,
-    0x0252_37a5,
-    0x0252_37ee,
-    0x0252_387c,
-];
+static REGISTRATIONS: std::sync::LazyLock<[u32; 5]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor11") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor15") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor17") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor19") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor21") as u32,
+]);
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 const OPTIONS: [u8; 10] = [1, 0, 1, 3, 0xff, 0, 1, 0, 0, 0x13];
-const GUARDS: [u32; 13] = [
-    0x011d_8be6,
-    0x011d_c21f,
-    0x011d_c7e3,
-    0x011e_c4b9,
-    0x0252_3727,
-    0x0253_10f1,
-    0x02f9_21e7,
-    0x02f9_2362,
-    0x0252_3735,
-    0x0252_37a5,
-    0x0252_37ee,
-    0x0252_387c,
-    0x0253_1119,
-];
+static GUARDS: std::sync::LazyLock<[u32; 13]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor7") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor8") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor9") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor10") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor11") as u32,
+    sv_core::sym!("VisibilityCellReaderSkipsPassRegistration") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor13") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentReadersAnchor14") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor15") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor17") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor19") as u32,
+    sv_core::sym!("Row189VisibilityAttachmentRegistrationsAnchor21") as u32,
+    sv_core::sym!("VisibilityRecipeCopyCall_025234E0") as u32,
+]);
 /// The recipe reader (`mov rsi,[D069C00]; test; jz 025311EF`) and its later copy through
 /// 025234E0. With a native owner the guest cell stays null, so stock would skip the
 /// visibility pass registrations at 0253118F/025311DE. The installer instead selects
 /// the registration arm (RSI=1) and emulates 025234E0 for a null-equivalent view
 /// (+0x13 is zero, recipe +0xC at 085170EC), which never dereferences RSI.
-const RECIPE_EMULATED: [u32; 2] = [0x0253_10f1, 0x0253_1119];
+static RECIPE_EMULATED: std::sync::LazyLock<[u32; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("VisibilityCellReaderSkipsPassRegistration") as u32, sv_core::sym!("VisibilityRecipeCopyCall_025234E0") as u32]);
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const REJECT: u32 = 2;
@@ -90,7 +93,7 @@ fn materialize(
     let root = find_placed_transient(
         image as *const u8,
         TransientKey::Native {
-            cell: CELL,
+            cell: *CELL,
             ordinal: ORDINAL,
         },
     )
@@ -169,7 +172,7 @@ pub(crate) fn retire_device() -> bool {
     if owner.key.is_none() {
         return false;
     }
-    if let Err(error) = withdraw_native_transient(owner.image as *const u8, CELL, ORDINAL) {
+    if let Err(error) = withdraw_native_transient(owner.image as *const u8, *CELL, ORDINAL) {
         eprintln!("SkylineVice visibility device teardown: {error:#}");
     }
     true
@@ -178,7 +181,7 @@ pub(crate) fn retire_device() -> bool {
 fn enroll(image: usize, extent: vk::Extent2D) -> Result<OwnerKey> {
     let key = OwnerKey {
         image,
-        cell: CELL as u64,
+        cell: *CELL as u64,
         generation: GENERATION
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |x| x.checked_add(1))
             .ok()
@@ -219,7 +222,7 @@ fn enroll(image: usize, extent: vk::Extent2D) -> Result<OwnerKey> {
     // 040D4467 enqueues to physical slot zero. 002e002e gives inclusive pass limits.
     enroll_fresh_texture(
         image,
-        CELL,
+        *CELL,
         ORDINAL,
         FreshTexture2D {
             engine_format: 3,
@@ -256,7 +259,7 @@ fn enroll(image: usize, extent: vk::Extent2D) -> Result<OwnerKey> {
         input: ViewInput::Deferred(Arc::new(move || materialize(image, usage, layout))),
     });
     if let Err(error) = views::publish_batch(records.into()) {
-        withdraw_native_transient(image as *const u8, CELL, ORDINAL)?;
+        withdraw_native_transient(image as *const u8, *CELL, ORDINAL)?;
         return Err(error.into());
     }
     Ok(key)
@@ -265,7 +268,7 @@ fn enroll(image: usize, extent: vk::Extent2D) -> Result<OwnerKey> {
 unsafe fn guest_cell(image: usize) -> Result<usize> {
     ensure!(image != 0, "missing visibility PE mapping");
     let cell = image
-        .checked_add(CELL_RVA)
+        .checked_add(*CELL_RVA)
         .context("visibility slot overflow")?;
     // SAFETY: the byte-checked hook supplies the pinned PE mapping.
     Ok(unsafe { (cell as *const usize).read_unaligned() })
@@ -290,7 +293,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_visibility_atta
     recipe_ok: u32,
 ) -> u32 {
     effect_bridge_result("prepare row 189 visibility attachment", || {
-        if caller.checked_sub(image) != Some(CALLER_RVA) {
+        if caller.checked_sub(image) != Some(*CALLER_RVA) {
             return Ok(STOCK);
         }
         let guest = unsafe { guest_cell(image)? };
@@ -405,7 +408,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_row189_visibility_attac
         );
         if let Some(key) = state.as_ref().and_then(|o| o.key) {
             views::retire(key)?;
-            withdraw_native_transient(image as *const u8, CELL, ORDINAL)?;
+            withdraw_native_transient(image as *const u8, *CELL, ORDINAL)?;
         }
         *state = None;
         Ok(NATIVE)

@@ -16,11 +16,14 @@ const MAP_ALIGNMENT: usize = 0x80; // ELF 014C9BFD–014C9C42, mapped backing ar
 const PE_SHIFT: usize = 0x10000;
 static OWNER_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PostDepthMode7PrepareSite48"));
-const ROW_RETURN: usize = 0x064d_3d9d;
-const TITLE_OWNER: usize = 0x0e63_efc8;
-const TITLE_WRITE_PTR: usize = 0x0e63_efd0;
-const MAP_RETURNS: [usize; 2] = [0x0622_152e, 0x06aa_d1bd];
-const CLOSE_RETURNS: [usize; 2] = [0x0622_141a, 0x08b7_f93b];
+static ROW_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PostDepthMode7RowReturn"));
+static TITLE_OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PostDepthMode7Owner"));
+static TITLE_WRITE_PTR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PostDepthMode7Mapped"));
+static MAP_RETURNS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row180PostDepthMode7AnchorsAnchor34"), sv_core::sym!("Row180PostDepthMode7AnchorsAnchor36")]);
+static CLOSE_RETURNS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row180PostDepthMode7Address0622141A"), sv_core::sym!("Row180PostDepthMode7Address08B7F93B")]);
 const SHELL_BYTES: usize = 0x40;
 const MODE_OFFSET: usize = 0x18;
 const CURSOR_OFFSET: usize = 0x20;
@@ -359,7 +362,7 @@ unsafe fn classify(registry: &Registration, image: usize, shell: usize) -> Resul
         !matches!(registry, Registration::Retired { .. }),
         "mode-7 shell has retired"
     );
-    let published = unsafe { (title_va(image, TITLE_OWNER)? as *const usize).read_unaligned() };
+    let published = unsafe { (title_va(image, *TITLE_OWNER)? as *const usize).read_unaligned() };
     let nullable = matches!(registry, Registration::Nullable { .. });
     if nullable && published == 0 {
         // The constructor false arm need not publish the shell. Its exact
@@ -414,15 +417,15 @@ unsafe fn map(image: usize, shell: usize, out: usize, return_pc: usize, frame: u
     if unsafe { classify(&registry, image, shell)? } == STOCK {
         return Ok(STOCK);
     }
-    validate_return(image, return_pc, MAP_RETURNS)?;
+    validate_return(image, return_pc, *MAP_RETURNS)?;
     ensure!(
-        out == title_va(image, TITLE_WRITE_PTR)?,
+        out == title_va(image, *TITLE_WRITE_PTR)?,
         "mode-7 map output mismatch"
     );
     let out = out as *mut usize;
     let Registration::Live { owner, write } = &mut *registry else {
         ensure!(
-            unsafe { (title_va(image, TITLE_OWNER)? as *const usize).read_unaligned() } == shell,
+            unsafe { (title_va(image, *TITLE_OWNER)? as *const usize).read_unaligned() } == shell,
             "mode-7 nullable map shell is not published"
         );
         return Ok(NATIVE_FALSE);
@@ -484,7 +487,7 @@ unsafe fn validate_range(
     else {
         anyhow::bail!("mode-7 range has no CPU write lease");
     };
-    let published = unsafe { (title_va(image, TITLE_WRITE_PTR)? as *const usize).read_unaligned() };
+    let published = unsafe { (title_va(image, *TITLE_WRITE_PTR)? as *const usize).read_unaligned() };
     ensure!(
         mapped == published && mapped == write.address(0, ELEMENTS)?,
         "mode-7 range map base mismatch"
@@ -514,8 +517,8 @@ unsafe fn close(image: usize, shell: usize, return_pc: usize) -> Result<u32> {
     if unsafe { classify(&registry, image, shell)? } == STOCK {
         return Ok(STOCK);
     }
-    validate_return(image, return_pc, CLOSE_RETURNS)?;
-    let published = unsafe { (title_va(image, TITLE_WRITE_PTR)? as *const usize).read_unaligned() };
+    validate_return(image, return_pc, *CLOSE_RETURNS)?;
+    let published = unsafe { (title_va(image, *TITLE_WRITE_PTR)? as *const usize).read_unaligned() };
     ensure!(published == 0, "mode-7 close preceded stock clear");
     let Registration::Live { write, .. } = &mut *registry else {
         anyhow::bail!("mode-7 close has no live owner");
@@ -559,7 +562,7 @@ unsafe fn prepare(
     row_return: usize,
     allocate: impl FnOnce() -> Result<[Arc<Backing>; LANE_COUNT]>,
 ) -> Result<u32> {
-    if owner_return != title_va(image, (*OWNER_RETURN))? || row_return != title_va(image, ROW_RETURN)?
+    if owner_return != title_va(image, *OWNER_RETURN)? || row_return != title_va(image, *ROW_RETURN)?
     {
         return Ok(0);
     }
@@ -571,7 +574,7 @@ unsafe fn prepare(
         unsafe { args.cast::<[u64; ARGS.len()]>().read_unaligned() } == ARGS,
         "mode-7 constructor shape changed"
     );
-    let owner_slot = title_va(image, TITLE_OWNER)? as *const usize;
+    let owner_slot = title_va(image, *TITLE_OWNER)? as *const usize;
     ensure!(
         unsafe { owner_slot.read_unaligned() } == 0,
         "mode-7 title owner is already published"
@@ -662,7 +665,7 @@ unsafe fn retire(image: usize, shell: usize) -> Result<u32> {
         // No backing to release. The original nullable cleanup remains stock.
         return Ok(STOCK);
     }
-    let mapped_slot = title_va(image, TITLE_WRITE_PTR)? as *const usize;
+    let mapped_slot = title_va(image, *TITLE_WRITE_PTR)? as *const usize;
     let Registration::Live { owner, write } = &*registry else {
         anyhow::bail!("mode-7 retirement has no live owner");
     };
@@ -831,19 +834,19 @@ mod tests {
             0,
             0x1234_5678,
         ];
-        let image = title_slots.as_mut_ptr().expose_provenance() - (PE_SHIFT + TITLE_OWNER);
+        let image = title_slots.as_mut_ptr().expose_provenance() - (PE_SHIFT + *TITLE_OWNER);
         let mut shell = [0u64; SHELL_BYTES / 8];
         let shell_ptr = shell.as_mut_ptr().expose_provenance();
-        let owner_pc = title_va(image, (*OWNER_RETURN))?;
-        let row_pc = title_va(image, ROW_RETURN)?;
-        let out = title_va(image, TITLE_WRITE_PTR)?;
-        let owner_slot = title_va(image, TITLE_OWNER)? as *mut usize;
+        let owner_pc = title_va(image, *OWNER_RETURN)?;
+        let row_pc = title_va(image, *ROW_RETURN)?;
+        let out = title_va(image, *TITLE_WRITE_PTR)?;
+        let owner_slot = title_va(image, *TITLE_OWNER)? as *mut usize;
         let out_slot = out as *mut usize;
         let cursor = (shell_ptr + 0x20) as *mut u64;
-        let map_a = image + 0x10000 + 0x0622152e;
-        let map_b = image + 0x10000 + 0x06aad1bd;
-        let close_a = image + 0x10000 + 0x0622141a;
-        let close_b = image + 0x10000 + 0x08b7f93b;
+        let map_a = image + 0x10000 + sv_core::sym!("Row180PostDepthMode7AnchorsAnchor34");
+        let map_b = image + 0x10000 + sv_core::sym!("Row180PostDepthMode7AnchorsAnchor36");
+        let close_a = image + 0x10000 + sv_core::sym!("Row180PostDepthMode7Address0622141A");
+        let close_b = image + 0x10000 + sv_core::sym!("Row180PostDepthMode7Address08B7F93B");
         let classify =
             |image, shell| unsafe { skylinevice_row180_post_depth_mode7_owner(image, shell) };
         let map = |shell, out, pc, frame| unsafe {

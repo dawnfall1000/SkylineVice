@@ -18,13 +18,13 @@ const ELF_TO_PE: usize = 0x10000;
 
 // Index order shared with the verified callsite table in the installer.
 // (root ELF cell, alias ELF cell, count, stride)
-const PAIRS: [(usize, usize, u32, u32); 5] = [
-    (0x0E63D928, 0x0E63D938, 0xAB81A, 4),
-    (0x0E63D930, 0x0E63D940, 0xAB81A, 4),
-    (0x0BDB05D8, 0x0BDB05E0, 0x8000, 32),
-    (0x0D6634B0, 0x0D6634C0, 0x60000, 16),
-    (0x0D6634B8, 0x0D6634C8, 0x18040, 16),
-];
+static PAIRS: std::sync::LazyLock<[(usize, usize, u32, u32); 5]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("PostHazeStateRoot"), sv_core::sym!("PostHazeStateAlias"), 0xAB81A, 4),
+    (sv_core::sym!("PostHazeHistoryRoot"), sv_core::sym!("PostHazeHistoryAlias"), 0xAB81A, 4),
+    (sv_core::sym!("PostHazeScratchRoot"), sv_core::sym!("PostHazeScratchAlias"), 0x8000, 32),
+    (sv_core::sym!("PostHazePair3Root"), sv_core::sym!("PostHazePair3Alias"), 0x60000, 16),
+    (sv_core::sym!("PostHazePair4Root"), sv_core::sym!("PostHazePair4Alias"), 0x18040, 16),
+]);
 
 type Key = (usize, usize); // image base, root ELF cell
 
@@ -231,7 +231,7 @@ fn bridge(index: u32, op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
 pub unsafe extern "sysv64" fn skylinevice_prepare_row180_ph_g1(image: usize, index: u32) -> u32 {
     bridge(index, "root", || {
         let (key, slots, _) = cells(image, index)?;
-        let (_, _, count, stride) = PAIRS[index as usize];
+        let (_, _, count, stride) = (*PAIRS)[index as usize];
         if !cold(image, slots)? {
             return Ok(
                 if with_startup_row180_ph_g1(|_, _, _, bank| Ok(bank.pairs.contains_key(&key)))?
@@ -368,7 +368,8 @@ pub(crate) fn acquire(image: usize, slot: usize) -> Result<Option<Arc<PhG1Buffer
     .flatten())
 }
 
-const C01_FORWARD: usize = 0x0BF032D8;
+static C01_FORWARD: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG1ReadersBuildC01ReadersGlobal106"));
 const C01_RECORD_LIMIT: usize = 2048;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -423,69 +424,56 @@ pub(crate) struct C01Read {
 
 fn c01_cache_slot(site: u32) -> Option<usize> {
     match site {
-        0x0005_15E7 | 0x0005_3B7C => Some(0),
-        0x0005_1623 | 0x0005_3C1F => Some(1),
-        0x0603_78A5 | 0x0603_7A32 => Some(2),
-        0x0603_790B | 0x0603_7A98 => Some(3),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersCacheSite32") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersCacheSite34") as u32 => Some(0),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersCacheSite33") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersCacheSite35") as u32 => Some(1),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersCacheSite36") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersCacheSite38") as u32 => Some(2),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersCacheSite37") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersCacheSite39") as u32 => Some(3),
         _ => None,
     }
 }
 
 fn c01_select_slot(site: u32) -> Option<usize> {
     match site {
-        0x0005_15A4 => Some(0),
-        0x0005_3F9F => Some(1),
-        0x0603_782A => Some(2),
-        0x0603_786A => Some(3),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersSelectSite28") as u32 => Some(0),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersLaneSite104") as u32 => Some(1),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersSelectSite30") as u32 => Some(2),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersLaneSite105") as u32 => Some(3),
         _ => None,
     }
 }
 
 fn c01_is_forwarded(site: u32) -> bool {
-    matches!(
-        site,
-        0x0012_7413 | 0x0012_7483 | 0x030F_2B70 | 0x030F_6132 | 0x0093_9CF8 | 0x0645_3940 | 0x0645_4185
-    )
+    [sv_core::sym!("Row180PhG1ReadersForwardedSite40") as u32, sv_core::sym!("Row180PhG1ReadersForwardedSite41") as u32, sv_core::sym!("Row180PhG1ReadersForwardedSite42") as u32, sv_core::sym!("Row180PhG1ReadersForwardedSite43") as u32, sv_core::sym!("Row180PhG1ReadersBuildC01ReadersSite103") as u32, sv_core::sym!("Row180PhG1ReadersForwardedSite45") as u32, sv_core::sym!("Row180PhG1ReadersForwardedSite46") as u32].contains(&site)
 }
 
 fn c01_explicit(site: u32) -> bool {
-    matches!(
-        site,
-        0x0012_367D
-            | 0x0012_5D88
-            | 0x0012_5E21
-            | 0x0012_5F51
-            | 0x0012_6117
-            | 0x0225_3791
-            | 0x0603_752E
-    )
+    [sv_core::sym!("Row180PhG1ReadersRecordedSite51") as u32, sv_core::sym!("Row180PhG1ReadersRecordedSite52") as u32, sv_core::sym!("Row180PhG1ReadersRecordedSite53") as u32, sv_core::sym!("Row180PhG1ReadersRecordedSite54") as u32, sv_core::sym!("Row180PhG1ReadersRecordedSite55") as u32, sv_core::sym!("Row180PhG1ReadersRecordedSite66") as u32, sv_core::sym!("Row180PhG1ReadersRecordedSite67") as u32].contains(&site)
 }
 
 fn c01_operation(site: u32, arg: usize) -> Result<(C01Operation, usize)> {
     use C01Operation::*;
-    let mode = if site == 0x0225_3791 { 5 } else { 1 };
-    let flag = !matches!(site, 0x0225_3791 | 0x0645_4185);
+    let mode = if site == sv_core::sym!("Row180PhG1ReadersRecordedSite66") as u32 { 5 } else { 1 };
+    let flag = ![sv_core::sym!("Row180PhG1ReadersRecordedSite66") as u32, sv_core::sym!("Row180PhG1ReadersForwardedSite46") as u32].contains(&site);
     let state = |recorder| State {
         recorder,
         mode,
         flag,
     };
     Ok(match site {
-        0x0012_367D | 0x0012_5D88 => (Semantic(u16::try_from(arg)?), 0),
-        0x0012_5E21 | 0x0012_5F51 => {
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite51") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite52") as u32 => (Semantic(u16::try_from(arg)?), 0),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite53") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite54") as u32 => {
             ensure!(arg == 5, "unexpected display-grid render slot");
             (RenderSlot(5), 0)
         }
-        0x0093_9CF8 => (Semantic(u16::try_from(arg)?), 0),
-        0x0012_6117 => (state(0x001F_DA90), arg),
-        0x0012_626E | 0x0012_62C4 | 0x0012_7413 => (state(0x0012_3540), arg),
-        0x0012_64AB | 0x0012_6505 => (state(0x0021_C160), arg),
-        0x0012_7483 => (state(0x0020_8620), arg),
-        0x030F_2B70 | 0x030F_6132 => (state(0x0022_05B0), arg),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersBuildC01ReadersSite103") as u32 => (Semantic(u16::try_from(arg)?), 0),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite55") as u32 => (state(sv_core::sym!("Row180PhG1Address001FDA90")), arg),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite56") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite57") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersForwardedSite40") as u32 => (state(sv_core::sym!("Row180PhG1Address00123540")), arg),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersKeepSite108") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite59") as u32 => (state(sv_core::sym!("Row180PhG1Address0021C160")), arg),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersForwardedSite41") as u32 => (state(sv_core::sym!("Row180PhG1Address00208620")), arg),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersForwardedSite42") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersForwardedSite43") as u32 => (state(sv_core::sym!("Row180PhG1Address002205B0")), arg),
         // Stock supplies the recorder and its nullable context; retain the
         // actual target as opaque identity rather than call a console ABI.
-        0x0135_362A | 0x0135_3681 | 0x0225_3791 | 0x0603_752E | 0x0640_5E2E | 0x0645_3940
-        | 0x0645_4185 => (state(arg), 0),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite64") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite65") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite66") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite67") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersRecordedSite68") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersForwardedSite45") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersForwardedSite46") as u32 => (state(arg), 0),
         _ if c01_cache_slot(site).is_some() => (Semantic(u16::try_from(arg)?), 0),
         _ => anyhow::bail!("unknown display-grid read {site:08X}"),
     })
@@ -504,7 +492,7 @@ impl PhG1Buffers {
         let local = c01_cache_slot(site);
         let select = c01_select_slot(site);
         let any_owned = || {
-            PAIRS[..2]
+            (*PAIRS)[..2]
                 .iter()
                 .any(|&(root, _, _, _)| self.pairs.contains_key(&(image, root)))
         };
@@ -515,13 +503,13 @@ impl PhG1Buffers {
                 // The inlined cache alone allows a true unbound guest view.
                 // All other forwarded readers dereference the publication.
                 ensure!(
-                    !any_owned() || site == 0x0093_9CF8,
+                    !any_owned() || site == sv_core::sym!("Row180PhG1ReadersBuildC01ReadersSite103") as u32,
                     "C01 view was not published"
                 );
                 return Ok(STOCK);
             }
             ensure!(
-                cold(image, [C01_FORWARD, C01_FORWARD])?,
+                cold(image, [*C01_FORWARD, *C01_FORWARD])?,
                 "mixed C01 forwarded publication"
             );
             snap
@@ -567,13 +555,13 @@ impl PhG1Buffers {
 
         if let Some(slot) = select {
             c01_set_local(slot, Some(selection));
-        } else if site == 0x0628_A9D7 {
+        } else if site == sv_core::sym!("Row180PhG1ReadersBuildC01ReadersSite101") as u32 {
             ensure!(
-                cold(image, [C01_FORWARD, C01_FORWARD])?,
+                cold(image, [*C01_FORWARD, *C01_FORWARD])?,
                 "non-null stock C01 forward"
             );
             self.c01_forwarded.insert(image, selection);
-        } else if site != 0x0323_40C8 {
+        } else if site != sv_core::sym!("Row180PhG1ReadersBuildC01ReadersSite100") as u32 {
             let (operation, auxiliary) = c01_operation(site, arg)?;
             let k = (image, site, context);
             ensure!(
@@ -681,12 +669,12 @@ pub(crate) struct C23Read {
 /// (pair index, kind: 0 access, 1 semantic bind, 2 enumeration)
 fn c23_site(site: u32) -> Option<(u32, u8)> {
     Some(match site {
-        0x0023_CC3F => (3, 0),
-        0x0023_CCD6 => (4, 0),
-        0x0092_545B | 0x0092_557B => (3, 1),
-        0x0092_54CC | 0x0092_55E5 => (4, 1),
-        0x0640_5B51 => (3, 2),
-        0x0640_5B80 => (4, 2),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersC23Site77") as u32 => (3, 0),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersC23Site78") as u32 => (4, 0),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersC23Site79") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersC23Site81") as u32 => (3, 1),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersC23Site80") as u32 || candidate == sv_core::sym!("Row180PhG1ReadersC23Site82") as u32 => (4, 1),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersC23Site83") as u32 => (3, 2),
+        candidate if candidate == sv_core::sym!("Row180PhG1ReadersC23ResumeSite89") as u32 => (4, 2),
         _ => return None,
     })
 }

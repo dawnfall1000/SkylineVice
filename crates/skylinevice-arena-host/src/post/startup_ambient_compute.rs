@@ -38,19 +38,19 @@ const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const STOP: u32 = 2;
 
-pub(crate) const ARM: u32 = 0x02D7_5B5E;
-pub(crate) const JOIN: u32 = 0x02D7_5ECB;
-const ROOT_LIST: u32 = 0x0D0B_5510;
-const ROOT_ARGS: u32 = 0x0D0B_5518;
-const VIEW_LIST: u32 = 0x0D0B_5538;
-const VIEW_ARGS: u32 = 0x0D0B_5540;
-const EFFECT: u32 = 0x0D0B_5480;
-const TECHNIQUE_INDEX: u32 = 0x0D0B_5488;
-const QUALITY: u32 = 0x0D0B_548C;
-const SIZE_SOURCE: u32 = 0x0D0B_54E8;
-const QUALITY_TABLE: u32 = 0x0B3E_DC90;
+pub(crate) static ARM: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientGridArm") as u32);
+pub(crate) static JOIN: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeJoin") as u32);
+static ROOT_LIST: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("PrimTypedgridLifecycleThunkGlobal17") as u32);
+static ROOT_ARGS: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("PrimTypedgridDirectArgsRoot") as u32);
+static VIEW_LIST: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("PrimTypedgridDirectAlias") as u32);
+static VIEW_ARGS: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("PrimTypedgridDirectArgsAlias") as u32);
+static EFFECT: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeEffect") as u32);
+static TECHNIQUE_INDEX: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeTechniqueIndex") as u32);
+static QUALITY: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeQuality") as u32);
+static SIZE_SOURCE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeSizeSource") as u32);
+static QUALITY_TABLE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeQualityTable") as u32);
 /// Byte at `ymmword D0B5604 + 1`; the stock arm runs when it is 1.
-const MODE: u32 = 0x0D0B_5605;
+static MODE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeMode") as u32);
 
 /// Verified mounted identity of one compute program of this arm.
 #[derive(Clone, Copy, Debug)]
@@ -1417,7 +1417,7 @@ impl ClassifyTableWords {
     /// the resulting pair belongs to that frame, not to an arbitrary later arm.
     pub(crate) unsafe fn at_frame_publish(image: usize) -> Result<Self> {
         ensure!(image != 0, "missing title image for Classify bounds");
-        let z = [0x0E77_3DF8, 0x0E77_3E04]
+        let z = [sv_core::sym!("AmbientZLowerBound"), sv_core::sym!("AmbientZUpperBound")]
             .map(|elf| unsafe { ((image + SHIFT + elf) as *const i32).read_unaligned() });
         Ok(Self::from_engine_bounds(z))
     }
@@ -2107,11 +2107,11 @@ pub(crate) unsafe fn arm_shape(image: usize) -> Result<ArmShape> {
     let read_u16 = |a: usize| -> u16 { unsafe { (a as *const u16).read_unaligned() } };
     let read_u8 = |a: usize| -> u8 { unsafe { (a as *const u8).read() } };
     // 02D75C29..5B: quality clamped to [0, 3] (cmovge 3, andn sign).
-    let quality = (read_u32(at(QUALITY)) as i32).clamp(0, 3) as u32;
-    let classifier = read_u8(at(QUALITY_TABLE) + 16 * quality as usize + 0xc);
-    let effect = read_u64(at(EFFECT));
+    let quality = (read_u32(at(*QUALITY)) as i32).clamp(0, 3) as u32;
+    let classifier = read_u8(at(*QUALITY_TABLE) + 16 * quality as usize + 0xc);
+    let effect = read_u64(at(*EFFECT));
     ensure!(effect != 0, "ambient_map effect is not published");
-    let technique = read_u8(at(TECHNIQUE_INDEX)) as usize;
+    let technique = read_u8(at(*TECHNIQUE_INDEX)) as usize;
     let words = read_u64(effect + 0xc68);
     let entries = read_u64(effect + 0xc70);
     ensure!(
@@ -2124,7 +2124,7 @@ pub(crate) unsafe fn arm_shape(image: usize) -> Result<ArmShape> {
     let c = u32::from(classifier);
     let passes = [pass(9), pass(7 + c), pass(0x0b + 2 * c), pass(0x0a + 2 * c)];
     // 02D75C9A..CC8: ((width >> mip) >> 1 + 7) >> 3, square dispatch.
-    let source = read_u64(at(SIZE_SOURCE));
+    let source = read_u64(at(*SIZE_SOURCE));
     ensure!(source != 0, "ambient size source is not published");
     let descriptor = read_u64(source + 8);
     ensure!(descriptor != 0, "ambient size source has no descriptor");
@@ -2189,8 +2189,8 @@ static FORCE_NATIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 const LIVE_BYTES: usize = 0x120;
 /// `03184B3A..03184C03`: console access bookkeeping + the copy builder call
 /// that uploads the 0x120-byte payload of `[rbp-0x760]` into `D0B54A8`.
-pub(crate) const LIVE_UPLOAD: u32 = 0x0318_4B3A;
-pub(crate) const LIVE_UPLOAD_JOIN: u32 = 0x0318_4C03;
+pub(crate) static LIVE_UPLOAD: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeLiveWindowAnchor9") as u32);
+pub(crate) static LIVE_UPLOAD_JOIN: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("AmbientComputeLiveJoin") as u32);
 const LIVE_PAYLOAD_BELOW_RBP: usize = 0x760;
 
 /// One frame's `D0B54A8` payload, copied at the engine's upload phase.
@@ -2207,7 +2207,7 @@ unsafe fn rd<T: Copy>(address: usize) -> T {
 /// The width the engine writes at payload `+0xC` (`0318459A..031845C3`): the
 /// `D0B54E8` descriptor width shifted by its mip, at least 1.
 unsafe fn authored_width(image: usize) -> Result<u32> {
-    let source = unsafe { rd::<usize>(image + SHIFT + SIZE_SOURCE as usize) };
+    let source = unsafe { rd::<usize>(image + SHIFT + *SIZE_SOURCE as usize) };
     ensure!(source != 0, "ambient size source is not published");
     let descriptor = unsafe { rd::<usize>(source + 8) };
     ensure!(descriptor != 0, "ambient size source has no descriptor");
@@ -2297,7 +2297,7 @@ pub(crate) fn clear_live() {
 }
 
 fn native_cells(image: usize) -> bool {
-    [ROOT_LIST, VIEW_LIST, ROOT_ARGS, VIEW_ARGS]
+    [*ROOT_LIST, *VIEW_LIST, *ROOT_ARGS, *VIEW_ARGS]
         .into_iter()
         .any(|elf| grid::identity(Cell { image, elf }).is_some())
 }
@@ -2350,7 +2350,7 @@ unsafe fn arm_inputs(image: usize, tls: usize) -> Result<ArmInputs> {
     let ctx = unsafe { rd::<usize>(tls - 0x28) };
     ensure!(ctx != 0, "no renderer context at TLS-0x28");
     // SRT+0x30: the bound camera block (0013799D/001379A5 publish it).
-    let semantic = usize::from(unsafe { rd::<u16>(image + SHIFT + 0x0E3D_1D12) });
+    let semantic = usize::from(unsafe { rd::<u16>(image + SHIFT + sv_core::sym!("AmbientLiveUploadSemantic")) });
     ensure!(semantic != 0, "camera block semantic 07487391 is unresolved");
     let slot = semantic >> 2;
     let block = unsafe { rd::<usize>(ctx + 0x5540 + 8 * slot) };
@@ -2363,7 +2363,7 @@ unsafe fn arm_inputs(image: usize, tls: usize) -> Result<ArmInputs> {
     });
     let table = unsafe { ClassifyTableWords::at_frame_publish(image)? };
     // table+0x60: the average-luminance ring element the frame binder chose.
-    let ring = unsafe { rd::<u32>(image + SHIFT + 0x0BF0_3ABC) } as usize;
+    let ring = unsafe { rd::<u32>(image + SHIFT + sv_core::sym!("AmbientLiveUploadRingIndex")) } as usize;
     ensure!(ring < 2, "luminance ring index {ring} out of range");
     let luminance = crate::startup_luminance_resources::luminance_buffer(
         image,
@@ -2373,9 +2373,9 @@ unsafe fn arm_inputs(image: usize, tls: usize) -> Result<ArmInputs> {
     // table+0x80: the rotating frame-constant row of this thread's phase.
     let phase = usize::from(unsafe { rd::<u8>(tls - 324) })
         + usize::from(unsafe { rd::<u8>(tls - 1016) });
-    let frame_row_728 = unsafe { rd::<u32>(image + SHIFT + 0x0C03_2C40 + 2044 * phase + 0x728) };
+    let frame_row_728 = unsafe { rd::<u32>(image + SHIFT + sv_core::sym!("AmbientLiveUploadFrameRows") + 2044 * phase + 0x728) };
     // table+0xb60: the engine CPU block BE3CE20.
-    let base = image + SHIFT + 0x0BE3_CE20;
+    let base = image + SHIFT + sv_core::sym!("MenuWitnessR56MenuN5Operand0BE3CE20");
     let block_words = unsafe { [rd::<u32>(base + 0xadc), rd::<u32>(base + 0xae0), rd::<u32>(base + 0xb10)] };
     Ok(ArmInputs {
         shape,
@@ -2412,7 +2412,7 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
     let ambient_width = u32::from_le_bytes(inputs.payload[0xc..0x10].try_into().unwrap());
 
     // Sampled `25C9B0D4` (id BE453D0): BE45A28, created at 06418B02 (format 0x1A).
-    let wrapper = unsafe { rd::<usize>(image + SHIFT + 0x0BE4_5A28) };
+    let wrapper = unsafe { rd::<usize>(image + SHIFT + sv_core::sym!("AmbientLiveUploadWrapperCell")) };
     ensure!(wrapper != 0, "sky texture BE45A28 is not published");
     ensure!(
         unsafe { rd::<u8>(wrapper + 0x13) } == 0x1a,
@@ -2423,12 +2423,12 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
     let texture = chokes::resolve_binding(image, unsafe { rd::<usize>(backing + 0x28) })?
         .context("sky texture BE45A28 is a stock texture")?;
     // Output UAV `[D0B5520]`: default alias of `[D0B54E8]`'s backing (format 0x0A).
-    let output_object = unsafe { rd::<usize>(image + SHIFT + SIZE_SOURCE as usize) };
+    let output_object = unsafe { rd::<usize>(image + SHIFT + *SIZE_SOURCE as usize) };
     ensure!(
         output_object != 0 && unsafe { rd::<u8>(output_object + 0x13) } == 0x0a,
         "ambient output texture D0B54E8 is not engine format 0x0A"
     );
-    let uav_record = unsafe { rd::<usize>(image + SHIFT + 0x0D0B_5520) };
+    let uav_record = unsafe { rd::<usize>(image + SHIFT + sv_core::sym!("AmbientLiveUploadUavRecord")) };
     ensure!(uav_record != 0, "ambient output alias D0B5520 is not published");
     let uav = chokes::resolve_binding(image, uav_record)?
         .context("ambient output alias D0B5520 is a stock view")?;
@@ -2621,7 +2621,7 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_grid_arm(
     if image == 0 || wrapper == 0 {
         return STOP;
     }
-    let mode = unsafe { ((image + SHIFT + MODE as usize) as *const u8).read() };
+    let mode = unsafe { ((image + SHIFT + *MODE as usize) as *const u8).read() };
     if mode != 1 {
         return STOP; // The thunk is placed after the stock mode test.
     }
@@ -2719,7 +2719,7 @@ mod tests {
     #[test]
     fn live_upload_captures_the_engine_payload() {
         use std::sync::atomic::Ordering;
-        let mut image = vec![0u8; SHIFT + SIZE_SOURCE as usize + 0x100];
+        let mut image = vec![0u8; SHIFT + *SIZE_SOURCE as usize + 0x100];
         let base = image.as_mut_ptr() as usize;
         let put = |a: usize, v: &[u8]| unsafe {
             std::ptr::copy_nonoverlapping(v.as_ptr(), a as *mut u8, v.len())
@@ -2731,7 +2731,7 @@ mod tests {
         put(obj + 8, &desc.to_le_bytes());
         put(obj + 0x12, &[1 << 1]); // mip 1
         put(desc + 0x38, &64u16.to_le_bytes());
-        put(base + SHIFT + SIZE_SOURCE as usize, &obj.to_le_bytes());
+        put(base + SHIFT + *SIZE_SOURCE as usize, &obj.to_le_bytes());
         // Guest frame: payload at RBP-0x760; TLS-0x28 -> renderer context.
         let mut stack = vec![0u8; 0x900];
         let frame = stack.as_mut_ptr() as usize + 0x800;
@@ -2767,7 +2767,7 @@ mod tests {
     #[test]
     fn arm_shape_reads_engine_selection() {
         // Sparse image covering the cells the arm reads.
-        let len = SHIFT + EFFECT as usize + 0x200;
+        let len = SHIFT + *EFFECT as usize + 0x200;
         let mut image = vec![0u8; len];
         let base = image.as_mut_ptr() as usize;
         let mut object = vec![0u8; 0x2000];
@@ -2788,10 +2788,10 @@ mod tests {
         put(obj + 0x1008, &(obj + 0x1800).to_le_bytes());
         put(obj + 0x1012, &[2 << 1]); // mip 2
         put(obj + 0x1838, &512u16.to_le_bytes());
-        put(cell(EFFECT), &obj.to_le_bytes());
-        put(cell(SIZE_SOURCE), &(obj + 0x1000).to_le_bytes());
-        put(cell(QUALITY), &7u32.to_le_bytes()); // clamps to 3
-        put(cell(QUALITY_TABLE) + 16 * 3 + 0xc, &[1]);
+        put(cell(*EFFECT), &obj.to_le_bytes());
+        put(cell(*SIZE_SOURCE), &(obj + 0x1000).to_le_bytes());
+        put(cell(*QUALITY), &7u32.to_le_bytes()); // clamps to 3
+        put(cell(*QUALITY_TABLE) + 16 * 3 + 0xc, &[1]);
         let shape = unsafe { arm_shape(base) }.unwrap();
         assert_eq!(
             shape,
@@ -2802,14 +2802,14 @@ mod tests {
                 classify_groups: (512 / 4 / 2 + 7) / 8,
             }
         );
-        put(cell(QUALITY), &(-5i32).to_le_bytes());
-        put(cell(QUALITY_TABLE) + 0xc, &[0]);
+        put(cell(*QUALITY), &(-5i32).to_le_bytes());
+        put(cell(*QUALITY_TABLE) + 0xc, &[0]);
         let shape = unsafe { arm_shape(base) }.unwrap();
         assert_eq!((shape.quality, shape.passes), (0, [9, 7, 11, 10]));
         // Stock grid cells: the arm entry keeps stock without reading further.
-        put(cell(MODE), &[1]);
+        put(cell(*MODE), &[1]);
         assert_eq!(unsafe { skylinevice_ambient_grid_arm(base, 1, 0) }, STOCK);
-        put(cell(MODE), &[0]);
+        put(cell(*MODE), &[0]);
         assert_eq!(unsafe { skylinevice_ambient_grid_arm(base, 1, 0) }, STOP);
         drop(object);
     }
@@ -3536,7 +3536,7 @@ mod tests {
             );
         }
         let submitted = unsafe { submit_on_lane(stand_in.as_mut_ptr(), 1, frames, frame.key())? };
-        let stamp = u64::from_le_bytes(stand_in[0x0e3c_ed08..0x0e3c_ed10].try_into().unwrap());
+        let stamp = u64::from_le_bytes(stand_in[(sv_core::sym!("AmbientComputeAddress0E3BED08") + 0x10000)..(sv_core::sym!("AmbientComputeAddress0E3BED10") + 0x10000)].try_into().unwrap());
         assert!(frames.wait_complete(submitted, 10_000_000_000)?);
         assert_eq!(
             sv_frame::startup_frame_completion::query_completion(stamp)?,
@@ -3881,7 +3881,7 @@ mod tests {
                 // Lane 0 publication slot in a zeroed stand-in image.
                 let mut fake = vec![0u8; 0x0e3d_0000];
                 let submitted = submit_on_lane(fake.as_mut_ptr(), 0, &mut frames, frame.key())?;
-                let stamp = u64::from_le_bytes(fake[0x0e3c_ed00..0x0e3c_ed08].try_into().unwrap());
+                let stamp = u64::from_le_bytes(fake[(sv_core::sym!("AmbientComputeAddress0E3BED00") + 0x10000)..(sv_core::sym!("AmbientComputeAddress0E3BED08") + 0x10000)].try_into().unwrap());
                 assert!(frames.wait_complete(submitted, 10_000_000_000)?);
                 let done = sv_frame::startup_frame_completion::query_completion(stamp)?;
                 assert_eq!(

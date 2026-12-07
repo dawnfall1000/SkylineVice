@@ -37,8 +37,14 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 const PE: usize = 0x10000;
-pub(crate) const SAMPLED_ENTRY: u32 = 0x0386_8860;
+pub(crate) static SAMPLED_ENTRY: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("CreateKeyedSampledColorTexture") as u32);
+// Stock fixture for the out-of-module test; runtime dispatch uses the symbol.
+#[cfg(test)]
 pub(crate) const INTERN_ENTRY: u32 = 0x0851_4dc0;
+
+pub(crate) fn intern_entry_site() -> u32 {
+    sv_core::sym!("InternShaderStageCombination") as u32
+}
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
 const STOP: u32 = 2;
@@ -48,22 +54,26 @@ static COMBO_VTABLE_ELF: sv_core::startup_symbols::Address =
 /// Return words of the admitted `03868860` calls (sorted): `02750F2B/FFC` (trail-map group,
 /// r25 c4) and the `0649AA30` calls. Of the c26 bank (`03868845` tail jump) only the LUT
 /// return word `038648A5` is admitted.
-pub(crate) const SAMPLED_RETURNS: &[u32] = &[
-    0x0275_0f30,
-    0x0275_1001,
+pub(crate) static SAMPLED_RETURNS: std::sync::LazyLock<[u32; 8]> = std::sync::LazyLock::new(|| {
+    let mut returns = [
+    sv_core::sym!("PrimKeyedextraAddress02750F30") as u32,
+    sv_core::sym!("PrimKeyedextraAddress02751001") as u32,
     // r26-s1: the C26 LUT `0D6FF3F8` (key 0x6E0025, 128x128, engine 0x0A, 7 mips, usage
     // 0xA8) reaches `03868860` through the `03868800` tail jump, so the return word is the
     // `038648A0` call in `03864800`. Witnessed (r25-witness, quality 1, edi 1, esi 0x80).
     // Only reached while the C26 planner is disarmed or replays stock; the armed planner
     // skips `03864800` entirely, so there is no second owner. Stock runs first; the native
     // image is published under the stock backing (additive, stock readers unchanged).
-    0x0386_48a5,
-    0x0649_abff,
-    0x0649_ac45,
-    0x0649_ac8c,
-    0x0649_acce,
-    0x0649_ad15,
+    sv_core::sym!("PrimKeyedextraAddress038648A5") as u32,
+    sv_core::sym!("PrimKeyedextraAddress0649ABFF") as u32,
+    sv_core::sym!("PrimKeyedextraAddress0649AC45") as u32,
+    sv_core::sym!("PrimKeyedextraAddress0649AC8C") as u32,
+    sv_core::sym!("PrimKeyedextraAddress0649ACCE") as u32,
+    sv_core::sym!("PrimKeyedextraAddress0649AD15") as u32,
 ];
+    returns.sort_unstable();
+    returns
+});
 
 mod spill {
     pub const RDI: usize = 0x20;
@@ -122,7 +132,7 @@ unsafe fn read_combination(image: usize, record: usize, caller: u32) -> Option<S
     unsafe {
         // 08515646 increments dword +0x70. The high dword at +0x74
         // is the stage mask (see 08515220), not part of the refcount.
-        if get::<usize>(record, 0) != image + PE + (*COMBO_VTABLE_ELF) || get::<u32>(record, 112) == 0 {
+        if get::<usize>(record, 0) != image + PE + *COMBO_VTABLE_ELF || get::<u32>(record, 112) == 0 {
             return None;
         }
         let mut stages = [0usize; 5];
@@ -242,8 +252,8 @@ pub unsafe extern "sysv64" fn skylinevice_prim_keyedextra_entry(
         return STOCK;
     };
     match entry {
-        SAMPLED_ENTRY => {
-            if SAMPLED_RETURNS.binary_search(&caller).is_err() {
+        candidate if candidate == *SAMPLED_ENTRY => {
+            if (&*SAMPLED_RETURNS as &[u32]).binary_search(&caller).is_err() {
                 return STOCK;
             }
             let (first, last) = (reg(spill::RDI) as u32, reg(spill::RSI) as u32);
@@ -294,7 +304,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_keyedextra_entry(
             unsafe { ((spill + spill::RAX) as *mut u64).write_unaligned(wrapper as u64) };
             DONE
         }
-        INTERN_ENTRY => {
+        candidate if candidate == intern_entry_site() => {
             let stock: InternFn = unsafe { std::mem::transmute(trampoline) };
             let record = unsafe {
                 stock(
@@ -325,18 +335,18 @@ mod tests {
 
     #[test]
     fn return_table_sorted_and_excludes_other_owners() {
-        assert!(SAMPLED_RETURNS.binary_search(&0x0275_0f30).is_ok());
-        assert!(SAMPLED_RETURNS.binary_search(&0x0275_1001).is_ok());
-        assert!(SAMPLED_RETURNS.windows(2).all(|w| w[0] < w[1]));
-        assert!(SAMPLED_RETURNS.binary_search(&0x0386_48a5).is_ok());
-        for owned in [0x0386_8845u32, 0x0386_4939, 0x0386_4a1a] {
-            assert!(SAMPLED_RETURNS.binary_search(&owned).is_err());
+        assert!((&*SAMPLED_RETURNS as &[u32]).binary_search(&(sv_core::sym!("PrimKeyedextraAddress02750F30") as u32)).is_ok());
+        assert!((&*SAMPLED_RETURNS as &[u32]).binary_search(&(sv_core::sym!("PrimKeyedextraAddress02751001") as u32)).is_ok());
+        assert!((&*SAMPLED_RETURNS as &[u32]).windows(2).all(|w| w[0] < w[1]));
+        assert!((&*SAMPLED_RETURNS as &[u32]).binary_search(&(sv_core::sym!("PrimKeyedextraAddress038648A5") as u32)).is_ok());
+        for owned in [sv_core::sym!("PrimKeyedextraAddress03868845") as u32, sv_core::sym!("PrimKeyedextraAddress03864939") as u32, sv_core::sym!("PrimKeyedextraAddress03864A1A") as u32] {
+            assert!((&*SAMPLED_RETURNS as &[u32]).binary_search(&owned).is_err());
         }
     }
 
     fn record(image: usize, mem: &mut [u64; 0x40], hash: u64) -> usize {
         mem.fill(0);
-        mem[0] = (image + PE + (*COMBO_VTABLE_ELF)) as u64;
+        mem[0] = (image + PE + *COMBO_VTABLE_ELF) as u64;
         mem[1] = 0x1111;
         mem[5] = 0x5555;
         mem[12] = 0x6666; // +96 state
@@ -351,20 +361,20 @@ mod tests {
         let image = 0x4000_0000usize;
         let mut mem = [0u64; 0x40];
         let rec = record(image, &mut mem, 0xabcdef);
-        publish_combination(image, 0x0851_fc75, rec).unwrap();
+        publish_combination(image, sv_core::sym!("PrimKeyedextraAddress0851FC75") as u32, rec).unwrap();
         let live = stage_combinations(image);
         assert_eq!(live.len(), 1);
         assert_eq!((live[0].stages[0], live[0].stages[4], live[0].state, live[0].hash), (0x1111, 0x5555, 0x6666, 0xabcdef));
         // Idempotent for the same stock cache hit.
         let generation = live[0].generation;
-        publish_combination(image, 0x0851_fc75, rec).unwrap();
+        publish_combination(image, sv_core::sym!("PrimKeyedextraAddress0851FC75") as u32, rec).unwrap();
         assert_eq!(stage_combinations(image)[0].generation, generation);
         assert_eq!((live[0].stage_flags, live[0].stage_count_tag), (5, 3));
         // A retired record can retain the stage mask, but must not be used.
         mem[14] &= 0xffff_ffff_0000_0000;
         assert!(stage_combinations(image).is_empty());
         mem[14] |= 1;
-        publish_combination(image, 0x0851_fc75, rec).unwrap();
+        publish_combination(image, sv_core::sym!("PrimKeyedextraAddress0851FC75") as u32, rec).unwrap();
         assert_ne!(stage_combinations(image)[0].generation, generation);
         // Record freed and reused with another hash: dropped on read.
         mem[13] = 0x99;

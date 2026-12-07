@@ -8,19 +8,20 @@ use ash::{Device, Instance, vk};
 use std::ptr;
 use std::sync::{Arc, Mutex};
 
-const SHELL: usize = 0x0C57_D720 + 0x10000;
+static SHELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayBuffersAddress0C57D720") + 0x10000);
 const PARAMETERS: usize = 0x48;
 const WORK: usize = 0x50;
 const WORK_VIEW: usize = 0x58;
 const BYTES: usize = 2 * 16;
 const FORMAT: vk::Format = vk::Format::R32G32B32A32_SFLOAT;
 
-const WORK_FACTORY: u32 = 0x025D_6B24;
-const VIEW_FACTORY: u32 = 0x025D_6B50;
-const PARAMETERS_FACTORY: u32 = 0x025D_6CAC;
-const RETIRE_VIEW: u32 = 0x0386_53A4;
-const RETIRE_WORK: u32 = 0x0386_53BB;
-const RETIRE_PARAMETERS: u32 = 0x0386_53D2;
+static WORK_FACTORY: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("NestedDisplayBuffersFactoriesAnchor1") as u32);
+static VIEW_FACTORY: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("NestedDisplayBuffersFactoriesAnchor2") as u32);
+static PARAMETERS_FACTORY: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("NestedDisplayBuffersFactoriesAnchor3") as u32);
+static RETIRE_VIEW: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("NestedDisplayBuffersRetireLoadsAnchor4") as u32);
+static RETIRE_WORK: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("NestedDisplayBuffersRetireLoadsAnchor5") as u32);
+static RETIRE_PARAMETERS: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("NestedDisplayBuffersRetireLoadsAnchor6") as u32);
 
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -179,14 +180,14 @@ unsafe fn prepare(
     saved: usize,
     frame: usize,
 ) -> Result<u32> {
-    if image == 0 || image.checked_add(SHELL) != Some(shell) {
+    if image == 0 || image.checked_add(*SHELL) != Some(shell) {
         return Ok(STOCK);
     }
     let mut owner = BANK
         .lock()
         .map_err(|_| anyhow::anyhow!("display buffer lock poisoned"))?;
     let slots = unsafe { stock_slots(shell) };
-    if owner.is_none() && (site != WORK_FACTORY || slots != [0; 3]) {
+    if owner.is_none() && (site != *WORK_FACTORY || slots != [0; 3]) {
         return Ok(STOCK);
     }
     ensure!(
@@ -203,7 +204,7 @@ unsafe fn prepare(
     ensure!(bank.image == image, "display buffer bank image changed");
     // _SAVE exposes original register arguments and pre-CALL outgoing stack arguments.
     let arg = |offset| unsafe { word(saved, offset) };
-    if site == VIEW_FACTORY {
+    if site == *VIEW_FACTORY {
         ensure!(
             bank.view_pending,
             "display buffer view producer is out of order"
@@ -248,7 +249,7 @@ unsafe fn prepare(
         "display buffer factory input changed at ELF {site:08X}"
     );
     match site {
-        WORK_FACTORY => {
+        candidate if candidate == *WORK_FACTORY => {
             ensure!(
                 !bank.view_pending && arg(0x38) == 0,
                 "display work buffer initialization changed"
@@ -258,7 +259,7 @@ unsafe fn prepare(
             bank.view_pending = true;
             Ok(if bank.work.is_some() { NATIVE } else { NULL })
         }
-        PARAMETERS_FACTORY => {
+        candidate if candidate == *PARAMETERS_FACTORY => {
             let record = frame.checked_sub(0x68).context("invalid parameter frame")?;
             let data = frame.checked_sub(0x40).context("invalid parameter data")?;
             ensure!(
@@ -308,18 +309,18 @@ pub unsafe fn retire_nested_display_buffer(
     let Some(bank) = owner.as_mut() else {
         return true;
     };
-    if bank.image != image || unsafe { stock_slots(image + SHELL) } != [0; 3] {
+    if bank.image != image || unsafe { stock_slots(image + *SHELL) } != [0; 3] {
         eprintln!("SkylineVice display buffer retirement mismatch at ELF {site:08X}");
         return false;
     }
     match site {
-        RETIRE_VIEW => {
+        candidate if candidate == *RETIRE_VIEW => {
             bank.explicit_view.take();
         }
-        RETIRE_WORK if bank.explicit_view.is_none() => {
+        candidate if (candidate == *RETIRE_WORK) && (bank.explicit_view.is_none()) => {
             bank.work.take();
         }
-        RETIRE_PARAMETERS if bank.explicit_view.is_none() && bank.work.is_none() => {
+        candidate if (candidate == *RETIRE_PARAMETERS) && (bank.explicit_view.is_none() && bank.work.is_none()) => {
             owner.take();
         }
         _ => return false,
@@ -332,8 +333,8 @@ pub fn check_nested_display_buffer_read(
     site: u32,
 ) -> bool {
     let binding = match site {
-        0x0384_A816 => DisplayBufferBinding::WorkInline,
-        0x0384_787C | 0x0384_7957 | 0x0384_7B32 => DisplayBufferBinding::WorkExplicit,
+        candidate if candidate == sv_core::sym!("NestedDisplayBuffersReadsAnchor10") as u32 => DisplayBufferBinding::WorkInline,
+        candidate if candidate == sv_core::sym!("NestedDisplayBuffersReadsAnchor7") as u32 || candidate == sv_core::sym!("NestedDisplayBuffersReadsAnchor8") as u32 || candidate == sv_core::sym!("NestedDisplayBuffersReadsAnchor9") as u32 => DisplayBufferBinding::WorkExplicit,
         _ => return false,
     };
     if matches!(acquire(image, binding), Ok(None)) {
