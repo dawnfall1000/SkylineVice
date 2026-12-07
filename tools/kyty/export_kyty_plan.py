@@ -297,6 +297,47 @@ def lower_tls_idioms(svtext, sv_rva, *, first_only=False):
     return bytes(code), fixups, sites, unresolved
 
 
+# Second AnyPS5 TLS shape emitted by installer thunks (attach_ps5_arena.py qr effect,
+# attach_ps5_row180_post_depth_mode7.py): the TLS index comes from the image's own
+# PE32+ TLS directory, with rdi = image base:
+#   mov eax,[rdi+3Ch] / mov eax,[rdi+rax+0D0h] / test eax,eax / jz reject
+#   mov rax,[rdi+rax+10h] / mov eax,[rax] / mov r10,gs:[58h] / test r10,r10 / jz reject
+#   mov rax,[r10+rax*8] / test rax,rax / jz reject           -> rax = AnyPS5 TLS block
+# Under Kyty the PE headers are not mapped and there is no TEB TLS array, so the
+# whole 56-byte span becomes rax = gs:[tcb] - TLS_BLOCK; the reject branches cannot
+# fire with a live TCB. r10 holds the TEB array afterwards; the span is refused if
+# anything reads r10 before writing it.
+_PE_TLS_DIRECTORY = re.compile(
+    rb"\x8b\x47\x3c\x8b\x84\x07\xd0\x00\x00\x00\x85\xc0\x0f\x84....\x48\x8b\x44\x07\x10\x8b\x00"
+    rb"\x65\x4c\x8b\x14\x25\x58\x00\x00\x00\x4d\x85\xd2\x0f\x84....\x49\x8b\x04\xc2\x48\x85\xc0"
+    rb"\x0f\x84....", re.S)
+
+
+def lower_pe_tls_directory(code, base_rva):
+    from iced_x86 import Decoder, InstructionInfoFactory, Register, RegisterExt, OpAccess
+    code = bytearray(code)
+    info = InstructionInfoFactory()
+    fixups, sites = [], []
+    for match in list(_PE_TLS_DIRECTORY.finditer(bytes(code))):
+        start, end = match.start(), match.end()
+        for nxt in Decoder(64, bytes(code[end:end + 160]), ip=base_rva + end):
+            used = info.info(nxt)
+            regs = {(RegisterExt.full_register(r.register), r.access) for r in used.used_registers()}
+            if any(reg == Register.R10 and acc in (OpAccess.READ, OpAccess.READ_WRITE, OpAccess.COND_READ,
+                                                     OpAccess.READ_COND_WRITE) for reg, acc in regs):
+                fail(f"PE-TLS-directory idiom at {base_rva + start:#x}: r10 read at {nxt.ip:#x}")
+            if any(reg == Register.R10 and acc == OpAccess.WRITE for reg, acc in regs) or nxt.flow_control != 0:
+                break
+        mov = b"\x65\x48\x8b\x04\x25\x00\x00\x00\x00"                  # mov rax, gs:[tcb]
+        lea = b"\x48\x8d\x80" + struct.pack("<i", -TLS_BLOCK)         # lea rax, [rax-TLS_BLOCK]
+        rest = (end - start) - len(mov) - len(lea)
+        jmp = b"\xeb" + bytes([rest - 2])                              # skip the dead tail
+        code[start:end] = mov + lea + jmp + b"\xcc" * (rest - 2)
+        fixups.append(base_rva + start + 5)
+        sites.append({"rva": f"{base_rva + start:#x}", "len": end - start, "dest": "RAX", "shape": "pe-tls-directory"})
+    return bytes(code), fixups, sites
+
+
 # Inline installer caves are not a linear instruction stream: seed the decode
 # at the exact 9-byte GS TLS-array load, only where attachment changed bytes.
 _INLINE_TLS_ARRAY = re.compile(rb"\x65[\x48\x4c]\x8b[\x04\x0c\x14\x1c\x24\x2c\x34\x3c]\x25\x58\x00\x00\x00")
@@ -433,6 +474,15 @@ def build_plan(elf, stock, attached, accept_unmapped=()):
         fail(f"{len(bad)} .svtext references are AnyPS5-relinker specific")
 
     svtext, tls_fixups, tls_sites, tls_unresolved = lower_tls_idioms(svb, sv[1])
+    svtext, dir_fixups, dir_sites = lower_pe_tls_directory(svtext, sv[1])
+    tls_fixups += dir_fixups
+    tls_sites += dir_sites
+    if _PE_TLS_DIRECTORY.search(bytes(att_text)):
+        fail("PE-TLS-directory idiom in ELF text caves is not lowered yet")
+    # Every remaining TEB TLS-array load in .svtext would read Windows' TEB under Kyty.
+    leftover = [sv[1] + m.start() for m in _INLINE_TLS_ARRAY.finditer(svtext)]
+    if leftover:
+        fail(f".svtext still loads gs:[58h] at {', '.join(hex(r) for r in leftover[:8])}")
     for _, _, fixup, site, unresolved in inline:
         tls_fixups.append(fixup)
         tls_sites.append({**site, "section": "inline text"})
