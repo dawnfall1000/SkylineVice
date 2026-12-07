@@ -395,6 +395,12 @@ impl SceneAttachment {
             (0x0a, 0x28, StartupClear::Color([0.0, 0.0, 0.0, 0.0])) => (
                 vk::Format::R16G16B16A16_SFLOAT, sampled | color, vk::ImageAspectFlags::COLOR,
             ),
+            // Engine usage bit 0x80 (written as storage): same root with STORAGE.
+            (0x0a, 0xa8, StartupClear::Color([0.0, 0.0, 0.0, 0.0])) => (
+                vk::Format::R16G16B16A16_SFLOAT,
+                sampled | color | vk::ImageUsageFlags::STORAGE,
+                vk::ImageAspectFlags::COLOR,
+            ),
             (0x23, 0x28, StartupClear::Color([0.0, 0.0, 0.0, 0.0])) => (
                 vk::Format::R16G16_UNORM, sampled | color, vk::ImageAspectFlags::COLOR,
             ),
@@ -413,6 +419,18 @@ impl SceneAttachment {
         };
         let primary = unsafe { OwnedAttachment::create(instance, physical, device, spec) }?;
         Ok(Self { depth_aliases: None, primary })
+    }
+
+    /// Full-range STORAGE view of the root for engine storage requests on a
+    /// root created with `STORAGE` usage (engine usage bit `0x80`).
+    pub unsafe fn create_transient_storage_view(&self) -> Result<TransientStorageView> {
+        ensure!(
+            self.primary.spec.usage.contains(vk::ImageUsageFlags::STORAGE),
+            "attachment was created without STORAGE usage"
+        );
+        Ok(TransientStorageView(unsafe {
+            OwnedImageView::create(&self.primary, vk::ImageUsageFlags::STORAGE)
+        }?))
     }
 
     /// Usage of the published image (COLOR_ATTACHMENT | SAMPLED for the 0x1C/0x28 scene color).
@@ -455,6 +473,14 @@ impl SceneAttachment {
 }
 
 pub struct TransientSampledView(OwnedImageView);
+
+pub struct TransientStorageView(OwnedImageView);
+
+impl TransientStorageView {
+    pub fn handle(&self) -> vk::ImageView {
+        self.0.view
+    }
+}
 
 impl TransientSampledView {
     pub fn handle(&self) -> vk::ImageView {

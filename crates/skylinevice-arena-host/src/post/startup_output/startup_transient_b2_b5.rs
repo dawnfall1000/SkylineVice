@@ -133,10 +133,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_b2_b5_transient_attachment(
             }?;
             // The final particle bind reads the stock backing's default
             // sampled view for both independent color targets.
-            let sampled = [*DEPTH_FACTORY, *COMPANION_FACTORY, *SECOND_ATTACHMENT_FACTORY]
-                .contains(&(factory as usize))
-            .then(|| unsafe { primary.create_transient_sampled_view() })
-            .transpose()?;
+            // Every B2-B5 image is created SAMPLED. The planner records a sampled view
+            // request on the color and optional targets as well (row 252 F08 views on
+            // the 0x57 ordinals 1/5/7 were refused "prebound image lacks SAMPLED"
+            // because only the other six published one).
+            let sampled = Some(unsafe { primary.create_transient_sampled_view() }?);
             Ok(Arc::new(NativeAttachment { primary, sampled }))
         })?;
         let binding = owner.primary.binding();
@@ -373,8 +374,8 @@ pub(crate) unsafe fn publish_record(
     );
     match recipe.ordinal {
         1 | 5 | 7 => ensure!(
-            owner.views.attachment.is_some(),
-            "stock transient {id:#x} has no attachment for the particle context"
+            owner.views.attachment.is_some() && owner.views.sampled.is_some(),
+            "stock transient {id:#x} has no attachment or sampled view for the particle context"
         ),
         2 | 3 | 4 | 6 | 8 | 9 => ensure!(
             owner.views.attachment.is_some() && owner.views.sampled.is_some(),

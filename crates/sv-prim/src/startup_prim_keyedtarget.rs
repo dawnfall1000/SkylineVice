@@ -686,6 +686,7 @@ pub struct NativeTexture {
     extent: vk::Extent3D,
     layers: u32,
     mips: u32,
+    reinterpret_formats: [vk::Format; 3],
 }
 
 impl NativeTexture {
@@ -749,18 +750,54 @@ pub unsafe fn create_texture(
             vkr.features,
             features
         );
-        let mutable = vkr.storage_format.is_some_and(|f| f != vkr.format);
-        let view_formats = [vkr.format, vkr.storage_format.unwrap_or(vkr.format)];
-        if mutable {
+        let mutable_storage = vkr.storage_format.is_some_and(|f| f != vkr.format);
+        if mutable_storage {
             let storage = instance
-                .get_physical_device_format_properties(physical, view_formats[1])
+                .get_physical_device_format_properties(physical, vkr.storage_format.unwrap_or(vkr.format))
                 .optimal_tiling_features;
             ensure!(
                 storage.contains(vk::FormatFeatureFlags::STORAGE_IMAGE),
                 "{:?} storage sibling lacks STORAGE_IMAGE",
-                view_formats[1]
+                vkr.storage_format.unwrap_or(vkr.format)
             );
         }
+        // Format list: root, storage sibling, and sampled reinterpretations.
+        let mut view_formats = vec![vkr.format];
+        if let Some(sibling) = vkr.storage_format.filter(|f| *f != vkr.format) {
+            view_formats.push(sibling);
+        }
+        let mut reinterpret = [vk::Format::UNDEFINED; 3];
+        let mut extra = Vec::new();
+        for &candidate in sampled_reinterpretations(vkr.format) {
+            let features = instance
+                .get_physical_device_format_properties(physical, candidate)
+                .optimal_tiling_features;
+            if recipe.depth() || !features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE) {
+                continue;
+            }
+            // Query with the complete list; an unsupported combination just means the
+            // owner does not promise the view (the placement refuses explicitly).
+            let mut trial = view_formats.clone();
+            trial.push(candidate);
+            let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&trial);
+            let info = vk::PhysicalDeviceImageFormatInfo2::default()
+                .format(vkr.format)
+                .ty(vkr.image_type)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(vkr.usage)
+                .flags(vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE)
+                .push_next(&mut list);
+            let mut out = vk::ImageFormatProperties2::default();
+            if instance
+                .get_physical_device_image_format_properties2(physical, &info, &mut out)
+                .is_ok()
+            {
+                view_formats.push(candidate);
+                reinterpret[extra.len()] = candidate;
+                extra.push(candidate);
+            }
+        }
+        let mutable = view_formats.len() > 1;
         let flags = if mutable {
             vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE
         } else {
@@ -836,6 +873,7 @@ pub unsafe fn create_texture(
             extent: vkr.extent,
             layers: vkr.layers,
             mips: vkr.mips,
+            reinterpret_formats: reinterpret,
         };
         let requirements = device.get_image_memory_requirements(texture.image);
         let memory = instance.get_physical_device_memory_properties(physical);
@@ -1052,6 +1090,28 @@ pub struct KeyedImageInfo {
     pub extent: vk::Extent3D,
     pub layers: u32,
     pub mips: u32,
+    /// Extra formats of the image's `VkImageFormatListCreateInfo` that are not the
+    /// root format (`UNDEFINED` pads). The image was created MUTABLE_FORMAT +
+    /// EXTENDED_USAGE with exactly these, so a SAMPLED view in any of them is valid.
+    pub reinterpret_formats: [vk::Format; 3],
+}
+
+impl KeyedImageInfo {
+    /// True when this exact image may be viewed (SAMPLED only) as `format`.
+    pub fn views_as(&self, format: vk::Format) -> bool {
+        format != vk::Format::UNDEFINED && self.reinterpret_formats.contains(&format)
+    }
+}
+
+/// Texel-class-compatible sampled reinterpretations the engine requests over a
+/// keyed root (`row 252` F08/F10 explicit view format, e.g. RGB9E5 `0x43` over a typed
+/// `R32_UINT` root `0x2a`). Only SAMPLED is ever promised: RGB9E5 has no STORAGE or
+/// COLOR_ATTACHMENT feature, so storage/attachment roles on it stay refused.
+fn sampled_reinterpretations(root: vk::Format) -> &'static [vk::Format] {
+    match root {
+        vk::Format::R32_UINT => &[vk::Format::E5B9G9R9_UFLOAT_PACK32],
+        _ => &[],
+    }
 }
 
 struct Generation {
@@ -1293,6 +1353,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
     let info = KeyedImageInfo {
         format: texture.format, usage: texture.image_usage, extent: texture.extent,
         layers: texture.layers, mips: texture.mips,
+        reinterpret_formats: texture.reinterpret_formats,
     };
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
     unsafe {
@@ -2248,6 +2309,45 @@ mod tests {
                 device,
             })
         }
+    }
+
+    #[test]
+    fn device_r32_uint_root_lists_and_views_as_rgb9e5() -> Result<()> {
+        let t = test_device()?;
+        for usage in [0x28u16, 0x88] {
+            let d = desc(256, 128, 1, 1, 0x2a, 1);
+            let recipe = TextureRecipe::from_backing(d, backing_with(d), usage)?;
+            let texture = unsafe { create_texture(&t.instance, t.physical, &t.device, &recipe) }?;
+            assert_eq!(texture.format, vk::Format::R32_UINT);
+            let list = texture.reinterpret_formats;
+            assert_eq!(list[0], vk::Format::E5B9G9R9_UFLOAT_PACK32, "usage {usage:#x}");
+            // The owner promises exactly a SAMPLED RGB9E5 view of this image.
+            let mut view_usage = vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::SAMPLED);
+            let view = unsafe {
+                t.device.create_image_view(
+                    &vk::ImageViewCreateInfo::default()
+                        .image(texture.image)
+                        .view_type(vk::ImageViewType::TYPE_2D)
+                        .format(vk::Format::E5B9G9R9_UFLOAT_PACK32)
+                        .subresource_range(vk::ImageSubresourceRange::default()
+                            .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1))
+                        .push_next(&mut view_usage),
+                    None,
+                )
+            }?;
+            unsafe { t.device.destroy_image_view(view, None) };
+            // Root views and usage are unchanged by the format list.
+            assert!(texture.handles.sampled.is_some());
+            assert_eq!(texture.handles.storage.is_some(), usage & 0x80 != 0);
+        }
+        // A non-R32_UINT root carries no list.
+        let d = desc(64, 64, 1, 1, 0x0a, 1);
+        let recipe = TextureRecipe::from_backing(d, backing_with(d), 0x28)?;
+        let texture = unsafe { create_texture(&t.instance, t.physical, &t.device, &recipe) }?;
+        assert_eq!(texture.reinterpret_formats, [vk::Format::UNDEFINED; 3]);
+        drop(texture);
+        unsafe { t.device.device_wait_idle()? };
+        Ok(())
     }
 
     #[test]
