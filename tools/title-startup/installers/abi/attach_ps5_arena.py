@@ -4527,8 +4527,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "488b05ad839001", thunk, b"\xe9")
 
-    # Keep stock CPU relocation and delay dictionary publication until the
-    # native default views for this completed mounted generation exist.
+    # Use one begin/stock-callback/finish scope for class-6 stores. TXD needs
+    # native default views; the plain allocation module only pins its exact
+    # staging generation across the no-op callback. All publish stock.
     site = pe_sym("DispatchRetailTxdStoreMixedSourceRelocation")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("5756525141504151")

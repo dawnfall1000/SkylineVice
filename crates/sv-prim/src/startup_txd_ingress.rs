@@ -19,6 +19,7 @@
 //! dictionary before stock relocation runs (the floor) and refuses to finish
 //! unless each of them was created natively and nothing in the scope failed.
 
+use sv_stream_bridge::startup_stream_scratch::{ScratchReadLease, startup_allocation_store::pin_allocation_store};
 use sv_stream_bridge::startup_stream_scratch::startup_txd_pins::{
     PinnedDictionary, StoreKind, pin_dictionary,
 };
@@ -58,6 +59,7 @@ struct DictionaryScope {
 
 thread_local! {
     static DICTIONARY: RefCell<Option<DictionaryScope>> = const { RefCell::new(None) };
+    static PLAIN_ALLOCATION: RefCell<Option<ScratchReadLease>> = const { RefCell::new(None) };
 }
 
 impl DictionaryScope {
@@ -309,9 +311,9 @@ pub fn scoped_class6_buffer(obj: usize, backing: usize, bytes: u64, native: bool
 }
 
 /// Enter only around the completed worker relocation call at ELF 08AE5506.
-/// 1 admits a native TXD or DWD scope, 0 leaves CPU-only descriptors stock,
-/// and -1 stops unsupported, unfinished or mismatched class-6 descriptors
-/// (any other store keeps the "untranslated class-6 store" refusal).
+/// 1 admits a native TXD, DWD or plain-allocation scope, 0 leaves CPU-only
+/// descriptors stock, and -1 stops unsupported, unfinished or mismatched class-6
+/// descriptors (any other store keeps the "untranslated class-6 store" refusal).
 ///
 /// # Safety
 /// The byte-checked bridge passes the live image, RDI, R15 and RDX. Stock
@@ -324,7 +326,14 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
 ) -> i32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
         DICTIONARY.with_borrow_mut(|current| {
-            ensure!(current.is_none(), "nested TXD relocation callback");
+            ensure!(
+                current.is_none() && PLAIN_ALLOCATION.with_borrow(Option::is_none),
+                "nested streaming relocation callback"
+            );
+            if let Some(pin) = unsafe { pin_allocation_store(image, store, node, descriptor) }? {
+                PLAIN_ALLOCATION.with_borrow_mut(|current| *current = Some(pin));
+                return Ok(1);
+            }
             let scope = unsafe { open_dictionary(image, store, node, descriptor) }?;
             let active = scope.is_some();
             *current = scope;
@@ -334,7 +343,7 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
     match result {
         Ok(Ok(status)) => status,
         Ok(Err(error)) => {
-            eprintln!("SkylineVice TXD scope: {error:#}");
+            sv_core::startup_guard_log::log_now(&format!("SkylineVice streaming relocation scope: {error:#}"));
             -1
         }
         Err(_) => -1,
@@ -344,6 +353,10 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
 /// Leave the scope after the original store callback and before its result
 /// is published. A failed or incomplete generation cannot proceed.
 pub extern "sysv64" fn skylinevice_finish_startup_txd_views() -> i32 {
+    if let Some(pin) = PLAIN_ALLOCATION.with_borrow_mut(Option::take) {
+        drop(pin);
+        return 1;
+    }
     let Some(scope) = DICTIONARY.with_borrow_mut(Option::take) else {
         return 0;
     };

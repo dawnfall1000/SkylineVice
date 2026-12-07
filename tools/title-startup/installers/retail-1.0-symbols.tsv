@@ -2,6 +2,8 @@ name	kind	va	size	stock_bytes	evidence
 FrameCompletionQueryEntry	site	0x00000070	16	554889e5415741564155415453504889	tools/title-startup/installers/frame/attach_ps5_frame_completion.py: FrameCompletionQueryEntry
 PedSamplerStockReplayCall	site	0x00001050	16	554889e541574156415541545350448b	tools/title-startup/installers/effects/attach_ps5_row180_ped_samplers.py: PedSamplerStockReplayCall
 NullVirtual_ret	site	0x000012d0	16	c331c0c3cccccccccccccccccccccccc	tools/title-startup/installers/abi/attach_ps5_arena.py: NullVirtual_ret
+RetailStreamingAllocationModule	global	0x0e6bdc60	0		02C1DA70/02C21360/040679A0; r77 physical allocation store
+RetailStreamingAllocationModuleVtable	global	0x0a2b8da8	0		040679A0; ELF RELATIVE +0x20 -> 000012D0, +0x38 -> 08BDDD40
 AgcToolkitProgramBankInitializedFastPath	site	0x0000135b	16	803d410b7c0e00740431c0eb65488d0d	tools/title-startup/installers/sched/attach_ps5_row180_drain.py: AgcToolkitProgramBankInitializedFastPath
 AgcToolkitDebugOwnerAvailabilityTest	site	0x00001f76	16	e8156ff60885c00f85e1f3ffff488b05	tools/title-startup/installers/sched/attach_ps5_row180_drain.py: AgcToolkitDebugOwnerAvailabilityTest
 ReturnRetailOrderedUiRingSentinelMethod	site	0x00011550	16	31c0c3cccccccccccccccccccccccccc	crates/skylinevice-arena-host/src/ui/startup_ui_context.rs:53 (RING_ORDINARY_METHOD_RVA); IDA-Names-PS5-Retail.md
