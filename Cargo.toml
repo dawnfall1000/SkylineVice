@@ -30,6 +30,7 @@ members = [
     "crates/sv-shader",
     "crates/sv-stream-bridge",
     "crates/ps5-shader-input",
+    "crates/sv-pkgfs",
 ]
 exclude = [
     "crates/skylinevice-bvh-convert",

@@ -1,0 +1,16 @@
+[package]
+name = "sv-pkgfs"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Read-only random access to plaintext PS5 FIH packages"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "pkgfs"
+path = "src/main.rs"
+
+[dependencies]
+sha2 = "0.10.9"
