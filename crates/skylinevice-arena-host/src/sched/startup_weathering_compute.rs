@@ -3,7 +3,7 @@
 //! `startup_row180_weathering3`.
 //!
 //! ELF VAs; PE RVA = VA + `0x10000`. Static evidence (Capstone over the retail ELF,
-//! `tools/census/r54_p9_cut_liveness.py`, `docs/ps5-weathering-tiled-generators.md`); no title edge
+//! `tools/census/r54_p9_cut_liveness.py`, `docs/engine/ps5-weathering-tiled-generators.md`); no title edge
 //! of any owner here is observed.
 //!
 //! # The cuts

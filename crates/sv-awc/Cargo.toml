@@ -6,7 +6,7 @@ description = "Offline PS5 retail AWC (multichannel Opus) parser and native stem
 
 # Standalone workspace: a CPU-only development tool, not linked into the arena
 # host. The runtime decode owner stays the pinned AJM provider (FFmpeg) behind
-# the title's own AJM calls; see docs/ps5-retail-awc-opus.md.
+# the title's own AJM calls; see docs/engine/ps5-retail-awc-opus.md.
 [workspace]
 
 [lib]

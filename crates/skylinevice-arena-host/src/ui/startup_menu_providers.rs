@@ -830,7 +830,7 @@ unsafe fn stream_zero(image: usize, ctx: usize, stride: u32) -> Result<BufferSli
 }
 
 fn topology(primitive: u8, kind: Kind) -> Result<vk::PrimitiveTopology> {
-    // Engine codes: 5 = strip (docs/ps5-im-untextured-program.md, 0012AD51 slot 1);
+    // Engine codes: 5 = strip (docs/history/ps5-im-untextured-program.md, 0012AD51 slot 1);
     // 4 = list (flush default slot 0, inference).
     Ok(match (kind, primitive) {
         (_, 5) => vk::PrimitiveTopology::TRIANGLE_STRIP,

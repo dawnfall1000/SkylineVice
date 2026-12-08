@@ -2,7 +2,7 @@
 
 usage: py -3.12 -B tools/census/r65_postgroup_verify.py ELF STAGED_PE
 
-Static byte preflight, never runs the title. Checks four claims from docs/ps5-postgroup-closure.md:
+Static byte preflight, never runs the title. Checks four claims from docs/history/ps5-postgroup-closure.md:
   A. native-served groups: each native cut named for the group differs from the stock ELF in the
      staged PE (the join only compares sink entries, so these rows read as stock/owner-unnamed).
   B. 062B7200 guard: both arms of the +0x28E branch reach a stock CALL (01BC7E10) that the staged

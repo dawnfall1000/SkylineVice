@@ -24,7 +24,7 @@ The probe uses Vulkan 1.3 and coherent host-visible storage. Two workgroups exec
 
 The local retail ELF, `_decomp/ps5-retail/eboot.elf`, has GNU build ID `8d2338629621776ae3ca83c425327f4900000000`, entry VA `0x4366790`, and SHA-256 `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a`. These identify the ELF. The shader-record locations below belong to the archive address space, and the ELF caller and consumer for these records remain unresolved here.
 
-The read-only census reproduced SHA-256 `c580dff0b45d139e147196f571cb6c103cc824c9320b5f154a774d14e7f0e788` for `Z:/Games/GTAVIPS5/shaders.rpf` and reproduced both record locations, payload hashes, modifier `0x0001`, and local size 1,024 × 1 × 1. Instruction offsets come from the decoder evidence in the shader census notes. [Census and decoder evidence](../../docs/ps5-shaders.md)
+The read-only census reproduced SHA-256 `c580dff0b45d139e147196f571cb6c103cc824c9320b5f154a774d14e7f0e788` for `Z:/Games/GTAVIPS5/shaders.rpf` and reproduced both record locations, payload hashes, modifier `0x0001`, and local size 1,024 × 1 × 1. Instruction offsets come from the decoder evidence in the shader census notes. [Census and decoder evidence](../../docs/engine/ps5-shaders.md)
 
 | Record | Marker file offset | Payload file offset | AND-save EXEC PC | Mask popcount PC | High masked-count PC | Low masked-count PC |
 |---|---:|---:|---:|---:|---:|---:|
@@ -33,4 +33,4 @@ The read-only census reproduced SHA-256 `c580dff0b45d139e147196f571cb6c103cc824c
 
 PCs are byte offsets from payload start. The respective payload SHA-256 values are `5721ba81c38a42caf720583070dcf39cda72e55310906a19d656ffdf6571b499` and `0aeeb380dafed2fc0deee4963edc1f94eec8aef63d01cd05ed2006bc48e24682`.
 
-The existing collector fixture starts after classification and ranks each native subgroup independently. The paired probe measures mask and rank behavior on synthetic data. Full shader specialization still requires recovering each instruction's operands and control flow, verifying the title's lane mapping, and joining the pass to the engine's inputs, allocator, dispatch, and consumers. [Existing probe shader](../../shaders/collector.comp) · [Existing host verification](../../src/collector.rs) · [Scarlett comparison evidence](../../docs/producer-evidence.md#wave32--trianglecollection-pass-0)
+The existing collector fixture starts after classification and ranks each native subgroup independently. The paired probe measures mask and rank behavior on synthetic data. Full shader specialization still requires recovering each instruction's operands and control flow, verifying the title's lane mapping, and joining the pass to the engine's inputs, allocator, dispatch, and consumers. [Existing probe shader](../../shaders/collector.comp) · [Existing host verification](../../src/collector.rs) · [Scarlett comparison evidence](../../docs/history/producer-evidence.md#wave32--trianglecollection-pass-0)

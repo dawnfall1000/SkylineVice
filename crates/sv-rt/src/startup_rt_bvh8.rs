@@ -1,6 +1,6 @@
 //! Unarmed native traversal backend for the Trinity BVH8 pass producers.
 //! Query whole engine scene subsets, never an RDNA node or shader address.
-//! See docs/ps5-bvh8-rayquery.md for the required producer/consumer proofs.
+//! See docs/engine/ps5-bvh8-rayquery.md for the required producer/consumer proofs.
 
 use crate::startup_rt_scene::TraceScene;
 use anyhow::{Context, Result, ensure};

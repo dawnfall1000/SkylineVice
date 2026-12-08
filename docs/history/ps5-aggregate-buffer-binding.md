@@ -1,0 +1,74 @@
+# PS5 retail aggregate-buffer binding
+
+The index read at `0x08543A03` copies a handle for a console-wide buffer view. The three direct consumers of its published value belong to two workloads. One prepares a double-buffered compute batch and dispatches indirectly. The other builds per-item compute records inside a scheduled job. The native range reservations already in the startup path establish capacity and ownership. Each workload still needs its own buffer slices and shader bindings. The pinned run reached the descriptor guard with all three consumer breakpoints armed and cold. [Pinned integration evidence](../../target/ps5-native-context-integration.md) · [Capture](../../target/ps5-native-context-default.log)
+
+## Aggregate producer
+
+At `0x08519890..0x0851990D`, the device initializer computes one size from command-ring slot count times rounded slot size plus the two independently 64 KiB-rounded capacities. It asks for 64 KiB-aligned backing. The returned pointer is saved at `[rsp+0x18]` at `0x08519956` and passed to `0x0851D9F0`, which publishes the allocation base at `0x0E3BED90` and command-ring prefix length at `0x0E3BEDA8`. Thus the original ranges are `[base, base+ringBytes)`, `[base+ringBytes, base+ringBytes+arena0Bytes)`, and the adjacent second arena. The runtime evidence for the native reservations has arena lengths `0x02F00000` and `0x06400000`. It starts the first range at native pool offset zero because Vulkan recording has no console ring prefix. An offset encoded relative to retail `0x0E3BED90` cannot be applied directly to that native placement. [Range producer](../../target/ps5-post-device-verification.md)
+
+The descriptor-table allocator at `0x0851A82F..0x0851A86D` selects a slot under the allocator lock. At `0x0851A872..0x0851A895`, retail uses the saved allocation pointer, the aggregate byte extent from EBX, and fixed descriptor fields to fill the slot. It computes a checked index against the descriptor table base `0x0E3BEC80` and stride `0x0E3BEC90` and stores the result, or the `0xFFFFFFFF` out-of-table value, to `0x0E3BF140` at `0x0851A8D0`. In the renderer, `0x08543A03/0x08543A13` loads and copies that value to `0x0E384188`. The interleaved writes at `0x08543A09/0x08543A1D` are the original CPU-pointer range publications. `0x08543A26` publishes a separate renderer-mode byte. None of these words is required to represent a native Vulkan resource ID.
+
+## Two indirect compute phases at `0x01319F00`
+
+The two index readers are inside one function. At `0x0131A297..0x0131A2BF` the third input selects `0x00000020` or `0x18000020` for the first scalar. `0x0131AC8F` follows that selector with the aggregate index and sends two dwords through `0x0131ACC0/0x0131ACD7`. `0x0131AD9F` stages the same pair plus two optional view indices from objects selected through `0x0BF03118` and `0x0BF03140`. It submits four dwords through `0x0131AF7D/0x0131AF94`. `0x001537B0` is the shared scalar-argument writer and reaches `sceAgcCbSetShRegisterRangeDirect` at `0x00153891`. The first scalar is a mode selector. The pair by itself supplies no range length or byte offset.
+
+The operation is narrower than the aggregate view:
+
+- `0x0131A2D0` calls `0x063EEB00`. Its active path selects the next TLS-buffered argument block using the parity of the updated sequence dword at `[guest TLS base-0x118C]`. At `0x063EEBAC..0x063EEBB9`, the CPU writes two dispatch triplets at block offsets `0x00` and `0x20`. Both have Y and Z equal to one. The X values are the differences of TLS counters `[-0x1120]-[-0x1128]` and `[-0x1118]-[-0x111C]`. This establishes two 12-byte argument reads. The CPU writes occur before the command-producing calls.
+- The same producer writes three aggregate-relative offsets into block `+0x60/+0x64/+0x68`. The pointers before rebasing are `tls[-0x1140] + 24 * tls[-0x1128]`, `tls[-0x1130]` and `tls[-0x1138] + 4 * tls[-0x111C]`, with zero encodings when the corresponding base is unavailable. The 24-byte and four-byte multiplies establish element spacing. Pair the selections and their counts at the TLS/work-list producer and carry checked slices. For a contiguous list, a count of `n` at stride `s` requires `n*s` bytes of input coverage. The exact shader-visible use of each list, the range at the unindexed `-0x1130` pointer and the optional views' sizes and access directions remain unverified. The producer also snapshots camera data from the active object at TLS `-0x20` into the argument block when the relevant gates are set.
+- The binder before the first index read conditionally points a separate buffer binding to argument block `+0x60` using the role selected by `0x0BDB0568`. Shader/pass entries come from `0x0BDB0488`, with mode-dependent selections around `0x0131AB5A` and `0x0131AE26`. `0x0131ACFC` and `0x0131AFBC` pass the same argument base and offsets zero and `0x20` to `0x08535A00`. That helper associates the argument base at `0x08535AE1` and, on context enable, tail-jumps to `sceAgcDcbDispatchIndirect` at `0x08535B14`. A later call with offset `0x40` is a neighboring phase. The trace here establishes the two aggregate-index-dependent phases.
+- The enclosing function rotates additional descriptors using the TLS sequence modulo two and three, visits `0x0023F890` before binding and can trigger rollover after dispatch under ring pressure. The CPU uses `(pointer - 0x0E3BED90) / ringStride` and per-slot reference counts for argument lifetime. For Vulkan, tie argument and bound resource lifetime to the native batch completion. The AGC descriptor and reference-count representations can stay out of the native path. [Import identities](../../evidence/ps5-library-sites.tsv)
+
+## Scheduled per-item compute records at `0x024A0420`
+
+`0x014A7DE5` takes the address of `0x024A0070` and stores it in a queued job at `0x014A7DEF`. The wrapper calls the worker operation at `0x024A01FE` between virtual callbacks. Its arguments include the job owner and a value from the worker record's `+0x08`. `0x024A044F` checks the owner's item count at `+0x196`. The loop at `0x024A1038` reads 16-byte entries from the owner array at `+0x160` and skips entries whose second qword is zero. This supplies a pre-packaging operation boundary and distinguishes the asynchronous callback from the startup initializer.
+
+Let `item` be the selected item, `source = item[+0x00]`, `record = item[+0x60]` and `base = [0x0E3BED90]`. Pointer-sized expressions below describe logical address sources. The retail subtractions keep the low 32 bits for packaging.
+
+| Output in CPU-written record | Retail condition and source |
+|---|---|
+| `+0x04` | `[ [0x0D65C1D0]+0x760 ][+0x150] - base` when the selected object and pointer are present. Otherwise pointer at `0x0BF04578` minus base. This is a separate shared input pointer. |
+| `+0x38/+0x3C/+0x40` | Item dword `+0x98`, selected batch dword `+0x14`, source dword `+0x08` respectively. The last becomes a count used by the CPU work-list builder. |
+| `+0x44/+0x48` | The path at `0x024A17DE` requires `item[+0x88] != 0`. With a separate resource at `source[+0x68]`, store the tagged per-resource view index and offset zero. With no separate resource, `0x024A1812..0x024A1820` stores the aggregate index and `source[+0x78] - base`. The two branches resolve one logical input via different storage owners. Source bounds are absent at this site. Recover them from the original allocation/view producer. |
+| `+0x4C/+0x50/+0x54` | On that same path: `item[+0x88] - base`, `floor(u32(item+0x90)/12)`, and absent sentinel `0xFFFFFFFF`. This yields a contiguous span of `12*count` bytes if the count describes complete 12-byte records. The complement branch puts `item[+0x68] - base` in `+0x54`, sets `+0x4C` absent, and uses `u32(item+0x70)>>2` as the count. The complement span has four-byte units. The absent case uses zero count and no range. |
+| `+0x58` | When present, a secondary pointer from the batch owner `+0x38` plus `16*u32(item+0x74)`, relative to the same base. Retain the checked subview; this site establishes the start and element spacing, with the final bound still to recover. |
+
+The job inserts the item in the selected batch at `0x024A187F`. At `0x024A24D1/0x024A253E` the CPU packs record offsets into a dword work list. It repeats offsets according to a contribution count derived from record `+0x40`, retaining both the record list and work count. Neighboring dispatches use the same pass-object family at `0x0BDB0488`. The later batch emits a compute dispatch with X rounded up from work count in groups of 64 at `0x024A332A → 0x00920B80`, with a tail countercheck at `0x00920C94` leading to `sceAgcCbDispatch`. This proves packing and compute execution structure. The shader payload ID, precise load/store mapping for every packed field and whether a downstream GPU phase writes any of the underlying geometry/data views remain open. No exact cross-platform SDK identity is needed for either path. [Import census](../../evidence/ps5-library-sites.tsv)
+
+## Native binding and bounded boot
+
+- At `0x01319F00`, pass the selected phase, native argument buffer and bounded offsets, resource slices and optional view identities before constructing register data. The argument buffer needs `VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT`. If it also contains shader-read records, add storage usage or place those records in a separate buffer chosen by the native owner. Preserve the two counts and independent lifetime of their backing. Make host or upload writes available to `DRAW_INDIRECT / INDIRECT_COMMAND_READ` and any separately proven shader-read accesses. Map phase-to-phase GPU dependencies on concrete overlapping resources once the shaders establish the accesses. [Vulkan synchronization](https://docs.vulkan.org/spec/latest/chapters/synchronization.html)
+- At the `0x024A0420` item/batch producer, resolve the resource identity, base, size and element count while the pointers still carry their engine meaning. Emit typed work and view records with validated lengths and absent options. Bind CPU-written inputs as explicit storage-buffer slices for the runtime-transformed shader, using `(VkBuffer, offset, range)` with device alignment and range limits. If the shader needs an unaligned selection, bind a legal containing range and pass a checked relative byte offset. Keep storage and per-item bounds on the native side. Use `COMPUTE_SHADER / SHADER_STORAGE_READ` for GPU-read records and observed input buffers. Add a write and first-consumer barrier for specific shader outputs when established. Host-visible input memory requires appropriate flushing when noncoherent, or an upload dependency from transfer writes when staged. Retire command and data buffers according to the real Vulkan completion signal. [Vulkan storage descriptors](https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html) · [Vulkan synchronization](https://docs.vulkan.org/spec/latest/chapters/synchronization.html)
+- The native `VkDeviceMemory` reservations are allocation domains. Create and bind buffers when the owning operations select the slices and declare their usages. A descriptor over the full allocation would include the retired console ring representation, erase the distinct bounds and imply every range is available to every operation. Keep the aggregate legacy slot unpublished while these consumers are guarded.
+- The copied index has three direct reads in the read-only IDA snapshot. The reverse search of direct calls/jumps to depth eight visited 131 functions for `0x01319F00` and two for `0x024A0420`. Neither met the examined startup worker, renderer setup, initial target preparation, or rollover roots. The second search ends at the queued callback wrapper, whose registration is a data reference. Both searches are bounded and virtual/indirect calls can extend them. The pinned breakpoint run establishes no execution **up to** the existing stop. Reachability in the next boot slice still requires a guarded run.
+- For a bounded CPU bring-up interval, bypass only the retired index and raw range publications at the engine stage and keep hard stops on the original consumers and work entry points. Keep the mode-byte publication at `0x08543A26` behind its own verified readiness. The queued job checks that same mode at `0x024A1FAE` for one branch, so publishing it can change which consumers become reachable. The next original call at `0x08543A2C` depends on shader/default resources. Its contract must be translated or guarded separately. A stopped producer has deferred work. Returning fake success or dropping a live compute job would change title behavior. [Renderer continuation](ps5-renderer-continuation.md)
+
+## Original byte guards
+
+Original ELF SHA-256 `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a` matches the input identity from a private read-only copy of canonical IDA. Code ELF file offsets are `VA + 0x4000`, and the pinned diagnostic uses PE RVA `VA + 0x10000` for these guards. Original slice `[0x08543A03,0x08543A2C)` hashes to `95019d166131ca1c08b73acdba46507d925b83ce799309115289a7e30a44f70e`. Guard the rebuilt range and its incoming branches separately. [Canonical IDA](../../_decomp/ps5-retail/retail.i64) · [ELF mapping](ps5-comparison.md)
+
+| ELF VA | Original bytes | Role |
+|---|---|---|
+| `0x0851990D` | `ff 10` | Aggregate backing allocation |
+| `0x0851A877` | `41 89 5e 08 41 c7 46 0c 04 50 00 30` | Writes aggregate byte extent and view fields |
+| `0x0851A8D0` | `89 05 6a 48 ea 05` | Publishes table index |
+| `0x08543A03` | `8b 05 37 b7 e7 05` | Current guard at index load |
+| `0x08543A13` | `89 05 6f 07 e4 05` | Legacy index copy |
+| `0x08543A26` | `88 05 e5 80 27 06` | Separate mode publication |
+| `0x0131A2D0` | `e8 2b 48 0d 05` | Calls CPU batch argument producer |
+| `0x063EEBAC` | `89 13 48 89 43 04 44 89 43 20 48 89 43 24` | Writes two dispatch triplets |
+| `0x063EEBE2` | `2b 15 a8 01 fd 07 89 53 60` | Stages first list offset |
+| `0x0131AC8F` | `8b 0d f3 94 06 0d` | First compute scalar index read |
+| `0x0131AD9F` | `8b 05 e3 93 06 0d` | Second compute scalar index read |
+| `0x00153891` | `e8 ca 56 e1 08` | Writes scalar arguments |
+| `0x0131ACFC` | `e8 ff ac 21 07` | First indirect phase |
+| `0x0131AFBC` | `e8 3f aa 21 07` | Second indirect phase |
+| `0x08535B14` | `e9 07 36 a3 00` | AGC indirect dispatch |
+| `0x014A7DE5` | `48 8d 15 84 82 ff 00` | Job callback address |
+| `0x024A01FE` | `e8 1d 02 00 00` | Callback calls item/batch producer |
+| `0x024A044F` | `66 83 bf 96 01 00 00 00` | Item count gate |
+| `0x024A1815` | `8b 15 6d 29 ee 0b` | Item record fallback index load |
+| `0x024A1837` | `89 50 4c 8b 97 90 00 00 00 48 0f af d6 48 c1 ea 23 89 50 50` | Writes span offset and 12-byte count |
+| `0x024A187F` | `48 89 3c c3` | Appends item to selected batch |
+| `0x024A253E` | `c4 c2 6d 8e 04 be` | Populates dword work list |
+| `0x024A332A` | `e8 51 d8 47 fe` | Batch dispatch call |

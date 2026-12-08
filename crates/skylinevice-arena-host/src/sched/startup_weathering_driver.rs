@@ -2,7 +2,7 @@
 //! before the console resources exist (r54-p9). Child of `startup_row180_weathering3`.
 //!
 //! ELF VAs; PE RVA = VA + `0x10000`. Static evidence only (Capstone over the retail ELF,
-//! `tools/census/r54_p9_cut_liveness.py`, `docs/ps5-weathering-tiled-generators.md`); no title
+//! `tools/census/r54_p9_cut_liveness.py`, `docs/engine/ps5-weathering-tiled-generators.md`); no title
 //! edge of this module is observed.
 //!
 //! # What this owns

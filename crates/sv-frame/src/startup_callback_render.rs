@@ -357,7 +357,7 @@ impl Drop for Shader<'_> {
 }
 
 // Exact section fingerprints from the mounted input documented in
-// docs/ps5-im-untextured-program.md. They guard the opcode and ABI assumptions
+// docs/history/ps5-im-untextured-program.md. They guard the opcode and ABI assumptions
 // below without embedding the title shader bytes or generated variants.
 fn require_fingerprint(bytes: &[u8], expected: u64, name: &str) -> Result<()> {
     let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, &byte| {

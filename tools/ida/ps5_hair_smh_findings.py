@@ -36,7 +36,7 @@ _CODE = (
     (0x0647E376, 'CallBuildHairExtentResourceBank', 'e875b5c3fd', 'Executed first tail call in smh-pe.log:1503-1511; entered stock 0x040B98F0 and hit 0x0135E49C, with 0x040B9A9F and 0x0647E37B on stack.'),
     (0x0647E37B, 'ContinueAfterHairExtentResourceBank', '4889df', 'Stacked stock return in smh-pe.log:1536, not executed; first tail stopped on the raw-view descriptor assertion.'),
     (0x0647E37E, 'CallBuildHairKeyBanksAndGlobalBuffers', 'e85db27002', 'Static second tail to 0x08B895E0; not hit in smh-pe.log.'),
-    (0x040B98F0, 'BuildHairExtentResourceBank', '554889e5415741564155', 'Shared producer entered from row 180 at 0x0647E376; fault during +0x28 raw-view creation before publication. Shared mode-zero caller is separate; see docs/ps5-row180-hair-resource-tails.md.'),
+    (0x040B98F0, 'BuildHairExtentResourceBank', '554889e5415741564155', 'Shared producer entered from row 180 at 0x0647E376; fault during +0x28 raw-view creation before publication. Shared mode-zero caller is separate; see docs/history/ps5-row180-hair-resource-tails.md.'),
     (0x040B9A9A, 'CallBuildHairExtentSmallRawAlias', 'e8a1402afd', 'Stock call to shared 0x0135DB40 for the 64-element x 4-byte root full-range raw alias. Reached via first tail in smh-pe.log:1523-1536.'),
     (0x040B9A9F, 'ContinueAfterHairExtentSmallRawAlias', '488b7d98', 'Stacked return (PE RVA 0x040C9A9F) in smh-pe.log:1534; not executed. Alias publication at 0x040B9AAF likewise not witnessed.'),
     (0x0135E49C, 'AssertRetailRawViewDescriptorFailure', 'cd414531e4', 'Also observed from the hair first tail in smh-pe.log:1523-1536. Stacked 0x040B9A9F ties this shared raw-view failure to the active hair call, not a completed tail or null-root inference.'),

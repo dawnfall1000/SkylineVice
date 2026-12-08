@@ -266,7 +266,7 @@ fn provider(request: &draws::PipelineRequest<'_>, device: &Device) -> Result<Opt
         return Ok(None);
     }
     let topology = match request.primitive {
-        5 => vk::PrimitiveTopology::TRIANGLE_STRIP, // engine code 5 -> AGC strip (docs/ps5-im-untextured-program.md)
+        5 => vk::PrimitiveTopology::TRIANGLE_STRIP, // engine code 5 -> AGC strip (docs/history/ps5-im-untextured-program.md)
         4 => vk::PrimitiveTopology::TRIANGLE_LIST,  // fixture-only code
         other => anyhow::bail!("fixture provider: primitive {other:#x}"),
     };

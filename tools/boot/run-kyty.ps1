@@ -22,7 +22,7 @@ resolves every other /app0 path, including the LLE-loaded sce_module PRXs, from 
 
 -Stock runs the vendored Kyty with its own renderer (window, VideoOut, AGC GPU): no plan, no
 arena DLL and none of the SKYLINEVICE_KYTY_* variables (the bridge stays inert without a plan).
-This is the ground-truth run for svtrace (docs/kyty-trace.md).
+This is the ground-truth run for svtrace (docs/howto/kyty-trace.md).
 
 -Trace <dir> enables svtrace in either mode: KYTY_SVTRACE=<dir> plus -TraceChannels,
 -TraceFrames, -TraceAt (flip indices) and -TraceProbes (probe spec file). The run also exports
@@ -181,7 +181,7 @@ if ($Stock) {
     $env:PATH = "$(Split-Path $Arena);$env:PATH"
 }
 
-# 2b. svtrace (docs/kyty-trace.md), read by Kyty and, in bridge mode, by the arena.
+# 2b. svtrace (docs/howto/kyty-trace.md), read by Kyty and, in bridge mode, by the arena.
 Get-ChildItem env: | Where-Object { $_.Name -like 'KYTY_SVTRACE*' } |
     ForEach-Object { Remove-Item -LiteralPath "env:$($_.Name)" }
 if ($Trace) {
