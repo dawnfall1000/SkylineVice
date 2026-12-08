@@ -1299,6 +1299,16 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
             None,
         )?
     };
+    // Diagnostic (opt-in): the create parameters of every texfamily view, to join a live view
+    // handle from the trace with its type, format, role, swizzle and range.
+    if std::env::var_os("SKYLINEVICE_TRACE_VIEWS").is_some() {
+        use ash::vk::Handle;
+        eprintln!(
+            "SkylineVice texfamily view {:#x} image {:#x} type {:?} format {:?} (image {:?}) role {:?} swizzle {:?} range {:?} image mips {} layers {}",
+            view.as_raw(), img.image.as_raw(), r.view_type, format, img.format, role as u8,
+            if role == Role::Sampled { img.swizzle } else { vk::ComponentMapping::default() }, range, img.mips, img.layers
+        );
+    }
     img.views.lock().unwrap().push(view);
     Ok(Some((view, r)))
 }
