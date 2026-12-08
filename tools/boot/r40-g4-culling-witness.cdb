@@ -1,3 +1,0 @@
-$$ First nonempty InstanceCulling batch on the arena image. PE RVAs below.
-$$ The entry and original zero-work branch are deliberately not hooked here.
-.if ((dwo(retail+0x024b045d) = 0x90900b0f) and (dwo(retail+0x024b044f) = 0x96bf8366)) { bp9394 retail+0x024b045d ".if ($vvalid(@rdi+0x196,2)) { .printf \"R25W pkg=s10 site=024A0420 tag=nonempty_instance_culling tid=%x owner=%p worker_value=%p count=%x\\n\", @$tid, @rdi, @rsi, wo(@rdi+0x196); .if ($vvalid(@rdi+0x158,0x10)) { .printf \"R25W pkg=s10 site=024A0420 tag=nonempty_instance_inputs state=%p list=%p\\n\", poi(@rdi+0x158), poi(@rdi+0x160) } }; bc 9394; gc"; .echo R40_G4_CULLING_WITNESS_ARMED } .else { .echo R40_G4_CULLING_WITNESS_NOT_ARMED_EXPECTS_NONEMPTY_GUARD }

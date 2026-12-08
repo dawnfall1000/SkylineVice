@@ -16,25 +16,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_mode2_structured_bank(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_map_startup_mode2_structured_row(
-    shell: usize,
-    map: *mut u8,
-    serial: u32,
-    image: usize,
-) -> u32 {
-    unsafe { sv_frame::startup_mode2_structured_bank::map_startup_mode2_structured_row(shell, map, serial, image) }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_finish_startup_mode2_structured_write(
-    shell: usize,
-    serial: u32,
-    image: usize,
-) -> u32 {
-    unsafe { sv_frame::startup_mode2_structured_bank::finish_startup_mode2_structured_write(shell, serial, image) }
-}
-
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_is_startup_mode2_structured_shell(
     shell: usize,
     image: usize,

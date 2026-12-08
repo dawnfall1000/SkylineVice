@@ -240,48 +240,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_bank(
     .unwrap_or(2)
 }
 
-/// Detach the native children after all writer entry points have quiesced.
-/// Existing recording and submission leases still own their child buffers.
-/// Return 1 when detached, 0 for a shell without a native bank, 2 on mismatch.
-///
-/// # Safety
-/// Use at a verified shell release before the title clears its publication.
-/// This callable does not free or write the stock shell.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_retire_startup_map_bank(
-    shell: *const u8,
-    kind: u32,
-    image: *const u8,
-) -> u32 {
-    effect_bridge_result("retire startup map geometry bank", || {
-        ensure!(
-            !image.is_null() && !shell.is_null(),
-            "missing map geometry shell"
-        );
-        let kind = BankKind::from_argument(kind)?;
-        let mut banks = BANKS
-            .lock()
-            .ok()
-            .context("map geometry bank lock poisoned")?;
-        let slot = &mut banks[kind as usize];
-        let Some(bank) = slot else { return Ok(0) };
-        ensure!(
-            bank.owns(image, shell)
-                && unsafe {
-                    image
-                        .add(kind.shell_rva())
-                        .cast::<*const u8>()
-                        .read_unaligned()
-                } == shell,
-            "map geometry release owner mismatch"
-        );
-        skylinevice_startup_map_bank_ready_mask.fetch_and(!kind.mask(), Ordering::Release);
-        drop(slot.take());
-        Ok(1)
-    })
-    .unwrap_or(2)
-}
-
 /// Consume the real stock writer's two CPU spans. The caller publishes the
 /// stock completion flag only after both writes succeed. Host writes and
 /// noncoherent flushes precede queue submission for the selected children.

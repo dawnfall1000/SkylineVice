@@ -223,32 +223,6 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_particle_state_view(
     .unwrap_or(GUARD)
 }
 
-/// 0 permits the legacy read, 2 guards it. Slot is the verified, unshifted
-/// ELF root or view address, selected before loading the legacy pointer.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_guard_startup_particle_state_reader(
-    image: usize,
-    slot: usize,
-) -> u32 {
-    effect_bridge_result("particle state legacy reader", || {
-        let bank = bank_for(*ROOT_SLOTS, slot).or_else(|_| bank_for(*VIEW_SLOTS, slot))?;
-        let active = OWNER.lock().ok().context("particle state lock poisoned")?;
-        let Some(owner) = active.as_ref() else {
-            return Ok(STOCK);
-        };
-        ensure!(
-            owner.image == image,
-            "unexpected particle state reader image"
-        );
-        Ok(if owner.phases[bank] == Phase::Cold {
-            STOCK
-        } else {
-            GUARD
-        })
-    })
-    .unwrap_or(GUARD)
-}
-
 /// The native consumer keeps its Arc through command recording and the last
 /// accepted GPU use. Stock or uninitialized slots cannot return a lease.
 pub(crate) fn startup_particle_state_root(
