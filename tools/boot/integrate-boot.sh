@@ -6,7 +6,7 @@
 #      SV_INPUT_SCRIPT (default: advance the landing screen).
 # Logs: target/<prefix>-gate.txt, target/<prefix>-plan.log, target/ps5-kyty-<prefix>.log[.err]
 set -u
-ROOT=$(cd "$(dirname "$0")/../.." && pwd -W 2>/dev/null || cd "$(dirname "$0")/../.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && { pwd -W 2>/dev/null || pwd; })
 cd "$ROOT"
 unset PYTHONPATH PYTHONHOME
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$ROOT/target/wk-r57}

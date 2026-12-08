@@ -3,7 +3,7 @@
 #   tools/boot/boot-only.sh <prefix> <plan-name>      (plan: target/kyty-plan/<plan-name>.svkp + -arena.dll)
 # Env: BOOT_SECS (200), SHOT_AT (190), SKYLINEVICE_PKG, SV_INPUT_SCRIPT, TRACE_DIR + TRACE_PROBES (svtrace probes).
 set -u
-ROOT=$(cd "$(dirname "$0")/../.." && pwd -W 2>/dev/null || cd "$(dirname "$0")/../.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && { pwd -W 2>/dev/null || pwd; })
 cd "$ROOT"
 P=${1:?prefix}; PLAN=${2:-$P}
 PKG=${SKYLINEVICE_PKG:-G:/PS5DumpV1-002/EP1004-PPSA38500_00-GRANDTHEFTAUTO00-A0102-V0102.pkg}
