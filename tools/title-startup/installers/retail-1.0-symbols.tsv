@@ -11409,3 +11409,9 @@ RegularPixelArmEpoch	global	0x0a913b60	0		r159 qword frame epoch of the first ha
 CreateRetailTexturePixelAccessor	function	0x03cf1670	16	0fb64f3fb0014883f937771048ba0000	r159 CPU pixel accessor from a texture (allocates, calls 03CF1810)
 InitRetailTexturePixelAccessor	function	0x03cf1810	16	554889e54157415641554154534883ec	r159 accessor init: tiled addressing from the texture description over the texture's CPU data
 GetRetailTexturePixelAccessorPixel	function	0x01504cc0	16	554889e54157415641554154534881ec	r159 accessor GetPixel (CPU read through the accessor)
+RegularResourceBookkeeping_tls	site	0x0113cd53	9	64488b042500000000	r160 RenderRetailRegularCallback regular route: mov rax, fs:[0] before the selected-colour access bookkeeping (baseline: converter TLS shim)
+RegularResourceBookkeepingCut	site	0x0113cd7c	15	c68724210100014809c1e8052b10ff	r160 [ctx+12124]=1; or rcx,rax; call 0023F890(ctx,0,res,range,0x83): guarded, skipped when ctx [fs:0-0x28] is null
+RegularResourceBookkeepingResume	site	0x0113cd8b	16	8b055b4ce709488d0d484ce709448b3c	r160 resume after the regular-route bookkeeping (alias of ArenaAttachSite818)
+AlternateResourceBookkeeping_tls	site	0x0113da07	9	64488b042500000000	r160 RenderRetailRegularCallback alternate route: mov rax, fs:[0] before the access bookkeeping (baseline: converter TLS shim)
+AlternateResourceBookkeepingCut	site	0x0113da30	15	c68724210100014809c1e8511e10ff	r160 alternate route [ctx+12124]=1; or rcx,rax; call 0023F890: guarded, skipped when ctx is null
+AlternateResourceBookkeepingResume	site	0x0113da3f	16	488bb560ffffffbf0100000031d2e8ee	r160 resume after the alternate-route bookkeeping (mov rsi,[rbp-0xA0])

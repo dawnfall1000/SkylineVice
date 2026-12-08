@@ -24,10 +24,23 @@ Other `[reg+0x12124]` stores in 0113C130..0113DC80 (ELF scan, r159):
     ReadRetailRegularPrimarySlotBeforeAttachmentOperations thunk (resume 0113CCD9).
   0113CF59: inside 0113CF1E..0113D10C, skipped by the RebindRetailRegularSelectedColor
     (phase 2) and BeginRegularUiPrepassState thunks.
-  0113CD7C / 0113DA30: NOT covered here. Each is followed by
-    `call 0023F890` (resource access bookkeeping, reads [rdi+0x1218C]) with the
-    same null context, so skipping the byte alone would move the AV one call
-    later; reported to the orchestrator instead.
+  0113CD7C / 0113DA30: r160 bookkeeping guards below (byte store, `or rcx, rax`
+    and `call 0023F890` skipped together when the context is null).
+
+r160: RenderRetailRegularCallback, stock-guarded by `[frame object+8] != 0` and
+`word [resource+0x12] - 1 < word [0E7BBC50]` (the resource has a console
+registry entry), runs at 0113CD53.. (regular) and 0113DA07.. (alternate):
+    mov rax, fs:[0]; mov rcx,[rbp-0xA0]; mov r8d,0x83; xor esi,esi;
+    mov rdi,[rax-0x28]; mov eax,[rcx+0x18]; mov ecx,[rcx+0x1C]; shl rcx,0x20
+    mov byte [rdi+0x12124], 1          <- cut (15 bytes to the resume)
+    or rcx, rax
+    call 0023F890                       ; RecordResourceAccessBookkeeping(ctx, 0,
+                                        ; resource, range, 0x83): console-context
+                                        ; bookkeeping, reads [ctx+0x1218C]; result unused
+    resume 0113CD8B / 0113DA3F (both reload from memory first).
+Null RDI -> resume directly; live RDI -> replay the store and the `or`, then
+enter 0023F890 with the exact stock return word (the resume), like the
+original call.
 """
 
 from pathlib import Path as _SV_Path
@@ -41,12 +54,15 @@ if _SV_START is None:  # standalone scratch copy with PYTHONPATH
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+import struct
+
 from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 TLS_READ = "64488b042500000000"
 CTX_LOAD = "488b80d8ffffff"          # mov rax, [rax-0x28]
 CTX_BYTE = "c6802421010001"          # mov byte [rax+0x12124], 1
+CTX_BYTE_RDI = "c6872421010001"      # mov byte [rdi+0x12124], 1
 
 # (TLS read, stock instructions between the read and the store, store cut, resume)
 GUARDS = (
@@ -55,6 +71,46 @@ GUARDS = (
     (sym("RegularPixelArmReadbackMarkContext_tls"), "4c89bd60ffffff" + CTX_LOAD,   # mov [rbp-0xA0], r15
      sym("RegularPixelArmReadbackMarkContextCut"), sym("RegularPixelArmReadbackMarkContextResume")),
 )
+
+
+BOOKKEEPING_CUT = "c6872421010001" "4809c1" "e8"   # store, or rcx,rax, call (rel32 checked separately)
+BOOKKEEPING_BETWEEN = "488b8d60ffffff41b88300000031f6488bb8d8ffffff8b41188b491c48c1e120"
+# (TLS read, cut, resume, callee)
+BOOKKEEPING_GUARDS = (
+    (sym("RegularResourceBookkeeping_tls"), sym("RegularResourceBookkeepingCut"),
+     sym("RegularResourceBookkeepingResume"), sym("RecordResourceAccessBookkeeping")),
+    (sym("AlternateResourceBookkeeping_tls"), sym("AlternateResourceBookkeepingCut"),
+     sym("AlternateResourceBookkeepingResume"), sym("RecordResourceAccessBookkeeping")),
+)
+
+
+def bookkeeping_raw(cut, callee):
+    return BOOKKEEPING_CUT + struct.pack("<i", callee - (cut + 15)).hex()
+
+
+def bookkeeping_windows(read_instructions, read_va, cut, resume, callee):
+    window = read_instructions(_pe(read_va), 9)
+    if window != bytes.fromhex(TLS_READ) and not (window[0] == 0xE9 and window[5:] == b"\x90" * 4):
+        raise ValueError(f"Unexpected regular bookkeeping TLS read at ELF {read_va:#010x}: {window.hex()}")
+    n = len(BOOKKEEPING_BETWEEN) // 2
+    if read_instructions(_pe(read_va + 9), n) != bytes.fromhex(BOOKKEEPING_BETWEEN) or cut != read_va + 9 + n:
+        raise ValueError(f"Unexpected regular bookkeeping argument setup before ELF {cut:#010x}")
+    if read_instructions(_pe(cut), 15) != bytes.fromhex(bookkeeping_raw(cut, callee)) or resume != cut + 15:
+        raise ValueError(f"Unexpected regular bookkeeping store/call at ELF {cut:#010x}")
+
+
+def build_bookkeeping_guard(entry, cut, resume, callee):
+    t = _Thunk(entry, _pe(cut), bookkeeping_raw(cut, callee), {})
+    t.code = bytearray()                 # only the flags change on the null arm
+    t.emit("4885ff")                     # test rdi, rdi (the loaded legacy context)
+    t.rel("0f84", _pe(resume))           # null: skip store, or, call
+    t.emit(CTX_BYTE_RDI)                 # live: mov byte [rdi+0x12124], 1
+    t.emit("4809c1")                     # or rcx, rax
+    t.emit("50")                         # push rax
+    t.rel("488d05", _pe(resume))         # lea rax, [resume]
+    t.emit("48870424")                   # xchg [rsp], rax: exact stock return word
+    t.rel("e9", _pe(callee))             # jmp 0023F890
+    return t
 
 
 def guard_windows(read_instructions, read_va, between, cut, resume):
@@ -86,6 +142,11 @@ def install_regular_pixel_arm(scene_code, scene_code_rva, app_retarget, read_ins
         entry = scene_code_rva + len(scene_code) + len(fragment)
         fragment.extend(build_guard(entry, cut, resume).finish())
         patches.append((_pe(cut), CTX_BYTE, entry, b"\xe9"))
+    for read_va, cut, resume, callee in BOOKKEEPING_GUARDS:
+        bookkeeping_windows(read_instructions, read_va, cut, resume, callee)
+        entry = scene_code_rva + len(scene_code) + len(fragment)
+        fragment.extend(build_bookkeeping_guard(entry, cut, resume, callee).finish())
+        patches.append((_pe(cut), bookkeeping_raw(cut, callee), entry, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(fragment)
