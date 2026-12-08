@@ -19,8 +19,10 @@
 //! dictionary before stock relocation runs (the floor) and refuses to finish
 //! unless each of them was created natively and nothing in the scope failed.
 
-use sv_stream_bridge::startup_stream_scratch::{ScratchReadLease, startup_allocation_store::pin_allocation_store};
-use sv_stream_bridge::startup_stream_scratch::startup_txd_pins::{
+use sv_stream_bridge::startup_stream_nodes::startup_allocation_store::{
+    PlainAllocation, classify_allocation_store,
+};
+use sv_stream_bridge::startup_stream_nodes::startup_txd_pins::{
     PinnedDictionary, StoreKind, pin_dictionary,
 };
 use sv_stream_bridge::startup_txd_layout::{TxdLayout, TxdSourceDesc, plan_txd_layout};
@@ -59,7 +61,7 @@ struct DictionaryScope {
 
 thread_local! {
     static DICTIONARY: RefCell<Option<DictionaryScope>> = const { RefCell::new(None) };
-    static PLAIN_ALLOCATION: RefCell<Option<ScratchReadLease>> = const { RefCell::new(None) };
+    static PLAIN_ALLOCATION: RefCell<Option<PlainAllocation>> = const { RefCell::new(None) };
 }
 
 impl DictionaryScope {
@@ -69,7 +71,7 @@ impl DictionaryScope {
 
     fn cpu_record<const N: usize>(&self, address: usize) -> Result<[u8; N]> {
         let record = self.span(address, N, true)?;
-        // Stock mutates these pinned records between calls. Copy metadata
+        // Stock mutates these title records between calls. Copy metadata
         // inside this call and never retain a Rust slice over the CPU objects.
         Ok(unsafe { record.cast::<[u8; N]>().read_unaligned() })
     }
@@ -330,8 +332,8 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
                 current.is_none() && PLAIN_ALLOCATION.with_borrow(Option::is_none),
                 "nested streaming relocation callback"
             );
-            if let Some(pin) = unsafe { pin_allocation_store(image, store, node, descriptor) }? {
-                PLAIN_ALLOCATION.with_borrow_mut(|current| *current = Some(pin));
+            if let Some(plain) = unsafe { classify_allocation_store(image, store, node, descriptor) }? {
+                PLAIN_ALLOCATION.with_borrow_mut(|current| *current = Some(plain));
                 return Ok(1);
             }
             let scope = unsafe { open_dictionary(image, store, node, descriptor) }?;
@@ -353,8 +355,7 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
 /// Leave the scope after the original store callback and before its result
 /// is published. A failed or incomplete generation cannot proceed.
 pub extern "sysv64" fn skylinevice_finish_startup_txd_views() -> i32 {
-    if let Some(pin) = PLAIN_ALLOCATION.with_borrow_mut(Option::take) {
-        drop(pin);
+    if PLAIN_ALLOCATION.with_borrow_mut(Option::take).is_some() {
         return 1;
     }
     let Some(scope) = DICTIONARY.with_borrow_mut(Option::take) else {
@@ -589,8 +590,9 @@ unsafe fn create(
         .level_count(image.mip_levels)
         .layer_count(image.array_layers);
 
-    // The completed class-6 reservation stays pinned throughout detiling.
-    // The active Vulkan uploader copies the tight bytes into owned staging.
+    // r152: `source` is the title's class-6 row, valid for this relocation
+    // callback only. Detiling copies the tight bytes out here, and the Vulkan
+    // uploader copies those into owned staging; nothing reads the row later.
     let source = unsafe { std::slice::from_raw_parts(source, layout.source_bytes) };
     let mut storage = Vec::with_capacity(layout.mips.len());
     let mut total = 0usize;
@@ -701,14 +703,14 @@ mod dwd_tests {
             Ok(self.word(address)? as u16)
         }
         fn relocate(&self, serialized: u64) -> Option<usize> {
-            sv_stream_bridge::startup_stream_scratch::startup_txd_pins::relocate_serialized(
+            sv_stream_bridge::startup_stream_nodes::startup_txd_pins::relocate_serialized(
                 &[
-                    sv_stream_bridge::startup_stream_scratch::startup_txd_pins::RelocationRow {
+                    sv_stream_bridge::startup_stream_nodes::startup_txd_pins::RelocationRow {
                         region: 0x5000_0000,
                         base: CPU,
                         bytes: 0x1000,
                     },
-                    sv_stream_bridge::startup_stream_scratch::startup_txd_pins::RelocationRow {
+                    sv_stream_bridge::startup_stream_nodes::startup_txd_pins::RelocationRow {
                         region: 0x6000_0000,
                         base: GPU,
                         bytes: 0x2_0000,

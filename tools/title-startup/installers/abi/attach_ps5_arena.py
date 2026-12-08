@@ -26,7 +26,6 @@ from installers.quality import attach_ps5_quality_live as quality_live
 from installers.abi import attach_ps5_return_words as return_words
 from installers.ui import attach_ps5_bink_frames as bink_frames
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
-from installers.stream.attach_ps5_txd_scatter import EXPORT as TXD_SCATTER, install_txd_scatter
 from installers.prim.attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
 from installers.sched.attach_ps5_row180_default_buffer import EXPORTS as ROW180_DEFAULT_BUFFER, install_row180_default_buffer
 from installers.sched.attach_ps5_row180_arena_consumers import EXPORTS as ROW180_ARENA_CONSUMERS, install_row180_arena_consumers
@@ -300,15 +299,10 @@ APP_THUNK = pe_sym("ArenaAppThunk")
 OUTER_OWNER_THUNK = pe_sym("ArenaOuterOwnerThunk")
 APP_COMMAND_BANK = pe_sym("CheckAppAprBank")
 APP_COMMAND_BANK_CONTINUE = pe_sym("ResumeAppSetupAfterNativeArchiveBank")
-ARCHIVE_DEVICE = pe_sym("AppAprArchiveDevice")
 ARCHIVE_BACKING = pe_sym("RequestFirstAppAprStreamingSlab")
 ARCHIVE_BACKING_CONTINUE = pe_sym("ArenaArchiveBackingContinue")
 FXDB_STREAM_SIZE = pe_sym("CaptureLiveMountedFxdbLogicalSize")
 FXDB_BUFFERED_READ = pe_sym("HandOffLiveMountedFxdbReadResult")
-FXDB_SIZE_THUNK = pe_sym("ArenaFxdbSizeThunk")
-FXDB_READ_THUNK = pe_sym("ArenaFxdbReadThunk")
-IM_STARTUP_THUNK = pe_sym("ArenaImStartupThunk")
-DEFAULT_TEXTURE_THUNK = pe_sym("ArenaDefaultTextureThunk")
 AUXILIARY_INPUTS = pe_sym("ArenaAuxiliaryInputs")
 # The aggregate console allocation has no native binding. Independently guard
 # its verified readers so no alternate caller can consume the unpublished index.
@@ -407,7 +401,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_reserve_post_device_ranges",
         b"skylinevice_publish_default_clear_recipes",
         b"skylinevice_lower_cpu_defaults",
-        b"skylinevice_initialize_streaming_memory",
         b"skylinevice_publish_depth_only_defaults",
         b"skylinevice_publish_startup_fixed_defaults",
         b"skylinevice_publish_startup_sampler_and_blend",
@@ -420,8 +413,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_finish_startup_font",
         b"skylinevice_publish_startup_font",
         b"skylinevice_initialize_frame_timer",
-        b"skylinevice_initialize_archive_bank",
-        b"skylinevice_publish_archive_backing",
         b"skylinevice_capture_effect_stream",
         b"skylinevice_decode_startup_effect_stream",
         b"skylinevice_publish_effect_semantics",
@@ -468,7 +459,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_attach_regular_context",
         b"skylinevice_detach_regular_context",
         b"skylinevice_flush_scheduler_handoff",
-        b"skylinevice_read_mounted_startup_effect",
         b"skylinevice_begin_regular_frame",
         b"skylinevice_set_regular_frame_mode",
         b"skylinevice_record_regular_attachments",
@@ -497,7 +487,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_prepare_scene_default_colors",
         b"skylinevice_scene_default_colors_ready",
         b"skylinevice_retire_scene_default_colors",
-        b"skylinevice_retire_archive_backing",
         b"skylinevice_prepare_full_rotating_buffer",
         b"skylinevice_full_rotating_buffer_shell",
         b"skylinevice_retire_full_rotating_buffer",
@@ -541,19 +530,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_publish_regular_context_constants",
         b"skylinevice_prepare_startup_texture_compression",
         b"skylinevice_startup_texture_compression_native",
-        b"skylinevice_begin_startup_header_reads",
-        b"skylinevice_append_startup_header_read",
-        b"skylinevice_finish_startup_header_reads",
-        b"skylinevice_begin_startup_mount_payloads",
-        b"skylinevice_append_startup_mount_payload",
-        b"skylinevice_finish_startup_mount_payloads",
-        b"skylinevice_startup_mount_payload_device",
-        b"skylinevice_begin_startup_stream_scratch",
-        b"skylinevice_alloc_startup_stream_scratch",
-        b"skylinevice_release_startup_stream_scratch",
-        b"skylinevice_finish_startup_stream_scratch",
-        b"skylinevice_startup_scratch_stage_seven",
-        b"skylinevice_startup_scratch_promote_small_row",
         b"skylinevice_prepare_startup_qr_effect",
         b"skylinevice_startup_qr_effect_native",
         b"skylinevice_prepare_startup_qr_data",
@@ -635,15 +611,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_prepare_decoration_depth",
         b"skylinevice_decoration_resources_owner",
         b"skylinevice_retire_decoration_resources",
-        b"skylinevice_begin_startup_scratch_exchange",
-        b"skylinevice_finish_startup_scratch_exchange",
         b"skylinevice_startup_resource_staging",
         b"skylinevice_begin_startup_txd_views",
         b"skylinevice_finish_startup_txd_views",
         b"skylinevice_check_startup_txd_backing",
         b"skylinevice_create_startup_txd_view",
         TXD_VIEW_EDGE,
-        TXD_SCATTER,
     ) + (
         ROW179_TAA + ROW179_POST_EFFECTS + ROW179_DEPTH_OF_FIELD + ROW179_BLURRED_HEAT + SKIN_FLUSH
         + ROW179_POSTFX_HISTORY + ROW179_DISPLAY_DIRECT + ROW179_DISPLAY_DIRECT_SUFFIX
@@ -872,7 +845,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     ):
         raise ValueError("Unexpected renderer state defaults interval")
     code = bytearray(b"\xff\x15" + struct.pack(
-        "<i", va + iat + 80 - (POST_DEVICE_STATE_DEFAULTS + 6)
+        "<i", va + iat + 8 * names.index(b"skylinevice_publish_depth_only_defaults") - (POST_DEVICE_STATE_DEFAULTS + 6)
     ))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack(
@@ -884,7 +857,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code,
     )
     code = bytearray(b"\xff\x15" + struct.pack(
-        "<i", va + iat + 88 - (POST_DEVICE_STENCIL_DEFAULTS + 6)
+        "<i", va + iat + 8 * names.index(b"skylinevice_publish_startup_fixed_defaults") - (POST_DEVICE_STENCIL_DEFAULTS + 6)
     ))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack(
@@ -896,7 +869,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code,
     )
     code = bytearray(b"\xff\x15" + struct.pack(
-        "<i", va + iat + 96 - (POST_DEVICE_SAMPLER_DEFAULT + 6)
+        "<i", va + iat + 8 * names.index(b"skylinevice_publish_startup_sampler_and_blend") - (POST_DEVICE_SAMPLER_DEFAULT + 6)
     ))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack(
@@ -930,14 +903,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         if hashlib.sha256(data[at:at + end - start]).hexdigest() != digest:
             raise ValueError(f"Unexpected preserved CPU/AMPR instructions at PE RVA {start:#x}")
 
-    # Keep the original AMPR duplicate check, full EAX test, and int 0x41.
-    code = bytearray(b"\x48\x8d\x3d" + struct.pack("<i", pe_sym("RendererCpuDefaultsGuard") - (AMPR_OWNER_CALL + 7)))
-    code += b"\xff\x15" + struct.pack("<i", va + iat + 72 - (AMPR_OWNER_CALL + 13))
-    code += b"\xe9" + struct.pack("<i", AMPR_STATUS - (AMPR_OWNER_CALL + len(code) + 5))
-    replace_instructions(
-        AMPR_OWNER_CALL, AMPR_STATUS,
-        "a04fb022e1321f6b84c3e4091f0a9802a0cebf4579d577c1d9f6159479322451", code,
-    )
+    # r152: the AMPR stage runs stock on the executing base (Kyty libAmpr):
+    # GetVirtualAddressRanges, the range flag/base stores, the buddy table init
+    # 040D4CD0, GetDirectMemorySize and GiveDirectMemory. Only verify its bytes.
+    at = file_offset(AMPR_OWNER_CALL, AMPR_STATUS - AMPR_OWNER_CALL)
+    if hashlib.sha256(data[at:at + AMPR_STATUS - AMPR_OWNER_CALL]).hexdigest() != (
+        "a04fb022e1321f6b84c3e4091f0a9802a0cebf4579d577c1d9f6159479322451"
+    ):
+        raise ValueError("Unexpected stock AMPR stage instructions")
 
     # A resumed AMPR failure also falls through here with nonzero EAX.
     # Reject it before the native configuration producer can publish.
@@ -946,7 +919,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "<i", DEVICE_STAGE_CONFIG + 0x124 - (POST_AMPR_DEFAULT_CACHE + 13)
     )
     code += b"\xff\x15" + struct.pack(
-        "<i", va + iat + 104 - (POST_AMPR_DEFAULT_CACHE + 19)
+        "<i", va + iat + 8 * names.index(b"skylinevice_publish_clear_configurations") - (POST_AMPR_DEFAULT_CACHE + 19)
     )
     code += bytes.fromhex("84c07504cd410f0b")
     for opcode, target in (
@@ -955,7 +928,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (b"\x48\x8d\x15", pe_sym("StartupCameraSlotsInitialized")),
     ):
         code += opcode + struct.pack("<i", target - (POST_AMPR_DEFAULT_CACHE + len(code) + 7))
-    code += b"\xff\x15" + struct.pack("<i", va + iat + 112 - (POST_AMPR_DEFAULT_CACHE + len(code) + 6))
+    code += b"\xff\x15" + struct.pack("<i", va + iat + 8 * names.index(b"skylinevice_prepare_startup_camera") - (POST_AMPR_DEFAULT_CACHE + len(code) + 6))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack(
         "<i", POST_AMPR_CAMERA_OWNER - (POST_AMPR_DEFAULT_CACHE + len(code) + 5)
@@ -1021,7 +994,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     )
     callback += bytes.fromhex("488b04d0488bb0201300004489c250")
     callback += b"\xff\x15" + struct.pack(
-        "<i", va + iat + 120 - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 6)
+        "<i", va + iat + 8 * names.index(b"skylinevice_finish_startup_camera_slot") - (CAMERA_CALLBACK_TAIL_THUNK + len(callback) + 6)
     )
     callback += bytes.fromhex("5984c07400c3")
     callback_failure = len(callback) - 2
@@ -1046,7 +1019,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray(bytes.fromhex("0f95c00fb6f0"))
     code += b"\x48\x8d\x3d" + struct.pack("<i", pe_sym("RendererStartupContextArray") - (CAMERA_CONSTANTS + 13))
     code += b"\x48\x8d\x15" + struct.pack("<i", pe_sym("CameraTrailingRecordInitializationCount") - (CAMERA_CONSTANTS + 20))
-    code += b"\xff\x15" + struct.pack("<i", va + iat + 128 - (CAMERA_CONSTANTS + 26))
+    code += b"\xff\x15" + struct.pack("<i", va + iat + 8 * names.index(b"skylinevice_publish_camera_constants") - (CAMERA_CONSTANTS + 26))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack("<i", CAMERA_GUARD_STORE - (CAMERA_CONSTANTS + len(code) + 5))
     replace_instructions(
@@ -1068,7 +1041,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         at = file_offset(rva, size)
         if hashlib.sha256(data[at:at + size]).hexdigest() != digest:
             raise ValueError(f"Unexpected text startup bytes at PE RVA {rva:#x}")
-    code = bytearray(b"\xff\x15" + struct.pack("<i", va + iat + 136 - (TEXT_THUNK + 6)))
+    code = bytearray(b"\xff\x15" + struct.pack("<i", va + iat + 8 * names.index(b"skylinevice_publish_startup_text") - (TEXT_THUNK + 6)))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack("<i", TEXT_OWNER + 5 - (TEXT_THUNK + len(code) + 5))
     at = file_offset(TEXT_THUNK, len(code))
@@ -1085,7 +1058,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         failure_branches.append(len(atlas) - 1)
     atlas += bytes.fromhex("4889f74c89c64c89f1")  # descriptor, source, and CPU font (RCX)
     atlas += b"\x48\x8d\x15" + struct.pack("<i", pe_sym("EmbeddedHelveticaAtlasR8Pixels") - (ATLAS_THUNK + len(atlas) + 7))
-    atlas += b"\xff\x15" + struct.pack("<i", va + iat + 144 - (ATLAS_THUNK + len(atlas) + 6))
+    atlas += b"\xff\x15" + struct.pack("<i", va + iat + 8 * names.index(b"skylinevice_upload_startup_font_atlas") - (ATLAS_THUNK + len(atlas) + 6))
     atlas += bytes.fromhex("84c07400")
     failure_branches.append(len(atlas) - 1)
     atlas += b"\xe9" + struct.pack("<i", ATLAS_CALL + 5 - (ATLAS_THUNK + len(atlas) + 5))
@@ -1138,7 +1111,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (b"\x48\x8d\x15", pe_sym("FrameSlotFreeListLinks")),
     ):
         code += opcode + struct.pack("<i", target - (INITIALIZER_TAIL + len(code) + 7))
-    code += b"\xff\x15" + struct.pack("<i", va + iat + 168 - (INITIALIZER_TAIL + len(code) + 6))
+    code += b"\xff\x15" + struct.pack("<i", va + iat + 8 * names.index(b"skylinevice_initialize_frame_timer") - (INITIALIZER_TAIL + len(code) + 6))
     code += bytes.fromhex("84c07504cd410f0b")
     code += b"\xe9" + struct.pack("<i", NESTED_TAIL_OWNER - (INITIALIZER_TAIL + len(code) + 5))
     replace_instructions(
@@ -1199,15 +1172,17 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     ):
         replace_instructions(start, end, digest, b"\xe8" + struct.pack("<i", thunk - (start + 5)))
 
-    # Replace the cold bank before the first guest table store. The stock
-    # virtual bindings are checked even though the console methods are retired.
+    # r152: the AppApr bank (06F65748, CheckAppAprBank 06F656AD..06F658A5) and the
+    # first streaming slab request (06542BCC..06542C5D) run stock on the base's
+    # sceAmpr command buffers. Only verify the stock bytes here.
     code = bytearray()
-    app_failures = []
 
     def emit_rip(base, opcode, target, immediate=b"", *, buffer=None):
         destination = code if buffer is None else buffer
         end = base + len(destination) + len(opcode) + 4 + len(immediate)
         destination.extend(opcode + struct.pack("<i", target - end) + immediate)
+
+    app_failures = []
 
     def reject_if(opcode):
         code.extend(bytes((opcode, 0)))
@@ -1219,53 +1194,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             code[offset] = len(code) - offset - 1
         code.extend(bytes.fromhex("cd410f0b"))
 
-    emit_rip(APP_COMMAND_BANK, b"\x80\x3d", pe_sym("ArenaAttachGlobal227"), b"\x01")
-    reject_if(0x75)
-    emit_rip(APP_COMMAND_BANK, b"\x48\x83\x3d", pe_sym("AppAprBankPointerTable"), b"\x00")
-    reject_if(0x75)
-    emit_rip(APP_COMMAND_BANK, b"\x48\x8d\x3d", ARCHIVE_DEVICE)
-    code.extend(bytes.fromhex("488b07"))
-    emit_rip(APP_COMMAND_BANK, b"\x4c\x8d\x15", pe_sym("ArenaAttachGlobal229"))
-    code.extend(bytes.fromhex("4c39d0"))
-    reject_if(0x75)
-    for slot, target in ((0x218, pe_sym("ConstructAppAprLane")), (0x270, pe_sym("ReserveStreamingRangeThroughAppAprLane"))):
-        emit_rip(APP_COMMAND_BANK, b"\x4c\x8d\x15", target)
-        code.extend(b"\x4c\x39\x90" + struct.pack("<I", slot))
-        reject_if(0x75)
-    code.extend(bytes.fromhex("be00100000ba01000000b9020000004531c0"))
-    emit_rip(APP_COMMAND_BANK, b"\xff\x15", va + iat + 176)
-    code.extend(bytes.fromhex("84c0"))
-    reject_if(0x74)
-    finish_archive_bridge(APP_COMMAND_BANK, APP_COMMAND_BANK_CONTINUE)
-    replace_instructions(
-        APP_COMMAND_BANK, APP_COMMAND_BANK_CONTINUE,
-        "d4f7a83866352629a9f42ef76a2f2c8d16baddf5336decf627bdaa3eb189cd81", code,
-    )
-
-    # Keep EDI/ESI from the real allocation producer. Only the cold slab is
-    # supported. Its sole native publication owns the completed CPU backing.
-    code = bytearray()
-    app_failures = []
-    for opcode, target in (
-        (b"\x48\x83\x3d", pe_sym("AppAprStreamingSlabBase")),
-        (b"\x48\x83\x3d", pe_sym("ArenaAttachGlobal595")),
-        (b"\x48\x83\x3d", pe_sym("AppAprStreamingSlabCursor")),
-        (b"\x80\x3d", pe_sym("AppAprStreamingSlabOwnershipFlags")),
-        (b"\x83\x3d", pe_sym("AppAprStreamingSlabOutstandingReferences")),
+    for start, end, digest in (
+        (APP_COMMAND_BANK, APP_COMMAND_BANK_CONTINUE,
+         "d4f7a83866352629a9f42ef76a2f2c8d16baddf5336decf627bdaa3eb189cd81"),
+        (ARCHIVE_BACKING, ARCHIVE_BACKING_CONTINUE,
+         "5533d9b5a529d8c83f917033f70dc18d168cb51b0ba99cc70a2b56ef9ea6bc3a"),
     ):
-        emit_rip(ARCHIVE_BACKING, opcode, target, b"\x00")
-        reject_if(0x75)
-    emit_rip(ARCHIVE_BACKING, b"\x48\x8d\x15", ARCHIVE_DEVICE)
-    emit_rip(ARCHIVE_BACKING, b"\xff\x15", va + iat + 184)
-    code.extend(bytes.fromhex("84c0"))
-    reject_if(0x74)
-    code.extend(bytes.fromhex("31dbb164"))
-    emit_rip(ARCHIVE_BACKING, b"\x4c\x8d\x35", pe_sym("ArenaAttachTable230"))
-    finish_archive_bridge(ARCHIVE_BACKING, ARCHIVE_BACKING_CONTINUE)
-    replace_instructions(
-        ARCHIVE_BACKING, ARCHIVE_BACKING_CONTINUE,
-        "5533d9b5a529d8c83f917033f70dc18d168cb51b0ba99cc70a2b56ef9ea6bc3a", code,
-    )
+        at = file_offset(start, end - start)
+        if hashlib.sha256(data[at:at + end - start]).hexdigest() != digest:
+            raise ValueError(f"Unexpected stock AppApr bank/slab instructions at PE RVA {start:#x}")
 
     def jump(base, target, opcode=b"\xe9"):
         code.extend(opcode + struct.pack("<i", target - (base + len(code) + len(opcode) + 4)))
@@ -1276,14 +1213,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             code.extend(struct.pack("<I", offset + 32 * reg))
 
     def insert_fxdb_bridge(hook, original_bytes, thunk):
+        # r152: these thunks lived in the retired native AppApr bank cave
+        # (06F656AD..06F658A5, stock again). They are appended to .svtext.
         size = len(original_bytes)
         patch = file_offset(hook, size)
-        at = file_offset(thunk, len(code))
         if data[patch:patch + size] != original_bytes:
             raise ValueError(f"Unexpected FXDB loader at {hook:#x}")
-        if data[at:at + len(code)] != b"\x90" * len(code):
-            raise ValueError(f"No FXDB bridge space at {thunk:#x}")
-        data[at:at + len(code)] = code
+        if thunk != scene_code_rva + len(scene_code):
+            raise ValueError(f"FXDB bridge {thunk:#x} is not at the .svtext cursor")
+        scene_code.extend(code)
         data[patch:patch + size] = (
             b"\xe9" + struct.pack("<i", thunk - (hook + 5))
         ).ljust(size, b"\x90")
@@ -1305,49 +1243,52 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
 
     size_suffix = bytes.fromhex("8b9d14feffff4863f0")
+    fxdb_size_thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("83bd14feffff01")
-    jump(FXDB_SIZE_THUNK, full_effect, b"\x0f\x84")
+    jump(fxdb_size_thunk, full_effect, b"\x0f\x84")
     code.extend(bytes.fromhex("504883ec084c89ff488db5d0feffff488b9520feffff8b8d14feffff4189c0"))
-    emit_rip(FXDB_SIZE_THUNK, b"\x4c\x8d\x0d", pe_sym("ArenaAttachGlobal231"))
-    emit_rip(FXDB_SIZE_THUNK, b"\xff\x15", va + iat + 192)
+    emit_rip(fxdb_size_thunk, b"\x4c\x8d\x0d", pe_sym("ArenaAttachGlobal231"))
+    emit_rip(fxdb_size_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_capture_effect_stream"))
     code.extend(bytes.fromhex("4883c4085a84c07400"))
     size_failure = len(code) - 1
     code.extend(b"\x89\xd0" + size_suffix)
-    jump(FXDB_SIZE_THUNK, FXDB_STREAM_SIZE + len(size_suffix))
+    jump(fxdb_size_thunk, FXDB_STREAM_SIZE + len(size_suffix))
     code[size_failure] = len(code) - size_failure - 1
     code.extend(bytes.fromhex("4c89ff"))
-    jump(FXDB_SIZE_THUNK, pe_sym("ArenaAttachSite232"), b"\xe8")  # close open stream, no buffer allocated yet
+    jump(fxdb_size_thunk, pe_sym("ArenaAttachSite232"), b"\xe8")  # close open stream, no buffer allocated yet
     code.extend(b"\x31\xdb")
-    jump(FXDB_SIZE_THUNK, pe_sym("reference___stack_chk_guard_8548045"))  # original cookie/false return
-    insert_fxdb_bridge(FXDB_STREAM_SIZE, size_suffix, FXDB_SIZE_THUNK)
+    jump(fxdb_size_thunk, pe_sym("reference___stack_chk_guard_8548045"))  # original cookie/false return
+    insert_fxdb_bridge(FXDB_STREAM_SIZE, size_suffix, fxdb_size_thunk)
 
     # Retain exactly the bytes returned by the existing mounted-device read.
     # On error use the original stream cleanup and false result. On success
     # close the same stream and release its scratch buffer before the next gate.
     read_suffix = bytes.fromhex("4189472841894724")
+    fxdb_read_thunk = scene_code_rva + len(scene_code)
     code = bytearray(read_suffix + bytes.fromhex("4c89ff89c68b9558feffff"))
-    emit_rip(FXDB_READ_THUNK, b"\x0f\xb6\x0d", pe_sym("RetailFxdbExtendedStageGate"))
-    emit_rip(FXDB_READ_THUNK, b"\xff\x15", va + iat + 200)
+    emit_rip(fxdb_read_thunk, b"\x0f\xb6\x0d", pe_sym("RetailFxdbExtendedStageGate"))
+    emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_decode_startup_effect_stream"))
     code.extend(b"\x84\xc0")
-    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite240"), b"\x0f\x84")  # original buffer cleanup/false return
-    emit_rip(FXDB_READ_THUNK, b"\x48\x8d\x3d", 0)  # relocated image base for the original seeds
-    emit_rip(FXDB_READ_THUNK, b"\xff\x15", va + iat + 208)
+    jump(fxdb_read_thunk, pe_sym("ArenaAttachSite240"), b"\x0f\x84")  # original buffer cleanup/false return
+    emit_rip(fxdb_read_thunk, b"\x48\x8d\x3d", 0)  # relocated image base for the original seeds
+    emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_effect_semantics"))
     code.extend(b"\x84\xc0")
-    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite240"), b"\x0f\x84")
+    jump(fxdb_read_thunk, pe_sym("ArenaAttachSite240"), b"\x0f\x84")
     code.extend(bytes.fromhex("4c89ff"))
-    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite232"), b"\xe8")
+    jump(fxdb_read_thunk, pe_sym("ArenaAttachSite232"), b"\xe8")
     code.extend(bytes.fromhex("488dbd50feffff"))
-    jump(FXDB_READ_THUNK, pe_sym("ArenaAttachSite243"), b"\xe8")
+    jump(fxdb_read_thunk, pe_sym("ArenaAttachSite243"), b"\xe8")
     code.extend(bytes.fromhex("bb01000000"))  # complete CPU publication succeeded
-    jump(FXDB_READ_THUNK, pe_sym("reference___stack_chk_guard_8548045"))  # original cookie and status return
-    insert_fxdb_bridge(FXDB_BUFFERED_READ, read_suffix, FXDB_READ_THUNK)
+    jump(fxdb_read_thunk, pe_sym("reference___stack_chk_guard_8548045"))  # original cookie and status return
+    insert_fxdb_bridge(FXDB_BUFFERED_READ, read_suffix, fxdb_read_thunk)
 
+    im_startup_thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    emit_rip(IM_STARTUP_THUNK, b"\x48\x8d\x3d", 0)
-    emit_rip(IM_STARTUP_THUNK, b"\xff\x15", va + iat + 216)
+    emit_rip(im_startup_thunk, b"\x48\x8d\x3d", 0)
+    emit_rip(im_startup_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_im_startup"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(IM_STARTUP_THUNK, pe_sym("post_renderer_call_construct_auxiliary_targets"))
-    insert_fxdb_bridge(pe_sym("initialize_auxiliary_shader_resource_and_state"), bytes.fromhex("e8093bfefb"), IM_STARTUP_THUNK)
+    jump(im_startup_thunk, pe_sym("post_renderer_call_construct_auxiliary_targets"))
+    insert_fxdb_bridge(pe_sym("initialize_auxiliary_shader_resource_and_state"), bytes.fromhex("e8093bfefb"), im_startup_thunk)
 
     # Keep the original frame and parameter preparation. Transfer the four
     # semantic identities into the native owner instead of the guest slots.
@@ -1362,7 +1303,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(AUXILIARY_INPUTS, b"\x48\x8b\x05", pe_sym("PrimTextureviewGuardSlot"))
     code.extend(bytes.fromhex("488b00488945d0"))
     emit_rip(AUXILIARY_INPUTS, b"\x48\x8d\x3d", 0)
-    emit_rip(AUXILIARY_INPUTS, b"\xff\x15", va + iat + 224)
+    emit_rip(AUXILIARY_INPUTS, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_auxiliary_inputs"))
     code.extend(bytes.fromhex("84c07504cd410f0b31db"))
     jump(AUXILIARY_INPUTS, pe_sym("ArenaAttachSite248"))
     replace_instructions(
@@ -1373,15 +1314,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep the original argument construction and return address. The seventh
     # bridge argument points at the original stack args and the eighth is
     # the current image base. The native owner replaces each guest store.
+    default_texture_thunk = scene_code_rva + len(scene_code)
     code = bytearray(bytes.fromhex("4883ec18488d44242048890424"))
-    emit_rip(DEFAULT_TEXTURE_THUNK, b"\x48\x8d\x05", 0)
+    emit_rip(default_texture_thunk, b"\x48\x8d\x05", 0)
     code.extend(bytes.fromhex("4889442408"))
-    emit_rip(DEFAULT_TEXTURE_THUNK, b"\xff\x15", va + iat + 232)
+    emit_rip(default_texture_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_default_texture"))
     code.extend(bytes.fromhex("4883c41884c07504cd410f0bc3"))
-    at = file_offset(DEFAULT_TEXTURE_THUNK, len(code))
-    if data[at:at + len(code)] != b"\x90" * len(code):
-        raise ValueError("No guarded default texture bridge space")
-    data[at:at + len(code)] = code
+    scene_code.extend(code)  # r152: formerly in the retired native AppApr bank cave
     for call, call_bytes, store, store_bytes in (
         (pe_sym("StopBeforeLiveFirstAuxiliaryDefaultTextureProducer"), "e8aa390000", pe_sym("PublishRetailOptionalImImageFromAuxiliaryProducer"), "4889055a5aba0c"),
         (pe_sym("UploadLiveRetailDefaultWhiteZeroAlpha2d"), "e86a390000", pe_sym("StoreOriginalRetailDefaultWhiteZeroAlpha2d"), "488905255aba0c"),
@@ -1411,7 +1350,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
             if data[at:at + len(expected)] != expected:
                 raise ValueError(f"Unexpected default texture operation at {rva:#x}")
         at = file_offset(call + 1, 4)
-        struct.pack_into("<i", data, at, DEFAULT_TEXTURE_THUNK - call - 5)
+        struct.pack_into("<i", data, at, default_texture_thunk - call - 5)
         if store != pe_sym("StoreOriginalRetailDefaultAllOnesScalar2d"):  # last store is removed with the capability lookup below
             at = file_offset(store, 7)
             data[at:at + 7] = b"\x90" * 7
@@ -1422,7 +1361,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     sample_producer = pe_sym("StopBeforeAuxiliaryAdapterCapabilityRead")
     code = bytearray()
     emit_rip(sample_producer, b"\x48\x8d\x3d", 0)
-    emit_rip(sample_producer, b"\xff\x15", va + iat + 240)
+    emit_rip(sample_producer, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_select_auxiliary_samples"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(sample_producer, pe_sym("ResumeRetailAttachmentDescriptorAssemblyWithNativeMode"))
     # This span includes the last default's guest store, still stock here.
@@ -1438,7 +1377,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         at = file_offset(rva, 5)
         if data[at:at + 5] != bytes.fromhex(original):
             raise ValueError(f"Unexpected auxiliary attachment call at {rva:#x}")
-        struct.pack_into("<i", data, at + 1, DEFAULT_TEXTURE_THUNK - rva - 5)
+        struct.pack_into("<i", data, at + 1, default_texture_thunk - rva - 5)
     for rva, original in ((pe_sym("StoreRetailAuxiliaryColorBacking"), "488905d5d3800c"), (pe_sym("publish_initial_auxiliary_depth_view"), "4889055cd3800c")):
         at = file_offset(rva, 7)
         if data[at:at + 7] != bytes.fromhex(original):
@@ -1493,7 +1432,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(root_cut, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(root_cut, b"\x48\x8d\x3d", 0)
-    emit_rip(root_cut, b"\xff\x15", va + iat + 264)
+    emit_rip(root_cut, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_post_default_roots"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(root_cut, pe_sym("ResumeLivePostDefaultCpuTableTransform"))
     replace_instructions(
@@ -1503,7 +1442,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     reflected_cut = pe_sym("FinalizeLivePostDefaultReflectionAtNativeBridge")
     code = bytearray()
     emit_rip(reflected_cut, b"\x48\x8d\x3d", 0)
-    emit_rip(reflected_cut, b"\xff\x15", va + iat + 272)
+    emit_rip(reflected_cut, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_post_default_context"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(reflected_cut, pe_sym("CheckRetailRootsOwnerCookieAfterReflection"))
     replace_instructions(
@@ -1532,7 +1471,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     extent_thunk = pe_sym("ArenaExtentThunk")
     code = bytearray(bytes.fromhex("9c4883ec08"))
     emit_rip(extent_thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(extent_thunk, b"\xff\x15", va + iat + 280)
+    emit_rip(extent_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_app_primary_extent"))
     code.extend(bytes.fromhex("4883c4084885c0740d48898538ffffff9d"))
     jump(extent_thunk, pe_sym("BranchRetailAppSettingsSecondaryExtentPath"))
     code.extend(bytes.fromhex("cd410f0b"))
@@ -1585,7 +1524,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code[offset] = len(code) - offset - 1
     code.extend(bytes.fromhex("4883ec08"))
     emit_rip(ratio_thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(ratio_thunk, b"\xff\x15", va + iat + 288)
+    emit_rip(ratio_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_app_ratio_axis"))
     code.extend(bytes.fromhex("4883c40885c0"))
     reject_if(0x74)
     code.extend(bytes.fromhex("c5f96ec0c3"))
@@ -1607,7 +1546,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray()
     code.extend(bytes.fromhex("5756524889d14889f24889fe"))
     emit_rip(listener_thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(listener_thunk, b"\xff\x15", va + iat + 312)
+    emit_rip(listener_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_validate_app_listeners"))
     code.extend(bytes.fromhex("5a5e5f"))
     jump(listener_thunk, pe_sym("WalkRetailAppSettingsListeners"))
     scene_code.extend(code)
@@ -1628,7 +1567,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     reject_if(0x75)
     code.extend(bytes.fromhex("4889de"))
     emit_rip(mode_cut, b"\x48\x8d\x3d", 0)
-    emit_rip(mode_cut, b"\xff\x15", va + iat + 296)
+    emit_rip(mode_cut, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_app_retain_mode"))
     code.extend(bytes.fromhex("84c0"))
     reject_if(0x74)
     finish_archive_bridge(mode_cut, pe_sym("RejoinRetailAppExtentPublicationAfterModePolicy"))
@@ -1651,7 +1590,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     recurring_or_b8(policy_thunk, indirect=True, color=True)
     code.extend(bytes.fromhex("4889de4883ec08"))
     emit_rip(policy_thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(policy_thunk, b"\xff\x15", va + iat + 304)
+    emit_rip(policy_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_app_sdr_policy"))
     code.extend(bytes.fromhex("4883c40884c0"))
     reject_if(0x74)
     code.extend(bytes.fromhex("31c0c3"))
@@ -1693,7 +1632,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("4889de"))
     emit_rip(inner_dispatch, b"\x48\x8d\x3d", 0)
     emit_rip(inner_dispatch, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
-    emit_rip(inner_dispatch, b"\xff\x15", va + iat + 320)
+    emit_rip(inner_dispatch, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_begin_startup_frame"))
     code.extend(bytes.fromhex("84c0"))
     jump(inner_dispatch, pe_sym("test_startup_render_mode_for_auxiliary_branch"), b"\x0f\x85")
     code.extend(bytes.fromhex("498b0424483b45d8"))
@@ -1729,7 +1668,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     clock_thunk = pe_sym("ArenaClockThunk")
     code = bytearray(bytes.fromhex("88854fffffff31f6"))
     emit_rip(marker_cut, b"\x48\x8d\x3d", 0)
-    emit_rip(marker_cut, b"\xff\x15", va + iat + 328)
+    emit_rip(marker_cut, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_validate_frame_scheduler"))
     code.extend(bytes.fromhex("84c07504cd410f0b31db"))
     jump(marker_cut, pe_sym("RejoinRetailSchedulerAfterValidatedAbsentMarker"))
     # RBX is only the private stock context scratch in the scheduler. No
@@ -1737,7 +1676,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(b"\x90" * (clock_thunk - marker_cut - len(code)))
     code.extend(bytes.fromhex("4883ec08be01000000"))
     emit_rip(marker_cut, b"\x48\x8d\x3d", 0)
-    emit_rip(marker_cut, b"\xff\x15", va + iat + 328)
+    emit_rip(marker_cut, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_validate_frame_scheduler"))
     code.extend(bytes.fromhex("4883c40884c07504cd410f0b"))
     jump(marker_cut, pe_sym("ArenaAttachSite296"))
     replace_instructions(
@@ -1753,7 +1692,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(frame_constants, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(frame_constants, b"\x48\x8d\x3d", 0)
-    emit_rip(frame_constants, b"\xff\x15", va + iat + 336)
+    emit_rip(frame_constants, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_frame_constants"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(frame_constants, pe_sym("GuardRetailFrameRootBindingBeforeDereference"))
     replace_instructions(
@@ -1768,7 +1707,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(frame_roots, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(frame_roots, b"\x48\x8d\x3d", 0)
-    emit_rip(frame_roots, b"\xff\x15", va + iat + 344)
+    emit_rip(frame_roots, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_bind_startup_frame_roots"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(frame_roots, pe_sym("GuardRetailFrameOptionalComputeHook"))
     replace_instructions(
@@ -1780,7 +1719,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     primary = pe_sym("GuardRetailPrimaryViewBeforeSelection")
     code = bytearray()
     emit_rip(primary, b"\x48\x8d\x3d", 0)
-    emit_rip(primary, b"\xff\x15", va + iat + 352)
+    emit_rip(primary, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_primary"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(primary, pe_sym("GuardRetailHookAfterPrimaryPrepare"))
     replace_instructions(
@@ -1794,7 +1733,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(camera_select, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(camera_select, b"\x48\x8d\x3d", 0)
-    emit_rip(camera_select, b"\xff\x15", va + iat + 360)
+    emit_rip(camera_select, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_select_post_primary_camera"))
     code.extend(bytes.fromhex("4885c07504cd410f0b4889c7be0100000031db4531f6"))
     jump(camera_select, pe_sym("activate_indexed_startup_camera_for_worker"))
     replace_instructions(
@@ -1808,7 +1747,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(bytes.fromhex("488b34c84881c6401300004489c1"))
         code.extend(b"\x41\xb8" + struct.pack("<I", operation))
         emit_rip(start, b"\x48\x8d\x3d", 0, buffer=code)
-        emit_rip(start, b"\xff\x15", va + iat + 368, buffer=code)
+        emit_rip(start, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_activate_post_primary_camera"), buffer=code)
         code.extend(bytes.fromhex("4883f8ff7504cd410f0b"))
         return code
 
@@ -1827,7 +1766,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(worker_defaults, b"\x8b\x0d", ANYPS5_TLS_INDEX_RVA)
     code.extend(bytes.fromhex("488b34c84881c640130000"))
     emit_rip(worker_defaults, b"\x48\x8d\x3d", 0)
-    emit_rip(worker_defaults, b"\xff\x15", va + iat + 376)
+    emit_rip(worker_defaults, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_apply_post_camera_defaults"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(worker_defaults, pe_sym("SelectSecondCameraAfterFirstPublication"))
     replace_instructions(
@@ -1855,7 +1794,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     frame_mode = pe_sym("GuardAfterSecondCameraRestoration")
     code = bytearray()
     emit_rip(frame_mode, b"\x48\x8d\x3d", 0)
-    emit_rip(frame_mode, b"\xff\x15", va + iat + 384)
+    emit_rip(frame_mode, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_set_first_frame_mode"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(frame_mode, pe_sym("GuardWarmRetailSchedulerTailAfterModeChange"))
     replace_instructions(
@@ -1867,7 +1806,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code = bytearray(bytes.fromhex("4883ec084889fe"))
     emit_rip(frame_finish, b"\x48\x8d\x3d", 0)
     emit_rip(frame_finish, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
-    emit_rip(frame_finish, b"\xff\x15", va + iat + 392)
+    emit_rip(frame_finish, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_and_present_first_frame"))
     code.extend(bytes.fromhex("84c075040f0b90904883c408c3"))
     post_present_im = pe_sym("ArenaPostPresentIm")
     app_code_cave(frame_finish, post_present_im)
@@ -2742,19 +2681,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "488b3d358fa205", thunk, b"\xe9")
 
-    # Keep the loader's outstanding-count assertion and guest slab clears.
-    # A stock backing keeps its original release. The native backing has
-    # never published a guest address, so it reaches this call with RDI=0.
-    site = pe_sym("ReleaseRetailStartupSlabByRegisteredBase")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("4885ff")
-    jump(thunk, pe_sym("ArenaAttachSite398"), b"\x0f\x85")
-    code.extend(bytes.fromhex("4883ec08"))
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_retire_archive_backing"))
-    code.extend(bytes.fromhex("4883c40884c07504cd410f0bc3"))
-    scene_code.extend(code)
-    app_retarget(site, "e8ea1f38fa", thunk, b"\xe8")
-    for rva, original in ((pe_sym("CheckStreamingSlabRetirement"), "8b05abfbe60785c0"), (pe_sym("ResumeRetailStartupAfterSlabRetirement"), "e8851d40fd")):
+    # r152: the startup slab is the title's own (stock 06542BCC request on the
+    # base's AMPR), so its release at ReleaseRetailStartupSlabByRegisteredBase
+    # runs stock. Verify the stock lifecycle bytes only.
+    for rva, original in ((pe_sym("ReleaseRetailStartupSlabByRegisteredBase"), "e8ea1f38fa"), (pe_sym("CheckStreamingSlabRetirement"), "8b05abfbe60785c0"), (pe_sym("ResumeRetailStartupAfterSlabRetirement"), "e8851d40fd")):
         expected = bytes.fromhex(original)
         at = file_offset(rva, len(expected))
         if data[at:at + len(expected)] != expected:
@@ -4294,267 +4224,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "4d8b6608418b7e12", thunk, b"\xe9")
 
-    # Keep the mounted lookup and stock 0x20-byte metadata rows. The
-    # admitted header reads use actual native scope completion at the sink.
-    site = pe_sym("ReserveRetailStartupMountedHeaderBatch")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("85f6741a89f789d689ca4489c1")
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_begin_startup_header_reads"))
-    code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, site + 5)
-    jump(thunk, pe_sym("ReserveRetailStartupAprScope"), b"\xe8")
-    jump(thunk, site + 5)
-    scene_code.extend(code)
-    app_retarget(site, "e81bbceef7", thunk, b"\xe9")
-
-    site = pe_sym("AppendRetailStartupMountedHeaderRead")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("4885c974020f0b4889d14889f24889fe")
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_append_startup_header_read"))
-    code.extend(bytes.fromhex("84c07504cd410f0b"))
-    jump(thunk, site + 5)
-    scene_code.extend(code)
-    app_retarget(site, "e8a1d34df8", thunk, b"\xe9")
-
-    site = pe_sym("FinishRetailStartupMountedHeaderBatch")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_startup_header_reads"))
-    code.extend(bytes.fromhex("83f801"))
-    jump(thunk, pe_sym("ReturnRetailStartupMountedHeaderCount"), b"\x0f\x84")
-    code.extend(bytes.fromhex("83f8ff7404cd410f0b807dcc01"))
-    jump(thunk, pe_sym("ReturnRetailStartupMountedHeaderCount"), b"\x0f\x85")
-    jump(thunk, site + 6)
-    scene_code.extend(code)
-    app_retarget(site, "807dcc017512", thunk, b"\xe9")
-
-    # Keep the stock batching selection, the real child mount construction
-    # and its assigned destinations. Native scopes own the credits and wait.
-    site = pe_sym("ReserveRetailStartupPayloadRegistrationScope")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("89f789d689ca4489c1")
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_begin_startup_mount_payloads"))
-    code.extend(bytes.fromhex("84c075020f0b"))
-    jump(thunk, site + 5)
-    scene_code.extend(code)
-    app_retarget(site, "e80a252bfc", thunk, b"\xe9")
-
-    site = pe_sym("ResolveRetailStartupPayloadAppDevice")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-    emit_rip(thunk, b"\x48\x8b\x3d", pe_sym("ArenaAttachGlobal521"))
-    code.extend(bytes.fromhex("4885ff"))
-    jump(thunk, site + 7, b"\x0f\x85")
-    code.extend(bytes.fromhex("504883ec08"))
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_mount_payload_device"))
-    code.extend(bytes.fromhex("4889c74883c408584885ff75020f0b"))
-    jump(thunk, site + 7)
-    scene_code.extend(code)
-    app_retarget(site, "488b3dad7c680a", thunk, b"\xe9")
-
-    site = pe_sym("AppendRetailMountedStartupPayloadPhysicalRead")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("57565251415041514d89c14989c84889d14889f24889fe")
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_append_startup_mount_payload"))
-    code.extend(bytes.fromhex("41594158595a5e5f85c0"))
-    jump(thunk, site + 5, b"\x0f\x8f")
-    code.extend(bytes.fromhex("7804cd410f0b"))
-    jump(thunk, pe_sym("ArenaAttachSite522"), b"\xe8")
-    jump(thunk, site + 5)
-    scene_code.extend(code)
-    app_retarget(site, "e891010000", thunk, b"\xe9")
-
-    for site, rejoin, original in (
-        (pe_sym("DrainRetailMountedStartupPayloadBatch"), pe_sym("ResumeRetailStartupMountedPayloadParser"), "80bdc4fbffff01"),
-        (pe_sym("DrainRetailStartupNonBatchPayloadArm"), pe_sym("ArenaAttachSite1048"), "488b8578fbffff"),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray.fromhex("bf01000000")
-        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_startup_mount_payloads"))
-        code.extend(bytes.fromhex("83f801750cc685c4fbffff00"))
-        jump(thunk, rejoin)
-        code.extend(bytes.fromhex("83f8ff7404cd410f0b" + original))
-        jump(thunk, site + 7)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
-
-    # The alternate streaming worker owns these CPU staging slices until
-    # its original cleanup. Preserve the indirect allocator on stock routes.
-    site = pe_sym("GateRetailAlternateStreamingStageSevenPromotion")
-    original = "4983be8000000000"
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex(original)
-    jump(thunk, pe_sym("CheckRetailStageSevenNonzeroLegacyReceipt"), b"\x0f\x85")
-    # This is an instruction-site hook. Save the guest's volatile registers
-    # and keep the original stack aligned for the SysV call.
-    code.extend(bytes.fromhex("505756525141504151415241534881ec08020000480fae04244c89f6"))
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_scratch_stage_seven"))
-    code.extend(bytes.fromhex("83f80276020f0b480fae0c244881c40802000083f801415b415a41594158595a5e5f58"))
-    jump(thunk, pe_sym("ArenaAttachSite524"), b"\x0f\x82")
-    jump(thunk, pe_sym("PromoteRetailAlternateStreamingStageSevenList"), b"\x0f\x84")
-    jump(thunk, pe_sym("DeferRetailAlternateStreamingStageSevenPromotion"))
-    scene_code.extend(code)
-    app_retarget(site, original + "0f8429030000", thunk, b"\xe9")
-
-    # Native small spans have owned backing and no legacy page-map entry.
-    # Keep the original iteration and stage clear for both kinds of span.
-    site = pe_sym("ValidateRetailSmallScratchPagePromotion")
-    original = "488b74d708"
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
-    for reg in range(16):
-        code.extend(bytes((0xc4, 0xe1 if reg < 8 else 0x61, 0x7e, 0x7f, 0x84 + 8 * (reg % 8), 0x24)))
-        code.extend(struct.pack("<I", 0x200 + 32 * reg))
-    code.extend(bytes.fromhex("4c89de4c89ea"))  # RSI = node, RDX = descriptor index
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_scratch_promote_small_row"))
-    code.extend(bytes.fromhex("83f80176020f0b"))
-    for reg in range(16):
-        code.extend(bytes((0xc4, 0xe1 if reg < 8 else 0x61, 0x7e, 0x6f, 0x84 + 8 * (reg % 8), 0x24)))
-        code.extend(struct.pack("<I", 0x200 + 32 * reg))
-    code.extend(bytes.fromhex("480fae0c244881c40004000085c0415b415a41594158595a5e5f5874069d"))
-    jump(thunk, pe_sym("AdvanceRetailStageSevenDescriptor"))
-    code.extend(bytes.fromhex("9d" + original))
-    jump(thunk, site + 5)
-    scene_code.extend(code)
-    app_retarget(site, original, thunk, b"\xe9")
-
-    # Keep the stock payload exchange and publish the resulting native
-    # ownership before stock queues the displaced payload for retirement.
-    site = pe_sym("ExchangeRetailAlternateStreamingScratchNodePayloads")
-    original = (
-        "c4c17c104708c4c17c104f28c4c17c105748c4c17c105f58"
-        "c5fc119d10feffffc5fc119500feffffc5fc118de0fdffffc5fc1185c0fdffff"
-        "c5fc104108c5fc104928c5fc105148c5fc105958"
-        "c4c17c115f58c4c17c115748c4c17c114f28c4c17c114708"
-        "c5fe6f85c0fdffffc5fe6f8de0fdffffc5fe6f9500feffffc5fc109d10feffff"
-        "c5fc115958c5fe7f5148c5fe7f4928c5fe7f4108"
-    )
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-
-    def scratch_exchange_call(symbol):
-        code.extend(bytes.fromhex("9c505756525141504151415241534881ec00020000"))
-        # vmovdqu [rsp + displacement], ymm0..15, then reverse after the call.
-        for reg in range(16):
-            code.extend(bytes((0xc4, 0xe1 if reg < 8 else 0x61, 0x7e, 0x7f, 0x84 + 8 * (reg % 8), 0x24)))
-            code.extend(struct.pack("<I", 32 * reg))
-        code.extend(bytes.fromhex("4889ca4c89fe"))
-        emit_rip(thunk, b"\x48\x8d\x3d", 0)
-        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(symbol))
-        code.extend(bytes.fromhex("83f801740783f8ff74020f0b"))
-        for reg in range(16):
-            code.extend(bytes((0xc4, 0xe1 if reg < 8 else 0x61, 0x7e, 0x6f, 0x84 + 8 * (reg % 8), 0x24)))
-            code.extend(struct.pack("<I", 32 * reg))
-        code.extend(bytes.fromhex("4881c400020000415b415a41594158595a5e5f589d"))
-
-    scratch_exchange_call(b"skylinevice_begin_startup_scratch_exchange")
-    code.extend(bytes.fromhex(original))
-    scratch_exchange_call(b"skylinevice_finish_startup_scratch_exchange")
-    jump(thunk, pe_sym("ResumeRetailAfterWholeScratchExchange"))
-    scene_code.extend(code)
-    app_retarget(site, original, thunk, b"\xe9")
-
-    site = pe_sym("ReserveRetailAlternateStreamingScratchScope")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("575652514150415189f2488bb5b8fdffff")
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_begin_startup_stream_scratch"))
-    code.extend(bytes.fromhex("41594158595a5e5f83f801751a"))
-    code.extend(bytes.fromhex("48c785c0fdffff00000000c78580fdffff00000000"))
-    jump(thunk, pe_sym("ArenaAttachSite529"))
-    code.extend(bytes.fromhex("85c0750731db"))
-    jump(thunk, pe_sym("reference___stack_chk_guard_8ae1bf4"))
-    code.extend(bytes.fromhex("83f8ff7404cd410f0b"))
-    jump(thunk, pe_sym("ReserveRetailStartupAprScope"), b"\xe8")
-    jump(thunk, pe_sym("ArenaAttachSite532"))
-    scene_code.extend(code)
-    app_retarget(site, "e818da80f7", thunk, b"\xe9")
-
-    for site, original, resume, size_to_edx, native_epilogue, stock_load in (
-        (pe_sym("AllocateRetailAlternateStreamingLargeScratchFirstArm"), "3b0d4834be05", pe_sym("ArenaAttachSite1050"), "4889c2", "4531c0", b"\x3b\x0d"),
-        (pe_sym("AllocateRetailAlternateStreamingLargeScratchSecondArm"), "8b0dea31be05", pe_sym("PublishRetailAlternateStreamingScratchAddressSecondArm"), "4889ca", "", b"\x8b\x0d"),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray.fromhex("505756525141504151415241534883ec08" + size_to_edx + "4889d9")
-        emit_rip(thunk, b"\x48\x8d\x3d", 0)
-        emit_rip(thunk, b"\x48\x8b\x35", pe_sym("RetailAlternateStreamingRequestBank"))
-        code.extend(bytes.fromhex("488db6e8bb0000"))
-        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_alloc_startup_stream_scratch"))
-        code.extend(bytes.fromhex("4883c408415b415a41594158595a5e5f4883f8ff"))
-        code.extend(bytes((0x74, 9 + len(bytes.fromhex(native_epilogue)))))
-        code.extend(bytes.fromhex("4883c408" + native_epilogue))
-        jump(thunk, resume)
-        code.extend(b"\x58")
-        emit_rip(thunk, stock_load, pe_sym("AppAprBatchMemoryOperationLimit") if site == pe_sym("AllocateRetailAlternateStreamingLargeScratchFirstArm") else pe_sym("ArenaAttachGlobal1245"))
-        jump(thunk, site + 6)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
-
-    site = pe_sym("ArenaSite122")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("57565251415041514889d94889f24889fe")
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_alloc_startup_stream_scratch"))
-    code.extend(bytes.fromhex("41594158595a5e5f4883f8ff"))
-    jump(thunk, pe_sym("ResumeRetailSmallAlternateScratchAllocation"), b"\x0f\x85")
-    code.extend(bytes.fromhex("488b07ff10"))
-    jump(thunk, pe_sym("ResumeRetailSmallAlternateScratchAllocation"))
-    scene_code.extend(code)
-    app_retarget(site, "488b07ff10", thunk, b"\xe9")
-
-    for site, original, resume in (
-        (pe_sym("RetireRetailAlternateAllLargeTransferScratch"), "8b0dc926be05", pe_sym("ResumeRetailAlternateAfterAllLargeScratchRelease")),
-        (pe_sym("SelectRetailAlternateStreamingLargeScratchRelease"), "483d01080000", pe_sym("ResumeRetailAlternateScratchAfterLastUseRelease")),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray()
-        mixed = site == pe_sym("SelectRetailAlternateStreamingLargeScratchRelease")
-        if mixed:
-            code.extend(bytes.fromhex(original))
-            jump(thunk, site + 6, b"\x0f\x82")
-        code.extend(bytes.fromhex("505756525141504151415241534883ec08"))
-        if mixed:
-            code.extend(bytes.fromhex("4c89ff4889c2"))
-        else:
-            emit_rip(thunk, b"\x48\x8b\x3d", pe_sym("RetailAlternateStreamingRequestBank"))
-            code.extend(bytes.fromhex("488dbfe8bb00004889c64889ca"))
-        code.extend(bytes.fromhex("488d4bf8"))
-        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_release_startup_stream_scratch"))
-        code.extend(bytes.fromhex("4883c408415b415a41594158595a5e5f83f80175094883c408"))
-        jump(thunk, resume)
-        code.extend(bytes.fromhex("83f8ff7404cd410f0b58"))
-        if mixed:
-            code.extend(bytes.fromhex(original))
-        else:
-            emit_rip(thunk, b"\x8b\x0d", pe_sym("ArenaAttachGlobal1245"))
-        jump(thunk, site + 6)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
-
-    site = pe_sym("ArenaSite124")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("57565251415041514889ca488d4bf8")
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_release_startup_stream_scratch"))
-    code.extend(bytes.fromhex("41594158595a5e5f83f801"))
-    jump(thunk, pe_sym("ResumeRetailAlternateScratchAfterLastUseRelease"), b"\x0f\x84")
-    code.extend(bytes.fromhex("83f8ff7404cd410f0b498b86e8bb0000ff5010"))
-    jump(thunk, pe_sym("ResumeRetailAlternateScratchAfterLastUseRelease"))
-    scene_code.extend(code)
-    app_retarget(site, "498b86e8bb0000ff5010", thunk, b"\xe9")
-
-    site = pe_sym("reference___stack_chk_guard_8ae1bf4")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_finish_startup_stream_scratch"))
-    code.extend(bytes.fromhex("83f8ff740288c3"))
-    emit_rip(thunk, b"\x48\x8b\x05", pe_sym("PrimTextureviewGuardSlot"))
-    jump(thunk, pe_sym("ArenaAttachSite538"))
-    scene_code.extend(code)
-    app_retarget(site, "488b05ad839001", thunk, b"\xe9")
+    # r152: the startup header reads, mounted payload reads and the alternate
+    # streaming worker's scratch scope (begin/alloc/release/finish, stage seven,
+    # small-row promotion, node exchange) run stock on the title's streaming
+    # allocator and the base's AMPR/APR. No native thunk remains in this window.
 
     # Use one begin/stock-callback/finish scope for class-6 stores. TXD needs
     # native default views; the plain allocation module only pins its exact
@@ -4615,8 +4288,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
         install_txd_view_edges(scene_code, scene_code_rva, va + iat + 8 * names.index(TXD_VIEW_EDGE), app_retarget)
 
-    install_txd_scatter(scene_code, scene_code_rva, va + iat + 8 * names.index(TXD_SCATTER),
-                        app_retarget, read_instructions)
+    # r152: the TXD scatter reads (TxdScatterSite) run stock on the base's APR.
 
     def export_iat_rva(name):
         return va + iat + 8 * names.index(name)
@@ -5123,16 +4795,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "488b0508b62607", thunk, b"\xe9")
 
-    # Raw app-device read after the mounted parser resolves its physical offset.
-    # Preserve the selected original helper and its inputs on native refusal.
-    site = pe_sym("ReadMountedShaderFxdbPhysicalRange")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("575652514883ec084989c0")  # save args, align, mov r8,rax (backing size)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_read_mounted_startup_effect"))
-    code.extend(bytes.fromhex("4883c408595a5e5f85c07801c3"))
-    jump(thunk, pe_sym("ReadLegacyAppAprRangeFallback"))
-    scene_code.extend(code)
-    app_retarget(site, "e81bf2ffff", thunk, b"\xe8")
+    # r152: the mounted FXDB physical range read (ReadMountedShaderFxdbPhysicalRange
+    # -> 083F96F0) runs stock on the base's AppApr lanes.
 
     # Independent late windows precede the entry owners so rawview stays last.
     install_row180_tail_a(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5332,8 +4996,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ArenaAttachAnchor1327"), bytes.fromhex("31c0")),
         (pe_sym("ArenaAttachAnchor1328"), bytes.fromhex("31db")),  # null nested parent
         (pe_sym("ArenaAttachAnchor1329"), bytes.fromhex("b800000080")),  # wait signaler unresolved for nonzero count
-        (pe_sym("ArenaAttachAnchor1330"), bytes.fromhex("554889e541574156")),  # legacy streaming allocation
-        (pe_sym("FlushRetailLegacyAprScopeLane"), bytes.fromhex("554889e55350488b")),  # legacy scheduler flush
         (pe_sym("ArenaAttachAnchor1332"), bytes.fromhex("ff104989c44885c0")),  # legacy slab shader copy
         (pe_sym("ArenaAttachAnchor1333"), bytes.fromhex("ff104885c0750f80")),
         (pe_sym("ArenaAttachAnchor1334"), bytes.fromhex("4c8db54cfeffff")),  # unported unbuffered FXDB route
@@ -5361,8 +5023,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ArenaAttachAnchor1356"), bytes.fromhex("8b05a0de620b")),  # unported scheduler status arm
         (pe_sym("ArenaAttachAnchor1357"), bytes.fromhex("83f8030f8546")),  # unported scheduler request arm
         (pe_sym("GuardNonNullRetailWorkerCleanupRoot"), bytes.fromhex("8b405ca801")),  # unsupported scheduler cleanup root
-        (pe_sym("ArenaAttachAnchor1359"), bytes.fromhex("807d8400")),  # nonempty deferred work root
-        (pe_sym("ArenaAttachAnchor1360"), bytes.fromhex("488d3d9f2cc70d")),  # nonempty second deferred root
         (pe_sym("ArenaAttachAnchor1361"), bytes.fromhex("554889e5415653")),  # retired im binding producer
         (pe_sym("FinalizeRetailPrimaryOutputFrame"), bytes.fromhex("554889e5")),  # legacy flip owner
         (pe_sym("call_sceVideoOutSetFlipRate_852232e"), bytes.fromhex("e8cd56a400")),  # unreachable console rate change

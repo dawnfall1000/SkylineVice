@@ -1,4 +1,4 @@
-"""Keep stock row 180 archive and freelist operations on owned mapped memory."""
+"""Keep stock row 180 freelist operations on owned mapped memory (the archive copy runs stock)."""
 
 from pathlib import Path as _SV_Path
 import sys as _SV_sys
@@ -18,7 +18,6 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _EXPORTS = {
     "origin": b"skylinevice_row180_freelist_origin",
-    "archive": b"skylinevice_check_row180_archive_copy",
     "freelist": b"skylinevice_check_row180_freelist",
 }
 EXPORTS = tuple(_EXPORTS.values())
@@ -43,18 +42,10 @@ def install_row180_arena_consumers(scene_code, scene_code_rva, export_iat_rva,
 
     check(sym("CallRetailModeTwoGeometryArchiveInstanceCopy"), "e8c5264c00e8e0800600")
 
-    # Keep the original cursor reservation and trap on the stock full edge.
-    # Bound the memcpy at the call instruction, using the original row in RBX.
+    # r152: the archive instance copy (call memcpy at call_memcpy_6996412) runs stock;
+    # its destination is the title's own reservation. Verify the stock bytes only.
     check(sym("ReserveRetailModeTwoGeometryArchiveInstanceBytes"), "f00fc115c63aca0701d63b35ba3aca070f877c020000")
-    thunk = begin(sym("call_memcpy_6996412"), "e829145d02")
-    thunk.emit("4889fe4889d9")  # RSI = original destination, RCX = archive row.
-    thunk.image()
-    thunk.call("archive")
-    thunk.emit("84c0")
-    thunk.rel("0f84", "reject")
-    thunk.restore()
-    thunk.replay(1, 5)
-    fragment.extend(thunk.finish())
+    check(sym("call_memcpy_6996412"), "e829145d02")
 
     # Substitute only the CPU origin used by the stock row alignment divide.
     thunk = begin(sym("ReadRetailModeTwoGeometryFreeListOrigin"), "488b1d6b2fe807")

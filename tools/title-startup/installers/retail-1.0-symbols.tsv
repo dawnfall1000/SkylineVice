@@ -548,10 +548,8 @@ ReaderChokesSlotReadsAnchor161	site	0x002e6f50	16	488b5218c5fe6f02c5fe7f01ffc049
 f_table_slot_descriptor_read_002E6FA8	site	0x002e6fa8	16	488d72184885d2490f44f5c4e228f7c9	tools/title-startup/installers/prim/attach_ps5_seeded_uniform_guards.py:42 (0x002E6FA8 ELF VA); IDA-Names-PS5-Retail.md
 StateFlushSiteShBind	site	0x002ec680	16	554889e5415741564155415453504c8b	tools/title-startup/installers/prim/attach_ps5_state_flush.py:34 (0x002EC680 ELF VA)
 StateFlushAnchorsAnchor6	site	0x002ec68e	16	4c8ba7d82101004989f74889fb410fb6	tools/title-startup/installers/prim/attach_ps5_state_flush.py:43 (0x002EC68E ELF VA)
-ArenaAttachAnchor1359	site	0x002eda8a	16	807d84000f85fe0f00004c8d75b04c8d	tools/title-startup/installers/abi/attach_ps5_arena.py:5311 (0x002FDA8A PE RVA)
 WitnessR25WitnessGenBorrowedStreamHead82	site	0x002edace	16	488b3d4388080ee8c672d102807db501	tools/boot/r25_witness_gen.py:495 (borrowed_stream_head)
 WitnessR25WitnessGenBorrowedStreamMaterialize83	site	0x002edad5	16	e8c672d102807db5010f84361000004c	tools/boot/r25_witness_gen.py:499 (borrowed_stream_materialize)
-ArenaAttachAnchor1360	site	0x002edb0a	16	488d3d9f2cc70de8ea7d390084c00f84	tools/title-startup/installers/abi/attach_ps5_arena.py:5312 (0x002FDB0A PE RVA)
 ReserveRetailStartupAprScope	site	0x002eef00	16	554889e54157415641554154534883ec	tools/title-startup/installers/abi/attach_ps5_arena.py:4269 (0x002FEF00 PE RVA); IDA-Names-PS5-Retail.md
 PrimTexfamilyRetiresSite42	site	0x002ef2fb	16	4d8b7e284d85ff0f843c010000498b5f	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py:124 (0x002EF2FB ELF VA)
 RetireRetailTextureAuxiliaryViewFromOwnerRelease	site	0x002ef308	16	498b5f184885db0f84a6000000488b05	tools/title-startup/installers/prim/attach_ps5_txd_views.py:51 (0x002EF308 ELF VA); IDA-Names-PS5-Retail.md
@@ -724,8 +722,6 @@ UiContextEndAnchorsAnchor119	site	0x00515712	16	4489e84883c4485b415c415d415e415f
 UiBatchesAnchorsSite7	site	0x005169c3	16	48894e204885c9741b4c8b4128488d79	tools/title-startup/installers/ui/attach_ps5_ui_batches.py:27 (0x005169C3 ELF VA)
 PrimMenugapsSite	site	0x00522c2a	16	85ff7e3d48c1ef02490faff94889fe48	tools/title-startup/installers/ui/attach_ps5_prim_menugaps.py:50 (0x00522C2A ELF VA)
 WitnessR25WitnessGenIndexMemberDispatch55	site	0x00573507	16	ffe0cccccccccccccc6681fe03237608	tools/boot/r25_witness_gen.py:433 (index_member_dispatch)
-TxdScatterTxdScatterAnchor12	site	0x0069c109	16	488b15f074120eb9ffffffffb30125ff	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:58 (0x006AC109 PE RVA)
-TxdScatterTxdScatterAnchor13	site	0x0069c152	16	0fb73d1781120e488b0d0881120e31f6	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:59 (0x006AC152 PE RVA)
 MenuWitnessAwcVoiceFirstPcm	site	0x0078aac8	16	c687f8000000004189cd418b4a2c4589	tools/boot/r56-menu-a8.json: awc_voice_first_pcm
 WitnessR25WitnessGenAudioAjmVoicePcmPublish132	site	0x0078ab28	16	4401690431d28b4104f7b70c01000089	tools/boot/r25_witness_gen.py:653 (audio_ajm_voice_pcm_publish)
 MenuWitnessAwcVoiceDecodeRefused	site	0x0078acbe	16	85c00f850904000048833b0075084c89	tools/boot/r56-menu-a8.json: awc_voice_decode_refused
@@ -735,9 +731,7 @@ Row189ReadersChecksAnchor11	site	0x00821c19	16	833da4a5e30c000f85a91b000048833d	
 AcbSitesAcbSitesAnchor26	site	0x0082296a	16	e841667408488983182201004c8babc8	tools/title-startup/installers/frame/attach_ps5_acb_sites.py:38 (0x0082296A ELF VA)
 AcbSitesAcbSitesAnchor28	site	0x008234cb	16	e8105b74084c8babb02101004c8bbbc0	tools/title-startup/installers/frame/attach_ps5_acb_sites.py:39 (0x008234CB ELF VA)
 InputSitesSite44	site	0x008b8356	16	e885f06a08488b03483b45f075074883	tools/title-startup/installers/input/attach_ps5_input.py:95 (0x008B8356 ELF VA)
-ArenaAttachSite398	site	0x008cf900	16	554889e54157415641554154534881ec	tools/title-startup/installers/abi/attach_ps5_arena.py:2709 (0x008DF900 PE RVA)
 AppendRetailMountedStartupPayloadPhysicalRead	site	0x008e066a	16	e8910100004d893e4c89f04c877b5848	tools/title-startup/installers/abi/attach_ps5_arena.py:4320 (0x008F066A PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite522	site	0x008e0800	16	554889e5415741564155415453508b05	tools/title-startup/installers/abi/attach_ps5_arena.py:4328 (0x008F0800 PE RVA)
 Row180Mode2BuffersIndexedAnchor121	site	0x0091b3dc	16	488d355df9080b4c8b3d2ef8080b4c8b	tools/title-startup/installers/sched/attach_ps5_row180_mode2_buffers.py:159 (0x0091B3DC ELF VA)
 Row180Mode2BuffersReadsAnchor109	site	0x0091b401	16	488b0560f9080b48894dc04c8945d048	tools/title-startup/installers/sched/attach_ps5_row180_mode2_buffers.py:142 (0x0091B401 ELF VA)
 Row180Mode2BuffersReadsAnchor110	site	0x0091b82b	16	2e488b0d35f5080b89c2c1ea0249398c	tools/title-startup/installers/sched/attach_ps5_row180_mode2_buffers.py:143 (0x0091B82B ELF VA)
@@ -4300,7 +4294,6 @@ ReserveRetailStartupPayloadRegistrationScope	site	0x0403c9f1	16	e80a252bfc4585f6
 ResolveRetailStartupPayloadAppDevice	site	0x0403ce04	16	488b3dad7c680a4989de89c3488d35ea	tools/title-startup/installers/abi/attach_ps5_arena.py:4307 (0x0404CE04 PE RVA); IDA-Names-PS5-Retail.md
 DrainRetailMountedStartupPayloadBatch	site	0x0403d2d5	16	80bdc4fbffff01488b1dfd77680a752a	tools/title-startup/installers/abi/attach_ps5_arena.py:4334 (0x0404D2D5 PE RVA); IDA-Names-PS5-Retail.md
 DrainRetailStartupNonBatchPayloadArm	site	0x0403d412	16	488b8578fbffff80780401751d488b85	tools/title-startup/installers/abi/attach_ps5_arena.py:4335 (0x0404D412 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite1048	site	0x0403d43c	16	4885db74084889dfe8577836fc488b05	tools/title-startup/installers/abi/attach_ps5_arena.py:4335 (0x0404D43C PE RVA)
 ResumeRetailStartupMountedPayloadParser	site	0x0403d494	16	48833d5cca3a06007405e85d2bfcfb64	tools/title-startup/installers/abi/attach_ps5_arena.py:4334 (0x0404D494 PE RVA); IDA-Names-PS5-Retail.md
 Row180PostdrainReadersAnchor12	site	0x0404427c	16	488d158dbed60748b9ffffffffffff00	tools/title-startup/installers/sched/attach_ps5_row180_postdrain.py:26 (0x0404427C ELF VA)
 Row180PostdrainReadersAnchor13	site	0x040442df	16	488d052abed607c6872421010001c706	tools/title-startup/installers/sched/attach_ps5_row180_postdrain.py:27 (0x040442DF ELF VA)
@@ -6831,10 +6824,6 @@ Row180UnlitWarmupAnchorsSite5	site	0x06f653b3	16	e88817fdfb488d0579829b03488905d
 LoadAppHolderForPreSetup	site	0x06f6567a	16	488b058f9e8007488b7808488b07ff90	tools/title-startup/installers/abi/attach_ps5_arena.py:1175 (0x06F7567A PE RVA); IDA-Names-PS5-Retail.md
 ArenaAttachSite587	site	0x06f6568e	16	488d3d65bccf02be01000000e84183d3	tools/title-startup/installers/abi/attach_ps5_arena.py:1175 (0x06F7568E PE RVA)
 CheckAppAprBank	site	0x06f656ad	16	48833d0bf47507000f85ea0100006448	tools/title-startup/installers/abi/attach_ps5_arena.py:290 (0x06F756AD PE RVA); IDA-Names-PS5-Retail.md
-ArenaFxdbSizeThunk	site	0x06f65730	16	a6ff064889dfbe00100000ba01000000	tools/title-startup/installers/abi/attach_ps5_arena.py:297 (0x06F75730 PE RVA)
-ArenaFxdbReadThunk	site	0x06f657b0	16	b8c0feffff4d85ff0f84120200004584	tools/title-startup/installers/abi/attach_ps5_arena.py:298 (0x06F757B0 PE RVA)
-ArenaImStartupThunk	site	0x06f65820	16	85ff0f84c40100004584ed7423498b07	tools/title-startup/installers/abi/attach_ps5_arena.py:299 (0x06F75820 PE RVA)
-ArenaDefaultTextureThunk	site	0x06f65848	16	18010f841802000031ff4c89f231f648	tools/title-startup/installers/abi/attach_ps5_arena.py:300 (0x06F75848 PE RVA)
 ResumeAppSetupAfterNativeArchiveBank	site	0x06f658a5	16	4883c4085b415c415d415e415f5de9e8	tools/title-startup/installers/abi/attach_ps5_arena.py:291 (0x06F758A5 PE RVA); IDA-Names-PS5-Retail.md
 call_sceAppContentAppParamGetInt_6f65b18	site	0x06f65b18	16	e8b319000285c00f85980000008b05cd	tools/title-startup/installers/abi/attach_ps5_arena.py:244 (0x06F75B18 PE RVA); IDA-Names-PS5-Retail.md
 InputSitesSite64	site	0x06f65b83	16	e8b80e000285c075268b7da0488d75d0	tools/title-startup/installers/input/attach_ps5_input.py:105 (0x06F65B83 ELF VA)
@@ -7041,18 +7030,7 @@ InputSitesSite42	site	0x08412ff8	16	e8e343b50048c7839004000000000000	tools/title
 SelectRetailStartupTxdScatterCompletion	site	0x08415d1d	16	41837e6000498b4630498b7e38740e49	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:32 (0x08425D1D PE RVA); IDA-Names-PS5-Retail.md
 RecycleRetailStartupTxdScatterRingSlot	site	0x08415d7e	16	418b842410e31100418b94240ce31100	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:41 (0x08425D7E PE RVA); IDA-Names-PS5-Retail.md
 TranslateRetailStartupTxdMountedPhysicalOffset	site	0x0841660b	16	ff90000200004c8b9c24800000004c01	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:63 (0x0842660B PE RVA); IDA-Names-PS5-Retail.md
-TxdScatterTxdScatterAnchor17	site	0x084168e8	16	4c8b54244885c00f841d02000048895c	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:64 (0x084268E8 PE RVA)
-TxdScatterTxdScatterAnchor18	site	0x08416b19	16	488b8424b00000004531e44c8d3c184d	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:65 (0x08426B19 PE RVA)
 DispatchRetailStartupTxdUntransformedScatter	site	0x08416b73	16	418b42244c8b642438488b7424208d48	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:66 (0x08426B73 PE RVA); IDA-Names-PS5-Retail.md
-TxdScatterTxdScatterAnchor20	site	0x08416ba6	16	8b44242c4531ff39c1410f44c74531f6	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:67 (0x08426BA6 PE RVA)
-TxdScatterTxdScatterAnchor21	site	0x08416cae	16	4531f6c744243400000000eb5c4c89eb	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:68 (0x08426CAE PE RVA)
-TxdScatterTxdScatterSite6	site	0x08425ddc	16	5e415f5dc3428d0cf50000000048c745	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:138 (0x08425DDC ELF VA)
-TxdScatterTxdScatterSite7	site	0x08425e09	16	3d313efc0100498d0c0f8a5110885010	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:138 (0x08425E09 ELF VA)
-TxdScatterSite	site	0x08426b12	16	442460ffc0488b51300f18024c896128	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:22 (0x08426B12 ELF VA)
-TxdScatterTxdScatterSite11	site	0x08426b19	16	51300f18024c8961284189442460ffc0	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:159 (0x08426B19 ELF VA)
-TxdScatterTxdScatterSite10	site	0x08426b73	16	ef4885f6480f44f0e8e0f9b30085c075	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:158 (0x08426B73 ELF VA)
-TxdScatterTxdScatterSite9	site	0x08426ba6	16	7f304d85ff0f8454030000498b37488d	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:149 (0x08426BA6 ELF VA)
-TxdScatterTxdScatterSite8	site	0x08426cae	16	d275e7488b85c0fbffff4c89ff488b00	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:148 (0x08426CAE ELF VA)
 EngineHeapSlabMapReserveAllocateMap	site	0x0847ec30	16	554889e541574156534883ec184c8b3d	tools/title-startup/installers/abi/attach_ps5_heap_slab.py:48 (0x0847EC30 ELF VA); IDA-Names-PS5-Retail.md
 HeapSlabAnchorsAnchor6	site	0x0847ec44	16	4889fb4189f6488d7dd8b900000100ba	tools/title-startup/installers/abi/attach_ps5_heap_slab.py:49 (0x0847EC44 ELF VA)
 EngineHeapSlabReserveAllocateMapWindow	site	0x0847ec62	16	488b05972f6702488907e86f7dae0085	tools/title-startup/installers/abi/attach_ps5_heap_slab.py:39 (0x0847EC62 ELF VA); IDA-Names-PS5-Retail.md
@@ -7271,30 +7249,20 @@ DeferRetailAlternateStreamingStageSevenPromotion	site	0x08ae11f6	16	31dbe9f70900
 PromoteRetailAlternateStreamingStageSevenList	site	0x08ae11fd	16	418b4e744885c90f84a6020000488b85	tools/title-startup/installers/abi/attach_ps5_arena.py:4361 (0x08AF11FD PE RVA); IDA-Names-PS5-Retail.md
 ValidateRetailSmallScratchPagePromotion	site	0x08ae12e1	16	488b74d7088d91ff00000083c10f4d39	tools/title-startup/installers/abi/attach_ps5_arena.py:4368 (0x08AF12E1 PE RVA); IDA-Names-PS5-Retail.md
 AdvanceRetailStageSevenDescriptor	site	0x08ae148a	16	49ffc54d39f50f8534feffffe9b3fdff	tools/title-startup/installers/abi/attach_ps5_arena.py:4383 (0x08AF148A PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite524	site	0x08ae14c2	16	8bb5a8fdffff85f60f840d0100004c8d	tools/title-startup/installers/abi/attach_ps5_arena.py:4360 (0x08AF14C2 PE RVA)
 ReserveRetailAlternateStreamingScratchScope	site	0x08ae14e3	16	e818da80f7418a4704898580fdffff3c	tools/title-startup/installers/abi/attach_ps5_arena.py:4425 (0x08AF14E3 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite532	site	0x08ae14e8	16	418a4704898580fdffff3c010f85d606	tools/title-startup/installers/abi/attach_ps5_arena.py:4437 (0x08AF14E8 PE RVA)
-ArenaAttachSite529	site	0x08ae14fa	16	418b46544885c00f84dd000000488b8d	tools/title-startup/installers/abi/attach_ps5_arena.py:4432 (0x08AF14FA PE RVA)
 AllocateRetailAlternateStreamingLargeScratchFirstArm	site	0x08ae16a2	16	3b0d4834be050f83ec000000488b3513	tools/title-startup/installers/abi/attach_ps5_arena.py:4442 (0x08AF16A2 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite1050	site	0x08ae16ea	16	4b8d0cee4885c0410fb6d7488941080f	tools/title-startup/installers/abi/attach_ps5_arena.py:4442 (0x08AF16EA PE RVA)
 AllocateRetailAlternateStreamingLargeScratchSecondArm	site	0x08ae18fc	16	8b0dea31be05ffc13b0de631be050f83	tools/title-startup/installers/abi/attach_ps5_arena.py:4443 (0x08AF18FC PE RVA); IDA-Names-PS5-Retail.md
-ArenaSite122	site	0x08ae198e	16	488b07ff104d89e8488b8da8fdffff49	tools/title-startup/installers/abi/attach_ps5_arena.py:4461 (0x08AF198E PE RVA)
 ResumeRetailSmallAlternateScratchAllocation	site	0x08ae1993	16	4d89e8488b8da8fdffff49894708440a	tools/title-startup/installers/abi/attach_ps5_arena.py:4467 (0x08AF1993 PE RVA); IDA-Names-PS5-Retail.md
 PublishRetailAlternateStreamingScratchAddressSecondArm	site	0x08ae19ac	16	498947084885c00fb64b09410fb6d60f	tools/title-startup/installers/abi/attach_ps5_arena.py:4443 (0x08AF19AC PE RVA); IDA-Names-PS5-Retail.md
 reference___stack_chk_guard_8ae1bf4	site	0x08ae1bf4	16	488b05ad839001488b00483b45d00f85	tools/title-startup/installers/abi/attach_ps5_arena.py:4513 (0x08AF1BF4 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite538	site	0x08ae1bfb	16	488b00483b45d00f858600000089d848	tools/title-startup/installers/abi/attach_ps5_arena.py:4519 (0x08AF1BFB PE RVA)
 RetireRetailAlternateAllLargeTransferScratch	site	0x08ae241d	16	8b0dc926be0548898578ffffffffc13b	tools/title-startup/installers/abi/attach_ps5_arena.py:4474 (0x08AF241D PE RVA); IDA-Names-PS5-Retail.md
 ResumeRetailAlternateAfterAllLargeScratchRelease	site	0x08ae245a	16	4983c4e84983c7ff7288e91dffffff8a	tools/title-startup/installers/abi/attach_ps5_arena.py:4474 (0x08AF245A PE RVA); IDA-Names-PS5-Retail.md
 SelectRetailAlternateStreamingLargeScratchRelease	site	0x08ae25aa	16	483d0108000072624939d548c78560ff	tools/title-startup/installers/abi/attach_ps5_arena.py:4475 (0x08AF25AA PE RVA); IDA-Names-PS5-Retail.md
-ArenaSite124	site	0x08ae2649	16	498b86e8bb0000ff50104983c4e84983	tools/title-startup/installers/abi/attach_ps5_arena.py:4502 (0x08AF2649 PE RVA)
 ResumeRetailAlternateScratchAfterLastUseRelease	site	0x08ae2653	16	4983c4e84983c5ff0f822effffffe920	tools/title-startup/installers/abi/attach_ps5_arena.py:4475 (0x08AF2653 PE RVA); IDA-Names-PS5-Retail.md
 ExchangeRetailAlternateStreamingScratchNodePayloads	site	0x08ae51a5	16	c4c17c104708c4c17c104f28c4c17c10	tools/title-startup/installers/abi/attach_ps5_arena.py:4391 (0x08AF51A5 PE RVA); IDA-Names-PS5-Retail.md
 ResumeRetailAfterWholeScratchExchange	site	0x08ae523d	16	488b05140ba7054885c00f840d0b0000	tools/title-startup/installers/abi/attach_ps5_arena.py:4421 (0x08AF523D PE RVA); IDA-Names-PS5-Retail.md
 DispatchRetailTxdStoreMixedSourceRelocation	site	0x08ae5503	16	488b07ff5020418b460883e0e083c80d	tools/title-startup/installers/abi/attach_ps5_arena.py:4525 (0x08AF5503 PE RVA); IDA-Names-PS5-Retail.md
 ResumeRetailAfterStreamingStoreLoader	site	0x08ae5509	16	418b460883e0e083c80d41894608488b	tools/title-startup/installers/abi/attach_ps5_arena.py:4542 (0x08AF5509 PE RVA); IDA-Names-PS5-Retail.md
-TxdScatterTxdScatterAnchor14	site	0x08ae5fca	16	488b0db720c70589f2c1ea100fb70139	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:61 (0x08AF5FCA PE RVA)
-TxdScatterTxdScatterAnchor15	site	0x08ae617a	16	418974150c49c7441530ffffffff49c7	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:62 (0x08AF617A PE RVA)
-ArenaAttachAnchor1330	site	0x08ae8bc0	16	554889e54157415641554154534881ec	tools/title-startup/installers/abi/attach_ps5_arena.py:5282 (0x08AF8BC0 PE RVA)
 TxdScatterNodeCompletion	site	0x08af71f0	16	0cc3cccccccccccccccccccccccccccc	tools/title-startup/installers/stream/attach_ps5_txd_scatter.py:24 (0x08AF71F0 ELF VA)
 GeometryRotationGeometryRotationAnchor3	site	0x08b25b3b	16	0fb605e242b10531d2488d0db541b105	tools/title-startup/installers/effects/attach_ps5_geometry_rotation.py:45 (0x08B25B3B ELF VA)
 GeometryRotationGeometryRotationAnchor4	site	0x08b25c71	16	e8dab34df78b053443b1054c8d350d43	tools/title-startup/installers/effects/attach_ps5_geometry_rotation.py:46 (0x08B25C71 ELF VA)
@@ -7605,14 +7573,12 @@ Row180ComputeGraphAnchorsAnchor22	table	0x09e8dc6c	0		tools/title-startup/instal
 RenderConfigurationFormatMap	table	0x09e8df00	0		crates/sv-prim/src/startup_txd_ingress.rs:14 (BASE_FORMATS_RVA); IDA-Names-PS5-Retail.md
 Row189VisibilityAttachmentChecksAnchor44	table	0x09e8df08	0		tools/title-startup/installers/sched/attach_ps5_row189_visibility_attachment.py:73 (0x09E8DF08 ELF VA)
 Row180HairGlobalBuffersAnchorsAnchor72	table	0x09ea63ac	0		tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:171 (0x09EA63AC ELF VA)
-ArenaAttachTable230	table	0x09eb82d0	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1242 (0x09EC82D0 PE RVA)
 SfChildMaterialRowTable	table	0x09ebbf90	0		crates/skylinevice-arena-host/src/ui/startup_sf_child_material.rs:69 (ROW_TABLE)
 ClearFormatNumericConversionTable	table	0x09ec51a0	0		tools/title-startup/installers/prim/attach_ps5_prim_misc.py:97 (0x09EC51A0 ELF VA); IDA-Names-PS5-Retail.md
 Row189VisibilityAttachmentChecksAnchor45	table	0x09ec53f8	0		tools/title-startup/installers/sched/attach_ps5_row189_visibility_attachment.py:74 (0x09EC53F8 ELF VA)
 ClearAliasFormatTable	table	0x09ec5760	0		tools/title-startup/installers/prim/attach_ps5_prim_misc.py:98 (0x09EC5760 ELF VA); IDA-Names-PS5-Retail.md
 Row189VisibilityAttachmentChecksAnchor46	table	0x09ec57ec	0		tools/title-startup/installers/sched/attach_ps5_row189_visibility_attachment.py:75 (0x09EC57EC ELF VA)
 RegularOwnerRetireOwnerVtable	global	0x0a0e9c80	0		crates/skylinevice-arena-host/src/sched/startup_regular_owner_retire.rs:35 (OWNER_VTABLE)
-ArenaAttachGlobal229	global	0x0a28f7b8	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1207 (0x0A29F7B8 PE RVA)
 MenuVertexDeclDeclarationVtable	global	0x0a295d80	0		crates/skylinevice-arena-host/src/ui/startup_menu_vertex_decl.rs:46 (DECLARATION_VTABLE)
 PrimKeyedextraComboVtableElf	global	0x0a295f20	0		crates/skylinevice-arena-host/src/prim/startup_prim_keyedextra.rs:45 (COMBO_VTABLE_ELF)
 RetailTxdStoreVtable	global	0x0a2b9a08	0		crates/sv-stream-bridge/src/startup_txd_pins.rs:11 (STORE_VTABLE_RVA); IDA-Names-PS5-Retail.md
@@ -7627,7 +7593,7 @@ ArenaAttachAnchor584	global	0x0a398b30	0		tools/title-startup/installers/abi/att
 RetailTextureSampledAuxiliaryVtable	global	0x0a398de0	0		crates/skylinevice-arena-host/src/prim/startup_accel_pointer_slot.rs:54 (AUX_VTABLE_VA); IDA-Names-PS5-Retail.md
 ConcreteAppRendererLifecycleVtable	global	0x0a3d8378	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1140 (0x0A3E8378 PE RVA); IDA-Names-PS5-Retail.md
 MainHeapAllocateSlot	global	0x0a3d90c8	0		tools/title-startup/installers/abi/attach_ps5_arena.py:946 (0x0A3E90C8 PE RVA); IDA-Names-PS5-Retail.md
-StreamScratchScratchVtableRva	global	0x0a3da828	0		crates/sv-stream-bridge/src/startup_stream_scratch.rs:19 (SCRATCH_VTABLE_RVA)
+StreamScratchScratchVtableRva	global	0x0a3da828	0		crates/sv-stream-bridge/src/startup_stream_nodes.rs (SCRATCH_VTABLE_RVA)
 CameraConstantResourceRecordVtable	global	0x0a3db3b0	0		tools/title-startup/installers/sched/attach_ps5_row180_descriptor_banks.py:145 (0x0A3DB3B0 ELF VA); IDA-Names-PS5-Retail.md
 RetailGfxContextWrapperVtable	table	0x0a3dc2c8	0		tools/title-startup/installers/rt/attach_ps5_rt_scene_hooks.py:39 (0x0A3DC2C8 ELF VA); IDA-Names-PS5-Retail.md
 RtSceneHooksPsrVtablesTable9	table	0x0a3dc5e8	0		tools/title-startup/installers/rt/attach_ps5_rt_scene_hooks.py:40 (0x0A3DC5E8 ELF VA)
@@ -8045,7 +8011,6 @@ RegularAliasCameraAliasElf	global	0x0dcca198	0		crates/skylinevice-arena-host/sr
 MenuWitnessR56MenuA3Operand0DCDBCA0	global	0x0dcdbca0	0		tools/boot/r56-menu-a3.json: MASM PE RVA 0xdcebca0
 WitnessR25WitnessGenG191	global	0x0dcecde8	0		tools/boot/r25_witness_gen.py:451 (G)
 AppAprArchiveDevice	global	0x0df5fdf0	0		tools/title-startup/installers/abi/attach_ps5_arena.py:292 (0x0DF6FDF0 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachGlobal227	global	0x0df5fe80	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1201 (0x0DF6FE80 PE RVA)
 WitnessR56MenuProbesG26	global	0x0e061958	0		tools/boot/r56_menu_probes.py:37 (G)
 WitnessR56MenuProbesG25	global	0x0e06197c	0		tools/boot/r56_menu_probes.py:37 (G)
 HeartbeatWitnessSuspendRva	global	0x0e0e75c8	0		crates/skylinevice-arena-host/src/abi/startup_heartbeat_witness.rs:37 (SUSPEND_RVA)
@@ -8054,8 +8019,8 @@ RetailFrameEndGlobalClockSample	global	0x0e0e75d0	0		crates/skylinevice-arena-ho
 HeartbeatWitnessStopRva	global	0x0e0e75d8	0		crates/skylinevice-arena-host/src/abi/startup_heartbeat_witness.rs:38 (STOP_RVA)
 WitnessR25WitnessGenG188	global	0x0e0edb90	0		tools/boot/r25_witness_gen.py:605 (G)
 RendererCpuDefaultsGuard	global	0x0e0ef090	0		tools/title-startup/installers/abi/attach_ps5_arena.py:913 (0x0E0FF090 PE RVA); IDA-Names-PS5-Retail.md
-RendererAmprOwnerRangeBase	global	0x0e546058	0		qword AMPR range base, stored at 08544391 (stock) / skylinevice_initialize_streaming_memory (native window); IDA-Names-PS5-Retail.md
-RendererAmprRangeQueryFlag	global	0x0e546060	0		byte AMPR range enable, set at 0854438A (stock) / skylinevice_initialize_streaming_memory; IDA-Names-PS5-Retail.md
+RendererAmprOwnerRangeBase	global	0x0e546058	0		qword AMPR range base, stored at 08544391 (stock, base libAmpr range since r152); IDA-Names-PS5-Retail.md
+RendererAmprRangeQueryFlag	global	0x0e546060	0		byte AMPR range enable, set at 0854438A (stock, since r152); IDA-Names-PS5-Retail.md
 WitnessR25WitnessGenG192	global	0x0e376318	0		tools/boot/r25_witness_gen.py:496 (G)
 ArenaAttachGlobal1032	global	0x0e383ca8	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4166 (0x0E393CA8 PE RVA)
 OutputSkylinevicePublishEffectSemanticsImageOperand4	global	0x0e383d00	0		crates/skylinevice-arena-host/src/startup_output.rs:1771 (skylinevice_publish_effect_semantics explicit image operand)
@@ -8073,7 +8038,6 @@ OutputInitializeFramePublicationImageOperand15	global	0x0e3b53a4	0		crates/skyli
 OutputInitializeFramePublicationImageOperand16	global	0x0e3b53b8	0		crates/skylinevice-arena-host/src/startup_output.rs:4787 (initialize_frame_publication explicit image operand)
 OutputBeginOwnedFrameImageOperand19	global	0x0e3bd3b0	0		crates/skylinevice-arena-host/src/startup_output.rs:5035 (begin_owned_frame explicit image operand)
 AppAprStreamingSlabBase	global	0x0e3bd420	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1229 (0x0E3CD420 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachGlobal595	global	0x0e3bd428	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1230 (0x0E3CD428 PE RVA)
 AppAprStreamingSlabCursor	global	0x0e3bd430	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1231 (0x0E3CD430 PE RVA); IDA-Names-PS5-Retail.md
 AppAprStreamingSlabOwnershipFlags	global	0x0e3bd438	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1232 (0x0E3CD438 PE RVA); IDA-Names-PS5-Retail.md
 AppAprStreamingSlabOutstandingReferences	global	0x0e3bd440	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1233 (0x0E3CD440 PE RVA); IDA-Names-PS5-Retail.md
@@ -8132,9 +8096,7 @@ Row180HairGlobalBuffersPairsGlobal21	global	0x0e676648	0		tools/title-startup/in
 OutputSkylineviceReserveRegularContextImageOperand8	global	0x0e6b6530	0		crates/skylinevice-arena-host/src/startup_output.rs:2923 (skylinevice_reserve_regular_context explicit image operand)
 DeferredTiledCpuPortalIndex	global	0x0e6b6fec	0		tools/title-startup/installers/post/attach_ps5_deferred_tiled_cpu.py:165 (0x0E6B6FEC ELF VA)
 WorkerContextCompleteRegularTransientHandoffImageOperand1	global	0x0e6b70a8	0		crates/skylinevice-arena-host/src/abi/startup_worker_context.rs:203 (complete_regular_transient_handoff explicit image operand)
-ArenaAttachGlobal521	global	0x0e6c4ab8	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4310 (0x0E6D4AB8 PE RVA)
 AppAprBankPointerTable	global	0x0e6c4ac0	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1203 (0x0E6D4AC0 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachGlobal1245	global	0x0e6c4aec	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4456 (0x0E6D4AEC PE RVA)
 AppAprBatchMemoryOperationLimit	global	0x0e6c4af0	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4456 (0x0E6D4AF0 PE RVA); IDA-Names-PS5-Retail.md
 MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1	global	0x0e7691c2	0		crates/skylinevice-arena-host/src/post/startup_motion_blur.rs:218 (skylinevice_prepare_startup_motion_blur_recipes explicit image operand)
 AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1	global	0x0e7691c6	0		crates/skylinevice-arena-host/src/post/startup_avg_luminance.rs:211 (skylinevice_publish_startup_avg_luminance explicit image operand)
