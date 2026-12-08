@@ -5,23 +5,28 @@
 //! copies every level from owned staging (the bytes are copied in before this returns), records
 //! the UNDEFINED -> TRANSFER_DST -> SHADER_READ_ONLY_OPTIMAL transitions per level and is
 //! submitted on the renderer queue ahead of later frame work, so no legacy context is needed.
-//! A re-upload (same backing, new texels) discards the old content (old layout UNDEFINED, spec:
-//! resources "Image Layouts") after an execution dependency on earlier reads
-//! (write-after-read needs only an execution dependency: synchronization, "Execution and
-//! Memory Dependencies").
+//! r172: only the newly resident levels `first..first + chain.len()` are written. They were never
+//! written or reachable before (the sampled view starts at the first uploaded level), so each is
+//! transitioned from UNDEFINED with no prior scope. Levels never uploaded (the dropped top levels)
+//! stay UNDEFINED: image layout is per subresource and a descriptor's layout only covers the
+//! subresources its view can access (spec resources "Image Layouts", descriptorsets
+//! `VkDescriptorImageInfo::imageLayout`). The whole-image layout is published to the reader
+//! chokes only when every level holds texels; otherwise the upload is published as partial.
 use crate::startup_prim_texfamily::{NativeImage, publish_upload_layout};
 use crate::stream_upload::{AccessScope, ImageTarget, UploadCopy, UploadError, with_eager_texture_upload};
 use anyhow::{Result, ensure};
 use ash::vk;
 use std::sync::Arc;
 
-pub(super) fn upload(image: usize, target: &Arc<NativeImage>, chain: &[Vec<u8>], reupload: bool) -> Result<()> {
+pub(super) fn upload(image: usize, target: &Arc<NativeImage>, first: u32, chain: &[Vec<u8>], whole: bool) -> Result<()> {
     ensure!(
-        !target.depth && target.usage.contains(vk::ImageUsageFlags::TRANSFER_DST) && chain.len() == target.mips as usize,
-        "streamed texture chain ({} levels) does not fit native image ({} levels, usage {:?})",
-        chain.len(), target.mips, target.usage
+        !target.depth && target.usage.contains(vk::ImageUsageFlags::TRANSFER_DST)
+            && !chain.is_empty() && first as usize + chain.len() <= target.mips as usize,
+        "streamed texture levels {first}..{} exceed the native image's {} levels (usage {:?})",
+        first as usize + chain.len(), target.mips, target.usage
     );
-    for (level, bytes) in chain.iter().enumerate() {
+    for (index, bytes) in chain.iter().enumerate() {
+        let level = first as usize + index;
         let extent = crate::stream_upload::image_mip_extent(target.extent, level as u32);
         let (packed, _) = crate::stream_upload::packed_image_layout(target.format, extent, target.layers)
             .map_err(|e| anyhow::anyhow!("streamed texture level {level} layout: {e}"))?;
@@ -44,23 +49,20 @@ pub(super) fn upload(image: usize, target: &Arc<NativeImage>, chain: &[Vec<u8>],
                 Err(e) => return Err(e.into()),
             }
         };
-        let before = if reupload {
-            AccessScope { stages: vk::PipelineStageFlags2::ALL_COMMANDS, access: vk::AccessFlags2::NONE }
-        } else {
-            AccessScope::NONE
-        };
+        let before = AccessScope::NONE;
         let layout = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
         let mut batch: Vec<_> = staging
             .into_iter()
             .enumerate()
-            .map(|(level, lease)| {
+            .map(|(index, lease)| {
+                let level = first + index as u32;
                 UploadCopy::Image(lease, ImageTarget {
                     image: target.image,
                     format: target.format,
                     base_extent: target.extent,
                     mip_levels: target.mips,
                     array_layers: target.layers,
-                    mip: level as u32,
+                    mip: level,
                     first_layer: 0,
                     layer_count: target.layers,
                     old_layout: vk::ImageLayout::UNDEFINED,
@@ -78,6 +80,6 @@ pub(super) fn upload(image: usize, target: &Arc<NativeImage>, chain: &[Vec<u8>],
                 Err(e) => return Err(e.into()),
             }
         }
-        publish_upload_layout(image, target.image, Some(layout))
+        publish_upload_layout(image, target.image, whole.then_some(layout))
     })
 }

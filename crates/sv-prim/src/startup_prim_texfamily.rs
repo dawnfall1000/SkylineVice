@@ -553,21 +553,35 @@ struct Bank {
     streamed: HashMap<usize, StreamedState>,
 }
 
-/// r167: native state of a streamed texture backing (`startup_streamed_texture`).
+/// r167/r172: native state of a streamed texture backing (`startup_streamed_texture`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StreamedState {
-    /// The native image holds the texels of the backing's current pages.
+    /// The native image holds the texels of the backing's resident levels.
     pub valid: bool,
-    /// Request dword +0x14 of the last 0133FEE0 call (top levels of the full texture the
-    /// resident chain omits). Recorded only; no sampler consumer reads it yet.
+    /// Request dword +0x14 of the last 0133FEE0 call: the top levels of the description that
+    /// are not resident (D). Levels below D were never backed by the title.
     pub dropped_levels: u32,
+    /// Lowest level with uploaded content (levels `uploaded_from..mips` hold texels);
+    /// `mips` when nothing was uploaded yet.
+    pub uploaded_from: u32,
     /// Completed uploads into this image.
     pub uploads: u32,
+    /// Cached sampled view over the resident levels (null until first requested, reset when
+    /// the resident range changes; old views live until the image is dropped).
+    pub view: vk::ImageView,
 }
 
-/// r167: upload of a detiled, tight mip chain (all layers per level) into a native image.
-/// `reupload` = the image was already sampled-ready (old content is replaced).
-pub type StreamedUpload = fn(usize, &Arc<NativeImage>, &[Vec<u8>], bool) -> Result<()>;
+impl StreamedState {
+    /// The levels a sampled view may reach: resident (>= D) and uploaded.
+    pub fn sampled_levels(&self, mips: u32) -> std::ops::Range<u32> {
+        self.dropped_levels.max(self.uploaded_from).min(mips)..mips
+    }
+}
+
+/// r167/r172: upload of detiled tight levels `first..first + chain.len()` (all layers per
+/// level) into a native image. `whole` = after this upload every level of the image holds
+/// texels (whole-image layout may be published).
+pub type StreamedUpload = fn(usize, &Arc<NativeImage>, u32, &[Vec<u8>], bool) -> Result<()>;
 static STREAMED_UPLOAD: OnceLock<StreamedUpload> = OnceLock::new();
 
 pub fn register_streamed_upload(upload: StreamedUpload) {
@@ -690,6 +704,41 @@ pub(crate) fn streamed_publish(image: usize, backing: usize, native: Arc<NativeB
         b.backings.insert(backing, native);
         b.streamed.insert(backing, state);
     });
+}
+
+/// r172: the sampled view of a streamed backing over its resident, uploaded levels
+/// (`VkImageSubresourceRange` base = max(D, first uploaded level), count = mips - base, all
+/// layers). The never-written levels below it stay in VK_IMAGE_LAYOUT_UNDEFINED and are not
+/// reachable through this view (layout is per subresource; a descriptor's layout covers only
+/// the subresources accessible from its view). `None`: no native image, content invalid, or
+/// no resident uploaded level.
+pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk::ImageView, vk::Format, vk::ImageSubresourceRange)>> {
+    let Some(native) = resolve_backing(image, backing) else { return Ok(None) };
+    let Some(state) = streamed_state(image, backing) else { return Ok(None) };
+    let img = &native.image;
+    let levels = state.sampled_levels(img.mips);
+    if !state.valid || levels.is_empty() {
+        return Ok(None);
+    }
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: levels.start,
+        level_count: levels.end - levels.start,
+        base_array_layer: 0,
+        layer_count: img.layers,
+    };
+    if state.view != vk::ImageView::null() {
+        return Ok(Some((state.view, img.format, range)));
+    }
+    let view_type = if img.layers > 1 { vk::ImageViewType::TYPE_2D_ARRAY } else { vk::ImageViewType::TYPE_2D };
+    let r = ViewRange { view_type, first_mip: range.base_mip_level, mips: range.level_count, first_layer: 0, layers: img.layers };
+    let Some((view, _)) = make_view(img, r, Role::Sampled, None)? else { return Ok(None) };
+    streamed_update(image, backing, |s| {
+        if s.sampled_levels(img.mips) == levels {
+            s.view = view;
+        }
+    });
+    Ok(Some((view, img.format, range)))
 }
 
 /// Test-only: a streamed state without a native image (registry lifecycle tests are GPU-free).
