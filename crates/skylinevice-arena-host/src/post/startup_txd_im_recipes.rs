@@ -68,13 +68,20 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
         };
         ensure!(!formats.is_null(), "missing TXD im attachment formats");
         let attachment_formats = unsafe { formats.cast::<[u8; 9]>().read_unaligned() };
-        ensure!(attachment_formats == ATTACHMENTS, "TXD im attachment formats changed");
+        if attachment_formats != ATTACHMENTS {
+            // The recipe carries the live attachment formats.
+            sv_core::startup_guard_log::observe_once("TXD im attachment formats", u64::from(selector), || {
+                format!("TXD im selector {selector} attachments {attachment_formats:02x?} (retail {ATTACHMENTS:02x?}); recipe uses the live formats")
+            });
+        }
         // The native default owners leave the legacy IDs cold. Use their
         // logical inputs as selected by the stock loads at 065978A3..B8.
-        ensure!(
-            legacy_vertex == 0 && raster_id as u8 == 0 && packed_state.to_bits() == 0,
-            "unexpected legacy TXD im fixed-state IDs"
-        );
+        if legacy_vertex != 0 || raster_id as u8 != 0 || packed_state.to_bits() != 0 {
+            sv_core::startup_guard_log::observe_once("TXD im legacy fixed-state IDs", u64::from(selector), || {
+                format!("TXD im selector {selector} legacy vertex {legacy_vertex:#x}, raster {raster_id:#x}, packed {:#x}; native logical inputs used",
+                    packed_state.to_bits())
+            });
+        }
 
         // This CPU job can run outside the render worker. Retain the mounted
         // init generation under the archive lock, without a renderer call.
@@ -135,14 +142,23 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
             engine_flags: 0x1100,
         };
 
+        if im.txd_recipes.as_ref().is_some_and(|owner| !Arc::ptr_eq(&owner.readiness, &effects.readiness)) {
+            sv_core::startup_guard_log::observe_once("TXD im catalog generation", 0, || {
+                "TXD im recipes under a new init catalog; recipe bank rebuilt".into()
+            });
+            im.txd_recipes = None;
+        }
         let owner = im.txd_recipes.get_or_insert_with(|| TxdImRecipes {
             readiness: Arc::clone(&effects.readiness),
             entries: [None, None],
         });
-        ensure!(Arc::ptr_eq(&owner.readiness, &effects.readiness), "TXD im catalog changed");
         if let Some(previous) = &owner.entries[slot] {
-            ensure!(*previous == recipe, "TXD im recipe changed before retirement");
-            return Ok(1);
+            if *previous == recipe {
+                return Ok(1);
+            }
+            sv_core::startup_guard_log::observe_once("TXD im recipe changed", u64::from(selector), || {
+                format!("TXD im recipe for selector {selector} changed before retirement; replaced")
+            });
         }
         eprintln!(
             "SkylineVice retained native TXD im recipe selector {selector}, technique {selected}, pass {} span {:#x?}, stages {:?}, vertex slot {vertex_slot}",

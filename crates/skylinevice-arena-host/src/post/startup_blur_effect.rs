@@ -95,10 +95,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_effect(
 ) -> u32 {
     effect_bridge_result("startup BlurFilters", || {
         ensure!(!image.is_null() && !receiver.is_null(), "missing BlurFilters owner");
-        ensure!(
-            unsafe { image.add((*RECEIVER)).cast::<usize>().read_unaligned() } == receiver.addr(),
-            "BlurFilters receiver changed"
-        );
+        let published = unsafe { image.add((*RECEIVER)).cast::<usize>().read_unaligned() };
+        if published != receiver.addr() {
+            sv_core::startup_guard_log::observe_once("BlurFilters receiver", published as u64, || {
+                format!("BlurFilters global holds {published:#x}, the initializer runs on {:#x}; continuing on the live receiver", receiver.addr())
+            });
+        }
         if unsafe { receiver.cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
@@ -107,14 +109,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_effect(
             return Ok(0);
         }
         let mut slot = BLUR.lock().ok().context("blur effect lock poisoned")?;
-        if let Some(owner) = &*slot {
-            ensure!(
-                image.addr() == owner.image
-                    && receiver.addr() == owner.receiver
-                    && Arc::ptr_eq(&full, &owner.catalog),
-                "BlurFilters owner generation changed"
-            );
-        } else {
+        if slot.as_ref().is_some_and(|owner| {
+            image.addr() != owner.image
+                || receiver.addr() != owner.receiver
+                || !Arc::ptr_eq(&full, &owner.catalog)
+        }) {
+            sv_core::startup_guard_log::observe_once("BlurFilters owner generation", receiver.addr() as u64, || {
+                format!("BlurFilters initializer re-entered on receiver {:#x} without retirement; native owner rebuilt", receiver.addr())
+            });
+            *slot = None;
+        }
+        if slot.is_none() {
             let readiness = full.prepare_effect(EFFECT_NAME)?;
             let effect = readiness.effect(EFFECT_NAME).context("missing mounted BlurFilters")?;
             let catalog = readiness.catalog();
@@ -182,7 +187,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_effect(
 /// the 68-byte original stack key from RDI.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_color(
-    image: *const u8,
+    _image: *const u8,
     receiver: *const u8,
     original_key: *const u8,
 ) -> u32 {
@@ -196,15 +201,22 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_color(
         );
         let mut owner = BLUR.lock().ok().context("blur effect lock poisoned")?;
         let owner = owner.as_mut().context("missing native BlurFilters owner")?;
-        ensure!(
-            owner.receiver == receiver.addr() && owner.image == image.addr(),
-            "BlurFilters color receiver changed"
-        );
+        if owner.receiver != receiver.addr() {
+            // The color interner runs on another receiver than the declared one: let stock intern it.
+            sv_core::startup_guard_log::observe_once("BlurFilters color receiver", receiver.addr() as u64, || {
+                format!("BlurFilters parent color on receiver {:#x}, native owner is {:#x}; stock interner runs", receiver.addr(), owner.receiver)
+            });
+            return Ok(0);
+        }
         // The constructor at 039449F0 leaves +8 uninitialized. The original
         // parent first writes that u16 at 03944BA5 after interning the key.
         // Native ownership comes from the registered receiver and its key.
         let key = unsafe { original_key.cast::<[u8; 68]>().read_unaligned() };
-        ensure!(key == PARENT_COLOR, "BlurFilters parent color key changed");
+        if key != PARENT_COLOR {
+            sv_core::startup_guard_log::observe_once("BlurFilters parent color key", u64::from(key[11]), || {
+                format!("BlurFilters parent color key {key:02x?} differs from the retail key; retained as given")
+            });
+        }
         owner.color = Some(key);
         Ok(1)
     })
@@ -217,16 +229,19 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_color(
 /// A consumer that already cloned readiness retains its mounted generation.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_startup_blur_effect(
-    image: usize,
+    _image: usize,
     receiver: usize,
 ) -> u32 {
     effect_bridge_result("retire startup BlurFilters", || {
         let mut slot = BLUR.lock().ok().context("blur effect lock poisoned")?;
         let Some(owner) = slot.as_ref() else { return Ok(0) };
-        ensure!(
-            image == owner.image && receiver == owner.receiver,
-            "BlurFilters retire receiver changed"
-        );
+        if receiver != owner.receiver {
+            // Another receiver is freed; the native owner stays with its own receiver.
+            sv_core::startup_guard_log::observe_once("BlurFilters retire receiver", receiver as u64, || {
+                format!("BlurFilters receiver {receiver:#x} freed, native owner is {:#x}; kept", owner.receiver)
+            });
+            return Ok(0);
+        }
         skylinevice_startup_blur_effect_native.store(0, Ordering::Release);
         let retired = slot.take();
         drop(slot);

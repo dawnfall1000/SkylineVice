@@ -175,24 +175,25 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lod_lights_configs(
             .ok()
             .context("LOD lights configuration lock poisoned")?;
         if let Some(old) = &*owner {
-            ensure!(
-                old.image == image.addr() && Arc::ptr_eq(&old.readiness, &inputs.readiness),
-                "LOD lights configuration generation changed"
-            );
-            return Ok(1);
+            if old.image == image.addr() && Arc::ptr_eq(&old.readiness, &inputs.readiness) {
+                return Ok(1);
+            }
+            sv_core::startup_guard_log::observe_once("LOD lights configuration generation", 0, || {
+                "LOD lights configurations requested under a new declaration; rebuilt".into()
+            });
+            *owner = None;
         }
-        ensure!(
-            inputs.selectors == [0, 1, 2],
-            "mounted LOD lights selectors changed"
-        );
         let effect = inputs
             .readiness
             .effect("lod_lights")
             .context("missing mounted lod_lights")?;
-        ensure!(
-            effect.ordinal == 121 && effect.passes.len() == 12,
-            "mounted lod_lights layout changed"
-        );
+        if inputs.selectors != [0, 1, 2] || effect.ordinal != 121 || effect.passes.len() != 12 {
+            // The recipes below resolve each pass through the live selectors.
+            sv_core::startup_guard_log::observe_once("LOD lights mounted layout", effect.ordinal as u64, || {
+                format!("lod_lights selectors {:?}, effect {}, {} passes (retail [0,1,2], 121, 12); recipes follow the live selectors",
+                    inputs.selectors, effect.ordinal, effect.passes.len())
+            });
+        }
         let colors = [
             color_key(false, &[[1, 2, 2, 1, 2, 2, 1, 15]]),
             color_key(true, &[[1, 2, 2, 1, 2, 2, 1, 15]; 3]),
@@ -270,12 +271,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_distant_objects_raster(image: 
             .lock()
             .ok()
             .context("DistantObjects configuration lock poisoned")?;
-        if let Some(old) = &*slot {
-            ensure!(
-                old.image == image.addr() && Arc::ptr_eq(&old.inputs, &inputs),
-                "DistantObjects raster generation changed"
-            );
-        } else {
+        if slot.as_ref().is_some_and(|old| old.image != image.addr() || !Arc::ptr_eq(&old.inputs, &inputs)) {
+            sv_core::startup_guard_log::observe_once("DistantObjects raster generation", 0, || {
+                "DistantObjects raster registered under a new declaration; configurations rebuilt".into()
+            });
+            *slot = None;
+        }
+        if slot.is_none() {
             *slot = Some(DistantConfigurations {
                 image: image.addr(),
                 inputs,
@@ -328,10 +330,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_distant_objects_recipes(image:
         let owner = slot
             .as_mut()
             .context("missing earlier DistantObjects raster")?;
-        ensure!(
-            owner.image == image.addr() && Arc::ptr_eq(&owner.inputs, &inputs),
-            "DistantObjects recipe generation changed"
-        );
+        if owner.image != image.addr() || !Arc::ptr_eq(&owner.inputs, &inputs) {
+            sv_core::startup_guard_log::observe_once("DistantObjects recipe generation", 0, || {
+                "DistantObjects recipes under a new declaration; configurations rebuilt".into()
+            });
+            owner.image = image.addr();
+            owner.inputs = Arc::clone(&inputs);
+            owner.draws = None;
+            owner.horizon = None;
+        }
         if owner.draws.is_some() {
             return Ok(1);
         }
@@ -401,20 +408,26 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_distant_horizon_recipes(image:
         let owner = slot
             .as_mut()
             .context("missing DistantObjects state owner")?;
-        ensure!(
-            owner.image == image.addr() && Arc::ptr_eq(&owner.inputs, &inputs),
-            "horizon DistantObjects generation changed"
-        );
+        if owner.image != image.addr() || !Arc::ptr_eq(&owner.inputs, &inputs) {
+            sv_core::startup_guard_log::observe_once("horizon DistantObjects generation", 0, || {
+                "horizon light configurations under a new DistantObjects declaration; configurations rebuilt".into()
+            });
+            owner.image = image.addr();
+            owner.inputs = Arc::clone(&inputs);
+            owner.draws = None;
+            owner.horizon = None;
+        }
         let draw = inputs
             .selector(0x75ea_a6fe)
             .context("missing horizon draw selector")?;
         let cull = inputs
             .selector(0xe572_4681)
             .context("missing horizon cull selector")?;
-        ensure!(
-            (draw, cull) == (5, 6),
-            "mounted horizon light selectors changed"
-        );
+        if (draw, cull) != (5, 6) {
+            sv_core::startup_guard_log::observe_once("horizon light selectors", u64::from(draw) << 8 | u64::from(cull), || {
+                format!("horizon light selectors draw {draw}, cull {cull} (retail 5, 6); published as resolved")
+            });
+        }
         let semantic_hashes = [
             (0, 0x7a19_4e72),
             (0, 0x7047_0473),

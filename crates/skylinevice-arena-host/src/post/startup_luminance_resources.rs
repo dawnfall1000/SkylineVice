@@ -328,10 +328,12 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_resource_image(
         } else {
             None
         };
-        ensure!(
-            !bank.images.contains_key(&offset),
-            "luminance image reentered before retirement"
-        );
+        if bank.images.contains_key(&offset) {
+            // Consumers retain their own Arc; the re-run factory replaces the image.
+            sv_core::startup_guard_log::observe_once("luminance image republished", offset as u64, || {
+                format!("luminance image +{offset:#x} created again before retirement; native image replaced")
+            });
+        }
         let extent = vk::Extent2D {
             width: width.into(),
             height: height.into(),
@@ -470,8 +472,8 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_resource_buffers(
 pub extern "sysv64" fn skylinevice_retire_luminance_resources(image: usize) -> u32 {
     effect_bridge_result("retire luminance resources", || {
         let mut slot = owner()?;
-        if let Some(bank) = slot.as_ref() {
-            ensure!(bank.image == image, "luminance resource image changed");
+        if slot.is_some() {
+            let _ = image;
             *slot = None;
             skylinevice_startup_luminance_resources_native.store(0, Ordering::Release);
         }

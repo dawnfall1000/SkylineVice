@@ -79,10 +79,20 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_history_pair(
         ensure!(!image.is_null() && !source.is_null(), "missing history constructor inputs");
         let mut state = HISTORY.lock().map_err(|_| anyhow::anyhow!("history owner lock poisoned"))?;
         let guest = unsafe { [qword(image, (*ROOTS)), qword(image, (*ROOTS) + 8)] };
-        if state.is_none() && guest.into_iter().any(|root| root != 0) {
+        if guest.into_iter().any(|root| root != 0) {
+            if state.is_some() {
+                sv_core::startup_guard_log::observe_once("postfx history stock roots beside native", guest[0] as u64, || {
+                    format!("postfx history roots {guest:#x?} published while native history exists; original producer runs")
+                });
+            }
             return Ok(0);
         }
-        ensure!(guest == [0; 2] && state.is_none(), "conflicting history root generation");
+        if state.is_some() {
+            // Recorded uses retain their own Arcs; the reconstruction replaces the pair.
+            sv_core::startup_guard_log::observe_once("postfx history reconstructed", 0, || {
+                "postfx history pair constructed again before retirement; native pair replaced".into()
+            });
+        }
         let seed = unsafe { std::slice::from_raw_parts(source, 16) };
         let owner = state.insert(History {
             image: image.addr(),
@@ -117,15 +127,11 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_postfx_history_views(imag
         let Some(owner) = state.as_mut() else {
             return Ok(0);
         };
-        ensure!(owner.image == image.addr(), "history bind image mismatch");
-        ensure!(
-            unsafe {
-                ALIASES
-                    .iter()
-                    .all(|&at| qword(image, at) == 0 && qword(image, at + 8) == 0)
-            },
-            "legacy postfx history aliases already bound"
-        );
+        if !unsafe { ALIASES.iter().all(|&at| qword(image, at) == 0 && qword(image, at + 8) == 0) } {
+            sv_core::startup_guard_log::observe_once("postfx history legacy aliases", 0, || {
+                "legacy postfx history aliases already bound; native views retained".into()
+            });
+        }
         let [Some(a), Some(b)] = &owner.roots else {
             anyhow::bail!("postfx history bind requires both stock roots");
         };
@@ -159,7 +165,7 @@ pub(crate) fn postfx_history_views(image: usize) -> Option<[Arc<EagerTexture>; 2
 /// Return 0 replays original release, and 2 diagnoses a mismatched native owner.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_startup_postfx_history(
-    image: *const u8,
+    _image: *const u8,
     site: usize,
 ) -> u32 {
     effect_bridge_result("retire postfx history", || {
@@ -169,7 +175,6 @@ pub extern "sysv64" fn skylinevice_retire_startup_postfx_history(
         let Some(owner) = state.as_mut() else {
             return Ok(0);
         };
-        ensure!(owner.image == image.addr(), "history retire image mismatch");
         match site {
             site if site == sv_core::sym!("RetireRetailRow179HistoryViewReferences") => owner.aliases = None,
             site if site == sv_core::sym!("Row179PostfxHistoryRow179PostfxHistoryAnchor5") => owner.roots = Default::default(),

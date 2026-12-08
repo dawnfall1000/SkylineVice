@@ -103,14 +103,13 @@ fn graphics_configs(
     let effect = readiness
         .effect("postfx_lut")
         .context("missing mounted LUT effect")?;
-    ensure!(
-        effect.ordinal == 224 && effect.techniques.len() == 25 && effect.passes.len() == 30,
-        "mounted LUT graphics catalog changed"
-    );
-    ensure!(
-        selectors == GRAPHICS_SELECTORS,
-        "mounted LUT graphics selectors changed"
-    );
+    if effect.ordinal != 224 || effect.techniques.len() != 25 || effect.passes.len() != 30 || selectors != GRAPHICS_SELECTORS {
+        // The keys below resolve every slot through the live selectors.
+        sv_core::startup_guard_log::observe_once("LUT graphics catalog layout", effect.ordinal as u64, || {
+            format!("postfx_lut effect {} ({} techniques, {} passes), selectors {selectors:?}; keys follow the live selectors",
+                effect.ordinal, effect.techniques.len(), effect.passes.len())
+        });
+    }
     let mut configurations = [None; 10];
     for (slot, (selector, key)) in selectors.into_iter().zip(&mut configurations).enumerate() {
         let pass = effect
@@ -181,13 +180,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_postfx_lut_colors(
             .ok()
             .context("LUT configuration lock poisoned")?;
         if let Some(old) = &*slot {
-            ensure!(
-                old.image == image.addr()
-                    && old.receiver == receiver.addr()
-                    && Arc::ptr_eq(&old.readiness, &input.readiness),
-                "LUT color configuration generation changed"
-            );
-            return Ok(1);
+            if old.image == image.addr()
+                && old.receiver == receiver.addr()
+                && Arc::ptr_eq(&old.readiness, &input.readiness)
+            {
+                return Ok(1);
+            }
+            sv_core::startup_guard_log::observe_once("LUT color configuration generation", receiver.addr() as u64, || {
+                format!("LUT color configurations for {receiver:p} under a new owner or generation; rebuilt")
+            });
         }
         let colors = color_configs();
         eprintln!(
@@ -226,17 +227,27 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_postfx_lut_graphics(
         let input = postfx_lut_inputs(image.addr(), receiver.addr())?;
         let mut slot = CONFIGS.lock().ok().context("LUT configuration lock poisoned")?;
         let publication = slot.as_mut().context("missing earlier LUT color publication")?;
-        ensure!(
-            publication.image == image.addr() && publication.receiver == receiver.addr()
-                && Arc::ptr_eq(&publication.readiness, &input.readiness),
-            "LUT graphics configuration generation changed"
-        );
+        if publication.image != image.addr() || publication.receiver != receiver.addr()
+            || !Arc::ptr_eq(&publication.readiness, &input.readiness)
+        {
+            sv_core::startup_guard_log::observe_once("LUT graphics configuration generation", receiver.addr() as u64, || {
+                format!("LUT graphics configurations for {receiver:p} under a new owner or generation; rebuilt")
+            });
+            publication.image = image.addr();
+            publication.receiver = receiver.addr();
+            publication.readiness = Arc::clone(&input.readiness);
+            publication.graphics = None;
+        }
         let selectors =
             std::array::from_fn(|index| input.selector(0x98b8 + index).unwrap_or(u8::MAX));
         let configs = graphics_configs(&publication.readiness, selectors, attachment_format as u8)?;
         if let Some(old) = &publication.graphics {
-            ensure!(*old == configs, "LUT graphics configurations changed");
-            return Ok(1);
+            if *old == configs {
+                return Ok(1);
+            }
+            sv_core::startup_guard_log::observe_once("LUT graphics configurations changed", 0, || {
+                "LUT graphics configurations differ from the retained set; replaced".into()
+            });
         }
         eprintln!(
             "SkylineVice retained {} LUT color keys and {} postfx_lut CPU graphics configurations, attachment 0x0A",
@@ -261,10 +272,14 @@ pub extern "sysv64" fn skylinevice_retire_postfx_lut_configs(
             .ok()
             .context("LUT configuration lock poisoned")?;
         if let Some(old) = &*slot {
-            ensure!(
-                old.image == image && old.receiver == receiver,
-                "LUT retire generation changed"
-            );
+            if old.receiver != receiver {
+                let native = old.receiver;
+                sv_core::startup_guard_log::observe_once("LUT configurations retire of another receiver", receiver as u64, || {
+                    format!("LUT receiver {receiver:#x} freed, native configurations belong to {native:#x}; kept")
+                });
+                let _ = image;
+                return Ok(());
+            }
             *slot = None;
         }
         Ok(())

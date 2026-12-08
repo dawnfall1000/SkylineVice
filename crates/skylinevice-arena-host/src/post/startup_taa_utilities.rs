@@ -134,25 +134,31 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa_utilities(image: *
             .ok()
             .context("taa_utilities owner lock poisoned")?;
         if unsafe { image.add((*STOCK_EFFECT)).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(
-                active.is_none(),
-                "conflicting stock and native taa_utilities owners"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("conflicting stock and native taa_utilities owners", 0, || {
+                    "conflicting stock and native taa_utilities owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT_NAME) {
-            ensure!(active.is_none(), "mounted taa_utilities disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("mounted taa_utilities disappeared", 0, || {
+                    "mounted taa_utilities disappeared (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
-        if let Some(publication) = active.as_ref() {
-            ensure!(
-                publication.image == image.addr()
-                    && std::ptr::eq(publication.owner.readiness.catalog(), mounted),
-                "taa_utilities mounted generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|publication| !(publication.image == image.addr() && std::ptr::eq(publication.owner.readiness.catalog(), mounted))) {
+            // A new image or mounted catalog without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("taa_utilities mounted generation changed", 0, || {
+                "taa_utilities mounted generation changed; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let readiness = full.prepare_effect(EFFECT_NAME)?;
             ensure!(
                 std::ptr::eq(readiness.catalog(), mounted),

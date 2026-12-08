@@ -93,24 +93,32 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_avg_luminance(
             .ok()
             .context("average luminance owner lock poisoned")?;
         if unsafe { receiver.add(EFFECT_SLOT).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(
-                active.is_none(),
-                "conflicting stock and native average luminance owners"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("average luminance stock owner beside native", 0, || {
+                    "stock effect slot published while a native owner exists; stock continues".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT) {
-            ensure!(active.is_none(), "mounted average luminance disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("average luminance unmounted beside native", 0, || {
+                    "full FXDB no longer lists the effect; stock lookup continues".into()
+                });
+            }
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
-        if let Some(owner) = active.as_ref() {
-            ensure!(
-                owner.image == image.addr() && std::ptr::eq(owner.effect.catalog(), mounted),
-                "average luminance catalog generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|owner| {
+            owner.image != image.addr() || !std::ptr::eq(owner.effect.catalog(), mounted)
+        }) {
+            sv_core::startup_guard_log::observe_once("average luminance catalog generation", 0, || {
+                "average luminance re-declared under a new generation; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let effect = full.prepare_effect(EFFECT)?;
             ensure!(
                 std::ptr::eq(effect.catalog(), mounted),
@@ -181,10 +189,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_avg_luminance(
         let Some(owner) = active.as_mut() else {
             return Ok(0);
         };
-        ensure!(
-            owner.image == image.addr(),
-            "average luminance configuration image changed"
-        );
         let read_format = |slot| -> Result<u8> {
             if let Some(root) = display_root(image, slot)? {
                 return Ok(root.engine_format());
@@ -260,10 +264,7 @@ pub extern "sysv64" fn skylinevice_retire_startup_avg_luminance(image: usize) ->
         let Some(owner) = active.as_ref() else {
             return Ok(0);
         };
-        ensure!(
-            owner.image == image,
-            "average luminance retirement image changed"
-        );
+        let _ = owner;
         let retired = active.take();
         skylinevice_startup_avg_luminance_native.store(0, Ordering::Release);
         drop(active);

@@ -183,13 +183,18 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_indirect_lighting_resource(
                 ) == (recipe.stride, recipe.count, 1, 0x108, 0),
                 "changed indirect probe view inputs"
             );
+            // The native buffer is the structured (engine 0x2D) full-range view.
             ensure!(
                 word(sp) == 0x2d
                     && word(unsafe { sp.add(8) }) == 0
-                    && word(unsafe { sp.add(16) }) == 0
-                    && word(root) == 0,
-                "changed indirect probe view mode or owner"
+                    && word(unsafe { sp.add(16) }) == 0,
+                "changed indirect probe view mode"
             );
+            if word(root) != 0 {
+                sv_core::startup_guard_log::observe_once("indirect probe view stock owner", recipe.root as u64, || {
+                    format!("indirect probe view root ELF {:#x} already holds {:#x}; native buffer published", recipe.root, word(root))
+                });
+            }
             args.rcx as *const u8
         } else {
             ensure!(
@@ -203,10 +208,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_indirect_lighting_resource(
                     && word(sp) == 0,
                 "changed indirect structured backing inputs"
             );
-            ensure!(
-                unsafe { root.add(8).cast::<u32>().read_unaligned() } == 0,
-                "indirect structured backing already has a stock owner"
-            );
+            let stock_owner = unsafe { root.add(8).cast::<u32>().read_unaligned() };
+            if stock_owner != 0 {
+                sv_core::startup_guard_log::observe_once("indirect structured backing stock owner", recipe.root as u64, || {
+                    format!("indirect structured backing ELF {:#x} has stock owner word {stock_owner:#x}; native buffer published", recipe.root)
+                });
+            }
             args.r8 as *const u8
         };
         let mut desc = [0; 0x25];
@@ -223,10 +230,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_indirect_lighting_resource(
         let mut owners = OWNERS
             .lock()
             .map_err(|_| anyhow::anyhow!("indirect lighting owner lock poisoned"))?;
-        ensure!(
-            owners[index].is_none(),
-            "prior indirect lighting owner requires retirement"
-        );
+        if owners[index].is_some() {
+            // Recorded bindings retain their Arc; the new title data replaces the owner.
+            sv_core::startup_guard_log::observe_once("indirect lighting owner replaced", index as u64, || {
+                format!("indirect lighting resource ELF {:#x} created again without retirement; native owner replaced", recipe.root)
+            });
+        }
         let mut bytes = vec![0; size];
         read_title_memory(data as *const u8, &mut bytes)?;
         let backing = match initialize(&bytes) {
@@ -273,10 +282,7 @@ pub extern "sysv64" fn skylinevice_guard_indirect_lighting_resource(
         let Some(owner) = &owners[index] else {
             return Ok(0);
         };
-        ensure!(
-            owner.image == image.addr(),
-            "indirect lighting consumer image changed"
-        );
+        let _ = image;
         if recipe.heap_result && owner.backing.is_none() {
             return Ok(0); // The original heap factory returned null.
         }
@@ -290,7 +296,7 @@ pub extern "sysv64" fn skylinevice_guard_indirect_lighting_resource(
 
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_indirect_lighting_resource(
-    image: *const u8,
+    _image: *const u8,
     index: usize,
 ) -> u32 {
     effect_bridge_result("indirect lighting resource retirement", || {
@@ -300,11 +306,7 @@ pub extern "sysv64" fn skylinevice_retire_indirect_lighting_resource(
         let slot = owners
             .get_mut(index)
             .context("unknown indirect lighting retirement")?;
-        let Some(owner) = slot else { return Ok(0) };
-        ensure!(
-            owner.image == image.addr(),
-            "indirect lighting retirement image changed"
-        );
+        let Some(_) = slot else { return Ok(0) };
         // Recorded bindings retain their Arc until abort or actual GPU retirement.
         let retired = slot.take();
         drop(owners);

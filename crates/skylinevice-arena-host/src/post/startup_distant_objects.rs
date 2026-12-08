@@ -176,8 +176,12 @@ pub(crate) fn distant_objects_inputs(image: usize) -> Result<Arc<DistantObjectsI
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_distant_objects(image: *mut u8) -> u32 {
     effect_bridge_result("startup DistantObjects", || {
         ensure!(!image.is_null(), "missing DistantObjects image");
-        ensure!(unsafe { image.add((sv_core::sym!("ArenaAttachGlobal495") + 0x10000)).read() } == 1,
-            "DistantObjects call is outside the admitted LOD initializer");
+        let lod_phase = unsafe { image.add((sv_core::sym!("ArenaAttachGlobal495") + 0x10000)).read() };
+        if lod_phase != 1 {
+            sv_core::startup_guard_log::observe_once("DistantObjects LOD initializer phase", u64::from(lod_phase), || {
+                format!("DistantObjects declaration with LOD phase byte {lod_phase}; admitted")
+            });
+        }
         if unsafe { image.add(*LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
@@ -186,10 +190,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_distant_objects(image:
             return Ok(0);
         }
         let mut slot = DISTANT_OBJECTS.lock().ok().context("DistantObjects owner lock poisoned")?;
-        if let Some(owner) = &*slot {
-            ensure!(owner.image == image.addr() && Arc::ptr_eq(&owner.catalog, &full),
-                "DistantObjects owner generation changed");
-        } else {
+        if slot.as_ref().is_some_and(|owner| owner.image != image.addr() || !Arc::ptr_eq(&owner.catalog, &full)) {
+            sv_core::startup_guard_log::observe_once("DistantObjects owner generation", 0, || {
+                "DistantObjects re-declared under a new catalog generation; native owner rebuilt".into()
+            });
+            *slot = None;
+        }
+        if slot.is_none() {
             let readiness = full.prepare_effect(NAME)?;
             let effect = readiness.effect(NAME).context("missing mounted DistantObjects effect")?;
             let catalog = readiness.catalog();

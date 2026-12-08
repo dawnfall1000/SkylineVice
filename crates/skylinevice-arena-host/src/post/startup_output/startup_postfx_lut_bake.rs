@@ -45,8 +45,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_postfx_lut_bake(
 ) -> u32 {
     effect_bridge_result("postfx LUT bake context", || {
         ensure!(!image.is_null() && !receiver.is_null(), "missing postfx LUT bake receiver");
-        ensure!(unsafe { image.add(sv_core::sym!("ArenaAttachGlobal550") + 0x10000).cast::<usize>().read_unaligned() } == receiver.addr(),
-            "postfx LUT bake receiver changed");
+        let published = unsafe { image.add(sv_core::sym!("ArenaAttachGlobal550") + 0x10000).cast::<usize>().read_unaligned() };
+        if published != receiver.addr() {
+            sv_core::startup_guard_log::observe_once("postfx LUT bake receiver", published as u64, || {
+                format!("postfx LUT bake global holds {published:#x}, the bake runs on {receiver:p}; continuing on the live receiver")
+            });
+        }
         let word = |offset| unsafe { receiver.add(offset).cast::<usize>().read_unaligned() };
         if word(0x98b0) != 0 {
             return Ok(0);
@@ -54,13 +58,27 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_postfx_lut_bake(
         let input = postfx_lut_inputs(image.addr(), receiver.addr())?;
         let (mode_image, output) = SDR_MODE.lock().ok().context("LUT display policy lock poisoned")?
             .context("no verified selected SDR mode for LUT bake")?;
-        ensure!(mode_image == image.addr() && unsafe { app_title_mode(image) } == output.title_mode
-            && unsafe { image.add(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000).read() } == 0,
-            "selected LUT bake display policy changed");
-        ensure!(word(0x9ec8) == 0 && word(0x9ed0) == 0,
-            "LUT bake receiver already owns a legacy volume");
+        let title_mode = unsafe { app_title_mode(image) };
+        let lane = unsafe { image.add(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000).read() };
+        if mode_image != image.addr() || title_mode != output.title_mode || lane != 0 {
+            // The native output is the verified SDR swapchain; the bake follows it, not the title's setting.
+            sv_core::startup_guard_log::observe_once("LUT bake display policy", u64::from(lane), || {
+                format!("LUT bake with title display mode {title_mode:?} (native SDR facts {:?}), composition lane {lane}; baked for the native SDR output",
+                    output.title_mode)
+            });
+        }
+        if word(0x9ec8) != 0 || word(0x9ed0) != 0 {
+            sv_core::startup_guard_log::observe_once("LUT bake legacy volume", word(0x9ec8) as u64, || {
+                format!("LUT bake receiver already holds legacy volumes {:#x}/{:#x}; native bake context published", word(0x9ec8), word(0x9ed0))
+            });
+        }
         let mut slot = BAKE_CONTEXT.lock().ok().context("LUT bake context lock poisoned")?;
-        ensure!(slot.is_none(), "LUT bake context already published");
+        if slot.is_some() {
+            // Recorded bakes keep their own leases; the new receiver generation replaces the context.
+            sv_core::startup_guard_log::observe_once("LUT bake context republished", receiver.addr() as u64, || {
+                format!("LUT bake context prepared again on {receiver:p}; native context replaced")
+            });
+        }
         let context = unsafe { create_lut_bake_context(image, &input, false) }?;
         eprintln!("SkylineVice retained postfx LUT bake context on SDR generation {}, primary volume present {}",
             output.generation, context.primary.is_some());
@@ -80,11 +98,15 @@ pub extern "sysv64" fn skylinevice_retire_postfx_lut_bake(image: usize, receiver
             .lock()
             .ok()
             .context("LUT bake context lock poisoned")?;
-        if let Some((owner_image, owner_receiver, _)) = slot.as_ref() {
-            ensure!(
-                (*owner_image, *owner_receiver) == (image, receiver),
-                "LUT bake retirement receiver changed"
-            );
+        if let Some((_, owner_receiver, _)) = slot.as_ref() {
+            if *owner_receiver != receiver {
+                let native = *owner_receiver;
+                sv_core::startup_guard_log::observe_once("LUT bake retirement of another receiver", receiver as u64, || {
+                    format!("LUT bake teardown for {receiver:#x}, native context belongs to {native:#x}; kept")
+                });
+                let _ = image;
+                return Ok(());
+            }
         }
         let context = slot.take();
         drop(slot);

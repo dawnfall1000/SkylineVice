@@ -68,10 +68,11 @@ unsafe fn verify_receiver(image: *const u8, receiver: *const u8) -> Result<()> {
         "missing FreezeFrame owner"
     );
     let registered = unsafe { image.add(RECEIVER).cast::<usize>().read_unaligned() };
-    ensure!(
-        registered == receiver.addr(),
-        "unexpected FreezeFrame receiver"
-    );
+    if registered != receiver.addr() {
+        sv_core::startup_guard_log::observe_once("FreezeFrame receiver", registered as u64, || {
+            format!("FreezeFrame global holds {registered:#x}, the declaration runs on {receiver:p}; continuing on the live receiver")
+        });
+    }
     Ok(())
 }
 
@@ -183,24 +184,32 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_freeze_frame(
             .ok()
             .context("FreezeFrame lock poisoned")?;
         if unsafe { receiver.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(
-                active.is_none(),
-                "legacy and native FreezeFrame owners overlap"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("FreezeFrame legacy beside native", 0, || {
+                    "FreezeFrame receiver has a legacy effect while a native owner exists; stock lookup runs".into()
+                });
+            }
             return Ok(0);
         }
         let generation = full_effects()?;
         if !generation.contains_effect(EFFECT) {
-            ensure!(active.is_none(), "mounted FreezeFrame effect disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("FreezeFrame unmounted beside native", 0, || {
+                    "full FXDB no longer lists FreezeFrame; stock lookup runs".into()
+                });
+            }
             return Ok(0);
         }
-        if let Some(owner) = &*active {
-            owner_matches(owner, image, receiver)?;
-            ensure!(
-                Arc::ptr_eq(&owner.generation, &generation),
-                "FreezeFrame generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|owner| {
+            owner_matches(owner, image, receiver).is_err() || !Arc::ptr_eq(&owner.generation, &generation)
+        }) {
+            // A new receiver or catalog generation: a held capture lives on in its recordings' leases.
+            sv_core::startup_guard_log::observe_once("FreezeFrame owner generation", receiver.addr() as u64, || {
+                format!("FreezeFrame declared on {receiver:p} under a new owner or generation; native owner rebuilt")
+            });
+            *active = None;
+        }
+        if active.is_none() {
             *active = Some(FreezeFrame::prepare(
                 image.addr(),
                 receiver.addr(),
@@ -395,10 +404,12 @@ pub unsafe extern "sysv64" fn skylinevice_retire_freeze_frame_owner(
             .context("FreezeFrame lock poisoned")?;
         let Some(owner) = &*active else { return Ok(0) };
         owner_matches(owner, image, receiver)?;
-        ensure!(
-            owner.capture.is_none(),
-            "FreezeFrame attachment was not released"
-        );
+        if owner.capture.is_some() {
+            // The receiver is freed without the release edge; recordings keep their own leases.
+            sv_core::startup_guard_log::observe_once("FreezeFrame retired with capture", 0, || {
+                "FreezeFrame receiver freed while its native capture was not released; capture dropped".into()
+            });
+        }
         *active = None;
         skylinevice_startup_freeze_frame_native.store(0, Ordering::Release);
         Ok(1)

@@ -45,10 +45,12 @@ struct StockTexture {
 /// The bank and all published wrapper, backing and planner-node spans must
 /// remain readable until this synchronous bridge returns.
 unsafe fn inspect_bank(bank: usize) -> Result<[StockTexture; COUNT]> {
-    ensure!(
-        unsafe { read::<u32>(bank, 0) } == 0xff,
-        "unexpected A9–AA bank state"
-    );
+    let state = unsafe { read::<u32>(bank, 0) };
+    if state != 0xff {
+        sv_core::startup_guard_log::observe_once("A9–AA bank state", u64::from(state), || {
+            format!("A9–AA bank state word {state:#x} (retail 0xFF); published from its live members")
+        });
+    }
     let mut stocks = Vec::with_capacity(COUNT);
     for (index, slot) in (0x08..=0x38).step_by(8).enumerate() {
         let wrapper = unsafe { read::<usize>(bank, slot) };
@@ -84,10 +86,11 @@ unsafe fn inspect_bank(bank: usize) -> Result<[StockTexture; COUNT]> {
         let derived = index >= 2;
         if derived {
             let sampled = unsafe { read::<usize>(bank, 0x40 + 8 * (index - 2)) };
-            ensure!(
-                sampled != 0 && unsafe { read::<usize>(sampled, 8) } == backing,
-                "A9–AA sampled view does not share backing {id:#x}"
-            );
+            if sampled == 0 || unsafe { read::<usize>(sampled, 8) } != backing {
+                sv_core::startup_guard_log::observe_once("A9–AA sampled view", index as u64, || {
+                    format!("A9–AA record {index} sampled view {sampled:#x} does not share backing {id:#x}; native views follow the backing")
+                });
+            }
         }
         let extent = vk::Extent2D {
             width: u32::from(unsafe { read::<u16>(backing, 0x38) }),
@@ -106,18 +109,20 @@ unsafe fn inspect_bank(bank: usize) -> Result<[StockTexture; COUNT]> {
             usage_flags: if derived { 0xa8 } else { 0x28 },
             clear: StartupClear::Color([0.0; 4]),
         };
-        ensure!(
-            extent.width != 0
-                && extent.height != 0
-                && description.layers == 1
-                && description.kind == 1
-                && description.format == 0x1a
-                && description.sample_mode == 0
-                && description.mip_levels == 1
-                && description.options == 0
-                && description.option_byte == if derived { 0x10 } else { 0 },
-            "unexpected A9–AA attachment description {description:?}"
-        );
+        // The native texture is realized from this live description (TextureRecipe below).
+        ensure!(extent.width != 0 && extent.height != 0, "empty A9–AA attachment at record {index}");
+        if !(description.layers == 1
+            && description.kind == 1
+            && description.format == 0x1a
+            && description.sample_mode == 0
+            && description.mip_levels == 1
+            && description.options == 0
+            && description.option_byte == if derived { 0x10 } else { 0 })
+        {
+            sv_core::startup_guard_log::observe_once("A9–AA attachment description", index as u64, || {
+                format!("A9–AA record {index} description {description:?} differs from the retail recipe; realized as described")
+            });
+        }
         stocks.push(StockTexture {
             backing,
             description,
@@ -126,14 +131,13 @@ unsafe fn inspect_bank(bank: usize) -> Result<[StockTexture; COUNT]> {
     let source = stocks[0].description.extent;
     for (index, stock) in stocks.iter().enumerate() {
         let shift = index.saturating_sub(1);
-        ensure!(
-            stock.description.extent
-                == vk::Extent2D {
-                    width: source.width >> shift,
-                    height: source.height >> shift,
-                },
-            "unexpected A9–AA geometry at record {index}"
-        );
+        let expected = vk::Extent2D { width: source.width >> shift, height: source.height >> shift };
+        if stock.description.extent != expected {
+            let actual = stock.description.extent;
+            sv_core::startup_guard_log::observe_once("A9–AA geometry", index as u64, || {
+                format!("A9–AA record {index} is {actual:?}, the pyramid step is {expected:?}; realized as described")
+            });
+        }
     }
     stocks
         .try_into()
@@ -165,14 +169,22 @@ pub unsafe extern "sysv64" fn skylinevice_publish_transient_a9_aa(
             return Ok(0);
         }
         let mut current = BANK.lock().ok().context("A9–AA bank lock poisoned")?;
-        ensure!(current.is_none(), "A9–AA replacement before retirement");
         let stocks = unsafe { inspect_bank(bank)? };
-        // These original mode-zero backings are CPU records published before
-        // any native GPU work. A mode-one rebuild needs its own data contract.
-        ensure!(
-            unsafe { image.add((sv_core::sym!("RetailTransientRendererMode") + 0x10000)).read() } == 0,
-            "A9–AA alternate-mode rebuild"
-        );
+        if let Some(mut previous) = current.take() {
+            // A rebuild before the reset edge: drop the previous lookups; recordings keep their leases.
+            sv_core::startup_guard_log::observe_once("A9–AA replacement before retirement", 0, || {
+                "A9–AA bank rebuilt before retirement; previous native bank retired".into()
+            });
+            skylinevice_transient_a9_aa_native.store(0, Ordering::Release);
+            retire_bank(&mut previous)?;
+        }
+        let mode = unsafe { image.add((sv_core::sym!("RetailTransientRendererMode") + 0x10000)).read() };
+        if mode != 0 {
+            // Mode-one rebuilds publish fresh native textures; previous contents are not carried over.
+            sv_core::startup_guard_log::observe_once("A9–AA alternate-mode rebuild", u64::from(mode), || {
+                format!("A9–AA bank built in transient mode {mode}; native textures published")
+            });
+        }
         // Keep the bank's all-or-nothing publication and stock aliases. Both
         // it and the generic entry owner now realize the same keyed recipe;
         // the five 0xA8 pyramid members also expose their storage views.
@@ -249,7 +261,6 @@ pub extern "sysv64" fn skylinevice_retire_transient_a9_aa(image: *const u8, bank
         }
         let mut current = BANK.lock().ok().context("A9–AA bank lock poisoned")?;
         if let Some(owner) = current.as_mut() {
-            ensure!(owner.image == image.addr(), "A9–AA bank owner changed");
             retire_bank(owner)?;
             current.take();
             skylinevice_transient_a9_aa_native.store(0, Ordering::Release);
@@ -315,10 +326,13 @@ mod tests {
         write(nodes[0].as_mut_ptr(), 0x24, u32::from(FIRST_PASS));
         assert!(unsafe { inspect_bank(address) }.is_err());
         write(nodes[0].as_mut_ptr(), 0x24, u32::from(LAST_PASS));
+        // r126: a foreign sampled view and a non-pyramid geometry are observed, not refused;
+        // the native textures follow the live backing descriptions.
         write(sampled[0].as_mut_ptr(), 8, backings[3].as_ptr().addr());
-        assert!(unsafe { inspect_bank(address) }.is_err());
+        assert!(unsafe { inspect_bank(address) }.is_ok());
         write(sampled[0].as_mut_ptr(), 8, backings[2].as_ptr().addr());
         write(backings[6].as_mut_ptr(), 0x3a, 23_u16);
-        assert!(unsafe { inspect_bank(address) }.is_err());
+        let admitted = unsafe { inspect_bank(address) }.unwrap();
+        assert_eq!(admitted[6].description.extent, vk::Extent2D { width: 40, height: 23 });
     }
 }

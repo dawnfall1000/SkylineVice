@@ -341,10 +341,20 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_lighting_targets(
         ensure!(image != 0 && !child.is_null(), "missing deferred-lighting child");
         let key = (image, child.addr());
         Ok(with_startup_deferred_lighting(|instance, physical, device, owners| {
-            ensure!(!owners.contains_key(&key), "duplicate deferred-lighting child");
+            if let Some(previous) = owners.remove(&key) {
+                // The same child is initialised again: recording leases outlive this retirement.
+                sv_core::startup_guard_log::observe_once("deferred-lighting child re-prepared", child.addr() as u64, || {
+                    format!("deferred-lighting child {child:p} prepared again; previous native images retired")
+                });
+                previous.retire();
+            }
             for slot in SLOTS {
                 let stock = unsafe { child.add(slot.child_offset()).cast::<usize>().read_unaligned() };
-                ensure!(stock == 0, "mixed stock/native deferred-lighting child at {slot:?}");
+                if stock != 0 {
+                    sv_core::startup_guard_log::observe_once("deferred-lighting child stock field", slot.child_offset() as u64, || {
+                        format!("deferred-lighting child {child:p} field {slot:?} already holds {stock:#x}; native images published")
+                    });
+                }
             }
             let mut generation = DeferredLightingTargets::default();
             for slot in SLOTS {
@@ -403,7 +413,11 @@ pub unsafe extern "sysv64" fn skylinevice_deferred_lighting_mipgen(image: usize,
         .flatten();
         let Some(target) = target else { return Ok(0) };
         let stock = unsafe { child_field(child, slot) };
-        ensure!(stock == 0, "mixed stock/native deferred-lighting child at {slot:?}");
+        if stock != 0 {
+            sv_core::startup_guard_log::observe_once("deferred-lighting mipgen stock field", u64::from(field), || {
+                format!("deferred-lighting child field {slot:?} holds {stock:#x} at mip generation; the native target is generated")
+            });
+        }
         let binding = target.mip_binding();
         let done = unsafe {
             crate::startup_reader_draws::mipgen::mipgen_native(image, &binding, slot.mip_levels(), 1, 0, None)

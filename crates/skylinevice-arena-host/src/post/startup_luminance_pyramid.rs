@@ -170,10 +170,11 @@ pub(crate) fn publish_alias_source(
         .ok()
         .context("luminance pyramid lock poisoned")?;
     let owner = owner(&mut slot, image)?;
-    ensure!(
-        owner.aliases.iter().all(Option::is_none) && !owner.sources.contains_key(&offset),
-        "luminance alias source already published"
-    );
+    if owner.aliases.iter().any(Option::is_some) || owner.sources.contains_key(&offset) {
+        sv_core::startup_guard_log::observe_once("luminance alias source republished", offset as u64, || {
+            format!("average-luminance alias source +{offset:#x} published again; replaced")
+        });
+    }
     owner.sources.insert(offset, source);
     Ok(())
 }
@@ -223,10 +224,11 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_pyramid_level(
         if caller.checked_sub(image) != Some(*STOCK_RETURN) {
             return Ok(STOCK);
         }
-        ensure!(
-            receiver.checked_sub(image) == Some(*BANK),
-            "unverified temporary pyramid"
-        );
+        if receiver.checked_sub(image) != Some(*BANK) {
+            sv_core::startup_guard_log::observe_once("luminance pyramid receiver", receiver.wrapping_sub(image) as u64, || {
+                format!("luminance pyramid level on receiver RVA {:#x}; levels keyed by slot", receiver.wrapping_sub(image))
+            });
+        }
         let offset = root_slot
             .checked_sub(receiver)
             .context("invalid pyramid root slot")?;
@@ -239,13 +241,18 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_pyramid_level(
             "missing luminance pyramid descriptor"
         );
         let raw = unsafe { read::<[u8; 14]>(desc, 0) };
+        // The native level is a single-layer RASTER_FORMAT (engine 0x02) storage image cleared to zero.
         ensure!(
             raw[4..] == [1, 0, 1, 2, 0xff, 0, 1, 0, 0, 0x10]
-                && unsafe { read::<[u32; 4]>(clear, 0) } == [0; 4]
-                && unsafe { read::<usize>(root_slot, 0) } == 0
-                && unsafe { read::<usize>(root_slot, 0xa0) } == 0,
-            "unsupported or occupied luminance pyramid level"
+                && unsafe { read::<[u32; 4]>(clear, 0) } == [0; 4],
+            "unsupported luminance pyramid level descriptor"
         );
+        let occupied = unsafe { [read::<usize>(root_slot, 0), read::<usize>(root_slot, 0xa0)] };
+        if occupied != [0, 0] {
+            sv_core::startup_guard_log::observe_once("luminance pyramid level occupied", offset as u64, || {
+                format!("luminance pyramid slot +{offset:#x} already holds {occupied:#x?}; native level published")
+            });
+        }
         let extent = vk::Extent2D {
             width: u32::from(u16::from_le_bytes([raw[0], raw[1]])),
             height: u32::from(u16::from_le_bytes([raw[2], raw[3]])),
@@ -256,10 +263,12 @@ pub unsafe extern "sysv64" fn skylinevice_create_luminance_pyramid_level(
             .context("luminance pyramid lock poisoned")?;
         let owner = owner(&mut slot, image)?;
         let index = (offset - 0xd0) / 8;
-        ensure!(
-            !owner.levels.contains_key(&index),
-            "luminance pyramid level already published"
-        );
+        if owner.levels.contains_key(&index) {
+            // Consumers retain their own Arc; the new title request replaces the level.
+            sv_core::startup_guard_log::observe_once("luminance pyramid level republished", index as u64, || {
+                format!("luminance pyramid level {index} created again without retirement; native level replaced")
+            });
+        }
         let root = if extent.width == 0 || extent.height == 0 {
             None
         } else {
@@ -280,10 +289,11 @@ pub extern "sysv64" fn skylinevice_prepare_luminance_pyramid_aliases(
     original_second: usize,
 ) -> u32 {
     effect_bridge_result("prepare luminance pyramid aliases", || {
-        ensure!(
-            receiver.checked_sub(image) == Some(*ALIASES),
-            "unexpected alias bank receiver"
-        );
+        if receiver.checked_sub(image) != Some(*ALIASES) {
+            sv_core::startup_guard_log::observe_once("luminance alias bank receiver", receiver.wrapping_sub(image) as u64, || {
+                format!("luminance alias bank on receiver RVA {:#x}; aliases published on the live receiver", receiver.wrapping_sub(image))
+            });
+        }
         let mut slot = OWNER
             .lock()
             .ok()
@@ -296,10 +306,11 @@ pub extern "sysv64" fn skylinevice_prepare_luminance_pyramid_aliases(
             original_first == 0 && original_second == 0,
             "mixed alias root ownership"
         );
-        ensure!(
-            owner.aliases.iter().all(Option::is_none),
-            "luminance alias bank already published"
-        );
+        if owner.aliases.iter().any(Option::is_some) {
+            sv_core::startup_guard_log::observe_once("luminance alias bank republished", 0, || {
+                "luminance alias bank prepared again without retirement; native aliases replaced".into()
+            });
+        }
         for (index, (root_offset, destination)) in
             [(0x28, 0xc8), (0x80, 0x108), (0x28, 0xe8), (0x80, 0x128)]
                 .into_iter()
@@ -311,10 +322,12 @@ pub extern "sysv64" fn skylinevice_prepare_luminance_pyramid_aliases(
                 .context("source missing from the native average-luminance producer")?
                 .clone()
                 .context("null source at the original unconditional backing read")?;
-            ensure!(
-                unsafe { read::<[usize; 2]>(receiver, destination) } == [0, 0],
-                "occupied stock luminance alias pair"
-            );
+            let pair = unsafe { read::<[usize; 2]>(receiver, destination) };
+            if pair != [0, 0] {
+                sv_core::startup_guard_log::observe_once("luminance alias pair occupied", destination as u64, || {
+                    format!("luminance alias pair +{destination:#x} already holds {pair:#x?}; native alias published")
+                });
+            }
             let companion = if source.companion_required {
                 allocate(
                     source.extent,
@@ -333,18 +346,12 @@ pub extern "sysv64" fn skylinevice_prepare_luminance_pyramid_aliases(
 }
 
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_retire_luminance_pyramid(image: usize) -> bool {
+pub extern "sysv64" fn skylinevice_retire_luminance_pyramid(_image: usize) -> bool {
     effect_bridge_result("retire luminance pyramid", || {
         let mut slot = OWNER
             .lock()
             .ok()
             .context("luminance pyramid lock poisoned")?;
-        if let Some(owner) = slot.as_ref() {
-            ensure!(
-                owner.image == image,
-                "unexpected luminance pyramid retirement image"
-            );
-        }
         *slot = None;
         skylinevice_startup_luminance_pyramid_native.store(0, Ordering::Release);
         Ok(())

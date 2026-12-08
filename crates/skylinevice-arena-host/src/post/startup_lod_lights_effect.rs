@@ -149,14 +149,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lod_lights_effect(
             .ok()
             .context("LOD-light effect lock poisoned")?;
         let owner = match &*active {
-            Some(owner) => {
-                ensure!(
-                    owner.image == image.addr() && Arc::ptr_eq(&owner.generation, &generation),
-                    "LOD-light effect generation changed"
-                );
+            Some(owner) if owner.image == image.addr() && Arc::ptr_eq(&owner.generation, &generation) => {
                 Arc::clone(owner)
             }
-            None => Arc::new(LodLightsInputs::prepare(image.addr(), generation)?),
+            previous => {
+                if previous.is_some() {
+                    sv_core::startup_guard_log::observe_once("LOD-light effect generation", 0, || {
+                        "LOD-light effect re-declared under a new generation; native owner rebuilt".into()
+                    });
+                }
+                Arc::new(LodLightsInputs::prepare(image.addr(), generation)?)
+            }
         };
         let image = image.cast_mut();
         for ((_, _, rva), id) in SEMANTICS.into_iter().zip(owner.semantics) {

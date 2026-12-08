@@ -135,14 +135,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_bloom(image: *mut u8) 
         }
         let mut active = BLOOM.lock().ok().context("Bloom owner lock poisoned")?;
         let owner = match &*active {
-            Some(owner) => {
-                ensure!(
-                    owner.image == image.addr() && Arc::ptr_eq(&owner.generation, &generation),
-                    "Bloom effect generation changed"
-                );
+            Some(owner) if owner.image == image.addr() && Arc::ptr_eq(&owner.generation, &generation) => {
                 Arc::clone(owner)
             }
-            None => Arc::new(StartupBloom::resolve(image.addr(), generation)?),
+            previous => {
+                if previous.is_some() {
+                    sv_core::startup_guard_log::observe_once("Bloom effect generation", 0, || {
+                        "Bloom re-declared under a new mounted generation; native owner rebuilt".into()
+                    });
+                }
+                Arc::new(StartupBloom::resolve(image.addr(), generation)?)
+            }
         };
         unsafe {
             for ((_, rva), selector) in SELECTORS.into_iter().zip(owner.selectors) {

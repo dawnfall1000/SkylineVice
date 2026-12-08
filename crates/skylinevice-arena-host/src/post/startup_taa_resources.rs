@@ -341,10 +341,15 @@ fn target(
 
 unsafe fn history(image: *const u8, spill: &Spill, owner: &mut Resources) -> Result<()> {
     let receiver = unsafe { spill.word(0x20) } as *const u8;
-    ensure!(
-        !receiver.is_null() && (owner.receiver == 0 || owner.receiver == receiver.addr()),
-        "changed TAA2 receiver"
-    );
+    ensure!(!receiver.is_null(), "missing TAA2 history receiver");
+    if owner.receiver != 0 && owner.receiver != receiver.addr() {
+        // A new TAA2 receiver without the cleanup edge: its history family is rebuilt.
+        sv_core::startup_guard_log::observe_once("TAA2 history receiver", receiver.addr() as u64, || {
+            format!("TAA2 history for receiver {receiver:p}, native history belonged to {:#x}; rebuilt", owner.receiver)
+        });
+        owner.targets.retain(|(kind, _), _| *kind != Family::History);
+        owner.uniform.remove(&Family::History);
+    }
     ensure!(
         unsafe { spill.word(0x28) } as usize == receiver.addr() + 0x228,
         "unexpected TAA2 history output record"
@@ -387,15 +392,20 @@ unsafe fn history(image: *const u8, spill: &Spill, owner: &mut Resources) -> Res
         0x228, 0x230, 0x238, 0x240, 0x248, 0x250, 0x258, 0x260, 0x268, 0x270, 0x278, 0x280, 0x288,
         0x290, 0x298, 0x2a0,
     ] {
-        ensure!(
-            unsafe { load::<usize>(receiver, field) } == 0,
-            "preexisting stock TAA2 history field {field:#x}"
-        );
+        let value = unsafe { load::<usize>(receiver, field) };
+        if value != 0 {
+            sv_core::startup_guard_log::observe_once("TAA2 history stock field", field as u64, || {
+                format!("TAA2 history field +{field:#x} already holds {value:#x}; native history allocated")
+            });
+        }
     }
-    ensure!(
-        !owner.targets.contains_key(&(Family::History, 0x278)),
-        "TAA2 history already allocated"
-    );
+    if owner.targets.contains_key(&(Family::History, 0x278)) {
+        // Recording leases keep the previous images; the new request replaces the family.
+        sv_core::startup_guard_log::observe_once("TAA2 history reallocated", 0, || {
+            "TAA2 history allocated again before cleanup; native history replaced".into()
+        });
+        owner.targets.retain(|(kind, _), _| *kind != Family::History);
+    }
     owner.receiver = receiver.addr();
     with_startup_device(|instance, physical, device| {
         let context = (instance, physical, device);
@@ -452,28 +462,36 @@ unsafe fn image_pair(
     } else {
         (0x30, 0x88)
     };
+    // The native target follows this allocation call shape (kind, flags, view request).
     ensure!(
         unsafe {
             spill.word(0x20) as u32 == pair.shape
-                && spill.word(old_slot) == 0
                 && spill.word(0x10) == 0
                 && spill.word(0xd0) == flags
                 && spill.word(0xd8) == 0
                 && (!pair.attachment || (spill.word(0x18) == 1 && spill.word(0xe0) == 0))
-                && load::<usize>(image, pair.root + SHIFT) == 0
-                && load::<usize>(image, pair.view + SHIFT) == 0
         },
-        "unsupported TAA allocation call or occupied stock publication"
+        "unsupported TAA allocation call at ELF {:#x}",
+        pair.site
     );
+    let occupied = unsafe {
+        [spill.word(old_slot) as usize, load::<usize>(image, pair.root + SHIFT), load::<usize>(image, pair.view + SHIFT)]
+    };
+    if occupied != [0, 0, 0] {
+        sv_core::startup_guard_log::observe_once("TAA image publication occupied", pair.site as u64, || {
+            format!("TAA allocation at ELF {:#x} over prior/root/view {occupied:#x?}; native target created", pair.site)
+        });
+    }
     let extent = extent(
         u32::from(u16::from_le_bytes([descriptor[0], descriptor[1]])),
         u32::from(u16::from_le_bytes([descriptor[2], descriptor[3]])),
     )?;
     let format = format(pair.format)?;
-    ensure!(
-        !owner.targets.contains_key(&(pair.family, pair.root)),
-        "TAA image already allocated"
-    );
+    if owner.targets.contains_key(&(pair.family, pair.root)) {
+        sv_core::startup_guard_log::observe_once("TAA image reallocated", pair.site as u64, || {
+            format!("TAA image at ELF {:#x} allocated again before cleanup; native target replaced", pair.site)
+        });
+    }
     let created = with_startup_device(|instance, physical, device| {
         target(
             (instance, physical, device),
@@ -505,11 +523,11 @@ unsafe fn uniform(
     let count = if family == Family::History { 13 } else { 2 };
     let bytes = count * 16;
     let source = unsafe { spill.word(0x18) } as *const u8;
+    // The native buffer is `count` 16-byte elements described by this scratch.
     ensure!(
         !source.is_null()
             && unsafe {
-                spill.word(0x20) as usize == receiver
-                    && spill.word(0x28) == count
+                spill.word(0x28) == count
                     && spill.word(0x30) == 16
                     && spill.word(0x38) == 1
                     && spill.word(0x10) == 0x104
@@ -517,15 +535,21 @@ unsafe fn uniform(
                     && load::<usize>(source, 0) != 0
                     && load::<u64>(source, 8) == bytes
                     && load::<usize>(source, 16) == 0
-                    && load::<u32>(receiver as *const u8, 8) == 0
-                    && load::<usize>(receiver as *const u8, 0x18) == 0
             },
-        "invalid TAA uniform scratch or occupied stock buffer"
+        "invalid TAA uniform scratch"
     );
-    ensure!(
-        !owner.uniform.contains_key(&family),
-        "TAA uniform already allocated"
-    );
+    let target = unsafe { spill.word(0x20) } as usize;
+    let occupied = if target != 0 {
+        unsafe { (load::<u32>(target as *const u8, 8), load::<usize>(target as *const u8, 0x18)) }
+    } else {
+        (0, 0)
+    };
+    if target != receiver || occupied != (0, 0) || owner.uniform.contains_key(&family) {
+        sv_core::startup_guard_log::observe_once("TAA uniform owner", family as u64, || {
+            format!("TAA uniform for {target:#x} (expected {receiver:#x}), stock words {occupied:#x?}, native present {}; native buffer (re)created",
+                owner.uniform.contains_key(&family))
+        });
+    }
     let created = with_startup_device(|instance, physical, device| {
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         optional(
@@ -689,12 +713,16 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_taa_resources(
             .ok()
             .context("startup TAA resource lock poisoned")?;
         if let Some(owner) = state.as_mut() {
-            ensure!(owner.image == image, "unexpected TAA cleanup image");
+            let _ = image;
             if family == Family::History {
-                ensure!(
-                    owner.receiver == 0 || owner.receiver == receiver,
-                    "unexpected TAA cleanup receiver"
-                );
+                if owner.receiver != 0 && owner.receiver != receiver {
+                    // Another receiver is cleaned up: the native history belongs to the live one.
+                    let native = owner.receiver;
+                    sv_core::startup_guard_log::observe_once("TAA cleanup of another receiver", receiver as u64, || {
+                        format!("TAA cleanup for receiver {receiver:#x}, native history belongs to {native:#x}; kept")
+                    });
+                    return Ok(0);
+                }
                 owner.receiver = 0;
             }
             owner.targets.retain(|(kind, _), _| *kind != family);

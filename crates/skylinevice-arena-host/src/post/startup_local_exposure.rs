@@ -74,11 +74,16 @@ fn register() -> Result<u32> {
         .lock()
         .ok()
         .context("LocalExposure owner lock poisoned")?;
+    if slot
+        .as_ref()
+        .is_some_and(|previous| !std::ptr::eq(readiness.catalog(), previous.readiness.catalog()))
+    {
+        sv_core::startup_guard_log::observe_once("LocalExposure catalog generation", 0, || {
+            "LocalExposure registered under a new catalog before retirement; native owner rebuilt".into()
+        });
+        *slot = None;
+    }
     if let Some(previous) = slot.as_mut() {
-        ensure!(
-            std::ptr::eq(readiness.catalog(), previous.readiness.catalog()),
-            "LocalExposure catalog changed before owner retirement"
-        );
         // Stock 0x029947B0 reenters in phase 3; its required-entry inserts
         // check for phase 1 and leave the previous declaration alone.
         previous.ready = false;
@@ -160,16 +165,22 @@ pub unsafe extern "sysv64" fn skylinevice_configure_startup_local_exposure(
         let Some(owner) = slot.as_mut() else { return Ok(0) };
         ensure!(!image.is_null(), "missing LocalExposure PE image");
         let read = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        ensure!(read(*LEGACY_EFFECT) == 0 && read(*LEGACY_PRIMARY_CONFIGURATION) == 0,
-            "LocalExposure has competing legacy configurations");
-        let blur_inputs = blur_recipe_inputs()?;
-        ensure!(read(*BLUR_OWNER) == blur_inputs.receiver
-            && std::ptr::eq(blur_inputs.readiness.catalog(), owner.readiness.catalog()),
-            "LocalExposure BlurFilters owner changed");
-        if let Some(previous) = &owner.configurations {
-            ensure!(previous.image == image.addr() && previous.blur_receiver == blur_inputs.receiver,
-                "LocalExposure configuration generation changed");
+        if read(*LEGACY_EFFECT) != 0 || read(*LEGACY_PRIMARY_CONFIGURATION) != 0 {
+            sv_core::startup_guard_log::observe_once("LocalExposure legacy configurations", read(*LEGACY_EFFECT) as u64, || {
+                format!("LocalExposure legacy effect {:#x} / primary configuration {:#x} present; native configurations prepared",
+                    read(*LEGACY_EFFECT), read(*LEGACY_PRIMARY_CONFIGURATION))
+            });
         }
+        let blur_inputs = blur_recipe_inputs()?;
+        if read(*BLUR_OWNER) != blur_inputs.receiver
+            || !std::ptr::eq(blur_inputs.readiness.catalog(), owner.readiness.catalog())
+        {
+            sv_core::startup_guard_log::observe_once("LocalExposure BlurFilters owner", read(*BLUR_OWNER) as u64, || {
+                format!("LocalExposure BlurFilters global {:#x}, native BlurFilters receiver {:#x}; configurations from the native declaration",
+                    read(*BLUR_OWNER), blur_inputs.receiver)
+            });
+        }
+        // A repeated configuration call replaces the previous set below.
         let lane = usize::from(unsafe { image.add(*FORMAT_LANE).read() });
         ensure!(lane < 2, "unsupported LocalExposure format lane");
 

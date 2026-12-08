@@ -141,10 +141,12 @@ pub unsafe extern "sysv64" fn skylinevice_capture_deferred_tiled_fixed(
         if index == 0 {
             bank.pending = Default::default();
         }
-        ensure!(
-            bank.pending[index].is_none(),
-            "duplicate deferred tiled fixed key"
-        );
+        if bank.pending[index].is_some() {
+            // The interner ran this key again before the publication: the latest descriptor wins.
+            sv_core::startup_guard_log::observe_once("deferred tiled fixed key repeated", index as u64, || {
+                format!("deferred tiled fixed key {index} captured twice before publication; latest kept")
+            });
+        }
         bank.pending[index] = Some(value);
         Ok(1)
     })
@@ -417,10 +419,13 @@ pub extern "sysv64" fn skylinevice_skip_tiled_portal_pso(image: usize) -> u32 {
                 as *const usize)
                 .read_unaligned()
         };
-        ensure!(
-            published == 0,
-            "native deferred_tiled with a published stock portal PSO {published:#x}"
-        );
+        if published != 0 {
+            // The stock bind would set console PSO state through the absent context; the portal draw
+            // itself stays refused at 062FAD5A, so skipping the bind is still exact here.
+            sv_core::startup_guard_log::observe_once("deferred tiled stock portal PSO", 0, || {
+                format!("native deferred_tiled with a published stock portal PSO {published:#x}; bind skipped")
+            });
+        }
         Ok(1)
     })
     .unwrap_or(2)

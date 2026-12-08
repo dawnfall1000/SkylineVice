@@ -348,14 +348,33 @@ unsafe fn route(
     // per frame, each followed by the atlas -> BC page copy cut at 0354D139). Same job (BA20), same
     // register convention; the source is the page source's own sampled view, not the warmup root's.
     let frame = caller == *FRAME_CALLER;
+    let warmup =
+        caller == (sv_core::sym!("TextureCompressionDispatchWarmupCompressionReturn0374553B")) as u32;
+    // The only natively owned compression output is the terrain BC1 atlas job.
     ensure!(
-        (caller
-            == (sv_core::sym!("TextureCompressionDispatchWarmupCompressionReturn0374553B")) as u32
-            || frame)
-            && dst == unsafe { get(at(*ATLAS)) },
-        "unmapped native compression caller {caller:08x}, job={dst:#x} mip={mip} override={override_extent:#x}"
+        dst == unsafe { get(at(*ATLAS)) },
+        "compression job {dst:#x} from caller {caller:08x} (mip={mip} override={override_extent:#x}) has no native output mapping"
     );
-    if frame {
+    if !frame && !warmup {
+        sv_core::startup_guard_log::observe_once("BC1 atlas compression caller", u64::from(caller), || {
+            format!("terrain BC1 atlas compression from caller {caller:08x}; admitted (source: any published page or warmup view)")
+        });
+        let page = (0..3).any(|i| unsafe {
+            let shell = get::<usize>(at(*FRAME_SOURCES + i * 8));
+            shell != 0 && {
+                let backing = get::<usize>(shell + 8);
+                backing != 0 && get::<usize>(backing + 0x28) == src
+            }
+        });
+        let warm = unsafe {
+            let shell: usize = get(at(*WARMUP_SOURCE));
+            shell != 0 && {
+                let backing: usize = get(shell + 8);
+                backing != 0 && get::<usize>(backing + 0x28) == src
+            }
+        };
+        ensure!(page || warm, "terrain BC1 source {src:#x} is neither a page source nor the warmup view");
+    } else if frame {
         ensure!(
             (0..3).any(|i| unsafe {
                 let shell = get::<usize>(at(*FRAME_SOURCES + i * 8));
@@ -385,7 +404,7 @@ unsafe fn route(
             && unsafe { get::<u32>(dst + 0x10) } == 0
             && [width, height] == [1320, 1320]
             && mip == 0
-            && (frame || override_extent == 0),
+            && (!warmup || override_extent == 0),
         "unverified BC1 job (external-atlas bit, selector, extent, mip or override)"
     );
     let [region_w, region_h] = compression_region(override_extent, [width, height])?;

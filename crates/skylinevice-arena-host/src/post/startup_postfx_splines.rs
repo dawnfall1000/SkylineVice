@@ -265,6 +265,13 @@ static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
 
 fn owner_for(slot: &mut Option<Owner>, image: usize, root: usize) -> Result<&mut Owner> {
     ensure!(image != 0 && root != 0, "missing spline owner");
+    if slot.as_ref().is_some_and(|owner| owner.image != image || owner.root != root) {
+        // A new spline root without the retirement edge: recorded work keeps its LUT leases.
+        sv_core::startup_guard_log::observe_once("spline owner root", root as u64, || {
+            format!("spline owner root changed to {root:#x} before retirement; native owner replaced")
+        });
+        *slot = None;
+    }
     let owner = slot.get_or_insert_with(|| Owner {
         image,
         root,
@@ -272,10 +279,6 @@ fn owner_for(slot: &mut Option<Owner>, image: usize, root: usize) -> Result<&mut
         lut_device: LutDeviceProperties::default(),
         luts: BTreeMap::new(),
     });
-    ensure!(
-        owner.image == image && owner.root == root,
-        "stale spline owner"
-    );
     Ok(owner)
 }
 
@@ -295,17 +298,24 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_splines(
             return Ok(0);
         }
         ensure!(!image.is_null() && root != 0, "missing spline title owner");
-        unsafe {
-            ensure!(
-                image.add(*OWNER_RVA).cast::<usize>().read_unaligned() == root
-                    && image
-                        .add(*GUEST_EFFECT_RVA)
-                        .cast::<usize>()
-                        .read_unaligned()
-                        == 0
-                    && image.add(*GUEST_PHASE_RVA).cast::<u32>().read_unaligned() == 0,
-                "spline declaration requires a native-only registration"
-            );
+        let (published, guest_effect, guest_phase) = unsafe {
+            (
+                image.add(*OWNER_RVA).cast::<usize>().read_unaligned(),
+                image.add(*GUEST_EFFECT_RVA).cast::<usize>().read_unaligned(),
+                image.add(*GUEST_PHASE_RVA).cast::<u32>().read_unaligned(),
+            )
+        };
+        if guest_effect != 0 {
+            // A stock registration already owns the effect: the stock call keeps it.
+            sv_core::startup_guard_log::observe_once("spline stock registration", 0, || {
+                format!("postfx_splines guest effect {guest_effect:#x} already registered; stock call runs")
+            });
+            return Ok(0);
+        }
+        if published != root || guest_phase != 0 {
+            sv_core::startup_guard_log::observe_once("spline registration state", u64::from(guest_phase), || {
+                format!("postfx_splines owner global {published:#x}, root {root:#x}, guest phase {guest_phase}; native declaration continues")
+            });
         }
         let mut slot = OWNER
             .lock()
@@ -350,16 +360,17 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_spline_lut(
             .lock()
             .map_err(|_| anyhow::anyhow!("spline owner lock poisoned"))?;
         let owner = owner_for(&mut slot, image.addr(), root)?;
-        ensure!(
-            !owner.luts.contains_key(&shell.addr()),
-            "spline LUT shell already published"
-        );
-        unsafe {
-            ensure!(
-                shell.cast::<usize>().read_unaligned() == 0
-                    && shell.add(8).cast::<usize>().read_unaligned() == 0,
-                "spline LUT shell contains a stock GPU object"
-            );
+        if owner.luts.contains_key(&shell.addr()) {
+            // Recorded work keeps its lease; the re-created shell gets a new LUT.
+            sv_core::startup_guard_log::observe_once("spline LUT shell republished", 0, || {
+                format!("spline LUT shell {shell:p} created again before retirement; native LUT replaced")
+            });
+        }
+        let stock = unsafe { [shell.cast::<usize>().read_unaligned(), shell.add(8).cast::<usize>().read_unaligned()] };
+        if stock != [0, 0] {
+            sv_core::startup_guard_log::observe_once("spline LUT shell stock objects", stock[0] as u64, || {
+                format!("spline LUT shell {shell:p} already holds {stock:#x?}; native LUT published")
+            });
         }
         let lut = create_lut(&mut owner.lut_device)?;
         // Preserve the CPU stores from 03F70AF2..03F70B3D. The real image

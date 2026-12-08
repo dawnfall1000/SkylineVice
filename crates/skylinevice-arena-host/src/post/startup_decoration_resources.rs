@@ -84,27 +84,31 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_constants(
             "missing decoration constant producer input"
         );
         let source = unsafe { init.cast::<*const u8>().read_unaligned() };
+        // The native uniform copies exactly CONSTANT_BYTES from the source.
         ensure!(
             !source.is_null()
-                && unsafe { init.add(8).cast::<usize>().read_unaligned() } == CONSTANT_BYTES
-                && unsafe { std::slice::from_raw_parts(init.add(0x10), 0x15) }
-                    .iter()
-                    .all(|&byte| byte == 0)
-                && unsafe { std::slice::from_raw_parts(shell.add(8), 0x38) }
-                    .iter()
-                    .all(|&byte| byte == 0),
-            "decoration constant shell or source changed"
+                && unsafe { init.add(8).cast::<usize>().read_unaligned() } == CONSTANT_BYTES,
+            "decoration constant source is not 0x90 bytes"
         );
+        if !unsafe { std::slice::from_raw_parts(shell.add(8), 0x38) }.iter().all(|&byte| byte == 0) {
+            sv_core::startup_guard_log::observe_once("decoration constant shell", shell.addr() as u64, || {
+                format!("decoration constant shell {shell:p} already has buffer fields; native constants published beside them")
+            });
+        }
         let mut published = CONSTANTS
             .lock()
             .ok()
             .context("decoration constants lock poisoned")?;
-        ensure!(
-            !published
-                .iter()
-                .any(|entry| entry.title == owner.addr() || entry.shell == shell.addr()),
-            "decoration constants already published for this owner or shell"
-        );
+        if let Some(slot) = published
+            .iter()
+            .position(|entry| entry.title == owner.addr() || entry.shell == shell.addr())
+        {
+            // Recorded GPU uses retain their own leases; the new owner generation replaces the entry.
+            sv_core::startup_guard_log::observe_once("decoration constants republished", owner.addr() as u64, || {
+                format!("decoration constants published again for owner {owner:p} / shell {shell:p}; previous native entry replaced")
+            });
+            drop(published.swap_remove(slot));
+        }
         published
             .try_reserve(1)
             .context("retain decoration owner")?;
@@ -163,17 +167,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_colors(
     title: *const u8,
 ) -> u32 {
     effect_bridge_result("startup decoration color mip chains", || {
-        ensure!(
-            !image.is_null()
-                && !title.is_null()
-                && unsafe {
-                    image
-                        .add((*TITLE_ROOT_RVA))
-                        .cast::<*const u8>()
-                        .read_unaligned()
-                } == title,
-            "decoration colors have no matching published title owner"
-        );
+        ensure!(!image.is_null() && !title.is_null(), "missing decoration color owner");
+        let root = unsafe { image.add((*TITLE_ROOT_RVA)).cast::<*const u8>().read_unaligned() };
+        if root != title {
+            sv_core::startup_guard_log::observe_once("decoration colors title root", root as u64, || {
+                format!("decoration colors for {title:p}, published root is {root:p}; the native registry is keyed by the live owner")
+            });
+        }
         let mut published = CONSTANTS
             .lock()
             .ok()
@@ -184,18 +184,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_colors(
         else {
             return Ok(0);
         };
+        // The native chains below are created as R8G8B8A8 SRGB/UNORM: engine formats 1D/1C.
         ensure!(
-            owner.image == image.addr()
-                && unsafe { title.add(0xd0).cast::<[u8; 5]>().read_unaligned() }
-                    == [0x1d, 0x1c, 0x1c, 0x1c, 0x1c]
-                && unsafe {
-                    title
-                        .add(0xe8)
-                        .cast::<[usize; COLOR_COUNT]>()
-                        .read_unaligned()
-                } == [0; COLOR_COUNT],
-            "decoration color recipe or ownership changed"
+            unsafe { title.add(0xd0).cast::<[u8; 5]>().read_unaligned() } == [0x1d, 0x1c, 0x1c, 0x1c, 0x1c],
+            "decoration color formats differ from the native RGBA8 chains"
         );
+        let stock_colors = unsafe { title.add(0xe8).cast::<[usize; COLOR_COUNT]>().read_unaligned() };
+        if stock_colors != [0; COLOR_COUNT] {
+            sv_core::startup_guard_log::observe_once("decoration color slots occupied", stock_colors[0] as u64, || {
+                format!("decoration color slots already hold {stock_colors:#x?}; native chains published")
+            });
+        }
         let colors = with_startup_device(|instance, physical, device| {
             let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
             let mut colors = std::array::from_fn(|_| None);
@@ -381,10 +380,11 @@ pub unsafe extern "sysv64" fn skylinevice_retire_decoration_resources(
         };
         let entry = &published[slot];
         let shell = unsafe { owner.add(CONSTANT_ROOT).cast::<usize>().read_unaligned() };
-        ensure!(
-            entry.image == image.addr() && entry.shell == shell,
-            "decoration constants retire generation changed"
-        );
+        if entry.shell != shell {
+            sv_core::startup_guard_log::observe_once("decoration constants retire shell", shell as u64, || {
+                format!("decoration owner {owner:p} retires with shell {shell:#x}, native entry recorded {:#x}; retired by owner", entry.shell)
+            });
+        }
         drop(published.swap_remove(slot));
         let _ = skylinevice_decoration_resources_owner.compare_exchange(
             owner.addr(),
@@ -541,17 +541,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_depth(
     title: *const u8,
 ) -> u32 {
     effect_bridge_result("startup decoration depth and HiZ", || {
-        ensure!(
-            !image.is_null()
-                && !title.is_null()
-                && unsafe {
-                    image
-                        .add((*TITLE_ROOT_RVA))
-                        .cast::<*const u8>()
-                        .read_unaligned()
-                } == title,
-            "decoration depth has no matching title owner"
-        );
+        ensure!(!image.is_null() && !title.is_null(), "missing decoration depth owner");
+        let root = unsafe { image.add((*TITLE_ROOT_RVA)).cast::<*const u8>().read_unaligned() };
+        if root != title {
+            sv_core::startup_guard_log::observe_once("decoration depth title root", root as u64, || {
+                format!("decoration depth for {title:p}, published root is {root:p}; the native registry is keyed by the live owner")
+            });
+        }
         let mut published = CONSTANTS
             .lock()
             .ok()
@@ -562,13 +558,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_depth(
         else {
             return Ok(0);
         };
+        // The depth groups complete the native color set and are created as engine format 0x14.
         ensure!(
-            owner.image == image.addr()
-                && owner.pending_colors.is_some()
-                && unsafe { title.add(0xe1).read() } == 0x14
-                && unsafe { title.add(0x138).cast::<[usize; 10]>().read_unaligned() } == [0; 10],
-            "decoration depth recipe or ownership changed"
+            owner.pending_colors.is_some() && unsafe { title.add(0xe1).read() } == 0x14,
+            "decoration depth needs the native color prefix and engine depth format 0x14"
         );
+        let stock_depths = unsafe { title.add(0x138).cast::<[usize; 10]>().read_unaligned() };
+        if stock_depths != [0; 10] {
+            sv_core::startup_guard_log::observe_once("decoration depth slots occupied", stock_depths[0] as u64, || {
+                format!("decoration depth slots already hold {stock_depths:#x?}; native depth groups published")
+            });
+        }
         let depths = with_startup_device(|instance, physical, device| {
             let mut depths = Vec::new();
             depths

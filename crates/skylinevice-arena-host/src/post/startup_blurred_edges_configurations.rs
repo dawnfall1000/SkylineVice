@@ -194,26 +194,40 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_blurred_edges_configurations(
         let read = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         let owner = blurred_edges(image.addr())?;
         if read((*RECEIVER) + 8) != 0 {
-            ensure!(owner.is_none(), "conflicting BlurredEdges legacy and native owners");
+            if owner.is_some() {
+                sv_core::startup_guard_log::observe_once("BlurredEdges legacy configuration beside native", 0, || {
+                    "BlurredEdges receiver already has a legacy effect; original loads run".into()
+                });
+            }
             return Ok(0);
         }
         let owner = owner.context("missing BlurredEdges declaration for the installed callback")?;
-        ensure!(
-            read(*STOCK_IM) == 0
-                && unsafe { image.add((*RECEIVER) + 0x10).cast::<[u8; 4]>().read_unaligned() } == owner.selectors
-                && (0x18..0x38).step_by(8).all(|offset| read((*RECEIVER) + offset) == 0),
-            "unexpected BlurredEdges selector, legacy configuration, or legacy im owner"
-        );
+        let live_selectors = unsafe { image.add((*RECEIVER) + 0x10).cast::<[u8; 4]>().read_unaligned() };
+        if read(*STOCK_IM) != 0
+            || live_selectors != owner.selectors
+            || !(0x18..0x38).step_by(8).all(|offset| read((*RECEIVER) + offset) == 0)
+        {
+            sv_core::startup_guard_log::observe_once("BlurredEdges configuration receiver state", u64::from(u32::from_le_bytes(live_selectors)), || {
+                format!(
+                    "BlurredEdges configurations: selectors {live_selectors:02x?} (native {:02x?}), im owner {:#x}, legacy slots {:#x?}; native keys retained",
+                    owner.selectors,
+                    read(*STOCK_IM),
+                    (0x18..0x38).step_by(8).map(|offset| read((*RECEIVER) + offset)).collect::<Vec<_>>()
+                )
+            });
+        }
         let lane = usize::from(unsafe { image.add(*FORMAT_LANE).read() } != 0);
         crate::startup_post_services::with_archive(|archive| {
         let archive = archive.context("missing archive owner")?;
         let mut published = owner.configurations.lock().ok().context("BlurredEdges configurations lock poisoned")?;
+        let effects = archive.composition.effects.as_ref().context("missing initial FXDB during warm BlurredEdges callback")?;
+        if published.as_ref().is_some_and(|previous| !Arc::ptr_eq(&previous.immediate_readiness, &effects.readiness)) {
+            sv_core::startup_guard_log::observe_once("BlurredEdges immediate generation", 0, || {
+                "immediate FXDB generation changed before BlurredEdges retirement; configurations rebuilt".into()
+            });
+            *published = None;
+        }
         if let Some(previous) = published.as_mut() {
-            let effects = archive.composition.effects.as_ref().context("missing initial FXDB during warm BlurredEdges callback")?;
-            ensure!(
-                Arc::ptr_eq(&previous.immediate_readiness, &effects.readiness),
-                "immediate generation changed before BlurredEdges retirement"
-            );
             previous.selected_lane = lane;
         } else {
             *published = Some(BlurredEdgesConfigurations::prepare(&owner, &archive, lane)?);

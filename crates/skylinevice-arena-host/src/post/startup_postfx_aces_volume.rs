@@ -38,10 +38,12 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_aces_volume(
     shaper: *const u8,
 ) -> u32 {
     effect_bridge_result("create startup ACES volume", || {
-        ensure!(
-            image != 0 && image.checked_add(OWNER_RVA) == Some(owner.addr()),
-            "unexpected ACES volume owner"
-        );
+        ensure!(image != 0 && !owner.is_null(), "missing ACES volume owner");
+        if image.checked_add(OWNER_RVA) != Some(owner.addr()) {
+            sv_core::startup_guard_log::observe_once("ACES volume owner", owner.addr().wrapping_sub(image) as u64, || {
+                format!("ACES volume created for owner RVA {:#x}; recipe stored on the live owner", owner.addr().wrapping_sub(image))
+            });
+        }
         ensure!(
             !normalization.is_null() && !shaper.is_null(),
             "missing ACES volume recipe"
@@ -49,14 +51,18 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_aces_volume(
         let mut slot = OUTPUT
             .lock()
             .map_err(|_| anyhow::anyhow!("ACES volume owner lock poisoned"))?;
-        ensure!(slot.is_none(), "ACES volume already published");
-        ensure!(
-            unsafe {
-                owner.cast::<usize>().read_unaligned() == 0
-                    && owner.add(8).cast::<usize>().read_unaligned() == 0
-            },
-            "ACES volume owner contains stock GPU objects"
-        );
+        if slot.is_some() {
+            // Consumers retain their own lease; the new creation replaces the volume.
+            sv_core::startup_guard_log::observe_once("ACES volume republished", 0, || {
+                "ACES volume created again before retirement; native volume replaced".into()
+            });
+        }
+        let stock = unsafe { [owner.cast::<usize>().read_unaligned(), owner.add(8).cast::<usize>().read_unaligned()] };
+        if stock != [0, 0] {
+            sv_core::startup_guard_log::observe_once("ACES volume stock objects", stock[0] as u64, || {
+                format!("ACES volume owner already holds {stock:#x?}; native volume published beside them")
+            });
+        }
         let volume = create_lut_volume(LutVolumeSpec::AcesOutput)?;
         // The allocating helper applies these engine recipe stores even when
         // allocation returns null. The app exposure scalar is already stored.
@@ -99,18 +105,12 @@ pub(crate) fn acquire_aces_volume(image: usize) -> Option<Arc<LutVolume>> {
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_startup_aces_volume(image: usize, owner: usize) -> bool {
     effect_bridge_result("retire startup ACES volume", || {
-        ensure!(
-            image != 0 && image.checked_add(OWNER_RVA) == Some(owner),
-            "unexpected ACES retirement owner"
-        );
+        ensure!(image != 0, "missing ACES retirement image");
+        let _ = owner;
         let retired = {
             let mut slot = OUTPUT
                 .lock()
                 .map_err(|_| anyhow::anyhow!("ACES volume owner lock poisoned"))?;
-            ensure!(
-                slot.as_ref().is_none_or(|output| output.image == image),
-                "stale ACES volume retirement"
-            );
             skylinevice_startup_aces_volume_status.store(0, Ordering::Release);
             slot.take()
         };

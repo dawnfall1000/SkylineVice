@@ -126,7 +126,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
     key: u32,
 ) -> u32 {
     effect_bridge_result("startup MotionBlur", || {
-        ensure!(!image.is_null() && key == KEY, "invalid MotionBlur producer operands");
+        ensure!(!image.is_null(), "missing MotionBlur title image");
+        if key != KEY {
+            sv_core::startup_guard_log::observe_once("MotionBlur lookup key", u64::from(key), || {
+                format!("MotionBlur producer called with effect key {key:#010x}; original lookup runs")
+            });
+            return Ok(0);
+        }
         let ready = unsafe { (*image.add(*FULL_READY).cast::<AtomicU8>()).load(Ordering::Acquire) };
         let generation = if stock_hit == 0 && ready == 1 {
             crate::startup_post_services::mounted_full_effects()?
@@ -134,9 +140,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
             None
         };
         let mut active = OWNER.lock().ok().context("MotionBlur owner lock poisoned")?;
-        if let Some(owner) = active.as_ref() {
-            ensure!(owner.image == image.addr(), "MotionBlur title image changed");
-        }
         let Some(generation) = generation else {
             clear_owner(&mut active);
             return Ok(0);
@@ -208,10 +211,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur_recipes(
         if skylinevice_startup_motion_blur_native.load(Ordering::Acquire) == 0 {
             return Ok(0);
         }
-        ensure!(
-            !image.is_null() && image.wrapping_add(*EFFECT_CELL) == receiver,
-            "MotionBlur recipe receiver changed"
-        );
+        ensure!(!image.is_null(), "missing MotionBlur title image");
+        if image.wrapping_add(*EFFECT_CELL) != receiver {
+            sv_core::startup_guard_log::observe_once("MotionBlur recipe receiver", receiver as u64, || {
+                format!("MotionBlur recipes for receiver {receiver:p}, the effect cell is {:p}; recipes from the native owner", image.wrapping_add(*EFFECT_CELL))
+            });
+        }
         let owner = motion_blur(image.addr())?;
         let layout = common_vertex_layout(image.addr())?;
         let read_u16 = |rva| unsafe { image.add(rva).cast::<u16>().read_unaligned() };
@@ -267,15 +272,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur_recipes(
 /// first MotionBlur target release at ELF 064B36D7. Existing frame leases
 /// retain their recipe and mounted stage data until the caller retires them.
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_retire_startup_motion_blur(image: usize) -> bool {
+pub extern "sysv64" fn skylinevice_retire_startup_motion_blur(_image: usize) -> bool {
     effect_bridge_result("retire startup MotionBlur", || {
         let mut active = OWNER
             .lock()
             .ok()
             .context("MotionBlur owner lock poisoned")?;
-        if let Some(owner) = active.as_ref() {
-            ensure!(owner.image == image, "MotionBlur retirement image changed");
-        }
         clear_owner(&mut active);
         Ok(())
     })

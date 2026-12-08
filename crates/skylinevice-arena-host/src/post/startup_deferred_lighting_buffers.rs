@@ -75,7 +75,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_lighting_buffers(
         });
         Ok(with_startup_deferred_lighting_buffers(|instance, physical, device, banks| {
             if occupied {
-                ensure!(!banks.contains_key(&image), "mixed deferred lighting buffer ownership");
+                if banks.contains_key(&image) {
+                    sv_core::startup_guard_log::observe_once("deferred lighting buffers stock beside native", 0, || {
+                        "deferred lighting roots already published while native buffers exist; original path runs".into()
+                    });
+                }
                 return Ok(0);
             }
             let memory = unsafe { instance.get_physical_device_memory_properties(physical) };

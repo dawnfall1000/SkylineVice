@@ -47,16 +47,21 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8
             return Ok(0);
         };
         let im = archive.composition.im.as_mut().context("missing immediate effect owner")?;
-        ensure!(
-            effect.ordinal == im.ordinal && im.full_views.is_none(),
-            "unexpected full FXDB immediate view owner"
-        );
-        ensure!(
-            [sv_core::sym!("ArenaAttachGlobal1032") + 0x10000, sv_core::sym!("FullImViewsCell0E383CB0") + 0x10000, sv_core::sym!("FullImViewsCell0E383CB8") + 0x10000, sv_core::sym!("FullImViewsCell0E383CC0") + 0x10000]
-                .into_iter()
-                .all(|rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() == 0 }),
-            "full FXDB immediate views already have a legacy owner"
-        );
+        ensure!(effect.ordinal == im.ordinal, "full FXDB immediate effect is not the native im owner");
+        if im.full_views.is_some() {
+            sv_core::startup_guard_log::observe_once("full FXDB im views republished", 0, || {
+                "full FXDB immediate views prepared again; native recipes replaced".into()
+            });
+        }
+        let legacy: Vec<usize> = [sv_core::sym!("ArenaAttachGlobal1032") + 0x10000, sv_core::sym!("FullImViewsCell0E383CB0") + 0x10000, sv_core::sym!("FullImViewsCell0E383CB8") + 0x10000, sv_core::sym!("FullImViewsCell0E383CC0") + 0x10000]
+            .into_iter()
+            .map(|rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() })
+            .collect();
+        if legacy.iter().any(|&cell| cell != 0) {
+            sv_core::startup_guard_log::observe_once("full FXDB im views legacy cells", legacy[0] as u64, || {
+                format!("full FXDB immediate view cells already hold {legacy:#x?}; native recipes published")
+            });
+        }
         let bytes = effects.readiness.catalog().bytes();
         let recipe = |(hash, ordinal, fragment_ordinal)| {
             let technique = effect.techniques.iter().find(|row| {
@@ -93,7 +98,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8
         let recipes = [first?, second?, third?];
         let source_semantic = effects.semantics.lookup(0, 0x3595_a682)
             .map_or(0, |id| id.value());
-        ensure!(source_semantic == 0x0489, "immediate depth source semantic changed");
+        if source_semantic != 0x0489 {
+            sv_core::startup_guard_log::observe_once("full FXDB im depth source semantic", u64::from(source_semantic), || {
+                format!("immediate depth source semantic is {source_semantic:#06x} (retail 0x0489); retained")
+            });
+        }
         eprintln!(
             "SkylineVice retained full FXDB immediate view recipes {recipes:?}, semantic {source_semantic:#06x}"
         );

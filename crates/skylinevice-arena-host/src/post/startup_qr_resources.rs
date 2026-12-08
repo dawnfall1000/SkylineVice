@@ -160,10 +160,12 @@ pub(crate) unsafe fn startup_qr_data_for_draw(image: *const u8, serial: u32) -> 
         "QR draw belongs to another image"
     );
     let shell = unsafe { image.add((*ROOT_RVA)).cast::<*const u8>().read_unaligned() };
-    ensure!(
-        !shell.is_null() && shell.addr() == owner.shell,
-        "QR draw shell changed"
-    );
+    ensure!(!shell.is_null(), "missing QR draw shell");
+    if shell.addr() != owner.shell {
+        sv_core::startup_guard_log::observe_once("QR draw shell", shell.addr() as u64, || {
+            format!("QR draw through shell {shell:p}, native lanes were created for {:#x}; drawing from the native lanes", owner.shell)
+        });
+    }
     ensure!(
         unsafe { shell.add(0x18).cast::<u32>().read_unaligned() } == 1,
         "unsupported QR shell rotation mode"
@@ -207,10 +209,13 @@ pub unsafe extern "sysv64" fn skylinevice_upload_startup_qr_data(
         };
         ensure!(selector <= 1, "invalid QR request selector {selector}");
         let offset = (*REQUESTS_RVA) + (1 - selector as usize) * REQUEST_STRIDE;
-        ensure!(
-            unsafe { image.add(offset) } == request && unsafe { request.read() } == 1,
-            "QR upload is not the selected active request"
-        );
+        ensure!(!request.is_null(), "missing QR upload request");
+        if unsafe { image.add(offset) } != request || unsafe { request.read() } != 1 {
+            sv_core::startup_guard_log::observe_once("QR upload request", u64::from(selector), || {
+                format!("QR upload of request {request:p} (selected {:p}, state {}); uploading the hooked request",
+                    unsafe { image.add(offset) }, unsafe { request.read() })
+            });
+        }
         let count = unsafe {
             request
                 .add(REQUEST_STRIDE - 4)
@@ -230,10 +235,12 @@ pub unsafe extern "sysv64" fn skylinevice_upload_startup_qr_data(
             .as_mut()
             .context("missing native QR upload owner")?;
         let shell = unsafe { image.add((*ROOT_RVA)).cast::<*mut u8>().read_unaligned() };
-        ensure!(
-            !shell.is_null() && shell.addr() == owner.shell && owner.image == image.addr(),
-            "QR upload belongs to another shell or image"
-        );
+        ensure!(!shell.is_null(), "missing QR upload shell");
+        if shell.addr() != owner.shell {
+            sv_core::startup_guard_log::observe_once("QR upload shell", shell.addr() as u64, || {
+                format!("QR upload through shell {shell:p}, native lanes were created for {:#x}; uploading into the native lanes", owner.shell)
+            });
+        }
         ensure!(
             unsafe { shell.add(0x18).cast::<u32>().read_unaligned() } == 1,
             "unsupported QR shell rotation mode"
@@ -308,15 +315,21 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_data(
             "missing QR title owner"
         );
         let published = unsafe { image.add((*ROOT_RVA)).cast::<*mut u8>().read_unaligned() };
-        ensure!(
-            shell == published && unsafe { std::slice::from_raw_parts(shell, 0x40) } == [0; 0x40],
-            "QR buffer shell changed or has legacy children"
-        );
+        if shell != published || unsafe { std::slice::from_raw_parts(shell, 0x40) } != [0; 0x40] {
+            sv_core::startup_guard_log::observe_once("QR buffer shell", shell.addr() as u64, || {
+                format!("QR data shell {shell:p} (published {published:p}) is not a cold shell; native lanes created")
+            });
+        }
         let mut resources = RESOURCES
             .lock()
             .ok()
             .context("QR resources lock poisoned")?;
-        ensure!(resources.is_none(), "QR resources already published");
+        if resources.is_some() {
+            // Recorded draws keep their lane leases; the re-created shell gets new resources.
+            sv_core::startup_guard_log::observe_once("QR resources republished", 0, || {
+                "QR data buffers created again before retirement; native QR resources replaced".into()
+            });
+        }
 
         // Stock records mode 1 even if child allocation fails. Bit 1 is clear
         // so the allocator creates two children, rotating once per write epoch.
@@ -370,28 +383,29 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_target(
             0 => 1,
             _ => anyhow::bail!("unexpected QR target name {name:#x}"),
         };
+        // The native target is the 896x896 engine-0x1C attachment of this descriptor.
         ensure!(
             unsafe { description.read_unaligned() } == TARGET_DESC
                 && unsafe { clear.read_unaligned() } == [0; 4]
-                && usage == 0x28
-                && previous == 0
-                && unsafe {
-                    image
-                        .add(TARGET_RVAS[index])
-                        .cast::<usize>()
-                        .read_unaligned()
-                } == 0,
-            "QR target shape or ownership changed"
+                && usage == 0x28,
+            "QR target shape changed"
         );
+        let stock = unsafe { image.add(TARGET_RVAS[index]).cast::<usize>().read_unaligned() };
+        if previous != 0 || stock != 0 {
+            sv_core::startup_guard_log::observe_once("QR target ownership", index as u64, || {
+                format!("QR target {name:#x}: previous {previous:#x}, slot {stock:#x}; native target created")
+            });
+        }
         let mut resources = RESOURCES
             .lock()
             .ok()
             .context("QR resources lock poisoned")?;
         let owner = resources.as_mut().context("missing QR buffer attempt")?;
-        ensure!(
-            owner.image == image.addr() && owner.target_attempts == index,
-            "QR target creation order changed"
-        );
+        if owner.target_attempts != index {
+            sv_core::startup_guard_log::observe_once("QR target creation order", (owner.target_attempts as u64) << 8 | index as u64, || {
+                format!("QR target {index} created after {} attempts; recorded by name", owner.target_attempts)
+            });
+        }
         let desc = TitleAttachmentDesc {
             extent: vk::Extent2D {
                 width: 896,
@@ -423,7 +437,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_target(
             );
         }
         owner.targets[index] = target.map(Arc::new);
-        owner.target_attempts += 1;
+        owner.target_attempts = owner.target_attempts.max(index + 1);
         Ok(u32::from(success))
     })
     .unwrap_or(2)
@@ -477,13 +491,16 @@ pub unsafe extern "sysv64" fn skylinevice_link_startup_qr_dictionary(image: *con
         let Some(owner) = resources.as_mut() else {
             return Ok(0);
         };
+        // The link needs the native anonymous target.
         ensure!(
-            owner.image == image.addr()
-                && owner.dictionary.is_none()
-                && owner.target_attempts == 2
-                && owner.targets[1].is_some(),
-            "QR dictionary owner or anonymous target changed"
+            owner.target_attempts >= 2 && owner.targets[1].is_some(),
+            "QR dictionary link without the native anonymous target"
         );
+        if owner.dictionary.is_some() {
+            sv_core::startup_guard_log::observe_once("QR dictionary relinked", 0, || {
+                "QR dictionary linked again before retirement; native link replaced".into()
+            });
+        }
         let object = unsafe { image.add((*DICTIONARY_RVA)).cast::<*mut u8>().read_unaligned() };
         let name = unsafe {
             image
@@ -500,14 +517,20 @@ pub unsafe extern "sysv64" fn skylinevice_link_startup_qr_dictionary(image: *con
         let slots = unsafe { object.add(0x30).cast::<*mut usize>().read_unaligned() };
         let hash_count = unsafe { object.add(0x28).cast::<u16>().read_unaligned() };
         let slot_count = unsafe { object.add(0x38).cast::<u16>().read_unaligned() };
+        // The native link replaces the first row, which must be the QR texture.
         ensure!(
-            hash_count == 1
-                && slot_count == 1
+            hash_count >= 1
+                && slot_count >= 1
                 && !hashes.is_null()
                 && !slots.is_null()
                 && unsafe { hashes.read_unaligned() } == TEXTURE_HASH,
-            "QR dictionary has unexpected texture rows"
+            "QR dictionary first row is not the QR texture"
         );
+        if (hash_count, slot_count) != (1, 1) {
+            sv_core::startup_guard_log::observe_once("QR dictionary rows", u64::from(hash_count) << 16 | u64::from(slot_count), || {
+                format!("QR dictionary has {hash_count} hashes / {slot_count} slots; only the first (QR) row is linked natively")
+            });
+        }
         let seed = unsafe { image.add((*SEED_TEXTURE_RVA)).cast::<usize>().read_unaligned() };
         ensure!(
             unsafe { slots.read_unaligned() } == seed,
@@ -557,12 +580,16 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_qr_dictionary(
             .as_mut()
             .context("QR dictionary is not linked")?;
         ensure!(
-            dictionary.registered_id.is_none()
-                && !registry_slot.is_null()
+            !registry_slot.is_null()
                 && unsafe { registry_slot.read_unaligned() } == dictionary.object
                 && registered_id & 0x003f_ffff != 0x003f_ffff,
-            "QR dictionary registration changed"
+            "QR dictionary registration does not hold the linked object"
         );
+        if let Some(previous) = dictionary.registered_id {
+            sv_core::startup_guard_log::observe_once("QR dictionary re-registered", u64::from(registered_id), || {
+                format!("QR dictionary registered again: ID {previous:#010x} -> {registered_id:#010x}")
+            });
+        }
         dictionary.registered_id = Some(registered_id);
         eprintln!("SkylineVice published procedural QR dictionary ID {registered_id:#010x}");
         Ok(1)

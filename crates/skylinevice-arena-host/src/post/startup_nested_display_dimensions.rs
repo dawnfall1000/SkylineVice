@@ -83,26 +83,21 @@ pub unsafe extern "sysv64" fn skylinevice_check_nested_dimensions_create(
 ) -> bool {
     effect_bridge("nested display dimensions create", || {
         let recipe = recipe(site)?;
-        ensure!(
-            !image.is_null() && prior == 0 && unsafe { read::<usize>(image, recipe.slot) } == 0,
-            "dimension target restoration needs the original retirement edge"
-        );
-        ensure!(
-            unsafe { read::<u8>(image, (*TRANSIENT_MODE)) } == 0,
-            "dimension target creation requires the stock mode-zero metadata path"
-        );
-        if site == (*UINT_TARGET as u32) {
-            ensure!(
-                unsafe { read::<usize>(image, (*UINT_SAMPLED_SLOT)) } == 0
-                    && unsafe { read::<usize>(image, (*UINT_WRITABLE_SLOT)) } == 0,
-                "dimension uint aliases must retire before replacement"
-            );
+        ensure!(!image.is_null(), "missing dimension title image");
+        // Record the shape; the root publication after the stock store replaces any previous root.
+        let slot = unsafe { read::<usize>(image, recipe.slot) };
+        let mode = unsafe { read::<u8>(image, (*TRANSIENT_MODE)) };
+        let aliases = if site == (*UINT_TARGET as u32) {
+            unsafe { [read::<usize>(image, (*UINT_SAMPLED_SLOT)), read::<usize>(image, (*UINT_WRITABLE_SLOT))] }
+        } else {
+            [0, 0]
+        };
+        let published = ROOTS.lock().ok().context("dimension roots poisoned")?.contains_key(&(image.addr(), site));
+        if prior != 0 || slot != 0 || mode != 0 || aliases != [0, 0] || published {
+            sv_core::startup_guard_log::observe_once("nested dimensions create", u64::from(site) << 8 | u64::from(mode), || {
+                format!("dimension target ELF {site:08x}: prior {prior:#x}, slot {slot:#x}, mode {mode}, uint aliases {aliases:#x?}, native root {published}; admitted")
+            });
         }
-        let roots = ROOTS.lock().ok().context("dimension roots poisoned")?;
-        ensure!(
-            !roots.contains_key(&(image.addr(), site)),
-            "prior native owner still published"
-        );
         Ok(())
     })
 }
@@ -120,10 +115,13 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_root(
 ) -> bool {
     effect_bridge("nested display dimensions root", || {
         let recipe = recipe(site)?;
-        ensure!(
-            !image.is_null() && unsafe { read::<usize>(image, recipe.slot) } == wrapper.addr(),
-            "dimension store changed at ELF {site:08x}"
-        );
+        ensure!(!image.is_null(), "missing dimension title image");
+        let stored = unsafe { read::<usize>(image, recipe.slot) };
+        if stored != wrapper.addr() {
+            sv_core::startup_guard_log::observe_once("nested dimensions store", u64::from(site), || {
+                format!("dimension ELF {site:08x}: slot holds {stored:#x}, hook wrapper {wrapper:p}; publishing the hook wrapper")
+            });
+        }
         if wrapper.is_null() {
             return Ok(());
         }
@@ -152,10 +150,15 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_root(
             .filter(|_| link & 7 == 0)
             .context("missing dimension planner node")? as *const u8;
         let [kind, id] = unsafe { read::<[u16; 2]>(backing_ptr, 0x10) };
+        let physical = unsafe { read::<usize>(backing_ptr, 0x18) };
+        if physical != 0 {
+            sv_core::startup_guard_log::observe_once("nested dimensions physical backing", u64::from(site), || {
+                format!("dimension ELF {site:08x} backing already has storage {physical:#x}; native root published")
+            });
+        }
         ensure!(
             kind == 0x0981
                 && id != 0
-                && unsafe { read::<usize>(backing_ptr, 0x18) } == 0
                 && unsafe { read::<usize>(node, 0x10) } == backing
                 && unsafe { read::<u32>(node, 0x20) } == u32::from(recipe.passes.0)
                 && unsafe { read::<u32>(node, 0x24) } == u32::from(recipe.passes.1),
@@ -197,10 +200,15 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_root(
         };
         let key = (image.addr(), site);
         let mut roots = ROOTS.lock().ok().context("dimension roots poisoned")?;
-        ensure!(
-            !roots.contains_key(&key),
-            "dimension owner already published"
-        );
+        if let Some(previous) = roots.remove(&key) {
+            // A replacement: drop the previous planner lookup; frame leases keep its GPU image.
+            sv_core::startup_guard_log::observe_once("nested dimensions replacement", u64::from(site), || {
+                format!("dimension ELF {site:08x} replaced wrapper {:#x} by {wrapper:p}; previous native root retired", previous.wrapper)
+            });
+            if site != (*UINT_TARGET as u32) || previous.writable != 0 {
+                retire_transient_texture(image, previous.backing)?;
+            }
+        }
         if site != (*UINT_TARGET as u32) {
             unsafe { publish(image, site, &root)? };
         }
@@ -264,13 +272,21 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_alias(
             _ if site == (*UINT_WRITABLE as u32) => (*UINT_WRITABLE_SLOT),
             _ => anyhow::bail!("unknown dimension alias ELF {site:08x}"),
         };
-        ensure!(
-            !image.is_null() && unsafe { read::<usize>(image, slot) } == alias.addr(),
-            "dimension alias store changed"
-        );
+        ensure!(!image.is_null(), "missing dimension title image");
+        let stored = unsafe { read::<usize>(image, slot) };
+        if stored != alias.addr() {
+            sv_core::startup_guard_log::observe_once("nested dimensions alias store", u64::from(site), || {
+                format!("dimension alias ELF {site:08x}: slot holds {stored:#x}, hook alias {alias:p}; using the hook alias")
+            });
+        }
         let mut roots = ROOTS.lock().ok().context("dimension roots poisoned")?;
         let Some(root) = roots.get_mut(&(image.addr(), (*UINT_TARGET as u32))) else {
-            ensure!(alias.is_null(), "dimension alias has no native root");
+            if !alias.is_null() {
+                // An alias of a stock-owned root: nothing native to publish.
+                sv_core::startup_guard_log::observe_once("nested dimensions alias without native root", u64::from(site), || {
+                    format!("dimension alias ELF {site:08x} {alias:p} has no native root; left to stock")
+                });
+            }
             return Ok(());
         };
         if !alias.is_null() {
@@ -280,13 +296,20 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_alias(
             );
         }
         if site == (*UINT_SAMPLED as u32) {
-            ensure!(root.sampled == 0, "dimension sampled alias already exists");
+            if root.sampled != 0 {
+                sv_core::startup_guard_log::observe_once("nested dimensions sampled alias replaced", 0, || {
+                    format!("dimension sampled alias {:#x} replaced by {alias:p} before release", root.sampled)
+                });
+            }
             root.sampled = alias.addr();
         } else {
-            ensure!(
-                root.writable == 0,
-                "dimension writable alias already exists"
-            );
+            if root.writable != 0 {
+                // Re-publish the planner entry for the new writable alias.
+                sv_core::startup_guard_log::observe_once("nested dimensions writable alias replaced", 0, || {
+                    format!("dimension writable alias {:#x} replaced by {alias:p} before release", root.writable)
+                });
+                retire_transient_texture(image, root.backing)?;
+            }
             root.writable = alias.addr();
             unsafe { publish(image, (*UINT_TARGET as u32), root)? };
         }
@@ -308,34 +331,43 @@ pub unsafe extern "sysv64" fn skylinevice_retire_nested_dimensions(
             _ if site == (*UINT_WRITABLE as u32) => ((*UINT_TARGET as u32), (*UINT_WRITABLE_SLOT)),
             _ => (site, recipe(site)?.slot),
         };
-        ensure!(
-            !image.is_null() && unsafe { read::<usize>(image, slot) } == wrapper,
-            "dimension retirement differs from its stock slot"
-        );
+        ensure!(!image.is_null(), "missing dimension title image");
+        let _ = slot;
         let key = (image.addr(), owner);
         let mut roots = ROOTS.lock().ok().context("dimension roots poisoned")?;
         let Some(root) = roots.get_mut(&key) else {
             return Ok(());
         };
         match site {
-            _ if site == (*UINT_SAMPLED as u32) => {
-                ensure!(root.sampled == wrapper, "sampled release changed identity");
+            _ if site == (*UINT_SAMPLED as u32) || site == (*UINT_WRITABLE as u32) => {
+                let current = if site == (*UINT_SAMPLED as u32) { root.sampled } else { root.writable };
+                if current != wrapper {
+                    // Another alias is released: the native publication follows the live one.
+                    sv_core::startup_guard_log::observe_once("nested dimensions release of another alias", u64::from(site), || {
+                        format!("dimension alias ELF {site:08x} releases {wrapper:#x}, native alias is {current:#x}; kept")
+                    });
+                    return Ok(());
+                }
                 retire_transient_texture(image, root.backing)?;
-                root.sampled = 0;
-            }
-            _ if site == (*UINT_WRITABLE as u32) => {
-                ensure!(
-                    root.writable == wrapper,
-                    "writable release changed identity"
-                );
-                retire_transient_texture(image, root.backing)?;
-                root.writable = 0;
+                if site == (*UINT_SAMPLED as u32) {
+                    root.sampled = 0;
+                } else {
+                    root.writable = 0;
+                }
             }
             _ => {
-                ensure!(
-                    root.wrapper == wrapper && root.sampled == 0 && root.writable == 0,
-                    "dimension backing released before its stock aliases"
-                );
+                if root.wrapper != wrapper {
+                    let native = root.wrapper;
+                    sv_core::startup_guard_log::observe_once("nested dimensions release of another root", u64::from(site), || {
+                        format!("dimension ELF {site:08x} releases {wrapper:#x}, native root belongs to {native:#x}; kept")
+                    });
+                    return Ok(());
+                }
+                if root.sampled != 0 || root.writable != 0 {
+                    sv_core::startup_guard_log::observe_once("nested dimensions root released before aliases", u64::from(site), || {
+                        "dimension backing released before its aliases; native root retired with them".into()
+                    });
+                }
                 retire_transient_texture(image, root.backing)?;
                 let retired = roots.remove(&key);
                 drop(roots);

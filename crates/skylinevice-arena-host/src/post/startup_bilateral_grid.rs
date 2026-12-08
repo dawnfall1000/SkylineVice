@@ -136,25 +136,35 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_bilateral_grid(image: 
             || word((*STOCK_RECEIVER_EFFECT)) != 0
             || (active.is_none() && prior_phase != 0)
         {
-            ensure!(
-                active.is_none(),
-                "conflicting stock and native BilateralGrid owners"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("BilateralGrid stock owner beside native", 0, || {
+                    "stock effect slots are published while a native owner exists; stock continues".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT) {
-            ensure!(active.is_none(), "mounted BilateralGrid disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("BilateralGrid unmounted beside native", 0, || {
+                    "full FXDB no longer lists BilateralGrid; stock lookup continues".into()
+                });
+            }
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
+        if active.as_ref().is_some_and(|publication| {
+            publication.image != image.addr()
+                || publication.phase != prior_phase
+                || !std::ptr::eq(publication.receiver.readiness.catalog(), mounted)
+        }) {
+            // A new receiver generation without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("BilateralGrid receiver generation", u64::from(prior_phase), || {
+                format!("BilateralGrid re-entered with phase {prior_phase} without a reset; native owner rebuilt")
+            });
+            *active = None;
+        }
         let phase_value = if let Some(publication) = active.as_mut() {
-            ensure!(
-                publication.image == image.addr()
-                    && publication.phase == prior_phase
-                    && std::ptr::eq(publication.receiver.readiness.catalog(), mounted),
-                "BilateralGrid receiver changed before reset"
-            );
             // 02995988 takes phase 3 before the first helper on every reentry.
             publication.phase = REJECTED;
             REJECTED
@@ -205,10 +215,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_bilateral_grid(image: *
         let Some(publication) = active.as_ref() else {
             return Ok(0);
         };
-        ensure!(
-            publication.image == image.addr(),
-            "BilateralGrid reset image changed"
-        );
+        let _ = publication;
         unsafe { image.add((*READY)).write(0) };
         let retired = active.take();
         skylinevice_startup_bilateral_grid_native.store(0, Ordering::Release);

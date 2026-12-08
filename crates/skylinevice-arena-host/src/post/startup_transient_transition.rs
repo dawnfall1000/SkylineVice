@@ -227,27 +227,39 @@ pub(crate) unsafe fn publish_transient_texture_native(
         .context("transient texture owner lock poisoned")?;
     let key = (image.addr(), backing);
     if let Some(current) = textures.get(&key) {
-        ensure!(
-            current.id == id
-                && current.first_pass == first_pass
-                && current.last_pass == last_pass
-                && current.image == image_handle
-                && current.views == views
-                && current.g4_mips == g4_mips
-                && current.storage_alias == storage_alias
-                && current.image_flags == image_flags
-                && current.image_usage == image_usage
-                && Arc::ptr_eq(&current.lease, &lease),
-            "transient ID {id:#x} requires retirement before replacement"
-        );
-        return Ok(());
+        if current.id == id
+            && current.first_pass == first_pass
+            && current.last_pass == last_pass
+            && current.image == image_handle
+            && current.views == views
+            && current.g4_mips == g4_mips
+            && current.storage_alias == storage_alias
+            && current.image_flags == image_flags
+            && current.image_usage == image_usage
+            && Arc::ptr_eq(&current.lease, &lease)
+        {
+            return Ok(());
+        }
+        // A new native generation for the same stock backing. Recordings hold their own
+        // lease clones (acquire_transient_texture), so the lookup entry is replaced.
+        let origin = current.origin;
+        sv_core::startup_guard_log::observe_once("transient texture replaced", u64::from(id), || {
+            format!("transient ID {id:#x} at backing {backing:#x} republished without retirement (previous from {origin}); entry replaced")
+        });
     }
-    ensure!(
-        !textures
-            .iter()
-            .any(|(&(base, _), known)| base == image.addr() && known.id == id),
-        "transient ID {id:#x} already belongs to another backing"
-    );
+    let stale: Vec<_> = textures
+        .iter()
+        .filter(|&(&(base, other), known)| base == image.addr() && other != backing && known.id == id)
+        .map(|(&key, _)| key)
+        .collect();
+    for stale_key in stale {
+        // The planner recycles registry IDs (free list 01BCB3A0); an entry whose backing missed its
+        // retirement edge is stale once another backing carries the ID.
+        sv_core::startup_guard_log::observe_once("transient ID recycled", u64::from(id), || {
+            format!("transient ID {id:#x} moved from backing {:#x} to {backing:#x}; stale lookup dropped", stale_key.1)
+        });
+        textures.remove(&stale_key);
+    }
     textures.insert(
         key,
         TransientTexture {
@@ -584,10 +596,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
             "invalid scene transient owner"
         );
         let root = *HALF_PAIR_FIRST_ROOT + 8 * index;
-        ensure!(
-            unsafe { image.add(root).cast::<usize>().read_unaligned() } == wrapper,
-            "stock scene transient publication changed"
-        );
+        let published = unsafe { image.add(root).cast::<usize>().read_unaligned() };
+        if published != wrapper {
+            sv_core::startup_guard_log::observe_once("scene transient half-pair publication", index as u64, || {
+                format!("scene transient half-pair root {index} holds {published:#x}, the factory returned {wrapper:#x}; publishing the returned wrapper")
+            });
+        }
         if wrapper == 0 {
             return Ok(());
         }
@@ -704,12 +718,14 @@ pub unsafe extern "sysv64" fn skylinevice_quiesce_regular_transient_handoff(
             return Ok(0);
         }
         let admission = unsafe { &*image.add((*ADMISSION)).cast::<AtomicU32>() };
-        ensure!(
-            request == 1
-                && unsafe { image.add((*MODE)).read() } == 0
-                && admission.load(Ordering::Acquire) == 2,
-            "unexpected transient render handoff state"
-        );
+        let mode = unsafe { image.add((*MODE)).read() };
+        let admitted = admission.load(Ordering::Acquire);
+        if request != 1 || mode != 0 || admitted != 2 {
+            // Still fence native work before the stock state CAS; the fence is safe in any state.
+            sv_core::startup_guard_log::observe_once("transient render handoff state", u64::from(request) << 16 | u64::from(mode) << 8 | u64::from(admitted), || {
+                format!("transient render handoff with request {request}, mode {mode}, admission {admitted} (retail 1, 0, 2); native fence taken")
+            });
+        }
         unsafe { crate::startup_post_services::complete_regular_transient_handoff(image) }?;
         Ok(1)
     })

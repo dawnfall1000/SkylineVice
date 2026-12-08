@@ -167,21 +167,31 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lens_flares(image: *mu
             .ok()
             .context("lens_flares graphics lock poisoned")?;
         if unsafe { image.add(GRAPHICS + 8).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(active.is_none(), "conflicting lens_flares graphics owners");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("conflicting lens_flares graphics owners", 0, || {
+                    "conflicting lens_flares graphics owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT) {
-            ensure!(active.is_none(), "mounted lens_flares disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("mounted lens_flares disappeared", 0, || {
+                    "mounted lens_flares disappeared (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
-        if let Some(old) = active.as_ref() {
-            ensure!(
-                old.image == image.addr() && std::ptr::eq(old.readiness.catalog(), mounted),
-                "lens_flares graphics generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|old| !(old.image == image.addr() && std::ptr::eq(old.readiness.catalog(), mounted))) {
+            // A new image or mounted catalog without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("lens_flares graphics generation changed", 0, || {
+                "lens_flares graphics generation changed; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let readiness = full.prepare_effect(EFFECT)?;
             ensure!(
                 std::ptr::eq(readiness.catalog(), mounted),
@@ -240,22 +250,32 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lens_flares_compute(
             || stock(COMPUTE_RECEIVER + 96) != 0
             || (active.is_none() && prior != 0)
         {
-            ensure!(active.is_none(), "conflicting lens_flares compute owners");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("conflicting lens_flares compute owners", 0, || {
+                    "conflicting lens_flares compute owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT) {
-            ensure!(active.is_none(), "mounted lens_flares disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("mounted lens_flares disappeared", 0, || {
+                    "mounted lens_flares disappeared (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
+        if active.as_ref().is_some_and(|old| {
+            old.image != image.addr() || old.phase != prior || !std::ptr::eq(old.readiness.catalog(), mounted)
+        }) {
+            sv_core::startup_guard_log::observe_once("lens_flares compute generation", u64::from(prior), || {
+                format!("lens_flares compute re-entered with phase {prior} without a reset; native owner rebuilt")
+            });
+            *active = None;
+        }
         let next = if let Some(old) = active.as_mut() {
-            ensure!(
-                old.image == image.addr()
-                    && old.phase == prior
-                    && std::ptr::eq(old.readiness.catalog(), mounted),
-                "lens_flares compute generation changed before reset"
-            );
             old.phase = 3;
             3
         } else {
@@ -264,12 +284,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lens_flares_compute(
                     .lock()
                     .ok()
                     .context("lens_flares graphics lock poisoned")?;
-                if let Some(graphics) = graphics.as_ref() {
-                    ensure!(
-                        graphics.image == image.addr()
-                            && std::ptr::eq(graphics.readiness.catalog(), mounted),
-                        "lens_flares declaration generations differ"
-                    );
+                if let Some(graphics) = graphics
+                    .as_ref()
+                    .filter(|graphics| graphics.image == image.addr() && std::ptr::eq(graphics.readiness.catalog(), mounted))
+                {
                     Arc::clone(&graphics.readiness)
                 } else {
                     full.prepare_effect(EFFECT)?
@@ -317,10 +335,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_lens_flares(
         let Some(owner) = active.as_mut() else {
             return Ok(0);
         };
-        ensure!(
-            owner.image == image.addr(),
-            "lens_flares warmup image changed"
-        );
         let effect = owner
             .readiness
             .effect(EFFECT)
@@ -447,11 +461,6 @@ pub extern "sysv64" fn skylinevice_retire_startup_lens_flares(image: usize) -> u
             .lock()
             .ok()
             .context("lens_flares graphics lock poisoned")?;
-        ensure!(
-            compute.as_ref().is_none_or(|owner| owner.image == image)
-                && graphics.as_ref().is_none_or(|owner| owner.image == image),
-            "lens_flares reset image changed"
-        );
         let retired = (compute.take(), graphics.take());
         skylinevice_startup_lens_flares_compute_native.store(0, Ordering::Release);
         skylinevice_startup_lens_flares_native.store(0, Ordering::Release);

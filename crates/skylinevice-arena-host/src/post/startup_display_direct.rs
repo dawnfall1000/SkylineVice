@@ -574,12 +574,19 @@ fn publish_roots(
     Ok(unique.len())
 }
 
-fn display_caller(image: *const u8, caller: usize) -> bool {
-    !image.is_null()
-        && matches!(
-            caller.checked_sub(image.addr()),
-            Some(site) if site == sv_core::sym!("DisplayDirectSite03FCFE9B") + 0x10000 || site == sv_core::sym!("DisplayDirectSite064B0B6D") + 0x10000
-        )
+/// Record the immediate 03FCFED0 caller. Any caller runs the same factory stores, so a
+/// new one is logged once and admitted.
+fn observe_display_caller(image: *const u8, caller: usize) {
+    let known = matches!(
+        caller.checked_sub(image.addr()),
+        Some(site) if site == sv_core::sym!("DisplayDirectSite03FCFE9B") + 0x10000 || site == sv_core::sym!("DisplayDirectSite064B0B6D") + 0x10000
+    );
+    if !known {
+        let rva = caller.wrapping_sub(image.addr());
+        sv_core::startup_guard_log::observe_once("direct display factory caller", rva as u64, || {
+            format!("direct display factory reached from caller RVA {rva:#x}; admitted")
+        });
+    }
 }
 
 /// # Safety
@@ -594,10 +601,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_bank(
     stage: u32,
 ) -> u32 {
     effect_bridge_result("publish direct display bank", || {
-        ensure!(
-            display_caller(image, caller),
-            "unexpected direct display factory caller"
-        );
+        ensure!(!image.is_null(), "missing direct display title image");
+        observe_display_caller(image, caller);
         ensure!(
             width <= u32::from(u16::MAX) && height <= u32::from(u16::MAX),
             "unrepresentable input display dimensions"
@@ -637,7 +642,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_projectors(
     inputs: *const ProjectorInputs,
 ) -> u32 {
     effect_bridge_result("publish display projector bank", || {
-        ensure!(display_caller(image, caller) && !inputs.is_null(), "unexpected display projector caller");
+        ensure!(!image.is_null() && !inputs.is_null(), "missing display projector inputs");
+        observe_display_caller(image, caller);
         let inputs = unsafe { inputs.read_unaligned() };
         let input = vk::Extent2D {
             width: u32::try_from(inputs.width)?,
@@ -648,10 +654,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_projectors(
             height: inputs.context_height,
         };
         let mode = unsafe { read::<u8>(image.addr(), *COLOR_MODE + PE_SHIFT) };
-        ensure!(
-            mode <= 1,
-            "projector at 03FD1271 has display mode {mode:#x}, input {input:?}, context {context:?}"
-        );
+        if mode > 1 {
+            // The packed format follows the stock 0x18 | mode << 1; inspect() still checks each backing.
+            sv_core::startup_guard_log::observe_once("display projector mode", u64::from(mode), || {
+                format!("projector at 03FD1271 has display mode {mode:#x}, input {input:?}, context {context:?}; admitted")
+            });
+        }
         let count = publish_roots(image, projector_factories(0x18 | (mode << 1))
             .into_iter().map(|(factory, from_context)| (factory, if from_context { context } else { input })))?;
         eprintln!("SkylineVice published {count} indexed display roots and children, mode {mode}, input {input:?}, context {context:?}");

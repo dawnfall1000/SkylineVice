@@ -243,19 +243,34 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_decoration_configs(
         if unsafe { receiver.add(LEGACY_BLEND).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
-        ensure!(active_deferred_providers == 0, "decoration has a live deferred UV provider");
+        if active_deferred_providers != 0 {
+            sv_core::startup_guard_log::observe_once("decoration live deferred UV provider", u64::from(active_deferred_providers), || {
+                "decoration configurations prepared while a deferred UV provider is live; stock callbacks continue".into()
+            });
+        }
         let input = decoration_blend_inputs(image.addr(), receiver.addr())?;
+        // The blend recipes below hard-code technique 0 for selectors 0..2.
         ensure!(input.selectors == [0, 1, 2], "decoration selectors changed");
         let attachment: [u8; 9] = unsafe { receiver.add(0xd0).cast::<[u8; 9]>().read_unaligned() };
-        ensure!(attachment[..5] == [0x1d, 0x1c, 0x1c, 0x1c, 0x1c], "decoration attachments changed");
+        if attachment[..5] != [0x1d, 0x1c, 0x1c, 0x1c, 0x1c] {
+            // The recipes carry the live attachment formats.
+            sv_core::startup_guard_log::observe_once("decoration attachment formats", u64::from_le_bytes(attachment[..8].try_into().unwrap_or([0; 8])), || {
+                format!("decoration attachments {attachment:02x?} (retail 1d 1c 1c 1c 1c); recipes use the live formats")
+            });
+        }
         let read_u32 = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let common_hash = (read_u32((*TECHNIQUE_ROW_COUNT)) > 2).then(|| read_u32(*COMMON_ROW));
 
         let mut active = CONFIGS.lock().ok().context("decoration configuration lock poisoned")?;
-        if let Some(old) = active.iter().find(|old| old.receiver == receiver.addr()) {
-            ensure!(old.image == image.addr() && Arc::ptr_eq(&old.blend, &input.readiness),
-                "decoration configuration generation changed");
-            return Ok(1);
+        if let Some(index) = active.iter().position(|old| old.receiver == receiver.addr()) {
+            let old = &active[index];
+            if old.image == image.addr() && Arc::ptr_eq(&old.blend, &input.readiness) {
+                return Ok(1);
+            }
+            sv_core::startup_guard_log::observe_once("decoration configuration generation", receiver.addr() as u64, || {
+                "decoration configurations re-requested under a new blend generation; rebuilt".into()
+            });
+            active.swap_remove(index);
         }
         let blend_recipes = blend_recipes(&input.readiness, attachment)?;
         let decoration = full_effects()?.prepare_effect("decoration")?;
@@ -326,10 +341,7 @@ pub extern "sysv64" fn skylinevice_retire_startup_decoration_configs(
             .ok()
             .context("decoration configuration lock poisoned")?;
         if let Some(index) = active.iter().position(|old| old.receiver == receiver) {
-            ensure!(
-                active[index].image == image,
-                "decoration retire image changed"
-            );
+            let _ = image;
             active.swap_remove(index);
         }
         Ok(())

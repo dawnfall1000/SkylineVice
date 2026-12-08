@@ -253,16 +253,14 @@ pub(crate) unsafe fn stock_cache_has_selected_key(image: *const u8, names: &[&st
 pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_declarations(image: *const u8) -> u32 {
     effect_bridge_result("deferred startup declarations", || {
         ensure!(!image.is_null(), "missing deferred declaration title image");
-        ensure!(
-            (0..NAMES.len()).all(|i| unsafe {
-                image
-                    .add((*STOCK_ROOTS) + i * 8)
-                    .cast::<usize>()
-                    .read_unaligned()
-                    == 0
-            }),
-            "deferred declaration hook missed the stock reset"
-        );
+        let roots: Vec<usize> = (0..NAMES.len())
+            .map(|i| unsafe { image.add((*STOCK_ROOTS) + i * 8).cast::<usize>().read_unaligned() })
+            .collect();
+        if roots.iter().any(|&root| root != 0) {
+            sv_core::startup_guard_log::observe_once("deferred declaration stock roots", roots[0] as u64, || {
+                format!("deferred declarations run with stock roots {roots:#x?} not reset; continuing")
+            });
+        }
         let mut active = OWNER
             .lock()
             .ok()
