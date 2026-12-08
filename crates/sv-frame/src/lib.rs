@@ -27,8 +27,6 @@ pub mod startup_mode_two_uniforms;
 pub mod startup_named_scope_registry;
 #[path = "startup_output/startup_nested_display_buffers.rs"]
 pub mod startup_nested_display_buffers;
-#[path = "startup_output/startup_nested_display_grid_buffers.rs"]
-pub mod startup_nested_display_grid_buffers;
 pub mod startup_regular_blit_state;
 pub mod startup_regular_pass;
 pub mod startup_regular_targets;
