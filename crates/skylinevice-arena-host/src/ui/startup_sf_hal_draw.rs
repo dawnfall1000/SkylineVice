@@ -227,6 +227,25 @@ unsafe fn op_streams(hal: usize, regs: *const usize, rbp: usize, rbx: usize) -> 
     }
 }
 
+/// r88: user-data layout and slot keys of the material's linked pass. The
+/// Scaleform effect is served by the native effect registry (log: "served
+/// 'scaleform_shaders_base2'"), whose `+C78` entries are 16-byte native pass
+/// handles, not stock linked pass objects: `pass+0x50..+0x5B` and the stage
+/// tables are not there (reading them gave the r88b "scalar user-data range 0+0";
+/// the stock linker 08515353..0851536A never writes 0/0, it writes 0xFF for an
+/// empty range). Native handles use the FXDB linker owner's result for the same
+/// pass, exactly as the shared reader binder does (`request_user_data`); stock
+/// linked passes keep the guest bytes.
+fn pass_link(image: usize, pass: usize) -> Result<(binder::PassUserData, Vec<draws::SlotKey>)> {
+    if crate::startup_config_bind::pass_is_native(image, pass) {
+        let link = crate::startup_native_pass_slots::native_pass_link(image, pass)?
+            .with_context(|| format!("Scaleform native pass handle {pass:#x} has no mounted FXDB link"))?;
+        return Ok((binder::PassUserData::from_link_bytes(link.user)?, link.keys()));
+    }
+    // SAFETY: a non-native pass at ctx+121D8 is a stock linked pass object.
+    Ok((unsafe { binder::PassUserData::read(pass)? }, unsafe { draws::pass_slots(pass)? }))
+}
+
 /// The mounted FXDB pass of the material's linked pass object.
 fn locate(readiness: &EffectReadiness, material: &SfChildMaterial) -> Result<(&'static str, usize, usize)> {
     let bytes = readiness.catalog().bytes();
@@ -309,8 +328,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
             .stages;
         let route_key: RouteKey = (effect, technique, variation);
         let enabled = enabled_features()?;
-        let user = binder::PassUserData::read(material.pass)?;
-        let slots = draws::pass_slots(material.pass)?;
+        let (user, slots) = pass_link(image, material.pass)?;
         let target = ordered_ui_target(image, parent)?;
         ensure!(target.renderer().get() == hal, "Scaleform draw on a foreign ordered renderer");
         // r78: the HAL draws into the top of its surface stack; only the BeginDisplay
