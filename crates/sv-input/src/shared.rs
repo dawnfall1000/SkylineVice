@@ -216,12 +216,15 @@ pub fn read(port: i32) -> Option<SvPadState> {
     Some(pad)
 }
 
+pub(crate) fn port_logged_in(port: i32) -> bool {
+    port == 0 || peek(port).is_some_and(|p| p.connected != 0)
+}
+
+/// The executing base's player ID for a logged-in native port, or -1.
 pub fn user_for_port(port: i32) -> i32 {
-    if port == 0 || peek(port).is_some_and(|p| p.connected != 0) {
-        crate::guest::INITIAL_USER + port
-    } else {
-        -1
-    }
+    crate::guest::configured_user_for_port(port)
+        .filter(|_| port_logged_in(port))
+        .unwrap_or(-1)
 }
 
 pub const EFFECT_SIZE: usize = 47;

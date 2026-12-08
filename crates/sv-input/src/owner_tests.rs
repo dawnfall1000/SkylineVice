@@ -106,6 +106,8 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     let _joystick_subsystem = sdl.joystick().unwrap();
     let a = Virtual::attach(0x0111, c"SV test pad A");
     let b = Virtual::attach(0x0222, c"SV test pad B");
+    const TEST_USER: i32 = 4242;
+    assert!(guest::bind_kyty_user_ids([TEST_USER, 4498, 4754, 5010]));
     let mut input = InputOwner::new(&sdl).unwrap();
     // Deliberately do not create or invoke a pump before the first read.
     let mut state = SvPadState::NEUTRAL;
@@ -119,6 +121,18 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     assert_eq!(read_raw(1).unwrap().connected, 1);
     assert_eq!(unsafe { sv_input_read(-1, &mut state) }, -1);
     assert_eq!(unsafe { sv_input_read(0, std::ptr::null_mut()) }, -1);
+    let mut launch_user = -1;
+    assert_eq!(unsafe { guest::user_get_initial_user(&mut launch_user) }, 0);
+    assert_eq!(launch_user, TEST_USER);
+    let mut login_users = [-1; 4];
+    assert_eq!(
+        unsafe { guest::user_get_login_user_id_list(&mut login_users) },
+        0
+    );
+    assert_eq!(login_users, [TEST_USER, 4498, -1, -1]);
+    assert_eq!(guest::pad_open(4498, 0, 0, std::ptr::null()), 2);
+    assert!(guest::pad_open(TEST_USER + 1, 0, 0, std::ptr::null()) < 0);
+    assert!(guest::pad_open(4754, 0, 0, std::ptr::null()) < 0);
     let mut guest_data = [0xffu8; 0x78];
     let handle = guest::pad_open(crate::user_for_port(0), 0, 0, std::ptr::null());
     assert_eq!(handle, 1);
@@ -129,7 +143,7 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     assert_eq!((guest_data[0x4c], guest_data[0x68]), (1, 1));
     let mut user_event = [-1; 2];
     assert_eq!(unsafe { guest::user_get_event(&mut user_event) }, 0);
-    assert_eq!(user_event, [0, guest::INITIAL_USER]);
+    assert_eq!(user_event, [0, TEST_USER]);
     assert_ne!(unsafe { guest::user_get_event(&mut user_event) }, 0);
 
     // The title's later startup listener needs the edge, not another connected sample.
@@ -137,7 +151,7 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     guest::arm_startup_pad_login();
     assert_ne!(unsafe { guest::user_get_event(std::ptr::null_mut()) }, 0);
     assert_eq!(unsafe { guest::user_get_event(&mut user_event) }, 0);
-    assert_eq!(user_event, [0, guest::INITIAL_USER]);
+    assert_eq!(user_event, [0, TEST_USER]);
     guest::arm_startup_pad_login();
     assert_ne!(unsafe { guest::user_get_event(&mut user_event) }, 0);
     assert_eq!(read_raw(0).unwrap(), launch);
@@ -225,7 +239,7 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     assert_eq!(input.port(b.id()), Some(1));
     assert_eq!(input.port(c.id()), Some(2));
     assert_eq!(unsafe { guest::user_get_event(&mut user_event) }, 0);
-    assert_eq!(user_event, [1, guest::INITIAL_USER]);
+    assert_eq!(user_event, [1, TEST_USER]);
     let a = Virtual::attach(0x0111, c"SV test pad A");
     pump(&mut input, &mut events);
     let rebound = read_raw(0).unwrap();
@@ -233,5 +247,5 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     assert!(rebound.connect_generation > raw.connect_generation);
     assert_eq!((rebound.connected, rebound.buttons), (1, 0));
     assert_eq!(unsafe { guest::user_get_event(&mut user_event) }, 0);
-    assert_eq!(user_event, [0, guest::INITIAL_USER]);
+    assert_eq!(user_event, [0, TEST_USER]);
 }

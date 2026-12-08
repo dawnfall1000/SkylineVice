@@ -2,6 +2,13 @@
 
 use sv_input::{SvPadState, guest};
 
+/// Host C ABI, called by the Kyty bridge before installing guest Pad/UserService cuts.
+/// The argument order is Kyty player/SDL port 0 through 3. Returns 1 on success.
+#[unsafe(no_mangle)]
+pub extern "C" fn sv_input_bind_kyty_users(p0: i32, p1: i32, p2: i32, p3: i32) -> i32 {
+    i32::from(guest::bind_kyty_user_ids([p0, p1, p2, p3]))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn sv_input_port_count() -> i32 {
     sv_input::PORT_COUNT

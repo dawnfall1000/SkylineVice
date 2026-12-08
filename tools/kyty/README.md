@@ -20,6 +20,9 @@ input replacements and owns the window, swapchain and pad input through SDL3.
 | `tools/kyty/svtrace_agc_table.py`, `svtrace_regnames.py` | regenerate the svtrace AGC import table and register/opcode names |
 | `crates/sv-pkgfs` | package reader (C ABI `sv_pkgfs.h`) linked by the Kyty build for `--pkg` |
 
+Plans with native Pad or UserService cuts require the arena's `sv_input_bind_kyty_users`
+export. Rebuild Kyty and restage the arena together; see the [input ABI](../../docs/input-native-abi.md).
+
 ## Patch series
 
 1. `0001-kyty-core-hle-gaps` — core HLE gaps (29 NIDs; worker wk-r72-kyty-core).
