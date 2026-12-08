@@ -4024,9 +4024,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     thunk = scene_code_rva + len(scene_code)
     code = bytearray(b"\x9c")
     emit_rip(thunk, b"\x48\x3b\x3d", pe_sym("RetailBlurFiltersOwner"))
-    code.extend(bytes.fromhex("75134153"))
+    # r193: 025280D0 only interns console render configurations of the receiver's
+    # technique into the caller's table (warm-up). For the native Blur receiver there is
+    # nothing to warm: return 0 (sub_2526C00 calls it again once the world loads; that
+    # used to be a silent UD2).
+    code.extend(bytes.fromhex("75154153"))
     emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_blur_effect_native"))
-    code.extend(bytes.fromhex("41803b00415b74020f0b9d" + original))
+    code.extend(bytes.fromhex("41803b00415b74049d31c0c39d" + original))
     jump(thunk, site + 6)
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
