@@ -110,6 +110,8 @@ pub(crate) mod startup_regular_decoration_mode;
 mod startup_arena_regular_composition;
 #[path = "abi/startup_app_listeners.rs"]
 pub(crate) mod startup_app_listeners;
+#[path = "abi/startup_legacy_descriptor_pools.rs"]
+pub(crate) mod startup_legacy_descriptor_pools;
 #[path = "ui/startup_regular_ui.rs"]
 pub(crate) mod startup_regular_ui;
 #[path = "sched/startup_regular_camera.rs"]
@@ -4707,6 +4709,14 @@ pub unsafe extern "sysv64" fn skylinevice_reserve_post_device_ranges(
         let first = unsafe { copied_config.add(0x160).cast::<u64>().read_unaligned() };
         let second = unsafe { copied_config.add(0x168).cast::<u64>().read_unaligned() };
         reserve_startup_ranges(first, second)?;
+        // r145: the legacy descriptor pools stock InitializeAgcDeviceState
+        // (08517CA0) creates at 0851A3B4..0851A4DB, at the same point on the same
+        // worker: after the device stage (replaces the 08517CA0 call at
+        // DEVICE_STAGE_CALL), before the first frame and before any streaming
+        // completion is drained (the main loop starts after renderer init).
+        let (pe_base, _) = sv_core::startup_core_win32::title_image().context("title image is not attached")?;
+        let mut guest = startup_legacy_descriptor_pools::LiveGuest { pe_base };
+        startup_legacy_descriptor_pools::create_legacy_descriptor_pools(&mut guest)?;
         WORKER_CONTEXT.with_borrow_mut(|context| context.ranges_reserved = true);
         Ok(())
     })

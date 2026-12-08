@@ -3096,10 +3096,11 @@ mod w2_07_census {
 }
 // ---------------------------------------------------------------- end w2-07
 
-/// Legacy descriptor pools popped by stock `01BCADB0` (sinks; no native owner fills them). The
+/// Legacy descriptor pools popped by stock `01BCADB0` (CPU tables created by the native
+/// device stage as stock 0851A3B4..0851A4DB does, r145; no native owner reads them). The
 /// texture path (`req+0x19 != 1`) traps at `01BCB387` when the free index `[0E3BEC50]` equals
-/// `[0E3BEC44]`; the buffer path (`req+0x19 == 1`) traps at `01BCB390` when `[0E3BECA0]` equals
-/// `[0E3BEC94]` (01BCAE33..01BCAE48, 01BCB234..01BCB240).
+/// `[0E3BEC44]` (pool exhausted); the buffer path (`req+0x19 == 1`) traps at `01BCB390` when
+/// `[0E3BECA0]` equals `[0E3BEC94]` (01BCAE33..01BCAE48, 01BCB234..01BCB240).
 static TEXTURE_POOL_FREE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_texAliasPoolFreeListHead"));
 static TEXTURE_POOL_END: sv_core::startup_symbols::Address =
@@ -3218,10 +3219,10 @@ mod r77_drain_view_tests {
 }
 
 /// Stock-drain caller of `01BCADB0` with no native placement (see [`DRAIN_F08_VIEW_RETURN`]).
-/// The stock body would pop the empty `0E3BEC30` pool (INT 41 at `01BCB387`); the original
-/// failure is kept, but as the NULL result the drain itself asserts on (`08530416` /
-/// `08530944`) instead of a focused UD2. A UD2 skipped by a survey boot falls through into the
-/// adjacent `08517340` thunk with this call's frame (r76e: the 08517xxx / 0256xxxx AV cascade).
+/// Before r145 the stock body would have popped the never-created `0E3BEC30` pool (INT 41 at
+/// `01BCB387`) and this path returned NULL instead. r145: the native device stage creates the
+/// pool as stock does, so that prediction no longer holds; the case is described once and the
+/// stock body runs (its descriptor is a CPU store into the pool that no native owner reads).
 unsafe fn drain_view_without_placement(image: usize, frame: *mut u64, ret_elf: usize, list_elf: usize) -> u32 {
     unsafe {
         let backing = arg(frame, F_RDI) as usize;
@@ -3234,9 +3235,10 @@ unsafe fn drain_view_without_placement(image: usize, frame: *mut u64, ret_elf: u
              queued(slot,node,record)={queued:x?} mode={} req_ty={} req_b24={}",
             is_deferred(backing), tag2_entry(backing).is_some(), resolve_backing(image, backing).is_some(),
             arg(frame, F_RDX) as u32, rd::<u8>(request + 0x19), rd::<u8>(request + 0x18));
-        refuse(WHICH_NORMALIZED_VIEW, ret_elf, "row252-drain-view-without-native-placement", format_args!("{detail}"));
-        *frame.add(F_RAX) = 0;
-        DONE
+        sv_core::startup_guard_log::observe_once("texfamily row-252 drain view without native placement", ret_elf as u64, || {
+            format!("ret={ret_elf:08X} {detail}; stock 01BCADB0 runs")
+        });
+        STOCK
     }
 }
 
@@ -3718,11 +3720,16 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                         ("texture pool 0E3BEC30 (INT 41 at 01BCB387)", (*TEXTURE_POOL_FREE), (*TEXTURE_POOL_END))
                     };
                     let (free, end) = (rd::<u32>(g(image, free)), rd::<u32>(g(image, end)));
+                    // r145: the native device stage creates both pools as stock
+                    // 0851A3B4..0851A4DB does, so `free == end` no longer means "no
+                    // owner"; it is a genuinely exhausted pool and stock's own assert
+                    // (01BCB387 / 01BCB390) is the title's behaviour. Described once,
+                    // stock runs.
                     if free == end {
                         let backing = arg(frame, F_RDI) as usize;
-                        return Ok(refuse(which, ret_elf, "legacy-descriptor-pool-empty", format_args!(
-                            "{pool}; backing={backing:#x} backing_native={} req_ty={} req_b24={} free={free} end={end}",
-                            resolve_backing(image, backing).is_some(), rd::<u8>(req + 0x19), rd::<u8>(req + 0x18))));
+                        sv_core::startup_guard_log::observe_once("texfamily legacy descriptor pool exhausted", ret_elf as u64, || format!(
+                            "ret={ret_elf:08X} {pool}; backing={backing:#x} backing_native={} req_ty={} free={free} end={end}; stock runs",
+                            resolve_backing(image, backing).is_some(), rd::<u8>(req + 0x19)));
                     }
                     if sv_frame::startup_witness_trace::enabled()
                         && sv_frame::startup_witness_trace::first("texfamily_pool_live", ret_elf as u64)
