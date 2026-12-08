@@ -136,11 +136,22 @@ def install_row180_passtables(scene_code, scene_code_rva, export_iat_rva,
             t.restore()
             t.emit('c3')
             t.at('stock')
+        elif site == APPEND:
+            # 08541150 only collects console pipeline-configuration rows of an effect's
+            # technique into the caller's list (prewarm). A native effect has no console
+            # pass rows and native pipelines are built at first use: append nothing and
+            # return 0, which is what stock returns for a technique without passes.
+            t.emit('85c0')
+            t.rel('0f85', 'native_zero')
         else:
             t.emit('85c0')
             t.rel('0f85', 'reject')
         t.restore()
         t.replay()
+        if site == APPEND:
+            t.at('native_zero')
+            t.restore()
+            t.emit('31c0c3')      # xor eax,eax; ret
         emitted.extend(t.finish())
         if site == COLOR:
             # Terminal guard marker: a debugger that blindly advances past UD2
