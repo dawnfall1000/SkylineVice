@@ -6,13 +6,15 @@ use ash::vk;
 use std::sync::Arc;
 
 pub(super) fn upload(image: usize, target: &Arc<NativeImage>, source: usize, len: usize) -> Result<()> {
-    ensure!(!target.depth && target.mips == 1 && target.layers == 1
+    ensure!(!target.depth && target.mips == 1 && target.layers >= 1
         && target.usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
-        "initial CPU image needs a single transferable color subresource");
-    // The producer admits one tightly packed mip-0 span. For a volume, extent.depth is
-    // the whole Z range and layer_count stays one; zero BufferImageCopy row/image pitches
-    // use tightly packed texel rows. A mismatch must not reach the staging lease.
-    let (packed, _) = crate::stream_upload::packed_image_layout(target.format, target.extent, 1)
+        "initial CPU image needs one transferable color mip");
+    // The producer admits one tightly packed mip 0 over every layer (layer-major, the stock
+    // source order of 02253D90). For a volume, extent.depth is the whole Z range and there is
+    // one layer; zero BufferImageCopy row/image pitches use tightly packed texel rows and
+    // consecutive layers. A mismatch must not reach the staging lease.
+    let layers = target.layers;
+    let (packed, _) = crate::stream_upload::packed_image_layout(target.format, target.extent, layers)
         .map_err(|e| anyhow::anyhow!("initial CPU image layout: {e}"))?;
     ensure!(packed == len, "initial CPU image span {len} differs from the packed {:?} size {packed}", target.format);
     // Take ownership of the bytes before returning to the producer, which frees
@@ -37,10 +39,10 @@ pub(super) fn upload(image: usize, target: &Arc<NativeImage>, source: usize, len
             format: target.format,
             base_extent: target.extent,
             mip_levels: 1,
-            array_layers: 1,
+            array_layers: layers,
             mip: 0,
             first_layer: 0,
-            layer_count: 1,
+            layer_count: layers,
             old_layout: vk::ImageLayout::UNDEFINED,
             new_layout: layout,
             before: AccessScope::NONE,

@@ -545,7 +545,7 @@ pub(crate) unsafe fn finish(
 
     // ---- descriptor-table bank: dense views and rewritten copies of both blocks
     let dense = bank::plan_out_of_range(constants, rows, stride, |index| {
-        crate::startup_output::default_readers::slots::resolve_heap_index(image, index)
+        sv_prim::startup_default_cells::resolve_heap_index(image, index)
     })
     .context("terrain descriptor-table bank (PS 6100 bindings 1/6)")?;
     let pixel = &stages.iter().find(|s| s.flags == fs).context("terrain route has no PS stage")?.lowered;

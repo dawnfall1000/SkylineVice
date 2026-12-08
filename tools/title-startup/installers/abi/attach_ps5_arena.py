@@ -226,7 +226,6 @@ from installers.prim.attach_ps5_water_readback import (
     RECEIPT_EXPORTS as WATER_READBACK, PRODUCER_EXPORTS as WATER_PRODUCER, install_water_readback,
 )
 from installers.prim.attach_ps5_ctx_interface import EXPORTS as CTX_INTERFACE, install_ctx_interface
-from installers.prim.attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
 from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion
@@ -652,7 +651,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + PRIM_KEYEDROOT + POSTGROUP
-        + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_POOLVIEWS + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS + CRENDERER_INIT
+        + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_POOLVIEWS + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + CRENDERER_INIT
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
         + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + WEATHERING_TILED_DRAW + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + MENU_EMITTERS
@@ -1316,9 +1315,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "4ee7626ddb8675172b0eaa98efd6b22829efab417e6b590889e1ca534117f5b0", code,
     )
 
-    # Keep the original argument construction and return address. The seventh
-    # bridge argument points at the original stack args and the eighth is
-    # the current image base. The native owner replaces each guest store.
+    # Keep the original argument construction and return address of the
+    # auxiliary colour/depth pair. The seventh bridge argument points at the
+    # original stack args and the eighth is the current image base.
+    # r209: the 21 engine defaults (01BC4461..01BC4D95) are not retargeted:
+    # their stock `call 01BC7E10` runs through the texture-family owner and the
+    # stock stores publish the records into their engine cells.
     default_texture_thunk = scene_code_rva + len(scene_code)
     code = bytearray(bytes.fromhex("4883ec18488d44242048890424"))
     emit_rip(default_texture_thunk, b"\x48\x8d\x05", 0)
@@ -1326,53 +1328,27 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(default_texture_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_default_texture"))
     code.extend(bytes.fromhex("4883c41884c07504cd410f0bc3"))
     scene_code.extend(code)  # r152: formerly in the retired native AppApr bank cave
-    for call, call_bytes, store, store_bytes in (
-        (pe_sym("StopBeforeLiveFirstAuxiliaryDefaultTextureProducer"), "e8aa390000", pe_sym("PublishRetailOptionalImImageFromAuxiliaryProducer"), "4889055a5aba0c"),
-        (pe_sym("UploadLiveRetailDefaultWhiteZeroAlpha2d"), "e86a390000", pe_sym("StoreOriginalRetailDefaultWhiteZeroAlpha2d"), "488905255aba0c"),
-        (pe_sym("UploadLiveRetailDefaultBlackOpaque2d"), "e820390000", pe_sym("StoreOriginalRetailDefaultBlackOpaque2d"), "488905d859ba0c"),
-        (pe_sym("UploadLiveRetailDefaultBlackOpaqueUint2d"), "e8e0380000", pe_sym("StoreOriginalRetailDefaultBlackOpaqueUint2d"), "488905e6d6800c"),
-        (pe_sym("UploadLiveRetailDefaultTransparentBlack2d"), "e899380000", pe_sym("StoreOriginalRetailDefaultTransparentBlack2d"), "488905558cbb0c"),
-        (pe_sym("UploadLiveRetailDefaultGrayOpaque2d"), "e855380000", pe_sym("StoreOriginalRetailDefaultGrayOpaque2d"), "4889056fd6800c"),
-        (pe_sym("UploadLiveRetailDefaultZeroScalar2d"), "e80a380000", pe_sym("StoreOriginalRetailDefaultZeroScalar2d"), "488905fed5800c"),
-        (pe_sym("UploadLiveRetailDefaultOneScalar2d"), "e8c6370000", pe_sym("StoreOriginalRetailDefaultOneScalar2d"), "488905c0d5800c"),
-        (pe_sym("UploadLiveRetailDefaultWhite3d"), "e87b370000", pe_sym("StoreOriginalRetailDefaultWhite3d"), "4889050fb6970c"),
-        (pe_sym("UploadLiveRetailDefaultBlackOpaque3d"), "e837370000", pe_sym("StoreOriginalRetailDefaultBlackOpaque3d"), "48890547d5800c"),
-        (pe_sym("UploadLiveRetailDefaultTransparentBlack3d"), "e8f7360000", pe_sym("StoreOriginalRetailDefaultTransparentBlack3d"), "48890507d5800c"),
-        (pe_sym("UploadLiveRetailDefaultMidRedGreenBlueOne2d"), "e8af360000", pe_sym("StoreOriginalRetailDefaultMidRedGreenBlueOne2d"), "48890553ba970c"),
-        (pe_sym("UploadLiveRetailDefaultAllOnesScalar2d"), "e86b360000", pe_sym("StoreOriginalRetailDefaultAllOnesScalar2d"), "488905f5d4800c"),
-        (pe_sym("ReachFirstRetailSampledCubeInputAfterAuxiliaryPair"), "e8a0330000", pe_sym("StoreOriginalRetailDefaultBlackCube"), "488905c6d1800c"),
-        (pe_sym("UploadLiveRetailDefaultBlackArray6"), "e824330000", pe_sym("StoreOriginalRetailDefaultBlackArray6"), "48890552d1800c"),
-        (pe_sym("UploadLiveRetailDefaultWhiteCube"), "e8d9320000", pe_sym("StoreOriginalRetailDefaultWhiteCube"), "4889050fd1800c"),
-        (pe_sym("UploadLiveRetailDefaultWhiteArray6"), "e85d320000", pe_sym("StoreOriginalRetailDefaultWhiteArray6"), "48890591d0800c"),
-        (pe_sym("UploadLiveRetailDefaultWhiteCubeArray"), "e8ea310000", pe_sym("StoreOriginalRetailDefaultWhiteCubeArray"), "4889052fd0800c"),
-        (pe_sym("UploadLiveRetailDefaultBlackCubeArray"), "e880310000", pe_sym("StoreOriginalRetailDefaultBlackCubeArray"), "488905cccf800c"),
-        (pe_sym("UploadLiveRetailDefaultBlueArray2"), "e813310000", pe_sym("StoreOriginalRetailDefaultBlueArray2"), "4889057fcf800c"),
-        (pe_sym("UploadLiveRetailDefaultWhiteSrgb1d"), "e87b300000", pe_sym("StoreOriginalRetailDefaultWhiteSrgb1d"), "48890514cf800c"),
-    ):
-        for rva, original in ((call, call_bytes), (store, store_bytes)):
-            expected = bytes.fromhex(original)
-            at = file_offset(rva, len(expected))
-            if data[at:at + len(expected)] != expected:
-                raise ValueError(f"Unexpected default texture operation at {rva:#x}")
-        at = file_offset(call + 1, 4)
-        struct.pack_into("<i", data, at, default_texture_thunk - call - 5)
-        if store != pe_sym("StoreOriginalRetailDefaultAllOnesScalar2d"):  # last store is removed with the capability lookup below
-            at = file_offset(store, 7)
-            data[at:at + 7] = b"\x90" * 7
 
     # Query the selected native adapter, then retain retail construction of
     # both descriptors and their clear values. The native mode in AL replaces
     # the retired comparison input. No guest capability object is synthesized.
-    sample_producer = pe_sym("StopBeforeAuxiliaryAdapterCapabilityRead")
+    # r209: the span starts after the stock AllOnesScalar2d store (01BC47AC), so
+    # that store and the dead adapter-index load before it (01BC47A5, R14 is
+    # rewritten at 01BC47FF before any use) stay stock.
+    all_ones_store = pe_sym("StoreOriginalRetailDefaultAllOnesScalar2d")
+    stock = bytes.fromhex("488905f5d4800c")
+    at = file_offset(all_ones_store, len(stock))
+    if data[at:at + len(stock)] != stock:
+        raise ValueError("Unexpected AllOnesScalar2d default store")
+    sample_producer = all_ones_store + len(stock)
     code = bytearray()
     emit_rip(sample_producer, b"\x48\x8d\x3d", 0)
     emit_rip(sample_producer, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_select_auxiliary_samples"))
     code.extend(bytes.fromhex("84c07504cd410f0b"))
     jump(sample_producer, pe_sym("ResumeRetailAttachmentDescriptorAssemblyWithNativeMode"))
-    # This span includes the last default's guest store, still stock here.
     replace_instructions(
         sample_producer, pe_sym("ResumeRetailAttachmentDescriptorAssemblyWithNativeMode"),
-        "83da07ff95eaeede4ed3398cc882c6894836d3a224052fcbdea6333ed22954c6", code,
+        "b2f1396fe9385357b673c1318e8fb890518cfbbaaced98a4fcc17c9305f0bce1", code,
     )
     at = file_offset(pe_sym("auxiliary_target_compare_sample_capability"), 7)
     if data[at:at + 7] != bytes.fromhex("83b9c404000008"):
@@ -4448,7 +4424,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_third_finish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_default_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_smh_draw_entry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4991,7 +4966,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ArenaAttachAnchor1348"), bytes.fromhex("488d0d866fe805")),  # legacy borrowed 1D view
         (pe_sym("ArenaAttachAnchor1349"), bytes.fromhex("488b352482aa0d")),  # legacy volume/default binds
         (pe_sym("ArenaAttachAnchor1350"), bytes.fromhex("488b35c33ee40d")),  # original white default bind
-        (pe_sym("ArenaAttachAnchor1351"), bytes.fromhex("488b3d04c7ee05")),  # legacy default texture teardown
+        # r209: ArenaAttachAnchor1351 (084E5565, default-cell release in teardown) is stock again:
+        # it releases the real texfamily records through 00C87990 (plain CPU, retire cuts).
         (pe_sym("GuardUnsupportedSecondaryExtentForAppSettings"), bytes.fromhex("488b05633a8407")),  # unported secondary extent branch
         (pe_sym("ArenaAttachAnchor1353"), bytes.fromhex("e9b82c6a0c90909090")),  # queued frame compute
         (pe_sym("ArenaAttachAnchor1354"), bytes.fromhex("e84029e7fc")),  # weak queue-selection callback

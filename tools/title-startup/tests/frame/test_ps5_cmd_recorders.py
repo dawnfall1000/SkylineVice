@@ -160,7 +160,7 @@ def attach(scratch):
     args = '(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n'
     if 'from installers.frame.attach_ps5_frame_completion import' not in source:
         source = replace_once(source, imports, imports + 'from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion\n')
-        source = replace_once(source, '+ ROW180_GPU_SCRATCH + DEFAULT_READERS', '+ ROW180_GPU_SCRATCH + DEFAULT_READERS + FRAME_COMPLETION')
+        source = replace_once(source, '+ ROW180_GPU_SCRATCH + CRENDERER_INIT', '+ ROW180_GPU_SCRATCH + CRENDERER_INIT + FRAME_COMPLETION')
         source = replace_once(source, setup, setup + '    install_frame_completion' + args)
     if 'from installers.frame.attach_ps5_cmd_recorders import' not in source:
         source = replace_once(source, imports, imports + 'from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders\n')

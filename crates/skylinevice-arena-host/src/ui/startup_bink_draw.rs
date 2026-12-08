@@ -700,7 +700,7 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
     } else {
         None
     };
-    use crate::startup_output::default_readers::{SampledDefaultSource, acquire_sampled_default};
+    use crate::startup_output::default_cells::{SampledDefaultSource, acquire_sampled_default};
     let default_lut = p.lut == 0;
     let lut = if default_lut {
         let owner = acquire_sampled_default(
@@ -708,24 +708,18 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
             SampledDefaultSource::Backing(sv_core::sym!("RetailDefaultWhite3dSlot") as u32),
         )
         .context("missing stock Bink white 3D LUT owner")?;
+        // r209: the stock White3d record of its engine cell, resolved through the registry.
         NativeBinding::Image {
             owner: "retail_default_white_3d",
             role: ImageRole::Sampled,
-            image: owner.image(),
+            image: owner.vk_image(),
             view: owner.sampled_view(),
-            format: vk::Format::R8G8B8A8_UNORM,
-            extent: vk::Extent3D {
-                width: 1,
-                height: 1,
-                depth: 1,
-            },
-            usage: vk::ImageUsageFlags::SAMPLED,
+            format: owner.format,
+            extent: owner.image.extent,
+            usage: owner.image.usage,
             clear: None,
-            lease: owner,
-            range: vk::ImageSubresourceRange::default()
-                .aspect_mask(vk::ImageAspectFlags::COLOR)
-                .level_count(1)
-                .layer_count(1),
+            range: owner.range,
+            lease: owner.image,
         }
     } else {
         let lut_view = unsafe { rd::<usize>(p.lut + 0x28) };

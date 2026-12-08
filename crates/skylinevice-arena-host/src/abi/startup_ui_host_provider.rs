@@ -129,7 +129,15 @@ fn effect_view(want_blit: bool) -> anyhow::Result<UiEffectView> {
                     semantics: [bindings.semantics[0], bindings.semantics[1]],
                 }),
             }),
-            white: composition.default_textures.first().map(|texture| texture.sampled_view()),
+            // r209: the engine's White2d default (cell 0E769EE8), a stock record resolved through
+            // the texture-family registry.
+            white: sv_core::startup_core_win32::title_image().and_then(|(image, _)| {
+                crate::startup_output::default_cells::resolve_default(
+                    image,
+                    crate::startup_output::default_cells::DefaultKind::White2d,
+                )
+                .map(|default| default.sampled_view())
+            }),
             blit: effects
                 .filter(|_| want_blit)
                 .map(|effects| resolve_regular_blit(&effects.readiness, &effects.semantics)),

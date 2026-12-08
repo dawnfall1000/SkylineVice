@@ -232,7 +232,7 @@ def attach():
         r'(from installers.prim.attach_ps5_prim_agcdirect import [^\n]+\n)',
         r'\1from attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion\n',
         source, count=1)
-    source, n2 = re.subn(r'(\+ ROW180_GPU_SCRATCH \+ DEFAULT_READERS)', r'\1 + FRAME_COMPLETION', source, count=1)
+    source, n2 = re.subn(r'(\+ ROW180_GPU_SCRATCH \+ CRENDERER_INIT)', r'\1 + FRAME_COMPLETION', source, count=1)
     source, n3 = re.subn(
         r'(\n(\s+)install_prim_agcdirect\(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions\)\n)',
         r'\1\2install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n',

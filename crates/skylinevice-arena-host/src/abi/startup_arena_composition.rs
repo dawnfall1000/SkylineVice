@@ -40,10 +40,6 @@ pub(crate) fn register_composition_services() {
         diagnostic_im: crate::startup_archive_mount::diagnostic_im,
         fog_vertex: crate::startup_archive_mount::fog_vertex,
         verify_early_im: crate::startup_archive_mount::verify_early_im,
-        sampled_default_backing: |image, backing| {
-            use crate::startup_output::default_readers::{SampledDefaultSource, acquire_sampled_default};
-            acquire_sampled_default(image, SampledDefaultSource::Backing(backing))
-        },
     });
 }
 

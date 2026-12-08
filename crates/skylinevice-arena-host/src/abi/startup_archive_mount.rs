@@ -2,14 +2,13 @@
 use crate::startup_archive_stream::{ArchiveSlot, ArchiveStream};
 use crate::startup_bink::{BinkEffect, BinkPassViews};
 use crate::startup_default_tail::DefaultTail;
-use crate::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::EffectCatalog;
 use sv_effects::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_post_default_roots::PostDefaultRoots;
 use crate::startup_targets::{AuxiliaryTargets, TitleAttachmentDesc};
 use crate::startup_output::{
-    default_readers, startup_alpha_resolve, startup_bink_script_effect::BinkScriptEffect,
+    startup_alpha_resolve, startup_bink_script_effect::BinkScriptEffect,
 };
 use std::sync::{Arc, Mutex};
 pub(crate) use sv_frame::startup_archive_facts::{DefaultViewId, StartupEffects};
@@ -66,14 +65,14 @@ pub(crate) struct ArchiveComposition {
     pub(crate) footage: Option<crate::startup_footage::FootageOwner>,
     pub(crate) im: Option<StartupIm>,
     pub(crate) auxiliary: Option<AuxiliaryStartup>,
-    pub(crate) default_textures: Vec<Arc<DefaultTexture>>,
     pub(crate) default_tail: Option<StartupDefaultTail>,
     pub(crate) post_default_roots: Option<Arc<PostDefaultRoots>>,
 }
 
 
 pub(crate) struct StartupDefaultTail {
-    pub(crate) reader_state: default_readers::DefaultReaderState,
+    /// View IDs name [`sv_prim::startup_default_cells::DefaultKind`] indices; the images are
+    /// resolved from the engine cells through the texture-family registry.
     pub(crate) prepared: DefaultTail<DefaultViewId>,
     pub(crate) vertex_slots: [(u32, usize); 5],
     pub(crate) color_slot: usize,

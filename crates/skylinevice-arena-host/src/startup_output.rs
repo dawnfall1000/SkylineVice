@@ -4,7 +4,6 @@ use crate::renderer_context::{Extent, Viewport, WorkerContextKey};
 use crate::renderer_output::{RendererOutput, WindowStyle, create_output};
 use crate::renderer_resources::{
     create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas,
-    upload_startup_default_texture,
 };
 use crate::startup_bink::{
     BinkEffect, BinkPassViews, VERTEX_RECIPE_DESTINATION, VERTEX_RECIPE_WORDS,
@@ -14,7 +13,6 @@ use crate::startup_default_tail::{
     DefaultTail, PublishedDefaultTextures, RecipeRegistration, TAIL_TEXTURE_SOURCES,
     TailTextureShape,
 };
-use crate::startup_default_textures::{SampledDefaultTextureInput, SampledDefaultTextureShape};
 use crate::startup_effect_db::{MountedMember, decode_mode_zero, name_hash};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::{CLASS_LIMITS, SemanticId, prepare_effect_semantics};
@@ -94,8 +92,8 @@ use startup_regular_finish::frame_end_deferred::{
 // (target/handoff-prim-agcdirect.md). Child of startup_output for WORKER_CONTEXT.
 #[path = "abi/startup_frame_agcdirect_shim.rs"]
 mod startup_prim_agcdirect;
-#[path = "abi/startup_default_readers_host.rs"]
-pub(crate) mod default_readers;
+#[path = "abi/startup_default_cells_host.rs"]
+pub(crate) mod default_cells;
 #[path = "abi/startup_regular_decoration_mode_facade.rs"]
 pub(crate) mod startup_regular_decoration_mode;
 #[path = "abi/startup_arena_regular_composition.rs"]
@@ -492,28 +490,17 @@ pub unsafe extern "sysv64" fn skylinevice_finish_post_default_context(image: *mu
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8) -> bool {
     effect_bridge("default tail", || {
+        // r209: the backing cells hold the title's own records (stock 01BC7E10 + stores); only
+        // the tail's consumer cells, which this owner writes, must still be cold.
         for request in TAIL_TEXTURE_SOURCES {
-            let backing = unsafe {
-                image
-                    .add(request.backing_global as usize + 0x10000)
-                    .cast::<u64>()
-                    .read_unaligned()
-            };
             let consumer = image.wrapping_add(request.consumer_global as usize + 0x10000);
             let consumer = if request.shape == TailTextureShape::D1 {
                 unsafe { consumer.cast::<u64>().read_unaligned() }
             } else {
                 u64::from(unsafe { consumer.cast::<u32>().read_unaligned() })
             };
-            // r53-z1: the slot may hold this owner's stock-shaped default object.
             ensure!(
-                (backing == 0
-                    || default_readers::slots::is_default_backing(
-                        image as usize,
-                        request.backing_global,
-                        backing as usize,
-                    ))
-                    && consumer == 0,
+                consumer == 0,
                 "noncold default tail view identity at ELF {:#x}",
                 request.consumer_global
             );
@@ -530,29 +517,20 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
             let im = archive.composition.im.as_mut().context("missing im owner")?;
             ensure!(
                 effects.renderer == owner
-                    && archive.composition.default_textures.len() == SAMPLED_DEFAULTS.len()
                     && archive
                         .composition.auxiliary
                         .as_ref()
                         .is_some_and(|auxiliary| auxiliary.targets.is_some()),
-                "missing completed renderer texture or attachment owners"
+                "missing completed renderer or attachment owners"
             );
+            // r209: each tail view names the default kind whose engine cell holds a registry
+            // record (stock 01BC7E10 through the texture-family owner).
             let textures = PublishedDefaultTextures::from_owner(|request| {
-                let slot = SAMPLED_DEFAULTS.iter().position(|spec| {
-                    let shape = match (spec.kind, spec.layers) {
-                        (0, 1) => TailTextureShape::D1,
-                        (1, 1) => TailTextureShape::D2,
-                        (1, 6) => TailTextureShape::D2ArraySix,
-                        _ => return false,
-                    };
-                    spec.guest_slot == request.backing_global as usize + 0x10000
-                        && shape == request.shape
-                        && spec.title_format == request.engine_format
-                })?;
-                let texture = archive.composition.default_textures.get(slot)?;
-                (texture.sampled_view() != vk::ImageView::null()).then_some(DefaultViewId {
+                let kind = default_cells::DefaultKind::from_cell(request.backing_global as usize)?;
+                let default = default_cells::resolve_default(image as usize, kind)?;
+                (default.sampled_view() != vk::ImageView::null()).then_some(DefaultViewId {
                     renderer: owner,
-                    slot,
+                    slot: kind.index(),
                 })
             })?;
             let prepared = DefaultTail::prepare(&effects.readiness, &effects.semantics, textures)?;
@@ -606,7 +584,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
                 mipmap.texel_step_offset
             );
             archive.composition.default_tail = Some(StartupDefaultTail {
-                reader_state: default_readers::DefaultReaderState::new(image as usize),
                 prepared,
                 vertex_slots,
                 color_slot,
@@ -614,7 +591,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
             });
             Ok(())
         })?;
-        // r53-z1: stock 01BC4DA3..4E50 publications from the published default objects.
+        // Stock 01BC4DA3..4E50 publications from the cells' registry records.
         let pairs = TAIL_TEXTURE_SOURCES.map(|request| {
             (
                 request.backing_global,
@@ -623,8 +600,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
             )
         });
         let written =
-            unsafe { default_readers::slots::publish_tail_consumers(image as usize, &pairs)? };
-        eprintln!("SkylineVice published {written}/7 default tail consumer cells from native default objects");
+            unsafe { sv_prim::startup_default_cells::publish_tail_consumers(image as usize, &pairs)? };
+        eprintln!("SkylineVice published {written}/7 default tail consumer cells from the engine default records");
         Ok(())
     })
 }
@@ -1102,16 +1079,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_auxiliary_inputs(image: *const
     })
 }
 
-struct DefaultTextureSpec {
-    key: u64,
-    guest_slot: usize,
-    title_format: u8,
-    kind: u8,
-    width: u16,
-    layers: u16,
-    texel: u32,
-}
-
 /// # Safety
 /// The image is the guarded title image on the current startup worker.
 #[unsafe(no_mangle)]
@@ -1144,9 +1111,8 @@ pub unsafe extern "sysv64" fn skylinevice_select_auxiliary_samples(image: *const
                 "auxiliary semantics do not match the renderer owner"
             );
             ensure!(
-                archive.composition.default_textures.len() == PRE_AUXILIARY_DEFAULTS
-                    && auxiliary.sample_mode.is_none(),
-                "auxiliary selection requires the completed default prefix and an empty attachment owner"
+                auxiliary.sample_mode.is_none(),
+                "auxiliary selection requires an empty attachment owner"
             );
             let common = with_startup_device(|instance, physical, _| {
                 let query = |format, usage| {
@@ -1310,193 +1276,10 @@ unsafe fn prepare_auxiliary_attachment(
     })
 }
 
-impl DefaultTextureSpec {
-    const fn new(key: u64, guest_slot: usize, title_format: u8, kind: u8, texel: u32) -> Self {
-        Self {
-            key,
-            guest_slot: guest_slot + 0x10000,
-            title_format,
-            kind,
-            width: 1,
-            layers: 1,
-            texel,
-        }
-    }
-
-    const fn dimensions(mut self, width: u16, layers: u16) -> Self {
-        self.width = width;
-        self.layers = layers;
-        self
-    }
-}
-
-const PRE_AUXILIARY_DEFAULTS: usize = 13;
-
-// Original sampled producers at ELF 01BC4461..01BC4D90 in call order.
-static SAMPLED_DEFAULTS: std::sync::LazyLock<[DefaultTextureSpec; 21]> =
-    std::sync::LazyLock::new(|| {
-        [
-            DefaultTextureSpec::new(
-                0x3eb2f795d1a81bc6,
-                sv_core::sym!("RetailImOptionalContextImage"),
-                0x1c,
-                1,
-                0xffffffff,
-            ),
-            DefaultTextureSpec::new(
-                0xe1cf9b4386918fb6,
-                sv_core::sym!("RetailDefaultWhiteZeroAlpha2dSlot"),
-                0x1c,
-                1,
-                0x00ffffff,
-            ),
-            DefaultTextureSpec::new(
-                0xbe88ee8eeeeec7ec,
-                sv_core::sym!("RetailDefaultBlackOpaque2dSlot"),
-                0x1c,
-                1,
-                0xff000000,
-            ),
-            DefaultTextureSpec::new(
-                0xaecce893245d6d52,
-                sv_core::sym!("RetailDefaultBlackOpaqueUint2dSlot"),
-                0x1e,
-                1,
-                0xff000000,
-            ),
-            DefaultTextureSpec::new(
-                0xe3d98a2ede4bcd1a,
-                sv_core::sym!("RetailDefaultTransparentBlack2dSlot"),
-                0x1c,
-                1,
-                0x00000000,
-            ),
-            DefaultTextureSpec::new(
-                0xf244536df586b603,
-                sv_core::sym!("RetailDefaultGrayOpaque2dSlot"),
-                0x1c,
-                1,
-                0xff808080,
-            ),
-            DefaultTextureSpec::new(
-                0xff4c648120288e8f,
-                sv_core::sym!("RetailDefaultZeroScalar2dSlot"),
-                0x29,
-                1,
-                0x00000000,
-            ),
-            DefaultTextureSpec::new(
-                0xd4af9c313f7add6e,
-                sv_core::sym!("RetailDefaultOneScalar2dSlot"),
-                0x29,
-                1,
-                0x3f800000,
-            ),
-            DefaultTextureSpec::new(
-                0xef74b00ad6fc57b0,
-                sv_core::sym!("RetailDefaultWhite3dSlot"),
-                0x1c,
-                3,
-                0xffffffff,
-            ),
-            DefaultTextureSpec::new(
-                0x086decc6fddafcf4,
-                sv_core::sym!("RetailDefaultBlackOpaque3dSlot"),
-                0x1c,
-                3,
-                0xff000000,
-            ),
-            DefaultTextureSpec::new(
-                0x5e624fcc948443da,
-                sv_core::sym!("RetailDefaultTransparentBlack3dSlot"),
-                0x1c,
-                3,
-                0x00000000,
-            ),
-            DefaultTextureSpec::new(
-                0xd70fa274003fc3d7,
-                sv_core::sym!("RetailDefaultMidRedGreenBlueOne2dSlot"),
-                0x1c,
-                1,
-                0xffff8080,
-            ),
-            DefaultTextureSpec::new(
-                0x20bf3dc790a3970a,
-                sv_core::sym!("RetailDefaultAllOnesScalar2dSlot"),
-                0x29,
-                1,
-                0xffffffff,
-            ),
-            DefaultTextureSpec::new(
-                0xaf9f993ee08c6627,
-                sv_core::sym!("RetailDefaultBlackCubeSlot"),
-                0x1c,
-                2,
-                0,
-            )
-            .dimensions(1, 6),
-            DefaultTextureSpec::new(
-                0x4722e04331187a88,
-                sv_core::sym!("RetailDefaultBlackArray6Slot"),
-                0x1c,
-                1,
-                0,
-            )
-            .dimensions(1, 6),
-            DefaultTextureSpec::new(
-                0x35fc642bfe7369ce,
-                sv_core::sym!("RetailDefaultWhiteCubeSlot"),
-                0x1c,
-                2,
-                0xffffffff,
-            )
-            .dimensions(1, 6),
-            DefaultTextureSpec::new(
-                0x640c61a3add8a96e,
-                sv_core::sym!("RetailDefaultWhiteArray6Slot"),
-                0x1c,
-                1,
-                0xffffffff,
-            )
-            .dimensions(1, 6),
-            DefaultTextureSpec::new(
-                0x70d31edb5cf82e6c,
-                sv_core::sym!("RetailDefaultWhiteCubeArraySlot"),
-                0x1c,
-                2,
-                0xffffffff,
-            )
-            .dimensions(1, 12),
-            DefaultTextureSpec::new(
-                0xc58c722337700c91,
-                sv_core::sym!("RetailDefaultBlackCubeArraySlot"),
-                0x1c,
-                2,
-                0,
-            )
-            .dimensions(1, 12),
-            DefaultTextureSpec::new(
-                0x10a8cddbde2712aa,
-                sv_core::sym!("RetailDefaultBlueArray2Slot"),
-                0x1c,
-                1,
-                0xffff8080,
-            )
-            .dimensions(1, 2),
-            DefaultTextureSpec::new(
-                0xfe3f9dad8e7d4205,
-                sv_core::sym!("RetailDefaultWhiteSrgb1dSlot"),
-                0x1d,
-                0,
-                0xffffffff,
-            )
-            .dimensions(256, 1),
-        ]
-    });
-
 /// # Safety
-/// The descriptor, source record, outgoing stack and image belong to the
-/// byte-guarded startup producer. Their exact source and clear spans are live.
+/// The descriptor, source record and outgoing stack belong to the byte-guarded auxiliary
+/// colour/depth constructor calls (`01BC4897` / `01BC48D6`). r209: the 21 engine defaults no
+/// longer reach this bridge; their stock `01BC7E10` calls run through the texture-family owner.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
     key: u64,
@@ -1506,184 +1289,17 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
     source: *const u8,
     usage: u32,
     outgoing: *const usize,
-    image: *const u8,
+    _image: *const u8,
 ) -> bool {
     if matches!(key, AUXILIARY_COLOR_KEY | AUXILIARY_DEPTH_KEY) {
         return unsafe {
             prepare_auxiliary_attachment(key, descriptor, reuse, mode, source, usage, outgoing)
         };
     }
-    effect_bridge("sampled default", || {
-        ensure!(
-            reuse == 0 && mode == 2 && usage == 8,
-            "unexpected constructor options for {key:016x}"
-        );
-        with_effect_owner(|archive, owner| {
-            ensure!(
-                archive
-                    .composition.effects
-                    .as_ref()
-                    .is_some_and(|effects| effects.renderer == owner)
-                    && archive.composition.im.is_some()
-                    && archive.composition.auxiliary.is_some(),
-                "missing renderer or sampled-default prerequisites"
-            );
-            let index = archive.composition.default_textures.len();
-            if index >= PRE_AUXILIARY_DEFAULTS {
-                ensure!(
-                    archive
-                        .composition.auxiliary
-                        .as_ref()
-                        .is_some_and(|auxiliary| auxiliary.targets.is_some()),
-                    "post-attachment default requires the native auxiliary pair"
-                );
-            }
-            let spec = SAMPLED_DEFAULTS
-                .get(index)
-                .context("sampled default group already published")?;
-            ensure!(
-                spec.key == key,
-                "unexpected sampled-default identity {key:016x} at slot {index}"
-            );
-            ensure!(
-                unsafe { image.add(spec.guest_slot).cast::<u64>().read_unaligned() } == 0,
-                "sampled default {key:016x} already has a guest publication"
-            );
-            let [width_lo, width_hi] = spec.width.to_le_bytes();
-            let [layers_lo, layers_hi] = spec.layers.to_le_bytes();
-            let expected = [
-                width_lo,
-                width_hi,
-                1,
-                0,
-                layers_lo,
-                layers_hi,
-                spec.kind,
-                spec.title_format,
-                0xff,
-                0,
-                1,
-                0,
-                0,
-                0,
-            ];
-            ensure!(!descriptor.is_null(), "missing sampled-default descriptor");
-            let actual = unsafe { descriptor.cast::<[u8; 14]>().read_unaligned() };
-            ensure!(
-                actual == expected,
-                "unexpected descriptor for {key:016x}: {actual:02x?}"
-            );
-            ensure!(!source.is_null(), "missing sampled-default source");
-            let pixels = unsafe { source.cast::<*const u8>().read_unaligned() };
-            let length = unsafe { source.add(8).cast::<u64>().read_unaligned() };
-            let source_options = unsafe { source.add(0x10).cast::<[u8; 0x15]>().read_unaligned() };
-            let byte_len = usize::from(spec.width) * usize::from(spec.layers) * 4;
-            ensure!(
-                length == byte_len as u64 && !pixels.is_null() && source_options == [0; 0x15],
-                "unexpected source span/options for {key:016x}: length {length:#x}, options {source_options:02x?}"
-            );
-            let clear = unsafe { startup_texture_clear(outgoing)? };
-            ensure!(
-                unsafe { clear.cast::<[u8; 16]>().read_unaligned() } == [0; 16],
-                "unexpected sampled-default clear or stack options"
-            );
-            let pixels = unsafe { std::slice::from_raw_parts(pixels, byte_len) };
-            let texel = spec.texel.to_le_bytes();
-            ensure!(
-                pixels
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .all(|pixel| *pixel == texel),
-                "unexpected source texels for {key:016x}"
-            );
-            let format = match spec.title_format {
-                0x1c => vk::Format::R8G8B8A8_UNORM,
-                0x1d => vk::Format::R8G8B8A8_SRGB,
-                0x1e => vk::Format::R8G8B8A8_UINT,
-                0x29 => vk::Format::R32_SFLOAT,
-                _ => anyhow::bail!("unsupported sampled-default format"),
-            };
-            let shape = match (spec.kind, spec.layers) {
-                (0, 1) => SampledDefaultTextureShape::D1,
-                (1, 1) => SampledDefaultTextureShape::D2,
-                (1, layers) => SampledDefaultTextureShape::D2Array(u32::from(layers)),
-                (2, 6) => SampledDefaultTextureShape::Cube,
-                (2, 12) => SampledDefaultTextureShape::CubeArray(2),
-                (3, 1) => SampledDefaultTextureShape::D3,
-                _ => anyhow::bail!("unsupported sampled-default shape"),
-            };
-            archive
-                .composition.default_textures
-                .try_reserve(1)
-                .context("reserve sampled-default owner slot")?;
-            let mut pending = upload_startup_default_texture(SampledDefaultTextureInput {
-                format,
-                extent: vk::Extent3D {
-                    width: u32::from(spec.width),
-                    height: 1,
-                    depth: 1,
-                },
-                shape,
-                pixels,
-            })?;
-            let texture = crate::startup_watchdog::poll_phase("sampled-default texture transfer fence", || {
-                Ok(pending.try_finish()?.map(|mut textures| {
-                    (textures.len() == 1).then(|| textures.remove(0))
-                }))
-            })?
-            .context("unexpected sampled-default upload count")?;
-            let view = texture.sampled_view();
-            ensure!(
-                view != vk::ImageView::null(),
-                "sampled-default view unavailable"
-            );
-            let texture = Arc::new(texture);
-            archive.composition.default_textures.push(texture.clone());
-            eprintln!(
-                "SkylineVice published sampled default {index} key {key:016x}, kind {}, {format:?}, {texel:02x?}, view {view:?}, after renderer queue fence ({byte_len} bytes, {} layer/depth units)",
-                spec.kind, spec.layers
-            );
-            Ok((texture, spec.guest_slot, format, u32::from(spec.width), u32::from(spec.layers)))
-        })
-        .map(|(texture, guest_slot, format, width, layers)| {
-            // r53-z1: publish the stock object shape of this constructor call (outside the
-            // archive lock). A refusal leaves the slot null exactly as before.
-            let call = default_readers::slots::DefaultCall {
-                key,
-                descriptor: descriptor as usize,
-                reuse,
-                mode,
-                source: source as usize,
-                usage,
-                outgoing: unsafe { [0, 1, 2, 3].map(|i| outgoing.add(i).read_unaligned()) },
-            };
-            let slot = (guest_slot - 0x10000) as u32;
-            match unsafe {
-                default_readers::slots::publish_default_slot(
-                    image as usize,
-                    slot,
-                    &call,
-                    &texture,
-                    format,
-                    vk::Extent3D { width, height: 1, depth: 1 },
-                    layers,
-                )
-            } {
-                Ok(backing) => eprintln!(
-                    "SkylineVice published default slot {slot:#x} object {backing:#x} (inline view {:#x})",
-                    backing + 0x60
-                ),
-                Err(error) => {
-                    eprintln!("SkylineVice default slot {slot:#x} stays null: {error:#}")
-                }
-            }
-        })
+    effect_bridge("auxiliary attachment", || -> Result<()> {
+        anyhow::bail!("constructor key {key:016x} is not an auxiliary attachment")
     })
 }
-
-
-
 
 /// # Safety
 /// The pinned loader supplies its live stream and two fixed-size path
