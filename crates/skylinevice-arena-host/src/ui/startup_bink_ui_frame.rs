@@ -50,7 +50,11 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 
 use super::super::startup_ui_host::WORKER_CONTEXT;
+use super::record_attachment_scope;
+#[cfg(test)]
 use super::{record_load_scope, rendering_attachment, reuse_attachment};
+use crate::startup_ui_ingress::ordinary_targets;
+use std::num::NonZeroUsize;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_frame_commands::FrameGeneration;
 use crate::startup_guard_log::effect_bridge_result;
@@ -58,6 +62,7 @@ use crate::startup_reader_chokes::{ImageRole, ImageUse, Lease, NativeBinding, Re
 use crate::startup_reader_draws::{
     self as draws, BufferSlice, DescriptorResource, DescriptorWrite, DrawCall, NativeDraw, Table,
 };
+#[cfg(test)]
 use crate::startup_regular_pass::AttachmentAccess;
 use crate::startup_sv_pixel_binding::binder::{self, BindPlan, FixedGraphics, PassUserData, SvRoute};
 use crate::startup_title_memory::regular_frame_admitted;
@@ -139,6 +144,28 @@ pub(crate) fn recipe_index(slot: u8) -> Result<usize> {
 /// Depth attachment format the recipe keys at byte +31 (`02530430`).
 pub(crate) fn recipe_depth_format(index: usize) -> Option<u8> {
     if (8..=11).contains(&index) { None } else { Some(0x14) }
+}
+
+/// r105: the recipe's keyed depth attachment (`02530430` byte +31, mapped through
+/// the shared table's attachment mode) must equal the depth format of the bound
+/// UI pass (`None` without depth). The engine keys its pipeline by the bound
+/// attachment formats, so a mismatch means the pass is not the one stock drew in.
+/// Returns the bound depth format (`UNDEFINED` without depth).
+pub(crate) fn recipe_depth_agreement(recipe: u8, index: usize, bound: Option<vk::Format>) -> Result<vk::Format> {
+    let keyed = match recipe_depth_format(index) {
+        Some(code) => Some(
+            crate::vk_formats::engine_depth_attachment_to_vk(code)
+                .with_context(|| format!("recipe {recipe} keys unmapped depth format {code:#x}"))?
+                .format,
+        ),
+        None => None,
+    };
+    ensure!(
+        keyed == bound,
+        "recipe {recipe} keys depth attachment {keyed:?} (engine {:?}) but the bound UI pass has depth {bound:?}",
+        recipe_depth_format(index)
+    );
+    Ok(bound.unwrap_or(vk::Format::UNDEFINED))
 }
 
 /// Four 24-byte records exactly as `081A8CC3..081A8DF2` write them.
@@ -281,12 +308,22 @@ unsafe fn record_state(image: *const u8, tls: *const u8) -> Result<u32> {
 
 // -------------------------------------------------------------- pipeline route
 
-type PipelineKey = (u64, vk::Format, [u32; 8], [u32; 4]);
+/// (device, colour, depth, blend, constants, depth/stencil key, stencil reference).
+type PipelineKey = (u64, vk::Format, vk::Format, [u32; 8], [u32; 4], [u8; 24], u32);
 
-fn pipeline_key(device: u64, format: vk::Format, blend: &vk::PipelineColorBlendAttachmentState, constants: [u32; 4]) -> PipelineKey {
+fn pipeline_key(
+    device: u64,
+    format: vk::Format,
+    depth_format: vk::Format,
+    blend: &vk::PipelineColorBlendAttachmentState,
+    constants: [u32; 4],
+    depth_key: [u8; 24],
+    stencil_reference: u32,
+) -> PipelineKey {
     (
         device,
         format,
+        depth_format,
         [
             blend.blend_enable,
             blend.src_color_blend_factor.as_raw() as u32,
@@ -298,6 +335,8 @@ fn pipeline_key(device: u64, format: vk::Format, blend: &vk::PipelineColorBlendA
             blend.color_write_mask.as_raw(),
         ],
         constants,
+        depth_key,
+        stencil_reference,
     )
 }
 
@@ -316,6 +355,12 @@ pub(crate) struct QuadInputs<'a> {
     pub projection: &'a [u8],
     pub source: &'a NativeBinding,
     pub color_format: vk::Format,
+    /// r105: the bound pass's depth attachment format (`UNDEFINED` without depth).
+    pub depth_format: vk::Format,
+    /// The engine depth/stencil key (state registry id at 051D8DF5) and the
+    /// stencil reference, lowered as the Scaleform draw owner lowers them.
+    pub depth_key: [u8; 24],
+    pub stencil_reference: u32,
     pub blend: vk::PipelineColorBlendAttachmentState,
     pub blend_constants: [f32; 4],
     pub cull: vk::CullModeFlags,
@@ -434,7 +479,17 @@ impl BinkScriptQuadRoute {
             };
             writes.push(DescriptorWrite { set: 0, binding: binding.binding, ty: binding.ty, sampler: vk::Sampler::null(), resource });
         }
-        let depth = vk::PipelineDepthStencilStateCreateInfo::default();
+        // r105: dynamic rendering requires the pipeline's attachment formats to
+        // equal the scope's views (VUID-vkCmdDraw-dynamicRenderingUnusedAttachments-08914
+        // depth, -08917 stencil; -08916: no stencil view -> stencil format UNDEFINED).
+        let depth = crate::startup_ui_menu_graphics::depth_stencil_state(inputs.depth_key, inputs.depth_format, inputs.stencil_reference)?;
+        let stencil_format = if inputs.depth_format != vk::Format::UNDEFINED
+            && crate::vk_formats::depth_aspects(inputs.depth_format).contains(vk::ImageAspectFlags::STENCIL)
+        {
+            inputs.depth_format
+        } else {
+            vk::Format::UNDEFINED
+        };
         let fixed = FixedGraphics {
             vertex_bindings: &[vk::VertexInputBindingDescription {
                 binding: 0,
@@ -449,8 +504,8 @@ impl BinkScriptQuadRoute {
             blend_constants: inputs.blend_constants,
             depth: &depth,
             color_formats: &[inputs.color_format],
-            depth_format: vk::Format::UNDEFINED,
-            stencil_format: vk::Format::UNDEFINED,
+            depth_format: inputs.depth_format,
+            stencil_format,
             samples: vk::SampleCountFlags::TYPE_1,
         };
         let vertex = upload(inputs.vertices, vk::BufferUsageFlags::VERTEX_BUFFER)?;
@@ -458,8 +513,11 @@ impl BinkScriptQuadRoute {
         let key = pipeline_key(
             vk::Handle::as_raw(device.handle()),
             inputs.color_format,
+            inputs.depth_format,
             &inputs.blend,
             inputs.blend_constants.map(f32::to_bits),
+            inputs.depth_key,
+            inputs.stencil_reference,
         );
         let p = self.route.finish_pipeline(
             device,
@@ -629,8 +687,7 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
     })?;
     ensure!(usize::from(recipe_key.pass_variation) == variation,
         "recipe {recipe} selects pass {} but 081A8BD5 binds pass {variation}", recipe_key.pass_variation);
-    ensure!(recipe_depth_format(index).is_none(),
-        "recipe {recipe} keys a D32S8 depth attachment; the ordered UI target binds colour only");
+    // r105: the recipe's keyed depth is checked against the bound pass below.
 
     // Draw state recorded at 051D8DF5 for this arm.
     let state = PENDING.with_borrow_mut(Option::take).context("no 051D8D30 state precedes this quad on this thread")?;
@@ -643,8 +700,17 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
         .with_context(|| format!("depth state id {} is not live", state.depth))?;
     let raster = unsafe { crate::startup_state_registry::raster_state(image_base, u32::from(state.raster))? }
         .with_context(|| format!("raster state id {} is not live", state.raster))?;
-    ensure!(!depth.depth_test && !depth.depth_write && !depth.stencil_test && !depth.depth_bounds,
-        "depth state {} tests or writes, but the UI target has no depth attachment", state.depth);
+    // r105: depth bounds has no lowering here; test/write without a bound depth
+    // is refused below once the pass is known.
+    ensure!(!depth.depth_bounds, "depth state {} enables the depth-bounds test (not served)", state.depth);
+    let depth_tests = depth.depth_test || depth.depth_write || depth.stencil_test;
+    ensure!((state.depth as usize) < crate::startup_ui_menu_graphics::POOL_IDS, "depth state id {} outside the interner pool", state.depth);
+    // The same raw key the Scaleform draw owner lowers (startup_sf_hal_draw).
+    let depth_key: [u8; 24] = unsafe {
+        image.add(SHIFT + crate::startup_ui_menu_graphics::DEPTH_TABLE + state.depth as usize * crate::startup_ui_menu_graphics::DEPTH_RECORD)
+            .cast::<[u8; 24]>()
+            .read_unaligned()
+    };
     ensure!(raster.polygon_mode == vk::PolygonMode::FILL && raster.cull_mode == vk::CullModeFlags::NONE
         && !raster.bias_enabled() && !raster.conservative,
         "raster state {} is outside the audited fill/no-cull/no-bias shape: {raster:?}", state.raster);
@@ -690,13 +756,20 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
             let scissor = frame.pending_scissor;
             let pass = frame.regular_pass.as_mut().context("missing selected pass")?;
             let ui = frame.regular_ui.as_ref().context("missing regular UI")?;
+            // r105: the pass may carry the engine depth record (r82/r86); the quad
+            // follows the bound pass instead of requiring colour only.
             ensure!(ui.frame == recording.key() && ui.frame == pass.frame && !ui.restored && ui.output.is_some()
-                && !pass.color_is_primary && pass.depth.is_none(),
-                "UI video quad is outside the ordinary pre-restore colour-only UI pass");
-            let (output, access) = pass.color.as_mut().context("missing UI colour")?;
+                && !pass.color_is_primary,
+                "UI video quad is outside the ordinary pre-restore UI pass");
+            let bound_depth = pass.depth.as_ref().map(|(t, _)| (t.binding().format, t.binding().title));
+            let depth_format = recipe_depth_agreement(recipe, index, bound_depth.map(|(f, _)| f))?;
+            ensure!(!depth_tests || bound_depth.is_some(),
+                "depth state {} tests or writes depth/stencil, but the UI pass has no depth attachment", state.depth);
+            let (output, access) = pass.color.as_ref().context("missing UI colour")?;
             let binding = output.binding();
             let output_view = binding.title;
-            ensure!(target == (output_view, 0), "bound native target {:#x}/{:#x} is not the UI colour {output_view:#x}", target.0, target.1);
+            let depth_view = bound_depth.map_or(0, |(_, title)| title);
+            ensure!(target == (output_view, depth_view), "bound native target {:#x}/{:#x} is not the UI colour {output_view:#x} / depth {depth_view:#x}", target.0, target.1);
             let recipe_format = crate::vk_formats::engine_format_to_vk(recipe_key.title_format, 0)
                 .context("recipe colour format")?.format;
             ensure!(binding.format == recipe_format && binding.samples == vk::SampleCountFlags::TYPE_1,
@@ -716,6 +789,9 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
                 projection: &projection,
                 source: &source,
                 color_format: binding.format,
+                depth_format,
+                depth_key,
+                stencil_reference: state.stencil_reference,
                 blend,
                 blend_constants: state.blend_constants.map(f32::from_bits),
                 cull: raster.cull_mode,
@@ -723,11 +799,8 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
                 viewport,
                 scissor,
             })?;
-            let next = AttachmentAccess {
-                layout: access.layout,
-                stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-                access: vk::AccessFlags2::COLOR_ATTACHMENT_READ | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
-            };
+            let output_image = *binding.image;
+            let output_format = binding.format;
             let mut retained: Vec<Lease> = vec![];
             {
                 let mut rec = Recording {
@@ -742,19 +815,17 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
                     },
                 };
                 unsafe { draws::prepare_reads(&mut rec, image_base, &draw)? };
-                let attachment = [rendering_attachment(*binding.view, next.layout)];
-                let scope = vk::RenderingInfo::default()
-                    .layer_count(1)
-                    .render_area(vk::Rect2D { offset: vk::Offset2D::default(), extent })
-                    .color_attachments(&attachment);
+                // The Scaleform draw owner's scope: colour plus the combined
+                // depth/stencil view when the pass binds one.
+                let color_title = NonZeroUsize::new(output_view).context("UI colour without a title identity")?;
+                let targets = ordinary_targets(&frame.commands, pass, color_title, NonZeroUsize::new(depth_view),
+                    vk::Rect2D { offset: vk::Offset2D::default(), extent })?;
                 unsafe {
-                    record_load_scope(device, recording.command_buffer(),
-                        &[reuse_attachment(*binding.image, binding.range, *access, next)], &scope,
+                    record_attachment_scope(device, &frame.commands, recording, pass, &targets,
                         || draws::record_in_scope(&mut rec, &draw))?;
                 }
             }
-            *access = next;
-            let output_image = *binding.image;
+
             frame.commands.retain(recording.key(), Arc::new(retained))?;
             // The thunk owns 081A8A40's entry; the engine site is its caller's call
             // (051D9200's draw, return ReturnRetailUiVideoFrameTextureDraw).
@@ -763,7 +834,8 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
                     .chain(&[call.return_elf as u64])
                     .owner("bink.ui_video_quad")
                     .u("count", VERTEX_COUNT as u64)
-                    .target(vk::Handle::as_raw(output_image), binding.format.as_raw(), extent.width, extent.height)
+                    .target(vk::Handle::as_raw(output_image), output_format.as_raw(), extent.width, extent.height)
+                    .u("depth_format", depth_format.as_raw() as u64)
                     .x("source_backing", call.texture as u64)
                     .x("movie", u64::from(hash))
                     .u("variation", variation as u64)

@@ -217,8 +217,39 @@ impl Drop for Gpu {
 /// 8x8 RGBA8 target and compares every pixel with a CPU reference of the
 /// stock program: sRGB view decode, vertex colour multiply, PS sRGB encode,
 /// SRC_ALPHA/ONE_MINUS_SRC_ALPHA blend over the prior target content.
+/// r105: the recipe's keyed depth must equal the bound pass's depth (GPU-free).
+#[test]
+fn recipe_depth_follows_the_bound_pass() {
+    let d32s8 = Some(vk::Format::D32_SFLOAT_S8_UINT);
+    // Recipe slot 13 (index 12, the title's selector 13 from 051D9200) keys 0x14.
+    let index = recipe_index(13).unwrap();
+    assert_eq!(recipe_depth_agreement(13, index, d32s8).unwrap(), vk::Format::D32_SFLOAT_S8_UINT);
+    let err = recipe_depth_agreement(13, index, None).unwrap_err().to_string();
+    assert!(err.contains("recipe 13") && err.contains("D32_SFLOAT_S8_UINT") && err.contains("depth None"), "{err}");
+    for recipe in 8u8..=11 {
+        let index = recipe_index(recipe).unwrap();
+        assert_eq!(recipe_depth_agreement(recipe, index, None).unwrap(), vk::Format::UNDEFINED);
+        let err = recipe_depth_agreement(recipe, index, d32s8).unwrap_err().to_string();
+        assert!(err.contains(&format!("recipe {recipe}")) && err.contains("None") && err.contains("D32_SFLOAT_S8_UINT"), "{err}");
+    }
+    // Recipes 0..=7 key 0x14 too.
+    assert!(recipe_depth_agreement(0, 0, d32s8).is_ok());
+}
+
 #[test]
 fn lowered_pass_draws_the_source_texture_on_the_real_device() -> Result<()> {
+    draw_fixture(false)
+}
+
+/// r105: the same quad recorded with a D32_SFLOAT_S8_UINT attachment bound (the
+/// recipe-13 pass shape) and the pipeline naming it; the depth key is the
+/// all-zero (no test, no write) state and the stencil reference 0xff (r105a log).
+#[test]
+fn lowered_pass_draws_with_the_regular_depth_bound() -> Result<()> {
+    draw_fixture(true)
+}
+
+fn draw_fixture(with_depth: bool) -> Result<()> {
     let Some(path) = fixture_fxdb() else {
         eprintln!("bink_script_im Vulkan fixture skipped: no mounted FXDB");
         return Ok(());
@@ -327,6 +358,50 @@ fn lowered_pass_draws_the_source_texture_on_the_real_device() -> Result<()> {
         std::ptr::copy_nonoverlapping(texels.as_flattened().as_ptr(), mapped.cast::<u8>(), texels.as_flattened().len());
         device.unmap_memory(staging_memory);
 
+        // r105: the regular depth (engine 0x14 = D32_SFLOAT_S8_UINT), both planes.
+        let ds_format = vk::Format::D32_SFLOAT_S8_UINT;
+        let ds_range = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL)
+            .level_count(1)
+            .layer_count(1);
+        let depth = if with_depth {
+            let features = instance.get_physical_device_format_properties(physical, ds_format).optimal_tiling_features;
+            if !features.contains(vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT) {
+                eprintln!("bink_script_im depth fixture skipped: D32_SFLOAT_S8_UINT is not an attachment format here");
+                return Ok(());
+            }
+            let image = device.create_image(
+                &vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(ds_format)
+                    .extent(vk::Extent3D { width: W, height: W, depth: 1 })
+                    .mip_levels(1)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT),
+                None,
+            )?;
+            let memory = choose(device.get_image_memory_requirements(image), vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
+            device.bind_image_memory(image, memory, 0)?;
+            let view = device.create_image_view(
+                &vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::TYPE_2D).format(ds_format).subresource_range(ds_range),
+                None,
+            )?;
+            gpu.objects.push(Box::new(move |d: &ash::Device| {
+                d.destroy_image_view(view, None);
+                d.destroy_image(image, None);
+                d.free_memory(memory, None);
+            }));
+            Some((image, view))
+        } else {
+            None
+        };
+        let ds_access = AttachmentAccess {
+            layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            stage: vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
+            access: vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
+        };
+
         let mut commands = crate::startup_frame_commands::FrameCommands::new(&device, device.get_device_queue(family, 0), family)?;
         let frame = commands.begin(8)?.context("fixture recording busy")?;
         let cb = frame.command_buffer();
@@ -374,6 +449,15 @@ fn lowered_pass_draws_the_source_texture_on_the_real_device() -> Result<()> {
             .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: prior } })];
         record_load_scope(&device, cb, &[reuse_attachment(target, range, undefined, color)],
             &vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&init), || Ok(()))?;
+        if let Some((ds_image, ds_view)) = depth {
+            // The regular depth arrives cleared (far plane, stencil 0).
+            let clear = rendering_attachment(ds_view, ds_access.layout)
+                .load_op(vk::AttachmentLoadOp::CLEAR)
+                .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } });
+            record_load_scope(&device, cb, &[reuse_attachment(ds_image, ds_range, undefined, ds_access)],
+                &vk::RenderingInfo::default().layer_count(1).render_area(area).depth_attachment(&clear).stencil_attachment(&clear),
+                || Ok(()))?;
+        }
 
         // Owner inputs: identity camera blocks put clip = position; the
         // projection block carries its matrix at +0x160 as the camera owner does.
@@ -413,6 +497,9 @@ fn lowered_pass_draws_the_source_texture_on_the_real_device() -> Result<()> {
             projection: &projection,
             source: &source_binding,
             color_format: vk::Format::R8G8B8A8_UNORM,
+            depth_format: if with_depth { ds_format } else { vk::Format::UNDEFINED },
+            depth_key: [0; 24],
+            stencil_reference: 0xff,
             blend,
             blend_constants: [1.0; 4],
             cull: vk::CullModeFlags::NONE,
@@ -435,9 +522,15 @@ fn lowered_pass_draws_the_source_texture_on_the_real_device() -> Result<()> {
             };
             draws::prepare_reads(&mut rec, image_base, &draw)?;
             let attachment = [rendering_attachment(target_view, color.layout)];
-            record_load_scope(&device, cb, &[reuse_attachment(target, range, color, color)],
-                &vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&attachment),
-                || draws::record_in_scope(&mut rec, &draw))?;
+            let mut scope = vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&attachment);
+            let ds_info = depth.map(|(_, view)| rendering_attachment(view, ds_access.layout));
+            let mut barriers = vec![reuse_attachment(target, range, color, color)];
+            if let (Some((ds_image, _)), Some(info)) = (depth, ds_info.as_ref()) {
+                // Combined depth/stencil: one view for both planes, as the UI scope binds it.
+                scope = scope.depth_attachment(info).stencil_attachment(info);
+                barriers.push(reuse_attachment(ds_image, ds_range, ds_access, ds_access));
+            }
+            record_load_scope(&device, cb, &barriers, &scope, || draws::record_in_scope(&mut rec, &draw))?;
         }
         commands.retain(frame.key(), Arc::new(retained))?;
         let copy = AttachmentAccess {
@@ -501,7 +594,7 @@ fn lowered_pass_draws_the_source_texture_on_the_real_device() -> Result<()> {
                 assert!(got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2), "pixel ({x},{y}): got {got:?}, want {want:?}");
             }
         }
-        eprintln!("bink_script_im Vulkan fixture: 64 pixels within {worst} of the CPU reference");
+        eprintln!("bink_script_im Vulkan fixture (depth {with_depth}): 64 pixels within {worst} of the CPU reference");
     }
     Ok(())
 }
