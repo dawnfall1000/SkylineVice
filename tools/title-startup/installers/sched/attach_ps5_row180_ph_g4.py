@@ -286,8 +286,11 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
         fence(site, bytes.fromhex(hex_bytes), nested_flag)
     for site, hex_bytes, join in _C17_FENCES:
         fence(site, bytes.fromhex(hex_bytes), join=join)
-    for site, hex_bytes in _C16_FENCES:
-        fence(site, bytes.fromhex(hex_bytes), iat[_C16_FLAG])
+    # r203: the 40 loads of CascadeShadowClassifierOwner 0BE846A8 run stock (bytes are
+    # still checked above). They were UD2 fences on any read once a native C16 root
+    # existed; the first one reached (0621E88C, boot r202a) only updates CPU parameters
+    # of the owner (+0xF0, +0x11C). Readers that need the native roots get owners at
+    # their bind/dispatch primitives, not a trap on the owner cell.
 
     for patch in patches:
         app_retarget(*patch)
