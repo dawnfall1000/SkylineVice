@@ -355,6 +355,11 @@ mod tests {
                     owner: allocator,
                     segment,
                     region,
+                    class: if region >= RESOURCE_CLASS {
+                        super::super::ScratchClass::ResourceStaging
+                    } else {
+                        super::super::ScratchClass::Cpu
+                    },
                     logical_bytes: bytes,
                     reservation,
                     lane,
