@@ -256,7 +256,6 @@ static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock:
     sv_core::sym!("PrimKeyedtargetArmReturn03FD1681") as u32, // 03FD1681
     sv_core::sym!("PrimKeyedtargetArmReturn03FD16F6") as u32, // 03FD16F6
     sv_core::sym!("PrimKeyedtargetArmReturn03FD177D") as u32, // 03FD177D
-    sv_core::sym!("PrimKeyedtargetArmReturn040B9C96") as u32, // 040B9C96
     sv_core::sym!("PrimKeyedtargetAddress040C3B34") as u32, // 040C3B34
     sv_core::sym!("PrimKeyedtargetArmReturn040C3B71") as u32, // 040C3B71
     sv_core::sym!("PrimKeyedtargetArmReturn040C3BD2") as u32, // 040C3BD2
@@ -308,20 +307,6 @@ static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock:
     sv_core::sym!("PrimKeyedtargetArmReturn06480577") as u32, // 06480577
     sv_core::sym!("PrimKeyedtargetArmReturn064805E9") as u32, // 064805E9
     sv_core::sym!("PrimKeyedtargetArmReturn0648065B") as u32, // 0648065B
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE186") as u32, // 064AE186
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE1C6") as u32, // 064AE1C6
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE206") as u32, // 064AE206
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE277") as u32, // 064AE277
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE2E8") as u32, // 064AE2E8
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE379") as u32, // 064AE379
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE422") as u32, // 064AE422
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE4CB") as u32, // 064AE4CB
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE574") as u32, // 064AE574
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE649") as u32, // 064AE649
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE6F9") as u32, // 064AE6F9
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE7A6") as u32, // 064AE7A6
-    sv_core::sym!("PrimKeyedtargetArmReturn064AE872") as u32, // 064AE872
-    sv_core::sym!("PrimKeyedtargetArmReturn064AEABF") as u32, // 064AEABF
     sv_core::sym!("Row179PostEffectsRow179PostEffectsSite10") as u32, // 064B0D89
     ];
     v.sort_unstable();
@@ -402,7 +387,6 @@ static ROOT_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::ne
     sv_core::sym!("PrimTexfamilySite04239B6C") as u32, // 04239B6C
     sv_core::sym!("PrimTexfamilySite04239C2E") as u32, // 04239C2E
     sv_core::sym!("PrimTexfamilySite04239E0F") as u32, // 04239E0F
-    sv_core::sym!("PrimTexfamilySite064AE926") as u32, // 064AE926
     ];
     v.sort_unstable();
     v
@@ -1930,7 +1914,7 @@ mod tests {
         assert!(!listed(&TEXTURE_ARM_RETURNS, *KEY650_RETURN));
         assert_eq!(
             (TEXTURE_ARM_RETURNS.len(), KEY650_ARM_OUTER_RETURNS.len(), BUFFER_ARM_RETURNS.len(), ROOT_ARM_RETURNS.len()),
-            (166, 4, 10, 41)
+            (151, 4, 10, 40)
         );
     }
 

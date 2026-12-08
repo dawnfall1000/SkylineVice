@@ -11,7 +11,6 @@ use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_map_states::{MapColorKey, MapDepthStencilKey};
-use crate::startup_targets::startup_mirror_targets::mirror_view_header_format;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -319,9 +318,18 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror(image: *mut 
     .unwrap_or(2)
 }
 
+/// Header byte `+0x13` of the engine view record a mirror slot holds: the field the stock
+/// view wrappers read (`movzx eax, byte [r15+13h]` at 064AE3A8..064AE7D5). Phase 2 (family
+/// 'world'): the attachments and views are stock records whose native halves the keyed-target
+/// and texture-family owners key by record, so the CPU field is read, never a descriptor word.
+fn view_header_format(slot: usize, record: usize) -> Result<u8> {
+    ensure!(record != 0, "deferred mirror slot {slot:#x} holds no view record");
+    Ok(unsafe { ((record + 0x13) as *const u8).read() })
+}
+
 /// Stock fallback on 0, native rejoin at 0699C9FC on 1, invalid state on 2.
 /// The byte-checked hook supplies the mapped title image. Formats come
-/// from the original slots as validated by the native view owner.
+/// from the engine view records in the original slots.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror_recipes(
     image: *const u8,
@@ -340,7 +348,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror_recipes(
             sv_core::sym!("Pending181MirrorFormatSlot4") + current * 8,
         ]) {
             let token = unsafe { image.add(slot + 0x10000).cast::<usize>().read_unaligned() };
-            *format = mirror_view_header_format(slot, token)?;
+            *format = view_header_format(slot, token)?;
         }
         let mut active = MIRROR.lock().ok().context("mirror lock poisoned")?;
         let owner = active.as_mut().context("missing mirror owner")?;

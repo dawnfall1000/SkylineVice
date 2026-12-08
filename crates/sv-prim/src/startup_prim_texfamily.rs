@@ -2478,7 +2478,7 @@ static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     (sv_core::sym!("PrimTexfamilySite04238FF2") as u32), (sv_core::sym!("PrimTexfamilySite0423902F") as u32), (sv_core::sym!("PrimTexfamilySite04239054") as u32), (sv_core::sym!("ArenaAttachSite367") as u32), (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
     (sv_core::sym!("PrimTexfamilySite042395B4") as u32), (sv_core::sym!("PrimTexfamilySite042397B4") as u32), (sv_core::sym!("PrimTexfamilySite0423999D") as u32), (sv_core::sym!("PrimTexfamilySite04239B6C") as u32), (sv_core::sym!("PrimTexfamilySite04239C2E") as u32), (sv_core::sym!("PrimTexfamilySite04239E0F") as u32),
     (sv_core::sym!("PrimTexfamilySite062B7295") as u32), (sv_core::sym!("PrimTexfamilySite062B748D") as u32),
-    (sv_core::sym!("PrimTexfamilySite064AE926") as u32), (sv_core::sym!("PrimTexfamilySite064AEAF9") as u32), (sv_core::sym!("PrimTexfamilySite064EF62E") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32),
+    (sv_core::sym!("PrimTexfamilySite064EF62E") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32),
 ]; v.sort_unstable(); v });
 
 #[cfg(test)]
