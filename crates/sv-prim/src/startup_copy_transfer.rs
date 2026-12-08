@@ -1,12 +1,12 @@
 //! Transfer arms of RendererCopyRegion (ELF 0026A900), before console-address/DMA preparation.
 use super::{
-    CTX_DEFERRED, CopyImage, NativeBinding, OBJECT_KIND, Region, chokes, owners, rd, upload,
+    chokes, owners, rd, upload, CopyImage, NativeBinding, Region, CTX_DEFERRED, OBJECT_KIND,
 };
 use crate::startup_prim_misc;
 use crate::startup_prim_rawview::RootBacking;
 use crate::startup_prim_texfamily;
 use crate::startup_toolkit_ops::{self as toolkit, BufferRange};
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use ash::vk;
 
 fn record_on_owner(
@@ -29,20 +29,35 @@ fn bounds(offset: u64, size: u64, capacity: u64) -> Result<()> {
     Ok(())
 }
 
-fn buffer_root(image: usize, object: usize) -> Result<Option<RootBacking>> {
+pub fn buffer_root(image: usize, object: usize) -> Result<Option<RootBacking>> {
     if let Some(root) = crate::host_services::copy_buffer_root(image, object) {
         return Ok(Some(root));
     }
-    Ok(startup_prim_misc::copy_root(image, object)?.map(|(lease, size)| RootBacking {
-        buffer: lease.handle(), base: 0, size, generation: 0, lease,
-    }))
+    Ok(
+        startup_prim_misc::copy_root(image, object)?.map(|(lease, size)| RootBacking {
+            buffer: lease.handle(),
+            base: 0,
+            size,
+            generation: 0,
+            lease,
+        }),
+    )
 }
 
 fn copy_window(root: &RootBacking, offset: u64, size: u64) -> Result<BufferRange> {
     bounds(offset, size, root.size)?;
-    let absolute = root.base.checked_add(offset).context("copy base plus offset overflows")?;
-    absolute.checked_add(size).context("copy absolute end overflows")?;
-    Ok(BufferRange { buffer: root.buffer, offset: absolute, size: root.size - offset })
+    let absolute = root
+        .base
+        .checked_add(offset)
+        .context("copy base plus offset overflows")?;
+    absolute
+        .checked_add(size)
+        .context("copy absolute end overflows")?;
+    Ok(BufferRange {
+        buffer: root.buffer,
+        offset: absolute,
+        size: root.size - offset,
+    })
 }
 
 /// The Toolkit's post-copy dependency handles the next same-lane operation.
@@ -60,6 +75,93 @@ fn before_copy(rec: &chokes::Recording<'_>) {
             &vk::DependencyInfo::default().memory_barriers(std::slice::from_ref(&barrier)),
         );
     }
+}
+
+/// Copy engine CPU bytes to an already-resolved root on the caller's recording.
+/// Does not inspect guest context, choose a recorder, or retain guest memory.
+pub fn record_cpu_buffer_copy(
+    image: usize,
+    root: &RootBacking,
+    offset: u64,
+    bytes: &[u8],
+    rec: &mut chokes::Recording<'_>,
+) -> Result<()> {
+    record_cpu_buffer_copy_with(root, offset, bytes, rec, |bytes| {
+        upload(image, bytes, vk::BufferUsageFlags::TRANSFER_SRC)
+    })
+}
+
+fn record_cpu_buffer_copy_with(
+    root: &RootBacking,
+    offset: u64,
+    bytes: &[u8],
+    rec: &mut chokes::Recording<'_>,
+    stage: impl FnOnce(&[u8]) -> Result<super::BufferSlice>,
+) -> Result<()> {
+    let staging = stage_cpu(root, offset, bytes, stage)?;
+    let source = BufferRange {
+        buffer: staging.buffer,
+        offset: staging.offset,
+        size: staging.range,
+    };
+    let size = bytes.len() as u64;
+    let target = validate_buffer_copy(root, offset, &source, size)?;
+    record_buffer_copy(rec, &source, &target, size, &staging.lease, &root.lease)
+}
+
+fn stage_cpu(
+    root: &RootBacking,
+    offset: u64,
+    bytes: &[u8],
+    stage: impl FnOnce(&[u8]) -> Result<super::BufferSlice>,
+) -> Result<super::BufferSlice> {
+    let size = bytes.len() as u64;
+    ensure!(
+        (1..=u64::from(u32::MAX)).contains(&size),
+        "unsupported DMA size"
+    );
+    bounds(offset, size, root.size)?;
+    stage(bytes)
+}
+
+fn validate_buffer_copy(
+    to: &RootBacking,
+    offset: u64,
+    source: &BufferRange,
+    size: u64,
+) -> Result<BufferRange> {
+    bounds(offset, size, to.size)?;
+    ensure!(
+        size <= source.size && source.offset.checked_add(size).is_some(),
+        "invalid transfer source range"
+    );
+    let target = copy_window(to, offset, size)?;
+    ensure!(
+        source.buffer != target.buffer
+            || source.offset + size <= target.offset
+            || target.offset + size <= source.offset,
+        "raw copy has overlapping buffer ranges"
+    );
+    Ok(target)
+}
+
+fn record_buffer_copy(
+    rec: &mut chokes::Recording<'_>,
+    source: &BufferRange,
+    target: &BufferRange,
+    size: u64,
+    source_lease: &chokes::Lease,
+    target_lease: &chokes::Lease,
+) -> Result<()> {
+    // Vulkan Copies: vkCmdCopyBuffer-{size-00115,size-00116,pRegions-00117}
+    // requires in-bounds, non-overlapping regions. The pre-copy barrier orders
+    // prior uses; Toolkit's range barrier makes transfer writes visible to
+    // the next use (Vulkan Synchronization: memory dependencies).
+    (rec.retain)(source_lease.clone())?;
+    (rec.retain)(target_lease.clone())?;
+    before_copy(rec);
+    toolkit::copy_buffer(rec, source, target, size)?;
+    Ok(())
 }
 
 fn texture_box(region: &Region, extent: vk::Extent3D) -> Result<(vk::Offset3D, vk::Extent3D)> {
@@ -256,7 +358,10 @@ pub(super) unsafe fn try_copy(
             "invalid DMA source"
         );
         let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, size as usize) };
-        let staging = upload(image, bytes, vk::BufferUsageFlags::TRANSFER_SRC)?;
+        // Keep legacy staging and validation before the deferred recorder.
+        let staging = stage_cpu(&to, dst_offset, bytes, |bytes| {
+            upload(image, bytes, vk::BufferUsageFlags::TRANSFER_SRC)
+        })?;
         (
             BufferRange {
                 buffer: staging.buffer,
@@ -287,33 +392,18 @@ pub(super) unsafe fn try_copy(
             size != 0 && size <= 0xfffff0 && (size | offset | dst_offset) % 16 == 0,
             "raw copy is not an exact 16-byte block range"
         );
-        (
-            copy_window(&from, offset, size)?,
-            size,
-            from.lease,
-        )
+        (copy_window(&from, offset, size)?, size, from.lease)
     };
-    bounds(dst_offset, size, size_dst)?;
-    ensure!(
-        size <= source.size && source.offset.checked_add(size).is_some(),
-        "invalid transfer source range"
-    );
-    let target = copy_window(&to, dst_offset, size)?;
-    ensure!(
-        source.buffer != target.buffer
-            || source.offset + size <= target.offset
-            || target.offset + size <= source.offset,
-        "raw copy has overlapping buffer ranges"
-    );
+    let target = validate_buffer_copy(&to, dst_offset, &source, size)?;
     record_on_owner(image, ctx, &mut |rec| {
-        (rec.retain)(source_lease.clone())?;
-        (rec.retain)(to.lease.clone())?;
-        before_copy(rec);
-        toolkit::copy_buffer(rec, &source, &target, size)?;
-        Ok(())
+        record_buffer_copy(rec, &source, &target, size, &source_lease, &to.lease)
     })?;
     Ok(true)
 }
+
+#[cfg(all(test, feature = "fixture-support"))]
+#[path = "startup_copy_transfer_fixture.rs"]
+mod fixture;
 
 #[cfg(test)]
 mod tests {
@@ -329,8 +419,11 @@ mod tests {
     #[test]
     fn copy_window_applies_the_slice_base_after_logical_bounds() {
         let root = RootBacking {
-            buffer: vk::Buffer::null(), base: 0x400, size: 0x80,
-            generation: 1, lease: std::sync::Arc::new(()),
+            buffer: vk::Buffer::null(),
+            base: 0x400,
+            size: 0x80,
+            generation: 1,
+            lease: std::sync::Arc::new(()),
         };
         let range = copy_window(&root, 0x10, 0x70).unwrap();
         assert_eq!((range.offset, range.size), (0x410, 0x70));

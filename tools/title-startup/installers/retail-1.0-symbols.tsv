@@ -2406,6 +2406,29 @@ CheckRetailSplineLegacyRingPressure	site	0x02871766	7	4d8ba718210100	R107: legac
 RolloverRetailSplineLegacyRing	site	0x028717e0	5	e89b5998fe	R107: 011F7180(ctx, 1) only on legacy ring pressure
 InvalidateRetailSplineLegacyComputeContext	site	0x01202760	16	554889e541574156535048c78718e801	R107: legacy ctx and TLS dirty propagation; not native bind state
 RetailSplineLutStepNumerator	data	0x09c94c48	8	000000000000f03f	R107: little-endian f64 1.0
+FlushRetailPedSkinningWorkspaceUploads	function	0x00267740	6	554889e54157	R115: native flush entry; stock with live TLS context
+StageRetailPedSkinningWorkspaceUpdates	function	0x0197dd10	8	554889e541574156	R115: stages workspace records and increments counts
+FlushPedSkinWorkspaceInRegularCallback	site	0x0113c987	5	e8b4ad12ff	R115: call 00267740; ignores its return
+FlushPedSkinWorkspaceInAlternateCallback	site	0x05308cbb	5	e880eaf5fa	R115: call 00267740; ignores its return
+FlushPedSkinWorkspaceInHairKeyTransfer	site	0x06f6f760	5	e8db7f2ff9	R115: call 00267740; ignores its return
+PedSkinWorkspaceFlushEnabled	global	0x0b9ab73c	0		R115: first regular callback gate, byte in zero-fill
+PedSkinWorkspaceInitialized	global	0x0b9aded8	0		R115: second regular callback gate, byte set by 063D7FB0
+SkinWorkspace1Lock	global	0x0b9adc40	0		R115: queue 1 lock byte
+SkinWorkspace1Buffer	global	0x0b9ad9e0	0		R115: queue 1 native-backed engine object cell
+SkinWorkspace1Count	global	0x0b9adc0c	0		R115: queue 1 pending u32 count
+SkinWorkspace1List	global	0x0b9adc10	0		R115: queue 1 staged list, stride F10, copy F00
+SkinWorkspace2Lock	global	0x0d796770	0		R115: queue 2 lock byte
+SkinWorkspace2Buffer	global	0x0d796510	0		R115: queue 2 native-backed engine object cell
+SkinWorkspace2Count	global	0x0d79673c	0		R115: queue 2 pending u32 count
+SkinWorkspace2List	global	0x0d796740	0		R115: queue 2 staged list, stride FE0, copy FD0
+SkinWorkspace3Lock	global	0x0b9ad9b8	0		R115: queue 3 lock byte
+SkinWorkspace3Buffer	global	0x0b9ad758	0		R115: queue 3 native-backed engine object cell
+SkinWorkspace3Count	global	0x0b9ad984	0		R115: queue 3 pending u32 count
+SkinWorkspace3List	global	0x0b9ad988	0		R115: queue 3 staged list, stride 98, copy 88
+SkinWorkspace4Lock	global	0x0b9adec0	0		R115: queue 4 lock byte
+SkinWorkspace4Buffer	global	0x0b9adc60	0		R115: queue 4 native-backed engine object cell
+SkinWorkspace4Count	global	0x0b9ade8c	0		R115: queue 4 pending u32 count
+SkinWorkspace4List	global	0x0b9ade90	0		R115: queue 4 staged list, stride 58, copy 44
 WitnessR36C2WitnessBillboardMaterialItem27	site	0x028c6e80	16	554889e54157415641554154534881ec	tools/boot/r36_c2_witness.py:82 (billboard_material_item)
 WitnessR36C2WitnessBillboardIndexedPublish28	site	0x028c7274	16	49894a580f1f840000000000498b028b	tools/boot/r36_c2_witness.py:84 (billboard_indexed_publish)
 WitnessR51S11ProbesZ4NonindexedReservation43	site	0x028c72ef	16	f00fc1501c41895274e97d0000004989	tools/boot/r51_s11_probes.py:203 (z4_nonindexed_reservation)

@@ -160,6 +160,7 @@ from installers.frame.attach_ps5_nested_display_buffers import EXPORTS as NESTED
 from installers.frame.attach_ps5_nested_display_dimensions import EXPORTS as NESTED_DISPLAY_DIMENSIONS, install_nested_display_dimensions
 from installers.frame.attach_ps5_nested_display_grid_buffers import EXPORTS as NESTED_DISPLAY_GRID_BUFFERS, install_nested_display_grid_buffers
 from installers.post.attach_ps5_row179_post_effects import EXPORTS as ROW179_POST_EFFECTS, install_row179_post_effects
+from installers.sched.attach_ps5_skin_flush import EXPORTS as SKIN_FLUSH, install_skin_flush
 from installers.post.attach_ps5_row179_postfx_history import EXPORTS as ROW179_POSTFX_HISTORY, install_row179_postfx_history
 from installers.post.attach_ps5_row179_sweep import GROUP_EXPORTS as ROW179_SWEEP_EXPORTS, install_row179_sweep
 from installers.post.attach_ps5_row179_taa import EXPORTS as ROW179_TAA, install_row179_taa
@@ -644,7 +645,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         TXD_VIEW_EDGE,
         TXD_SCATTER,
     ) + (
-        ROW179_TAA + ROW179_POST_EFFECTS + ROW179_DEPTH_OF_FIELD + ROW179_BLURRED_HEAT
+        ROW179_TAA + ROW179_POST_EFFECTS + ROW179_DEPTH_OF_FIELD + ROW179_BLURRED_HEAT + SKIN_FLUSH
         + ROW179_POSTFX_HISTORY + ROW179_DISPLAY_DIRECT + ROW179_DISPLAY_DIRECT_SUFFIX
         + ROW179_DISPLAY_CONTEXT + ROW179_LENS_FLARES + TRAIL_GEOMETRY
         + ROW179_LENS_RECIPES
@@ -4713,6 +4714,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_skin_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_blurred_heat(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_postfx_history(scene_code, scene_code_rva, export_iat_rva, app_retarget)

@@ -234,6 +234,9 @@ pub(crate) use sv_prim::startup_prim_typedgrid;
 #[path = "post/startup_ambient_compute.rs"]
 mod startup_ambient_compute;
 #[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/startup_skin_flush.rs"]
+mod startup_skin_flush;
+#[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_ambient_sky.rs"]
 mod startup_ambient_sky;
 #[path = "sched/startup_postgroup_sites.rs"]

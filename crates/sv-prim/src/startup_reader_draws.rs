@@ -1521,7 +1521,7 @@ fn subresource(sub: u32, img: &CopyImage) -> Result<Option<(u32, u32)>> {
 
 #[cfg(not(reader_chokes_fixture))]
 #[path = "startup_copy_transfer.rs"]
-mod copy_transfer;
+pub mod copy_transfer;
 
 #[cfg(not(reader_chokes_fixture))]
 #[path = "startup_mipgen.rs"]
