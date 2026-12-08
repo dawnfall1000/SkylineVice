@@ -202,7 +202,9 @@ mod tests {
         assert!(unsafe { default_target(image, hal.as_ptr().addr(), frame.as_ptr().addr(), &mut out) }.is_err());
         // Mapped caller, no ordered UI frame on this thread: stock null route, nothing supplied.
         hal[HAL_CONTEXT..HAL_CONTEXT + 8].copy_from_slice(&0usize.to_le_bytes());
-        let frame = [0usize, image + PE + *BEGIN_DISPLAY_RETURN];
+        // Independent literal from the ELF disassembly: `00514750 call 0050E380`, return 00514755.
+        assert_eq!(*BEGIN_DISPLAY_RETURN, 0x0051_4755);
+        let frame = [0usize, image + PE + 0x0051_4755];
         let status = unsafe { default_target(image, hal.as_ptr().addr(), frame.as_ptr().addr(), &mut out) };
         assert_eq!(status.unwrap(), STOCK_NULL);
         assert_eq!(out, [0, 0]);

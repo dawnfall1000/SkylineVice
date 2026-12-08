@@ -207,10 +207,17 @@ unsafe fn check_hal(image: usize, hal: usize) -> Result<u32> {
         );
     }
     let flags: u32 = unsafe { read(hal + 0x5c) };
+    // r82c: u8 hal+9F00 is not a pending flush. Its only writers are 0050E380
+    // itself (0 at 0050E3B7 on entry, 1 at 0050E471 after the default render
+    // target block), the inlined twin 08CF7900 (0 at entry, 1 at 08CF794D) and the
+    // constructor (03F78F6F). 1 is the stock value inside BeginScene after the
+    // default target push (stock probe sf12 at 0050E109: +9F00 = 1); 0 when the
+    // block was skipped (non-empty surface stack). It has no console meaning and
+    // is no longer checked. +9F6B (saved ctx primitive, 0xFF = none) still must be
+    // clear: the null context saved nothing.
     ensure!(
-        unsafe { read::<u8>(hal + 0x9f00) } == 0
-            && unsafe { read::<u8>(hal + 0x9f6b) } == NO_SAVED_PRIMITIVE,
-        "child begin has a pending context flush or an unmatched saved primitive"
+        unsafe { read::<u8>(hal + 0x9f6b) } == NO_SAVED_PRIMITIVE,
+        "child begin has an unmatched saved primitive (hal+9F6B)"
     );
     Ok(flags)
 }
@@ -464,6 +471,29 @@ mod tests {
 
     fn table(i: usize) -> u16 {
         0x100 + i as u16
+    }
+
+    #[test]
+    fn check_hal_admits_the_live_default_target_byte() {
+        let image = 0x9_0000_0000usize;
+        let mut vt = vec![0usize; 0x2d0 / 8 + 1];
+        for (slot, elf) in *HAL_SLOTS {
+            vt[slot / 8] = image + PE + elf;
+        }
+        let mut hal = vec![0u8; 0xa000];
+        hal[..8].copy_from_slice(&vt.as_ptr().addr().to_le_bytes());
+        hal[0x5c..0x60].copy_from_slice(&0xbu32.to_le_bytes());
+        hal[0x9f6b] = NO_SAVED_PRIMITIVE;
+        let h = hal.as_ptr().addr();
+        for f00 in [0u8, 1] {
+            hal[0x9f00] = f00; // stock sf12: 1 at 0050E109 after the 0050E471 store
+            assert_eq!(unsafe { check_hal(image, h) }.unwrap(), 0xb);
+        }
+        hal[0x9f6b] = 4; // a saved primitive the null context never produced
+        assert!(unsafe { check_hal(image, h) }.is_err());
+        hal[0x9f6b] = NO_SAVED_PRIMITIVE;
+        hal[0x9ba0] = 1;
+        assert!(unsafe { check_hal(image, h) }.is_err());
     }
 
     #[test]
