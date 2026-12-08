@@ -135,14 +135,26 @@ pub fn storage_geometry(hw_format: u32) -> Option<(u32, [u32; 2])> {
     txd_storage_geometry(u8::try_from(hw_format).ok()?)
 }
 
-/// Kinds/formats the native owner can serve: 2D or 2D array, single sample, a vk_formats
+/// Creation flags of a streamed backing (03005990: r8 = 8) and request dword 0 of its view
+/// rebuild (0133FEE0: 2): the TXD sampled-view precondition `(texture flags, selector) ==
+/// (0x8, 2)` is fed with these, since a streamed record has no TXD texture +0xE / +0x4C.
+pub const STREAMED_VIEW_FLAGS: u16 = 0x8;
+pub const STREAMED_VIEW_SELECTOR: u16 = 2;
+
+/// Sampled Vulkan format and component mapping of a streamed texture: the TXD sampled mapping
+/// (`resolve_txd_sampled_view`), as streamed textures are sampled-only resident chains.
+pub fn sampled_view(fmt: u8) -> Result<crate::startup_txd_view::TxdSampledView> {
+    crate::startup_txd_view::resolve_txd_sampled_view(fmt, STREAMED_VIEW_FLAGS, STREAMED_VIEW_SELECTOR)
+}
+
+/// Kinds/formats the native owner can serve: 2D or 2D array, single sample, a TXD sampled
 /// mapping and a verified storage geometry.
 pub fn lowerable(d: &Desc, hw_format: u32) -> Result<(), &'static str> {
     if d.kind != 1 || d.samples != 0 {
         return Err("kind/samples not a thin 2D (array) texture");
     }
-    if sv_vkcore::vk_formats::engine_format_to_vk(d.fmt, 0).is_none() {
-        return Err("engine format not in vk_formats");
+    if sampled_view(d.fmt).is_err() {
+        return Err("engine format has no TXD sampled mapping");
     }
     if storage_geometry(hw_format).is_none() {
         return Err("no verified storage geometry for the base format");
@@ -242,11 +254,18 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
         });
         return Ok(());
     }
-    let Some((native, fresh)) = tex::streamed_backing_for(image, backing, &d)? else {
-        sv_core::startup_guard_log::observe_once("streamed texture native image unavailable", u64::from(d.fmt), || {
-            format!("fmt {:#x} {}x{}x{} mips {}: the device cannot create it; stock only", d.fmt, d.w, d.h, d.cnt, d.mips)
-        });
-        return Ok(());
+    let sampled = sampled_view(d.fmt)?;
+    let (native, fresh) = match tex::streamed_backing_for(image, backing, &d, sampled.format, sampled.components)? {
+        Ok(pair) => pair,
+        Err(reason) => {
+            sv_core::startup_guard_log::observe_once("streamed texture native image unavailable", u64::from(d.fmt) << 8 | u64::from(d.mips), || {
+                format!(
+                    "fmt {:#x} -> {:?} {}x{}x{} mips {} tile mode {}: {reason}; stock only",
+                    d.fmt, sampled.format, d.w, d.h, d.cnt, d.mips, d.tile
+                )
+            });
+            return Ok(());
+        }
     };
     let previous = if fresh { None } else { tex::streamed_state(image, backing) };
     let layout = match plan(&d, hw, bytes) {
@@ -269,7 +288,20 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     let mut source = Vec::new();
     source.try_reserve_exact(bytes as usize)?;
     source.resize(bytes as usize, 0);
-    sv_core::startup_title_memory::read_title_memory(record.data as *const u8, &mut source)?;
+    if let Err(error) = sv_core::startup_title_memory::read_title_memory(record.data as *const u8, &mut source) {
+        // r170: image without content, observed with the full context (page walk on failure only).
+        tex::streamed_publish(image, backing, native, empty_state(previous, request.dropped_levels));
+        let pages = first_unreadable_page(record.data, bytes as usize);
+        sv_core::startup_guard_log::observe_once("streamed texture data unreadable", record.data as u64, || {
+            format!(
+                "{error:#}: backing {backing:#x} caller {ret_elf:#010x} desc w {} h {} cnt {} kind {} fmt {:#x} tile mode {} mips {} \
+                 bytes {bytes:#x} (count {:#x} x {:#x}, total {:#x}) data {:#x}..{:#x}; {pages}; native image without content",
+                d.w, d.h, d.cnt, d.kind, d.fmt, d.tile, d.mips, record.count, record.element_bytes, record.total,
+                record.data, record.data + bytes as usize
+            )
+        });
+        return Ok(());
+    }
     let chain = detile_chain(&layout, &source)?;
     drop(source);
     let upload = tex::streamed_upload().context("native streamed texture uploader unavailable")?;
@@ -291,6 +323,52 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
         )
     });
     Ok(())
+}
+
+#[repr(C)]
+struct MemoryBasicInformation {
+    base_address: usize,
+    allocation_base: usize,
+    allocation_protect: u32,
+    partition_id: u16,
+    region_size: usize,
+    state: u32,
+    protect: u32,
+    kind: u32,
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn VirtualQuery(address: *const u8, info: *mut MemoryBasicInformation, length: usize) -> usize;
+}
+
+/// Page-by-page description of the first page of `[address, address + len)` that is not
+/// committed and readable (MEM_COMMIT, readable protection, no guard). Failure path only.
+fn first_unreadable_page(address: usize, len: usize) -> String {
+    const PAGE: usize = 0x1000;
+    const COMMIT: u32 = 0x1000;
+    const READABLE: u32 = 0x02 | 0x04 | 0x08 | 0x20 | 0x40 | 0x80;
+    const GUARD: u32 = 0x100;
+    let end = address.saturating_add(len);
+    let mut page = address & !(PAGE - 1);
+    let mut readable = 0usize;
+    while page < end {
+        let mut info = unsafe { std::mem::zeroed::<MemoryBasicInformation>() };
+        // SAFETY: plain query of the process address space.
+        let got = unsafe { VirtualQuery(page as *const u8, &mut info, std::mem::size_of_val(&info)) };
+        if got == 0 {
+            return format!("first unreadable page {page:#x} (after {readable} readable pages): VirtualQuery failed");
+        }
+        if info.state != COMMIT || info.protect & READABLE == 0 || info.protect & GUARD != 0 {
+            return format!(
+                "first unreadable page {page:#x} (after {readable} readable pages): state {:#x} protect {:#x} type {:#x}, region {:#x}+{:#x}, allocation {:#x} (protect {:#x})",
+                info.state, info.protect, info.kind, info.base_address, info.region_size, info.allocation_base, info.allocation_protect
+            );
+        }
+        readable += 1;
+        page += PAGE;
+    }
+    format!("all {readable} pages of the span are committed and readable now")
 }
 
 /// State after a completed upload of the resident chain.
@@ -413,6 +491,30 @@ mod tests {
         let mut expected = vec![0; 32 * 16 * 4];
         layout.detile_mip(&source, 0, 0, 1, &mut expected).unwrap();
         assert_eq!(chain[0], expected);
+    }
+
+    #[test]
+    fn every_r167_dump_format_resolves_through_the_txd_sampled_mapping() {
+        use ash::vk::Format as F;
+        // (engine format, base format from RenderConfigurationFormatMap, expected Vulkan format)
+        for (fmt, hw, want) in [
+            (0x1cu8, 0x38u32, F::R8G8B8A8_UNORM),
+            (0x47, 0xa9, F::BC1_RGBA_UNORM_BLOCK),
+            (0x48, 0xaa, F::BC1_RGBA_SRGB_BLOCK),
+            (0x4e, 0xae, F::BC3_SRGB_BLOCK),
+            (0x53, 0xb1, F::BC5_UNORM_BLOCK),
+            (0x62, 0xb5, F::BC7_UNORM_BLOCK),
+            (0x63, 0xb6, F::BC7_SRGB_BLOCK),
+        ] {
+            assert_eq!(sampled_view(fmt).unwrap().format, want, "{fmt:#x}");
+            let d = Desc { w: 256, h: 256, cnt: 1, kind: 1, fmt, tile: 5, samples: 0, mips: 9, f11: 0, f13: 0 };
+            assert_eq!(lowerable(&d, hw), Ok(()), "{fmt:#x}");
+        }
+        // BC5 samples two channels (the TXD route), not RGBA.
+        let bc5 = sampled_view(0x53).unwrap().components;
+        assert_eq!((bc5.b, bc5.a), (ash::vk::ComponentSwizzle::ZERO, ash::vk::ComponentSwizzle::ONE));
+        // 0x0B (base 0x41) is the one dump format without a mapping or geometry.
+        assert!(sampled_view(0x0b).is_err());
     }
 
     #[test]
