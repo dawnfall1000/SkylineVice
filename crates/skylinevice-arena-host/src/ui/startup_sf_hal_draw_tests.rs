@@ -272,7 +272,7 @@ fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, re
             count: replay.indices.len() as u32,
             first_index: 0,
         };
-        let (draw, blend) = native_draw(&mut route, &device, ready, &pass.stages, &user, &slots, &batch, &constants, &mut |bytes| {
+        let (draw, blend) = native_draw(&mut route, &device, ready, &pass.stages, &user, &slots, &batch, &constants, None, &mut |bytes| {
             let (buffer, _) = host_buffer(bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)?;
             Ok(BufferSlice { buffer, offset: 0, range: bytes.len() as u64, lease: lease.clone() })
         })?;
@@ -861,4 +861,15 @@ fn r93_dumped_menu_batch_replays_to_the_stock_backdrop() -> Result<()> {
         ensure!(worst <= 2, "{label}: the replayed live batch does not produce the stock backdrop inside the edge fringe (worst {worst})");
     }
     Ok(())
+}
+
+/// r124: the textured arm serves exactly one FRAGMENT scalar dword (r123a: 4).
+#[test]
+fn textured_uniform_dword_is_the_one_fragment_scalar() {
+    use ash::vk::ShaderStageFlags as S;
+    assert_eq!(textured_uniform_dword(&[(S::FRAGMENT, 4)]).unwrap(), 4);
+    for shape in [&[][..], &[(S::VERTEX, 4)], &[(S::FRAGMENT, 4), (S::FRAGMENT, 5)], &[(S::FRAGMENT, 4), (S::VERTEX, 0)]] {
+        let e = textured_uniform_dword(shape).unwrap_err().to_string();
+        assert!(e.contains("not exactly one FRAGMENT dword"), "{shape:?}: {e}");
+    }
 }

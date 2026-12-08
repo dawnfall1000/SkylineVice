@@ -5,6 +5,9 @@ pub(crate) mod continuation;
 #[path = "startup_sf_position.rs"]
 mod position;
 
+#[path = "startup_sf_null_texture.rs"]
+pub(crate) mod null_texture;
+
 use self::continuation::UiCommandContinuation;
 use self::position::{Position, Rows2 as Rows};
 
@@ -349,6 +352,15 @@ unsafe fn sampled_plane(image: usize, ctx: usize, bind: &TextureBind) -> Option<
         if record == 0 || rd::<usize>(ctx + 0x40 + 8 * usize::from(bind.slot_word >> 2)) != record {
             return None;
         }
+        plane_owner(image, backing, record)
+    }
+}
+
+/// The native owner of a sampled view record over `backing` (context-free part
+/// of `sampled_plane`): texfamily by the backing's live generation, else a
+/// published mounted-TXD view of (backing, record, token at record+0x18).
+unsafe fn plane_owner(image: usize, backing: usize, record: usize) -> Option<SampledPlane> {
+    unsafe {
         let token = rd(record + 0x18);
         let owner = if let Some(native) = tex::resolve_backing(image, backing) {
             SampledOwner::Texfamily(native.generation)
@@ -359,6 +371,84 @@ unsafe fn sampled_plane(image: usize, ctx: usize, bind: &TextureBind) -> Option<
         };
         Some(SampledPlane { backing, record, token, owner })
     }
+}
+
+/// The native sampled binding of a published plane (context-free part of
+/// `textured`): format, lease and the image binding with the identity checks.
+unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<(vk::Format, Lease, NativeBinding)> {
+    let SampledPlane { backing, record, token, owner } = published;
+    match owner {
+        SampledOwner::Texfamily(generation) => {
+            let nb = tex::resolve_backing(image, backing)
+                .filter(|b| b.generation == generation)
+                .context("Scaleform backing generation is no longer live in texfamily")?;
+            let (owner_image, owner_record, owner_backing, role, view, native, range) =
+                tex::resolve_token(token).context("Scaleform sampled record is retired")?;
+            ensure!(
+                owner_image == image && owner_record == record && owner_backing == backing
+                    && role == tex::Role::Sampled && Arc::ptr_eq(&nb.image, &native)
+                    && native.usage.contains(vk::ImageUsageFlags::SAMPLED)
+                    && range.aspect_mask == vk::ImageAspectFlags::COLOR && range.layer_count == 1,
+                "Scaleform plane is not the native sampled alias"
+            );
+            let binding = match chokes::resolve_binding(image, record)? {
+                Some(b @ NativeBinding::Image { role: ImageRole::Sampled, image: bound, view: bound_view, .. })
+                    if bound == native.image && bound_view == view => b,
+                _ => anyhow::bail!("Scaleform reader binding is not this plane's sampled alias"),
+            };
+            let NativeBinding::Image { format, .. } = &binding else { unreachable!() };
+            Ok((*format, Arc::new((nb, native)) as Lease, binding))
+        }
+        SampledOwner::MountedTxd(identity) => {
+            let (actual, view) = crate::startup_txd_views::STARTUP_TXD_VIEWS
+                .acquire_published(backing, record, token)
+                .context("mounted TXD sampled generation retired")?;
+            let desc = view.description();
+            ensure!(actual == identity && desc.view_type == vk::ImageViewType::TYPE_2D
+                && desc.range.aspect_mask == vk::ImageAspectFlags::COLOR
+                && desc.range.base_mip_level == 0 && desc.range.level_count == desc.mip_levels
+                && desc.range.base_array_layer == 0 && desc.range.layer_count == 1,
+                "Scaleform needs the mounted TXD default 2D sampled range");
+            let (bound, handle) = (view.resource().image(), view.view());
+            let lease = Arc::new(view) as Lease;
+            let binding = NativeBinding::Image {
+                owner: MOUNTED_TXD_SAMPLE_OWNER, role: ImageRole::Sampled,
+                image: bound, view: handle, format: desc.format, extent: desc.extent,
+                usage: vk::ImageUsageFlags::SAMPLED, range: desc.range,
+                clear: None, lease: lease.clone(),
+            };
+            Ok((desc.format, lease, binding))
+        }
+    }
+}
+
+/// The six-entry sampler-bank owner of a fill's texture wrapper: manager =
+/// [[wrapper+28]+10], the HAL renderer's [ +9E80] and class `MANAGER_VPTR`.
+unsafe fn sampler_manager(image: usize, hal: usize, wrapper: usize) -> Result<usize> {
+    unsafe {
+        let handle: usize = rd(wrapper + 0x28);
+        let manager = if handle != 0 { rd(handle + 0x10) } else { 0 };
+        let renderer: usize = rd(hal + 0x2560);
+        ensure!(
+            renderer != 0
+                && manager != 0
+                && rd::<usize>(renderer + 0x9E80) == manager
+                && rd::<usize>(manager) == image + SHIFT + MANAGER_VPTR,
+            "Scaleform fill has no matching six-entry sampler-bank owner (wrapper {wrapper:#x} handle {handle:#x} manager {manager:#x} renderer {renderer:#x})"
+        );
+        Ok(manager)
+    }
+}
+
+/// The registry sampler spec the authored control selects (`sampler_info`).
+fn sampler_spec(control: u16) -> (u8, SamplerSpec) {
+    let (selector, info) = sampler_info(control);
+    (selector, SamplerSpec {
+        mag: info.mag_filter, min: info.min_filter, mipmap: info.mipmap_mode,
+        address: [info.address_mode_u, info.address_mode_v, info.address_mode_w],
+        lod_bias_sixteenths: 0, anisotropy: None, compare: None,
+        border: Border::TransparentBlack, reduction: vk::SamplerReductionMode::WEIGHTED_AVERAGE,
+    })
 }
 
 pub(crate) use sv_prim::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER;
@@ -399,7 +489,7 @@ unsafe fn textured(c: &Capture, pass: usize, call: DrawCall) -> Result<(Rows, vk
         let published = bind.published.context("Scaleform bind produced no native single-plane slot")?;
         ensure!(sampled_plane(c.image, c.ctx, bind) == Some(published),
             "Scaleform sampled slot changed after binding");
-        let SampledPlane { backing, record, token, owner } = published;
+        let SampledPlane { record, owner, .. } = published;
         let slots = pass_slots(pass)?;
         let mut b = slots.iter().filter(|k| k.table == Table::B);
         let key = *b.next().context("Scaleform pass lacks its sampled slot")?;
@@ -408,74 +498,18 @@ unsafe fn textured(c: &Capture, pass: usize, call: DrawCall) -> Result<(Rows, vk
                 && rd::<usize>(c.ctx + 0x40 + 8 * usize::from(key.slot)) == record,
             "Scaleform sampled slot names another record"
         );
-        let (format, lease, txd) = match owner {
-            SampledOwner::Texfamily(generation) => {
-                let nb = tex::resolve_backing(c.image, backing)
-                    .filter(|b| b.generation == generation)
-                    .context("Scaleform backing generation is no longer live in texfamily")?;
-                let (image, owner_record, owner_backing, role, view, native, range) =
-                    tex::resolve_token(token).context("Scaleform sampled record is retired")?;
-                ensure!(
-                    image == c.image && owner_record == record && owner_backing == backing
-                        && role == tex::Role::Sampled && Arc::ptr_eq(&nb.image, &native)
-                        && native.usage.contains(vk::ImageUsageFlags::SAMPLED)
-                        && range.aspect_mask == vk::ImageAspectFlags::COLOR && range.layer_count == 1,
-                    "Scaleform plane is not the native sampled alias"
-                );
-                let format = match chokes::resolve_binding(c.image, record)? {
-                    Some(NativeBinding::Image {
-                        role: ImageRole::Sampled, image, view: bound_view, format, ..
-                    }) if image == native.image && bound_view == view => format,
-                    _ => anyhow::bail!("Scaleform reader binding is not this plane's sampled alias"),
-                };
-                (format, Arc::new((nb, native)) as Lease, None)
-            }
-            SampledOwner::MountedTxd(identity) => {
-                let (actual, view) = crate::startup_txd_views::STARTUP_TXD_VIEWS
-                    .acquire_published(backing, record, token)
-                    .context("mounted TXD sampled generation retired")?;
-                let desc = view.description();
-                ensure!(actual == identity && desc.view_type == vk::ImageViewType::TYPE_2D
-                    && desc.range.aspect_mask == vk::ImageAspectFlags::COLOR
-                    && desc.range.base_mip_level == 0 && desc.range.level_count == desc.mip_levels
-                    && desc.range.base_array_layer == 0 && desc.range.layer_count == 1,
-                    "Scaleform needs the mounted TXD default 2D sampled range");
-                let (image, handle) = (view.resource().image(), view.view());
-                let lease = Arc::new(view) as Lease;
-                let binding = NativeBinding::Image {
-                    owner: MOUNTED_TXD_SAMPLE_OWNER, role: ImageRole::Sampled,
-                    image, view: handle, format: desc.format, extent: desc.extent,
-                    usage: vk::ImageUsageFlags::SAMPLED, range: desc.range,
-                    clear: None, lease: lease.clone(),
-                };
-                let slot = TxdSampleSlot { image: c.image, ctx: c.ctx, pass, key, plane: published };
-                (desc.format, lease, Some((slot, binding)))
-            }
-        };
-        let handle: usize = rd(wrapper + 0x28);
-        let manager = if handle != 0 { rd(handle + 0x10) } else { 0 };
-        let renderer: usize = rd(c.hal + 0x2560);
-        ensure!(
-            renderer != 0
-                && manager != 0
-                && rd::<usize>(renderer + 0x9E80) == manager
-                && rd::<usize>(manager) == c.image + SHIFT + MANAGER_VPTR,
-            "Scaleform fill has no matching six-entry sampler-bank owner"
-        );
-        let (selector, info) = sampler_info(control);
+        let (format, lease, binding) = resolve_plane_native(c.image, published)?;
+        let txd = matches!(owner, SampledOwner::MountedTxd(_))
+            .then(|| (TxdSampleSlot { image: c.image, ctx: c.ctx, pass, key, plane: published }, binding));
+        let manager = sampler_manager(c.image, c.hal, wrapper)?;
+        let (selector, expected) = sampler_spec(control);
         let sampler_draw = c.sampler_write.and_then(|(writer_pass, id)| {
             let manager_id = rd::<u32>(manager + 0x1E8 + 4 * usize::from(selector));
             let effects = rd::<usize>(c.hal + menu::HAL_EFFECTS);
             let effect = (effects != 0).then(|| rd::<usize>(effects + 8 * menu::SF_TEX_ROW))?;
             (writer_pass == pass && id < SAMPLER_SLOTS && id == manager_id
                 && id == rd::<u32>(c.ctx + SAMPLER_WORD) && effect != 0).then_some(SamplerDraw {
-                image: c.image, ctx: c.ctx, pass, call, hal: c.hal, effect, id,
-                expected: SamplerSpec {
-                    mag: info.mag_filter, min: info.min_filter, mipmap: info.mipmap_mode,
-                    address: [info.address_mode_u, info.address_mode_v, info.address_mode_w],
-                    lod_bias_sixteenths: 0, anisotropy: None, compare: None,
-                    border: Border::TransparentBlack, reduction: vk::SamplerReductionMode::WEIGHTED_AVERAGE,
-                },
+                image: c.image, ctx: c.ctx, pass, call, hal: c.hal, effect, id, expected,
             })
         });
         let sampler = acquire_sampler(c.image, control, format)?;
@@ -622,7 +656,13 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
             // r23-p5: UI mesh-cache page mirror (frame = preserved R15 batch / unused).
             7 => crate::startup_ui_cache_mirror::publish_after_miss(image, regs, frame)?,
             8 => crate::startup_ui_cache_mirror::withdraw_on_retire(image, *regs.add(F_RDI))?,
-            1..=4 | 9..=12 => CAPTURE.with_borrow_mut(|pending| {
+            1..=4 | 9..=12 => {
+                // r124: the null-context route records its texture bind here
+                // (the live-context capture below never exists for it).
+                if op == 4 || op == 9 {
+                    null_texture::tap(&null_texture::Raw, op, frame, *regs.add(F_RDI), *regs.add(F_RSI) as u32);
+                }
+                CAPTURE.with_borrow_mut(|pending| {
                 let Some(c) = pending
                     .as_mut()
                     .filter(|c| c.image == image && c.frame == frame)
@@ -681,11 +721,27 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                     _ => {}
                 }
                 Ok::<_, anyhow::Error>(())
-            })?,
+            })?
+            }
             _ => unreachable!(),
         }
         Ok(())
     }
+}
+
+/// r124: guard B (`kind` 1) / C (`kind` 2) of `01A22D20` on the null-context
+/// path: the wrapper (`[rbp-0x30]`), R12 (the sampled view record stock would
+/// publish into `[ctx+0x40+slot*8]`), RBX (slot word) and R14 (plane index).
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_sf_texture_plane(
+    _image: usize,
+    kind: u32,
+    wrapper: usize,
+    record: usize,
+    word: usize,
+    index: usize,
+) {
+    null_texture::plane_event(kind, wrapper, record, word as u16, index as u32);
 }
 
 #[unsafe(no_mangle)]
@@ -700,3 +756,38 @@ pub unsafe extern "sysv64" fn skylinevice_sf_publish(
         eprintln!("Scaleform producer op {op}: {error:#}");
     }
 }
+
+#[cfg(test)]
+mod r124_manager_tests {
+    use super::*;
+
+    /// r124: the six-entry sampler-bank owner of a wrapper: [[wrapper+28]+10]
+    /// must be the HAL renderer's [+9E80] with class MANAGER_VPTR.
+    #[test]
+    fn sampler_manager_requires_the_hal_renderer_bank() {
+        let image = 0x7000_0000_0000usize;
+        let mut manager = vec![0usize; 0x200];
+        manager[0] = image + SHIFT + MANAGER_VPTR;
+        let m = manager.as_ptr() as usize;
+        let mut handle = vec![0usize; 4];
+        handle[2] = m; // +0x10
+        let mut wrapper = vec![0usize; 0x20];
+        wrapper[5] = handle.as_ptr() as usize; // +0x28
+        let mut renderer = vec![0usize; 0x9E80 / 8 + 1];
+        renderer[0x9E80 / 8] = m;
+        let mut hal = vec![0usize; 0x2560 / 8 + 1];
+        hal[0x2560 / 8] = renderer.as_ptr() as usize;
+        let (w, h) = (wrapper.as_ptr() as usize, hal.as_ptr() as usize);
+        assert_eq!(unsafe { sampler_manager(image, h, w) }.unwrap(), m);
+        // foreign manager class
+        manager[0] = image + SHIFT + 0x1234;
+        let e = unsafe { sampler_manager(image, h, w) }.unwrap_err().to_string();
+        assert!(e.contains("sampler-bank owner") && e.contains(&format!("{m:#x}")), "{e}");
+        manager[0] = image + SHIFT + MANAGER_VPTR;
+        // a bank the HAL renderer does not own
+        renderer[0x9E80 / 8] = m + 8;
+        assert!(unsafe { sampler_manager(image, h, w) }.is_err());
+        let _ = (&mut wrapper, &mut handle, &mut hal);
+    }
+}
+

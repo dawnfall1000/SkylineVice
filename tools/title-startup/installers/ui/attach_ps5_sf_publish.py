@@ -15,8 +15,11 @@ if str(_SV_START) not in _SV_sys.path:
 
 from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.prim.attach_ps5_txd_views import _SAVE
 
 EXPORTS = (b"skylinevice_sf_publish",)
+# r124: guard B / C null-context path reports the plane stock would publish.
+PLANE_EXPORT = b"skylinevice_sf_texture_plane"
 # op IDs 7/8 belong to the cache owner. None = replay an instruction window.
 SITES = (
     (sym("BindRetailUiMaterialFromOrdinarySelector"), "e870340000", sym("ApplyRetailUiMaterialSelection")),  # material selector (ESI)
@@ -75,6 +78,10 @@ ANCHORS = (
 #   C 01A22F2F..01A22F57: clear [ctx+40+slot*8], joins B's tail 01A22ED0. Cut 01A22F38
 #     (same 7 bytes) -> exit 01A22EFD (r8 is the wrapper from 01A22E2D, or reloaded
 #     at 01A22F26 / 01A22F9E / 01A22FC1).
+# r124: on the null-context path guards B and C first report the plane to
+# skylinevice_sf_texture_plane(image, kind, wrapper [rbp-0x30], R12 record,
+# RBX slot word, R14 plane index): kind 1 = B (publish), 2 = C (clear).
+GUARD_PLANE_KIND = {1: 1, 2: 2}   # CONTEXT_GUARDS index -> event kind (A reports nothing)
 # (block-opening read, cut, cut bytes, exit)
 CONTEXT_GUARDS = (
     (sym("ScaleformTextureBindRecordAccess_ctx"), sym("ScaleformTextureBindRecordAccessCut"),
@@ -96,13 +103,28 @@ def guard_windows(read_instructions, read_va, cut, raw):
         raise ValueError(f"Unexpected Scaleform texture-bind guard cut at ELF {cut:#010x}")
 
 
-def build_context_guard(entry, cut, raw, exit_va):
-    t = _Thunk(entry, _pe(cut), raw, {})
-    t.code = bytearray()                       # no _SAVE: only the flags change
+def build_context_guard(entry, cut, raw, exit_va, plane_kind=None, iats=None):
+    t = _Thunk(entry, _pe(cut), raw, iats or {})
+    t.code = bytearray()                       # no _SAVE on the live path: only the flags change
     t.emit("488378d800")                       # cmp qword [rax-0x28],0 (fs:[0]-0x28)
-    t.rel("0f84", _pe(exit_va))                # null context: skip the block
+    if plane_kind is None:
+        t.rel("0f84", _pe(exit_va))            # null context: skip the block
+    else:
+        t.rel("0f84", "null")
     t.emit(raw)                                # replay the cut instruction(s)
     t.rel("e9", _pe(cut) + len(raw) // 2)      # continue stock
+    if plane_kind is not None:
+        t.at("null")
+        t.code.extend(_SAVE)
+        t.emit("488b55d0")                     # rdx = [rbp-0x30] (the wrapper)
+        t.emit("4c89e1")                       # rcx = r12 (sampled view record)
+        t.emit("4989d8")                       # r8 = rbx (slot word)
+        t.emit("4d89f1")                       # r9 = r14 (plane index)
+        t.emit(b"\xbe" + plane_kind.to_bytes(4, "little"))  # esi = kind
+        t.image()
+        t.call("plane")
+        t.restore()
+        t.rel("e9", _pe(exit_va))              # the block's stock exit
     return t
 
 
@@ -110,7 +132,7 @@ def install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     for va, raw in WINDOWS + ANCHORS:
         if read_instructions(_pe(va), len(raw) // 2) != bytes.fromhex(raw):
             raise ValueError(f"Unexpected Scaleform publication window at ELF {va:#010x}")
-    iats = {"bridge": export_iat_rva(EXPORTS[0])}
+    iats = {"bridge": export_iat_rva(EXPORTS[0]), "plane": export_iat_rva(PLANE_EXPORT)}
     fragment = bytearray()
     patches = []
     for op, (va, raw, callee) in zip(OP_IDS, SITES, strict=True):
@@ -119,10 +141,10 @@ def install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         patches.append((_pe(va), raw, entry, b"\xe9"))
     # r122: the three context guards inside 01A22D20 (no overlap with the anchors
     # at 01A22ECB / 01A22FCD, which are byte-checked above, before any patch).
-    for read_va, cut, raw, exit_va in CONTEXT_GUARDS:
+    for index, (read_va, cut, raw, exit_va) in enumerate(CONTEXT_GUARDS):
         guard_windows(read_instructions, read_va, cut, raw)
         entry = scene_code_rva + len(scene_code) + len(fragment)
-        fragment.extend(build_context_guard(entry, cut, raw, exit_va).finish())
+        fragment.extend(build_context_guard(entry, cut, raw, exit_va, GUARD_PLANE_KIND.get(index), iats).finish())
         patches.append((_pe(cut), raw, entry, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)

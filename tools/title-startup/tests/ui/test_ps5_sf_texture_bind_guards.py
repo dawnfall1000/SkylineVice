@@ -81,6 +81,7 @@ def thunk_fixture():
     base = k.VirtualAlloc(None, 0x10000, 0x3000, 0x40)
     assert base
     harness, thunk, land, block = base, base + 0x1000, base + 0x2000, base + 0x6000
+    spy, spy_cells, iat_cell, frame = base + 0x3000, base + 0x3100, base + 0x3200, base + 0x8000
     cells_in, cells_out, save, red, jmpcell = base + 0x9000, base + 0x9100, base + 0x9200, base + 0x9300, base + 0x9400
 
     def put(at, data):
@@ -133,25 +134,50 @@ def thunk_fixture():
     put(harness, h)
     run = C.CFUNCTYPE(None)(harness)
 
+    # r124 bridge spy: records (rdi, rsi, rdx, rcx, r8, r9) and a call count.
+    sp = bytearray(b"\x48\xb8" + struct.pack("<Q", spy_cells))   # movabs rax, CELLS
+    for i, reg in enumerate(("rdi", "rsi", "rdx", "rcx", "r8", "r9")):
+        c = CODE[reg]
+        sp += bytes([0x48 | (0x04 if c >= 8 else 0), 0x89, 0x40 | ((c & 7) << 3), 8 * i])  # mov [rax+8i], reg
+    sp += bytes.fromhex("48ff4030c3")                              # inc qword [rax+0x30]; ret
+    put(spy, sp)
+    q(iat_cell, spy)
+    WRAPPER = 0x11_15B8_0F20
+
     # Guest fs:[0] = block + 0x1340; the legacy context is [fs:0 - 0x28] = block + 0x1318.
     fs0 = block + 0x1340
     sentinels = {reg: 0x1111_0000_0000_0000 + 0x0101 * (i + 1) for i, reg in enumerate(REGS)}
     sentinels["rax"] = fs0
     sentinels["rbx"] = 0x0000_0000_0000_04FD     # live r122 slot word (slot 0x13F)
+    sentinels["rbp"] = frame                     # 01A22D20 frame: [rbp-0x30] = wrapper
+    sentinels["r12"] = 0x10_2351_5460            # live r123a plane record
+    sentinels["r14"] = 0                         # plane index
+    q(frame - 0x30, WRAPPER)
     for i, reg in enumerate(REGS):
         q(cells_in + 8 * i, sentinels[reg])
 
-    for read_va, cut, raw, exit_va in sf.CONTEXT_GUARDS:
-        t = sf.build_context_guard(thunk, cut, raw, exit_va)
-        remap = {sf._pe(exit_va): land + 0x200, sf._pe(cut) + len(raw) // 2: land}
-        assert set(remap) <= {target for _, target in t.fixups}, (hex(cut), t.fixups)
+    for index, (read_va, cut, raw, exit_va) in enumerate(sf.CONTEXT_GUARDS):
+        kind = sf.GUARD_PLANE_KIND.get(index)
+        assert kind == {0: None, 1: 1, 2: 2}[index]
+        t = sf.build_context_guard(thunk, cut, raw, exit_va, kind, {"plane": 0x7FFF_0000})
+        remap = {sf._pe(exit_va): land + 0x200, sf._pe(cut) + len(raw) // 2: land, 0x7FFF_0000: iat_cell, 0: base}
+        targets = {target for _, target in t.fixups}
+        assert {sf._pe(exit_va), sf._pe(cut) + len(raw) // 2} <= targets and ((0x7FFF_0000 in targets) == (kind is not None)), (hex(cut), t.fixups)
         t.fixups = [(offset, remap.get(target, target)) for offset, target in t.fixups]
         put(thunk, t.finish())
         q(jmpcell, thunk)
         for ctx, want in ((0, 2), (0x1004_d7d2_00, 1)):
             q(block + 0x1318, ctx)
             C.c_uint8.from_address(cells_out + 0x80).value = 0
+            q(spy_cells + 0x30, 0)
             run()
+            calls = q(spy_cells + 0x30)
+            if want == 2 and kind is not None:
+                args = [q(spy_cells + 8 * i) for i in range(6)]
+                assert calls == 1 and args[0] == base and args[1] & 0xFFFFFFFF == kind and args[2:] == [
+                    WRAPPER, sentinels["r12"], sentinels["rbx"], sentinels["r14"]], (hex(cut), [hex(a) for a in args])
+            else:
+                assert calls == 0, (hex(cut), ctx, "bridge called")
             got = C.c_uint8.from_address(cells_out + 0x80).value
             assert got == want, (hex(cut), ctx, got)
             out = {reg: q(cells_out + 8 * i) for i, reg in enumerate(REGS[:-1])}
@@ -166,7 +192,8 @@ def thunk_fixture():
                 assert out[reg] == expect[reg], (hex(cut), ctx, reg, hex(out[reg]), hex(expect[reg]))
             assert q(cells_out + 0x78) == q(save), (hex(cut), "rsp moved")
             assert all(q(red + 8 * i) == PATTERN for i in range(16)), (hex(cut), "red zone written")
-        print(f"guard {cut:08X} (read {read_va:08X}): null context -> exit {exit_va:08X}, live -> "
+        print(f"guard {cut:08X} (read {read_va:08X}): null context -> exit {exit_va:08X}"
+              f"{f' after reporting plane kind {kind} (wrapper, r12, rbx, r14)' if kind else ''}, live -> "
               f"{cut + len(raw) // 2:08X} after replaying {raw}; registers, rsp and red zone intact")
 
 

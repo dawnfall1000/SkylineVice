@@ -650,6 +650,14 @@ impl BindPlan {
 }
 
 impl BindPlan {
+    /// r124: an owner that planned a linked pass itself (no reader request) names
+    /// the live title image whose sampler registry the global bank reads.
+    pub(crate) fn set_title_image(&mut self, image: usize) -> Result<()> {
+        ensure!(image != 0 && self.title_image.is_none_or(|known| known == image), "bind plan title image changed");
+        self.title_image = Some(image);
+        Ok(())
+    }
+
     /// The caller attests the exact shader's only bank access is indexed by
     /// this fragment dword. Other plans still require the complete stock bank.
     pub(crate) fn set_draw_uniform_sampler(&mut self, dword: u16, id: u32, spec: state::SamplerSpec) -> Result<()> {
