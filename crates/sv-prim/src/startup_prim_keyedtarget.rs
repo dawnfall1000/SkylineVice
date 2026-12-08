@@ -195,15 +195,6 @@ static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock:
     sv_core::sym!("PrimTexfamilySite03869FBB") as u32, // 03869FBB
     sv_core::sym!("PrimTexfamilySite0386A00B") as u32, // 0386A00B
     sv_core::sym!("PrimTexfamilySite0386A05B") as u32, // 0386A05B
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A1A0") as u32, // 0386A1A0
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A201") as u32, // 0386A201
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A263") as u32, // 0386A263
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A2F9") as u32, // 0386A2F9
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A358") as u32, // 0386A358
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A3B7") as u32, // 0386A3B7
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A45A") as u32, // 0386A45A
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A4E4") as u32, // 0386A4E4
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A60C") as u32, // 0386A60C
     sv_core::sym!("PrimKeyedtargetArmReturn0386AA93") as u32, // 0386AA93
     sv_core::sym!("PrimKeyedtargetArmReturn0386AACB") as u32, // 0386AACB
     sv_core::sym!("PrimKeyedtargetArmReturn0386AB04") as u32, // 0386AB04
@@ -328,10 +319,9 @@ static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock:
     v
 });
 
-/// Outer return words of `0386A650` callers owned by an existing arm (G2/G4 callsites, G5 C20).
+/// Outer return words of `0386A650` callers owned by an existing arm (G4 callsites, G5 C20).
 static KEY650_ARM_OUTER_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| {
     let mut v = vec![
-    sv_core::sym!("PrimKeyedtargetArmReturn0386A561") as u32, // 0386A561
     sv_core::sym!("Row180PhG5C20WrapperReturnWord") as u32, // 0386ABEA
     sv_core::sym!("PrimKeyedtargetColorPickerDepthReturn") as u32, // 0386B404
     sv_core::sym!("PrimKeyedtargetArmReturn0386B500") as u32, // 0386B500
@@ -1934,7 +1924,7 @@ mod tests {
         assert!(!listed(&TEXTURE_ARM_RETURNS, *KEY650_RETURN));
         assert_eq!(
             (TEXTURE_ARM_RETURNS.len(), KEY650_ARM_OUTER_RETURNS.len(), BUFFER_ARM_RETURNS.len(), ROOT_ARM_RETURNS.len()),
-            (166, 4, 13, 43)
+            (157, 3, 13, 43)
         );
     }
 

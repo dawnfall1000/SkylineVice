@@ -18,7 +18,6 @@ pub(crate) struct SchedResources {
         crate::startup_row180_hair_global_buffers::HairGlobalBuffers,
     pub(crate) row181_indices: crate::startup_row181_indices::IndexOwners,
     pub(crate) row181_vertices: crate::startup_row181_vertices::VertexOwners,
-    pub(crate) row180_ph_g2: crate::startup_row180_ph_g2::G2Owners,
     pub(crate) row189_vfx_vbuffer: crate::startup_row189_vfx_vbuffer::Banks,
     pub(crate) row180_compute_graph: startup_row180_compute_graph::Resources,
     pub(crate) row180_semantic_fallback: crate::startup_row180_semantic_fallback::Resources,
@@ -209,30 +208,6 @@ pub(crate) fn with_startup_row181_vertices<T>(
         &pool.device,
         pool.family,
         &mut resources.row181_vertices,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_ph_g2<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        u32,
-        &mut crate::startup_row180_ph_g2::G2Owners,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.component_mut::<SchedResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        pool.family,
-        &mut resources.row180_ph_g2,
     )
     .map(Some)
 }
