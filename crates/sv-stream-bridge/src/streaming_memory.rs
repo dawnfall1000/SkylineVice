@@ -1,5 +1,8 @@
-//! Engine streaming memory. Logical offsets have no relationship to Windows
-//! pointers or Vulkan device addresses.
+//! Engine streaming memory. Every CPU backing lives inside one process-wide
+//! reserved window: host address = window base + logical offset. The window
+//! is the native counterpart of the console AMPR range that the title tests
+//! with `[RendererAmprOwnerRangeBase, + LOGICAL_BYTES)`. Logical offsets have
+//! no relationship to Vulkan device addresses.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -9,9 +12,14 @@ pub const LOGICAL_BYTES: u64 = 0x617000000;
 pub const RETAIL_CONTRIBUTION_BYTES: u64 = 0x185c00000;
 pub const INIT_OK: u32 = 0;
 pub const INIT_PANICKED: u32 = u32::MAX;
+/// Largest alignment `reserve` can grant inside `[0, LOGICAL_BYTES)`. The
+/// window base is aligned to it so `base + offset` keeps every requested
+/// alignment as a host address, not only as a logical offset.
+pub const WINDOW_ALIGNMENT: u64 = 1 << (63 - LOGICAL_BYTES.leading_zeros());
 
 const MEM_COMMIT: u32 = 0x1000;
 const MEM_RESERVE: u32 = 0x2000;
+const MEM_DECOMMIT: u32 = 0x4000;
 const MEM_RELEASE: u32 = 0x8000;
 const PAGE_NOACCESS: u32 = 0x01;
 const PAGE_READWRITE: u32 = 0x04;
@@ -24,15 +32,22 @@ unsafe extern "system" {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
 pub enum InitError {
-    AlreadyInitialized = 1,
-    InvalidBudget = 2,
+    AlreadyInitialized,
+    InvalidBudget,
+    /// The process window could not be reserved (Windows error code).
+    WindowReservation(u32),
 }
 
 impl InitError {
+    /// Native status for the stage export. 3 is the export's own
+    /// prerequisite failure; every value here is nonzero.
     pub fn status(self) -> u32 {
-        self as u32
+        match self {
+            Self::AlreadyInitialized => 1,
+            Self::InvalidBudget => 2,
+            Self::WindowReservation(_) => 4,
+        }
     }
 }
 
@@ -54,7 +69,9 @@ impl<B: NativeGpuBinding> StartupStreamingMemory<B> {
         if !(PAGE_BYTES..=LOGICAL_BYTES).contains(&budget_bytes) {
             return Err(InitError::InvalidBudget);
         }
+        let window = Window::reserve().map_err(InitError::WindowReservation)?;
         self.owner = Some(StreamingMemory {
+            window,
             entries: Vec::new(),
             next_id: 0,
             budget_bytes,
@@ -66,6 +83,12 @@ impl<B: NativeGpuBinding> StartupStreamingMemory<B> {
 
     pub fn owner_mut(&mut self) -> Option<&mut StreamingMemory<B>> {
         self.owner.as_mut()
+    }
+
+    /// Host address of logical offset 0, once initialized. The title's AMPR
+    /// range is `[range_base, range_base + LOGICAL_BYTES)`.
+    pub fn range_base(&self) -> Option<u64> {
+        self.owner.as_ref().map(StreamingMemory::range_base)
     }
 }
 
@@ -142,6 +165,7 @@ unsafe impl NativeGpuBinding for std::convert::Infallible {
 }
 
 pub struct StreamingMemory<B> {
+    window: Window,
     entries: Vec<Entry<B>>,
     next_id: u64,
     budget_bytes: u64,
@@ -173,6 +197,18 @@ impl<B: NativeGpuBinding> StreamingMemory<B> {
 
     pub fn backed_bytes(&self) -> u64 {
         self.backed_bytes
+    }
+
+    /// Host address of logical offset 0.
+    pub fn range_base(&self) -> u64 {
+        self.window.base()
+    }
+
+    /// Range classification as the title performs it: half-open window.
+    pub fn contains(&self, address: u64) -> bool {
+        address
+            .checked_sub(self.range_base())
+            .is_some_and(|offset| offset < LOGICAL_BYTES)
     }
 
     pub fn reserve(&mut self, request: RangeRequest) -> Result<Reservation, MemoryError> {
@@ -231,7 +267,7 @@ impl<B: NativeGpuBinding> StreamingMemory<B> {
         let index = self.pending_index(id, Access::Cpu)?;
         let entry = &self.entries[index];
         let charged = self.check_budget(entry.reservation.span_bytes)?;
-        let backing = CpuBacking::commit(entry.reservation, entry.alignment)?;
+        let backing = CpuBacking::commit(&self.window, entry.reservation, entry.alignment)?;
         self.entries[index].state = State::Published(Backing::Cpu(backing));
         self.backed_bytes = charged;
         Ok(())
@@ -412,13 +448,14 @@ impl<B> Drop for StreamingMemory<B> {
     fn drop(&mut self) {
         // A runtime shuts down by retiring and collecting all published
         // backing. If it is abandoned, preserve memory potentially retained
-        // by I/O or GPU work until process exit.
+        // by I/O or GPU work, and the window around it, until process exit.
         for entry in self.entries.drain(..) {
             match entry.state {
                 State::Reserved => {}
                 State::Retiring(backing, after) if self.completed.covers(after) => drop(backing),
                 State::Published(backing) | State::Retiring(backing, _) => {
                     std::mem::forget(backing);
+                    self.window.retain_for_process = true;
                 }
             }
         }
@@ -434,52 +471,91 @@ fn fits(offset: u64, bytes: u64, end: u64) -> bool {
     end.checked_sub(offset).is_some_and(|room| bytes <= room)
 }
 
-struct CpuBacking {
-    reservation_base: Option<NonNull<c_void>>,
-    address: NonNull<u8>,
-    bytes: usize,
+/// One process-wide address reservation covering the whole logical span.
+/// MEM_RESERVE costs address space only; slices are committed on publication.
+struct Window {
+    allocation: NonNull<c_void>,
+    base: NonNull<u8>,
+    retain_for_process: bool,
 }
 
-// The reservation is uniquely owned. Safe views borrow the owner, and
+// The reservation is uniquely owned by its StreamingMemory.
+unsafe impl Send for Window {}
+
+impl Window {
+    fn reserve() -> Result<Self, u32> {
+        // Over-reserve so an interior base aligned to WINDOW_ALIGNMENT exists;
+        // the slack stays reserved and is never committed.
+        let reserve_bytes = (LOGICAL_BYTES + WINDOW_ALIGNMENT - PAGE_BYTES) as usize;
+        let allocation =
+            unsafe { VirtualAlloc(ptr::null_mut(), reserve_bytes, MEM_RESERVE, PAGE_NOACCESS) };
+        let allocation = NonNull::new(allocation).ok_or_else(|| unsafe { GetLastError() })?;
+        let start = allocation.as_ptr() as u64;
+        let base = align_up(start, WINDOW_ALIGNMENT).expect("reserved window below u64::MAX");
+        debug_assert!(base - start + LOGICAL_BYTES <= reserve_bytes as u64);
+        let base = allocation
+            .as_ptr()
+            .cast::<u8>()
+            .wrapping_add((base - start) as usize);
+        Ok(Self {
+            allocation,
+            base: NonNull::new(base).expect("aligned window base is nonnull"),
+            retain_for_process: false,
+        })
+    }
+
+    fn base(&self) -> u64 {
+        self.base.as_ptr() as u64
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        // The production owner is a process static and never drops. A dropped
+        // owner whose backing was abandoned keeps the window reserved.
+        if !self.retain_for_process {
+            unsafe { VirtualFree(self.allocation.as_ptr(), 0, MEM_RELEASE) };
+        }
+    }
+}
+
+struct CpuBacking {
+    address: NonNull<u8>,
+    span: usize,
+    bytes: usize,
+    committed: bool,
+}
+
+// The committed slice is uniquely owned. Safe views borrow the owner, and
 // external pointer users must honor the retirement contract.
 unsafe impl Send for CpuBacking {}
 
 impl CpuBacking {
-    fn commit(reservation: Reservation, alignment: u64) -> Result<Self, MemoryError> {
-        let bytes = reservation.span_bytes as usize;
-        let alignment = alignment as usize;
-        let reserve_bytes = bytes
-            .checked_add(alignment - PAGE_BYTES as usize)
-            .ok_or(MemoryError::InvalidRequest)?;
-        // Windows allocates a NULL-requested reservation on its 64 KiB
-        // allocation granularity. Commit only the aligned interior slice.
-        let base =
-            unsafe { VirtualAlloc(ptr::null_mut(), reserve_bytes, MEM_RESERVE, PAGE_NOACCESS) };
-        let reservation_base = NonNull::new(base).ok_or_else(last_host_error)?;
-        let Some(address) = align_up(base as u64, alignment as u64) else {
-            unsafe { VirtualFree(base, 0, MEM_RELEASE) };
-            return Err(MemoryError::InvalidRequest);
-        };
-        let offset = address as usize - base as usize;
-        if offset > reserve_bytes - bytes {
-            unsafe { VirtualFree(base, 0, MEM_RELEASE) };
-            return Err(MemoryError::InvalidRequest);
-        }
-        let address = base.cast::<u8>().wrapping_add(offset);
-        let committed = unsafe { VirtualAlloc(address.cast(), bytes, MEM_COMMIT, PAGE_READWRITE) };
+    fn commit(window: &Window, reservation: Reservation, alignment: u64) -> Result<Self, MemoryError> {
+        // `reserve` places every interval on its alignment inside the logical
+        // span; the window base is aligned to every grantable alignment.
+        assert!(reservation.offset % alignment == 0);
+        assert!(
+            reservation
+                .offset
+                .checked_add(reservation.span_bytes)
+                .is_some_and(|end| end <= LOGICAL_BYTES)
+        );
+        let span = reservation.span_bytes as usize;
+        let address = window.base.as_ptr().wrapping_add(reservation.offset as usize);
+        let committed = unsafe { VirtualAlloc(address.cast(), span, MEM_COMMIT, PAGE_READWRITE) };
         let Some(committed) = NonNull::new(committed.cast::<u8>()) else {
-            let error = last_host_error();
-            unsafe { VirtualFree(base, 0, MEM_RELEASE) };
-            return Err(error);
+            return Err(last_host_error());
         };
         if committed.as_ptr() != address {
-            unsafe { VirtualFree(base, 0, MEM_RELEASE) };
+            unsafe { VirtualFree(committed.as_ptr().cast(), span, MEM_DECOMMIT) };
             return Err(MemoryError::InvalidRequest);
         }
         Ok(Self {
-            reservation_base: Some(reservation_base),
             address: committed,
+            span,
             bytes: reservation.requested_bytes as usize,
+            committed: true,
         })
     }
 
@@ -493,12 +569,14 @@ impl CpuBacking {
         unsafe { std::slice::from_raw_parts_mut(self.address.as_ptr(), self.bytes) }
     }
 
+    /// Decommit only this slice; the window stays reserved, so a later
+    /// reservation of the same interval commits fresh zeroed pages.
     fn release(&mut self) -> Result<(), MemoryError> {
-        if let Some(base) = self.reservation_base {
-            if unsafe { VirtualFree(base.as_ptr(), 0, MEM_RELEASE) } == 0 {
+        if self.committed {
+            if unsafe { VirtualFree(self.address.as_ptr().cast(), self.span, MEM_DECOMMIT) } == 0 {
                 return Err(last_host_error());
             }
-            self.reservation_base = None;
+            self.committed = false;
         }
         Ok(())
     }
@@ -681,6 +759,161 @@ mod tests {
         owner.cancel(next.id).unwrap();
         owner.cancel(while_retiring.id).unwrap();
         assert!(owner.is_drained());
+    }
+
+    #[repr(C)]
+    struct MemoryBasicInformation {
+        base_address: *mut c_void,
+        allocation_base: *mut c_void,
+        allocation_protect: u32,
+        partition_id: u16,
+        region_size: usize,
+        state: u32,
+        protect: u32,
+        kind: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn VirtualQuery(
+            address: *const c_void,
+            info: *mut MemoryBasicInformation,
+            bytes: usize,
+        ) -> usize;
+    }
+
+    fn page_state(address: u64) -> u32 {
+        let mut info = std::mem::MaybeUninit::<MemoryBasicInformation>::zeroed();
+        let written = unsafe {
+            VirtualQuery(
+                address as *const c_void,
+                info.as_mut_ptr(),
+                std::mem::size_of::<MemoryBasicInformation>(),
+            )
+        };
+        assert_ne!(written, 0);
+        unsafe { info.assume_init() }.state
+    }
+
+    const STATE_COMMIT: u32 = 0x1000;
+    const STATE_RESERVE: u32 = 0x2000;
+
+    #[test]
+    fn window_is_reserved_aligned_and_uncommitted_after_init() {
+        let mut startup = StartupStreamingMemory::<TestBinding>::new();
+        assert_eq!(startup.range_base(), None);
+        startup.initialize(PAGE_BYTES).unwrap();
+        let base = startup.range_base().unwrap();
+        assert_ne!(base, 0);
+        assert_eq!(base % WINDOW_ALIGNMENT, 0);
+        for offset in [0, PAGE_BYTES, LOGICAL_BYTES / 2, LOGICAL_BYTES - PAGE_BYTES] {
+            assert_eq!(page_state(base + offset), STATE_RESERVE);
+        }
+        assert_eq!(
+            startup.initialize(PAGE_BYTES),
+            Err(InitError::AlreadyInitialized)
+        );
+        assert_eq!(startup.range_base(), Some(base));
+        assert_ne!(InitError::WindowReservation(8).status(), 0);
+        assert_ne!(InitError::WindowReservation(8).status(), 3);
+    }
+
+    #[test]
+    fn cpu_slices_land_at_window_base_plus_logical_offset() {
+        let mut startup = startup(4 * PAGE_BYTES);
+        let base = startup.range_base().unwrap();
+        let owner = startup.owner_mut().unwrap();
+        let first = owner.reserve(request(100, 16, Access::Cpu)).unwrap();
+        let second = owner
+            .reserve(request(PAGE_BYTES + 1, 0x20_0000, Access::Cpu))
+            .unwrap();
+        owner.publish_cpu(first.id).unwrap();
+        owner.publish_cpu(second.id).unwrap();
+        for range in [first, second] {
+            let view = owner.cpu_bytes(range.id).unwrap();
+            let address = view.as_ptr() as u64;
+            assert_eq!(address, base + range.offset);
+            assert_eq!(view.len() as u64, range.requested_bytes);
+            // An interior pointer, as the title's assert path frees it.
+            let inner = address + range.requested_bytes - 1;
+            assert!(base <= inner && inner < base + LOGICAL_BYTES);
+            assert!(owner.contains(address) && owner.contains(inner));
+            assert_eq!(page_state(address), STATE_COMMIT);
+        }
+        assert_eq!(owner.cpu_bytes(second.id).unwrap().as_ptr() as usize % 0x20_0000, 0);
+        assert!(!owner.contains(base - 1));
+        assert!(!owner.contains(base + LOGICAL_BYTES));
+        assert_eq!(owner.backed_bytes(), 3 * PAGE_BYTES);
+        unsafe {
+            owner.retire(first.id, Completion::default()).unwrap();
+            owner.retire(second.id, Completion::default()).unwrap();
+            assert_eq!(owner.collect_completed(Completion::default()), Ok(2));
+        }
+        // Decommitted, not released: the window stays reserved.
+        assert_eq!(page_state(base + first.offset), STATE_RESERVE);
+        assert_eq!(page_state(base + second.offset), STATE_RESERVE);
+        assert!(owner.is_drained());
+    }
+
+    #[test]
+    fn reused_interval_is_fresh_zeroed_memory_at_the_same_address() {
+        let mut startup = startup(PAGE_BYTES);
+        let owner = startup.owner_mut().unwrap();
+        let range = owner.reserve(request(PAGE_BYTES, PAGE_BYTES, Access::Cpu)).unwrap();
+        owner.publish_cpu(range.id).unwrap();
+        let bytes = owner.cpu_bytes_mut(range.id).unwrap();
+        let address = bytes.as_ptr();
+        bytes.fill(0xA5);
+        unsafe {
+            owner.retire(range.id, Completion { io: 1, gpu: 0 }).unwrap();
+            assert_eq!(owner.collect_completed(Completion { io: 1, gpu: 0 }), Ok(1));
+        }
+        let again = owner.reserve(request(PAGE_BYTES, PAGE_BYTES, Access::Cpu)).unwrap();
+        assert_eq!(again.offset, range.offset);
+        owner.publish_cpu(again.id).unwrap();
+        let bytes = owner.cpu_bytes(again.id).unwrap();
+        assert_eq!(bytes.as_ptr(), address);
+        assert!(bytes.iter().all(|&b| b == 0));
+
+        // The unborrowed release path decommits too.
+        let reservation = again;
+        unsafe { owner.release_unborrowed_cpu(reservation) }.unwrap();
+        assert_eq!(page_state(address as u64), STATE_RESERVE);
+        assert_eq!(owner.backed_bytes(), 0);
+        assert!(owner.is_drained());
+    }
+
+    #[test]
+    fn failed_cpu_publication_commits_nothing_and_stays_reserved() {
+        let mut startup = startup(PAGE_BYTES);
+        let base = startup.range_base().unwrap();
+        let owner = startup.owner_mut().unwrap();
+        let range = owner.reserve(request(2 * PAGE_BYTES, PAGE_BYTES, Access::Cpu)).unwrap();
+        assert_eq!(owner.publish_cpu(range.id), Err(MemoryError::BudgetExceeded));
+        assert_eq!(page_state(base + range.offset), STATE_RESERVE);
+        assert_eq!(owner.cpu_bytes(range.id), Err(MemoryError::InvalidState));
+        owner.cancel(range.id).unwrap();
+        assert!(owner.is_drained());
+    }
+
+    #[test]
+    fn gpu_only_publication_commits_no_window_pages() {
+        let mut startup = startup(2 * PAGE_BYTES);
+        let base = startup.range_base().unwrap();
+        let owner = startup.owner_mut().unwrap();
+        let range = owner.reserve(request(PAGE_BYTES, PAGE_BYTES, Access::GpuOnly)).unwrap();
+        let drops = Arc::new(AtomicUsize::new(0));
+        owner
+            .publish_gpu(range.id, TestBinding { bytes: PAGE_BYTES, drops: drops.clone() })
+            .map_err(|(error, _)| error)
+            .unwrap();
+        assert_eq!(page_state(base + range.offset), STATE_RESERVE);
+        assert_eq!(owner.cpu_bytes(range.id), Err(MemoryError::WrongAccess));
+        unsafe {
+            owner.retire(range.id, Completion::default()).unwrap();
+            assert_eq!(owner.collect_completed(Completion::default()), Ok(1));
+        }
+        assert_eq!(drops.load(Ordering::Relaxed), 1);
     }
 
     #[test]

@@ -39,7 +39,7 @@ use crate::startup_targets::{
     SceneTargetBatch, StartupClear, TitleAttachmentDesc,
 };
 use crate::streaming_memory::{
-    Access, INIT_OK, INIT_PANICKED, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
+    Access, INIT_OK, INIT_PANICKED, LOGICAL_BYTES, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
     RangeRequest,
 };
 use crate::vk_buffers::OwnedBuffer;
@@ -4914,7 +4914,60 @@ fn lower_worker_cpu_defaults(live_extent: Extent) -> Result<()> {
 
 const INIT_PREREQUISITE_FAILED: u32 = 3;
 
-fn initialize_streaming_memory(guard_complete: bool) -> Result<u32> {
+/// The title's AMPR range cells: `RendererAmprRangeQueryFlag` (ELF
+/// 0x0E546060, byte) and `RendererAmprOwnerRangeBase` (ELF 0x0E546058, qword).
+#[derive(Clone, Copy)]
+struct AmprRangeCells {
+    flag: *mut u8,
+    base: *mut u64,
+}
+
+impl AmprRangeCells {
+    /// Derive the live cells from the title guard at ELF 0x0E0EF090.
+    fn from_guard(guard: *const u8) -> Result<Self> {
+        let image = (guard as usize)
+            .checked_sub(sv_core::sym!("RendererCpuDefaultsGuard") + 0x10000)
+            .context("invalid renderer guard address")?;
+        Ok(Self {
+            flag: (image + 0x10000 + sv_core::sym!("RendererAmprRangeQueryFlag")) as *mut u8,
+            base: (image + 0x10000 + sv_core::sym!("RendererAmprOwnerRangeBase")) as *mut u64,
+        })
+    }
+
+    /// Publish as retail 0x0854438A/0x08544391 does: enable byte, then base.
+    ///
+    /// # Safety
+    /// Both cells must be writable title globals (or test cells).
+    unsafe fn publish(self, base: u64) {
+        unsafe {
+            self.flag.write_volatile(1);
+            std::sync::atomic::fence(std::sync::atomic::Ordering::Release);
+            self.base.write_volatile(base);
+        }
+    }
+}
+
+/// Initialize the process owner and, on success only, publish its window as
+/// the title's AMPR range. A rejected call leaves both cells untouched.
+fn initialize_and_publish_streaming_owner<B: crate::streaming_memory::NativeGpuBinding>(
+    streaming: &mut crate::streaming_memory::StartupStreamingMemory<B>,
+    cells: AmprRangeCells,
+) -> u32 {
+    if let Err(error) = streaming.initialize(RETAIL_CONTRIBUTION_BYTES) {
+        eprintln!("SkylineVice streaming owner initialization failed: {error:?}");
+        return error.status();
+    }
+    let base = streaming
+        .range_base()
+        .expect("initialized streaming owner has a window");
+    unsafe { cells.publish(base) };
+    eprintln!(
+        "SkylineVice installed process streaming owner with {RETAIL_CONTRIBUTION_BYTES:#x}-byte backing budget; window base={base:#x} size={LOGICAL_BYTES:#x}; AMPR range published"
+    );
+    INIT_OK
+}
+
+fn initialize_streaming_memory(guard_complete: bool, cells: AmprRangeCells) -> Result<u32> {
     ensure!(guard_complete, "title C++ guard is incomplete");
     WORKER_CONTEXT.with_borrow(|context| {
         let (key, _) = context.binding.context("missing renderer context")?;
@@ -4924,24 +4977,21 @@ fn initialize_streaming_memory(guard_complete: bool) -> Result<u32> {
     let mut streaming = STREAMING_MEMORY
         .lock()
         .map_err(|_| anyhow::anyhow!("streaming owner lock poisoned"))?;
-    if let Err(error) = streaming.initialize(RETAIL_CONTRIBUTION_BYTES) {
-        eprintln!("SkylineVice streaming owner initialization failed: {error:?}");
-        return Ok(error.status());
-    }
-    eprintln!(
-        "SkylineVice installed process streaming owner with {RETAIL_CONTRIBUTION_BYTES:#x}-byte backing budget"
-    );
-    Ok(INIT_OK)
+    Ok(initialize_and_publish_streaming_owner(&mut streaming, cells))
 }
 
-/// Initialize the real process owner only after the retained CPU suffix.
+/// Initialize the real process owner only after the retained CPU suffix,
+/// then publish its window as the title's AMPR range.
 ///
 /// # Safety
 /// `guard` must address the title C++ guard at ELF VA 0x0E0EF090 on the
 /// verified renderer startup path.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_initialize_streaming_memory(guard: *const u8) -> u32 {
-    match catch_unwind(|| initialize_streaming_memory(unsafe { guard.read() } != 0)) {
+    match catch_unwind(|| {
+        let cells = AmprRangeCells::from_guard(guard)?;
+        initialize_streaming_memory(unsafe { guard.read() } != 0, cells)
+    }) {
         Ok(Ok(status)) => status,
         Ok(Err(error)) => {
             eprintln!("SkylineVice streaming prerequisites failed: {error:#}");
@@ -7150,10 +7200,88 @@ mod tests {
         Ok(())
     }
 
+    /// Fake title image covering the guard and both AMPR cells.
+    struct FakeAmprImage {
+        bytes: Vec<u8>,
+    }
+
+    impl FakeAmprImage {
+        fn new() -> Self {
+            let guard = sv_core::sym!("RendererCpuDefaultsGuard");
+            let end = sv_core::sym!("RendererAmprRangeQueryFlag") + 1;
+            Self { bytes: vec![0xCC; end - guard] }
+        }
+        fn guard(&mut self) -> *const u8 {
+            self.bytes.as_ptr()
+        }
+        fn offset(name_va: usize) -> usize {
+            name_va - sv_core::sym!("RendererCpuDefaultsGuard")
+        }
+        fn flag(&self) -> u8 {
+            self.bytes[Self::offset(sv_core::sym!("RendererAmprRangeQueryFlag"))]
+        }
+        fn base(&self) -> u64 {
+            let at = Self::offset(sv_core::sym!("RendererAmprOwnerRangeBase"));
+            u64::from_le_bytes(self.bytes[at..at + 8].try_into().unwrap())
+        }
+    }
+
+    #[test]
+    fn ampr_cells_come_from_the_guard_and_name_the_retail_globals() -> Result<()> {
+        assert_eq!(sv_core::sym!("RendererCpuDefaultsGuard"), 0x0E0EF090);
+        assert_eq!(sv_core::sym!("RendererAmprOwnerRangeBase"), 0x0E546058);
+        assert_eq!(sv_core::sym!("RendererAmprRangeQueryFlag"), 0x0E546060);
+        let mut image = FakeAmprImage::new();
+        let guard = image.guard();
+        let cells = AmprRangeCells::from_guard(guard)?;
+        assert_eq!(cells.flag as usize - guard as usize, 0x0E546060 - 0x0E0EF090);
+        assert_eq!(cells.base as usize - guard as usize, 0x0E546058 - 0x0E0EF090);
+        assert!(AmprRangeCells::from_guard(std::ptr::null()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn owner_initialization_publishes_flag_then_base_and_duplicates_leave_cells() -> Result<()> {
+        let mut image = FakeAmprImage::new();
+        let cells = AmprRangeCells::from_guard(image.guard())?;
+        assert_eq!((image.flag(), image.base()), (0xCC, 0xCCCC_CCCC_CCCC_CCCC));
+        let mut owner =
+            crate::streaming_memory::StartupStreamingMemory::<std::convert::Infallible>::new();
+        assert_eq!(initialize_and_publish_streaming_owner(&mut owner, cells), INIT_OK);
+        let base = owner.range_base().unwrap();
+        assert_eq!(image.flag(), 1);
+        assert_eq!(image.base(), base);
+        // Stock classification of a pointer inside the published range.
+        let inner = base + 0x60;
+        assert!(image.base() <= inner && inner < image.base() + LOGICAL_BYTES);
+
+        // Duplicate: rejected with the existing status, cells untouched.
+        let at = FakeAmprImage::offset(sv_core::sym!("RendererAmprOwnerRangeBase"));
+        image.bytes[at..at + 9].fill(0x5A);
+        assert_eq!(
+            initialize_and_publish_streaming_owner(&mut owner, cells),
+            InitError::AlreadyInitialized.status()
+        );
+        assert_eq!((image.flag(), image.base()), (0x5A, 0x5A5A_5A5A_5A5A_5A5A));
+        Ok(())
+    }
+
+    #[test]
+    fn ampr_publication_writes_the_enable_byte_before_the_base() {
+        // Observe the order with the base cell aliasing the flag byte: on
+        // little-endian x86-64 the low byte keeps the last writer's value.
+        let mut cell = 0u64;
+        let cells = AmprRangeCells { flag: (&raw mut cell).cast::<u8>(), base: &raw mut cell };
+        unsafe { cells.publish(0x1234_5000_0000) };
+        assert_eq!(cell, 0x1234_5000_0000, "a flag written after the base would leave 1 in the low byte");
+    }
+
     #[test]
     fn streaming_owner_requires_committed_cpu_defaults_and_completed_guard() -> Result<()> {
+        let mut image = FakeAmprImage::new();
+        let cells = AmprRangeCells::from_guard(image.guard())?;
         let extent = Extent::new(1920, 1080)?;
-        assert!(initialize_streaming_memory(true).is_err());
+        assert!(initialize_streaming_memory(true, cells).is_err());
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let key = context
                 .slot
@@ -7204,14 +7332,14 @@ mod tests {
                 assert_eq!(preset.shared_writes == ChannelWrites::Rgba, mask & 1 != 0);
             }
         });
-        assert!(initialize_streaming_memory(true).is_err());
+        assert!(initialize_streaming_memory(true, cells).is_err());
         assert!(lower_worker_cpu_defaults(Extent::new(1921, 1080)?).is_err());
         lower_worker_cpu_defaults(extent)?;
         assert!(lower_worker_cpu_defaults(extent).is_err());
-        assert!(initialize_streaming_memory(false).is_err());
-        assert_eq!(initialize_streaming_memory(true)?, INIT_OK);
+        assert!(initialize_streaming_memory(false, cells).is_err());
+        assert_eq!(initialize_streaming_memory(true, cells)?, INIT_OK);
         assert_eq!(
-            initialize_streaming_memory(true)?,
+            initialize_streaming_memory(true, cells)?,
             InitError::AlreadyInitialized.status()
         );
         Ok(())

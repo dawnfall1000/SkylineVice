@@ -8054,6 +8054,8 @@ RetailFrameEndGlobalClockSample	global	0x0e0e75d0	0		crates/skylinevice-arena-ho
 HeartbeatWitnessStopRva	global	0x0e0e75d8	0		crates/skylinevice-arena-host/src/abi/startup_heartbeat_witness.rs:38 (STOP_RVA)
 WitnessR25WitnessGenG188	global	0x0e0edb90	0		tools/boot/r25_witness_gen.py:605 (G)
 RendererCpuDefaultsGuard	global	0x0e0ef090	0		tools/title-startup/installers/abi/attach_ps5_arena.py:913 (0x0E0FF090 PE RVA); IDA-Names-PS5-Retail.md
+RendererAmprOwnerRangeBase	global	0x0e546058	0		qword AMPR range base, stored at 08544391 (stock) / skylinevice_initialize_streaming_memory (native window); IDA-Names-PS5-Retail.md
+RendererAmprRangeQueryFlag	global	0x0e546060	0		byte AMPR range enable, set at 0854438A (stock) / skylinevice_initialize_streaming_memory; IDA-Names-PS5-Retail.md
 WitnessR25WitnessGenG192	global	0x0e376318	0		tools/boot/r25_witness_gen.py:496 (G)
 ArenaAttachGlobal1032	global	0x0e383ca8	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4166 (0x0E393CA8 PE RVA)
 OutputSkylinevicePublishEffectSemanticsImageOperand4	global	0x0e383d00	0		crates/skylinevice-arena-host/src/startup_output.rs:1771 (skylinevice_publish_effect_semantics explicit image operand)
