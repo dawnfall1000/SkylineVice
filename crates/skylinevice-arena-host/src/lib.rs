@@ -121,6 +121,8 @@ pub(crate) mod startup_scene_retire;
 mod startup_archive_mount;
 #[path = "abi/startup_ui_host_provider.rs"]
 mod startup_ui_host_provider;
+#[path = "abi/startup_mount_payload_exports.rs"]
+mod startup_mount_payload_exports;
 pub(crate) use sv_frame::startup_regular_blit_state;
 #[path = "post/startup_post_vertex_layout.rs"]
 mod startup_post_vertex_layout;
@@ -521,12 +523,18 @@ mod startup_ui_prepass_shader;
 #[path = "ui/startup_ui_texture.rs"]
 mod startup_ui_texture;
 
-// Stream node readers and decode/upload assets: sv-stream-bridge (r152: no streaming owner).
+// Stream owner: sv-stream-bridge, re-exported under the former module paths.
+pub(crate) use sv_stream_bridge::engine_streaming;
+pub use sv_stream_bridge::startup_apr_bank;
 pub(crate) use sv_stream_bridge::startup_archive_stream;
 pub(crate) use sv_stream_bridge::startup_full_effect_io;
-pub(crate) use sv_stream_bridge::startup_stream_nodes;
+pub(crate) use sv_stream_bridge::startup_header_reads;
+pub(crate) use sv_stream_bridge::startup_stream_scratch;
+pub(crate) use sv_stream_bridge::startup_texture_io;
+pub(crate) use sv_stream_bridge::startup_txd_layout;
 pub(crate) use sv_stream_bridge::stream_decode;
 pub(crate) use sv_stream_bridge::stream_upload;
+pub(crate) use sv_stream_bridge::streaming_memory;
 pub(crate) use sv_vkcore::startup_vk_map_state_keys;
 pub(crate) use sv_vkcore::startup_default_clear;
 pub(crate) use sv_vkcore::startup_fixed_state_presets;

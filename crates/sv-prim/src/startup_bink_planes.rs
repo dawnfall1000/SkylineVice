@@ -9,7 +9,7 @@ use super::{BackingArgs, DONE, Desc, NativeBacking, STOCK, build_fresh_backing, 
 use anyhow::Context;
 use ash::vk;
 use std::sync::Arc;
-use sv_stream_bridge::startup_stream_nodes::startup_allocation_store::{
+use sv_stream_bridge::startup_stream_scratch::startup_allocation_store::{
     PhysicalStaging, physical_staging,
 };
 
@@ -75,8 +75,7 @@ pub(super) unsafe fn admit_bink_plane(
     let mut args = *a;
     args.storage_borrowed = true;
     // Do not seed at allocation. The initial storage contains no decoded frame.
-    // The title owns the staging allocation through its streaming handle; the
-    // native plane only records its address and size (r152).
+    // The title still owns the scratch generation through its streaming handle.
     let result = unsafe { build_fresh_backing(image, &args, None, None, false) }?;
     if let (DONE, backing) = result {
         with_bank(image, |bank| {
@@ -100,9 +99,8 @@ pub fn resolve_bink_plane(
             *bank.bink_planes.get(&backing)?,
         ))
     })?;
-    // r152: keyed by the title's staging address and size; the title owns
-    // the allocation, the codec completion bounds every read of it.
-    Some((native, staging))
+    (physical_staging(staging.source.address, staging.source.bytes) == Some(staging.source))
+        .then_some((native, staging))
 }
 
 // Output cells written by 0133D230 before the engine copies +0 and +8
@@ -158,7 +156,7 @@ pub unsafe fn map_decoder_plane(image: usize, frame: *mut u64, movie: usize, set
             "missing or mismatched decoder plane row");
         let (native, staging) = resolve_bink_plane(image, backing).context("no live native Bink plane")?;
         anyhow::ensure!(rd::<usize>(addresses + 8 * slot) == staging.source.address,
-            "engine CPU address does not match the plane's title staging address");
+            "engine CPU address does not match the retained streaming reservation");
         let fields = map_fields(native.desc, staging.source.bytes, staging.row_pitch).context("unexpected decoder plane pitch")?;
         wr::<u32>(mapped + 8, fields.pitch);
         wr::<u32>(mapped + 12, fields.slice);

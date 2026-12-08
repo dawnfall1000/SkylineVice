@@ -1,36 +1,31 @@
-//! Startup archive composition slot shared by the FXDB capture/decode bridges
-//! and arena publication.
-//!
-//! r152: the title's AppApr bank, its lanes, the startup slab and every
-//! archive read run stock on the base. This slot holds only native results
-//! (the decoded effect catalogs and the renderer objects built from them),
-//! keyed by the startup worker that produced them.
-
+//! Streaming state shared by startup reads and arena publication.
+use crate::engine_streaming::{EngineStreaming, MountedArchive};
+use crate::startup_apr_bank::StartupAprBank;
+use crate::streaming_memory::{Reservation, StartupStreamingMemory};
+use std::convert::Infallible;
+use std::num::NonZeroUsize;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+
+pub static STREAMING_MEMORY: Mutex<StartupStreamingMemory<Infallible>> =
+    Mutex::new(StartupStreamingMemory::new());
 
 // The arena supplies its publication sidecar through the same mutex so that
-// catalog publication and FIFO updates remain atomic.
+// catalog publication, backing retirement and FIFO updates remain atomic.
 pub type ArchiveSlot<S> = Mutex<Option<ArchiveStream<S>>>;
 
 pub struct ArchiveStream<S> {
-    /// The startup worker that captured the init FXDB stream.
+    pub device: NonZeroUsize,
     pub worker: std::thread::ThreadId,
+    pub bank: StartupAprBank,
+    // The pinned cold publication lends no CPU view or raw slab address.
+    // Mounted reads and catalogs allocate their own destinations.
+    pub backing: Option<Reservation>,
     pub mounted: Option<MountedStartupMember>,
+    pub native_fxdb_archive: Option<(EngineStreaming, MountedArchive)>,
     pub composition: S,
 }
 
-impl<S: Default> ArchiveStream<S> {
-    /// An empty slot owned by the calling (startup worker) thread.
-    pub fn for_current_worker() -> Self {
-        Self {
-            worker: std::thread::current().id(),
-            mounted: None,
-            composition: S::default(),
-        }
-    }
-}
-
-/// The stock FXDB stream captured between its size query and its read.
 pub struct MountedStartupMember {
     pub stream: usize,
     pub device: usize,
@@ -40,16 +35,6 @@ pub struct MountedStartupMember {
     pub logical_len: usize,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub static MOUNTED_EFFECT_READ: AtomicBool = AtomicBool::new(false);
 
-    #[test]
-    fn a_new_slot_belongs_to_its_worker_and_holds_no_stream() {
-        let slot: ArchiveSlot<Vec<u8>> = Mutex::new(None);
-        let mut owner = slot.lock().unwrap();
-        let archive = owner.get_or_insert_with(ArchiveStream::for_current_worker);
-        assert_eq!(archive.worker, std::thread::current().id());
-        assert!(archive.mounted.is_none() && archive.composition.is_empty());
-    }
-}
+pub const STARTUP_ARCHIVE_BYTES: u64 = 0x1900_0000;

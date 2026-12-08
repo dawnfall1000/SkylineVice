@@ -11,7 +11,7 @@ use crate::startup_geometry_arena::{
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_mode2_geometry::mode2_geometry_rotation;
 use crate::startup_guard_log::effect_bridge_result;
-use sv_stream_bridge::startup_stream_nodes::startup_class_zero::verify_class_zero;
+use sv_stream_bridge::startup_stream_scratch::startup_class_zero::verify_class_zero;
 
 const PE: usize = 0x10000;
 static SLOTS: sv_core::startup_symbols::Address =

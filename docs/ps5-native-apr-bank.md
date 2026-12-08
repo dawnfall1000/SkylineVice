@@ -1,8 +1,5 @@
 # Native startup APR command bank
 
-> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock on the executing base (KytyPS5 `libAmpr`). See [AMPR memory](ps5-ampr-memory.md#stock-allocator-on-the-bases-ampr). Kept as history.
-
-
 The PS5 retail app creates its bank at ELF `0x06F65748` after the app device dispatch and before the first streaming-slab request at `0x06542BCC`. The app scheduler assigns a serial on acquisition at `0x08AE8EE1/0x08AE8EE8`, queues accepted lanes in the submit path at `0x0219A9C9`, and retires the oldest lane at `0x0219AA56`, including releasing its byte charge. The stock minimum is two lanes and the maximum is sixteen. [Retail producer and consumer evidence](ps5-startup-apr-app-owner.md)
 
 The Rust bank preallocates each lane's receipt storage and accepts a shortened prefix when allocation fails after the minimum. The native admission cap is `0xFFF` logical operations per lane, based on the limit initialized at `0x06F65714`. Admission validates that the lane is active, storage is available and the lane and in-flight byte counts fit before invoking the platform registrar. Each registration attempt has a unique key scoped to its lane serial and bank. A registrar returns an owned receipt for accepted work or unwinds its registration on failure. After a successful admission, the lane retains the receipt through FIFO retirement.

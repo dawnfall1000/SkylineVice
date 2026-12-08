@@ -6,6 +6,7 @@ use crate::renderer_resources::{
     create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas,
     upload_startup_default_texture,
 };
+use crate::startup_apr_bank::StartupAprBank;
 use crate::startup_bink::{
     BinkEffect, BinkPassViews, VERTEX_RECIPE_DESTINATION, VERTEX_RECIPE_WORDS,
 };
@@ -37,6 +38,10 @@ use crate::startup_targets::{
     AuxiliaryTargets, PackedSceneTarget, PrimaryOutputTarget, SceneAttachment, SceneColorTarget,
     SceneTargetBatch, StartupClear, TitleAttachmentDesc,
 };
+use crate::streaming_memory::{
+    Access, INIT_OK, INIT_PANICKED, LOGICAL_BYTES, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
+    RangeRequest,
+};
 use crate::vk_buffers::OwnedBuffer;
 use crate::vk_device::{
     check_clear_configuration_formats, reserve_startup_ranges, with_startup_device,
@@ -46,6 +51,7 @@ use ash::vk::{self, Handle};
 use std::cell::RefCell;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -54,7 +60,9 @@ use crate::startup_archive_mount::{
     IM_POST_PRESENT_SEMANTICS, IM_POST_PRESENT_TECHNIQUES, ImPostPresentBindings,
     StartupDefaultTail, StartupEffects, StartupIm,
 };
-use crate::startup_archive_stream::MountedStartupMember;
+use crate::startup_archive_stream::{
+    MOUNTED_EFFECT_READ, MountedStartupMember, STARTUP_ARCHIVE_BYTES, STREAMING_MEMORY,
+};
 use crate::startup_guard_log::{effect_bridge, effect_bridge_result, trace_renderer_frame};
 use crate::startup_output_state::{
     APP_OUTPUT_READY, APP_OUTPUT_REQUEST, AppOutputFacts, AppOutputRequest, OUTPUT_READY,
@@ -260,6 +268,9 @@ pub(crate) mod startup_bink_script_effect;
 use startup_bink_script_effect::{BinkScriptEffect, BinkScriptOutputFormats};
 #[path = "post/startup_job_im.rs"]
 mod startup_job_im;
+#[path = "ui/startup_ui_registration.rs"]
+pub(crate) mod startup_ui_registration;
+pub(crate) use crate::startup_stream_scratch::startup_class_zero;
 pub(crate) use sv_effects::startup_full_effects;
 #[path = "abi/startup_full_effect_mount.rs"]
 pub(crate) mod startup_full_effect_mount;
@@ -1684,6 +1695,58 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
 
 
 
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_initialize_archive_bank(
+    device: usize,
+    units: u32,
+    paired: u32,
+    priority: u32,
+    reserved: u32,
+) -> bool {
+    let result = catch_unwind(|| -> Result<()> {
+        let device = NonZeroUsize::new(device).context("missing title archive device")?;
+        ensure!(
+            (units, paired, priority, reserved) == (0x1000, 1, 2, 0),
+            "unexpected title archive bank request {units:#x}/{paired}/{priority}/{reserved}"
+        );
+        let mut archive = ARCHIVE_STARTUP
+            .lock()
+            .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
+        ensure!(archive.is_none(), "archive bank is already initialized");
+        let mut streaming = STREAMING_MEMORY
+            .lock()
+            .map_err(|_| anyhow::anyhow!("streaming owner lock poisoned"))?;
+        ensure!(
+            streaming.owner_mut().is_some(),
+            "streaming owner is unavailable"
+        );
+        let bank = StartupAprBank::initialize()
+            .map_err(|error| anyhow::anyhow!("archive bank initialization: {error:?}"))?;
+        eprintln!(
+            "SkylineVice installed native archive bank for device {device:#x} with {} real lanes",
+            bank.lane_count()
+        );
+        *archive = Some(ArchiveStartup {
+            device,
+            worker: std::thread::current().id(),
+            bank,
+            backing: None,
+            mounted: None,
+            native_fxdb_archive: None,
+            composition: Default::default(),
+        });
+        Ok(())
+    });
+    match result {
+        Ok(Ok(())) => true,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice archive bank rejected: {error:#}");
+            false
+        }
+        Err(_) => false,
+    }
+}
+
 
 /// # Safety
 /// The pinned loader supplies its live stream and two fixed-size path
@@ -1722,13 +1785,10 @@ pub unsafe extern "sysv64" fn skylinevice_capture_effect_stream(
         let mut archive = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
-        // r152: the stock AppApr bank and startup slab run on the base; the
-        // first init-FXDB capture creates the native composition slot on the
-        // startup worker that owns it.
-        let archive = archive.get_or_insert_with(ArchiveStartup::for_current_worker);
+        let archive = archive.as_mut().context("missing native archive bank")?;
         ensure!(
-            archive.worker == std::thread::current().id(),
-            "FXDB stream captured on a different startup worker"
+            archive.worker == std::thread::current().id() && archive.backing.is_some(),
+            "FXDB stream lacks completed startup backing"
         );
         ensure!(
             archive.mounted.is_none() && archive.composition.catalog.is_none(),
@@ -1745,6 +1805,7 @@ pub unsafe extern "sysv64" fn skylinevice_capture_effect_stream(
             opened_path,
             expected_path,
         });
+        MOUNTED_EFFECT_READ.store(true, Ordering::Release);
         Ok(())
     });
     match result {
@@ -1755,6 +1816,23 @@ pub unsafe extern "sysv64" fn skylinevice_capture_effect_stream(
         }
         Err(_) => false,
     }
+}
+
+/// # Safety
+/// The byte-checked raw app-device call supplies the live file ID, destination,
+/// clamped physical range and backing length. A negative return dispatches the
+/// original helper. Zero and one retain its terminal boolean result contract.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_read_mounted_startup_effect(
+    file_id: u32,
+    destination: *mut u8,
+    offset: u64,
+    bytes: usize,
+    backing_bytes: u64,
+) -> i32 {
+    unsafe { crate::startup_full_effect_io::read_mounted_startup_effect(
+        &ARCHIVE_STARTUP, file_id, destination, offset, bytes, backing_bytes,
+    ) }
 }
 
 /// # Safety
@@ -1771,7 +1849,7 @@ pub unsafe extern "sysv64" fn skylinevice_decode_startup_effect_stream(
         let mut archive = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
-        let archive = archive.as_mut().context("missing startup FXDB composition")?;
+        let archive = archive.as_mut().context("missing native archive bank")?;
         ensure!(
             archive.worker == std::thread::current().id(),
             "FXDB reader changed thread"
@@ -1780,6 +1858,7 @@ pub unsafe extern "sysv64" fn skylinevice_decode_startup_effect_stream(
             .mounted
             .take()
             .context("missing mounted FXDB stream receipt")?;
+        MOUNTED_EFFECT_READ.store(false, Ordering::Release);
         ensure!(
             mounted.stream == stream as usize
                 && mounted.device == unsafe { stream.read() }
@@ -1795,27 +1874,34 @@ pub unsafe extern "sysv64" fn skylinevice_decode_startup_effect_stream(
         let destination = unsafe { stream.add(2).read() } as *const u8;
         ensure!(!destination.is_null(), "missing FXDB read destination");
         let input = unsafe { std::slice::from_raw_parts(destination, mounted.logical_len) };
-        // The stock read returned into the title's buffer; copy it here (the
-        // title frees that buffer after this hook) and decode the copy.
-        let catalog = decode_mode_zero(
-            MountedMember {
-                expected_path: &mounted.expected_path,
-                opened_path: &mounted.opened_path,
-                logical_len: mounted.logical_len,
-                extended_stages: extended != 0,
-            },
-            Arc::from(input),
-        )?;
-        eprintln!(
-            "SkylineVice retained mounted FXDB {} with {:?} stage counts, {} effects and {:#x}/{:#x} parsed bytes, extended={}",
-            catalog.logical_path,
-            std::array::from_fn::<_, 6, _>(|family| catalog.stages[family].len()),
-            catalog.effects.len(),
-            catalog.parsed_len,
-            catalog.bytes().len(),
-            extended,
-        );
-        archive.composition.catalog = Some((Arc::new(catalog), extended != 0));
+        let retired = archive.bank.publish_received(mounted.logical_len as u64, || {
+            let catalog = decode_mode_zero(
+                MountedMember {
+                    expected_path: &mounted.expected_path,
+                    opened_path: &mounted.opened_path,
+                    logical_len: mounted.logical_len,
+                    extended_stages: extended != 0,
+                },
+                Arc::from(input),
+            )?;
+            eprintln!(
+                "SkylineVice retained mounted FXDB {} with {:?} stage counts, {} effects and {:#x}/{:#x} parsed bytes, extended={}",
+                catalog.logical_path,
+                std::array::from_fn::<_, 6, _>(|family| catalog.stages[family].len()),
+                catalog.effects.len(),
+                catalog.parsed_len,
+                catalog.bytes().len(),
+                extended,
+            );
+            archive.composition.catalog = Some((Arc::new(catalog), extended != 0));
+            Ok::<_, crate::startup_effect_db::DecodeError>(())
+        }).map_err(|error| match error {
+            crate::startup_apr_bank::AdmissionError::Bank(error) => {
+                anyhow::anyhow!("FXDB bank admission refused: {error:?}")
+            }
+            crate::startup_apr_bank::AdmissionError::Register(error) => anyhow::Error::new(error),
+        })?;
+        eprintln!("SkylineVice retired mounted FXDB receipt serial {}, {:#x} bytes", retired.serial, retired.bytes);
         Ok(())
     });
     match result {
@@ -1890,7 +1976,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_effect_semantics(image: *const
         let mut archive = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
-        let archive = archive.as_mut().context("missing startup FXDB composition")?;
+        let archive = archive.as_mut().context("missing native archive bank")?;
         ensure!(
             archive.worker == std::thread::current().id(),
             "FXDB semantic owner changed thread"
@@ -1962,6 +2048,103 @@ pub extern "sysv64" fn skylinevice_lookup_full_startup_semantic(hash: u32, class
         let full = startup_full_effect_mount::full_effects()?;
         Ok(full.semantics().lookup(class, hash).map_or(0, |id| u32::from(id.value())))
     }).unwrap_or(u32::MAX)
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_publish_archive_backing(
+    bytes: u64,
+    mode: u32,
+    device: usize,
+) -> bool {
+    let result = catch_unwind(|| -> Result<()> {
+        ensure!(
+            bytes == STARTUP_ARCHIVE_BYTES && mode == 1,
+            "unexpected startup archive backing request {bytes:#x}/{mode}"
+        );
+        let mut archive = ARCHIVE_STARTUP
+            .lock()
+            .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
+        let archive = archive.as_mut().context("missing native archive bank")?;
+        ensure!(
+            archive.device.get() == device && archive.worker == std::thread::current().id(),
+            "archive backing owner changed"
+        );
+        ensure!(
+            archive.backing.is_none(),
+            "archive backing is already published"
+        );
+        let mut streaming = STREAMING_MEMORY
+            .lock()
+            .map_err(|_| anyhow::anyhow!("streaming owner lock poisoned"))?;
+        let owner = streaming
+            .owner_mut()
+            .context("streaming owner is unavailable")?;
+        let reservation = archive
+            .bank
+            .reserve_cpu_backing(
+                owner,
+                RangeRequest {
+                    bytes,
+                    alignment: PAGE_BYTES,
+                    access: Access::Cpu,
+                },
+            )
+            .map_err(|error| anyhow::anyhow!("startup archive backing: {error:?}"))?;
+        archive.backing = Some(reservation);
+        eprintln!(
+            "SkylineVice published {:#x} bytes of native archive backing after bank completion, serial {:?}, {} lanes available, {} in flight ({} bytes)",
+            reservation.requested_bytes,
+            archive.bank.completed_serial(),
+            archive.bank.available_count(),
+            archive.bank.in_flight_count(),
+            archive.bank.in_flight_bytes()
+        );
+        Ok(())
+    });
+    match result {
+        Ok(Ok(())) => true,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice archive backing rejected: {error:#}");
+            false
+        }
+        Err(_) => false,
+    }
+}
+
+/// Native null-base branch of the pinned slab teardown call. The original
+/// count check and guest ownership handling have already run.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_retire_archive_backing() -> bool {
+    effect_bridge("startup archive backing teardown", || {
+        let mut archive = ARCHIVE_STARTUP
+            .lock()
+            .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
+        let archive = archive.as_mut().context("missing native archive bank")?;
+        let reservation = archive.backing.context("missing native startup slab")?;
+        ensure!(
+            archive.mounted.is_none() && archive.composition.full_effects.is_some(),
+            "startup slab teardown reached before the mounted catalogs published"
+        );
+        let mut streaming = STREAMING_MEMORY
+            .lock()
+            .map_err(|_| anyhow::anyhow!("streaming owner lock poisoned"))?;
+        let owner = streaming
+            .owner_mut()
+            .context("streaming owner is unavailable")?;
+        // The cold bridge publishes the reservation only to this owner.
+        // The archive bank also services independent header and payload scopes.
+        // Those reads own their destinations separately from this reservation.
+        unsafe { owner.release_unborrowed_cpu(reservation) }
+            .map_err(|error| anyhow::anyhow!("startup slab release: {error:?}"))?;
+        archive.backing = None;
+        eprintln!(
+            "SkylineVice released {:#x} bytes of native startup slab backing after APR serial {}, {} bytes still backed",
+            reservation.requested_bytes,
+            archive.bank.completed_serial(),
+            owner.backed_bytes(),
+        );
+        Ok(())
+    })
 }
 
 thread_local! {
@@ -4711,8 +4894,96 @@ fn lower_worker_cpu_defaults(live_extent: Extent) -> Result<()> {
     })
 }
 
-/// Prewarm the six ordered engine configuration keys after the stock AMPR stage
-/// (r152: on the base's libAmpr) returned success.
+const INIT_PREREQUISITE_FAILED: u32 = 3;
+
+/// The title's AMPR range cells: `RendererAmprRangeQueryFlag` (ELF
+/// 0x0E546060, byte) and `RendererAmprOwnerRangeBase` (ELF 0x0E546058, qword).
+#[derive(Clone, Copy)]
+struct AmprRangeCells {
+    flag: *mut u8,
+    base: *mut u64,
+}
+
+impl AmprRangeCells {
+    /// Derive the live cells from the title guard at ELF 0x0E0EF090.
+    fn from_guard(guard: *const u8) -> Result<Self> {
+        let image = (guard as usize)
+            .checked_sub(sv_core::sym!("RendererCpuDefaultsGuard") + 0x10000)
+            .context("invalid renderer guard address")?;
+        Ok(Self {
+            flag: (image + 0x10000 + sv_core::sym!("RendererAmprRangeQueryFlag")) as *mut u8,
+            base: (image + 0x10000 + sv_core::sym!("RendererAmprOwnerRangeBase")) as *mut u64,
+        })
+    }
+
+    /// Publish as retail 0x0854438A/0x08544391 does: enable byte, then base.
+    ///
+    /// # Safety
+    /// Both cells must be writable title globals (or test cells).
+    unsafe fn publish(self, base: u64) {
+        unsafe {
+            self.flag.write_volatile(1);
+            std::sync::atomic::fence(std::sync::atomic::Ordering::Release);
+            self.base.write_volatile(base);
+        }
+    }
+}
+
+/// Initialize the process owner and, on success only, publish its window as
+/// the title's AMPR range. A rejected call leaves both cells untouched.
+fn initialize_and_publish_streaming_owner<B: crate::streaming_memory::NativeGpuBinding>(
+    streaming: &mut crate::streaming_memory::StartupStreamingMemory<B>,
+    cells: AmprRangeCells,
+) -> u32 {
+    if let Err(error) = streaming.initialize(RETAIL_CONTRIBUTION_BYTES) {
+        eprintln!("SkylineVice streaming owner initialization failed: {error:?}");
+        return error.status();
+    }
+    let base = streaming
+        .range_base()
+        .expect("initialized streaming owner has a window");
+    unsafe { cells.publish(base) };
+    eprintln!(
+        "SkylineVice installed process streaming owner with {RETAIL_CONTRIBUTION_BYTES:#x}-byte backing budget; window base={base:#x} size={LOGICAL_BYTES:#x}; AMPR range published"
+    );
+    INIT_OK
+}
+
+fn initialize_streaming_memory(guard_complete: bool, cells: AmprRangeCells) -> Result<u32> {
+    ensure!(guard_complete, "title C++ guard is incomplete");
+    WORKER_CONTEXT.with_borrow(|context| {
+        let (key, _) = context.binding.context("missing renderer context")?;
+        context.slot.cpu_state(key)?;
+        Ok::<(), anyhow::Error>(())
+    })?;
+    let mut streaming = STREAMING_MEMORY
+        .lock()
+        .map_err(|_| anyhow::anyhow!("streaming owner lock poisoned"))?;
+    Ok(initialize_and_publish_streaming_owner(&mut streaming, cells))
+}
+
+/// Initialize the real process owner only after the retained CPU suffix,
+/// then publish its window as the title's AMPR range.
+///
+/// # Safety
+/// `guard` must address the title C++ guard at ELF VA 0x0E0EF090 on the
+/// verified renderer startup path.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_initialize_streaming_memory(guard: *const u8) -> u32 {
+    match catch_unwind(|| {
+        let cells = AmprRangeCells::from_guard(guard)?;
+        initialize_streaming_memory(unsafe { guard.read() } != 0, cells)
+    }) {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice streaming prerequisites failed: {error:#}");
+            INIT_PREREQUISITE_FAILED
+        }
+        Err(_) => INIT_PANICKED,
+    }
+}
+
+/// Prewarm the six ordered engine configuration keys after genuine AMPR success.
 ///
 /// # Safety
 /// `resolved_format` must address the primary format in the committed title config.
@@ -4729,6 +5000,14 @@ pub unsafe extern "sysv64" fn skylinevice_publish_clear_configurations(
                 context.clear_configurations.is_none(),
                 "clear configurations were already published"
             );
+            let mut streaming = STREAMING_MEMORY
+                .lock()
+                .map_err(|_| anyhow::anyhow!("streaming owner lock poisoned"))?;
+            ensure!(
+                streaming.owner_mut().is_some(),
+                "streaming owner is unavailable"
+            );
+            drop(streaming);
             ensure!(
                 Some(resolved_format) == context.primary_format,
                 "title output format changed after device creation"
@@ -6882,6 +7161,7 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_frame_timer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::streaming_memory::InitError;
 
     #[test]
     fn clear_prewarm_preserves_format_order_and_reuses_duplicate_keys() -> Result<()> {
@@ -6909,9 +7189,88 @@ mod tests {
         Ok(())
     }
 
+    /// Fake title image covering the guard and both AMPR cells.
+    struct FakeAmprImage {
+        bytes: Vec<u8>,
+    }
+
+    impl FakeAmprImage {
+        fn new() -> Self {
+            let guard = sv_core::sym!("RendererCpuDefaultsGuard");
+            let end = sv_core::sym!("RendererAmprRangeQueryFlag") + 1;
+            Self { bytes: vec![0xCC; end - guard] }
+        }
+        fn guard(&mut self) -> *const u8 {
+            self.bytes.as_ptr()
+        }
+        fn offset(name_va: usize) -> usize {
+            name_va - sv_core::sym!("RendererCpuDefaultsGuard")
+        }
+        fn flag(&self) -> u8 {
+            self.bytes[Self::offset(sv_core::sym!("RendererAmprRangeQueryFlag"))]
+        }
+        fn base(&self) -> u64 {
+            let at = Self::offset(sv_core::sym!("RendererAmprOwnerRangeBase"));
+            u64::from_le_bytes(self.bytes[at..at + 8].try_into().unwrap())
+        }
+    }
+
     #[test]
-    fn cpu_defaults_require_committed_startup_defaults() -> Result<()> {
+    fn ampr_cells_come_from_the_guard_and_name_the_retail_globals() -> Result<()> {
+        assert_eq!(sv_core::sym!("RendererCpuDefaultsGuard"), 0x0E0EF090);
+        assert_eq!(sv_core::sym!("RendererAmprOwnerRangeBase"), 0x0E546058);
+        assert_eq!(sv_core::sym!("RendererAmprRangeQueryFlag"), 0x0E546060);
+        let mut image = FakeAmprImage::new();
+        let guard = image.guard();
+        let cells = AmprRangeCells::from_guard(guard)?;
+        assert_eq!(cells.flag as usize - guard as usize, 0x0E546060 - 0x0E0EF090);
+        assert_eq!(cells.base as usize - guard as usize, 0x0E546058 - 0x0E0EF090);
+        assert!(AmprRangeCells::from_guard(std::ptr::null()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn owner_initialization_publishes_flag_then_base_and_duplicates_leave_cells() -> Result<()> {
+        let mut image = FakeAmprImage::new();
+        let cells = AmprRangeCells::from_guard(image.guard())?;
+        assert_eq!((image.flag(), image.base()), (0xCC, 0xCCCC_CCCC_CCCC_CCCC));
+        let mut owner =
+            crate::streaming_memory::StartupStreamingMemory::<std::convert::Infallible>::new();
+        assert_eq!(initialize_and_publish_streaming_owner(&mut owner, cells), INIT_OK);
+        let base = owner.range_base().unwrap();
+        assert_eq!(image.flag(), 1);
+        assert_eq!(image.base(), base);
+        // Stock classification of a pointer inside the published range.
+        let inner = base + 0x60;
+        assert!(image.base() <= inner && inner < image.base() + LOGICAL_BYTES);
+
+        // Duplicate: rejected with the existing status, cells untouched.
+        let at = FakeAmprImage::offset(sv_core::sym!("RendererAmprOwnerRangeBase"));
+        image.bytes[at..at + 9].fill(0x5A);
+        assert_eq!(
+            initialize_and_publish_streaming_owner(&mut owner, cells),
+            InitError::AlreadyInitialized.status()
+        );
+        assert_eq!((image.flag(), image.base()), (0x5A, 0x5A5A_5A5A_5A5A_5A5A));
+        Ok(())
+    }
+
+    #[test]
+    fn ampr_publication_writes_the_enable_byte_before_the_base() {
+        // Observe the order with the base cell aliasing the flag byte: on
+        // little-endian x86-64 the low byte keeps the last writer's value.
+        let mut cell = 0u64;
+        let cells = AmprRangeCells { flag: (&raw mut cell).cast::<u8>(), base: &raw mut cell };
+        unsafe { cells.publish(0x1234_5000_0000) };
+        assert_eq!(cell, 0x1234_5000_0000, "a flag written after the base would leave 1 in the low byte");
+    }
+
+    #[test]
+    fn streaming_owner_requires_committed_cpu_defaults_and_completed_guard() -> Result<()> {
+        let mut image = FakeAmprImage::new();
+        let cells = AmprRangeCells::from_guard(image.guard())?;
         let extent = Extent::new(1920, 1080)?;
+        assert!(initialize_streaming_memory(true, cells).is_err());
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let key = context
                 .slot
@@ -6962,9 +7321,16 @@ mod tests {
                 assert_eq!(preset.shared_writes == ChannelWrites::Rgba, mask & 1 != 0);
             }
         });
+        assert!(initialize_streaming_memory(true, cells).is_err());
         assert!(lower_worker_cpu_defaults(Extent::new(1921, 1080)?).is_err());
         lower_worker_cpu_defaults(extent)?;
         assert!(lower_worker_cpu_defaults(extent).is_err());
+        assert!(initialize_streaming_memory(false, cells).is_err());
+        assert_eq!(initialize_streaming_memory(true, cells)?, INIT_OK);
+        assert_eq!(
+            initialize_streaming_memory(true, cells)?,
+            InitError::AlreadyInitialized.status()
+        );
         Ok(())
     }
 }

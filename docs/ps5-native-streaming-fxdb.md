@@ -1,8 +1,5 @@
 # Mounted startup FXDB through native IOCP
 
-> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock on the executing base (KytyPS5 `libAmpr`). See [AMPR memory](ps5-ampr-memory.md#stock-allocator-on-the-bases-ampr). Kept as history.
-
-
 The pinned retail startup selects `platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb`, opens it through the mounted device, allocates the title CPU destination, and requests `0x1A433C` bytes. The raw mounted reader supplies the physical range dynamically. For this dump the backing resolves to APR file ID 11 and offset `0x0E980000` in the local `shaders.rpf`. The bridge requires the captured stream, device, member handle, requested length, and destination to match. It accepts the extracted launch stage only when the pinned APR resolver returns the same backing ID and length for the staged file. [Raw path trace](../target/ps5-fxdb-physical-pass11.log)
 
 The engine owns a bounded queue and charges the destination allocation through FIFO retirement. It selects runnable work by descending priority and earliest first-use deadline, and holds dependents until their producer is terminal. IOCP retains the archive handle and destination until the platform reaps the request. The startup worker waits for the receipt, copies complete bytes into the original CPU destination and returns through the mounted reader's original cursor update. The original buffered-read return validates the extent again and publishes the parsed catalog on a second bank receipt. Refusals before admission dispatch to the original helper. Terminal native errors return through the helper's failure edge.
