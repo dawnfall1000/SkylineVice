@@ -5698,7 +5698,9 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
         ensure!(
             word(sv_core::sym!("DeferredTiledCpuPortalIndex") + 0x10000) == 0
                 && word(sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000) <= 1,
-            "unported frame compute or copy selector"
+            "unported frame compute or copy selector: portal index [0E6B6FEC] = {:#x}, request selector [0BF02F8C] = {:#x}",
+            word(sv_core::sym!("DeferredTiledCpuPortalIndex") + 0x10000),
+            word(sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000)
         );
         let direct_cell = sv_core::sym!("Row180PostDepthMode7FrameGlobal46") + 0x10000;
         let scheduler_cell = sv_core::sym!("g_retailApplicationSecondaryRootSerial") + 0x10000;

@@ -24,3 +24,9 @@ Project observations, not spec text.
 
 Spec pages consulted (cached under docs/): chapters/synchronization.md (write-after-read),
 chapters/resources.md (initialLayout / UNDEFINED), chapters/copies.md (texel block extent rules).
+
+
+## TXD 1D textures (r169/tile9 9fc18788)
+- Engine TXD kind 0 = 1D, always SW_LINEAR (Gfx10 1D allows only linear/Z/R swizzles). Eager path creates VK_IMAGE_TYPE_1D + VIEW_TYPE_1D / 1D_ARRAY (EagerTextureKind::D1/D1Array).
+- Spec checks (cached resources.md/copies.md): VUID-VkImageCreateInfo-imageType-00956 (height=depth=1), view-type compatibility table (1D views need 1D images), VUID-VkImageViewCreateInfo-imageViewType-04973 (1D view layerCount 1), 1D buffer→image copies need imageOffset.y=0 and imageExtent.height=1 (the upload ring's full-mip copy satisfies this).
+- 1D BC support is per-device: rely on vkGetPhysicalDeviceImageFormatProperties(TYPE_1D) (already queried by realize_eager_texture).
