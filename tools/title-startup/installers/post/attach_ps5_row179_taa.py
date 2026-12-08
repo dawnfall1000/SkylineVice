@@ -29,8 +29,6 @@ _SYMBOLS = {
     "nested_native": "startup_nested_taa2_native",
     "utilities": "prepare_startup_taa_utilities",
     "utilities_native": "startup_taa_utilities_native",
-    "resource": "prepare_startup_taa_resource",
-    "resource_retire": "retire_startup_taa_resources",
     "transient_pair": "publish_taa_transient_pair",
     "transient_root_retire": "retire_taa_transient_root",
     "transient_use_guard": "guard_taa_transient_use",
@@ -87,57 +85,14 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     publish(sym("RequireRetailTaaUtilitiesEffect"), "e8ce6efa00", "utilities", sym("Row179TaaRow179TaaSite10"),
             native=utilities_scope_pop, call=True)
 
-    def resource(elf, original, kind, rejoin=None):
-        def emit(t):
-            t.emit("488b7508ba")  # RSI = original caller, EDX = ELF cut.
-            t.emit(struct.pack("<I", elf))
-            t.emit("488b8c2400020000")  # RCX = _SAVE argument spill.
-            t.image()
-            t.call("resource")
-            t.emit("85c0")
-            t.rel("0f84", "stock")
-            t.emit("83f801")
-            if kind == "uniform":
-                t.rel("0f84", "uniform_result")
-                t.emit("83f803")
-                t.rel("0f85", "reject")
-                t.emit("31c0")
-                t.at("uniform_result")
-                t.keep_result(low_byte=True)
-            else:
-                t.rel("0f85", "reject")
-            t.restore()
-            if kind == "pair":
-                t.emit("b800000000")
-            if rejoin is not None:
-                t.emit("488d642420")  # Skip the original outgoing stack cleanup.
-            t.resume(rejoin)
-            t.at("stock")
-            t.restore()
-            t.replay(1, 5)
-        install(elf, original, emit)
-
-    resource(sym("CreateRetailTaa2HistoryTargets"), "e8ad050000", "history")
-    resource(sym("AllocateRetailTaa2ReceiverUniform"), "e8745f93fc", "uniform")
-    resource(sym("CreateRetailTaaUtilitiesUniform"), "e873d02700", "uniform")
-    for elf, original in (
-        (sym("CreateRetailFirstNestedTaa2Target"), "e865a1ec00"), (sym("CreateRetailSecondNestedTaa2Target"), "e804a1ec00"),
-        (sym("Row179TaaRow179TaaAnchor34"), "e81783ec00"), (sym("Row179TaaRow179TaaAnchor35"), "e8404122ff"),
-        (sym("Row179TaaRow179TaaAnchor36"), "e8834022ff"), (sym("Row179TaaRow179TaaAnchor37"), "e82c4022ff"),
-        (sym("Row179TaaRow179TaaAnchor38"), "e8d13f22ff"), (sym("Row179TaaRow179TaaAnchor39"), "e84d3f22ff"),
-        (sym("Row179TaaRow179TaaAnchor40"), "e8f93e22ff"),
-    ):
-        resource(elf, original, "pair")
-    resource(sym("CreateRetailFirstOptionalNestedTaa2TargetPair"), "e817a0ec00", "pair", sym("Row179TaaRow179TaaSite15"))
-    resource(sym("CreateRetailSecondOptionalNestedTaa2TargetPair"), "e8be9fec00", "pair", sym("Row179TaaRow179TaaSite17"))
+    # Cut rework phase 2: the TAA history helper (062E9890), the two receiver/utilities uniforms
+    # (02C1F370), the eleven root/view pairs (0386A690 x5, 01BC6540 x6) and their three
+    # retirements run stock; the shared texfamily, keyed-target and prim_misc owners create the
+    # native halves keyed by the engine records.
 
     def retire(elf, original, symbol, relocation=None):
         def emit(t):
-            if symbol == "resource_retire":
-                t.emit("4889fabe")  # Original receiver in RDX, ELF cut in ESI.
-                t.emit(struct.pack("<I", elf))
-            else:
-                t.emit("4889fe")
+            t.emit("4889fe")
             t.image()
             t.call(symbol)
             t.emit("83f801")
@@ -148,9 +103,6 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
 
     retire(sym("RetireRetailTaa2ReceiverEffect"), "554889e55350", "taa2_retire")
     retire(sym("Row179TaaRow179TaaAnchor19"), "488d05d9ef0504", "taa2_retire", (3, 7))
-    retire(sym("RetireRetailTaa2ReceiverResources"), "4c8b77604889fb", "resource_retire")
-    retire(sym("Row179TaaRow179TaaAnchor21"), "488b1d0bd41005", "resource_retire", (3, 7))
-    retire(sym("Row179TaaRow179TaaAnchor22"), "488d3dcac51105", "resource_retire", (3, 7))
 
     def transient_pair(t):
         # RBX is the base owner. Forward the real caller, registration and description.

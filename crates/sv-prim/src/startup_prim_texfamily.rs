@@ -2464,12 +2464,12 @@ static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     std::sync::LazyLock::new(|| { let mut v = vec![
     (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
     (sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32), (sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC7881") as u32), (sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32), (sv_core::sym!("PrimTexfamilySite02993754") as u32), (sv_core::sym!("PrimTexfamilySite029937F5") as u32), (sv_core::sym!("PrimTexfamilySite02993847") as u32), (sv_core::sym!("PrimTexfamilySite02993B0E") as u32),
-    (sv_core::sym!("PrimTexfamilySite02993F02") as u32), (sv_core::sym!("PrimTexfamilySite02993F61") as u32), (sv_core::sym!("PrimTexfamilySite029A2400") as u32), (sv_core::sym!("PrimTexfamilySite029A24BD") as u32), (sv_core::sym!("Row181EffectsLookupsSite8") as u32), (sv_core::sym!("PrimTexfamilySite029A256F") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC7881") as u32), (sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32), 
+    
     // w2-12: keep the keyed C16 G4 exclusions. The nine immediate key-0 calls
     // below this bank's G4 guards deliberately replay with the exact return
     // word, and belong to this shared factory, not to G4's keyed publisher.
-    (sv_core::sym!("PrimTexfamilySite029A25F3") as u32), (sv_core::sym!("PrimTexfamilySite029A2647") as u32), (sv_core::sym!("PrimTexfamilySite02F2E578") as u32), (sv_core::sym!("PrimTexfamilySite02F2E6C3") as u32), (sv_core::sym!("PrimTexfamilySite02F2E76A") as u32), (sv_core::sym!("PrimTexfamilySite02F2E811") as u32),
+    (sv_core::sym!("PrimTexfamilySite02F2E578") as u32), (sv_core::sym!("PrimTexfamilySite02F2E6C3") as u32), (sv_core::sym!("PrimTexfamilySite02F2E76A") as u32), (sv_core::sym!("PrimTexfamilySite02F2E811") as u32),
     (sv_core::sym!("PrimTexfamilySite02F2E9F5") as u32), (sv_core::sym!("stop_after_native_atlas_fence_before_legacy_font_stores") as u32), (sv_core::sym!("PrimTexfamilySite03869A0B") as u32),
     (sv_core::sym!("PrimTexfamilySite0386BA4C") as u32), (sv_core::sym!("PrimTexfamilySite0386E991") as u32), (sv_core::sym!("PrimTexfamilySite0408F83B") as u32), (sv_core::sym!("PrimTexfamilySite04091274") as u32), (sv_core::sym!("Row180ScaledTargetsAnchorsSite20") as u32),
     (sv_core::sym!("Row180ScaledTargetsAnchorsSite23") as u32), (sv_core::sym!("PrimTexfamilySite04236D08") as u32), (sv_core::sym!("PrimTexfamilySite04236D39") as u32), (sv_core::sym!("PrimTexfamilySite04236F8A") as u32), (sv_core::sym!("PrimTexfamilySite04237047") as u32), (sv_core::sym!("PrimTexfamilySite042371DC") as u32),

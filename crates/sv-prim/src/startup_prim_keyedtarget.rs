@@ -157,11 +157,6 @@ unsafe fn get<T: Copy>(base: usize, offset: usize) -> T {
 /// `0386A690` direct callers whose existing per-callsite or post-return arm owns the result.
 static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| {
     let mut v = vec![
-    sv_core::sym!("PrimKeyedtargetArmReturn029A052B") as u32, // 029A052B
-    sv_core::sym!("PrimKeyedtargetArmReturn029A058C") as u32, // 029A058C
-    sv_core::sym!("PrimKeyedtargetArmReturn029A0679") as u32, // 029A0679
-    sv_core::sym!("PrimKeyedtargetArmReturn029A06D2") as u32, // 029A06D2
-    sv_core::sym!("PrimKeyedtargetArmReturn029A2379") as u32, // 029A2379
     sv_core::sym!("PrimKeyedtargetArmReturn02F2DC18") as u32, // 02F2DC18
     sv_core::sym!("PrimKeyedtargetArmReturn02F2DCD5") as u32, // 02F2DCD5
     sv_core::sym!("PrimKeyedtargetArmReturn02F2DD80") as u32, // 02F2DD80
@@ -209,14 +204,6 @@ static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock:
     sv_core::sym!("PrimKeyedtargetArmReturn0386AB04") as u32, // 0386AB04
     sv_core::sym!("PrimKeyedtargetArmReturn0386AB4D") as u32, // 0386AB4D
     sv_core::sym!("PrimKeyedtargetArmReturn0386AC42") as u32, // 0386AC42
-    sv_core::sym!("PrimKeyedtargetArmReturn0386AE21") as u32, // 0386AE21
-    sv_core::sym!("PrimKeyedtargetArmReturn0386AEB2") as u32, // 0386AEB2
-    sv_core::sym!("PrimKeyedtargetArmReturn0386AF16") as u32, // 0386AF16
-    sv_core::sym!("PrimKeyedtargetArmReturn0386AF7A") as u32, // 0386AF7A
-    sv_core::sym!("PrimKeyedtargetArmReturn0386AFDA") as u32, // 0386AFDA
-    sv_core::sym!("PrimKeyedtargetArmReturn0386B062") as u32, // 0386B062
-    sv_core::sym!("PrimKeyedtargetArmReturn0386B10D") as u32, // 0386B10D
-    sv_core::sym!("PrimKeyedtargetArmReturn0386B171") as u32, // 0386B171
     sv_core::sym!("PrimKeyedtargetColorPickerColorReturn") as u32, // 0386B3D0
     sv_core::sym!("PrimKeyedtargetArmReturn0386B63E") as u32, // 0386B63E
     sv_core::sym!("PrimKeyedtargetArmReturn0386B687") as u32, // 0386B687
@@ -225,37 +212,11 @@ static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock:
     sv_core::sym!("Row189VisibilityAttachmentChecksAnchor29") as u32, // 0386D4B8
     sv_core::sym!("Row180SubsurfaceHalfTargetAnchorsAnchor13") as u32, // 0386E8B3
     sv_core::sym!("PrimKeyedtargetArmReturn0398B23A") as u32, // 0398B23A
-    sv_core::sym!("PrimKeyedtargetAddress03FCFFE8") as u32, // 03FCFFE8
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD004B") as u32, // 03FD004B
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD00BB") as u32, // 03FD00BB
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0127") as u32, // 03FD0127
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD01B4") as u32, // 03FD01B4
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD02F9") as u32, // 03FD02F9
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD043E") as u32, // 03FD043E
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD05AE") as u32, // 03FD05AE
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0704") as u32, // 03FD0704
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD085A") as u32, // 03FD085A
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD09B0") as u32, // 03FD09B0
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0B05") as u32, // 03FD0B05
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0C4B") as u32, // 03FD0C4B
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0C91") as u32, // 03FD0C91
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0CE7") as u32, // 03FD0CE7
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0DB7") as u32, // 03FD0DB7
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0E72") as u32, // 03FD0E72
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0F28") as u32, // 03FD0F28
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD0FDE") as u32, // 03FD0FDE
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD10D1") as u32, // 03FD10D1
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD1113") as u32, // 03FD1113
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD11A2") as u32, // 03FD11A2
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD1211") as u32, // 03FD1211
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD124F") as u32, // 03FD124F
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD12C8") as u32, // 03FD12C8
     sv_core::sym!("PrimKeyedtargetArmReturn03FD13A8") as u32, // 03FD13A8
     sv_core::sym!("PrimKeyedtargetArmReturn03FD14AB") as u32, // 03FD14AB
     sv_core::sym!("PrimKeyedtargetArmReturn03FD1648") as u32, // 03FD1648
     sv_core::sym!("PrimKeyedtargetArmReturn03FD1681") as u32, // 03FD1681
     sv_core::sym!("PrimKeyedtargetArmReturn03FD16F6") as u32, // 03FD16F6
-    sv_core::sym!("PrimKeyedtargetArmReturn03FD177D") as u32, // 03FD177D
     sv_core::sym!("PrimKeyedtargetArmReturn040B9C96") as u32, // 040B9C96
     sv_core::sym!("PrimKeyedtargetAddress040C3B34") as u32, // 040C3B34
     sv_core::sym!("PrimKeyedtargetArmReturn040C3B71") as u32, // 040C3B71
@@ -371,18 +332,6 @@ static ROOT_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::ne
     sv_core::sym!("PrimTexfamilySite01BC74FF") as u32, // 01BC74FF
     sv_core::sym!("PrimTexfamilySite01BC7881") as u32, // 01BC7881
     sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32, // 01BC7B38
-    sv_core::sym!("PrimTexfamilySite02993754") as u32, // 02993754
-    sv_core::sym!("PrimTexfamilySite029937F5") as u32, // 029937F5
-    sv_core::sym!("PrimTexfamilySite02993847") as u32, // 02993847
-    sv_core::sym!("PrimTexfamilySite02993B0E") as u32, // 02993B0E
-    sv_core::sym!("PrimTexfamilySite02993F02") as u32, // 02993F02
-    sv_core::sym!("PrimTexfamilySite02993F61") as u32, // 02993F61
-    sv_core::sym!("PrimTexfamilySite029A2400") as u32, // 029A2400
-    sv_core::sym!("PrimTexfamilySite029A24BD") as u32, // 029A24BD
-    sv_core::sym!("Row181EffectsLookupsSite8") as u32, // 029A2514
-    sv_core::sym!("PrimTexfamilySite029A256F") as u32, // 029A256F
-    sv_core::sym!("PrimTexfamilySite029A25F3") as u32, // 029A25F3
-    sv_core::sym!("PrimTexfamilySite029A2647") as u32, // 029A2647
     sv_core::sym!("PrimTexfamilySite02F2E578") as u32, // 02F2E578
     sv_core::sym!("PrimTexfamilySite02F2E6C3") as u32, // 02F2E6C3
     sv_core::sym!("PrimTexfamilySite02F2E76A") as u32, // 02F2E76A
@@ -1926,15 +1875,23 @@ mod tests {
             assert!(table.windows(2).all(|w| w[0] < w[1]));
             assert!(table.iter().all(|&r| r < ELF_TEXT_END));
         }
-        // Sites owned elsewhere (ph_g4 C11, row189, A9-AA bank, display_direct; terrain_ped buffer).
-        for owned in [sv_core::sym!("PrimKeyedtargetAddress0386958E") as u32, sv_core::sym!("Row189VisibilityAttachmentChecksAnchor29") as u32, sv_core::sym!("PrimKeyedtargetAddress040C3B34") as u32, sv_core::sym!("PrimKeyedtargetAddress03FCFFE8") as u32] {
+        // Sites owned elsewhere (ph_g4 C11, row189, A9-AA bank, display suffix; terrain_ped buffer).
+        for owned in [sv_core::sym!("PrimKeyedtargetAddress0386958E") as u32, sv_core::sym!("Row189VisibilityAttachmentChecksAnchor29") as u32, sv_core::sym!("PrimKeyedtargetAddress040C3B34") as u32, sv_core::sym!("PrimKeyedtargetArmReturn03FD13A8") as u32] {
             assert!(listed(&TEXTURE_ARM_RETURNS, owned), "{owned:08X}");
+        }
+        // Phase 2 (post family): display direct, deferred frame bank, TAA pairs and the
+        // luminance / TAA 01BC6540 roots reach the argument rule.
+        for served in [0x03FC_FFE8u32, 0x03FD_177D, 0x0386_AE21, 0x0386_B171, 0x029A_052B, 0x029A_2379] {
+            assert!(!listed(&TEXTURE_ARM_RETURNS, served), "{served:08X}");
+        }
+        for served in [0x0299_3754u32, 0x0299_3F61, 0x029A_2400, 0x029A_2647] {
+            assert!(!listed(&ROOT_ARM_RETURNS, served), "{served:08X}");
         }
         assert!(listed(&BUFFER_ARM_RETURNS, sv_core::sym!("PrimKeyedtargetAddress02996277") as u32));
         assert!(!listed(&TEXTURE_ARM_RETURNS, *KEY650_RETURN));
         assert_eq!(
             (TEXTURE_ARM_RETURNS.len(), KEY650_ARM_OUTER_RETURNS.len(), BUFFER_ARM_RETURNS.len(), ROOT_ARM_RETURNS.len()),
-            (166, 4, 13, 43)
+            (127, 4, 13, 31)
         );
     }
 
