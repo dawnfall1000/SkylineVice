@@ -235,6 +235,7 @@ from installers.ui.attach_ps5_prim_menugaps import install_ordered_viewport_guar
 from installers.ui.attach_ps5_ui_context import BASE_EXPORTS as UI_CONTEXT, CHILD_BEGIN, CHILD_VIEWPORT, END_DRAW, install_ui_context
 from installers.ui.attach_ps5_ui_batches import verify_ui_batch_windows
 from installers.ui.attach_ps5_sf_publish import install_sf_publish
+from installers.abi.attach_ps5_regular_pixel_arm import install_regular_pixel_arm
 from installers.ui.attach_ps5_sf_material import SF_CHILD_MATERIAL, install_sf_material
 from installers.ui.attach_ps5_sf_surface_fill import SF_SURFACE_FILL, install_sf_surface_fill
 from installers.ui.attach_ps5_ui_cache_publish import EXPORT as UI_CACHE_PUBLISH_EXPORT, install_ui_cache_publish
@@ -4833,6 +4834,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_ui_cache_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # SF publication checks the stock 005128DD and 00513FC3 draw calls before UI context retargets them.
     install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r159: context-byte guards in the regular callback's one-time pixel-table arm
+    # (0113D55F, 0113D2E6); no other installer byte-checks those stores.
+    install_regular_pixel_arm(scene_code, scene_code_rva, app_retarget, read_instructions)
     install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                        live_ring=True, read_bytes=read_instructions, frontier_log=SF_HAL_INIT_EXPORT)
     # r78: InitHAL step 6 (02C16B29) and mesh re-configuration (08CF8E0C); no other installer

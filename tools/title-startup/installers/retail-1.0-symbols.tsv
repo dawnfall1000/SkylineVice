@@ -11393,3 +11393,19 @@ WaitAndRecycleAppAprLane	function	0x083fa720	16	554889e5535048837e18024889f37411
 ReleaseStreamingRangeThroughAppAprLane	function	0x083fa800	16	8a058a48cf054889f784c0740c4883c7	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
 AppArchiveDeviceVtable	global	0x0a1b79d8	0		r152 vtable sharing the AppApr lane methods (+218..+278); ELF relocations
 AppArchiveDeviceVtableAlt	global	0x0a28f7b8	0		r152 vtable sharing the AppApr lane methods (+218..+278); ELF relocations
+RegularPixelArmEpochGate	site	0x0113d27a	16	488b05df687d094883f8ff0f84700200	r159 RenderRetailRegularCallback 0113C130: one-time pixel-table arm gate ([0A913B60] == -1 -> first half 0113D4FB; else second half after 3 frames)
+RegularPixelArmFirstHalf	site	0x0113d4fb	16	8b1d37e2860a89dfe8288255ff84c00f	r159 first half: slot [0B9AB738] loaded (00695730) -> texture by hash 0xC4A9C59F29BB24DD (00697B90) -> [0B9AB740], CPU pixel accessor 03CF1670 -> [0B9AB748], context byte, epoch
+RegularPixelArmMarkContext_tls	site	0x0113d54f	9	64488b042500000000	r159 mov rax, fs:[0] before the first-half context byte (baseline: converter TLS shim)
+RegularPixelArmMarkContextCut	site	0x0113d55f	7	c6802421010001	r159 mov byte [ctx+12124],1 (ctx [fs:0-0x28], null natively): guarded, skipped when null
+RegularPixelArmMarkContextResume	site	0x0113d566	16	8b0df8e3670d4889c848890dea657d09	r159 first half after the context byte: epoch [0E7BB964] -> [0A913B60], jmp 0113D29A
+RegularPixelArmReadbackMarkContext_tls	site	0x0113d2cf	9	64488b042500000000	r159 mov rax, fs:[0] before the second-half context byte (baseline: converter TLS shim)
+RegularPixelArmReadbackMarkContextCut	site	0x0113d2e6	7	c6802421010001	r159 second half mov byte [ctx+12124],1: guarded, skipped when null
+RegularPixelArmReadbackMarkContextResume	site	0x0113d2ed	16	66837f0800745f4c8d2555e4860a4531	r159 second half: per-pixel 01504CC0 reads into the colour table 0B9AB750
+RegularPixelArmStoreSlot	global	0x0b9ab738	0		r159 dword store slot of the pixel-table texture (00695730 loaded test)
+RegularPixelArmTexture	global	0x0b9ab740	0		r159 qword texture fetched by hash 0xC4A9C59F29BB24DD (00697B90)
+RegularPixelArmPixelAccessor	global	0x0b9ab748	0		r159 qword CPU pixel accessor (03CF1670), released after the readback
+RegularPixelArmColourTable	table	0x0b9ab750	0		r159 16-byte colour per pixel written by the second half
+RegularPixelArmEpoch	global	0x0a913b60	0		r159 qword frame epoch of the first half (-1 = not yet run)
+CreateRetailTexturePixelAccessor	function	0x03cf1670	16	0fb64f3fb0014883f937771048ba0000	r159 CPU pixel accessor from a texture (allocates, calls 03CF1810)
+InitRetailTexturePixelAccessor	function	0x03cf1810	16	554889e54157415641554154534883ec	r159 accessor init: tiled addressing from the texture description over the texture's CPU data
+GetRetailTexturePixelAccessorPixel	function	0x01504cc0	16	554889e54157415641554154534881ec	r159 accessor GetPixel (CPU read through the accessor)
