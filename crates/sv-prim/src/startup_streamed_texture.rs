@@ -324,7 +324,16 @@ mod tests {
         v.try_into().unwrap()
     }
 
-    /// Records copied from D:/SkylineVice/target/r167.out (probe `view`, 0x80 bytes).
+    /// The probe captured the first 0x70 bytes of each 0x80-byte record; the decoder reads
+    /// nothing beyond +0x58 (+0x54 total bytes), so the tail is zero-filled.
+    fn record(s: &str) -> [u8; 0x80] {
+        let captured = hex::<0x70>(s);
+        let mut r = [0u8; 0x80];
+        r[..0x70].copy_from_slice(&captured);
+        r
+    }
+
+    /// Records copied from D:/SkylineVice/target/r167.out (probe `view`, first 0x70 bytes).
     const R512X32: &str = "508c390a0900000000000c001000080081090000000000000000000b080100000000000000000000e00126261000000090ae1b2610000000000200022000016209000a00508001004866f8b502004000ffffffff0000c0000000000000000000e08d390a090000008001262610000000";
     const R1024: &str = "508c390a09000000006001001000080081090000000000000000a003080100000000000000000000e012a3271000000080396c2710000000000400040100016209000900500001000000000002000000ffffffff000016000000000000000000e08d390a090000008012a32710000000";
     const RQ_DROP3: &str = "02000000000000000f00000000000000ff0f0000030000000000000010000000";
@@ -332,7 +341,7 @@ mod tests {
 
     #[test]
     fn decodes_the_512x512x32_bc7_record() {
-        let r = StreamedRecord::decode(&hex::<0x80>(R512X32));
+        let r = StreamedRecord::decode(&record(R512X32));
         assert_eq!(r.vptr, 0x9_0a39_8c50);
         assert_eq!((r.count, r.element_bytes, r.flags), (0xC0000, 0x10, 0x981));
         assert_eq!(r.bytes(), 0xC0_0000);
@@ -351,7 +360,7 @@ mod tests {
 
     #[test]
     fn decodes_the_1024_bc7_record_with_three_dropped_levels() {
-        let r = StreamedRecord::decode(&hex::<0x80>(R1024));
+        let r = StreamedRecord::decode(&record(R1024));
         let d = r.desc;
         assert_eq!((d.w, d.h, d.cnt, d.kind, d.fmt, d.tile, d.mips), (1024, 1024, 1, 1, 0x62, 9, 9));
         assert_eq!(r.bytes(), 0x16_0000);
@@ -380,7 +389,7 @@ mod tests {
     #[test]
     fn zero_size_record_reads_no_bytes() {
         // 03004DA0 zeroes +8, +84, +92 and the low 12 bits of +12 before calling 0133FEE0.
-        let mut b = hex::<0x80>(R1024);
+        let mut b = record(R1024);
         b[8..12].fill(0);
         b[12] = 0;
         b[13] &= 0xF0;
