@@ -370,7 +370,6 @@ pub(crate) fn acquire(image: usize, slot: usize) -> Result<Option<Arc<PhG1Buffer
 
 static C01_FORWARD: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG1ReadersBuildC01ReadersGlobal106"));
-const C01_RECORD_LIMIT: usize = 2048;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct C01Selection {
@@ -564,10 +563,9 @@ impl PhG1Buffers {
         } else if site != sv_core::sym!("Row180PhG1ReadersBuildC01ReadersSite100") as u32 {
             let (operation, auxiliary) = c01_operation(site, arg)?;
             let k = (image, site, context);
-            ensure!(
-                self.c01_reads.len() < C01_RECORD_LIMIT || self.c01_reads.contains_key(&k),
-                "native C01 descriptor recorder is full"
-            );
+            // These are generation-qualified CPU records, not slots in a
+            // fixed-capacity descriptor pool. Retirement drops the lane's
+            // records; a new context key must not fail at an arbitrary cap.
             self.c01_reads.insert(
                 k,
                 C01Read {
@@ -639,8 +637,6 @@ pub(crate) fn acquire_c01_read(
 // eight stock readers outside the producer/retire/nonempty guards are replaced
 // by generation-qualified records. See attach_ps5_row180_ph_g1_readers._C23.
 
-const C23_RECORD_LIMIT: usize = 512;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum C23Operation {
     /// sub_23CC20: access mode 0x81 over the whole 48-bit range; the engine's own
@@ -708,10 +704,8 @@ impl PhG1Buffers {
         };
         let record_context = if kind == 2 { 0 } else { context };
         let k = (image, site, record_context);
-        ensure!(
-            self.c23_reads.len() < C23_RECORD_LIMIT || self.c23_reads.contains_key(&k),
-            "native C23 recorder is full"
-        );
+        // As with C01, keep the full record for each context until its root
+        // retires. Do not lose descriptor data to admit a larger context set.
         let entry = self.c23_reads.entry(k).or_insert(C23Read {
             pair: pair_index,
             generation: root.generation,

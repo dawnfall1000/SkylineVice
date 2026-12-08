@@ -199,15 +199,25 @@ unsafe fn prepare_vertex(
             .lock()
             .map_err(|_| anyhow::anyhow!("post-drain vertex owner lock poisoned"))?;
         let existing = &mut slots[index];
+        // 02C1F392 checks the live count before touching any factory
+        // arguments or console backing. Its nonzero exit is CPU-only.
+        let count = get::<u32>(shell, 8);
+        if count != 0 {
+            let ret = get::<usize>(saved, 0xd0);
+            sv_core::startup_guard_log::observe_once(
+                "row 180 post-drain constructor 02C1F392",
+                ret.wrapping_sub(image + SHIFT) as u64,
+                || format!("return={ret:#x} shell={shell:#x} count={count}; stock initialized exit"),
+            );
+            return Ok(STOCK);
+        }
+        // A live native shell with a zeroed count would fall into stock
+        // reallocation. Do not lose that generation or its leases.
+        ensure!(existing.is_none(), "native vertex shell reset without retirement");
         if get::<usize>(saved, 0xd0) != image + SHIFT + row.ret
             || rbp == 0
             || get::<usize>(rbp, 8) != image + SHIFT + row.parent
         {
-            // Never hand the title's stock allocator an already-native shell.
-            ensure!(
-                existing.is_none(),
-                "native vertex root entered from an unknown caller"
-            );
             return Ok(STOCK);
         }
         ensure!(
@@ -220,25 +230,10 @@ unsafe fn prepare_vertex(
             ) == (row.count, 16, 1, 0x104, 0),
             "changed vertex declaration"
         );
-        let count = get::<u32>(shell, 8);
-        if count != 0 && existing.is_none() {
-            return Ok(STOCK);
-        }
         ensure!(
             get::<u64>(shell, 0x18) == 0 && get::<u64>(shell, 0x28) == 0,
             "mixed stock/native vertex ownership"
         );
-        if let Some(owner) = existing {
-            ensure!(
-                owner.image == image && count == row.count,
-                "vertex shell changed without retirement"
-            );
-            return Ok(DONE);
-        }
-        // 02C1F37D's stock already-initialized check also exits without copying.
-        if count != 0 {
-            return Ok(STOCK);
-        }
         ensure!(get::<u16>(shell, 0x12) == 0, "unexpected stock registry id");
         let desc = get::<usize>(saved, 0x18);
         let mut wire = [0; 0x25];
@@ -324,6 +319,31 @@ pub extern "sysv64" fn skylinevice_row180_postdrain_frontier(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initialized_shell_replays_stock_before_spill_or_parent_checks() -> Result<()> {
+        let mut shell = [0u64; 8];
+        let mut spill = [0u64; 0xe0 / 8];
+        let shell = shell.as_mut_ptr().addr();
+        let image = shell - SHIFT - ROOTS[0].root;
+        spill[0x20 / 8] = shell as u64;
+        spill[0xd0 / 8] = (image + SHIFT + ROOTS[0].ret) as u64;
+        unsafe {
+            put(shell, 8, 52u32);
+            let mut parent = [0usize, image + SHIFT + ROOTS[0].parent];
+            let rbp = parent.as_mut_ptr().addr();
+            for frame in [rbp, 0] {
+                assert_eq!(
+                    prepare_vertex(image, spill.as_ptr().addr(), frame, |_, _| {
+                        panic!("stock initialized path must not allocate")
+                    })?,
+                    STOCK
+                );
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn postdrain_geometry_rtx5080() -> Result<()> {
         // Standalone real-device fixture; never loads or boots the title.
@@ -427,9 +447,15 @@ mod tests {
                                 DONE
                             );
                             assert_eq!(get::<u32>(shell, 8), row.count);
+                            put(saved, 0xd0, 0usize); // same initialized shell, foreign caller
+                            assert_eq!(prepare_vertex(image, saved, 0, must_not_allocate)?, STOCK);
+                            put(shell, 8, 0u32); // would enter stock allocator with live backing
+                            assert!(prepare_vertex(image, saved, 0, must_not_allocate).is_err());
+                            put(shell, 8, row.count);
                             assert_eq!(get::<u64>(shell, 0x18), 0);
                             assert_eq!(get::<u64>(shell, 0x28), 0);
-                            assert_eq!(prepare_vertex(image, saved, rbp, must_not_allocate)?, DONE);
+                            put(saved, 0xd0, image + SHIFT + row.ret);
+                            assert_eq!(prepare_vertex(image, saved, rbp, must_not_allocate)?, STOCK);
                         }
                         let vertex =
                             acquire(image, row.root)?.context("native vertex publication")?;
