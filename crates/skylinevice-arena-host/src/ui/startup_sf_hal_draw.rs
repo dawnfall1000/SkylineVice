@@ -484,7 +484,11 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                 // r91: the draw is recorded into the regular pass colour whose
                 // title identity is the default target's colour record (the
                 // record the blit targets and the composite samples).
-                e.target(title_color as u64, color_format.as_raw(), extent.width, extent.height);
+                e.target(title_color as u64, color_format.as_raw(), extent.width, extent.height)
+                    .f("vp_x", f64::from(viewport.x)).f("vp_y", f64::from(viewport.y))
+                    .f("vp_w", f64::from(viewport.width)).f("vp_h", f64::from(viewport.height))
+                    .i("sc_x", i64::from(scissor.offset.x)).i("sc_y", i64::from(scissor.offset.y))
+                    .u("sc_w", u64::from(scissor.extent.width)).u("sc_h", u64::from(scissor.extent.height));
             });
         }
         Ok(())

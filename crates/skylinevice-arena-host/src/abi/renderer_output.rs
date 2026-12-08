@@ -30,6 +30,8 @@ mod startup_overlay_mount;
 use startup_overlay_mount::MountedOverlay;
 #[path = "startup_title_png.rs"]
 mod startup_title_png;
+#[path = "startup_trace_image.rs"]
+pub(crate) mod startup_trace_image;
 #[path = "startup_window_present.rs"]
 mod startup_window_present;
 pub(crate) use startup_window_present::{
@@ -161,6 +163,10 @@ impl RendererOutput {
 
     pub(crate) fn generation(&self) -> u64 {
         self.generation
+    }
+
+    pub(crate) fn memory_properties(&self) -> vk::PhysicalDeviceMemoryProperties {
+        self.memory_properties
     }
 
     pub(crate) fn settings(&self) -> (vk::Extent2D, vk::Format, vk::ColorSpaceKHR) {

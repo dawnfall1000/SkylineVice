@@ -56,3 +56,20 @@ Project observations (not spec text). Spec pages consulted are listed at the end
   transitions from UNDEFINED exactly as for the old OwnedAttachment (no barrier code changed).
 - Usage is a superset (SAMPLED | TRANSFER_SRC/DST | STORAGE when the format supports it);
   STORAGE on R8G8B8A8_UNORM costs nothing for correctness; no compression assumptions are made.
+
+
+## r94: native trace image dumps and the composite fixture
+- Trace dump (abi/startup_trace_image.rs) copies a colour image mid-recording:
+  - barrier current -> TRANSFER_SRC_OPTIMAL, with src = the owner's tracked stage/access and
+    dst COPY/TRANSFER_READ;
+  - vkCmdCopyImageToBuffer;
+  - barrier back to the tracked layout, with dst = the tracked stage/access, so the owner's next
+    barrier (which uses that state as its source) stays a valid execution chain;
+  - a buffer barrier COPY/TRANSFER_WRITE -> HOST/HOST_READ;
+  - the host reads after the frame fence (retained lease Drop).
+  - Spec: synchronization2 layout transitions and the execution/memory dependency chain;
+    vkCmdCopyImageToBuffer requires TRANSFER_SRC_OPTIMAL or GENERAL.
+- Composite fixture:
+  - the hand pipeline with premultiplied blend ONE / ONE_MINUS_SRC_ALPHA over a LOAD primary;
+  - viewport y = h, height = -h (negative height needs Vulkan 1.1 / maintenance1);
+  - BL/BR/TL/TR clip strip, UV (0,0) = top-left of the source.
