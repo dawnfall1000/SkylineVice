@@ -18,6 +18,23 @@ pub fn log_now(line: &str) {
     }
 }
 
+/// Record an engine state that is let through to stock code (AGENTS.md "Let the game's code
+/// run"). The first sighting of each distinct `key` at a `site` is logged, later ones are not;
+/// at most 64 distinct keys per site are logged. Never refuses and never blocks the caller.
+pub fn observe_once(site: &'static str, key: u64, describe: impl FnOnce() -> String) {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static SEEN: Mutex<Option<HashMap<&'static str, Vec<u64>>>> = Mutex::new(None);
+    let Ok(mut seen) = SEEN.try_lock() else { return };
+    let keys = seen.get_or_insert_with(HashMap::new).entry(site).or_default();
+    if keys.contains(&key) || keys.len() >= 64 {
+        return;
+    }
+    keys.push(key);
+    drop(seen);
+    log_now(&format!("SkylineVice observed {site}: {}", describe()));
+}
+
 pub fn trace_renderer_frame(epoch: u32) -> bool {
     // Keep the bootstrap and first regular frame as milestone diagnostics.
     static ENABLED: OnceLock<bool> = OnceLock::new();
