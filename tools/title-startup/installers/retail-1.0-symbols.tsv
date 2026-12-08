@@ -11356,3 +11356,19 @@ ScaleformTextureBindPlaneExit	site	0x01a22efd	16	410fb64045488b7dc849ffc64939c60
 ScaleformTextureBindRecordAccessCut	site	0x01a22e70	16	48b9ffffffffffff000041b881000000	r122 01A22D20 block A guard cut (after the fs:[0] read; RAX = fs:[0])
 ScaleformTextureBindPublishPlaneCut	site	0x01a22eb6	16	4189df41c1ef024c8ba8d8ffffff4f39	r122 01A22D20 block B guard cut (after the fs:[0] read)
 ScaleformTextureBindClearPlaneCut	site	0x01a22f38	16	4189df41c1ef024c8ba8d8ffffff4b83	r122 01A22D20 block C guard cut (after the fs:[0] read)
+TextureAliasSlabBase	global	0x0e3bec30	0		r145 texture alias pool slab base (qword); stock 0851A3EE after 005D0100(N1*36, 0x20); native device stage creates it through the same allocator; freed by 003A4CA0 at 08534192
+TextureAliasSlabTotalBytes	global	0x0e3bec38	0		r145 texture alias pool total bytes N1*36 (qword), stock 0851A3DA
+TextureAliasSlabStride	global	0x0e3bec40	0		r145 texture alias pool stride 0x20 (dword), stock 0851A404
+TextureAliasPoolInUse	global	0x0e3bec48	0		r145 texture alias pool slots in use (dword), stock 0851A415 = 0; pops increment at 00C82664
+TextureAliasPoolPeak	global	0x0e3bec4c	0		r145 texture alias pool peak in use (dword), raised only by pops (00C8266A)
+AgcAggregateDescriptorTableBase	global	0x0e3bec80	0		r145 buffer descriptor pool slab base (qword); stock 0851A47C after 005D0100(N2*20, 0x10); freed by 003A4CA0 at 085341AE
+AgcAggregateDescriptorTableTotalBytes	global	0x0e3bec88	0		r145 buffer descriptor pool total bytes N2*20 (qword), stock 0851A468
+AgcAggregateDescriptorTableStride	global	0x0e3bec90	0		r145 buffer descriptor pool stride 0x10 (dword), stock 0851A48F
+LegacyBufferDescriptorPoolInUse	global	0x0e3bec98	0		r145 buffer descriptor pool slots in use (dword), stock 0851A4A0 = 0
+TextureAliasPoolCapacityConfig	global	0x0e7bbaf4	0		r145 texture alias pool capacity N1 (u32 config word, read at 0851A3B4; live 131072)
+LegacyBufferDescriptorPoolCapacityConfig	global	0x0e7bbaf8	0		r145 buffer descriptor pool capacity N2 (u32 config word, read at 0851A449; live 196608)
+LegacyBufferDescriptorTableBaseMirror	global	0x0e7911a0	0		r145 qword mirror of the buffer descriptor pool base, stock 0851A4D4
+RetailTitleAlignedAlloc	function	0x005d0100	16	554889e54157415641545364488b0425	r145 title allocator (rdi = size, rsi = align) used by stock pool creation 0851A3E1 / 0851A46F; native device stage calls it for both pools
+RetailTitleFree	function	0x003a4ca0	16	554889e5415741564154534883ec204c	r145 title free; renderer shutdown frees both pool bases with it at 08534192 / 085341AE
+CreateLegacyDescriptorPoolsInline	site	0x0851a3b4	16	448b3539172a064889050e49ea05be20	r145 InitializeAgcDeviceState 08517CA0 inline pool creation 0851A3B4..0851A4DB (replaced by the native device stage)
+ReleaseLegacyDescriptorPoolsInShutdown	site	0x08534192	16	e8090be7f7488b3de2aae80548c70587	r145 renderer shutdown 08532030 (via 06F6807C -> 084E4DA0 -> jmp 084E5998) frees [0E3BEC30]/[0E3BEC80] through 003A4CA0
