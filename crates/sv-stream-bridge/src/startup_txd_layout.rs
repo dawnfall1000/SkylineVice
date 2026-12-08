@@ -1,7 +1,10 @@
-//! Layout of the standard-swizzle startup TXD payloads: engine tile mode 5
-//! (SW_4KB_S, the first two mounted startup TXDs) and mode 9 (SW_64KB_S,
-//! streamed world-model textures). The engine tile-mode byte at texture +0x40
-//! uses the Gfx10 swizzle-mode numbering. This reorders opaque storage
+//! Layout of the startup TXD payloads: engine tile mode 0 (SW_LINEAR, e.g.
+//! the 1D textures embedded in streamed world models), 5 (SW_4KB_S, the first
+//! two mounted startup TXDs) and 9 (SW_64KB_S, streamed world-model textures).
+//! The engine tile-mode byte at texture +0x40 uses the Gfx10 swizzle-mode
+//! numbering. Kinds: 0 = 1D (array), 1 = 2D (array), 2 = cube (array), 3 = 3D.
+//! Gfx10 allows 1D resources only linear, Z or R swizzles (addrlib
+//! Gfx10Rsrc1dSwModeMask), so kind 0 is admitted in mode 0 only. This reorders opaque storage
 //! elements. Format interpretation and image view swizzles remain with the
 //! native texture owner.
 //!
@@ -13,6 +16,10 @@ use std::fmt;
 
 const TILE_BYTES_4K: usize = 0x1000;
 const TILE_BYTES_64K: usize = 0x1_0000;
+/// Linear rows are padded to a multiple of this many bytes, and every layer
+/// or depth slice (its whole reverse mip chain) to the same multiple
+/// (KytyPS5 TileGetTextureSize, kLinear).
+const LINEAR_ALIGN: usize = 0x100;
 
 // Source coordinate bit i goes to byte-address bit entry[i]. These are the
 // standard thin and thick equations from the pinned AnyPS5 TextureDetile
@@ -247,7 +254,7 @@ pub struct TxdSourceDesc {
     pub tile_mode: u8,
     pub width: u32,
     pub height: u32,
-    /// Depth for kind 3. Layer or face count for kinds 1 and 2.
+    /// Depth for kind 3. Layer or face count for kinds 0, 1 and 2.
     pub depth_or_layers: u32,
     pub mip_levels: u32,
     /// Exact size of this texture's stock tiled footprint within its segment.
@@ -293,22 +300,24 @@ pub struct TxdLayout {
     /// A complete per-layer mip chain for kind 1/2, or a full Z slab for kind 3.
     pub source_layer_or_slab_stride: usize,
     pub source_bytes: usize,
-    /// Swizzle block size: 0x1000 for mode 5, 0x10000 for mode 9.
+    /// Swizzle block size: 0x1000 for mode 5, 0x10000 for mode 9. Linear
+    /// (mode 0) addresses one element per block, so this is the element size.
     pub tile_bytes: usize,
     element_bytes: usize,
     tile: [usize; 3],
     axes: [Vec<u8>; 3],
 }
 
-/// Admit only the standard-swizzle storage geometries the title's TXDs use.
-/// The base format table identifies the block encoding. The title's +0x40
-/// selects mode 5 (SW_4KB_S) or mode 9 (SW_64KB_S). The size check keeps
-/// other packing modes cold.
+/// Admit only the storage geometries the title's TXDs use. The base format
+/// table identifies the block encoding. The title's +0x40 selects mode 0
+/// (SW_LINEAR), 5 (SW_4KB_S) or 9 (SW_64KB_S). The size check keeps other
+/// packing modes cold.
 pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
     let volume = desc.kind == 3;
-    let wide = match (desc.tile_mode, desc.kind) {
-        (5, 1..=3) => false,
-        (9, 1..=3) => true,
+    let (linear, wide) = match (desc.tile_mode, desc.kind) {
+        (0, 0..=3) => (true, false),
+        (5, 1..=3) => (false, false),
+        (9, 1..=3) => (false, true),
         _ => return Err("unsupported startup TXD tile mode or kind"),
     };
     let depth = if volume { desc.depth_or_layers } else { 1 };
@@ -316,6 +325,7 @@ pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
     if [desc.width, desc.height, desc.depth_or_layers]
         .into_iter()
         .any(|value| !(1..=16384).contains(&value))
+        || (desc.kind == 0 && desc.height != 1)
         || (desc.kind == 2 && (desc.width != desc.height || array_layers % 6 != 0))
         || !(1..=desc.width.max(desc.height).max(depth).ilog2() + 1).contains(&desc.mip_levels)
     {
@@ -330,6 +340,9 @@ pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
         0xab | 0xad | 0xae | 0xb1 | 0xb3 | 0xb5 | 0xb6 => (16, 4),
         _ => return Err("unsupported startup TXD storage format"),
     };
+    if linear {
+        return plan_linear(desc, element_bytes, block_span, depth, array_layers);
+    }
     let format_idx = element_bytes.ilog2() as usize;
     let base_axes = if volume {
         THICK[format_idx]
@@ -442,6 +455,64 @@ pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
         element_bytes,
         tile,
         axes,
+    })
+}
+
+/// SW_LINEAR: each level's rows padded to 256 bytes, levels in reverse order
+/// (smallest first), the chain padded to 256 bytes and repeated per layer or
+/// per depth slice (KytyPS5 TileGetTextureSize / TileGetTextureTotalSize).
+fn plan_linear(
+    desc: TxdSourceDesc,
+    element_bytes: usize,
+    block_span: u32,
+    depth: u32,
+    array_layers: u32,
+) -> Result<TxdLayout, &'static str> {
+    let row_elements = LINEAR_ALIGN / element_bytes;
+    let base_elements = [
+        desc.width.div_ceil(block_span),
+        desc.height.div_ceil(block_span),
+    ];
+    let mut mips = Vec::with_capacity(desc.mip_levels as usize);
+    let mut stride = 0usize;
+    for level in (0..desc.mip_levels).rev() {
+        let extent = [desc.width, desc.height, depth].map(|size| (size >> level).max(1));
+        let elements = [extent[0], extent[1]].map(|size| size.div_ceil(block_span) as usize);
+        let [columns, rows] = base_elements.map(|size| size.div_ceil(1u32 << level) as usize);
+        let pitch = columns.next_multiple_of(row_elements);
+        let source_bytes = pitch * rows * element_bytes;
+        let tight_row_bytes = elements[0] * element_bytes;
+        mips.push(TxdMipLayout {
+            extent,
+            source_offset: stride,
+            source_tiles_per_row: pitch,
+            source_pitch_bytes: pitch * element_bytes,
+            source_bytes,
+            tail_origin: None,
+            tight_row_bytes,
+            tight_layer_bytes: tight_row_bytes * elements[1] * extent[2] as usize,
+            elements,
+        });
+        stride += source_bytes;
+    }
+    mips.reverse();
+    let stride = stride.next_multiple_of(LINEAR_ALIGN);
+    let units = if desc.kind == 3 { depth } else { array_layers };
+    let source_bytes = stride
+        .checked_mul(units as usize)
+        .ok_or("startup TXD footprint overflow")?;
+    if source_bytes != desc.footprint {
+        return Err("startup TXD tiled footprint differs from original record");
+    }
+    Ok(TxdLayout {
+        mips,
+        array_layers,
+        source_layer_or_slab_stride: stride,
+        source_bytes,
+        tile_bytes: element_bytes,
+        element_bytes,
+        tile: [1; 3],
+        axes: [Vec::new(), Vec::new(), Vec::new()],
     })
 }
 

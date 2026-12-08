@@ -1,6 +1,6 @@
 //! GPU-free: startup TXD plan and CPU detile against golden vectors from the
 //! vendored KytyPS5 tiler (tools/kyty-tile-oracle -> tests/data/txd_tile_oracle.tsv),
-//! for engine tile modes 5 (SW_4KB_S) and 9 (SW_64KB_S).
+//! for engine tile modes 0 (SW_LINEAR, incl. 1D), 5 (SW_4KB_S) and 9 (SW_64KB_S).
 use sv_stream_bridge::startup_txd_layout::{TxdSourceDesc, plan_txd_layout};
 
 const ORACLE: &str = include_str!("data/txd_tile_oracle.tsv");
@@ -80,8 +80,13 @@ fn fnv(indices: impl Iterator<Item = u32>) -> u64 {
 #[test]
 fn plans_match_kyty_tiler() {
     let cases = cases();
-    assert!(cases.len() >= 70, "{} oracle cases", cases.len());
-    for modes in [5, 9] {
+    assert!(cases.len() >= 90, "{} oracle cases", cases.len());
+    assert!(
+        cases
+            .iter()
+            .any(|case| case.desc.tile_mode == 0 && case.desc.kind == 0)
+    );
+    for modes in [0, 5, 9] {
         assert!(
             cases
                 .iter()
@@ -220,6 +225,36 @@ fn live_descriptions_plan_to_live_totals() {
     }
 }
 
+/// The r171a stop: a 1D RGBA8 sRGB texture (engine fmt 0x1d, base 0x82) of
+/// 133 texels, linear, one mip, title footprint 0x300 (192-texel row).
+#[test]
+fn live_linear_1d_plans_to_the_title_footprint() {
+    let desc = TxdSourceDesc {
+        kind: 0,
+        hw_format: 0x82,
+        tile_mode: 0,
+        width: 133,
+        height: 1,
+        depth_or_layers: 1,
+        mip_levels: 1,
+        footprint: 0x300,
+    };
+    let layout = plan_txd_layout(desc).unwrap();
+    assert_eq!(layout.source_bytes, 0x300);
+    assert_eq!(layout.mips[0].source_pitch_bytes, 0x300);
+    assert_eq!(layout.mips[0].tight_layer_bytes, 133 * 4);
+    assert_eq!(layout.mips[0].extent, [133, 1, 1]);
+    // A 1D texture has one row.
+    assert!(
+        plan_txd_layout(TxdSourceDesc {
+            height: 2,
+            footprint: 0x600,
+            ..desc
+        })
+        .is_err()
+    );
+}
+
 #[test]
 fn other_modes_and_kinds_keep_the_named_refusal() {
     let desc = |kind, tile_mode| TxdSourceDesc {
@@ -233,8 +268,8 @@ fn other_modes_and_kinds_keep_the_named_refusal() {
         footprint: 0x16_0000,
     };
     assert!(plan_txd_layout(desc(1, 9)).is_ok());
+    // Gfx10 1D resources take no S swizzle (addrlib Gfx10Rsrc1dSwModeMask).
     for (kind, mode) in [
-        (1, 0),
         (1, 1),
         (1, 6),
         (1, 10),
@@ -242,8 +277,10 @@ fn other_modes_and_kinds_keep_the_named_refusal() {
         (1, 24),
         (1, 27),
         (0, 5),
-        (4, 9),
         (0, 9),
+        (0, 1),
+        (4, 0),
+        (4, 9),
     ] {
         let Err(error) = plan_txd_layout(desc(kind, mode)) else {
             panic!("kind {kind} mode {mode} planned");

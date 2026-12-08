@@ -7,6 +7,10 @@ use ash::{Device, Instance, vk};
 
 #[derive(Clone, Copy, Debug)]
 pub enum EagerTextureKind {
+    /// One row (height 1): VK_IMAGE_TYPE_1D with a 1D view.
+    D1,
+    /// 1D array: VK_IMAGE_TYPE_1D with a 1D_ARRAY view.
+    D1Array,
     D2,
     D2Array,
     Cube,
@@ -100,7 +104,20 @@ impl EagerTextureDesc {
             matches!(self.kind, D3) || self.extent.depth == 1,
             "non-volume eager texture has volume depth"
         );
+        // VUID-VkImageCreateInfo-imageType-00956: 1D height and depth are 1.
+        ensure!(
+            !matches!(self.kind, D1 | D1Array) || self.extent.height == 1,
+            "1D eager texture has more than one row"
+        );
         let (image_type, view_type, flags) = match self.kind {
+            D1 if self.array_layers == 1 => {
+                (vk::ImageType::TYPE_1D, vk::ImageViewType::TYPE_1D, plain)
+            }
+            D1Array if self.array_layers != 0 => (
+                vk::ImageType::TYPE_1D,
+                vk::ImageViewType::TYPE_1D_ARRAY,
+                plain,
+            ),
             D2 if self.array_layers == 1 => {
                 (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D, plain)
             }

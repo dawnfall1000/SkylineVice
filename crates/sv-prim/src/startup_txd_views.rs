@@ -84,6 +84,10 @@ impl TxdViewDescription {
             "TXD view range is outside its image"
         );
         let compatible = match self.view_type {
+            vk::ImageViewType::TYPE_1D => {
+                extent.height == 1 && extent.depth == 1 && range.layer_count == 1
+            }
+            vk::ImageViewType::TYPE_1D_ARRAY => extent.height == 1 && extent.depth == 1,
             vk::ImageViewType::TYPE_2D => extent.depth == 1 && range.layer_count == 1,
             vk::ImageViewType::TYPE_2D_ARRAY => extent.depth == 1,
             vk::ImageViewType::CUBE => {
@@ -332,6 +336,8 @@ pub fn create_startup_txd_view(
         "partial default TXD view"
     );
     let view_type = match description.kind {
+        EagerTextureKind::D1 => vk::ImageViewType::TYPE_1D,
+        EagerTextureKind::D1Array => vk::ImageViewType::TYPE_1D_ARRAY,
         EagerTextureKind::D2 => vk::ImageViewType::TYPE_2D,
         EagerTextureKind::D2Array => vk::ImageViewType::TYPE_2D_ARRAY,
         EagerTextureKind::Cube => vk::ImageViewType::CUBE,

@@ -643,7 +643,10 @@ unsafe fn create(
         auxiliary,
     };
 
+    // Kind 0 is the engine's 1D texture (one row), planned linear only.
     let kind = match (kind, layout.array_layers) {
+        (0, 1) => EagerTextureKind::D1,
+        (0, _) => EagerTextureKind::D1Array,
         (1, 1) => EagerTextureKind::D2,
         (1, _) => EagerTextureKind::D2Array,
         (2, 6) => EagerTextureKind::Cube,
