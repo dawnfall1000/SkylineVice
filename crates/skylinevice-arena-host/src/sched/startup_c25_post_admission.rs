@@ -205,7 +205,12 @@ impl Guest for Title {
         unsafe { std::ptr::copy_nonoverlapping(address as *const u8, out.as_mut_ptr(), out.len()) }
     }
     fn pending_deferred(&self) -> Result<u32> {
-        ensure!(self.ctx != 0, "no renderer context on the regular callback thread");
+        // r137: the legacy context is absent on this build ([fs:0-0x28] == 0), so there are no
+        // pending deferred console operations to drain (0026A945 reads [ctx+1E690]). The upload
+        // first armed about 4 s into the intro movie and this check stopped 5 of 8 boots there.
+        if self.ctx == 0 {
+            return Ok(0);
+        }
         // SAFETY: TLS renderer context of this thread (guest_thread_context).
         Ok(unsafe { ((self.ctx + CTX_DEFERRED) as *const u32).read_unaligned() })
     }
