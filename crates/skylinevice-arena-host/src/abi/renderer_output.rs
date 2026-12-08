@@ -562,6 +562,20 @@ impl RendererOutput {
                     image: primary.image, view: primary.view, extent, layout: primary.layout,
                 })? }
             } else { false };
+            // r95: the primary as it is handed to present (after every later writer).
+            if regular_frame && sv_core::svtrace::on() {
+                let format = self.settings().1;
+                unsafe {
+                    startup_trace_image::dump(&self.device, &self.memory_properties, commands, frame, primary.image,
+                        primary.range, extent, format,
+                        startup_trace_image::DumpState {
+                            layout: primary.layout,
+                            stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                            access: primary.access,
+                        },
+                        vk::Handle::as_raw(primary.image), "primary-at-present")
+                }?;
+            }
             let output = self
                 .frame_output
                 .as_mut()

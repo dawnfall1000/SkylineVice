@@ -347,6 +347,19 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                 let sample = unsafe {
                     renderer.regular_target_view().prepare_regular_color_sampling(&frame.commands, pass, color)?
                 };
+                // r95: the destination the title derives (stock 0x02F5F775..7A0 reads the
+                // output target, null natively) is the camera viewport the engine
+                // prepared and the check above proved equal to the camera's own bits.
+                ensure!(
+                    camera_viewport.origin == [0.0, 0.0]
+                        && camera_viewport.extent.iter().all(|v| *v >= 1.0 && v.fract() == 0.0 && *v <= 16384.0),
+                    "regular composition camera viewport {:?} is not a whole title destination",
+                    camera_viewport
+                );
+                let title_extent = vk::Extent2D {
+                    width: camera_viewport.extent[0] as u32,
+                    height: camera_viewport.extent[1] as u32,
+                };
                 let input = CompositionInput {
                     alternate_path: false,
                     explicit_destination: false,
@@ -354,6 +367,7 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                     destination_mip: 0,
                     destination_layer: 0,
                     destination_extent: extent,
+                    title_extent,
                     a: matrix(&bindings.transforms.1, 0),
                     b: matrix(&bindings.projection.1, 0x160),
                     color_mask: vk::ColorComponentFlags::RGBA,
@@ -362,6 +376,9 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                 };
                 let clip_viewport = (input.viewport, input.scissor);
                 let clip_rows = pipeline.clip_rows(&input).ok();
+                let (a_rows, b_rows) = (input.a, input.b);
+                let backend = pipeline.backend();
+                let (sample_view, sample_image, sample_layout) = (sample.view, sample.image, sample.access.layout);
                 let write =
                     unsafe { pipeline.record(recording, primary, extent, pass, sample, input)? };
                 sv_core::svtrace::emit("native.composite_state", |e| {
@@ -373,6 +390,16 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                         .i("sc_x", i64::from(clip_viewport.1.offset.x)).i("sc_y", i64::from(clip_viewport.1.offset.y))
                         .u("sc_w", u64::from(clip_viewport.1.extent.width)).u("sc_h", u64::from(clip_viewport.1.extent.height))
                         .u("w", u64::from(extent.width)).u("h", u64::from(extent.height));
+                    e.s("backend", backend)
+                        .u("title_w", u64::from(title_extent.width)).u("title_h", u64::from(title_extent.height))
+                        .x("source_view", ash::vk::Handle::as_raw(sample_view))
+                        .x("source_image", ash::vk::Handle::as_raw(sample_image))
+                        .i("source_layout", i64::from(sample_layout.as_raw()))
+                        .s("blend", "ONE/ONE_MINUS_SRC_ALPHA rgb+a, mask RGBA")
+                        .s("sampler", "linear/linear/linear, repeat, aniso 4, maxLod 4095/256")
+                        .s("uv", "BL(0,1) BR(1,1) TL(0,0) TR(1,0)")
+                        .raw("a", &format!("{a_rows:?}"))
+                        .raw("b", &format!("{b_rows:?}"));
                     if let Some(rows) = clip_rows {
                         // BL, BR, TL, TR clip positions of the composite rectangle.
                         e.raw("clip", &format!("{rows:?}"));

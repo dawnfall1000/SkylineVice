@@ -39,6 +39,13 @@ pub(crate) struct CompositionInput {
     pub destination_mip: u32,
     pub destination_layer: u32,
     pub destination_extent: vk::Extent2D,
+    /// r95: the destination the title derives at 0x02F5F775..0x02F5F7A0 (stock: the
+    /// output target, 3840x2160 at the menu). TL/BL/BR are written at (0,0), (0,h),
+    /// (w,h) of THIS extent and the camera projection (B +0x160, stock capture
+    /// 2/3840, -2/2160, translate -1,+1) maps it onto the full clip square. The
+    /// native raster target (`destination_extent`) may be smaller; the viewport
+    /// (0x02F5F2A2) is the actual attachment.
+    pub title_extent: vk::Extent2D,
     /// Effective camera blocks 0x1D970B17 at base and 0x07487391 at +0x160.
     pub a: [[f32; 4]; 4],
     pub b: [[f32; 4]; 4],
@@ -104,8 +111,8 @@ impl TransformProgram {
     }
 
     fn transform(&self, input: &CompositionInput) -> Result<[[f32; 4]; 4]> {
-        let w = input.destination_extent.width as f32;
-        let h = input.destination_extent.height as f32;
+        let w = input.title_extent.width as f32;
+        let h = input.title_extent.height as f32;
         let positions = [[0.0, 0.0, 0.0], [0.0, h, 0.0], [w, h, 0.0]];
         let mut clip = [[0.0; 4]; 3];
         for (position, result) in positions.into_iter().zip(&mut clip) {
@@ -140,6 +147,29 @@ impl TransformProgram {
         let tr = [br[0], tl[1], tl[2], w];
         Ok([bl, br, tl, tr])
     }
+}
+
+/// r95: a cached composition set may be reused only for the same adopted
+/// target and the same image behind the same view handle. r94a: the epoch-1
+/// regular colour record was released at the transient handoff (its texfamily
+/// view destroyed, the image kept alive by the cached `_source`); the next
+/// record's view reused the handle value, the view-only key returned the old
+/// set, and the composite sampled the abandoned image (transparent black).
+pub(crate) fn reuse_descriptor(
+    cached: (vk::ImageView, vk::Image, &RegularTarget),
+    live: (vk::ImageView, vk::Image, &RegularTarget),
+) -> bool {
+    cached.0 == live.0 && cached.1 == live.1 && cached.2.same_target(live.2)
+}
+
+/// BL, BR, TL, TR equal to (-1,-1), (1,-1), (-1,1), (1,1) at w = 1 within
+/// float rounding of the engine's affine camera arithmetic.
+pub(crate) fn full_clip_square(clip: &[[f32; 4]; 4]) -> bool {
+    const EPS: f32 = 1e-4;
+    let want = [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]];
+    clip.iter().zip(want).all(|(row, [x, y])| {
+        row[3] > 0.0 && (row[0] / row[3] - x).abs() <= EPS && (row[1] / row[3] - y).abs() <= EPS
+    })
 }
 
 fn word(bytes: &[u8], offset: usize) -> u32 {
@@ -335,6 +365,7 @@ struct CompositionDescriptor {
     pool: vk::DescriptorPool,
     set: vk::DescriptorSet,
     view: vk::ImageView,
+    image: vk::Image,
     _source: RegularTarget,
 }
 
@@ -559,6 +590,11 @@ impl CompositionPipeline {
         self.transform.transform(input)
     }
 
+    /// Which backend records the composite ("hand" pipeline or the binder route).
+    pub(crate) fn backend(&self) -> &'static str {
+        if self.sv_route.is_some() { "binder im pass 92" } else { "hand pipeline" }
+    }
+
     /// Reuse an immutable descriptor while the same sampled view recurs.
     /// Earlier frames retain their descriptor generation if the view changes.
     unsafe fn descriptor(
@@ -570,10 +606,12 @@ impl CompositionPipeline {
             .sampled_descriptor
             .lock()
             .map_err(|_| anyhow::anyhow!("composition descriptor cache lock poisoned"))?;
-        if let Some(descriptor) = cached
-            .as_ref()
-            .filter(|descriptor| descriptor.view == sample.view)
-        {
+        if let Some(descriptor) = cached.as_ref().filter(|descriptor| {
+            reuse_descriptor(
+                (descriptor.view, descriptor.image, &descriptor._source),
+                (sample.view, sample.image, source),
+            )
+        }) {
             return Ok(Arc::clone(descriptor));
         }
 
@@ -594,6 +632,7 @@ impl CompositionPipeline {
             pool,
             set: vk::DescriptorSet::null(),
             view: sample.view,
+            image: sample.image,
             _source: source.clone(),
         };
         descriptor.set = unsafe { self.write_set(pool, sample.view, sample.access.layout)? };
@@ -691,30 +730,19 @@ impl CompositionPipeline {
             "composition requires the transitioned single-mip normalized RGBA8 color lease"
         );
         let clip = self.transform.transform(&input)?;
-        // A terminal-write token requires actual raster coverage. Check for
-        // a pixel center strictly inside the rectangle and the live scissor.
-        let ndc_to_pixel = |component: usize, value: f32, length: u32| {
-            let ndc = f64::from(value) / f64::from(clip[0][3]);
-            let direction = if component == 0 { 1.0 } else { -1.0 };
-            (1.0 + direction * ndc) * f64::from(length) * 0.5
-        };
-        let covered = |lo: f64, hi: f64, offset: i32, count: u32| {
-            let first = ((lo - 0.5).floor() + 1.0).max(f64::from(offset)) + 0.5;
-            first < hi.min(f64::from(offset) + f64::from(count))
-        };
+        // r95: the engine's rectangle is the whole title destination, so its
+        // clip rows must be the full square (BL, BR, TL, TR). Anything else is
+        // not what the engine produced (r94a: a 1920x1080 rectangle under the
+        // 3840x2160 camera covered one quarter and passed a coverage test).
         ensure!(
-            covered(
-                ndc_to_pixel(0, clip[0][0], extent.width),
-                ndc_to_pixel(0, clip[1][0], extent.width),
-                scissor.offset.x,
-                scissor.extent.width,
-            ) && covered(
-                ndc_to_pixel(1, clip[2][1], extent.height),
-                ndc_to_pixel(1, clip[0][1], extent.height),
-                scissor.offset.y,
-                scissor.extent.height,
-            ),
-            "regular composition has no supported pixel coverage"
+            input.title_extent.width != 0 && input.title_extent.height != 0,
+            "regular composition without a title destination extent"
+        );
+        ensure!(
+            full_clip_square(&clip),
+            "regular composition rectangle is not the full title destination: clip rows {clip:?} \
+             (title extent {:?}, raster extent {:?}, a {:?}, b {:?})",
+            input.title_extent, extent, input.a, input.b
         );
         let mut bytes = [0; 64];
         for (destination, value) in bytes.chunks_exact_mut(4).zip(clip.as_flattened()) {
@@ -761,8 +789,9 @@ impl CompositionPipeline {
             let backing: Result<Lease> = if let Some(route) = &self.sv_route {
                 (|| {
                     let mut route = route.lock().map_err(|_| anyhow::anyhow!("composition binder lock poisoned"))?;
-                    let w = extent.width as f32;
-                    let h = extent.height as f32;
+                    // r95: positions in the title destination's units (as stock writes them).
+                    let w = input.title_extent.width as f32;
+                    let h = input.title_extent.height as f32;
                     // The hand transform check above proved constant Z/W and
                     // affine axis-aligned coverage. Supply the original xyz/UV
                     // records plus the matching fourth corner to the mounted VS.
@@ -889,7 +918,46 @@ mod r94_fixture {
                     &vk::DeviceCreateInfo::default().queue_create_infos(&queues).enabled_features(&features).push_next(&mut f13),
                     None,
                 )?;
-                let outcome = run(&device, family, &mem, &ready, &early, limits.max_sampler_anisotropy);
+                let pipeline = CompositionPipeline::new(&device, &ready, &early, true, limits.max_sampler_anisotropy, mem)?;
+                // r95: the live r94a inputs. a = identity (stock VS constant 5f28eb83 is two
+                // identities), b = the camera projection stock binds (flattened SRT c66e4878:
+                // 2/3840, -2/2160, translate -1,+1).
+                let identity = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+                let projection = [
+                    [2.0 / 3840.0, 0.0, 0.0, 0.0],
+                    [0.0, -2.0 / 2160.0, 0.0, 0.0],
+                    [0.0, 0.0, -1.0, 0.0],
+                    [-1.0, 1.0, 0.0, 1.0],
+                ];
+                let input = |title: vk::Extent2D| CompositionInput {
+                    alternate_path: false,
+                    explicit_destination: false,
+                    variation: 0,
+                    destination_mip: 0,
+                    destination_layer: 0,
+                    destination_extent: vk::Extent2D { width: 1920, height: 1080 },
+                    title_extent: title,
+                    a: identity,
+                    b: projection,
+                    color_mask: vk::ColorComponentFlags::RGBA,
+                    viewport: vk::Viewport { x: 0.0, y: 1080.0, width: 1920.0, height: -1080.0, min_depth: 0.0, max_depth: 1.0 },
+                    scissor: vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: 1920, height: 1080 } },
+                };
+                // r94a: the owner built the rectangle from the 1920x1080 raster target.
+                let live = pipeline.clip_rows(&input(vk::Extent2D { width: 1920, height: 1080 }))?;
+                eprintln!("r95 live (raster-extent rectangle) clip rows {live:?}");
+                ensure!(
+                    live == [[-1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0], [-1.0, 1.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]],
+                    "the r94a quarter does not reproduce: {live:?}"
+                );
+                ensure!(!full_clip_square(&live), "the r94a quarter must fail the composite contract");
+                let fixed = pipeline.clip_rows(&input(vk::Extent2D { width: 3840, height: 2160 }))?;
+                eprintln!("r95 title-extent rectangle clip rows {fixed:?}");
+                ensure!(full_clip_square(&fixed), "title-extent rectangle is not the full clip square: {fixed:?}");
+                let quarter = run(&device, family, &mem, &pipeline, live, (0, W / 2, 0, H / 2));
+                let full = run(&device, family, &mem, &pipeline, fixed, (0, W, 0, H));
+                drop(pipeline);
+                let outcome = quarter.and(full);
                 device.device_wait_idle()?;
                 device.destroy_device(None);
                 outcome
@@ -899,16 +967,17 @@ mod r94_fixture {
         }
     }
 
+    /// Draw `clip` through the hand pipeline; the source must appear exactly in
+    /// the pixel rectangle `cover` (x0, x1, y0, y1) and the cleared primary elsewhere.
     unsafe fn run(
         device: &Device,
         family: u32,
         mem: &vk::PhysicalDeviceMemoryProperties,
-        ready: &EffectReadiness,
-        early: &EarlyImUse,
-        max_aniso: f32,
+        pipeline: &CompositionPipeline,
+        clip: [[f32; 4]; 4],
+        cover: (u32, u32, u32, u32),
     ) -> Result<()> {
         unsafe {
-            let pipeline = CompositionPipeline::new(device, ready, early, true, max_aniso, *mem)?;
             let memory_for = |req: vk::MemoryRequirements, flags: vk::MemoryPropertyFlags| -> Result<vk::DeviceMemory> {
                 let index = (0..mem.memory_type_count)
                     .find(|&i| req.memory_type_bits & (1 << i) != 0 && mem.memory_types[i as usize].property_flags.contains(flags))
@@ -1007,8 +1076,6 @@ mod r94_fixture {
                 .store_op(vk::AttachmentStoreOp::STORE)];
             let area = vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: W, height: H } };
             device.cmd_begin_rendering(cmd, &vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&color));
-            // BL, BR, TL, TR (retail positive-up clip; the viewport flips it).
-            let clip: [[f32; 4]; 4] = [[-1.0, -1.0, 0.0, 1.0], [1.0, -1.0, 0.0, 1.0], [-1.0, 1.0, 0.0, 1.0], [1.0, 1.0, 0.0, 1.0]];
             let mut push = [0u8; 64];
             for (d, v) in push.chunks_exact_mut(4).zip(clip.as_flattened()) {
                 d.copy_from_slice(&v.to_le_bytes());
@@ -1039,23 +1106,64 @@ mod r94_fixture {
                 device.destroy_image(image, None);
                 device.free_memory(memory, None);
             }
-            drop(pipeline);
             let px = |x: u32, y: u32| -> [u8; 4] { out[((y * W + x) * 4) as usize..][..4].try_into().unwrap() };
+            let (x0, x1, y0, y1) = cover;
             let mut worst = 0u8;
             for y in 0..H {
                 for x in 0..W {
-                    // Linear filtering blends the two halves only on the seam rows.
-                    if y + 1 == H / 2 || y == H / 2 {
-                        continue;
-                    }
-                    let want = if y < H / 2 { TOP } else { BOTTOM };
+                    let inside = (x0..x1).contains(&x) && (y0..y1).contains(&y);
                     let got = px(x, y);
+                    let want = if !inside {
+                        [0; 4]
+                    } else {
+                        // Source rows scale onto the covered height; skip the filtered seam.
+                        let sy = (y - y0) * H / (y1 - y0);
+                        if sy + 1 == H / 2 || sy == H / 2 || sy + 2 == H / 2 || sy == H / 2 + 1 {
+                            continue;
+                        }
+                        if sy < H / 2 { TOP } else { BOTTOM }
+                    };
                     worst = worst.max((0..4).map(|c| got[c].abs_diff(want[c])).max().unwrap());
                 }
             }
-            eprintln!("r94 composite fixture: TL {:02x?} centre-top {:02x?} BR {:02x?}, worst {worst}", px(0, 0), px(W / 2, H / 4), px(W - 1, H - 1));
+            eprintln!("r94 composite fixture cover {cover:?}: TL {:02x?} centre-top {:02x?} BR {:02x?}, worst {worst}", px(0, 0), px(W / 2, H / 4), px(W - 1, H - 1));
             ensure!(worst <= 1, "composite output differs from the known source (worst {worst}): top {:02x?} bottom {:02x?}", px(W / 2, 1), px(W / 2, H - 2));
             Ok(())
         }
+    }
+}
+
+
+#[cfg(test)]
+mod r95_descriptor_key {
+    use super::*;
+    use ash::vk::Handle;
+    use sv_vkcore::vk_targets::AttachmentSpec;
+    use crate::startup_targets::StartupClear;
+
+    fn target(record: usize, image: u64, view: u64) -> RegularTarget {
+        let spec = AttachmentSpec {
+            extent: vk::Extent2D { width: 1920, height: 1080 },
+            format: FORMAT,
+            usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            samples: vk::SampleCountFlags::TYPE_1,
+            range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            clear: StartupClear::Color([0.0; 4]),
+        };
+        RegularTarget::from_engine_record(record, vk::Image::from_raw(image), vk::ImageView::from_raw(view), spec, Arc::new(()))
+    }
+
+    /// r94a: the record released at the transient handoff and its successor
+    /// whose view reused the old handle value must not share a cached set.
+    #[test]
+    fn a_reused_view_handle_does_not_reuse_the_old_composition_set() {
+        let old = target(0x1004_80e8_10, 0x11, 0x22);
+        let new = target(0x1004_803a_40, 0x33, 0x22);
+        let (view, old_image, new_image) = (vk::ImageView::from_raw(0x22), vk::Image::from_raw(0x11), vk::Image::from_raw(0x33));
+        assert!(reuse_descriptor((view, old_image, &old), (view, old_image, &old.clone())), "same target recurs");
+        assert!(!reuse_descriptor((view, old_image, &old), (view, new_image, &new)), "handle reuse across targets");
+        // Even an identical image handle under a new adoption is a new set.
+        let same_handles = target(0x1004_803a_40, 0x11, 0x22);
+        assert!(!reuse_descriptor((view, old_image, &old), (view, old_image, &same_handles)));
     }
 }

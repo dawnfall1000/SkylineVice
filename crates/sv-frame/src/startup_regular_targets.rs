@@ -107,6 +107,12 @@ impl RegularTarget {
         }
     }
 
+    /// The same adopted target (one owner, one access record), not merely an
+    /// equal view handle: Vulkan handles of destroyed views are reused.
+    pub fn same_target(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn is_scene(&self) -> bool {
         matches!(self.0.attachment, RegularBacking::Scene(_))
     }
