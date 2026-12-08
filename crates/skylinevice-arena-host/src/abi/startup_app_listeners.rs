@@ -135,7 +135,12 @@ pub(crate) fn check_listener_list(
         if index + 1 == count {
             ensure!(node == last, "listener walk ends at {node:#x} after {count} nodes, but the list last is {last:#x}");
             ensure!(row[3] == 0, "listener last node {node:#x} links on to {:#x} beyond count {count}", row[3]);
-            ensure!(old == new, "app listener settings require the resource change path");
+            // r124: a change of settings +0x3E4 makes the three display listeners (02BAE030) post two
+            // events to the engine event dispatcher [0E76F540] (02203170: queued as a 16-byte record
+            // with vptr 0A2C07D8 from other threads, dispatched through the handler hash map by
+            // 02203F00 on its own thread). CPU event bus, no console context: runs stock. The caller
+            // logs the change. Live: a loaded profile-settings save changes this word at startup.
+            let _ = (old, new);
             ensure!(final_enable != 1, "app listener requires the enabled renderer policy path (enabled fourth listener with a change in settings +0x2C0/+0x2D4)");
             return Ok(());
         }
@@ -310,7 +315,9 @@ mod tests {
         refuse(&|m, _| { m.0.insert(NODES[2] + 24, NODES[3] + 0x100); }, 7, 0, "unexpected app listener node 2");
         refuse(&|_, h| { h[0] = NODES[1]; }, 7, 0, "first startup node");
         refuse(&|_, h| { h[3] = 1; }, 7, 0, "word 3");
-        refuse(&|_, _| {}, 8, 0, "resource change path");
+        // A +0x3E4 change is admitted since r124 (event-bus post, see check_listener_list).
+        let (m, head) = world(&r119a_tail());
+        check_listener_list(&m, &ids(), head, 7, 8, 0).unwrap();
         refuse(&|_, _| {}, 7, 1, "enabled renderer policy path");
     }
 }

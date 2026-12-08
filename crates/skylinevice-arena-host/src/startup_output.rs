@@ -4398,6 +4398,9 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
                 eprintln!("SkylineVice app listeners: enabled fourth listener with a change at settings +{at:#x} ({:#x} -> {:#x})", word(old, at), word(new, at));
             }
         }
+        if value(old) != value(new) {
+            eprintln!("SkylineVice app listeners: settings +0x3e4 changes {:#x} -> {:#x}; the display listeners post it to the engine event dispatcher (stock)", value(old), value(new));
+        }
         let final_enable = u8::from(enabled && changed.is_some());
         if let Err(error) = check_listener_list(&Raw, &ids, head, value(old), value(new), final_enable) {
             // Diagnostic tail: the list head and every distinct (callback, receiver class)
