@@ -4375,7 +4375,22 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
             image: (image as usize + 0x10000, image as usize + 0x1000_0000),
         };
         let value = |settings: *const u8| unsafe { settings.add(0x3e4).cast::<u32>().read_unaligned() };
-        let final_enable = unsafe { (receivers[3] as *const u8).add(8).read() };
+        // Fourth listener (02BADDE0, receiver 0AF08880, enabled by byte +8 once the game
+        // session object is live). Enabled and with settings words +0x3E8, +0x2C0 and +0x2D4
+        // unchanged, its body only copies +0x3D8..+0x3E4 into globals, sets bits 6..9 of
+        // [0E76B370] and re-resolves refcounted named records by hash (03CE7870 / 03CE7E30 /
+        // 03CE7D50 -> 03CE7B60 -> 032795F0): CPU only, runs stock. The three change branches
+        // (0847D7F0 mode switch; [recv+0x85D4C] / [recv+0x85D84] writes) are not mapped: a
+        // change in one of those words keeps the refusal.
+        let word = |settings: *const u8, at: usize| unsafe { settings.add(at).cast::<u32>().read_unaligned() };
+        let enabled = unsafe { (receivers[3] as *const u8).add(8).read() } == 1;
+        let changed = [0x3e8usize, 0x2c0, 0x2d4].into_iter().find(|&at| word(old, at) != word(new, at));
+        if enabled {
+            if let Some(at) = changed {
+                eprintln!("SkylineVice app listeners: enabled fourth listener with a change at settings +{at:#x} ({:#x} -> {:#x})", word(old, at), word(new, at));
+            }
+        }
+        let final_enable = u8::from(enabled && changed.is_some());
         if let Err(error) = check_listener_list(&Raw, &ids, head, value(old), value(new), final_enable) {
             // Diagnostic tail: the list head and every distinct (callback, receiver class)
             // as image-relative ELF addresses where they lie in the image.

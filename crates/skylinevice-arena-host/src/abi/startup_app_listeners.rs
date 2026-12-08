@@ -136,7 +136,7 @@ pub(crate) fn check_listener_list(
             ensure!(node == last, "listener walk ends at {node:#x} after {count} nodes, but the list last is {last:#x}");
             ensure!(row[3] == 0, "listener last node {node:#x} links on to {:#x} beyond count {count}", row[3]);
             ensure!(old == new, "app listener settings require the resource change path");
-            ensure!(final_enable != 1, "app listener requires the enabled renderer policy path");
+            ensure!(final_enable != 1, "app listener requires the enabled renderer policy path (enabled fourth listener with a change in settings +0x3E8/+0x2C0/+0x2D4)");
             return Ok(());
         }
         node = row[3];
