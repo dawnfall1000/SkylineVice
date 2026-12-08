@@ -36,7 +36,8 @@ from tests.ui.test_ps5_prim_menugaps import ELF, HERE, PES, ROOT, elf_reader, pe
 
 
 def preflight():
-    windows = {va: sig for va, sig, *_ in (*ui.CALLS, *ui.LEGACY_FRONTIERS, *ui.RING_FRONTIERS)}
+    windows = {va: sig for va, sig, *_ in (*ui.CALLS, *ui.LEGACY_FRONTIERS, *ui.RING_FRONTIERS,
+                                           *ui.FLUSH_FRONTIERS, *ui.EMIT_SIDE_FRONTIERS)}
     windows.update({va: sig for va, sig, *_ in (ui.TEMP_ACQUIRE, ui.TEMP_BEGIN_SITE, ui.RESTORE_POP_SITE,
                                                  ui.RESTORE_POSITION_SITE)})
     windows.update({
@@ -250,15 +251,16 @@ def thunk_fixture():
                + [("ff05", fields["native"]), ("8b05", fields["status"]), ("c3", None)])
         script(stock, [("488905", fields["stock_rax"]), ("488b0424", None),
                        ("488905", fields["stock_ret"]), ("c3", None)])
-        script(exit_, [("488b25", fields["rsp"]), ("4881c488000000415f415c5f5e5d5bc3", None)])
+        script(exit_, [("488b25", fields["rsp"]), ("4881c480000000415e415f415c5f5e5d5bc3", None)])
         # Frame shape: preserve host nonvolatiles, reserve space and put packet at guest [rsp+60].
         scratch, rbpcell, paircell, raxcell, rdicell, rcxcell, rdxcell, r13cell = (data + 0xF0 + 8*i for i in range(8))
         for addr, value in [(scratch, base + receiver), (rbpcell, base + rbp), (paircell, base + pair),
                             (raxcell, 0x69), (rdicell, 0), (rcxcell, 0x2222), (rdxcell, 0x1111), (r13cell, 0x1313)]:
             word(addr, value)
         surface_vtable = data + 0xD000
-        script(harness, [("53555657415441574881ec88000000", None), ("488925", fields["rsp"]),
-                         ("488b1d", scratch), ("488b2d", rbpcell), ("488b35", paircell),
+        # r99: R14 is saved too and carries the receiver (complex-mesh emit HAL register).
+        script(harness, [("5355565741544157415648 81ec80000000".replace(" ", ""), None), ("488925", fields["rsp"]),
+                         ("488b1d", scratch), ("4989de", None), ("488b2d", rbpcell), ("488b35", paircell),
                          ("4989f44989f7", None), ("488b3d", rdicell),
                          ("488b0d", rcxcell), ("488b15", rdxcell), ("4c8b2d", r13cell), ("4889742460", None), ("c5fa6f05", fields["ymm"]),
                          ("488b05", raxcell), ("4c8d0d", surface_vtable), ("e9", code)])
@@ -358,6 +360,38 @@ def thunk_fixture():
             assert invoke(0, parent=0x00512F20) == (1, 0, 0)
             assert invoke(0, parent=0) == (0, 0, 0)
             word(raxcell, 0x69)
+
+        # r99: the batch flush 005126D0 and the complex-mesh emit side paths stop
+        # only under a null console context; the flush's item vcalls admit the
+        # complex-mesh methods; slot rows stop only for a nonnull callback.
+        assert [r[0] for r in ui.FLUSH_FRONTIERS] == [0x005127AE, 0x005129AA, 0x005129C8, 0x00512B0E,
+                                                     0x005129E1, 0x00512A01, 0x00512AD3, 0x00512AF3]
+        assert [r[0] for r in ui.EMIT_SIDE_FRONTIERS] == [0x01A1FF3C, 0x01A1FF60]
+        for rows, reg in ((ui.FLUSH_FRONTIERS, "rbx"), (ui.EMIT_SIDE_FRONTIERS, "r14")):
+            for row in rows:
+                va, sig, kind, arg = row
+                t = ui.build_null_frontier(code, row, hal_reg=reg)
+                if kind == "call":
+                    t.fixups = [(offset, stock if dest == arg + ui.SHIFT else dest) for offset, dest in t.fixups]
+                put(code, t.finish())
+                link = va + ui.SHIFT + len(bytes.fromhex(sig))
+                put(link, rip(link, "e9", exit_))
+                passed = base + link if kind == "call" else 0
+                if kind == "slot":
+                    word(receiver + arg, 1)
+                if kind == "vcall":
+                    for target in arg:
+                        word(raxcell, base + target + ui.SHIFT)
+                        assert invoke(0, parent=0) == (0, 0, 0), (hex(va), hex(target))
+                    word(raxcell, base + 0x1234)
+                assert invoke(0, parent=0) == (1, 0, 0), hex(va)
+                word(receiver + 0x9BA0, 1)
+                assert invoke(0, parent=0) == (0, 0, passed), hex(va)
+                word(receiver + 0x9BA0, 0)
+                if kind == "slot":
+                    word(receiver + arg, 0)
+                    assert invoke(0, parent=0) == (0, 0, 0), hex(va)
+                word(raxcell, 0x69)
 
         for row in ui.LEGACY_FRONTIERS:
             va, sig, test_reg, callee = row

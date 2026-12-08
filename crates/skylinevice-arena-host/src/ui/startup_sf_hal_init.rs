@@ -167,7 +167,7 @@ pub(crate) fn frontier_label(elf: usize) -> &'static str {
 }
 
 /// RING_FRONTIERS sites (attach_ps5_ui_context.py) and their focused reason.
-pub(crate) fn frontier_labels() -> [(usize, &'static str); 10] {
+pub(crate) fn frontier_labels() -> [(usize, &'static str); 20] {
     use sv_core::sym;
     [
         (sym!("UiContextRingFrontiersAnchor37"), "ordered ring retry prepare vcall"),
@@ -180,6 +180,16 @@ pub(crate) fn frontier_labels() -> [(usize, &'static str); 10] {
         (sym!("UiContextRingFrontiersAnchor48"), "nonnull auxiliary ring callback +FD8"),
         (sym!("UiContextRingFrontiersAnchor49"), "nonnull auxiliary ring callback +FE0"),
         (sym!("UiContextRingFrontiersAnchor50"), "follow-up ring draw vcall"),
+        (sym!("SfHalFlushRetryPrepare"), "batch flush 005126D0 retry prepare vcall (cache full, wait=1)"),
+        (sym!("SfHalFlushItemEmitVcall"), "batch flush 005126D0 item emit vcall that is not the complex-mesh emit"),
+        (sym!("SfHalFlushItemPrepareVcall"), "batch flush 005126D0 item prepare vcall that is not the complex-mesh prepare"),
+        (sym!("SfHalFlushFollowUpDrawVcall"), "batch flush 005126D0 follow-up draw vcall"),
+        (sym!("SfHalFlushAuxCallbackFd8"), "batch flush 005126D0 nonnull auxiliary callback +FD8"),
+        (sym!("SfHalFlushAuxCallbackFe0"), "batch flush 005126D0 nonnull auxiliary callback +FE0"),
+        (sym!("SfHalFlushAuxCallbackFd8Tail"), "batch flush 005126D0 nonnull auxiliary callback +FD8 (post-prepare)"),
+        (sym!("SfHalFlushAuxCallbackFe0Tail"), "batch flush 005126D0 nonnull auxiliary callback +FE0 (post-prepare)"),
+        (sym!("SfHalComplexEmitFilterCall"), "complex-mesh emit item kind >= 0xC -> 02588A20 (console context)"),
+        (sym!("SfHalComplexEmitFilterPopCall"), "complex-mesh emit exit [emit+18] -> 01A1DD50 (console context)"),
     ]
 }
 
@@ -585,7 +595,11 @@ mod tests {
         let mut sites: Vec<_> = frontier_labels().iter().map(|(s, _)| *s).collect();
         sites.sort_unstable();
         sites.dedup();
-        assert_eq!(sites.len(), 10);
+        assert_eq!(sites.len(), 20);
+        // ELF literals (r99 map): flush retry / emit vcall / emit filter call.
+        assert_eq!(frontier_labels()[10].0, 0x0051_27ae);
+        assert_eq!(frontier_labels()[11].0, 0x0051_29aa);
+        assert_eq!(frontier_labels()[18].0, 0x01a1_ff3c);
     }
 
     const FIDS: FrameIds = FrameIds {

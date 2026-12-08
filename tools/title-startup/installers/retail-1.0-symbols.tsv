@@ -11262,3 +11262,16 @@ PrimKeyedtargetAddress04238E02	site	0x04238e02	16	4883c4208b9d64feffffe988000000
 ScaleformRefCountedBatch_Vtable	table	0x0a2cb250	0		r90 HAL frame owner object vtable (005123C8 / 01A2342A / 08EE7AE0 allocations); +10 01A23460 AddRef, +18 01A23660 Release->pool, +20/+28 08CF9660/80 frame-fence tests
 RetainRetailScaleformFrameOwner	site	0x01a23460	5	f0ff470cc3	r90 frame owner vslot +10: lock inc [rdi+0Ch]
 ReleaseRetailScaleformFrameOwner	site	0x01a23660	7	f0ff4f0c7401c3	r90 frame owner vslot +18: lock dec [rdi+0Ch]; zero -> push to [[rdi+10]+98] pool
+SfHalFlushComplexEmitReturn	site	0x005129b6	16	e927ffffff488b4610488b4808e9fafe	r99 complex-mesh emit from the batch flush 005126D0 draw loop (call rax 005129B4, return 005129B6; item vt+18 01A1FD90/08F0A490)
+SfHalFlushRetryPrepare	site	0x005127ae	16	498b3f488b55d04c89feb90100000048	r99 flush 005126D0 retry prepare vcall (cache full, wait=1); ring twin UiContextRingFrontiersAnchor37
+SfHalFlushItemEmitVcall	site	0x005129aa	16	488b55d04889f74c89feffd0e927ffff	r99 flush 005126D0 item emit call rax 005129B4 (vt+18 not draw/3-row/4-row); admitted only for complex-mesh emit 01A1FD90/08F0A490
+SfHalFlushItemPrepareVcall	site	0x005129c8	16	488b55d0410fb6cd4c89fe83e101ffd0	r99 flush 005126D0 item prepare call rax 005129D6 (vt+10 not sentinel/ordinary); admitted only for complex-mesh prepare 005162B0/08F0A360
+SfHalFlushFollowUpDrawVcall	site	0x00512b0e	16	498b4c240889c0488b55d048c1e00448	r99 flush 005126D0 follow-up draw vcall 00512B28 [rax+18]; ring twin Anchor50
+SfHalFlushAuxCallbackFd8	site	0x005129e1	16	488bbbd80f00004885ff740c488b07ff	r99 flush 005126D0 entry auxiliary callback [HAL+FD8] vt+10
+SfHalFlushAuxCallbackFe0	site	0x00512a01	16	488bbbe00f00004885ff0f84ebfcffff	r99 flush 005126D0 entry auxiliary callback [HAL+FE0] vt+10
+SfHalFlushAuxCallbackFd8Tail	site	0x00512ad3	16	488bbbd80f00004885ff740c488b07ff	r99 flush 005126D0 post-prepare auxiliary callback [HAL+FD8] vt+10
+SfHalFlushAuxCallbackFe0Tail	site	0x00512af3	16	488bbbe00f00004885ff0f8410fdffff	r99 flush 005126D0 post-prepare auxiliary callback [HAL+FE0] vt+10
+SfHalComplexEmitFilterCall	site	0x01a1ff3c	16	e8df8ab600b801000000eb43488b5328	r99 complex-mesh emit 01A1FDF0: item kind [rsi+54]>=0xC with [mesh+58] -> 02588A20 (reads [HAL+9BA0]); R14=HAL
+SfHalComplexEmitFilterPopCall	site	0x01a1ff60	16	e8ebddffffc7431800000000e945ffff	r99 complex-mesh emit 01A1FDF0 exit with [emit+18]!=0 -> 01A1DD50 (reads [HAL+9BA0]); R14=HAL
+ScaleformHalComplexEmitFilterPush	function	0x02588a20	16	554889e54157415641554154534881ec	r99 callee of the complex-mesh emit side path; reads [HAL+9BA0] (inference: filter/cache push-pop)
+ScaleformHalComplexEmitFilterPop	function	0x01a1dd50	16	8b475ca8080f8443010000554889e541	r99 callee of the complex-mesh emit side path; reads [HAL+9BA0] (inference: filter/cache push-pop)

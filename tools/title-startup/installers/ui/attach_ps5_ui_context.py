@@ -348,6 +348,63 @@ RING_VCALLS = (
     (sym("UiContextRingFrontiersAnchor47"), "488b55d083e101",
      (sym("SfHalAlternatePrepare"), sym("SfHalAlternatePrepareAlt"))),
 )
+# r99: the batch flush 005126D0 (callers EndScene 00511EE3, ordered parent
+# 00513490, restore 00513832) walks the same ring with its own copy of the
+# ring's dispatch. With a null console context ([HAL+9BA0], RBX = HAL) the
+# same frontier set applies there; the complex-mesh item methods are admitted
+# exactly as in RING_VCALLS. (site, original, kind, arg):
+#   "trap"  always a focused stop;   "slot" stop when [HAL+arg] is nonnull;
+#   "vcall" admit RAX in arg only.
+FLUSH_FRONTIERS = (
+    (sym("SfHalFlushRetryPrepare"), "498b3f488b55d0", "trap", None),   # retry prepare (cache full, wait=1)
+    (sym("SfHalFlushItemEmitVcall"), "488b55d04889f7", "vcall",
+     (sym("SfHalComplexEmitDispatch"), sym("SfHalComplexEmitDispatchAlt"))),
+    (sym("SfHalFlushItemPrepareVcall"), "488b55d0410fb6cd", "vcall",
+     (sym("SfHalAlternatePrepare"), sym("SfHalAlternatePrepareAlt"))),
+    (sym("SfHalFlushFollowUpDrawVcall"), "498b4c240889c0", "trap", None),  # follow-up draw vcall
+    (sym("SfHalFlushAuxCallbackFd8"), "488bbbd80f0000", "slot", 0xFD8),
+    (sym("SfHalFlushAuxCallbackFe0"), "488bbbe00f0000", "slot", 0xFE0),
+    (sym("SfHalFlushAuxCallbackFd8Tail"), "488bbbd80f0000", "slot", 0xFD8),
+    (sym("SfHalFlushAuxCallbackFe0Tail"), "488bbbe00f0000", "slot", 0xFE0),
+)
+# r99: the complex-mesh emit 01A1FDF0 (R14 = HAL) side paths: an item of kind
+# [rsi+54] >= 0xC calls 02588A20, and the exit with [emit+18] != 0 calls
+# 01A1DD50; both read [HAL+9BA0] first. Stock menu meshes are kinds 4 and 9,
+# so neither is served: focused stops under a null context.
+EMIT_SIDE_FRONTIERS = (
+    (sym("SfHalComplexEmitFilterCall"), "e8df8ab600", "call", sym("ScaleformHalComplexEmitFilterPush")),
+    (sym("SfHalComplexEmitFilterPopCall"), "e8ebddffff", "call", sym("ScaleformHalComplexEmitFilterPop")),
+)
+
+
+def build_null_frontier(base, row, *, hal_reg="rbx", log_iat=None):
+    """r99: a frontier scoped only by the null console context [HAL+9BA0]."""
+    va, original, kind, arg = row
+    t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
+    t.emit({"rbx": "4883bba09b000000", "r14": "4983bea09b000000"}[hal_reg])
+    t.rel("0f85", "stock")
+    if kind == "slot":
+        t.emit(b"\x48\x83\xbb" + struct.pack("<I", arg) + b"\x00")
+        t.rel("0f84", "stock")
+    elif kind == "vcall":
+        t.emit("4c8b9c2400020000")                            # guest GPR spill
+        t.emit("498b4340")                                    # guest RAX
+        for target in arg:
+            t.rel("488d0d", target + SHIFT)
+            t.emit("4839c8")
+            t.rel("0f84", "stock")
+    t.rel("e9", "reject")
+    t.at("stock")
+    t.restore()
+    if kind == "call":
+        _exact_call(t, arg)
+    else:
+        t.replay()
+    if log_iat is not None:
+        _log_frontier(t, va)
+    return t
+
+
 # The two ordered callers of the ring: 00512F1B (return 00512F20) and the
 # explicit-state dispatch 00514190 (005141C6, return 005141CB) reached from
 # 00512F40 inside the same 00512B40 frame.
@@ -772,7 +829,7 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                    (sym("UiBatchesCallsAnchor30"), "e810150000"))
         if read_bytes is None:
             raise ValueError("live ordered ring requires original byte checks")
-        for va, hex_bytes in anchors + ORDERED_DRAW_EMPTY_ANCHORS + tuple((va, sig) for va, sig, _, _ in (*RING_FRONTIERS, VIEWPORT_DRAW)) + tuple((va, sig) for va, sig, _ in RING_VCALLS):
+        for va, hex_bytes in anchors + ORDERED_DRAW_EMPTY_ANCHORS + tuple((va, sig) for va, sig, _, _ in (*RING_FRONTIERS, VIEWPORT_DRAW)) + tuple((va, sig) for va, sig, _ in RING_VCALLS) + tuple((va, sig) for va, sig, _, _ in (*FLUSH_FRONTIERS, *EMIT_SIDE_FRONTIERS)):
             value = bytes.fromhex(hex_bytes)
             if read_bytes(va + SHIFT, len(value)) != value:
                 raise ValueError(f"unexpected ordered ring bytes at ELF {va:08X}")
@@ -817,6 +874,12 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                  log_iat=export_iat_rva(frontier_log) if frontier_log else None)
             scene_code.extend(t.finish())
             app_retarget(t.site, row[1], t.base, b"\xe9")
+        for rows, hal_reg in ((FLUSH_FRONTIERS, "rbx"), (EMIT_SIDE_FRONTIERS, "r14")):
+            for row in rows:
+                t = build_null_frontier(scene_code_rva + len(scene_code), row, hal_reg=hal_reg,
+                                        log_iat=export_iat_rva(frontier_log) if frontier_log else None)
+                scene_code.extend(t.finish())
+                app_retarget(t.site, row[1], t.base, b"\xe9")
         t = build_viewport_draw_frontier(scene_code_rva + len(scene_code), export_iat_rva(END_DRAW))
         scene_code.extend(t.finish())
         app_retarget(t.site, VIEWPORT_DRAW[1], t.base, b"\xe9")

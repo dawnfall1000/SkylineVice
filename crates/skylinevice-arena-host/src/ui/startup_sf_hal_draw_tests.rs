@@ -373,6 +373,33 @@ fn quad(color: [u8; 4], ealpha: u8) -> (Vec<u8>, Vec<u16>) {
     (v, vec![0, 1, 2, 2, 1, 3])
 }
 
+/// r99: a complex-mesh-shaped batch: an `nx` x `ny` grid of cells (two
+/// triangles each, shared vertices) over the same rectangle as `quad`, stride 16
+/// (colour, factor, RG32F position), UINT16 indices. Stock's 12 complex draws
+/// carry 2934..4503 indices; 37 x 20 cells give 4440.
+fn grid(color: [u8; 4], ealpha: u8, nx: u16, ny: u16) -> (Vec<u8>, Vec<u16>) {
+    let mut v = Vec::new();
+    for j in 0..=ny {
+        for i in 0..=nx {
+            let x = X0 + (X1 - X0) * f32::from(i) / f32::from(nx);
+            let y = Y0 + (Y1 - Y0) * f32::from(j) / f32::from(ny);
+            v.extend(color);
+            v.extend([0u8, 0, 0, ealpha]);
+            v.extend(x.to_le_bytes());
+            v.extend(y.to_le_bytes());
+        }
+    }
+    let row = nx + 1;
+    let mut idx = Vec::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            let a = j * row + i;
+            idx.extend([a, a + row, a + 1, a + 1, a + row, a + row + 1]);
+        }
+    }
+    (v, idx)
+}
+
 fn covered(x: u32, y: u32, w: u32) -> bool {
     let cx = 2.0 * (x as f32 + 0.5) / w as f32 - 1.0;
     let cy = 1.0 - 2.0 * (y as f32 + 0.5) / w as f32;
@@ -490,6 +517,36 @@ fn batch_vertex_cxform_pair_draws_through_the_owner_on_the_real_device() -> Resu
     src[3] *= f32::from(ealpha) / 255.0;
     let worst = compare(&pixels, W, blend(src, replay.prior), replay.prior)?;
     eprintln!("sf-hal fixture VS 0-106/PS 1-127: {} pixels within {worst} of the reference", W * W);
+    Ok(())
+}
+
+/// r99: technique 32 (VS 0-106 / PS 1-127, selector 0x100E) as the complex
+/// meshes of kinds 4 and 9 draw it: one large stride-16 UINT16 batch through the
+/// owner, same cxform rows and fixed state as the stock menu draw.
+#[test]
+fn complex_mesh_shaped_cxform_batch_draws_through_the_owner() -> Result<()> {
+    let Some(path) = fixture_fxdb() else {
+        eprintln!("sf-hal complex-mesh fixture skipped: no mounted FXDB");
+        return Ok(());
+    };
+    let ready = readiness(&path)?;
+    let color = [32u8, 32, 44, 255];
+    let ealpha = 255u8;
+    let (vertices, indices) = grid(color, ealpha, 37, 20);
+    ensure!(indices.len() == 4440 && vertices.len() / 16 == 38 * 21, "grid shape");
+    let add = [0.0f32, 0.0, 0.0, 0.0];
+    let mul = [1.0f32, 1.0, 1.0, 1.0];
+    let replay = Replay {
+        vertices,
+        indices,
+        rows: rows(&[add, mul, [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]]),
+        prior: [0, 0, 0, 0],
+    };
+    const W: u32 = 64;
+    let pixels = draw_batch(&ready, 106, 127, &replay, W, W)?;
+    let c = color.map(|v| f32::from(v) / 255.0);
+    let worst = compare(&pixels, W, blend(c, replay.prior), replay.prior)?;
+    eprintln!("sf-hal complex-mesh fixture VS 0-106/PS 1-127: 4440 indices, {} pixels within {worst} of the reference", W * W);
     Ok(())
 }
 

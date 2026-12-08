@@ -109,3 +109,11 @@ Draw-local retire	01A2146C -> 01A21617	[tracker+78]<=1 && [tracker+60]!=0 retire
 EndFrame	01A1E5E0	vt+118 getter 01A1E6E0; AdvanceRetailScaleformManagerPool 01A23300 (tracker vt+20) retires owners by frame counter; [HAL+260] vt+20; RetireRetailScaleformMeshCacheBatches 01A1EAC0 (ranges, entry vt+8 -> op 8 withdraw 02979DE0); HAL+148 list	CPU-only	existing cache mirror op 7/8	static
 BeginFrame frame counter	01A1E89C -> 0050A610	tracker vt+18: inc [tracker+A0] (HAL+9E70)	CPU-only	none	static
 Restore flush Site121	0051382A -> 005126D0 (ret 00513832)	[9F00]==1 && flags&1 && [1B0]<=1 && flags&4; EndDisplay clears 4 at 0051208D so not reached after a normal end	named stop kept	ui_context no-work admission	static
+flush 005126D0	005129B4 call rax (ret 005129B6)	01A1FD90/08F0A490 -> 01A1FDF0 -> 01A1FFA0	console draw via emit	native: draw_chain admits 01A1FE96<-005129B6<-00513495<-018E4B82 (both passes); 00511EE8/00513832 refused by name	static h60 + stock-r92 mat_sel 0x100E (11 hits), cm_emit, cm_kind 4/9
+flush 005126D0	005129AA item emit vcall	any vt+18 other than draw/3-row/4-row	guard	SfHalFlushItemEmitVcall: admits complex emit only (null ctx)	static h60
+flush 005126D0	005129C8 item prepare vcall (call rax 005129D6)	005162B0/08F0A360 complex prepare	CPU + mesh cache (ui cache mirror op 7)	SfHalFlushItemPrepareVcall: admits complex prepare only (null ctx)	static h60, h61
+flush 005126D0	005127AE retry prepare vcall (wait=1)	item vt+10	unserved	SfHalFlushRetryPrepare focused stop	static h60
+flush 005126D0	00512B0E follow-up draw vcall 00512B28	item vt+18	unserved	SfHalFlushFollowUpDrawVcall focused stop	static h60
+flush 005126D0	005129E1/00512A01/00512AD3/00512AF3 aux callbacks [HAL+FD8]/[HAL+FE0]	vt+10	unserved when nonnull	SfHalFlushAuxCallback* focused stops	static h60
+emit 01A1FDF0	01A1FF3C call 02588A20 (item kind [rsi+54]>=0xC, [mesh+58])	reads [HAL+9BA0]	console	SfHalComplexEmitFilterCall focused stop (stock menu kinds 4/9 never take it)	static h61, h63
+emit 01A1FDF0	01A1FF60 call 01A1DD50 (exit with [emit+18]!=0)	reads [HAL+9BA0]	console	SfHalComplexEmitFilterPopCall focused stop	static h61, h63

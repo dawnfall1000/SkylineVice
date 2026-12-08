@@ -307,7 +307,15 @@ pub(super) fn route_name(image: usize, draw_rbp: usize) -> String {
     match ret {
         0x0051_28E2 => "viewport batch flush 005128E2".to_owned(),
         0x0051_3FC8 => "ordered ring 00513FC8".to_owned(),
-        0x01A1_FE96 => "complex mesh 01A1FE96".to_owned(),
+        0x01A1_FE96 => {
+            // SAFETY: the emit frame of a live complex-mesh draw.
+            let emit_ret = unsafe { rd::<usize>(rd::<usize>(draw_rbp) + 8) }.wrapping_sub(image + PE);
+            match emit_ret {
+                0x0051_4081 => "complex mesh 01A1FE96 via ring item emit 00514081".to_owned(),
+                0x0051_29B6 => "complex mesh 01A1FE96 via batch flush emit 005129B6".to_owned(),
+                other => format!("complex mesh 01A1FE96 via unknown emit caller {other:#010x}"),
+            }
+        }
         other => format!("unknown caller {other:#010x}"),
     }
 }

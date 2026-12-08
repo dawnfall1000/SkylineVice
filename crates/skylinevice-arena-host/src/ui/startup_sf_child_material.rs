@@ -51,6 +51,9 @@ const VIEWPORT_DRAW_RETURN: usize = 0x0051_28e2;
 /// `00513490 -> 005126D0` return inside the ordered parent `00512B40`, ELF literal
 /// (symbol UiContextBuildViewportDrawFrontierSite120).
 const VIEWPORT_FLUSH_RETURN: usize = 0x0051_3495;
+/// r99: `005129B4 call rax` in the batch flush's draw loop (item vt+18 =
+/// complex-mesh emit `01A1FD90`/`08F0A490` -> `01A1FDF0`), return `005129B6`.
+const FLUSH_COMPLEX_EMIT_RETURN: usize = 0x0051_29b6;
 
 /// `00513FC3 -> 01A1FFA0`: the ordered ring's draw call.
 fn draw_return() -> usize {
@@ -229,9 +232,30 @@ unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
         unsafe { read::<usize>(draw) }
     } else if draw_ret == image + PE + sv_core::sym!("SfHalComplexDrawReturn") {
         let emit: usize = unsafe { read(draw) };
+        ensure!(emit != 0, "complex-mesh draw without its emit frame");
+        let emit_ret: usize = unsafe { read(emit + 8) };
+        if emit_ret == image + PE + FLUSH_COMPLEX_EMIT_RETURN {
+            // r99: the batch flush 005126D0 drew a complex-mesh item from its draw
+            // loop (005129B4). Its frame returns to the ordered parent's 00513490
+            // (00513495); the parent returns to 018E4B82 in both ordered passes
+            // (018E469B / 018E473A). The end flush (00511EE8) and the restore flush
+            // (00513832) callers are not admitted here.
+            let flush: usize = unsafe { read(emit) };
+            ensure!(
+                flush != 0 && unsafe { read::<usize>(flush + 8) } == image + PE + VIEWPORT_FLUSH_RETURN,
+                "flush complex-mesh emit 005129B4 is outside the ordered parent's 00513490"
+            );
+            let parent: usize = unsafe { read(flush) };
+            ensure!(
+                parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
+                "flush complex-mesh emit is outside the ordered parent"
+            );
+            return Ok(parent);
+        }
         ensure!(
-            emit != 0 && unsafe { read::<usize>(emit + 8) } == image + PE + sv_core::sym!("SfHalComplexEmitReturn"),
-            "complex-mesh draw is outside the ring's item emit 0051407F"
+            emit_ret == image + PE + sv_core::sym!("SfHalComplexEmitReturn"),
+            "complex-mesh draw is outside the ring's item emit 0051407F and the flush emit 005129B4 (emit returns to {:#x})",
+            emit_ret.wrapping_sub(image + PE)
         );
         unsafe { read::<usize>(emit) }
     } else if draw_ret == image + PE + VIEWPORT_DRAW_RETURN {
@@ -474,5 +498,46 @@ mod r87_viewport_route {
         let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e3];
         let error = unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap_err().to_string();
         assert!(error.contains("viewport batch draw 005128DD"), "{error}");
+    }
+
+    /// r99: stock (stock-r92 mat_sel 0x100E, cm_kind 4/9, draw_ent) reaches the
+    /// complex-mesh emit from the batch flush: 01A1FE96 <- 005129B6 <- 00513495
+    /// <- 018E4B82, in both ordered passes (018E469B / 018E473A sit above the
+    /// parent, which returns to 018E4B82 either way). ELF literals.
+    #[test]
+    fn flush_complex_mesh_emit_reaches_the_ordered_parent() {
+        assert_eq!(sv_core::sym!("SfHalFlushComplexEmitReturn"), 0x0051_29b6);
+        assert_eq!(sv_core::sym!("SfHalComplexDrawReturn"), 0x01a1_fe96);
+        let image = 0x9_0000_0000usize;
+        let at = |va: usize| image + PE + va;
+        // frames: [saved rbp, return]
+        let mut parent = [0usize; 2];
+        let mut flush = [0usize; 2];
+        let mut emit = [0usize; 2];
+        let mut draw = [0usize; 2];
+        let link = |frame: &mut [usize; 2], up: &[usize; 2], ret: usize| {
+            frame[0] = up.as_ptr().addr();
+            frame[1] = ret;
+        };
+        parent[1] = at(0x018e_4b82);
+        link(&mut flush, &parent, at(0x0051_3495));
+        link(&mut emit, &flush, at(0x0051_29b6));
+        link(&mut draw, &emit, at(0x01a1_fe96));
+        let got = unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap();
+        assert_eq!(got, parent.as_ptr().addr());
+        // The restore flush 00513832 and the end flush 00511EE8 are refused.
+        for other in [0x0051_3832usize, 0x0051_1ee8] {
+            link(&mut flush, &parent, at(other));
+            assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err(), "{other:#x}");
+        }
+        // A foreign parent is refused.
+        link(&mut flush, &parent, at(0x0051_3495));
+        parent[1] = at(0x0040_0000);
+        assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err());
+        // An unknown emit caller is named.
+        parent[1] = at(0x018e_4b82);
+        link(&mut emit, &flush, at(0x0051_2000));
+        let err = unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap_err().to_string();
+        assert!(err.contains("0x512000"), "{err}");
     }
 }
