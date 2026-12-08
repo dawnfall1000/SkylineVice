@@ -12,7 +12,7 @@ The old port of the Scaleform software row helper `08EDB780` has no case 10 (the
 
 `01A1BFC0` (manager `0A3E59A8+0x18`) selects a manager descriptor, builds the wrapper, then `01A1AB30` queues `01A1AFD0`. It creates a backing per plane (`01A1B271/01A1B2F9`) and optionally creates a colour alias (`01A1B334`). `01A1B475` calls update `01A1B580` (`0A3E5C50+0xA0` and `0A3E5D30+0xA0`); the ordinary mapped branch gets `ImageData` through `01A1B700 → 01A1C240`, calls the source decoder at `01A1B743`, then commits or discards at `01A1B7F2`/`01A1B8DC`. If it instead has a separate CPU `ImageData`, `01A1BE06` invokes the wrapper's `+0xB8`, resolved to `08CF9840` for the concrete wrapper `0A3E5C50`. That method iterates backing planes and mips using `08EDB5A0`, then constructs console copies. The native cut takes the CPU planes before building any console copy parameters; it leaves the preceding CPU decode/resize/row callbacks and following CPU cleanup intact.
 
-Retail advertised rows at `09EF8BD0`, stride 24 (`software kind`, selector/capability word, row conversion, reverse conversion). Wrapper `+0x58` references the descriptor object; software is object `+8`, selector byte `+0xC`, row converter `+0x10`, reverse `+0x18`. The table below names byte geometry and does not add a Vulkan selector map in the UI owner.
+Retail advertised rows at `09EF8BD0`, stride 24 (`software kind`, selector/capability word, row conversion, reverse conversion). Wrapper `+0x58` references the descriptor object; software is object `+8`, selector byte `+0xC`, row converter `+0x10`, reverse `+0x18`. The [R99 catalogue](ps5-r99-scaleform-format-catalogue.md) gives complete per-row coverage and live evidence.
 
 | Row(s) | Software → engine (word) | Row callbacks `+8` / `+16` | Native byte geometry |
 |---|---|---|---|
@@ -24,8 +24,9 @@ Retail advertised rows at `09EF8BD0`, stride 24 (`software kind`, selector/capab
 | `09EF8C90` / `09EF8CA8` | 101 → `0x1C (0x41C)` | `08EF0790` / null | 1-byte CPU source expanded by the title to RGBA8 |
 | `09EF8CC0` / `09EF8CD8` / `09EF8CF0` / `09EF8D08` | 50/51/52/53 → `0x47/0x4A/0x4D/0x62` | `01A1D5F0` / same | BC1/2/3/7, 4×4 blocks of 8/16/16/16 bytes |
 | `09EF8D20` | 200 → `0x3D (0x13D)` | `01A1D5F0` / same | three R8 planes; use each backing's extent, chroma smaller in stock allocation |
+| `09EF8D38` | 201 → `0x3D (0x13D)` | `01A1D5F0` / same | four R8 planes; recognized by retail but not admitted by the native CPU upload owner |
 
-Software helpers also handle kinds 66/201 (two/four planes); that is not evidence that this HAL advertises them. Tiled `0xA000` software BC layout and runtime descriptors outside the catalog are not silently copied as linear. For 3/4/21/101 the CPU conversion has already run at the RawImage cut; the final planes use normalized 4-byte storage. 1/2 are byte copies, not a request to swizzle twice. Backing `0x57` can use either RGBA storage with a sampled swizzle, or the shared BGRA attachment route with the identical memory order.
+The table terminates at the zero row `09EF8D50`; kind 66 is recognized by software helpers but is not advertised here. Tiled `0xA000` software BC layout and runtime descriptors outside the catalog are not silently copied as linear. For 3/4/21/101 the CPU conversion has already run at the RawImage cut; the final planes use normalized 4-byte storage. 1/2 are byte copies, not a request to swizzle twice. Backing `0x57` can use either RGBA storage with a sampled swizzle, or the shared BGRA attachment route with the identical memory order.
 
 **Three different quantities:**
 
@@ -42,4 +43,4 @@ Software helpers also handle kinds 66/201 (two/four planes); that is not evidenc
 
 ## Validation boundary
 
-Byte pins are checked against the stock ELF and stock PE, and the new patch windows and anchors also match the previous staged PE before installation. `probes-r94-rawimage.txt` additionally pins unmodified instruction windows for the stock/fixed A/B. The change is compile-checked, not boot-proven. The release fixture exercises the emitted map/size/RawImage thunks and real Vulkan readback; Rust unit cases check literal FP32 lanes, padded BC block rows, packed mip offsets, invalid spans and displaced A8 source rectangles without a device. No worker ran tests or the title.
+Byte pins are checked against the stock ELF and stock PE, and the new patch windows and anchors also match the previous staged PE before installation. The original implementation was compile-checked. The integrator's r99a run subsequently witnessed native mapped kind-10 acceptance, not visible or byte-for-byte parity. For new stock/plan runs use `tools/kyty/trace/probes-r99-scaleform-formats.txt` in place of `probes-r94-rawimage.txt`. The release GPU fixture exercises the emitted map/size/RawImage thunks and real Vulkan readback. The four GPU-free `raw_image_` Rust cases passed in integration. The default GPU fixture is integrator-only; its GPU-free preflight is `--no-gpu --integrate`.
