@@ -347,6 +347,18 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                 let sample = unsafe {
                     renderer.regular_target_view().prepare_regular_color_sampling(&frame.commands, pass, color)?
                 };
+                // r96: the source exactly as the composite samples it (after its transition).
+                if sv_core::svtrace::on() {
+                    unsafe {
+                        dump(&renderer.device, &memory, &mut frame.commands, recording, sample.image,
+                            vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+                            sample.extent, vk::Format::R8G8B8A8_UNORM,
+                            DumpState { layout: sample.access.layout, stage: sample.access.stage, access: sample.access.access },
+                            color as u64, "source-at-sample")
+                    }?;
+                }
+                let probe_source = pass.color.as_ref().map(|(target, _)| target.clone());
+                let probe_sample = sv_core::svtrace::on().then(|| sample.clone());
                 // r95: the destination the title derives (stock 0x02F5F775..7A0 reads the
                 // output target, null natively) is the camera viewport the engine
                 // prepared and the check above proved equal to the camera's own bits.
@@ -405,6 +417,9 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                         e.raw("clip", &format!("{rows:?}"));
                     }
                 });
+                if let (Some(source), Some(sample)) = (probe_source.as_ref(), probe_sample.as_ref()) {
+                    unsafe { pipeline.trace_sample_probe(&mut frame.commands, recording, source, sample) }?;
+                }
                 if sv_core::svtrace::on() {
                     unsafe {
                         dump(&renderer.device, &memory, &mut frame.commands, recording, primary.image, primary.range,

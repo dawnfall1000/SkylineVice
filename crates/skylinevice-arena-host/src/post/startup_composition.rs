@@ -366,6 +366,7 @@ struct CompositionDescriptor {
     set: vk::DescriptorSet,
     view: vk::ImageView,
     image: vk::Image,
+    layout: vk::ImageLayout,
     _source: RegularTarget,
 }
 
@@ -595,6 +596,102 @@ impl CompositionPipeline {
         if self.sv_route.is_some() { "binder im pass 92" } else { "hand pipeline" }
     }
 
+
+    /// r96 (trace only): draw the composite with the live descriptor of
+    /// `sample` and a full clip square into a 64x36 scratch target cleared to
+    /// transparent black, and dump it. 20202C there with a black primary means
+    /// the primary attachment loses the writes; zero means the live sample is zero.
+    ///
+    /// # Safety
+    /// Outside rendering on the live `frame`, after `record` for the same sample.
+    pub(crate) unsafe fn trace_sample_probe(
+        self: &Arc<Self>,
+        commands: &mut sv_frame::startup_frame_commands::FrameCommands,
+        frame: RecordingFrame,
+        source: &RegularTarget,
+        sample: &RegularColorSample,
+    ) -> Result<()> {
+        if !sv_core::svtrace::on() || self.sv_route.is_some() {
+            return Ok(());
+        }
+        const PW: u32 = 64;
+        const PH: u32 = 36;
+        let device = &self.device;
+        let descriptor = unsafe { self.descriptor(source, sample)? };
+        let range = vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
+        struct Scratch { device: Device, image: vk::Image, memory: vk::DeviceMemory, view: vk::ImageView }
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                unsafe {
+                    self.device.destroy_image_view(self.view, None);
+                    self.device.destroy_image(self.image, None);
+                    self.device.free_memory(self.memory, None);
+                }
+            }
+        }
+        unsafe {
+            let image = device.create_image(
+                &vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(FORMAT)
+                    .extent(vk::Extent3D { width: PW, height: PH, depth: 1 })
+                    .mip_levels(1)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC),
+                None,
+            )?;
+            let req = device.get_image_memory_requirements(image);
+            let index = (0..self.memory.memory_type_count)
+                .find(|&i| req.memory_type_bits & (1 << i) != 0
+                    && self.memory.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+                .context("no device-local memory for the composite probe")?;
+            let memory = device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(index), None)?;
+            device.bind_image_memory(image, memory, 0)?;
+            let view = device.create_image_view(
+                &vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::TYPE_2D).format(FORMAT).subresource_range(range),
+                None,
+            )?;
+            let scratch = Arc::new(Scratch { device: device.clone(), image, memory, view });
+            let command = frame.command_buffer();
+            device.cmd_pipeline_barrier2(command, &vk::DependencyInfo::default().image_memory_barriers(&[vk::ImageMemoryBarrier2::default()
+                .image(image).subresource_range(range)
+                .old_layout(vk::ImageLayout::UNDEFINED).new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                .src_stage_mask(vk::PipelineStageFlags2::NONE).src_access_mask(vk::AccessFlags2::NONE)
+                .dst_stage_mask(COLOR_STAGE).dst_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_READ | COLOR_WRITE)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)]));
+            let color = [vk::RenderingAttachmentInfo::default()
+                .image_view(view)
+                .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                .load_op(vk::AttachmentLoadOp::CLEAR)
+                .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: [0.0; 4] } })
+                .store_op(vk::AttachmentStoreOp::STORE)];
+            let area = vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: PW, height: PH } };
+            device.cmd_begin_rendering(command, &vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&color));
+            let clip: [[f32; 4]; 4] = [[-1.0, -1.0, 0.0, 1.0], [1.0, -1.0, 0.0, 1.0], [-1.0, 1.0, 0.0, 1.0], [1.0, 1.0, 0.0, 1.0]];
+            let mut push = [0u8; 64];
+            for (d, v) in push.chunks_exact_mut(4).zip(clip.as_flattened()) {
+                d.copy_from_slice(&v.to_le_bytes());
+            }
+            let vp = vk::Viewport { x: 0.0, y: PH as f32, width: PW as f32, height: -(PH as f32), min_depth: 0.0, max_depth: 1.0 };
+            self.draw_hand(command, descriptor.set, &push, vp, area);
+            device.cmd_end_rendering(command);
+            commands.retain(frame.key(), scratch)?;
+            commands.retain(frame.key(), descriptor)?;
+            crate::renderer_output::startup_trace_image::dump(
+                device, &self.memory, commands, frame, image, range, vk::Extent2D { width: PW, height: PH }, FORMAT,
+                crate::renderer_output::startup_trace_image::DumpState {
+                    layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                    stage: COLOR_STAGE,
+                    access: COLOR_WRITE,
+                },
+                vk::Handle::as_raw(image),
+                "composite-sample-probe",
+            )?;
+        }
+        Ok(())
+    }
+
     /// Reuse an immutable descriptor while the same sampled view recurs.
     /// Earlier frames retain their descriptor generation if the view changes.
     unsafe fn descriptor(
@@ -633,6 +730,7 @@ impl CompositionPipeline {
             set: vk::DescriptorSet::null(),
             view: sample.view,
             image: sample.image,
+            layout: sample.access.layout,
             _source: source.clone(),
         };
         descriptor.set = unsafe { self.write_set(pool, sample.view, sample.access.layout)? };
@@ -824,6 +922,25 @@ impl CompositionPipeline {
                 })()
             } else if let Some(descriptor) = hand_descriptor {
                 self.draw_hand(command, descriptor.set, &bytes, vp, scissor);
+                sv_core::svtrace::emit("native.composite_draw", |e| {
+                    use ash::vk::Handle;
+                    e.site(sv_core::sym!("CompositeRetailRegularColorToCurrentPrimary") as u64)
+                        .x("command", command.as_raw())
+                        .x("pipeline", self.pipeline.as_raw())
+                        .x("set", descriptor.set.as_raw())
+                        .x("set_view", descriptor.view.as_raw())
+                        .x("set_image", descriptor.image.as_raw())
+                        .i("set_layout", i64::from(descriptor.layout.as_raw()))
+                        .x("sample_view", sample.view.as_raw())
+                        .x("sample_image", sample.image.as_raw())
+                        .x("attachment_view", primary.view.as_raw())
+                        .x("attachment_image", primary.image.as_raw())
+                        .i("attachment_layout", i64::from(primary.layout.as_raw()))
+                        .s("load_store", "LOAD/STORE")
+                        .u("area_w", u64::from(extent.width))
+                        .u("area_h", u64::from(extent.height))
+                        .s("push", &bytes.iter().map(|b| format!("{b:02x}")).collect::<String>());
+                });
                 Ok(Arc::new(CompositionRecording { _descriptor: descriptor, _pipeline: Arc::clone(self) }))
             } else {
                 Err(anyhow::anyhow!("composition has neither shader backend"))
@@ -985,9 +1102,19 @@ mod r94_fixture {
                 Ok(device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(index), None)?)
             };
             let range = vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
-            let image = |usage: vk::ImageUsageFlags| -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
+            // r96: the live source is a texfamily regular backing (MUTABLE_FORMAT with the
+            // UNORM/SRGB frame-format list, usage 0x1F); the live primary is the windowed
+            // offscreen output image (attachment + storage companion + transfer).
+            let formats = [vk::Format::R8G8B8A8_UNORM, vk::Format::R8G8B8A8_SRGB];
+            let image = |usage: vk::ImageUsageFlags, mutable: bool| -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
+                let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&formats);
+                let mut info = vk::ImageCreateInfo::default()
+                    .flags(if mutable { vk::ImageCreateFlags::MUTABLE_FORMAT } else { vk::ImageCreateFlags::empty() });
+                if mutable {
+                    info = info.push_next(&mut list);
+                }
                 let image = device.create_image(
-                    &vk::ImageCreateInfo::default()
+                    &info
                         .image_type(vk::ImageType::TYPE_2D)
                         .format(FORMAT)
                         .extent(vk::Extent3D { width: W, height: H, depth: 1 })
@@ -1005,9 +1132,11 @@ mod r94_fixture {
                 )?;
                 Ok((image, memory, view))
             };
-            let (source, source_mem, source_view) = image(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)?;
+            let (source, source_mem, source_view) = image(vk::ImageUsageFlags::from_raw(0x1f) | vk::ImageUsageFlags::COLOR_ATTACHMENT, true)?;
             let (primary, primary_mem, primary_view) = image(
-                vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_DST
+                    | vk::ImageUsageFlags::TRANSFER_SRC,
+                false,
             )?;
             let bytes = (W * H * 4) as u64;
             let make_buffer = |usage| -> Result<(vk::Buffer, vk::DeviceMemory)> {

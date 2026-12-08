@@ -62,6 +62,7 @@ pub struct RecordedRegularPass {
 
 /// Native descriptor inputs for the selected composition source. The pass
 /// retains the attachment lease through the submission's fence.
+#[derive(Clone)]
 pub struct RegularColorSample {
     frame: FrameGeneration,
     pub title_view: usize,
