@@ -930,19 +930,25 @@ pub unsafe fn begin_startup_stream_scratch<S>(
                 // The free-list retains +10/+20. The allocation loop
                 // overwrites the first address before 08AE1B4D copies it into
                 // +10. Both stage 5 and stage 6 take that same path.
+                // r135: a non-zero address in an allocation row is stale content of a recycled
+                // node; the stock allocation loop overwrites it without reading it. When it is the
+                // slot's own previous block the exchange is traced; any other stale value (live:
+                // stream 0x5a84d order 5609 allocating through a node whose row still named a live
+                // block of stream 0x59ff6) is observed and ignored, as stock ignores it. Refusing
+                // it stopped the allocation for good and the streaming aggregate never drained.
                 let previous = if !release && address != 0 {
-                    if !stale_first_row(
-                        index,
-                        unsafe { node.add(0x10).cast::<usize>().read_unaligned() },
-                        address,
-                    ) {
-                        row_refusal!("reuse-shape", -1);
+                    let slot_address = unsafe { node.add(0x10).cast::<usize>().read_unaligned() };
+                    let known = stale_first_row(index, slot_address, address)
+                        .then(|| leases.prior_slot_use(allocator.addr(), segment, address))
+                        .flatten();
+                    if known.is_none() {
+                        sv_core::startup_guard_log::observe_once("stream scratch stale allocation row", address as u64, || {
+                            format!(
+                                "stream {stream_id:#x} order {order} row {index}: stale address {address:#x} (slot +10 {slot_address:#x}) is not this slot's previous block; ignored"
+                            )
+                        });
                     }
-                    let Some(previous) = leases.prior_slot_use(allocator.addr(), segment, address)
-                    else {
-                        row_refusal!("reuse-provenance", -1);
-                    };
-                    Some(previous)
+                    known
                 } else {
                     None
                 };
