@@ -466,7 +466,39 @@ fn needs_txd_state_record(flags: u16) -> bool {
             && u32::from(flags & 0xfd17).wrapping_sub(3) <= 0xffff_fffd)
 }
 
+/// Every refusal names the texture description it was given, so a stop on
+/// a new texture shows which layout or format it carried.
 fn recipe(scope: &DictionaryScope, image: *const u8, texture: &[u8; 0x60]) -> Result<Recipe> {
+    let mut hw_format = None;
+    recipe_checked(scope, image, texture, &mut hw_format)
+        .with_context(|| describe_txd(texture, hw_format))
+}
+
+/// The plan's input fields read straight from the relocated texture record;
+/// the hardware format only once the base-table lookup has been made.
+fn describe_txd(texture: &[u8; 0x60], hw_format: Option<u32>) -> String {
+    let footprint = (dword(texture, 8) as usize)
+        .checked_mul(usize::from(half(texture, 0xc) & 0x0fff))
+        .map_or_else(|| "overflow".to_owned(), |bytes| format!("{bytes:#x}"));
+    let hw_format = hw_format.map_or_else(|| "unresolved".to_owned(), |hw| format!("{hw:#04x}"));
+    format!(
+        "TXD texture kind {} engine fmt {:#04x} hw fmt {hw_format} tile mode {} {}x{} depth/layers {} mips {} footprint {footprint}",
+        texture[0x3e],
+        texture[0x3f],
+        texture[0x40],
+        half(texture, 0x38),
+        half(texture, 0x3a),
+        half(texture, 0x3c),
+        texture[0x42],
+    )
+}
+
+fn recipe_checked(
+    scope: &DictionaryScope,
+    image: *const u8,
+    texture: &[u8; 0x60],
+    hw_format: &mut Option<u32>,
+) -> Result<Recipe> {
     ensure!(image.addr() == scope.image, "TXD image owner changed");
     let flags = half(texture, 0xe);
     ensure!(
@@ -489,6 +521,7 @@ fn recipe(scope: &DictionaryScope, image: *const u8, texture: &[u8; 0x60]) -> Re
             .cast::<u32>()
             .read_unaligned()
     };
+    *hw_format = Some(base_format);
     let kind = texture[0x3e];
     let footprint = (dword(texture, 8) as usize)
         .checked_mul(usize::from(half(texture, 0xc) & 0x0fff))

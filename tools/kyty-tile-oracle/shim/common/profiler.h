@@ -1,0 +1,4 @@
+#ifndef KYTY_COMMON_PROFILER_H_
+#define KYTY_COMMON_PROFILER_H_
+#define KYTY_PROFILER_FUNCTION(...)
+#endif
