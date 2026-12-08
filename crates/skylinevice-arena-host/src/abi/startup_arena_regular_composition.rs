@@ -328,6 +328,22 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                     return Ok(());
                 };
                 let pipeline = renderer.composition_pipeline()?;
+                // r94: while an svtrace capture runs, dump the regular colour as the
+                // composite will sample it (after every UI writer) and the primary
+                // after the composite (native.trace_image events, images/native-*.png).
+                use crate::renderer_output::startup_trace_image::{DumpState, dump};
+                let memory = renderer.memory_properties();
+                let primary_format = renderer.settings().1;
+                if sv_core::svtrace::on() {
+                    let (target, access) = pass.color.as_ref().context("missing regular color lease")?;
+                    let binding = target.binding();
+                    unsafe {
+                        dump(&renderer.device, &memory, &mut frame.commands, recording, *binding.image, binding.range,
+                            binding.extent, binding.format,
+                            DumpState { layout: access.layout, stage: access.stage, access: access.access },
+                            color as u64, "regular-colour-before-composite")
+                    }?;
+                }
                 let sample = unsafe {
                     renderer.regular_target_view().prepare_regular_color_sampling(&frame.commands, pass, color)?
                 };
@@ -344,8 +360,36 @@ unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8)
                     viewport,
                     scissor,
                 };
+                let clip_viewport = (input.viewport, input.scissor);
+                let clip_rows = pipeline.clip_rows(&input).ok();
                 let write =
                     unsafe { pipeline.record(recording, primary, extent, pass, sample, input)? };
+                sv_core::svtrace::emit("native.composite_state", |e| {
+                    e.site(sv_core::sym!("CompositeRetailRegularColorToCurrentPrimary") as u64)
+                        .x("source_color", color as u64)
+                        .x("primary_image", ash::vk::Handle::as_raw(primary.image))
+                        .f("vp_x", f64::from(clip_viewport.0.x)).f("vp_y", f64::from(clip_viewport.0.y))
+                        .f("vp_w", f64::from(clip_viewport.0.width)).f("vp_h", f64::from(clip_viewport.0.height))
+                        .i("sc_x", i64::from(clip_viewport.1.offset.x)).i("sc_y", i64::from(clip_viewport.1.offset.y))
+                        .u("sc_w", u64::from(clip_viewport.1.extent.width)).u("sc_h", u64::from(clip_viewport.1.extent.height))
+                        .u("w", u64::from(extent.width)).u("h", u64::from(extent.height));
+                    if let Some(rows) = clip_rows {
+                        // BL, BR, TL, TR clip positions of the composite rectangle.
+                        e.raw("clip", &format!("{rows:?}"));
+                    }
+                });
+                if sv_core::svtrace::on() {
+                    unsafe {
+                        dump(&renderer.device, &memory, &mut frame.commands, recording, primary.image, primary.range,
+                            extent, primary_format,
+                            DumpState {
+                                layout: primary.layout,
+                                stage: ash::vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                                access: primary.access,
+                            },
+                            ash::vk::Handle::as_raw(primary.image), "primary-after-composite")
+                    }?;
+                }
                 state.primary_write = Some(write);
                 cameras.active = Some(camera);
                 frame.camera = Some(bindings);
