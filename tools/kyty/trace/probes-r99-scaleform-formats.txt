@@ -1,0 +1,20 @@
+# Stock and plan: cold descriptor/update census plus capture-only consumption.
+# Retains the eight r94 RawImage witnesses; do not install both files together.
+r94tex_create_fp main:00510396 limit=64 when=always chain source=rbx width=u32[rcx] height=u32[rcx+4] source_vt=u64[rbx]
+r94tex_update main:01A1B5B2 limit=4096 when=always chain shell=r14 descriptor=rax sf_fmt=u32[rax+8] selector=u8[rax+0xC] convert=u64[rax+0x10] decoder=u64[u64[u64[r14+0x30]]+0x48] source=u64[r14+0x30] width=u32[r14+0x38] height=u32[r14+0x3C] flags=u8[r14+0x48] mips=u8[r14+0x44] planes=u8[r14+0x45]
+r94tex_map_out main:01A1C5BF limit=64 when=always chain if=u32[rbx+0x18]==0xA ctx=rbx backing=u64[rbp-0x40] width=u32[rbp-0xC0] height=u32[rbp-0xBC] ptr=u64[rbp-0x70] pitch=u32[rbp-0x68] slice=u32[rbp-0x64] base=u32[rbp-0x74]
+r94tex_plane_publish main:01A1C705 limit=64 when=always chain if=u32[rbx+0x18]==0xA ctx=rbx record=rax+rdx width=u32[rax+rdx] height=u32[rax+rdx+4] pitch=u64[rax+rdx+8] span=u64[rax+rdx+0x10] data=u64[rax+rdx+0x18]
+r94tex_fp_decoder main:01A1C8F0 limit=64 when=always chain source=rdi image_data=rsi width=u32[rdi+0x38] height=u32[rdi+0x3C] pitch=u64[u64[rsi+0x10]+8] span=u64[u64[rsi+0x10]+0x10] data=u64[u64[rsi+0x10]+0x18]
+r94tex_update_done main:01A1B7D6 limit=4096 when=always chain shell=r14 map_ctx=u64[r14+0x50] data=r13 sf_fmt=u32[r13] selector=u8[u64[r14+0x58]+0xC] width=u32[u64[r13+0x10]] height=u32[u64[r13+0x10]+4] pitch=u64[u64[r13+0x10]+8] span=u64[u64[r13+0x10]+0x10] levels=u8[r13+9] records=u16[r13+0xA] first_bytes=hex[u64[u64[r13+0x10]+0x18],64]
+r99tex_raw_only main:01A1BDFD limit=4096 when=always chain shell=r14 data=r13 source_fmt=u32[r13] width=u32[u64[r13+0x10]] height=u32[u64[r13+0x10]+4] pitch=u64[u64[r13+0x10]+8] span=u64[u64[r13+0x10]+0x10] records=u16[r13+0xA] first_bytes=hex[u64[u64[r13+0x10]+0x18],64]
+r94tex_glyph_mode main:01C34701 limit=256 when=always chain entry=r14 mode=u32[r14+4] source=rbx pitch=rcx plane=u64[r14+0x20]
+r94tex_atlas_pack main:08EE27E9 limit=256 when=always chain entry=r14 record=r15+rbx src=rax pitch=u64[r15+rbx+8] xy=u64[r15+rbx+0x20] end=u64[r15+rbx+0x28]
+r99tex_shell main:01A1C102 limit=4096 when=always chain shell=rax descriptor=r13 sf_fmt=u32[r13+8] format_word=u32[r13+0xC] convert=u64[r13+0x10] reverse=u64[r13+0x18] source=u64[rax+0x30] width=u32[rax+0x38] height=u32[rax+0x3C] usage=u16[rax+0x46] mips=u8[rax+0x44]
+r99tex_registered main:03866753 limit=128 when=always manager=r14 row=r15 descriptor=rax sf_fmt=u32[r15] format_word=u32[r15+4] convert=u64[r15+8] reverse=u64[r15+0x10]
+r99tex_native_backing main:01A1B2FE limit=4096 when=always chain shell=u64[rbp-0x80] plane_off=r12 backing=rax width=u16[rax+0x38] height=u16[rax+0x3A] kind=u8[rax+0x3E] selector=u8[rax+0x3F] mips=u8[rax+0x42]
+r99tex_definition_url main:02635DE3 limit=1024 when=always def=r12 url=str[(r14&0xFFFFFFFFFFFFFFFC)+0xC,128]
+r99tex_definition_instance main:02635F26 limit=1024 when=always def=r12 movie=r14
+r99tex_registered_view main:01C8EDC1 limit=1024 when=always controller=rbx movie=r14 definition=u64[rbp-0xF8] defkey=u32[u64[rbx+0xB0]]
+r99tex_record_submit main:018E4951 limit=16384 when=capture handle=u64[rax+0x98] context=rdi movie=rax
+r99tex_draw_record main:018E48C0 limit=16384 when=capture record=rdi priority=u32[rdi+8] movie=u64[rdi+0x18] handle=u64[u64[rdi+0x18]+0x98] game_state=u32[0x90DCEC710]
+r99tex_bind main:01A22D20 limit=16384 when=capture chain shell=rdi descriptor=u64[rdi+0x58] sf_fmt=u32[u64[rdi+0x58]+8] format_word=u32[u64[rdi+0x58]+0xC] roots=u64[rdi+0x60] planes=u8[rdi+0x45] mips=u8[rdi+0x44] first_backing=u64[u64[rdi+0x60]] first_selector=u8[u64[u64[rdi+0x60]]+0x3F] game_state=u32[0x90DCEC710]

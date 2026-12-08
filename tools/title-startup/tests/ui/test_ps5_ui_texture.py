@@ -38,6 +38,12 @@ OUT = ROOT / "target/wk-ui-texture"
 pe = lambda elf: elf + 0x10000
 SCENE, IAT = 0x10010000, 0x10020000
 MARK = 0x57C0
+DESC, MAPDESC, CTX = 0x0B00_0000, 0x0B00_0200, 0x0B00_0400
+
+
+def seed_abort_guard(put, base):
+    # Original RIP-relative load at 01A1C7D4; the relocated abort thunk reloads RDX.
+    put(pe(edge.ABORT_EXIT) + 0x089CD7CD, struct.pack("<Q", base + MAPDESC))
 
 
 def branch_targets(elf, start, end):
@@ -329,9 +335,7 @@ def execute(scene, iats, patches, dll_path):
     put(early, b"\xe9" + struct.pack("<i", patches[early] - early - 5))
     put(pe(edge.EARLY_NEXT), b"\xc3")
     # The re-encoded `mov rdx,[stack guard slot]` reads ELF 0A3E9FA8.
-    guard = pe(edge.ABORT_EXIT) + 0x089CD7CD
-    k.VirtualAlloc(base + (guard & ~0xFFF), 0x1000, 0x1000, 0x04)
-    put(guard, struct.pack("<Q", base + MAPDESC))
+    seed_abort_guard(put, base)  # reservation is already fully committed
     for elf, window, key, _ in edge.ENTRIES:
         rva = pe(elf)
         marker = MARK | (2 if key == "unmap" else 3)
@@ -390,7 +394,6 @@ def execute(scene, iats, patches, dll_path):
 
     # ---- native backing through the real texfamily owner: 64x32 R8G8B8A8
     W, H = 64, 32
-    DESC, MAPDESC, CTX = 0x0B00_0000, 0x0B00_0200, 0x0B00_0400
     put(DESC, desc(W, H, 28))
     b1 = dll.fixture_make_backing(base, base + DESC)
     assert b1 >= base + heap, hex(b1)
@@ -604,8 +607,7 @@ def edges_x64(scene, iats, patches):
         q(slot, base + STUB)
     for site, entry in patches.items():
         put(site, b"\xe9" + struct.pack("<i", entry - site - 5))
-    guard = pe(edge.ABORT_EXIT) + 0x089CD7CD
-    q(guard, 0x6A6A6A6A)
+    seed_abort_guard(put, base)
     marks = {pe(edge.ABORT_EXIT): 1, pe(edge.EARLY_NEXT): 2}
     # landing pads: mov eax,mark; store rdx in [CELLS+16]; ret
     for rva, mark in marks.items():
@@ -621,7 +623,7 @@ def edges_x64(scene, iats, patches):
 
     ctx = 0x0BAD_C0DE_0000
     assert run(edge.ABORT_SITE, 0, ctx) == 1 and get(CELLS) == ctx and get(CELLS + 8) == 1
-    assert get(CELLS + 16) == 0x6A6A6A6A, "rdx reloaded from the stack-guard slot"
+    assert get(CELLS + 16) == base + MAPDESC, "rdx reloaded from the stack-guard slot"
     assert run(edge.EARLY_SITE, 0x0400, ctx + 1) == 1 and get(CELLS) == ctx + 1 and get(CELLS + 8) == 2
     assert run(edge.EARLY_SITE, 0x0401, ctx + 2) == 2 and get(CELLS + 8) == 2, "not-taken arm calls no abort"
     assert run(edge.EARLY_SITE, 0x1400, ctx + 3) == 2, "only AX compares"
