@@ -1,4 +1,4 @@
-"""Checked hooks for the selected direct display roots of ELF 03FCFED0."""
+"""Frame-binding reader fences of the 03FCFED0 direct display bank (cut rework phase 2)."""
 
 from pathlib import Path as _SV_Path
 import sys as _SV_sys
@@ -18,10 +18,11 @@ import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
+# Cut rework phase 2: 03FCFED0 runs stock. Its 0386A690 calls reach the keyed owner, which
+# publishes the native images under the stock backings, and the teardown 062B4570 runs stock.
+# Only the frame-binding reader fences stay (recipe class 4: their stock continuation reaches
+# the thread render context); each refuses only while its slot's record has a native image.
 _SYMBOLS = {
-    "publish": b"skylinevice_publish_display_direct_bank",
-    "projectors": b"skylinevice_publish_display_projectors",
-    "retire": b"skylinevice_retire_display_direct_bank",
     "guard": b"skylinevice_guard_display_direct_use",
 }
 EXPORTS = tuple(_SYMBOLS.values())
@@ -43,15 +44,6 @@ def install_row179_display_direct(scene_code, scene_code_rva, export_iat_rva, ap
         code = t.finish()
         app_retarget(_pe(elf), stock, base, b"\xe9")
         scene_code.extend(code)
-
-    # First stage uses the original display dimensions. The second uses
-    # dimensions read from the real context before any of the factories.
-    install(sym("PublishRetailRow179InitialDirectDisplayRoots"), "4489ee488bbd68ffffff", "publish",
-            "488b75088b9568ffffff8b8d60ffffff4531c0")
-    install(sym("PublishRetailRow179IndexedDisplayProjectorResources"), "c4c17a7f06", "projectors", "488b7508488d9558ffffff")
-    install(sym("PublishRetailRow179FinalDirectDisplayRoots"), "488b01483b45d0", "publish",
-            "488b75088b9558ffffff8b8d5cffffff41b801000000")
-    install(sym("Row179DisplayDirectRow179DisplayDirectAnchor4"), "554889e54157", "retire")
 
     def guard(site, stock, slot, relocation):
         arguments = b"\xbe" + struct.pack("<I", slot) + b"\xba" + struct.pack("<I", site)

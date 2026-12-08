@@ -1,4 +1,4 @@
-"""Original-byte hooks for the deferred lighting frame targets."""
+"""Reader fences of the 0386AD90 deferred frame targets (cut rework phase 2)."""
 
 from pathlib import Path as _SV_Path
 import sys as _SV_sys
@@ -18,10 +18,13 @@ import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
+# Cut rework phase 2: the 0386AD90 bank runs stock (its eight 0386A690 calls reach the keyed
+# owner, which publishes the native images under the stock backings) and so does its
+# teardown. Only the reader fences stay (recipe class 4: their stock continuation reaches the
+# thread render context or an AGC import); each refuses only while the record it reads has a
+# native image in the shared transient registry.
 _SYMBOLS = {
-    "publish": b"skylinevice_publish_deferred_frame_targets",
     "guard": b"skylinevice_guard_deferred_frame_target",
-    "retire": b"skylinevice_retire_deferred_frame_target",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
@@ -42,22 +45,6 @@ def install_deferred_frame_targets(scene_code, scene_code_rva, export_iat_rva, a
         code = t.finish()
         app_retarget(_pe(site), stock, base, b"\xe9")
         scene_code.extend(code)
-
-    # The source helpers have resolved the actual selected context dimensions at
-    # RBP-6Eh. All stock conditional outputs have been published at this cut.
-    install(sym("DeferredFrameTargetsDeferredFrameTargetsAnchor1"), "498b0424483b45d8", "publish", "488d7592")
-
-    for site, stock, slot in (
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor2"), "488b3d57d72107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal29")),
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor4"), "488b3de5d62107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal5")),
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor6"), "488b3d73d62107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal7")),
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor8"), "488b3d01d62107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal9")),
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor10"), "488b3d8fd52107", sym("TemporalReconstructionInputReference28")),
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor12"), "488b3d1dd52107", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal13")),
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor14"), "488b3d16262207", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal15")),
-        (sym("DeferredFrameTargetsDeferredFrameTargetsAnchor16"), "488b3da4252207", sym("DeferredFrameTargetsDeferredFrameTargetsGlobal17")),
-    ):
-        install(site, stock, "retire", b"\xbe" + struct.pack("<I", slot), (3, 7))
 
     # Actual packet preparation and backing tracking. The stock CPU format
     # recipe at 0253192B is unaffected.

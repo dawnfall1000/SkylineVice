@@ -1,4 +1,4 @@
-"""Checked device-storage hooks for the 02522950 deferred lighting warmup."""
+"""Reader fences of the 02522950 deferred lighting structured buffers (phase 2)."""
 
 from pathlib import Path as _SV_Path
 import sys as _SV_sys
@@ -18,19 +18,20 @@ import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
+# Cut rework phase 2: the 02522979 window is gone. 02522950's two 025D58D0 roots (row-189
+# post-shell owner) and 0135DB40 views run stock, and so does the 064DCE14 teardown. Only the
+# reader fences below stay (recipe class 4: their stock continuation reaches the thread render
+# context or an AGC import); each refuses only while a root holds a native buffer.
 _SYMBOLS = {
-    "prepare": b"skylinevice_prepare_deferred_lighting_buffers",
     "guard": b"skylinevice_guard_deferred_lighting_buffer",
-    "retire": b"skylinevice_retire_deferred_lighting_buffers",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
 # Root and alias consumers reached by the original render/resource selection.
 # Mask 0 supplies the dynamic two-entry bank selector from EAX.
+# Not fenced (no render-context or AGC reach found): 0021F937, 0021FE20, 00228A9F,
+# 062CA593, 062F6DDF.
 _USES = (
-    (sym("DeferredLightingBuffersUsesAnchor1"), "488b3592953c0b", 1),
-    (sym("DeferredLightingBuffersUsesAnchor2"), "488b35b1903c0b", 2),
-    (sym("DeferredLightingBuffersUsesAnchor3"), "488b1532043c0b", 2),
     (sym("DeferredLightingBuffersUsesAnchor4"), "488d0dd9facb0a", 0),
     (sym("DeferredLightingBuffersUsesAnchor5"), "488b1558ee3e0a", 1),
     (sym("DeferredLightingBuffersUsesAnchor6"), "488b15d06e3e0a", 1),
@@ -43,8 +44,6 @@ _USES = (
     (sym("DeferredLightingBuffersUsesAnchor13"), "488b15d389f307", 2),
     (sym("DeferredLightingBuffersUsesAnchor14"), "488b15efd6f207", 2),
     (sym("DeferredLightingBuffersUsesAnchor15"), "488b15c5cff207", 2),
-    (sym("DeferredLightingBuffersUsesAnchor16"), "488b3536e93105", 1),
-    (sym("ReadDeferredLightingFrameRangeRoot0"), "488b0dea202f05", 1),
     (sym("DeferredLightingBuffersUsesAnchor18"), "488b053a0b2f05", 1),
     (sym("DeferredLightingBuffersUsesAnchor19"), "488b15a1042d05", 2),
     (sym("DeferredLightingBuffersUsesAnchor20"), "488b15d4952c05", 2),
@@ -56,10 +55,11 @@ _USES = (
 )
 
 
+
 def install_deferred_lighting_buffers(scene_code, scene_code_rva, export_iat_rva, app_retarget):
     iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
 
-    def install(site, stock, symbol, arguments=b"", *, replay=(3, 7), rejoin=None):
+    def install(site, stock, symbol, arguments=b"", *, replay=(3, 7)):
         base = scene_code_rva + len(scene_code)
         thunk = _Thunk(base, _pe(site), stock, iats)
         thunk.emit(arguments)
@@ -67,29 +67,14 @@ def install_deferred_lighting_buffers(scene_code, scene_code_rva, export_iat_rva
         thunk.call(symbol)
         thunk.emit("83f801")
         thunk.rel("0f87", "reject")
-        if rejoin is not None:
-            thunk.rel("0f82", "stock")
-            thunk.restore()
-            thunk.emit("bffabc40a331f6")  # First original semantic hash, class 0.
-            thunk.resume(rejoin)
-            thunk.at("stock")
         thunk.restore()
         thunk.replay(*replay)
         code = thunk.finish()
         app_retarget(_pe(site), stock, base, b"\xe9")
         scene_code.extend(code)
 
-    # Preserve the title declaration publication at 02522972, then replace
-    # only the two backing and view pairs. The original source is null.
-    install(sym("DeferredLightingBuffersDeferredLightingBuffersAnchor26"), "4883ec0831c9", "prepare", "488b7508",
-            replay=(), rejoin=sym("DeferredLightingBuffersDeferredLightingBuffersSite28"))
-
     for site, stock, mask in _USES:
         args = b"\xbe" + struct.pack("<I", site) + b"\xba" + struct.pack("<I", mask)
         if mask == 0:
             args += bytes.fromhex("89c1")
         install(site, stock, "guard", args)
-
-    # Shared shutdown begins with the explicit view at B5E8EE0. Keep the
-    # stock releases and clears for any original owner.
-    install(sym("DeferredLightingBuffersDeferredLightingBuffersAnchor27"), "4c8b35c5c01005", "retire")

@@ -441,9 +441,6 @@ mod startup_mode_two_particles;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
 mod sched;
 pub(crate) use sv_frame::startup_regular_targets;
-#[allow(dead_code)] // Bound by the row 179 native startup and render cuts.
-#[path = "post/startup_taa_resources.rs"]
-pub(crate) mod startup_taa_resources;
 #[path = "post/startup_taa_transient_pair.rs"]
 mod startup_taa_transient_pair;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.

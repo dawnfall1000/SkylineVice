@@ -9,7 +9,6 @@ use sv_effects::startup_default_tail::{RecipeRegistration, VertexRecipe};
 use sv_effects::startup_effect_db::name_hash;
 use sv_effects::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
 use sv_effects::startup_effect_semantics::SemanticId;
-use crate::startup_deferred_frame_targets::deferred_frame_target;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -281,10 +280,8 @@ unsafe fn read_global<T: Copy>(image: *const u8, elf: usize) -> T {
     unsafe { image.add(PE_BIAS + elf).cast::<T>().read_unaligned() }
 }
 
+// The stock 0386A690 wrapper is always real (its native half is the keyed owner's).
 unsafe fn color_format(image: *const u8, slot: usize) -> Result<Option<u8>> {
-    if let Some((target, _)) = deferred_frame_target(image, slot)? {
-        return Ok(Some(target.engine_format()));
-    }
     let wrapper = unsafe { read_global::<*const u8>(image, slot) };
     Ok((!wrapper.is_null()).then(|| unsafe { wrapper.add(0x13).read() }))
 }

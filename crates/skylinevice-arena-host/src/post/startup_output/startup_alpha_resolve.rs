@@ -4,7 +4,6 @@ use sv_core::startup_guard_log::effect_bridge_result;
 use sv_frame::startup_scene_registry::SCENE_ATTACHMENTS;
 use sv_effects::startup_effect_db::name_hash;
 use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_deferred_frame_targets::deferred_frame_target;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -220,11 +219,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
         }
         let alpha_depth = unsafe { scene_depth_format(image, 1, 0x0bf0_34c0) }?
             .context("missing alpha transmission depth attachment at 0BF034C0")?;
-        let motion = match deferred_frame_target(image, (sv_core::sym!("TemporalReconstructionInputReference28") as _))? {
-            Some((target, _)) => target.engine_format(),
-            None => unsafe { stock_view_format(image, (sv_core::sym!("TemporalReconstructionInputReference28") as _)) }
-                .context("missing motion field attachment at 0D6FABE0")?,
-        };
+        let motion = unsafe { stock_view_format(image, (sv_core::sym!("TemporalReconstructionInputReference28") as _)) }
+            .context("missing motion field attachment at 0D6FABE0")?;
         let scene_depth = unsafe { scene_depth_format(image, 5, (sv_core::sym!("TemporalReconstructionInputReference08") as _)) }?
             .context("missing scene depth attachment at 0BF1A428")?;
         let blend = unsafe { read::<u16>(image, (sv_core::sym!("StartupBlendPreset2StateId") as _)) };
