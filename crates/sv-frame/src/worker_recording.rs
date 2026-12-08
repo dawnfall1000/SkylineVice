@@ -117,11 +117,24 @@ impl NextFrame {
     ) -> anyhow::Result<Option<FrameGeneration>> {
         self.verify_receipt(submitted)?;
         if cursor != self.cursor {
-            return Err(NextFrameRefusal::Cursor {
-                expected: self.cursor,
-                observed: cursor,
+            // The title advances its frame epoch on frames that record no GPU work (seen at
+            // the post-group stage transition after the intro movie: +2 epochs, same slot).
+            // The native predecessor is still the verified receipt, so a cursor that moved
+            // FORWARD is adopted and observed; only a cursor that went backwards is refused
+            // (frame keys must stay monotonic for the native command banks).
+            let ahead = cursor.0.wrapping_sub(self.cursor.0) as i32;
+            if ahead <= 0 {
+                return Err(NextFrameRefusal::Cursor {
+                    expected: self.cursor,
+                    observed: cursor,
+                }
+                .into());
             }
-            .into());
+            sv_core::startup_guard_log::observe_once(
+                "regular frame cursor advanced without a native frame",
+                u64::from(ahead as u32) << 8 | u64::from(cursor.1 != self.cursor.1),
+                || format!("expected {:?}, title is at {cursor:?} ({ahead} epochs ahead); adopted", self.cursor),
+            );
         }
         Ok((!poll(submitted)?).then_some(self.predecessor))
     }

@@ -562,9 +562,11 @@ mod tests {
         let last = SubmittedFrame(FrameGeneration { owner: 1, epoch: 387, slot: 0, generation: 130 });
         let next = NextFrame::after_present(last, 0);
         assert_eq!(next.cursor(), (388, 0));
-        let error = next.poll_predecessor(last, (390, 0), |_| panic!("unproven cursor must not poll"))
+        let error = next.poll_predecessor(last, (387, 0), |_| panic!("a cursor that went backwards must not poll"))
             .unwrap_err();
         assert!(matches!(error.downcast_ref::<NextFrameRefusal>(), Some(NextFrameRefusal::Cursor { .. })));
+        // A cursor that moved forward without a native frame is adopted (observed once).
+        assert_eq!(next.poll_predecessor(last, (390, 0), |_| Ok(false))?, Some(last.key()));
         let next = next.after_empty_drain(last, (390, 0), NonZeroU32::new(2).unwrap(), true)?;
         let poll = |receipt: SubmittedFrame| { assert_eq!(receipt.key(), last.key()); Ok(false) };
         assert_eq!(next.poll_predecessor(last, (390, 0), poll)?, Some(last.key()));
