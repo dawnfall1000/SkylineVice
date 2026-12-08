@@ -2460,6 +2460,8 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
 /// r209: the 21 engine-default returns of 01BC4120 (01BC4466..01BC4D95) are
 /// removed: those stock calls now reach this owner by their arguments. The
 /// auxiliary colour/depth pair (01BC489C, 01BC48DB) keeps its arm.
+/// p2-arena: 064EF62E (first of the four scene one-texel defaults, 064EF626) is removed: the
+/// four stock 01BCBCD0 calls reach this owner by their arguments (1x1 tight seeds).
 static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     std::sync::LazyLock::new(|| { let mut v = vec![
     (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
@@ -2478,7 +2480,7 @@ static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     (sv_core::sym!("PrimTexfamilySite04238FF2") as u32), (sv_core::sym!("PrimTexfamilySite0423902F") as u32), (sv_core::sym!("PrimTexfamilySite04239054") as u32), (sv_core::sym!("ArenaAttachSite367") as u32), (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
     (sv_core::sym!("PrimTexfamilySite042395B4") as u32), (sv_core::sym!("PrimTexfamilySite042397B4") as u32), (sv_core::sym!("PrimTexfamilySite0423999D") as u32), (sv_core::sym!("PrimTexfamilySite04239B6C") as u32), (sv_core::sym!("PrimTexfamilySite04239C2E") as u32), (sv_core::sym!("PrimTexfamilySite04239E0F") as u32),
     (sv_core::sym!("PrimTexfamilySite062B7295") as u32), (sv_core::sym!("PrimTexfamilySite062B748D") as u32), (sv_core::sym!("Row181TerrainPedAnchorsSite3") as u32), (sv_core::sym!("Row181TerrainPedAnchorsSite5") as u32),
-    (sv_core::sym!("Row181TerrainPedAnchorsSite6") as u32), (sv_core::sym!("PrimTexfamilySite064AE926") as u32), (sv_core::sym!("PrimTexfamilySite064AEAF9") as u32), (sv_core::sym!("PrimTexfamilySite064EF62E") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32),
+    (sv_core::sym!("Row181TerrainPedAnchorsSite6") as u32), (sv_core::sym!("PrimTexfamilySite064AE926") as u32), (sv_core::sym!("PrimTexfamilySite064AEAF9") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32),
 ]; v.sort_unstable(); v });
 
 #[cfg(test)]

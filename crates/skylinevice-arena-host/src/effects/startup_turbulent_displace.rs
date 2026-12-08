@@ -1,14 +1,11 @@
 //! Engine inputs for the TurbulentDisplace startup call from row 179.
 
-use crate::vk_device::with_startup_device;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
 use crate::startup_output::startup_full_effect_mount::full_effects;
 use anyhow::{Context, Result, ensure};
-use ash::vk;
 use std::sync::{Arc, Mutex};
 
 const EFFECT: &str = "TurbulentDisplace";
@@ -21,18 +18,14 @@ fn stock_selectors() -> usize {
 fn stock_semantics() -> usize {
     sv_core::sym!("TurbulentDisplaceStockSemantics") + 0x10000
 }
-fn stock_buffer() -> usize {
-    sv_core::sym!("TurbulentDisplaceStockBuffer") + 0x10000
-}
 fn stock_hash_capacity() -> usize {
     sv_core::sym!("TurbulentDisplaceStockHashCapacity") + 0x10000
 }
 fn stock_hash_rows() -> usize {
     sv_core::sym!("TurbulentDisplaceStockHashRows") + 0x10000
 }
-const BUFFER_COUNT: u32 = 0x300;
-const BUFFER_STRIDE: u32 = 4;
-const BUFFER_SIZE: usize = (BUFFER_COUNT * BUFFER_STRIDE) as usize;
+// p2-arena: the 0x300x4 lookup buffer (03945CEB) is created by stock 014C9990 through the
+// shared structured-buffer owner and published by stock in TurbulentDisplaceStockBuffer.
 
 // 03945DD6..039461B3. The final selector supplies the three noise recipes.
 const SELECTORS: [u32; 28] = [
@@ -64,7 +57,6 @@ pub(crate) struct Recipe {
 
 pub(crate) struct TurbulentDisplaceInputs {
     pub(crate) readiness: Arc<EffectReadiness>,
-    pub(crate) lookup_buffer: Option<OwnedBuffer>,
     pub(crate) semantic_ids: [u16; SEMANTICS.len()],
     pub(crate) recipes: Vec<Recipe>,
 }
@@ -75,8 +67,6 @@ struct Binding {
     readiness: Arc<EffectReadiness>,
     selectors: [u8; SELECTORS.len()],
     semantic_ids: [u16; SEMANTICS.len()],
-    lookup_buffer: Option<OwnedBuffer>,
-    resource_seen: bool,
     inputs: Option<Arc<TurbulentDisplaceInputs>>,
 }
 
@@ -160,90 +150,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_displace(
         eprintln!("SkylineVice retained TurbulentDisplace declaration {}: selectors {selectors:02x?}, semantics {semantics:04x?}", effect.ordinal);
         *slot = Some(Binding {
             image: image.addr(), catalog, readiness, selectors,
-            semantic_ids: semantics, lookup_buffer: None, resource_seen: false, inputs: None,
+            semantic_ids: semantics, inputs: None,
         });
         Ok(1)
     }).unwrap_or(2)
-}
-
-/// 03945CEB only. The caller passes the live, checked 0x25-byte initializer,
-/// count and stride, then stores a null legacy pointer on the native route.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_buffer(
-    image: *const u8,
-    initializer: *const u8,
-    count: u32,
-    stride: u32,
-) -> u32 {
-    effect_bridge_result("startup TurbulentDisplace lookup buffer", || {
-        let mut slot = BINDING
-            .lock()
-            .ok()
-            .context("TurbulentDisplace lock poisoned")?;
-        let Some(binding) = slot.as_mut() else {
-            return Ok(0);
-        };
-        if unsafe { read::<usize>(image, stock_effect()) != 0 } {
-            return Ok(0);
-        }
-        ensure!(
-            binding.image == image.addr()
-                && !initializer.is_null()
-                && (count, stride) == (BUFFER_COUNT, BUFFER_STRIDE)
-                && unsafe { read::<usize>(image, stock_buffer()) } == 0,
-            "unexpected TurbulentDisplace lookup buffer input"
-        );
-        let source = unsafe { read::<*const u8>(initializer, 0) };
-        ensure!(
-            !source.is_null()
-                && unsafe { read::<u64>(initializer, 8) } == BUFFER_SIZE as u64
-                && unsafe { std::slice::from_raw_parts(initializer.add(0x10), 0x15) }
-                    .iter()
-                    .all(|&b| b == 0)
-                && unsafe { std::slice::from_raw_parts(source, BUFFER_SIZE) }
-                    == unsafe { std::slice::from_raw_parts(image.add(sv_core::sym!("TurbulentDisplaceLookupInitializerOperand09DC9160") + 0x10000), BUFFER_SIZE) },
-            "unexpected TurbulentDisplace lookup buffer initializer"
-        );
-        ensure!(
-            !binding.resource_seen,
-            "TurbulentDisplace buffer already initialized"
-        );
-        let bytes = unsafe { std::slice::from_raw_parts(source, BUFFER_SIZE) };
-        let created = with_startup_device(|instance, physical, device| {
-            let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-            let mut buffer = unsafe {
-                OwnedBuffer::allocate(
-                    device,
-                    &memory,
-                    BUFFER_SIZE as u64,
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                    vk::MemoryPropertyFlags::HOST_VISIBLE,
-                )
-            }?;
-            unsafe { buffer.write_full(bytes) }?;
-            Ok(buffer)
-        });
-        binding.lookup_buffer = match created {
-            Ok(buffer) => Some(buffer),
-            Err(error)
-                if matches!(
-                    error.downcast_ref::<vk::Result>().copied(),
-                    Some(
-                        vk::Result::ERROR_OUT_OF_HOST_MEMORY
-                            | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
-                            | vk::Result::ERROR_TOO_MANY_OBJECTS
-                    )
-                ) =>
-            {
-                eprintln!("SkylineVice TurbulentDisplace lookup buffer refused: {error:#}");
-                None
-            }
-            Err(error) => return Err(error),
-        };
-        binding.resource_seen = true;
-        Ok(1)
-    })
-    .unwrap_or(2)
 }
 
 /// 03945CFB only. Retain the actual 27 fullscreen and three noise CPU
@@ -263,10 +173,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_recipes(
         if unsafe { read::<usize>(image, stock_effect()) != 0 } {
             return Ok(0);
         }
-        ensure!(
-            binding.image == image.addr() && binding.resource_seen,
-            "TurbulentDisplace recipes precede buffer"
-        );
+        ensure!(binding.image == image.addr(), "TurbulentDisplace recipes changed image");
         if binding.inputs.is_some() {
             return Ok(1);
         }
@@ -313,13 +220,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_turbulent_recipes(
             });
         }
         eprintln!(
-            "SkylineVice prepared {} TurbulentDisplace CPU recipes, lookup buffer present={}",
-            recipes.len(),
-            binding.lookup_buffer.is_some()
+            "SkylineVice prepared {} TurbulentDisplace CPU recipes",
+            recipes.len()
         );
         binding.inputs = Some(Arc::new(TurbulentDisplaceInputs {
             readiness: Arc::clone(&binding.readiness),
-            lookup_buffer: binding.lookup_buffer.take(),
             semantic_ids: binding.semantic_ids,
             recipes,
         }));
