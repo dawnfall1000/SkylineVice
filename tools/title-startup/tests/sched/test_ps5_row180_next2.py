@@ -9,7 +9,8 @@
   ``0E3A6AF8`` that returns ``0`` on a miss, and that the only writers of that
   table family (``RegisterClassedFxdbSemanticTable`` callers) are inside the
   stock effect build / mounted database loader, i.e. skipped by native
-  declarations. The keyed return-word tables are re-derived from the ELF.
+  declarations. (The keyed return-word extras were removed in r205: the keyed
+  owner admits every title caller by its arguments.)
 * x64 fixture: the emitted thunk runs against the real ``0299ADE0`` bytes and a
   synthetic semantic table. Stock hits never reach the bridge; misses reach it
   with ``(image, hash, class, guest return word)`` and its answer replaces the
@@ -48,7 +49,6 @@ from tests.prim.test_ps5_prim_agcdirect import ROOT, observations
 
 OUT = ROOT / 'target/wk-row180-next2'
 SRC = ROOT / 'crates/skylinevice-arena-host/src/sched/startup_row180_next2.rs'
-KEYED = ROOT / 'crates/skylinevice-arena-host/src/prim/startup_prim_keyedtarget.rs'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
@@ -58,10 +58,6 @@ TABLE = 0x0E3A6AF8       # FxdbSemanticPrimaryClassTables
 LEAF_SIZE = 388          # 0299ADE0..0299AF63 (IDA function bounds)
 REGISTRARS = (0x0851F805, 0x0851F825, 0x08513216, 0x08548274)
 REGISTER = 0x00FA3B80
-
-KEYED_TEXTURE = (0x0386AE1C, 0x0386AEAD, 0x0386AF11, 0x0386AF75, 0x0386AFD5, 0x0386B05D,
-                 0x0386B108, 0x0386B16C, 0x06326E95)
-KEYED_BUFFER = (0x063F01D7,)
 
 
 def _elf(va, n):
@@ -127,31 +123,6 @@ def proof():
     print('retail proof: 0299ADE0 is a call-free leaf over 0E3A6AF8 (+ secondary 0E3A6B38); RegisterClassedFxdbSemanticTable '
           'callers 0851F805/0851F825/08513216/08548274 are the only registrations seen')
 
-    def table(name):
-        text = KEYED.read_text(encoding='utf-8')
-        m = re.search(r'const %s: &\[u32\] = &\[(.*?)\];' % name, text, re.S)
-        return {int(x.replace('_', ''), 16) for x in re.findall(r'0x([0-9a-fA-F_]+)', m.group(1))}
-    tex, buf = table('TEXTURE_RETURNS'), table('BUFFER_RETURNS')
-    for sites, target, taken in ((KEYED_TEXTURE, 0x0386A690, tex), (KEYED_BUFFER, 0x0386BC10, buf)):
-        for site in sites:
-            raw = _elf(site, 5)
-            assert raw[0] == 0xE8 and site + 5 + struct.unpack_from('<i', raw, 1)[0] == target, hex(site)
-            assert site + 5 not in taken, f'{site:#x} already admitted'
-            for path, is_elf in IMAGES[1:]:
-                assert observations(ROOT / path, False, [(site, 5)])[0] == raw, (path, hex(site))
-    print(f'keyed extras: {len(KEYED_TEXTURE)} texture + {len(KEYED_BUFFER)} buffer direct calls, '
-          'unpatched in both PEs and absent from the keyed owner tables')
-
-
-def rust_table():
-    text = SRC.read_text(encoding='utf-8')
-
-    def parse(name):
-        m = re.search(r'const %s: &\[u32\] = &\[(.*?)\];' % name, text, re.S)
-        return [int(x.replace('_', ''), 16) for x in re.findall(r'0x([0-9a-fA-F_]+)', m.group(1))]
-    assert parse('KEYED_TEXTURE_EXTRA') == sorted(s + 5 for s in KEYED_TEXTURE)
-    assert parse('KEYED_BUFFER_EXTRA') == sorted(s + 5 for s in KEYED_BUFFER)
-    print('Rust keyed tables equal the ELF-derived return words')
 
 
 def _mix(h):
@@ -342,7 +313,6 @@ if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     preflight()
     proof()
-    rust_table()
     fixture()
     if args.attach:
         scratch_attach()

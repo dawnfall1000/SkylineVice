@@ -32,12 +32,9 @@
 //!
 //! # Keyed-target return words
 //!
-//! Direct callers of `0386A690` / `0386BC10` in the row-180 graph that are
-//! neither patched nor admitted by `startup_prim_keyedtarget`, excluding the
-//! hair extent bank `040B98F0` (its own installer) -- see
-//! `target/handoff-row180-next2.md`.
-//! The tables are data only; the integration line in the handoff adds them to
-//! the keyed owner's admission. They are not consulted anywhere else.
+//! The former `KEYED_TEXTURE_EXTRA` / `KEYED_BUFFER_EXTRA` admission tables
+//! were removed in r205: `startup_prim_keyedtarget` admits every title caller
+//! by its arguments.
 
 use crate::sched::effect_services::full_effects;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -122,42 +119,6 @@ pub extern "sysv64" fn skylinevice_row180_next2_semantic(
     id
 }
 
-/// `0386A690` direct callers (ELF return words) outside every existing owner.
-/// Sorted and unique; disjoint from `startup_prim_keyedtarget::TEXTURE_RETURNS`.
-pub(crate) const KEYED_TEXTURE_EXTRA: &[u32] = &[
-    0x0386_ae21,
-    0x0386_aeb2,
-    0x0386_af16,
-    0x0386_af7a,
-    0x0386_afda,
-    0x0386_b062,
-    0x0386_b10d,
-    0x0386_b171,
-    0x0632_6e9a,
-];
-
-/// `0386BC10` direct callers (ELF return words) outside every existing owner.
-pub(crate) static KEYED_BUFFER_EXTRA: std::sync::LazyLock<[u32; 1]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32]);
-
-#[allow(dead_code)]
-pub(crate) fn extra_keyed_caller(entry: u32, elf_return: u32) -> bool {
-    use crate::startup_prim_keyedtarget::{BUFFER_ENTRY, TEXTURE_ENTRY};
-    match entry {
-        TEXTURE_ENTRY => elf_return == 0x0632_6E9A && extra_texture_return(elf_return),
-        BUFFER_ENTRY => extra_buffer_return(elf_return),
-        _ => false,
-    }
-}
-
-pub(crate) fn extra_texture_return(elf_return: u32) -> bool {
-    KEYED_TEXTURE_EXTRA.binary_search(&elf_return).is_ok()
-}
-
-#[allow(dead_code)]
-pub(crate) fn extra_buffer_return(elf_return: u32) -> bool {
-    KEYED_BUFFER_EXTRA.binary_search(&elf_return).is_ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,20 +158,5 @@ mod tests {
         let image = 0x2_0000_0000usize;
         // Foreign return word (provider code): no mounted-catalog lookup is attempted.
         assert_eq!(skylinevice_row180_next2_semantic(image, 1, 0, 0x10), 0);
-    }
-
-    #[test]
-    fn keyed_tables_are_sorted_unique_and_disjoint() {
-        for table in [KEYED_TEXTURE_EXTRA, &KEYED_BUFFER_EXTRA[..]] {
-            assert!(table.windows(2).all(|w| w[0] < w[1]));
-        }
-        assert!(
-            KEYED_TEXTURE_EXTRA
-                .iter()
-                .all(|r| KEYED_BUFFER_EXTRA.binary_search(r).is_err())
-        );
-        assert!(extra_texture_return(0x0632_6e9a));
-        assert!(extra_buffer_return(sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32));
-        assert!(!extra_texture_return(0x0632_7370));
     }
 }

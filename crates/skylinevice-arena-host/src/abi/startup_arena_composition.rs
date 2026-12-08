@@ -174,14 +174,13 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live
 }
 
-use crate::startup_output::{startup_row180_next2, startup_transient_transition as transient};
+use crate::startup_output::startup_transient_transition as transient;
 
 fn retire_keyed_texture(image: usize, backing: usize) -> anyhow::Result<()> {
     transient::retire_transient_texture(image as *const u8, backing)
 }
 
 const KEYED_HOOKS: startup_prim_keyedtarget::KeyedHooks = startup_prim_keyedtarget::KeyedHooks {
-    extra_caller: startup_row180_next2::extra_keyed_caller,
     publish_texture: |image, backing, first, last, handle, views, lease| unsafe {
         transient::publish_transient_texture(
             image as *const u8,
