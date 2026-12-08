@@ -136,6 +136,8 @@ type RouteKey = (&'static str, usize, usize);
 
 #[derive(Default)]
 struct State {
+    /// r124: (pass, wrapper) pairs whose first textured draw was logged.
+    textured_seen: std::collections::HashSet<(usize, usize)>,
     shadows: HashMap<usize, HalShadow>,
     streams: Option<Streams>,
     routes: HashMap<RouteKey, SvRoute<DrawKey>>,
@@ -387,6 +389,22 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         let route_key: RouteKey = (effect, technique, variation);
         let enabled = enabled_features()?;
         let (user, slots) = pass_link(image, material.pass).with_context(|| identity.clone())?;
+        // r124: the null-context textured arm. A pass with a table-B sampled slot
+        // takes the single-plane bind recorded for this 01A1FFA0 frame (op 4 /
+        // 01A22D20 guard / op 9); every other non-F slot keeps its refusal.
+        let pending_bind = crate::startup_sf_publish::null_texture::take(hal, rbp);
+        let texture = if slots.iter().any(|k| k.table == Table::B) {
+            let bind = pending_bind.with_context(|| format!(
+                "{identity}: textured pass {:?} without a recorded null-context texture bind (op 4 at 01A204F2)",
+                slots.iter().filter(|k| k.table == Table::B).collect::<Vec<_>>()
+            ))?;
+            let arm = crate::startup_sf_publish::null_texture::arm(image, hal, &bind, &slots)
+                .with_context(|| format!("{identity}: pass slots {slots:?}"))?;
+            let first = STATE.with_borrow_mut(|s| s.textured_seen.insert((material.pass, arm.wrapper)));
+            Some(TexturedArm { image, arm, first, identity: identity.clone() })
+        } else {
+            None
+        };
         let target = ordered_ui_target(image, parent)?;
         ensure!(target.renderer().get() == hal, "Scaleform draw on a foreign ordered renderer");
         let title_color = target.title_color().get();
@@ -459,7 +477,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                 state.routes.insert(route_key, route);
             }
             let route = state.routes.get_mut(&route_key).unwrap();
-            native_draw(route, &device, &readiness, pass_stages, &user, &slots, &batch, &constants, &mut |bytes| {
+            native_draw(route, &device, &readiness, pass_stages, &user, &slots, &batch, &constants, texture.as_ref(), &mut |bytes| {
                 draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)
             })
         })
@@ -527,6 +545,23 @@ pub(super) struct Batch {
     pub first_index: u32,
 }
 
+/// r124: the plan's one FRAGMENT scalar dword (the draw-uniform sampler index).
+pub(super) fn textured_uniform_dword(value_dwords: &[(vk::ShaderStageFlags, u16)]) -> Result<u16> {
+    match value_dwords {
+        [(vk::ShaderStageFlags::FRAGMENT, dword)] => Ok(*dword),
+        other => bail!("textured Scaleform plan value dwords {other:?} are not exactly one FRAGMENT dword"),
+    }
+}
+
+/// r124: the textured arm of one null-context draw.
+pub(super) struct TexturedArm {
+    pub image: usize,
+    pub arm: crate::startup_sf_publish::null_texture::NullTextureArm,
+    /// Log the first draw of this (pass, wrapper).
+    pub first: bool,
+    pub identity: String,
+}
+
 /// The native half of `01A21276`: pipeline from the lowered pass under the
 /// engine fixed state, the pass-table F constant spans as their reflected
 /// buffers, the mesh-cache streams, one UINT16 indexed draw. No title memory.
@@ -540,6 +575,7 @@ pub(super) fn native_draw(
     slots: &[draws::SlotKey],
     batch: &Batch,
     constants: &HashMap<(u8, u16), Arc<Vec<u8>>>,
+    texture: Option<&TexturedArm>,
     upload: &mut dyn FnMut(&[u8]) -> Result<BufferSlice>,
 ) -> Result<(NativeDraw, vk::PipelineColorBlendAttachmentState)> {
     let (colour, depth_id, raster, primitive) = batch.ids;
@@ -555,8 +591,28 @@ pub(super) fn native_draw(
         .contains(vk::ImageAspectFlags::STENCIL) { batch.depth_format } else { vk::Format::UNDEFINED };
     let cull = menu::raster_cull(batch.raster_key)?;
     let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
-    let plan = binder::plan(user, slots, &programs).context("Scaleform binder plan")?;
-    plan.require_complete()?;
+    let mut plan = binder::plan(user, slots, &programs).context("Scaleform binder plan")?;
+    let bindings_of = |plan: &binder::BindPlan| {
+        plan.bindings.iter().map(|b| format!("({} {:?} {:?} {:?})", b.binding, b.ty, b.slot, b.source)).collect::<Vec<_>>().join(" ")
+    };
+    // r124: the draw-uniform sampler index is the plan's one FRAGMENT scalar dword.
+    let uniform = match texture {
+        Some(t) => {
+            let dword = textured_uniform_dword(&plan.value_dwords)
+                .with_context(|| format!("bindings {}", bindings_of(&plan)))?;
+            plan.set_title_image(t.image)?;
+            plan.set_draw_uniform_sampler(dword, t.arm.sampler_id, t.arm.spec)
+                .with_context(|| format!("textured Scaleform plan bindings {}", bindings_of(&plan)))?;
+            ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+            Some((dword, t.arm.sampler_id))
+        }
+        None => {
+            plan.require_complete()?;
+            None
+        }
+    };
+    let planned_b: Option<binder::PlannedBinding> = texture.and_then(|t| plan.bindings.iter().find(|b| b.slot == Some(t.arm.key)).cloned());
+    let plan_bindings = bindings_of(&plan);
     // SlotKey.stage is the engine pass-table index, not the shader stage: the
     // reading shader comes from the planned binding (VS span = [[HAL+2580]+0A],
     // PS span = +0C, op 0).
@@ -604,12 +660,36 @@ pub(super) fn native_draw(
         context_mask: batch.context_mask,
     };
     let identity = route.identity().clone();
-    let pipeline = route.finish_pipeline(device, &identity, &key, &fixed, batch.viewport, batch.scissor, vec![], plan, |_, _| None)?;
+    let values = move |stage: vk::ShaderStageFlags, d: u16| {
+        uniform.and_then(|(dword, id)| (stage == vk::ShaderStageFlags::FRAGMENT && d == dword).then_some(id))
+    };
+    let pipeline = route.finish_pipeline(device, &identity, &key, &fixed, batch.viewport, batch.scissor, vec![], plan, values)?;
     // Engine pass-table F slots: the native copies of the published spans.
     let mut descriptors = pipeline.extra_descriptors.clone();
     for (slot, target) in &pipeline.slots {
         match target {
             SlotTarget::Unused => {}
+            // r124: the null-context textured arm's sampled plane, for exactly the slot
+            // its recorded slot word names. A separate SAMPLED_IMAGE write (the lowered PS
+            // reads the image and the global sampler bank separately; the bank is the
+            // per-draw sampler write): VUID-VkWriteDescriptorSet-descriptorType-00337 (the
+            // view has SAMPLED usage, checked by check_native) and -04149 (SHADER_READ_ONLY
+            // layout, applied by ImageUse::Sampled in prepare_reads).
+            SlotTarget::Descriptor { set, binding, ty, sampler, .. }
+                if slot.table == Table::B && texture.is_some_and(|t| t.arm.key == *slot) =>
+            {
+                let t = texture.unwrap();
+                ensure!(*ty == vk::DescriptorType::SAMPLED_IMAGE, "Scaleform sampled slot {slot:?} is planned as {ty:?}");
+                let planned = planned_b.as_ref().with_context(|| format!("Scaleform sampled slot {slot:?} has no planned binding"))?;
+                binder::check_native(planned, &t.arm.binding)?;
+                descriptors.push(DescriptorWrite {
+                    set: *set,
+                    binding: *binding,
+                    ty: *ty,
+                    sampler: *sampler,
+                    resource: DescriptorResource::Image { binding: t.arm.binding.clone(), layout_use: crate::startup_reader_chokes::ImageUse::Sampled },
+                });
+            }
             SlotTarget::Descriptor { set, binding, ty, sampler, .. } => {
                 ensure!(slot.table == Table::F, "Scaleform pass reads {slot:?}, which has no native owner");
                 let stage = match readers.get(slot).copied() {
@@ -638,8 +718,17 @@ pub(super) fn native_draw(
         viewport: batch.viewport,
         scissor: batch.scissor,
         push: pipeline.push.clone(),
-        leases: vec![pipeline.lease.clone()],
+        leases: texture.map(|t| t.arm.lease.clone()).into_iter().chain([pipeline.lease.clone() as Lease]).collect(),
     };
+    if let Some(t) = texture.filter(|t| t.first) {
+        if let crate::startup_reader_chokes::NativeBinding::Image { image, view, format, extent, .. } = &t.arm.binding {
+            sv_core::startup_guard_log::log_now(&format!(
+                "SkylineVice sf-hal first textured draw: {} plane record {:#x} (wrapper {:#x}, word {:#x}, slot {:?}) native image {image:?} view {view:?} {format:?} {}x{} sampler id {} {:?} (control {:#x}, manager {:#x}); plan bindings {plan_bindings}",
+                t.identity, t.arm.record, t.arm.wrapper, t.arm.word, t.arm.key, extent.width, extent.height,
+                t.arm.sampler_id, t.arm.spec, t.arm.control, t.arm.manager
+            ));
+        }
+    }
     Ok((draw, blend))
 }
 

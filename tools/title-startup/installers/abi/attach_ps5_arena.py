@@ -724,6 +724,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + SF_HAL_DRAW_EXPORTS  # r78 Scaleform prepared-batch draw (null console context); append only
         + (b"skylinevice_adopt_regular_target",)  # r78 stock 0386A690 records adopted as regular targets; append only
         + (b"skylinevice_adopt_scene_attachment",)  # r84 stock 0386A690 records adopted as scene attachments 3/7; append only
+        + (b"skylinevice_sf_texture_plane",)  # r124 null-context Scaleform texture plane (01A22D20 guards B/C); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
