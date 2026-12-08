@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, ensure};
 
 use super::{
-    OrderedUiTarget, PARENT_RETURN_RVA, WORKER_CONTEXT, effect_bridge_result, ordered_ui_target,
+    OrderedUiTarget, WORKER_CONTEXT, effect_bridge_result, ordered_ui_target,
 };
 
 type Rows = [[f32; 4]; 2];
@@ -329,7 +329,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
         ensure!(
             parent != 0
                 && unsafe { read::<usize>(rbp + 8) } == image + *CHILD_RETURN
-                && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA)
+                && super::is_ordered_parent(image, parent)
                 && unsafe { read::<usize>(rbp - 0x70) } == child
                 && unsafe { read::<usize>(hal + 0x9ba0) } == 0,
             "ordered child viewport has another parent, owner or context"

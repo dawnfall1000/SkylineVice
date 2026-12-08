@@ -4,7 +4,7 @@
 //! rather than entered with either of the HAL's legacy contexts missing.
 
 use super::{
-    Context, PARENT_RETURN_RVA, PE, Result, Stage, bail, check_hal, effect_bridge_result, ensure,
+    Context, PE, Result, Stage, bail, check_hal, effect_bridge_result, ensure,
     ordered_ui_target, read, with_scope,
 };
 
@@ -179,7 +179,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_end_draw(
             "foreign flush caller");
         let parent: usize = unsafe { read(end) };
         ensure!(parent != 0 && unsafe { read::<usize>(end + 8) } == image + *END_RETURN
-            && unsafe { read::<usize>(parent + 8) } == image + *PARENT_RETURN_RVA,
+            && super::super::is_ordered_parent(image, parent),
             "foreign end or ordered parent");
         let target = ordered_ui_target(image, parent)?;
         let flags = unsafe { check_hal(image, hal)? };

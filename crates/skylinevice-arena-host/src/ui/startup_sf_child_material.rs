@@ -198,7 +198,7 @@ pub(super) unsafe fn fill_parent(image: usize, fill: usize) -> Result<usize> {
     );
     let parent: usize = unsafe { read(child) };
     ensure!(
-        parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
+        super::is_ordered_parent(image, parent),
         "surface fill child is outside the ordered parent"
     );
     Ok(parent)
@@ -257,7 +257,7 @@ unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
             break;
         }
         let ret: usize = unsafe { read(frame + 8) };
-        if ret == parent_ret {
+        if ret == parent_ret || super::is_ordered_parent(image, frame) {
             if route.iter().any(|r| !known.contains(r)) {
                 let words: Vec<usize> = route.iter().map(|r: &usize| r.wrapping_sub(image + PE)).collect();
                 let key = words.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, w| (h ^ *w as u64).wrapping_mul(0x100_0000_01b3));

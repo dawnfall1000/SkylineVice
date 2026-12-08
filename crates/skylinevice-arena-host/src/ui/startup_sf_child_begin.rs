@@ -37,7 +37,7 @@
 //! (+0x100 if bit 7)`. [`BeginState::with_pass_override`] applies exactly that.
 use anyhow::{Context, Result, bail, ensure};
 
-use super::{OrderedUiTarget, PARENT_RETURN_RVA, WORKER_CONTEXT, effect_bridge_result, ordered_ui_target};
+use super::{OrderedUiTarget, WORKER_CONTEXT, effect_bridge_result, ordered_ui_target};
 
 #[path = "startup_sf_end_flush.rs"]
 mod end_flush;
@@ -184,7 +184,7 @@ unsafe fn chain(image: usize, begin_rbp: usize) -> Result<(usize, usize, usize)>
     ensure!(
         unsafe { read::<usize>(producer + 8) } == image + *CHILD_RETURN
             && parent != 0
-            && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
+            && super::is_ordered_parent(image, parent),
         "child begin is outside the ordered child producer"
     );
     // 005146A4 spills the selected record; 00514716 reloads it.
@@ -576,7 +576,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
                 if flags & 4 != 0 {
                     observe("Scaleform child end join flags", u64::from(flags), || format!("HAL {hal:#x} flag 4 still set"));
                 }
-                let Ok(target) = (if unsafe { read::<usize>(rbp + 8) } == image + (*PARENT_RETURN_RVA) {
+                let Ok(target) = (if super::is_ordered_parent(image, rbp) {
                     ordered_ui_target(image, rbp)
                 } else {
                     Err(anyhow::anyhow!("end join outside the ordered parent"))

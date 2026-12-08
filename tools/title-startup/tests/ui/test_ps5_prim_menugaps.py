@@ -245,57 +245,46 @@ def run_thunk_fixture():
             assert (trapped == 0) == (q(R["marker"]) == 0x55) or trapped, "landing"
             return calls, trapped
 
-        B = mg.RET_00512B40
-        A = mg.RET_018E4A50
-        S = mg.SLIDESHOW_RANGE_RETURNS
-        O = mg.ORDERED_RECORD_RETURNS
-        W = mg.WRAPPER_RETURN
-        K = mg.RECORD_WALKER_RETURN
-        Rt = mg.ROOT_RETURN
-        admitted = []
-        for a in A:
-            for sv in S:
-                admitted.append(("slideshow direct", [B, a, sv, Rt]))
-                admitted.append(("slideshow wrapped", [B, a, W, sv, Rt]))
-            for o in O:
-                admitted.append(("ordinary direct", [B, a, o, K, Rt]))
-                admitted.append(("ordinary wrapped", [B, a, W, o, K, Rt]))
-        for label, chain in admitted:
+        # r181: no chain admission. Independent ELF literals of the three return words the
+        # 00512B40 frame can carry: direct 018E4B82, queued 0050742B, and an unmapped caller.
+        DIRECT, QUEUED, OTHER = 0x018E4B82, 0x0050742B, 0x01234567
+        assert (mg.RET_00512B40, mg.QUEUED_RETURN) == (DIRECT, QUEUED)
+        routes = {
+            "direct slideshow": [DIRECT, mg.RET_018E4A50[0], mg.SLIDESHOW_RANGE_RETURNS[0], mg.ROOT_RETURN],
+            "queued (00507400 slot +0x30)": [QUEUED, 0x004F9755],
+            "unmapped caller": [OTHER, None],
+            "no chain at all": [None],
+        }
+        for label, chain in routes.items():
             calls, trapped = run(chain)
-            assert (calls, trapped) == (1, 0), (label, chain)
+            assert (calls, trapped) == (1, 0), (label, calls, trapped)
             assert q(R["marker"]) == 0x55
             assert q(R["a0"]) == base and q(R["a1"]) == va(receiver) and q(R["a2"]) == va(descriptor), label
             assert C.string_at(base + R["xmm_seen"], 16) == ymm, label
-            assert C.string_at(base + legacy, 16) == bytes(16), "admitted native arm must not store the viewport"
-
-        rejected = {
-            "wrong frame0": [mg.RET_00512B40 + 1, A[0], S[0], Rt],
-            "wrong frame1": [B, 0x018E4961, S[0], Rt],
-            "unknown frame2": [B, A[0], None, Rt],
-            "ordinary missing walker": [B, A[0], O[0], None, Rt],
-            "ordinary other 018E4600 caller": [B, A[0], O[0], 0x02DA785C, Rt],
-            "ordinary wrong root": [B, A[0], O[0], K, None],
-            "wrapped wrong inner": [B, A[0], W, None, K, Rt],
-            "wrapped missing walker": [B, A[0], W, O[1], 0x02DA785C, Rt],
-            "slideshow wrong root": [B, A[0], S[1], None],
-            "wrapped slideshow wrong root": [B, A[0], W, S[2], 0x0113D11E],
-        }
-        for label, chain in rejected.items():
-            calls, trapped = run(chain)
-            assert (calls, trapped) == (0, 1), (label, calls, trapped)
-        # Native publication refusal (status 0 or 2) takes the focused UD2 after the call.
-        for status in (0, 2):
-            calls, trapped = run([B, A[0], O[0], K, Rt], status=status)
-            assert (calls, trapped) == (1, 1), status
-        # Legacy receiver present: stock replay, never the native call, whatever the chain.
-        for chain in ([B, A[0], O[0], K, Rt], [None, None]):
+            assert C.string_at(base + legacy, 16) == bytes(16), "native arm must not store the viewport"
+        # A refusal (status 0 or 2) is the export's logged decision, then the focused UD2.
+        for chain in (routes["direct slideshow"], routes["queued (00507400 slot +0x30)"]):
+            for status in (0, 2):
+                calls, trapped = run(chain, status=status)
+                assert (calls, trapped) == (1, 1), (chain, status)
+        # r78: RCX is the HAL MatrixState (CPU): native call, then the original store replayed.
+        for chain in (routes["direct slideshow"], [None, None]):
             calls, trapped = run(chain, rcx=1)
-            assert (calls, trapped) == (0, 0)
-            assert q(R["marker"]) == 0x55
+            assert (calls, trapped) == (1, 0)
             assert C.string_at(base + legacy + 0x1C0, 16) == ymm and C.string_at(base + legacy + 0x280, 1) == b"\x01"
+        # Live console context [RBX+9BA0]: stock replay, never the native call, whatever the chain.
+        for chain in (routes["direct slideshow"], [None, None]):
+            build(chain, 1)
+            put(receiver + 0x9BA0, struct.pack("<Q", 1))
+            put(R["status"], struct.pack("<Q", 1))
+            before = len(traps)
+            C.CFUNCTYPE(C.c_uint64)(base + stub)()
+            assert len(traps) == before and q(R["calls"]) & 0xFFFFFFFF == 0 and q(R["marker"]) == 0x55
+            assert C.string_at(base + legacy + 0x1C0, 16) == ymm and C.string_at(base + legacy + 0x280, 1) == b"\x01"
+            put(receiver + 0x9BA0, struct.pack("<Q", 0))
         k.RemoveVectoredExceptionHandler(veh)
-        print(f"x64 thunk fixture: {len(admitted)} admitted chains, {len(rejected)} negative chains, "
-              "native-refusal UD2 x2, legacy-receiver stock replay x2 passed")
+        print(f"x64 thunk fixture: {len(routes)} routes served without chain admission, "
+              "native-refusal UD2 x4, MatrixState replay x2, live-context stock replay x2 passed")
     finally:
         k.VirtualFree(base, 0, 0x8000)
 

@@ -7,8 +7,14 @@ With a null console context the ordered renderer publishes the viewport
 natively and, when the MatrixState exists, the original store is replayed
 (`skylinevice_publish_ordered_ui_viewport`, startup_ordered_ui_viewport.rs).
 
-Admission is by exact guest call chain. Every compared word is a return
-address that the original code stores; nothing is guessed from heap state.
+r181 (AGENTS.md "Let the game's code run"): no call-chain admission. The only
+test left is the live console context ([RBX+9BA0] != 0 -> stock). The export
+decides the route itself from the 00512B40 frame's return word [RBP+8]:
+018E4B82 (direct, 018E4A50), 0050742B (queued capture item, 00507400 via HAL
+vtable +0x30) or any other caller (observed once, served). A non-1 status is
+only returned after the export logged its reason (effect_bridge_result).
+
+The chains below are the routes observed so far (kept as call evidence):
 
 Slideshow chain (the previous installer admitted only the direct form and
 only 018E4960):
@@ -79,7 +85,10 @@ CALL_EVIDENCE = (
     (sym("ResumeRetailSecondOrderedUiRange"), "ff5130", None),
     (sym("ResumeRetailThirdOrderedUiRange"), "ff5130", None),
     (ROOT_RETURN, "e8839a0702", sym("RenderRetailOrderedUiOrMovie")),
+    # r181 queued route: 00507428 call [rax+0x30] (HAL slot +0x30 = 00512B40).
+    (sym("ApplyRetailScaleformCaptureViewportReturn"), "ff5030", None),
 )
+QUEUED_RETURN = sym("ApplyRetailScaleformCaptureViewportReturn")
 
 
 def _pe(elf):
@@ -96,38 +105,7 @@ def build_ordered_viewport_thunk(base, viewport_iat, *, ui_context=False):
     # original CPU store below is replayed into it.
     t.emit("4883bba09b000000")  # cmp qword [rbx+9BA0],0
     t.rel("0f85", "stock")
-
-    def match(ret, base_reg="r11", hit=None, miss="reject"):
-        t.rel("488d05", _pe(ret))
-        t.emit("49394308" if base_reg == "r11" else "48394508")
-        t.rel("0f84" if hit else "0f85", hit or miss)
-
-    # Frame 0 is the live 00512B40 frame, frame 1 is 018E4A50.
-    match(RET_00512B40, "rbp")
-    t.emit("4c8b5d00")  # r11 = frame 1
-    match(RET_018E4A50[0], hit="frame2")
-    match(RET_018E4A50[1])
-    t.at("frame2")
-    t.emit("4d8b1b")  # r11 = frame 2 (018E48C0)
-
-    for ret in SLIDESHOW_RANGE_RETURNS:
-        match(ret, hit="ordered_range")
-
-    match(ORDERED_RECORD_RETURNS[0], hit="record_walker")
-    match(ORDERED_RECORD_RETURNS[1], hit="record_walker")
-    match(WRAPPER_RETURN)
-    t.emit("4d8b1b")  # r11 = frame 3 (051E23C0 wrapper)
-    for ret in SLIDESHOW_RANGE_RETURNS:
-        match(ret, hit="ordered_range")
-    match(ORDERED_RECORD_RETURNS[0], hit="record_walker")
-    match(ORDERED_RECORD_RETURNS[1])
-    t.at("record_walker")
-    t.emit("4d8b1b")  # r11 = 018E4600 frame
-    match(RECORD_WALKER_RETURN)  # [018E4600 frame + 8] is its return word
-
-    t.at("ordered_range")
-    t.emit("4d8b1b")  # r11 = 031B6BA0 frame
-    match(ROOT_RETURN)
+    # r181: no return-chain admission; the export reads the route from [RBP+8].
     if ui_context:
         emit_begin(t)
     else:

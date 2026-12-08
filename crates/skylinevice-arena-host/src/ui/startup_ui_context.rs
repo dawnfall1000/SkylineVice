@@ -78,6 +78,72 @@ pub(crate) use restore::{LegacyCtxBlockA, restore_engine_pass_state};
 
 static PARENT_RETURN_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResumeRetailTypeOneUiAfterViewportContent") + 0x10000);
+/// r181: return word of the queued route: `ApplyRetailScaleformCapturedChangesToHal` 00507400
+/// calls 00512B40 through HAL vtable slot +0x30 at 00507428 (`ff 50 30`) for a queued movie
+/// capture item (packet = item + 0x18, pending byte item + 0x50).
+static QUEUED_RETURN_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ApplyRetailScaleformCaptureViewportReturn") + 0x10000);
+
+thread_local! {
+    /// r181: the 00512B40 frame of the ordered UI record currently open (any route). Set by
+    /// `skylinevice_begin_ordered_ui_context`, cleared by the end hook.
+    static ORDERED_PARENT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// r181: `frame` is the 00512B40 frame of the ordered UI content: either reached directly from
+/// 018E4A50 (return 018E4B82) or the frame of the open record of any other route (queued
+/// 0050742B, unknown callers). Route-aware replacement of the 018E4B82-only parent checks.
+pub(super) fn is_ordered_parent(image: usize, frame: usize) -> bool {
+    frame != 0
+        && (ORDERED_PARENT.with(|p| p.get()) == frame
+            || unsafe { (frame as *const u8).add(8).cast::<usize>().read_unaligned() } == image + (*PARENT_RETURN_RVA))
+}
+
+/// Which caller reached the 00512B40 frame (its immediate return word).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OrderedRoute {
+    /// 018E4A50 (SubmitRetailUiMovieCaptureToRenderer): capture from the parent's capture cell.
+    Direct,
+    /// 00507400 queued capture item: capture identity = packet - 0x18.
+    Queued,
+    /// Any other caller: capture identity = packet (observed once).
+    Other(usize),
+}
+
+fn ordered_route(image: usize, saved_return: usize) -> OrderedRoute {
+    if image.checked_add(*PARENT_RETURN_RVA) == Some(saved_return) {
+        OrderedRoute::Direct
+    } else if image.checked_add(*QUEUED_RETURN_RVA) == Some(saved_return) {
+        OrderedRoute::Queued
+    } else {
+        OrderedRoute::Other(saved_return.wrapping_sub(image + 0x10000))
+    }
+}
+
+/// The capture identity of a non-direct route (no retained capture cell exists there).
+fn routed_capture(route: OrderedRoute, packet: usize) -> Result<NonZeroUsize> {
+    match route {
+        OrderedRoute::Direct => bail!("direct route uses the parent's capture cell"),
+        OrderedRoute::Queued => {
+            let item = packet.checked_sub(0x18).context("queued capture packet below 0x18")?;
+            let mut head = [0u8; 0x60];
+            sv_core::startup_title_memory::read_title_memory(item as *const u8, &mut head)
+                .with_context(|| format!("queued capture item {item:#x} is not readable"))?;
+            sv_core::startup_guard_log::observe_once("ordered UI queued capture item", 1, || {
+                let hex: String = head.iter().map(|b| format!("{b:02x}")).collect();
+                format!("00507400 item {item:#x} (packet {packet:#x}): pending byte +0x50 = {:#x}; first 0x60 bytes {hex}", head[0x50])
+            });
+            NonZeroUsize::new(item).context("null queued capture item")
+        }
+        OrderedRoute::Other(ret) => {
+            sv_core::startup_guard_log::observe_once("ordered UI content from an unmapped caller", ret as u64, || {
+                format!("00512B40 returns to ELF {ret:#010x}; served with capture identity = packet {packet:#x}")
+            });
+            NonZeroUsize::new(packet).context("null ordered UI packet")
+        }
+    }
+}
+
 static RING_BYPASS_METHOD_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextRingBypassMethodRva") + 0x10000);
 static RING_ORDINARY_METHOD_RVA: sv_core::startup_symbols::Address =
@@ -182,9 +248,10 @@ impl OrderedUiContent {
 }
 
 /// # Safety
-/// This is only called by the widened viewport thunk after its complete
-/// return-chain admission. The extra arguments are the live child RBP and
-/// the original `00512B40` packet from `[guest rsp+0x60]` (ELF `00512B83`).
+/// Called by the viewport thunk at 00512C2A with a null console context (r181: no
+/// return-chain admission; the route is decided here from `[child_rbp+8]`). The extra
+/// arguments are the live child RBP and the original `00512B40` packet from
+/// `[guest rsp+0x60]` (ELF `00512B83`).
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_begin_ordered_ui_context(
     image: *const u8,
@@ -200,37 +267,39 @@ pub unsafe extern "sysv64" fn skylinevice_begin_ordered_ui_context(
             "missing ordered UI frame or packet"
         );
         let saved_return = unsafe { child_rbp.add(8).cast::<usize>().read_unaligned() };
-        ensure!(
-            image.addr().checked_add((*PARENT_RETURN_RVA)) == Some(saved_return),
-            "ordered UI parent changed"
-        );
         crate::startup_witness_trace::ordered_viewport(
             image.addr(),
             saved_return,
             receiver.addr(),
             descriptor.addr(),
         );
-        // Child pushes the parent's R14 at [RBP-0x10]. Parent R14 is the
-        // retained capture cell at 018E4A6C/018E4B60, not an address-sized ID
-        // inferred from a descriptor or a newly created resource.
-        let capture_cell = unsafe {
-            child_rbp
-                .sub(0x10)
-                .cast::<*const *const u8>()
-                .read_unaligned()
+        let route = ordered_route(image.addr(), saved_return);
+        let capture = if route == OrderedRoute::Direct {
+            // Child pushes the parent's R14 at [RBP-0x10]. Parent R14 is the
+            // retained capture cell at 018E4A6C/018E4B60, not an address-sized ID
+            // inferred from a descriptor or a newly created resource.
+            let capture_cell = unsafe {
+                child_rbp
+                    .sub(0x10)
+                    .cast::<*const *const u8>()
+                    .read_unaligned()
+            };
+            ensure!(
+                !capture_cell.is_null(),
+                "ordered UI capture cell is missing"
+            );
+            let capture_ptr = unsafe { capture_cell.read_unaligned() };
+            let capture =
+                NonZeroUsize::new(capture_ptr.addr()).context("ordered UI capture is missing")?;
+            ensure!(
+                unsafe { capture_ptr.add(0x28).cast::<u32>().read_unaligned() } == 1
+                    && unsafe { capture_ptr.add(0x30).cast::<usize>().read_unaligned() } == packet,
+                "ordered UI packet is not the selected retained capture"
+            );
+            capture
+        } else {
+            routed_capture(route, packet)?
         };
-        ensure!(
-            !capture_cell.is_null(),
-            "ordered UI capture cell is missing"
-        );
-        let capture_ptr = unsafe { capture_cell.read_unaligned() };
-        let capture =
-            NonZeroUsize::new(capture_ptr.addr()).context("ordered UI capture is missing")?;
-        ensure!(
-            unsafe { capture_ptr.add(0x28).cast::<u32>().read_unaligned() } == 1
-                && unsafe { capture_ptr.add(0x30).cast::<usize>().read_unaligned() } == packet,
-            "ordered UI packet is not the selected retained capture"
-        );
         let status = unsafe {
             skylinevice_publish_ordered_ui_viewport(image, receiver, descriptor, normalized)
         };
@@ -252,6 +321,7 @@ pub unsafe extern "sysv64" fn skylinevice_begin_ordered_ui_context(
                 capture,
                 packet,
             })?;
+            ORDERED_PARENT.with(|p| p.set(child_rbp.addr()));
             Ok(1)
         })
     })
@@ -380,9 +450,11 @@ pub unsafe extern "sysv64" fn skylinevice_end_ordered_ui_context(
                     "ordered UI ended on a different generation"
                 );
             }
-            Ok(u32::from(
-                ui.ordered_content.close(image.addr(), child_rbp)?,
-            ))
+            let closed = ui.ordered_content.close(image.addr(), child_rbp)?;
+            if closed {
+                ORDERED_PARENT.with(|p| p.set(0));
+            }
+            Ok(u32::from(closed))
         })
     })
     .unwrap_or(2)
@@ -950,6 +1022,60 @@ unsafe fn record_load_scope(
     }
     let _end = End(device, command);
     record()
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    const PE: usize = 0x10000;
+
+    #[test]
+    fn routes_follow_the_00512b40_return_word() {
+        let image = 0x9_0000_0000 - PE;
+        // Independent ELF literals: 018E4B82 (018E4A50 call), 0050742B (00507428 call [rax+0x30]).
+        assert_eq!(ordered_route(image, image + PE + 0x018E_4B82), OrderedRoute::Direct);
+        assert_eq!(ordered_route(image, image + PE + 0x0050_742B), OrderedRoute::Queued);
+        assert_eq!(ordered_route(image, image + PE + 0x0123_4567), OrderedRoute::Other(0x0123_4567));
+    }
+
+    #[test]
+    fn queued_route_capture_is_the_item_below_the_packet() {
+        // Synthetic queued capture item (00507400 r14): packet = item + 0x18, pending byte +0x50.
+        let mut item = vec![0u8; 0x60];
+        item[0x50] = 1;
+        let base = item.as_ptr().addr();
+        let capture = routed_capture(OrderedRoute::Queued, base + 0x18).unwrap();
+        assert_eq!(capture.get(), base);
+        // An unreadable item is a named refusal (before any trap), never a blind read.
+        let error = format!("{:#}", routed_capture(OrderedRoute::Queued, 0x18 + 0x10).unwrap_err());
+        assert!(error.contains("not readable"), "{error}");
+        assert!(routed_capture(OrderedRoute::Queued, 0x10).is_err());
+    }
+
+    #[test]
+    fn unmapped_route_is_served_with_the_packet_as_identity() {
+        let capture = routed_capture(OrderedRoute::Other(0x0123_4567), 0x7_0000_1018).unwrap();
+        assert_eq!(capture.get(), 0x7_0000_1018);
+        assert!(routed_capture(OrderedRoute::Direct, 0x1000).is_err());
+    }
+
+    #[test]
+    fn ordered_parent_accepts_the_direct_return_or_the_open_record_frame() {
+        let image = 0x9_0000_0000 - PE;
+        let mut direct = [0usize; 2];
+        direct[1] = image + PE + 0x018E_4B82;
+        let mut queued = [0usize; 2];
+        queued[1] = image + PE + 0x0050_742B;
+        let (d, q) = (direct.as_ptr().addr(), queued.as_ptr().addr());
+        ORDERED_PARENT.with(|p| p.set(0));
+        assert!(is_ordered_parent(image, d));
+        assert!(!is_ordered_parent(image, q), "queued frame is a parent only while its record is open");
+        ORDERED_PARENT.with(|p| p.set(q));
+        assert!(is_ordered_parent(image, q) && is_ordered_parent(image, d));
+        assert!(!is_ordered_parent(image, 0));
+        ORDERED_PARENT.with(|p| p.set(0));
+    }
 }
 
 #[cfg(test)]
