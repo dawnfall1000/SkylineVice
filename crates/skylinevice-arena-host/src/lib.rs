@@ -443,14 +443,9 @@ mod startup_full_rotating_buffer;
 mod startup_full_zero_constant;
 #[path = "effects/startup_meshlet_resources.rs"]
 mod startup_meshlet_resources;
-#[allow(dead_code)] // Recording and CPU mapping consumers remain guarded.
-#[path = "sched/startup_row189_shell.rs"]
-mod startup_row189_shell;
 #[allow(dead_code)] // Installed by the combined particle startup and consumer cuts.
 #[path = "effects/startup_particle_state.rs"]
 mod startup_particle_state;
-#[path = "sched/startup_row189_resources.rs"]
-mod startup_row189_resources;
 #[path = "vkcore/startup_projected_decals.rs"]
 mod startup_projected_decals;
 #[path = "vkcore/startup_projected_decal_dispatch.rs"]
@@ -459,8 +454,6 @@ mod startup_projected_decal_dispatch;
 pub(crate) mod startup_mode_two_uniforms;
 #[path = "effects/startup_mode_two_particles.rs"]
 mod startup_mode_two_particles;
-#[path = "abi/startup_mode2_structured_bank_facade.rs"]
-pub(crate) mod startup_mode2_structured_bank;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
 mod sched;
 pub(crate) use sv_frame::startup_regular_targets;

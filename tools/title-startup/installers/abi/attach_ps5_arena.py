@@ -165,7 +165,6 @@ from installers.post.attach_ps5_row179_sweep import GROUP_EXPORTS as ROW179_SWEE
 from installers.post.attach_ps5_row179_taa import EXPORTS as ROW179_TAA, install_row179_taa
 from installers.sched.attach_ps5_row188_189 import EXPORTS as ROW188_189, _Thunk, install_row188_189
 from installers.sched import attach_ps5_scheduler_mode as scheduler_mode
-from installers.sched.attach_ps5_row189_resources import EXPORTS as ROW189_RESOURCES, install_row189_resources
 from installers.effects.attach_ps5_trail_geometry import EXPORTS as TRAIL_GEOMETRY, install_trail_intersect_geometry
 from installers.post.attach_ps5_regular_decoration import install_regular_decoration_frontiers
 from installers.frame.attach_ps5_regular_decoration_mode import EXPORTS as DECORATION_MODE, install_regular_decoration_mode
@@ -646,7 +645,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
         + ROW180_POST_DEPTH_MODE7
         + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_SMH_DRAW + ROW180_HAIR_EXTENT
-        + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
+        + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + PRIM_KEYEDROOT + POSTGROUP
@@ -4542,7 +4541,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row189_resources(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Regular post-admission owner at 000B561C (replaces the generic guard there).
     install_c25_post_admission(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

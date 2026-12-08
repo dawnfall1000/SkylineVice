@@ -1,19 +1,17 @@
-//! Mode-two particle draw storage and deferred renderer completion labels.
+//! Mode-two particle deferred renderer completion labels.
+//!
+//! The 0x200 x 0x10 particle bank (02F38ACA) is no longer cut: stock
+//! 02F3FB60 builds its lanes through the shared bank-ring owners
+//! (`startup_bank_ring` -> `startup_prim_misc`), and the 0133E600 maps and
+//! readers run stock over them.
 
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
 use crate::startup_lod_resources::LodMarkerRecipe as CompletionRecipe;
 use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, ensure};
-use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const BANK_RVA: usize = 0x0cdf_5c88;
 const PAIR_RVAS: [usize; 2] = [0x0cdd_79d0, 0x0cdd_79d8];
-const COUNT: u32 = 0x200;
-const STRIDE: u32 = 0x10;
-const BYTES: vk::DeviceSize = (COUNT * STRIDE) as vk::DeviceSize;
 const MARKERS: [(u32, u32, u32); 4] = [
     (0x749a_dac4, 1, 2),
     (0xd91c_3cb8, 2, 1),
@@ -21,24 +19,8 @@ const MARKERS: [(u32, u32, u32); 4] = [
     (0x510b_174e, 2, 1),
 ];
 
-pub(crate) struct ParticleBankSlot(OwnedBuffer);
-
-impl ParticleBankSlot {
-    pub(crate) fn binding(&self) -> vk::DescriptorBufferInfo {
-        vk::DescriptorBufferInfo::default()
-            .buffer(self.0.handle())
-            .range(BYTES)
-    }
-}
-
-struct Bank {
-    shell: usize,
-    slots: Option<[Arc<ParticleBankSlot>; 2]>,
-}
-
 struct Particles {
     image: usize,
-    bank: Option<Bank>,
     pairs: [Option<usize>; 2],
     markers: [Option<Arc<CompletionRecipe>>; MARKERS.len()],
 }
@@ -47,7 +29,6 @@ impl Particles {
     fn new(image: usize) -> Self {
         Self {
             image,
-            bank: None,
             pairs: [None, None],
             markers: std::array::from_fn(|_| None),
         }
@@ -56,112 +37,9 @@ impl Particles {
 
 static PARTICLES: Mutex<Option<Particles>> = Mutex::new(None);
 
-/// One bit for admission at the stock bank producer, including an admitted
-/// allocation failure. A failed bank has no slot lease.
-#[unsafe(no_mangle)]
-pub static skylinevice_startup_mode_two_particle_bank_native: AtomicU8 = AtomicU8::new(0);
-
 /// Bits 0 through 3 identify the four independently registered labels.
 #[unsafe(no_mangle)]
 pub static skylinevice_startup_mode_two_particle_marker_mask: AtomicU8 = AtomicU8::new(0);
-
-/// 1 succeeds, 0 preserves the original factory false, 2 rejects the inputs.
-/// The caller retains its 0x40 shell and the original mode-zero slot selector.
-///
-/// # Safety
-/// Only ELF 02F38ACA may pass the mapped image and published shell. Check
-/// stock R9D=8 at the cut. For this bank, original mode=0 and source=null.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prepare_startup_mode_two_particle_bank(
-    image: *const u8,
-    shell: *const u8,
-    mode: u32,
-    count: u32,
-    stride: u32,
-    source: *const u8,
-) -> u32 {
-    effect_bridge_result("startup particle bank", || {
-        ensure!(
-            mode == 0 && count == COUNT && stride == STRIDE && source.is_null(),
-            "unexpected mode-two particle bank arguments"
-        );
-        ensure!(
-            !image.is_null() && !shell.is_null(),
-            "missing particle bank owner"
-        );
-        let root = unsafe { image.add(BANK_RVA).cast::<*const u8>().read_unaligned() };
-        ensure!(root == shell, "particle bank shell changed");
-        let children = unsafe { std::slice::from_raw_parts(shell, 0x40) };
-        ensure!(
-            children.iter().all(|&value| value == 0),
-            "particle bank shell is not cold"
-        );
-        let mut active = PARTICLES
-            .lock()
-            .ok()
-            .context("particle resource lock poisoned")?;
-        let owner = active.get_or_insert_with(|| Particles::new(image.addr()));
-        ensure!(
-            owner.image == image.addr() && owner.bank.is_none(),
-            "particle bank already belongs to an active owner"
-        );
-
-        let slots = with_startup_device(|instance, physical, device| {
-            let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
-            ensure!(
-                BYTES <= u64::from(limits.max_storage_buffer_range),
-                "particle bank exceeds Vulkan storage buffer range"
-            );
-            let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-            let allocate = || -> anyhow::Result<_> {
-                let slot = unsafe {
-                    OwnedBuffer::allocate(
-                        device,
-                        &memory,
-                        BYTES,
-                        vk::BufferUsageFlags::STORAGE_BUFFER,
-                        vk::MemoryPropertyFlags::HOST_VISIBLE,
-                    )
-                }?;
-                Ok(Arc::new(ParticleBankSlot(slot)))
-            };
-            let bank: anyhow::Result<_> = (|| Ok([allocate()?, allocate()?]))();
-            match bank {
-                Ok(slots) => Ok(Some(slots)),
-                Err(error)
-                    if matches!(
-                        error.downcast_ref::<vk::Result>().copied(),
-                        Some(
-                            vk::Result::ERROR_OUT_OF_HOST_MEMORY
-                                | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
-                                | vk::Result::ERROR_TOO_MANY_OBJECTS
-                        )
-                    ) =>
-                {
-                    eprintln!("SkylineVice particle bank allocation refused: {error:#}");
-                    Ok(None)
-                }
-                Err(error) => Err(error),
-            }
-        })?;
-        let success = slots.is_some();
-        owner.bank = Some(Bank {
-            shell: shell.addr(),
-            slots,
-        });
-        skylinevice_startup_mode_two_particle_bank_native.store(1, Ordering::Release);
-        Ok(u32::from(success))
-    })
-    .unwrap_or(2)
-}
-
-/// Resolve the two-slot bank after the engine has chosen its write/read epoch.
-/// The producer and draw must retain the lease through any queued access.
-pub(crate) fn particle_bank_slot(image: usize, slot: usize) -> Option<Arc<ParticleBankSlot>> {
-    let active = PARTICLES.lock().ok()?;
-    let owner = active.as_ref().filter(|owner| owner.image == image)?;
-    owner.bank.as_ref()?.slots.as_ref()?.get(slot).cloned()
-}
 
 /// Returns 1 on publication or 2 for an invalid producer. The original CPU
 /// allocation owns each pair. A label's actual GPU completion state is
@@ -244,7 +122,7 @@ pub(crate) fn particle_completion_recipe(
     owner.markers.get(index)?.clone()
 }
 
-/// At 081E3C1B, before stock bank and pair cleanup. Returns 0 (stock), 1
+/// At 081E3C1B, before stock bank and pair cleanup (labels only). Returns 0 (stock), 1
 /// (retired), or 2 (identity mismatch). Outstanding work retains its leases.
 ///
 /// # Safety
@@ -268,17 +146,12 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_mode_two_particles(
         let read_root = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         ensure!(
             owner
-                .bank
-                .as_ref()
-                .is_none_or(|bank| read_root(BANK_RVA) == bank.shell)
-                && owner
-                    .pairs
-                    .iter()
-                    .zip(PAIR_RVAS)
-                    .all(|(pair, rva)| pair.is_none_or(|address| read_root(rva) == address)),
+                .pairs
+                .iter()
+                .zip(PAIR_RVAS)
+                .all(|(pair, rva)| pair.is_none_or(|address| read_root(rva) == address)),
             "particle retirement shell identity changed"
         );
-        skylinevice_startup_mode_two_particle_bank_native.store(0, Ordering::Release);
         skylinevice_startup_mode_two_particle_marker_mask.store(0, Ordering::Release);
         let retired = active.take();
         drop(active);

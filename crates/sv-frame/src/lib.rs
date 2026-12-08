@@ -22,7 +22,6 @@ pub mod startup_lane_tickets;
 pub mod startup_acb_stream;
 pub mod startup_sync_contexts;
 pub mod startup_sync_owner;
-pub mod startup_mode2_structured_bank;
 pub mod startup_mode_two_uniforms;
 pub mod startup_named_scope_registry;
 #[path = "startup_output/startup_nested_display_buffers.rs"]

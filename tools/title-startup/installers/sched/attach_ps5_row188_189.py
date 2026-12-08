@@ -17,7 +17,6 @@ from installers.symbols import sym
 import struct
 
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE, _move
-from installers.sched.attach_ps5_row189_resources import PRODUCE, emit_row189_rotating_route
 
 
 _PE_SHIFT = 0x10000
@@ -53,17 +52,9 @@ _SYMBOLS = {
     "geometry": "prepare_renderer_default_geometry",
     "geometry_native": "renderer_default_geometry_is_native",
     "geometry_retire": "retire_renderer_default_geometry",
-    "bank": "prepare_startup_mode_two_particle_bank",
-    "bank_native": "startup_mode_two_particle_bank_native",
     "marker": "prepare_startup_mode_two_particle_marker",
     "marker_mask": "startup_mode_two_particle_marker_mask",
     "particles_retire": "retire_startup_mode_two_particles",
-    "shell": "create_startup_row189_shell",
-    "shell_map": "can_map_startup_row189_shell",
-    "shell_retire": "retire_startup_row189_shell",
-    "subbank": "prepare_startup_mode2_structured_bank",
-    "subbank_is_native": "is_startup_mode2_structured_shell",
-    "subbank_retire": "retire_startup_mode2_structured_bank",
 }
 _SYMBOLS = {key: ("skylinevice_" + suffix).encode() for key, suffix in _SYMBOLS.items()}
 EXPORTS = tuple(_SYMBOLS.values())
@@ -141,7 +132,6 @@ class _Thunk:
 def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
     """Append checked thunks without changing the original scheduler wrappers."""
     iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
-    iats["row189_resources"] = export_iat_rva(PRODUCE)
     fragment_rva = scene_code_rva + len(scene_code)
     fragment = bytearray()
     pending = []
@@ -505,119 +495,13 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         t.resume()
     guard(sym("Row188189Row188189Anchor28"), "4c8b2cce7415", "geometry_native", stock=grid_stock)
 
-    # The two null-source factories share the original internal callback.
-    # Check *both* return addresses before modifying argument registers.
-    check(sym("DispatchRetailRootFactoryWithOptionAndSelector"), "e8affb5eff4883c42084c0752a")
-    check(sym("Row188189Row188189Anchor30"), "e8c174a100")
-    check(sym("Row188189Row188189Anchor31"), "e8b2feffff")
-
-    def shared_factory(t):
-        t.rel("488d05", _pe(sym("Row181FrameRecordRow181FrameRecordsAnchor5")))
-        t.emit("48394508")
-        t.rel("0f85", "stock")
-        t.emit("4c8b5d00")  # outer wrapper RBP
-        emit_row189_rotating_route(t)
-        t.rel("488d05", _pe(sym("Row188189SharedFactorySite142")))
-        t.emit("49394308")
-        t.rel("0f84", "bank")
-        t.rel("488d05", _pe(sym("Row188189SharedFactorySite143")))
-        t.emit("49394308")
-        t.rel("0f85", "stock")
-        t.emit("4883ec10")  # native arg 7/8, not the original factory's stack
-        t.rel("488d05", 0)
-        t.emit("48890424488b45b84889442408"
-               "4189f0488b75d88b55e08b4dcc448b4dc8")
-        # RDI=shell, RSI=parent, EDX=row, ECX=count, R8D=mode, R9D=stride.
-        # Save mode from the original ESI before replacing RSI with parent.
-        t.call("subbank")
-        t.emit("4883c410")
-        t.rel("e9", "result")
-        t.at("bank")
-        t.emit("89f24889fe8b4dcc448b45c84c8b4db8")
-        t.image()
-        t.call("bank")
-        t.at("result")
-        t.emit("83f801")
-        t.rel("0f87", "reject")
-        t.keep_result()
-        t.restore()
-        t.resume()
-        t.at("stock")
-        t.restore()
-        t.replay(1, 5)
-    install(sym("ConstructRetailRootChildPairThroughFactory"), "e802226005", shared_factory)
-
-    # Separate 0x58 child created by 03950010, before the variable-bank loop.
-    def create_shell(t):
-        t.rel("488d05", _pe(sym("Row188189CreateShellSite144")))
-        t.emit("48394508")
-        t.rel("0f85", "stock")
-        t.emit("4889fe")
-        t.image()
-        t.call("shell")
-        t.emit("83f801")
-        t.rel("0f87", "reject")
-        t.rel("0f82", "failed")
-        t.restore()
-        t.emit("4883c420")
-        t.resume(sym("Row188189CreateShellSite100"))
-        t.at("failed")
-        t.keep_result()
-        t.restore()
-        t.resume()
-        t.at("stock")
-        t.restore()
-        t.replay(1, 5)
-    install(sym("Row188189Row188189Anchor33"), "e88cf75eff", create_shell)
-
-    def map_shell(t):
-        t.emit("4889fe")  # RSI = original RDI shell.
-        t.image()
-        t.call("shell_map")
-        t.emit("84c0")
-        t.rel("0f84", "reject")
-        t.restore()
-        t.emit("50")
-        t.rel("488d05", _pe(sym("Row188189MapShellSite145")))
-        t.emit("48870424")
-        t.rel("e9", _pe(sym("ArenaAttachSite995")))
-
-    install(sym("Row188189Row188189Anchor34"), "e8aab113fb", map_shell)
-    retire(sym("Row188189Row188189Anchor35"), "e8c96f81ff", "shell_retire", setup="4889fe",
-           relocate=(1, 5), boolean=True)
-
-    def retire_subbank(t):
-        t.emit("4889df")
-        t.rel("488d35", 0)
-        t.call("subbank_retire")
-        t.emit("84c0")
-        t.rel("0f84", "reject")
-        t.restore()
-        t.replay()
-    install(sym("Row188189Row188189Anchor36"), "8a833c950200", retire_subbank)
-
-    def guard_subbank(elf, original, select_shell, relocation=None):
-        def build(t):
-            t.emit(select_shell)
-            t.rel("488d35", 0)
-            t.call("subbank_is_native")
-            t.emit("85c0")
-            t.rel("0f85", "reject")
-            t.restore()
-            t.replay(*(relocation or ()))
-        install(elf, original, build)
-
-    guard_subbank(sym("Row188189Row188189Anchor37"), "e859b113fb", "", (1, 5))
-    for elf, original, select in (
-        (sym("Row188189Row188189Anchor101"), "498b8658950200", "488b38"),
-        (sym("Row188189Row188189Anchor102"), "498b8658950200", "488b3cd8"),
-        (sym("Row188189Row188189Anchor103"), "488b8358950200", "4a8b3cf0"),
-        (sym("Row188189Row188189Anchor104"), "498b842458950200", "4a8b3cf8"),
-        (sym("Row188189Row188189Anchor105"), "498b8658950200", "488b3cc8"),
-        (sym("Row188189Row188189Anchor106"), "498b842458950200", "4a8b3ce8"),
-        (sym("Row188189Row188189Anchor107"), "498b842458950200", "4a8b3ce8"),
-    ):
-        guard_subbank(elf, original, original + select)
+    # Phase 2 (banks): the 02F3FC79 shared-factory routes (row 189 rotating
+    # template, mode-two particle bank, mode-2 structured sub-banks), the
+    # 039503CF row 189 shell arm, its 06203451 map and 08D2ADF2 retire, the
+    # sub-bank retire/guards and the particle-bank guards are gone: stock
+    # 02F3FB60 builds real lanes through the shared owners
+    # (startup_bank_ring -> startup_prim_grid_roots / startup_prim_misc) and
+    # the 0133E600 maps run stock over them.
 
     for elf, original in (
         (sym("Row188189Row188189Anchor108"), "e858020000"),
@@ -627,21 +511,6 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     ):
         publish(elf, original, "marker", setup="4189c889d189f24889fe", required=True)
     retire(sym("Row188189Row188189Anchor38"), "488b1d6620c004", "particles_retire", relocate=(3, 7))
-
-    for elf, original, relocation in (
-        (sym("Row188189Row188189Anchor112"), "e8d3113dfa", (1, 5)),
-        (sym("Row188189Row188189Anchor113"), "4c8b3dd039210c", (3, 7)),
-        (sym("Row188189Row188189Anchor114"), "4c8b254125210c", (3, 7)),
-        (sym("Row188189Row188189Anchor115"), "e812dc00f8", (1, 5)),
-        (sym("Row188189Row188189Anchor116"), "e8c9db00f8", (1, 5)),
-    ):
-        guard(elf, original, "bank_native", relocate=relocation)
-
-    def bank_bind_stock(t):
-        t.emit("458b6618")
-        t.rel("0f85", _pe(sym("Row188189BankBindStockSite147")))
-        t.resume()
-    guard(sym("Row188189Row188189Anchor39"), "458b66180f85a7220000", "bank_native", stock=bank_bind_stock)
 
     for elf, original, mask, relocation in (
         (sym("Row188189Row188189Anchor117"), "498b3e4c8dbc2488020000", 1, None),
