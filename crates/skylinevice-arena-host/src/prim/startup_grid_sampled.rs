@@ -1,4 +1,4 @@
-//! Native sampled view (`014CCAA0`) over the owned `025D58D0` grid roots.
+//! Native sampled view (`014CCAA0`) over every natively backed root.
 //! ELF VAs; PE RVA = VA + 0x10000. Static evidence only (no boot).
 //!
 //! Stock contract (`014CCAA0..014CCBC0`, original ELF):
@@ -13,14 +13,19 @@
 //! meaning at that call.
 //!
 //! Cut: the existing byte-checked cut at `014CCBB9` (`attach_ps5_row180_c08_post`, one thunk, no
-//! per-caller arm) already hands every `014CCAA0` call to `skylinevice_row180_c08_post_view`; that
-//! function now asks [`bind`] first. For a root owned by `startup_prim_grid_roots` the validation half of
-//! `014CA270` is reproduced exactly (`startup_prim_misc::plan_buffer_view` over the guest tables, the same
-//! port the C08 alias uses) and only the console half is replaced: the descriptor slot is never popped, aux
-//! `+0x18` stays null, and the view is published natively keyed by (image, aux). Any other root, or a
-//! failed validation, returns STOCK: the stock call then runs with its original failure path and
-//! `014CCCC7` release. The C08 post arm keeps its own precedence (its root is a prim_misc root, never a
-//! grid root).
+//! per-caller arm) hands every `014CCAA0` call to `skylinevice_row180_c08_post_view`; after the C08
+//! post arm (existing arm, phase-2 debt) declines, that function asks [`bind`]. Admission (r205) is by
+//! arguments only: the root resolves in ANY native root registry (`startup_prim_rawview::resolve_root`:
+//! typed grid roots, row-252 placement and keyed transient buffers, C08 triple, terrain page table,
+//! ambient shell, `startup_prim_misc` roots, `startup_rawview_pool` roots) and the validated window is
+//! one the owner can express (verified `vk_formats` element for typed views, inside the root). The
+//! validation half of `014CA270` is reproduced exactly (`startup_prim_misc::plan_buffer_view` over the
+//! guest tables) and only the console half is replaced: the descriptor slot is never popped, aux `+0x18`
+//! stays null, and the view is published natively keyed by (image, aux). A root in no registry, an aux
+//! that already carries a stock slot, or a window the owner cannot express returns STOCK and is recorded
+//! once (`observe_once`, root fields and caller return word for the log): the stock call then runs (the
+//! legacy pool `0E3BEC80` exists natively since `224086e`) with its original failure path and `014CCCC7`
+//! release. A failed stock validation also stays stock (original failure path).
 //!
 //! Consumers: `startup_reader_chokes` resolves the aux through [`reader_resolver`] into a
 //! `NativeBinding::Buffer` (aligned storage range + `shader_offset` + the Vulkan format of the one shared
@@ -41,7 +46,7 @@
 //! renderer pool lock (limits were cached at bind). Removed entries are dropped after unlocking.
 
 use crate::{
-    startup_prim_grid_roots::resolve_root,
+    startup_prim_rawview::{RootBacking, resolve_root},
     startup_prim_misc::{Layout, Object, Plan, plan_buffer_view, with_guest_tables},
     startup_rawview_pool::storage_range,
     startup_reader_chokes::{Lease, NativeBinding, register_resolver},
@@ -85,7 +90,8 @@ static VIEWS: Mutex<BTreeMap<(usize, usize), View>> = Mutex::new(BTreeMap::new()
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Where a validated plan lands inside the root's native buffer; typed views carry the Vulkan format of
-/// the shared table. `None` for a window outside the root or a format the buffer table cannot express.
+/// the shared table. `Err` (a shape the owner cannot express: stock + observe) for a window outside the
+/// root or a format the buffer table cannot express.
 fn place(
     plan: &Plan,
     base: u64,
@@ -124,47 +130,105 @@ fn word(bytes: &[u8], at: usize) -> usize {
     usize::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
 }
 
-/// Cut at `014CCBB9`: `STOCK` (replay the stock `call 014CA270`), `NATIVE` (AL = 1) or `STOP`.
-/// Only roots owned by `startup_prim_grid_roots` are claimed.
+/// Stock-only `014CCAA0` case, recorded once per (caller, root shape, reason): the root producers and
+/// shapes without a native owner. `ret` is the ELF return word of the `014CCAA0` call (log only).
+fn observe_stock(why: &'static str, ret: u32, obj: usize, range: *const u32, detail: String) {
+    const SITES: [&str; 4] = [
+        "sampled view stock/0", "sampled view stock/1", "sampled view stock/2", "sampled view stock/3",
+    ];
+    let mut fields = [0u8; 0x20];
+    let read = obj != 0 && read_title_memory(obj as *const u8, &mut fields).is_ok();
+    let (count, stride_word, kind_word, data) = if read {
+        (
+            u32::from_le_bytes(fields[8..12].try_into().unwrap()),
+            u32::from(u16::from_le_bytes(fields[0xC..0xE].try_into().unwrap()) & 0xFFF),
+            u32::from_le_bytes(fields[0x10..0x14].try_into().unwrap()),
+            word(&fields, 0x18),
+        )
+    } else {
+        (0, 0, 0, 0)
+    };
+    let recipe = if !range.is_null() && range.addr() & 3 == 0 {
+        // SAFETY: cut contract: `range` is the readable clamped recipe.
+        Some(unsafe { [range.read(), range.add(1).read(), range.add(2).read()] })
+    } else {
+        None
+    };
+    let key = (u64::from(ret) << 32) ^ (u64::from(kind_word) << 12) ^ u64::from(stride_word) ^ (why.len() as u64) << 60;
+    sv_core::startup_guard_log::observe_once(SITES[(key ^ (key >> 35)) as usize & 3], key, || {
+        format!(
+            "014CCAA0 {why}: caller ELF {ret:08X} root {obj:#x} count {count:#x} stride {stride_word:#x} kind {:#x} \
+             (word +0x10 {kind_word:#x}) +0x18 {data:#x} recipe {recipe:x?}; {detail}; stock view",
+            (kind_word >> 7) & 0x3F,
+        )
+    });
+}
+
+/// Cut at `014CCBB9`: `STOCK` (replay the stock `call 014CA270`), `NATIVE` (AL = 1) or `STOP`
+/// (unreadable guest memory or a device query failure only).
+/// Claims every root that resolves in a native root registry; `ret` (the caller's ELF return word)
+/// is for the stock-only log, never for admission.
 ///
 /// # Safety
 /// `aux`/`obj` are the live engine objects at the checked cut and `range` is the readable, already
 /// clamped `{first, count, selector}`.
 pub(crate) unsafe fn bind(image: usize, aux: usize, obj: usize, range: *const u32) -> u32 {
+    // SAFETY: caller contract. Direct in-crate callers (the prerender grid root) have no caller word.
+    unsafe { bind_from(image, aux, obj, range, 0) }
+}
+
+/// [`bind`] with the caller's ELF return word for the stock-only log (the `014CCBB9` cut).
+///
+/// # Safety
+/// As [`bind`].
+pub(crate) unsafe fn bind_from(image: usize, aux: usize, obj: usize, range: *const u32, ret: u32) -> u32 {
     if image == 0 || obj == 0 {
-        return STOCK;
+        return STOCK; // stock null-root assertion 014CCC95 stays first
     }
-    let Some(root) = resolve_root(image, obj) else {
-        return STOCK;
+    let root = match resolve_root(image, obj) {
+        Ok(Some(root)) => root,
+        Ok(None) => {
+            observe_stock("root in no native registry", ret, obj, range, String::new());
+            return STOCK;
+        }
+        Err(error) => {
+            eprintln!("SkylineVice sampled view owner stopped (root {obj:#x} aux {aux:#x}): {error:#}");
+            return STOP;
+        }
     };
     match unsafe { publish(image, aux, obj, range, &root) } {
-        Ok(code) => code,
+        Ok(Ok(code)) => code,
+        Ok(Err((why, detail))) => {
+            observe_stock(why, ret, obj, range, detail);
+            STOCK
+        }
         Err(error) => {
-            eprintln!("SkylineVice grid sampled view owner stopped (root {obj:#x} aux {aux:#x}): {error:#}");
+            eprintln!("SkylineVice sampled view owner stopped (root {obj:#x} aux {aux:#x}): {error:#}");
             STOP
         }
     }
 }
+
+/// Inner `Err((reason, detail))`: a shape the owner does not serve (stock + observe).
+type Served = std::result::Result<u32, (&'static str, String)>;
 
 unsafe fn publish(
     image: usize,
     aux: usize,
     obj: usize,
     range: *const u32,
-    root: &crate::startup_prim_rawview::RootBacking,
-) -> Result<u32> {
+    root: &RootBacking,
+) -> Result<Served> {
     ensure!(aux != 0 && aux & 7 == 0, "missing/misaligned auxiliary view");
     ensure!(!range.is_null() && range.addr() & 3 == 0, "missing/misaligned view range");
     let recipe = [unsafe { range.read() }, unsafe { range.add(1).read() }, unsafe { range.add(2).read() }];
     let guest_aux = read_aux(aux)?;
-    ensure!(
-        word(&guest_aux, 8) == obj && guest_aux[0x10] == AUX_TYPE,
-        "auxiliary view does not describe the grid root"
-    );
+    if word(&guest_aux, 8) != obj || guest_aux[0x10] != AUX_TYPE {
+        return Ok(Err(("aux record not stock-shaped", format!("aux {aux:#x}"))));
+    }
     if word(&guest_aux, 0x18) != 0 {
         // A prior stock console view: leave it (and its original failure path) to stock.
-        eprintln!("SkylineVice grid sampled view: aux {aux:#x} already carries a stock slot, stock replay");
-        return Ok(STOCK);
+        return Ok(Err(("aux already carries a stock slot", format!("aux {aux:#x}"))));
     }
     let mut fields = [0u8; 0x20];
     read_title_memory(obj as *const u8, &mut fields)?;
@@ -174,12 +238,14 @@ unsafe fn publish(
         kind_word: u32::from_le_bytes(fields[0x10..0x14].try_into().unwrap()),
         backing: word(&fields, 0x18),
     };
-    ensure!(object.backing != 0, "grid root has no CPU data pointer");
     let plan = unsafe { with_guest_tables(image as *const u8, |tables| plan_buffer_view(&object, recipe, tables)) }?;
     let Some(plan) = plan else {
-        return Ok(STOCK); // stock validation failure: the original release path stays reachable
+        return Ok(Ok(STOCK)); // stock validation failure: the original release path stays reachable
     };
-    let (offset, bytes, format) = place(&plan, root.base, root.size)?;
+    let (offset, bytes, format) = match place(&plan, root.base, root.size) {
+        Ok(placed) => placed,
+        Err(why) => return Ok(Err(("shape not expressible", format!("{why:#}")))),
+    };
     let (alignment, max_range) = with_startup_device(|instance, physical, _| {
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
         Ok((limits.min_storage_buffer_offset_alignment, u64::from(limits.max_storage_buffer_range)))
@@ -198,7 +264,7 @@ unsafe fn publish(
     };
     let replaced = lock().insert((image, aux), view);
     drop(replaced); // a reused prior aux: its old entry ends here, outside the lock
-    Ok(NATIVE)
+    Ok(Ok(NATIVE))
 }
 
 fn lock() -> std::sync::MutexGuard<'static, BTreeMap<(usize, usize), View>> {
@@ -217,7 +283,7 @@ pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBindi
     {
         return None;
     }
-    let root = resolve_root(image, view.root)?;
+    let root = resolve_root(image, view.root).ok()??;
     if root.generation != view.root_generation || root.buffer != view.buffer {
         return None;
     }
@@ -234,10 +300,10 @@ pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBindi
     })
 }
 
-/// Startup registration: the `014CCBB9` cut claim, the shared aux destructor hook and the reader resolver.
+/// Startup registration: the `014CCBB9` cut claim (after the C08 post arm), the shared aux destructor hook and the reader resolver.
 /// Idempotent; call where the other reader owners are registered (device request).
 pub(crate) fn register() -> Result<()> {
-    crate::startup_row180_c08_post::register_extra_claim(bind);
+    crate::startup_row180_c08_post::register_extra_claim(bind_from);
     crate::startup_prim_misc::register_aux_retire_hook(|image, aux| {
         retire(image, aux);
     });
@@ -305,6 +371,6 @@ mod tests {
     #[test]
     fn unowned_roots_replay_stock() {
         assert_eq!(unsafe { bind(0, 0x10, 0x20, std::ptr::null()) }, STOCK);
-        assert_eq!(unsafe { bind(0x10000, 0x10, 0, std::ptr::null()) }, STOCK);
+        assert_eq!(unsafe { bind_from(0x10000, 0x10, 0, std::ptr::null(), 0x0123_4567) }, STOCK);
     }
 }

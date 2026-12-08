@@ -19,22 +19,38 @@
 //!   The `0852FE10` drain (`0853093B -> 0135E150`) materializes it later;
 //!   `08521AA0` unlinks and destroys a deferred view.
 //!
-//! Native cuts: classify at the primitive entry on engine root/range/selector
-//! ownership. For immediate views, replay through the guest allocator, reuse
-//! and clamp, then replace the one descriptor call at `0135DC79`. For a
-//! deferred view of an already natively placed backing (stock drain will not
-//! run again), stock still builds and queues the guest CPU record. Both publish
-//! a storage-buffer range keyed by (image, view record, backing generation).
-//! Guest view+0x18 stays null; no pool slot or descriptor words are written.
-//! Unclaimed roots replay stock unchanged.
-//! The shared entry thunk gives the exact typed-grid immediate pair first refusal:
-//! that owner publishes by its alias cell/generation since its guest root is null.
-//! A null pointer alone must never trigger immediate native admission here.
+//! Admission (r205, renderer cut rework phase 1) is by the primitive's engine
+//! arguments only, never by caller identity:
+//! * the root resolves in ANY native root registry ([`resolve_root`]: the
+//!   registered owners in registration order, then the `startup_prim_misc`
+//!   roots, then the `startup_rawview_pool` placed roots; first hit wins), and
+//! * the clamped `{first, count, selector}` maps to a storage-buffer range the
+//!   owner can express ([`shape`]: verified `vk_formats` element for typed
+//!   views, 32-bit stock offset, range inside the backing and the device's
+//!   `maxStorageBufferRange`). A typed view carries its Vulkan format as
+//!   metadata; the `VkBufferView` is made by the consumer (`startup_texel_views`)
+//!   only when the format reports `UNIFORM_TEXEL_BUFFER` and the element count
+//!   is within `maxTexelBufferElements`.
+//! The stock view record is always created by stock (allocator, reuse, clamp,
+//! deferred queue). For an admitted view only the descriptor call (`0135DC79`
+//! immediate, `0135E0BD` materialized) is replaced: guest view+0x18 stays null
+//! and the native range is keyed by the stock view record. A deferred,
+//! not-yet-materialized view runs stock as a subroutine and publishes after it.
+//! Anything else (root in no registry, a shape the owner cannot express) runs
+//! stock unchanged (the legacy buffer pool exists natively since `224086e`) and
+//! is recorded once through `observe_once` with the root fields and the caller
+//! return word (log only). Only unreadable guest memory stops.
+//! Replacement (`RDX` prior view): stock releases the prior record through
+//! `01BCBAB0` (`0135DEBB` immediate, `0135E089` deferred) before reusing it;
+//! the shared release cut retires its native view there.
+//! The shared entry thunk still gives the typed-grid immediate pair
+//! (`startup_prim_typedgrid` DIRECT/INDIRECT_ADMISSIONS, returns `01BC508A` /
+//! `01BC50AA`) first refusal: phase-2 debt of that module.
 
 use crate::device_service::with_startup_device;
 use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
 use sv_vkcore::vk_formats::engine_format_to_vk;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -387,13 +403,52 @@ pub fn register_root_resolver(resolver: RootResolver) -> Result<()> {
     Ok(())
 }
 
-fn resolve_root(image: usize, root: usize) -> Result<Option<RootBacking>> {
-    let resolvers = registry()?.resolvers.clone();
-    let mut found = None;
-    for resolver in resolvers {
-        if let Some(backing) = resolver(image, root) {
-            ensure!(found.is_none(), "root {root:#x} claimed by two native owners");
-            found = Some(backing);
+/// Built-in registries of `sv-prim`, asked after the registered owners.
+/// `startup_prim_misc`: structured children and CPU-initialised backings bound
+/// by the `014C9990`/`02C1F370` family; `startup_rawview_pool`: roots placed by
+/// `01357CF0`/`01356D80`/`01375960`. Both key by the engine root object and
+/// hold one host-visible `OwnedBuffer` per root (base 0, logical size).
+const BUILTIN_RESOLVERS: [RootResolver; 2] = [misc_root, pool_root];
+
+fn owned_backing(buffer: Arc<sv_vkcore::vk_buffers::OwnedBuffer>, size: u64) -> RootBacking {
+    // The Arc is the allocation identity: the view's lease keeps it alive, so
+    // its address cannot be reused while a view of it exists.
+    let generation = Arc::as_ptr(&buffer).addr() as u64;
+    RootBacking { buffer: buffer.handle(), base: 0, size, generation, lease: buffer }
+}
+
+fn misc_root(image: usize, root: usize) -> Option<RootBacking> {
+    let (buffer, size) = crate::startup_prim_misc::copy_root(image, root).ok()??;
+    Some(owned_backing(buffer, size))
+}
+
+fn pool_root(image: usize, root: usize) -> Option<RootBacking> {
+    let (buffer, size) = crate::startup_rawview_pool::copy_root(image, root).ok()??;
+    Some(owned_backing(buffer, size))
+}
+
+/// The single root front: every native root registry in a fixed order (the
+/// registered owners in registration order, then [`BUILTIN_RESOLVERS`]); the
+/// first hit wins. A second registry claiming the same root with another
+/// buffer is recorded once, not refused. New registries plug in through
+/// [`register_root_resolver`].
+pub fn resolve_root(image: usize, root: usize) -> Result<Option<RootBacking>> {
+    if root == 0 {
+        return Ok(None);
+    }
+    let registered = registry()?.resolvers.clone();
+    let mut found: Option<RootBacking> = None;
+    for (index, resolver) in registered.iter().chain(BUILTIN_RESOLVERS.iter()).enumerate() {
+        let Some(backing) = resolver(image, root) else { continue };
+        match &found {
+            None => found = Some(backing),
+            Some(first) if first.buffer != backing.buffer || first.base != backing.base => {
+                let (a, b) = (first.buffer, backing.buffer);
+                sv_core::startup_guard_log::observe_once("raw-view root in two registries", root as u64, || {
+                    format!("root {root:#x}: first owner buffer {a:?}, registry #{index} buffer {b:?}; first wins")
+                });
+            }
+            Some(_) => {}
         }
     }
     Ok(found)
@@ -456,45 +511,85 @@ fn spill_word(spill: usize, offset: usize) -> Result<usize> {
 const SPILL_RAX: usize = 0x40;
 const SPILL_RDI: usize = 0x20;
 const SPILL_RSI: usize = 0x28;
+#[allow(dead_code)] // prior view: stock releases it through 01BCBAB0
 const SPILL_RDX: usize = 0x30;
 
-fn entry(image: usize, root: usize, recipe_at: usize, prior: usize) -> Result<u32> {
-    ensure!(image != 0, "missing title image");
-    // A prior native view is reused (or freed) by stock; its native range ends here.
-    let prior_native = prior != 0 && registry()?.views.contains_key(&(image, prior));
-    if root == 0 {
-        // Stock null-root assertion 0135E038, unchanged (typed-grid arm runs first).
-        ensure!(!prior_native, "null root with a native prior view");
-        return Ok(STATUS_STOCK);
-    }
-    let result = if resolve_root(image, root)?.is_none() {
-        // Stock owns this root and its validation/assert order. In particular,
-        // do not walk a guest tag chain just because the common entry was hit.
-        STATUS_STOCK
-    } else {
-        match schedule(root)? {
-            Schedule::Deferred { materialized: false, .. } => {
-                Recipe::read(recipe_at)?; // recipe must be readable before stock clamps it
-                STATUS_LATE
-            }
-            // w2-01: Keep the real guest allocator, release and 32-bit clamp.
-            // 0135DC79 (immediate) and 0135E0BD (tag-2 already materialized)
-            // share the descriptor substitution. The latter also rejoins the
-            // stock deferred-list insert/update on success.
-            Schedule::Immediate | Schedule::Deferred { materialized: true, .. } => STATUS_STOCK,
-        }
-    };
-    if prior_native {
-        registry()?.views.remove(&(image, prior));
-    }
-    Ok(result)
+const SPILL_RETURN: usize = 0xd0; // entry RSP of the thunk: the caller's return address
+
+thread_local! {
+    /// ELF return word of the `0135DB40` call in progress on this thread (log only).
+    static CALLER: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
+fn caller() -> u32 {
+    CALLER.with(|c| c.get())
+}
+
+/// Stock-only case, recorded once per (caller, root shape): this is the list of
+/// root producers and shapes without a native owner. 8 site shards keep the
+/// 64-keys-per-site cap of `observe_once` from truncating the census.
+fn observe_stock(why: &'static str, root: usize, detail: String) {
+    const SITES: [&str; 8] = [
+        "raw view stock/0", "raw view stock/1", "raw view stock/2", "raw view stock/3",
+        "raw view stock/4", "raw view stock/5", "raw view stock/6", "raw view stock/7",
+    ];
+    let ret = caller();
+    let fields = (|| -> Result<(u32, u32, u32, u64)> {
+        Ok((u32_at(root + 8)?, u32::from(u16_at(root + 0xc)?), u32_at(root + 0x10)?, u64_at(root + 0x18)?))
+    })();
+    let (count, stride_word, kind_word, data) = fields.unwrap_or((0, 0, 0, 0));
+    let key = (u64::from(ret) << 32) ^ (u64::from(kind_word) << 12) ^ u64::from(stride_word & 0xfff)
+        ^ (why.len() as u64) << 60;
+    let site = SITES[(key as usize ^ (ret as usize >> 3)) & 7];
+    sv_core::startup_guard_log::observe_once(site, key, || {
+        format!(
+            "0135DB40 {why}: caller ELF {ret:08X} root {root:#x} count {count:#x} stride {:#x} kind {:#x} \
+             (word +0x10 {kind_word:#x}) +0x18 {data:#x}; {detail}; stock view",
+            stride_word & 0xfff,
+            (kind_word >> 7) & 0x3f,
+        )
+    });
+}
+
+fn entry(image: usize, root: usize, recipe_at: usize, ret: usize) -> Result<u32> {
+    ensure!(image != 0, "missing title image");
+    let ret_elf = ret.checked_sub(image + ELF_TO_PE).and_then(|r| u32::try_from(r).ok()).unwrap_or(0);
+    CALLER.with(|c| c.set(ret_elf));
+    // The prior view (RDX) is released by stock through 01BCBAB0 (0135DEBB /
+    // 0135E089) before reuse; the shared release cut retires its native view.
+    if root == 0 {
+        // Stock null-root assertion 0135E038, unchanged (typed-grid arm runs first).
+        return Ok(STATUS_STOCK);
+    }
+    if resolve_root(image, root)?.is_none() {
+        let recipe = Recipe::read(recipe_at).ok();
+        observe_stock("root in no native registry", root, format!("recipe {recipe:x?}"));
+        return Ok(STATUS_STOCK);
+    }
+    Ok(match schedule(root)? {
+        Schedule::Deferred { materialized: false, .. } => {
+            Recipe::read(recipe_at)?; // recipe must be readable before stock clamps it
+            STATUS_LATE
+        }
+        // w2-01: Keep the real guest allocator, release and 32-bit clamp.
+        // 0135DC79 (immediate) and 0135E0BD (tag-2 already materialized)
+        // share the descriptor substitution. The latter also rejoins the
+        // stock deferred-list insert/update on success.
+        Schedule::Immediate | Schedule::Deferred { materialized: true, .. } => STATUS_STOCK,
+    })
+}
+
+/// After the stock deferred arm built and queued `view`. The stock record is
+/// kept in every case (status 1); it is native only when published.
 fn late(image: usize, view: usize, root: usize, recipe_at: usize) -> Result<u32> {
     let Some(backing) = resolve_root(image, root)? else {
-        bail!("native root {root:#x} vanished during the stock constructor");
+        observe_stock("root left its registry during the stock constructor", root, String::new());
+        return Ok(STATUS_NATIVE);
     };
-    publish(image, view, root, recipe_at, backing)
+    match publish(image, view, root, recipe_at, backing)? {
+        STATUS_STOCK => Ok(STATUS_NATIVE), // observed in publish; stock record stands
+        status => Ok(status),
+    }
 }
 
 /// # Safety
@@ -514,15 +609,33 @@ pub unsafe extern "sysv64" fn skylinevice_prim_rawview_immediate(
     })
 }
 
+/// `STATUS_NATIVE` published, `STATUS_STOCK` not expressible (observed; stock
+/// encodes its own descriptor), `STATUS_FAILURE` only for a Vulkan failure.
 fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: RootBacking) -> Result<u32> {
-    ensure!(
-        guest_view_matches(image, view, root)?,
-        "stock raw arm returned an unexpected view record"
-    );
     let recipe = Recipe::read(recipe_at)?; // clamped in place by stock
+    if !guest_view_matches(image, view, root)? {
+        observe_stock("view record not stock-shaped at the descriptor call", root, format!("view {view:#x}"));
+        return Ok(STATUS_STOCK);
+    }
     let geometry = RootGeometry::read(root)?;
-    let shape = shape(image, geometry, recipe)?;
-    publish_shape(image, view, root, recipe, shape, backing)
+    let shape = match shape(image, geometry, recipe) {
+        Ok(shape) => shape,
+        Err(why) => {
+            observe_stock("shape not expressible", root, format!("recipe {recipe:x?}: {why:#}"));
+            return Ok(STATUS_STOCK);
+        }
+    };
+    match publish_shape(image, view, root, recipe, shape, backing)? {
+        STATUS_FAILURE => {
+            observe_stock(
+                "range outside the backing or the device limit",
+                root,
+                format!("recipe {recipe:x?} offset {:#x} range {:#x}", shape.offset, shape.range),
+            );
+            Ok(STATUS_STOCK)
+        }
+        status => Ok(status),
+    }
 }
 
 /// Native root owner of `root`, if any (the resolvers registered with this module).
@@ -610,16 +723,6 @@ pub fn publish_shape(
     Ok(STATUS_NATIVE)
 }
 
-// ---- r62-s5ba: row-189 stages 03C5BA00 / 03C59DE0 callers of this owner (by identity, no arm) ----
-// Raw aliases served through `resolve_root` once their root is native at the `025D5B20` post-shell cut:
-// `0x063D_79A5` (voxel grid, `[obj+30h]`, r62-s5ba); with the r62-s8dc rows: `0x03C5_BDE6` (0D82F218),
-// `0x03C5_BE34` (0D82F210), `0x0386_DF80` (0D82F208), `0x03C5_A46C` (0D173B90), `0x0411_EE64` / `0x0411_EEE2` /
-// `0x0411_EFB2` (`[obj+98h/B0h/90h]`). Retirement entries (`01BCBAB0` entry and `08521AA0`, any caller):
-// `0x063D_7B47` / `0x063D_7BB1` (01BCBAB0) and `0x063D_7BF2` / `0x063D_7C05` (08521AA0) in `063D7AF0` (voxel object
-// destructor: texture view `[obj+40h]`, raw alias `[obj+30h]`); `0x025D_2116` (01BCBAB0 prior reuse in
-// `025D2050`, pool-view alias of `025D2340` / 03C5A265). The `063D75B0` rows are unreachable in row 189
-// (their cells stay null: every `03F7A790` construction there passes `a8 = 0`).
-// ---- end r62-s5ba ----
 
 // w2-14: drain-created aliases do not live in the late texture/raw registries.
 type PlacedViewRetirement = fn(usize, usize) -> Result<bool>;
@@ -629,119 +732,6 @@ pub fn register_placed_view_retirement(retire: PlacedViewRetirement) {
     let _ = PLACED_VIEW_RETIREMENT.set(retire);
 }
 
-// ---- w2-03: wave-2 package w2-03, water-slot teardown `041F0610` (served by identity, no arm) ----
-// `041F0610` (callers `02997A00` at 02997FC9 under RenderRow181WaterCallback init case 2, `062C8AA0`
-// re-create from the regular callback `0650BFB0` gated by `byte_BF6DB10 == 1`, `062C8AF0` from
-// WaterSystem_ReleaseResources) releases the 27 water view/target slots `0B3D35B8..0B3D3778`. Their only
-// writers are in WaterGridRoots_0386C1F0 (column 4), which runs after `041F0610` on both create paths, and the
-// slots are bss (no file bytes, load7), so the first startup call skips every release on the null slot test.
-// On re-create/teardown each slot takes one of two arms on its backing's tag-2 entry (`+0x11 == 0xFF`):
-// `01BCBAB0` + sized free, or the out-of-line `08521AA0` tail; both entries carry the caller-agnostic retire
-// cut (`skylinevice_prim_rawview_retire` -> textureview_late / poolviews / raw registry, plus the texfamily
-// `01BCBABA` token skip). Slot `0B3D3640` is a CreateKeyedRenderTargetAndView wrapper (key 0x670067): its
-// deferred arm `03E47AE0` is F18, whose `03E47B11` unlink cut replays stock for wrappers that are not
-// native-only (the CPU 0E3D1F18 request unlink), then `C87990` -> `03E934C0` reaches the keyed-target retire cut
-// at `03E93563` by backing identity. Columns: ELF return, sink, slot global, producer write in 0386C1F0.
-#[cfg(test)]
-mod w2_03_served {
-    use super::*;
-
-    static RELEASE: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewRelease"));
-    static F18_UNLINK: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiShaderFuseAnchorsSite6"));
-    static SLOT_FIRST: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewGlobal0B3D35B8"));
-    static SLOT_LAST: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewGlobal0B3D3778"));
-    static PRODUCER: std::sync::LazyLock<(u32, u32)> = std::sync::LazyLock::new(|| ((sv_core::sym!("PrimRawviewSite0386C1F0") as u32), (sv_core::sym!("PrimRawviewSite0386D140") as u32))); // WaterGridRoots_0386C1F0 .. next function
-
-    static SERVED: std::sync::LazyLock<Vec<(u32, u32, u32, u32)>> = std::sync::LazyLock::new(|| vec![
-    ((sv_core::sym!("PrimRawviewSite041F065D") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3600") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F06DF") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3670") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0768") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B0") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F07D8") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3608") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F085A") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3678") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F08E3") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B8") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F095A") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3758") as u32), (sv_core::sym!("PrimRawviewSite0386CFC6") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F09D1") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3768") as u32), (sv_core::sym!("PrimRawviewSite0386D044") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0A48") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3778") as u32), (sv_core::sym!("PrimRawviewSite0386D0D9") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0ABF") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35B8") as u32), (sv_core::sym!("PrimRawviewSite0386C2AE") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0B36") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35E8") as u32), (sv_core::sym!("PrimRawviewSite0386C3D3") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0BAD") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3650") as u32), (sv_core::sym!("PrimRawviewSite0386C468") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0C24") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36E8") as u32), (sv_core::sym!("PrimRawviewSite0386CBC4") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0C9B") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36F8") as u32), (sv_core::sym!("PrimRawviewSite0386CC5E") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0D12") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35C8") as u32), (sv_core::sym!("PrimRawviewSite0386C33E") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0D89") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3628") as u32), (sv_core::sym!("PrimRawviewSite0386CA03") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0E00") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3698") as u32), (sv_core::sym!("PrimRawviewSite0386CB2D") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0E77") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3638") as u32), (sv_core::sym!("PrimRawviewSite0386CA98") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0EEE") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35D8") as u32), (sv_core::sym!("PrimRawviewSite0386C506") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0F5E") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36C8") as u32), (sv_core::sym!("PrimRawviewSite0386C916") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F0FD8") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36D8") as u32), (sv_core::sym!("PrimRawviewSite0386C971") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1051") as u32), (sv_core::sym!("UiShaderFuseAnchorsSite6") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3640") as u32), (sv_core::sym!("PrimRawviewSite0386C590") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F10CA") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3748") as u32), (sv_core::sym!("PrimRawviewSite0386CF48") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F113A") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3708") as u32), (sv_core::sym!("PrimRawviewSite0386CDCA") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F11B4") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3718") as u32), (sv_core::sym!("PrimRawviewSite0386CD25") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F122E") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3728") as u32), (sv_core::sym!("PrimRawviewSite0386CE28") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F12A8") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3738") as u32), (sv_core::sym!("PrimRawviewSite0386CE83") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F130F") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3600") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1326") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3670") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F133D") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3608") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1354") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3678") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F136B") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B8") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1382") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3758") as u32), (sv_core::sym!("PrimRawviewSite0386CFC6") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1399") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3768") as u32), (sv_core::sym!("PrimRawviewSite0386D044") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F13B0") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3778") as u32), (sv_core::sym!("PrimRawviewSite0386D0D9") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F13C7") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35B8") as u32), (sv_core::sym!("PrimRawviewSite0386C2AE") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F13DE") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35E8") as u32), (sv_core::sym!("PrimRawviewSite0386C3D3") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F13F5") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3650") as u32), (sv_core::sym!("PrimRawviewSite0386C468") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F140C") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36E8") as u32), (sv_core::sym!("PrimRawviewSite0386CBC4") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1423") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36F8") as u32), (sv_core::sym!("PrimRawviewSite0386CC5E") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F143A") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35C8") as u32), (sv_core::sym!("PrimRawviewSite0386C33E") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1451") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3628") as u32), (sv_core::sym!("PrimRawviewSite0386CA03") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1468") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3698") as u32), (sv_core::sym!("PrimRawviewSite0386CB2D") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F147F") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3638") as u32), (sv_core::sym!("PrimRawviewSite0386CA98") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1496") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35D8") as u32), (sv_core::sym!("PrimRawviewSite0386C506") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F14AD") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36C8") as u32), (sv_core::sym!("PrimRawviewSite0386C916") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F14C4") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36D8") as u32), (sv_core::sym!("PrimRawviewSite0386C971") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F14DB") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3748") as u32), (sv_core::sym!("PrimRawviewSite0386CF48") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F14F2") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3708") as u32), (sv_core::sym!("PrimRawviewSite0386CDCA") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1509") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3718") as u32), (sv_core::sym!("PrimRawviewSite0386CD25") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1520") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3728") as u32), (sv_core::sym!("PrimRawviewSite0386CE28") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F1537") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3738") as u32), (sv_core::sym!("PrimRawviewSite0386CE83") as u32)),
-    ((sv_core::sym!("PrimRawviewSite041F154E") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B0") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
-    ]);
-
-    #[test]
-    fn water_teardown_rows_hit_identity_retire_entries() {
-        let mut returns = std::collections::BTreeSet::new();
-        let mut arms = std::collections::BTreeMap::<u32, (usize, usize, usize)>::new();
-        for &(ret, sink, slot, write) in SERVED.iter() {
-            assert!(returns.insert(ret), "duplicate w2-03 return {ret:08X}");
-            assert!(((sv_core::sym!("PrimRawviewSite041F0610") as u32)..(sv_core::sym!("PrimRawviewSite041F1553") as u32)).contains(&ret));
-            assert!(((*SLOT_FIRST as u32)..=(*SLOT_LAST as u32)).contains(&slot) && slot % 8 == 0);
-            assert!((PRODUCER.0..PRODUCER.1).contains(&write));
-            let arm = arms.entry(slot).or_default();
-            if sink == (*RELEASE as u32) {
-                arm.0 += 1;
-            } else if sink == DEFERRED_VIEW_DESTROY {
-                arm.1 += 1;
-            } else if sink == (*F18_UNLINK as u32) {
-                arm.2 += 1;
-            } else {
-                panic!("unexpected w2-03 sink {sink:08X}");
-            }
-        }
-        // 26 view slots with one release and one deferred-destroy arm each, plus the keyed wrapper.
-        assert_eq!(arms.len(), 27);
-        for (slot, arm) in arms {
-            let want = if slot == (sv_core::sym!("PrimRawviewGlobal0B3D3640") as u32) { (0, 0, 1) } else { (1, 1, 0) };
-            assert_eq!(arm, want, "slot {slot:08X}");
-        }
-        assert_eq!(SERVED.len(), 53);
-    }
-}
-// ---- end w2-03 ----
 fn retire(image: usize, view: usize) -> Result<u32> {
     // 08521AA0 is shared by raw and texture deferred views.
     let texture = crate::host_services::textureview_late_retire(image, view);
@@ -769,8 +759,10 @@ fn status(op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
     }
 }
 
-/// Entry classifier for `0135DB40`, after the typed-grid null-root arm.
+/// Entry classifier for `0135DB40`, after the typed-grid arm.
 /// 0 replay stock, 4 run stock then call [`skylinevice_prim_rawview_late`], else stop.
+/// Admission is by the root and recipe only; the return word at spill+0xD0 is
+/// kept for the stock-only log.
 /// # Safety
 /// `spill` is the `_SAVE` spill of the entry shim; `image` the live PE base.
 pub unsafe extern "sysv64" fn skylinevice_prim_rawview_entry(image: usize, spill: usize) -> u32 {
@@ -779,13 +771,15 @@ pub unsafe extern "sysv64" fn skylinevice_prim_rawview_entry(image: usize, spill
             image,
             spill_word(spill, SPILL_RDI)?,
             spill_word(spill, SPILL_RSI)?,
-            spill_word(spill, SPILL_RDX)?,
+            spill_word(spill, SPILL_RETURN)?,
         )
     })
 }
 
 /// After the stock deferred arm returned `RAX=view` (non-null).
-/// 1 return view, 3 destroy view through `08521AA0` and return null, else stop.
+/// 1 return the stock view (native when published), else stop. (3, destroy
+/// through `08521AA0` and return null, is no longer produced: a range the
+/// owner cannot express keeps the stock record.)
 /// # Safety
 /// `spill` holds the original RDI/RSI/RDX and the stock RAX.
 pub unsafe extern "sysv64" fn skylinevice_prim_rawview_late(image: usize, spill: usize) -> u32 {
@@ -855,7 +849,44 @@ mod tests {
         // 32-bit stock offset wrap rejects.
         assert!(shape(image, st, Recipe { first: 0x0800_0000, count: 1, selector: 0 }).is_err());
     }
+
+    /// r205 (d): the row-180 u16 lanes (03E8C1B0 selector 0, 025DBE00 selector 0xC) over a typed grid
+    /// root of stride 2, word +0x10 = 0x1C89 (kind 0x39), 0x3598 elements (0x6B30 bytes).
+    #[test]
+    fn u16_lane_selectors_resolve_on_a_stride_two_root() {
+        let g = guest_image(&[(0x0c, 64), (0x39, 16)]);
+        let image = g.as_ptr() as usize;
+        let lane = RootGeometry { count: 0x3598, stride: 2, flags: 0x1c89 };
+        assert_eq!(lane.kind(), 0x39);
+        // Stock clamps {0, ~0, sel} to the root before the descriptor call.
+        let s = shape(image, lane, Recipe { first: 0, count: 0x3598, selector: 0 }).unwrap();
+        assert_eq!(
+            (s.offset, s.range, s.class),
+            (0, 0x6b30, ViewClass::Typed { engine_format: 0x39, format: vk::Format::R16_UINT, stride: 2 })
+        );
+        let s = shape(image, lane, Recipe { first: 0, count: 0x6b30 / 8, selector: 0x0c }).unwrap();
+        assert_eq!(
+            (s.offset, s.range, s.class),
+            (0, 0x6b30, ViewClass::Typed { engine_format: 0x0c, format: vk::Format::R16G16B16A16_UINT, stride: 8 })
+        );
+    }
+
+    /// r205 (b): a root in no registry is stock (observed), regardless of the caller.
+    #[test]
+    fn unowned_roots_replay_stock_for_any_caller() {
+        let g = guest_image(&[]);
+        let image = g.as_ptr() as usize;
+        let mut root = vec![0u8; 0x40];
+        root[8..12].copy_from_slice(&16u32.to_le_bytes());
+        root[0xc..0xe].copy_from_slice(&4u16.to_le_bytes());
+        root[0x10..0x12].copy_from_slice(&(0x2au16 << 7).to_le_bytes());
+        let recipe = [0u32, u32::MAX, 0];
+        for ret in [0usize, image + ELF_TO_PE + 0x0135_6A40, usize::MAX] {
+            let status = entry(image, root.as_ptr() as usize, recipe.as_ptr() as usize, ret).unwrap();
+            assert_eq!(status, STATUS_STOCK);
+        }
+        assert!(resolve_root(image, 0).unwrap().is_none());
+        assert!(resolve_root(image, root.as_ptr() as usize).unwrap().is_none());
+    }
 }
 
-
-// ---- end w2-09 ----

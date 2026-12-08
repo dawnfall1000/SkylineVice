@@ -30,9 +30,11 @@ use crate::startup_prim_misc::{
     STOCK, STOP, skylinevice_prim_misc_bind_view, skylinevice_prim_misc_is_native,
 };
 
-/// Additional native owners of the `014CCAA0` sampled alias (registered once at startup; the first
-/// non-`STOCK` answer wins, `STOCK` falls through to the C08 arm and then to the stock call).
-pub(crate) type ExtraClaim = unsafe fn(image: usize, aux: usize, obj: usize, range: *const u32) -> u32;
+/// The universal native owner of the `014CCAA0` sampled alias (`startup_grid_sampled::bind`, registered
+/// once at startup). Asked after the C08 arm below declines; `STOCK` falls through to the stock call.
+/// `ret` is the caller's ELF return word, for the owner's stock-only log (never for admission).
+pub(crate) type ExtraClaim =
+    unsafe fn(image: usize, aux: usize, obj: usize, range: *const u32, ret: u32) -> u32;
 static EXTRA_CLAIM: std::sync::OnceLock<ExtraClaim> = std::sync::OnceLock::new();
 
 pub(crate) fn register_extra_claim(claim: ExtraClaim) {
@@ -119,24 +121,29 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c08_post_view(
     if image.is_null() {
         return STOP;
     }
-    // r23-p7: sampled views over native `025D58D0` grid roots (`startup_grid_sampled`). Grid roots are
-    // never the C08 prim_misc root, so this cannot pre-empt the C08 arm below; other roots replay stock.
-    if let Some(claim) = EXTRA_CLAIM.get() {
-        // SAFETY: caller contract (same registers, same cut).
-        match unsafe { claim(image.addr(), aux.addr(), obj.addr(), range) } {
-            STOCK => {}
-            status => return status,
-        }
-    }
+    // Existing C08 arm first (phase 1 keeps existing arms' precedence; phase-2 debt: its admission is
+    // the caller return word `040153C1`). Its root is a prim_misc root, which the universal owner
+    // below would also resolve, so the arm must answer first.
     // SAFETY: caller contract.
     match unsafe { qualify(image.addr(), rbp, obj.addr(), range) } {
+        // SAFETY: same registers, same cut.
+        Verdict::Ours => return unsafe { skylinevice_prim_misc_bind_view(image, aux, obj, range) },
         Verdict::Foreign(why) => {
             if why != "return chain" {
-                eprintln!("SkylineVice C08 post view: stock replay ({why})");
+                eprintln!("SkylineVice C08 post view: not the C08 arm ({why}), shared owner");
             }
-            STOCK
         }
-        // SAFETY: same registers, same cut.
-        Verdict::Ours => unsafe { skylinevice_prim_misc_bind_view(image, aux, obj, range) },
     }
+    // r205: the shared `014CCAA0` owner (`startup_grid_sampled`) serves every caller by its arguments:
+    // any root that resolves in a native root registry; other roots replay stock (logged once).
+    if let Some(claim) = EXTRA_CLAIM.get() {
+        // SAFETY: `rbp` is the live `014CCAA0` frame (push rbp; mov rbp, rsp), so [rbp+8] is its return.
+        let ret = unsafe { ((rbp + 8) as *const usize).read() }
+            .checked_sub(image.addr() + PE_SHIFT)
+            .and_then(|r| u32::try_from(r).ok())
+            .unwrap_or(0);
+        // SAFETY: caller contract (same registers, same cut).
+        return unsafe { claim(image.addr(), aux.addr(), obj.addr(), range, ret) };
+    }
+    STOCK
 }
