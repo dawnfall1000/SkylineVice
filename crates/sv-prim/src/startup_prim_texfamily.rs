@@ -549,6 +549,74 @@ struct Bank {
     records: HashMap<usize, Record>,
     states: HashMap<usize, StateBlock>,
     bink_planes: HashMap<usize, BinkPlaneStaging>,
+    /// r167: streamed world textures (stock CPU record, native image keyed by the record).
+    streamed: HashMap<usize, StreamedState>,
+}
+
+/// r167: native state of a streamed texture backing (`startup_streamed_texture`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StreamedState {
+    /// The native image holds the texels of the backing's current pages.
+    pub valid: bool,
+    /// Request dword +0x14 of the last 0133FEE0 call (top levels of the full texture the
+    /// resident chain omits). Recorded only; no sampler consumer reads it yet.
+    pub dropped_levels: u32,
+    /// Completed uploads into this image.
+    pub uploads: u32,
+}
+
+/// r167: upload of a detiled, tight mip chain (all layers per level) into a native image.
+/// `reupload` = the image was already sampled-ready (old content is replaced).
+pub type StreamedUpload = fn(usize, &Arc<NativeImage>, &[Vec<u8>], bool) -> Result<()>;
+static STREAMED_UPLOAD: OnceLock<StreamedUpload> = OnceLock::new();
+
+pub fn register_streamed_upload(upload: StreamedUpload) {
+    STREAMED_UPLOAD.get_or_init(|| upload);
+}
+
+pub(crate) fn streamed_upload() -> Option<StreamedUpload> {
+    STREAMED_UPLOAD.get().copied()
+}
+
+/// Native state of a streamed backing, if it has a native image.
+pub fn streamed_state(image: usize, backing: usize) -> Option<StreamedState> {
+    with_bank(image, |b| b.streamed.get(&backing).copied())
+}
+
+/// r167: the native backing of a streamed record for `desc`: the registered one when its
+/// description matches, else a fresh image (a description change in place retires the old
+/// native backing first). `Ok(None)`: no native image can be made for `desc`.
+pub(crate) fn streamed_backing_for(image: usize, backing: usize, desc: &Desc) -> Result<Option<(Arc<NativeBacking>, bool)>> {
+    if let Some(native) = resolve_backing(image, backing) {
+        if native.desc == *desc && with_bank(image, |b| b.streamed.contains_key(&backing)) {
+            return Ok(Some((native, false)));
+        }
+        retire_backing(image, backing);
+    }
+    let Some(img) = make_image(desc, false, None)? else { return Ok(None) };
+    let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+    Ok(Some((Arc::new(NativeBacking { image: Arc::new(img), desc: *desc, generation, clear: [0.0; 4] }), true)))
+}
+
+/// Publish (or update) a streamed backing and its state.
+pub(crate) fn streamed_publish(image: usize, backing: usize, native: Arc<NativeBacking>, state: StreamedState) {
+    with_bank(image, |b| {
+        b.backings.insert(backing, native);
+        b.streamed.insert(backing, state);
+    });
+}
+
+/// Test-only: a streamed state without a native image (registry lifecycle tests are GPU-free).
+#[cfg(test)]
+pub(crate) fn streamed_insert_state(image: usize, backing: usize, state: StreamedState) {
+    with_bank(image, |b| {
+        b.streamed.insert(backing, state);
+    });
+}
+
+/// Update the state of a registered streamed backing; false when it has none.
+pub(crate) fn streamed_update(image: usize, backing: usize, f: impl FnOnce(&mut StreamedState)) -> bool {
+    with_bank(image, |b| b.streamed.get_mut(&backing).map(f).is_some())
 }
 
 static BANKS: Mutex<Option<HashMap<usize, Bank>>> = Mutex::new(None);
@@ -999,6 +1067,7 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
         b.records.retain(|_, r| r.backing != backing);
         b.states.remove(&backing);
         b.bink_planes.remove(&backing);
+        b.streamed.remove(&backing);
         b.backings.remove(&backing)
     });
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
@@ -1019,6 +1088,7 @@ pub fn retire_all(image: usize) {
             b.records.clear();
             b.states.clear();
             b.bink_planes.clear();
+            b.streamed.clear();
             b.backings.clear();
         }
         m.remove(&image);
@@ -1042,6 +1112,7 @@ pub fn retire_device() -> bool {
     }
     for b in m.values_mut() {
         b.bink_planes.clear();
+        b.streamed.clear();
         b.backings.clear();
     }
     m.clear();
@@ -3543,12 +3614,19 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     if st == STOCK && a.flags & 8 != 0 {
                         // 01BCC050: flag 8 continues into 01BCADB0 at 01BCC10C (legacy pool).
                         // The legacy descriptor pools exist now (startup_legacy_descriptor_pools),
-                        // so the stock inline-view pop succeeds; record the texture and run stock.
+                        // so the stock inline-view pop succeeds and the CPU record stays stock.
+                        // r167: a streamed texture (03005995) gets its native image at its first
+                        // 0133FEE0 completion (startup_streamed_texture); only a description the
+                        // native owner cannot lower is recorded here.
                         let d = read_desc(a.desc);
-                        sv_core::startup_guard_log::observe_once("texfamily streamed texture backing runs stock (no native image yet)",
-                            ret as u64 ^ ((d.fmt as u64) << 32), || format!(
-                            "caller ELF {ret:08X}: w={} h={} cnt={} kind={} fmt={:#x} mips={} flags={:#x} cfg={:#x}",
-                            d.w, d.h, d.cnt, d.kind, d.fmt, d.mips, a.flags, a.cfg));
+                        let lowerable = ret == sv_core::sym!("PrimTexfamilySite03005995")
+                            && crate::startup_streamed_texture::creation_lowerable(image, &d).is_ok();
+                        if !lowerable {
+                            sv_core::startup_guard_log::observe_once("texfamily streamed texture backing runs stock (no native image)",
+                                ret as u64 ^ ((d.fmt as u64) << 32), || format!(
+                                "caller ELF {ret:08X}: w={} h={} cnt={} kind={} fmt={:#x} mips={} flags={:#x} cfg={:#x}",
+                                d.w, d.h, d.cnt, d.kind, d.fmt, d.mips, a.flags, a.cfg));
+                        }
                     }
                     return Ok(st);
                 }
