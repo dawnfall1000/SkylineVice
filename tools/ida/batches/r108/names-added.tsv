@@ -1,0 +1,845 @@
+address	name	kind	source	ida_state	other_requested_aliases
+00000070	IsRendererStampComplete	function	symtab	existing-db-name; requested alias in repeatable comment	FrameCompletionQueryEntry
+00001000	FrameEndDeferredMutationUnlock	function	symtab	renamed	
+00001050	PedSamplerStockReplayCall	function	symtab	renamed	
+0000135B	AgcToolkitProgramBankInitializedFastPath	site	symtab	renamed	
+00001F76	call_sceAgcDriverRegisterOwner_1f76	site	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitDebugOwnerAvailabilityTest
+00011AB8	DrawDirectIndexedReader	site	symtab	renamed	
+00014B17	DrawInstancedIndexedReader	site	symtab	renamed	
+00020000	DrawDirectIndexReader	site	symtab	renamed	
+00031964	ReaderDeferredDeferredExit	site	symtab	renamed	
+0006EB50	call_sceAgcDcbSetNumInstances_6eb50	code-site	ida-queue-r21-p7.json	existing-db-name	
+000B83A8	C25PostAdmissionEpilogue	site	symtab	renamed	
+00129840	EmitShUserDataRangeFromShadow	function	ida-queue-r21-p7.json	existing-db-name; requested alias in repeatable comment	WriteShRegisterRangeWithPayload
+001299B0	EmitShUserDataInlineTail	function	ida-queue-r21-p7.json	existing-db-name; requested alias in repeatable comment	ReleaseShTableRefcount
+00129BB0	FlushRetailPendingDrawState	function	ida-queue-r21-p7.json;symtab	requested-already-present	StateFlushSiteFlush
+0012A5B4	ReadLegacyCxNoTargetRegisterList	code-site	wk-r77-agccells/ida-queue.tsv	renamed	
+002198DE	SurfaceLayoutContinue	site	symtab	renamed	
+00246864	EncodeTypedDcbAccessRecordHeader	code-site	r57-inputs/r57-a4-ida-queue.json	existing-db-name	
+0026A900	RendererCopyRegion	function	symtab	existing-db-name; requested alias in repeatable comment	CrendererInitTransferTarget
+00280000	Row180PostDepthMode7LaneBytes	site	symtab	alias in head comment (interior VA 0027FFFD)	
+002EC680	BindRetailShaderResourceTables	function	ida-queue-r21-p7.json;symtab	renamed	StateFlushSiteShBind
+002F2734	RawviewPoolRetire	site	symtab	renamed	
+003A3C70	DestroyDrawableDictionary	function	wk-r77-dwd/ida-queue.tsv	renamed	
+004F6920	WaitRetailBinkDecodeAsync	function	r77-movieframe/handoff	renamed	
+004F6A80	StartRetailBinkDecodeAsync	function	r77-movieframe/handoff	renamed	
+004F6CE0	MapRetailBinkDecoderPlaneRing	function	r77-movieframe/handoff	renamed	
+004F6D68	RetailBinkMapLumaPlane	site	symtab	renamed	
+004F6DBF	RetailBinkMapChroma0Plane	site	symtab	renamed	
+004F6E1C	RetailBinkMapChroma1Plane	site	symtab	renamed	
+004F6E79	RetailBinkMapAlphaPlane	site	symtab	renamed	
+004F6ED6	RetailBinkMapHdrPlane	site	symtab	renamed	
+004F6F1A	RetailBinkRingRegistered	site	symtab	renamed	
+004F9600	ScaleformMovieDisplayHandleNextCapture	function	r78-sfhal/round19;r94-content;orchestrator-20261208	renamed	
+004F9707	ReadRetailScaleformPendingSnapshotCount	code-site	wk-r94-content/ida-queue-r94-content.json	renamed	
+0050554D	ReadRetailScaleformCapturedChangeEntry	code-site	wk-r94-content/ida-queue-r94b-content.json	renamed	
+00506161	PublishRetailScaleformCachedDrawPatternPair	code-site	wk-r94-content/ida-queue-r94-content.json	renamed	
+00507400	ApplyRetailScaleformCapturedChangesToHal	function	wk-r94-content/ida-queue-r94-content.json	renamed	
+0050A610	SfHalFrameOwnerBeginFrame	function	r78-sfhal/round17;orchestrator-20261208;symtab	renamed	SfHalFramePendingBeginFrame
+0050C0F0	PushRetailRenderTargetEntry	function	r78-sfhal/round7;orchestrator-20261208	requested-already-present	
+0050CAAB	UiContextTempBeginRejoin	site	symtab	renamed	
+0050E380	BeginRetailScaleformDisplayTarget	function	r78-sfhal/round9;orchestrator-20261208	renamed	
+0050E3BE	SfHalDefaultTargetContextLoad	site	r78-sfhal/round7;round8;symtab	renamed	
+0050E3CE	SfHalDefaultTargetStackCheck	site	r78-sfhal/round8;symtab	renamed	
+0050E3EA	SfHalDefaultTargetBuild	site	r78-sfhal/round8;symtab	renamed	
+0050E49B	SfHalDefaultTargetSkip	site	r78-sfhal/round8;symtab	renamed	
+0050E700	BuildRetailScaleformDefaultRenderTarget	function	r78-sfhal/round7;round8	renamed	
+00510396	PrepareRetailScaleformFloatLookupTexture	code-site	wk-r94-content/ida-queue-r94-rawimage.json	renamed	
+00510D00	PopRetailRenderTargetEntry	function	r78-sfhal/round10;orchestrator-20261208	requested-already-present	
+0051122D	UiContextRestorePopRejoin	site	symtab	renamed	
+005122FB	RunRetailScaleformEndDisplayFrameOwnerTail	code-site	r78-sfhal/round17;orchestrator-20261208	renamed	
+005127AE	SfHalFlushRetryPrepare	site	symtab	renamed	
+005129AA	SfHalFlushItemEmitVcall	site	symtab	renamed	
+005129B6	SfHalFlushComplexEmitReturn	site	symtab	renamed	
+005129C8	SfHalFlushItemPrepareVcall	site	symtab	renamed	
+00512AD3	SfHalFlushAuxCallbackFd8Tail	site	r78-sfhal/round25;orchestrator-20261208;symtab	renamed	
+00512AF3	SfHalFlushAuxCallbackFe0Tail	site	r78-sfhal/round25;orchestrator-20261208;symtab	renamed	
+00512B0E	SfHalFlushFollowUpDrawVcall	site	symtab	renamed	
+00512BB4	ReadRetailScaleformCapturedRootViewportAndNodeData	code-site	wk-r94-content/ida-queue-r94-content.json	renamed	
+00512F42	SfHalNestedDispatchReturn	site	symtab	renamed	
+005135B7	UiContextTargetRejoin	site	symtab	renamed	
+0051360E	ReturnRetailEndDisplayTargetPop	code-site	r78-sfhal/round10;orchestrator-20261208	renamed	
+005137FE	UiContextSurfaceDrawResume	site	symtab	renamed	
+00514081	SfHalComplexEmitReturn	site	symtab	renamed	
+00514121	SfHalRingMeshCacheUnlockVcall	site	r78-sfhal/round25;orchestrator-20261208	renamed	
+00514141	SfHalRingGlyphCacheUnlockVcall	site	r78-sfhal/round25;orchestrator-20261208	renamed	
+00514190	DispatchRetailScaleformRingWithExplicitState	function	r78-sfhal/round18;orchestrator-20261208	existing-db-name; requested alias in repeatable comment	DispatchRetailOrderedRingExplicitStateItem
+005141CB	SfHalExplicitRingReturn	site	symtab	renamed	
+00514E8F	UiContextTempBeginReturn	site	symtab	renamed	
+00515217	SfHalViewportMatricesContextLoad	site	symtab	renamed	
+00515247	SfHalViewportMatricesEpilogue	site	symtab	renamed	
+005162B0	PrepareRetailAlternateScaleformPrimitive	function	symtab	existing-db-name; requested alias in repeatable comment	SfHalAlternatePrepare
+0091F1A0	BindTerrainVirtualTexturePageBlocks	function	ida-queue-r57-terrain.json	renamed	
+00920E20	WaterScalarRangeWriter	function	symtab	renamed	
+00933580	BindRetailCpuStructuredBuffer	function	ida-queue-r57-terrain.json;symtab	renamed	TerrainCpuBindsBinder
+00936560	WriteRetailStructuredBufferSlotRecord	function	ida-queue-r57-terrain.json	renamed	
+00AA6E40	PlaceDwdStoreResourceFunctor	function	wk-r77-dwd/ida-queue.tsv	requested-already-present	
+00AA7C90	PlaceRetailDrawableBase	function	wk-r77-dwd/ida-queue.tsv	requested-already-present	
+00AA94E5	ShaderInstancePlacementReturn	site	symtab;wk-r77-shaderinst/ida-queue.tsv	renamed	
+00AC4841	RawviewPoolRootRaw	site	symtab	renamed	
+00AC4933	RawviewPoolRootRawJoin	site	symtab	renamed	
+00AC4A71	RawviewPoolRootRawFail	site	symtab	renamed	
+00C7C950	SetShaderInstanceConstantParameter	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+00C7DE90	AllocateShaderInstanceDescriptorTables	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+00C7E6E0	BindShaderInstanceNamedTextures	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+00C7EF10	SetShaderInstanceTextureParameter	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+00E66EE0	ResolveRetailAudioVoiceHandle	function	r77-loadscreen/handoff	renamed	
+0113C1F7	call_sceKernelUsleep_113c1f7	code-site	wk-r77-frameseq/ida-queue.tsv	existing-db-name; requested alias in repeatable comment	SleepUntilRetailHeldCallbackPacingTickChanges
+0113CA7F	SelectRetailRegularMode1SceneTargets	site	r78-sfhal/round12;orchestrator-20261208	renamed	
+0113CCF3	RegularAliasCameraRejoin	site	symtab	renamed	
+0113D5A2	LoadTitleOutputCountForTransientDrain	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+0113D5B5	RetireEmptyTransientHandoffSlot	site	wk-r77-frameseq/ida-queue.tsv	renamed	
+0113D611	CallQuiesceRegularTransientHandoffFence	site	wk-r77-frameseq/ida-queue.tsv	requested-already-present	
+0113DCD0	PollRetailPadEdgesBeforeHeldCallbackFrameBegin	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+0113E135	RetireEmptySlotForCpuPacingTransition	site	wk-r77-frameseq/ida-queue.tsv	renamed	
+011ED3A0	DrawRetailRectangleAndReleaseTransientVertices	function	symtab	existing-db-name; requested alias in repeatable comment	RetailBinkDirectDrawHelper
+011ED421	RetailBinkDirectVertexCleanup	site	symtab	renamed	
+011EE9E0	Row180InternAltImBind	function	symtab	renamed	
+0133C8B0	LockRetailScaleformMeshCacheRanges	function	r78-sfhal/round1	renamed	
+0133C980	MapRetailScaleformMeshPage	function	r78-sfhal/round1	renamed	
+0133D230	MapHairKeyBankWriteSource	function	symtab	existing-db-name; requested alias in repeatable comment	UiTextureMapTarget
+0133D7F0	ReadRetailTextureMapSelectorStrideBits	code-site	wk-r94-content/ida-queue-r94-rawimage.json	renamed	
+0134FB9C	Row180BillboardReadersRejoinBindEmpty	site	symtab	renamed	
+0135712D	RawviewPoolArray	site	symtab	renamed	
+0135723B	RawviewPoolArrayJoin	site	symtab	renamed	
+01357C38	RawviewPoolArrayFail	site	symtab	renamed	
+01357E72	RawviewPoolPlace	site	symtab	renamed	
+01358007	RawviewPoolPlaceFail	site	symtab	renamed	
+013582B5	RawviewPoolPlaceJoin	site	symtab	renamed	
+0135D470	InternRetailColorWriteStateLocked	function	symtab	existing-db-name; requested alias in repeatable comment	Row189VehicleDepthStateInterner
+0135DB40	CreateOrReplaceRetailRawBufferView	function	symtab	existing-db-name; requested alias in repeatable comment	PrimRawviewRaw
+0135DC79	CallAllocateImmediateRawViewDescriptor	site	symtab	existing-db-name; requested alias in repeatable comment	PrimRawviewImmediate
+0135E150	EncodeRetailRawBufferViewSlot	function	symtab	existing-db-name; requested alias in repeatable comment	PrimRawviewDescriptor
+01375960	EncodeRetailAlternateBufferViewDescriptor	function	symtab	existing-db-name; requested alias in repeatable comment	RawviewPoolIndex
+01404490	ResolveShaderInstanceTextureParameterView	function	symtab;wk-r77-dwd/ida-queue.tsv;wk-r77-shaderinst/ida-queue.tsv	renamed	CreateShaderParamReinterpretedTextureView
+0140455B	ShaderInstanceSampledViewCall	site	symtab;wk-r77-shaderinst/ida-queue.tsv	renamed	
+01404590	FindEffectDeclarationById	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+014C78BD	CountStorePedConstant3PrimaryReturn	site	symtab	renamed	
+017619DE	QualityLiveGate	site	symtab	alias in head comment (interior VA 017619DB)	
+01761A00	QualityLiveClear	site	symtab	alias in head comment (interior VA 017619FB)	
+01761A26	QualityLiveApplyCall	site	symtab	alias in head comment (interior VA 01761A23)	
+01761A2B	QualityLiveUpdateReturn	site	symtab	alias in head comment (interior VA 01761A29)	
+0184DAF0	MenuLifecycleFrameTextures0184DAF0	function	ida-queue-r77-binkui.json;r77-movieframe/handoff	existing-db-name	
+0184DE03	PrimTexfamilyFrameTextureReturn	site	symtab	renamed	
+0184FD00	ReleaseRetailFrameTextureOwner	function	r77-movieframe/handoff	renamed	
+018E4430	SetUpRetailOrderedUiOutput	function	orchestrator-20261208	requested-already-present	
+018E45CC	OrderedUiStopSite018E45CC	site	orchestrator-20261208	existing-db-name	
+018E4600	DrawOrderedUiRecordBanks	function	r78-sfhal/round18;orchestrator-20261208	existing-db-name; requested alias in repeatable comment	WalkRetailOrderedUiRecordBanks
+018E469B	ReturnRetailOrderedUiLowPriorityRecordDraw	site	r78-sfhal/round18;orchestrator-20261208	renamed	
+018E473A	ReturnRetailOrderedUiHighPriorityRecordDraw	site	r78-sfhal/round18;orchestrator-20261208	renamed	
+01989CBF	ReaderDepthArmDepthArm	site	symtab	renamed	
+01989EDA	ReaderDepthArmDepthArmResume	site	symtab	renamed	
+01A0E6E0	SfSurfaceFillSlot118Rva	site	symtab	renamed	
+01A0E6F0	SfSurfaceFillSlotD0Rva	site	symtab	alias in head comment (interior VA 01A0E6E8)	
+01A18C20	CreateRetailScaleformHalRenderPlanes	function	r78-sfhal/round3	renamed	
+01A19CC0	RegisterRetailScaleformTextureFormat	function	r99 doc	renamed	
+01A1A0F0	ReleaseRetailScaleformTexturePlanes	function	symtab	existing-db-name; requested alias in repeatable comment	UiTextureRetire
+01A1A710	DispatchRetailScaleformTextureReplacement	function	symtab	existing-db-name; requested alias in repeatable comment	SfHalTextureManagerBeginFrame
+01A1AFD0	MaterializeRetailScaleformTextureBacking	function	r78-sfhal/round3	requested-already-present	
+01A1B2FE	ScaleformMaterializeTextureBackingReturn	site	symtab	renamed	
+01A1BFC0	ScaleformTextureManagerCreateTexture	function	r99 doc;r94 cpu-uploads doc	existing-db-name; requested alias in repeatable comment	CreateRetailScaleformTextureFromDescriptor
+01A1C4AC	UiTextureEarlyFormatExit	site	symtab	renamed	
+01A1C6FB	PublishScaleformMappedCpuPlaneSize	site	symtab;wk-r94-content/ida-queue-r94-rawimage.json	renamed	
+01A1C7D4	UiTextureAbortGuardLoad	site	symtab	renamed	
+01A1C8F0	DecodeRetailScaleformInterpolatedFloatImage	function	wk-r94-content/ida-queue-r94-rawimage.json	renamed	
+01A1D7E0	SfHalMeshCacheOwnerFlag	function	r78-sfhal/round4;orchestrator-20261208;symtab	renamed	
+01A1D7F0	FinishRetailFrameEnd	function	symtab	existing-db-name; requested alias in repeatable comment	ThirdFinishFinishStock
+01A1DD50	ScaleformHalComplexEmitFilterPop	function	r78-sfhal/round24;symtab	renamed	
+01A1E5E0	RunSchedulerFrameCleanupTarget	function	symtab	existing-db-name; requested alias in repeatable comment	SfHalEndFrame
+01A1E700	UpdateRetailScaleformDisplayLifecycle	function	symtab	existing-db-name; requested alias in repeatable comment	SfHalBeginFrame
+01A1FD90	DispatchRetailScaleformDrawList	function	symtab	existing-db-name; requested alias in repeatable comment	SfHalComplexEmitDispatch
+01A1FDF0	DrawRetailScaleformComplexMeshRuns	function	r78-sfhal/round24;orchestrator-20261208	existing-db-name; requested alias in repeatable comment	EmitRetailScaleformComplexMeshBatches
+01A1FE96	SfHalComplexDrawReturn	site	symtab	renamed	
+01A1FF3C	SfHalComplexEmitFilterCall	site	r78-sfhal/round24;symtab	renamed	
+01A1FF60	SfHalComplexEmitFilterPopCall	site	r78-sfhal/round24;symtab	renamed	
+01A20D6F	SfHalDrawConstantsWindow	site	symtab	renamed	
+01A20E2E	SfHalDrawConstantsResume	site	symtab	renamed	
+01A20E69	SfHalDrawDeclarationStore	site	symtab	renamed	
+01A20E81	SfHalDrawDeclarationResume	site	symtab	renamed	
+01A20E88	SfHalDrawTextureWindow	site	symtab	renamed	
+01A21023	SfHalDrawTextureResume	site	symtab	renamed	
+01A210A4	SfHalDrawBlendContextLoad	site	symtab	renamed	
+01A210B1	SfHalDrawBlendSelection	site	symtab	renamed	
+01A210EF	SfHalDrawColourStore	site	symtab	renamed	
+01A210FC	SfHalDrawColourResume	site	symtab	renamed	
+01A211E2	SfHalDrawStreamBind	site	symtab	renamed	
+01A21239	SfHalDrawStreamResume	site	symtab	renamed	
+01A21269	PreparedBatchHalGraphicsContext	site	symtab	existing-db-name; requested alias in repeatable comment	SfHalDrawSubmitContextLoad
+01A22245	SfHalDrawInstancedSubmit	site	symtab	renamed	
+01A23460	RetainRetailScaleformFrameOwner	function	symtab	requested-already-present	
+01A23660	AllocateRetailScaleformPlaneBindingMetadata	function	symtab	existing-db-name; requested alias in repeatable comment	ReleaseRetailScaleformFrameOwner
+01AC4420	StopRetailPooledAudioGraph	function	r77-loadscreen/handoff	renamed	
+01AC4508	StopRetailAudioGraphVirtualChild	code-site	r77-loadscreen/handoff	renamed	
+01BC4FDB	PrimTypedgridRecreate	site	symtab	renamed	
+01BC5021	PrimAmbientShellDirectRootReturn	site	symtab	renamed	
+01BC5059	PrimAmbientShellDirectArgsRootReturn	site	symtab	renamed	
+01BC7318	PrimTexfamilyStandaloneBodyReturn	site	symtab	renamed	
+01BC7D16	PrimTexfamilyPlacedTargetReturn	site	symtab	renamed	
+01BC9E69	PrimTextureviewNullResult	site	symtab	renamed	
+01BCA0F1	PrimTexfamilyMultiViewTargetReturn	site	symtab	renamed	
+01BCBAB0	ReleaseRetailInlineImageDescriptor	function	symtab	existing-db-name; requested alias in repeatable comment	PrimRawviewRelease
+01C1D430	UpdateRetailScaleformRootCacheFromCapturedChildren	function	wk-r94-content/ida-queue-r94-content.json	renamed	
+01C34714	WriteScaleformMappedGlyphRect	site	symtab;wk-r94-content/ida-queue-r94-rawimage.json	renamed	
+01C8D415	ReadRetailUiMovieStateBeforeTimelineAdvance	code-site	wk-r94-content/ida-queue-r94b-content.json	renamed	
+01C8F6B6	DetachRetailUiMovieInstanceIfClosing	code-site	r77-loadscreen/handoff	renamed	
+01D2D160	BeginRetailUiNamedMethodOnWrapper	function	wk-r94-content/ida-queue-r94-content.json	renamed	
+022969B0	DrainSchedulerDeferredReleaseQueue	function	r78-sfhal/round4;symtab	renamed	SfHalDeferredQueueDrain
+022EDB90	ClearRetailBoundRenderTargets	function	symtab	existing-db-name; requested alias in repeatable comment	ToolkitOpsClear
+025235BE	Row189VfxVbufferChildCall	site	symtab	renamed	
+025235C3	Row189VfxVbufferCallerReturn	site	symtab	renamed	
+02523670	CreateVfxVBufferGridBuffer	function	symtab	existing-db-name; requested alias in repeatable comment	Row189VfxVbufferChild
+025244F0	FindRetailSmhDrawEffectEntry	function	symtab	existing-db-name; requested alias in repeatable comment	Row180SmhDrawEntryLookup
+02547D30	UnlockRetailScaleformMeshCacheBuffers	function	r78-sfhal/round25;round1;orchestrator-20261208;symtab	renamed	
+02547DA0	UnlockRetailScaleformMeshBuffer	function	r78-sfhal/round25;round1;orchestrator-20261208;symtab	renamed	
+02588A20	ScaleformHalComplexEmitFilterPush	function	r78-sfhal/round24;symtab	renamed	
+025D01A1	EffectProbeMiss	site	symtab	renamed	
+025D1E02	Row180Uint16ThreeLaneRoot	site	symtab	renamed	
+025D3426	Row189ResourcesRoot	site	symtab	renamed	
+025D34FA	Row189ResourcesInline	site	symtab	renamed	
+025D3E23	Row180Uint16ThreeLaneFactoryReturn	site	symtab	renamed	
+025D48F4	Row189ResourcesView	site	symtab	renamed	
+025D4A0B	Row189ResourcesTemplateCaller	site	symtab	renamed	
+025D4A5D	Row189ResourcesShellParent	site	symtab	renamed	
+025D4B8B	Row189ResourcesTailConstructorParent	site	symtab	renamed	
+025D66FE	Row189ResourcesNestedTemplateCaller	site	symtab	renamed	
+026270C4	NotifyRetailLocalUserAfterLoginRefresh	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+02635DEB	ReadResolvedRetailScaleformDefinitionUrl	code-site	wk-r94-content/ida-queue-r94b-content.json	renamed	
+0275217C	LoadPendingRetailTimelineMode	site	r77-loadscreen/handoff;symtab	renamed	ValidateRetailPendingModeDispatch
+02752470	ResetRetailTimelineMode	function	r77-loadscreen/handoff	renamed	
+02752570	StopRetailTimelineAudio	function	r77-loadscreen/handoff	renamed	
+027525C0	RestoreRetailTimelineSettings	function	r77-loadscreen/handoff	renamed	
+02752E60	CloseRetailTimelineMovieController	function	r77-loadscreen/handoff	renamed	
+02753240	DisposeRetailUiMovieControllerStrongRef	function	r77-loadscreen/handoff	renamed	
+028465BD	WaterReadbackCopy	site	symtab	renamed	
+02846600	WaterReadbackNotReady	site	symtab	renamed	
+028710B0	DrainRetailPostfxSplineBakeRequests	function	orchestrator-20261208;r107 handoff	renamed	
+029922E0	CountStorePedConstant3SecondaryReturn	site	symtab	renamed	
+02996EE2	CallRequireEffectInstanceCulling_Row180	site	symtab	existing-db-name; requested alias in repeatable comment	Row180NextInstanceCulling
+02997A7C	CountStoreWaterStaticRecordReturn	site	symtab	renamed	
+029981FD	CallRequireEffectDeferredCube_Row180	site	symtab	existing-db-name; requested alias in repeatable comment	Row180NextDeferredCube
+0299ADE6	Row180Next2Resume	site	symtab	renamed	
+02ADF2A1	ShadowBlitReadersInlineRejoin	site	symtab	renamed	
+02ADFB75	ShadowBlitReadersBlitRejoin	site	symtab	renamed	
+02BAE030	CheckRetailSettingsListenerEnable	function	symtab	renamed	
+02C1602A	CountStoreSurfaceBaseVerticesWrapperReturn	site	symtab	renamed	
+02C16071	CountStoreSurfaceBaseIndicesWrapperReturn	site	symtab	renamed	
+02C169E0	CreateRetailScaleformMeshCachePages	function	r78-sfhal/round1	renamed	
+02C16B20	InitializeRetailScaleformHalMeshCache	function	r78-sfhal/round1;symtab	renamed	
+02C16B29	SfHalMeshCacheContextTest	site	symtab	renamed	
+02C16B39	SfHalMeshCacheContextRejoin	site	symtab	renamed	
+02C16BCF	SfHalMeshCacheInitFailure	site	symtab	renamed	
+02C16D1D	CountStoreGeneratedQuadWrapperReturn	site	symtab	renamed	
+02C16F93	CountStoreSurfaceIndexWrapperReturn	site	symtab	renamed	
+02C17897	CountStoreWaterSurfaceDetailWrapperReturn	site	symtab	renamed	
+02C1A4F8	CountStoreRopeVerticesWrapperReturn	site	symtab	renamed	
+02C1D1A0	CountStoreDeferredC11Constant48Return	site	symtab	renamed	
+02C1E438	CountStoreRopeIndicesFirstWrapperReturn	site	symtab	renamed	
+02C1E4C4	CountStoreRopeIndicesSecondWrapperReturn	site	symtab	renamed	
+02C1E974	CountStoreSharedRopeIndexReturn	site	symtab	renamed	
+02C1F398	SeededUniformRejoin	site	symtab	renamed	
+02C1F3B7	SeededUniformProduce	site	symtab	renamed	
+02C20286	CountStoreSharedRopeVertexReturn	site	symtab	renamed	
+02C20500	CreateRetailScaleformMeshIndexPage	function	r78-sfhal/round1	renamed	
+02C20730	CreateRetailScaleformMeshVertexPage	function	r78-sfhal/round1	renamed	
+02C20C18	CountStoreDeferredTiledModeTwoConstant128Return	site	symtab	renamed	
+02C28560	DestroyShaderGroupContents	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+02C286B0	DestroyShaderInstanceResources	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+02D20AC0	DrawRetailBinkMovieToSelectedTarget	function	r77-movieframe/handoff	renamed	
+02D20B98	RetailBinkOffscreenSelect	site	symtab	renamed	
+02D20BD3	RetailBinkOffscreenAdmission	site	symtab	renamed	
+02D20C4A	RetailBinkOffscreenExtractCall	site	symtab	renamed	
+02D20C91	RetailBinkOffscreenAuthor	site	symtab	renamed	
+02D20D3A	RetailBinkOffscreenVertices	site	symtab	renamed	
+02D20ED4	RetailBinkOffscreenDraw	site	symtab	renamed	
+02D20F26	RetailBinkOffscreenVertexCleanup	site	symtab	renamed	
+02D20F92	RetailBinkOffscreenCpuTail	site	symtab	renamed	
+02D20FA3	RetailBinkOffscreenResetConfig	site	symtab	renamed	
+02D21006	RetailBinkOffscreenResetFlag	site	symtab	renamed	
+02D21016	RetailBinkOffscreenEpilogue	site	symtab	renamed	
+02D21106	RetailBinkOffscreenFallbackClear	site	symtab	renamed	
+02D2111E	RetailBinkOffscreenClearDone	site	symtab	renamed	
+02D75A15	AmbientComputeArgsAccessJoin	site	symtab	renamed	
+02D75ECB	AmbientGridArmJoin	site	symtab	existing-db-name; requested alias in repeatable comment	AmbientComputeJoin
+02DE7C50	PublishRetailFrameRetirementStamp	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+02E854F0	PublishRendererGpuScratchRingAndInstanceBlocks	function	symtab	existing-db-name; requested alias in repeatable comment	Row180GpuScratchTailEntry
+02E8557F	Row180GpuScratchTailResume	site	symtab	renamed	
+02F2EB89	SeededUniformCascadeReturn	site	symtab	renamed	
+02F2FBEE	DeclareRow180Effect_02F2FBEE	site	symtab	existing-db-name; requested alias in repeatable comment	Row180Next3CascadeshadowsProcessing
+02F31FDF	Row180PasstablesColor	site	symtab	renamed	
+02F34C07	Row181VerticesParentReturn	site	symtab	renamed	
+02F34C0C	Row181VerticesAuthoredReturn	site	symtab	renamed	
+02F36BFC	Row180UnlitWarmupPublish	site	symtab	renamed	
+02F37A00	InitializeRetailScaleformHal	function	r78-sfhal/round1	renamed	
+02F37B69	ResumeRetailScaleformHalInitAfterMeshCache	site	symtab	renamed	
+02F37C77	RetailScaleformHalInitFailurePath	site	symtab	renamed	
+02F37DE0	BindRetailScaleformHalTextureManager	function	r78-sfhal/round1;round3	renamed	
+02F38040	HalNotifyForwardToOwner	function	r78-sfhal/round4;symtab	renamed	SfHalNotifyForwarder
+02F38300	HalNotifyResetOnly	function	r78-sfhal/round4;symtab	renamed	SfHalNotifyResetOnly
+02F38330	HalNotifyInitOnly	function	r78-sfhal/round4;symtab	renamed	SfHalNotifyInitOnly
+02F38D60	ConstructRetailNamedRecordShellPair	function	symtab	existing-db-name; requested alias in repeatable comment	Row180NamedScopesGraphWrapper
+02F38EEC	Row180NamedScopesFull	site	symtab	renamed	
+02F3F3C4	CountStoreShared192IndicesReturn	site	symtab	renamed	
+02F9EF26	ReadRetailUiOwnerAttachFlagByte0	code-site	wk-r94-content/ida-queue-r94b-content.json	renamed	
+03027224	RegisterDefaultRetailPadConnectCallback	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+03113ECC	SeededUniformProducerReturn	site	symtab	renamed	
+031140DC	PostgroupSitesRejoin	site	symtab	renamed	
+0315DEDE	WeatheringResetJoin	site	symtab	existing-db-name; requested alias in repeatable comment	Row180Weathering3ResetJoin
+03184C03	AmbientComputeLiveJoin	site	symtab	renamed	
+031B6DBB	PrimMenugapsRecordWalkerReturn	site	symtab	renamed	
+03257B2E	Row189ReadersGate	site	symtab	renamed	
+03257B3B	Row189ReadersGateFall	site	symtab	renamed	
+03257D4C	Row189VehicleDepthStateRuntimeRead	site	symtab	renamed	
+03258012	Row189ReadersGateSkip	site	symtab	renamed	
+035088DE	Row180TailBRejoinFirst	site	symtab	renamed	
+03509A30	Row180TailBRejoinSecond	site	symtab	renamed	
+036B7DE5	Row180UnlitWarmupFrameBind	site	symtab	renamed	
+036E4BF0	UnlockRetailScaleformGlyphCacheBuffers	function	r78-sfhal/round25;orchestrator-20261208;symtab	renamed	
+038280A5	StoreRetailOrderedUiAssignedLayerPriority	code-site	wk-r94-content/ida-queue-r94-content.json	renamed	
+0384622B	CallUseHairExtentBankForTemporalReconstruction	site	symtab	existing-db-name; requested alias in repeatable comment	Row180HairExtentBankTemporal
+0386377C	CountStorePedConstant1Return	site	symtab	renamed	
+0386A67B	PrimKeyedtargetKey650Return	site	symtab	renamed	
+0386A690	CreateKeyedRenderTargetAndView	function	r78-sfhal/round8;round12;orchestrator-20261208;symtab	requested-already-present	PrimKeyedtargetTexture
+0386A788	PrimTexfamilyStandaloneBackingReturn	site	symtab	renamed	
+0386A7B9	PrimTexfamilyStandaloneAuxReturn	site	symtab	renamed	
+0386A863	KeyedTargetDepthArmBackingReturn	site	r78-sfhal/round8;symtab	renamed	
+0386B3D0	PrimKeyedtargetColorPickerColorReturn	site	symtab	renamed	
+0386B404	PrimKeyedtargetColorPickerDepthReturn	site	symtab	renamed	
+0386BC10	CreateKeyedTransientBuffer	function	symtab	existing-db-name; requested alias in repeatable comment	PrimKeyedtargetBuffer
+03878CAD	LuminancePyramidStockReturn	site	symtab	renamed	
+038B4550	CreateScaleformGlyphCache	function	r78-sfhal/round4;symtab	renamed	SfHalGlyphCacheCreate
+0393DA9E	PublishSelectedCpuSchedulerClockStamp	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+03949243	EffectRegistryUnwind	site	symtab	renamed	
+03949A5B	DeferredGraphRecordsGraphReturn	site	symtab	renamed	
+03949B0E	CallDeclareDeferredVolumeRow180	site	symtab	existing-db-name; requested alias in repeatable comment	Row180NextDeferredVolume
+03949BB3	CallDeclareHeightBufferOffsetRow180	site	symtab	existing-db-name; requested alias in repeatable comment	Row180NextHeightBufferOffset
+0394BFCA	DeferredTiledRejoin	site	symtab	renamed	
+0394D626	PackSamplerCustomBorderPaletteEntry	code-site	wk-r77-sampler/ida-queue-r77-sampler.json	renamed	
+0394FDF3	Row180Next4OwnerReturn	site	symtab	renamed	
+039CED50	ReleaseRetailTextureViewReference	function	r78-sfhal/round8;symtab	existing-db-name; requested alias in repeatable comment	Row189VisibilityAttachmentReleaseTarget
+03C5847E	PrimTexfamilyCurveTableReturn	site	symtab	renamed	
+03C5CE9E	Row189VehicleDepthStateCall	site	symtab	renamed	
+03C5CEA3	Row189VehicleDepthStateStore	site	symtab	renamed	
+03C5CEF9	Row189VehicleDepthStateWarmupRead	site	symtab	renamed	
+03C6AB9C	CountStoreBillboardVerticesReturn	site	symtab	renamed	
+03C6AC6A	CountStoreBillboardIndicesReturn	site	symtab	renamed	
+03E934FC	UiDeferredViewsF08Return	site	symtab	renamed	
+03F71D00	ApplyRetailConsoleAndOsGamePreset	function	r94b doc	requested-already-present	
+03F71E3D	call_sceUserServiceGetGamePresets_3f71e3d	code-site	r94b doc;orchestrator-20261208	existing-db-name; requested alias in repeatable comment	CallRetailUserGamePresets
+03F71E42	CheckRetailUserGamePresetsResult	code-site	wk-r94-content/ida-queue-r94b-content.json	renamed	
+03F73070	CopyRetailAppSettingsCollection	function	symtab	existing-db-name; requested alias in repeatable comment	QualityLiveCopySettings
+03F79EC1	StoreRetailScaleformHalSelfCacheOwner	code-site	orchestrator-20261208	renamed	
+04179B08	Row180GpuScratchRetire	site	symtab	renamed	
+044783F0	FinishRetailBinkDecode	function	r77-movieframe/handoff	renamed	
+0447862E	PublishRetailBinkCompletedFrameNumber	code-site	r77-movieframe/handoff	renamed	
+04478631	RetailBinkFrameCompleted	site	symtab	renamed	
+04478D1F	RetailBinkSliceWriterCall	site	symtab	renamed	
+04478D57	RetailBinkAlternateSliceWriterCall	site	symtab	renamed	
+0447D0B0	RetailBinkSliceWriter	function	symtab	renamed	
+0448E9F0	RetailBinkAlternateSliceWriter	function	symtab	renamed	
+0449A6F5	TestStageThreeSelectedClockStamp	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+0449B244	RequestTimelineSuppressionAfterEvent38	code-site	r77-loadscreen/handoff	renamed	
+0494A0C0	RequestRetailAudioVoiceStop	function	r77-loadscreen/handoff	renamed	
+051C8085	RequestTimelineSuppressionOnOverlayEnter	code-site	r77-loadscreen/handoff	renamed	
+051D8D30	DrawRetailUiVideoLayerFallbackRect	function	r77-binkui	existing-db-name; requested alias in repeatable comment	PrepareRetailUiVideoLayerFrame
+051D8DF5	ReadRetailUiVideoFallbackStateContext	site	ida-queue-r77-binkui.json;symtab	renamed	
+051D8DFC	ResumeRetailUiVideoFallbackStateStores	site	symtab	renamed	
+051D8FD3	ResumeRetailUiVideoFallbackHdrTest	site	ida-queue-r77-binkui.json;symtab	renamed	
+051D9200	DrawRetailUiVideoFrameTexture	function	ida-queue-r77-binkui.json	renamed	
+051D9944	ReturnRetailUiVideoFrameTextureDraw	site	ida-queue-r77-binkui.json;symtab	renamed	
+051E2401	PrimMenugapsWrapperReturn	site	symtab	renamed	
+051E26AB	ToolkitOpsWrappedUiClear	site	symtab	renamed	
+05210900	DrawRetailUiVideoLayerRecord	function	r77-binkui;orchestrator-20261208	requested-already-present	
+05210A60	RetailBinkDirectWrappedCall	site	symtab	renamed	
+05210AA1	RetailBinkDirectWrappedRestore	site	symtab	renamed	
+05210AAF	ReadRetailUiVideoLayerDirtyFlag	site	ida-queue-r77-binkui.json;symtab	renamed	
+05210AC4	ResumeRetailUiVideoLayerDirtyFlagTest	site	symtab	renamed	
+05210B3C	ResumeRetailUiVideoLayerDirtyArm	site	ida-queue-r77-binkui.json;symtab	renamed	
+05210B5D	PopRetailUiVideoLayerTarget	site	ida-queue-r77-binkui.json;symtab	renamed	
+05210B64	ResumeRetailUiVideoLayerCleanArm	site	ida-queue-r77-binkui.json;symtab	renamed	
+05210BC3	RetailBinkNoWrappedTarget	site	symtab	renamed	
+05210C27	RetailBinkVideoReturn	site	symtab	renamed	
+05210D87	RetailBinkDirectState	site	symtab	renamed	
+05210F65	RetailBinkDirectHdrGate	site	symtab	renamed	
+052112AD	RetailBinkDirectCache	site	symtab	renamed	
+052113A4	RetailBinkDirectPostCache	site	symtab	renamed	
+052113E6	RetailBinkDirectExtractCall	site	symtab	renamed	
+05211447	RetailBinkDirectAuthor	site	symtab	renamed	
+052114F9	RetailBinkDirectVertices	site	symtab	renamed	
+05211574	RetailBinkDirectDraw	site	symtab	renamed	
+05211586	RetailBinkDirectRejected	site	symtab	renamed	
+05211782	RetailBinkDirectCameraRestore	site	symtab	renamed	
+05249270	HandleRetailTimelineClockReady	function	r77-loadscreen/handoff	renamed	
+05249300	PrepareRetailTimelinePlaylist	function	r77-loadscreen/handoff	renamed	
+05249A60	PrepareReadyRetailTimelinePresentation	function	r77-loadscreen/handoff	renamed	
+0532D2BD	UiDeferredViewsF18Return	site	symtab	renamed	
+06288274	ClearHairKeyBankCpuMaps	site	symtab	existing-db-name; requested alias in repeatable comment	Row180HairKeyBanksClose
+062E8074	TaaTransientPairCallerRva	site	symtab	renamed	
+062F8A5E	DeferredTiledBoundsFirstRange	site	symtab	renamed	
+062F8AA6	DeferredTiledBoundsFirstRangeRejoin	site	symtab	renamed	
+062F9D8D	TrackDeferredTiledBoundsAfterOptionalReset	site	symtab	existing-db-name; requested alias in repeatable comment	DeferredTiledBoundsTail
+062F9DD1	DeferredTiledBoundsRejoin	site	symtab	renamed	
+062FAD51	RetailDeferredTiledPortalDrawBlock	code-site	wk-r58-tiled/ida-queue-r58-tiled.json	renamed	
+063254E6	SrEnableMasterEnableImmediate	site	symtab	alias in head comment (interior VA 063254DF)	
+06325562	DeclareRow180Effect_06325562	site	symtab	existing-db-name; requested alias in repeatable comment	Row180RecipeEffectsDeclare
+06325567	Row180RecipeEffectsDeclaration	site	symtab	renamed	
+06334519	Row180PasstablesSrBindInput	site	symtab	renamed	
+0633B0F8	Row180Weathering3AccumulateJoin	site	symtab	renamed	
+0633C15F	Row180Weathering3ClassifierJoin	site	symtab	renamed	
+0633CA6F	Row180Weathering3GeneratorJoin	site	symtab	renamed	
+063F02D2	Row180GpuScratchProducer	site	symtab	renamed	
+063F02FA	Row180GpuScratchAllocatorFailure	site	symtab	renamed	
+063F0317	Row180GpuScratchContinuation	site	symtab	renamed	
+0643898D	ShadowBlitReadersJobRejoin	site	symtab	renamed	
+0643D87D	Row181TerrainPedRecipeCallerPed	site	symtab	renamed	
+0643D882	Row181TerrainPedRecipeCallerTerrain	site	symtab	renamed	
+0643E041	Row181TerrainConsumersDefaultResume	site	symtab	renamed	
+0643E2E2	TerrainLegacyFiveWayIndexMode	site	symtab	existing-db-name; requested alias in repeatable comment	Row181TerrainConsumersFiveWay
+0643E383	Row181TerrainConsumersFiveWayResume	site	symtab	renamed	
+0643EE70	Row181TerrainConsumersRestoreDefault	function	symtab	renamed	
+0643EED7	Row181TerrainConsumersRestoreDefaultResume	site	symtab	renamed	
+06454A5F	PushFirstPhaseRenderJob	code-site	r57-inputs/r57-a4-ida-queue.json	renamed	
+06454BEF	PushSecondPhaseRenderJob	code-site	r57-inputs/r57-a4-ida-queue.json	renamed	
+064583C0	CreateRetailMainRtScenes	function	wk-r58-tiled/ida-queue-r58-tiled.json	existing-db-name; requested alias in repeatable comment	CreateRetailLaserRayManager_Inferred
+0647E4A7	PrimBindreadersHair	site	symtab	renamed	
+06480229	CallRequireEffectEntityCoarseVoxelization_Row180	site	symtab	existing-db-name; requested alias in repeatable comment	Row180NextEntityCoarseVoxelization
+064A82C0	PlaceRetailGameDrawableTailBufferRoot	function	wk-r77-dwd/ida-queue.tsv	renamed	
+064D3CB0	Row180ArenaConsumersFreelistReturn	site	symtab	renamed	
+064D3CBA	Row180GeometryInitializerReturn	site	symtab	renamed	
+064D3D9D	Row180PostDepthMode7RowReturn	site	symtab	renamed	
+064D68C2	CallRow180ImEffectAfterWeathering	site	symtab	existing-db-name; requested alias in repeatable comment	Row180WeatheringCallerReturn
+064D6966	Row180P1SettingsChain	site	symtab	renamed	
+064D899C	Row180C28recRowReturn	site	symtab	renamed	
+064D89AB	Row180P5ShadowzcmOwnerReturn	site	symtab	renamed	
+064D8A69	AppendRow180UnlitWarmupRecipes	site	symtab	existing-db-name; requested alias in repeatable comment	Row180UnlitWarmupWarm
+064D92C7	Row180P1SettingsColdResult	site	symtab	renamed	
+064E15D3	Row180Next4Retire	site	symtab	renamed	
+0655E577	MeshletTessellationStartupReturn	site	symtab	alias in head comment (interior VA 0655E574)	
+0699BF1E	Row181VerticesRowReturn	site	symtab	renamed	
+0699D07B	Row181TerrainPedRecipeCallerDirect	site	symtab	renamed	
+0699D080	Row181TerrainPedRecipeCallerDefault	site	symtab	renamed	
+0699ED69	Row181VerticesRetireFirst	site	symtab	renamed	
+06E3A5B1	ReturnRetailScriptDefaultTextureQuad	site	ida-queue-r77-binkui.json;symtab	renamed	
+06F653B8	Row180UnlitWarmupPublishReturn	site	symtab	renamed	
+06F70AE0	ThirdFinishWeakFall	site	symtab	renamed	
+06F70CC9	ThirdFinishWeakTaken	site	symtab	renamed	
+081A8A40	DrawRetailBinkScriptTexturedQuad	function	ida-queue-r77-binkui.json;symtab	renamed	
+081A8AFC	BindRetailBinkScriptSourceSemantic	site	ida-queue-r77-binkui.json	renamed	
+081D8739	Row189VfxVbufferRetire	site	symtab	renamed	
+081D87A9	Row189VfxVbufferRetireResume	site	symtab	renamed	
+08412509	LatchRetailPadConnectNotification	code-site	wk-r77-frameseq/ida-queue.tsv	renamed	
+0847ECCB	HeapSlabSuccess	site	symtab	renamed	
+0847ECD9	HeapSlabFailure	site	symtab	renamed	
+084E4630	ResetPlacedShaderInstanceState	function	wk-r77-dwd/ida-queue.tsv	renamed	
+084E59A0	PlaceModelIndexBufferRoot	function	wk-r77-dwd/ida-queue.tsv	renamed	
+0851A162	PublishLegacyRendererContextDescriptorBank	code-site	wk-r77-agccells/ida-queue.tsv	renamed	
+0851A1C5	PublishLegacyAgcResourceTable	code-site	wk-r77-agccells/ida-queue.tsv	renamed	
+0851A63F	PublishLegacyCxNoTargetRegisterList	code-site	wk-r77-agccells/ida-queue.tsv	renamed	
+0851A8F9	PublishLegacyFrameRecordingLabelBanks	code-site	wk-r77-agccells/ida-queue.tsv	renamed	
+08521AA0	RemoveDeferredTextureViewAndFreeRecord	function	symtab	existing-db-name; requested alias in repeatable comment	PrimRawviewDestroy
+08530294	RetailTransientDrainF08ViewReturn	site	symtab	renamed	
+0853089D	RetailTransientDrainF10ViewReturn	site	symtab	renamed	
+08530BC3	Row252PlacementRejoin	site	symtab	renamed	
+08530C13	PrimViewlistsStockFailure	site	symtab	renamed	
+08532179	ReleaseSamplerDescriptorCpuTable	code-site	wk-r77-sampler/ida-queue-r77-sampler.json	renamed	
+08535088	ReaderDeferredClear	site	symtab	renamed	
+08535890	ReaderDeferredClearExit	site	symtab	renamed	
+08549C10	LookupShaderParameterTextureByName	function	wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854A590	PlaceRetailDrawableShaderInstance	function	symtab;wk-r77-dwd/ida-queue.tsv;wk-r77-shaderinst/ida-queue.tsv	renamed	BindPlacedShaderGroupParameters
+0854A69A	ShaderInstanceDefaultEffectFallback	site	symtab;wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854A6AA	ShaderInstanceNullDefaultEffectAssert	code-site	wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854A6FE	ShaderInstanceTemplateRelocMissAssert	code-site	wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854A704	ShaderInstanceMetaTagAssert	code-site	wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854AD43	ShaderInstanceLegacyDefault1dViewGuard	site	wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854B06C	ShaderInstanceViewReturnA	site	symtab;wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854B0B9	ShaderInstanceViewReturnB	site	symtab;wk-r77-shaderinst/ida-queue.tsv	renamed	
+0854B7AD	ShaderInstanceViewReturnC	site	symtab;wk-r77-shaderinst/ida-queue.tsv	renamed	
+085AEFD2	call_sceUserServiceGetEvent_85aefd2	site	wk-r77-frameseq/ida-queue.tsv	existing-db-name; requested alias in repeatable comment	PollRetailLocalUserLoginLogout
+089E0AF2	RetailBinkExtractEpilogue	site	symtab	renamed	
+089E0F32	RetailBinkRejoinConstPack	site	symtab	renamed	
+089E0FBE	RetailBinkStageNativePass	site	symtab	renamed	
+08AF71F0	TxdScatterNodeCompletion	site	symtab	alias in head comment (interior VA 08AF71EC)	
+08BBCED1	StoreRenderJobCallback	code-site	r57-inputs/r57-a4-ida-queue.json	renamed	
+08BD1B77	DequeueRenderSchedulerJob	code-site	r57-inputs/r57-a4-ida-queue.json	renamed	
+08BD23BA	InvokeRenderJobOnActiveWorker	site	r57-inputs/r57-a4-ida-queue.json	renamed	
+08BDD970	PlaceDwdStoreResource	function	wk-r77-dwd/ida-queue.tsv	requested-already-present	
+08CF6570	ShutdownRetailScaleformHal	function	r78-sfhal/round1	renamed	
+08CF6BF0	TeardownRetailScaleformHalMeshCache	function	r78-sfhal/round1	renamed	
+08CF8DA0	ConfigureRetailScaleformHalMeshCache	function	r78-sfhal/round1	renamed	
+08CF8E0C	SfHalMeshCacheParamsContextTest	site	symtab	renamed	
+08CF8E16	SfHalMeshCacheParamsRebuild	site	symtab	renamed	
+08CF8E7E	SfHalMeshCacheParamsStoreOnly	site	symtab	renamed	
+08D5658C	PostgroupResume	site	symtab	renamed	
+08ED7740	PrepareRetailOrderedRingPrimitiveItem	function	symtab	existing-db-name; requested alias in repeatable comment	SfEndFlushOrdinaryPrepare
+08ED7980	DrawRetailOrderedRingPrimitiveItem	function	symtab	existing-db-name; requested alias in repeatable comment	SfEndFlushOrdinaryDraw
+08EE288B	FlushScaleformCpuAtlasRects	site	symtab;wk-r94-content/ida-queue-r94-rawimage.json	renamed	
+08F0A360	SfHalAlternatePrepareAlt	function	symtab	renamed	
+08F0A490	SfHalComplexEmitDispatchAlt	function	symtab	renamed	
+08F665C0	plt_sceKernelReadTsc_8f665c0	function	symtab	existing-db-name; requested alias in repeatable comment	ThirdFinishTickRva
+08F66BD0	plt_sceUserServiceGetGamePresets_8f66bd0	function	r94b doc	existing-db-name	
+08F690E0	plt_sceAgcDcbSetCxRegistersIndirect_8f690e0	function	symtab	existing-db-name; requested alias in repeatable comment	ReaderChokesSetCxIndirect
+08F692DB	RetailExecutableLoadLastByte	table	symtab	renamed	
+09AB6820	DeferredTiledLaserFallbackDirtyMask	table	symtab	renamed	MenuEmittersDirtyMaskVa
+09C7AF7C	TerrainRasterTileStepCell	table	symtab	renamed	
+09C851A0	Row180TiledRawBuffersSeed	table	symtab	renamed	
+09D7B210	RetailBinkAlphaClearValue	global	symtab	renamed	
+09DC8C40	Row179LensIndirectTemplate	table	symtab	renamed	
+09E807A0	RetailOutputFormatPolicyTable	table	symtab	renamed	
+09E80880	RetailResourceAccessActionFlags	table	symtab	existing-db-name; requested alias in repeatable comment	PrimTexfamilyStateTable
+09EBBF90	g_uiMaterialEffectIndex	table	symtab	existing-db-name; requested alias in repeatable comment	SfChildMaterialRowTable
+09EF8BD0	RetailScaleformHalTextureFormatTable	data	r99 doc	renamed	
+0A0C47E0	PostInstallClockWriterCandidateVtableSlotA	data	wk-r77-frameseq/ida-queue.tsv	renamed	
+0A0E9C80	RegularOwnerRetireOwnerVtable	global	symtab	renamed	
+0A295D80	VertexDeclarationRecordVtable	global	symtab	existing-db-name; requested alias in repeatable comment	MenuVertexDeclDeclarationVtable
+0A295F20	ShaderStageCombinationVtable	global	symtab	existing-db-name; requested alias in repeatable comment	PrimKeyedextraComboVtableElf
+0A295F50	RetailTextureViewVtable	global	symtab	existing-db-name; requested alias in repeatable comment	PrimTexfamilyTextureViewVtable
+0A2B8C78	DwdStoreVtable	global	symtab;wk-r77-dwd/ida-queue.tsv	requested-already-present	RetailDwdStoreVtable
+0A2B8DA8	RetailStreamingAllocationModuleVtable	global	symtab	renamed	
+0A2C9A08	TextureIoTxdStoreVtable	global	symtab	renamed	
+0A2CB250	ScaleformRefCountedBatch_Vtable	table	symtab	requested-already-present	
+0A2CCC80	RetailUiMovieControllerRefBlockVtable	data	r77-loadscreen/handoff	renamed	
+0A2DCC90	UiContextRingBypassMethodRva	global	symtab	renamed	
+0A2EA158	RegularAliasCameraAliasVtableElf	global	symtab	renamed	
+0A31D7A8	RetailOrderedMovieRecordVtable	global	orchestrator-20261208;r77-loadscreen;r94-content	existing-db-name; requested alias in repeatable comment	RetailOrderedUiMovieRecordVtable
+0A324CC8	PostInstallClockWriterCandidateVtableSlotB	data	wk-r77-frameseq/ida-queue.tsv	renamed	
+0A35C4E0	Taa2Taa2Vtable	global	symtab	renamed	
+0A398C50	RetailTextureBackingVtable	global	symtab	existing-db-name; requested alias in repeatable comment [r108 text in regular comment: repeatable at IDA limit]	PrimTexfamilyBackingVtable
+0A398CF8	RetailColorTargetViewVtable	global	symtab	existing-db-name; requested alias in repeatable comment	PrimTexfamilyColorVtable
+0A398D78	RetailDepthTargetViewVtable	global	symtab	existing-db-name; requested alias in repeatable comment	PrimTexfamilyDepthVtable
+0A398DB8	RetailRenderTargetRootVtable	global	symtab	existing-db-name; requested alias in repeatable comment	PrimTexfamilyRootVtable
+0A3DA828	StreamScratchScratchVtableRva	global	symtab	renamed	
+0A3E5500	RetailScaleformHalMeshCacheVtable	table	r78-sfhal/round1;round25;orchestrator-20261208;symtab	requested-already-present [r108 text in regular comment: repeatable at IDA limit]	ScaleformMeshCache_Vtable
+0A3E5698	RetailScaleformHalQueueAuxiliaryVtable	table	r78-sfhal/round25;orchestrator-20261208;symtab	existing-db-name; requested alias in repeatable comment	ScaleformGlyphCache_Vtable
+0A3E56C0	RetailScaleformHalFrameOwnerVtable	table	r78-sfhal/round17;orchestrator-20261208;symtab	requested-already-present	SfHalFramePendingVtable
+0A3E5940	RetailScaleformHalRenderTargetPoolVtable	table	symtab	renamed	
+0A3E59A8	RetailScaleformTextureManagerVtable	table	symtab	existing-db-name; requested alias in repeatable comment [r108 text in regular comment: repeatable at IDA limit]	SfHalTextureManagerVtable
+0A3E60E0	RetailFrameCleanupVtableA	global	symtab	requested-already-present [r108 text in regular comment: repeatable at IDA limit]	PrimAgcdirectCleanupVtableFirst
+0A3E64A0	RetailFrameCleanupVtableB	global	symtab	existing-db-name; requested alias in repeatable comment [r108 text in regular comment: repeatable at IDA limit]	PrimAgcdirectCleanupVtableSecond
+0A3E8378	QualityLiveVtable	table	symtab	renamed	
+0A3E9CC0	ThirdFinishWeakCell	global	symtab	renamed	
+0A3E9CD0	RetailPostCameraFirstWeakCell	global	symtab	renamed	
+0A3E9CD8	RetailPostCameraSecondWeakCell	global	symtab	renamed	
+0A3E9D68	RetailFrameConstantsWeakCell	global	symtab	renamed	
+0A3E9FA8	slot___stack_chk_guard_a3e9fa8	global	symtab	existing-db-name; requested alias in repeatable comment	PrimTextureviewGuardSlot
+0A3ECA50	TxdScatterMountVtable	table	symtab	renamed	
+0A3F9FA8	Row179SweepCanary	global	symtab	renamed	
+0AAE244C	Row189VehicleDepthStateStateGlobal	global	symtab	renamed	
+0AB20B60	g_ShaderParameterTextureLookup	data	wk-r77-shaderinst/ida-queue.tsv	renamed	
+0ABA4020	RetailCurrentPacingFrameToken	global	symtab	existing-db-name; requested alias in repeatable comment	RetailFrameProfilingTag
+0AF08880	RetailFourthSettingsListenerReceiver	global	symtab	renamed	
+0AF09B78	MapStatesStencilMasks	global	symtab	renamed	
+0AF0AD78	UiCompositeFadeRgb	global	symtab	alias in head comment (interior VA 0AF0AD70)	
+0AF0AD7C	UiCompositeFadeValue	global	symtab	alias in head comment (interior VA 0AF0AD70)	
+0AF0AD80	g_fadeBlendId	global	symtab	existing-db-name; requested alias in repeatable comment	UiCompositeFadeState
+0AF8D9B8	RetailFrameSchedulerCommandQueueA	global	symtab	renamed	
+0AF8D9C0	RetailFrameSchedulerCommandQueueB	global	symtab	renamed	
+0AF8D9F0	RetailFrameSchedulerPrimaryHal	global	symtab	renamed	
+0AF8DA04	RetailFrameSchedulerMovieCaptureCount	global	r78-sfhal/round4;symtab	renamed	
+0AF8DA08	RetailFrameSchedulerMovieCaptures	global	r78-sfhal/round4;symtab	renamed	
+0AF922A0	RetailFirstSettingsListenerReceiver	global	symtab	renamed	
+0AF92318	RetailFirstSettingsListenerNode	global	symtab	renamed	
+0AF92348	RetailSecondSettingsListenerReceiver	global	symtab	renamed	
+0AF923C0	RetailSecondSettingsListenerNode	global	symtab	alias in head comment (interior VA 0AF923B0)	
+0AF923F0	RetailThirdSettingsListenerReceiver	global	symtab	renamed	
+0AF92468	RetailThirdSettingsListenerNode	global	symtab	alias in head comment (interior VA 0AF92458)	
+0AF92A60	RetailSchedulerTimelineMovieControllerCell	global	symtab	renamed	
+0AF92AB0	RetailSchedulerCurrentTimelineDefinitionHolderCell	global	symtab	alias in head comment (interior VA 0AF92AA8)	
+0AF92AC0	RetailSchedulerNextTimelineDefinitionHolderCell	global	symtab	alias in head comment (interior VA 0AF92AA8)	
+0AF92AD8	g_menuSlideshowActiveByte	global	r77-loadscreen/handoff	existing-db-name; requested alias in repeatable comment	g_RetailTimelineCurrentMode
+0AF92AD9	g_RetailTimelineRequestedMode	data	r77-loadscreen/handoff	alias in head comment (interior VA 0AF92AD8)	
+0AF92ADA	g_RetailTimelineModePending	data	r77-loadscreen/handoff	renamed	
+0AF92ADB	g_RetailTimelineEntrySelection	data	r77-loadscreen/handoff	renamed	
+0AF92ADC	g_RetailTimelinePlaylistSelection	data	r77-loadscreen/handoff	renamed	
+0AF92ADD	g_RetailTimelineEventReady	data	r77-loadscreen/handoff	renamed	
+0AF92ADE	g_RetailTimelineDataReady	data	r77-loadscreen/handoff	alias in head comment (interior VA 0AF92ADD)	
+0AF92ADF	g_RetailTimelineClockReady	data	r77-loadscreen/handoff	renamed	
+0AF9D9F8	PrimAgcdirectCleanupCellSecond	global	symtab	renamed	
+0AFA9020	RetailFourthSettingsListenerNode	global	symtab	alias in head comment (interior VA 0AFA9010)	
+0AFAEE19	g_transientHandoffRequestByte	global	symtab	existing-db-name; requested alias in repeatable comment	TransientTransitionRequest
+0AFB1B10	g_RetailTimelineModeOwnerAlias	data	r77-loadscreen/handoff	renamed	
+0B3CF900	g_LocalExposureEffect	global	symtab	existing-db-name; requested alias in repeatable comment	LocalExposureLegacyEffect
+0B3CF910	LocalExposureLegacyPrimaryConfiguration	global	symtab	renamed	
+0B3D1388	g_PostfxSplinesEffect	global	symtab	existing-db-name; requested alias in repeatable comment	PostfxSplinesGuestEffectRva
+0B3D13F8	PostfxSplinesGuestPhaseRva	global	symtab	renamed	
+0B3EDC90	g_ambientClassifierTable	global	symtab	existing-db-name; requested alias in repeatable comment	AmbientComputeQualityTable
+0B3EF9D0	g_DeferredLightingEffect_0B3EF9D0	global	symtab	existing-db-name; requested alias in repeatable comment [r108 text in regular comment: repeatable at IDA limit]	DeferredDeclarationsStockRoots
+0B3EFA90	DeferredTiledPixelTechniqueSelector	global	symtab	existing-db-name; requested alias in repeatable comment	DeferredTiledSelectors
+0B3EFB60	DeferredGraphRecordsLane0Record	global	symtab	renamed	
+0B3EFB70	DeferredGraphRecordsLane1Record	global	symtab	alias in head comment (interior VA 0B3EFB60)	
+0B3F4650	g_SrDenoisingEffect	global	symtab	existing-db-name; requested alias in repeatable comment	Row180PasstablesSrEffectCell
+0B3F4ED0	g_weatheringAccumulateSourceObject	global	symtab	existing-db-name; requested alias in repeatable comment	WeatheringComputeAccumulateObjectCell
+0B3F53A0	g_weatheringTileFlagsRoot	global	symtab	existing-db-name; requested alias in repeatable comment	WeatheringDriverFlagsRootCell
+0B3F53A8	g_weatheringTileFlagsUavViewRecord	global	symtab	existing-db-name; requested alias in repeatable comment	WeatheringDriverFlagsUavCell
+0B3F53C0	g_weatheringIndirectArgsAlias	global	symtab	existing-db-name; requested alias in repeatable comment	WeatheringDriverArgsAliasCell
+0B3F53D8	g_weatheringTileListAlias	global	symtab	existing-db-name; requested alias in repeatable comment	WeatheringDriverListAliasCell
+0B3F53E4	g_weatheringTileCountX	global	symtab	existing-db-name; requested alias in repeatable comment	WeatheringDriverTilesXCell
+0B3F53E8	g_weatheringTileCountY	global	symtab	existing-db-name; requested alias in repeatable comment	WeatheringDriverTilesYCell
+0B423800	Row181VerticesFirstRecord	global	symtab	renamed	
+0B4238E0	Row181VerticesAuthoredSlot	global	symtab	renamed	
+0B536598	RetailFrameRecordShellOwnerCell	global	symtab	renamed	
+0B546598	Row181FrameRecordShell	global	symtab	renamed	
+0B9A49E4	Row180DescriptorBanksDynamicCountElf	global	symtab	alias in head comment (interior VA 0B9A49E0)	
+0B9AAB88	DeferredTiledLaserTransferAlias	global	symtab	existing-db-name; requested alias in repeatable comment	DeferredTiledLaserFallbackAliasCell
+0BDB05D8	PostHazeScratchRoot	global	symtab	renamed	
+0BDB05E0	PostHazeScratchAlias	global	symtab	renamed	
+0BDCAA10	TerrainGeometryRootCell	global	symtab	existing-db-name; requested alias in repeatable comment	Row181TerrainPedCell5Root
+0BDCAA18	TerrainGeometryRawAliasCell	global	symtab	existing-db-name; requested alias in repeatable comment	Row181TerrainPedCell5View
+0BDCAA20	TerrainGeometryTypedRootCell	global	symtab	existing-db-name; requested alias in repeatable comment	Row181TerrainPedCell6Root
+0BDCAA28	TerrainGeometryTypedAliasCell	global	symtab	existing-db-name; requested alias in repeatable comment	Row181TerrainPedCell6View
+0BE45A28	g_ambientSkyInputTexture	global	symtab	existing-db-name; requested alias in repeatable comment	AmbientLiveUploadWrapperCell
+0BE8472C	Row181TerrainConsumersPreset	global	symtab	renamed	
+0BE85BD0	PrimTexfamilyStandaloneCellA	global	symtab	renamed	
+0BE85BD8	PrimTexfamilyStandaloneCellB	global	symtab	renamed	
+0BED1A28	ColorPickerTableAlias	global	symtab	renamed	
+0BEFFFE8	g_hairExtentResourceBank	global	symtab	existing-db-name; requested alias in repeatable comment	Row180HairExtentBankShell
+0BF01028	g_ImEffect_0BF01028	global	symtab	existing-db-name; requested alias in repeatable comment	Pending181MirrorImEffect
+0BF01030	QrResourcesTextureHashRva	global	symtab	renamed	
+0BF01080	QrResourcesRequestsRva	global	symtab	renamed	
+0BF02F58	QrResourcesRootRva	global	symtab	renamed	
+0BF02F8C	QrResourcesRequestSelectorRva	global	symtab	renamed	
+0BF03118	PedSkinningWorkspaceBufferZero	global	symtab	existing-db-name; requested alias in repeatable comment	Row181TerrainPedCell3Root
+0BF03120	Row181TerrainPedCell3View	global	symtab	renamed	
+0BF03140	PedSkinningWorkspaceBufferOne	global	symtab	existing-db-name; requested alias in repeatable comment	Row181TerrainPedCell4Root
+0BF03148	Row181TerrainPedCell4View	global	symtab	renamed	
+0BF034F8	g_retailStartupNarrowWritableSceneColorPrimary	global	symtab	renamed	
+0BF03ABC	AmbientLiveUploadRingIndex	global	symtab	renamed	
+0BF0C688	g_DeferredMirrorEffect	global	symtab	existing-db-name; requested alias in repeatable comment	Pending181MirrorMirrorEffect
+0BF0C690	Pending181MirrorDestinationDepthOnly	global	symtab	renamed	
+0BF0C6B0	Pending181MirrorDestinationPost	global	symtab	renamed	
+0BF0D5D0	PostfxHistoryPairViewFlags	global	symtab	renamed	
+0BF0D930	NestedDisplaySmallReceiver	global	symtab	renamed	
+0BF0E1D0	NestedDisplayFullSizeSlot	global	symtab	renamed	
+0BF0E748	NestedDisplayDimensionsChainSlot	global	symtab	renamed	
+0BF0E750	NestedDisplayDimensionsUintTargetSlot	global	symtab	renamed	
+0BF0E758	NestedDisplayDimensionsUintSampledSlot	global	symtab	alias in head comment (interior VA 0BF0E750)	
+0BF0E760	NestedDisplayDimensionsUintWritableSlot	global	symtab	renamed	
+0BF0E768	NestedDisplayDimensionsLensTargetSlot	global	symtab	renamed	
+0BF0E788	NestedDisplayDimensionsDimensions	global	symtab	renamed	
+0BF0EFA8	BlurredEdgesConfigurationsReceiver	global	symtab	renamed	
+0BF0FEE8	CRendererKeyStructuredBuffer	global	symtab	existing-db-name; requested alias in repeatable comment	CrendererInitKeyCell
+0BF0FEF0	CrendererInitKeySource	global	symtab	renamed	
+0BF13728	LuminancePyramidBank	global	symtab	renamed	
+0BF13920	CrendererInitKeyTrigger	global	symtab	renamed	
+0BF14734	RetailUiVideoFrameBankACount	global	ida-queue-r77-binkui.json;symtab	renamed	
+0BF14738	RetailUiVideoFrameBankA	global	ida-queue-r77-binkui.json;symtab	renamed	
+0BF1593C	RetailUiVideoFrameBankBCount	global	ida-queue-r77-binkui.json;symtab	renamed	
+0BF15940	RetailUiVideoFrameBankB	global	ida-queue-r77-binkui.json;symtab	renamed	
+0BF1A4F0	g_sceneTransientHalfPairRoot0	global	symtab	existing-db-name; requested alias in repeatable comment	TransientTransitionHalfPairFirstRoot
+0BF1A5B8	g_orderedUiSourceCell5B8	global	orchestrator-20261208	existing-db-name	
+0BF1A5C0	g_orderedUiSourceCell5C0	global	r78-sfhal/round11;orchestrator-20261208	existing-db-name; requested alias in repeatable comment	g_retailSceneOutputExtentColorAttachment
+0BF1A638	RetailScalingMode	global	symtab	existing-db-name; requested alias in repeatable comment	RetailRegularTailDepthAliasSelector
+0BF1A6A0	Row181RiverOwnerCell	global	symtab	renamed	
+0BF1A6A8	Row181RiverTableCell	global	symtab	renamed	
+0BF1D488	LuminancePyramidAliases	global	symtab	renamed	
+0BF1FAE0	Row180P2C11ContRoot	global	symtab	renamed	
+0BF1FB20	Row180P2C11ContAlias	global	symtab	renamed	
+0BF1FB40	Row180P2C11ContDepthRoot	global	symtab	renamed	
+0BF1FBA0	Row180NestedSubsurfaceThirdCell	global	symtab	renamed	
+0BF1FDB0	Row180NestedSubsurfaceOwner	global	symtab	renamed	
+0BF1FE50	Row180SubsurfaceHalfTargetRootSlot	global	symtab	renamed	
+0BF1FE58	Row180SubsurfaceHalfTargetAliasSlot	global	symtab	renamed	
+0BF20EB0	Row180BillboardReadersBlockCell	global	symtab	renamed	
+0BF20ED6	Row180BillboardReadersAsSelectorCell	global	symtab	renamed	
+0BF68CF0	Row181RiverGridSecondFamily	global	symtab	renamed	
+0BF68E80	PrimBindreadersNearCell	global	symtab	alias in head comment (interior VA 0BF68E70)	
+0BF6DD98	Row181MirrorMirrorOwnerCell	global	symtab	renamed	
+0BF6DDC0	Pending181MirrorDestinationClassified	global	symtab	renamed	
+0BF6DEC0	Pending181MirrorDestinationPostfx	global	symtab	renamed	
+0BF6DEF0	g_PostFxSplinesDynamicParamOwner	global	symtab	existing-db-name; requested alias in repeatable comment	PostfxSplinesOwnerRva
+0BF6DEF8	g_DepthOfFieldReceiver	global	symtab	existing-db-name; requested alias in repeatable comment	Row179LensReceiver
+0C0321BC	RetailPostCameraOneConstant	global	symtab	alias in head comment (interior VA 0C0321B0)	
+0C032430	RetailFrameCameraBasisConstants	global	symtab	renamed	
+0C032438	RetailPostCameraZeroConstant	global	symtab	renamed	
+0C032590	RetailFrameCameraProjectionConstants	global	symtab	renamed	
+0C032C40	g_ambientCameraConstantPool	global	symtab	existing-db-name; requested alias in repeatable comment	RetailFrameEarlySemanticConstants;AmbientLiveUploadFrameRows
+0C035430	RetailPostDefaultCpuTableTail	global	symtab	renamed	
+0C036100	RetailFramePostSemanticConstants	global	symtab	renamed	
+0C0366E0	RetailFrameLateSemanticConstantSource	global	symtab	renamed	
+0C042D08	g_retailSceneFirstWritableFloatBacking	global	symtab	renamed	
+0C042D18	RetailRegularTailFirstDepthExtent	global	symtab	renamed	
+0C064600	TransientA9AaBankRva	global	symtab	renamed	
+0C064608	TransientTransitionA9AaFirstRoot	global	symtab	renamed	
+0C167830	CascadeShadowAuxResourceRecordRoot	global	symtab	existing-db-name; requested alias in repeatable comment	SeededUniformCascadeOwnerCell
+0C36BA20	Row181TerrainConsumersShell	global	symtab	alias in head comment (interior VA 0C36BA08)	
+0C36BA28	g_terrainAtlasBacking	global	symtab	existing-db-name; requested alias in repeatable comment	Row181RestAtlasCell
+0C36BA34	Row181TerrainConsumersAliasCount	global	symtab	alias in head comment (interior VA 0C36BA28)	
+0C36BA38	Row181TerrainConsumersAliasVector	global	symtab	alias in head comment (interior VA 0C36BA28)	
+0C36BA40	Row181TerrainPedCell2Root	global	symtab	alias in head comment (interior VA 0C36BA28)	Row181TerrainConsumersLookupOwner
+0C36BA50	Row181RestGridCell	global	symtab	alias in head comment (interior VA 0C36BA48)	
+0C36BA58	Row181RestPageRootCell	global	symtab	alias in head comment (interior VA 0C36BA48)	
+0C36BA60	Row181TerrainConsumersTable	global	symtab	alias in head comment (interior VA 0C36BA48)	
+0C36C290	g_terrainVirtualTextureEffectCell	global	symtab	existing-db-name; requested alias in repeatable comment	Row181RestTerrainEffectCell
+0C36C29A	g_terrainVtTileRowsParamHandle	global	ida-queue-r57-terrain.json;symtab	renamed	TerrainPassRowsHandleCell
+0C36C29C	g_terrainVtPageConstantsParamHandle	global	ida-queue-r57-terrain.json;symtab	renamed	TerrainPassConstantsHandleCell
+0C36C2B0	Row181RestTerrainRecipeCell	global	symtab	renamed	
+0C36C2B8	Row181RestPagedSideCell	global	symtab	renamed	
+0C36C2BC	Row181RestPagedMipsCell	global	symtab	alias in head comment (interior VA 0C36C2B8)	
+0C36C2D0	Row181RestPagedOwnerCell	global	symtab	alias in head comment (interior VA 0C36C2C8)	
+0C36C318	Row181TerrainIndirectionRowSelector	global	symtab	renamed	
+0C36F578	Row181TerrainConsumersLegacyReady	global	symtab	renamed	
+0C376C44	RetailStartupPrimaryPriorOutputAccess	global	symtab	alias in head comment (interior VA 0C376C40)	
+0C59FDE8	g_StandardVehicle2lyrComputeEffect	global	symtab	existing-db-name; requested alias in repeatable comment	Row180VehicleEffectsTintRoot
+0C59FDF0	Row180VehicleEffectsTintSelector	global	symtab	renamed	
+0C62C1B0	g_MotionBlurEffect	global	symtab	existing-db-name; requested alias in repeatable comment	MotionBlurEffectCell
+0C63C1B8	MotionBlurTechniqueCell	global	symtab	renamed	
+0CD18240	TurbulentDisplaceStockEffect	global	symtab	renamed	
+0CD18248	TurbulentDisplaceStockSelectors	global	symtab	renamed	
+0CD18264	TurbulentDisplaceStockSemantics	global	symtab	renamed	
+0CD18270	TurbulentDisplaceStockBuffer	global	symtab	renamed	
+0CD2AF50	g_RetailTimelineAudioGraph	global	r77-loadscreen/handoff;symtab	renamed	RetailSchedulerSecondaryAudioGraphCell
+0CD4CF00	RetailBinkScriptPassRecipeTable	global	ida-queue-r77-binkui.json;r77-binkui;orchestrator-20261208;symtab	renamed	
+0CD4E270	UiCompositePostBank	global	symtab	renamed	
+0CD74850	RetailRegularTailSecondDepthExtent	global	symtab	renamed	
+0D069C00	Row189VisibilityAttachmentCell	global	symtab	renamed	
+0D069C08	Row189VfxVbufferViewCell	global	symtab	alias in head comment (interior VA 0D069C00)	
+0D0B51B0	Row189VfxVbufferWordCell	global	symtab	renamed	
+0D0B5480	g_AmbientMapEffect	global	symtab	existing-db-name; requested alias in repeatable comment	AmbientComputeEffect
+0D0B5488	AmbientComputeTechniqueIndex	global	symtab	renamed	
+0D0B548C	AmbientComputeQuality	global	symtab	renamed	
+0D0B54E8	g_ambientOutputDescriptorBacking	global	symtab	existing-db-name; requested alias in repeatable comment	AmbientComputeSizeSource
+0D0B5518	PrimTypedgridDirectArgsRoot	global	symtab	alias in head comment (interior VA 0D0B5510)	
+0D0B5520	AmbientLiveUploadUavRecord	global	symtab	alias in head comment (interior VA 0D0B5510) [r108 text in regular comment: repeatable at IDA limit]	
+0D0B5538	g_ambientTypedGridListView	global	symtab	existing-db-name; requested alias in repeatable comment	PrimTypedgridDirectAlias
+0D0B5540	PrimTypedgridDirectArgsAlias	global	symtab	alias in head comment (interior VA 0D0B5538)	
+0D0B5605	AmbientComputeMode	global	symtab	renamed	
+0D42BCBC	ParticlePackedTableSourceCount	global	symtab	existing-db-name; requested alias in repeatable comment	PrimTexfamilyCurveTableRows
+0D4E5EC8	ModeTwoUniformsPresetsRva	global	symtab	renamed	
+0D4E5ED0	ModeTwoUniformsPresetCountRva	global	symtab	renamed	
+0D65C1C4	Row189ReadersListCount	global	symtab	alias in head comment (interior VA 0D65C1C0)	
+0D6634B0	PostHazePair3Root	global	symtab	renamed	
+0D6634B8	PostHazePair4Root	global	symtab	alias in head comment (interior VA 0D6634B0)	
+0D6634C0	PostHazePair3Alias	global	symtab	alias in head comment (interior VA 0D6634B0)	
+0D6634C8	PostHazePair4Alias	global	symtab	alias in head comment (interior VA 0D6634B0)	
+0D665038	g_VehicleDeformEffect	global	symtab	existing-db-name; requested alias in repeatable comment	Row180VehicleEffectsDeformRoot
+0D665040	Row180VehicleEffectsDeformSelector	global	symtab	renamed	
+0D6FABB4	RetailRegularTailExpectedSecondDepthExtent	global	symtab	renamed	
+0D748E00	PedSamplersPedOwner	global	symtab	renamed	
+0D748E10	TelescopicSightSweepReceiver	global	symtab	renamed	
+0D749108	g_TelescopicSightEffect	global	symtab	existing-db-name; requested alias in repeatable comment	TelescopicSightStockEffect
+0D749110	TelescopicSightStockSelectors	global	symtab	renamed	
+0D749124	TelescopicSightStencilEqualState	global	symtab	alias in head comment (interior VA 0D749120)	
+0D749126	TelescopicSightStencilNotEqualState	global	symtab	alias in head comment (interior VA 0D749120)	
+0D749128	TelescopicSightStockSemantics	global	symtab	renamed	
+0D7491B8	TelescopicSightBlurBankFirst	global	symtab	renamed	
+0D83BCB8	RetailStageThreeClockRowSelector	data	wk-r77-frameseq/ida-queue.tsv	renamed	
+0DCCA198	RegularAliasCameraAliasElf	global	symtab	alias in head comment (interior VA 0DCCA190) [r108 text in regular comment: repeatable at IDA limit]	
+0E38418C	RetailAppRetainModeReadyByte	global	symtab	renamed	
+0E384CFC	ReaderPipelinesRasterTable	global	symtab	renamed	
+0E385E9A	g_depthStencilStateKeyTable	global	symtab	existing-db-name; requested alias in repeatable comment	ReaderPipelinesDepthTable
+0E389002	g_colorStateKeyTable	global	symtab	existing-db-name; requested alias in repeatable comment	ReaderPipelinesColorTable
+0E3BED00	g_gpuLabelLastIssued	global	symtab	existing-db-name; requested alias in repeatable comment	LaneTicketsLastStamp;FrameCompletionLastStampRva
+0E3BEEF8	RendererAggregateTicketRing	global	symtab	existing-db-name; requested alias in repeatable comment	LaneTicketsStockRing
+0E3BF128	g_agcGlobalResourceTable	global	symtab	existing-db-name; requested alias in repeatable comment [r108 text in regular comment: repeatable at IDA limit]	Row180GpuScratchGlobalTableCell
+0E3BF130	g_GlobalDescriptorBankBlock	global	symtab	existing-db-name; requested alias in repeatable comment [r108 text in regular comment: repeatable at IDA limit]	SvBinderGlobalBankCell
+0E3BF138	LegacyCxNoTargetRegisterList	data	wk-r77-agccells/ida-queue.tsv	renamed	
+0E3BF340	SamplerBorderPaletteLock	data	wk-r77-sampler/ida-queue-r77-sampler.json	renamed	
+0E3BF360	SamplerBorderPaletteCount	data	wk-r77-sampler/ida-queue-r77-sampler.json	renamed	
+0E3BF370	SamplerBorderPalette	data	wk-r77-sampler/ida-queue-r77-sampler.json	renamed	
+0E3CF370	g_quadListIndexObject	global	symtab	existing-db-name; requested alias in repeatable comment	ReaderDrawsQuadIndexCell
+0E3CF390	g_RetailContextInterfaceWrappers	global	symtab	existing-db-name; requested alias in repeatable comment	AmbientComputeRbxAtJoin
+0E3D1D12	AmbientLiveUploadSemantic	global	symtab	renamed	
+0E3D1ED0	Row180UnlitWarmupLayout	global	symtab	renamed	
+0E3D1ED8	Row180UnlitWarmupAuthoredWordsCell	global	symtab	renamed	
+0E3D1F18	TransientDescriptorRequestSlots	global	symtab	existing-db-name; requested alias in repeatable comment	TransientTransitionPlannerPool2Slots
+0E3D1F30	TransientQueueSlotCapacity	global	symtab	existing-db-name; requested alias in repeatable comment	RetailTransientRendererSlotCapacity;TransientTransitionPlannerAllocatedPools
+0E3E2000	TurbulentDisplaceStockHashCapacity	global	symtab	renamed	
+0E3E2008	TurbulentDisplaceStockHashRows	global	symtab	renamed	
+0E3F1F64	RetailFramePacingFirstPhaseSmoother	global	symtab	renamed	
+0E3F1F68	RetailFramePacingSecondPhaseSmoother	global	symtab	renamed	
+0E3F1F6C	RetailFramePacingThirdPhaseSmoother	global	symtab	renamed	
+0E639E24	GeometryRotationSelected	global	symtab	renamed	
+0E639FB4	GeometryRotationEpoch	global	symtab	renamed	
+0E63D928	PostHazeStateRoot	global	symtab	renamed	
+0E63D930	PostHazeHistoryRoot	global	symtab	alias in head comment (interior VA 0E63D928)	
+0E63D938	PostHazeStateAlias	global	symtab	alias in head comment (interior VA 0E63D928)	
+0E63D940	PostHazeHistoryAlias	global	symtab	alias in head comment (interior VA 0E63D928)	
+0E63EFC8	Row180PostDepthMode7Owner	global	symtab	renamed	
+0E63EFD0	Row180PostDepthMode7Mapped	global	symtab	alias in head comment (interior VA 0E63EFC8)	
+0E676050	Row180SemanticFallbackOwner	global	symtab	renamed	
+0E6B6FEC	DeferredTiledCpuPortalIndex	global	symtab	alias in head comment (interior VA 0E6B6FE8)	
+0E6BDC60	RetailStreamingAllocationModule	global	symtab	renamed	
+0E758040	RendererFrameProfilingGate	global	symtab	existing-db-name; requested alias in repeatable comment	RetailFrameProfileEnable
+0E769E00	MapBanksVertexGateRva	global	symtab	renamed	
+0E769E04	MapBanksIndexGateRva	global	symtab	renamed	
+0E76F4D8	OrderedUiManagerCell	global	symtab	renamed	
+0E773DF8	g_frameClassifyZBound0	global	symtab	existing-db-name; requested alias in repeatable comment	AmbientZLowerBound
+0E773E04	g_frameClassifyZBound1	global	symtab	existing-db-name; requested alias in repeatable comment	AmbientZUpperBound
+0E7744D0	ParticleOrdinalsReflectedCount	global	symtab	renamed	
+0E7744E0	ParticleOrdinalsTitleRoot	global	symtab	renamed	
+0E774B68	Row189ResourcesTemplateOwner	global	symtab	renamed	
+0E77BB90	Row189ResourcesNestedTemplateOwner	global	symtab	renamed	
+0E77CBB0	Row189ResourcesRotatingOwner	global	symtab	renamed	
+0E77CDE0	Row189ResourcesTailShellOwner	global	symtab	renamed	
+0E77D040	RetailGeneratedIndexGridSlots	global	symtab	existing-db-name; requested alias in repeatable comment	RendererDefaultGeometryGridSlots
+0E77D160	RendererDefaultGeometryGridVertexCounts	global	symtab	renamed	
+0E77D1B0	RendererDefaultGeometryGridReplicas	global	symtab	renamed	
+0E77F510	QualityLiveHolder	global	symtab	renamed	
+0E7911C0	Row180GpuScratchCommandStorageAllocator	global	symtab	alias in head comment (interior VA 0E7911B0) [r108 text in regular comment: repeatable at IDA limit]	
+0E7924D0	RetailDwdStore	global	symtab;wk-r77-dwd/ida-queue.tsv	requested-already-present	
+0E7BB5B0	RetailFrameSchedulerTransitionPending	global	symtab	renamed	
+0E7BBA88	RendererConfiguredOutputHeight	global	symtab	alias in head comment (interior VA 0E7BBA84) [r108 text in regular comment: repeatable at IDA limit]	
+0E7BBB30	TransientTransitionPlannerPool0Capacity	global	symtab	renamed	
+0E7BBB38	TransientTransitionPlannerPool2Capacity	global	symtab	renamed	
+0E7BBB40	RendererConfiguredSecondaryColorFormat	global	symtab	renamed	
+0E7BBBAC	RetailBinkPrimaryDisplayPolicyIndex	global	symtab	renamed	
+0E7BBBB3	g_orderedUiOutputPolicyB3	global	symtab	existing-db-name; requested alias in repeatable comment	UiCompositeTransientFlag
+0E7BBBB4	g_retailHdrOutputEnable	global	symtab	existing-db-name; requested alias in repeatable comment [r108 text in regular comment: repeatable at IDA limit]	RendererHdrOutputEnable;BlurredEdgesConfigurationsFormatLane;TelescopicSightFormatLane;NestedDisplayColorMode;UiCompositeHdrOutput;DisplayDirectColorMode
+0E7BBBC8	RendererTimingRecordPrimaryRing	global	symtab	existing-db-name; requested alias in repeatable comment	RetailLegacyFrameTimingRecords
+0E7C1EA8	AgcToolkitComputeProgramObject00	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsSetUintCProgramCell
+0E7C1EB0	AgcToolkitComputeProgramObject01	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsSetUint4CProgramCell
+0E7C1EB8	AgcToolkitComputeProgramObject02	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsSetUintMaskCProgramCell
+0E7C1EC0	AgcToolkitComputeProgramObject03	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsSetUint4MaskCProgramCell
+0E7C1EC8	AgcToolkitComputeProgramObject04	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsSetUintFastCProgramCell
+0E7C1ED0	AgcToolkitComputeProgramObject05	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopybufferCProgramCell
+0E7C1ED8	AgcToolkitComputeProgramObject06	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture1dCProgramCell
+0E7C1EE0	AgcToolkitComputeProgramObject07	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture1dF2sCProgramCell
+0E7C1EE8	AgcToolkitComputeProgramObject08	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture1dF2uCProgramCell
+0E7C1EF0	AgcToolkitComputeProgramObject09	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture1dS2fCProgramCell
+0E7C1EF8	AgcToolkitComputeProgramObject10	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture1dU2fCProgramCell
+0E7C1F00	AgcToolkitComputeProgramObject11	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture2dCProgramCell
+0E7C1F08	AgcToolkitComputeProgramObject12	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture2dF2sCProgramCell
+0E7C1F10	AgcToolkitComputeProgramObject13	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture2dF2uCProgramCell
+0E7C1F18	AgcToolkitComputeProgramObject14	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture2dS2fCProgramCell
+0E7C1F20	AgcToolkitComputeProgramObject15	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture2dU2fCProgramCell
+0E7C1F28	AgcToolkitComputeProgramObject16	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture3dCProgramCell
+0E7C1F30	AgcToolkitComputeProgramObject17	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture3dF2sCProgramCell
+0E7C1F38	AgcToolkitComputeProgramObject18	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture3dF2uCProgramCell
+0E7C1F40	AgcToolkitComputeProgramObject19	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture3dS2fCProgramCell
+0E7C1F48	AgcToolkitComputeProgramObject20	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopytexture3dU2fCProgramCell
+0E7C1F50	AgcToolkitComputeProgramObject21	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopyrawtexture1dCProgramCell
+0E7C1F58	AgcToolkitComputeProgramObject22	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopyrawtexture2dCProgramCell
+0E7C1F60	AgcToolkitComputeProgramObject23	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCopyrawtexture3dCProgramCell
+0E7C1F68	AgcToolkitComputeProgramObject24	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCleartexture1dCProgramCell
+0E7C1F70	AgcToolkitComputeProgramObject25	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCleartexture2dCProgramCell
+0E7C1F78	AgcToolkitComputeProgramObject26	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCleartexture2dFrag0CProgramCell
+0E7C1F80	AgcToolkitComputeProgramObject27	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCleartexture2dFrag23CProgramCell
+0E7C1F90	AgcToolkitComputeProgramObject29	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsCleartexture3dCProgramCell
+0E7C1F98	AgcToolkitComputeProgramObject30	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsDccRetile32bppCProgramCell
+0E7C1FA0	AgcToolkitComputeProgramObject31	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsDccRetile64bppCProgramCell
+0E7C1FA8	AgcToolkitComputeProgramObject32	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsDccCleartopixelCProgramCell
+0E7C1FB8	AgcToolkitComputeProgramObject34	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsHtileFixupCProgramCell
+0E7C1FC0	AgcToolkitComputeProgramObject35	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsHtileHisFixupCProgramCell
+0E7C1FC8	AgcToolkitComputeProgramObject36	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsVrsCmaskToTexCProgramCell
+0E7C1FD0	AgcToolkitComputeProgramObject37	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsVrsTexToHtile2bitCProgramCell
+0E7C1FD8	AgcToolkitComputeProgramObject38	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsVrsTexToHtile4bitCProgramCell
+0E7C1FE0	AgcToolkitComputeProgramObject39	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsMemsetUintCProgramCell
+0E7C1FE8	AgcToolkitComputeProgramObject40	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsMemsetUint3CProgramCell
+0E7C1FF0	AgcToolkitComputeProgramObject41	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsMemsetUint3RemCProgramCell
+0E7C1FF8	AgcToolkitComputeProgramObject42	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsMemsetUint3RemUnalignedCProgramCell
+0E7C2000	AgcToolkitComputeProgramObject43	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsMemsetUint4CProgramCell
+0E7C2008	AgcToolkitComputeProgramObject44	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsMemsetUint4RemCProgramCell
+0E7C2010	AgcToolkitComputeProgramObject45	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitCsMemsetUint4RemUnalignedCProgramCell
+0E7C2020	AgcToolkitPixelProgramObject47	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixDummyExp32grPProgramCell
+0E7C2028	AgcToolkitPixelProgramObject48	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixDummyExp32abgrPProgramCell
+0E7C2030	AgcToolkitPixelProgramObject49	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixDummyPProgramCell
+0E7C2038	AgcToolkitPixelProgramObject50	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClearPProgramCell
+0E7C2040	AgcToolkitPixelProgramObject51	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixGenerateMipMaps2dPProgramCell
+0E7C2048	AgcToolkitPixelProgramObject52	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixGenerateMipMaps3dPProgramCell
+0E7C2050	AgcToolkitPixelProgramObject53	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClear32AbgrPProgramCell
+0E7C2058	AgcToolkitPixelProgramObject54	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClear32ArPProgramCell
+0E7C2060	AgcToolkitPixelProgramObject55	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClear32GrPProgramCell
+0E7C2068	AgcToolkitPixelProgramObject56	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClear32RPProgramCell
+0E7C2070	AgcToolkitPixelProgramObject57	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClearFp16AbgrPProgramCell
+0E7C2078	AgcToolkitPixelProgramObject58	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClearSint16AbgrPProgramCell
+0E7C2080	AgcToolkitPixelProgramObject59	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClearSnorm16AbgrPProgramCell
+0E7C2088	AgcToolkitPixelProgramObject60	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClearUint16AbgrPProgramCell
+0E7C2090	AgcToolkitPixelProgramObject61	global	symtab	existing-db-name; requested alias in repeatable comment	AgcToolkitPixClearUnorm16AbgrPProgramCell
