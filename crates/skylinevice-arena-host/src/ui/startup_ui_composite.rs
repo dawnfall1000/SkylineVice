@@ -125,6 +125,30 @@ pub(crate) mod op {
 struct Bound {
     color: usize,
     depth: usize,
+    /// r106: true once this thread rebound the target in this frame through a
+    /// patched site (053084E0 at 018E45CC, the fade binds, the wrapped movie).
+    /// False after the frame reset: the context then still holds the regular
+    /// selection (011EBDD0 / 0113CC76), which never passes through here.
+    /// Carried through push/pop with the binding.
+    explicit: bool,
+}
+
+/// r106: where the binding a draw targets comes from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum BoundSource {
+    /// A rebind recorded on this thread in this frame.
+    Explicit,
+    /// No rebind since the frame began: the regular pass selection.
+    RegularSelection,
+}
+
+impl BoundSource {
+    pub(super) fn describe(self) -> &'static str {
+        match self {
+            Self::Explicit => "explicit rebind",
+            Self::RegularSelection => "regular selection",
+        }
+    }
 }
 
 /// Native replacement for the CPU fields of the absent legacy context.
@@ -146,13 +170,18 @@ impl ThreadRenderState {
                 self.saved.is_empty() && self.wrapped_movie.is_none(),
                 "native thread render state: unbalanced saved binding at frame change"
             );
-            *self = Self {
-                thread: self.thread,
-                frame: Some(frame),
-                ..Self::default()
-            };
+            self.start_frame(Some(frame));
         }
         Ok(())
+    }
+
+    /// New frame: no binding, no rebind (`explicit` false), nothing saved.
+    fn start_frame(&mut self, frame: Option<FrameGeneration>) {
+        *self = Self {
+            thread: self.thread,
+            frame,
+            ..Self::default()
+        };
     }
 
     fn take_dirty(&mut self) -> bool {
@@ -177,8 +206,18 @@ impl ThreadRenderState {
     }
 
     fn bind(&mut self, color: usize, depth: usize, dirty: bool) {
-        self.bound = Bound { color, depth };
+        self.bound = Bound { color, depth, explicit: true };
         self.dirty |= dirty;
+    }
+
+    /// r106: the binding the absent context holds for a draw: the explicit
+    /// rebind when one happened this frame, else the regular pass selection.
+    fn effective(&self, pass_color: usize, pass_depth: usize) -> ((usize, usize), BoundSource) {
+        if self.bound.explicit {
+            ((self.bound.color, self.bound.depth), BoundSource::Explicit)
+        } else {
+            ((pass_color, pass_depth), BoundSource::RegularSelection)
+        }
     }
 }
 
@@ -216,8 +255,16 @@ fn with_state<T>(work: impl FnOnce(&mut ThreadRenderState) -> Result<T>) -> Resu
 
 /// The native binding the thread's absent legacy context would hold at
 /// `+0x124D0`/`+0x12510` (colour, depth), for draws that target it.
+#[allow(dead_code, reason = "r106: draws use effective_bound_target")]
 pub(super) fn bound_target() -> Result<(usize, usize)> {
     with_state(|state| Ok((state.bound.color, state.bound.depth)))
+}
+
+/// r106: the target the absent context holds for a draw, given the regular
+/// pass selection (colour title, depth title or 0): an explicit rebind on this
+/// thread in this frame wins; otherwise the selection itself.
+pub(super) fn effective_bound_target(pass_color: usize, pass_depth: usize) -> Result<((usize, usize), BoundSource)> {
+    with_state(|state| Ok(state.effective(pass_color, pass_depth)))
 }
 
 /// Windows TLS pointer is `TLS + 0x1340`; `TLS-0x28` is the legacy context.
@@ -782,7 +829,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
         }
         let slot = |offset| unsafe { ((ctx + offset) as *const usize).read_unaligned() };
         let count = unsafe { ((ctx + 0x1251C) as *const u32).read_unaligned() };
-        let bound = Bound { color: slot(0x124D0), depth: slot(0x12510) };
+        let bound = Bound { color: slot(0x124D0), depth: slot(0x12510), explicit: true };
         if scene == 0 || count != 1 || bound.color != scene || bound.depth != 0 {
             return Ok(1);
         }
@@ -962,11 +1009,36 @@ mod tests {
             state.bound,
             Bound {
                 color: 0x10,
-                depth: 0
+                depth: 0,
+                explicit: true,
             }
         );
         assert!(state.dirty);
         assert!(state.pop().is_err(), "restore without push must refuse");
+    }
+
+    /// r106: no rebind this frame -> the regular pass selection; an explicit
+    /// bind wins; push/pop carry the flag; a frame reset clears it.
+    #[test]
+    fn effective_binding_follows_the_regular_selection_until_rebound() {
+        let (c, d) = (0x10_0480_2ee0usize, 0x10_0427_d360usize);
+        let mut state = ThreadRenderState::default();
+        assert_eq!(state.effective(c, d), ((c, d), BoundSource::RegularSelection));
+        // Push/pop of the never-rebound state keeps it the selection.
+        state.push();
+        state.bind(0x99, 0, false);
+        assert_eq!(state.effective(c, d), ((0x99, 0), BoundSource::Explicit));
+        state.pop().unwrap();
+        assert_eq!(state.effective(c, d), ((c, d), BoundSource::RegularSelection));
+        // An explicit bind (X, 0) survives a push/pop pair around another bind.
+        state.bind(0x77, 0, true);
+        state.push();
+        state.bind(0x88, 0, true);
+        state.pop().unwrap();
+        assert_eq!(state.effective(c, d), ((0x77, 0), BoundSource::Explicit));
+        // A frame change (reset_for -> start_frame) resets to the selection.
+        state.start_frame(None);
+        assert_eq!(state.effective(c, d), ((c, d), BoundSource::RegularSelection));
     }
 
     #[test]

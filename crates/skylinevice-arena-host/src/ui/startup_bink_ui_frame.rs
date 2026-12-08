@@ -168,6 +168,24 @@ pub(crate) fn recipe_depth_agreement(recipe: u8, index: usize, bound: Option<vk:
     Ok(bound.unwrap_or(vk::Format::UNDEFINED))
 }
 
+/// r106: the quad draws into what the context holds; it must be the UI pass's
+/// colour and depth (0 without). Names the binding's source on refusal.
+pub(super) fn check_quad_target(
+    target: (usize, usize),
+    source: super::composite::BoundSource,
+    color: usize,
+    depth: usize,
+) -> Result<()> {
+    ensure!(
+        target == (color, depth),
+        "bound native target {:#x}/{:#x} ({}) is not the UI colour {color:#x} / depth {depth:#x}",
+        target.0,
+        target.1,
+        source.describe()
+    );
+    Ok(())
+}
+
 /// Four 24-byte records exactly as `081A8CC3..081A8DF2` write them.
 pub(crate) fn quad_vertices(corners: [[f32; 2]; 4], color: u32) -> [u8; VERTEX_STRIDE * VERTEX_COUNT] {
     const UV: [[f32; 2]; 4] = [[0.0, 1.0], [0.0, 0.0], [1.0, 1.0], [1.0, 0.0]];
@@ -736,7 +754,15 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
     let (transforms, projection) = crate::startup_output::camera_constant_blocks(&camera_block);
     let vertices = quad_vertices(call.corners, call.color);
 
-    let target = super::composite::bound_target()?;
+    // r106: the target the absent context holds: an explicit rebind this frame,
+    // else the regular selection (the pass's colour/depth), which stock leaves in
+    // [ctx+124D0]/[ctx+12510] for the ordered-UI draws.
+    let selection = WORKER_CONTEXT.with_borrow(|context| -> Result<(usize, usize)> {
+        let pass = context.first_frame.as_ref().and_then(|f| f.regular_pass.as_ref()).context("missing selected pass")?;
+        let color = pass.color.as_ref().context("missing UI colour")?.0.binding().title;
+        Ok((color, pass.depth.as_ref().map_or(0, |(t, _)| t.binding().title)))
+    })?;
+    let (target, target_source) = super::composite::effective_bound_target(selection.0, selection.1)?;
     let memory = with_startup_device(|instance, physical, _| Ok(unsafe { instance.get_physical_device_memory_properties(physical) }))?;
     let line = with_startup_device(|_, _, device| {
         let mut cache = ROUTE.lock().map_err(|_| anyhow::anyhow!("bink_script_im route lock poisoned"))?;
@@ -769,7 +795,7 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
             let binding = output.binding();
             let output_view = binding.title;
             let depth_view = bound_depth.map_or(0, |(_, title)| title);
-            ensure!(target == (output_view, depth_view), "bound native target {:#x}/{:#x} is not the UI colour {output_view:#x} / depth {depth_view:#x}", target.0, target.1);
+            check_quad_target(target, target_source, output_view, depth_view)?;
             let recipe_format = crate::vk_formats::engine_format_to_vk(recipe_key.title_format, 0)
                 .context("recipe colour format")?.format;
             ensure!(binding.format == recipe_format && binding.samples == vk::SampleCountFlags::TYPE_1,

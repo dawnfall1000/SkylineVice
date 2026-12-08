@@ -922,8 +922,17 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
             })
         }
         Lane::Ui => {
-            let bound =
+            // r106: compare against what the context holds: an explicit rebind this
+            // frame, else the regular pass selection.
+            let selection = crate::startup_worker_context::WORKER_CONTEXT.with_borrow(|ctx| -> Result<(usize, usize)> {
+                let pass = ctx.first_frame.as_ref().and_then(|f| f.regular_pass.as_ref())
+                    .context("missing direct Bink pass")?;
+                let color = pass.color.as_ref().context("missing direct Bink color")?.0.binding().title;
+                Ok((color, pass.depth.as_ref().map_or(0, |(t, _)| t.binding().title)))
+            })?;
+            let (bound, bound_source) =
                 crate::startup_output::startup_regular_ui::startup_ui_context::movie_bound_target(
+                    selection.0, selection.1,
                 )?;
             let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
             crate::startup_worker_context::WORKER_CONTEXT.with_borrow_mut(|ctx| {
@@ -957,7 +966,7 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
                     bound == (binding.title, 0)
                         && binding.samples == vk::SampleCountFlags::TYPE_1
                         && access.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-                    "direct Bink output is not the bound native UI color"
+                    "direct Bink output is not the bound native UI color ({bound_source})"
                 );
                 render(
                     &mut Recording {

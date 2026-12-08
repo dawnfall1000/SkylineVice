@@ -236,6 +236,20 @@ fn recipe_depth_follows_the_bound_pass() {
     assert!(recipe_depth_agreement(0, 0, d32s8).is_ok());
 }
 
+/// r106: the regular selection is admitted; an explicit rebind to another
+/// target is refused naming "explicit".
+#[test]
+fn quad_target_names_the_binding_source() {
+    use super::super::composite::BoundSource;
+    let (c, d) = (0x10_0480_2ee0usize, 0x10_0427_d360usize);
+    check_quad_target((c, d), BoundSource::RegularSelection, c, d).unwrap();
+    check_quad_target((c, d), BoundSource::Explicit, c, d).unwrap();
+    let err = check_quad_target((0x99, 0), BoundSource::Explicit, c, d).unwrap_err().to_string();
+    assert!(err.contains("explicit rebind") && err.contains("0x99/0x0") && err.contains("0x100427d360"), "{err}");
+    let err = check_quad_target((c, 0), BoundSource::RegularSelection, c, d).unwrap_err().to_string();
+    assert!(err.contains("regular selection"), "{err}");
+}
+
 #[test]
 fn lowered_pass_draws_the_source_texture_on_the_real_device() -> Result<()> {
     draw_fixture(false)

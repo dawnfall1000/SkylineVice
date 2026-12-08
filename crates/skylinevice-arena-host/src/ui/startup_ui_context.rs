@@ -30,8 +30,10 @@ mod composite;
 pub(crate) mod bink_ui_frame;
 pub(crate) use composite::prebuild_fade_pipeline;
 // Movie draws target the same ordered UI pass as the surrounding layer.
-pub(crate) fn movie_bound_target() -> anyhow::Result<(usize, usize)> {
-    composite::bound_target()
+// r106: given the regular pass selection (colour title, depth title or 0),
+// an explicit rebind this frame wins; otherwise the selection itself.
+pub(crate) fn movie_bound_target(pass_color: usize, pass_depth: usize) -> anyhow::Result<((usize, usize), &'static str)> {
+    composite::effective_bound_target(pass_color, pass_depth).map(|(target, source)| (target, source.describe()))
 }
 pub(crate) unsafe fn begin_direct_movie(image: usize, target: usize, flags: usize, ba: u64) -> anyhow::Result<u32> {
     let pushed = unsafe { composite::begin_wrapped_movie(image as *const u8, [target, 0, ba as usize, flags])? };
