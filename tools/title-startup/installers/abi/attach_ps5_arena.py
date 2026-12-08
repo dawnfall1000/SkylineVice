@@ -76,6 +76,7 @@ from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_he
 from installers.abi.attach_ps5_heap_slab_retire import EXPORTS as HEAP_SLAB_RETIRE, install_heap_slab_retire
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
 from installers.vkcore.attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
+from installers.post.attach_ps5_deferred_frame_targets import EXPORTS as DEFERRED_FRAME_TARGETS, install_deferred_frame_targets
 from installers.post.attach_ps5_deferred_cpu_recipes import EXPORTS as DEFERRED_CPU_RECIPES, install_deferred_cpu_recipes
 from installers.post.attach_ps5_deferred_tiled import EXPORTS as DEFERRED_TILED, install_deferred_tiled
 from installers.post.attach_ps5_deferred_tiled_cpu import (
@@ -89,6 +90,7 @@ from installers.post.attach_ps5_deferred_gbuffer_fill import EXPORTS as DEFERRED
 from installers.post.attach_ps5_deferred_lighting_targets import EXPORTS as DEFERRED_LIGHTING_TARGETS, install_deferred_lighting_targets
 from installers.post.attach_ps5_deferred_lighting_runtime import EXPORTS as DEFERRED_LIGHTING_RUNTIME, install_deferred_lighting_runtime
 from installers.sched.attach_ps5_row180_descriptor_banks import EXPORTS as ROW180_DESCRIPTOR_BANKS, install_row180_descriptor_banks
+from installers.post.attach_ps5_deferred_lighting_buffers import EXPORTS as DEFERRED_LIGHTING_BUFFERS, install_deferred_lighting_buffers
 from installers.sched.attach_ps5_row180_tiled_buffers import EXPORTS as ROW180_TILED_BUFFERS, install_row180_tiled_buffers
 from installers.sched.attach_ps5_row180_tiled_raw_buffers import EXPORTS as ROW180_TILED_RAW_BUFFERS, install_row180_tiled_raw_buffers
 from installers.sched.attach_ps5_row180_ph_g1 import EXPORTS as ROW180_PH_G1, install_row180_ph_g1
@@ -146,10 +148,12 @@ from installers.post.attach_ps5_row179_avg_luminance import EXPORTS as ROW179_AV
 from installers.post.attach_ps5_row179_blurred_heat import EXPORTS as ROW179_BLURRED_HEAT, install_row179_blurred_heat
 from installers.sched.attach_ps5_row179_depth_of_field import EXPORTS as ROW179_DEPTH_OF_FIELD, install_row179_depth_of_field
 from installers.av.attach_ps5_row179_display_context import EXPORTS as ROW179_DISPLAY_CONTEXT, install_row179_display_context
+from installers.av.attach_ps5_row179_display_direct import EXPORTS as ROW179_DISPLAY_DIRECT, install_row179_display_direct
 from installers.av.attach_ps5_row179_display_direct_suffix import EXPORTS as ROW179_DISPLAY_DIRECT_SUFFIX, install_row179_display_direct_suffix
 from installers.post.attach_ps5_row179_lens_flares import EXPORTS as ROW179_LENS_FLARES, install_row179_lens_flares
 from installers.sched.attach_ps5_row179_lens_recipes import EXPORTS as ROW179_LENS_RECIPES, install_row179_lens_recipes
 from installers.post.attach_ps5_row179_luminance_pyramid import EXPORTS as ROW179_LUMINANCE_PYRAMID, install_row179_luminance_pyramid
+from installers.post.attach_ps5_row179_luminance_resources import EXPORTS as ROW179_LUMINANCE_RESOURCES, install_row179_luminance_resources
 from installers.frame.attach_ps5_nested_display_attachments import EXPORTS as NESTED_DISPLAY_ATTACHMENTS, install_nested_display_attachments
 from installers.frame.attach_ps5_nested_display_buffers import EXPORTS as NESTED_DISPLAY_BUFFERS, install_nested_display_buffers
 from installers.frame.attach_ps5_nested_display_dimensions import EXPORTS as NESTED_DISPLAY_DIMENSIONS, install_nested_display_dimensions
@@ -615,24 +619,24 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         TXD_VIEW_EDGE,
     ) + (
         ROW179_TAA + ROW179_POST_EFFECTS + ROW179_DEPTH_OF_FIELD + ROW179_BLURRED_HEAT + SKIN_FLUSH
-        + ROW179_POSTFX_HISTORY + ROW179_DISPLAY_DIRECT_SUFFIX
+        + ROW179_POSTFX_HISTORY + ROW179_DISPLAY_DIRECT + ROW179_DISPLAY_DIRECT_SUFFIX
         + ROW179_DISPLAY_CONTEXT + ROW179_LENS_FLARES + TRAIL_GEOMETRY
         + ROW179_LENS_RECIPES
         + tuple(name for group in row179_sweep_groups for name in ROW179_SWEEP_EXPORTS[group]
                 if name not in ROW179_POST_EFFECTS)
         + NESTED_DISPLAY_DIMENSIONS + NESTED_DISPLAY_BUFFERS + NESTED_DISPLAY_GRID_BUFFERS
         + ROW179_AVG_LUMINANCE
-        + NESTED_DISPLAY_ATTACHMENTS + ROW179_LUMINANCE_PYRAMID
+        + NESTED_DISPLAY_ATTACHMENTS + ROW179_LUMINANCE_PYRAMID + ROW179_LUMINANCE_RESOURCES
         + ROW180_DEFAULT_BUFFER + ROW180_BINNING + ROW180_BVH + ROW180_BVH_MARKERS + ROW180_GEOMETRY
         + ROW180_MODE2_BUFFERS + ROW180_SYNTHESIZED_BUFFERS + ROW180_PED_METADATA + ROW180_ARENA_CONSUMERS
         + MODE2_GEOMETRY + GEOMETRY_ROTATION + ROW180_STRIDE_TWO + DEPTH_PYRAMID_COMPANION
         + ROW180_PED_SAMPLERS + ROW180_PED_SAMPLER_READERS + ROW180_RENDER_FAMILY + ROW180_ROTATING_BANKS
         + ROW180_LATE_EFFECTS + ROW180_LATE_IM + ROW180_INTERN_ALT + ROW180_NEXT4 + ROW180_VEHICLE_EFFECTS + ROW180_ROPE + INDIRECT_LIGHTING
         + tuple(name for group in row180_effect_groups for name in ROW180_EFFECT_EXPORTS[group])
-        + DEFERRED_CPU_RECIPES + DEFERRED_TILED + DEFERRED_TILED_CPU
+        + DEFERRED_FRAME_TARGETS + DEFERRED_CPU_RECIPES + DEFERRED_TILED + DEFERRED_TILED_CPU
         + (DEFERRED_TILED_BOUNDS if arm_tiled_bounds else ())
         + DEFERRED_GRAPH_RECORDS + ROW180_COMPLETION + DEFERRED_GBUFFER_FILL + DEFERRED_LIGHTING_TARGETS
-        + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS
+        + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
         + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_PH_G1 + ROW180_SCALED_TARGETS
         + ROW180_HAIR_GLOBAL_BUFFERS + ROW180_HAIR_KEY_BANKS
         + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED + ROW181_REST + ROW181_GRID_READBACK + ROW181_TERRAIN_CONSUMERS + ROW181_RIVER
@@ -4324,6 +4328,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_blurred_heat(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_postfx_history(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_row179_display_direct(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_display_direct_suffix(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_display_context(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row179_avg_luminance(scene_code, scene_code_rva, export_iat_rva, app_retarget)
@@ -4339,6 +4344,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_nested_display_grid_buffers(scene_code, scene_code_rva, export_iat_rva,
                                         app_retarget, read_instructions)
     install_row179_luminance_pyramid(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_row179_luminance_resources(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_trail_intersect_geometry(scene_code, scene_code_rva, export_iat_rva,
                                      app_retarget, read_instructions)
 
@@ -4473,6 +4479,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_ph_g3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08fix(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)  # byte checks only
     install_row180_c09_bind(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_deferred_frame_targets(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_cpu_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_tiled(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                             read_instructions)
@@ -4486,6 +4493,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_deferred_lighting_runtime(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_descriptor_banks(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                     read_instructions)
+    install_deferred_lighting_buffers(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_tiled_buffers(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions,
                                   exclude=(MASK_FENCE_SITE,) if arm_tiled_bounds else ())

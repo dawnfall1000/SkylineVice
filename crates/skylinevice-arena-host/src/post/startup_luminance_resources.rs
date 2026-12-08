@@ -9,6 +9,10 @@
 //!
 //! A native pass that needs one of these buffers reads the engine cell and resolves the record
 //! through the shared root front ([`luminance_buffer`]).
+//!
+//! The reader loads of the bank whose stock continuation reaches the thread render context or an
+//! AGC import keep their fence (recipe class 4, phase-3 debt): [`skylinevice_guard_luminance_resource_reader`]
+//! refuses only while a bank cell holds a record with a native half.
 use crate::startup_prim_rawview::{RootBacking, resolve_root};
 use anyhow::Result;
 use ash::vk;
@@ -52,6 +56,44 @@ pub(crate) fn luminance_buffer(
     Ok(backing.map(|backing| Arc::new(LuminanceBuffer { backing })))
 }
 
+/// Bank cells stock fills: the six `01BC6540` backings and the typed-root / raw-view /
+/// structured records of both buffer regions.
+const CELLS: [usize; 23] = [
+    8, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x40, 0x48, 0x50, 0x58, 0x60, 0x68, 0x70, 0x78, 0x80,
+    0x88, 0x350, 0x358, 0x360, 0x368, 0x370, 0x378,
+];
+
+/// The first bank cell whose engine record has a native half in a shared registry.
+fn native_cell(image: usize) -> Result<Option<(usize, usize)>> {
+    for offset in CELLS {
+        let record = unsafe { ((image + *BANK + offset) as *const usize).read_unaligned() };
+        if record == 0 {
+            continue;
+        }
+        if crate::startup_prim_texfamily::resolve_backing(image, record).is_some()
+            || resolve_root(image, record)?.is_some()
+        {
+            return Ok(Some((offset, record)));
+        }
+    }
+    Ok(None)
+}
+
+/// Reader fence at a stock load of the bank (ESI = ELF site). 0: stock continues. 2: the
+/// reader would hand a natively owned record to the render context (named refusal).
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_guard_luminance_resource_reader(image: usize, site: u32) -> u32 {
+    sv_core::startup_guard_log::effect_bridge_result("guard luminance resource reader", || {
+        if let Some((offset, record)) = native_cell(image)? {
+            anyhow::bail!(
+                "average-luminance reader at ELF {site:#010x} needs a native binding: receiver +{offset:#x} record {record:#x} is native"
+            );
+        }
+        Ok(0)
+    })
+    .unwrap_or(2)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -61,5 +103,11 @@ mod tests {
             sv_core::sym!("Row179SweepRow179SweepGlobal23") + 0x10000,
             "PE RVA of ELF 0BF03728"
         );
+    }
+
+    #[test]
+    fn fenced_cells_are_the_stock_receiver_slots() {
+        assert!(super::CELLS.windows(2).all(|w| w[0] < w[1]));
+        assert!(super::CELLS.iter().all(|offset| offset % 8 == 0 && *offset <= 0x378));
     }
 }

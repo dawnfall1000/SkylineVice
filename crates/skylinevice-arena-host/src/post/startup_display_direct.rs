@@ -8,9 +8,14 @@
 //!
 //! [`display_root`] is the registry lookup for native consumers: engine cell -> wrapper ->
 //! backing (`wrapper+8`) -> transient texture published under that backing.
+//!
+//! The frame-binding readers (their stock continuation reaches the thread render context) keep
+//! their fence (recipe class 4, phase-3 debt): [`skylinevice_guard_display_direct_use`] refuses
+//! only while the slot's record has a native image.
 
 use crate::startup_output::startup_transient_transition::{TEXTURES, TransientTexture};
 use anyhow::{Context, Result};
+use sv_core::startup_guard_log::effect_bridge_result;
 use std::sync::Arc;
 
 const PE_SHIFT: usize = 0x10000;
@@ -58,4 +63,21 @@ pub(crate) fn display_root(image: *const u8, slot: usize) -> Result<Option<Arc<D
             texture,
         })
     }))
+}
+
+/// Reader fence at a stock frame-binding path (ESI = ELF slot, EDX = ELF site). 0: stock
+/// continues. 2: the reader would hand a natively owned display root to the render context.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_guard_display_direct_use(
+    image: *const u8,
+    slot: usize,
+    site: usize,
+) -> u32 {
+    effect_bridge_result("guard direct display frame binding", || {
+        if display_root(image, slot)?.is_some() {
+            anyhow::bail!("display root at {slot:#x} needs a native frame binding at ELF {site:#x}");
+        }
+        Ok(0)
+    })
+    .unwrap_or(2)
 }

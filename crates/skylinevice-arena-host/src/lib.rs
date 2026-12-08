@@ -464,7 +464,6 @@ pub(crate) mod startup_mode2_structured_bank;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
 mod sched;
 pub(crate) use sv_frame::startup_regular_targets;
-#[allow(dead_code)] // Bound by the row 179 native startup and render cuts.
 #[path = "post/startup_taa_transient_pair.rs"]
 mod startup_taa_transient_pair;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
@@ -472,6 +471,8 @@ mod startup_taa_transient_pair;
 pub(crate) mod startup_display_direct;
 #[path = "post/startup_display_context.rs"]
 pub(crate) mod startup_display_context;
+#[path = "post/startup_deferred_frame_targets.rs"]
+pub(crate) mod startup_deferred_frame_targets;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
 #[path = "post/startup_deferred_lighting_targets.rs"]
 pub(crate) mod startup_deferred_lighting_targets;

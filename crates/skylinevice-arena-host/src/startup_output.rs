@@ -135,6 +135,8 @@ pub(crate) mod startup_trail_geometry;
 pub(crate) mod startup_row180_geometry;
 #[path = "post/startup_indirect_lighting.rs"]
 mod startup_indirect_lighting;
+#[path = "post/startup_indirect_lighting_resources.rs"]
+mod startup_indirect_lighting_resources;
 #[path = "sched/startup_pending181_mirror.rs"]
 mod startup_pending181_mirror;
 #[path = "sched/startup_particle_effects.rs"]
