@@ -9,6 +9,11 @@
 //! objects; none reads the legacy context, calls AGC or a renderer resource
 //! primitive (orchestrator IDA read, two call levels; deeper levels and the
 //! virtual targets inside `0397B960` / `08AFFB90` are unverified).
+//!
+//! r125 (AGENTS.md "Let the game's code run"): this is an observer only. The
+//! validator `skylinevice_validate_app_listeners` always admits the stock walk
+//! and logs, once per distinct shape, what `check_listener_list` reports as
+//! differing from the mapped startup shape.
 
 use anyhow::{Result, bail, ensure};
 
@@ -74,7 +79,8 @@ fn describe(mem: &impl Words, ids: &ListenerIds, node: usize, row: [usize; 4]) -
     )
 }
 
-/// The whole list check. `head` = `[first, last, count, w3]`; `old`/`new` are
+/// Describe how the list differs from the mapped shape (`Err` = the
+/// difference). Never used to refuse (r125). `head` = `[first, last, count, w3]`; `old`/`new` are
 /// the settings words at +0x3E4; `final_enable` the byte at receiver3+8.
 pub(crate) fn check_listener_list(
     mem: &impl Words,

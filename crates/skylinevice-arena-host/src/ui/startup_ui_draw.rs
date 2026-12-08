@@ -329,12 +329,17 @@ impl UiDirectDispatch {
                 && word(batch, 0x40)? == self.primitive.get(),
             "not the selected single-batch ordinary UI dispatch at 00513FC3"
         );
+        // r125: the HAL class is described, not required; the branch
+        // conditions below select what the native draw records (KEEP-a).
         let vtable = word(hal, 0)?;
+        let mapped = vtable != 0
+            && word(vtable, 0x118).ok() == method(sv_core::sym!("UiContextAdmitNoWorkDrawSite124") + 0x10000).ok()
+            && word(vtable, 0x380).ok() == method(sv_core::sym!("UiDrawSite08CF8080") + 0x10000).ok();
+        if !mapped {
+            sv_core::startup_guard_log::observe_once("direct UI draw HAL methods", vtable as u64, || format!("HAL {hal:#x} vtable {vtable:#x}; continues"));
+        }
         ensure!(
-            vtable != 0
-                && word(vtable, 0x118)? == method((sv_core::sym!("UiContextAdmitNoWorkDrawSite124") + 0x10000))?
-                && word(vtable, 0x380)? == method((sv_core::sym!("UiDrawSite08CF8080") + 0x10000))?
-                && dword(hal, 0x5c)? & 0x28 == hal_flags
+            dword(hal, 0x5c)? & 0x28 == hal_flags
                 && dword(self.primitive.get(), 0x40)? != 0
                 && dword(batch, 0x28)? != 2,
             "not the nonempty ordinary direct UI draw branch at 01A21276"
@@ -447,8 +452,9 @@ mod batch_tests {
             );
             fields.0.insert(addr, before);
         }
+        // r125: an unreadable or foreign HAL method is described, not refused.
         fields.0.remove(&0x60380);
-        assert!(d.check_selected(&fields).is_err());
+        d.check_selected(&fields)?;
         Ok(())
     }
 }

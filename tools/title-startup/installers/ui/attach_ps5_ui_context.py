@@ -614,7 +614,7 @@ def build_end_join(base, iat):
     t = _Thunk(base, va + SHIFT, original, {"begin": iat})
     t.emit("4883bba09b000000")              # live command context: stock restore
     t.rel("0f85", "stock")
-    _check_caller(t, "reject")
+    # r125: no caller test; op 2 retires whatever receipt the frame holds.
     # (image, HAL, parent RBP, op 2)
     t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
     t.emit(b"\xb9" + struct.pack("<I", 2))
@@ -637,9 +637,11 @@ def build_child_begin(base, op, iat):
     t.rel("0f85", "stock")
     # r78: [HAL+258] is the CPU MatrixState of an initialised HAL (InitHAL), not a
     # second console context; the begin windows read only +9BA0.
-    t.rel("488d05", caller + SHIFT)
-    t.emit("48394508")                      # exact frame of this begin
-    t.rel("0f85", "reject")
+    # r125 (AGENTS.md "Let the game's code run"): no caller test; the bridge
+    # serves any route (it records a native receipt when the ordered parent
+    # resolves) and the console window stays skipped. `caller` (the mapped
+    # route) is kept for the byte checks and the Rust description.
+    del caller
     # (image, HAL, frame RBP, op)
     t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
     t.emit(b"\xb9" + struct.pack("<I", op))
@@ -727,7 +729,9 @@ def build_viewport_draw_frontier(base, end_draw_iat=None):
     t.rel("0f85", "stock")
     t.emit("4883bba09b000000")
     t.rel("0f85", "stock")
-    _admit_no_work_draw(t)
+    # r125: the restore flush (00513832) draws through the same 01A1FFA0 owner
+    # (draw_chain walks to the ordered parent); no no-work-only admission.
+    t.rel("e9", "stock")
     if end_draw_iat is not None:
         t.at("end_flush")
         t.emit("4c8b5d004d85db")               # end RBP
@@ -762,10 +766,15 @@ def _log_frontier(t, va):
         if target == "reject":
             t.fixups[index] = (offset, "frontier_log")
     t.at("frontier_log")
-    # (image, op 2, ELF site): skylinevice_sf_hal_init logs and returns 2.
+    # (image, op 2, ELF site): skylinevice_sf_hal_init records the site. r125
+    # (AGENTS.md "Let the game's code run"): 1 = observed, continue stock; only
+    # the sites whose stock continuation dereferences the absent console
+    # context (KEEP-b) return 2 and stop.
     t.emit(b"\xba" + struct.pack("<I", va) + b"\xbe\x02\x00\x00\x00")
     t.image()
     t.call("frontier_log")
+    t.emit("83f801")
+    t.rel("0f84", "stock")
     t.rel("e9", "reject")
 
 

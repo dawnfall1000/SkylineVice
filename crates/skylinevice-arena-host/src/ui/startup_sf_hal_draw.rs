@@ -792,7 +792,11 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_draw(
         ensure!(image != 0 && !regs.is_null() && rbp != 0, "missing Scaleform draw frame");
         let hal: usize = rd(rbp - 0xb0);
         ensure!(hal != 0 && rd::<usize>(hal + HAL_CONTEXT) == 0, "Scaleform draw with a console context");
-        ensure!(rd::<usize>(hal) == image + PE + sv_core::sym!("RetailFrameCleanupVtableA"), "Scaleform draw on an unrecognised HAL");
+        // r125: HAL class described, not required.
+        if rd::<usize>(hal) != image + PE + sv_core::sym!("RetailFrameCleanupVtableA") {
+            let vt = rd::<usize>(hal);
+            sv_core::startup_guard_log::observe_once("Scaleform draw HAL class", vt as u64, || format!("HAL {hal:#x} vptr {vt:#x}; continues"));
+        }
         match op {
             OP_CONST => {
                 // 01A20D76: the constant owner is [HAL+2560]; only the HAL itself is mapped.

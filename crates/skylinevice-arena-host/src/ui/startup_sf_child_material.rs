@@ -207,10 +207,14 @@ pub(super) unsafe fn fill_parent(image: usize, fill: usize) -> Result<usize> {
 /// `01A23A60` frame -> (`01A1FFA0` frame, ordered parent frame).
 unsafe fn material_chain(image: usize, rbp: usize) -> Result<(usize, usize)> {
     ensure!(rbp != 0, "missing material frame");
-    ensure!(
-        unsafe { read::<usize>(rbp + 8) } == image + material_return(),
-        "Scaleform material selection has another caller"
-    );
+    if unsafe { read::<usize>(rbp + 8) } != image + material_return() {
+        // r125: another caller of the selection; the draw frame above it still
+        // names the ordered parent (draw_chain walks to it).
+        let caller = unsafe { read::<usize>(rbp + 8) }.wrapping_sub(image + PE);
+        sv_core::startup_guard_log::observe_once("Scaleform material selection caller", caller as u64, || {
+            format!("01A23A60 called from {caller:#010x}")
+        });
+    }
     let draw: usize = unsafe { read(rbp) };
     let parent = unsafe { draw_chain(image, draw)? };
     Ok((draw, parent))
@@ -226,76 +230,54 @@ unsafe fn material_chain(image: usize, rbp: usize) -> Result<(usize, usize)> {
 /// explicit-state dispatch `00514190` (`005141C6`, return `005141CB`), whose
 /// frame returns to `00512F40` (return `00512F42`) in the same parent.
 unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
+    // r125 (AGENTS.md "Let the game's code run"): the route from the draw to its
+    // ordered parent (ring 00512F1B / 005141C6, complex-mesh emits 0051407F /
+    // 005129B4, viewport and other batch flushes) is not a gate. The native
+    // inputs are keyed by the ordered parent frame (00512B40, return 018E4B82):
+    // walk the saved-RBP chain to it. An unlisted route is described once; only
+    // a draw with no ordered parent above it (its native target and begin state
+    // cannot be resolved: KEEP-a) is refused.
     ensure!(draw != 0, "missing ordered draw frame");
-    let draw_ret: usize = unsafe { read(draw + 8) };
-    let ring = if draw_ret == image + draw_return() {
-        unsafe { read::<usize>(draw) }
-    } else if draw_ret == image + PE + sv_core::sym!("SfHalComplexDrawReturn") {
-        let emit: usize = unsafe { read(draw) };
-        ensure!(emit != 0, "complex-mesh draw without its emit frame");
-        let emit_ret: usize = unsafe { read(emit + 8) };
-        if emit_ret == image + PE + FLUSH_COMPLEX_EMIT_RETURN {
-            // r99: the batch flush 005126D0 drew a complex-mesh item from its draw
-            // loop (005129B4). Its frame returns to the ordered parent's 00513490
-            // (00513495); the parent returns to 018E4B82 in both ordered passes
-            // (018E469B / 018E473A). The end flush (00511EE8) and the restore flush
-            // (00513832) callers are not admitted here.
-            let flush: usize = unsafe { read(emit) };
-            ensure!(
-                flush != 0 && unsafe { read::<usize>(flush + 8) } == image + PE + VIEWPORT_FLUSH_RETURN,
-                "flush complex-mesh emit 005129B4 is outside the ordered parent's 00513490"
-            );
-            let parent: usize = unsafe { read(flush) };
-            ensure!(
-                parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
-                "flush complex-mesh emit is outside the ordered parent"
-            );
-            return Ok(parent);
+    let parent_ret = image + (*PARENT_RETURN_RVA);
+    let known = [
+        image + draw_return(),
+        image + ring_return(),
+        image + PE + sv_core::sym!("SfHalComplexDrawReturn"),
+        image + PE + sv_core::sym!("SfHalComplexEmitReturn"),
+        image + PE + sv_core::sym!("SfHalExplicitRingReturn"),
+        image + PE + sv_core::sym!("SfHalNestedDispatchReturn"),
+        image + PE + FLUSH_COMPLEX_EMIT_RETURN,
+        image + PE + VIEWPORT_DRAW_RETURN,
+        image + PE + VIEWPORT_FLUSH_RETURN,
+    ];
+    let mut route = Vec::new();
+    let mut frame = draw;
+    for _ in 0..DRAW_CHAIN_LIMIT {
+        if frame == 0 || frame % 8 != 0 {
+            break;
         }
-        ensure!(
-            emit_ret == image + PE + sv_core::sym!("SfHalComplexEmitReturn"),
-            "complex-mesh draw is outside the ring's item emit 0051407F and the flush emit 005129B4 (emit returns to {:#x})",
-            emit_ret.wrapping_sub(image + PE)
-        );
-        unsafe { read::<usize>(emit) }
-    } else if draw_ret == image + PE + VIEWPORT_DRAW_RETURN {
-        // r87: the display's viewport batch flush 005126D0 (call 005128DD, return
-        // 005128E2), called by the ordered parent 00512B40 at 00513490 (return
-        // 00513495). Its frame's saved RBP is the parent frame itself.
-        let flush: usize = unsafe { read(draw) };
-        ensure!(
-            flush != 0 && unsafe { read::<usize>(flush + 8) } == image + PE + VIEWPORT_FLUSH_RETURN,
-            "viewport batch draw 005128DD is outside the ordered parent's 00513490"
-        );
-        let parent: usize = unsafe { read(flush) };
-        ensure!(
-            parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
-            "viewport batch flush is outside the ordered parent"
-        );
-        return Ok(parent);
-    } else {
-        bail!("material draw is not the ordered ring draw 00513FC3, the complex-mesh emit 01A1FE91 or the viewport batch draw 005128DD");
-    };
-    ensure!(ring != 0, "missing ordered ring frame");
-    let ring_ret: usize = unsafe { read(ring + 8) };
-    let parent = if ring_ret == image + ring_return() {
-        unsafe { read::<usize>(ring) }
-    } else if ring_ret == image + PE + sv_core::sym!("SfHalExplicitRingReturn") {
-        let dispatch: usize = unsafe { read(ring) };
-        ensure!(
-            dispatch != 0 && unsafe { read::<usize>(dispatch + 8) } == image + PE + sv_core::sym!("SfHalNestedDispatchReturn"),
-            "explicit-state ring dispatch is outside the ordered parent's 00512F40"
-        );
-        unsafe { read::<usize>(dispatch) }
-    } else {
-        bail!("ordered draw is outside the ordered ring 00512F1B / 005141C6");
-    };
-    ensure!(
-        parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
-        "ordered ring is outside the ordered parent"
-    );
-    Ok(parent)
+        let ret: usize = unsafe { read(frame + 8) };
+        if ret == parent_ret {
+            if route.iter().any(|r| !known.contains(r)) {
+                let words: Vec<usize> = route.iter().map(|r: &usize| r.wrapping_sub(image + PE)).collect();
+                let key = words.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, w| (h ^ *w as u64).wrapping_mul(0x100_0000_01b3));
+                sv_core::startup_guard_log::observe_once("Scaleform draw route to the ordered parent", key, || {
+                    format!("return words {words:#x?} below 018E4B82; drawn with the parent's native inputs")
+                });
+            }
+            return Ok(frame);
+        }
+        route.push(ret);
+        frame = unsafe { read(frame) };
+    }
+    bail!(
+        "Scaleform draw has no ordered parent (00512B40, return 018E4B82) within {DRAW_CHAIN_LIMIT} frames: return words {:#x?}",
+        route.iter().map(|r| r.wrapping_sub(image + PE)).collect::<Vec<_>>()
+    )
 }
+
+/// Frames walked from a draw to its ordered parent.
+const DRAW_CHAIN_LIMIT: usize = 16;
 
 /// `01A23A60` with `[hal+9BA0] == 0`. Registers at the cut: RCX = HAL,
 /// R13 = interface, RAX = effect, EDX = pass index, RBP = `01A238B0` frame.
@@ -320,16 +302,33 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_material(
             "Scaleform material interface is not the HAL's own (03F78D4D)"
         );
         let fill = unsafe { read::<usize>(rbp + 8) } == image + fill_material_return();
-        let (draw, parent) = if fill {
-            unsafe { fill_chain(image, hal, rbp)? }
-        } else {
-            let (draw, parent) = unsafe { material_chain(image, rbp)? };
-            ensure!(
-                unsafe { read::<usize>(draw - 0xb0) } == hal
-                    && unsafe { read::<usize>(draw - 0xc8) } == interface,
-                "ordered draw frame does not own this material interface"
-            );
-            (draw, parent)
+        // r125 (AGENTS.md "Let the game's code run"): the caller route is not a
+        // gate. A material selected by a caller whose ordered parent cannot be
+        // resolved rejoins 01A23A99 (the console half stays skipped) without a
+        // native material; a later draw of it then refuses for its missing
+        // native inputs (KEEP-a), not this selection.
+        let chain = (|| -> Result<(usize, usize)> {
+            if fill {
+                unsafe { fill_chain(image, hal, rbp) }
+            } else {
+                let (draw, parent) = unsafe { material_chain(image, rbp)? };
+                ensure!(
+                    unsafe { read::<usize>(draw - 0xb0) } == hal
+                        && unsafe { read::<usize>(draw - 0xc8) } == interface,
+                    "ordered draw frame does not own this material interface"
+                );
+                Ok((draw, parent))
+            }
+        })();
+        let (draw, parent) = match chain {
+            Ok(pair) => pair,
+            Err(error) => {
+                let caller = unsafe { read::<usize>(rbp + 8) }.wrapping_sub(image + PE);
+                sv_core::startup_guard_log::observe_once("Scaleform material selection route", caller as u64, || {
+                    format!("01A23A60 caller {caller:#010x}: {error:#}; rejoined without a native material")
+                });
+                return Ok(1);
+            }
         };
         ensure!(unsafe { read::<u32>(hal + 0x5c) } & 4 != 0, "material outside an active begin (flag 4)");
 
@@ -487,17 +486,18 @@ mod r87_viewport_route {
         let flush = [parent.as_ptr().addr(), image + PE + 0x0051_3495];
         let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e2];
         assert_eq!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap(), parent.as_ptr().addr());
-        // Another caller of 005126D0 (00513832) or a foreign parent is refused.
+        // r125: another caller of 005126D0 (00513832) or an unlisted draw return
+        // still reaches the ordered parent: drawn, the route is only described.
         let other = [parent.as_ptr().addr(), image + PE + 0x0051_3832];
         let draw = [other.as_ptr().addr(), image + PE + 0x0051_28e2];
-        assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err());
+        assert_eq!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap(), parent.as_ptr().addr());
+        let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e3];
+        assert_eq!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap(), parent.as_ptr().addr());
+        // No ordered parent above the draw (KEEP-a): refused, naming the route.
         parent[1] = 0;
         let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e2];
-        assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err());
-        // Unknown draw return: named refusal.
-        let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e3];
         let error = unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap_err().to_string();
-        assert!(error.contains("viewport batch draw 005128DD"), "{error}");
+        assert!(error.contains("no ordered parent") && error.contains("0x5128e2"), "{error}");
     }
 
     /// r99: stock (stock-r92 mat_sel 0x100E, cm_kind 4/9, draw_ent) reaches the
@@ -525,19 +525,17 @@ mod r87_viewport_route {
         link(&mut draw, &emit, at(0x01a1_fe96));
         let got = unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap();
         assert_eq!(got, parent.as_ptr().addr());
-        // The restore flush 00513832 and the end flush 00511EE8 are refused.
+        // r125: the restore flush 00513832, the end flush 00511EE8 and an
+        // unlisted emit caller reach the same parent: drawn.
         for other in [0x0051_3832usize, 0x0051_1ee8] {
             link(&mut flush, &parent, at(other));
-            assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err(), "{other:#x}");
+            assert_eq!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap(), parent.as_ptr().addr(), "{other:#x}");
         }
-        // A foreign parent is refused.
         link(&mut flush, &parent, at(0x0051_3495));
+        link(&mut emit, &flush, at(0x0051_2000));
+        assert_eq!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap(), parent.as_ptr().addr());
+        // A foreign parent (no 018E4B82 frame above the draw) is refused.
         parent[1] = at(0x0040_0000);
         assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err());
-        // An unknown emit caller is named.
-        parent[1] = at(0x018e_4b82);
-        link(&mut emit, &flush, at(0x0051_2000));
-        let err = unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap_err().to_string();
-        assert!(err.contains("0x512000"), "{err}");
     }
 }
