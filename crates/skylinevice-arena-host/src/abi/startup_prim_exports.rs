@@ -114,6 +114,18 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(
     unsafe { tex::skylinevice_prim_texfamily(image, frame, which) }
 }
 
+/// r167: entry hook of RebuildRetailStreamedTextureView 0133FEE0 (`backing`, `request`,
+/// `ret` = the caller's return word). Uploads the resident chain; stock always continues.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_streamed_texture_view(
+    image: usize,
+    backing: usize,
+    request: usize,
+    ret: usize,
+) -> u32 {
+    unsafe { sv_prim::startup_streamed_texture::skylinevice_streamed_texture_view(image, backing, request, ret) }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_retire(
     image: usize,

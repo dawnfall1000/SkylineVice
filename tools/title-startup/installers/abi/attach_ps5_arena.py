@@ -204,6 +204,7 @@ from installers.prim.attach_ps5_prim_keyedtarget import EXPORTS as PRIM_KEYEDTAR
 from installers.prim.attach_ps5_prim_keyedextra import EXPORTS as PRIM_KEYEDEXTRA, install_prim_keyedextra
 from installers.prim.attach_ps5_prim_keyedroot import EXPORTS as PRIM_KEYEDROOT, install_prim_keyedroot
 from installers.prim.attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily
+from installers.prim.attach_ps5_streamed_texture_view import EXPORT as STREAMED_TEXTURE_VIEW, install_streamed_texture_view
 from installers.sched.attach_ps5_row180_c06c09 import install_row180_c06c09
 from installers.sched.attach_ps5_row180_c06c09_readers import install_row180_c06c09_readers
 from installers.sched.attach_ps5_row180_c08_readers import install_row180_c08_readers
@@ -701,6 +702,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (b"skylinevice_adopt_scene_attachment",)  # r84 stock 0386A690 records adopted as scene attachments 3/7; append only
         + (b"skylinevice_sf_texture_plane",)  # r124 null-context Scaleform texture plane (01A22D20 guards B/C); append only
         + NATIVE_AMPR  # r152 native libSceAmpr provider (PLT entries); append only
+        + (STREAMED_TEXTURE_VIEW,)  # r167 0133FEE0 streamed-texture view entry; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4592,6 +4594,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row189_vfx_vbuffer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # texfamily: after vfx_vbuffer; 01BCBCD0 is hooked at entry+8 (ph_g5 anchors its first 8 bytes).
     install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r167: 0133FEE0 entry (no other installer byte-checks its prologue).
+    install_streamed_texture_view(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c06c09(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)  # byte checks only
     install_row180_c06c09_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)  # byte checks only
     install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

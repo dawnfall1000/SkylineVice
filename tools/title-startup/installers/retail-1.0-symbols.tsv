@@ -11417,3 +11417,8 @@ RegularResourceBookkeepingResume	site	0x0113cd8b	16	8b055b4ce709488d0d484ce70944
 AlternateResourceBookkeeping_tls	site	0x0113da07	9	64488b042500000000	r160 RenderRetailRegularCallback alternate route: mov rax, fs:[0] before the access bookkeeping (baseline: converter TLS shim)
 AlternateResourceBookkeepingCut	site	0x0113da30	15	c68724210100014809c1e8511e10ff	r160 alternate route [ctx+12124]=1; or rcx,rax; call 0023F890: guarded, skipped when ctx is null
 AlternateResourceBookkeepingResume	site	0x0113da3f	16	488bb560ffffffbf0100000031d2e8ee	r160 resume after the alternate-route bookkeeping (mov rsi,[rbp-0xA0])
+RebuildRetailStreamedTextureView	function	0x0133fee0	16	554889e54157415641554154534881ec	r167 0133FEE0(backing, request ViewReq): rebuilds the inline console view of a streamed texture backing after its pages hold texels (CPU descriptor encoding, 0133EEE0); PC: entry hook skylinevice_streamed_texture_view uploads the resident chain natively, stock continues
+StreamedTextureViewCallDeferredReleaseA	site	0x002edeee	5	e8ed1f0501	r167 002EDA50 second loop: call 0133FEE0 after installing the pages (return 002EDEF3)
+StreamedTextureViewCallDeferredReleaseB	site	0x002ee879	5	e862160501	r167 002EDA50: call 0133FEE0 (return 002EE87E)
+StreamedTextureViewCallCreateBackingA	site	0x0300521c	5	e8bfac33fe	r167 03004DA0: call 0133FEE0 (return 03005221)
+StreamedTextureViewCallCreateBackingB	site	0x030053c0	5	e81bab33fe	r167 03004DA0: call 0133FEE0 (return 030053C5); the 0300519x..030053C0 arm zeroes +8/+84/+92/+12&0xFFF first (pages released)

@@ -61,6 +61,8 @@ static REGISTER_COMPOSITION_SERVICES: extern "C" fn() = {
 };
 #[path = "startup_texfamily_initial_upload.rs"]
 mod texfamily_initial_upload;
+#[path = "startup_streamed_texture_upload.rs"]
+mod streamed_texture_upload;
 
 /// The title initializes and publishes its own allocator after this call.
 #[unsafe(no_mangle)]
@@ -90,6 +92,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
         },
     );
     startup_prim_texfamily::register_initial_upload(texfamily_initial_upload::upload);
+    startup_prim_texfamily::register_streamed_upload(streamed_texture_upload::upload);
     startup_prim_texfamily::register_retirement_observers(
         |image, backing, vk_image| {
             startup_ui_texture::retire_backing(image, backing);

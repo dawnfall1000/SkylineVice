@@ -21,6 +21,7 @@ pub mod startup_prim_textureview;
 pub mod startup_prim_typedgrid;
 pub mod startup_prim_viewlists;
 pub mod startup_rawview_pool;
+pub mod startup_streamed_texture;
 pub mod startup_reader_chokes;
 pub mod startup_reader_draws;
 pub mod startup_state_registry;
