@@ -115,6 +115,8 @@ mod startup_null_sink;
 pub(crate) use sv_prim::startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
 mod startup_stream_entry;
+#[path = "abi/startup_ampr_exports.rs"]
+mod startup_ampr_exports;
 #[path = "abi/startup_scene_retire_facade.rs"]
 pub(crate) mod startup_scene_retire;
 #[path = "abi/startup_archive_mount.rs"]

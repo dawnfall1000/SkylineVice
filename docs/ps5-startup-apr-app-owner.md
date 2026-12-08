@@ -1,6 +1,6 @@
 # PS5 startup APR command bank and streaming-memory owner
 
-> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock on the executing base (KytyPS5 `libAmpr`). See [AMPR memory](ps5-ampr-memory.md#stock-allocator-on-the-bases-ampr). Kept as history.
+> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock over the native libSceAmpr provider. See [AMPR memory](ps5-ampr-memory.md#native-ampr-provider-r152). Kept as history.
 
 
 The normal replay reached the first app command-bank call at ELF `0x06F65748` after the renderer returned and the app's `+0xD0` dispatch completed. The first static consumer of that bank is the **400 MiB streaming-memory request** at `0x06542BCC`. It precedes FXDB opening and can submit memory work before it returns. The coordinator's replay stops before the bank call. Pool creation, the 400 MiB request, and the mounted FXDB device still need live confirmation. [Coordinator capture](../target/ps5-fxdb-app-device-inputs-coordinator.log) · [Native AMPR owner](ps5-ampr-memory.md)

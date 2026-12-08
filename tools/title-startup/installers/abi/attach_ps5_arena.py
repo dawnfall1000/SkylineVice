@@ -26,6 +26,7 @@ from installers.quality import attach_ps5_quality_live as quality_live
 from installers.abi import attach_ps5_return_words as return_words
 from installers.ui import attach_ps5_bink_frames as bink_frames
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
+from installers.stream.attach_ps5_native_ampr import EXPORTS as NATIVE_AMPR, install_native_ampr
 from installers.prim.attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
 from installers.sched.attach_ps5_row180_default_buffer import EXPORTS as ROW180_DEFAULT_BUFFER, install_row180_default_buffer
 from installers.sched.attach_ps5_row180_arena_consumers import EXPORTS as ROW180_ARENA_CONSUMERS, install_row180_arena_consumers
@@ -698,6 +699,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (b"skylinevice_adopt_regular_target",)  # r78 stock 0386A690 records adopted as regular targets; append only
         + (b"skylinevice_adopt_scene_attachment",)  # r84 stock 0386A690 records adopted as scene attachments 3/7; append only
         + (b"skylinevice_sf_texture_plane",)  # r124 null-context Scaleform texture plane (01A22D20 guards B/C); append only
+        + NATIVE_AMPR  # r152 native libSceAmpr provider (PLT entries); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1080,14 +1082,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
          FONT_TEXTURE_THUNK, "49c706000000004489e031d2", None),
         (pe_sym("SelectAtlasTextTechnique"), pe_sym("ArenaAttachSite571"),
          "45c98138e03d8fef1a4d1f9969b93dd4db5456fb52350ff0cf5314023fd81f6a",
-         FONT_TECHNIQUE_THUNK, "48c74318000000004889df4889c6", 152),
+         FONT_TECHNIQUE_THUNK, "48c74318000000004889df4889c6", b"skylinevice_finish_startup_font"),
         (pe_sym("publish_startup_helvetica_font"), pe_sym("ArenaAttachSite573"),
          "5974d46b14f98e6d822c695316448acf746bd8fca5a3ed524d8a506329fe0710",
-         FONT_PUBLICATION_THUNK, "4889c74889de", 160),
+         FONT_PUBLICATION_THUNK, "4889c74889de", b"skylinevice_publish_startup_font"),
     ):
         payload_code = bytearray.fromhex(code)
         if bridge is not None:
-            payload_code += b"\xff\x15" + struct.pack("<i", va + iat + bridge - (thunk + len(payload_code) + 6))
+            payload_code += b"\xff\x15" + struct.pack("<i", va + iat + 8 * names.index(bridge) - (thunk + len(payload_code) + 6))
             payload_code += bytes.fromhex("84c07504cd410f0b")
         payload_code += b"\xe9" + struct.pack("<i", end - (thunk + len(payload_code) + 5))
         at = file_offset(thunk, len(payload_code))
@@ -1393,12 +1395,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Keep both real stack frames. The first call publishes the resource tail,
     # then the stock cookie and RET run before the caller publishes early im.
     for start, end, import_slot, digest in (
-        (pe_sym("StopBeforeRetailDefaultViewConsumersAfterLiveUploads"), pe_sym("reference___stack_chk_guard_1bc4e60"), 248, "3477263994521b92587b27c0dce1abad477c38b8abd7eb6b7dcdce4c3e5b6dec"),
-        (pe_sym("resolve_im_effect_again_after_auxiliary_owner"), pe_sym("GuardNextRetailPostTailInitializer"), 256, "779e27890d3f1f436c831a1edee77075ffdc40eccd496f4d6749567a30f60ce3"),
+        (pe_sym("StopBeforeRetailDefaultViewConsumersAfterLiveUploads"), pe_sym("reference___stack_chk_guard_1bc4e60"), b"skylinevice_publish_default_tail", "3477263994521b92587b27c0dce1abad477c38b8abd7eb6b7dcdce4c3e5b6dec"),
+        (pe_sym("resolve_im_effect_again_after_auxiliary_owner"), pe_sym("GuardNextRetailPostTailInitializer"), b"skylinevice_publish_early_im", "779e27890d3f1f436c831a1edee77075ffdc40eccd496f4d6749567a30f60ce3"),
     ):
         code = bytearray()
         emit_rip(start, b"\x48\x8d\x3d", 0)
-        emit_rip(start, b"\xff\x15", va + iat + import_slot)
+        emit_rip(start, b"\xff\x15", va + iat + 8 * names.index(import_slot))
         code.extend(bytes.fromhex("84c07504cd410f0b"))
         jump(start, end)
         replace_instructions(start, end, digest, code)
@@ -4295,6 +4297,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     scheduler_mode.install(scene_code, scene_code_rva, export_iat_rva(scheduler_mode.EXPORT),
                            read_instructions, app_retarget)
+    # r152: the title's libSceAmpr and libkernel APR-execution imports go to the native
+    # provider (sv_stream_bridge::ampr_provider). The PLT entries are their only callers.
+    install_native_ampr(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     # The ordered UI renderer has an actual viewport descriptor and no legacy
     # GPU context. Keep the CPU clipping setup and its later stock predicates.

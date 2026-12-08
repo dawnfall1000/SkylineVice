@@ -215,7 +215,7 @@ impl PoolGuest for LiveGuest {
 }
 
 /// Size of the title's AMPR streaming range `[base, base + 0x617000000)`; the
-/// base is the stock `[0E546058]` (r152: the executing base's libAmpr range).
+/// base is the stock `[0E546058]` (r152: the native AMPR provider's window).
 pub(crate) const STREAMING_WINDOW_BYTES: usize = 0x6_1700_0000;
 
 /// Create both pools (texture first, as stock) and log one line.

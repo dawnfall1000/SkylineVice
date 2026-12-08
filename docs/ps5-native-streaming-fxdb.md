@@ -1,6 +1,6 @@
 # Mounted startup FXDB through native IOCP
 
-> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock on the executing base (KytyPS5 `libAmpr`). See [AMPR memory](ps5-ampr-memory.md#stock-allocator-on-the-bases-ampr). Kept as history.
+> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock over the native libSceAmpr provider. See [AMPR memory](ps5-ampr-memory.md#native-ampr-provider-r152). Kept as history.
 
 
 The pinned retail startup selects `platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb`, opens it through the mounted device, allocates the title CPU destination, and requests `0x1A433C` bytes. The raw mounted reader supplies the physical range dynamically. For this dump the backing resolves to APR file ID 11 and offset `0x0E980000` in the local `shaders.rpf`. The bridge requires the captured stream, device, member handle, requested length, and destination to match. It accepts the extracted launch stage only when the pinned APR resolver returns the same backing ID and length for the staged file. [Raw path trace](../target/ps5-fxdb-physical-pass11.log)

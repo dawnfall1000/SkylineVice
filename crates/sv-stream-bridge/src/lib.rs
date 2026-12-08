@@ -3,11 +3,13 @@
 //! surface layout and eager texture uploads. Depends on sv-core, sv-vkcore and
 //! skylinevice-native-streaming only.
 //!
-//! r152: streaming memory and file reads are stock title code on the executing
-//! base (Kyty libAmpr). This crate owns no streaming memory and no read lanes.
+//! r152: the title's streaming allocator and its AppApr lanes are stock title
+//! code. Under them, `ampr_provider` is the native libSceAmpr provider (AMPR
+//! window, AMM/APR command buffers, residency, IOCP file reads).
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 
+pub mod ampr_provider;
 pub mod startup_archive_stream;
 pub mod startup_eager_texture_host;
 pub mod startup_full_effect_io;
