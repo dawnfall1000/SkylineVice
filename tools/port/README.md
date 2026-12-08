@@ -28,7 +28,7 @@ and refuse any entry whose status is not `ok`.
 * Modules: `unwrap_self.py Z:/Games/GTAVIPS5/sce_module/{libc,libSceNpCppWebApi}.prx` reproduces
   `target/ps5-boot-input/sce_module/*` byte for byte (verified 2026-12-07).
 * PE: the pinned relinker (`target/anyps5-current-full`, AnyPS5 `184c5100`) run as in
-  `docs/ps5-boot-architecture.md` reproduces `target/ps5-boot-current/retail.exe`
+  `docs/history/ps5-boot-architecture.md` reproduces `target/ps5-boot-current/retail.exe`
   `f0936493…c2c4` byte for byte (verified 2026-12-07, 36 s). `pe_bias_check.py`: text 97.3 %,
   rodata 100 % of sampled windows equal at `+0x10000` (the misses are relinker rewrites).
 

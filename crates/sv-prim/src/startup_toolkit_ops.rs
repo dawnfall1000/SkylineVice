@@ -912,7 +912,7 @@ pub fn copy_image_raw(
 // ------------------------------------------- MaterializeColorTargetClear
 
 /// Selection fields of a clear record as `00264050` / the caller of
-/// `001945B0` normalise them (docs/ps5-clear-contract.md, "Selection, range
+/// `001945B0` normalise them (docs/history/ps5-clear-contract.md, "Selection, range
 /// and sample writes"): first layer = bits [5,15] of the low word, layer count
 /// = bits [21,31], first mip = bits [0,3], mip count = bits [16,19]; the final
 /// indices are inclusive (first + count - 1). Static reading of the doc'd
@@ -977,7 +977,7 @@ pub fn lower_op(rec: &mut Recording<'_>, image_base: usize, op: ToolkitOp<'_>) -
 // ------------------------------------------------- default clear (draw) owner
 
 /// Engine format bytes (view + 0x13) and the pixel program the stock draw
-/// selects for them (ELF 0x022EDE80 switch; docs/ps5-default-clear-pipelines.md).
+/// selects for them (ELF 0x022EDE80 switch; docs/history/ps5-default-clear-pipelines.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PixelKind {
     Int32,

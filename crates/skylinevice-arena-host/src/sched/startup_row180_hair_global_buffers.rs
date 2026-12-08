@@ -1,6 +1,6 @@
 //! Row 180 hair tail B, part 1: the two global buffer/view pairs of retail
-//! ELF 08B895E0 (docs/ps5-row180-hair-resource-tails.md §B and
-//! docs/ps5-row180-hair-history-transfer.md).
+//! ELF 08B895E0 (docs/history/ps5-row180-hair-resource-tails.md §B and
+//! docs/history/ps5-row180-hair-history-transfer.md).
 //!
 //! | index | root / alias cells | root call → store | alias call → store | stride, tag |
 //! |---|---|---|---|---|

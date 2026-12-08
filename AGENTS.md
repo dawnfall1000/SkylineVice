@@ -3,8 +3,8 @@
 ## Scope and executing base
 
 - **Replaced at the engine:** only the renderer (resources, descriptors, views, command spans, shader/state, GPU memory) and input (native SDL3, `crates/sv-input`). Everything else (kernel, threads, files, libc, audio, save data, system services) runs through the executing base.
-- **Executing base:** moving from AnyPS5 to KytyPS5 (github KytyPS5/KytyPS5, vendored at `third_party/KytyPS5`, pinned `d3e3251`; in progress, not yet in this tree). AnyPS5 (`external/AnyPS5`) remains the base until the switch lands. This is private educational use, so upstream licensing does not constrain how the base is used. Boundary inventory: `target/wk-r71-kytybound/{boundary.tsv,kyty-execution.md}` (730 imports: 475 real, 42 stub, 213 missing in Kyty). See [executing base](docs/executing-base.md).
-- **Boot and discovery:** see [boot how-to](docs/boot-howto.md), [discovery boots](docs/discovery-boots.md), and [PROGRESS.md](PROGRESS.md) for the stop log.
+- **Executing base:** moving from AnyPS5 to KytyPS5 (github KytyPS5/KytyPS5, vendored at `third_party/KytyPS5`, pinned `d3e3251`; in progress, not yet in this tree). AnyPS5 (`external/AnyPS5`) remains the base until the switch lands. This is private educational use, so upstream licensing does not constrain how the base is used. Boundary inventory: `target/wk-r71-kytybound/{boundary.tsv,kyty-execution.md}` (730 imports: 475 real, 42 stub, 213 missing in Kyty). See [executing base](docs/design/executing-base.md).
+- **Boot and discovery:** see [boot how-to](docs/howto/boot-howto.md), [discovery boots](docs/howto/discovery-boots.md), and [PROGRESS.md](PROGRESS.md) for the stop log.
 
 ## Rapid iteration
 
@@ -54,7 +54,7 @@ Recover startup from the PS5 retail executable. Use the Scarlett trace to invest
 
 For the first rendering milestone, execution must come through normal title startup to the verified retail engine graphics initializer or its counterpart in a native rebuild. RVA `0x19F4DF0` identifies the Scarlett initializer in Series 1.0.2.1. Identify the retail initializer independently. A direct invocation, forced success return, or standalone host frame cannot establish this milestone.
 
-Discovery boots (null sink, stub returns, AGC sink) exist only to reach presentation and trace producers; they never replace a native owner. See [discovery boots](docs/discovery-boots.md). Keep SDK matching, disassembly, and startup tracing in development tools. Prefer build-time resolution of known engine operations. Keep instrumentation and validation readbacks off the normal frame path, and measure performance claims on the integrated workload.
+Discovery boots (null sink, stub returns, AGC sink) exist only to reach presentation and trace producers; they never replace a native owner. See [discovery boots](docs/howto/discovery-boots.md). Keep SDK matching, disassembly, and startup tracing in development tools. Prefer build-time resolution of known engine operations. Keep instrumentation and validation readbacks off the normal frame path, and measure performance claims on the integrated workload.
 
 ## Canonical IDA database
 
@@ -71,4 +71,4 @@ Maintain a named IDA database per build. Keep PS5 findings in `_decomp/ps5-retai
 - Decode CPU-consumed data into RAM. Feed GPU-bound bytes through budgeted, persistently mapped Vulkan upload slices with timeline-based retirement and barriers for the actual consumer. Upload raw bytes or decode a verified codec. Keep GPU-only data device-local. Track file completion, decoded visibility and GPU last use as distinct events.
 - Use the Proton GPU decode dispatch architecture for verified independent GDeflate tiles. Batch tile regions and prefer `VK_EXT_memory_decompression`, then `VK_NV_memory_decompression`, with capability-gated compute and CPU fallbacks.
 - Compare DirectStorage to RAM when read submission dominates. Pursue RTX IO SDK or D3D12 interop experiments only if same-workload measurements show a win. Allow a local, versioned packed cache when repeated, verified conversions justify its space and build cost.
-- Compare the same world ranges and consumer work. Measure p99 first-use delay, missed frame deadlines, CPU and GPU time, and bytes read and uploaded. Report normal title startup and replay separately. See [Vulkan world streaming](docs/vulkan-world-streaming.md).
+- Compare the same world ranges and consumer work. Measure p99 first-use delay, missed frame deadlines, CPU and GPU time, and bytes read and uploaded. Report normal title startup and replay separately. See [Vulkan world streaming](docs/design/vulkan-world-streaming.md).

@@ -1,7 +1,7 @@
 //! r53-z1: one native owner for the engine's 21 sampled default-texture slots and for every
 //! stock reader of `(T# address - [0E7911F8]) >> 5` (ELF VAs; PE RVA = VA + 0x10000).
 //!
-//! Stock (docs/ps5-startup-default-textures.md, retail ELF): `01BC4120` constructs each default
+//! Stock (docs/history/ps5-startup-default-textures.md, retail ELF): `01BC4120` constructs each default
 //! through `01BC7E10(key, desc, 0, 2, source, usage 8)`. Usage bit 8 makes a 128-byte object: a
 //! 96-byte backing (vtable `0A398C50`, refcount word `+0x46`) whose `+0x28` points at the
 //! embedded sampled view at `+0x60`; the view's `+0x18` is the console T# address inside the

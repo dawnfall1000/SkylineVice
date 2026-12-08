@@ -261,7 +261,7 @@ def run(dll_path):
         return bytes(4) + bytes(slot) + bytes(0x44 - 12)
     putp(base + COLOR_T + 0x44 * COLOR_OFF, colour_key([0, 2, 1, 1, 2, 1, 1, 15]))
     putp(base + COLOR_T + 0x44 * COLOR_ALPHA, colour_key([1, 5, 6, 1, 5, 6, 1, 15]))
-    putp(base + COLOR_T + 0x44 * COLOR_IM, colour_key([1, 7, 8, 1, 7, 8, 1, 7]))       # docs/ps5-im-untextured-program.md
+    putp(base + COLOR_T + 0x44 * COLOR_IM, colour_key([1, 7, 8, 1, 7, 8, 1, 7]))       # docs/history/ps5-im-untextured-program.md
     putp(base + DEPTH_T + 0x18 * 2, bytes(24))
     NO_CULL = bytes([3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0])
     putp(base + RASTER_T + 0x10 * 1, NO_CULL)

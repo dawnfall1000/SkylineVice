@@ -1,6 +1,6 @@
 //! Native Vulkan owner and null-slot ABI for retail ELF 040B98F0, mode 1.
 //!
-//! Evidence: docs/ps5-row180-hair-resource-tails.md §A and target/hairA-consumers.md.
+//! Evidence: docs/history/ps5-row180-hair-resource-tails.md §A and target/hairA-consumers.md.
 //! The empty-frame +30 attach is a CPU recorder receipt, not a GPU binding or clear.
 //! No GPU commands may reference this bank until consumers retain its generation
 //! in FrameCommands through the actual last-use receipt.

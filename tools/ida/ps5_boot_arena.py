@@ -143,7 +143,7 @@ FINDINGS = {
     0x851CA50: ("psr_check_registration_loop_limit", bytes.fromhex("4981fc0c0800000f"),
                 "The name-offset cursor advances by four bytes to 0x80C, or 515 records."),
     0x63EF440: ("InitUnitQuadGeometry", bytes.fromhex("554889e541574156"),
-                "Verified static counterpart to Scarlett InitUnitQuadGeometry using matching geometry data and row writer. See docs/ps5-comparison.md. Execution during the native boot remains unobserved."),
+                "Verified static counterpart to Scarlett InitUnitQuadGeometry using matching geometry data and row writer. See docs/history/ps5-comparison.md. Execution during the native boot remains unobserved."),
     0x64D4662: ("call_initialize_unit_quad_geometry", bytes.fromhex("e8d9adf1ffc4c17c"),
                 "Original caller initializes the unit box first, then the unit quad, then publishes each geometry object through separate global stores."),
     0x85267F0: ("ResolveResourcePointersWithNullFallback", bytes.fromhex("554889e541574156"),
@@ -209,7 +209,7 @@ DATA_FINDINGS = {
                  "Output shader pointer table indexed by registration ID from the embedded PSR catalog."),
 }
 
-# Retail ELF guards from docs/ps5-renderer-continuation.md and docs/ps5-clear-contract.md.
+# Retail ELF guards from docs/history/ps5-renderer-continuation.md and docs/history/ps5-clear-contract.md.
 # These code addresses are ELF VAs. The pinned PE uses a separate RVA mapping
 # and rewrites the FS loads at 0x085442D8 and 0x0854452E.
 # Overlapping entries use the longer original-byte guard. Existing findings are
@@ -517,8 +517,8 @@ RENDERER_CLEAR_DATA_FINDINGS = {
 }
 
 
-# Static ELF guards and roles from docs/ps5-ampr-memory.md and
-# docs/ps5-startup-target-resources.md. Literal data guards share this table.
+# Static ELF guards and roles from docs/engine/ps5-ampr-memory.md and
+# docs/history/ps5-startup-target-resources.md. Literal data guards share this table.
 STREAMING_TARGET_FINDINGS = {
     0x08544375: ("InitializeStreamingMemoryStage", bytes.fromhex("48833ddb1c000600754d4889dfe8d935e4fb"),
                  "Duplicate owner is a trap. The retail stage builds a CPU buddy allocator over a 24.359375 GiB virtual window and contributes 6.08984375 GiB of physical capacity without mapping a resource."),
@@ -664,7 +664,7 @@ DATA_REFERENCE_FIELD_OFFSETS = {
 LITERAL_DATA_FINDINGS = {0x09C7A2DC, 0x09AB0FD0, 0x09AB0C60, 0x09EC5AB0}
 
 
-# Original ELF guards for docs/ps5-renderer-tls-owner.md and the post-device
+# Original ELF guards for docs/history/ps5-renderer-tls-owner.md and the post-device
 # producer and stop witnessed in target/ps5-post-device-coordinator.log.
 TLS_POST_DEVICE_FINDINGS = {
     0x0854399C: ("renderer_call_agc_device_setup", bytes.fromhex("e8ff42fdff"),
@@ -808,7 +808,7 @@ TLS_POST_DEVICE_DATA_FINDINGS = {
 
 
 # Original ELF producer, consumer and teardown evidence from
-# docs/ps5-primary-companion-view.md. The pinned Windows run witnesses native
+# docs/history/ps5-primary-companion-view.md. The pinned Windows run witnesses native
 # creation at the outer device stage. Retail frame-side usage remains static.
 COMPANION_VIEW_FINDINGS = {
     0x0852199C: ("output_slot_load_color_view_backing", bytes.fromhex("498b7d08"),
@@ -876,7 +876,7 @@ COMPANION_VIEW_DATA_FINDINGS = {
 
 
 # Original ELF guards and static binding evidence from
-# docs/ps5-aggregate-buffer-binding.md. The newer diagnostic skips the
+# docs/history/ps5-aggregate-buffer-binding.md. The newer diagnostic skips the
 # aggregate publications and stops at the first default-shader constructor.
 AGGREGATE_BUFFER_FINDINGS = {
     0x0851990D: ("agc_allocate_aligned_command_storage", bytes.fromhex("ff10"),
@@ -983,7 +983,7 @@ AGGREGATE_BUFFER_DATA_FINDINGS = {
 }
 
 
-# Retail ELF evidence from docs/ps5-default-clear-pipelines.md.
+# Retail ELF evidence from docs/history/ps5-default-clear-pipelines.md.
 DEFAULT_CLEAR_FINDINGS = {
     0x0851C8D5: ("device_call_default_clear_program_owner", bytes.fromhex("e8f6d542fb"),
                  "Device helper enters the embedded program owner at 0x03949ED0."),
@@ -1255,7 +1255,7 @@ def default_clear_annotations():
     return code, data, literals
 
 
-# Retail ELF evidence from docs/ps5-post-ampr-context-producers.md.
+# Retail ELF evidence from docs/history/ps5-post-ampr-context-producers.md.
 POST_AMPR_FINDINGS = {
     0x0854448A: ("renderer_lookup_sixth_default_configuration", bytes.fromhex("e8311ffef9"),
                  "Last of six default clear configuration interner calls before the camera owner."),
@@ -1443,7 +1443,7 @@ POST_AMPR_DATA_FINDINGS = {
 }
 
 
-# Retail ELF evidence from docs/ps5-post-ampr-default-lookups.md.
+# Retail ELF evidence from docs/history/ps5-post-ampr-default-lookups.md.
 POST_AMPR_LOOKUP_WINDOWS = (
     (0x085443CE, 198, "d49ef1c6c223ad15c31258bebfbeaeb9c19f99c9deedd001bffff892db118058"),
     (0x025263C0, 1994, "53111a11a5c2926dab369a7035d91a2a48c9d673ef7608563dbeea6a2bde8651"),
@@ -1611,8 +1611,8 @@ POST_AMPR_LOOKUP_FORMAT_FINDINGS = {
 }
 
 
-# Retail ELF evidence from docs/ps5-upscaler-boundary.md and
-# docs/ps5-startup-state-defaults.md.
+# Retail ELF evidence from docs/design/ps5-upscaler-boundary.md and
+# docs/history/ps5-startup-state-defaults.md.
 STARTUP_STATE_WINDOW = (
     0x08543BD1, 1799, "53e28fc79f022ab04c06ad25d9161d114387b0b37fc4875125a78365c5b767e6",
 )
@@ -1934,8 +1934,8 @@ def guarded_relocation_annotations():
             yield ea, (name, f"{note} ELF R_X86_64_RELATIVE at file offset {offset:#x} resolves to {target:#x}.")
 
 
-# Retail evidence from docs/ps5-upscaler-resource-producers.md and
-# docs/ps5-startup-stencil-defaults.md.
+# Retail evidence from docs/history/ps5-upscaler-resource-producers.md and
+# docs/history/ps5-startup-stencil-defaults.md.
 STARTUP_STENCIL_WINDOWS = (
     (0x08543DD8, 208, "715f36e96aadbde3d5bfb1ebc9d45ae92badca77555add9dc48391d560284668"),
     (0x02F3473D, 481, "ae1104f760c1c97718a21cd96a86341856f46d46069c93d076f257e1e9f5359f"),
@@ -2145,7 +2145,7 @@ UPSCALER_STENCIL_DATA_FINDINGS = {
 }
 
 
-# Retail evidence from docs/ps5-startup-sampler-default.md and pinned
+# Retail evidence from docs/engine/ps5-startup-sampler-default.md and pinned
 # coordinator startup captures. All byte guards refer to original ELF VAs.
 STARTUP_SAMPLER_WINDOWS = (
     (0x085440A3, 74, "57fa2b2fb35508ebf71c44aeff919639669dd2693741844d5e707c3775e7a08e"),
@@ -2343,8 +2343,8 @@ STARTUP_SAMPLER_DATA_FINDINGS = {
 }
 
 
-# Retail evidence from docs/ps5-startup-camera-continuation.md and
-# docs/ps5-startup-text-owner.md. Guards use original ELF bytes.
+# Retail evidence from docs/history/ps5-startup-camera-continuation.md and
+# docs/history/ps5-startup-text-owner.md. Guards use original ELF bytes.
 CAMERA_TEXT_WINDOWS = (
     (0x0853EBA0, 4582, "16c8e2bb1b14babb0cd159e15487ec176073868be1234440ffed570befe89ec5"),
     (0x0196B950, 1243, "4069a8eb0884a372331b005a16432377c5a45dd1773d769a70caaa30c1c37edd"),
@@ -2708,7 +2708,7 @@ CAMERA_ATLAS_DATA_FINDINGS = {
 }
 
 
-# Original and pinned evidence from docs/ps5-after-atlas-render-producer.md.
+# Original and pinned evidence from docs/history/ps5-after-atlas-render-producer.md.
 RENDERER_INITIALIZER_TAIL_WINDOW = (
     0x085446E5, 0x6D, "dfba83ec4f30d4a3182b63b187a5115df06ba2345aa449c1c0f91bcfaa660f91",
 )
@@ -3106,8 +3106,8 @@ FIRST_FRAME_FXDB_DATA_FINDINGS = {
 }
 
 
-# Retail evidence from docs/ps5-startup-apr-app-owner.md,
-# docs/ps5-startup-fxdb-runtime.md and docs/ps5-native-effect-db.md.
+# Retail evidence from docs/engine/ps5-startup-apr-app-owner.md,
+# docs/history/ps5-startup-fxdb-runtime.md and docs/history/ps5-native-effect-db.md.
 APP_APR_RELOCATIONS = (
     (0x0B593B10, 0x0A28F9D0, 0x083FA0A0, "AppAprConstructLaneSlot",
      "Device vtable +0x218. Allocates reusable paired lane storage and CPU record."),
@@ -3401,7 +3401,7 @@ MOUNTED_FXDB_DATA_FINDINGS = {
                  "The staged preflight requires zero before calling the native owner and bypasses the original reference initialization on success."),
 }
 
-# Retail evidence from docs/ps5-native-effect-registry.md and the normal pinned
+# Retail evidence from docs/history/ps5-native-effect-registry.md and the normal pinned
 # replay in target/ps5-native-fxdb-semantics-coordinator.log.
 FXDB_SEMANTIC_FINDINGS = {
     0x085480CB: ("PublishNativeSemanticRegistryAtFxdbHandoff", bytes.fromhex("4189472841894724"),
@@ -3562,8 +3562,8 @@ FXDB_SEMANTIC_DATA_FINDINGS = {
 }
 
 
-# Retail evidence from docs/ps5-fxdb-stage-readiness.md and
-# docs/ps5-native-im-resources.md. Isolated writer and Vulkan evidence are
+# Retail evidence from docs/history/ps5-fxdb-stage-readiness.md and
+# docs/history/ps5-native-im-resources.md. Isolated writer and Vulkan evidence are
 # recorded at their original producer boundaries.
 FXDB_STAGE_READINESS_FINDINGS = {
     0x085483E0: ("ReadFirstRetailFxdbStageFamily", bytes.fromhex("e8bbd4fbff"),
@@ -3846,7 +3846,7 @@ PRIMARY_OUTPUT_IM_DATA_FINDINGS = {
 
 
 # Retail sampled-default operations witnessed in the normal staged texture replay
-# and the static rectangle route from docs/ps5-im-untextured-program.md.
+# and the static rectangle route from docs/history/ps5-im-untextured-program.md.
 DEFAULT_TEXTURE_RECTANGLE_FINDINGS = {
     0x01BC4461: ("UploadLiveRetailDefaultWhite2d", bytes.fromhex("e8aa390000"),
                  "Normal stage replaced the stock 0x01BC7E10 call. Native default 0, key 0x3EB2F795D1A81BC6, kind 1, RGBA8 UNORM, source FF FF FF FF. Published after its renderer queue fence and returned AL=1."),
@@ -5392,7 +5392,7 @@ SCENE_FINAL_FINDINGS = {
     0x042385FF: ("CreateRetailSceneReconstructionDepthBacking", bytes.fromhex("e80cf898fd"),
                  "Stock backing factory call. Pass 4 captured format 0x14 and usage 0x148 at the replacement ingress, then stopped on validation. Pass 5 corrected the descriptor pointer and created the 1280x720 depth attachment. See target/ps5-startup-scene-final-pass5.log."),
     0x0423866A: ("PublishRetailSceneReconstructionDepth", bytes.fromhex("4c893db71dce07"),
-                 "Stock stores the selected reconstruction depth view to 0x0BF1A428. PSML input +0x08 reads the same slot at 0x038420D7. See docs/ps5-upscaler-resource-producers.md."),
+                 "Stock stores the selected reconstruction depth view to 0x0BF1A428. PSML input +0x08 reads the same slot at 0x038420D7. See docs/history/ps5-upscaler-resource-producers.md."),
     0x042386AA: ("CreateRetailSceneFirstWritableFloatTarget", bytes.fromhex("e891de98fd"),
                  "Pass 5 created the 1280x720 format-0x29 usage-0x88 target and writable companion. Companion publication at 0x04238713. See target/ps5-startup-scene-final-pass5.log."),
     0x04238713: ("PublishRetailSceneFirstWritableFloatView", bytes.fromhex("488905161dce07"),
@@ -5612,7 +5612,7 @@ SCENE_FINAL_FINDINGS = {
     0x04238636: ("CreateRetailSceneReconstructionDepthView", bytes.fromhex("e8151c99fd"),
                  "Stock depth view constructor for the backing from 0x042385FF. Publishes to 0x0BF1A428 at 0x0423866A. The reconstruction resource analysis links the slot to the scene depth and TAA sampling paths."),
     0x038420D7: ("ReadRetailSceneReconstructionDepthForPsml", bytes.fromhex("488b154a836d08"),
-                 "Static reads the depth view at 0x0BF1A428 for PSML. See docs/ps5-upscaler-resource-producers.md."),
+                 "Static reads the depth view at 0x0BF1A428 for PSML. See docs/history/ps5-upscaler-resource-producers.md."),
     0x038420FD: ("PublishRetailSceneDepthToPsmlInputs", bytes.fromhex("48899424980d0000"),
                  "Static stores the selected depth view to engine reconstruction input +0x08."),
     0x062E6F1C: ("WriteRetailSceneDepthDescriptorToPsmlPacket", bytes.fromhex("48898568ffffff"),
@@ -7524,7 +7524,7 @@ TXD_MOUNT_DESCRIPTOR_DATA_FINDINGS = {
     0x0A398DE0: (0x00AC41FA, bytes.fromhex("488d0ddf4b8d09"), 3, "RetailTextureSampledAuxiliaryVtable",
                  "Stock auxiliary vtable published before view normalization. The later native-views capture witnessed the token in auxiliary +0x18."),
     0x09D4ED38: (0x01342F9E, bytes.fromhex("488d0d93bda008"), 3, "RetailSampledTextureFormatSwitch",
-                 "Static signed relative jump table indexed by engine format minus 2. The 18 checked engine/hardware pairs are 0A/47, 1C/38, 1D/82, 22/1D, 29/16, 31/0E, 36/0D, 38/07, 3D/01, 47/A9, 48/AA, 4A/AB, 50/AF, 53/B1, 57/38, 5F/B3, 62/B5 and 63/B6. See docs/ps5-txd-sampled-view.md for exact Vulkan formats and channel routing."),
+                 "Static signed relative jump table indexed by engine format minus 2. The 18 checked engine/hardware pairs are 0A/47, 1C/38, 1D/82, 22/1D, 29/16, 31/0E, 36/0D, 38/07, 3D/01, 47/A9, 48/AA, 4A/AB, 50/AF, 53/B1, 57/38, 5F/B3, 62/B5 and 63/B6. See docs/history/ps5-txd-sampled-view.md for exact Vulkan formats and channel routing."),
     0x09E8DEB8: (0x0021980A, bytes.fromhex("488d0da746c709"), 3, "RetailTextureLayoutSampleModeTable",
                  "Stock description sample byte at +0x09 selects this table. The explicit tile byte at +0x08 remains separate."),
     0x09E8DF00: (0x01BCC554, bytes.fromhex("4c8d0da5192c08"), 3, "RenderConfigurationFormatMap",

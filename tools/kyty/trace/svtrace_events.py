@@ -1,4 +1,4 @@
-"""Loader for svtrace captures (docs/kyty-trace.md, 'Event schema').
+"""Loader for svtrace captures (docs/howto/kyty-trace.md, 'Event schema').
 
 A capture is a directory ``cap-<seq>-flip<n>/`` holding ``events.jsonl`` and
 ``meta.json``; ``probes.jsonl`` lives next to the captures in the trace root.

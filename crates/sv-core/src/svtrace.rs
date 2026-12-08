@@ -1,4 +1,4 @@
-//! SkylineVice side of the svtrace ground-truth tracer (docs/kyty-trace.md,
+//! SkylineVice side of the svtrace ground-truth tracer (docs/howto/kyty-trace.md,
 //! "Arena emitter").
 //!
 //! Native owners record `native.draw`, `native.clear`, `native.dispatch`,

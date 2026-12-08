@@ -14,7 +14,7 @@
 //! replayed stock. Nothing is written into console pools, and no guest slot is fabricated: a record's
 //! descriptor pointer is a token owned by this registry (`TOKEN_MAGIC`).
 //!
-//! Admission (cut rework phase 1, r205; docs/renderer-cut-rework.md): one native owner serves every
+//! Admission (cut rework phase 1, r205; docs/design/renderer-cut-rework.md): one native owner serves every
 //! caller, decided by the primitive's arguments (description, usage flags, cfg/seed shape, existing
 //! object, view request). Arguments the native half does not serve run the stock primitive and are
 //! logged once (`decline`); Vulkan exhaustion maps to the primitive's own stock failure result.

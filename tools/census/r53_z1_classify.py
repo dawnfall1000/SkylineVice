@@ -51,7 +51,7 @@ KNOWN_CALLEES = {
 ABI_NOISE = {0x08F66530, 0x08F66540}
 # Stock writers whose stores the arena NOPs and this owner republishes.
 OWNER_STORE_FUNCS = {0x01BC4120}
-# Engine renderer teardown (docs/ps5-startup-default-textures.md, Teardown).
+# Engine renderer teardown (docs/history/ps5-startup-default-textures.md, Teardown).
 TEARDOWN = [(0x084E5400, 0x084E5900)]
 
 

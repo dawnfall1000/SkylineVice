@@ -541,7 +541,7 @@ def run(elf, baseline, stage, dll_path):
             return sampler_key(rng.choice((0, 0, 3)), axes, rng.choice((0.0, 0.0, 0.5, -0.25, 1.75, -5.0, 9.0)),
                                rng.randrange(0, 40), rng.randrange(0, 11), flags, border)
 
-        # one default-startup key (docs/ps5-startup-sampler-default.md): repeat, linear, mip linear
+        # one default-startup key (docs/engine/ps5-startup-sampler-default.md): repeat, linear, mip linear
         default = bytes.fromhex('00010101' '00000000' '01011500' '00000000' '00000000' '00000000' '00000000'
                                 '00000000' '00004041')
         assert len(default) == 36

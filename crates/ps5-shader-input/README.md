@@ -27,7 +27,7 @@ let payload = shader.payload();
 | SHA-256 of header followed by payload | `1a52cde39fcaecae8395f5b3b8d3a2972759b92f20b0451bb0c40c83ede30160` |
 | SHA-256 of declared payload | `6b4bb7e6a3c2bb67978f7ce7bf358fd267935325ca752c7cda696af749c94cff` |
 
-The retail toolkit constructor creates the shader object from these ELF addresses. The clear materialization helper binds that object before the conditional dispatch. [Retail clear-to-pixel evidence](../../docs/ps5-first-shader-pass.md)
+The retail toolkit constructor creates the shader object from these ELF addresses. The clear materialization helper binds that object before the conditional dispatch. [Retail clear-to-pixel evidence](../../docs/history/ps5-first-shader-pass.md)
 
 ## Archived CollectTriangles
 
@@ -44,7 +44,7 @@ The retail toolkit constructor creates the shader object from these ELF addresse
 | SHA-256 of length-prefixed name through payload | `08c6cbd5baa06c34ac79b145113ecc4a60243353cbc8be54551ff2c0bbc5d15d` |
 | SHA-256 of declared payload | `5721ba81c38a42caf720583070dcf39cda72e55310906a19d656ffdf6571b499` |
 
-The resolver reads 6,156 bytes at the pinned offset. It checks the archive length, wrapper and AGC stage, record and register-array bounds, and the complete record digest. The digest covers the metadata as well as the payload. Integrity checking at runtime is scoped to the selected record. A read-only development check also matched the full archive digest in the census documentation. The PSR catalog covers embedded ELF programs referenced by ELF virtual address. This prototype resolves the separate archived TriangleCollection program using physical file offsets. [Census parser](../../tools/census/ps5-shader-census.py) · [Retail shader evidence](../../docs/ps5-shaders.md) · [PSR catalog](../../evidence/ps5-psr-catalog.tsv)
+The resolver reads 6,156 bytes at the pinned offset. It checks the archive length, wrapper and AGC stage, record and register-array bounds, and the complete record digest. The digest covers the metadata as well as the payload. Integrity checking at runtime is scoped to the selected record. A read-only development check also matched the full archive digest in the census documentation. The PSR catalog covers embedded ELF programs referenced by ELF virtual address. This prototype resolves the separate archived TriangleCollection program using physical file offsets. [Census parser](../../tools/census/ps5-shader-census.py) · [Retail shader evidence](../../docs/engine/ps5-shaders.md) · [PSR catalog](../../evidence/ps5-psr-catalog.tsv)
 
 The prototype ends at input resolution. Engine dispatch binding and SPIR-V specialization remain outside its scope. The crate contains only code, metadata and synthetic test records. It reads the local title payload into memory without exporting it.
 

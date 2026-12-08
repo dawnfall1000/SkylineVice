@@ -1,0 +1,59 @@
+# Boot how-to (Kyty base)
+
+The title runs as the original ELF under the vendored KytyPS5 (`third_party/KytyPS5` + `tools/kyty/patches`). The Rust arena DLL is attached through a plan exported from the attached stock PE. Boots are unattended: input comes from `SV_INPUT_SCRIPT`, evidence from logs, a window PNG and svtrace probes. Who boots: the orchestrator, once per integrated batch. Workers do not build the shared tree, run tests or boot.
+
+## Inputs
+
+| Input | Where | Note |
+|---|---|---|
+| Unwrapped retail ELF | `_decomp/ps5-retail/eboot.elf` | sha256 `8864ed04...`; the 1.002 package eboot equals it apart from the SELF magic |
+| Stock converted PE | `target/ps5-boot-current/retail.exe` | attach input only; regenerated with AnyPS5, see [executing base](../design/executing-base.md) |
+| Title package or dump | `SKYLINEVICE_PKG` (a `.pkg`), or `SKYLINEVICE_DUMP` | the two boot scripts still carry a machine-specific default package path; set the variable |
+| Kyty build | `tools/kyty/build-kyty.ps1` | rebuild after any change to `tools/kyty/bridge` or the patch stack |
+| Toolchain | `py -3.12`, `pwsh`, cargo (MSVC), LLVM `llvm-readobj` | `stage-gate.sh` finds `llvm-readobj` on `PATH` or in the WinGet LLVM-MinGW package, or take `LLVM_READOBJ` |
+
+Set `CARGO_TARGET_DIR` explicitly for every build and boot of a batch; the scripts default to `target/wk-r57`, a round name, not a policy. Run the scripts from the tree you want to boot: they resolve `ROOT` from their own location.
+
+## One integration cycle
+
+```bash
+bash tools/boot/integrate-boot.sh <prefix> ["branch1 branch2"] ["crate:filter ..."]
+```
+
+It merges the named branches into the current branch, runs the stage gate, runs `cargo test --locked --release -p <crate> --lib <filter>` for each named filter (none by default), copies the arena DLL to `target/kyty-plan/<prefix>-arena.dll`, exports the plan `target/kyty-plan/<prefix>.svkp` with `tools/kyty/export_kyty_plan.py` (a first pass collects the unmapped `.svtext` references, a second pass accepts them), then hands over to `boot-only.sh`. Env: `BOOT_SECS` (200), `SHOT_AT` (190, seconds until the PNG trigger), `SKIP_BOOT=1` (stop after the plan), `SKYLINEVICE_PKG`, `CARGO_TARGET_DIR`, `SV_INPUT_SCRIPT` (default `tools/boot/input-advance-landing.txt`, advances the landing screen).
+
+Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-run.txt`, `target/ps5-kyty-<prefix>.log` (stdout) and `.log.err` (stderr, arena DLL output), `target/<prefix>-frame.png`.
+
+## The steps separately
+
+- **Gate** (no boot): `bash tools/boot/stage-gate.sh [--stage <dir>] --label <name>`. Builds `skylinevice-arena-host` (release), runs `attach_ps5_arena.py` on the stock PE, `tools/boot/stage_audit.py`, `llvm-readobj` on the staged PE and the DLL, and `tools/boot/check_loader.py <stage>`. Ends with `gates passed, boot skipped`; per-cycle logs in `<stage>/cycles/<label>/` (default stage `target/stage`). It runs no tests.
+- **Boot only**: `bash tools/boot/boot-only.sh <prefix> [<plan-name>]` boots `target/kyty-plan/<plan-name>.svkp` with `<plan-name>-arena.dll` through `tools/boot/run-kyty.ps1` and prints a summary (bink frame count, refusals, last SkylineVice lines, host fault, thunk lookup, PNG). Extra env: `TRACE_DIR` + `TRACE_PROBES` switch svtrace probes on.
+- **Launch directly**: `pwsh -NoProfile -File tools/boot/run-kyty.ps1 -Prefix <p> -Plan <svkp> -Arena <dll> -Pkg <pkg> -Elf _decomp/ps5-retail/eboot.elf [-TimeoutSeconds N] [-DryRun] [-Stock] [-Trace <dir> ...]`. `-Stock` runs plain Kyty with its own renderer: the ground-truth reference.
+- **Probes**: svtrace on stock Kyty and on our build, see [kyty-trace.md](kyty-trace.md).
+- **Frame evidence**: `SKYLINEVICE_CAPTURE_TITLE_PNG` and `_TRIGGER_FILE` (boot-only sets both); `tools/boot/capture-window.ps1` screenshots the SDL3 window; [capture harness](vulkan-capture-harness.md).
+- **Verify a boot log**: `py -3.12 -B tools/boot/verify_startup_return.py <log>` (exit 0 only when the startup group drained after row189 success, before any skip or stop).
+
+## Reading a stop
+
+1. `boot-only.sh` summary: refusals (`refus`/`rejected` lines), the last `SkylineVice` lines, and `Unhandled host exception ... pc=0x...` with the guest fault context.
+2. Host pc inside our thunk section: `py -3.12 tools/boot/thunk-at.py <pc>` names the surrounding jumps (it reads `target/stage/retail.exe`; run from the repo root).
+3. Guest pc: the ELF virtual address; name it in the canonical IDA database ([query helpers](../../tools/ida/query/README.md)), then probe it with svtrace on stock and on our build.
+4. A dead `kyty_emulator` left holding a lock: `pwsh tools/boot/reap-kyty-zombies.ps1`.
+
+## Environment switches
+
+| Variable | Effect |
+|---|---|
+| `SV_INPUT_SCRIPT=<file>` | Scripted native input for unattended boots. |
+| `SKYLINEVICE_WINDOW=windowed\|borderless` | Windowed (decorated, resizable; the title renders offscreen at its extent and the frame is blitted to the window with aspect-preserving letterbox) or the old full-extent borderless path. `boot-only.sh` sets `windowed`. |
+| `SKYLINEVICE_WINDOW_SIZE=WxH` | Window size override. Default: largest 16:9 rectangle with each side at most half the work area. |
+| `SKYLINEVICE_STDERR_RELAY=0` | Disable the stderr relay (`abi/startup_stderr_relay.rs`): by default stderr goes into a pipe drained in memory (cap 256 MiB, drops reported in-band) so a slow console cannot stall the frame-end clock and trip the title's 30 s watchdog (`0847C55A`). |
+| `SKYLINEVICE_HEARTBEAT_WITNESS=<seconds>` | Off by default (12 s if set empty-valued). If the frame-end clock `0E0E75D0` has not advanced for that long, log the last native frame end and write one minidump with all thread stacks. `SKYLINEVICE_HEARTBEAT_DUMP_DIR` selects the directory. |
+| `SKYLINEVICE_CAPTURE_TITLE_PNG`, `_TRIGGER_FILE` | Title-extent frame capture. |
+| `SKYLINEVICE_NULL_SINK`, `SKYLINEVICE_AGC_SINK` | Discovery only, see [discovery boots](discovery-boots.md). |
+
+Window log lines to look for: `SkylineVice windowed output: window WxH ...`, `SkylineVice window swapchain WxH ...`.
+
+## Not part of this flow
+
+DynamoRIO, TTD and `tools/boot/coverage-capture.ps1`/`run-menu-batch.ps1` (cdb boots of an AnyPS5 stage) are not used: DynamoRIO must never be run on this machine, and observed edges now come from svtrace probes and the unattended Kyty boot. `tools/boot/r53-w1-boot.ps1` and the `r25`/`r5x` cdb witnesses belong to the AnyPS5 stage and are history.

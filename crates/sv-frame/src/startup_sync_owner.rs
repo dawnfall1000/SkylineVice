@@ -26,7 +26,7 @@
 //!   * StallCommandBufferParser, WaitUntilSafeForRendering -> no Vulkan
 //!     equivalent: the command processor has no parser to stall, and the output
 //!     slot reuse protection is the native swapchain acquire (see
-//!     docs/ps5-first-primary-output.md).
+//!     docs/history/ps5-first-primary-output.md).
 //!
 //! Status protocol of the call-site export: 0 replays the stock call, 1 the
 //! native arm handled it (RAX = phantom packet or patch status), anything else

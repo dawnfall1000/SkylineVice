@@ -1,7 +1,7 @@
 # KytyPS5 base
 
-SkylineVice executes the PS5 retail title under a vendored KytyPS5 instead of the AnyPS5
-PE conversion. Kyty maps and relocates the original ELF, LLE-loads the title's own PRXs
+SkylineVice executes the PS5 retail title under a vendored KytyPS5 (the executing base since 2026-12-07;
+AnyPS5 is only used to regenerate the stock PE the attach plan is exported from). Kyty maps and relocates the original ELF, LLE-loads the title's own PRXs
 (`/app0/sce_module/libc.prx`, `libSceNpCppWebApi.prx`, original SELF files) and serves the
 system libraries from its HLE. Before title code runs, the bridge applies the SkylineVice
 attach plan and loads `skylinevice_arena.dll`, which keeps its engine-level renderer and
@@ -9,7 +9,7 @@ input replacements and owns the window, swapchain and pad input through SDL3.
 
 | Path | Role |
 |---|---|
-| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` |
+| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` (0001-0010) |
 | `tools/kyty/patches/` | every Kyty change, Kyty-root relative, applied in name order |
 | `tools/kyty/bridge/` | `sv_kyty_bridge.{h,cpp}`: plan loader/applier, dry-run, host exports for the DLL |
 | `tools/kyty/export_kyty_plan.py` | attached PE -> `.svkp` plan (checked writes, relinker spans, TLS lowerings, arena imports) |
@@ -23,11 +23,11 @@ input replacements and owns the window, swapchain and pad input through SDL3.
 Plans with `skylinevice_ampr_*` imports (r152 native libSceAmpr provider) get the main ELF's GOT slots of
 those 23 NIDs rebound to the bridge trap `SvKytyAmprTrap`; the provider reaches Kyty only through the bridge
 accessors `skylinevice_apr_file_size_nid_no_patch`, `skylinevice_open_registered_apr_backing_range_nid_no_patch`,
-`skylinevice_read_apr_file_nid_no_patch` and `__error` (see [AMPR memory](../../docs/ps5-ampr-memory.md)).
+`skylinevice_read_apr_file_nid_no_patch` and `__error` (see [AMPR memory](../../docs/engine/ps5-ampr-memory.md)).
 Rebuild Kyty with the updated bridge before booting such a plan.
 
 Plans with native Pad or UserService cuts require the arena's `sv_input_bind_kyty_users`
-export. Rebuild Kyty and restage the arena together; see the [input ABI](../../docs/input-native-abi.md).
+export. Rebuild Kyty and restage the arena together; see the [input ABI](../../docs/howto/input-native-abi.md).
 
 ## Patch series
 
@@ -58,12 +58,35 @@ export. Rebuild Kyty and restage the arena together; see the [input ABI](../../d
    take an overlay folder whose files shadow the package (directory listings are merged);
    `/hostapp` mounts the overlay.
 
-8. `0008-svtrace` — the svtrace ground-truth tracer ([design](../../docs/kyty-trace.md)): `src/trace/*`
+8. `0008-svtrace` — the svtrace ground-truth tracer ([design](../../docs/howto/kyty-trace.md)): `src/trace/*`
    (core, AGC import layer, GPU layer, guest probes), the call sites in `src/libs/agc.cpp`,
    `libAgcDriver.cpp`, `libVideoOut.cpp` (imports registered through `SVTRACE_LIB_FUNC`),
    `src/loader/runtimeLinker.cpp` (module table), `src/graphics/**` (GPU layer),
    `tests/SvTraceTests.cpp` and `CMakeLists.txt` (`trace/` sources, `svtrace_tests`). Inert unless
    `KYTY_SVTRACE` is set: the imports then register the plain HLE functions.
+
+9. `0009-native-input-user-login` — `libs/libUserService.cpp`: `IsPlayerLoggedIn` asks
+   `SkylineVice::Kyty::NativeInputLoginState(player, &logged_in)` (bridge export, under
+   `SKYLINEVICE_KYTY_BRIDGE`) and uses native port occupancy when the attached plan has native Pad/UserService
+   cuts; otherwise the stock controller path. Kyty keeps user identity (`Config::GetPlayerUserId`), see the
+   [input ABI](../../docs/howto/input-native-abi.md).
+10. `0010-fatal-exit-terminates-process` — `common/assert.cpp`: a fatal `DbgReport` flushes svtrace
+   (`SvTrace::Flush()`) and calls `TerminateProcess(GetCurrentProcess(), 321)` before the `std::_Exit(321)`
+   fallback. `_Exit` ends in `ExitProcess`, which runs DLL detach and thread-local destructors; a destructor
+   calling into the graphics driver then waits forever and the process can neither finish nor be killed.
+   Includes `trace/svtrace.h` unconditionally, so it depends on 0008.
+
+### Which patches are generic and which are SkylineVice
+
+| Class | Patches | Rule |
+|---|---|---|
+| Generic HLE/platform fixes (candidates to upstream; carry no SkylineVice names) | 0001 core HLE gaps, 0002 net/NP HLE gaps, 0004 libc.prx kernel imports, 0005 win32 stat/size follow symlinks | A missing or wrong console service is fixed here, as a normal Kyty HLE change. |
+| SkylineVice hooks and features (need the bridge, the plan, pkgfs or svtrace) | 0003 bridge hooks, 0006 `InvalidateMemory` no-op without a Kyty renderer, 0007 `/app0` from `.pkg`, 0008 svtrace, 0009 native input login, 0010 fatal exit (depends on 0008) | Guarded by `SKYLINEVICE_KYTY_BRIDGE` / `SKYLINEVICE_PKGFS` / `KYTY_SVTRACE` where possible, so Kyty without those defines is upstream behaviour. |
+
+Patch rules: one concern per patch; a new patch gets the next number and a name that says what it does; never edit
+`third_party/KytyPS5` without the matching patch (`vendor_kyty.py check` must stay green, it is the only guard);
+a SkylineVice hook goes into the bridge (`tools/kyty/bridge`) when it can, into a patch only when Kyty source must
+change; a hook never changes behaviour without the bridge define. Patches are CRLF (`patches/.gitattributes`).
 
 Accept a new Kyty-root-relative patch (HLE gap workers):
 
@@ -77,7 +100,7 @@ Regenerate a patch from the vendored tree (all files it touches, Kyty-root relat
 
 ## svtrace (ground-truth tracer)
 
-Design, event schema and file layout: [docs/kyty-trace.md](../../docs/kyty-trace.md).
+Design, event schema and file layout: [docs/howto/kyty-trace.md](../../docs/howto/kyty-trace.md).
 
     # stock Kyty (own renderer, no plan/arena), capture 2 frames at flip 600
     pwsh tools/boot/run-kyty.ps1 -Prefix stock -Stock -Trace target/svtrace/stock -TraceAt 600 -TimeoutSeconds 300
@@ -110,7 +133,7 @@ Unit tests (standalone, no title): `pwsh tools/kyty/build-kyty.ps1 ... -Targets 
 ## Runtime contract
 
 Configure `SKYLINEVICE_DUMP` and export the plan for the matching unwrapped ELF;
-see [title dump and hook symbols](../../docs/title-symbols.md). The bridge loads
+see [title dump and hook symbols](../../docs/howto/title-symbols.md). The bridge loads
 the `.svsym` sidecar beside the selected `.svkp` before it binds the DLL.
 
 Environment read by the bridge (`sv_kyty_bridge.h`): `SKYLINEVICE_KYTY_PLAN` (enables it),
