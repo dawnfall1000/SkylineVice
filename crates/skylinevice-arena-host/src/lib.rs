@@ -42,8 +42,6 @@ mod startup_bink;
 mod startup_bink_frames;
 #[path = "ui/startup_bink_draw.rs"]
 mod startup_bink_draw;
-#[path = "post/startup_blur_resources.rs"]
-mod startup_blur_resources;
 #[path = "post/startup_blurred_edges.rs"]
 mod startup_blurred_edges;
 #[path = "post/startup_bloom.rs"]
@@ -89,8 +87,6 @@ pub(crate) use sv_frame::startup_frame_capture;
 mod startup_job_im_resources;
 #[path = "effects/startup_curve_textures.rs"]
 mod startup_curve_textures;
-#[path = "vkcore/startup_scene_default_colors.rs"]
-mod startup_scene_default_colors;
 pub(crate) use sv_frame::startup_frame_end_timing;
 #[allow(dead_code)] // Presentation is admitted only at the translated title frame-end.
 mod startup_frame_output;
@@ -419,8 +415,6 @@ mod startup_screen_trail;
 #[allow(dead_code)] // The native weathering draw and teardown are still guarded.
 #[path = "effects/startup_weathering_volume.rs"]
 mod startup_weathering_volume;
-#[path = "sched/startup_map_banks.rs"]
-mod startup_map_banks;
 #[path = "sched/startup_map_states.rs"]
 mod startup_map_states;
 #[path = "effects/startup_meshlet_tessellation.rs"]
