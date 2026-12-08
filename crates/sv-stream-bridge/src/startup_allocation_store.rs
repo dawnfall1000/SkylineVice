@@ -300,6 +300,7 @@ mod tests {
                 bytes: row.bytes,
             },
             region: RESOURCE_CLASS,
+            class: super::super::ScratchClass::ResourceStaging,
             logical_bytes: row.bytes,
             reservation: memory
                 .owner_mut()

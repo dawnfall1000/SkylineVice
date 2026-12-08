@@ -38,7 +38,7 @@ pub mod startup_allocation_store;
 #[path = "startup_txd_pins.rs"]
 pub mod startup_txd_pins;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ScratchClass {
     Cpu,
     ResourceStaging,
@@ -83,19 +83,33 @@ struct Segment {
     bytes: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PlanKind {
+    Allocate,
+    /// The row names a live lease start of this owner: the release frees it natively.
+    Release(Reservation),
+    /// The row names no live lease start. Stock's release still runs and consumes its
+    /// credit; the native owner records the operation and frees nothing.
+    ReleaseUnowned,
+}
+
 struct PlannedSegment {
     segment: Segment,
+    /// The row's first qword as the title left it; observed, never validated.
     region: u64,
     class: ScratchClass,
+    /// Row index inside the node (row 0 is the one 08AE1B4D copies to +0x10).
+    row: usize,
     logical_bytes: u64,
     previous: Option<PublishedScratch>,
-    release: Option<Reservation>,
+    kind: PlanKind,
 }
 
 struct Lease {
     owner: usize,
     segment: Segment,
     region: u64,
+    class: ScratchClass,
     logical_bytes: u64,
     reservation: Reservation,
     lane: LaneToken,
@@ -130,8 +144,11 @@ impl Lease {
         self.owner == owner
             && !self.exchanging
             && self.segment.address == segment.address
-            && if self.region >= RESOURCE_CLASS {
+            && if self.class == ScratchClass::ResourceStaging {
+                // A small class-6 row is allocated at stock's 0x100 granularity
+                // ((bytes + 255) & 0x1F00) and may be released at its 16-byte size.
                 segment.bytes == self.segment.bytes
+                    || (self.segment.bytes <= SMALL_LIMIT && segment.bytes == self.logical_bytes)
             } else {
                 release_size_matches(
                     self.segment.bytes,
@@ -156,15 +173,6 @@ fn round_16(bytes: u64) -> u64 {
     (bytes + 15) & !15
 }
 
-// 02C21874 writes class 5's wide span, then 02C2180E writes its tail
-// at the cumulative logical offset. The staging loop allocates each span.
-fn next_region(class: ScratchClass, region: u64, expected: u64, logical_bytes: u64) -> Option<u64> {
-    if region != expected || !class.regions().contains(&region) {
-        return None;
-    }
-    region.checked_add(logical_bytes)
-}
-
 fn stock_scratch_size(bytes: u64) -> u64 {
     if bytes <= SMALL_LIMIT {
         round_16(bytes)
@@ -172,6 +180,22 @@ fn stock_scratch_size(bytes: u64) -> u64 {
         bytes
     }
 }
+
+/// The size stock 08ADFE40 hands the allocator for one row: rows of <= 0x800 bytes go
+/// to the bank's small pool (bank+0xBBE8 slot 0) as (bytes + 15) & 0x1FF0 for class 5
+/// and (bytes + 255) & 0x1F00 for class 6; larger rows go to the lane allocator raw.
+fn stock_allocation_size(class: ScratchClass, bytes: u64) -> u64 {
+    if bytes > SMALL_LIMIT {
+        return bytes;
+    }
+    match class {
+        ScratchClass::Cpu => (bytes + 15) & 0x1ff0,
+        ScratchClass::ResourceStaging => (bytes + 255) & 0x1f00,
+    }
+}
+
+/// Former ranges of released leases kept for the unowned-release observation.
+const RETIRED_HISTORY: usize = 4096;
 
 // The stage-3 whole-result release carries the original committed address in
 // both fields. Keep partial spans and ordinary failure cleanup size-exact.
@@ -212,6 +236,8 @@ struct ScratchLeases {
     published: HashMap<(usize, usize), PublishedScratch>,
     // Keep the terminal callback order across address reuse to reject replays.
     released: HashMap<(usize, u32, usize), Option<u64>>,
+    // Bounded (start, bytes) history of released leases; observation only.
+    retired: std::collections::VecDeque<(usize, u64)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -757,17 +783,74 @@ pub unsafe fn begin_startup_stream_scratch<S>(
     if unsafe { allocator.cast::<usize>().read_unaligned() } != image.addr() + (*SCRATCH_VTABLE_RVA) {
         return -1;
     }
+    let Ok(leases) = LEASES.lock() else {
+        return trace_admission("lease-registry-unavailable", 0, credits, "scope", String::new);
+    };
+    let planned = unsafe { plan_scope(&leases, allocator.addr(), pool, credits) };
+    drop(leases);
+    match planned {
+        Ok((remaining, admitted_bytes)) => {
+            install_scope(archive_slot, allocator.addr(), credits, remaining, admitted_bytes)
+        }
+        Err(result) => result,
+    }
+}
 
+/// Where an address named by a release row lies, for the unowned-release observation.
+fn locate_unowned(leases: &ScratchLeases, address: usize, window: Option<(u64, u64)>) -> &'static str {
+    let inside = |start: usize, bytes: u64| {
+        address
+            .checked_sub(start)
+            .is_some_and(|offset| (offset as u64) < bytes)
+    };
+    if leases
+        .live
+        .iter()
+        .any(|(start, lease)| inside(*start, lease.reservation.requested_bytes))
+    {
+        "inside-live-lease"
+    } else if leases.retired.iter().any(|&(start, bytes)| inside(start, bytes)) {
+        "inside-retired-lease"
+    } else {
+        match window {
+            Some((base, bytes)) if (address as u64).checked_sub(base).is_some_and(|o| o < bytes) => {
+                "inside-window-unleased"
+            }
+            Some(_) => "outside-window",
+            None => "window-unknown",
+        }
+    }
+}
+
+fn native_window() -> Option<(u64, u64)> {
+    let memory = STREAMING_MEMORY.try_lock().ok()?;
+    Some((memory.range_base()?, crate::streaming_memory::LOGICAL_BYTES))
+}
+
+/// Plan one scratch scope from the worker's release and allocate lists.
+///
+/// Stock 08ADFE40 plans an allocation row from its index (class 5 below the
+/// node's +8 count, class 6 after it) and its byte size (+0x10) only: it never
+/// reads the row's first qword or the incoming address (+8), it overwrites +8
+/// with the allocator's result. Those fields are observed here, not checked.
+/// Every row the worker will call back for is planned, so the plan and the
+/// credits stay exact (the title credits one operation per described row).
+///
+/// # Safety
+/// `pool` is the worker-owned primary pool with its two pointer lists built.
+unsafe fn plan_scope(
+    leases: &ScratchLeases,
+    allocator: usize,
+    pool: *const u8,
+    credits: u32,
+) -> Result<(Vec<PlannedSegment>, u64), i32> {
     macro_rules! scope_refusal {
         ($reason:expr, $result:expr, $($detail:tt)*) => {
-            return trace_admission($reason, $result, credits, "scope", || format!($($detail)*))
+            return Err(trace_admission($reason, $result, credits, "scope", || format!($($detail)*)))
         };
     }
-    let Ok(leases) = LEASES.lock() else {
-        scope_refusal!("lease-registry-unavailable", 0, "");
-    };
     let mut remaining = Vec::new();
-    if remaining.try_reserve_exact(credits as usize - 1).is_err() {
+    if credits < 2 || remaining.try_reserve_exact(credits as usize - 1).is_err() {
         scope_refusal!("plan-storage-unavailable", 0, "");
     }
     let base = unsafe { pool.cast::<*const u8>().read_unaligned() }.addr();
@@ -780,6 +863,7 @@ pub unsafe fn begin_startup_stream_scratch<S>(
             " base={base:#x} stride={stride:#x} capacity={capacity}"
         );
     }
+    let window = std::cell::OnceCell::new();
     let mut described = 0;
     let mut admitted_bytes = 0;
     for (count_offset, release) in [(0x54, true), (0x64, false)] {
@@ -791,18 +875,18 @@ pub unsafe fn begin_startup_stream_scratch<S>(
                 .read_unaligned()
         };
         if count > capacity || (count != 0 && list.is_null()) {
-            return trace_admission("list-layout", -1, credits, operation, || {
+            return Err(trace_admission("list-layout", -1, credits, operation, || {
                 format!(" count={count} capacity={capacity} list={list:p}")
-            });
+            }));
         }
         for index in 0..count {
             let node = unsafe { list.add(index).read_unaligned() };
             let record_index = index;
             macro_rules! invalid_node {
                 () => {
-                    return trace_admission("node-outside-pool", -1, credits, operation, || {
+                    return Err(trace_admission("node-outside-pool", -1, credits, operation, || {
                         format!(" record={record_index} node={node:p} count={count}")
-                    })
+                    }))
                 };
             }
             let Some(displacement) = node.addr().checked_sub(base) else {
@@ -818,24 +902,34 @@ pub unsafe fn begin_startup_stream_scratch<S>(
             let segment_count = usize::from(first_class) + usize::from(second_class);
             let stream_id = unsafe { node.cast::<u32>().read_unaligned() };
             let order = unsafe { node.add(0x98).cast::<u64>().read_unaligned() };
+            let prefix = unsafe { node.add(0x8b).read() };
+            let describe_rows = || {
+                (0..segment_count.min(4))
+                    .map(|row| unsafe {
+                        let row_ptr = node.add(0x18 + row * 0x18);
+                        format!(
+                            " row{row}={:#x}/{:#x}/{:#x}",
+                            row_ptr.cast::<u64>().read_unaligned(),
+                            row_ptr.add(8).cast::<u64>().read_unaligned(),
+                            row_ptr.add(16).cast::<u64>().read_unaligned()
+                        )
+                    })
+                    .collect::<String>()
+            };
             macro_rules! record_refusal {
                 ($reason:expr, $result:expr, $($detail:tt)*) => {
-                    return trace_admission($reason, $result, credits, operation, || {
+                    return Err(trace_admission($reason, $result, credits, operation, || {
                         let detail = format!($($detail)*);
-                        let first_row = if segment_count == 0 {
-                            String::new()
-                        } else {
-                            let region = unsafe { node.add(0x18).cast::<u64>().read_unaligned() };
-                            let bytes = unsafe { node.add(0x28).cast::<u64>().read_unaligned() };
-                            format!(" first_region={region:#x} first_bytes={bytes:#x}")
-                        };
-                        format!(" record={record_index} id={stream_id:#x} stage={stage} order={order} count={count} class5={first_class} class6={second_class} explicit={explicit}{first_row}{detail}")
-                    })
+                        format!(" record={record_index} node={node:p} id={stream_id:#x} stage={stage} order={order} count={count} class5={first_class} class6={second_class} explicit={explicit} prefix={prefix:#x}{}{detail}", describe_rows())
+                    }))
                 };
             }
             if (release && stage != 3) || (!release && !matches!(stage, 5 | 6)) {
                 record_refusal!("record-stage", -1, "");
             }
+            // More than four rows would run past the node's row array (+0x18..+0x78);
+            // a nonzero +10 flag selects stock's all-lane arm, which this owner does not
+            // plan (the call sizes differ for rows of <= 0x800 bytes).
             if segment_count > 4 || explicit != 0 {
                 record_refusal!("record-shape", -1, "");
             }
@@ -856,97 +950,162 @@ pub unsafe fn begin_startup_stream_scratch<S>(
                 let address = unsafe { row.add(8).cast::<usize>().read_unaligned() };
                 let logical_bytes = unsafe { row.add(16).cast::<u64>().read_unaligned() };
                 let mut bytes = logical_bytes;
+                let expected = *expected_region;
                 macro_rules! row_refusal {
                     ($reason:expr, $result:expr) => {
-                        return trace_admission($reason, $result, credits, operation, || {
+                        return Err(trace_admission($reason, $result, credits, operation, || {
                             let observed = leases.live.get(&address)
                                 .map(|lease| AdmissionReservation::new(lease.reservation, lease.segment).to_string());
-                            let prior = leases.published.get(&(allocator.addr(), node.addr()))
+                            let prior = leases.published.get(&(allocator, node.addr()))
                                 .map(|lease| AdmissionReservation::new(lease.reservation, lease.segment).to_string());
-                            format!(" record={record_index} id={stream_id:#x} stage={stage} order={order} count={count} class5={first_class} class6={second_class} row={index} region={region:#x} expected_region={:#x} bytes={bytes:#x} address={address:#x} observed={} prior={}", *expected_region, observed.as_deref().unwrap_or("-"), prior.as_deref().unwrap_or("-"))
-                        })
+                            format!(" record={record_index} node={node:p} id={stream_id:#x} stage={stage} order={order} count={count} class5={first_class} class6={second_class} prefix={prefix:#x} row={index} region={region:#x} expected_region={expected:#x} bytes={bytes:#x} address={address:#x} observed={} prior={}{}", observed.as_deref().unwrap_or("-"), prior.as_deref().unwrap_or("-"), describe_rows())
+                        }))
                     };
                 }
-                if !release && index == 0 {
-                    let Some(total) =
-                        bytes.checked_add(u64::from(unsafe { node.add(0x8b).read() }))
-                    else {
+                if release {
+                    if address == 0 {
+                        // The stock release ignores empty segments.
+                        continue;
+                    }
+                    let segment = Segment {
+                        node: node.addr(),
+                        stream_id,
+                        order,
+                        address,
+                        bytes: stock_scratch_size(bytes),
+                    };
+                    if remaining.len() >= credits as usize - 1 {
+                        row_refusal!("plan-count", -1);
+                    }
+                    let kind = match leases.live.get(&address) {
+                        Some(lease) => {
+                            if lease.region != region {
+                                sv_core::startup_guard_log::observe_once(
+                                    "stream scratch release row region",
+                                    u64::from(region == 0) << 1 | u64::from(lease.class == ScratchClass::Cpu),
+                                    || format!("stream {stream_id:#x} order {order} row {index}: release row region {region:#x} differs from the lease's allocation row region {:#x} (block {address:#x}); released by address and size", lease.region),
+                                );
+                            }
+                            if !lease.matches_release(allocator, segment, unsafe {
+                                whole_result_release(node, address)
+                            }) {
+                                // A live block of another owner, of another size, or with a
+                                // native exchange in flight: freeing it would retire memory the
+                                // title or the exchange still uses.
+                                row_refusal!("release-identity-or-size", 0);
+                            }
+                            // A second free of the same live reservation in this scope, or a
+                            // replay older than this stream's last release at a recycled
+                            // address, would free the block the title holds now.
+                            if leases.is_duplicate_release(allocator, segment)
+                                || remaining.iter().any(|entry: &PlannedSegment| {
+                                    entry.kind == PlanKind::Release(lease.reservation)
+                                })
+                            {
+                                row_refusal!("duplicate-release", 0);
+                            }
+                            PlanKind::Release(lease.reservation)
+                        }
+                        None => {
+                            // Live: stream 0x62489 order 5483, 232 single-row records of 0x1000
+                            // bytes at addresses that start no live lease. Stock's release still
+                            // runs and consumes its credit; the native owner frees nothing.
+                            let window = *window.get_or_init(native_window);
+                            sv_core::startup_guard_log::observe_once(
+                                "stream scratch unowned release",
+                                u64::from(stream_id),
+                                || format!(
+                                    "stream {stream_id:#x} order {order} node {node:p} row {index}: release of {address:#x} ({bytes:#x} bytes, region {region:#x}) names no live lease start: {}{}; credit consumed, nothing freed",
+                                    locate_unowned(leases, address, window),
+                                    if leases.is_duplicate_release(allocator, segment) { ", already released by this stream" } else { "" },
+                                ),
+                            );
+                            PlanKind::ReleaseUnowned
+                        }
+                    };
+                    admitted_bytes += segment.bytes;
+                    remaining.push(PlannedSegment {
+                        segment,
+                        region,
+                        class,
+                        row: index,
+                        logical_bytes: stock_scratch_size(logical_bytes),
+                        previous: None,
+                        kind,
+                    });
+                    continue;
+                }
+
+                if index == 0 {
+                    let Some(total) = bytes.checked_add(u64::from(prefix)) else {
                         row_refusal!("prefix-size-overflow", -1);
                     };
                     bytes = total;
                 }
-                if !class.regions().contains(&region) {
-                    row_refusal!("region-class", -1);
+                // The first qword is not read by stock: observe a pattern once.
+                let pattern = if region == expected {
+                    None
+                } else if region == 0 {
+                    Some((1, "zero"))
+                } else if !class.regions().contains(&region) {
+                    Some((2, "outside its class range"))
+                } else {
+                    Some((3, "not at the cumulative logical offset"))
+                };
+                if let Some((pattern, what)) = pattern {
+                    sv_core::startup_guard_log::observe_once(
+                        "stream scratch allocation row region",
+                        pattern << 1 | u64::from(class == ScratchClass::Cpu),
+                        || format!(
+                            "stream {stream_id:#x} stage {stage} order {order} row {index} ({} bytes {bytes:#x}): first qword {region:#x} is {what} (expected {expected:#x}); stock never reads it, allocated from index and bytes",
+                            if class == ScratchClass::Cpu { "class 5" } else { "class 6" },
+                        ),
+                    );
                 }
-                if !class.valid_size(bytes) {
-                    row_refusal!("region-size", -1);
+                *expected_region = expected.saturating_add(logical_bytes);
+                if bytes == 0 {
+                    // Stock 08ADFE40: a zero-byte row is <= 0x800, so the node takes the small
+                    // arm, whose size mask yields 0; stock stores address 0, sets the node's
+                    // failure flag and calls no allocator. Nothing is planned for it.
+                    sv_core::startup_guard_log::observe_once(
+                        "stream scratch zero-size allocation row",
+                        u64::from(class == ScratchClass::Cpu),
+                        || format!("stream {stream_id:#x} order {order} row {index}: zero-byte allocation row; stock stores 0 without calling the allocator"),
+                    );
+                    continue;
                 }
-                if !release {
-                    let Some(next) = next_region(class, region, *expected_region, logical_bytes)
-                    else {
-                        row_refusal!("region-offset", -1);
-                    };
-                    *expected_region = next;
+                if bytes > MAX_SEGMENT_BYTES {
+                    // Larger than one native reservation can back.
+                    row_refusal!("row-size-limit", -1);
                 }
                 let segment = Segment {
                     node: node.addr(),
                     stream_id,
                     order,
-                    address: if release { address } else { 0 },
-                    bytes: stock_scratch_size(bytes),
+                    address: 0,
+                    bytes: stock_allocation_size(class, bytes),
                 };
-                if release && address == 0 {
-                    // The stock release ignores empty segments.
-                    continue;
-                }
                 if remaining.len() >= credits as usize - 1 {
                     row_refusal!("plan-count", -1);
                 }
-                let expected_release = if release {
-                    let Some(lease) = leases.live.get(&address) else {
-                        if leases.is_duplicate_release(allocator.addr(), segment) {
-                            row_refusal!("duplicate-release", 0);
-                        }
-                        row_refusal!("release-unowned", -1);
-                    };
-                    if lease.region != region
-                        || !lease.matches_release(allocator.addr(), segment, unsafe {
-                            whole_result_release(node, address)
-                        })
-                    {
-                        row_refusal!("release-identity-or-size", 0);
-                    }
-                    if leases.is_duplicate_release(allocator.addr(), segment)
-                        || remaining
-                            .iter()
-                            .any(|entry: &PlannedSegment| entry.release == Some(lease.reservation))
-                    {
-                        row_refusal!("duplicate-release", 0);
-                    }
-                    Some(lease.reservation)
-                } else {
-                    None
-                };
-                // The free-list retains +10/+20. The allocation loop
-                // overwrites the first address before 08AE1B4D copies it into
-                // +10. Both stage 5 and stage 6 take that same path.
-                // r135: a non-zero address in an allocation row is stale content of a recycled
-                // node; the stock allocation loop overwrites it without reading it. When it is the
-                // slot's own previous block the exchange is traced; any other stale value (live:
-                // stream 0x5a84d order 5609 allocating through a node whose row still named a live
-                // block of stream 0x59ff6) is observed and ignored, as stock ignores it. Refusing
-                // it stopped the allocation for good and the streaming aggregate never drained.
-                let previous = if !release && address != 0 {
+                // The incoming address is the recycled node's leftover content; the
+                // allocation loop overwrites it (08AE1B4D copies the new first address to
+                // +0x10). The slot's own previous block is kept for the overwrite trace.
+                let previous = if address != 0 {
                     let slot_address = unsafe { node.add(0x10).cast::<usize>().read_unaligned() };
                     let known = stale_first_row(index, slot_address, address)
-                        .then(|| leases.prior_slot_use(allocator.addr(), segment, address))
+                        .then(|| leases.prior_slot_use(allocator, segment, address))
                         .flatten();
                     if known.is_none() {
-                        sv_core::startup_guard_log::observe_once("stream scratch stale allocation row", address as u64, || {
-                            format!(
-                                "stream {stream_id:#x} order {order} row {index}: stale address {address:#x} (slot +10 {slot_address:#x}) is not this slot's previous block; ignored"
-                            )
-                        });
+                        let live = leases.live.get(&address);
+                        sv_core::startup_guard_log::observe_once(
+                            "stream scratch stale allocation row",
+                            u64::from(index == 0) << 1 | u64::from(live.is_some()),
+                            || format!(
+                                "stream {stream_id:#x} order {order} row {index}: incoming address {address:#x} (slot +10 {slot_address:#x}, live lease of stream {}) is leftover node content; overwritten by the allocation",
+                                live.map_or_else(|| "-".to_owned(), |lease| format!("{:#x}", lease.segment.stream_id)),
+                            ),
+                        );
                     }
                     known
                 } else {
@@ -957,15 +1116,14 @@ pub unsafe fn begin_startup_stream_scratch<S>(
                     segment,
                     region,
                     class,
+                    row: index,
                     logical_bytes: stock_scratch_size(logical_bytes),
                     previous,
-                    release: expected_release,
+                    kind: PlanKind::Allocate,
                 });
             }
         }
     }
-    drop(leases);
-
     if described + 1 != credits as usize || remaining.is_empty() {
         scope_refusal!(
             "credit-total",
@@ -974,19 +1132,34 @@ pub unsafe fn begin_startup_stream_scratch<S>(
             remaining.len()
         );
     }
+    Ok((remaining, admitted_bytes))
+}
+
+fn install_scope<S>(
+    archive_slot: &ArchiveSlot<S>,
+    allocator: usize,
+    credits: u32,
+    remaining: Vec<PlannedSegment>,
+    admitted_bytes: u64,
+) -> i32 {
+    macro_rules! scope_refusal {
+        ($reason:expr, $result:expr, $($detail:tt)*) => {
+            return trace_admission($reason, $result, credits, "scope", || format!($($detail)*))
+        };
+    }
     SCOPE.with_borrow_mut(|current| {
         if current.is_some() {
-            scope_refusal!("reentrant-scope", 0, "");
+            scope_refusal!("reentrant-scope", 0, " planned={}", remaining.len());
         }
         let Ok(mut owner) = archive_slot.lock() else {
-            scope_refusal!("bank-owner-lock", 0, "");
+            scope_refusal!("bank-owner-lock", 0, " planned={}", remaining.len());
         };
         let Some(owner) = owner.as_mut() else {
-            scope_refusal!("bank-owner-missing", 0, "");
+            scope_refusal!("bank-owner-missing", 0, " planned={}", remaining.len());
         };
         let bank = &mut owner.bank;
         if bank.progress().source_failed() {
-            scope_refusal!("bank-source-failed", 0, "");
+            scope_refusal!("bank-source-failed", 0, " planned={}", remaining.len());
         }
         let lane = match bank.reserve_shared_lane() {
             Ok(lane) => lane,
@@ -1000,7 +1173,7 @@ pub unsafe fn begin_startup_stream_scratch<S>(
             }
         };
         *current = Some(Scope {
-            allocator: allocator.addr(),
+            allocator,
             lane,
             credits,
             admitted: remaining.len(),
@@ -1034,6 +1207,36 @@ fn record_scratch<T, S>(
     Some(output)
 }
 
+#[cold]
+fn trace_call(reason: &str, operation: &str, credits: u32, node: *const u8, segment: Segment, detail: impl FnOnce() -> String) {
+    trace_admission(reason, 0, credits, operation, || {
+        let rows = if node.is_null() {
+            String::new()
+        } else {
+            let count = unsafe { usize::from(node.add(8).read()) + usize::from(node.add(9).read()) };
+            (0..count.min(4))
+                .map(|row| unsafe {
+                    let row_ptr = node.add(0x18 + row * 0x18);
+                    format!(
+                        " row{row}={:#x}/{:#x}/{:#x}",
+                        row_ptr.cast::<u64>().read_unaligned(),
+                        row_ptr.add(8).cast::<u64>().read_unaligned(),
+                        row_ptr.add(16).cast::<u64>().read_unaligned()
+                    )
+                })
+                .collect()
+        };
+        format!(
+            " node={node:p} id={:#x} order={} address={:#x} bytes={:#x}{}{rows}",
+            segment.stream_id,
+            segment.order,
+            segment.address,
+            segment.bytes,
+            detail()
+        )
+    });
+}
+
 /// Return a committed CPU address. MAX replays the original allocator and zero
 /// is an actual allocation failure for the verified native scope.
 ///
@@ -1050,57 +1253,57 @@ pub unsafe fn alloc_startup_stream_scratch<S>(
         let Some(scope) = current.as_mut() else {
             return usize::MAX;
         };
-        if image.is_null() || allocator.addr() != scope.allocator || node.is_null() {
-            scope.failed = true;
-            return 0;
-        }
         let segment = Segment {
             node: node.addr(),
-            stream_id: unsafe { node.cast::<u32>().read_unaligned() },
-            order: unsafe { node.add(0x98).cast::<u64>().read_unaligned() },
+            stream_id: if node.is_null() { 0 } else { unsafe { node.cast::<u32>().read_unaligned() } },
+            order: if node.is_null() { 0 } else { unsafe { node.add(0x98).cast::<u64>().read_unaligned() } },
             address: 0,
             bytes,
         };
+        if image.is_null() || allocator.addr() != scope.allocator || node.is_null() {
+            scope.failed = true;
+            trace_call("allocate-call-scope", "allocate-call", scope.credits, node, segment, || {
+                format!(" allocator={allocator:p} scope_allocator={:#x}", scope.allocator)
+            });
+            return 0;
+        }
         // Stock visits a node's allocation rows in descriptor order. Sizes
         // alone cannot distinguish equally sized class-5 and class-6 spans.
         let Some(index) = scope.remaining.iter().position(|entry| {
-            entry.release.is_none() && entry.segment.node == segment.node
+            entry.kind == PlanKind::Allocate && entry.segment.node == segment.node
         }) else {
             scope.failed = true;
+            trace_call("allocate-call-unplanned", "allocate-call", scope.credits, node, segment, String::new);
             return 0;
         };
         let plan = &scope.remaining[index];
         if plan.segment != segment {
+            let planned = plan.segment;
+            let planned_row = plan.row;
             scope.failed = true;
+            trace_call("allocate-call-plan-mismatch", "allocate-call", scope.credits, node, segment, || {
+                format!(
+                    " planned_id={:#x} planned_order={} planned_bytes={:#x} planned_row={}",
+                    planned.stream_id, planned.order, planned.bytes, planned_row
+                )
+            });
             return 0;
         }
         let logical_bytes = plan.logical_bytes;
         let region = plan.region;
         let class = plan.class;
+        let row = plan.row;
         let previous = plan.previous;
-        if previous.is_some_and(|previous| unsafe {
-            [0x10, 0x20].into_iter().any(|offset| {
-                node.add(offset).cast::<usize>().read_unaligned() != previous.segment.address
-            })
-        }) {
-            scope.failed = true;
-            return 0;
-        }
         let lane = scope.lane;
         let trace = scratch_trace_enabled();
         let output = record_scratch(archive_slot, scope, bytes, || {
             let mut leases = LEASES.lock().ok()?;
-            let previous_live = match previous {
-                Some(previous) => {
-                    if leases.prior_slot_use(allocator.addr(), segment, previous.segment.address) != Some(previous) {
-                        return None;
-                    }
-                    trace.then(|| leases.live.get(&previous.segment.address).is_some_and(|lease| {
-                        lease.reservation == previous.reservation
-                    }))
-                }
-                None => None,
-            };
+            // Trace only: the incoming row content is overwritten whatever it named.
+            let previous_live = previous.filter(|_| trace).map(|previous| {
+                leases.live.get(&previous.segment.address).is_some_and(|lease| {
+                    lease.reservation == previous.reservation
+                })
+            });
             leases.live.try_reserve(1).ok()?;
             leases.published.try_reserve(1).ok()?;
             leases.released.try_reserve(1).ok()?;
@@ -1124,6 +1327,7 @@ pub unsafe fn alloc_startup_stream_scratch<S>(
                 owner: allocator.addr(),
                 segment,
                 region,
+                class,
                 logical_bytes,
                 reservation,
                 lane,
@@ -1132,17 +1336,19 @@ pub unsafe fn alloc_startup_stream_scratch<S>(
                 exchanging: false,
             });
             leases.released.entry(release_key(allocator.addr(), segment)).or_insert(None);
-            // The slot keeps its first row's address at +0x10/+0x20. That row
-            // is class 6 for a physical dummy-module node (first_class 0):
-            // boot r77x refused ID 0x2ef2 on a slot last used by plane 0x2ee9.
-            let class6_first = region == RESOURCE_CLASS && unsafe { node.add(8).read() } == 0;
-            if region == CPU_CLASS || class6_first {
+            // The slot keeps its first row's address at +0x10/+0x20 (08AE1B4D), class 5
+            // for file-backed nodes and class 6 for a physical dummy-module node.
+            if row == 0 {
                 leases.published.insert(slot_key, PublishedScratch { segment, reservation });
             }
             Some((address, previous_live))
         });
         let Some((address, previous_live)) = output else {
+            // Native owner or budget failure: stock's failed row (address 0, failure flag).
             scope.failed = true;
+            trace_call("allocate-failed", "allocate-call", scope.credits, node, segment, || {
+                format!(" row={row} class={class:?} recorded={} recorded_bytes={:#x}", scope.recorded, scope.recorded_bytes)
+            });
             return 0;
         };
         scope.remaining.remove(index);
@@ -1221,7 +1427,12 @@ fn release_scratch(
         );
     }
     *last_released = Some(segment.order);
-    leases.live.remove(&segment.address);
+    if let Some(lease) = leases.live.remove(&segment.address) {
+        if leases.retired.len() == RETIRED_HISTORY {
+            leases.retired.pop_front();
+        }
+        leases.retired.push_back((segment.address, lease.reservation.requested_bytes));
+    }
     1
 }
 
@@ -1311,42 +1522,66 @@ pub unsafe fn release_startup_stream_scratch<S>(
         bytes,
     };
     let whole_result = unsafe { whole_result_release(node, address) };
-    SCOPE.with_borrow_mut(|current| {
+    let (result, credits) = SCOPE.with_borrow_mut(|current| {
         let Some(scope) = current.as_mut() else {
-            return release_scratch(allocator.addr(), segment, whole_result, None, None);
+            return (release_scratch(allocator.addr(), segment, whole_result, None, None), 0);
         };
+        let credits = scope.credits;
         if scope.allocator != allocator.addr() {
             scope.failed = true;
-            return 0;
+            return (0, credits);
         }
         if let Some(index) = scope
             .remaining
             .iter()
-            .position(|entry| entry.segment == segment)
+            .position(|entry| entry.kind != PlanKind::Allocate && entry.segment == segment)
         {
-            let expected = scope.remaining[index].release;
-            if record_scratch(archive_slot, scope, bytes, || {
-                (release_scratch(allocator.addr(), segment, whole_result, expected, None) == 1)
-                    .then_some(())
-            })
-            .is_some()
-            {
+            let released = match scope.remaining[index].kind {
+                // Accounted exactly like a released row (one recorded operation of its
+                // bytes, plan entry consumed); no native free.
+                PlanKind::ReleaseUnowned if bytes == 0 => Some(()),
+                PlanKind::ReleaseUnowned => record_scratch(archive_slot, scope, bytes, || Some(())),
+                PlanKind::Release(expected) => record_scratch(archive_slot, scope, bytes, || {
+                    (release_scratch(allocator.addr(), segment, whole_result, Some(expected), None) == 1)
+                        .then_some(())
+                }),
+                PlanKind::Allocate => None,
+            };
+            if released.is_some() {
                 scope.remaining.remove(index);
-                return 1;
+                return (1, credits);
             }
             scope.failed = true;
-            return 0;
+            return (0, credits);
         }
         // The original rollback can release an allocation from this scope
         // immediately after a later segment cannot be staged.
-        release_scratch(
-            allocator.addr(),
-            segment,
-            whole_result,
-            None,
-            Some(scope.lane),
+        (
+            release_scratch(
+                allocator.addr(),
+                segment,
+                whole_result,
+                None,
+                Some(scope.lane),
+            ),
+            credits,
         )
-    })
+    });
+    if result == 0 {
+        // The release thunks stop on 0 (INT 41): name the row and the lease first.
+        trace_call("release-call-failed", "release-call", credits, node, segment, || {
+            let leases = LEASES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            leases.live.get(&address).map_or_else(
+                || " lease=-".to_owned(),
+                |lease| format!(
+                    " lease={} region={:#x} class={:?} logical={:#x} pinned={} exchanging={} whole_result={whole_result}",
+                    AdmissionReservation::new(lease.reservation, lease.segment),
+                    lease.region, lease.class, lease.logical_bytes, lease.read_pinned, lease.exchanging
+                ),
+            )
+        });
+    }
+    result
 }
 
 /// Complete the nonblocking operation scope and let the stock worker
@@ -1632,28 +1867,22 @@ mod tests {
     }
 
     #[test]
-    fn cpu_tail_uses_the_cumulative_logical_offset() {
-        let class = ScratchClass::Cpu;
-        let next = next_region(class, CPU_CLASS, CPU_CLASS, 0x20000).unwrap();
-        assert_eq!(
-            next_region(class, 0x50020000, next, 0xf2c0),
-            Some(0x5002f2c0)
-        );
-        assert_eq!(next_region(class, 0x50010000, next, 0xf2c0), None);
-        assert_eq!(
-            next_region(class, RESOURCE_CLASS, RESOURCE_CLASS, 0xf2c0),
-            None
-        );
+    fn cumulative_offset_rows_plan_in_descriptor_order() {
+        // 02C21874 writes class 5's wide span, then 02C2180E its tail at the cumulative
+        // logical offset; the planner keeps them in row order whatever the first qwords say.
+        let mut spec = NodeSpec::one(0x36e7, 7, 5, Row { region: CPU_CLASS, address: 0, bytes: 0x20000 });
+        spec.class5 = 2;
+        spec.rows.push(Row { region: 0x5002_0000, address: 0, bytes: 0xf2c0 });
+        let pool = FakePool::new(&[], &[spec]);
+        let (remaining, _) = plan(&ScratchLeases::default(), 0x1000, &pool, 3).ok().unwrap();
+        assert_eq!(remaining.iter().map(|entry| entry.row).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(remaining[1].segment.bytes, 0xf2c0);
     }
 
     #[test]
     fn resource_staging_keeps_the_wide_and_tail_spans_in_class_six() {
+        // valid_size still bounds the exchange spans (plan_exchange).
         let class = ScratchClass::ResourceStaging;
-        let next = next_region(class, RESOURCE_CLASS, RESOURCE_CLASS, 0x2170000).unwrap();
-        assert_eq!(
-            next_region(class, 0x62170000, next, 0x7000),
-            Some(0x62177000)
-        );
         assert!(class.valid_size(0x530000));
         assert!(class.valid_size(0x7000));
         // Boot r77q, ID 0x36e7: class-6 rows (0x60000000, 0x20000) and
@@ -1710,6 +1939,7 @@ mod tests {
                     owner,
                     segment,
                     region: CPU_CLASS,
+                    class: ScratchClass::Cpu,
                     logical_bytes: segment.bytes,
                     reservation,
                     lane,
@@ -1774,7 +2004,9 @@ mod tests {
         publish(&mut leases, recycled);
         let current = leases.live.get(&recycled.address).unwrap();
         assert_ne!(current.reservation, next.reservation);
-        assert!(!current.matches_release(owner, release, false));
+        // r132: a block is matched by owner, address and size; the stale replay of the
+        // earlier release is caught by the per-stream release order instead.
+        assert!(current.matches_release(owner, release, false));
         assert!(leases.is_duplicate_release(owner, release));
         assert!(!leases.is_duplicate_release(owner, recycled));
         assert!(current.matches_release(owner, recycled, false));
@@ -1838,6 +2070,7 @@ mod tests {
                     owner,
                     segment,
                     region: CPU_CLASS,
+                    class: ScratchClass::Cpu,
                     logical_bytes,
                     reservation,
                     lane,
@@ -1874,7 +2107,8 @@ mod tests {
                 leases.published[&(owner, new_node)].reservation,
                 reservation
             );
-            assert!(!lease.matches_release(owner, Segment { order: 684, ..old }, true));
+            // r132: the releasing node may differ from the one holding the block now.
+            assert!(lease.matches_release(owner, Segment { order: 684, ..old }, true));
             let bytes = if slot == 1 { 0x2dda8 } else { old.bytes };
             assert!(lease.matches_release(
                 owner,
@@ -1887,5 +2121,394 @@ mod tests {
                 true
             ));
         }
+    }
+
+    // ---- r142: admission follows stock 08ADFE40 row semantics ----
+
+    const ALLOCATOR_BYTES: usize = 0x40;
+
+    #[derive(Clone, Copy)]
+    struct Row {
+        region: u64,
+        address: u64,
+        bytes: u64,
+    }
+
+    #[derive(Clone)]
+    struct NodeSpec {
+        stream_id: u32,
+        order: u64,
+        stage: u8,
+        class5: u8,
+        class6: u8,
+        prefix: u8,
+        rows: Vec<Row>,
+    }
+
+    impl NodeSpec {
+        fn one(stream_id: u32, order: u64, stage: u8, row: Row) -> Self {
+            Self { stream_id, order, stage, class5: 1, class6: 0, prefix: 0, rows: vec![row] }
+        }
+    }
+
+    /// A worker-owned primary pool with its release (+0x54) and allocate (+0x64) lists.
+    struct FakePool {
+        nodes: Vec<u8>,
+        _release: Vec<*const u8>,
+        _allocate: Vec<*const u8>,
+        header: Vec<u8>,
+    }
+
+    impl FakePool {
+        fn new(release: &[NodeSpec], allocate: &[NodeSpec]) -> Self {
+            let total = release.len() + allocate.len();
+            let mut nodes = vec![0u8; total.max(1) * SLOT_BYTES];
+            for (slot, spec) in release.iter().chain(allocate).enumerate() {
+                let node = &mut nodes[slot * SLOT_BYTES..(slot + 1) * SLOT_BYTES];
+                node[0..4].copy_from_slice(&spec.stream_id.to_le_bytes());
+                node[8] = spec.class5;
+                node[9] = spec.class6;
+                for (index, row) in spec.rows.iter().enumerate() {
+                    let at = 0x18 + index * 0x18;
+                    node[at..at + 8].copy_from_slice(&row.region.to_le_bytes());
+                    node[at + 8..at + 16].copy_from_slice(&row.address.to_le_bytes());
+                    node[at + 16..at + 24].copy_from_slice(&row.bytes.to_le_bytes());
+                }
+                if let Some(first) = spec.rows.first() {
+                    node[0x10..0x18].copy_from_slice(&first.address.to_le_bytes());
+                }
+                node[0x8b] = spec.prefix;
+                node[0x98..0xa0].copy_from_slice(&spec.order.to_le_bytes());
+                node[0xa0] = spec.stage;
+            }
+            let base = nodes.as_ptr();
+            let release_list: Vec<*const u8> =
+                (0..release.len()).map(|slot| unsafe { base.add(slot * SLOT_BYTES) }).collect();
+            let allocate_list: Vec<*const u8> = (0..allocate.len())
+                .map(|slot| unsafe { base.add((release.len() + slot) * SLOT_BYTES) })
+                .collect();
+            let mut header = vec![0u8; 0x70];
+            header[0..8].copy_from_slice(&base.addr().to_le_bytes());
+            header[8..0xc].copy_from_slice(&(SLOT_BYTES as u32).to_le_bytes());
+            header[0xc..0x10].copy_from_slice(&(SLOT_LIMIT as u32).to_le_bytes());
+            header[0x54..0x58].copy_from_slice(&(release_list.len() as u32).to_le_bytes());
+            header[0x58..0x60].copy_from_slice(&release_list.as_ptr().addr().to_le_bytes());
+            header[0x64..0x68].copy_from_slice(&(allocate_list.len() as u32).to_le_bytes());
+            header[0x68..0x70].copy_from_slice(&allocate_list.as_ptr().addr().to_le_bytes());
+            Self { nodes, _release: release_list, _allocate: allocate_list, header }
+        }
+
+        fn pool(&self) -> *const u8 {
+            self.header.as_ptr()
+        }
+
+        fn node(&self, slot: usize) -> *const u8 {
+            self.nodes[slot * SLOT_BYTES..].as_ptr()
+        }
+
+        fn node_mut(&mut self, slot: usize) -> &mut [u8] {
+            &mut self.nodes[slot * SLOT_BYTES..(slot + 1) * SLOT_BYTES]
+        }
+    }
+
+    fn plan(
+        leases: &ScratchLeases,
+        allocator: usize,
+        pool: &FakePool,
+        credits: u32,
+    ) -> Result<(Vec<PlannedSegment>, u64), i32> {
+        unsafe { plan_scope(leases, allocator, pool.pool(), credits) }
+    }
+
+    fn test_slot() -> ArchiveSlot<()> {
+        Mutex::new(Some(crate::startup_archive_stream::ArchiveStream {
+            device: std::num::NonZeroUsize::MIN,
+            worker: std::thread::current().id(),
+            bank: crate::startup_apr_bank::StartupAprBank::initialize().unwrap(),
+            backing: None,
+            mounted: None,
+            native_fxdb_archive: None,
+            composition: (),
+        }))
+    }
+
+    fn ensure_native_window() {
+        let mut memory = STREAMING_MEMORY.lock().unwrap();
+        if memory.range_base().is_none() {
+            memory.initialize(0x400_0000).unwrap();
+        }
+    }
+
+    fn local_lease(
+        memory: &mut crate::streaming_memory::StreamingMemory<Infallible>,
+        lane: LaneToken,
+        owner: usize,
+        segment: Segment,
+    ) -> Lease {
+        let reservation = memory
+            .reserve(RangeRequest { bytes: PAGE_BYTES, alignment: 16, access: Access::Cpu })
+            .unwrap();
+        Lease {
+            owner,
+            segment,
+            region: CPU_CLASS,
+            class: ScratchClass::Cpu,
+            logical_bytes: segment.bytes,
+            reservation,
+            lane,
+            release_order_floor: segment.order,
+            read_pinned: false,
+            exchanging: false,
+        }
+    }
+
+    #[test]
+    fn stock_allocation_size_follows_the_small_pool_masks() {
+        assert_eq!(stock_allocation_size(ScratchClass::Cpu, 0x41), 0x50);
+        assert_eq!(stock_allocation_size(ScratchClass::Cpu, 0x800), 0x800);
+        assert_eq!(stock_allocation_size(ScratchClass::ResourceStaging, 0x41), 0x100);
+        assert_eq!(stock_allocation_size(ScratchClass::ResourceStaging, 0x800), 0x800);
+        assert_eq!(stock_allocation_size(ScratchClass::ResourceStaging, 0x801), 0x801);
+        assert_eq!(stock_allocation_size(ScratchClass::Cpu, 0x1371000), 0x1371000);
+    }
+
+    #[test]
+    fn region_zero_allocation_row_is_planned_from_index_and_bytes() {
+        // Live: reason=region-class op=allocate id=0x59ff6 stage=5 order=5565 row=0
+        // region=0x0 bytes=0x1371000 address=0x0 (47 times in one run).
+        let pool = FakePool::new(
+            &[],
+            &[NodeSpec::one(0x59ff6, 5565, 5, Row { region: 0, address: 0, bytes: 0x1371000 })],
+        );
+        let leases = ScratchLeases::default();
+        let (remaining, admitted) = plan(&leases, 0x1000, &pool, 2).ok().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert!(remaining[0].kind == PlanKind::Allocate);
+        assert!(remaining[0].class == ScratchClass::Cpu);
+        assert_eq!(remaining[0].region, 0);
+        assert_eq!(remaining[0].row, 0);
+        assert_eq!(remaining[0].segment.bytes, 0x1371000);
+        assert_eq!(remaining[0].segment.address, 0);
+        assert_eq!(admitted, 0x1371000);
+    }
+
+    #[test]
+    fn misplaced_regions_and_prefix_are_planned_without_refusal() {
+        // A class-6 row outside its range and a class-5 tail off its cumulative offset.
+        let mut spec = NodeSpec::one(0x36e7, 12, 6, Row { region: 0x5123_0000, address: 0, bytes: 0x900 });
+        spec.class5 = 1;
+        spec.class6 = 1;
+        spec.prefix = 8;
+        spec.rows.push(Row { region: 0x1234, address: 0, bytes: 0x40 });
+        let pool = FakePool::new(&[], &[spec]);
+        let leases = ScratchLeases::default();
+        let (remaining, _) = plan(&leases, 0x1000, &pool, 3).ok().unwrap();
+        assert_eq!(remaining.len(), 2);
+        assert_eq!(remaining[0].segment.bytes, 0x908);
+        assert!(remaining[1].class == ScratchClass::ResourceStaging);
+        assert_eq!(remaining[1].segment.bytes, 0x100);
+    }
+
+    #[test]
+    fn zero_size_allocation_row_is_left_to_stock() {
+        // Stock stores 0 for a zero-byte row without calling the allocator.
+        let mut spec = NodeSpec::one(0x5a000, 40, 5, Row { region: CPU_CLASS, address: 0, bytes: 0 });
+        spec.class5 = 2;
+        spec.rows.push(Row { region: CPU_CLASS, address: 0, bytes: 0x2000 });
+        let pool = FakePool::new(&[], &[spec]);
+        let leases = ScratchLeases::default();
+        let (remaining, _) = plan(&leases, 0x1000, &pool, 3).ok().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].row, 1);
+        assert_eq!(remaining[0].segment.bytes, 0x2000);
+        // Above what one native reservation can back is still refused.
+        let pool = FakePool::new(
+            &[],
+            &[NodeSpec::one(0x5a001, 41, 5, Row { region: 0, address: 0, bytes: MAX_SEGMENT_BYTES + 1 })],
+        );
+        assert_eq!(plan(&leases, 0x1000, &pool, 2).err(), Some(-1));
+    }
+
+    #[test]
+    fn stale_address_row_is_planned_and_overwritten() {
+        // Live: reason=reuse-shape op=allocate id=0x5a84d order=5609 address=0x10419720000
+        // observed=AllocationId(2397)/id=0x59ff6: the row still names another stream's
+        // live block; stock overwrites it.
+        ensure_native_window();
+        let slot = test_slot();
+        let mut allocator = [0u8; ALLOCATOR_BYTES];
+        let allocator_ptr = allocator.as_mut_ptr();
+        let stale = 0x1041_9720_000u64;
+        let mut pool = FakePool::new(
+            &[],
+            &[NodeSpec::one(0x5a84d, 5609, 5, Row { region: CPU_CLASS, address: stale, bytes: 0x18b00 })],
+        );
+        let (remaining, admitted) = {
+            let leases = LEASES.lock().unwrap();
+            plan(&leases, allocator_ptr.addr(), &pool, 2).ok().unwrap()
+        };
+        assert!(remaining[0].previous.is_none());
+        assert_eq!(install_scope(&slot, allocator_ptr.addr(), 2, remaining, admitted), 1);
+        let node = pool.node(0);
+        let address = unsafe {
+            alloc_startup_stream_scratch(&slot, node, allocator_ptr, 0x18b00, node)
+        };
+        assert_ne!(address, 0);
+        assert_ne!(address, usize::MAX);
+        assert_ne!(address as u64, stale);
+        let base = STREAMING_MEMORY.lock().unwrap().range_base().unwrap();
+        assert!((address as u64) >= base && (address as u64) < base + crate::streaming_memory::LOGICAL_BYTES);
+        // Stock writes the result over the stale address.
+        pool.node_mut(0)[0x20..0x28].copy_from_slice(&(address as u64).to_le_bytes());
+        assert_eq!(finish_startup_stream_scratch(&slot), 1);
+
+        // Release by a later request node of the same stream (live: block of order 4690
+        // released by the node of order 5202).
+        let later = FakePool::new(
+            &[NodeSpec::one(0x5a84d, 5700, 3, Row { region: CPU_CLASS, address: address as u64, bytes: 0x18b00 })],
+            &[],
+        );
+        let (remaining, admitted) = {
+            let leases = LEASES.lock().unwrap();
+            plan(&leases, allocator_ptr.addr(), &later, 2).ok().unwrap()
+        };
+        assert!(matches!(remaining[0].kind, PlanKind::Release(_)));
+        assert_eq!(install_scope(&slot, allocator_ptr.addr(), 2, remaining, admitted), 1);
+        assert_eq!(
+            unsafe {
+                release_startup_stream_scratch(&slot, allocator_ptr, address, 0x18b00, later.node(0))
+            },
+            1
+        );
+        assert_eq!(finish_startup_stream_scratch(&slot), 1);
+        assert!(!LEASES.lock().unwrap().live.contains_key(&address));
+    }
+
+    #[test]
+    fn release_by_a_later_node_of_the_stream_is_planned() {
+        // Live: reason=release-identity-or-size op=release id=0x59ff6 order=5202
+        // address=0x10413af0000 observed=.../order=4690/bytes=0x18b0000.
+        let mut memory = StartupStreamingMemory::<Infallible>::new();
+        memory.initialize(PAGE_BYTES * 2).unwrap();
+        let memory = memory.owner_mut().unwrap();
+        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
+        let lane = bank.reserve_shared_lane().unwrap();
+        let owner = 0x1000;
+        let address = 0x1041_3af0_000usize;
+        let pool = FakePool::new(
+            &[NodeSpec::one(0x59ff6, 5202, 3, Row { region: CPU_CLASS, address: address as u64, bytes: 0x18b0000 })],
+            &[],
+        );
+        let mut leases = ScratchLeases::default();
+        let lease = local_lease(memory, lane, owner, Segment {
+            node: pool.node(0).addr() + SLOT_BYTES * 7,
+            stream_id: 0x59ff6,
+            order: 4690,
+            address,
+            bytes: 0x18b0000,
+        });
+        let reservation = lease.reservation;
+        leases.live.insert(address, lease);
+        let (remaining, _) = plan(&leases, owner, &pool, 2).ok().unwrap();
+        assert!(remaining[0].kind == PlanKind::Release(reservation));
+        // A different size of the live block is still refused (it would retire the wrong span).
+        let wrong = FakePool::new(
+            &[NodeSpec::one(0x59ff6, 5202, 3, Row { region: CPU_CLASS, address: address as u64, bytes: 0x1000 })],
+            &[],
+        );
+        assert_eq!(plan(&leases, owner, &wrong, 2).err(), Some(0));
+    }
+
+    #[test]
+    fn unowned_release_rows_consume_their_credits() {
+        // Live: reason=release-unowned op=release credits=233 id=0x62489 stage=3 order=5483
+        // count=232 class5=1 row=0 region=0x50000000 bytes=0x1000 address=0x10413be1000.
+        let records: Vec<NodeSpec> = (0..232u64)
+            .map(|index| {
+                NodeSpec::one(0x62489, 5483, 3, Row {
+                    region: CPU_CLASS,
+                    address: 0x1041_3be1_000 + index * 0x1000,
+                    bytes: 0x1000,
+                })
+            })
+            .collect();
+        let pool = FakePool::new(&records, &[]);
+        let leases = ScratchLeases::default();
+        let mut allocator = [0u8; ALLOCATOR_BYTES];
+        let allocator_ptr = allocator.as_mut_ptr();
+        let (remaining, admitted) = plan(&leases, allocator_ptr.addr(), &pool, 233).ok().unwrap();
+        assert_eq!(remaining.len(), 232);
+        assert!(remaining.iter().all(|entry| entry.kind == PlanKind::ReleaseUnowned));
+        assert_eq!(admitted, 232 * 0x1000);
+        // One credit short or over is still the credit-total / credits-exceeded refusal.
+        assert_eq!(plan(&leases, allocator_ptr.addr(), &pool, 234).err(), Some(-1));
+        assert_eq!(plan(&leases, allocator_ptr.addr(), &pool, 232).err(), Some(-1));
+
+        let slot = test_slot();
+        assert_eq!(install_scope(&slot, allocator_ptr.addr(), 233, remaining, admitted), 1);
+        for (index, spec) in records.iter().enumerate() {
+            let address = spec.rows[0].address as usize;
+            assert_eq!(
+                unsafe {
+                    release_startup_stream_scratch(&slot, allocator_ptr, address, 0x1000, pool.node(index))
+                },
+                1
+            );
+        }
+        assert_eq!(finish_startup_stream_scratch(&slot), 1);
+    }
+
+    #[test]
+    fn a_second_free_of_a_live_lease_is_refused() {
+        let mut memory = StartupStreamingMemory::<Infallible>::new();
+        memory.initialize(PAGE_BYTES * 2).unwrap();
+        let memory = memory.owner_mut().unwrap();
+        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
+        let lane = bank.reserve_shared_lane().unwrap();
+        let owner = 0x1000;
+        let address = 0x1041_6d70_000usize;
+        let row = Row { region: CPU_CLASS, address: address as u64, bytes: 0x2000 };
+        let pool = FakePool::new(
+            &[NodeSpec::one(0x5a52e, 900, 3, row), NodeSpec::one(0x5a52e, 901, 3, row)],
+            &[],
+        );
+        let mut leases = ScratchLeases::default();
+        let lease = local_lease(memory, lane, owner, Segment {
+            node: pool.node(0).addr(),
+            stream_id: 0x5a52e,
+            order: 800,
+            address,
+            bytes: 0x2000,
+        });
+        leases.live.insert(address, lease);
+        assert_eq!(plan(&leases, owner, &pool, 3).err(), Some(0));
+        // A single free of the same lease is admitted.
+        let single = FakePool::new(&[NodeSpec::one(0x5a52e, 900, 3, row)], &[]);
+        assert!(plan(&leases, owner, &single, 2).is_ok());
+    }
+
+    #[test]
+    fn unowned_release_addresses_are_located() {
+        let mut memory = StartupStreamingMemory::<Infallible>::new();
+        memory.initialize(PAGE_BYTES * 2).unwrap();
+        let memory = memory.owner_mut().unwrap();
+        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
+        let lane = bank.reserve_shared_lane().unwrap();
+        let mut leases = ScratchLeases::default();
+        let lease = local_lease(memory, lane, 1, Segment {
+            node: 1,
+            stream_id: 2,
+            order: 3,
+            address: 0x10_0000,
+            bytes: 0x1000,
+        });
+        leases.live.insert(0x10_0000, lease);
+        leases.retired.push_back((0x20_0000, 0x4000));
+        let window = Some((0x10_0000, 0x100_0000));
+        assert_eq!(locate_unowned(&leases, 0x10_0800, window), "inside-live-lease");
+        assert_eq!(locate_unowned(&leases, 0x20_1000, window), "inside-retired-lease");
+        assert_eq!(locate_unowned(&leases, 0x30_0000, window), "inside-window-unleased");
+        assert_eq!(locate_unowned(&leases, 0x5000_0000, window), "outside-window");
+        assert_eq!(locate_unowned(&leases, 0x5000_0000, None), "window-unknown");
     }
 }
