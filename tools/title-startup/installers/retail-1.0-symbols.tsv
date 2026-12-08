@@ -11422,3 +11422,6 @@ StreamedTextureViewCallDeferredReleaseA	site	0x002edeee	5	e8ed1f0501	r167 002EDA
 StreamedTextureViewCallDeferredReleaseB	site	0x002ee879	5	e862160501	r167 002EDA50: call 0133FEE0 (return 002EE87E)
 StreamedTextureViewCallCreateBackingA	site	0x0300521c	5	e8bfac33fe	r167 03004DA0: call 0133FEE0 (return 03005221)
 StreamedTextureViewCallCreateBackingB	site	0x030053c0	5	e81bab33fe	r167 03004DA0: call 0133FEE0 (return 030053C5); the 0300519x..030053C0 arm zeroes +8/+84/+92/+12&0xFFF first (pages released)
+RetailFrameComputeCopyRecordTable	global	0x0c376c20	0		r176: per-render-buffer records at +0x20 + index*0x1F48 (0318D66B..0318D680), per-buffer qwords at +0x3EB0 + index*8 (0318D812); qword +0 is Row180PhG5ReadsGlobal130
+RetailUpdateThreadBufferIndex	global	0x0e6b6fe8	0		r176: update-thread buffer index, flipped [0E6B6FE8] = 1 - [0E6B6FE8] per frame by the frame kick 08BD3A50
+RetailRenderThreadBufferIndex	global	0x0e6b6fec	0		r176: render-thread buffer index (0/1), movsxd + imul stride by renderer readers, e.g. 0318D66B; alias DeferredTiledCpuPortalIndex

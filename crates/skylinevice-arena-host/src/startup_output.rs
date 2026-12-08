@@ -5677,6 +5677,28 @@ pub unsafe extern "sysv64" fn skylinevice_publish_frame_constants(
     })
 }
 
+/// Selector words read by the stock continuation of the frame-roots bridge.
+///
+/// `buffer` is the render-thread buffer index `[0E6B6FEC]` (0/1, flipped per
+/// frame once the title is double buffered). The replaced window
+/// 0318D557..0318D661 never reads it; the stock tail selects its own record
+/// at 0318D66B..0318D680 (`0C376C20 + 0x20 + index * 0x1F48`) and the
+/// per-buffer qword `[0C376C20 + 0x3EB0 + index * 8]` at 0318D812, so both
+/// buffers run stock. The first nonzero index is only logged. The request
+/// selector feeds `1 - selector` at 0318D8AF and stays limited to 0/1.
+fn frame_root_selectors(buffer: u32, request: u32) -> Result<()> {
+    if buffer != 0 {
+        sv_core::startup_guard_log::observe_once("frame roots render buffer index", u64::from(buffer), || {
+            format!("render-thread buffer index [0E6B6FEC] = {buffer:#x}; the stock tail at 0318D66B selects record 0C376C20+0x20+{buffer:#x}*0x1F48")
+        });
+    }
+    ensure!(
+        request <= 1,
+        "unported frame copy selector: request selector [0BF02F8C] = {request:#x} (render buffer index [0E6B6FEC] = {buffer:#x})"
+    );
+    Ok(())
+}
+
 /// # Safety
 /// The byte-verified continuation supplies the title image and the live
 /// startup worker TLS, after the inline constant publication.
@@ -5693,15 +5715,10 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
                 .into_iter().all(|rva| qword(rva) == 0),
             "unported frame root callback"
         );
-        // The stock empty compute tail is retained. Refuse an index for
-        // which this native startup owner has not established the CPU span.
-        ensure!(
-            word(sv_core::sym!("DeferredTiledCpuPortalIndex") + 0x10000) == 0
-                && word(sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000) <= 1,
-            "unported frame compute or copy selector: portal index [0E6B6FEC] = {:#x}, request selector [0BF02F8C] = {:#x}",
-            word(sv_core::sym!("DeferredTiledCpuPortalIndex") + 0x10000),
-            word(sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000)
-        );
+        frame_root_selectors(
+            word(sv_core::sym!("RetailRenderThreadBufferIndex") + 0x10000),
+            word(sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000),
+        )?;
         let direct_cell = sv_core::sym!("Row180PostDepthMode7FrameGlobal46") + 0x10000;
         let scheduler_cell = sv_core::sym!("g_retailApplicationSecondaryRootSerial") + 0x10000;
         let indirect = unsafe { tls.sub(0xf0).read() } & 6 != 0;
@@ -6145,6 +6162,14 @@ pub unsafe extern "sysv64" fn skylinevice_regular_attachment_state(
     })
 }
 
+fn observe_primary_buffer_index(buffer: u32) {
+    if buffer != 0 {
+        sv_core::startup_guard_log::observe_once("primary prepare render buffer index", u64::from(buffer), || {
+            format!("render-thread buffer index [0E6B6FEC] = {buffer:#x}; 06F64C5D..06F64CFC does not address it, stock continues")
+        });
+    }
+}
+
 /// # Safety
 /// Called from the pinned worker after the genuine frame helper's AL test.
 #[unsafe(no_mangle)]
@@ -6152,6 +6177,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_primary(image: *const 
     effect_bridge("primary prepare", || {
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let byte = |rva| unsafe { image.add(rva).read() };
+        // The replaced window 06F64C5D..06F64CFC never reads the render
+        // buffer index [0E6B6FEC]; it was only compared with 0 here.
+        observe_primary_buffer_index(word(sv_core::sym!("RetailRenderThreadBufferIndex") + 0x10000));
         ensure!(
             unsafe {
                 image
@@ -6161,7 +6189,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_primary(image: *const 
             } == 0
                 && byte(sv_core::sym!("StartupAuxiliaryClearSelectionMode") + 0x10000) == 0
                 && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
-                && word(sv_core::sym!("DeferredTiledCpuPortalIndex") + 0x10000) == 0
                 && word(sv_core::sym!("RetailStartupPrimaryPriorOutputAccess") + 0x10000) == 0,
             "unported primary hook, mode or prior output access"
         );
@@ -6884,6 +6911,26 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_frame_timer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn render_buffer_index_symbols_name_the_same_cells() {
+        assert_eq!(sv_core::sym!("RetailRenderThreadBufferIndex"), 0x0e6b_6fec);
+        assert_eq!(sv_core::sym!("DeferredTiledCpuPortalIndex"), 0x0e6b_6fec);
+        assert_eq!(sv_core::sym!("RetailUpdateThreadBufferIndex"), 0x0e6b_6fe8);
+        assert_eq!(sv_core::sym!("RetailFrameComputeCopyRecordTable"), 0x0c37_6c20);
+    }
+
+    #[test]
+    fn frame_roots_admit_both_render_buffers() {
+        // r174a stop: render buffer 1 with request selector 1.
+        assert!(frame_root_selectors(1, 1).is_ok());
+        assert!(frame_root_selectors(1, 0).is_ok());
+        assert!(frame_root_selectors(0, 1).is_ok());
+        assert!(frame_root_selectors(0, 0).is_ok());
+        // The stock tail computes `1 - selector`; other selectors stay refused.
+        assert!(frame_root_selectors(1, 2).is_err());
+        assert!(frame_root_selectors(0, 2).is_err());
+    }
 
     #[test]
     fn clear_prewarm_preserves_format_order_and_reuses_duplicate_keys() -> Result<()> {
