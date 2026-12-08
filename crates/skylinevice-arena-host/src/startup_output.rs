@@ -3323,20 +3323,26 @@ fn scene_attachment_site(site: usize) -> Result<(usize, u8, u32, u8, u8)> {
     })
 }
 
-/// r84 (Option 1 for the scene targets the regular selection can hold): the stock
-/// `CreateKeyedRenderTargetAndView` 0386A690 ran at the scene producer `site`
-/// (CreateRetailSceneOptionalDisplayDepth 042384A0 -> `[0BF1A5C8]`, index 3;
-/// CreateRetailSceneOutputExtentColorAttachment 04238DFD -> `[0BF1A5C0]`, index 7)
-/// with the title's own arguments; texfamily owns the backing and the view. This
-/// keys `SCENE_ATTACHMENTS[index]` by the returned engine record. The stock
-/// description is read back from the native backing (`[rec+8]`) and checked
-/// against the site recipe exactly as the native producer did; a repeat call that
-/// returns the adopted record is the stock reuse path. A null record is the stock
-/// failure (title null handling); anything else is logged and traps.
+/// r85 (Option 1 for the scene targets the regular selection holds in transient
+/// mode 1). Stock shape (ELF, static): CreateRetailSceneOptionalDisplayDepth
+/// `042384A0` (fmt 0x14, flags 0x48 -> `[0BF1A5C8]`, index 3) and
+/// CreateRetailSceneOutputExtentColorAttachment `04238DFD` (fmt 0x1C, +0D = 3,
+/// flags 0x28 -> `[0BF1A5C0]`, index 7) call 0386A690 with key `0x00BF0085`: the
+/// transient-planner arm (`InitTransientTextureBackingNode` 040D4180, then
+/// `BuildTransientDepthTargetWrapper` / `BuildTransientColorTargetWrapper`).
+/// No console view exists at creation. The keyedtarget entry owner (admitted
+/// return words `042384A5` / `04238E02`) publishes the native image under the
+/// wrapper's backing (`[rec+8]`) in the shared transient registry. This adopts
+/// that publication at the return cut: the record keys `SCENE_ATTACHMENTS[index]`,
+/// the image and its attachment view come from the transient registry entry
+/// (whose lease keeps them alive), and the format/extent/usage are checked against
+/// the keyed recipe of that backing. A repeat call whose backing was re-published
+/// (keyedtarget generation change) replaces the adopted image. A null record is
+/// the stock failure path; anything else is logged and traps.
 ///
 /// # Safety
-/// Called from the byte-checked thunk after the stock factory, with the title's
-/// pushed usage word and its mapped image base.
+/// Called from the byte-checked return cut with RAX of the stock call, the
+/// pushed usage word and the mapped image base.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
     site: usize,
@@ -3346,72 +3352,135 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
 ) -> usize {
     let result = (|| -> Result<usize> {
         let (index, format, expected_usage, option, options) = scene_attachment_site(site)?;
-        ensure!(matches!(index, 3 | 7), "scene producer {site:#x} (index {index}) is not adopted from engine records");
+        ensure!(matches!(index, 3 | 7), "scene producer {site:#x} (index {index}) is not adopted from keyed records");
         if record == 0 {
-            eprintln!("SkylineVice scene attachment {site:#x}: stock factory 0386A690 returned null (original failure path)");
+            eprintln!("SkylineVice scene attachment {site:#x}: stock keyed factory 0386A690 returned null (original failure path)");
             return Ok(0);
         }
-        let base = image.addr();
-        let (role, view, native, _) = crate::startup_prim_texfamily::resolve_view(base, record)
-            .with_context(|| format!("scene record {record:#x} from 0386A690 at {site:#x} has no native texfamily view"))?;
+        ensure!(usage == expected_usage, "scene producer {site:#x} pushed usage {usage:#x}, expected {expected_usage:#x}");
         let backing = unsafe { (record as *const usize).add(1).read_unaligned() };
-        let bk = crate::startup_prim_texfamily::resolve_backing(base, backing)
-            .with_context(|| format!("scene record {record:#x} backing {backing:#x} is not native"))?;
-        ensure!(Arc::ptr_eq(&bk.image, &native), "scene record {record:#x} view and backing images differ");
-        let d = bk.desc;
-        let mut fields = [0u8; 14];
-        fields[0..2].copy_from_slice(&d.w.to_le_bytes());
-        fields[2..4].copy_from_slice(&d.h.to_le_bytes());
-        fields[4..6].copy_from_slice(&d.cnt.to_le_bytes());
-        fields[6] = d.kind;
-        fields[7] = d.fmt;
-        fields[8] = d.tile;
-        fields[9] = d.samples;
-        fields[10] = d.mips;
-        fields[11..13].copy_from_slice(&d.f11.to_le_bytes());
-        fields[13] = d.f13;
-        ensure!(
-            usage == expected_usage && fields[4..] == [1, 0, 1, format, 0xff, 0, 1, options, 0, option],
-            "unexpected scene attachment inputs at {site:#x}: {fields:02x?}, usage {usage:#x}"
-        );
-        let clear = if format == 0x14 { StartupClear::Depth(0.0) } else { StartupClear::Color([0.0; 4]) };
-        let extent = scene_extent(&fields);
-        let desc = TitleAttachmentDesc {
-            extent, layers: 1, kind: 1, format, layout_request: 0xff, sample_mode: 0,
-            mip_levels: 1, options: options.into(), option_byte: option, usage_flags: usage, clear,
-        };
-        let spec = SceneAttachment::spec(desc)?;
-        let want = if format == 0x14 { crate::startup_prim_texfamily::Role::DepthAttachment } else { crate::startup_prim_texfamily::Role::ColorAttachment };
-        ensure!(
-            role == want
-                && native.format == spec.format
-                && native.extent.width == extent.width
-                && native.extent.height == extent.height
-                && native.mips == 1
-                && native.layers == 1
-                && native.usage.contains(spec.usage),
-            "scene record {record:#x} at {site:#x}: native {role:?} {:?} {:?} usage {:?} does not serve {:?} usage {:?}",
-            native.format, native.extent, native.usage, spec.format, spec.usage
-        );
+        let texture = startup_transient_transition::TEXTURES
+            .lock()
+            .ok()
+            .context("transient texture owner lock poisoned")?
+            .get(&(image.addr(), backing))
+            .cloned()
+            .with_context(|| format!(
+                "scene record {record:#x} at {site:#x}: backing {backing:#x} has no keyedtarget publication (admitted return word?)"))?;
+        let info = crate::startup_prim_keyedtarget::keyed_image_info(image.addr(), backing, texture.image)?
+            .with_context(|| format!("scene backing {backing:#x} has no keyed recipe for image {:?}", texture.image))?;
+        let view = texture.views.attachment
+            .with_context(|| format!("scene backing {backing:#x} was published without an attachment view"))?;
+        let desc = scene_keyed_desc(index, format, usage, option, options, info.extent)?;
+        let spec = scene_keyed_spec(desc, info.format, info.usage, info.layers, info.mips)?;
         let generation = initial_scene_output_generation()?;
+        let fields = scene_keyed_fields(desc);
         let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
         if let Some(owner) = owners[index].as_ref() {
-            ensure!(owner.target.binding().title == record && owner.generation == generation && owner.fields == fields,
+            ensure!(owner.target.binding().title == record && owner.generation == generation,
                 "scene attachment {site:#x} returned record {record:#x}, adopted {:#x}: needs retirement before replacement",
                 owner.target.binding().title);
-            return Ok(record);
+            if *owner.target.binding().image == texture.image {
+                return Ok(record);
+            }
+            // keyedtarget re-published the backing (stock re-initialised it in place).
         }
-        let handle = native.image;
-        let keep: Arc<dyn Send + Sync> = native;
-        let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment { record, image: handle, view, spec, keep });
+        let handle = texture.image;
+        let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {
+            record, image: handle, view, spec, keep: Arc::clone(&texture.lease),
+        });
         owners[index] = Some(PublishedSceneAttachment::new(generation, fields, target));
-        eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, engine record {record:#x}, image {handle:?}, view {view:?}",
-            extent.width, extent.height);
+        eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, keyed engine record {record:#x} (backing {backing:#x}, passes {:#x}..={:#x}), image {handle:?} {:?}, view {view:?}",
+            desc.extent.width, desc.extent.height, texture.first_pass, texture.last_pass, info.format);
         Ok(record)
     })();
     result.unwrap_or_else(|error| {
         sv_core::startup_guard_log::log_now(&format!("SkylineVice scene attachment adoption refused: {error:#}"));
         usize::MAX
+    })
+}
+
+#[cfg(test)]
+mod r85_scene_keyed_adoption {
+    use super::*;
+
+    const EXTENT: vk::Extent3D = vk::Extent3D { width: 1920, height: 1080, depth: 1 };
+    // ELF literals: 042384A0 (fmt 0x14, +0B = 0, +0D = 0, flags 0x48) and
+    // 04238DFD (fmt 0x1C, +0D = 3, flags 0x28), the r84a recipe rows 3 and 7.
+    #[test]
+    fn scene_depth_and_colour_contracts() {
+        let depth = scene_keyed_desc(3, 0x14, 0x48, 0, 0, EXTENT).unwrap();
+        assert_eq!(scene_keyed_fields(depth), [0x80, 7, 0x38, 4, 1, 0, 1, 0x14, 0xff, 0, 1, 0, 0, 0]);
+        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+        let spec = scene_keyed_spec(depth, vk::Format::D32_SFLOAT, usage, 1, 1).unwrap();
+        assert_eq!((spec.format, spec.range.aspect_mask, spec.extent), (vk::Format::D32_SFLOAT, vk::ImageAspectFlags::DEPTH, vk::Extent2D { width: 1920, height: 1080 }));
+        assert!(scene_keyed_spec(depth, vk::Format::R8G8B8A8_UNORM, usage, 1, 1).is_err());
+        assert!(scene_keyed_spec(depth, vk::Format::D32_SFLOAT, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT, 1, 1).is_err());
+        let colour = scene_keyed_desc(7, 0x1c, 0x28, 3, 0, EXTENT).unwrap();
+        assert_eq!(scene_keyed_fields(colour), [0x80, 7, 0x38, 4, 1, 0, 1, 0x1c, 0xff, 0, 1, 0, 0, 3]);
+        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        let spec = scene_keyed_spec(colour, vk::Format::R8G8B8A8_UNORM, usage, 1, 1).unwrap();
+        assert_eq!(spec.range.aspect_mask, vk::ImageAspectFlags::COLOR);
+        assert!(scene_keyed_spec(colour, vk::Format::R8G8B8A8_UNORM, usage, 1, 2).is_err());
+        assert!(scene_keyed_desc(7, 0x1c, 0x28, 3, 0, vk::Extent3D { depth: 2, ..EXTENT }).is_err());
+    }
+
+    #[test]
+    fn adoption_refuses_unadopted_sites_and_passes_null_through() {
+        let image = std::ptr::null::<u8>();
+        // Index 0 (ArenaAttachAnchor706) is not a keyed scene adoption site.
+        let site = sv_core::sym!("ArenaAttachAnchor706") + 0x10000;
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(site, 0x1000, 0x28, image) }, usize::MAX);
+        let depth_site = sv_core::sym!("CreateRetailSceneOptionalDisplayDepth") + 0x10000;
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site, 0, 0x48, image) }, 0);
+        // A pushed usage other than the recipe's is refused before any lookup.
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site, 0x1000, 0x28, image) }, usize::MAX);
+    }
+}
+
+/// The site recipe as a title description (extent from the keyed image).
+fn scene_keyed_desc(index: usize, format: u8, usage: u32, option: u8, options: u8, extent: vk::Extent3D) -> Result<TitleAttachmentDesc> {
+    ensure!(extent.depth == 1 && extent.width != 0 && extent.height != 0, "scene attachment {index}: keyed extent {extent:?}");
+    let clear = if format == 0x14 { StartupClear::Depth(0.0) } else { StartupClear::Color([0.0; 4]) };
+    Ok(TitleAttachmentDesc {
+        extent: vk::Extent2D { width: extent.width, height: extent.height },
+        layers: 1, kind: 1, format, layout_request: 0xff, sample_mode: 0,
+        mip_levels: 1, options: options.into(), option_byte: option, usage_flags: usage, clear,
+    })
+}
+
+fn scene_keyed_fields(desc: TitleAttachmentDesc) -> [u8; 14] {
+    let mut fields = [0u8; 14];
+    fields[0..2].copy_from_slice(&(desc.extent.width as u16).to_le_bytes());
+    fields[2..4].copy_from_slice(&(desc.extent.height as u16).to_le_bytes());
+    fields[4..14].copy_from_slice(&[1, 0, 1, desc.format, 0xff, 0, 1, desc.options as u8, 0, desc.option_byte]);
+    fields
+}
+
+/// The attachment contract of an adopted keyed scene image. Colour must match the
+/// scene-tail table exactly; the keyed depth class 0x14 is `D32_SFLOAT_S8_UINT`
+/// (keyedtarget `depth_format`), so its range covers both planes for barriers.
+fn scene_keyed_spec(
+    desc: TitleAttachmentDesc,
+    format: vk::Format,
+    usage: vk::ImageUsageFlags,
+    layers: u32,
+    mips: u32,
+) -> Result<crate::startup_targets::AttachmentSpec> {
+    let table = SceneAttachment::spec(desc)?;
+    ensure!(layers == 1 && mips == 1, "keyed scene image has {layers} layers / {mips} mips");
+    let aspect = match (desc.format, format) {
+        (0x14, vk::Format::D32_SFLOAT_S8_UINT) => vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
+        (0x14, vk::Format::D32_SFLOAT) => vk::ImageAspectFlags::DEPTH,
+        (_, f) if f == table.format => table.range.aspect_mask,
+        (code, f) => bail!("keyed scene image format {f:?} does not serve engine format {code:#x} ({:?})", table.format),
+    };
+    ensure!(usage.contains(table.usage), "keyed scene image usage {usage:?} lacks {:?}", table.usage);
+    Ok(crate::startup_targets::AttachmentSpec {
+        format,
+        usage,
+        range: vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(1).layer_count(1),
+        ..table
     })
 }
 

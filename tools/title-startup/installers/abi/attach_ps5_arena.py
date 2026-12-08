@@ -2053,10 +2053,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("CreateRetailStartupSmallFloatMipChain"), "e8e439bbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
         (pe_sym("CreateRetailStartupSmallFloatMipChainSibling"), "e8be39bbff", "4889ce4489c1", b"skylinevice_create_startup_scene_mips"),
         (pe_sym("CreateRetailSceneDimensionConstants"), "e8df1729fd", None, b"skylinevice_create_startup_scene_dimensions"),
-        (pe_sym("CreateRetailSceneOptionalDisplayDepth"), "e8eb2163ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
         (pe_sym("CreateRetailSceneRg16Attachment"), "e80a2163ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
         (pe_sym("CreateRetailSceneModeSelectedColorTarget"), "e85e1963ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
-        (pe_sym("CreateRetailSceneOutputExtentColorAttachment"), "e88e1863ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
         (pe_sym("CreateRetailSceneTailColorAttachmentFirst"), "e8801763ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
         (pe_sym("CreateRetailSceneTailColorAttachmentSecond"), "e83a1763ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
         (pe_sym("CreateRetailSceneTailColorAttachmentThird"), "e8f61663ff", "4887f2448b0424", b"skylinevice_create_startup_scene_attachment"),
@@ -2069,22 +2067,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
-        if site in (pe_sym("CreateRetailSceneOptionalDisplayDepth"), pe_sym("CreateRetailSceneOutputExtentColorAttachment")):
-            # r84 (Option 1): the scene targets the regular selection can hold
-            # ([0BF1A5C8] depth, [0BF1A5C0] colour) are stock engine records. Run the
-            # stock CreateKeyedRenderTargetAndView 0386A690 with the title's own
-            # registers and stack (texfamily owns its backing and view), then adopt
-            # the returned record: (site, record, pushed usage [rsp], image).
-            emit_rip(thunk, b"\xe8", pe_sym("PrimKeyedtargetTexture"))
-            code.extend(b"\xbf" + struct.pack("<I", site))
-            code.extend(bytes.fromhex("4889c68b1424"))      # mov rsi,rax; mov edx,[rsp]
-            emit_rip(thunk, b"\x48\x8d\x0d", 0)              # lea rcx,[image]
-            emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_adopt_scene_attachment"))
-            code.extend(bytes.fromhex("4883f8ff75020f0b"))
-            jump(thunk, site + 5)
-            scene_code.extend(code)
-            app_retarget(site, original, thunk, b"\xe9")
-            continue
         if shuffle is not None:
             code.extend(bytes.fromhex(shuffle))
             code.extend(b"\xbf" + struct.pack("<I", site))
@@ -2093,6 +2075,38 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         jump(thunk, site + 5)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
+
+    # r85 (Option 1, keyed transients): 042384A0 (scene depth [0BF1A5C8], flags 0x48)
+    # and 04238DFD (scene colour [0BF1A5C0], flags 0x28) call 0386A690 with key
+    # 0x00BF0085: the transient-planner arm (InitTransientTextureBackingNode +
+    # BuildTransientDepth/ColorTargetWrapper). The calls stay stock so the keyedtarget
+    # entry owner sees their real return words (admitted) and publishes the native
+    # image under the backing. The return cuts adopt the returned wrapper record into
+    # the scene registry: (site, record = RAX, pushed usage [rsp], image), then replay
+    # the original instructions. RAX is the only live caller-saved register here.
+    for site, ret, original, stored in (
+        (pe_sym("CreateRetailSceneOptionalDisplayDepth"), pe_sym("PrimKeyedtargetAddress042384A5"),
+         "4883c420488905" "1821ce07", pe_sym("g_retailSceneOptionalDisplayDepth")),
+        (pe_sym("CreateRetailSceneOutputExtentColorAttachment"), pe_sym("PrimKeyedtargetAddress04238E02"),
+         "4883c4208b9d64feffff", None),
+    ):
+        if read_instructions(site, 5)[0] != 0xE8 or site + 5 + struct.unpack("<i", read_instructions(site, 5)[1:])[0] != pe_sym("PrimKeyedtargetTexture"):
+            raise ValueError(f"scene producer {site:#x} no longer calls 0386A690")
+        thunk = scene_code_rva + len(scene_code)
+        code = bytearray(b"\xbf" + struct.pack("<I", site))  # mov edi, call site
+        code.extend(bytes.fromhex("4889c68b1424"))           # mov rsi,rax; mov edx,[rsp] (usage)
+        emit_rip(thunk, b"\x48\x8d\x0d", 0)                  # lea rcx,[image]
+        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_adopt_scene_attachment"))
+        code.extend(bytes.fromhex("4883f8ff75020f0b"))       # refusal: trap after the log
+        code.extend(bytes.fromhex("4883c420"))               # add rsp,20h (original)
+        if stored is not None:
+            emit_rip(thunk, b"\x48\x89\x05", stored)        # mov [g_retailSceneOptionalDisplayDepth],rax
+            jump(thunk, ret + 11)
+        else:
+            code.extend(bytes.fromhex("8b9d64feffff"))       # mov ebx,[rbp-19Ch]
+            jump(thunk, ret + 10)
+        scene_code.extend(code)
+        app_retarget(ret, original, thunk, b"\xe9")
 
     # This producer publishes its writable view only when the primary
     # allocation succeeds. Keep the primary store and suffix at their join.
