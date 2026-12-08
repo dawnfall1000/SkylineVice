@@ -101,7 +101,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     deps = ROOT / "target/arena-host/release/deps"
     exe = out / "formats-test.exe"
-    test = ROOT / "crates/skylinevice-arena-host/tests/vk_formats.rs"
+    test = ROOT / "crates/sv-vkcore/tests/vk_formats.rs"
     subprocess.run(["rustc", "--edition", "2024", "--test", "-O", test,
                     "-L", f"dependency={deps}", "--extern",
                     f"ash={deps / 'libash-1a73d902eb6b27d5.rlib'}", "-o", exe], check=True, cwd=ROOT)

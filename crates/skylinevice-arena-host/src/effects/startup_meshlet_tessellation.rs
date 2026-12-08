@@ -247,10 +247,3 @@ pub extern "sysv64" fn skylinevice_startup_meshlet_tessellation_is_native() -> b
         .lock()
         .map_or(true, |slot| slot.is_some())
 }
-
-/// Reject stock shader consumers when their legacy effect slot represents
-/// an intentionally cold native owner.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_startup_meshlet_culling_is_native() -> bool {
-    CULLING_BINDING.lock().map_or(true, |slot| slot.is_some())
-}

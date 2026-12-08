@@ -100,7 +100,7 @@ def check_slot_inventory(elf):
 
     # The thunk supplies site and view; Rust maps site to emitter and formats the typed stop.
     # This is a source contract check, not execution of the host bridge.
-    rust = (ROOT / 'crates/skylinevice-arena-host/src/prim/startup_reader_chokes.rs').read_text(encoding='utf-8')
+    rust = (ROOT / 'crates/sv-prim/src/startup_reader_chokes.rs').read_text(encoding='utf-8')
     slots = rust.split('const SLOT_READ_SITES:', 1)[1].split('= [', 1)[1].split('];', 1)[0]
     pairs = re.findall(r'\((0x[\dA-Fa-f_]+),\s*(0x[\dA-Fa-f_]+)\)', slots)
     actual = [(int(site, 16), int(fn, 16)) for site, fn in pairs]

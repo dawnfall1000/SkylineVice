@@ -15,8 +15,3 @@ pub unsafe extern "sysv64" fn skylinevice_publish_full_fxdb_standard_rdp_semanti
 ) -> u32 {
     unsafe { sv_frame::startup_standard_rdp::publish_semantics(image) }
 }
-
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_full_fxdb_standard_rdp_is_native() -> bool {
-    sv_frame::startup_standard_rdp::is_native()
-}

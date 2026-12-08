@@ -6634,36 +6634,6 @@ fn abort_unsubmitted_frame_end() {
 }
 
 /// # Safety
-/// Only call after a successful regular begin on this thread, before the stock
-/// admission release, and after all recording for that invocation has stopped.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_abort_regular_frame(
-    image: *const u8,
-    timing_owner: usize,
-) -> bool {
-    effect_bridge("regular frame rollback", || {
-        ensure!(unsafe { regular_frame_admitted(image) }, "regular callback has no title admission");
-        let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        let title_owner = unsafe { image.add((sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000)).cast::<usize>().read_unaligned() };
-        WORKER_CONTEXT.with_borrow_mut(|context| {
-            let (owner, _) = context.binding.context("missing regular rollback owner")?;
-            context.slot.cpu_state(owner)?;
-            let frame = context.first_frame.as_mut().context("missing regular frame")?;
-            let recording = frame.commands.active().context("missing regular recording")?.key();
-            ensure!(frame.owner == owner && frame.timing_owner.get() == timing_owner
-                    && title_owner == timing_owner
-                    && frame.next_frame_cursor() == Some((recording.epoch(), frame.output_slot))
-                    && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == recording.epoch() && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == frame.output_slot,
-                "regular rollback owner or epoch changed");
-            let timer = context.timer.as_mut().context("missing regular frame timer")?;
-            let result = frame.abort_recording(recording);
-            timer.no_pair.abort_frame();
-            result
-        })
-    })
-}
-
-/// # Safety
 /// The pinned worker reaches this bridge immediately after camera restoration.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_set_first_frame_mode(image: *const u8) -> bool {
