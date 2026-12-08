@@ -166,8 +166,8 @@ mod w2_07_census {
 // ---- w2-09: wave-2 census pin (served by identity, no arm) ----
 // `0386C1F0` WaterGridRoots views every root it builds through `0135DB40` right after the root call:
 // * returns `0x0386_C96E` / `0x0386_CD22` / `0x0386_CDCA` / `0x0386_CE28` / `0x0386_CE80` view the `025D58D0`
-//   roots admitted in `startup_prim_grid_roots::ADMITTED_CALLS` (`0386C94A`, `CCF0`, `CDA6`, `CE04`, `CE5C`):
-//   the typed-grid entry arm / `resolve_root` serve them;
+//   roots of `0386C94A`, `CCF0`, `CDA6`, `CE04`, `CE5C`, which the shared grid-root owner admits by their
+//   arguments (`startup_prim_grid_roots::admit`): the typed-grid entry arm / `resolve_root` serve them;
 // * return `0x0386_C916` views the `0386BC10` keyed transient buffer of `0386C8DF` (return `0386C8E4` in
 //   `keyedtarget::BUFFER_RETURNS`, pinned there): `keyed_buffer_root` resolves it, the deferred arm is
 //   `STATUS_LATE` and publishes after the stock `0E3D1F10` queue.
@@ -190,7 +190,6 @@ mod w2_09_census {
     #[test]
     fn w2_09_water_raw_views_follow_admitted_roots() {
         for (view, root) in GRID_VIEWS {
-            assert!(crate::startup_prim_grid_roots::ADMITTED_CALLS.contains(&root), "{view:08X}");
             assert!(view > root && view - root < 0x40, "{view:08X} is not the view of {root:08X}");
         }
     }
