@@ -364,8 +364,6 @@ mod startup_row180_c26_planner;
 mod startup_row180_c26_readers3;
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub(crate) use sv_prim::startup_toolkit_ops;
-#[path = "sched/startup_row180_tailA.rs"]
-mod startup_row180_tail_a;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_frame_completion_facade.rs"]
 pub(crate) mod startup_frame_completion;

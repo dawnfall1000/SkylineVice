@@ -6,7 +6,7 @@ use crate::{
     startup_prim_keyedtarget, startup_prim_misc, startup_prim_rawview, startup_prim_texfamily,
     startup_prim_textureview, startup_prim_typedgrid, startup_prim_viewlists, startup_rawview_pool,
     startup_reader_chokes, startup_row180_c08_triple, startup_row180_c26,
-    startup_row180_c26_planner, startup_row180_next4, startup_row180_tail_a, startup_row181_rest,
+    startup_row180_c26_planner, startup_row180_next4, startup_row181_rest,
     startup_row189_rest, startup_row252_prim_roots, startup_sched_reader_hooks, startup_targets,
     startup_ui_deferred_views, startup_ui_texture,
 };
@@ -153,7 +153,6 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= crate::startup_ctx_interface::water_readback::retire_device();
     live |= crate::startup_prim_grid_roots::retire_device();
     live |= crate::startup_texel_views::retire_device();
-    live |= startup_row180_tail_a::retire_device();
     live |= startup_row180_c26::retire_device();
     live |= startup_row180_c26_planner::retire_device();
     live |= crate::startup_row181_terrain_compute::retire_device();

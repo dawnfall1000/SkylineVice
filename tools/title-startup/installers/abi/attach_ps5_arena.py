@@ -64,7 +64,6 @@ from installers.sched.attach_ps5_row180_p1_settings import install_row180_p1_set
 from installers.sched.attach_ps5_row180_tailB import EXPORTS as ROW180_TAILB, install_row180_tailB
 from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEATHERING3, install_row180_weathering3
 from installers.sched.attach_ps5_row180_billboard_readers import EXPORTS as ROW180_BB_READERS, install_row180_billboard_readers
-from installers.sched.attach_ps5_row180_tailA import EXPORTS as ROW180_TAIL_A, install_row180_tail_a
 from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
 from installers.sched.attach_ps5_row180_c08fix import install_row180_c08fix
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
@@ -652,7 +651,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + PRIM_KEYEDROOT + POSTGROUP
         + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_POOLVIEWS + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + CRENDERER_INIT
-        + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
+        + FRAME_COMPLETION + CMD_RECORDERS + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
         + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + WEATHERING_TILED_DRAW + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + MENU_EMITTERS
         + REGULAR_ALIAS_CAMERA  # r54-q1; append; keep existing IAT ordinals
@@ -4747,7 +4746,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # -> 083F96F0) runs stock on the base's AppApr lanes.
 
     # Independent late windows precede the entry owners so rawview stays last.
-    install_row180_tail_a(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r212: the row-180 billboard stream (cell 0D6FF2C8) is created by stock 014C9990 through the
+    # shared structured-child owner; its dedicated installer (tailA) is gone.
     install_row180_next(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_next2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Indirect-lighting has already checked the original SR declaration span.
