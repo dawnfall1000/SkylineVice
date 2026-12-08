@@ -1,440 +1,320 @@
-//! Row 180 primary stream at ELF 0x0E4B53C8 (not the stride-two siblings).
-//! Owns the cold roots/views and cache only. No guest GPU object is fabricated
-//! and no native handle is exposed to recording while the consumers are guarded.
+//! Row 180 primary UINT16 three-lane rotating buffer, shell cell ELF `0E4B53C8`
+//! (not the stride-two siblings `0E4B5428`/`0E4B54B8`). ELF VAs; PE RVA = VA + 0x10000.
+//!
+//! r197: the root is created and served by the shared owners; this module only
+//! keeps a log-once observation at the reader. Every site runs stock code:
+//!
+//! * Factory `025D1E02 call 02F3FB60(shell, mode 3, count 0x3598, stride 2, kind 1,
+//!   source 0; flags 0x88, tag 0xFF, alt 0x39)`: stock. Flags bit 7 selects the lane
+//!   thunk `053260E0`; `08541E80` builds three lanes into `shell+0/8/10` and stores
+//!   `shell+0x18 = 3`. Each lane is `025D58D0` with return `0532612E`, admitted by
+//!   `startup_prim_grid_roots`: a 0x60-byte stock-shaped record (word `+0x10` =
+//!   `0x1C89`, kind `0x39` = R16_UINT) whose `+0x18` is the persistent HOST_COHERENT
+//!   mapping of one native 0x6B30-byte `VkBuffer` (STORAGE, UNIFORM_TEXEL,
+//!   STORAGE_TEXEL, TRANSFER usage). Vulkan exhaustion returns the lane
+//!   constructor's null result, so `02F3FB60` returns AL = 0 to `025D1E07`.
+//! * Views `025D1E59 call 03E8C1B0(shell)`: stock; three `0135DB40(lane, {0, ~0, 0})`
+//!   stored at `shell+0x40/48/50`, published by the raw-view owner as Typed R16_UINT
+//!   ranges of the lane buffer.
+//! * Prewarm `025D3E87/97/A7 call 025DBE00(tmp, &cache 0E4B5418, view, 0)`: stock
+//!   (the stride-two check at the `025DBE00` prologue passes other caches). The
+//!   cache entry's packed alias is `0135DB40(lane, {0, ~0, 0xC}, prior)`, a Typed
+//!   R16G16B16A16_UINT range (0xD66 texels) from the raw-view owner.
+//! * Map `06AAD200 call 0133E600(shell, &mapcell 0E4B53D0)`: stock. Mode bit 0
+//!   selects the per-root counter at `shell+0x20`; the plain-kind arm stores
+//!   `mapcell+0 = lane+0x18` (the coherent mapping), `+0x18 = 0x6B30`,
+//!   `+0x30 = lane`, `+0x3C = 2`. Writers store through it; no flush is needed.
+//! * Unmap `0625AC17..0625AC33`: stock (coherent memory, no per-unmap action).
+//! * Reader `025DAED6 call 0021EC00(shell)`: log-once observation, then stock.
+//!   `025DAF01 call 025DBE00(batch+0x90, &cache, [shell+0x40+lane*8], 2*n)`
+//!   copies `{view, packed alias, flags|offset}` into the batch record. No native
+//!   consumer reads that record for any root yet (the stride-two siblings refuse
+//!   at the `025DBE00` prologue), so the observation names the gap.
+//! * Retire `064DFAAE` (ShutdownRetailCRenderer): stock. Views go through their
+//!   vtable release; lanes through `00C95770`, whose `002F2630` cut retires the
+//!   grid-root registry entries (`startup_prim_grid_roots::retire_post_shell`).
 
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_guard_log::effect_bridge_result;
-use anyhow::{Context, Result, ensure};
-use ash::{Device, Instance, vk};
-use std::sync::{Arc, Mutex};
+use crate::startup_prim_grid_roots::resolve_root;
+use crate::startup_title_memory::read_title_memory;
 
 const PE: usize = 0x10000;
-const SHELL: usize = 0x0e4b_53c8;
-const MAP: usize = 0x0e4b_53d0;
-const CACHE: usize = 0x0e4b_5418;
-static ROW_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180ComputeGraphAnchorsAnchor11"));
-static FACTORY_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Uint16ThreeLaneFactoryReturn"));
-static ROOTS: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneRoot") as u32);
-static ALIASES: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor3") as u32);
-static PREWARM: std::sync::LazyLock<[u32; LANES]> = std::sync::LazyLock::new(|| {
-    [sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor4") as u32, sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor5") as u32, sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor6") as u32]
-});
-static MAP_GUARD: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneGuardsAnchor7") as u32);
-static READER_GUARD: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneGuardsAnchor8") as u32);
-static RETIRE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneRetireAnchor2") as u32);
+/// Shell cell `[0E4B53C8]`, published at `025D1E39`.
+pub(crate) const SHELL_CELL: usize = 0x0e4b_53c8;
+pub(crate) const LANES: usize = 3;
+pub(crate) const MODE: u32 = 3;
+pub(crate) const ELEMENTS: u32 = 0x3598;
+pub(crate) const STRIDE: u32 = 2;
+pub(crate) const LANE_BYTES: u64 = ELEMENTS as u64 * STRIDE as u64;
+/// `shell+0x40 + lane*8`: the lane's full raw view (`03E8C1B0`).
+pub(crate) const VIEWS: usize = 0x40;
 
-const LANES: usize = 3;
-const MODE: u32 = 3;
-const ELEMENTS: u32 = 0x3598;
-const LOGICAL_BYTES: u64 = ELEMENTS as u64 * 2;
-const ALLOCATION_BYTES: u64 = LOGICAL_BYTES.next_multiple_of(128);
-const PACKED_TEXELS: u32 = (LOGICAL_BYTES / 8) as u32;
-const EXPLICIT_FORMAT: vk::Format = vk::Format::R16_UINT;
-// Retail selector 0xC -> AGC 0x45 / routing 0xFAC; the pinned RDNA
-// BufferFormat.hpp identifies 69 as four 16-bit UINT components.
-const PACKED_SELECTOR: u32 = 0xc;
-const PACKED_FORMAT: vk::Format = vk::Format::R16G16B16A16_UINT;
-// Construct typed views; do not infer storage-write access or add descriptors.
-const USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
-
-struct View {
-    device: Device,
-    handle: vk::BufferView,
-    backing: Arc<OwnedBuffer>,
+fn title_word(address: usize) -> Option<usize> {
+    let mut bytes = [0u8; 8];
+    read_title_memory(address as *const u8, &mut bytes).ok()?;
+    Some(usize::from_le_bytes(bytes))
 }
 
-impl View {
-    fn new(device: &Device, backing: &Arc<OwnedBuffer>, format: vk::Format) -> Result<Self> {
-        let desc = vk::BufferViewCreateInfo::default()
-            .buffer(backing.handle())
-            .format(format)
-            .offset(0)
-            .range(LOGICAL_BYTES);
-        // SAFETY: the owner checked format support, range and alignment;
-        // backing is bound and lives at least as long as this view.
-        let handle = unsafe { device.create_buffer_view(&desc, None) }
-            .with_context(|| format!("create row 180 primary {format:?} view"))?;
-        Ok(Self {
-            device: device.clone(),
-            handle,
-            backing: backing.clone(),
-        })
-    }
-}
-
-impl Drop for View {
-    fn drop(&mut self) {
-        // SAFETY: nothing can record these views yet; destroy before backing.
-        unsafe { self.device.destroy_buffer_view(self.handle, None) };
-    }
-}
-
-struct Lane {
-    inline: View,
-}
-
-impl Lane {
-    fn allocate(device: &Device, memory: &vk::PhysicalDeviceMemoryProperties) -> Result<Self> {
-        // SAFETY: memory properties belong to this device. The guest CPU writer
-        // will require host visibility, but this phase never maps or seeds it.
-        let backing = Arc::new(unsafe {
-            OwnedBuffer::allocate(
-                device,
-                memory,
-                ALLOCATION_BYTES,
-                USAGE,
-                vk::MemoryPropertyFlags::HOST_VISIBLE,
-            )?
-        });
-        Ok(Self {
-            inline: View::new(device, &backing, EXPLICIT_FORMAT)?,
-        })
-    }
-}
-
-fn allocate(
-    instance: &Instance,
-    physical: vk::PhysicalDevice,
-    device: &Device,
-) -> Result<[Lane; LANES]> {
-    // SAFETY: with_startup_device passes the paired instance and physical device.
-    let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
-    for (format, count) in [(EXPLICIT_FORMAT, ELEMENTS), (PACKED_FORMAT, PACKED_TEXELS)] {
-        let properties =
-            unsafe { instance.get_physical_device_format_properties(physical, format) };
-        ensure!(
-            properties
-                .buffer_features
-                .contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER)
-                && count <= limits.max_texel_buffer_elements,
-            "row 180 primary {format:?} texel view unsupported"
-        );
-    }
-    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-    // A failed ordinal drops all preceding roots before publishing any bank.
-    Ok([
-        Lane::allocate(device, &memory)?,
-        Lane::allocate(device, &memory)?,
-        Lane::allocate(device, &memory)?,
-    ])
-}
-
-struct Binding {
-    explicit: Arc<View>,
-    packed: View,
-    byte_offset: u32,
-    selector: u32,
-}
-
-struct Bank {
-    image: usize,
-    shell: usize,
-    bindings: [Option<Binding>; LANES],
-    aliases: Option<[Arc<View>; LANES]>,
-    // None marks a true nullable allocation failure, not stock ownership.
-    lanes: Option<[Lane; LANES]>,
-}
-
-static BANK: Mutex<Option<Bank>> = Mutex::new(None);
-
-fn registration_slot<T>(
-    slots: &mut [Option<T>; LANES],
-    lane: usize,
-    offset: u32,
-) -> Result<&mut Option<T>> {
-    ensure!(
-        lane < LANES && offset == 0,
-        "invalid row 180 primary prewarm lane or offset"
+fn describe(image: usize, shell: usize) -> String {
+    let field = |offset: usize| title_word(shell + offset);
+    let mode = field(0x18).map(|word| word as u32);
+    let mut text = format!(
+        "shell {shell:#x} (cell {}) mode {mode:?}",
+        if title_word(image + PE + SHELL_CELL) == Some(shell) { "match" } else { "other" }
     );
-    ensure!(
-        slots[..lane].iter().all(Option::is_some) && slots[lane].is_none(),
-        "duplicate or out-of-order row 180 primary cache registration"
-    );
-    Ok(&mut slots[lane])
-}
-
-impl Bank {
-    fn check_device(&self, device: &Device) -> Result<()> {
-        if let Some(lanes) = &self.lanes {
-            ensure!(
-                lanes[0].inline.device.handle() == device.handle(),
-                "row 180 primary device changed"
-            );
-        }
-        Ok(())
-    }
-
-    fn publish_aliases(&mut self, device: &Device) -> Result<()> {
-        self.check_device(device)?;
-        ensure!(
-            self.aliases.is_none(),
-            "duplicate row 180 primary explicit views"
+    for lane in 0..LANES {
+        let root = field(lane * 8).unwrap_or(0);
+        let view = field(VIEWS + lane * 8).unwrap_or(0);
+        let backing = (root != 0).then(|| resolve_root(image, root)).flatten();
+        let native_view = view != 0
+            && crate::startup_prim_rawview::acquire(image, view).ok().flatten().is_some();
+        text += &format!(
+            "; lane {lane} root {root:#x} native {} view {view:#x} native {native_view}",
+            backing.map_or("no".to_string(), |b| format!("{:#x} bytes", b.size)),
         );
-        let lanes = self
-            .lanes
-            .as_ref()
-            .context("missing row 180 primary roots")?;
-        let view =
-            |i: usize| View::new(device, &lanes[i].inline.backing, EXPLICIT_FORMAT).map(Arc::new);
-        self.aliases = Some([view(0)?, view(1)?, view(2)?]);
-        Ok(())
     }
-
-    fn prewarm(&mut self, device: &Device, lane: usize, byte_offset: u32) -> Result<()> {
-        self.check_device(device)?;
-        let slot = registration_slot(&mut self.bindings, lane, byte_offset)?;
-        let explicit = Arc::clone(
-            &self
-                .aliases
-                .as_ref()
-                .context("missing row 180 primary explicit views")?[lane],
-        );
-        let packed = View::new(device, &explicit.backing, PACKED_FORMAT)?;
-        // This is the cache: persist the explicit identity and its separate
-        // packed alias in the actual lane slot. No title scratch/descriptor writes.
-        *slot = Some(Binding {
-            explicit,
-            packed,
-            byte_offset,
-            selector: PACKED_SELECTOR,
-        });
-        Ok(())
-    }
-
-    fn retire(&mut self, device: &Device) -> Result<()> {
-        self.check_device(device)?;
-        for (lane, binding) in self.bindings.iter().enumerate() {
-            if let Some(binding) = binding {
-                ensure!(
-                    binding.byte_offset == 0
-                        && binding.selector == PACKED_SELECTOR
-                        && self
-                            .aliases
-                            .as_ref()
-                            .is_some_and(|aliases| Arc::ptr_eq(&aliases[lane], &binding.explicit))
-                        && Arc::ptr_eq(&binding.explicit.backing, &binding.packed.backing),
-                    "row 180 primary cache identity changed"
-                );
-            }
-        }
-        // No GPU recording has access to these resources; do not reuse this as
-        // GPU retirement once lane/generation leases are exposed to a recorder.
-        for binding in &mut self.bindings {
-            drop(binding.take());
-        }
-        drop(self.aliases.take());
-        drop(self.lanes.take());
-        Ok(())
-    }
+    text + "; stock 025DBE00 publishes {view, packed alias, offset} at batch+0x90 \
+            with no native consumer yet"
 }
 
-const STOCK: u32 = 0;
-const DONE: u32 = 1;
-const REJECT: u32 = 2;
-const ROOT_FAILED: u32 = 3;
-
-unsafe fn read<T: Copy>(base: usize, offset: usize) -> T {
-    // SAFETY: only called on the checked title frame, spill, image or shell.
-    unsafe { ((base + offset) as *const T).read_unaligned() }
-}
-
-/// Byte-checked dedicated hooks only; never called through the shared binder.
-/// Returns 0 to replay stock, 1 for native completion, 2 to trap, 3 to return
-/// AL=false from the root factory (and run the stock caller diagnostic).
+/// Reader observation at `025DAED6`, before the stock `call 0021EC00`. Never
+/// refuses: always returns 0 and the thunk replays the original call.
 ///
 /// # Safety
-/// The emitter passes the mapped title image, _SAVE spill address, original
-/// RBP and RBX. The dedicated sites prove readable inputs and shell ownership.
+/// `image` is the mapped title image and `shell` the original RDI (`[0E4B53C8]`).
 #[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
-    image: usize,
-    site: u32,
-    saved: usize,
-    frame: usize,
-    rbx: usize,
-) -> u32 {
-    effect_bridge_result("row 180 primary UINT16 owner", || {
-        let at = |elf| image + PE + elf;
-        let arg = |offset| unsafe { read::<usize>(saved, offset) };
-        let shell_cell = || unsafe { read::<usize>(at(SHELL), 0) };
-        let cache_empty = || unsafe { read::<[u64; 2]>(at(CACHE), 0) == [0; 2] };
-        let mut slot = BANK
-            .lock()
-            .map_err(|_| anyhow::anyhow!("row 180 primary bank lock poisoned"))?;
-
-        if site == (*ROOTS) {
-            let shell = arg(0x20); // RDI, also RBX in this factory.
-            ensure!(
-                slot.is_none() && shell_cell() == 0 && cache_empty() && shell != 0 && shell == rbx,
-                "row 180 primary factory identity changed"
+pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(image: usize, shell: usize) -> u32 {
+    if image != 0 && shell != 0 {
+        let _ = std::panic::catch_unwind(|| {
+            sv_core::startup_guard_log::observe_once(
+                "row 180 primary UINT16 reader 025DAED6",
+                shell as u64,
+                || describe(image, shell),
             );
-            ensure!(
-                unsafe { read::<usize>(frame, 8) } == at(*FACTORY_RETURN)
-                    && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(*ROW_RETURN),
-                "unexpected row 180 primary factory caller"
-            );
-            ensure!(
-                [
-                    arg(0x28),
-                    arg(0x30),
-                    arg(0x38),
-                    arg(0x18),
-                    arg(0x10),
-                    arg(0xd0),
-                    arg(0xd8),
-                    arg(0xe0)
-                ] == [MODE as usize, ELEMENTS as usize, 2, 1, 0, 0x88, 0xff, 0x39]
-                    && unsafe { read::<[u64; 11]>(shell, 0) } == [0; 11],
-                "row 180 primary root recipe or shell changed"
-            );
-            let lanes = match with_startup_device(allocate) {
-                Ok(lanes) => Some(lanes),
-                Err(error)
-                    if matches!(
-                        error.downcast_ref::<vk::Result>().copied(),
-                        Some(
-                            vk::Result::ERROR_OUT_OF_HOST_MEMORY
-                                | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
-                                | vk::Result::ERROR_TOO_MANY_OBJECTS
-                        )
-                    ) =>
-                {
-                    eprintln!(
-                        "SkylineVice row 180 primary root allocation returned false: {error:#}"
-                    );
-                    None
-                }
-                Err(error) => return Err(error),
-            };
-            // SAFETY: the checked fresh 0x58-byte shell belongs to this caller.
-            // Keep the stock mode and let stock publish the shell and scalars.
-            unsafe { ((shell + 0x18) as *mut u32).write_unaligned(MODE) };
-            let status = if lanes.is_some() { DONE } else { ROOT_FAILED };
-            *slot = Some(Bank {
-                image,
-                shell,
-                bindings: std::array::from_fn(|_| None),
-                aliases: None,
-                lanes,
-            });
-            return Ok(status);
-        }
-
-        let Some(bank) = slot.as_mut() else {
-            ensure!(
-                [(*MAP_GUARD), (*READER_GUARD), (*RETIRE)].contains(&site),
-                "missing row 180 primary native owner"
-            );
-            return Ok(STOCK);
-        };
-        let shell = bank.shell;
-        ensure!(
-            bank.image == image && cache_empty(),
-            "row 180 primary image or cache ownership changed"
-        );
-        ensure!(
-            unsafe { read::<[u64; LANES]>(shell, 0) } == [0; LANES]
-                && unsafe { read::<u32>(shell, 0x18) } == MODE
-                && unsafe { read::<[u64; LANES]>(shell, 0x40) } == [0; LANES],
-            "row 180 primary guest root/view fields changed"
-        );
-
-        match site {
-            s if s == (*ALIASES) => {
-                ensure!(
-                    shell == arg(0x20)
-                        && shell == rbx
-                        && shell_cell() == 0
-                        && unsafe { read::<usize>(frame, 8) } == at(*FACTORY_RETURN)
-                        && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(*ROW_RETURN),
-                    "unexpected row 180 primary explicit view caller"
-                );
-                with_startup_device(|_, _, device| bank.publish_aliases(device))?;
-            }
-            s if s == (*MAP_GUARD) || s == (*READER_GUARD) => {
-                ensure!(
-                    shell_cell() == shell && arg(0x20) == shell,
-                    "row 180 primary consumer owner changed"
-                );
-                if site == (*MAP_GUARD) {
-                    ensure!(
-                        arg(0x28) == at(MAP),
-                        "row 180 primary map destination changed"
-                    );
-                }
-                anyhow::bail!(
-                    "row 180 primary unlowered {} at ELF {site:08X}",
-                    if site == (*MAP_GUARD) {
-                        "CPU map/writer"
-                    } else {
-                        "batch view/recording"
-                    }
-                );
-            }
-            s if s == (*RETIRE) => {
-                ensure!(
-                    shell_cell() == shell && unsafe { read::<usize>(at(MAP), 0) } == 0,
-                    "row 180 primary teardown encountered a changed owner or open map"
-                );
-                if bank.lanes.is_some() {
-                    with_startup_device(|_, _, device| bank.retire(device))?;
-                }
-                *slot = None;
-                return Ok(STOCK); // Stock still frees the CPU sidecar/shell and clears the cell.
-            }
-            _ => {
-                let lane = PREWARM
-                    .iter()
-                    .position(|&cut| cut == site)
-                    .context("unknown row 180 primary cut")?;
-                ensure!(
-                    shell_cell() == shell
-                        && arg(0x20) == frame - 0x48
-                        && arg(0x28) == at(CACHE)
-                        && arg(0x30) == 0
-                        && unsafe { read::<usize>(frame, 8) } == at(*ROW_RETURN),
-                    "row 180 primary prewarm caller/cache changed"
-                );
-                // ECX is a byte offset; the stock caller supplies zero.
-                with_startup_device(|_, _, device| bank.prewarm(device, lane, arg(0x38) as u32))?;
-            }
-        }
-        Ok(DONE)
-    })
-    .unwrap_or(REJECT)
+        });
+    }
+    0
 }
 
 #[cfg(test)]
 mod tests {
+    //! GPU-free model of the stock path over the shared records. The lane
+    //! `Vec`s stand in for the coherent mappings `create_store` publishes at
+    //! `+0x18`; `stock_select` / `stock_lane` transcribe `0133E600` (plain-kind
+    //! arm) and `0021EC00` from the ELF.
     use super::*;
+    use crate::startup_bank_ring::{LaneConstructor, decode, GRID_THUNK_ELF};
+    use crate::startup_prim_grid_roots::{ADMITTED_CALLS, BANK_RING_LANE_RETURN, root_record};
 
-    #[test]
-    fn layout_is_exact_and_packed_view_does_not_cover_padding() {
-        assert_eq!(
-            (LANES, MODE, ELEMENTS, LOGICAL_BYTES, ALLOCATION_BYTES),
-            (3, 3, 0x3598, 0x6b30, 0x6b80)
-        );
-        assert_eq!(PACKED_TEXELS, 0xd66);
-        assert_eq!(
-            (PACKED_SELECTOR, EXPLICIT_FORMAT, PACKED_FORMAT),
-            (0xc, vk::Format::R16_UINT, vk::Format::R16G16B16A16_UINT)
-        );
+    unsafe fn rd<T: Copy>(address: usize) -> T {
+        unsafe { (address as *const T).read_unaligned() }
+    }
+    unsafe fn wr<T>(address: usize, value: T) {
+        unsafe { (address as *mut T).write_unaligned(value) }
+    }
+
+    /// `0133E600` for a root whose lanes are neither textures (`0x980`) nor
+    /// structured (`0x1600`): `0133E62A..0133E6C1` plus the counter arm `0133E939`.
+    unsafe fn stock_select(root: usize, mapcell: usize, serial: u32) -> bool {
+        unsafe {
+            let mode = rd::<u32>(root + 0x18);
+            let mut ticket = serial;
+            if mode & 1 != 0 {
+                let counter = rd::<u64>(root + 0x20);
+                let (mut lo, hi) = (counter as u32, (counter >> 32) as u32);
+                if hi != serial {
+                    lo = lo.wrapping_add(1);
+                    wr(root + 0x20, (u64::from(serial) << 32) | u64::from(lo));
+                }
+                ticket = lo;
+            }
+            let lanes = if mode & 2 != 0 { 3 } else { 2 };
+            let child = rd::<usize>(root + (ticket % lanes) as usize * 8);
+            wr(mapcell + 0x30, child);
+            wr(mapcell + 0x3c, 2u8);
+            let bytes = u32::from(rd::<u16>(child + 0xc) & 0xfff).wrapping_mul(rd::<u32>(child + 8));
+            wr(mapcell + 0x18, bytes);
+            wr(mapcell + 8, 0u64);
+            let flags = rd::<u16>(child + 0x10) & 0x1f80;
+            assert!(flags != 0x980 && flags != 0x1600, "model covers the plain arm only");
+            let data = rd::<usize>(child + 0x18);
+            wr(mapcell, data);
+            data != 0
+        }
+    }
+
+    /// `0021EC00`: the lane the current frame mapped.
+    unsafe fn stock_lane(root: usize, serial: u32) -> u32 {
+        unsafe {
+            let mode = rd::<u32>(root + 0x18);
+            let lanes = if mode & 2 != 0 { 3 } else { 2 };
+            let mut ticket = serial;
+            if mode & 1 != 0 {
+                let counter = rd::<u64>(root + 0x20);
+                let (lo, hi) = (counter as u32, (counter >> 32) as u32);
+                ticket = lo.wrapping_add(if hi > serial { lanes - 1 } else { 0 });
+            }
+            ticket % lanes
+        }
+    }
+
+    struct Model {
+        shell: Vec<u8>,
+        records: Vec<Vec<u8>>,
+        mappings: Vec<Vec<u8>>,
+        mapcell: Vec<u8>,
+    }
+
+    /// The 025D1E02 request decoded at the shared 02F3FC79 cut, the three lane
+    /// records `025D58D0` (return `0532612E`) gets from the grid-root owner, and
+    /// the shell stores of `08541E80`.
+    fn create() -> Model {
+        let image = 0x4000_0000usize;
+        let mut stack = vec![0u8; 0x200];
+        let frame = stack.as_mut_ptr() as usize + 0x180;
+        let mut model = Model {
+            shell: vec![0; 0x58],
+            records: Vec::new(),
+            mappings: (0..LANES).map(|_| vec![0; LANE_BYTES as usize]).collect(),
+            mapcell: vec![0; 0x48],
+        };
+        let shell = model.shell.as_mut_ptr() as usize;
+        let request = unsafe {
+            wr(frame - 0x34, ELEMENTS);
+            wr(frame - 0x38, STRIDE);
+            wr(frame - 0x39, 1u8);
+            wr(frame - 0x48, 0usize);
+            wr(frame - 0x49, 1u8);
+            wr(frame + 0x10, 0x88u32);
+            wr(frame + 0x18, 0xffu8);
+            wr(frame + 0x20, 0x39u8);
+            let closure = frame - 0x90;
+            let slots = [
+                frame - 0x34, frame - 0x38, frame - 0x39, frame - 0x48,
+                frame + 0x10, frame - 0x49, frame + 0x18, frame + 0x20,
+            ];
+            for (index, value) in slots.iter().enumerate() {
+                wr(closure + index * 8, *value);
+            }
+            decode(image, frame, shell, MODE, closure, image + PE + (*GRID_THUNK_ELF)).unwrap()
+        };
+        assert_eq!(request.constructor, LaneConstructor::Grid);
+        assert_eq!(request.lanes(), LANES);
+        let inputs = request.grid_inputs();
+        assert!(ADMITTED_CALLS.contains(&BANK_RING_LANE_RETURN) && inputs.admitted());
+        assert_eq!((inputs.bytes(), inputs.record_bytes()), (Some(LANE_BYTES), 0x60));
+        for lane in 0..LANES {
+            let host = model.mappings[lane].as_mut_ptr() as usize;
+            let mut record = vec![0u8; 0x60];
+            let at = record.as_mut_ptr() as usize;
+            record.copy_from_slice(&root_record(at, 0x7000, 0x8000, &inputs, host));
+            model.records.push(record);
+        }
+        for lane in 0..LANES {
+            let record = model.records[lane].as_ptr() as usize;
+            unsafe { wr(shell + lane * 8, record) };
+        }
+        unsafe { wr(shell + 0x18, MODE) };
+        drop(stack);
+        model
     }
 
     #[test]
-    fn prewarms_are_persistent_distinct_ordered_and_offset_zero() -> Result<()> {
-        let mut slots = [None; LANES];
-        assert!(registration_slot(&mut slots, 1, 0).is_err());
-        assert!(registration_slot(&mut slots, 0, 2).is_err());
-        for (lane, binding) in [0xa, 0xb, 0xc].into_iter().enumerate() {
-            *registration_slot(&mut slots, lane, 0)? = Some(binding);
+    fn shell_is_stock_shaped_with_three_native_lane_records() {
+        let model = create();
+        let shell = model.shell.as_ptr() as usize;
+        assert_eq!(LANE_BYTES, 0x6b30);
+        unsafe {
+            assert_eq!(rd::<u32>(shell + 0x18), MODE);
+            for lane in 0..LANES {
+                let record = rd::<usize>(shell + lane * 8);
+                assert_eq!(record, model.records[lane].as_ptr() as usize);
+                assert_eq!(rd::<u32>(record + 8), ELEMENTS);
+                assert_eq!(rd::<u16>(record + 0xc), STRIDE as u16);
+                assert_eq!(rd::<u16>(record + 0xe), 0x88);
+                // tag 0xFF -> alt 0x39 (R16_UINT), lane mode 1, kind 1; owning flag 4 clear.
+                assert_eq!(rd::<u16>(record + 0x10), (0x39 << 7) | (1 << 3) | 1);
+                assert_eq!(rd::<u16>(record + 0x12), 0, "no legacy registry id");
+                let host = rd::<usize>(record + 0x18);
+                assert!(host != 0 && host == model.mappings[lane].as_ptr() as usize);
+                assert_eq!(model.mappings[lane].len() as u64, LANE_BYTES);
+                assert_eq!(rd::<usize>(record + 0x28), record + 0x40, "embedded aux, null descriptor");
+                assert_eq!(rd::<usize>(record + 0x40 + 0x18), 0);
+            }
+            assert_eq!(rd::<u64>(shell + 0x20), 0, "fresh per-root counter");
         }
-        assert_eq!(slots, [Some(0xa), Some(0xb), Some(0xc)]);
-        assert!(registration_slot(&mut slots, 0, 0).is_err());
-        assert!(registration_slot(&mut slots, 3, 0).is_err());
-        Ok(())
+        // Raw-view formats of the lane: kind 0x39 full view and the 0xC packed alias.
+        for (code, format, bytes) in [
+            (0x39, ash::vk::Format::R16_UINT, 2),
+            (0x0c, ash::vk::Format::R16G16B16A16_UINT, 8),
+        ] {
+            let mapped = sv_vkcore::vk_formats::engine_format_to_vk(code, 0).unwrap();
+            assert_eq!((mapped.format, mapped.bytes_per_block), (format, bytes));
+        }
+        assert_eq!(LANE_BYTES / 8, 0xd66);
+    }
+
+    #[test]
+    fn stock_select_rotates_lanes_and_maps_the_coherent_buffer() {
+        let mut model = create();
+        let shell = model.shell.as_mut_ptr() as usize;
+        let mapcell = model.mapcell.as_mut_ptr() as usize;
+        for serial in 0..6u32 {
+            assert!(unsafe { stock_select(shell, mapcell, serial) });
+            let lane = (serial % 3) as usize;
+            unsafe {
+                assert_eq!(rd::<usize>(mapcell + 0x30), model.records[lane].as_ptr() as usize);
+                assert_eq!(rd::<u8>(mapcell + 0x3c), 2);
+                assert_eq!(u64::from(rd::<u32>(mapcell + 0x18)), LANE_BYTES);
+                assert_eq!(rd::<u64>(mapcell + 8), 0);
+                assert_eq!(rd::<usize>(mapcell), model.mappings[lane].as_ptr() as usize);
+                // A second map in the same frame keeps the lane (counter arm).
+                assert!(stock_select(shell, mapcell, serial));
+                assert_eq!(rd::<usize>(mapcell + 0x30), model.records[lane].as_ptr() as usize);
+            }
+        }
+    }
+
+    #[test]
+    fn writes_through_the_mapcell_land_in_the_lane_mapping() {
+        let mut model = create();
+        let shell = model.shell.as_mut_ptr() as usize;
+        let mapcell = model.mapcell.as_mut_ptr() as usize;
+        for serial in 0..3u32 {
+            assert!(unsafe { stock_select(shell, mapcell, serial) });
+            let data = unsafe { rd::<usize>(mapcell) } as *mut u16;
+            for index in [0usize, 1, 0x1234, ELEMENTS as usize - 1] {
+                unsafe { data.add(index).write_unaligned((serial as u16) << 12 | index as u16 & 0xfff) };
+            }
+        }
+        for (lane, mapping) in model.mappings.iter().enumerate() {
+            for index in [0usize, 1, 0x1234, ELEMENTS as usize - 1] {
+                let value = u16::from_le_bytes([mapping[index * 2], mapping[index * 2 + 1]]);
+                assert_eq!(value, (lane as u16) << 12 | index as u16 & 0xfff);
+            }
+        }
+    }
+
+    #[test]
+    fn reader_resolves_the_lane_the_frame_mapped() {
+        let mut model = create();
+        let shell = model.shell.as_mut_ptr() as usize;
+        let mapcell = model.mapcell.as_mut_ptr() as usize;
+        let views = [0x9000usize, 0x9100, 0x9200]; // 03E8C1B0 stores at +0x40/48/50
+        for (lane, view) in views.iter().enumerate() {
+            unsafe { wr(shell + VIEWS + lane * 8, *view) };
+        }
+        for serial in 0..6u32 {
+            assert!(unsafe { stock_select(shell, mapcell, serial) });
+            let mapped = unsafe { rd::<usize>(mapcell + 0x30) };
+            let index = unsafe { stock_lane(shell, serial) } as usize;
+            assert_eq!(index, (serial % 3) as usize);
+            assert_eq!(unsafe { rd::<usize>(shell + index * 8) }, mapped);
+            assert_eq!(unsafe { rd::<usize>(shell + VIEWS + index * 8) }, views[index]);
+        }
+    }
+
+    #[test]
+    fn observation_never_refuses() {
+        assert_eq!(unsafe { skylinevice_row180_uint16_three_lane(0, 0) }, 0);
     }
 }

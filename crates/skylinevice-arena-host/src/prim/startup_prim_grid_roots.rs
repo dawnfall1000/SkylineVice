@@ -100,6 +100,9 @@ static AUX_VTABLE_ELF: sv_core::startup_symbols::Address =
 pub(crate) const MAX_BYTES: u64 = 64 << 20;
 
 pub(crate) const STOCK: u32 = 0;
+/// The constructor returns null (entry thunk `xor eax,eax; ret`), the stock
+/// result of `025D58D0` when it has no backing.
+pub(crate) const NULL_ROOT: u32 = 1;
 pub(crate) const STOP: u32 = 2;
 /// Native root published: the guest RAX is the new record (spill + 0x40).
 pub(crate) const ROOT: u32 = 3;
@@ -135,6 +138,11 @@ pub(crate) static ADMITTED_CALLS: std::sync::LazyLock<Vec<u32>> =
     // Static proof only (no witness): the first title run logs `grid root ...` per lane; any
     // later stop names the reader that bypassed `0135DB40`/`014CCAA0`.
     0x0532_612E,
+    // r197: the row-180 primary UINT16 three-lane root (shell cell `0E4B53C8`) is created through
+    // this same return: `025D1E02 call 02F3FB60(shell, mode 3, 0x3598, stride 2, kind 1, source 0;
+    // flags 0x88, tag 0xFF, alt 0x39)`, so each of its three lanes is a 0x6B30-byte native root
+    // (word +0x10 = 0x1C89, kind 0x39 = R16_UINT). Stock 08541E80 stores the lanes at shell+0/8/10
+    // and mode 3 at +0x18; stock 0133E600 maps `+0x18` (this coherent mapping) for the CPU writers.
     // r43-j3: water/terrain-subtree direct callers under 0650C910 (r39-f3 walk, 14 sites in 5
     // functions with no site window and no entry owner). All have the grid-root shape: null source
     // (`xor ecx,ecx`), kind 1, stride 4, flags 0x88/0x90/0x98, mode 0, the previous cell value as
@@ -228,7 +236,7 @@ impl Inputs {
         (wide != 0 && wide <= u64::from(u32::MAX) && wide <= MAX_BYTES).then_some(wide)
     }
 
-    fn admitted(&self) -> bool {
+    pub(crate) fn admitted(&self) -> bool {
         self.prior == 0 && self.flags <= 0xffff && self.bytes().is_some()
     }
 
@@ -389,7 +397,7 @@ pub(crate) unsafe fn admit(image: usize, return_elf: u32, spill: *const u8) -> u
     if !inputs.admitted() {
         return STOCK;
     }
-    match unsafe { publish(image, &inputs, spill) } {
+    match unsafe { publish(image, return_elf, &inputs, spill) } {
         Ok(code) => code,
         Err(error) => {
             eprintln!("SkylineVice grid root owner stopped at return {return_elf:#x}: {error:#}");
@@ -398,21 +406,63 @@ pub(crate) unsafe fn admit(image: usize, return_elf: u32, spill: *const u8) -> u
     }
 }
 
-unsafe fn publish(image: usize, inputs: &Inputs, spill: *const u8) -> Result<u32> {
-    let Some(record) = (unsafe { publish_record(image, inputs) })? else {
-        return Ok(STOCK);
+/// Return word of the `call 025D58D0` in the bank-ring lane thunk `053260E0`.
+pub(crate) const BANK_RING_LANE_RETURN: u32 = 0x0532_612E;
+
+/// What one publication produced.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Made {
+    Record(usize),
+    /// Borrowed/oversized source span or an engine record allocation failure:
+    /// nothing was published; stock keeps the constructor.
+    Stock,
+    /// Vulkan exhaustion (out of host/device memory, too many objects).
+    Exhausted,
+}
+
+/// What `admit` answers when Vulkan cannot back an admitted root. A bank-ring
+/// lane (`053260E0`) returns the constructor's own null result: `08541E80`
+/// destroys the lanes it built and returns 0, `02F3FB60` returns AL = 0 and
+/// its caller takes its own failure path. Replaying the stock constructor
+/// there would pop the legacy descriptor pool (flags & 8), the console half.
+/// Other admitted sites keep their existing stock replay.
+fn exhausted_status(return_elf: u32) -> u32 {
+    if return_elf == BANK_RING_LANE_RETURN { NULL_ROOT } else { STOCK }
+}
+
+unsafe fn publish(image: usize, return_elf: u32, inputs: &Inputs, spill: *const u8) -> Result<u32> {
+    let record = match unsafe { publish_record_with(image, inputs, false) }? {
+        Made::Record(record) => record,
+        Made::Stock => return Ok(STOCK),
+        Made::Exhausted => {
+            eprintln!(
+                "SkylineVice grid root at return {return_elf:#010x}: Vulkan exhaustion for {:#x} bytes",
+                inputs.bytes().unwrap_or(0)
+            );
+            return Ok(exhausted_status(return_elf));
+        }
     };
     // The thunk restores RAX from here: the stock constructor's return value.
     unsafe { spill.add(0x40).cast_mut().cast::<usize>().write_unaligned(record) };
     Ok(ROOT)
 }
 
+/// Publish a G5 readback record with a coherent slice, not standalone memory.
+/// Safety: `image` is the live PE base, as in `publish_record_with`.
+pub(crate) unsafe fn publish_g5_record(image: usize, inputs: &Inputs) -> Result<Option<usize>> {
+    Ok(match unsafe { publish_record_with(image, inputs, true) }? {
+        Made::Record(record) => Some(record),
+        Made::Stock | Made::Exhausted => None,
+    })
+}
+
 /// Builds and registers one native root record for `inputs` (the constructor
 /// arguments of a `025D58D0` call) and returns the engine record, which the
-/// caller publishes as the constructor's RAX. `Ok(None)`: a borrowed/oversized
-/// source span, Vulkan exhaustion or an engine allocation failure; nothing was
-/// published or registered. The typed-grid fallback keeps its dedicated backing;
-/// the G5 readback cuts use the same record publication with a pooled backing.
+/// caller publishes as the constructor's RAX. `Made::Stock`: a borrowed/oversized
+/// source span or an engine allocation failure; `Made::Exhausted`: Vulkan
+/// exhaustion. In both cases nothing was published or registered. The
+/// typed-grid fallback (`pooled == false`) keeps its dedicated backing; the G5
+/// readback cuts use the same record publication with a pooled backing.
 ///
 /// Lock order: renderer pool only inside `create_store`, the engine allocator
 /// with no lock held, `ROOTS` for the insert. Callers must hold neither the
@@ -420,21 +470,11 @@ unsafe fn publish(image: usize, inputs: &Inputs, spill: *const u8) -> Result<u32
 ///
 /// # Safety
 /// `image` is the live PE base.
-pub(crate) unsafe fn publish_record(image: usize, inputs: &Inputs) -> Result<Option<usize>> {
-    unsafe { publish_record_with(image, inputs, false) }
-}
-
-/// Publish a G5 readback record with a coherent slice, not standalone memory.
-/// Safety: `image` is the live PE base, as in `publish_record`.
-pub(crate) unsafe fn publish_g5_record(image: usize, inputs: &Inputs) -> Result<Option<usize>> {
-    unsafe { publish_record_with(image, inputs, true) }
-}
-
-unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Result<Option<usize>> {
+unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Result<Made> {
     ensure!(inputs.admitted(), "grid root inputs outside the native shape");
     let bytes = inputs.bytes().expect("checked by admitted()");
     let Some(seed) = inputs.seed()? else {
-        return Ok(None);
+        return Ok(Made::Stock);
     };
     register_root_resolver(resolve_root)?;
     if pooled {
@@ -444,7 +484,7 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
     let (store, host, g5) = if pooled {
         let Some(slice) = with_startup_g5_slices(|instance, physical, device, pool| {
             pool.allocate(instance, physical, device, Class::HostRecord, bytes, &seed)
-        })? else { return Ok(None) };
+        })? else { return Ok(Made::Exhausted) };
         let slice: Arc<BufferSlice> = Arc::new(slice);
         let binding = slice.binding();
         // A record's `+18h` must be a coherent persistent mapping (the stock copy
@@ -466,7 +506,7 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
             Some((slice, host)),
         )
     } else {
-        let Some((store, host)) = create_store(bytes, false)? else { return Ok(None) };
+        let Some((store, host)) = create_store(bytes, false)? else { return Ok(Made::Exhausted) };
         // SAFETY: dedicated coherent mapping has not been published; seed fits.
         unsafe { std::ptr::copy_nonoverlapping(seed.as_ptr(), host as *mut u8, seed.len()) };
         (RootBacking { buffer: store.buffer.handle(), base: 0, size: bytes, generation, lease: store }, host, None)
@@ -476,7 +516,7 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
         unsafe { std::mem::transmute(image + SHIFT + ALLOC_ENTRY) };
     let record = unsafe { allocate(inputs.record_bytes(), 8) };
     if record == 0 {
-        return Ok(None); // the buffer drops here; nothing was published or written
+        return Ok(Made::Stock); // the buffer drops here; nothing was published or written
     }
     let bytes_of_record = root_record(
         record,
@@ -502,7 +542,7 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
         // A reused engine address is a new record, not a retired G5 record.
         roots.retired_g5.remove(&(image, record));
     }
-    Ok(Some(record))
+    Ok(Made::Record(record))
 }
 
 // `025D5B20` owns the backing after the original constructor has destroyed
@@ -712,12 +752,17 @@ pub(crate) fn prerender_store(image: usize, frame: usize, record: usize) -> u32 
     })
 }
 
-/// `00C95770` inlines the outer typed-root destruction; it still calls
-/// `002F2630`. The existing texfamily cut observes release without changing the
-/// stock destructor. Check the registry so unrelated objects replay unchanged.
+/// `00C95770` inlines the outer typed-root destruction when vtable slot 1 is
+/// `002F0BE0` (`00C957C8..00C957D6`), so the `002F0BE0` destroy hook never runs
+/// on that path; it still calls `002F2630`, where the texfamily cut observes the
+/// release without changing the stock destructor. Retire every registered root
+/// here (post-shell, whole-constructor and pooled alike): bank-ring lanes
+/// (`0532612E`) are destroyed only through `00C95770` (`02F3FB60` prior lanes,
+/// e.g. the row-180 primary UINT16 teardown at `064DFBF3/C08/C1E`). Objects
+/// that are not in the registry replay unchanged.
 pub(crate) fn retire_post_shell(image: usize, root: usize) {
     let owned = ROOTS.lock().unwrap_or_else(|e| e.into_inner())
-        .entries.get(&(image, root)).is_some_and(|entry| entry.post_shell.is_some());
+        .entries.contains_key(&(image, root));
     if owned { retire(image, root); }
 }
 
@@ -1068,6 +1113,30 @@ mod tests {
             assert!(owned, "root {root:08X} of alias {alias:08X} has no owner");
             assert!(!ADMITTED_CALLS.contains(&alias) && row189::shape(alias, None).is_none());
         }
+    }
+
+    /// r197: a whole-constructor root (bank-ring lane `0532612E`) destroyed through the inlined
+    /// `00C95770` path leaves the registry; an unknown object is not touched.
+    #[test]
+    fn inlined_destroy_retires_whole_constructor_roots() {
+        let key = (0x5200_0000usize, 0x5200_0040usize);
+        let lease: Arc<dyn Send + Sync> = Arc::new(());
+        let store = RootBacking { buffer: vk::Buffer::null(), base: 0, size: 0x6b30, generation: 1, lease };
+        ROOTS.lock().unwrap().entries.insert(key, Entry { store, g5: None, post_shell: None });
+        retire_post_shell(key.0, key.1 + 8);
+        assert!(ROOTS.lock().unwrap().entries.contains_key(&key), "other objects replay unchanged");
+        retire_post_shell(key.0, key.1);
+        assert!(!ROOTS.lock().unwrap().entries.contains_key(&key));
+        assert!(!retire(key.0, key.1), "already retired");
+    }
+
+    /// r197: Vulkan exhaustion of a bank-ring lane is the constructor's null result (AL = 0
+    /// from 02F3FB60); other admitted sites keep stock replay.
+    #[test]
+    fn bank_ring_lane_exhaustion_returns_the_null_root() {
+        assert_eq!(exhausted_status(BANK_RING_LANE_RETURN), NULL_ROOT);
+        assert!(ADMITTED_CALLS.contains(&BANK_RING_LANE_RETURN));
+        assert_eq!(exhausted_status(0x0299_41C3), STOCK);
     }
 
     #[test]
