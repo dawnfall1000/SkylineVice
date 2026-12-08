@@ -179,8 +179,6 @@ mod startup_row180_default_buffer;
 mod startup_row180_ph_g2;
 #[path = "sched/startup_row180_ph_g3.rs"]
 mod startup_row180_ph_g3;
-#[path = "sched/startup_row180_c08fix.rs"]
-mod startup_row180_c08fix;
 #[path = "sched/startup_row180_ph_g5.rs"]
 mod startup_row180_ph_g5;
 #[path = "sched/startup_row180_g5_slices.rs"]

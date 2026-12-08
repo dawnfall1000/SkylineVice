@@ -63,7 +63,6 @@ from installers.sched.attach_ps5_row180_tailB import EXPORTS as ROW180_TAILB, in
 from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEATHERING3, install_row180_weathering3
 from installers.sched.attach_ps5_row180_billboard_readers import EXPORTS as ROW180_BB_READERS, install_row180_billboard_readers
 from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
-from installers.sched.attach_ps5_row180_c08fix import install_row180_c08fix
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
 from installers.sched.attach_ps5_c25_post_admission import EXPORTS as C25_POST_ADMISSION, install_c25_post_admission
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
@@ -4466,7 +4465,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_indirect_lighting(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                               read_instructions)
     install_row180_ph_g3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_c08fix(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)  # byte checks only
     install_row180_c09_bind(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_deferred_frame_targets(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_cpu_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget)

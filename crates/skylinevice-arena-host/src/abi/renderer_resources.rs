@@ -56,7 +56,6 @@ impl PoolResources for ArenaResources {
             || !self.scheduler.row180_ph_g1.is_empty()
             || !self.scheduler.row180_hair_global_buffers.is_empty()
             || !self.scheduler.row181_vertices.is_empty()
-            || !self.scheduler.row180_ph_g2.is_empty()
             || !self.scheduler.row181_indices.is_empty()
             || !self.scheduler.row189_vfx_vbuffer.is_empty()
         {
@@ -72,7 +71,6 @@ impl PoolResources for ArenaResources {
             self.scheduler.row180_hair_global_buffers.clear();
             self.scheduler.row181_indices.clear();
             self.scheduler.row181_vertices.clear();
-            self.scheduler.row180_ph_g2.clear();
             self.scheduler.row189_vfx_vbuffer.clear();
         }
         self.scheduler.row180_semantic_fallback.clear();

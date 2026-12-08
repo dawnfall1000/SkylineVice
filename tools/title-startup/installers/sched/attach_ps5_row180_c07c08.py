@@ -22,18 +22,11 @@ import struct
 EXPORT = b"skylinevice_row180_g3_bank_reader"
 
 # ELF site -> (original span, exact bank cell, mode, native count destination).
-# Mode 0: element-count metadata; 1: selected GPU operation (unlowered);
-# 2: teardown (family selected by the cell's producer bank).
-# The count windows have one RIP load followed only by register setup and
-# mov r32,[rax+8]. RAX is dead past that load; the guest pointer never escapes.
+# Mode 1: selected GPU operation in front of unlowered console work (phase-2
+# class 4). The phase-2 G3 migration deleted the mode-0 element-count windows
+# (stock reads the count from the real record) and the mode-2 teardown windows
+# (stock destructors run; the shared owners retire their native halves).
 READERS = {
-    sym("Row180C07c08ReadersSite2"): ("488b0534f4d307ba0140000031c94531c08b7008", sym("Row180C07c08ReadersGlobal23"), 0, "esi"),
-    sym("Row180C07c08ReadersSite3"): ("488b058c9d0e05498bb9680c00004d8b81700c00008b7008", sym("Row180C07c08ReadersGlobal24"), 0, "esi"),
-    sym("Row180C07c08ReadersSite4"): ("488b052b830e054889dfba01000000b9010000008b7008", sym("Row180C07c08ReadersGlobal25"), 0, "esi"),
-    sym("Row180C07c08ReadersSite5"): ("488b054c820e05498bb9680c00004d8b81700c00008b7008", sym("Row180C07c08ReadersGlobal24"), 0, "esi"),
-    sym("Row180C07c08ReadersSite6"): ("488b05c2470c05498bb0680c0000498bb8700c0000448b7808", sym("Row180C07c08ReadersGlobal27"), 0, "r15d"),
-    sym("Row180C07c08ReadersSite7"): ("488b05252a0c054889dfba01000000b9010000008b7008", sym("Row180C07c08ReadersGlobal28"), 0, "esi"),
-    sym("Row180C07c08ReadersSite8"): ("488b0576290c05498bb0680c0000498bb8700c0000448b7808", sym("Row180C07c08ReadersGlobal27"), 0, "r15d"),
     # C07: enabled pass (06304072/7F), always dispatches 1x1x1 at 0630506E.
     sym("Row180C07c08ReadersSite9"): ("488b0532b40e05", sym("Row180C07c08ReadersGlobal30"), 1, None),
     # C08: R12B selected variant at 0632F87D/80; before descriptor lookup.
@@ -41,10 +34,6 @@ READERS = {
     # C09: a selected 16-byte-record pass; follows 0197A7F0 resource setup,
     # 0006B7D0 consumes the root and record offset immediately after the load.
     sym("Row180C07c08ReadersSite11"): ("488b35d3790b05", sym("g_weatheringIndirectArgsObject"), 1, None),
-    # Original family teardown after unrelated embedded-resource retirements.
-    sym("Row180C07c08ReadersSite12"): ("488b1db7e20e05", sym("Row180C07c08ReadersGlobal33"), 2, None),
-    sym("Row180C07c08ReadersSite13"): ("4c8d3dd8a70c05", sym("Row180C07c08ReadersGlobal34"), 2, None),
-    sym("Row180C07c08ReadersSite14"): ("488b1daaab0b05", sym("g_weatheringIndirectArgsObject"), 2, None),
 }
 
 
@@ -61,6 +50,7 @@ GATES = {
 
 def emit_readers(begin, fragment):
     for site, (original, cell, mode, dest) in READERS.items():
+        assert mode == 1 and dest is None
         t = begin(site, original)
         t.emit(b"\xbe" + struct.pack("<I", site))
         t.emit(b"\xba" + struct.pack("<I", cell))
@@ -69,23 +59,7 @@ def emit_readers(begin, fragment):
         t.call("bank_reader")
         t.emit("83f801")
         t.rel("0f84", "reject")
-        if dest:
-            t.rel("0f82", "stock")
-            t.emit("83f802")
-            t.rel("0f85", "reject")
-            # Packed result = count in high 32 bits. Restore guest flags
-            # from _SAVE after extracting it, then do original CPU setup.
-            t.emit("48c1e820")
-            t.keep_result()
-            t.restore()
-            suffix = {"esi": "8b7008", "r15d": "448b7808"}[dest]
-            assert original.endswith(suffix)
-            t.emit(original[14:-len(suffix)])
-            t.emit({"esi": "89c6", "r15d": "4189c7"}[dest])
-            t.resume()
-            t.at("stock")
-        else:
-            t.rel("0f87", "reject")
+        t.rel("0f87", "reject")
         t.restore()
         t.replay(3, 7)
         fragment.extend(t.finish())
