@@ -64,6 +64,13 @@ struct DictionaryScope {
     /// Class-6 backed buffer roots owned natively by `startup_rawview_pool`.
     buffers: usize,
     buffer_bytes: u64,
+    /// Generic: texture records left stock (failed native step), and the
+    /// count of those plus of records outside the scope's rows.
+    stock_textures: BTreeSet<usize>,
+    foreign_textures: BTreeSet<usize>,
+    /// Generic: class-6 buffer roots the owner refused, left to its status.
+    stock_buffers: usize,
+    stock_buffer_bytes: u64,
 }
 
 thread_local! {
@@ -265,6 +272,8 @@ unsafe fn open_dictionary(
         StoreKind::Txd => Ok(BTreeSet::new()),
         StoreKind::Dwd => dwd_texture_floor(&PinReader(&pins), pins.object.get()),
         StoreKind::Drawable => single_drawable_texture_floor(&PinReader(&pins), pins.object.get()),
+        // No store layout: nothing is predicted; the primitives admit on demand.
+        StoreKind::Generic { .. } => Ok(BTreeSet::new()),
     };
     let floor: BTreeMap<usize, bool> = walked
         .with_context(|| {
@@ -278,7 +287,7 @@ unsafe fn open_dictionary(
         identity,
         expected: match pins.kind {
             StoreKind::Txd => pins.expected,
-            StoreKind::Dwd | StoreKind::Drawable => floor.len(),
+            StoreKind::Dwd | StoreKind::Drawable | StoreKind::Generic { .. } => floor.len(),
         },
         pins,
         created: 0,
@@ -287,7 +296,25 @@ unsafe fn open_dictionary(
         textures: BTreeSet::new(),
         buffers: 0,
         buffer_bytes: 0,
+        stock_textures: BTreeSet::new(),
+        foreign_textures: BTreeSet::new(),
+        stock_buffers: 0,
+        stock_buffer_bytes: 0,
     }))
+}
+
+/// Observation sites of the Generic scope (stores without a store layout).
+const GENERIC_SCOPE_SUMMARY: &str = "generic class-6 scope finished";
+const GENERIC_TEXTURE_STOCK: &str = "generic class-6 scope texture left stock (native step failed)";
+const GENERIC_TEXTURE_FOREIGN: &str = "generic class-6 scope texture outside the scope's rows (stock)";
+const GENERIC_BUFFER_STOCK: &str = "generic class-6 scope buffer root left stock";
+
+/// `Generic`: the store's ELF identity; otherwise the kind name.
+fn store_label(kind: StoreKind) -> String {
+    match kind {
+        StoreKind::Generic { store, vtable } => format!("Generic store ELF {store:#x} vtable ELF {vtable:#x}"),
+        owned => format!("{owned:?}"),
+    }
 }
 
 /// Outcome of a buffer root placed while a class-6 relocation scope is open.
@@ -323,13 +350,32 @@ fn classify_scoped_buffer(scope: &mut DictionaryScope, obj: usize, backing: usiz
     if decision != ScopedBuffer::Refused {
         return decision;
     }
+    let reason = if contained { "would take the stock console view" } else { "straddles its class-6 spans" };
+    if let StoreKind::Generic { store, .. } = scope.pins.kind {
+        // No store layout: the root keeps the owner's own status (stock).
+        scope.stock_buffers += 1;
+        scope.stock_buffer_bytes += bytes;
+        sv_core::startup_guard_log::observe_once(
+            GENERIC_BUFFER_STOCK,
+            (store as u64) << 1 | u64::from(contained),
+            || {
+                format!(
+                    "{} stream ID {:#x} order {}: class-6 buffer root {obj:#x} bytes {backing:#x}+{bytes:#x} {reason}, native alias {native}",
+                    store_label(scope.pins.kind),
+                    scope.identity.stream_id,
+                    scope.identity.order,
+                )
+            },
+        );
+        return ScopedBuffer::Unscoped;
+    }
     scope.failed = true;
     sv_core::startup_guard_log::log_now(&format!(
         "SkylineVice {:?} {:#x} generation {}: class-6 buffer root {obj:#x} bytes {backing:#x}+{bytes:#x} {}",
         scope.pins.kind,
         scope.identity.stream_id,
         scope.identity.order,
-        if contained { "would take the stock console view" } else { "straddles its class-6 spans" }
+        reason
     ));
     ScopedBuffer::Refused
 }
@@ -344,9 +390,10 @@ pub fn scoped_class6_buffer(obj: usize, backing: usize, bytes: u64, native: bool
 }
 
 /// Enter only around the completed worker relocation call at ELF 08AE5506.
-/// 1 admits a native TXD, DWD, Drawable or plain-allocation scope; 0 runs the
-/// stock relocation unscoped (CPU-only descriptors, and class-6 stores with no
-/// native scope, observed once); -1 stops a nested callback or an owned
+/// 1 admits a native TXD, DWD, Drawable, Generic or plain-allocation scope;
+/// 0 runs the stock relocation unscoped (CPU-only descriptors, and Generic
+/// nodes that cannot be pinned, observed once); -1 stops a nested callback,
+/// a node outside the current worker pool, or an owned (TXD/DWD/Drawable)
 /// store whose generation is malformed: span counts beyond the node rows,
 /// rows that differ from the descriptor, a zero/overflowing row, a root
 /// outside the CPU rows, an empty TXD/DWD dictionary, or a floor walk that
@@ -399,6 +446,7 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
 /// * any owned scope: a class-6 buffer root the buffer owner refused
 ///   (`ScopedBuffer::Refused`, the root has no native alias over its bytes),
 ///   or a rejected backing request (the texture took an unported arm).
+/// A Generic scope always finishes with 1 and logs one summary per store.
 pub extern "sysv64" fn skylinevice_finish_startup_txd_views() -> i32 {
     if PLAIN_ALLOCATION.with_borrow_mut(Option::take).is_some() {
         return 1;
@@ -414,8 +462,29 @@ fn missing_floor(floor: &BTreeMap<usize, bool>) -> Vec<usize> {
     floor.iter().filter(|(_, created)| !**created).map(|(texture, _)| *texture).collect()
 }
 
+/// The one-line summary of a Generic scope.
+fn generic_summary(scope: &DictionaryScope) -> String {
+    format!(
+        "{} stream ID {:#x} order {} root {:#x}: textures native {}, left stock {}, outside rows {}; class-6 buffers native {} ({:#x} bytes), left stock {} ({:#x} bytes)",
+        store_label(scope.pins.kind),
+        scope.identity.stream_id,
+        scope.identity.order,
+        scope.identity.object,
+        scope.created,
+        scope.stock_textures.len(),
+        scope.foreign_textures.len(),
+        scope.buffers,
+        scope.buffer_bytes,
+        scope.stock_buffers,
+        scope.stock_buffer_bytes
+    )
+}
+
 fn finish_scope(scope: &DictionaryScope) -> i32 {
     match scope.pins.kind {
+        StoreKind::Generic { store, .. } => {
+            sv_core::startup_guard_log::observe_once(GENERIC_SCOPE_SUMMARY, store as u64, || generic_summary(scope));
+        }
         StoreKind::Txd => {
             if scope.failed || scope.created != scope.expected {
                 eprintln!(
@@ -563,22 +632,10 @@ pub unsafe extern "sysv64" fn skylinevice_check_startup_txd_backing(
             let Some(scope) = current.as_mut() else {
                 return Ok(0);
             };
-            let checked = (|| {
-                let texture = scope.texture(texture.addr())?;
-                let recipe = recipe(scope, image, &texture)?;
-                ensure!(!request.is_null(), "missing TXD backing request");
-                let request = unsafe { request.cast::<[u8; 0x25]>().read_unaligned() };
-                ensure!(
-                    word(&request, 0) == 0
-                        && word(&request, 8) == 0
-                        && word(&request, 0x10) == recipe.source.addr()
-                        && word(&request, 0x18) == recipe.footprint
-                        && dword(&request, 0x20) == 0
-                        && request[0x24] == 0,
-                    "unsupported TXD backing request"
-                );
-                Ok::<_, anyhow::Error>(1)
-            })();
+            if !scope.pins.kind.is_owned() {
+                return Ok(unsafe { generic_backing(scope, image, texture, request) });
+            }
+            let checked = unsafe { check_backing(scope, image, texture, request) };
             scope.failed |= checked.is_err();
             checked
         })
@@ -591,6 +648,140 @@ pub unsafe extern "sysv64" fn skylinevice_check_startup_txd_backing(
         }
         Err(_) => -1,
     }
+}
+
+/// The borrowed-backing arm check shared by every scope kind.
+///
+/// # Safety
+/// As [`skylinevice_check_startup_txd_backing`].
+unsafe fn check_backing(
+    scope: &DictionaryScope,
+    image: *const u8,
+    texture: *const u8,
+    request: *const u8,
+) -> Result<i32> {
+    let texture = scope.texture(texture.addr())?;
+    let recipe = recipe(scope, image, &texture)?;
+    ensure!(!request.is_null(), "missing TXD backing request");
+    let request = unsafe { request.cast::<[u8; 0x25]>().read_unaligned() };
+    ensure!(
+        word(&request, 0) == 0
+            && word(&request, 8) == 0
+            && word(&request, 0x10) == recipe.source.addr()
+            && word(&request, 0x18) == recipe.footprint
+            && dword(&request, 0x20) == 0
+            && request[0x24] == 0,
+        "unsupported TXD backing request"
+    );
+    Ok(1)
+}
+
+/// Generic scope: the texture record if it lies in one of the scope's
+/// class-5 rows and its texel source (+0x18, the field the native recipe
+/// reads) starts in one of its class-6 rows. `None`: not this scope's.
+fn generic_record(scope: &DictionaryScope, texture: usize) -> Option<[u8; 0x60]> {
+    let record = scope.cpu_record::<0x60>(texture).ok()?;
+    scope.pins.touches_class6(word(&record, 0x18), 1).then_some(record)
+}
+
+/// Generic scope: is `texture` already decided stock (left stock or not
+/// ours)? Otherwise its record, to try the native path.
+fn generic_admission(scope: &mut DictionaryScope, texture: usize) -> Option<[u8; 0x60]> {
+    if scope.stock_textures.contains(&texture) || scope.foreign_textures.contains(&texture) {
+        return None;
+    }
+    let record = generic_record(scope, texture);
+    if record.is_none() {
+        scope.foreign_textures.insert(texture);
+        let StoreKind::Generic { store, .. } = scope.pins.kind else { unreachable!() };
+        sv_core::startup_guard_log::observe_once(GENERIC_TEXTURE_FOREIGN, store as u64, || {
+            format!(
+                "{} stream ID {:#x} order {}: texture {texture:#x} record or texels outside the scope's rows",
+                store_label(scope.pins.kind),
+                scope.identity.stream_id,
+                scope.identity.order
+            )
+        });
+    }
+    record
+}
+
+/// Generic scope: a native step failed for an admitted texture; it stays
+/// stock-only and the scope continues.
+fn generic_leave_stock(scope: &mut DictionaryScope, texture: usize, record: &[u8; 0x60], stage: &str, error: &str) {
+    scope.stock_textures.insert(texture);
+    let key = u64::from(record[0x3e])
+        | u64::from(record[0x3f]) << 8
+        | u64::from(record[0x40]) << 16
+        | u64::from(record[0x41]) << 24
+        | u64::from(half(record, 0xe)) << 32
+        | u64::from(half(record, 0x4c) & 0x7fff) << 48
+        | u64::from(stage == "view") << 63;
+    sv_core::startup_guard_log::observe_once(GENERIC_TEXTURE_STOCK, key, || {
+        format!(
+            "{} stream ID {:#x} order {}: texture {texture:#x} {stage}: {error} ({}, flags {:#x}, selector {:#x})",
+            store_label(scope.pins.kind),
+            scope.identity.stream_id,
+            scope.identity.order,
+            describe_txd(record, None),
+            half(record, 0xe),
+            half(record, 0x4c)
+        )
+    });
+}
+
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "panic".to_owned())
+}
+
+/// Generic scope at 00AC41E4: 1 when the native path admits the texture's
+/// borrowed backing, otherwise 0 (stock). Never -1.
+///
+/// # Safety
+/// As [`skylinevice_check_startup_txd_backing`].
+unsafe fn generic_backing(scope: &mut DictionaryScope, image: *const u8, texture: *const u8, request: *const u8) -> i32 {
+    let Some(record) = generic_admission(scope, texture.addr()) else {
+        return 0;
+    };
+    let checked = catch_unwind(AssertUnwindSafe(|| unsafe { check_backing(scope, image, texture, request) }));
+    match checked {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            generic_leave_stock(scope, texture.addr(), &record, "backing", &format!("{error:#}"));
+            0
+        }
+        Err(payload) => {
+            generic_leave_stock(scope, texture.addr(), &record, "backing", &panic_text(&*payload));
+            0
+        }
+    }
+}
+
+/// Generic scope at 00AC428B: the native token, or [`STOCK_VIEW`] so the
+/// original view creation runs. Never the original failure (0).
+///
+/// # Safety
+/// As [`skylinevice_create_startup_txd_view`].
+unsafe fn generic_view(scope: &mut DictionaryScope, image: *const u8, texture: *const u8, request: *const u8) -> usize {
+    let Some(record) = generic_admission(scope, texture.addr()) else {
+        return STOCK_VIEW;
+    };
+    let created = catch_unwind(AssertUnwindSafe(|| unsafe { create(scope, image, texture, request) }));
+    let error = match created {
+        Ok(Ok(token)) => {
+            scope.created += 1;
+            scope.textures.insert(texture.addr());
+            return token;
+        }
+        Ok(Err(error)) => format!("{error:#}"),
+        Err(payload) => panic_text(&*payload),
+    };
+    generic_leave_stock(scope, texture.addr(), &record, "view", &error);
+    STOCK_VIEW
 }
 
 unsafe fn create(
@@ -729,6 +920,9 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_txd_view(
             let Some(scope) = current.as_mut() else {
                 return Ok(STOCK_VIEW);
             };
+            if !scope.pins.kind.is_owned() {
+                return Ok(unsafe { generic_view(scope, image, texture, request) });
+            }
             let token = unsafe { create(scope, image, texture, request) };
             if token.is_ok() {
                 scope.created += 1;
@@ -912,5 +1106,215 @@ mod dwd_tests {
         assert!(missing_floor(&floor).is_empty());
         // no scope open: the bridge's stock comparison (0 == 0) holds
         assert_eq!(skylinevice_finish_startup_txd_views(), 0);
+    }
+}
+
+#[cfg(test)]
+mod generic_tests {
+    use super::*;
+    use sv_stream_bridge::startup_stream_nodes::startup_txd_pins::RelocationRow;
+
+    const FRAGMENT: StoreKind = StoreKind::Generic { store: 0x0e79_9630, vtable: 0x0a2b_8ec8 };
+    /// Engine format 0x1c (R8G8B8A8_UNORM, hardware 0x38), 4x4, one mip,
+    /// linear: 4 rows of a 256-byte pitch = 0x400 source bytes.
+    const ENGINE_FORMAT: u8 = 0x1c;
+    const SOURCE_BYTES: usize = 0x400;
+
+    /// Title memory of one Generic generation (r184a fragment shape: two
+    /// class-5 rows, one class-6 row) and the image's base format table.
+    struct Title {
+        cpu: Vec<u8>,
+        cpu2: Vec<u8>,
+        gpu: Vec<u8>,
+        formats: Vec<u8>,
+    }
+
+    impl Title {
+        fn new() -> Self {
+            let mut formats = vec![0u8; 8 * 0x80];
+            let at = 8 * usize::from(ENGINE_FORMAT - 2);
+            formats[at..at + 4].copy_from_slice(&0x38u32.to_le_bytes());
+            Title { cpu: vec![0u8; 0x800], cpu2: vec![0u8; 0x200], gpu: vec![0u8; 0x3b0 + SOURCE_BYTES], formats }
+        }
+        fn image(&self) -> *const u8 {
+            self.formats.as_ptr().wrapping_sub(*BASE_FORMATS_RVA)
+        }
+        fn cpu(&self) -> usize {
+            self.cpu.as_ptr().addr()
+        }
+        fn gpu(&self) -> usize {
+            self.gpu.as_ptr().addr()
+        }
+        /// A sampled-view texture record at cpu+`at` whose texels start at gpu+`texels`.
+        fn texture(&mut self, at: usize, texels: usize, flags: u16) -> usize {
+            let source = self.gpu() + texels;
+            let record = &mut self.cpu[at..at + 0x60];
+            record[8..0xc].copy_from_slice(&(SOURCE_BYTES as u32).to_le_bytes());
+            record[0xc..0xe].copy_from_slice(&1u16.to_le_bytes());
+            record[0xe..0x10].copy_from_slice(&flags.to_le_bytes());
+            record[0x18..0x20].copy_from_slice(&source.to_le_bytes());
+            record[0x38..0x3a].copy_from_slice(&4u16.to_le_bytes());
+            record[0x3a..0x3c].copy_from_slice(&4u16.to_le_bytes());
+            record[0x3c..0x3e].copy_from_slice(&1u16.to_le_bytes());
+            record[0x3e] = 1;
+            record[0x3f] = ENGINE_FORMAT;
+            record[0x40] = 0;
+            record[0x42] = 1;
+            record[0x4c..0x4e].copy_from_slice(&2u16.to_le_bytes());
+            self.cpu() + at
+        }
+        fn scope(&self) -> DictionaryScope {
+            let rows = vec![
+                RelocationRow { region: 0x5000_0000, base: self.cpu(), bytes: self.cpu.len() },
+                RelocationRow { region: 0x5000_0800, base: self.cpu2.as_ptr().addr(), bytes: self.cpu2.len() },
+                RelocationRow { region: 0x6000_0000, base: self.gpu(), bytes: self.gpu.len() },
+            ];
+            let object = NonZeroUsize::new(self.cpu() + 0x10).unwrap();
+            let pins = PinnedDictionary::from_rows(FRAGMENT, object, 0x40458, 8916, 0, rows, 2);
+            DictionaryScope {
+                image: self.image().addr(),
+                identity: TxdDictionaryIdentity { object, stream_id: 0x40458, order: 8916 },
+                pins,
+                expected: 0,
+                created: 0,
+                failed: false,
+                floor: BTreeMap::new(),
+                textures: BTreeSet::new(),
+                buffers: 0,
+                buffer_bytes: 0,
+                stock_textures: BTreeSet::new(),
+                foreign_textures: BTreeSet::new(),
+                stock_buffers: 0,
+                stock_buffer_bytes: 0,
+            }
+        }
+    }
+
+    fn backing_request(source: usize) -> [u8; 0x25] {
+        let mut request = [0u8; 0x25];
+        request[0x10..0x18].copy_from_slice(&source.to_le_bytes());
+        request[0x18..0x20].copy_from_slice(&SOURCE_BYTES.to_le_bytes());
+        request
+    }
+
+    fn view_request() -> [u8; 0x1c] {
+        let mut request = [0u8; 0x1c];
+        request[0..4].copy_from_slice(&2u32.to_le_bytes());
+        request[8..0xc].copy_from_slice(&1u32.to_le_bytes());
+        request[0x10..0x14].copy_from_slice(&1u32.to_le_bytes());
+        request[0x1a] = ENGINE_FORMAT;
+        request
+    }
+
+    fn with_scope<T>(work: impl FnOnce(&DictionaryScope) -> T) -> T {
+        DICTIONARY.with_borrow(|current| work(current.as_ref().expect("scope open")))
+    }
+
+    #[test]
+    fn generic_scope_admits_textures_in_its_rows_on_demand() {
+        let mut title = Title::new();
+        let inside = title.texture(0x100, 0x3b0, 0x8);
+        DICTIONARY.with_borrow_mut(|current| *current = Some(title.scope()));
+        let image = title.image();
+        let request = backing_request(title.gpu() + 0x3b0);
+        // No floor, no expected set: the record and its texels lie in the rows.
+        assert_eq!(unsafe { skylinevice_check_startup_txd_backing(image, inside as *const u8, request.as_ptr()) }, 1);
+        with_scope(|scope| {
+            assert!(!scope.failed && scope.stock_textures.is_empty() && scope.foreign_textures.is_empty());
+        });
+        assert_eq!(skylinevice_finish_startup_txd_views(), 1);
+    }
+
+    #[test]
+    fn textures_outside_the_rows_are_not_the_scopes() {
+        let mut title = Title::new();
+        // texels outside every class-6 row
+        let outside_texels = title.texture(0x100, 0, 0x8);
+        title.cpu[0x118..0x120].copy_from_slice(&0x1234_5000usize.to_le_bytes());
+        let foreign_record = vec![0u8; 0x60];
+        DICTIONARY.with_borrow_mut(|current| *current = Some(title.scope()));
+        let image = title.image();
+        let request = backing_request(0);
+        let view = view_request();
+        for texture in [outside_texels, foreign_record.as_ptr().addr()] {
+            assert_eq!(unsafe { skylinevice_check_startup_txd_backing(image, texture as *const u8, request.as_ptr()) }, 0);
+            assert_eq!(unsafe { skylinevice_create_startup_txd_view(image, texture as *const u8, view.as_ptr()) }, STOCK_VIEW);
+        }
+        with_scope(|scope| {
+            assert_eq!(scope.foreign_textures.len(), 2);
+            assert!(!scope.failed && scope.created == 0 && scope.stock_textures.is_empty());
+        });
+        assert_eq!(skylinevice_finish_startup_txd_views(), 1);
+    }
+
+    #[test]
+    fn a_failing_native_step_leaves_the_texture_stock_and_the_scope_open() {
+        let mut title = Title::new();
+        // flags 0x20 select the generation-owned state record arm
+        let state_record = title.texture(0x100, 0x3b0, 0x20);
+        // valid backing, but no stock auxiliary (+0x28) at view creation
+        let no_auxiliary = title.texture(0x200, 0x3b0, 0x8);
+        DICTIONARY.with_borrow_mut(|current| *current = Some(title.scope()));
+        let image = title.image();
+        let request = backing_request(title.gpu() + 0x3b0);
+        let view = view_request();
+        assert_eq!(unsafe { skylinevice_check_startup_txd_backing(image, state_record as *const u8, request.as_ptr()) }, 0);
+        assert_eq!(unsafe { skylinevice_create_startup_txd_view(image, state_record as *const u8, view.as_ptr()) }, STOCK_VIEW);
+        assert_eq!(unsafe { skylinevice_check_startup_txd_backing(image, no_auxiliary as *const u8, request.as_ptr()) }, 1);
+        assert_eq!(unsafe { skylinevice_create_startup_txd_view(image, no_auxiliary as *const u8, view.as_ptr()) }, STOCK_VIEW);
+        with_scope(|scope| {
+            assert!(!scope.failed);
+            assert_eq!(scope.stock_textures.iter().copied().collect::<Vec<_>>(), vec![state_record, no_auxiliary]);
+            assert_eq!(scope.created, 0);
+        });
+        // A texture left stock stays stock for the rest of the scope.
+        assert_eq!(unsafe { skylinevice_check_startup_txd_backing(image, no_auxiliary as *const u8, request.as_ptr()) }, 0);
+        assert_eq!(skylinevice_finish_startup_txd_views(), 1);
+    }
+
+    #[test]
+    fn refused_buffer_roots_run_stock_in_a_generic_scope() {
+        let title = Title::new();
+        DICTIONARY.with_borrow_mut(|current| *current = Some(title.scope()));
+        let gpu = title.gpu();
+        // native alias over class-6 bytes: admitted
+        assert_eq!(scoped_class6_buffer(0x1000, gpu, 0x100, true), ScopedBuffer::Admitted);
+        // stock replay over class-6 staging, and a straddling root: stock
+        assert_eq!(scoped_class6_buffer(0x2000, gpu + 0x100, 0x80, false), ScopedBuffer::Unscoped);
+        assert_eq!(scoped_class6_buffer(0x3000, gpu + 0x700, 0x200, true), ScopedBuffer::Unscoped);
+        // bytes outside the scope: unscoped as before
+        assert_eq!(scoped_class6_buffer(0x4000, title.cpu(), 0x40, false), ScopedBuffer::Unscoped);
+        with_scope(|scope| {
+            assert!(!scope.failed);
+            assert_eq!((scope.buffers, scope.buffer_bytes, scope.stock_buffers, scope.stock_buffer_bytes), (1, 0x100, 2, 0x280));
+        });
+        assert_eq!(skylinevice_finish_startup_txd_views(), 1);
+    }
+
+    #[test]
+    fn generic_finish_succeeds_with_its_summary() {
+        let title = Title::new();
+        let mut scope = title.scope();
+        scope.created = 3;
+        scope.stock_textures.insert(1);
+        scope.foreign_textures.extend([2, 3]);
+        scope.buffers = 4;
+        scope.buffer_bytes = 0x1000;
+        scope.stock_buffers = 1;
+        scope.stock_buffer_bytes = 0x80;
+        assert_eq!(
+            generic_summary(&scope),
+            format!(
+                "Generic store ELF 0xe799630 vtable ELF 0xa2b8ec8 stream ID 0x40458 order 8916 root {:#x}: textures native 3, left stock 1, outside rows 2; class-6 buffers native 4 (0x1000 bytes), left stock 1 (0x80 bytes)",
+                title.cpu() + 0x10
+            )
+        );
+        scope.failed = true; // never set by Generic paths; finish ignores it anyway
+        assert_eq!(finish_scope(&scope), 1);
+        // The owned kinds keep their refusals.
+        let mut owned = title.scope();
+        owned.pins = PinnedDictionary::from_rows(StoreKind::Drawable, owned.identity.object, 1, 2, 1, vec![], 0);
+        owned.failed = true;
+        assert_eq!(finish_scope(&owned), -1);
     }
 }
