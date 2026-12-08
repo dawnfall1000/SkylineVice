@@ -1,0 +1,32 @@
+diff --git a/src/common/assert.cpp b/src/common/assert.cpp
+index 9425501..97443d1 100644
+--- a/src/common/assert.cpp
++++ b/src/common/assert.cpp
+@@ -7,6 +7,11 @@
+ #include <cstdlib>
+ #include <fmt/format.h>
+ 
++#ifdef _WIN32
++extern "C" __declspec(dllimport) void* __stdcall GetCurrentProcess();
++extern "C" __declspec(dllimport) int __stdcall   TerminateProcess(void* process, unsigned int exit_code);
++#endif
++
+ namespace Common {
+ 
+ [[noreturn]] static void DbgReport(const char* title, std::string_view text, const char* file,
+@@ -15,6 +20,15 @@ namespace Common {
+ 	                                      title, text, file, line));
+ 	Subsystems::EmergencyShutdownActive();
+ 	std::fflush(nullptr);
++#ifdef _WIN32
++	// A fatal report can come from any thread, including a renderer thread of a loaded
++	// provider. std::_Exit ends in ExitProcess, which kills every other thread and then runs
++	// DLL detach and thread-local destructors on this one; a destructor that calls into the
++	// graphics driver then waits forever for driver threads that no longer exist, and the
++	// process can neither finish nor be terminated (it keeps its whole commit). Terminate
++	// without running any destructor.
++	TerminateProcess(GetCurrentProcess(), 321);
++#endif
+ 	std::_Exit(321);
+ }
+ 
