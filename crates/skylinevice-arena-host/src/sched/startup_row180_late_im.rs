@@ -139,6 +139,7 @@ impl LateIm {
         let words = padded.into_boxed_slice();
         let hashes = hashes.into_boxed_slice();
         let mut object = Box::new([0u64; 0x1000 / 8]);
+        crate::sched::effect_name::store_name(&mut object[..], EFFECT);
         object[0xC68 / 8] = words.as_ptr().addr() as u64;
         object[0xC78 / 8] = passes.as_ptr().addr() as u64;
         object[0xC80 / 8] = hashes.as_ptr().addr() as u64;
@@ -300,10 +301,13 @@ mod tests {
             );
         }
         for (i, &word) in late.object.iter().enumerate() {
-            if ![0xC68, 0xC78, 0xC80, 0xCF8].contains(&(i * 8)) {
+            if ![0xC68, 0xC78, 0xC80, 0xCF8, 0xD08].contains(&(i * 8)) {
                 assert_eq!(word, 0);
             }
         }
+        assert_eq!(crate::sched::effect_name::read_name(late.pointer()), EFFECT);
+        let again = LateIm::new(Arc::clone(&ready))?;
+        assert_eq!(late.object[0xD08 / 8], again.object[0xD08 / 8]);
         let found = late.selectors.iter().filter(|&&b| b != 0xFF).count();
         eprintln!(
             "mounted im: {} techniques, {} passes, {found}/31 selectors resolved: {:02x?}",

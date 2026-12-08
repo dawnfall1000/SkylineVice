@@ -67,6 +67,7 @@ impl CpuEffect {
         let words = words.into_boxed_slice();
         let hashes = hashes.into_boxed_slice();
         let mut object = Box::new([0u64; 0x1000 / 8]);
+        crate::sched::effect_name::store_name(&mut object[..], name);
         object[0xC68 / 8] = words.as_ptr().addr() as u64;
         object[0xC78 / 8] = passes.as_ptr().addr() as u64;
         object[0xC80 / 8] = hashes.as_ptr().addr() as u64;
@@ -194,10 +195,15 @@ mod tests {
             );
         }
         for (i, &word) in obj.object.iter().enumerate() {
-            if ![0xC68, 0xC78, 0xC80, 0xCF8].contains(&(i * 8)) {
+            if ![0xC68, 0xC78, 0xC80, 0xCF8, 0xD08].contains(&(i * 8)) {
                 assert_eq!(word, 0);
             }
         }
+        assert_eq!(crate::sched::effect_name::read_name(obj.pointer()), EFFECT);
+        assert_eq!(
+            obj.object[0xD08 / 8] as usize,
+            crate::sched::effect_name::name_pointer(EFFECT)
+        );
         let mut literal = *b"sr_denoising\0";
         let name = literal.as_mut_ptr();
         let image = name.addr() - PE_SHIFT - *NAME;

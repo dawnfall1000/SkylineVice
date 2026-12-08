@@ -146,6 +146,18 @@ pub(crate) fn ordered_hashes(pairs: &[(usize, u32)]) -> Option<Vec<u32>> {
     ordered.into_iter().collect()
 }
 
+/// The published object: technique hashes (`+C80`), count (`+CF8`) and the effect
+/// name pointer (`+D08`); everything else stays null.
+fn new_object(effect: &str, hashes: &[u32]) -> Box<[u64; OBJECT_QWORDS]> {
+    let mut object = Box::new([0u64; OBJECT_QWORDS]);
+    crate::sched::effect_name::store_name(&mut object[..], effect);
+    // The table pointer targets the caller's boxed slice; moving the Box keeps it valid.
+    object[FIELD_TECHNIQUE_HASHES / 8] = hashes.as_ptr() as u64;
+    let word = &mut object[FIELD_TECHNIQUE_COUNT / 8];
+    *word = (*word & !0xFFFF) | u64::from(hashes.len() as u16);
+    object
+}
+
 fn build(effect: &'static str) -> Result<Declared> {
     let full = full_effects()?;
     ensure!(
@@ -165,12 +177,7 @@ fn build(effect: &'static str) -> Result<Declared> {
     let hashes = ordered_hashes(&pairs)
         .with_context(|| format!("{effect} technique ordinals are not dense"))?
         .into_boxed_slice();
-    let mut object = Box::new([0u64; OBJECT_QWORDS]);
-    // The table pointer targets the boxed slice; moving the Box keeps it valid.
-    object[FIELD_TECHNIQUE_HASHES / 8] = hashes.as_ptr() as u64;
-    let count = hashes.len() as u16;
-    let word = &mut object[FIELD_TECHNIQUE_COUNT / 8];
-    *word = (*word & !0xFFFF) | u64::from(count);
+    let object = new_object(effect, &hashes);
     Ok(Declared {
         _readiness: readiness,
         hashes,
@@ -346,9 +353,7 @@ mod tests {
         // Build an object the way `build` does, without a mounted FXDB, and run the
         // exact scan the retail code performs at 02992DEE..02992E03.
         let hashes: Box<[u32]> = vec![0x1111_1111, 0xaffd_2fc6, 0x3333_3333].into_boxed_slice();
-        let mut object = Box::new([0u64; OBJECT_QWORDS]);
-        object[FIELD_TECHNIQUE_HASHES / 8] = hashes.as_ptr() as u64;
-        object[FIELD_TECHNIQUE_COUNT / 8] = hashes.len() as u64;
+        let object = new_object("im", &hashes);
         let base = object.as_ptr() as usize;
         let count = unsafe { ((base + FIELD_TECHNIQUE_COUNT) as *const u16).read() } as usize;
         let table = unsafe { ((base + FIELD_TECHNIQUE_HASHES) as *const *const u32).read() };
@@ -358,9 +363,17 @@ mod tests {
         // Everything outside the two proven fields stays null.
         for (index, word) in object.iter().enumerate() {
             let offset = index * 8;
-            if offset != FIELD_TECHNIQUE_HASHES && offset != FIELD_TECHNIQUE_COUNT {
+            if offset != FIELD_TECHNIQUE_HASHES
+                && offset != FIELD_TECHNIQUE_COUNT
+                && offset != crate::sched::effect_name::FIELD_EFFECT_NAME
+            {
                 assert_eq!(*word, 0, "offset {offset:#x}");
             }
         }
+        // Name pointer: NUL-terminated canonical name, shared by equal names.
+        assert_eq!(crate::sched::effect_name::read_name(base), "im");
+        let other = new_object("im", &hashes);
+        assert_eq!(object[0xD08 / 8], other[0xD08 / 8]);
+        assert_ne!(object[0xD08 / 8], new_object("sr_denoising", &hashes)[0xD08 / 8]);
     }
 }

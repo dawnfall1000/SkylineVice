@@ -193,6 +193,7 @@ impl Tables {
         for (family, list) in tables.stages.iter().enumerate() {
             tables.object[(0xC38 + family * 8) / 8] = list.as_ptr().addr() as u64;
         }
+        crate::sched::effect_name::store_name(&mut tables.object[..], name);
         tables.object[0xC68 / 8] = tables.words.as_ptr().addr() as u64;
         tables.object[0xC70 / 8] = tables.pass_block.as_ptr().addr() as u64;
         tables.object[0xC78 / 8] = tables.pairs.as_ptr().addr() as u64;
@@ -944,6 +945,16 @@ mod tests {
     /// stage objects is a separate question (they may not: see the handoff).
     fn assert_stock_reader_shape(tables: &Tables, name: &str) {
         let object = &tables.object;
+        assert_eq!(
+            crate::sched::effect_name::read_name(tables.address()),
+            name,
+            "{name}: +D08 effect name"
+        );
+        assert_eq!(
+            object[0xd08 / 8] as usize,
+            crate::sched::effect_name::name_pointer(name),
+            "{name}: +D08 shared string"
+        );
         let count = (object[0xcf8 / 8] & 0xffff) as usize;
         let passes = ((object[0xcf8 / 8] >> 16) & 0xffff) as usize;
         assert_eq!(count, tables.hashes.len(), "{name}: +CF8 technique count");

@@ -1,6 +1,7 @@
 //! Scheduler-owned placement and target modules.
 
 pub(crate) mod archive_services;
+pub(crate) mod effect_name;
 pub(crate) mod effect_services;
 pub(crate) mod renderer_banks;
 #[allow(dead_code)] // InstanceCulling's GPU resource and completion edges are not lowered yet.
