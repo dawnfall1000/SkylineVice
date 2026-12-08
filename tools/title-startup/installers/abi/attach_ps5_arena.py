@@ -722,6 +722,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (SF_HAL_INIT_EXPORT,)  # r78 Scaleform HAL init + ring frontier log; append only
         + SF_HAL_DRAW_EXPORTS  # r78 Scaleform prepared-batch draw (null console context); append only
         + (b"skylinevice_adopt_regular_target",)  # r78 stock 0386A690 records adopted as regular targets; append only
+        + (b"skylinevice_adopt_scene_attachment",)  # r84 stock 0386A690 records adopted as scene attachments 3/7; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -2068,6 +2069,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
+        if site in (pe_sym("CreateRetailSceneOptionalDisplayDepth"), pe_sym("CreateRetailSceneOutputExtentColorAttachment")):
+            # r84 (Option 1): the scene targets the regular selection can hold
+            # ([0BF1A5C8] depth, [0BF1A5C0] colour) are stock engine records. Run the
+            # stock CreateKeyedRenderTargetAndView 0386A690 with the title's own
+            # registers and stack (texfamily owns its backing and view), then adopt
+            # the returned record: (site, record, pushed usage [rsp], image).
+            emit_rip(thunk, b"\xe8", pe_sym("PrimKeyedtargetTexture"))
+            code.extend(b"\xbf" + struct.pack("<I", site))
+            code.extend(bytes.fromhex("4889c68b1424"))      # mov rsi,rax; mov edx,[rsp]
+            emit_rip(thunk, b"\x48\x8d\x0d", 0)              # lea rcx,[image]
+            emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_adopt_scene_attachment"))
+            code.extend(bytes.fromhex("4883f8ff75020f0b"))
+            jump(thunk, site + 5)
+            scene_code.extend(code)
+            app_retarget(site, original, thunk, b"\xe9")
+            continue
         if shuffle is not None:
             code.extend(bytes.fromhex(shuffle))
             code.extend(b"\xbf" + struct.pack("<I", site))

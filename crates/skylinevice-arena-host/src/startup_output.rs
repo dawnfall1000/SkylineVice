@@ -3298,18 +3298,10 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_rw_mips(
     .unwrap_or(usize::MAX)
 }
 
-/// # Safety
-/// The description and clear tuple are readable at the verified title call.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
-    site: usize,
-    description: *const [u8; 14],
-    previous: usize,
-    clear: *const u32,
-    usage: u32,
-) -> usize {
-    effect_bridge_result("startup scene attachment", || {
-        let (index, format, expected_usage, option, options) = match site {
+/// The scene-tail attachment producers: (registry index, engine format, usage,
+/// option byte, options word) by PE call site.
+fn scene_attachment_site(site: usize) -> Result<(usize, u8, u32, u8, u8)> {
+    Ok(match site {
             rva if rva == sv_core::sym!("ArenaAttachAnchor706") + 0x10000 => (0, 0x1a, 0x28, 0, 0),
             rva if rva == sv_core::sym!("CreateRetailStartupFullResolutionSceneDepth") + 0x10000 => (1, 0x14, 0x48, 2, 1),
             rva if rva == sv_core::sym!("CreateRetailStartupFloatSceneAttachment") + 0x10000 => (2, 0x29, 0x28, 3, 0),
@@ -3328,7 +3320,113 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
             rva if rva == sv_core::sym!("CreateRetailScene127By128Attachment") + 0x10000 => (15, 0x23, 0x28, 0, 0),
             rva if rva == sv_core::sym!("CreateRetailScene64SquareAttachment") + 0x10000 => (16, 0x0a, 0x28, 0, 0),
             _ => bail!("unrecognized scene attachment producer {site:#x}"),
+    })
+}
+
+/// r84 (Option 1 for the scene targets the regular selection can hold): the stock
+/// `CreateKeyedRenderTargetAndView` 0386A690 ran at the scene producer `site`
+/// (CreateRetailSceneOptionalDisplayDepth 042384A0 -> `[0BF1A5C8]`, index 3;
+/// CreateRetailSceneOutputExtentColorAttachment 04238DFD -> `[0BF1A5C0]`, index 7)
+/// with the title's own arguments; texfamily owns the backing and the view. This
+/// keys `SCENE_ATTACHMENTS[index]` by the returned engine record. The stock
+/// description is read back from the native backing (`[rec+8]`) and checked
+/// against the site recipe exactly as the native producer did; a repeat call that
+/// returns the adopted record is the stock reuse path. A null record is the stock
+/// failure (title null handling); anything else is logged and traps.
+///
+/// # Safety
+/// Called from the byte-checked thunk after the stock factory, with the title's
+/// pushed usage word and its mapped image base.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
+    site: usize,
+    record: usize,
+    usage: u32,
+    image: *const u8,
+) -> usize {
+    let result = (|| -> Result<usize> {
+        let (index, format, expected_usage, option, options) = scene_attachment_site(site)?;
+        ensure!(matches!(index, 3 | 7), "scene producer {site:#x} (index {index}) is not adopted from engine records");
+        if record == 0 {
+            eprintln!("SkylineVice scene attachment {site:#x}: stock factory 0386A690 returned null (original failure path)");
+            return Ok(0);
+        }
+        let base = image.addr();
+        let (role, view, native, _) = crate::startup_prim_texfamily::resolve_view(base, record)
+            .with_context(|| format!("scene record {record:#x} from 0386A690 at {site:#x} has no native texfamily view"))?;
+        let backing = unsafe { (record as *const usize).add(1).read_unaligned() };
+        let bk = crate::startup_prim_texfamily::resolve_backing(base, backing)
+            .with_context(|| format!("scene record {record:#x} backing {backing:#x} is not native"))?;
+        ensure!(Arc::ptr_eq(&bk.image, &native), "scene record {record:#x} view and backing images differ");
+        let d = bk.desc;
+        let mut fields = [0u8; 14];
+        fields[0..2].copy_from_slice(&d.w.to_le_bytes());
+        fields[2..4].copy_from_slice(&d.h.to_le_bytes());
+        fields[4..6].copy_from_slice(&d.cnt.to_le_bytes());
+        fields[6] = d.kind;
+        fields[7] = d.fmt;
+        fields[8] = d.tile;
+        fields[9] = d.samples;
+        fields[10] = d.mips;
+        fields[11..13].copy_from_slice(&d.f11.to_le_bytes());
+        fields[13] = d.f13;
+        ensure!(
+            usage == expected_usage && fields[4..] == [1, 0, 1, format, 0xff, 0, 1, options, 0, option],
+            "unexpected scene attachment inputs at {site:#x}: {fields:02x?}, usage {usage:#x}"
+        );
+        let clear = if format == 0x14 { StartupClear::Depth(0.0) } else { StartupClear::Color([0.0; 4]) };
+        let extent = scene_extent(&fields);
+        let desc = TitleAttachmentDesc {
+            extent, layers: 1, kind: 1, format, layout_request: 0xff, sample_mode: 0,
+            mip_levels: 1, options: options.into(), option_byte: option, usage_flags: usage, clear,
         };
+        let spec = SceneAttachment::spec(desc)?;
+        let want = if format == 0x14 { crate::startup_prim_texfamily::Role::DepthAttachment } else { crate::startup_prim_texfamily::Role::ColorAttachment };
+        ensure!(
+            role == want
+                && native.format == spec.format
+                && native.extent.width == extent.width
+                && native.extent.height == extent.height
+                && native.mips == 1
+                && native.layers == 1
+                && native.usage.contains(spec.usage),
+            "scene record {record:#x} at {site:#x}: native {role:?} {:?} {:?} usage {:?} does not serve {:?} usage {:?}",
+            native.format, native.extent, native.usage, spec.format, spec.usage
+        );
+        let generation = initial_scene_output_generation()?;
+        let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
+        if let Some(owner) = owners[index].as_ref() {
+            ensure!(owner.target.binding().title == record && owner.generation == generation && owner.fields == fields,
+                "scene attachment {site:#x} returned record {record:#x}, adopted {:#x}: needs retirement before replacement",
+                owner.target.binding().title);
+            return Ok(record);
+        }
+        let handle = native.image;
+        let keep: Arc<dyn Send + Sync> = native;
+        let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment { record, image: handle, view, spec, keep });
+        owners[index] = Some(PublishedSceneAttachment::new(generation, fields, target));
+        eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, engine record {record:#x}, image {handle:?}, view {view:?}",
+            extent.width, extent.height);
+        Ok(record)
+    })();
+    result.unwrap_or_else(|error| {
+        sv_core::startup_guard_log::log_now(&format!("SkylineVice scene attachment adoption refused: {error:#}"));
+        usize::MAX
+    })
+}
+
+/// # Safety
+/// The description and clear tuple are readable at the verified title call.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
+    site: usize,
+    description: *const [u8; 14],
+    previous: usize,
+    clear: *const u32,
+    usage: u32,
+) -> usize {
+    effect_bridge_result("startup scene attachment", || {
+        let (index, format, expected_usage, option, options) = scene_attachment_site(site)?;
         let fields = unsafe { description.read_unaligned() };
         ensure!(
             usage == expected_usage
@@ -5815,6 +5913,24 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
         ensure!(color_target.binding().title == color
             && depth_target.binding().title == depth,
             "stock regular target choice changed");
+        // r84 (Option 1): every regular selection must hold stock engine view records
+        // (the BeginDisplay default target hands them to 0050E700). Name the producer.
+        let producer = |is_color: bool| -> &'static str {
+            match (mode, is_color) {
+                (0, true) => "regular colour factory 05307B86 (0386A690)",
+                (0, false) => "regular depth factory 05307ECE (0386A690)",
+                (_, true) => "scene colour [0BF1A5C0] producer 04238DFD (scene attachment 7)",
+                (_, false) => if Some(depth) == regular_tail_scene_depth(3) {
+                    "scene depth [0BF1A5C8] producer 042384A0 (scene attachment 3)"
+                } else {
+                    "scene reconstruction depth [0BF1A428] producer 042385FF (CreateColorTargetBacking + BuildDepthTargetView 04238636, scene attachment 5)"
+                },
+            }
+        };
+        ensure!(color_target.is_engine_record(),
+            "regular selection colour {color:#x} is not an engine view record: producer {}", producer(true));
+        ensure!(depth_target.is_engine_record(),
+            "regular selection depth {depth:#x} is not an engine view record: producer {}", producer(false));
         let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
         ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
             "stock regular clear tuple changed");
@@ -5920,6 +6036,11 @@ fn mode1_scene_color_target(image: *const u8, color: usize) -> Result<crate::sta
     ensure!(owner.target.image_usage().contains(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT),
         "mode-1 scene color is not a sampled color attachment");
     Ok(owner.regular_target())
+}
+
+/// Title identity of scene attachment `index`, if published.
+fn regular_tail_scene_depth(index: usize) -> Option<usize> {
+    SCENE_ATTACHMENTS.lock().ok()?.get(index)?.as_ref().map(|owner| owner.target.binding().title)
 }
 
 /// Resolve the native owner of a regular-tail depth selection by identity.

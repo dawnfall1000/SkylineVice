@@ -86,7 +86,12 @@ impl RegularTarget {
     /// True when the title's identity is a stock engine view record (adopted from
     /// `0386A690`), whose retain count and destruction stay with the stock owners.
     pub fn is_engine_record(&self) -> bool {
-        matches!(self.0.attachment, RegularBacking::Record(_))
+        match &self.0.attachment {
+            RegularBacking::Record(_) => true,
+            // r84: scene attachments adopted from stock 0386A690 records.
+            RegularBacking::Scene(scene) => scene.is_engine_record(),
+            RegularBacking::Owned(_) => false,
+        }
     }
 
     /// Identity the title holds for this target (engine record or native token).

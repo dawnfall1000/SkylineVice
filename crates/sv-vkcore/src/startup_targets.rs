@@ -241,7 +241,32 @@ pub struct SceneTargetBatch {
 
 pub struct SceneAttachment {
     depth_aliases: Option<[OwnedImageView; 4]>,
-    primary: OwnedAttachment,
+    primary: ScenePrimary,
+}
+
+/// r84: the image behind a scene attachment: a native-only image, or one adopted
+/// from a stock engine record (title identity = the record).
+enum ScenePrimary {
+    Owned(OwnedAttachment),
+    Record(RecordSceneAttachment),
+}
+
+/// r84: a scene attachment whose title identity is the stock engine view record
+/// `CreateKeyedRenderTargetAndView` 0386A690 returned (texfamily owns the native
+/// image and its record view). `keep` holds the native image; `view` is the
+/// record's attachment view (valid while `keep` lives).
+pub struct RecordSceneAttachment {
+    pub record: usize,
+    pub image: vk::Image,
+    pub view: vk::ImageView,
+    pub spec: AttachmentSpec,
+    pub keep: std::sync::Arc<dyn Send + Sync>,
+}
+
+impl RecordSceneAttachment {
+    pub fn binding(&self) -> AttachmentBinding<'_> {
+        self.spec.binding_titled(&self.image, &self.view, self.record)
+    }
 }
 
 impl SceneAttachment {
@@ -294,7 +319,7 @@ impl SceneAttachment {
             clear,
         };
         let primary = unsafe { OwnedAttachment::create(instance, physical, device, spec) }?;
-        Ok(Self { depth_aliases: None, primary })
+        Ok(Self { depth_aliases: None, primary: ScenePrimary::Owned(primary) })
     }
 
     /// Two stock B2–B5 factory outputs. The clear is pass metadata and
@@ -339,13 +364,13 @@ impl SceneAttachment {
         }?;
         Ok(Self {
             depth_aliases: None,
-            primary,
+            primary: ScenePrimary::Owned(primary),
         })
     }
 
     pub unsafe fn create_transient_sampled_view(&self) -> Result<TransientSampledView> {
         Ok(TransientSampledView(unsafe {
-            OwnedImageView::create(&self.primary, vk::ImageUsageFlags::SAMPLED)
+            OwnedImageView::create(self.owned()?, vk::ImageUsageFlags::SAMPLED)
         }?))
     }
 
@@ -357,6 +382,13 @@ impl SceneAttachment {
         device: &Device,
         desc: TitleAttachmentDesc,
     ) -> Result<Self> {
+        let spec = Self::spec(desc)?;
+        let primary = unsafe { OwnedAttachment::create(instance, physical, device, spec) }?;
+        Ok(Self { depth_aliases: None, primary: ScenePrimary::Owned(primary) })
+    }
+
+    /// The native attachment contract of a scene-tail producer description.
+    pub fn spec(desc: TitleAttachmentDesc) -> Result<AttachmentSpec> {
         let sampled = vk::ImageUsageFlags::SAMPLED;
         let color = vk::ImageUsageFlags::COLOR_ATTACHMENT;
         let (format, usage, aspect) = match (desc.format, desc.usage_flags, desc.clear) {
@@ -417,29 +449,52 @@ impl SceneAttachment {
                 .layer_count(1),
             clear: desc.clear,
         };
-        let primary = unsafe { OwnedAttachment::create(instance, physical, device, spec) }?;
-        Ok(Self { depth_aliases: None, primary })
+        Ok(spec)
     }
 
     /// Full-range STORAGE view of the root for engine storage requests on a
     /// root created with `STORAGE` usage (engine usage bit `0x80`).
     pub unsafe fn create_transient_storage_view(&self) -> Result<TransientStorageView> {
         ensure!(
-            self.primary.spec.usage.contains(vk::ImageUsageFlags::STORAGE),
+            self.owned()?.spec.usage.contains(vk::ImageUsageFlags::STORAGE),
             "attachment was created without STORAGE usage"
         );
         Ok(TransientStorageView(unsafe {
-            OwnedImageView::create(&self.primary, vk::ImageUsageFlags::STORAGE)
+            OwnedImageView::create(self.owned()?, vk::ImageUsageFlags::STORAGE)
         }?))
     }
 
     /// Usage of the published image (COLOR_ATTACHMENT | SAMPLED for the 0x1C/0x28 scene color).
     pub fn image_usage(&self) -> vk::ImageUsageFlags {
-        self.primary.spec.usage
+        match &self.primary {
+            ScenePrimary::Owned(owned) => owned.spec.usage,
+            ScenePrimary::Record(record) => record.spec.usage,
+        }
+    }
+
+    /// r84: a scene attachment over the native image of a stock engine record.
+    pub fn from_record(record: RecordSceneAttachment) -> Self {
+        Self { depth_aliases: None, primary: ScenePrimary::Record(record) }
+    }
+
+    pub fn is_engine_record(&self) -> bool {
+        matches!(self.primary, ScenePrimary::Record(_))
+    }
+
+    fn owned(&self) -> Result<&OwnedAttachment> {
+        match &self.primary {
+            ScenePrimary::Owned(owned) => Ok(owned),
+            ScenePrimary::Record(record) => {
+                bail!("scene attachment over engine record {:#x} has no native-only image views", record.record)
+            }
+        }
     }
 
     pub fn binding(&self) -> AttachmentBinding<'_> {
-        self.primary.spec.binding(&self.primary.image, &self.primary.view)
+        match &self.primary {
+            ScenePrimary::Owned(owned) => owned.spec.binding(&owned.image, &owned.view),
+            ScenePrimary::Record(record) => record.binding(),
+        }
     }
 
     /// All four aliases share the live reconstruction depth backing. The
@@ -461,12 +516,13 @@ impl SceneAttachment {
             ensure!(previous == current, "foreign scene depth alias publication");
             return Ok(current);
         }
-        ensure!(previous == [0; 4] && self.primary.spec.format == vk::Format::D32_SFLOAT,
+        let primary = self.owned()?;
+        ensure!(previous == [0; 4] && primary.spec.format == vk::Format::D32_SFLOAT,
             "unexpected scene depth alias backing or publication");
         let depth = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
         // The views have identical ranges. The console options govern access
         // at binding time and do not change the Vulkan image-view layout.
-        let view = |usage| unsafe { OwnedImageView::create(&self.primary, usage) };
+        let view = |usage| unsafe { OwnedImageView::create(primary, usage) };
         let views = [view(vk::ImageUsageFlags::SAMPLED)?, view(depth)?, view(depth)?, view(depth)?];
         Ok(addresses(self.depth_aliases.insert(views)))
     }
@@ -1242,5 +1298,38 @@ mod tests {
             );
             Ok(())
         }
+    }
+}
+
+
+#[cfg(test)]
+mod r84_record_scene_tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    #[test]
+    fn record_scene_attachment_is_titled_by_the_record() {
+        let desc = TitleAttachmentDesc {
+            extent: vk::Extent2D { width: 1920, height: 1080 },
+            layers: 1, kind: 1, format: 0x1c, layout_request: 0xff, sample_mode: 0, mip_levels: 1,
+            options: 0, option_byte: 3, usage_flags: 0x28, clear: StartupClear::Color([0.0; 4]),
+        };
+        let spec = SceneAttachment::spec(desc).unwrap();
+        assert_eq!((spec.format, spec.usage), (vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT));
+        let mut scene = SceneAttachment::from_record(RecordSceneAttachment {
+            record: 0x10_0629_5f70,
+            image: vk::Image::from_raw(7),
+            view: vk::ImageView::from_raw(9),
+            spec,
+            keep: std::sync::Arc::new(()),
+        });
+        assert!(scene.is_engine_record());
+        let binding = scene.binding();
+        assert_eq!((binding.title, binding.view.as_raw(), binding.image.as_raw()), (0x10_0629_5f70, 9, 7));
+        assert_eq!(scene.image_usage(), spec.usage);
+        // Native-only views (transient sampled/storage, depth aliases) need an owned image.
+        assert!(unsafe { scene.create_transient_sampled_view() }.is_err());
+        assert!(scene.depth_aliases([0; 4]).is_err());
+        assert!(scene.published_depth_aliases().is_none());
     }
 }
