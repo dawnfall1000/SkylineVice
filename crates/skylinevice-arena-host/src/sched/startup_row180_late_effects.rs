@@ -1,14 +1,16 @@
 //! CPU declarations reached by the late row 180 retail initializer.
+//!
+//! Cut rework phase 2 (p2/phg45): the ped-head default storage arm (`029972CF call
+//! 02C1F370`, retire `064E4D06 call 0330C590`) is gone; the shared count/stride owner
+//! (`startup_prim_misc`) serves that call by its arguments. The declarations, semantic ids
+//! and their reader guards (all in front of console continuations) stay.
 
 use crate::startup_guard_log::effect_bridge_result;
 use crate::sched::effect_services::full_effects;
-use crate::vk_device::with_startup_device;
 use crate::startup_deferred_cpu_recipes::PipelineState;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
-use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
-use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -20,8 +22,6 @@ static STOCK_ROWS: sv_core::startup_symbols::Address =
 const STOCK_SEMANTIC: u32 = 0x10000;
 const DIAGNOSTIC: u32 = 0x10001;
 const STUDIO: usize = 0;
-const PED: usize = 3;
-const PED_SHELL: usize = PE + 0x0b17_0730;
 
 struct Lookup {
     name: &'static str,
@@ -72,7 +72,6 @@ struct Published {
     image: usize,
     readiness: Arc<EffectReadiness>,
     studio: Option<Arc<StudioRecipes>>,
-    ped: Option<PedStorage>,
 }
 
 #[derive(Default)]
@@ -206,7 +205,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_late_effect(
                 image: image.addr(),
                 readiness,
                 studio: None,
-                ped: None,
             });
         }
         skylinevice_row180_late_effect_native.fetch_or(mask, Ordering::Release);
@@ -446,166 +444,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_studio_recipes(image: *
         )?;
         bank.add(0x0bf1_fd20, post, 2, key(depth, raster, 0x1c, 0, 0), false)?;
         active.studio = Some(Arc::new(bank));
-        Ok(1)
-    })
-    .unwrap_or(2)
-}
-
-struct PedStorage {
-    shell: usize,
-    buffer: Option<Arc<OwnedBuffer>>,
-}
-
-/// The real shell identity and its optional backing remain valid until teardown.
-#[allow(dead_code)]
-pub(crate) fn ped_head_storage(image: usize) -> Result<Option<Arc<OwnedBuffer>>> {
-    let full = full_effects()?;
-    let slots = full
-        .row180_late_effects
-        .0
-        .lock()
-        .ok()
-        .context("late effect lock poisoned")?;
-    let Some(active) = &slots[PED] else {
-        return Ok(None);
-    };
-    ensure!(active.image == image, "ped head storage owner changed");
-    Ok(active
-        .ped
-        .as_ref()
-        .and_then(|storage| storage.buffer.as_ref())
-        .cloned())
-}
-
-/// Return 0 for literal stock replay, 1 for a native owner, 3 for the stock
-/// nullable constructor outcome, or 2 for a diagnostic.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_allocate_row180_ped_head(
-    image: *const u8,
-    shell: *const u8,
-    source: *const u8,
-    count: u32,
-    stride: u32,
-    flags: u32,
-) -> u32 {
-    effect_bridge_result("row 180 ped head default storage", || {
-        if skylinevice_row180_late_effect_native.load(Ordering::Acquire) & (1 << PED) == 0 {
-            return Ok(0);
-        }
-        ensure!(
-            !image.is_null() && !shell.is_null() && !source.is_null(),
-            "missing ped storage input"
-        );
-        ensure!(
-            shell == unsafe { read::<*const u8>(image, PED_SHELL) }
-                && unsafe { read::<*const u8>(shell, 0) } == unsafe { image.add(PE + (sv_core::sym!("CameraConstantResourceRecordVtable") as usize)) },
-            "unexpected ped buffer shell identity"
-        );
-        if unsafe { read::<u32>(shell, 8) } != 0 {
-            return Ok(0); // Original initialized-object early return.
-        }
-        ensure!(
-            count == 1 && stride == 16 && flags == 4,
-            "unsupported ped storage shape"
-        );
-        ensure!(
-            unsafe { read::<[u64; 7]>(shell, 8) } == [0; 7]
-                && unsafe { read::<u64>(source, 8) } == 16
-                && unsafe { read::<u64>(source, 0x10) } == 0,
-            "unexpected ped shell or preallocated source"
-        );
-        let bytes = unsafe { read::<*const u8>(source, 0) };
-        ensure!(!bytes.is_null(), "missing ped head initialization bytes");
-        let bytes = unsafe { read::<[u8; 16]>(bytes, 0) };
-        let full = full_effects()?;
-        let mut slots = full
-            .row180_late_effects
-            .0
-            .lock()
-            .ok()
-            .context("late effect lock poisoned")?;
-        let active = slots[PED]
-            .as_mut()
-            .context("ped head effect not published")?;
-        ensure!(
-            active.image == image.addr(),
-            "ped head storage image changed"
-        );
-        if let Some(owner) = &active.ped {
-            ensure!(
-                owner.shell == shell.addr(),
-                "ped shell replaced before retirement"
-            );
-            return Ok(if owner.buffer.is_some() { 1 } else { 3 });
-        }
-        let result = with_startup_device(|instance, physical, device| {
-            let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-            let mut buffer = unsafe {
-                OwnedBuffer::allocate(
-                    device,
-                    &memory,
-                    16,
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                    vk::MemoryPropertyFlags::HOST_VISIBLE,
-                )
-            }?;
-            unsafe { buffer.write_full(&bytes) }?;
-            Ok(buffer)
-        });
-        let buffer = match result {
-            Ok(buffer) => Some(Arc::new(buffer)),
-            Err(error)
-                if matches!(
-                    error.downcast_ref::<vk::Result>().copied(),
-                    Some(
-                        vk::Result::ERROR_OUT_OF_HOST_MEMORY
-                            | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
-                            | vk::Result::ERROR_TOO_MANY_OBJECTS
-                    )
-                ) =>
-            {
-                // Stock class 4 with ECX=0 selects this allocator. Its byte
-                // +18 chooses nullable failure versus the explicit diagnostic.
-                let allocator = unsafe { read::<*const u8>(image, PE + (sv_core::sym!("Row180GpuScratchCommandStorageAllocator") as usize)) };
-                ensure!(
-                    !allocator.is_null() && unsafe { read::<u8>(allocator, 0x18) } != 1,
-                    "ped head allocator refuses recoverable failure"
-                );
-                None
-            }
-            Err(error) => return Err(error),
-        };
-        let status = if buffer.is_some() { 1 } else { 3 };
-        active.ped = Some(PedStorage {
-            shell: shell.addr(),
-            buffer,
-        });
-        Ok(status)
-    })
-    .unwrap_or(2)
-}
-
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_retire_row180_ped_head(image: usize, shell: usize) -> u32 {
-    effect_bridge_result("retire row 180 ped head default storage", || {
-        if skylinevice_row180_late_effect_native.load(Ordering::Acquire) & (1 << PED) == 0 {
-            return Ok(0);
-        }
-        let full = full_effects()?;
-        let mut slots = full
-            .row180_late_effects
-            .0
-            .lock()
-            .ok()
-            .context("late effect lock poisoned")?;
-        let active = slots[PED]
-            .as_mut()
-            .context("ped head effect not published")?;
-        ensure!(active.image == image, "ped head teardown image changed");
-        if let Some(owner) = active.ped.as_ref() {
-            ensure!(owner.shell == shell, "ped head teardown shell changed");
-            active.ped.take();
-        }
         Ok(1)
     })
     .unwrap_or(2)

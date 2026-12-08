@@ -564,9 +564,10 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
         Err(why) => return Ok(Made::Unserved(why)),
     };
     register_root_resolver(resolve_root)?;
-    if pooled {
-        crate::startup_ctx_interface::water_readback::register_record_mapping(g5_record_mapping)?;
-    }
+    // p2/phg45: the CS 1409 readback rings (`025D35E0`, `03A6DB80`) reach this owner as
+    // plain callers since the row-180 G5 triple cut is gone; the mapping provider serves
+    // dedicated records too (`g5_record_mapping`).
+    crate::startup_ctx_interface::water_readback::register_record_mapping(g5_record_mapping)?;
     let generation = GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
     let (store, host, g5) = if pooled {
         let Some(slice) = with_startup_g5_slices(|instance, physical, device, pool| {
@@ -910,7 +911,29 @@ pub(crate) fn g5_record_mapping(
     root: usize,
 ) -> Option<crate::startup_ctx_interface::water_readback::RecordMapping> {
     let entry = live_entry(image, root)?;
-    let (slice, published) = entry.g5?;
+    let Some((slice, published)) = entry.g5 else {
+        // p2/phg45: a dedicated root (`create_store`: HOST_COHERENT, persistently mapped,
+        // the mapping written to `+18h` by `root_record` at creation, base 0). Post-shell
+        // records keep their own owners and are not readback records.
+        if entry.post_shell.is_some() {
+            return None;
+        }
+        let mut word = [0u8; 8];
+        read_title_memory((root + 0x18) as *const u8, &mut word).ok()?;
+        let host = usize::from_le_bytes(word);
+        if host == 0 || entry.store.base != 0 {
+            return None;
+        }
+        return Some(crate::startup_ctx_interface::water_readback::RecordMapping {
+            buffer: entry.store.buffer,
+            base: entry.store.base,
+            size: entry.store.size,
+            generation: entry.store.generation,
+            host,
+            coherent: true,
+            lease: entry.store.lease,
+        });
+    };
     let (host, coherent) = slice.host_mapping()?;
     let binding = slice.binding();
     if host != published
