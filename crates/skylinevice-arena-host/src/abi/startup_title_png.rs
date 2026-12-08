@@ -15,6 +15,7 @@ pub(super) struct Request {
     path: PathBuf,
     trigger: PathBuf,
     attempted: AtomicBool,
+    rejected: AtomicBool,
 }
 
 static REQUEST: OnceLock<Option<Request>> = OnceLock::new();
@@ -48,6 +49,7 @@ fn parse_request() -> Result<Option<Request>> {
         path,
         trigger,
         attempted: AtomicBool::new(false),
+        rejected: AtomicBool::new(false),
     }))
 }
 
@@ -116,13 +118,16 @@ impl Capture {
             .take(257)
             .read_to_string(&mut label)
             .ok()?;
-        if label.len() > 256 {
+        let Some(label) = trigger_label(&label, &self.request.trigger) else {
+            if !self.request.rejected.swap(true, Ordering::AcqRel) {
+                eprintln!(
+                    "SkylineVice title PNG trigger {} ignored: label must be at most 256 printable ASCII bytes",
+                    self.request.trigger.display()
+                );
+            }
             return None;
-        }
-        let label = label.trim();
-        if label.is_empty() || !label.bytes().all(|b| b.is_ascii_graphic() || b == b' ') {
-            return None;
-        }
+        };
+        let label = label.as_str();
         // Claim before allocation/recording. Even failure cannot recapture later frames.
         if self.request.attempted.swap(true, Ordering::AcqRel) {
             return None;
@@ -417,5 +422,34 @@ impl Drop for Readback {
             self.device.destroy_buffer(self.buffer, None);
             self.device.free_memory(self.memory, None);
         }
+    }
+}
+
+/// r91b: the label of a present trigger file. An operator `touch` leaves it
+/// empty, which is a valid request labelled by the trigger's file stem; text
+/// that is too long or not printable ASCII is refused.
+fn trigger_label(content: &str, trigger: &std::path::Path) -> Option<String> {
+    let label = content.trim();
+    let label = if label.is_empty() {
+        trigger.file_stem().and_then(|stem| stem.to_str()).unwrap_or("trigger")
+    } else {
+        label
+    };
+    (label.len() <= 256 && label.bytes().all(|b| b.is_ascii_graphic() || b == b' ')).then(|| label.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trigger_label;
+    use std::path::Path;
+
+    #[test]
+    fn touched_trigger_is_a_request() {
+        let trigger = Path::new("D:/x/menu.trigger");
+        assert_eq!(trigger_label("", trigger).as_deref(), Some("menu"));
+        assert_eq!(trigger_label(" \r\n", trigger).as_deref(), Some("menu"));
+        assert_eq!(trigger_label("main menu\n", trigger).as_deref(), Some("main menu"));
+        assert_eq!(trigger_label("bad\u{7}label", trigger), None);
+        assert_eq!(trigger_label(&"x".repeat(257), trigger), None);
     }
 }

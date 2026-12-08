@@ -381,6 +381,8 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         let (user, slots) = pass_link(image, material.pass).with_context(|| identity.clone())?;
         let target = ordered_ui_target(image, parent)?;
         ensure!(target.renderer().get() == hal, "Scaleform draw on a foreign ordered renderer");
+        let title_color = target.title_color().get();
+        let route = route_name(image, rbp);
         // r78: the HAL draws into the top of its surface stack; only the BeginDisplay
         // default target over the selected records is served by the ordered UI pass.
         unsafe {
@@ -476,7 +478,13 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                     .u("stride", u64::from(stride))
                     .x("colour_id", u64::from(colour))
                     .u("technique", technique as u64)
-                    .u("variation", variation as u64);
+                    .u("variation", variation as u64)
+                    .s("effect", effect)
+                    .s("route", &route);
+                // r91: the draw is recorded into the regular pass colour whose
+                // title identity is the default target's colour record (the
+                // record the blit targets and the composite samples).
+                e.target(title_color as u64, color_format.as_raw(), extent.width, extent.height);
             });
         }
         Ok(())
