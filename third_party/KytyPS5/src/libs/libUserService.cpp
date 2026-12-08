@@ -7,6 +7,10 @@
 #include "libs/libs.h"
 #include "loader/symbolDatabase.h"
 
+#ifdef SKYLINEVICE_KYTY_BRIDGE
+#include "sv_kyty_bridge.h"
+#endif
+
 #include <algorithm>
 #include <cstring>
 #include <mutex>
@@ -49,6 +53,12 @@ struct UserServiceGamePresets {
 static_assert(sizeof(UserServiceGamePresets) == 40);
 
 static bool IsPlayerLoggedIn(int player) {
+#ifdef SKYLINEVICE_KYTY_BRIDGE
+	bool logged_in = false;
+	if (SkylineVice::Kyty::NativeInputLoginState(player, &logged_in)) {
+		return logged_in;
+	}
+#endif
 	return player == 0 || (player > 0 && Controller::IsPlayerConnected(player));
 }
 

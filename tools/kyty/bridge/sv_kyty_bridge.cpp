@@ -15,6 +15,7 @@
 #include "sv_kyty_bridge.h"
 
 #include "common/archive.h"
+#include "common/emulatorConfig.h"
 #include "common/file.h"
 #include "common/logging/log.h"
 #include "common/virtualMemory.h"
@@ -26,6 +27,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -90,6 +92,9 @@ struct Plan {
 	uint64_t              first_rva = UINT64_MAX;
 	uint64_t              end_rva   = 0;
 };
+
+using NativeUserForPort = int32_t (*)(int32_t);
+std::atomic<NativeUserForPort> g_native_user_for_port {nullptr};
 
 std::atomic<uint64_t>  g_pe_base {0};
 std::atomic<uint64_t>  g_image_end {0};
@@ -576,6 +581,15 @@ bool Active() {
 	return LoadedPlan() != nullptr;
 }
 
+bool NativeInputLoginState(int player, bool* logged_in) {
+	const auto user_for_port = g_native_user_for_port.load();
+	if (user_for_port == nullptr || player < 0 || player >= Config::MAX_PLAYERS) {
+		return false;
+	}
+	*logged_in = user_for_port(player) >= 0;
+	return true;
+}
+
 bool OverlapsPlanWrite(uint64_t elf_va, uint64_t size) {
 	const auto* plan = LoadedPlan();
 	if (!plan || !size) return false;
@@ -763,6 +777,25 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 		}
 	}
 
+	// Native Pad/UserService share Kyty's immutable configured player IDs. Do
+	// this before any write; an old arena without the binding must not boot.
+	NativeUserForPort native_user_for_port = nullptr;
+	if (std::any_of(plan->imports.begin(), plan->imports.end(), [](const Import& imp) {
+		    return imp.name.starts_with("sv_input_pad_") || imp.name.starts_with("sv_input_user_");
+	    })) {
+		using BindUsers = int32_t (*)(int32_t, int32_t, int32_t, int32_t);
+		static_assert(Config::MAX_PLAYERS == 4);
+		const auto bind = reinterpret_cast<BindUsers>(GetProcAddress(arena, "sv_input_bind_kyty_users"));
+		const auto lookup = reinterpret_cast<NativeUserForPort>(GetProcAddress(arena, "sv_input_user_for_port"));
+		if (bind == nullptr || lookup == nullptr ||
+		    bind(Config::GetPlayerUserId(0), Config::GetPlayerUserId(1), Config::GetPlayerUserId(2),
+		         Config::GetPlayerUserId(3)) != 1) {
+			Report("arena native input rejected Kyty's player IDs; refusing to attach");
+			return false;
+		}
+		native_user_for_port = lookup;
+	}
+
 	// 3. Copy .svboot/.svtext to pe_base + rva and bind the IAT.
 	for (const auto& s: plan->sections) {
 		auto* dst = reinterpret_cast<uint8_t*>(pe_base + s.rva);
@@ -823,6 +856,7 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 		std::fflush(nullptr);
 		std::_Exit(bad == 0 ? 0 : 1);
 	}
+	g_native_user_for_port.store(native_user_for_port);
 	return true;
 #endif
 }

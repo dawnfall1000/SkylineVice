@@ -10,9 +10,76 @@ use crate::{
     PORT_COUNT, SvPadState, read, set_lightbar, set_trigger_effect, set_vibration, shared,
 };
 
-pub(crate) const INITIAL_USER: i32 = 0x1000_0000;
+const PORTS: usize = PORT_COUNT as usize;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct UserIds([i32; PORTS]);
+
+impl UserIds {
+    fn new(ids: [i32; PORTS]) -> Option<Self> {
+        ids.iter()
+            .enumerate()
+            .all(|(port, id)| *id >= 0 && !ids[..port].contains(id))
+            .then_some(Self(ids))
+    }
+
+    fn for_port(self, port: i32) -> Option<i32> {
+        self.0.get(port as usize).copied()
+    }
+
+    fn port_for(self, id: i32) -> Option<i32> {
+        self.0.iter().position(|&user| user == id).map(|p| p as i32)
+    }
+
+    fn logged_in(self, connected: [bool; PORTS]) -> [i32; PORTS] {
+        let mut users = [-1; PORTS];
+        for (dst, user) in users.iter_mut().zip(
+            self.0
+                .into_iter()
+                .zip(connected)
+                .filter_map(|(id, connected)| connected.then_some(id)),
+        ) {
+            *dst = user;
+        }
+        users
+    }
+}
+
+static KYTY_USERS: OnceLock<UserIds> = OnceLock::new();
+
+/// Bind all configured Kyty player IDs before the guest can call the input ABI.
+/// Rebinding the same title-process configuration is harmless; a change is not.
+pub fn bind_kyty_user_ids(ids: [i32; PORTS]) -> bool {
+    let Some(ids) = UserIds::new(ids) else {
+        return false;
+    };
+    *KYTY_USERS.get_or_init(|| ids) == ids
+}
+
+pub(crate) fn configured_user_for_port(port: i32) -> Option<i32> {
+    KYTY_USERS.get()?.for_port(port)
+}
+#[cfg(test)]
+#[test]
+fn kyty_user_ids_are_not_inferred_from_the_primary_id() {
+    let ids = UserIds::new([4242, 9001, 8250, 10010]).unwrap();
+    assert_eq!(ids.for_port(0), Some(4242));
+    assert_eq!(ids.for_port(3), Some(10010));
+    assert_eq!(ids.for_port(-1), None);
+    assert_eq!(ids.port_for(8250), Some(2));
+    assert_eq!(ids.port_for(4243), None);
+    assert_eq!(
+        ids.logged_in([true, false, true, false]),
+        [4242, 8250, -1, -1]
+    );
+    assert!(UserIds::new([0, 256, 512, 768]).is_some());
+    assert!(UserIds::new([7, 7, 8, 9]).is_none());
+    assert!(UserIds::new([0, -1, 512, 768]).is_none());
+}
+
 const PAD_BAD_HANDLE: i32 = 0x8092_0001_u32 as i32;
 const PAD_BAD_USER: i32 = 0x8092_0002_u32 as i32;
+const USER_NOT_INITIALIZED: i32 = 0x8096_0002_u32 as i32;
 const USER_NO_EVENT: i32 = 0x8096_0007_u32 as i32;
 const USER_BAD_ARG: i32 = 0x8096_0005_u32 as i32;
 const DEFAULT_LED: [[u8; 3]; PORT_COUNT as usize] =
@@ -20,7 +87,7 @@ const DEFAULT_LED: [[u8; 3]; PORT_COUNT as usize] =
 
 static INITIAL_LOGIN: AtomicBool = AtomicBool::new(false);
 static SEEN_PHYSICAL_PORT0: AtomicBool = AtomicBool::new(false);
-static EVENTS: OnceLock<ArrayQueue<i32>> = OnceLock::new();
+static EVENTS: OnceLock<ArrayQueue<[i32; 2]>> = OnceLock::new();
 static STARTUP_PAD_LOGIN: StartupPadLogin = StartupPadLogin::new();
 
 /// A pad already in the SDL enumeration does not produce a later hotplug
@@ -145,18 +212,19 @@ macro_rules! trace {
 }
 
 pub(crate) fn physical_change(old: SvPadState, new: SvPadState) {
-    let Some(queue) = EVENTS.get() else { return };
-    if old.connected != 0
-        && (new.connected == 0 || old.connect_generation != new.connect_generation)
-    {
-        let _ = queue.push(1);
+    let (Some(queue), Some(user)) = (EVENTS.get(), configured_user_for_port(0)) else {
+        return;
+    };
+    let rebound = old.connect_generation != new.connect_generation;
+    // Keep the existing primary physical-pad notifications; the local user
+    // itself stays logged in even with only keyboard fallback.
+    if old.connected != 0 && (new.connected == 0 || rebound) {
+        let _ = queue.push([1, user]);
     }
-    if new.connected != 0
-        && (old.connected == 0 || old.connect_generation != new.connect_generation)
-    {
+    if new.connected != 0 && (old.connected == 0 || rebound) {
         let seen = SEEN_PHYSICAL_PORT0.swap(true, Ordering::AcqRel);
         if seen || INITIAL_LOGIN.load(Ordering::Acquire) {
-            let _ = queue.push(0);
+            let _ = queue.push([0, user]);
         }
     }
 }
@@ -179,12 +247,11 @@ pub fn pad_init() -> i32 {
 }
 
 pub fn pad_open(user: i32, kind: i32, index: i32, _param: *const u8) -> i32 {
-    let port = user.wrapping_sub(INITIAL_USER);
-    let rc = if kind != 0
-        || index != 0
-        || !(0..PORT_COUNT).contains(&port)
-        || shared::user_for_port(port) != user
-    {
+    let port = KYTY_USERS
+        .get()
+        .and_then(|ids| ids.port_for(user))
+        .unwrap_or(-1);
+    let rc = if kind != 0 || index != 0 || port < 0 || !shared::port_logged_in(port) {
         PAD_BAD_USER
     } else {
         port + 1
@@ -266,8 +333,16 @@ pub unsafe fn pad_read_state(handle: i32, out: *mut u8) -> i32 {
             trace!(
                 96,
                 "scePadReadState handle={handle} connected={} class={} buttons={:#x} sticks={:02x}{:02x}/{:02x}{:02x} l2/r2={:02x}/{:02x} gen={} (engine return site ELF 08412402)",
-                state.connected, state.device_class, state.buttons,
-                state.lx, state.ly, state.rx, state.ry, state.l2, state.r2, state.connect_generation
+                state.connected,
+                state.device_class,
+                state.buttons,
+                state.lx,
+                state.ly,
+                state.rx,
+                state.ry,
+                state.l2,
+                state.r2,
+                state.connect_generation
             );
         }
     }
@@ -376,6 +451,9 @@ pub unsafe fn pad_get_trigger_effect_state(handle: i32, out: *mut u8) -> i32 {
 }
 
 pub fn user_initialize(_param: u64) -> i32 {
+    if KYTY_USERS.get().is_none() {
+        return USER_NOT_INITIALIZED;
+    }
     trace!(4, "sceUserServiceInitialize -> 0");
     0
 }
@@ -383,23 +461,22 @@ pub fn user_initialize(_param: u64) -> i32 {
 /// # Safety
 /// Non-null `out` must be writable for four bytes.
 pub unsafe fn user_get_initial_user(out: *mut i32) -> i32 {
-    trace!(8, "sceUserServiceGetInitialUser -> {INITIAL_USER:#x}");
-    write(out, INITIAL_USER, USER_BAD_ARG)
+    let Some(user) = configured_user_for_port(0) else {
+        return USER_NOT_INITIALIZED;
+    };
+    trace!(8, "sceUserServiceGetInitialUser -> {user:#x}");
+    write(out, user, USER_BAD_ARG)
 }
 
 /// # Safety
 /// Non-null `out` must be writable for 16 bytes.
-pub unsafe fn user_get_login_user_id_list(out: *mut [i32; 4]) -> i32 {
-    trace!(
-        4,
-        "sceUserServiceGetLoginUserIdList -> {:x?}",
-        std::array::from_fn::<i32, 4, _>(|p| shared::user_for_port(p as i32))
-    );
-    write(
-        out,
-        std::array::from_fn(|p| shared::user_for_port(p as i32)),
-        USER_BAD_ARG,
-    )
+pub unsafe fn user_get_login_user_id_list(out: *mut [i32; PORTS]) -> i32 {
+    let Some(ids) = KYTY_USERS.get() else {
+        return USER_NOT_INITIALIZED;
+    };
+    let logged_in = ids.logged_in(std::array::from_fn(|p| shared::port_logged_in(p as i32)));
+    trace!(4, "sceUserServiceGetLoginUserIdList -> {logged_in:x?}");
+    write(out, logged_in, USER_BAD_ARG)
 }
 
 /// # Safety
@@ -408,24 +485,29 @@ pub unsafe fn user_get_event(out: *mut [i32; 2]) -> i32 {
     if out.is_null() {
         return USER_BAD_ARG;
     }
+    let Some(user) = configured_user_for_port(0) else {
+        return USER_NOT_INITIALIZED;
+    };
     let (event, origin) = if !INITIAL_LOGIN.swap(true, Ordering::AcqRel) {
         // If the worker has only just started, its initial login already
         // reaches the post-install consumers; don't send the same edge twice.
         let _ = STARTUP_PAD_LOGIN.take(|| shared::read_raw(0));
-        (0, "initial")
+        ([0, user], "initial")
     } else if let Some(event) = EVENTS.get().and_then(ArrayQueue::pop) {
         (event, "hotplug")
     } else if let Some(generation) = STARTUP_PAD_LOGIN.take(|| shared::read_raw(0)) {
-        eprintln!("SkylineVice sv-input startup pad login: port=0 user={INITIAL_USER:#x} generation={generation}");
-        (0, "startup-pad")
+        eprintln!(
+            "SkylineVice sv-input startup pad login: port=0 user={user:#x} generation={generation}"
+        );
+        ([0, user], "startup-pad")
     } else {
         return USER_NO_EVENT;
     };
     trace!(
         8,
-        "sceUserServiceGetEvent -> type {event} user {INITIAL_USER:#x} origin={origin}"
+        "sceUserServiceGetEvent -> type {} user {:#x} origin={origin}", event[0], event[1]
     );
-    write(out, [event, INITIAL_USER], USER_BAD_ARG)
+    write(out, event, USER_BAD_ARG)
 }
 
 // Translate semantic effect modes to the DualSense HID payload. Source for

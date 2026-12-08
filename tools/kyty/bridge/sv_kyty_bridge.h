@@ -30,6 +30,10 @@ namespace SkylineVice::Kyty {
 // SKYLINEVICE_KYTY_PLAN is set (the plan is parsed and validated on first use).
 bool Active();
 
+// Native input owns physical port occupancy for bridged Pad plans. Returns false
+// when no such plan is attached, so stock UserService retains its normal provider.
+bool NativeInputLoginState(int player, bool* logged_in);
+
 // Probe patch exclusion: half-open ELF VA window in the already-attached main image.
 // This includes text replacements and any TLS operand fixup touching that window.
 bool OverlapsPlanWrite(uint64_t elf_va, uint64_t size);
