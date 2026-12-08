@@ -108,6 +108,8 @@ pub(crate) mod default_readers;
 pub(crate) mod startup_regular_decoration_mode;
 #[path = "abi/startup_arena_regular_composition.rs"]
 mod startup_arena_regular_composition;
+#[path = "abi/startup_app_listeners.rs"]
+pub(crate) mod startup_app_listeners;
 #[path = "ui/startup_regular_ui.rs"]
 pub(crate) mod startup_regular_ui;
 #[path = "sched/startup_regular_camera.rs"]
@@ -4345,8 +4347,37 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
             [receivers[3], final_callback, 0, 0],
         ];
         let head = unsafe { list.cast::<[usize; 4]>().read_unaligned() };
-        if head != [nodes[0], nodes[3], 4, 0] {
-            // Diagnostic detail: the list head and every node (receiver, callback, word, next)
+        // r119: the list is the engine's general settings-changed delegate list;
+        // the four startup display nodes head it and further engine listeners
+        // follow (startup_app_listeners.rs: admitted by callback identity).
+        use startup_app_listeners::{ADMITTED_CALLBACKS, ListenerIds, Words, check_listener_list};
+        struct Raw;
+        impl Words for Raw {
+            fn word(&self, address: usize) -> usize {
+                // SAFETY: addresses from the live list the walker is about to follow.
+                unsafe { (address as *const usize).read_unaligned() }
+            }
+        }
+        let ids = ListenerIds {
+            nodes,
+            rows,
+            forwarder: address(sv_core::sym!("RetailSettingsListenerForwardToSlot80") + 0x10000),
+            forward_targets: [
+                address(sv_core::sym!("RetailSettingsListenerSlot80Default") + 0x10000),
+                address(sv_core::sym!("SettingsListenerSlot80_06989FC0") + 0x10000),
+            ],
+            slot80_callback: address(sv_core::sym!("SettingsListener_04023420") + 0x10000),
+            slot80_required: address(sv_core::sym!("SettingsListenerSlot80_040234C0") + 0x10000),
+            admitted: ADMITTED_CALLBACKS
+                .iter()
+                .map(|(va, _)| address(va() + 0x10000))
+                .collect(),
+            image: (image as usize + 0x10000, image as usize + 0x1000_0000),
+        };
+        let value = |settings: *const u8| unsafe { settings.add(0x3e4).cast::<u32>().read_unaligned() };
+        let final_enable = unsafe { (receivers[3] as *const u8).add(8).read() };
+        if let Err(error) = check_listener_list(&Raw, &ids, head, value(old), value(new), final_enable) {
+            // Diagnostic tail: the list head and every distinct (callback, receiver class)
             // as image-relative ELF addresses where they lie in the image.
             let base = image as usize;
             let rel = |a: usize| if a >= base + 0x10000 && a < base + 0x1000_0000 { a - base - 0x10000 } else { a };
@@ -4354,7 +4385,7 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
             let mut node = head[0];
             let mut seen: Vec<(usize, usize, usize, usize, usize)> = Vec::new(); // cb, adj, count, sample receiver, its vptr
             let mut total = 0usize;
-            for _ in 0..256 {
+            for _ in 0..startup_app_listeners::LISTENER_LIMIT {
                 if node == 0 { break; }
                 let row = unsafe { (node as *const [usize; 4]).read_unaligned() };
                 total += 1;
@@ -4371,23 +4402,10 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
             }
             walk.push_str(&format!(" walked {total}"));
             anyhow::bail!(
-                "unexpected app listener list ownership: head first {:#x} last {:#x} count {} w3 {:#x}; expected first {:#x} last {:#x} count 4; nodes{walk}",
-                rel(head[0]), rel(head[1]), head[2], head[3], rel(nodes[0]), rel(nodes[3])
+                "unexpected app listener list: {error:#}; head first {:#x} last {:#x} count {} w3 {:#x}; nodes{walk}",
+                rel(head[0]), rel(head[1]), head[2], head[3]
             );
         }
-        for (node, expected) in nodes.into_iter().zip(rows) {
-            ensure!(
-                unsafe { (node as *const [usize; 4]).read_unaligned() } == expected,
-                "unexpected app listener node at RVA {:#x}",
-                node - image as usize
-            );
-        }
-        let value = |settings: *const u8| unsafe { settings.add(0x3e4).cast::<u32>().read_unaligned() };
-        ensure!(value(old) == value(new), "app listener settings require the resource change path");
-        ensure!(
-            unsafe { (receivers[3] as *const u8).add(8).read() } != 1,
-            "app listener requires the enabled renderer policy path"
-        );
         Ok(())
     })
 }

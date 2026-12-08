@@ -1083,7 +1083,10 @@ mod tests {
             let mut m = kill_world(&[1]);
             edit(&mut m);
             let e = format!("{:#}", check_begin_frame(&m, FIDS, roots()).unwrap_err());
-            assert!(e.contains(needle) && (needle.contains("longer") || e.contains("[entry")), "{needle}: {e}");
+            // The list-class and length refusals have no entry to describe; every
+            // member refusal carries the "[entry ..." detail block.
+            let whole_list = needle.contains("longer") || needle.contains("0A2DE210");
+            assert!(e.contains(needle) && (whole_list || e.contains("[entry")), "{needle}: {e}");
         };
         refuse(&|m| { m.0.insert(K2, 0x7000_0A2D_0000); }, "not 0A2DE210");
         refuse(&|m| { m.0.insert(entry, 0x7000_0A3E_0000); }, "entry class 0x70000a3e0000");
