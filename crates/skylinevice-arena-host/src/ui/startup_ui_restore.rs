@@ -538,6 +538,9 @@ impl TempState {
         self.armed = Some((surface, false));
         Ok(())
     }
+    pub(super) fn is_armed(&self) -> bool {
+        self.armed.is_some()
+    }
     /// `00510DE9` null-context skip: the entry pop (CPU) is about to run.
     pub(super) fn consume_arm_for_pop(&mut self) -> Result<()> {
         let (surface, popped) = self
@@ -1958,8 +1961,18 @@ pub(super) fn arm_restore(image: *const u8, renderer: *const u8) -> Result<()> {
 pub unsafe extern "sysv64" fn skylinevice_ordered_ui_restore_pop(
     image: *const u8,
     renderer: *const u8,
+    rbp: usize,
 ) -> u32 {
     effect_bridge_result("pop temporary UI target", || {
+        // r83: EndDisplay's pop of the BeginDisplay default target (no temporary
+        // restore is armed for it). Only the null-context skip is native.
+        if unsafe { super::sf_default_target::pop_is_default(image.addr(), renderer.addr(), rbp)? } {
+            let armed = WORKER_CONTEXT.with_borrow(|context| {
+                context.first_frame.as_ref().and_then(|f| f.regular_ui.as_ref()).is_some_and(|ui| ui.ordered_content.temps.is_armed())
+            });
+            ensure!(!armed, "EndDisplay pop while a temporary restore is armed");
+            return Ok(1);
+        }
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let ui = context
                 .first_frame

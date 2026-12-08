@@ -174,7 +174,7 @@ def build_restore_pop(base, pop_iat):
     t = _Thunk(base, va + SHIFT, original, {"pop": pop_iat})
     t.emit("4883bba09b000000")  # r78: live console context [rbx+9BA0]: stock
     t.rel("0f85", "stock")
-    t.emit(_move("rsi", "rbx"))
+    t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))  # r83: frame of 00510D00 (EndDisplay pop return)
     t.image()
     t.call("pop")
     t.emit("83f801")

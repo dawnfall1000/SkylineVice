@@ -137,6 +137,50 @@ pub(crate) unsafe fn require_default_target_top(hal: usize, color: usize, depth:
     Ok(())
 }
 
+/// r83: true when `holder` (RenderTarget `+18`, vt `0A3E8990`) wraps the
+/// selected regular colour record (`+20`) and, if still attached, its depth
+/// record (`+28`; EndScene `0051201A` detaches it before the pop). This is
+/// what the default target built at `0050E3EA` holds.
+pub(crate) fn holder_is_selected_default(holder: usize) -> Result<bool> {
+    let word = |p: usize| unsafe { (p as *const usize).read_unaligned() };
+    let Some((color, depth)) = selected_records()? else { return Ok(false) };
+    let (c, d) = (word(holder + HOLDER_COLOR), word(holder + HOLDER_DEPTH));
+    Ok(c == color.get() && (d == 0 || d == depth.get()))
+}
+
+/// `0051360E`: return of EndDisplay's pop call (`00513609 call
+/// PopRetailRenderTargetEntry 00510D00`, ELF literal).
+const END_DISPLAY_POP_RETURN: usize = 0x0051_360E;
+/// Vtables of the default RenderTarget and its holder (`0050E700`).
+const RT_VTABLE: usize = 0x0A3E_5EE8;
+const HOLDER_VTABLE: usize = 0x0A3E_8990;
+
+/// r83: the EndDisplay pop of the default target (`0051360E <- 00510D00`) at
+/// the null-context skip `00510DE9`. Admitted only for the single bottom entry
+/// whose RenderTarget/holder are the `0050E700` classes over the selected
+/// records. The remaining pop is stock CPU work: the MatrixState block
+/// `00510DE9..0051122D`, the entry release (final: `00512610` stamps vtables,
+/// `+38` is null, holder dtor `08CF7240` drops the colour record 2 -> 1 via
+/// `039CED50`, frees to the `0050ACC0` pool) and the count store `005115D8`.
+///
+/// # Safety
+/// `hal` is a live HAL, `rbp` the frame of `00510D00`.
+pub(crate) unsafe fn pop_is_default(image: usize, hal: usize, rbp: usize) -> Result<bool> {
+    let word = |p: usize| unsafe { (p as *const usize).read_unaligned() };
+    if word(rbp + 8) != image + PE + END_DISPLAY_POP_RETURN {
+        return Ok(false);
+    }
+    ensure!(word(hal + HAL_STACK_COUNT) == 1, "EndDisplay pop with {} stacked targets", word(hal + HAL_STACK_COUNT));
+    let rt = word(word(hal + HAL_STACK_BASE));
+    ensure!(rt != 0 && word(rt) == image + PE + RT_VTABLE, "EndDisplay pop of a foreign render target {rt:#x}");
+    ensure!(word(rt + 0x38) == 0, "default render target {rt:#x} carries a +38 child (00504A80 cascade)");
+    let holder = word(rt + RT_HOLDER);
+    ensure!(holder != 0 && word(holder) == image + PE + HOLDER_VTABLE, "default render target {rt:#x} has a foreign holder");
+    ensure!(word(holder + 8) == 0, "default target surface still attached at the pop (EndScene 00512012 not run)");
+    ensure!(holder_is_selected_default(holder)?, "popped holder does not wrap the selected regular records");
+    Ok(true)
+}
+
 /// Called at `0050E3BE` when `[HAL+9BA0]` is null. Returns 1 with the colour and
 /// depth records in `out` (continue at `0050E3EA` into stock `0050E700`), 0 for
 /// the stock skip `0050E49B` (non-empty stack as at `0050E3CE`, or no selected
@@ -208,5 +252,36 @@ mod tests {
         let status = unsafe { default_target(image, hal.as_ptr().addr(), frame.as_ptr().addr(), &mut out) };
         assert_eq!(status.unwrap(), STOCK_NULL);
         assert_eq!(out, [0, 0]);
+    }
+
+    #[test]
+    fn end_display_pop_admits_only_the_default_target() {
+        let image = 0x9_0000_0000usize;
+        let mut holder = [0usize; 6];
+        holder[0] = image + PE + 0x0A3E_8990;
+        let mut rt = [0usize; 9];
+        rt[0] = image + PE + 0x0A3E_5EE8;
+        rt[RT_HOLDER / 8] = holder.as_ptr().addr();
+        let entries = [rt.as_ptr().addr(); 1];
+        let mut hal = vec![0u8; 0x200];
+        hal[HAL_STACK_BASE..HAL_STACK_BASE + 8].copy_from_slice(&entries.as_ptr().addr().to_le_bytes());
+        hal[HAL_STACK_COUNT..HAL_STACK_COUNT + 8].copy_from_slice(&1usize.to_le_bytes());
+        let h = hal.as_ptr().addr();
+        // ELF literal: 00513609 call 00510D00, return 0051360E.
+        let frame = [0usize, image + PE + 0x0051_360E];
+        let other = [0usize, image + PE + 0x0051_360F];
+        unsafe {
+            assert!(!pop_is_default(image, h, other.as_ptr().addr()).unwrap());
+            // No selected ordered UI frame on this thread: the holder cannot be proven default.
+            assert!(pop_is_default(image, h, frame.as_ptr().addr()).is_err());
+        }
+        rt[0] += 8;
+        unsafe { assert!(pop_is_default(image, h, frame.as_ptr().addr()).is_err()) };
+        rt[0] -= 8;
+        holder[1] = 0x1234; // surface still attached: EndScene did not run
+        unsafe { assert!(pop_is_default(image, h, frame.as_ptr().addr()).is_err()) };
+        holder[1] = 0;
+        hal[HAL_STACK_COUNT..HAL_STACK_COUNT + 8].copy_from_slice(&2usize.to_le_bytes());
+        unsafe { assert!(pop_is_default(image, h, frame.as_ptr().addr()).is_err()) };
     }
 }

@@ -281,10 +281,27 @@ unsafe fn end_stack_release_is_refcount_only(image: usize, hal: usize) -> Result
         method(holder, 0x10) == image + PE + 0x08d0_4980 && method(holder, 0x18) == image + PE + 0x08cf_82e0,
         "end target holder has unanalyzed release methods"
     );
-    ensure!(
-        unsafe { read::<i32>(texture + 8) } >= 2,
-        "end would destroy the stack target texture (0051217F; first unmet operation)"
-    );
+    let texture_refs: i32 = unsafe { read(texture + 8) };
+    if texture_refs < 2 {
+        // r83: the BeginDisplay default target. 0050E700 builds a kind-5 surface
+        // (vt 0A3E6028, +18 = +28 = 0) owned only by the holder, so the end's
+        // AddRef (00511F8E) / holder drop (00512006) / release (00512060) is
+        // final every display in stock and 0051217F destroys it: inlined
+        // 08CF71D0 when vslot +8 is that method, which stamps vtables, skips
+        // the +28 (00504A80) and +18 (vcall +8) children when null and frees the
+        // 0x30 object to its pool (0050ACC0). That is CPU-only exactly when both
+        // children are null; the regular records it wrapped are not touched
+        // (the holder's depth record drop is the separate 0051201A check below).
+        ensure!(
+            texture_refs == 1
+                && unsafe { read::<usize>(texture) } == image + PE + 0x0a3e_6028
+                && method(texture, 8) == image + PE + 0x08cf_71d0
+                && unsafe { read::<usize>(texture + 0x18) } == 0
+                && view == 0
+                && super::sf_default_target::holder_is_selected_default(holder)?,
+            "end would destroy a stack target texture that is not the CPU-only default surface (0051217F; refs {texture_refs})"
+        );
+    }
     let resource: usize = unsafe { read(holder + 0x28) };
     ensure!(
         resource == 0 || unsafe { read::<i16>(resource + 0x10) } >= 2,
@@ -471,6 +488,44 @@ mod tests {
 
     fn table(i: usize) -> u16 {
         0x100 + i as u16
+    }
+
+    #[test]
+    fn end_release_of_the_default_surface_is_cpu_only_or_refused() {
+        let image = 0x9_0000_0000usize;
+        let m = |elf: usize| image + PE + elf;
+        // vtables as in the ELF (vt.py): 0A3E6028 +8 08CF71D0 +10 00504FD0 +18 0050AA40;
+        // 0A3E5EE8 +10/+18 the same pair; 0A3E8990 +10 08D04980 +18 08CF82E0.
+        let tex_vt = [m(0x08d0_f700), m(0x08cf_71d0), m(0x0050_4fd0), m(0x0050_aa40)];
+        let rt_vt = [m(0x08d0_d520), m(0x0051_2610), m(0x0050_4fd0), m(0x0050_aa40)];
+        let holder_vt = [m(0x08cf_8280), m(0x08cf_7240), m(0x08d0_4980), m(0x08cf_82e0)];
+        let mut texture = [0usize; 6];
+        texture[0] = m(0x0a3e_6028);
+        texture[1] = 1 | (5 << 32); // refs 1, kind 5
+        let tex_vt_cell = tex_vt.as_ptr().addr();
+        let mut holder = [0usize; 6];
+        holder[0] = holder_vt.as_ptr().addr();
+        holder[1] = texture.as_ptr().addr();
+        let mut rt = [0usize; 9];
+        rt[0] = rt_vt.as_ptr().addr();
+        rt[1] = 1;
+        rt[3] = holder.as_ptr().addr();
+        let entries = [rt.as_ptr().addr()];
+        let mut hal = vec![0u8; 0x200];
+        hal[0x1a8..0x1b0].copy_from_slice(&entries.as_ptr().addr().to_le_bytes());
+        hal[0x1b0..0x1b8].copy_from_slice(&1usize.to_le_bytes());
+        let h = hal.as_ptr().addr();
+        // The texture's first word must be its vtable for the method reads but
+        // equal to 0A3E6028 for the identity check: both hold only in the title,
+        // so the fixture proves the refusals and the non-final path.
+        texture[0] = tex_vt_cell;
+        texture[1] = 2 | (5 << 32);
+        assert!(unsafe { end_stack_release_is_refcount_only(image, h) }.is_ok());
+        texture[1] = 1 | (5 << 32);
+        assert!(unsafe { end_stack_release_is_refcount_only(image, h) }.is_err()); // vptr is not 0A3E6028 here
+        texture[3] = 0x77; // +18 child: vcall at 0051258E
+        texture[0] = tex_vt_cell;
+        assert!(unsafe { end_stack_release_is_refcount_only(image, h) }.is_err());
     }
 
     #[test]

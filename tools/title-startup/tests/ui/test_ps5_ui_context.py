@@ -436,7 +436,7 @@ def thunk_fixture():
         put(code, ui.build_restore_pop(code, iat).finish())
         put(link, rip(link, "e9", exit_))
         capture_link(ui.RESTORE_POP_REJOIN + ui.SHIFT)
-        assert invoke(1) == (0, 1, 0) and [field("a0"), field("a1")] == [base, base + receiver]
+        assert invoke(1) == (0, 1, 0) and [field("a0"), field("a1"), field("a2")] == [base, base + receiver, base + rbp]  # r83: RBP = 00510D00 frame
         assert invoke(2) == (1, 1, 0)
         word(receiver + 0x258, 1)  # r78: MatrixState of a live HAL: native pop, then the CPU block stock
         assert invoke(1) == (0, 1, 0)
