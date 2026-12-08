@@ -11161,6 +11161,8 @@ RetailTransientDrainF08ViewReturn	site	0x08530294	16	49894424184885c00f847401000
 RetailTransientDrainF10ViewReturn	site	0x0853089d	16	49894424184885c00f8499000000e996	08530898 call 01BCADB0 in the 0852FE10 deferred-view drain (list 0E3D1F10, edx=1); null result -> INT41 08530944 (r77-texframe, static)
 RetailDwdStore	global	0x0e7924d0	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DWD_STORE_RVA); ConstructRetailAssetStoresStaticInit 08BCF151/08BCF1C8/08BCF245; IDA-Names-PS5-Retail.md
 RetailDwdStoreVtable	global	0x0a2b8c78	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DWD_STORE_VTABLE_RVA); slot4 0A2B8C98 -> PlaceDwdStoreResource 08BDD970 (ELF RELA)
+RetailDrawableStore	global	0x0e792598	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DRAWABLE_STORE_RVA); single-drawable store, 12 code refs (e.g. GetParentTxdForStreamingIndex 00AA47E0); r163a stream ID 0x2b86a order 6518
+RetailDrawableStoreVtable	global	0x0a2b8b48	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DRAWABLE_STORE_VTABLE_RVA); vtable of RetailDrawableStore 0E792598 (r163a log)
 PlaceRetailDrawableShaderInstance	site	0x0854a590	16	554889e54157415641554154534883e4	tools/title-startup/installers/effects/attach_ps5_shader_instance.py (0854A590 ELF VA); shader instance placement (drawable shader group member)
 ShaderInstanceDefaultEffectFallback	site	0x0854a69a	16	488b0d27acea0549894d004885c97506	tools/title-startup/installers/effects/attach_ps5_shader_instance.py (0854A69A ELF VA); mov rcx,[g_StandardRdpBaseEffect] (miss/zero-key arm)
 ShaderInstancePlacementReturn	site	0x00aa94e5	16	410fb744241849ffc64939c672e1488b	tools/title-startup/installers/effects/attach_ps5_shader_instance.py (00AA94E5 ELF VA); return word of 00AA94E0 call 0854A590
