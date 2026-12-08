@@ -57,6 +57,54 @@ ANCHORS = (
     (sym("SfPublishAnchorsAnchor36"), "c4c17a1187e0010000"),     # restore can replace the clip before draw
 )
 
+# r122: the three legacy-context blocks of PrepareRetailUiTextureBinding 01A22D20.
+# Each opens with the 9-byte `mov rax, fs:[0]` (ELF 64 48 8B 04 25 00 00 00 00).
+# In the baseline PE that read is the converter's `jmp shim; nop*4` (the shim
+# leaves RAX = TLS + 0x1340 = guest fs:[0]), and the stage audit requires every
+# retarget window to hold ELF stock bytes, so the guard is cut on the stock
+# instruction(s) right after the read, where RAX already is fs:[0]:
+#   null legacy context [fs:0 - 0x28] -> the block's stock exit;
+#   otherwise replay the cut bytes and continue stock. Only the flags change.
+#   A 01A22E67..01A22E90: [ctx+12124]=1, 0023F890 access bookkeeping. Cut 01A22E70
+#     (movabs rcx, 10 bytes) -> exit 01A22E95 (r8 reloaded at 01A22EA4; rbx, r12,
+#     r14 untouched by the block).
+#   B 01A22EAD..01A22EF2: publish r12 into [ctx+40+slot*8], 0092E0D0. Cut 01A22EB6
+#     (mov r15d,ebx / shr r15d,2) -> exit 01A22EFD (r8 reloaded at 01A22EA4 before the
+#     block; r13/r15 set by the block are dead after it: reset before any use, popped
+#     by the epilogue).
+#   C 01A22F2F..01A22F57: clear [ctx+40+slot*8], joins B's tail 01A22ED0. Cut 01A22F38
+#     (same 7 bytes) -> exit 01A22EFD (r8 is the wrapper from 01A22E2D, or reloaded
+#     at 01A22F26 / 01A22F9E / 01A22FC1).
+# (block-opening read, cut, cut bytes, exit)
+CONTEXT_GUARDS = (
+    (sym("ScaleformTextureBindRecordAccess_ctx"), sym("ScaleformTextureBindRecordAccessCut"),
+     "48b9ffffffffffff0000", sym("ScaleformTextureBindRecordAccessExit")),
+    (sym("ScaleformTextureBindPublishPlane_ctx"), sym("ScaleformTextureBindPublishPlaneCut"),
+     "4189df41c1ef02", sym("ScaleformTextureBindPlaneExit")),
+    (sym("ScaleformTextureBindClearPlane_ctx"), sym("ScaleformTextureBindClearPlaneCut"),
+     "4189df41c1ef02", sym("ScaleformTextureBindPlaneExit")),
+)
+TLS_READ = "64488b042500000000"
+
+
+def guard_windows(read_instructions, read_va, cut, raw):
+    """The opening TLS read (ELF bytes or the baseline `jmp shim; nop*4`) and the stock cut."""
+    window = read_instructions(_pe(read_va), 9)
+    if window != bytes.fromhex(TLS_READ) and not (window[0] == 0xE9 and window[5:] == b"\x90" * 4):
+        raise ValueError(f"Unexpected Scaleform texture-bind TLS read at ELF {read_va:#010x}: {window.hex()}")
+    if cut != read_va + 9 or read_instructions(_pe(cut), len(raw) // 2) != bytes.fromhex(raw):
+        raise ValueError(f"Unexpected Scaleform texture-bind guard cut at ELF {cut:#010x}")
+
+
+def build_context_guard(entry, cut, raw, exit_va):
+    t = _Thunk(entry, _pe(cut), raw, {})
+    t.code = bytearray()                       # no _SAVE: only the flags change
+    t.emit("488378d800")                       # cmp qword [rax-0x28],0 (fs:[0]-0x28)
+    t.rel("0f84", _pe(exit_va))                # null context: skip the block
+    t.emit(raw)                                # replay the cut instruction(s)
+    t.rel("e9", _pe(cut) + len(raw) // 2)      # continue stock
+    return t
+
 
 def install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     for va, raw in WINDOWS + ANCHORS:
@@ -69,6 +117,13 @@ def install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         entry = scene_code_rva + len(scene_code) + len(fragment)
         fragment.extend(build_tap(entry, op, va, raw, callee, iats).finish())
         patches.append((_pe(va), raw, entry, b"\xe9"))
+    # r122: the three context guards inside 01A22D20 (no overlap with the anchors
+    # at 01A22ECB / 01A22FCD, which are byte-checked above, before any patch).
+    for read_va, cut, raw, exit_va in CONTEXT_GUARDS:
+        guard_windows(read_instructions, read_va, cut, raw)
+        entry = scene_code_rva + len(scene_code) + len(fragment)
+        fragment.extend(build_context_guard(entry, cut, raw, exit_va).finish())
+        patches.append((_pe(cut), raw, entry, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(fragment)
