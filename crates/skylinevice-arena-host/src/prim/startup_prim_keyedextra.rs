@@ -213,7 +213,6 @@ fn retire_texture(image: usize, backing: usize) -> Result<()> {
 }
 
 const HOOKS: KeyedHooks = KeyedHooks {
-    extra_caller: |_, _| false,
     publish_texture: |image, backing, first, last, handle, views, lease| unsafe {
         transient::publish_transient_texture(
             image as *const u8,

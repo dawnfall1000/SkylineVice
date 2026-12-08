@@ -1411,10 +1411,11 @@ mod w2_08_tests {
     fn keyed_rt_alias_uses_the_existing_f10_buffer_range() {
         // 063F01D7 creates a keyed root; 063F01FB queues the zero-selector
         // whole-root view. This pins allocation/binding geometry only.
-        assert!(crate::startup_output::startup_row180_next2::extra_keyed_caller(
-            crate::startup_prim_keyedtarget::BUFFER_ENTRY,
-            sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32,
-        ));
+        let producer = sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32;
+        assert_eq!(
+            unsafe { crate::startup_prim_keyedtarget::route(0, crate::startup_prim_keyedtarget::BUFFER_ENTRY, crate::startup_prim_keyedtarget::PE + producer as usize, 0) },
+            crate::startup_prim_keyedtarget::Caller::Title(producer),
+        );
         let shape = BufferShape { elements: 0x8000, stride: 0x20, size: 0x100000 };
         let recipe = buffer_recipe(ViewRole::Storage, 0x1681, 0x88, 0, u32::MAX, 0, shape)
             .unwrap_or_else(|e| panic!("F10 alias 0x{:08X}: {e:#}", 0x063F_0200));

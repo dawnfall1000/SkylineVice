@@ -124,9 +124,7 @@ mod w2_19_served {
 // and the immediates `4B004B` (`063292F4`), so no call takes the key-0 `025D58D0` arm. No code change.
 #[cfg(test)]
 mod w2_07_census {
-    use sv_prim::startup_prim_keyedtarget::{
-        BUFFER_ENTRY, PE, TEXTURE_ENTRY, TEXTURE_RETURNS, admitted_caller, formats_shim,
-    };
+    use sv_prim::startup_prim_keyedtarget::{BUFFER_ENTRY, Caller, PE, TEXTURE_ENTRY, formats_shim, route};
 
     /// (raw-view return word = site + 5, `0386BC10` return word, engine format).
     const BUFFERS: &[(u32, u32, u8)] = &[
@@ -145,17 +143,14 @@ mod w2_07_census {
     #[test]
     fn w2_07_keyed_producers_are_admitted() {
         let image = 0x1_0000_0000usize;
-        let extra = crate::startup_output::startup_row180_next2::extra_keyed_caller;
+        // r205: admission is by arguments; every one of these title callers reaches it.
         for &(view_ret, ret, fmt) in BUFFERS {
             assert!(view_ret > ret && matches!(fmt, 0x2A | 0x39));
-            assert_eq!(unsafe { admitted_caller(image, BUFFER_ENTRY, image + PE + ret as usize, 0, extra) }, Some(ret));
+            assert_eq!(unsafe { route(image, BUFFER_ENTRY, image + PE + ret as usize, 0) }, Caller::Title(ret));
         }
         for &ret in TEXTURES {
-            assert_eq!(unsafe { admitted_caller(image, TEXTURE_ENTRY, image + PE + ret as usize, 0, extra) }, Some(ret));
+            assert_eq!(unsafe { route(image, TEXTURE_ENTRY, image + PE + ret as usize, 0) }, Caller::Title(ret));
         }
-        // 06327370 is in the base table; 06326E9A only through the row-180 next2 extra hook.
-        assert!(TEXTURE_RETURNS.binary_search(&0x0632_7370).is_ok());
-        assert!(TEXTURE_RETURNS.binary_search(&0x0632_6E9A).is_err());
         for &fmt in KEYED_TEXTURE_FORMATS {
             assert!(formats_shim::engine_format_to_vk(fmt, 0).is_some(), "format {fmt:#x}");
         }
@@ -169,7 +164,7 @@ mod w2_07_census {
 //   roots of `0386C94A`, `CCF0`, `CDA6`, `CE04`, `CE5C`, which the shared grid-root owner admits by their
 //   arguments (`startup_prim_grid_roots::admit`): the typed-grid entry arm / `resolve_root` serve them;
 // * return `0x0386_C916` views the `0386BC10` keyed transient buffer of `0386C8DF` (return `0386C8E4` in
-//   `keyedtarget::BUFFER_RETURNS`, pinned there): `keyed_buffer_root` resolves it, the deferred arm is
+//   served by `keyedtarget` by its arguments, pinned there): `keyed_buffer_root` resolves it, the deferred arm is
 //   `STATUS_LATE` and publishes after the stock `0E3D1F10` queue.
 // * `0135E1A1` (return word `0x0135_E1A8`, inside `0135E150`: legacy buffer pool `0E3BEC80` pop) was reached
 //   through `0852FE10 -> 0853093B`. That call lies inside `0852FEF2..08530BC3`, which the row-252 placement cut

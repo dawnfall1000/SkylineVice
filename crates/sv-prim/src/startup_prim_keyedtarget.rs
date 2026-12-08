@@ -34,7 +34,11 @@
 //! native Vulkan storage under the backing identity: textures through the shared
 //! transient registry (`publish_transient_texture`), buffers through this
 //! module's buffer registry. Stock results, including null failures, reach the
-//! caller unchanged. Existing per-callsite owners are excluded by exact return word.
+//! caller unchanged. Admission is by the call's arguments for every title caller
+//! (`route`): a nonzero key whose description the native half can create gets the
+//! native resource; any other shape keeps the stock record and is logged once
+//! (`observe_once`). Only call sites an existing arm of another module already
+//! publishes for (`*_ARM_RETURNS`, phase-2 debt) and host replays stay stock.
 
 use crate::device_service::with_startup_device;
 use anyhow::{Context, Result, bail, ensure};
@@ -50,7 +54,6 @@ pub struct KeyedViews {
 }
 
 pub struct KeyedHooks {
-    pub extra_caller: fn(u32, u32) -> bool,
     pub publish_texture: unsafe fn(usize, usize, u16, u16, vk::Image, KeyedViews, Arc<dyn Send + Sync>) -> Result<()>,
 }
 
@@ -131,258 +134,344 @@ mod spill {
     pub const ARG0: usize = 0xd8;
 }
 
-// ---------------------------------------------------------------------------
-// Admission tables (generated from IDA xrefs; see target/handoff-prim-keyedtarget.md)
-// ---------------------------------------------------------------------------
-
-/// Return words (call site + 5) of every direct `0386A690` caller not claimed by
-/// an existing owner. 172 other sites stay with their modules (ph_g2/g4/g5,
-/// display_*, nested_display_*, transient_*, taa, mirror, hair, ...).
-#[doc(hidden)]
-pub static TEXTURE_RETURNS: std::sync::LazyLock<[u32; 96]> = std::sync::LazyLock::new(|| {
-    let mut returns = [
-    // r85: the scene targets the regular selection holds in transient mode 1
-    // (042384A0 depth [0BF1A5C8], 04238DFD colour [0BF1A5C0]; key 0x00BF0085).
-    // Their native scene owner is withdrawn; the scene registry adopts the
-    // stock wrapper at the return cut once this owner published the image.
-    sv_core::sym!("PrimKeyedtargetAddress042384A5") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress04238E02") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02522F5B") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress025D0404") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0275190D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02751989") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress027519F1") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02751A5D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02751B59") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02751BCD") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02751EDD") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02751FB3") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02F32ABD") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress032F15ED") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress032F1677") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386653D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress038685E6") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress03869241") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386927D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress03869D50") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress03869DB8") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386ACF9") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386AD5D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386B286") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386B2ED") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386B772") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386B7F3") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386C1C5") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386C293") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386C4EB") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386C589") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386C849") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386C9E8") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D5F7") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D67A") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D703") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D781") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D808") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D88E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D90A") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D991") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386D9D3") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386DA15") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386DA51") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386DACF") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386DF07") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386E2FA") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386E502") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0394BE3E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0394F418") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress04116A68") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041EAEAD") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041EB2F5") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041EB338") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FDB6F") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FDD08") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FEFE8") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FF0BE") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FF196") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FF276") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FF4C0") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FF6C6") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06154BD9") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06154C9A") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06154D5E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06154DB4") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06154E1D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06154EEA") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06154F34") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0615535E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress061555A7") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06155ABC") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06155B74") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06155C32") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06155D10") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06155D63") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06155F4E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062B7875") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062B78B0") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062BBDDF") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062C60C9") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062E652C") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062E65BE") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062E6657") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06327370") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06417155") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress064172FA") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06417630") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0643DC27") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0643DC5C") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0643DC91") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0649ADAB") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06500B38") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0652896F") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress065289D7") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06AA4495") as u32,
-];
-    returns.sort_unstable();
-    returns
-});
-/// Outer return words of `0386A650` callers not claimed elsewhere
-/// (`0386A55C` g2, `0386ABE5` g5, `0386B3FF`/`0386B4FB` g4 are excluded).
-static KEY650_OUTER_RETURNS: std::sync::LazyLock<[u32; 1]> = std::sync::LazyLock::new(|| {
-    let mut returns = [sv_core::sym!("PrimKeyedtargetAddress03864D36") as u32];
-    returns.sort_unstable();
-    returns
-});
-/// Return words of every direct `0386BC10` caller not claimed by an existing owner.
-static BUFFER_RETURNS: std::sync::LazyLock<[u32; 92]> = std::sync::LazyLock::new(|| {
-    let mut returns = [
-    sv_core::sym!("PrimKeyedtargetAddress0299403E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress029940D2") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress02994155") as u32,
-    // 0x0299_6277 (terrain_geometry 02996272) removed at integration: owned by
-    // the row-181 terrain_ped arm (ordinal 5); census owner rule, stock replay.
-    sv_core::sym!("PrimKeyedtargetAddress0386B89C") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386BBC5") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386C8E4") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386E675") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0386E6CE") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FE708") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FE769") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FE8A8") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FF9C2") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FFA1B") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FFA70") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FFAC5") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FFB1A") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress041FFB6F") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0420018E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AA9E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424ABF2") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AC62") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424ACD2") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424ADA6") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AE05") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AE64") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AEC3") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AF22") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AF81") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424AFE0") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B0A4") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B103") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B162") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B1C1") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B22E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B295") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B2FE") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B36E") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B3A6") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B437") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B4A7") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B509") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B72D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B793") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B7F5") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B85B") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B8BD") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424B930") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BB2D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BB90") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BD8A") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BDED") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BE4C") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BEAE") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BF10") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BF72") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424BFD4") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C036") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C0A0") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C101") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C162") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C1C3") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C224") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C28F") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0424C2F6") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062C7AB1") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062FF810") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062FF881") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress062FFC01") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06300EAD") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06300F16") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0630104C") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress063010AE") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06301106") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06301162") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0630122A") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0630147A") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06301551") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress063017BF") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0630181B") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06326F6D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06327563") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress063276E2") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0632775C") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress063277D3") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06328A18") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06328A8D") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06328AF9") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06328B5B") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06328BBD") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress06328C39") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress063292F9") as u32,
-    sv_core::sym!("PrimKeyedtargetAddress0643E255") as u32,
-];
-    returns.sort_unstable();
-    returns
-});
-
 unsafe fn get<T: Copy>(base: usize, offset: usize) -> T {
     unsafe { ((base + offset) as *const T).read_unaligned() }
 }
 
-/// Which admitted caller (ELF return word) is behind this entry, or `None` for
-/// stock replay (host caller such as ph_g4's own stock call, unknown/indirect
-/// caller, or a site that an existing module owns).
+// ---------------------------------------------------------------------------
+// Caller routing: arguments decide, existing arms keep precedence (phase-2 debt)
+// ---------------------------------------------------------------------------
+//
+// Every title caller with a nonzero key gets the stock record plus the native
+// image/buffer keyed by its backing; what the native half creates is decided by
+// the descriptor alone (`TextureRecipe` / `publish_buffer`). The only exception
+// is an existing per-callsite or post-return arm of another module that already
+// publishes for that exact call (a second publication of the same backing is
+// refused by the shared transient registry): those return words are listed
+// below and replay stock. The lists are the census of direct callers whose call
+// is patched in the integrated stage or whose result another module publishes
+// (display context/direct, postfx, TAA pair, A9-AA bank, deferred-frame bank,
+// scene half pair, G5 C20); phase 2 deletes entries as it deletes the arms.
+// Generated by target/wk-r205-keyed/gen_arms.py from the stock/staged PE pair.
+
+/// `0386A690` direct callers whose existing per-callsite or post-return arm owns the result.
+static TEXTURE_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| {
+    let mut v = vec![
+    sv_core::sym!("PrimKeyedtargetArmReturn029A052B") as u32, // 029A052B
+    sv_core::sym!("PrimKeyedtargetArmReturn029A058C") as u32, // 029A058C
+    sv_core::sym!("PrimKeyedtargetArmReturn029A0679") as u32, // 029A0679
+    sv_core::sym!("PrimKeyedtargetArmReturn029A06D2") as u32, // 029A06D2
+    sv_core::sym!("PrimKeyedtargetArmReturn029A2379") as u32, // 029A2379
+    sv_core::sym!("PrimKeyedtargetArmReturn02F2DC18") as u32, // 02F2DC18
+    sv_core::sym!("PrimKeyedtargetArmReturn02F2DCD5") as u32, // 02F2DCD5
+    sv_core::sym!("PrimKeyedtargetArmReturn02F2DD80") as u32, // 02F2DD80
+    sv_core::sym!("PrimTexfamilySite02F2DE3A") as u32, // 02F2DE3A
+    sv_core::sym!("PrimTexfamilySite02F2DE83") as u32, // 02F2DE83
+    sv_core::sym!("PrimKeyedtargetArmReturn02F2DEEC") as u32, // 02F2DEEC
+    sv_core::sym!("PrimTexfamilySite02F2F230") as u32, // 02F2F230
+    sv_core::sym!("PrimKeyedtargetArmReturn0302389F") as u32, // 0302389F
+    sv_core::sym!("PrimKeyedtargetArmReturn030238DE") as u32, // 030238DE
+    sv_core::sym!("PrimKeyedtargetArmReturn03868D95") as u32, // 03868D95
+    sv_core::sym!("PrimKeyedtargetArmReturn0386900F") as u32, // 0386900F
+    sv_core::sym!("PrimKeyedtargetArmReturn03869086") as u32, // 03869086
+    sv_core::sym!("PrimKeyedtargetArmReturn038690C2") as u32, // 038690C2
+    sv_core::sym!("PrimKeyedtargetAddress0386958E") as u32, // 0386958E
+    sv_core::sym!("PrimKeyedtargetArmReturn0386961F") as u32, // 0386961F
+    sv_core::sym!("PrimKeyedtargetArmReturn0386967F") as u32, // 0386967F
+    sv_core::sym!("PrimKeyedtargetArmReturn038696DF") as u32, // 038696DF
+    sv_core::sym!("PrimKeyedtargetArmReturn0386973F") as u32, // 0386973F
+    sv_core::sym!("Row180P2C11ContAnchorsSite3") as u32, // 038697C6
+    sv_core::sym!("PrimKeyedtargetArmReturn03869878") as u32, // 03869878
+    sv_core::sym!("PrimKeyedtargetArmReturn038698DC") as u32, // 038698DC
+    sv_core::sym!("PrimKeyedtargetArmReturn0386995F") as u32, // 0386995F
+    sv_core::sym!("Row180P2C11ContAnchorsSite12") as u32, // 03869AA9
+    sv_core::sym!("PrimKeyedtargetArmReturn03869B99") as u32, // 03869B99
+    sv_core::sym!("PrimKeyedtargetArmReturn03869BD7") as u32, // 03869BD7
+    sv_core::sym!("PrimKeyedtargetArmReturn03869C15") as u32, // 03869C15
+    sv_core::sym!("PrimKeyedtargetArmReturn03869C79") as u32, // 03869C79
+    sv_core::sym!("PrimTexfamilySite03869EAD") as u32, // 03869EAD
+    sv_core::sym!("PrimTexfamilySite03869F00") as u32, // 03869F00
+    sv_core::sym!("PrimTexfamilySite03869F49") as u32, // 03869F49
+    sv_core::sym!("PrimTexfamilySite03869FBB") as u32, // 03869FBB
+    sv_core::sym!("PrimTexfamilySite0386A00B") as u32, // 0386A00B
+    sv_core::sym!("PrimTexfamilySite0386A05B") as u32, // 0386A05B
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A1A0") as u32, // 0386A1A0
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A201") as u32, // 0386A201
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A263") as u32, // 0386A263
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A2F9") as u32, // 0386A2F9
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A358") as u32, // 0386A358
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A3B7") as u32, // 0386A3B7
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A45A") as u32, // 0386A45A
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A4E4") as u32, // 0386A4E4
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A60C") as u32, // 0386A60C
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AA93") as u32, // 0386AA93
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AACB") as u32, // 0386AACB
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AB04") as u32, // 0386AB04
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AB4D") as u32, // 0386AB4D
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AC42") as u32, // 0386AC42
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AE21") as u32, // 0386AE21
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AEB2") as u32, // 0386AEB2
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AF16") as u32, // 0386AF16
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AF7A") as u32, // 0386AF7A
+    sv_core::sym!("PrimKeyedtargetArmReturn0386AFDA") as u32, // 0386AFDA
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B062") as u32, // 0386B062
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B10D") as u32, // 0386B10D
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B171") as u32, // 0386B171
+    sv_core::sym!("PrimKeyedtargetColorPickerColorReturn") as u32, // 0386B3D0
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B63E") as u32, // 0386B63E
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B687") as u32, // 0386B687
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B980") as u32, // 0386B980
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B9E6") as u32, // 0386B9E6
+    sv_core::sym!("Row189VisibilityAttachmentChecksAnchor29") as u32, // 0386D4B8
+    sv_core::sym!("Row180SubsurfaceHalfTargetAnchorsAnchor13") as u32, // 0386E8B3
+    sv_core::sym!("PrimKeyedtargetArmReturn0398B23A") as u32, // 0398B23A
+    sv_core::sym!("PrimKeyedtargetAddress03FCFFE8") as u32, // 03FCFFE8
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD004B") as u32, // 03FD004B
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD00BB") as u32, // 03FD00BB
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0127") as u32, // 03FD0127
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD01B4") as u32, // 03FD01B4
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD02F9") as u32, // 03FD02F9
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD043E") as u32, // 03FD043E
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD05AE") as u32, // 03FD05AE
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0704") as u32, // 03FD0704
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD085A") as u32, // 03FD085A
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD09B0") as u32, // 03FD09B0
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0B05") as u32, // 03FD0B05
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0C4B") as u32, // 03FD0C4B
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0C91") as u32, // 03FD0C91
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0CE7") as u32, // 03FD0CE7
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0DB7") as u32, // 03FD0DB7
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0E72") as u32, // 03FD0E72
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0F28") as u32, // 03FD0F28
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD0FDE") as u32, // 03FD0FDE
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD10D1") as u32, // 03FD10D1
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD1113") as u32, // 03FD1113
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD11A2") as u32, // 03FD11A2
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD1211") as u32, // 03FD1211
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD124F") as u32, // 03FD124F
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD12C8") as u32, // 03FD12C8
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD13A8") as u32, // 03FD13A8
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD14AB") as u32, // 03FD14AB
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD1648") as u32, // 03FD1648
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD1681") as u32, // 03FD1681
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD16F6") as u32, // 03FD16F6
+    sv_core::sym!("PrimKeyedtargetArmReturn03FD177D") as u32, // 03FD177D
+    sv_core::sym!("PrimKeyedtargetArmReturn040B9C96") as u32, // 040B9C96
+    sv_core::sym!("PrimKeyedtargetAddress040C3B34") as u32, // 040C3B34
+    sv_core::sym!("PrimKeyedtargetArmReturn040C3B71") as u32, // 040C3B71
+    sv_core::sym!("PrimKeyedtargetArmReturn040C3BD2") as u32, // 040C3BD2
+    sv_core::sym!("PrimKeyedtargetArmReturn040C3C87") as u32, // 040C3C87
+    sv_core::sym!("PrimKeyedtargetArmReturn040C3D3C") as u32, // 040C3D3C
+    sv_core::sym!("PrimKeyedtargetArmReturn040C3DF1") as u32, // 040C3DF1
+    sv_core::sym!("PrimKeyedtargetArmReturn040C3EA3") as u32, // 040C3EA3
+    sv_core::sym!("PrimKeyedtargetAddress04236C26") as u32, // 04236C26
+    sv_core::sym!("PrimKeyedtargetAddress04236C69") as u32, // 04236C69
+    sv_core::sym!("PrimKeyedtargetArmReturn04237566") as u32, // 04237566
+    sv_core::sym!("PrimKeyedtargetArmReturn0423773A") as u32, // 0423773A
+    sv_core::sym!("PrimKeyedtargetArmReturn04237801") as u32, // 04237801
+    sv_core::sym!("PrimKeyedtargetArmReturn0423786A") as u32, // 0423786A
+    sv_core::sym!("PrimKeyedtargetArmReturn04237941") as u32, // 04237941
+    sv_core::sym!("PrimKeyedtargetArmReturn04237A49") as u32, // 04237A49
+    sv_core::sym!("PrimKeyedtargetArmReturn04237B29") as u32, // 04237B29
+    sv_core::sym!("PrimKeyedtargetArmReturn04237C03") as u32, // 04237C03
+    sv_core::sym!("PrimKeyedtargetArmReturn04237CEA") as u32, // 04237CEA
+    sv_core::sym!("PrimKeyedtargetArmReturn0423821C") as u32, // 0423821C
+    sv_core::sym!("PrimKeyedtargetArmReturn042382EE") as u32, // 042382EE
+    sv_core::sym!("PrimKeyedtargetArmReturn042383C2") as u32, // 042383C2
+    sv_core::sym!("PrimKeyedtargetArmReturn04238586") as u32, // 04238586
+    sv_core::sym!("PrimKeyedtargetArmReturn042388BC") as u32, // 042388BC
+    sv_core::sym!("PrimKeyedtargetArmReturn0423896C") as u32, // 0423896C
+    sv_core::sym!("PrimKeyedtargetArmReturn04238B3D") as u32, // 04238B3D
+    sv_core::sym!("PrimKeyedtargetArmReturn04238C1E") as u32, // 04238C1E
+    sv_core::sym!("PrimKeyedtargetArmReturn04238D32") as u32, // 04238D32
+    sv_core::sym!("PrimKeyedtargetArmReturn04238F10") as u32, // 04238F10
+    sv_core::sym!("PrimKeyedtargetArmReturn04238F56") as u32, // 04238F56
+    sv_core::sym!("PrimKeyedtargetArmReturn04238F9A") as u32, // 04238F9A
+    sv_core::sym!("PrimKeyedtargetArmReturn042390EF") as u32, // 042390EF
+    sv_core::sym!("PrimKeyedtargetArmReturn0423915F") as u32, // 0423915F
+    sv_core::sym!("PrimKeyedtargetArmReturn042391C3") as u32, // 042391C3
+    sv_core::sym!("PrimKeyedtargetArmReturn04239229") as u32, // 04239229
+    sv_core::sym!("PrimKeyedtargetArmReturn04239295") as u32, // 04239295
+    sv_core::sym!("PrimKeyedtargetArmReturn042392F8") as u32, // 042392F8
+    sv_core::sym!("PrimKeyedtargetArmReturn05307B8B") as u32, // 05307B8B
+    sv_core::sym!("ArenaAttachSite798") as u32, // 05307C7B
+    sv_core::sym!("ArenaAttachSite802") as u32, // 05307DE7
+    sv_core::sym!("PrimKeyedtargetArmReturn05307ED3") as u32, // 05307ED3
+    sv_core::sym!("PrimKeyedtargetArmReturn0532D7FA") as u32, // 0532D7FA
+    sv_core::sym!("PrimKeyedtargetArmReturn0532D82F") as u32, // 0532D82F
+    sv_core::sym!("PrimKeyedtargetArmReturn0532D878") as u32, // 0532D878
+    sv_core::sym!("PrimKeyedtargetArmReturn0532D8E5") as u32, // 0532D8E5
+    sv_core::sym!("PublishRetailB2B5FinalColorWrapper") as u32, // 0532D971
+    sv_core::sym!("PrimKeyedtargetArmReturn06480429") as u32, // 06480429
+    sv_core::sym!("PrimKeyedtargetArmReturn06480493") as u32, // 06480493
+    sv_core::sym!("PrimKeyedtargetArmReturn06480505") as u32, // 06480505
+    sv_core::sym!("PrimKeyedtargetArmReturn06480577") as u32, // 06480577
+    sv_core::sym!("PrimKeyedtargetArmReturn064805E9") as u32, // 064805E9
+    sv_core::sym!("PrimKeyedtargetArmReturn0648065B") as u32, // 0648065B
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE186") as u32, // 064AE186
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE1C6") as u32, // 064AE1C6
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE206") as u32, // 064AE206
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE277") as u32, // 064AE277
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE2E8") as u32, // 064AE2E8
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE379") as u32, // 064AE379
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE422") as u32, // 064AE422
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE4CB") as u32, // 064AE4CB
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE574") as u32, // 064AE574
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE649") as u32, // 064AE649
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE6F9") as u32, // 064AE6F9
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE7A6") as u32, // 064AE7A6
+    sv_core::sym!("PrimKeyedtargetArmReturn064AE872") as u32, // 064AE872
+    sv_core::sym!("PrimKeyedtargetArmReturn064AEABF") as u32, // 064AEABF
+    sv_core::sym!("Row179PostEffectsRow179PostEffectsSite10") as u32, // 064B0D89
+    ];
+    v.sort_unstable();
+    v
+});
+
+/// Outer return words of `0386A650` callers owned by an existing arm (G2/G4 callsites, G5 C20).
+static KEY650_ARM_OUTER_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| {
+    let mut v = vec![
+    sv_core::sym!("PrimKeyedtargetArmReturn0386A561") as u32, // 0386A561
+    sv_core::sym!("Row180PhG5C20WrapperReturnWord") as u32, // 0386ABEA
+    sv_core::sym!("PrimKeyedtargetColorPickerDepthReturn") as u32, // 0386B404
+    sv_core::sym!("PrimKeyedtargetArmReturn0386B500") as u32, // 0386B500
+    ];
+    v.sort_unstable();
+    v
+});
+
+/// `0386BC10` direct callers owned by an existing per-callsite arm.
+static BUFFER_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| {
+    let mut v = vec![
+    sv_core::sym!("PrimKeyedtargetAddress02996277") as u32, // 02996277
+    sv_core::sym!("PrimKeyedtargetArmReturn0386EBA0") as u32, // 0386EBA0
+    sv_core::sym!("PrimKeyedtargetArmReturn0386EC07") as u32, // 0386EC07
+    sv_core::sym!("PrimKeyedtargetArmReturn0386EC70") as u32, // 0386EC70
+    sv_core::sym!("PrimKeyedtargetArmReturn0386ECDF") as u32, // 0386ECDF
+    sv_core::sym!("Row180ComputeGraphAnchorsAnchor17") as u32, // 03871563
+    sv_core::sym!("Row180ComputeGraphAnchorsAnchor19") as u32, // 038715A2
+    sv_core::sym!("PrimKeyedtargetArmReturn05B99141") as u32, // 05B99141
+    sv_core::sym!("PrimKeyedtargetArmReturn05B991F0") as u32, // 05B991F0
+    sv_core::sym!("PrimKeyedtargetArmReturn063EF7C8") as u32, // 063EF7C8
+    sv_core::sym!("PrimKeyedtargetArmReturn063EF82F") as u32, // 063EF82F
+    sv_core::sym!("PrimKeyedtargetArmReturn063EF935") as u32, // 063EF935
+    sv_core::sym!("PrimKeyedtargetArmReturn063EF990") as u32, // 063EF990
+    ];
+    v.sort_unstable();
+    v
+});
+
+/// `01BC6540` direct callers owned by an existing per-callsite arm (members of texfamily
+/// `EXISTING_ARM_RETURNS` on this factory, mirrored here so the keyed root does not depend on it).
+static ROOT_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| {
+    let mut v = vec![
+    sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32, // 01BC5E6F
+    sv_core::sym!("PrimTexfamilySite01BC6013") as u32, // 01BC6013
+    sv_core::sym!("PrimTexfamilySite01BC74B5") as u32, // 01BC74B5
+    sv_core::sym!("PrimTexfamilySite01BC74FF") as u32, // 01BC74FF
+    sv_core::sym!("PrimTexfamilySite01BC7881") as u32, // 01BC7881
+    sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32, // 01BC7B38
+    sv_core::sym!("PrimTexfamilySite02993754") as u32, // 02993754
+    sv_core::sym!("PrimTexfamilySite029937F5") as u32, // 029937F5
+    sv_core::sym!("PrimTexfamilySite02993847") as u32, // 02993847
+    sv_core::sym!("PrimTexfamilySite02993B0E") as u32, // 02993B0E
+    sv_core::sym!("PrimTexfamilySite02993F02") as u32, // 02993F02
+    sv_core::sym!("PrimTexfamilySite02993F61") as u32, // 02993F61
+    sv_core::sym!("PrimTexfamilySite029A2400") as u32, // 029A2400
+    sv_core::sym!("PrimTexfamilySite029A24BD") as u32, // 029A24BD
+    sv_core::sym!("Row181EffectsLookupsSite8") as u32, // 029A2514
+    sv_core::sym!("PrimTexfamilySite029A256F") as u32, // 029A256F
+    sv_core::sym!("PrimTexfamilySite029A25F3") as u32, // 029A25F3
+    sv_core::sym!("PrimTexfamilySite029A2647") as u32, // 029A2647
+    sv_core::sym!("PrimTexfamilySite02F2E578") as u32, // 02F2E578
+    sv_core::sym!("PrimTexfamilySite02F2E6C3") as u32, // 02F2E6C3
+    sv_core::sym!("PrimTexfamilySite02F2E76A") as u32, // 02F2E76A
+    sv_core::sym!("PrimTexfamilySite02F2E811") as u32, // 02F2E811
+    sv_core::sym!("PrimTexfamilySite02F2E9F5") as u32, // 02F2E9F5
+    sv_core::sym!("PrimTexfamilySite03869A0B") as u32, // 03869A0B
+    sv_core::sym!("PrimTexfamilySite0386E991") as u32, // 0386E991
+    sv_core::sym!("Row180ScaledTargetsAnchorsSite20") as u32, // 041FFD70
+    sv_core::sym!("Row180ScaledTargetsAnchorsSite23") as u32, // 041FFF60
+    sv_core::sym!("PrimTexfamilySite04236F8A") as u32, // 04236F8A
+    sv_core::sym!("PrimTexfamilySite042371DC") as u32, // 042371DC
+    sv_core::sym!("PrimTexfamilySite04237438") as u32, // 04237438
+    sv_core::sym!("PrimTexfamilySite042386AF") as u32, // 042386AF
+    sv_core::sym!("PrimTexfamilySite0423876C") as u32, // 0423876C
+    sv_core::sym!("PrimTexfamilySite042389E9") as u32, // 042389E9
+    sv_core::sym!("PrimTexfamilySite04239482") as u32, // 04239482
+    sv_core::sym!("PrimTexfamilySite04239519") as u32, // 04239519
+    sv_core::sym!("PrimTexfamilySite042395B4") as u32, // 042395B4
+    sv_core::sym!("PrimTexfamilySite042397B4") as u32, // 042397B4
+    sv_core::sym!("PrimTexfamilySite0423999D") as u32, // 0423999D
+    sv_core::sym!("PrimTexfamilySite04239B6C") as u32, // 04239B6C
+    sv_core::sym!("PrimTexfamilySite04239C2E") as u32, // 04239C2E
+    sv_core::sym!("PrimTexfamilySite04239E0F") as u32, // 04239E0F
+    sv_core::sym!("Row181TerrainPedAnchorsSite6") as u32, // 0643DA2F
+    sv_core::sym!("PrimTexfamilySite064AE926") as u32, // 064AE926
+    ];
+    v.sort_unstable();
+    v
+});
+
+/// ELF text (`.elf0`) is `0..08F6A000`; installer thunks and host code are outside.
+const ELF_TEXT_END: u32 = 0x08F6_A000;
+
+/// Who is behind one primitive call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caller {
+    /// Rust/host or installer-thunk return word: an existing owner's own stock call.
+    Host,
+    /// Title call site owned by an existing arm of another module (ELF return word).
+    Arm(u32),
+    /// Any other title call site (ELF return word; for `0386A650` the outer one).
+    Title(u32),
+}
+
+fn listed(table: &[u32], elf: u32) -> bool {
+    table.binary_search(&elf).is_ok()
+}
+
+/// Route a call by its return word. Only arm precedence and host replays are
+/// decided here; admission itself is by the primitive's arguments.
 #[doc(hidden)]
-pub unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extra: fn(u32, u32) -> bool) -> Option<u32> {
-    let base = image.checked_add(PE)?;
-    let elf = u32::try_from(ret.checked_sub(base)?).ok()?;
+pub unsafe fn route(image: usize, entry: u32, ret: usize, rbp: usize) -> Caller {
+    let Some(elf) = image
+        .checked_add(PE)
+        .and_then(|base| ret.checked_sub(base))
+        .and_then(|elf| u32::try_from(elf).ok())
+        .filter(|&elf| elf < ELF_TEXT_END)
+    else {
+        return Caller::Host;
+    };
     match entry {
-        candidate if (candidate == texture_entry_site()) && (elf == *KEY650_RETURN) => {
+        candidate if candidate == texture_entry_site() && elf == *KEY650_RETURN => {
             // 0386A650 pushed RBP; RBP is still its frame at our entry.
             if rbp == 0 || rbp % 8 != 0 {
-                return None;
+                return Caller::Title(elf);
             }
             let outer: usize = unsafe { get(rbp, 8) };
-            let outer = u32::try_from(outer.checked_sub(base)?).ok()?;
-            (&*KEY650_OUTER_RETURNS as &[u32])
-                .binary_search(&outer)
-                .ok()
-                .map(|_| outer)
+            match unsafe { route(image, 0, outer, 0) } {
+                Caller::Title(outer) if listed(&KEY650_ARM_OUTER_RETURNS, outer) => Caller::Arm(outer),
+                other => other,
+            }
         }
-        // 0386AD90's eight extras already publish through the deferred-frame bank at 0386B19A.
-        // Only the disjoint C08 return may use the keyed texture fallback here.
-        candidate if candidate == texture_entry_site() => (&*TEXTURE_RETURNS as &[u32]).binary_search(&elf).ok().map(|_| elf).or_else(|| extra(entry, elf).then_some(elf)),
-        candidate if candidate == buffer_entry_site() => (&*BUFFER_RETURNS as &[u32]).binary_search(&elf).ok().map(|_| elf).or_else(|| extra(entry, elf).then_some(elf)),
-        _ => None,
+        candidate if candidate == texture_entry_site() && listed(&TEXTURE_ARM_RETURNS, elf) => Caller::Arm(elf),
+        candidate if candidate == buffer_entry_site() && listed(&BUFFER_ARM_RETURNS, elf) => Caller::Arm(elf),
+        candidate if candidate == root_entry_site() && listed(&ROOT_ARM_RETURNS, elf) => Caller::Arm(elf),
+        _ => Caller::Title(elf),
+    }
+}
+
+fn root_entry_site() -> u32 {
+    sv_core::sym!("CreateRetailColorTargetBacking") as u32
+}
+
+/// Test view of `route`: `Some(elf)` when the call reaches the argument rule.
+#[cfg(test)]
+pub(crate) unsafe fn title_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> Option<u32> {
+    match unsafe { route(image, entry, ret, rbp) } {
+        Caller::Title(elf) => Some(elf),
+        Caller::Host | Caller::Arm(_) => None,
     }
 }
 
@@ -1156,8 +1245,8 @@ struct Generation {
 /// transient registry; this only tracks ownership and generation).
 static TEXTURES: Mutex<BTreeMap<(usize, usize), Generation>> = Mutex::new(BTreeMap::new());
 
-/// The exact 041EB2F0 packed attachment already chooses its shared RGBA8
-/// stand-in at allocation. Row 252 must report the *published* image format,
+/// A packed 0x73 colour attachment (first seen at 041EB2F0) chooses its shared
+/// RGBA8 stand-in at allocation. Row 252 must report the *published* image format,
 /// not infer the raw packed format from the retained CPU descriptor.
 pub fn packed_color_attachment_is_rgba8(
     title: usize,
@@ -1168,9 +1257,9 @@ pub fn packed_color_attachment_is_rgba8(
         .lock()
         .map_err(|_| anyhow::anyhow!("keyed texture registry poisoned"))?
         .get(&(title, backing))
-        .is_some_and(|g| {
-            g.caller == sv_core::sym!("PrimKeyedtargetAddress041EB2F5") as u32 && g.image == image && g.info.format == vk::Format::R8G8B8A8_UNORM
-        }))
+        // Argument-derived: the 0x73 colour attachment chose the shared RGBA8
+        // stand-in (`create_texture` per-usage fallback), whoever the caller was.
+        .is_some_and(|g| g.image == image && g.info.format == vk::Format::R8G8B8A8_UNORM))
 }
 
 /// Only returns metadata for the exact published image generation.
@@ -1488,7 +1577,12 @@ type BufferFn = unsafe extern "sysv64" fn(u32, u32, u32, u32, u32, u32, u64) -> 
 ///
 /// Returns 0 to replay the original prologue (stock, untouched), 1 when the
 /// stock factory ran through `trampoline` and its result is in the spill RAX,
-/// anything else stops (UD2) before any guest state changes.
+/// anything else stops (UD2) before any guest state changes (only for a call
+/// that is not one of the two hooked entries: a broken installer contract).
+///
+/// Every title caller with a nonzero key takes the trampoline; the native half
+/// is added when the description can be served, otherwise the stock record
+/// stays alone and the shape is logged once. Stock results reach the caller.
 ///
 /// # Safety
 /// `spill` is the live `_SAVE` block of the checked thunk, `trampoline` the
@@ -1520,15 +1614,10 @@ pub unsafe fn entry_bridge(
         }
         return STOCK;
     }
-    let Some(caller) = (unsafe { admitted_caller(image, entry, reg(spill::RET) as usize, rbp, hooks.extra_caller) })
-    else {
-        if sv_frame::startup_witness_trace::enabled() {
-            if sv_frame::startup_witness_trace::first("keyedtarget_unadmitted", (u64::from(entry) << 32) | u64::from(ret)) {
-                sv_frame::startup_witness_trace::emit("g9", ret, "keyedtarget_unadmitted_return",
-                    format_args!("ret={ret:08X} entry={entry:08X} key={:#x}", reg(spill::RDI)));
-            }
-        }
-        return STOCK;
+    let caller = match unsafe { route(image, entry, reg(spill::RET) as usize, rbp) } {
+        // An existing arm publishes for this exact call, or a host owner replays stock.
+        Caller::Host | Caller::Arm(_) => return STOCK,
+        Caller::Title(caller) => caller,
     };
     if key == 0 {
         // Standalone backing/view ownership is decided by texfamily below this wrapper.
@@ -1558,11 +1647,17 @@ pub unsafe fn entry_bridge(
             };
             if wrapper != 0 {
                 // Null keeps the title's own failure path (invalid extent/format class).
-                report(
-                    "texture",
-                    caller,
-                    std::panic::catch_unwind(|| publish_texture(image, caller, &call, wrapper, hooks, retire_texture)),
-                );
+                let result = std::panic::catch_unwind(|| publish_texture(image, caller, &call, wrapper, hooks, retire_texture));
+                let desc = unsafe { get::<[u8; 14]>(call.desc, 0) };
+                // Log only: the stock backing's usage word (`+0x0E`) when the wrapper carries one.
+                let usage = Some(wrapper)
+                    .filter(|w| w % 8 == 0)
+                    .map(|w| unsafe { get::<usize>(w, 8) })
+                    .filter(|&b| b != 0 && b % 8 == 0)
+                    .map(|b| unsafe { get::<u16>(b, 0x0e) });
+                report("texture", caller, shape_key(&desc, usage.unwrap_or(0)), result, || {
+                    format!("key={key:#010x} prior={:#x} desc={desc:02x?} backing_usage={usage:#x?} flags={:#x}", call.prior, stack(0))
+                });
             }
             wrapper
         }
@@ -1592,11 +1687,13 @@ pub unsafe fn entry_bridge(
                 )
             };
             if backing != 0 {
-                report(
-                    "buffer",
-                    caller,
-                    std::panic::catch_unwind(|| publish_buffer(image, caller, &call, backing)),
-                );
+                let result = std::panic::catch_unwind(|| publish_buffer(image, caller, &call, backing));
+                let shape = (u64::from(call.count) << 32) ^ (u64::from(call.stride & 0xfff) << 16)
+                    ^ (u64::from(call.format) << 8) ^ u64::from(call.usage & 0xff);
+                report("buffer", caller, shape, result, || {
+                    format!("key={key:#010x} count={} stride={:#x} format={:#x} usage={:#x} prior={:#x}",
+                        call.count, call.stride, call.format, call.usage, call.prior)
+                });
             }
             backing
         }
@@ -1605,18 +1702,33 @@ pub unsafe fn entry_bridge(
     DONE
 }
 
-fn report(what: &str, caller: u32, result: std::thread::Result<Result<()>>) {
-    // A refused publication leaves the stock record only: the planner drain
-    // coverage check names the backing as the first missing native producer.
-    match result {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => eprintln!(
-            "SkylineVice keyedtarget {what} for caller {caller:#010x} left stock: {error:#}"
-        ),
-        Err(_) => eprintln!(
-            "SkylineVice keyedtarget {what} for caller {caller:#010x} panicked; left stock"
-        ),
+/// Arguments the native half cannot serve keep the stock record alone (the
+/// planner drain coverage check then names the backing). Logged once per shape,
+/// with the caller's ELF return word for the log only.
+fn report(what: &'static str, caller: u32, shape: u64, result: std::thread::Result<Result<()>>, args: impl FnOnce() -> String) {
+    let error = match result {
+        Ok(Ok(())) => return,
+        Ok(Err(error)) => format!("{error:#}"),
+        Err(_) => "panicked".to_string(),
+    };
+    let site = match what {
+        "texture" => "keyedtarget_texture_left_stock",
+        "buffer" => "keyedtarget_buffer_left_stock",
+        _ => "keyedtarget_root_left_stock",
+    };
+    sv_core::startup_guard_log::observe_once(site, shape, || {
+        format!("{what} caller={caller:08X} {} -> stock record only: {error}", args())
+    });
+}
+
+/// One log line per description shape (format, dimension, samples, mips,
+/// extent, layers, usage), not per caller.
+fn shape_key(desc: &[u8; 14], usage: u16) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for byte in desc.iter().copied().chain(usage.to_le_bytes()) {
+        h = (h ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
+    h
 }
 
 /// ELF of the instruction after `call 040D4180` in the `01BC6540` root factory's
@@ -1649,9 +1761,10 @@ unsafe fn node_key(backing: usize) -> Result<u32> {
 /// requests stay the engine's; this only adds the Vulkan image under the
 /// backing identity so the planner drain finds a native producer.
 ///
-/// Callers owned by an existing per-callsite arm (texfamily
-/// `EXISTING_ARM_RETURNS`, host and scene-code return words) keep their own
-/// publication and are skipped here, so no backing is published twice.
+/// Every title caller is served by the description (`publish_backing`); only
+/// callers owned by an existing per-callsite arm (`ROOT_ARM_RETURNS`, phase-2
+/// debt) and host/thunk return words keep their own publication, so no backing
+/// is published twice.
 ///
 /// `prior` is the live `RBX` (the caller's existing wrapper, 0 for a fresh
 /// root), `rbp` the factory's own frame. Always returns 0: stock continues.
@@ -1671,10 +1784,10 @@ pub unsafe fn root_publish_bridge(
         return STOCK;
     }
     let ret: usize = unsafe { get(rbp, 8) };
-    if !crate::startup_prim_texfamily::return_admitted(image, ret) {
-        return STOCK;
-    }
-    let caller = (ret - image - PE) as u32;
+    let caller = match unsafe { route(image, root_entry_site(), ret, 0) } {
+        Caller::Host | Caller::Arm(_) => return STOCK,
+        Caller::Title(caller) => caller,
+    };
     let backing = unsafe { get::<u64>(spill, spill::RAX) } as usize;
     let key = unsafe { node_key(backing) };
     let result = std::panic::catch_unwind(|| -> Result<()> {
@@ -1697,7 +1810,11 @@ pub unsafe fn root_publish_bridge(
             format_args!("ret={caller:08X} backing={backing:#x} prior={prior:#x} {state}"),
         );
     }
-    report("root texture", caller, result);
+    let desc = if backing != 0 && backing % 8 == 0 { unsafe { get::<[u8; 14]>(backing, 0x38) } } else { [0; 14] };
+    let usage = if backing != 0 && backing % 8 == 0 { unsafe { get::<u16>(backing, 0x0e) } } else { 0 };
+    report("root texture", caller, shape_key(&desc, usage), result, || {
+        format!("backing={backing:#x} prior={prior:#x} desc={desc:02x?} usage={usage:#x}")
+    });
     STOCK
 }
 
@@ -1751,18 +1868,17 @@ mod w2_00_buffer_census {
     #[test]
     fn w2_00_view_roots_are_admitted_keyed_producers() {
         let image = 0x1000_0000usize;
-        let none = |_: u32, _: u32| false;
         assert_eq!((&*RAW_VIEWS as &[(u32, u32, u32, u32, u32, u32)]).len(), 9);
         for &(view, producer, key, stride, _, over) in (&*RAW_VIEWS as &[(u32, u32, u32, u32, u32, u32)]) {
             assert!(view > producer && view - producer < 0x40, "{view:08X}");
             let ret = image + PE + producer as usize;
-            assert_eq!(unsafe { admitted_caller(image, buffer_entry_site(), ret, 0, none) }, Some(producer), "{producer:08X}");
+            assert_eq!(unsafe { title_caller(image, buffer_entry_site(), ret, 0) }, Some(producer), "{producer:08X}");
             assert!(stride != 0 && (over == 0x2d || over == 0xff), "{view:08X}");
             assert!(key == 0 || key & 0xffff <= key >> 16, "{view:08X}");
         }
         for &producer in (&*TEXTURE_PRODUCERS as &[u32]) {
             let ret = image + PE + producer as usize;
-            assert_eq!(unsafe { admitted_caller(image, texture_entry_site(), ret, 0, none) }, Some(producer), "{producer:08X}");
+            assert_eq!(unsafe { title_caller(image, texture_entry_site(), ret, 0) }, Some(producer), "{producer:08X}");
         }
     }
 }
@@ -1774,14 +1890,13 @@ mod tests {
     unsafe fn test_entry(image: usize, entry: u32, spill: usize, trampoline: usize, rbp: usize) -> u32 {
         unsafe {
             entry_bridge(image, entry, spill, trampoline, rbp, &KeyedHooks {
-                extra_caller: |_, _| false,
                 publish_texture: |_, _, _, _, _, _, _| panic!("unexpected texture publication"),
             }, |_, _| Ok(()))
         }
     }
 
     unsafe fn base_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> Option<u32> {
-        unsafe { admitted_caller(image, entry, ret, rbp, |_, _| false) }
+        unsafe { title_caller(image, entry, ret, rbp) }
     }
 
     // ---------------------------------------------------------------- w2-08
@@ -1798,31 +1913,55 @@ mod tests {
         ]);
         for &(root_ret, alias_ret) in (&*ROWS as &[(u32, u32)]) {
             assert_eq!(unsafe { base_caller(0, texture_entry_site(), PE + root_ret as usize, 0) }, Some(root_ret));
-            assert_eq!(unsafe { base_caller(0, texture_entry_site(), PE + alias_ret as usize, 0) }, None);
+            // The alias enqueue is a different primitive (01BC9780); only its root is keyed here.
+            assert!(root_ret < alias_ret && !listed(&TEXTURE_ARM_RETURNS, root_ret));
         }
     }
 
     use ash::Entry;
 
     #[test]
-    fn tables_are_sorted_unique_and_exclude_existing_owners() {
-        for table in [(&*TEXTURE_RETURNS as &[u32]), (&*KEY650_OUTER_RETURNS as &[u32]), (&*BUFFER_RETURNS as &[u32])] {
+    fn arm_tables_are_sorted_unique_and_hold_only_existing_owners() {
+        for table in [&*TEXTURE_ARM_RETURNS, &*KEY650_ARM_OUTER_RETURNS, &*BUFFER_ARM_RETURNS, &*ROOT_ARM_RETURNS] {
             assert!(table.windows(2).all(|w| w[0] < w[1]));
+            assert!(table.iter().all(|&r| r < ELF_TEXT_END));
         }
-        // Spot checks of sites owned elsewhere (ph_g4 C11, row189, a9_aa, display_direct).
+        // Sites owned elsewhere (ph_g4 C11, row189, A9-AA bank, display_direct; terrain_ped buffer).
         for owned in [sv_core::sym!("PrimKeyedtargetAddress0386958E") as u32, sv_core::sym!("Row189VisibilityAttachmentChecksAnchor29") as u32, sv_core::sym!("PrimKeyedtargetAddress040C3B34") as u32, sv_core::sym!("PrimKeyedtargetAddress03FCFFE8") as u32] {
-            assert!((&*TEXTURE_RETURNS as &[u32]).binary_search(&owned).is_err());
+            assert!(listed(&TEXTURE_ARM_RETURNS, owned), "{owned:08X}");
         }
-        assert!((&*BUFFER_RETURNS as &[u32]).binary_search(&(sv_core::sym!("PrimKeyedtargetAddress02996277") as u32)).is_err());
-        assert!((&*TEXTURE_RETURNS as &[u32]).binary_search(&*KEY650_RETURN).is_err());
+        assert!(listed(&BUFFER_ARM_RETURNS, sv_core::sym!("PrimKeyedtargetAddress02996277") as u32));
+        assert!(!listed(&TEXTURE_ARM_RETURNS, *KEY650_RETURN));
         assert_eq!(
-            (
-                (&*TEXTURE_RETURNS as &[u32]).len(),
-                (&*KEY650_OUTER_RETURNS as &[u32]).len(),
-                (&*BUFFER_RETURNS as &[u32]).len()
-            ),
-            (96, 1, 92) // 0299_6277 moved to row-181 terrain_ped at integration; r85 +042384A5/04238E02
+            (TEXTURE_ARM_RETURNS.len(), KEY650_ARM_OUTER_RETURNS.len(), BUFFER_ARM_RETURNS.len(), ROOT_ARM_RETURNS.len()),
+            (166, 4, 13, 43)
         );
+    }
+
+    #[test]
+    fn unlisted_title_callers_reach_the_argument_rule() {
+        // r205: any title return word that no existing arm owns is served by its arguments,
+        // including callers no census listed (indirect calls, new game states).
+        let image = 0x1_0000_0000usize;
+        for entry in [texture_entry_site(), buffer_entry_site(), root_entry_site()] {
+            for elf in [0x0000_1000u32, 0x0123_4567, 0x040B_9992, 0x040B_9A26, ELF_TEXT_END - 1] {
+                assert_eq!(unsafe { route(image, entry, image + PE + elf as usize, 0) }, Caller::Title(elf));
+            }
+            // Installer thunk and host return words stay with their owner's stock replay.
+            assert_eq!(unsafe { route(image, entry, image + PE + ELF_TEXT_END as usize, 0) }, Caller::Host);
+            assert_eq!(unsafe { route(image, entry, 0x1234, 0) }, Caller::Host);
+        }
+        // The former next2 extras are plain title callers now.
+        assert_eq!(unsafe { base_caller(image, texture_entry_site(), image + PE + 0x0632_6E9A, 0) }, Some(0x0632_6E9A));
+        let g1 = sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32;
+        assert_eq!(unsafe { base_caller(image, buffer_entry_site(), image + PE + g1 as usize, 0) }, Some(g1));
+        // Arm lists are per primitive: a texture arm word is a title caller of the buffer entry.
+        let arm = sv_core::sym!("PrimKeyedtargetAddress0386958E") as u32;
+        assert_eq!(unsafe { route(image, texture_entry_site(), image + PE + arm as usize, 0) }, Caller::Arm(arm));
+        assert_eq!(unsafe { route(image, buffer_entry_site(), image + PE + arm as usize, 0) }, Caller::Title(arm));
+        // Root arms mirror texfamily's EXISTING_ARM_RETURNS members on 01BC6540.
+        let root_arm = sv_core::sym!("PrimTexfamilySite02F2E578") as u32;
+        assert_eq!(unsafe { route(image, root_entry_site(), image + PE + root_arm as usize, 0) }, Caller::Arm(root_arm));
     }
 
     /// w2-10 pins. `BuildSceneRenderTargets` `04236C21`/`04236C64` call `0386A690` with key
@@ -1837,10 +1976,10 @@ mod tests {
     #[test]
     fn w2_10_scene_half_pair_stays_with_its_publication_cut() {
         for ret in *W2_10_HALF_PAIR_RETURNS {
-            assert!((&*TEXTURE_RETURNS as &[u32]).binary_search(&ret).is_err(), "{ret:08X}");
+            assert!(listed(&TEXTURE_ARM_RETURNS, ret), "{ret:08X}");
         }
         for ret in *W2_10_WATER_RETURNS {
-            assert!((&*TEXTURE_RETURNS as &[u32]).binary_search(&ret).is_ok(), "{ret:08X}");
+            assert!(unsafe { base_caller(0, texture_entry_site(), PE + ret as usize, 0) } == Some(ret), "{ret:08X}");
         }
     }
 
@@ -1848,14 +1987,14 @@ mod tests {
     /// 0648960C) and 0386E4FD (key [BF69270], zero-fill with no writer: key 0 falls to texfamily).
     #[test]
     fn w2_15_water_returns_are_admitted() {
-        assert!((&*BUFFER_RETURNS as &[u32]).binary_search(&(sv_core::sym!("PrimKeyedtargetAddress062C7AB1") as u32)).is_ok());
-        // Its 0135DB40 alias (return 0x062C_7ADF) is not a keyed producer; it resolves the root.
-        assert!((&*BUFFER_RETURNS as &[u32]).binary_search(&(sv_core::sym!("PrimKeyedtargetAddress062C7ADF") as u32)).is_err());
-        assert!((&*TEXTURE_RETURNS as &[u32]).binary_search(&(sv_core::sym!("PrimKeyedtargetAddress0386E502") as u32)).is_ok());
+        let water = sv_core::sym!("PrimKeyedtargetAddress062C7AB1") as u32;
+        assert_eq!(unsafe { base_caller(0, buffer_entry_site(), PE + water as usize, 0) }, Some(water));
+        let zero_fill = sv_core::sym!("PrimKeyedtargetAddress0386E502") as u32;
+        assert_eq!(unsafe { base_caller(0, texture_entry_site(), PE + zero_fill as usize, 0) }, Some(zero_fill));
     }
 
     #[test]
-    fn admission_follows_return_words() {
+    fn routing_keeps_existing_arms_and_admits_the_rest() {
         let image = 0x1_0000_0000usize;
         let frame = [0u64, (image + PE + sv_core::sym!("PrimKeyedtargetAddress03864D36")) as u64];
         let rbp = frame.as_ptr() as usize;
@@ -1891,9 +2030,10 @@ mod tests {
                 base_caller(image, buffer_entry_site(), image + PE + sv_core::sym!("PrimKeyedtargetAddress0424AA9E"), 0),
                 Some(sv_core::sym!("PrimKeyedtargetAddress0424AA9E") as u32)
             );
+            // Arguments decide: a texture caller's return word is not a buffer arm.
             assert_eq!(
                 base_caller(image, buffer_entry_site(), image + PE + sv_core::sym!("PrimKeyedtargetAddress02522F5B"), 0),
-                None
+                Some(sv_core::sym!("PrimKeyedtargetAddress02522F5B") as u32)
             );
             assert_eq!(base_caller(image, texture_entry_site(), 0x1234, 0), None); // host caller
         }
@@ -2267,6 +2407,15 @@ mod tests {
                 STOP
             );
             assert!(STOCK_ARGS.with(|a| a.borrow().is_empty()));
+            // r205: a title caller no list names takes the trampoline too; the refused
+            // publication (null backing) leaves the stock result and logs the shape once.
+            spill[spill::RET / 8] = (image + PE + 0x0123_4567) as u64;
+            assert_eq!(test_entry(image, texture_entry_site(), s, tex, 0), DONE);
+            assert_eq!(spill[spill::RAX / 8], FAKE_WRAPPER.as_ptr() as u64);
+            assert_eq!(STOCK_ARGS.with(|a| a.borrow()[0]), 0x210020);
+            // Host return word (an owner's own stock call): replayed untouched.
+            spill[spill::RET / 8] = 0x1234;
+            assert_eq!(test_entry(image, texture_entry_site(), s, tex, 0), STOCK);
             // Buffer arm: override 0xFF selects CL, prior is the first stack argument.
             spill[spill::RET / 8] = (image + PE + sv_core::sym!("PrimKeyedtargetAddress0424AA9E")) as u64;
             spill[spill::RSI / 8] = 0x40;
@@ -2443,13 +2592,14 @@ mod tests {
 
 // ---- w2-09: wave-2 census pin ----
 // `0386C8DF -> 0386BC10` (return `0386C8E4`, `0386C1F0` WaterGridRoots, key 0x670067, count `32 * gx * gy`, stride 4)
-// is a `BUFFER_RETURNS` caller; its raw view at `0386C911` (return `0x0386_C916`) resolves through
+// is a title caller served by its arguments; its raw view at `0386C911` (return `0x0386_C916`) resolves through
 // `startup_row180_c07c08::keyed_buffer_root` (pin in `startup_prim_rawview` w2-09).
 #[cfg(test)]
 mod w2_09_census {
     #[test]
     fn w2_09_water_keyed_buffer_is_admitted() {
-        assert!(super::BUFFER_RETURNS.binary_search(&(sv_core::sym!("PrimKeyedtargetAddress0386C8E4") as u32)).is_ok());
+        let ret = sv_core::sym!("PrimKeyedtargetAddress0386C8E4") as u32;
+        assert_eq!(unsafe { super::title_caller(0, super::buffer_entry_site(), super::PE + ret as usize, 0) }, Some(ret));
     }
 }
 // ---- end w2-09 ----
@@ -2458,22 +2608,22 @@ mod w2_09_census {
 // ---------------------------------------------------------------- end w2-07
 
 // ---- w2-17 (wave-2 package w2-17): keyed rows served without a generic return arm ----
-// `03864D31` (C26 bank, `0386A650` keyed depth, key 0x270025) is served through the inner call by
-// `KEY650_OUTER_RETURNS`. `062C6102`'s producer call `062C60C4` is a `TEXTURE_RETURNS` member.
+// `03864D31` (C26 bank, `0386A650` keyed depth, key 0x270025) is served through the inner call
+// (outer return not an arm). `062C6102`'s producer call `062C60C4` is a plain title caller.
 // The six `03869E00` calls (key 0xA40094 / 0x9E0094, roots 0C62C1D0..F8) are owned by
 // `startup_display_context` after `03FD0D08` returns (hook `03FD0D0D`); they must stay out of the
-// generic texture admission so the transient arm stays stock and there is one native owner.
+// generic texture owner (`TEXTURE_ARM_RETURNS`) so the transient arm stays stock and there is one native owner.
 #[cfg(test)]
 mod w2_17_keyed {
     use super::*;
 
     #[test]
     fn w2_17_keyed_rows_have_exactly_one_owner() {
-        assert!((&*KEY650_OUTER_RETURNS as &[u32]).contains(&(sv_core::sym!("PrimKeyedtargetAddress03864D36") as u32)));
-        assert!((&*TEXTURE_RETURNS as &[u32]).contains(&(sv_core::sym!("PrimKeyedtargetAddress062C60C9") as u32)));
+        assert!(!listed(&KEY650_ARM_OUTER_RETURNS, sv_core::sym!("PrimKeyedtargetAddress03864D36") as u32));
+        let producer = sv_core::sym!("PrimKeyedtargetAddress062C60C9") as u32;
+        assert_eq!(unsafe { title_caller(0, texture_entry_site(), PE + producer as usize, 0) }, Some(producer));
         for ret in [sv_core::sym!("PrimKeyedtargetAddress03869EAD") as u32, sv_core::sym!("PrimKeyedtargetAddress03869F00") as u32, sv_core::sym!("PrimKeyedtargetAddress03869F49") as u32, sv_core::sym!("PrimKeyedtargetAddress03869FBB") as u32, sv_core::sym!("PrimKeyedtargetAddress0386A00B") as u32, sv_core::sym!("PrimKeyedtargetAddress0386A05B") as u32] {
-            assert!(!(&*TEXTURE_RETURNS as &[u32]).contains(&ret), "{ret:08X} claimed by the generic keyed arm");
-            assert!(!(&*KEY650_OUTER_RETURNS as &[u32]).contains(&ret));
+            assert!(listed(&TEXTURE_ARM_RETURNS, ret), "{ret:08X} must stay with startup_display_context");
         }
     }
 }
@@ -2533,7 +2683,7 @@ mod r85_scene_keyed_shapes {
     #[test]
     fn scene_callers_are_admitted() {
         for elf in [0x0423_84a5u32, 0x0423_8e02] {
-            assert!(TEXTURE_RETURNS.binary_search(&elf).is_ok(), "{elf:#x}");
+            assert_eq!(unsafe { title_caller(0, texture_entry_site(), PE + elf as usize, 0) }, Some(elf), "{elf:#x}");
         }
         assert_eq!(sv_core::sym!("PrimKeyedtargetAddress042384A5"), 0x0423_84a5);
         assert_eq!(sv_core::sym!("PrimKeyedtargetAddress04238E02"), 0x0423_8e02);
