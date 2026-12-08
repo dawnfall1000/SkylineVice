@@ -1,20 +1,23 @@
 //! Engine startup for the mounted postfx_splines declaration and spline LUTs.
 
+#[path = "startup_postfx_spline_bake.rs"]
+mod bake;
+
 #[cfg(test)]
 #[path = "startup_postfx_splines_fixture.rs"]
 mod fixture;
 
-use sv_vkcore::vk_device::with_startup_device;
-use sv_vkcore::startup_default_textures::DefaultTexture;
+use crate::startup_post_services::full_effects;
+use anyhow::{ensure, Context, Result};
+use ash::{vk, Device};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use sv_core::startup_guard_log::effect_bridge_result;
 use sv_effects::startup_effect_db::name_hash;
 use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use sv_effects::startup_effect_semantics::{EffectSemantics, SemanticId};
-use sv_core::startup_guard_log::effect_bridge_result;
-use crate::startup_post_services::full_effects;
-use anyhow::{Context, Result, ensure};
-use ash::{Device, vk};
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use sv_vkcore::startup_default_textures::DefaultTexture;
+use sv_vkcore::vk_device::with_startup_device;
 
 const EFFECT: &str = "postfx_splines";
 const TECHNIQUES: [u32; 3] = [0x2930_4e07, 0x3131_e5e4, 0x6655_b272];
@@ -35,12 +38,16 @@ const RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
 static OWNER_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxSplinesOwnerRva") + 0x10000);
 static GUEST_EFFECT_RVA: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxSplinesGuestEffectRva") + 0x10000);
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("PostfxSplinesGuestEffectRva") + 0x10000
+    });
 static GUEST_PHASE_RVA: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxSplinesGuestPhaseRva") + 0x10000);
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("PostfxSplinesGuestPhaseRva") + 0x10000
+    });
 
 struct Declaration {
-    _readiness: Arc<EffectReadiness>,
+    readiness: Arc<EffectReadiness>,
     techniques: [Option<(usize, [StageId; 2])>; 3],
     semantics: [Option<SemanticId>; 3],
     phase: u32,
@@ -89,7 +96,7 @@ impl Declaration {
             }
         }
         Ok(Self {
-            _readiness: readiness,
+            readiness,
             techniques,
             semantics,
             phase,
@@ -169,67 +176,81 @@ impl LutDeviceProperties {
 
 fn create_lut(properties: &mut LutDeviceProperties) -> Result<Option<Arc<SplineLut>>> {
     with_startup_device(|instance, physical, device| {
-        // ELF 03F70956 supplies engine shape 0, format 5 -> 0x29, 0x1000
-        // texels, one mip, flags 0x88, and no existing image or source bytes.
-        let image_info = vk::ImageCreateInfo::default()
-            .image_type(vk::ImageType::TYPE_1D)
-            .format(vk::Format::R32_SFLOAT)
-            .extent(EXTENT)
-            .mip_levels(1)
-            .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::OPTIMAL)
-            .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .initial_layout(vk::ImageLayout::UNDEFINED);
-        let key = (instance.handle(), physical, device.handle());
-        let memory = properties.memory(key, || {
-            let limits = unsafe {
-                instance.get_physical_device_image_format_properties(
-                    physical,
-                    image_info.format,
-                    image_info.image_type,
-                    image_info.tiling,
-                    image_info.usage,
-                    image_info.flags,
-                )
-            }
-            .context("unsupported spline LUT format")?;
-            ensure!(
-                limits.max_extent.width >= WIDTH,
-                "spline LUT exceeds device width"
-            );
-            Ok(unsafe { instance.get_physical_device_memory_properties(physical) })
-        })?;
-        let view_info = vk::ImageViewCreateInfo::default()
-            .view_type(vk::ImageViewType::TYPE_1D)
-            .format(image_info.format)
-            .subresource_range(RANGE);
-        let texture = match unsafe {
-            DefaultTexture::create_sampled(device, &memory, &image_info, view_info)
-        } {
+        create_lut_on(
+            instance,
+            physical,
+            device,
+            properties,
+            vk::ImageUsageFlags::empty(),
+        )
+    })
+}
+
+fn create_lut_on(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    device: &Device,
+    properties: &mut LutDeviceProperties,
+    extra_usage: vk::ImageUsageFlags,
+) -> Result<Option<Arc<SplineLut>>> {
+    // ELF 03F70956 supplies engine shape 0, format 5 -> 0x29, 0x1000
+    // texels, one mip, flags 0x88, and no existing image or source bytes.
+    let image_info = vk::ImageCreateInfo::default()
+        .image_type(vk::ImageType::TYPE_1D)
+        .format(vk::Format::R32_SFLOAT)
+        .extent(EXTENT)
+        .mip_levels(1)
+        .array_layers(1)
+        .samples(vk::SampleCountFlags::TYPE_1)
+        .tiling(vk::ImageTiling::OPTIMAL)
+        .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE | extra_usage)
+        .sharing_mode(vk::SharingMode::EXCLUSIVE)
+        .initial_layout(vk::ImageLayout::UNDEFINED);
+    let key = (instance.handle(), physical, device.handle());
+    let memory = properties.memory(key, || {
+        let limits = unsafe {
+            instance.get_physical_device_image_format_properties(
+                physical,
+                image_info.format,
+                image_info.image_type,
+                image_info.tiling,
+                image_info.usage,
+                image_info.flags,
+            )
+        }
+        .context("unsupported spline LUT format")?;
+        ensure!(
+            limits.max_extent.width >= WIDTH,
+            "spline LUT exceeds device width"
+        );
+        Ok(unsafe { instance.get_physical_device_memory_properties(physical) })
+    })?;
+    let view_info = vk::ImageViewCreateInfo::default()
+        .view_type(vk::ImageViewType::TYPE_1D)
+        .format(image_info.format)
+        .subresource_range(RANGE);
+    let texture =
+        match unsafe { DefaultTexture::create_sampled(device, &memory, &image_info, view_info) } {
             Err(error) if allocation_refused(&error) => {
                 eprintln!("SkylineVice spline LUT allocation refused: {error:#}");
                 return Ok(None);
             }
             other => other?,
         };
-        let storage =
-            match unsafe { device.create_image_view(&view_info.image(texture.image()), None) }
-                .context("create spline writable view")
-            {
-                Ok(view) => Some(WritableView {
-                    device: device.clone(),
-                    view,
-                }),
-                Err(error) if allocation_refused(&error) => {
-                    eprintln!("SkylineVice spline writable view refused: {error:#}");
-                    None
-                }
-                Err(error) => return Err(error),
-            };
-        Ok(Some(Arc::new(SplineLut { storage, texture })))
-    })
+    let storage = match unsafe { device.create_image_view(&view_info.image(texture.image()), None) }
+        .context("create spline writable view")
+    {
+        Ok(view) => Some(WritableView {
+            device: device.clone(),
+            view,
+        }),
+        Err(error) if allocation_refused(&error) => {
+            eprintln!("SkylineVice spline writable view refused: {error:#}");
+            None
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(Some(Arc::new(SplineLut { storage, texture })))
 }
 
 struct Owner {
@@ -277,7 +298,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_splines(
         unsafe {
             ensure!(
                 image.add(*OWNER_RVA).cast::<usize>().read_unaligned() == root
-                    && image.add(*GUEST_EFFECT_RVA).cast::<usize>().read_unaligned() == 0
+                    && image
+                        .add(*GUEST_EFFECT_RVA)
+                        .cast::<usize>()
+                        .read_unaligned()
+                        == 0
                     && image.add(*GUEST_PHASE_RVA).cast::<u32>().read_unaligned() == 0,
                 "spline declaration requires a native-only registration"
             );
@@ -414,6 +439,11 @@ pub extern "sysv64" fn skylinevice_retire_startup_postfx_splines(
         {
             let retired = slot.take();
             drop(slot);
+            if let Some(owner) = &retired {
+                for lut in owner.luts.values().flatten() {
+                    crate::startup_reader_chokes::forget_vk_image(image, lut.image())?;
+                }
+            }
             drop(retired);
         }
         Ok(true)

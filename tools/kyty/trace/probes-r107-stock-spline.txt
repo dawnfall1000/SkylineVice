@@ -1,0 +1,6 @@
+# Stock-only oracle. Run with svtrace probe,gpu,image,res during the Continue transition.
+# Pair on same thread/call order and backing; the image must be snapped after GPU completion
+# and before that LUT is baked again. The host fixture wants 64 segment bytes, 8 normalization
+# bytes, then one variation byte, and a separate 16384-byte LE F32 image linearized as 4096x1.
+r107_stock_spline_request main:0287118D limit=16 when=always if=r13==2 queue=rbx shell=r12 recipe=r15 segments=hex[rbp-0xC8,64] normalize=hex[r12+0x1C,8] variant=u32[r12+0x18] srv=u64[r12] storage=u64[r12+8] backing=u64[u64[r12]+8] width=u16[u64[u64[r12]+8]+0x38] mip=(u8[u64[r12]+0x12]>>1)&0xF
+r107_stock_spline_dispatch main:0287175A limit=16 when=always chain ctx=r15 rounded_width=r8 constants=hex[rbp-0xE0,16] variant=u8[rbp-0xE2] program=u64[r15+0x10] linked_pass=u64[r15+0x12198]

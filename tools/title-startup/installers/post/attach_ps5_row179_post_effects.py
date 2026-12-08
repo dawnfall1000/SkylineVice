@@ -13,8 +13,11 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
-from installers.symbols import sym
 import struct
+from types import SimpleNamespace
+
+from installers.symbols import sym
+from installers.ui.attach_ps5_ui_composite import CTX_SLOT, _tls_context
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
@@ -36,6 +39,7 @@ _TELESCOPIC_RECIPES_ACTIVE = b"skylinevice_startup_telescopic_recipes_native"
 _SPLINES = b"skylinevice_prepare_startup_postfx_splines"
 _SPLINE_LUT = b"skylinevice_create_startup_spline_lut"
 _SPLINE_BAKE = b"skylinevice_startup_spline_requires_native_bake"
+_SPLINE_RECORD = b"skylinevice_record_startup_spline_bake"
 _SPLINE_RETIRE = b"skylinevice_retire_startup_postfx_splines"
 _BLOOM = b"skylinevice_prepare_startup_bloom"
 _BLOOM_ACTIVE = b"skylinevice_startup_bloom_native"
@@ -73,7 +77,7 @@ EXPORTS = (
     _FREEZE_RELEASE, _FREEZE_RETIRE, _FREEZE_ACTIVE,
     _TELESCOPIC, _TELESCOPIC_RECIPES, _TELESCOPIC_RETIRE,
     _TELESCOPIC_ACTIVE, _TELESCOPIC_RECIPES_ACTIVE,
-    _SPLINES, _SPLINE_LUT, _SPLINE_BAKE, _SPLINE_RETIRE,
+    _SPLINES, _SPLINE_LUT, _SPLINE_BAKE, _SPLINE_RECORD, _SPLINE_RETIRE,
     _BLOOM, _BLOOM_ACTIVE, _TRAIL, _TRAIL_STATES, _TRAIL_ACTIVE,
     _AUTOFOCUS, _AUTOFOCUS_ACTIVE, _AUTOFOCUS_RETIRE,
     _POSTFX, _POSTFX_ACTIVE, _POSTFX_RETIRE,
@@ -280,7 +284,24 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
         thunk.raw("4889de4c89e2")
         thunk.rel("488d3d", 0)
         thunk.rel("ff15", iat[_SPLINE_BAKE])
-        thunk.raw("85c074020f0b")
+        thunk.raw("85c0")
+        stock = thunk.branch("0f84")
+        thunk.raw("83f80174020f0b")  # Selector errors already logged synchronously.
+        # Same translated TLS idiom as the UI owner: GS:[58] → TLS[index], with
+        # fs:0 at block+0x1340. The plan exporter lowers this trio for Kyty.
+        _tls_context(SimpleNamespace(emit=thunk.raw, rel=thunk.rel), require_absent=False)
+        # SysV arg 7 is [rsp] at the call; maintain alignment. r8d=N, r9=copy.
+        thunk.raw("4883ec10488b80" + struct.pack("<I", CTX_SLOT).hex() + "48890424")
+        thunk.raw("4889de4c89e24c89f94589e84c8d8d38ffffff")
+        thunk.rel("488d3d", 0)
+        thunk.rel("ff15", iat[_SPLINE_RECORD])
+        thunk.raw("4883c41083f80174020f0b")  # Recorder errors already logged.
+        thunk.code.extend(_RESTORE)
+        # Null legacy context only: 02871766..028717F6 reads console ring
+        # pressure (rollover 011F7180) and calls 01202760 for legacy dirty flags.
+        # No console ring or legacy bind state exists on the native arm.
+        thunk.rel("e9", sym("Row179PostEffectsSplineBakeSite108") + _PE_OFFSET)
+        thunk.bind([stock])
         thunk.code.extend(_RESTORE)
         thunk.code.extend(before[:-2])
         thunk.rel("0f84", sym("Row179PostEffectsSplineBakeSite108") + _PE_OFFSET)

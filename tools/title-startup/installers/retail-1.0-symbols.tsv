@@ -2396,6 +2396,16 @@ AcbSitesAcbSitesAnchor88	site	0x02870603	16	e898896f0680bb34c2010001753783bb	too
 Row179PostEffectsRow179PostEffectsAnchor27	site	0x0287118d	16	49837c240800741748833deb01b60800	tools/title-startup/installers/post/attach_ps5_row179_post_effects.py:288 (0x0287118D ELF VA)
 Row179PostEffectsSplineBakeSite109	site	0x02871195	16	48833deb01b60800740d833d5202b608	tools/title-startup/installers/post/attach_ps5_row179_post_effects.py:286 (0x02871195 ELF VA)
 Row179PostEffectsSplineBakeSite108	site	0x028711ac	16	8b435c8b4b6039c80f852cffffffe9a2	tools/title-startup/installers/post/attach_ps5_row179_post_effects.py:285 (0x028711AC ELF VA)
+DrainRetailPostfxSplineBakeQueue	function	0x028710b0	16	554889e54157415641554154534881ec	R107: queue drain and complete stock GPU interval
+CopyRetailPostfxSplineBakeRequest	site	0x0287113c	7	488dbd38ffffff	R107: stack copy 0x96 from 0x98 ring slot; segments +0x00 at stride 0x20, count +0x80, recipe +0x88
+LookupRetailSplineBakeConstantSemantic	site	0x028713af	5	b85739fae6	R107: E6FA3957 class 3, 16 bytes at rbp-0xE0
+LookupRetailSplineBakeLutSemantic	site	0x028714a9	5	b87f160956	R107: 5609167F class 1, storage view shell+8
+LookupRetailSplineBakeSegmentsSemantic	site	0x028715c9	5	b83db2ab1e	R107: 1EABB23D class 0, N*0x20 bytes
+DispatchRetailSplineBake	site	0x02871761	5	e81af40afe	R107: 00920B80 dispatch, ceil(W/128), 1, 1
+CheckRetailSplineLegacyRingPressure	site	0x02871766	7	4d8ba718210100	R107: legacy ring state, pressure and dirty flags only
+RolloverRetailSplineLegacyRing	site	0x028717e0	5	e89b5998fe	R107: 011F7180(ctx, 1) only on legacy ring pressure
+InvalidateRetailSplineLegacyComputeContext	site	0x01202760	16	554889e541574156535048c78718e801	R107: legacy ctx and TLS dirty propagation; not native bind state
+RetailSplineLutStepNumerator	data	0x09c94c48	8	000000000000f03f	R107: little-endian f64 1.0
 WitnessR36C2WitnessBillboardMaterialItem27	site	0x028c6e80	16	554889e54157415641554154534881ec	tools/boot/r36_c2_witness.py:82 (billboard_material_item)
 WitnessR36C2WitnessBillboardIndexedPublish28	site	0x028c7274	16	49894a580f1f840000000000498b028b	tools/boot/r36_c2_witness.py:84 (billboard_indexed_publish)
 WitnessR51S11ProbesZ4NonindexedReservation43	site	0x028c72ef	16	f00fc1501c41895274e97d0000004989	tools/boot/r51_s11_probes.py:203 (z4_nonindexed_reservation)
