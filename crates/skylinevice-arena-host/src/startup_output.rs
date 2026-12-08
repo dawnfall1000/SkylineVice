@@ -4344,10 +4344,25 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
             [receivers[2], ordinary, 0, nodes[3]],
             [receivers[3], final_callback, 0, 0],
         ];
-        ensure!(
-            unsafe { list.cast::<[usize; 4]>().read_unaligned() } == [nodes[0], nodes[3], 4, 0],
-            "unexpected app listener list ownership"
-        );
+        let head = unsafe { list.cast::<[usize; 4]>().read_unaligned() };
+        if head != [nodes[0], nodes[3], 4, 0] {
+            // Diagnostic detail: the list head and every node (receiver, callback, word, next)
+            // as image-relative ELF addresses where they lie in the image.
+            let base = image as usize;
+            let rel = |a: usize| if a >= base + 0x10000 && a < base + 0x1000_0000 { a - base - 0x10000 } else { a };
+            let mut walk = String::new();
+            let mut node = head[0];
+            for _ in 0..16 {
+                if node == 0 { break; }
+                let row = unsafe { (node as *const [usize; 4]).read_unaligned() };
+                walk.push_str(&format!(" [{:#x}: recv {:#x} cb {:#x} w {:#x} next {:#x}]", rel(node), rel(row[0]), rel(row[1]), row[2], rel(row[3])));
+                node = row[3];
+            }
+            anyhow::bail!(
+                "unexpected app listener list ownership: head first {:#x} last {:#x} count {} w3 {:#x}; expected first {:#x} last {:#x} count 4; nodes{walk}",
+                rel(head[0]), rel(head[1]), head[2], head[3], rel(nodes[0]), rel(nodes[3])
+            );
+        }
         for (node, expected) in nodes.into_iter().zip(rows) {
             ensure!(
                 unsafe { (node as *const [usize; 4]).read_unaligned() } == expected,
