@@ -163,7 +163,7 @@ _LASER_RANGES = (
      "e8d463f4f9488b0b488dbb40320000"),
 )
 # 062F9451: movsxd r14, dword [0E6B6FEC], live after 062F94C6 (062F96B8).
-_PORTAL_INDEX = sym("DeferredTiledCpuPortalIndex")
+_PORTAL_INDEX = sym("RetailRenderThreadBufferIndex")  # alias DeferredTiledCpuPortalIndex
 
 
 def install_tiled_laser_fallback(scene_code, scene_code_rva, export_iat_rva,

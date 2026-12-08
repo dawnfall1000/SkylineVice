@@ -58,7 +58,7 @@ static ENABLE_READY: std::sync::LazyLock<u32> =
 static ENABLE_TECHNIQUES: std::sync::LazyLock<u32> =
     std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25TechniquesResolved")) as u32);
 static BANK_INDEX: std::sync::LazyLock<u32> =
-    std::sync::LazyLock::new(|| (sv_core::sym!("DeferredTiledCpuPortalIndex")) as u32);
+    std::sync::LazyLock::new(|| (sv_core::sym!("RetailRenderThreadBufferIndex")) as u32);
 static ROWS: std::sync::LazyLock<u32> =
     std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25BankRows")) as u32);
 const ROW_STRIDE: u32 = 0x1_F91C;
@@ -441,6 +441,17 @@ mod tests {
         let mut n = owner();
         assert!(run(&mut g, &mut n).is_err());
         assert!(n.uploads.is_empty());
+    }
+
+    #[test]
+    fn render_buffer_one_reads_row_one() {
+        // Row 0 has active emitters, row 1 is idle: buffer 1 must see row 1.
+        let mut g = Fake::enabled();
+        g.put((*ROWS) + ROW_ACTIVE, &5u32.to_le_bytes());
+        assert_eq!(run(&mut g, &mut owner()).unwrap(), Done::Idle);
+        // The same rows under buffer 0 reach the (refused) active arm.
+        g.put((*BANK_INDEX), &0u32.to_le_bytes());
+        assert!(run(&mut g, &mut owner()).is_err());
     }
 
     #[test]

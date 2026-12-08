@@ -383,8 +383,8 @@ fn post_bank() -> usize {
 }
 const POST_BANK_STRIDE: usize = 73296;
 fn post_bank_index() -> usize {
-    sv_core::sym!("DeferredTiledCpuPortalIndex")
-} // i32, high half of qword E6B6FE8
+    sv_core::sym!("RetailRenderThreadBufferIndex")
+} // i32 render-thread buffer index, high half of qword E6B6FE8
 
 /// Gate bits of the ordered-UI post flag byte (`018E4CB0`), named by the stock
 /// bank offsets that set them. Bit 2's own derivation (`018E4F50..4F75`) is
