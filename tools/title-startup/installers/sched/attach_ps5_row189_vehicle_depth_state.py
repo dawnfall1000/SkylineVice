@@ -1,13 +1,11 @@
-"""Checked row 189 vehicle interior color-state witness (stock IDs only).
+"""Byte audit of row 189's stock vehicle interior color-state publication.
 
-The native MapColorKey decoder can lower KEY, but no row 189 owner supplies
-both the warmup and the runtime draw yet. This optional hook only validates
-RDI before tail-calling the original interner. Do not remove the AX store or
-route either stock reader to an unpopulated slot on the strength of this hook.
+The optional witness used to compare the live key against KEY before the
+original interner. This installer now leaves the stock call and AX store alone;
+KEY is only a build-time signature for the static recipe bytes.
 """
 
 from installers.symbols import sym
-import struct
 
 EXPORTS = ()
 _PE_SHIFT = 0x10000
@@ -38,33 +36,10 @@ _CHECKS = (
 )
 
 
-def _build_check(base, stock_target):
-    # The replaced E8 supplies the original return. Preserve RFLAGS and all
-    # registers and tail-jump; the stock callee then sees the original RSP.
-    code = bytearray(b"\x9c")  # pushfq
-    reject_fixups = []
-    for offset in range(0, len(KEY), 4):
-        code += bytes((0x81, 0x7f, offset)) + KEY[offset:offset + 4]
-        code += b"\x0f\x85"  # jne reject
-        reject_fixups.append(len(code))
-        code += b"\0" * 4
-    code += b"\x9d\xe9"  # popfq; jmp original interner
-    code += struct.pack("<i", stock_target - (base + len(code) + 4))
-    reject = len(code)
-    code += b"\x9d\x0f\x0b"  # popfq; ud2 at this producer
-    for at in reject_fixups:
-        struct.pack_into("<i", code, at, reject - at - 4)
-    return code
-
-
 def install_row189_vehicle_depth_state(scene_code, scene_code_rva,
                                        app_retarget, read_instructions):
-    """Append the checked thunk; leave declarations, stores and readers stock."""
+    """Check only ELF-derived windows; all live keys go to the stock interner."""
     for elf, expected in _CHECKS:
         rva = elf + _PE_SHIFT
         if read_instructions(rva, len(expected)) != expected:
             raise ValueError(f"Unexpected row 189 vehicle depth-state bytes at PE {rva:#x}")
-    base = scene_code_rva + len(scene_code)
-    code = _build_check(base, INTERNER + _PE_SHIFT)
-    app_retarget(CALL + _PE_SHIFT, _STOCK_CALL, base, b"\xe8")
-    scene_code.extend(code)

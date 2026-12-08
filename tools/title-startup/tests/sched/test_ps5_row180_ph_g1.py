@@ -448,6 +448,12 @@ fn real_device_production_retirement_and_stock_fallback() {
         assert_eq!(access.hits, 1);
         assert_eq!(read(image, 0x0023CC3F, 0, 0), 1);
         assert_eq!(acquire_c23_read(image, 0x0023CC3F, 0).unwrap().unwrap().0.hits, 2);
+        for context in 0x10000..0x10000 + 513 {
+            assert_eq!(read(image, 0x0092545B, context, 0x6655), 1);
+        }
+        let (large_batch, lease) = acquire_c23_read(image, 0x0092545B, 0x10200).unwrap().unwrap();
+        assert_eq!(large_batch.operation, C23Operation::SemanticBind { semantic: 0x6655 });
+        drop(lease);
         guest[0x0D6634B0 + 0x10000] = 77;
         assert_eq!(read(image, 0x0023CC3F, 0, 0), 2); // mixed ownership refuses
         guest[0x0D6634B0 + 0x10000] = 0;
@@ -491,6 +497,13 @@ fn real_device_production_retirement_and_stock_fallback() {
         assert_eq!(a.descriptor().buffer, d.descriptor().buffer);
         assert_eq!(b.descriptor().buffer, c.descriptor().buffer);
         assert_ne!(a.descriptor().buffer, b.descriptor().buffer);
+        for context in 0x10000..0x10000 + 2049 {
+            assert_eq!(read(image, 0x0012367D, 0, context, 0x505), 1);
+        }
+        let (large_batch, lease) = acquire_c01_read(image, 0x0012367D, 0x10800).unwrap().unwrap();
+        assert_eq!(large_batch.operation, C01Operation::Semantic(0x505));
+        assert!(large_batch.explicit_alias);
+        drop(lease);
         let device = GPU.lock().unwrap().as_ref().unwrap().2.clone();
         let vk_queue = device.get_device_queue(queue, 0);
         let mut frames = startup_frame_commands::FrameCommands::new(&device, vk_queue, queue).unwrap();

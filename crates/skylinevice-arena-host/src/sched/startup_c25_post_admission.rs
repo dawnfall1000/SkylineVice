@@ -53,8 +53,10 @@ pub const NATIVE: u32 = 1;
 pub const REFUSE: u32 = 2;
 
 const PE: usize = 0x10000;
+#[cfg(test)]
 static ENABLE_READY: std::sync::LazyLock<u32> =
     std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25Ready")) as u32);
+#[cfg(test)]
 static ENABLE_TECHNIQUES: std::sync::LazyLock<u32> =
     std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25TechniquesResolved")) as u32);
 static BANK_INDEX: std::sync::LazyLock<u32> =
@@ -107,10 +109,8 @@ enum Done {
 }
 
 fn run<G: Guest, N: Native>(guest: &mut G, native: &mut N) -> Result<Done> {
-    ensure!(
-        guest.u8_at((*ENABLE_READY)) == 1 && guest.u8_at((*ENABLE_TECHNIQUES)) == 1,
-        "post-admission cut reached with a cold enable byte"
-    );
+    // Both stock enable branches have already run before 000B561C. A
+    // second read of either byte must not veto an already-selected frame.
     let bank = guest.u32_at((*BANK_INDEX)) as i32;
     ensure!((0..MAX_ROWS).contains(&bank), "C25 bank index {bank} outside the row table");
     let row = (*ROWS) + bank as u32 * ROW_STRIDE;
@@ -392,6 +392,19 @@ mod tests {
         let mut n = owner();
         assert_eq!(run(&mut g, &mut n).unwrap(), Done::Idle);
         assert!(n.uploads.is_empty());
+    }
+
+    #[test]
+    fn latched_enable_branches_are_not_checked_again() {
+        for (ready, techniques) in [(0, 1), (1, 0), (2, 1), (1, 2)] {
+            let mut g = Fake::enabled();
+            g.put(*ENABLE_READY, &[ready]);
+            g.put(*ENABLE_TECHNIQUES, &[techniques]);
+            g.put(*UPLOAD_PENDING, &[1, 1]);
+            let mut n = owner();
+            assert_eq!(run(&mut g, &mut n).unwrap(), Done::Uploaded);
+            assert_eq!(n.uploads, vec![((*CONSTANTS_ROOT), (0x10..0x54u8).collect())]);
+        }
     }
 
     #[test]
