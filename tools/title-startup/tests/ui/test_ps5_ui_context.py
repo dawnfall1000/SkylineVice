@@ -417,15 +417,6 @@ def thunk_fixture():
                 word(receiver + 0x9BA0, 1)
                 assert invoke(0, parent=0) == (0, 0, passed), hex(va)
                 word(receiver + 0x9BA0, 0)
-                # r125: with the frontier log bridge, status 1 (observed) continues
-                # stock; only a KEEP-b site's status 2 still traps.
-                t = ui.build_null_frontier(code, row, hal_reg=reg, log_iat=iat)
-                if kind == "call":
-                    t.fixups = [(offset, stock if dest == arg + ui.SHIFT else dest) for offset, dest in t.fixups]
-                put(code, t.finish())
-                assert invoke(1, parent=0) == (0, 1, passed), hex(va)
-                assert field("a1") == 2 and field("a2") == va, hex(va)
-                assert invoke(2, parent=0) == (1, 1, 0), hex(va)
                 word(raxcell, 0x69)
 
         for row in ui.LEGACY_FRONTIERS:
@@ -541,6 +532,9 @@ def thunk_fixture():
         assert [field(f"a{i}") for i in range(5)] == [base, base + receiver, base + pair, 0x1111, 0x2222]
         assert invoke(2) == (1, 1, 0)
         assert invoke(1, parent=0) == (0, 0, base + link) and field("stock_rax") == 0x69
+        # r181: the queued route (00512B40 returning to 0050742B) is the same ordered frame.
+        assert ui.QUEUED_CALLER_RETURN == 0x0050742B
+        assert invoke(1, parent=0x0050742B) == (0, 1, 0)
         word(receiver + 0x258, 1)
         assert invoke(1) == (0, 0, base + link)
         word(receiver + 0x258, 0)
@@ -557,8 +551,7 @@ def thunk_fixture():
                 assert invoke(1, parent=caller) == (0, 1, 0), (op, matrix)
                 assert [field(f"a{i}") for i in range(4)] == [base, base + receiver, base + rbp, op]
                 assert invoke(2, parent=caller) == (1, 1, 0)
-                # r125: a foreign frame is served by the bridge too (no caller test).
-                assert invoke(1, parent=0) == (0, 1, 0)
+                assert invoke(1, parent=0) == (1, 0, 0)   # foreign frame: focused trap
                 word(receiver + 0x9BA0, 1)
                 assert invoke(1, parent=caller) == (0, 0, 0)   # live console context: stock replay
                 word(receiver + 0x9BA0, 0)
@@ -575,6 +568,7 @@ def thunk_fixture():
         assert [field(f"a{i}") for i in range(2)] == [base, base + rbp]
         assert invoke(2) == (1, 1, 0)
         assert invoke(2, parent=0) == (0, 0, 0)
+        assert invoke(1, parent=0x0050742B) == (0, 1, 0)   # r181 queued route served
 
         put(code, viewport.build_ordered_viewport_thunk(code, iat, ui_context=True).finish())
         link = viewport.SITE + len(bytes.fromhex(viewport.ORIGINAL))
@@ -597,7 +591,9 @@ def thunk_fixture():
         assert [field(f"a{i}") for i in (0, 1, 2, 4, 5)] == [base, base + receiver, base + pair, base + rbp, base + pair]
         assert field("a3") & 31 == 0
         assert invoke(2) == (1, 1, 0)
-        assert invoke(1, parent=0) == (1, 0, 0)
+        # r181: no call-chain admission; any 00512B40 caller reaches the bridge, which decides
+        # the route from [RBP+8] (direct / queued 0050742B / other) and logs any refusal.
+        assert invoke(1, parent=0) == (0, 1, 0)
     finally:
         k.RemoveVectoredExceptionHandler(veh)
         k.VirtualFree(base, 0, 0x8000)

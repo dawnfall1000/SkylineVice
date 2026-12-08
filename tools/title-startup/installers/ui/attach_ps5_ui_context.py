@@ -42,6 +42,8 @@ EXPORTS = BASE_EXPORTS + (CHILD_VIEWPORT,)
 # === end package 12b ===
 
 CALLER_RETURN = sym("ResumeRetailTypeOneUiAfterViewportContent")
+# r181: the queued route reaches 00512B40 from 00507400 (call [rax+0x30] at 00507428).
+QUEUED_CALLER_RETURN = sym("ApplyRetailScaleformCaptureViewportReturn")
 RING = 0
 TARGET = 1
 RESTORE = 2
@@ -226,9 +228,15 @@ def emit_begin(t):
 
 
 def _check_caller(t, miss):
+    # r181: the ordered 00512B40 frame of either known route (direct 018E4B82, queued 0050742B).
     t.rel("488d05", CALLER_RETURN + SHIFT)
     t.emit("48394508")  # cmp [rbp+8],rax
+    t.rel("0f84", f"caller_ok_{len(t.code)}")
+    label = f"caller_ok_{len(t.code) - 6}"
+    t.rel("488d05", QUEUED_CALLER_RETURN + SHIFT)
+    t.emit("48394508")
     t.rel("0f85", miss)
+    t.at(label)
 
 
 def _exact_call(t, callee, *, ring_prologue=False):
@@ -614,7 +622,8 @@ def build_end_join(base, iat):
     t = _Thunk(base, va + SHIFT, original, {"begin": iat})
     t.emit("4883bba09b000000")              # live command context: stock restore
     t.rel("0f85", "stock")
-    _check_caller(t, "reject")
+    # r181: no caller test; the bridge (op 2) closes the open record of any route
+    # (is_ordered_parent) and logs anything else before a refusal.
     # (image, HAL, parent RBP, op 2)
     t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
     t.emit(b"\xb9" + struct.pack("<I", 2))
