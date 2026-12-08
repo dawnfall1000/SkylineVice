@@ -907,26 +907,7 @@ pub unsafe fn begin_startup_stream_scratch<S>(
                         if leases.is_duplicate_release(allocator.addr(), segment) {
                             row_refusal!("duplicate-release", 0);
                         }
-                        // r138: the title also releases ranges that are not the start of one of
-                        // our blocks (live: stream 0x62489, 232..252 rows of 0x1000 bytes at
-                        // addresses inside a larger block, e.g. 0x10413be1000 in the 0x18b0000-byte
-                        // block at 0x10413af0000). On the console a release only withdraws the
-                        // physical backing of that virtual range; the native block keeps its
-                        // committed pages until the block itself is released, so such a row needs
-                        // no native work. It is observed and skipped like the empty segment above;
-                        // refusing it stopped the whole release record and the streamer never
-                        // drained. The stock sub-range bookkeeping behind this is not mapped yet.
-                        let inside = leases.live.iter().find(|(start, lease)| {
-                            address > **start && (address - **start) as u64 + segment.bytes <= lease.segment.bytes
-                        }).map(|(start, lease)| (*start, lease.segment.bytes));
-                        sv_core::startup_guard_log::observe_once("stream scratch release of a range that is not a block start", inside.map_or(0, |(start, _)| start as u64), || {
-                            format!(
-                                "stream {stream_id:#x} order {order} row {index}: {:#x} bytes at {address:#x}, {}; skipped",
-                                segment.bytes,
-                                inside.map_or("inside no live block".to_string(), |(start, bytes)| format!("inside the live block {start:#x} ({bytes:#x} bytes)"))
-                            )
-                        });
-                        continue;
+                        row_refusal!("release-unowned", -1);
                     };
                     if lease.region != region
                         || !lease.matches_release(allocator.addr(), segment, unsafe {
