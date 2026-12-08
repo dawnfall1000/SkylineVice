@@ -112,7 +112,13 @@ def run_chain_check(module, pe_path, data, sections):
     """Install the row 189 template cuts first, then G5: the three shared
     025D3360 inner sites must chain to the existing row 189 thunks."""
     import struct
-    import installers.sched.attach_ps5_row189_resources as row189
+    try:
+        import installers.sched.attach_ps5_row189_resources as row189
+    except ImportError:
+        # Phase 2 (banks) removed the row 189 template installer: the three
+        # 025D3360 inner calls are stock again and G5 replays them itself.
+        print(f"chain check skipped for {pe_path.name}: no row 189 template installer")
+        return
 
     image = bytearray(data)
     read = reader(image, sections)
