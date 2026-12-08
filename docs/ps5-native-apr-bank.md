@@ -1,6 +1,6 @@
 # Native startup APR command bank
 
-> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock on the executing base (KytyPS5 `libAmpr`). See [AMPR memory](ps5-ampr-memory.md#stock-allocator-on-the-bases-ampr). Kept as history.
+> **Retired in r152.** The native bank, its lanes and reads described here were removed; the title's AppApr bank, streaming allocator and reads run stock over the native libSceAmpr provider. See [AMPR memory](ps5-ampr-memory.md#native-ampr-provider-r152). Kept as history.
 
 
 The PS5 retail app creates its bank at ELF `0x06F65748` after the app device dispatch and before the first streaming-slab request at `0x06542BCC`. The app scheduler assigns a serial on acquisition at `0x08AE8EE1/0x08AE8EE8`, queues accepted lanes in the submit path at `0x0219A9C9`, and retires the oldest lane at `0x0219AA56`, including releasing its byte charge. The stock minimum is two lanes and the maximum is sixteen. [Retail producer and consumer evidence](ps5-startup-apr-app-owner.md)

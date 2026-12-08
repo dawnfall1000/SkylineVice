@@ -14,6 +14,7 @@
 //   u32 nimports { u32 iat_rva u64 bound u64 dll_base u64 dll_end }
 #include "sv_kyty_bridge.h"
 
+#include "common/abi.h"
 #include "common/archive.h"
 #include "common/emulatorConfig.h"
 #include "common/file.h"
@@ -487,6 +488,84 @@ extern "C" HANDLE SvOpenRegisteredAprBackingRange(uint32_t id, uint64_t expected
 }
 #endif
 
+#if defined(_WIN32)
+// r152 native AMPR provider (crates/sv-stream-bridge/src/ampr_provider.rs): file identity, size
+// and package storage stay with Kyty. skylinevice_apr_file_size_nid_no_patch: size of a registered
+// APR id (1 known, 0 unknown). The arena then opens a raw overlapped range through
+// skylinevice_open_registered_apr_backing_range_nid_no_patch.
+extern "C" uint32_t SvAprFileSize(uint32_t id, uint64_t* size) noexcept {
+	std::filesystem::path path;
+	uint64_t              bytes = 0;
+	if (size == nullptr || !Libs::AprShared::SkylineViceAprHostFile(id, &path, &bytes)) {
+		return 0;
+	}
+	*size = bytes;
+	return 1;
+}
+
+// skylinevice_read_apr_file_nid_no_patch: synchronous read through Kyty's file layer (package
+// members that are not stored raw). Reference semantics (libAmpr ReadHostFileToGuest): an offset at
+// or past the end reads nothing, a short tail reads the prefix, both return 0.
+extern "C" int32_t SvReadAprFile(uint32_t id, uint64_t offset, void* destination, uint64_t size,
+                                 uint64_t* read) noexcept {
+	constexpr int32_t kEnoent = -2147352574; // 0x80020002
+	constexpr int32_t kEinval = -2147352554; // 0x80020016
+	if (read == nullptr || (destination == nullptr && size != 0)) {
+		return kEinval;
+	}
+	*read = 0;
+	std::filesystem::path path;
+	uint64_t              bytes = 0;
+	if (!Libs::AprShared::SkylineViceAprHostFile(id, &path, &bytes)) {
+		return kEnoent;
+	}
+	Common::File file;
+	if (!file.Open(path, Common::File::Mode::Read)) {
+		return kEnoent;
+	}
+	const uint64_t file_size = file.Size();
+	if (offset >= file_size || size == 0) {
+		file.Close();
+		return 0;
+	}
+	if (!file.Seek(offset)) {
+		file.Close();
+		return kEinval;
+	}
+	const uint64_t readable = std::min<uint64_t>(size, file_size - offset);
+	while (*read < readable) {
+		const auto request = static_cast<uint32_t>(std::min<uint64_t>(4u * 1024u * 1024u, readable - *read));
+		uint32_t   got     = 0;
+		file.Read(static_cast<uint8_t*>(destination) + *read, request, &got);
+		if (got == 0) {
+			break;
+		}
+		*read += got;
+	}
+	file.Close();
+	return 0;
+}
+
+// The title's libSceAmpr and libkernel APR-execution imports the arena serves natively. Their
+// PLT entries are retargeted by the plan (installers/stream/attach_ps5_native_ampr.py); the GOT
+// slots Kyty bound are rebound to this trap so Kyty's libAmpr never runs for the title.
+constexpr const char* kNativeAmprNids[] = {
+    "8aI7R7WaOlc", "GuchCTefuZw", "baQO9ez2gL4", "N-FSPA4S3nI", "RPCAhx-aabE", "GnxKOHEawhk",
+    "cQb8Zr8Q0Y0", "j0+3uJMxYJY", "jK+yuYCI7MA", "a8uLzYY--tM", "Qs1xtplKo0U", "mQ16-QdKv7k",
+    "EDq5bqCqYpA", "pvUFDOHilnE", "ZJCgt+aPHAU", "d3lKWPM6odc", "3A2X6OCHtnA", "wkQR9+xTFKY",
+    "Q07J7XpvhrU", "lwS-7y3jcBI", "eE4Szl8sil8", "ASoW5WE-UPo", "rqwFKI4PAiM",
+};
+
+extern "C" KYTY_SYSV_ABI void SvKytyAmprTrap() {
+	const auto caller = reinterpret_cast<uint64_t>(__builtin_return_address(0));
+	Report(fmt::format("trap: a title libSceAmpr/APR import reached Kyty's binding (caller {:#x}); the "
+	                   "native AMPR provider owns these imports and the plan must retarget their PLT entries",
+	                   caller));
+	std::fflush(nullptr);
+	std::_Exit(87);
+}
+#endif
+
 struct ProviderEntry {
 	const char* module;
 	const char* name;
@@ -521,10 +600,41 @@ constexpr ProviderEntry kProviders[] = {
      [](const char*) { return reinterpret_cast<const void*>(&SvOpenRegisteredAprBacking); }},
     {"libkernel.prx", "skylinevice_open_registered_apr_backing_range_nid_no_patch",
      [](const char*) { return reinterpret_cast<const void*>(&SvOpenRegisteredAprBackingRange); }},
+    {"libkernel.prx", "skylinevice_apr_file_size_nid_no_patch",
+     [](const char*) { return reinterpret_cast<const void*>(&SvAprFileSize); }},
+    {"libkernel.prx", "skylinevice_read_apr_file_nid_no_patch",
+     [](const char*) { return reinterpret_cast<const void*>(&SvReadAprFile); }},
+    {"libkernel.prx", "9BcDykPmo1I", ResolveHleNid}, // __error (native AMPR provider errno)
 #endif
 };
 
 void PublishLayout(const Plan& plan, const Loader::Program& program, uint64_t pe_base, uint64_t map_end);
+
+#if defined(_WIN32)
+// r152: rebind the main ELF's GOT slots of the natively served AMPR NIDs to SvKytyAmprTrap.
+size_t RebindNativeAmprSlots(const Loader::Program& program) {
+	const auto* info = program.dynamic_info.get();
+	if (info == nullptr || info->jmprela_table == nullptr || info->symbol_table == nullptr ||
+	    info->str_table == nullptr) {
+		return 0;
+	}
+	const uint64_t trap  = reinterpret_cast<uint64_t>(&SvKytyAmprTrap);
+	size_t         bound = 0;
+	const size_t   count = info->jmprela_table_size / sizeof(Loader::Elf64_Rela);
+	for (size_t i = 0; i < count; i++) {
+		const auto&      rela = info->jmprela_table[i];
+		const auto*      sym  = &info->symbol_table[rela.GetSymbol()];
+		std::string_view name(info->str_table + sym->st_name);
+		const auto       nid = name.substr(0, name.find('#'));
+		if (std::any_of(std::begin(kNativeAmprNids), std::end(kNativeAmprNids),
+		                [&](const char* served) { return nid == served; })) {
+			std::memcpy(reinterpret_cast<void*>(program.base_vaddr + rela.r_offset), &trap, 8);
+			bound++;
+		}
+	}
+	return bound;
+}
+#endif
 
 #if defined(_WIN32)
 // Dry-run census of the main ELF's PLT bindings after RelocateAll: Kyty HLE (inside the emulator
@@ -807,6 +917,14 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 	}
 	for (const auto& s: plan->sections) {
 		Common::VirtualMemory::FlushInstructionCache(pe_base + s.rva, s.vsize);
+	}
+	// 3b. r152: the arena's native AMPR provider owns the title's libSceAmpr imports.
+	if (std::any_of(plan->imports.begin(), plan->imports.end(), [](const Import& imp) {
+		    return imp.name.starts_with("skylinevice_ampr_");
+	    })) {
+		const size_t trapped = RebindNativeAmprSlots(*program);
+		Report(fmt::format("native AMPR provider: {} of {} Kyty libSceAmpr/APR GOT slots rebound to the trap",
+		                   trapped, std::size(kNativeAmprNids)));
 	}
 
 	// 4. Apply the text writes (Kyty keeps executable program pages host-writable).

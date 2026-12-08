@@ -11334,3 +11334,62 @@ RetailTitleAlignedAlloc	function	0x005d0100	16	554889e54157415641545364488b0425	
 RetailTitleFree	function	0x003a4ca0	16	554889e5415741564154534883ec204c	r145 title free; renderer shutdown frees both pool bases with it at 08534192 / 085341AE
 CreateLegacyDescriptorPoolsInline	site	0x0851a3b4	16	448b3539172a064889050e49ea05be20	r145 InitializeAgcDeviceState 08517CA0 inline pool creation 0851A3B4..0851A4DB (replaced by the native device stage)
 ReleaseLegacyDescriptorPoolsInShutdown	site	0x08534192	16	e8090be7f7488b3de2aae80548c70587	r145 renderer shutdown 08532030 (via 06F6807C -> 084E4DA0 -> jmp 084E5998) frees [0E3BEC30]/[0E3BEC80] through 003A4CA0
+Plt_sceAmprCommandBufferConstructor	site	0x08f68b70	16	ff25fa2748016868020000e960d9ffff	PLT 8aI7R7WaOlc sceAmprCommandBufferConstructor; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_constructor
+Plt_sceAmprCommandBufferDestructor	site	0x08f68b80	16	ff25f22748016869020000e950d9ffff	PLT GuchCTefuZw sceAmprCommandBufferDestructor; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_destructor
+Plt_sceAmprCommandBufferReset	site	0x08f68b90	16	ff25ea274801686a020000e940d9ffff	PLT baQO9ez2gL4 sceAmprCommandBufferReset; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_reset
+Plt_sceAmprCommandBufferSetBuffer	site	0x08f68ba0	16	ff25e2274801686b020000e930d9ffff	PLT N-FSPA4S3nI sceAmprCommandBufferSetBuffer; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_set_buffer
+Plt_sceAmprCommandBufferGetBufferBaseAddress	site	0x08f68bb0	16	ff25da274801686c020000e920d9ffff	PLT RPCAhx-aabE sceAmprCommandBufferGetBufferBaseAddress; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_get_buffer_base_address
+Plt_sceAmprCommandBufferGetCurrentOffset	site	0x08f68bc0	16	ff25d2274801686d020000e910d9ffff	PLT GnxKOHEawhk sceAmprCommandBufferGetCurrentOffset; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_get_current_offset
+Plt_sceAmprCommandBufferWaitOnCounter	site	0x08f68bd0	16	ff25ca274801686e020000e900d9ffff	PLT cQb8Zr8Q0Y0 sceAmprCommandBufferWaitOnCounter_04_00; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_wait_on_counter
+Plt_sceAmprCommandBufferWriteAddress	site	0x08f68be0	16	ff25c2274801686f020000e9f0d8ffff	PLT j0+3uJMxYJY sceAmprCommandBufferWriteAddress_04_00; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_write_address
+Plt_sceAmprCommandBufferWriteCounter	site	0x08f68bf0	16	ff25ba2748016870020000e9e0d8ffff	PLT jK+yuYCI7MA sceAmprCommandBufferWriteCounter_04_00; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_command_buffer_write_counter
+Plt_sceAmprAprCommandBufferConstructor	site	0x08f68c00	16	ff25b22748016871020000e9d0d8ffff	PLT a8uLzYY--tM sceAmprAprCommandBufferConstructor; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_apr_command_buffer_constructor
+Plt_sceAmprAprCommandBufferDestructor	site	0x08f68c10	16	ff25aa2748016872020000e9c0d8ffff	PLT Qs1xtplKo0U sceAmprAprCommandBufferDestructor; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_apr_command_buffer_destructor
+Plt_sceAmprAprCommandBufferReadFile	site	0x08f68c20	16	ff25a22748016873020000e9b0d8ffff	PLT mQ16-QdKv7k sceAmprAprCommandBufferReadFile; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_apr_command_buffer_read_file
+Plt_sceAmprAmmCommandBufferConstructor	site	0x08f68c30	16	ff259a2748016874020000e9a0d8ffff	PLT EDq5bqCqYpA sceAmprAmmCommandBufferConstructor; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_command_buffer_constructor
+Plt_sceAmprAmmCommandBufferDestructor	site	0x08f68c40	16	ff25922748016875020000e990d8ffff	PLT pvUFDOHilnE sceAmprAmmCommandBufferDestructor; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_command_buffer_destructor
+Plt_sceAmprAmmCommandBufferMapAsPrt	site	0x08f68c50	16	ff258a2748016876020000e980d8ffff	PLT ZJCgt+aPHAU sceAmprAmmCommandBufferMapAsPrt; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_command_buffer_map_as_prt
+Plt_sceAmprAmmCommandBufferAllocatePaForPrt	site	0x08f68c60	16	ff25822748016877020000e970d8ffff	PLT d3lKWPM6odc sceAmprAmmCommandBufferAllocatePaForPrt; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_command_buffer_allocate_pa_for_prt
+Plt_sceAmprAmmCommandBufferUnmapToPrt	site	0x08f68c70	16	ff257a2748016878020000e960d8ffff	PLT 3A2X6OCHtnA sceAmprAmmCommandBufferUnmapToPrt; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_command_buffer_unmap_to_prt
+Plt_sceAmprAmmGetVirtualAddressRanges	site	0x08f68c80	16	ff25722748016879020000e950d8ffff	PLT wkQR9+xTFKY sceAmprAmmGetVirtualAddressRanges; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_get_virtual_address_ranges
+Plt_sceAmprAmmGiveDirectMemory	site	0x08f68c90	16	ff256a274801687a020000e940d8ffff	PLT Q07J7XpvhrU sceAmprAmmGiveDirectMemory; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_give_direct_memory
+Plt_sceAmprAmmSubmitCommandBuffer	site	0x08f68ca0	16	ff2562274801687b020000e930d8ffff	PLT lwS-7y3jcBI sceAmprAmmSubmitCommandBuffer; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_amm_submit_command_buffer
+Plt_sceKernelAprSubmitCommandBuffer	site	0x08f68ab0	16	ff255a284801685c020000e920daffff	PLT eE4Szl8sil8 sceKernelAprSubmitCommandBuffer; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_kernel_apr_submit_command_buffer
+Plt_sceKernelAprSubmitCommandBufferAndGetResult	site	0x08f68ac0	16	ff2552284801685d020000e910daffff	PLT ASoW5WE-UPo sceKernelAprSubmitCommandBufferAndGetResult; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_kernel_apr_submit_command_buffer_and_get_result
+Plt_sceKernelAprWaitCommandBuffer	site	0x08f68ad0	16	ff254a284801685e020000e900daffff	PLT rqwFKI4PAiM sceKernelAprWaitCommandBuffer; r152 native AMPR provider (stream/attach_ps5_native_ampr.py) -> skylinevice_ampr_kernel_apr_wait_command_buffer
+AmprAmmUnmapToPrtStub	function	0x002ed3a0	16	e9cbb8c708cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAmmMapAsPrtStub	function	0x002ed3b0	16	e99bb8c708cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferConstructorStub	function	0x04387680	16	e9eb14be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferDestructorStub	function	0x04387690	16	e9eb14be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferResetStub	function	0x043876a0	16	e9eb14be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferSetBufferStub	function	0x043876b0	16	e9eb14be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferGetBufferBaseAddressStub	function	0x043876c0	16	e9eb14be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferGetCurrentOffsetStub	function	0x043876d0	16	e9eb14be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferWaitOnCounterStub	function	0x043876e0	16	554889e54489c04189c889d1ba010000	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferWriteAddressStub	function	0x04387710	16	31c9e9c914be04cccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprCommandBufferWriteCounterStub	function	0x04387720	16	89d1ba010000004531c04531c9e9be14	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAprCommandBufferConstructStub	function	0x04387740	16	554889e553504889fbe82214be04488d	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAprCommandBufferDestructStub	function	0x04387770	16	554889e55350488d7718488d57204889	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAprCommandBufferReadFileStub	function	0x043877a0	16	554889e54883ec104889d04989c989f1	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+KernelAprResolveFilepathsWithPrefixStub	function	0x043877d0	16	4885ff0f94c04d85c0410f94c24108c2	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+KernelAprResolveFilepathsWithPrefixForEachStub	function	0x04387810	16	4885ff0f94c04d85c0410f94c24108c2	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+KernelAprGetFileStatStub	function	0x04387850	16	554889e5e84712be0485c078025dc3e8	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+KernelAprSubmitCommandBufferStub	function	0x04387880	16	554889e5e82712be0485c078025dc3e8	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+KernelAprSubmitCommandBufferAndGetResultStub	function	0x043878b0	16	554889e5e80712be0485c078025dc3e8	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+KernelAprWaitCommandBufferStub	function	0x043878e0	16	554889e5e8e711be0485c078025dc3e8	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAmmCommandBufferConstructStub	function	0x04387910	16	554889e553504889fbe862fdffff4889	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAmmCommandBufferDestructStub	function	0x04387930	16	554889e553504889fbe80213be044889	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAmmAllocatePaForPrtStub	function	0x04387950	16	e90b13be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAmmGetVirtualAddressRangesWrapper	function	0x04387960	16	488d7708488d5710488d4f18e90f13be	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAmmGiveDirectMemoryWrapper	function	0x04387980	16	e90b13be04cccccccccccccccccccccc	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+AmprAmmSubmitCommandBufferStub	function	0x04387990	16	4885ff7435554889e541574156535089	r152 title import stub (rel32 scan of the ELF text); IDA queue r152-ampr
+DestroyAppAprLane	function	0x083fa3b0	16	554889e5415653488d3de259b6054889	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+RecordAppAprFileRange	function	0x083fa4f0	16	554889e54c89c04989c8488b4d104889	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+PollAppAprLaneCompletion	function	0x083fa540	16	48837e18020f94c0c3cccccccccccccc	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+SubmitStreamingResidencyAndReads	function	0x083fa550	16	554889e54157415653504c8d76504889	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+RecordAppAprRangeBackingChanges	function	0x083fa640	16	554889e5415741564154538a053f4acf	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+RecordAppAprLaneInternalDependency	function	0x083fa6b0	16	554889e553504889f385d274228b5324	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+WaitAndRecycleAppAprLane	function	0x083fa720	16	554889e5535048837e18024889f37411	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+ReleaseStreamingRangeThroughAppAprLane	function	0x083fa800	16	8a058a48cf054889f784c0740c4883c7	r152 AppApr lane method (app archive device vtable 0A1B79D8/0A28F7B8); orchestrator q-r155/q-r157
+AppArchiveDeviceVtable	global	0x0a1b79d8	0		r152 vtable sharing the AppApr lane methods (+218..+278); ELF relocations
+AppArchiveDeviceVtableAlt	global	0x0a28f7b8	0		r152 vtable sharing the AppApr lane methods (+218..+278); ELF relocations

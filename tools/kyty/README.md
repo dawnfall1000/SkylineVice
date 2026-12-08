@@ -20,6 +20,12 @@ input replacements and owns the window, swapchain and pad input through SDL3.
 | `tools/kyty/svtrace_agc_table.py`, `svtrace_regnames.py` | regenerate the svtrace AGC import table and register/opcode names |
 | `crates/sv-pkgfs` | package reader (C ABI `sv_pkgfs.h`) linked by the Kyty build for `--pkg` |
 
+Plans with `skylinevice_ampr_*` imports (r152 native libSceAmpr provider) get the main ELF's GOT slots of
+those 23 NIDs rebound to the bridge trap `SvKytyAmprTrap`; the provider reaches Kyty only through the bridge
+accessors `skylinevice_apr_file_size_nid_no_patch`, `skylinevice_open_registered_apr_backing_range_nid_no_patch`,
+`skylinevice_read_apr_file_nid_no_patch` and `__error` (see [AMPR memory](../../docs/ps5-ampr-memory.md)).
+Rebuild Kyty with the updated bridge before booting such a plan.
+
 Plans with native Pad or UserService cuts require the arena's `sv_input_bind_kyty_users`
 export. Rebuild Kyty and restage the arena together; see the [input ABI](../../docs/input-native-abi.md).
 
