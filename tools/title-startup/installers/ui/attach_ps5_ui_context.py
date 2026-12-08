@@ -729,9 +729,13 @@ def build_viewport_draw_frontier(base, end_draw_iat=None):
     t.rel("0f85", "stock")
     t.emit("4883bba09b000000")
     t.rel("0f85", "stock")
-    # r125: the restore flush (00513832) draws through the same 01A1FFA0 owner
-    # (draw_chain walks to the ordered parent); no no-work-only admission.
-    t.rel("e9", "stock")
+    # r134: restored. This is not a guard on CPU code: it selects the trimmed CPU tail
+    # ("cpu_tail") for an empty range and stops where the stock continuation publishes
+    # material/commands to the console side. r125 replaced it by an unconditional jump to
+    # stock; that ran the console publication on our build and overwrote title heap memory
+    # at intro-movie start (2 of 5 boots: allocator free-list holding 0x3F800000, a UI
+    # string with a garbage pointer; 0 of 5 with this admission back).
+    _admit_no_work_draw(t)
     if end_draw_iat is not None:
         t.at("end_flush")
         t.emit("4c8b5d004d85db")               # end RBP

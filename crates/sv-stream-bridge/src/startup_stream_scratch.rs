@@ -106,11 +106,29 @@ struct Lease {
 
 impl Lease {
     fn matches_release(&self, owner: usize, segment: Segment, whole_result: bool) -> bool {
+        // r132: the block is identified by its owner, address and size. The title may hand a
+        // block on to a later request of the same stream (live: id 0x59ff6, block allocated at
+        // order 4690 released by the node of order 5202 while that node's own published block is
+        // another one); requiring the releasing node and order to be the allocating ones refused
+        // that release forever and the streaming aggregate never drained (main thread parked in
+        // WaitForRetailStreamingAggregateDrain 037B0640). Node, stream and order differences are
+        // observed, not refused. An exchange in flight still holds the block (native copy pending).
+        if self.owner == owner
+            && self.segment.address == segment.address
+            && (self.segment.node != segment.node
+                || self.segment.stream_id != segment.stream_id
+                || self.release_order_floor > segment.order)
+        {
+            let (lease, by) = (self.segment, segment);
+            sv_core::startup_guard_log::observe_once("stream scratch release by another request", (by.order as u64) << 32 | lease.order as u64, || {
+                format!(
+                    "block {:#x} ({:#x} bytes) of stream {:#x} order {} node {:#x} released by stream {:#x} order {} node {:#x}; released",
+                    lease.address, lease.bytes, lease.stream_id, lease.order, lease.node, by.stream_id, by.order, by.node
+                )
+            });
+        }
         self.owner == owner
             && !self.exchanging
-            && self.segment.node == segment.node
-            && self.segment.stream_id == segment.stream_id
-            && self.release_order_floor <= segment.order
             && self.segment.address == segment.address
             && if self.region >= RESOURCE_CLASS {
                 segment.bytes == self.segment.bytes
