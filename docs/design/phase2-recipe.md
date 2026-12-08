@@ -35,6 +35,10 @@ Worked examples: u16 lanes `a620096f`, slot table `4ed76c21`, default textures `
 4. **Reader that goes on to a console call** (AGC/AgcDriver import, console context at
    `fs:[0]-0x28`, command-buffer writes): leave its patch as it is and list it for phase 3 with
    the function, the console call it reaches and the resources it binds.
+   Calls into console acceleration-structure / PSR builders (`01364A80`
+   CreateRetailTriangleAccelerationStructureOwner, `01366FC0` BuildRetailBlasConfigurationAndCompaction,
+   `063F6350` UpdateRetailRtSceneInstances and their geometry-row writers such as `02C22A80`) are
+   console producers: their cuts stay and belong to the native RT owner; they are never class 2.
 5. **CPU-only declaration** (FXDB recipe, pass table, semantic ids, settings): stays.
 
 ## Rules

@@ -23,7 +23,26 @@
 //! * the streaming-feedback alias select `0134F8B4` (continues into
 //!   `sceAgcDcbWaitRegMem` / `RecordScheduledItemComputeDispatch`) takes its
 //!   native continuation for a native alias view, as before.
+//!
+//! And the console acceleration-structure producers, which belong to the
+//! native RT owner (crate `sv-rt`) and are never stock (r218):
+//!
+//! * `02C22A52` / `063EF5BA call 02C22A80 WriteRetailTriangleGeometryBuildRow`
+//!   (-> `01364A80 CreateRetailTriangleAccelerationStructureOwner`) are
+//!   skipped; the unit geometry's `+0x28` / `+0x18` stay null. Both callers
+//!   only return after the call;
+//! * `06401496 ReadBillboard32BlasGeometryChildren` decodes the BB32 shell's
+//!   engine records into the native BLAS input ([`billboard_blas_input`]) and
+//!   stops by name: its continuation reaches `064019E5 call 01366FC0
+//!   BuildRetailBlasConfigurationAndCompaction` and the RT scene registry is
+//!   not wired there.
+#[path = "startup_row180_billboard_blas.rs"]
+mod billboard_blas;
+pub(crate) use billboard_blas::BillboardBlasInput;
+
 use anyhow::{Result, ensure};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 use sv_core::startup_guard_log::effect_bridge_result;
 use sv_prim::startup_prim_rawview as rawview;
 
@@ -81,7 +100,61 @@ fn generated_lane(site: usize) -> Option<usize> {
     }
 }
 
+/// Decoded native BLAS input per (image, billboard cell), or the decoder
+/// refusal, with a per-cell decode generation.
+static BLAS: Mutex<BTreeMap<(usize, usize), (u64, std::result::Result<BillboardBlasInput, String>)>> =
+    Mutex::new(BTreeMap::new());
+
+/// Native BLAS input for the BB32 shell cell (`g_RetailBillboard32VertexShell`),
+/// decoded from its engine records at the last `06401496` visit.
+pub(crate) fn billboard_blas_input(image: usize, cell: usize) -> Result<BillboardBlasInput> {
+    let blas = BLAS.lock().unwrap_or_else(|e| e.into_inner());
+    match blas.get(&(image, cell)) {
+        Some((_, Ok(input))) => Ok(input.clone()),
+        Some((_, Err(why))) => anyhow::bail!("billboard BLAS input refused: {why}"),
+        None => anyhow::bail!("billboard cell {cell:#x} has no decoded BLAS input"),
+    }
+}
+
+fn decode_billboard_blas(image: usize, cell: usize, shell: usize) {
+    let mut blas = BLAS.lock().unwrap_or_else(|e| e.into_inner());
+    let generation = blas.get(&(image, cell)).map_or(1, |(generation, _)| generation + 1);
+    let decoded = billboard_blas::decode_shell(shell, generation).map_err(|e| format!("{e:#}"));
+    blas.insert((image, cell), (generation, decoded));
+}
+
+/// The two unit-geometry calls to 02C22A80 (02C22A52, 063EF5BA).
+fn as_row_site(site: usize) -> bool {
+    site == sv_core::sym!("Row180PhG2Void") || site == sv_core::sym!("Row180PhG2Void5")
+}
+
 fn operate(g: Guest, site: usize) -> Result<u32> {
+    if as_row_site(site) {
+        // Console triangle-AS row (02C22A80 -> 01364A80): never run.
+        return Ok(NATIVE);
+    }
+    if site == sv_core::sym!("ReadBillboard32BlasGeometryChildren") {
+        // RDX = the BB32 shell loaded at 064013D0 from 0BF2B008.
+        let shell = g.rdx();
+        if shell == 0 {
+            return Ok(STOCK);
+        }
+        let cell = sv_core::sym!("g_RetailBillboard32VertexShell");
+        decode_billboard_blas(g.image, cell, shell);
+        let blas = match billboard_blas_input(g.image, cell) {
+            Ok(input) => format!(
+                "native BLAS input ready ({} positions, {} triangles, generation {})",
+                input.positions.len(),
+                input.triangles.len(),
+                input.generation
+            ),
+            Err(why) => format!("{why:#}"),
+        };
+        anyhow::bail!(
+            "BB32 ray-scene geometry at {site:#x} needs the native RT owner: shell {shell:#x}; {blas}; \
+             064019E5 -> 01366FC0 BuildRetailBlasConfigurationAndCompaction is a console BLAS builder"
+        );
+    }
     if site == sv_core::sym!("EmitBillboardMaterialModePacket")
         || site == sv_core::sym!("EmitBillboardMeshDraw")
     {
@@ -166,5 +239,43 @@ mod tests {
         assert_eq!(operate(g, sv_core::sym!("EmitBillboardMeshDraw")).unwrap(), STOCK);
         assert_eq!(operate(g, sv_core::sym!("Row180PhG2InlineAnchor109")).unwrap(), STOCK);
         assert!(!native_root(g.image, 0).unwrap());
+    }
+
+    #[test]
+    fn console_as_rows_are_skipped_and_bb32_blas_stops_by_name() {
+        let mut spill = [0usize; 0x20];
+        let g = Guest { image: 0x7ff0_0000_0000, spill: spill.as_ptr() as usize };
+        assert_eq!(operate(g, sv_core::sym!("Row180PhG2Void")).unwrap(), NATIVE);
+        assert_eq!(operate(g, sv_core::sym!("Row180PhG2Void5")).unwrap(), NATIVE);
+        // RDX = 0: no BB32 shell, stock (the 064013DA branch never gets here).
+        let blas = sv_core::sym!("ReadBillboard32BlasGeometryChildren");
+        assert_eq!(operate(g, blas).unwrap(), STOCK);
+
+        // Engine-record-shaped shell: 3 vertices, one 16-bit triangle.
+        let mut vdata = Vec::new();
+        for c in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
+            vdata.extend_from_slice(&c.to_le_bytes());
+        }
+        let idata: Vec<u8> = [0u16, 1, 2].iter().flat_map(|i| i.to_le_bytes()).collect();
+        let mut layout = vec![0u8; 0x140];
+        layout[0x138..0x13c].copy_from_slice(&(3u32 << 10).to_le_bytes());
+        let mut vrec = vec![0u8; 0x48];
+        vrec[8..12].copy_from_slice(&3u32.to_le_bytes());
+        vrec[0xC..0xE].copy_from_slice(&12u16.to_le_bytes());
+        vrec[0x18..0x20].copy_from_slice(&(vdata.as_ptr() as usize).to_le_bytes());
+        vrec[0x40..0x48].copy_from_slice(&(layout.as_ptr() as usize).to_le_bytes());
+        let mut irec = vec![0u8; 0x48];
+        irec[8..12].copy_from_slice(&3u32.to_le_bytes());
+        irec[0xC..0xE].copy_from_slice(&2u16.to_le_bytes());
+        irec[0x18..0x20].copy_from_slice(&(idata.as_ptr() as usize).to_le_bytes());
+        let shell = [0usize, vrec.as_ptr() as usize, irec.as_ptr() as usize];
+        spill[6] = shell.as_ptr() as usize; // saved RDX at +48
+        let g = Guest { image: 0x7ff0_0000_0000, spill: spill.as_ptr() as usize };
+        let why = operate(g, blas).unwrap_err().to_string();
+        assert!(why.contains("native BLAS input ready (3 positions, 1 triangles"), "{why}");
+        let cell = sv_core::sym!("g_RetailBillboard32VertexShell");
+        let input = billboard_blas_input(g.image, cell).unwrap();
+        assert_eq!(input.positions[2], [0.0, 1.0, 0.0]);
+        assert_eq!(input.triangles, vec![[0, 1, 2]]);
     }
 }

@@ -13,6 +13,13 @@ startup_row180_ph_g2.rs). What remains:
 * the two row-181 grid routes at 025D33DE / 025D34E9 inside 025D3360: they are
   attach_ps5_row181_rest's arm (it expects this installer to place them) and
   now replay stock for every other shell.
+* console acceleration-structure producers (class 4, owned by native RT, never
+  class 2): the two unit-geometry calls to 02C22A80
+  WriteRetailTriangleGeometryBuildRow (-> 01364A80
+  CreateRetailTriangleAccelerationStructureOwner) are skipped (status 1), and
+  the BB32 ray-scene producer 06401496 decodes the native BLAS input from the
+  shell's engine records, then stops by name before 064019E5 -> 01366FC0
+  BuildRetailBlasConfigurationAndCompaction (status 0 only without a shell).
 """
 
 from pathlib import Path as _SV_Path
@@ -50,6 +57,20 @@ INLINE = (
 BILLBOARD_CALLS = (
     (sym("EmitBillboardMaterialModePacket"), "e8a5021c00"),
     (sym("EmitBillboardMeshDraw"), "e85141fbf9"),
+)
+
+# 02C22A80 fills a triangle build row from the unit geometry's +0x68/+0x70
+# records and calls 01364A80 (console BLAS owner), storing [a1+0x28]/[a1+0x18].
+# Both callers return right after the call; status 1 skips it, those two fields
+# stay null as before phase 2.
+AS_ROWS = (
+    (sym("Row180PhG2Void"), "e829000000"),  # trail/unit box geometry
+    (sym("Row180PhG2Void5"), "e8c13483fc"),  # InitUnitQuadGeometry
+)
+# BB32 ray-scene BLAS input (06401496 -> 064019E5 call 01366FC0): status 0
+# replays stock, anything else stops by name.
+BLAS = (
+    (sym("ReadBillboard32BlasGeometryChildren"), "488b4a08488b5210"),
 )
 
 # Parent ancestry anchors (checked but never overwritten).
@@ -122,6 +143,29 @@ def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarge
         replay = _StockCall(t.base + len(t.code))
         replay.stock_call(site, t.original)
         t.emit(replay.code)
+        fragment.extend(t.finish())
+
+    for site, raw in AS_ROWS:
+        t = begin(site, raw)
+        bridge(t, site)
+        t.emit("83f801")
+        t.rel("0f85", "reject")
+        t.restore()
+        t.resume()
+        t.at("stock")
+        t.restore()
+        replay = _StockCall(t.base + len(t.code))
+        replay.stock_call(site, t.original)
+        t.emit(replay.code)
+        fragment.extend(t.finish())
+
+    for site, raw in BLAS:
+        t = begin(site, raw)
+        bridge(t, site)
+        t.rel("e9", "reject")
+        t.at("stock")
+        t.restore()
+        t.replay()
         fragment.extend(t.finish())
 
     if row181_grid:
