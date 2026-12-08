@@ -1830,7 +1830,7 @@ mod tests {
                 (&*KEY650_OUTER_RETURNS as &[u32]).len(),
                 (&*BUFFER_RETURNS as &[u32]).len()
             ),
-            (94, 1, 92) // 0299_6277 moved to row-181 terrain_ped at integration
+            (96, 1, 92) // 0299_6277 moved to row-181 terrain_ped at integration; r85 +042384A5/04238E02
         );
     }
 
