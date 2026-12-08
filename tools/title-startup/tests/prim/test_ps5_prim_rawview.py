@@ -371,18 +371,22 @@ fn rtx5080_late_views_ranges_and_retirement() {
         v.retain_for_recording(&mut frames, frame).unwrap();
         let submitted = frames.submit(frame, vk::SubmitInfo::default()).unwrap();
         drop(v);
-        // Prior reuse: stock reuses the record; the old native range ends at entry.
+        // Prior reuse (r205): stock releases the prior record through 01BCBAB0 (0135E089) before reuse;
+        // the native range ends at that release cut, not at entry.
         set_spill(view); set_recipe(0, u32::MAX, 0x2a);
         assert_eq!(skylinevice_prim_rawview_entry(image, spill), 4);
+        assert!(acquire(image, view).unwrap().is_some(), "prior stays native until stock releases it");
+        assert_eq!(skylinevice_prim_rawview_retire(image, view), 1); // the 01BCBAB0 cut
         assert!(acquire(image, view).unwrap().is_none());
         set_recipe(0, 0x40000, 0x2a); // stock clamp result
         assert_eq!(skylinevice_prim_rawview_late(image, spill), 1);
         assert_eq!(acquire(image, view).unwrap().unwrap().range, size);
         assert_eq!(skylinevice_prim_rawview_retire(image, view), 1);
         assert_eq!(skylinevice_prim_rawview_retire(image, view), 0);
-        // Range beyond the backing takes the stock failure result.
+        // r205: a range beyond the backing keeps the stock record (observed), not native, never destroyed.
         set_spill(0); set_root(0x80000, 4, 3 << 7, 0, 3); set_recipe(0, 0x80000, 0x2a);
-        assert_eq!(skylinevice_prim_rawview_late(image, spill), 3);
+        assert_eq!(skylinevice_prim_rawview_late(image, spill), 1);
+        assert!(acquire(image, view).unwrap().is_none());
         // Raw byte kind 0x27: whole-root byte range, offset first*4*width.
         set_root(0x100, 4, 0x27 << 7, 0, 3); set_recipe(4, 1, 0);
         assert_eq!(skylinevice_prim_rawview_late(image, spill), 1);
@@ -405,10 +409,12 @@ fn rtx5080_late_views_ranges_and_retirement() {
         assert_eq!(skylinevice_prim_rawview_retire(image, view), 1);
         drop(immediate);
         set_recipe(0, 0, 0x2a);
-        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 3);
+        // r205: an empty range is a shape the owner does not serve: stock descriptor (observed).
+        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 0);
         assert!(acquire(image, view).unwrap().is_none());
         set_root(0x100, 4, 3 << 7, 1, 3);
-        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 2);
+        // Materialized deferred: stock CPU path, the 0135E0BD descriptor cut publishes.
+        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0);
         set_root(0x100, 4, 3 << 7, 0, 0xff);
         assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0);
         assert_eq!(skylinevice_prim_rawview_retire(image, view), 0);
@@ -433,8 +439,8 @@ fn rtx5080_late_views_ranges_and_retirement() {
         assert_eq!(*(view.wrapping_add(0x18) as *const u64), 0);
         assert_eq!(skylinevice_prim_rawview_retire(image, view), 1);
         drop(cascade_view);
-        set_recipe(0, 2, 0); // exercise the real backing-size failure path
-        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 3);
+        set_recipe(0, 2, 0); // range beyond the 4-byte backing: stock descriptor (r205), not a failure
+        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 0);
         assert!(acquire(image, view).unwrap().is_none());
         assert_eq!(*(view.wrapping_add(0x18) as *const u64), 0);
         *BACKING.lock().unwrap() = None;
@@ -450,7 +456,7 @@ fn rtx5080_late_views_ranges_and_retirement() {
         device.destroy_device(None);
         inst.destroy_instance(None);
     }
-    println!("late typed/raw views, aligned storage range, prior reuse, failure, generation, mixed stops, fence lease");
+    println!("late typed/raw views, aligned storage range, prior reuse at release, stock fallback, generation, mixed stops, fence lease");
 }
 '''
 

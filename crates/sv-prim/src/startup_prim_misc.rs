@@ -482,6 +482,12 @@ impl ViewOwner {
         Ok(self.descriptor(aux)?)
     }
 
+    /// Whole native root of an engine object (not a possibly clipped alias):
+    /// the buffer Arc (allocation identity and lease) and the logical size.
+    pub fn root_buffer(&self, object: usize) -> Option<(Arc<OwnedBuffer>, u64)> {
+        self.roots.get(&object).map(|root| (root.buffer.clone(), root.size))
+    }
+
     pub fn descriptor(&self, aux: usize) -> Result<Descriptor> {
         let view = self.views.get(&aux).context("no native alias for this auxiliary view")?;
         let buffer = self.roots.get(&view.obj).map(|root| root.buffer.handle());
@@ -1233,9 +1239,7 @@ pub fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
 /// GPU work continues pinning the exact allocation if the object is recycled.
 pub fn copy_root(image: usize, object: usize) -> Result<Option<(Arc<OwnedBuffer>, u64)>> {
     let state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
-    Ok(state.as_ref().filter(|o| o.image == image).and_then(|owner| {
-        owner.roots.get(&object).map(|root| (root.buffer.clone(), root.size))
-    }))
+    Ok(state.as_ref().filter(|o| o.image == image).and_then(|owner| owner.root_buffer(object)))
 }
 
 /// Device teardown (renderer pool drop, device idle, pool lock held: do not

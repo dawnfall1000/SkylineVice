@@ -596,6 +596,15 @@ pub fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
     Ok(with_pool(image, |pool| Ok(pool.owner.descriptor(aux).ok()))?.flatten())
 }
 
+/// Whole native root placed by this owner for the engine root object `object`
+/// (raw-view root front, `startup_prim_rawview::resolve_root`).
+pub fn copy_root(
+    image: usize,
+    object: usize,
+) -> Result<Option<(std::sync::Arc<sv_vkcore::vk_buffers::OwnedBuffer>, u64)>> {
+    Ok(with_pool(image, |pool| Ok(pool.owner.root_buffer(object)))?.flatten())
+}
+
 /// Lazily create the texel view of a typed alias (UNIFORM texel role). `None`
 /// when the alias is not typed, the root is unbacked, the format lacks
 /// `UNIFORM_TEXEL_BUFFER` or the element count exceeds `maxTexelBufferElements`:
