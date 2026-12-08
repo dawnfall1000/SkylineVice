@@ -2,6 +2,7 @@
 
 #include "common/subsystems.h"
 #include "kytyGitVersion.h"
+#include "trace/svtrace.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +28,9 @@ namespace Common {
 	// graphics driver then waits forever for driver threads that no longer exist, and the
 	// process can neither finish nor be terminated (it keeps its whole commit). Terminate
 	// without running any destructor.
+	// TerminateProcess skips atexit, so the trace writer is flushed here: the probe records
+	// just before a fatal stop are the ones that matter.
+	SvTrace::Flush();
 	TerminateProcess(GetCurrentProcess(), 321);
 #endif
 	std::_Exit(321);

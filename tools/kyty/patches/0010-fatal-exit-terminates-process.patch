@@ -1,8 +1,14 @@
 diff --git a/src/common/assert.cpp b/src/common/assert.cpp
-index 9425501..97443d1 100644
+index 9425501..51ef905 100644
 --- a/src/common/assert.cpp
 +++ b/src/common/assert.cpp
-@@ -7,6 +7,11 @@
+@@ -2,11 +2,17 @@
+ 
+ #include "common/subsystems.h"
+ #include "kytyGitVersion.h"
++#include "trace/svtrace.h"
+ 
+ #include <cstdio>
  #include <cstdlib>
  #include <fmt/format.h>
  
@@ -14,7 +20,7 @@ index 9425501..97443d1 100644
  namespace Common {
  
  [[noreturn]] static void DbgReport(const char* title, std::string_view text, const char* file,
-@@ -15,6 +20,15 @@ namespace Common {
+@@ -15,6 +21,18 @@ namespace Common {
  	                                      title, text, file, line));
  	Subsystems::EmergencyShutdownActive();
  	std::fflush(nullptr);
@@ -25,6 +31,9 @@ index 9425501..97443d1 100644
 +	// graphics driver then waits forever for driver threads that no longer exist, and the
 +	// process can neither finish nor be terminated (it keeps its whole commit). Terminate
 +	// without running any destructor.
++	// TerminateProcess skips atexit, so the trace writer is flushed here: the probe records
++	// just before a fatal stop are the ones that matter.
++	SvTrace::Flush();
 +	TerminateProcess(GetCurrentProcess(), 321);
 +#endif
  	std::_Exit(321);
