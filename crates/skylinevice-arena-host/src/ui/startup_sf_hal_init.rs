@@ -537,10 +537,22 @@ pub(crate) fn check_begin_frame_hal(guest: &impl Guest, ids: FrameIds, hal: usiz
     let kill = guest.word(hal + HAL_KILL_LIST)?;
     ensure!(kill != 0, "HAL {hal:#x} has no render-target kill list [+240]");
     let first = guest.word(kill + 0x48)?;
-    ensure!(
-        first == kill + 0x38,
-        "HAL {hal:#x} render-target kill list {kill:#x} is not empty (first {first:#x}): its releases have no mapped owner"
-    );
+    if first != kill + 0x38 {
+        // Diagnostic detail for the unmapped drain (01A1E8BE..01A1E9B2): entry, its held
+        // object [+18], the sub-list node [+30] and that node's object with its [+50] target.
+        let w = |a: usize| guest.word(a).unwrap_or(0);
+        let (e18, node) = (w(first + 0x18), w(first + 0x30));
+        let obj = if node != first + 0x28 { w(node + 0x18) } else { 0 };
+        let d50 = if obj != 0 { w(obj + 0x50) } else { 0 };
+        let vt = |o: usize| if o != 0 { w(o) } else { 0 };
+        let slot = |o: usize, off: usize| if vt(o) != 0 { w(vt(o) + off) } else { 0 };
+        anyhow::bail!(
+            "HAL {hal:#x} render-target kill list {kill:#x} is not empty (first {first:#x}): its releases have no mapped owner \
+             [entry vt {:#x} next {:#x} +18 {e18:#x} (vt {:#x}) +20 {:#x} sublist head {:#x} node {node:#x} (next {:#x}) obj {obj:#x} (vt {:#x}, words {:#x} {:#x} {:#x} {:#x}) obj+50 {d50:#x} (vt {:#x} slot+18 {:#x} slot+8 {:#x})]",
+            vt(first), w(first + 8), vt(e18), w(first + 0x20), first + 0x28, w(node + 8), vt(obj),
+            w(obj + 8), w(obj + 0x10), w(obj + 0x18), w(obj + 0x20), vt(d50), slot(d50, 0x18), slot(d50, 8)
+        );
+    }
     let head = hal + HAL_NOTIFY_HEAD;
     let mut node = guest.word(hal + HAL_NOTIFY_FIRST)?;
     for _ in 0..NOTIFY_LIMIT {
