@@ -139,7 +139,6 @@ struct State {
     shadows: HashMap<usize, HalShadow>,
     streams: Option<Streams>,
     routes: HashMap<RouteKey, SvRoute<DrawKey>>,
-    readiness: Option<Arc<EffectReadiness>>,
     draws: u64,
 }
 
@@ -247,41 +246,84 @@ fn pass_link(image: usize, pass: usize) -> Result<(binder::PassUserData, Vec<dra
 }
 
 /// The mounted FXDB pass of the material's linked pass object.
-fn locate(readiness: &EffectReadiness, material: &SfChildMaterial) -> Result<(&'static str, usize, usize)> {
-    let bytes = readiness.catalog().bytes();
-    for entry in readiness.effects() {
-        let name = std::str::from_utf8(&bytes[entry.name.clone()]).unwrap_or("");
-        if !name.starts_with("scaleform") {
-            continue;
-        }
-        for technique in &entry.techniques {
-            if technique.ordinal != usize::from(material.technique) {
-                continue;
-            }
-            for variation in 0..technique.passes.len() {
-                if unsafe { draws::bound_pass_is(material.effect, technique.ordinal, variation, material.pass) } {
-                    entry.pass(technique.ordinal, variation).context("FXDB technique without its pass")?;
-                    let name: &'static str = Box::leak(name.to_owned().into_boxed_str());
-                    return Ok((name, technique.ordinal, variation));
-                }
-            }
-        }
-    }
-    bail!(
-        "Scaleform pass {:#x} (effect {:#x}, technique {}) is not a mounted scaleform FXDB pass",
-        material.pass,
-        material.effect,
-        material.technique
-    )
+/// FXDB identity of the material's bound pass: (readiness, effect name, technique, variation).
+///
+/// r89: the effect comes from the pass object's owner, never from a technique
+/// ordinal search. Every Scaleform effect numbers its techniques from 0, so the
+/// first `scaleform*` effect with `material.technique` is usually the wrong one:
+/// r89a bound `scaleform_shaders_base2` t24 SF_BatchVertexEAlpha (VS 0-102 /
+/// PS 1-119, the stock first draw) and lowered `scaleform_shaders_base` t24
+/// SF_TexTGCxformAcEAlpha (PS 1-111) against the real pass's link.
+pub(super) fn locate(image: usize, material: &SfChildMaterial) -> Result<(Arc<EffectReadiness>, &'static str, usize, usize)> {
+    let (name, ready, effect_ordinal, pass_ordinal) =
+        crate::startup_output::startup_row180_passtables::native_pass_identity(image, material.pass).with_context(|| {
+            format!(
+                "Scaleform pass {:#x} (effect {:#x}, key {:#x}, row {}, technique {}, pass {}) is not a native FXDB pass handle",
+                material.pass, material.effect, material.key, material.row, material.technique, material.pass_index
+            )
+        })?;
+    let (technique, variation) =
+        resolve_pass(&ready, name, effect_ordinal, pass_ordinal, usize::from(material.technique), usize::from(material.pass_index))?;
+    Ok((ready, name, technique, variation))
 }
 
-fn readiness() -> Result<Arc<EffectReadiness>> {
-    if let Some(r) = STATE.with_borrow(|s| s.readiness.clone()) {
-        return Ok(r);
+/// Technique/variation of pass `pass_ordinal` of effect `effect_ordinal` in `ready`.
+/// The technique must be the material's and its pass range must start at the
+/// material's pass index (the technique word the stock selector read).
+pub(super) fn resolve_pass(
+    ready: &EffectReadiness,
+    name: &str,
+    effect_ordinal: usize,
+    pass_ordinal: usize,
+    technique: usize,
+    pass_index: usize,
+) -> Result<(usize, usize)> {
+    let entry = ready
+        .effects()
+        .iter()
+        .find(|e| e.ordinal == effect_ordinal)
+        .with_context(|| format!("{name}: effect ordinal {effect_ordinal} left the mounted readiness"))?;
+    let actual = std::str::from_utf8(&ready.catalog().bytes()[entry.name.clone()]).unwrap_or("");
+    ensure!(actual == name, "pass registry names {name} for effect ordinal {effect_ordinal}, readiness has {actual}");
+    let t = entry
+        .techniques
+        .iter()
+        .find(|t| t.ordinal == technique)
+        .with_context(|| format!("{name} has no technique {technique}"))?;
+    ensure!(
+        t.passes.start == pass_index && t.passes.contains(&pass_ordinal),
+        "{name} technique {technique} covers passes {:?}; the material selected pass {pass_index} and bound pass {pass_ordinal}",
+        t.passes
+    );
+    let variation = pass_ordinal - t.passes.start;
+    entry.pass(technique, variation).with_context(|| format!("{name} technique {technique} without its pass {variation}"))?;
+    Ok((technique, variation))
+}
+
+/// The 01A1FFA0 caller of this draw frame, by its ELF return word.
+pub(super) fn route_name(image: usize, draw_rbp: usize) -> String {
+    // SAFETY: `draw_rbp` is the live 01A1FFA0 frame of the current op.
+    let ret = unsafe { rd::<usize>(draw_rbp + 8) }.wrapping_sub(image + PE);
+    match ret {
+        0x0051_28E2 => "viewport batch flush 005128E2".to_owned(),
+        0x0051_3FC8 => "ordered ring 00513FC8".to_owned(),
+        0x01A1_FE96 => "complex mesh 01A1FE96".to_owned(),
+        other => format!("unknown caller {other:#010x}"),
     }
-    let r = crate::startup_output::startup_full_effect_mount::effect_readiness("scaleform_shaders_base2")?;
-    STATE.with_borrow_mut(|s| s.readiness = Some(r.clone()));
-    Ok(r)
+}
+
+/// Program ids of a graphics pass, for refusal messages (`VS f-o / PS f-o`).
+pub(super) fn program_ids(stages: &PassStages) -> String {
+    match stages {
+        PassStages::Graphics { vertex, fragment, .. } => format!(
+            "VS {}-{} / PS {}",
+            vertex.family,
+            vertex.ordinal,
+            fragment.map_or_else(|| "none".to_owned(), |f| format!("{}-{}", f.family, f.ordinal))
+        ),
+        PassStages::Unlowered(reason) => format!("unlowered ({reason})"),
+        _ => "non-graphics pass".to_owned(),
+    }
 }
 
 fn enabled_features() -> Result<crate::vk_device::EnabledShaderFeatures> {
@@ -319,16 +361,24 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         });
         ensure!(declaration != 0, "Scaleform draw without a vertex declaration (01A20E69)");
 
-        let readiness = readiness()?;
-        let (effect, technique, variation) = locate(&readiness, &material)?;
+        let (readiness, effect, technique, variation) = locate(image, &material)?;
         let pass_stages: &PassStages = &readiness
             .effect(effect)
             .and_then(|entry| entry.pass(technique, variation))
             .context("located Scaleform pass vanished")?
             .stages;
+        // Every refusal past this point names the material, the FXDB pass and its programs.
+        let identity = format!(
+            "{effect} technique {technique}.{variation} (key {:#x}, row {}, pass {}, {}), route {}",
+            material.key,
+            material.row,
+            material.pass_index,
+            program_ids(pass_stages),
+            route_name(image, rbp)
+        );
         let route_key: RouteKey = (effect, technique, variation);
         let enabled = enabled_features()?;
-        let (user, slots) = pass_link(image, material.pass)?;
+        let (user, slots) = pass_link(image, material.pass).with_context(|| identity.clone())?;
         let target = ordered_ui_target(image, parent)?;
         ensure!(target.renderer().get() == hal, "Scaleform draw on a foreign ordered renderer");
         // r78: the HAL draws into the top of its surface stack; only the BeginDisplay
@@ -402,7 +452,8 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
             native_draw(route, &device, &readiness, pass_stages, &user, &slots, &batch, &constants, &mut |bytes| {
                 draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)
             })
-        })?;
+        })
+        .with_context(|| identity.clone())?;
         record(image, parent, &draw)?;
         let stride = batch.stride;
         let n = STATE.with_borrow_mut(|s| {
@@ -411,7 +462,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         });
         if n <= 64 || n % 1024 == 0 {
             sv_core::startup_guard_log::log_now(&format!(
-                "SkylineVice sf-hal draw #{n}: {effect}/{technique}.{variation} count {count} first {first_index} stride {} colour id {colour} blend {:?}/{:?} batch {rbx:#x} entry {entry:#x}",
+                "SkylineVice sf-hal draw #{n}: {identity} count {count} first {first_index} stride {} colour id {colour} blend {:?}/{:?} batch {rbx:#x} entry {entry:#x}",
                 stride, blend.src_color_blend_factor, blend.dst_color_blend_factor
             ));
         }

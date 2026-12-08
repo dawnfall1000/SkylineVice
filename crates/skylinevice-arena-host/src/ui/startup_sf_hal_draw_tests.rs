@@ -584,3 +584,154 @@ fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
     eprintln!("sf-hal stock replay: draw {} ({count} indices, {} vertices), {} pixels within {worst} of the stock image", seq(draws[at]), vlen / 16, w * h);
     Ok(())
 }
+
+
+// ------------------------------------------------------------------ r89
+// The engine's material chain, replayed offline from the retail ELF bytes and
+// the mounted FXDB, for every selector the menu batches use. A missing table
+// entry, a wrong technique or an incomplete binder plan fails here, not in a boot.
+
+const ELF: &str = "D:/SkylineVice/_decomp/ps5-retail/eboot.elf";
+/// `01A23904`: jpt_1A2390B, selectors 0x1001..=0x10D8 (`lea eax,[rsi-1001h]`).
+const SELECTOR_JUMPS: u64 = 0x09D5_EE00;
+/// `01A239B0`: u32 effect row per key - 0x64 (span 0x349).
+const EFFECT_ROWS: u64 = 0x09EB_BF90;
+/// `01A24287`: u32 technique name hash per key (bound 0x3AD), looked up by
+/// `0299AFC1..E3` in the effect's `+C80` hash array; the index is `entry.b8`.
+const TECHNIQUE_KEYS: u64 = 0x09EB_9368;
+
+struct Elf(Vec<u8>, Vec<(u64, u64, u64)>);
+impl Elf {
+    fn open() -> Option<Self> {
+        let raw = std::fs::read(ELF).ok()?;
+        let phoff = u64::from_le_bytes(raw[0x20..0x28].try_into().ok()?) as usize;
+        let count = u16::from_le_bytes(raw[0x38..0x3a].try_into().ok()?) as usize;
+        let loads = (0..count)
+            .map(|i| &raw[phoff + 56 * i..phoff + 56 * (i + 1)])
+            .filter(|h| u32::from_le_bytes(h[0..4].try_into().unwrap()) == 1)
+            .map(|h| {
+                let q = |o: usize| u64::from_le_bytes(h[o..o + 8].try_into().unwrap());
+                (q(16), q(8), q(32)) // vaddr, offset, filesz
+            })
+            .collect();
+        Some(Self(raw, loads))
+    }
+    fn bytes(&self, va: u64, n: usize) -> &[u8] {
+        let (v, o, _) = self.1.iter().find(|(v, _, f)| (*v..v + f).contains(&va)).expect("file-backed VA");
+        let at = (o + va - v) as usize;
+        &self.0[at..at + n]
+    }
+    fn u32(&self, va: u64) -> u32 {
+        u32::from_le_bytes(self.bytes(va, 4).try_into().unwrap())
+    }
+    /// `01A2390B`: the jump target must be `mov r12d, imm32` (41 BC imm32).
+    fn key(&self, selector: u32) -> u32 {
+        let index = u64::from(selector - 0x1001);
+        let rel = self.u32(SELECTOR_JUMPS + 4 * index) as i32;
+        let target = SELECTOR_JUMPS.wrapping_add_signed(i64::from(rel));
+        let code = self.bytes(target, 6);
+        assert_eq!(&code[..2], &[0x41, 0xbc], "selector {selector:#x}: jump target {target:#x} is not mov r12d");
+        u32::from_le_bytes(code[2..6].try_into().unwrap())
+    }
+    fn row(&self, key: u32) -> u32 {
+        key.checked_sub(0x64).filter(|i| *i <= 0x349).map_or(0, |i| self.u32(EFFECT_ROWS + 4 * u64::from(i)))
+    }
+}
+
+/// The runtime readiness: the whole init FXDB, every effect (what
+/// `startup_full_effect_mount::effect_readiness` hands the draw owner).
+fn full_readiness(path: &std::path::Path) -> Result<EffectReadiness> {
+    let bytes = std::fs::read(path)?;
+    let name = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
+    let catalog = decode_mode_zero(
+        MountedMember { expected_path: name, opened_path: name, logical_len: bytes.len(), extended_stages: false },
+        bytes.into(),
+    )?;
+    Ok(EffectReadiness::build(Arc::new(catalog), false)?)
+}
+
+/// Menu selectors at this screen (stock r14 material probe 0x1005/0x100D; capture
+/// flip 3000: 1x VS 0-102/PS 1-119, 12x VS 0-106/PS 1-127), with the effect of
+/// their HAL row (row 0 = scaleform_shaders_base, row 2 = scaleform_shaders_base2:
+/// census r24-g10 join, r89a 'served scaleform_shaders_base2' from 01A23F66).
+const MENU_SELECTORS: [(u32, u32, u32, &str, &str, u32, u32); 3] = [
+    (0x1005, 0x20, 0, "scaleform_shaders_base", "SF_VertexEAlpha", 54, 119),
+    (0x100d, 0xe0, 2, "scaleform_shaders_base2", "SF_BatchVertexEAlpha", 102, 119),
+    (0x100e, 0xe8, 2, "scaleform_shaders_base2", "SF_BatchVertexCxformEAlpha", 106, 127),
+];
+
+#[test]
+fn every_menu_selector_resolves_and_plans_from_the_engine_chain() -> Result<()> {
+    let (Some(path), Some(elf)) = (fixture_fxdb(), Elf::open()) else { return Ok(()) };
+    let ready = full_readiness(&path)?;
+    let bytes = ready.catalog().bytes();
+    for (selector, key, row, effect, technique_name, vs, ps) in MENU_SELECTORS {
+        assert_eq!(elf.key(selector), key, "selector {selector:#x}");
+        assert_eq!(elf.row(key), row, "key {key:#x}");
+        let hash = elf.u32(TECHNIQUE_KEYS + 4 * u64::from(key));
+        let entry = ready.effect(effect).with_context(|| format!("{effect} not in the init FXDB"))?;
+        // 0299AFCA: first technique whose name hash equals the key's.
+        let technique = entry
+            .techniques
+            .iter()
+            .find(|t| sv_effects::startup_effect_db::name_hash(&bytes[t.name.clone()]) == hash)
+            .with_context(|| format!("{effect}: no technique hashes to {hash:08x} (key {key:#x})"))?;
+        assert_eq!(&bytes[technique.name.clone()], technique_name.as_bytes());
+        let first = technique.passes.start;
+        // The draw owner's identity: the pass registry names (effect, pass ordinal).
+        let (t, variation) = resolve_pass(&ready, effect, entry.ordinal, first, technique.ordinal, first)?;
+        assert_eq!((t, variation), (technique.ordinal, 0));
+        let pass = entry.pass(t, variation).context("pass")?;
+        assert_eq!(program_ids(&pass.stages), format!("VS 0-{vs} / PS 1-{ps}"), "{effect} {technique_name}");
+        // Linker output + lowered programs -> complete binder plan.
+        let mut ids = HashMap::new();
+        let link = crate::startup_native_pass_slots::link_graphics_pass(&ready, entry, effect, pass.ordinal, &mut |class, hash| {
+            let next = ids.len() as u16 + 1;
+            *ids.entry((class, hash)).or_insert(next)
+        })?;
+        let user = binder::PassUserData::from_link_bytes(link.user)?;
+        let slots = link.keys();
+        let route: SvRoute<DrawKey> = SvRoute::from_pass(&ready, effect, t, variation, &pass.stages, Default::default())?;
+        let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
+        let plan = binder::plan(&user, &slots, &programs).with_context(|| format!("{effect} {technique_name}"))?;
+        plan.require_complete().with_context(|| format!("{effect} {technique_name}"))?;
+        eprintln!(
+            "r89 selector {selector:#x} key {key:#x} row {row} -> {effect} t{t}.{variation} {technique_name} {}: {} bindings, slots {slots:?}",
+            program_ids(&pass.stages),
+            plan.bindings.len()
+        );
+        // The stock menu draws bind no image or sampler (capture: tex [], samplers []).
+        assert!(
+            slots.iter().all(|k| k.table == Table::F),
+            "{effect} {technique_name}: non-constant slot {slots:?}"
+        );
+    }
+    Ok(())
+}
+
+/// r89a: the bound pass was base2 t24 (PS 1-119); an ordinal search over the
+/// scaleform effects found base t24 (PS 1-111, a textured TexTG pass) first.
+/// The registry identity must select base2, and a pass outside the material's
+/// technique range must be refused.
+#[test]
+fn bound_pass_identity_is_not_a_technique_ordinal_search() -> Result<()> {
+    let Some(path) = fixture_fxdb() else { return Ok(()) };
+    let ready = full_readiness(&path)?;
+    let base = ready.effect("scaleform_shaders_base").context("base")?;
+    let base2 = ready.effect("scaleform_shaders_base2").context("base2")?;
+    let first_scaleform = ready
+        .effects()
+        .iter()
+        .find(|e| ready.catalog().bytes()[e.name.clone()].starts_with(b"scaleform"))
+        .context("no scaleform effect")?;
+    assert_eq!(first_scaleform.ordinal, base.ordinal, "the old search's first candidate");
+    let ordinal_hit = base.pass(24, 0).context("base t24")?;
+    assert_eq!(program_ids(&ordinal_hit.stages), "VS 0-50 / PS 1-111");
+    let t24 = base2.techniques.iter().find(|t| t.ordinal == 24).context("base2 t24")?;
+    let (t, v) = resolve_pass(&ready, "scaleform_shaders_base2", base2.ordinal, t24.passes.start, 24, t24.passes.start)?;
+    assert_eq!(program_ids(&base2.pass(t, v).context("pass")?.stages), "VS 0-102 / PS 1-119");
+    assert!(resolve_pass(&ready, "scaleform_shaders_base", base2.ordinal, t24.passes.start, 24, t24.passes.start).is_err());
+    assert!(resolve_pass(&ready, "scaleform_shaders_base2", base2.ordinal, t24.passes.start + 999, 24, t24.passes.start).is_err());
+    assert!(resolve_pass(&ready, "scaleform_shaders_base2", base2.ordinal, t24.passes.start, 23, t24.passes.start).is_err());
+    Ok(())
+}
