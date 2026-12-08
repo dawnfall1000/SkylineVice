@@ -8,7 +8,7 @@
 //! the self-identifying "untranslated class-6 store" message.
 use super::{
     BANK_RVA, LEASES, PRIMARY_POOL, SCRATCH_ALLOCATOR, SLOT_BYTES, SLOT_LIMIT, STREAMING_MEMORY,
-    ScratchClass, ScratchReadLease,
+    Lease, ScratchClass, ScratchReadLease, observe_region,
 };
 use anyhow::{Context, Result, ensure};
 use std::num::NonZeroUsize;
@@ -129,6 +129,33 @@ fn word(bytes: &[u8], offset: usize) -> usize {
     usize::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap())
 }
 
+/// The span for row `index` (class by index: CPU spans first, then class 6) must be the
+/// exact live block of this node and generation, recorded at allocation with that class
+/// (the class splits the pinned spans into the CPU and class-6 consumers). The row's
+/// first qword is only the relocation base for serialized pointers; it is not checked.
+#[allow(clippy::too_many_arguments)]
+fn source_lease_matches(
+    lease: &Lease,
+    class: ScratchClass,
+    allocator: usize,
+    node: usize,
+    stream_id: u32,
+    base: usize,
+    callback_order: u64,
+    bytes: usize,
+) -> bool {
+    !lease.read_pinned
+        && lease.class == class
+        && lease.owner == allocator
+        && lease.segment.node == node
+        && lease.segment.stream_id == stream_id
+        && lease.segment.address == base
+        && lease.segment.order <= callback_order
+        && bytes != 0
+        && bytes as u64 == lease.logical_bytes
+        && bytes as u64 <= lease.reservation.requested_bytes
+}
+
 /// # Safety
 /// Call only from the pinned store callback (08AE5506) with live guest records.
 pub unsafe fn pin_dictionary(
@@ -229,21 +256,14 @@ pub unsafe fn pin_dictionary(
             .live
             .get(&base)
             .context("TXD source lease unavailable")?;
+        observe_region("stream scratch txd pin region", lease, region as u64, index);
         ensure!(
-            !lease.read_pinned
-                && class.regions().contains(&region)
-                && lease.region == region
-                && lease.owner == allocator
-                && lease.segment.node == node.addr()
-                && lease.segment.stream_id == stream_id
-                && lease.segment.address == base
-                && lease.segment.order <= callback_order
+            source_lease_matches(lease, class, allocator, node.addr(), stream_id, base, callback_order, bytes)
                 && *order.get_or_insert(lease.segment.order) == lease.segment.order
-                && bytes != 0
-                && bytes as u64 == lease.logical_bytes
-                && bytes as u64 <= lease.reservation.requested_bytes
                 && !checked.iter().any(|&(address, _, _, _)| address == base),
-            "TXD source lease does not match the current relocation generation"
+            "TXD source lease does not match the current relocation generation: row {index} region {region:#x} base {base:#x} bytes {bytes:#x}; lease class {:?} region {:#x} node {:#x} id {:#x} order {} logical {:#x} requested {:#x} pinned {}",
+            lease.class, lease.region, lease.segment.node, lease.segment.stream_id, lease.segment.order,
+            lease.logical_bytes, lease.reservation.requested_bytes, lease.read_pinned
         );
         let backing = memory
             .cpu_bytes(lease.reservation.id)
@@ -292,6 +312,41 @@ mod tests {
     use super::super::{Lease, Segment, CPU_CLASS, RESOURCE_CLASS};
     use super::*;
     use crate::streaming_memory::{Access, PAGE_BYTES, RangeRequest};
+
+    #[test]
+    fn region_zero_source_lease_matches_by_recorded_class() {
+        let mut memory = crate::streaming_memory::StartupStreamingMemory::<std::convert::Infallible>::new();
+        memory.initialize(PAGE_BYTES * 2).unwrap();
+        let owner = memory.owner_mut().unwrap();
+        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
+        let lane = bank.reserve_shared_lane().unwrap();
+        let reservation = owner
+            .reserve(RangeRequest { bytes: 0x2000, alignment: PAGE_BYTES, access: Access::Cpu })
+            .unwrap();
+        let segment = Segment { node: 0x200, stream_id: 0x36e7, order: 2851, address: 0x40000, bytes: 0x2000 };
+        let mut lease = Lease {
+            owner: 0x100,
+            segment,
+            region: 0,
+            class: ScratchClass::ResourceStaging,
+            logical_bytes: 0x2000,
+            reservation,
+            lane,
+            release_order_floor: 2851,
+            read_pinned: false,
+            exchanging: false,
+        };
+        let check = |lease: &Lease, class| {
+            source_lease_matches(lease, class, 0x100, 0x200, 0x36e7, 0x40000, 2851, 0x2000)
+        };
+        assert!(check(&lease, ScratchClass::ResourceStaging));
+        assert!(!check(&lease, ScratchClass::Cpu));
+        lease.class = ScratchClass::Cpu;
+        assert!(check(&lease, ScratchClass::Cpu));
+        lease.read_pinned = true;
+        assert!(!check(&lease, ScratchClass::Cpu));
+        let _ = (CPU_CLASS, RESOURCE_CLASS);
+    }
 
     #[test]
     fn relocation_rows_follow_the_stock_first_match() {

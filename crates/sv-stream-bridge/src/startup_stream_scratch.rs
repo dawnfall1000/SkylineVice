@@ -145,10 +145,7 @@ impl Lease {
             && !self.exchanging
             && self.segment.address == segment.address
             && if self.class == ScratchClass::ResourceStaging {
-                // A small class-6 row is allocated at stock's 0x100 granularity
-                // ((bytes + 255) & 0x1F00) and may be released at its 16-byte size.
-                segment.bytes == self.segment.bytes
-                    || (self.segment.bytes <= SMALL_LIMIT && segment.bytes == self.logical_bytes)
+                class6_release_size(self.segment, self.logical_bytes, segment.bytes)
             } else {
                 release_size_matches(
                     self.segment.bytes,
@@ -158,6 +155,36 @@ impl Lease {
                 )
             }
     }
+}
+
+/// Class-6 release size. A row of <= 0x800 bytes is allocated at stock's 0x100
+/// granularity ((bytes + 255) & 0x1F00); the stock release function is not decompiled,
+/// so a small block is matched exactly, by its 16-rounded logical size, or by the same
+/// 0x100 rounding, and the matching form is logged once per stream for verification.
+fn class6_release_size(allocated: Segment, logical: u64, released: u64) -> bool {
+    if allocated.bytes > SMALL_LIMIT {
+        return released == allocated.bytes;
+    }
+    let form = if released == allocated.bytes {
+        "exact"
+    } else if released == logical {
+        "logical"
+    } else if released != 0
+        && stock_allocation_size(ScratchClass::ResourceStaging, released) == allocated.bytes
+    {
+        "rounded"
+    } else {
+        return false;
+    };
+    sv_core::startup_guard_log::observe_once(
+        "stream scratch class-6 small release size",
+        u64::from(allocated.stream_id),
+        || format!(
+            "stream {:#x} block {:#x}: class-6 small release of {released:#x} bytes matched the {form} form (allocated {:#x}, logical {logical:#x})",
+            allocated.stream_id, allocated.address, allocated.bytes
+        ),
+    );
+    true
 }
 
 fn release_size_matches(allocated: u64, logical: u64, released: u64, whole_result: bool) -> bool {
@@ -192,6 +219,24 @@ fn stock_allocation_size(class: ScratchClass, bytes: u64) -> u64 {
         ScratchClass::Cpu => (bytes + 15) & 0x1ff0,
         ScratchClass::ResourceStaging => (bytes + 255) & 0x1f00,
     }
+}
+
+/// The row's first qword is not an input of stock allocation (08ADFE40), so no native
+/// reader may depend on it: a difference from the lease's recorded allocation row is
+/// observed once per (reader, class) and otherwise ignored; the lease's recorded class
+/// (by row index at allocation) is what selects native behaviour.
+fn observe_region(reader: &'static str, lease: &Lease, region: u64, row: usize) {
+    if lease.region == region && lease.class.regions().contains(&region) {
+        return;
+    }
+    sv_core::startup_guard_log::observe_once(
+        reader,
+        u64::from(lease.class == ScratchClass::Cpu) << 1 | u64::from(region == 0),
+        || format!(
+            "stream {:#x} order {} row {row} block {:#x}: row region {region:#x}, lease allocated from region {:#x} as {:?}; using the recorded class",
+            lease.segment.stream_id, lease.segment.order, lease.segment.address, lease.region, lease.class
+        ),
+    );
 }
 
 /// Former ranges of released leases kept for the unowned-release observation.
@@ -357,9 +402,9 @@ pub unsafe fn pin_scratch_read(
             continue;
         }
         let lease = leases.live.get_mut(&base)?;
+        observe_region("stream scratch read pin region", lease, region, index);
         if lease.read_pinned
             || lease.exchanging
-            || lease.region != region
             || lease.segment.node != node.addr()
             || lease.segment.stream_id != stream_id
             || lease.segment.order != order
@@ -475,20 +520,32 @@ impl ScratchLeases {
                 if lease.exchanging || lease.read_pinned {
                     return Err("span-busy");
                 }
-                let class = if index < usize::from(node.payload[0]) {
+                // The class is the one recorded at allocation (by row index there);
+                // the row's first qword is observed only.
+                observe_region("stream scratch exchange region", lease, region, index);
+                let index_class = if index < usize::from(node.payload[0]) {
                     ScratchClass::Cpu
                 } else {
                     ScratchClass::ResourceStaging
                 };
+                if index_class != lease.class {
+                    sv_core::startup_guard_log::observe_once(
+                        "stream scratch exchange class",
+                        u64::from(lease.class == ScratchClass::Cpu),
+                        || format!(
+                            "stream {:#x} order {} row {index} block {address:#x}: row index says {index_class:?}, lease recorded {:?}; the recorded class is kept",
+                            node.stream_id, node.order, lease.class
+                        ),
+                    );
+                }
                 if lease.owner != allocator
                     || lease.segment.node != node.address
                     || lease.segment.stream_id != node.stream_id
                     || lease.segment.order > node.order
-                    || lease.region != region
-                    || !class.regions().contains(&region)
-                    || !class.valid_size(bytes)
+                    || !lease.class.valid_size(bytes)
                     || (stock_scratch_size(bytes) != lease.logical_bytes
-                        && bytes != lease.segment.bytes)
+                        && bytes != lease.segment.bytes
+                        && stock_allocation_size(lease.class, bytes) != lease.segment.bytes)
                 {
                     return Err("span-identity-or-size");
                 }
@@ -506,8 +563,7 @@ impl ScratchLeases {
                     return Err("span-overlap");
                 }
                 if index == 0
-                    && (region != CPU_CLASS
-                        || node.word(8) as usize != address
+                    && (node.word(8) as usize != address
                         || self.published.get(&(allocator, node.address))
                             != Some(&PublishedScratch {
                                 segment: lease.segment,
@@ -1482,18 +1538,19 @@ pub unsafe extern "sysv64" fn startup_resource_staging(node: *const u8) -> i32 {
                 "ID {stream_id:#x} order {order} node {node:p} row {index}: no live lease at {address:#x} (region {region:#x}, bytes {bytes:#x})"
             ));
         };
-        if !(ScratchClass::ResourceStaging.regions().contains(&region)
+        observe_region("stream scratch resource staging region", lease, region, index);
+        // The class-6 consumer needs a block recorded as class 6 at allocation.
+        if !(lease.class == ScratchClass::ResourceStaging
             && !lease.read_pinned
             && !lease.exchanging
-            && lease.region == region
             && lease.segment.node == node.addr()
             && lease.segment.stream_id == stream_id
             && lease.segment.order <= order
-            && lease.segment.bytes == bytes)
+            && lease.segment.bytes == stock_allocation_size(ScratchClass::ResourceStaging, bytes))
         {
             return refused(format_args!(
-                "ID {stream_id:#x} order {order} node {node:p} row {index}: region {region:#x} address {address:#x} bytes {bytes:#x}; lease region {:#x} node {:#x} id {:#x} order {} bytes {:#x} logical {:#x} pinned {} exchanging {}",
-                lease.region, lease.segment.node, lease.segment.stream_id, lease.segment.order,
+                "ID {stream_id:#x} order {order} node {node:p} row {index}: region {region:#x} address {address:#x} bytes {bytes:#x}; lease class {:?} region {:#x} node {:#x} id {:#x} order {} bytes {:#x} logical {:#x} pinned {} exchanging {}",
+                lease.class, lease.region, lease.segment.node, lease.segment.stream_id, lease.segment.order,
                 lease.segment.bytes, lease.logical_bytes, lease.read_pinned, lease.exchanging
             ));
         }
@@ -1584,6 +1641,24 @@ pub unsafe fn release_startup_stream_scratch<S>(
     result
 }
 
+fn scope_complete(remaining: &[PlannedSegment]) -> bool {
+    remaining.iter().all(|entry| {
+        let unowned = entry.kind == PlanKind::ReleaseUnowned;
+        if unowned {
+            let segment = entry.segment;
+            sv_core::startup_guard_log::observe_once(
+                "stream scratch unowned release not called back",
+                u64::from(segment.stream_id),
+                || format!(
+                    "stream {:#x} order {} node {:#x}: unowned release row {:#x} ({:#x} bytes) was not called back before finish; it needed no native work",
+                    segment.stream_id, segment.order, segment.node, segment.address, segment.bytes
+                ),
+            );
+        }
+        unowned
+    })
+}
+
 /// Complete the nonblocking operation scope and let the stock worker
 /// continue selecting file work, parsing results and signaling its waiters.
 pub fn finish_startup_stream_scratch<S>(
@@ -1601,16 +1676,20 @@ pub fn finish_startup_stream_scratch<S>(
             return (0, "bank-owner-missing");
         };
         let bank = &mut owner.bank;
+        // Complete when nothing failed and every plan entry left is an unowned release
+        // row: those need no native work (nothing to free), so their missing callback
+        // leaves no lease, reservation or receipt behind. A leftover allocation or
+        // native release keeps the failure result.
+        let complete = !scope.failed && scope_complete(&scope.remaining);
         if scope.recorded == 0 {
             let _ = bank.cancel_empty(scope.lane);
-            return (0, "empty");
+            return (i32::from(complete), "empty");
         }
         if bank.submit(scope.lane).is_err() {
             return (0, "submit-failed");
         }
         let retired = bank.advance_completed_through(serial);
-        let result = i32::from(!scope.failed && scope.remaining.is_empty());
-        (result, if retired { "retired" } else { "submitted" })
+        (i32::from(complete), if retired { "retired" } else { "submitted" })
     })();
     // Each recorded operation produced a synchronous CPU receipt. Its lane
     // may still be submitted while an earlier FIFO dependency is outstanding.
@@ -1719,26 +1798,32 @@ pub unsafe fn startup_scratch_stage_seven<S>(
                     "native row {i} length overflows for ID {stream_id:#x}, order {order}"
                 ));
             };
+            observe_region("stream scratch stage-seven region", lease, region, i);
+            // A small row is promoted through the class-5 small-page step only
+            // (startup_scratch_promote_small_row); a class-6 small lease has no native
+            // promotion and stock would look up a console page record for it.
             if !matches!(bytes, 1..=MAX_SEGMENT_BYTES)
                 || allocated > MAX_SEGMENT_BYTES
-                || (bytes <= SMALL_LIMIT && !ScratchClass::Cpu.regions().contains(&region))
+                || (bytes <= SMALL_LIMIT && lease.class != ScratchClass::Cpu)
                 || lease.read_pinned
                 || lease.exchanging
                 || lease.owner != allocator
-                || lease.region != region
                 || lease.segment
                     != (Segment {
                         node: node.addr(),
                         stream_id,
                         order,
                         address,
-                        bytes: stock_scratch_size(allocated),
+                        bytes: stock_allocation_size(lease.class, allocated),
                     })
                 || lease.logical_bytes != stock_scratch_size(bytes)
                 || (i == 0 && unsafe { node.add(0x10).cast::<usize>().read_unaligned() } != address)
             {
                 return refused(format_args!(
-                    "native lease mismatch at row {i}, node {node:p}, ID {stream_id:#x}, order {order}, region {region:#x}, address {address:#x}, bytes {bytes:#x}"
+                    "native lease mismatch at row {i}, node {node:p}, ID {stream_id:#x}, order {order}, region {region:#x}, address {address:#x}, bytes {bytes:#x}; lease class {:?} node {:#x} id {:#x} order {} bytes {:#x} logical {:#x} pinned {} exchanging {} owner {}",
+                    lease.class, lease.segment.node, lease.segment.stream_id, lease.segment.order,
+                    lease.segment.bytes, lease.logical_bytes, lease.read_pinned, lease.exchanging,
+                    lease.owner == allocator
                 ));
             }
             let serial = lease.lane.serial();
@@ -1786,22 +1871,29 @@ pub unsafe fn startup_scratch_promote_small_row<S>(
     node: *const u8,
     index: usize,
 ) -> i32 {
+    // -1 ends in the thunk's UD2 (cmp eax,1; ja ud2): name the row first.
+    fn refused(reason: std::fmt::Arguments<'_>) -> i32 {
+        sv_core::startup_guard_log::log_now(&format!(
+            "SkylineVice stage-seven small row refused: {reason}"
+        ));
+        -1
+    }
     if node.is_null() || index >= 4 {
-        return -1;
+        return refused(format_args!("node {node:p} row {index}"));
     }
     let row = unsafe { node.add(0x18 + index * 0x18).cast::<u64>() };
     let address = unsafe { row.add(1).read_unaligned() } as usize;
     let Ok(owner) = archive_slot.lock() else {
-        return -1;
+        return refused(format_args!("archive owner lock poisoned"));
     };
     let Ok(leases) = LEASES.lock() else {
-        return -1;
+        return refused(format_args!("scratch lease lock poisoned"));
     };
     let Some(lease) = leases.live.get(&address) else {
         return 0;
     };
     let Some(allocator) = (unsafe { primary_scratch_allocator(image, &[node]) }) else {
-        return -1;
+        return refused(format_args!("node {node:p} is outside the primary pool"));
     };
     let first = usize::from(unsafe { node.add(8).read() });
     let second = usize::from(unsafe { node.add(9).read() });
@@ -1813,38 +1905,49 @@ pub unsafe fn startup_scratch_promote_small_row<S>(
         0
     };
     let Some(allocated) = bytes.checked_add(prefix) else {
-        return -1;
+        return refused(format_args!("node {node:p} row {index}: size overflow"));
     };
     let segment = Segment {
         node: node.addr(),
         stream_id: unsafe { node.cast::<u32>().read_unaligned() },
         order: unsafe { node.add(0x98).cast::<u64>().read_unaligned() },
         address,
-        bytes: stock_scratch_size(allocated),
+        bytes: stock_allocation_size(ScratchClass::Cpu, allocated),
     };
+    observe_region("stream scratch promote small row region", lease, region, index);
+    // The small-page step promotes a class-5 row only: the lease must be the exact
+    // committed class-5 block of this node and generation, not pinned or exchanging.
     if first + second > 4
         || index >= first
+        || lease.class != ScratchClass::Cpu
         || unsafe { node.add(0xa0).read() } != 7
         || unsafe { node.add(0xa).cast::<u16>().read_unaligned() } != 0
         || (index == 0 && unsafe { node.add(0x10).cast::<usize>().read_unaligned() } != address)
         || !(1..=SMALL_LIMIT).contains(&bytes)
-        || !ScratchClass::Cpu.regions().contains(&region)
         || lease.owner != allocator
         || lease.segment != segment
-        || lease.region != region
         || lease.logical_bytes != stock_scratch_size(bytes)
         || lease.reservation.requested_bytes != segment.bytes
         || lease.exchanging
         || lease.read_pinned
     {
-        return -1;
+        return refused(format_args!(
+            "node {node:p} row {index} id {:#x} order {} class5={first} class6={second} region {region:#x} address {address:#x} bytes {bytes:#x} prefix {prefix:#x}; lease class {:?} node {:#x} id {:#x} order {} bytes {:#x} logical {:#x} requested {:#x} pinned {} exchanging {} owner {}",
+            segment.stream_id, segment.order, lease.class, lease.segment.node, lease.segment.stream_id,
+            lease.segment.order, lease.segment.bytes, lease.logical_bytes, lease.reservation.requested_bytes,
+            lease.read_pinned, lease.exchanging, lease.owner == allocator
+        ));
     }
     let Some(owner) = owner.as_ref() else {
-        return -1;
+        return refused(format_args!("missing native bank"));
     };
     if owner.bank.progress().source_failed() || owner.bank.completed_serial() < lease.lane.serial()
     {
-        return -1;
+        return refused(format_args!(
+            "id {:#x} order {} block {address:#x}: source failed {} or receipt serial {} not retired (completed {})",
+            segment.stream_id, segment.order, owner.bank.progress().source_failed(),
+            lease.lane.serial(), owner.bank.completed_serial()
+        ));
     }
     1
 }
@@ -2510,5 +2613,209 @@ mod tests {
         assert_eq!(locate_unowned(&leases, 0x30_0000, window), "inside-window-unleased");
         assert_eq!(locate_unowned(&leases, 0x5000_0000, window), "outside-window");
         assert_eq!(locate_unowned(&leases, 0x5000_0000, None), "window-unknown");
+    }
+
+    // ---- r142b: readers use the recorded class; region is observed only ----
+
+    #[test]
+    fn class6_small_release_matches_exact_logical_or_rounded() {
+        let block = |bytes| Segment { node: 1, stream_id: 0x2ee9, order: 3, address: 0x4000, bytes };
+        assert!(class6_release_size(block(0x100), 0x40, 0x100));
+        assert!(class6_release_size(block(0x100), 0x40, 0x40));
+        assert!(class6_release_size(block(0x100), 0x40, 0x30));
+        assert!(!class6_release_size(block(0x100), 0x40, 0x200));
+        assert!(!class6_release_size(block(0x100), 0x40, 0));
+        assert!(class6_release_size(block(0x900), 0x900, 0x900));
+        assert!(!class6_release_size(block(0x900), 0x900, 0x8f0));
+    }
+
+    #[test]
+    fn exchange_between_a_region_zero_node_and_a_normal_one() {
+        let mut memory = StartupStreamingMemory::<Infallible>::new();
+        memory.initialize(PAGE_BYTES * 4).unwrap();
+        let memory = memory.owner_mut().unwrap();
+        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
+        let lane = bank.reserve_shared_lane().unwrap();
+        let owner = 2;
+        let stream_id = 0x59ff6u32;
+        let mut leases = ScratchLeases::default();
+        let mut nodes = [[0u8; SLOT_BYTES]; 2];
+        let mut original = Vec::new();
+        // Node 0 was allocated from a region-0 row (live: id 0x59ff6), node 1 normally.
+        for (index, (region, bytes)) in [(0u64, 0x6e50u64), (CPU_CLASS, 0x2000)].into_iter().enumerate() {
+            let reservation = memory
+                .reserve(RangeRequest { bytes, alignment: 16, access: Access::Cpu })
+                .unwrap();
+            memory.publish_cpu(reservation.id).unwrap();
+            let address = memory.cpu_bytes_mut(reservation.id).unwrap().as_mut_ptr().addr();
+            let order = [5565u64, 5600][index];
+            let node = &mut nodes[index];
+            node[0..4].copy_from_slice(&stream_id.to_le_bytes());
+            node[8] = 1;
+            node[0x10..0x18].copy_from_slice(&address.to_le_bytes());
+            node[0x18..0x20].copy_from_slice(&region.to_le_bytes());
+            node[0x20..0x28].copy_from_slice(&address.to_le_bytes());
+            node[0x28..0x30].copy_from_slice(&bytes.to_le_bytes());
+            node[0x98..0xa0].copy_from_slice(&order.to_le_bytes());
+            let segment = Segment { node: node.as_ptr().addr(), stream_id, order, address, bytes };
+            leases.published.insert((owner, segment.node), PublishedScratch { segment, reservation });
+            leases.live.insert(address, Lease {
+                owner,
+                segment,
+                region,
+                class: ScratchClass::Cpu,
+                logical_bytes: bytes,
+                reservation,
+                lane,
+                release_order_floor: order,
+                read_pinned: false,
+                exchanging: false,
+            });
+            original.push((segment, reservation));
+        }
+        let snapshot = |nodes: &[[u8; SLOT_BYTES]; 2]| unsafe {
+            nodes.each_ref().map(|node| ExchangeNode::read(node.as_ptr()))
+        };
+        let exchange = leases.plan_exchange(owner, snapshot(&nodes)).ok().unwrap().unwrap();
+        assert!(original.iter().all(|(segment, _)| leases.live[&segment.address].exchanging));
+        // A second exchange over blocks already in flight is still refused.
+        assert!(leases.plan_exchange(owner, snapshot(&nodes)).is_err());
+        let [left, right] = &mut nodes;
+        left[8..0x78].swap_with_slice(&mut right[8..0x78]);
+        assert!(leases.commit_exchange(exchange, snapshot(&nodes)));
+        for (slot, (old, reservation)) in original.iter().copied().enumerate() {
+            let new_node = nodes[1 - slot].as_ptr().addr();
+            let lease = &leases.live[&old.address];
+            assert!(!lease.exchanging);
+            assert_eq!(lease.reservation, reservation);
+            assert_eq!(lease.segment.node, new_node);
+            assert_eq!(leases.published[&(owner, new_node)].reservation, reservation);
+        }
+    }
+
+    fn global_lease(segment: Segment, region: u64, class: ScratchClass, owner: usize, lane: LaneToken, reservation: Reservation) {
+        LEASES.lock().unwrap().live.insert(segment.address, Lease {
+            owner,
+            segment,
+            region,
+            class,
+            logical_bytes: stock_scratch_size(segment.bytes),
+            reservation,
+            lane,
+            release_order_floor: segment.order,
+            read_pinned: false,
+            exchanging: false,
+        });
+    }
+
+    #[test]
+    fn resource_staging_takes_a_region_zero_class6_lease() {
+        let mut memory = StartupStreamingMemory::<Infallible>::new();
+        memory.initialize(PAGE_BYTES * 2).unwrap();
+        let reservation = memory.owner_mut().unwrap()
+            .reserve(RangeRequest { bytes: 0x2000, alignment: PAGE_BYTES, access: Access::Cpu })
+            .unwrap();
+        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
+        let lane = bank.reserve_shared_lane().unwrap();
+        let address = 0x7ff1_4200_0000usize;
+        let mut node = [0u8; SLOT_BYTES];
+        node[0..4].copy_from_slice(&0x2ef2u32.to_le_bytes());
+        node[9] = 1;
+        node[0x20..0x28].copy_from_slice(&address.to_le_bytes());
+        node[0x28..0x30].copy_from_slice(&0x2000u64.to_le_bytes());
+        node[0x98..0xa0].copy_from_slice(&20u64.to_le_bytes());
+        let segment = Segment { node: node.as_ptr().addr(), stream_id: 0x2ef2, order: 20, address, bytes: 0x2000 };
+        global_lease(segment, 0, ScratchClass::ResourceStaging, 1, lane, reservation);
+        assert_eq!(unsafe { startup_resource_staging(node.as_ptr()) }, 1);
+        // A block recorded as class 5 is not class-6 staging.
+        LEASES.lock().unwrap().live.get_mut(&address).unwrap().class = ScratchClass::Cpu;
+        assert_eq!(unsafe { startup_resource_staging(node.as_ptr()) }, -1);
+        LEASES.lock().unwrap().live.remove(&address);
+    }
+
+    #[test]
+    fn promote_small_row_takes_a_region_zero_class5_lease() {
+        let slot = test_slot();
+        // A retired receipt on the archive bank's lane.
+        let lane = {
+            let mut owner = slot.lock().unwrap();
+            let bank = &mut owner.as_mut().unwrap().bank;
+            let lane = bank.reserve_shared_lane().unwrap();
+            bank.admit_operation(lane, 0x40, |key| {
+                Ok::<_, ()>((unsafe { OperationReceipt::registered(key, Box::new(ResidentScratch)) }, ()))
+            })
+            .ok()
+            .unwrap();
+            bank.submit(lane).unwrap();
+            bank.advance_completed_through(lane.serial());
+            lane
+        };
+        let mut nodes = vec![[0u8; SLOT_BYTES]; 1];
+        let node = nodes[0].as_mut_ptr();
+        // image + bank_rva() holds the bank; the bank holds the pool and the allocator.
+        let mut bank_storage = vec![0u8; SCRATCH_ALLOCATOR + 0x40];
+        let mut window = vec![0u8; 0x10];
+        let image = window.as_mut_ptr().wrapping_sub(bank_rva()).cast_const();
+        window[..8].copy_from_slice(&bank_storage.as_ptr().addr().to_le_bytes());
+        bank_storage[PRIMARY_POOL..PRIMARY_POOL + 8].copy_from_slice(&node.addr().to_le_bytes());
+        bank_storage[PRIMARY_POOL + 8..PRIMARY_POOL + 12].copy_from_slice(&(SLOT_BYTES as u32).to_le_bytes());
+        bank_storage[PRIMARY_POOL + 12..PRIMARY_POOL + 16].copy_from_slice(&1u32.to_le_bytes());
+        let vtable = image.addr().wrapping_add(*SCRATCH_VTABLE_RVA);
+        bank_storage[SCRATCH_ALLOCATOR..SCRATCH_ALLOCATOR + 8].copy_from_slice(&vtable.to_le_bytes());
+        let allocator = bank_storage.as_ptr().addr() + SCRATCH_ALLOCATOR;
+
+        let mut memory = StartupStreamingMemory::<Infallible>::new();
+        memory.initialize(PAGE_BYTES * 2).unwrap();
+        let reservation = memory.owner_mut().unwrap()
+            .reserve(RangeRequest { bytes: 0x40, alignment: 16, access: Access::Cpu })
+            .unwrap();
+        let address = 0x7ff1_4300_0000usize;
+        nodes[0][0..4].copy_from_slice(&0x5a84du32.to_le_bytes());
+        nodes[0][8] = 1;
+        nodes[0][0x10..0x18].copy_from_slice(&address.to_le_bytes());
+        nodes[0][0x20..0x28].copy_from_slice(&address.to_le_bytes());
+        nodes[0][0x28..0x30].copy_from_slice(&0x40u64.to_le_bytes());
+        nodes[0][0x98..0xa0].copy_from_slice(&5609u64.to_le_bytes());
+        nodes[0][0xa0] = 7;
+        let segment = Segment { node: node.addr(), stream_id: 0x5a84d, order: 5609, address, bytes: 0x40 };
+        assert_eq!(reservation.requested_bytes, 0x40);
+        global_lease(segment, 0, ScratchClass::Cpu, allocator, lane, reservation);
+        assert_eq!(unsafe { startup_scratch_promote_small_row(&slot, image, node, 0) }, 1);
+        LEASES.lock().unwrap().live.get_mut(&address).unwrap().class = ScratchClass::ResourceStaging;
+        assert_eq!(unsafe { startup_scratch_promote_small_row(&slot, image, node, 0) }, -1);
+        LEASES.lock().unwrap().live.remove(&address);
+    }
+
+    #[test]
+    fn finish_succeeds_when_only_unowned_rows_were_not_called_back() {
+        let records: Vec<NodeSpec> = (0..2u64)
+            .map(|index| NodeSpec::one(0x62489, 5483, 3, Row {
+                region: CPU_CLASS,
+                address: 0x1041_3be1_000 + index * 0x1000,
+                bytes: 0x1000,
+            }))
+            .collect();
+        let pool = FakePool::new(&records, &[]);
+        let mut allocator = [0u8; ALLOCATOR_BYTES];
+        let allocator_ptr = allocator.as_mut_ptr();
+        let slot = test_slot();
+        let leases = ScratchLeases::default();
+        // One of two unowned rows called back.
+        let (remaining, admitted) = plan(&leases, allocator_ptr.addr(), &pool, 3).ok().unwrap();
+        assert_eq!(install_scope(&slot, allocator_ptr.addr(), 3, remaining, admitted), 1);
+        assert_eq!(
+            unsafe { release_startup_stream_scratch(&slot, allocator_ptr, 0x1041_3be1_000, 0x1000, pool.node(0)) },
+            1
+        );
+        assert_eq!(finish_startup_stream_scratch(&slot), 1);
+        // None called back: the lane is cancelled empty and the scope still succeeds.
+        let (remaining, admitted) = plan(&leases, allocator_ptr.addr(), &pool, 3).ok().unwrap();
+        assert_eq!(install_scope(&slot, allocator_ptr.addr(), 3, remaining, admitted), 1);
+        assert_eq!(finish_startup_stream_scratch(&slot), 1);
+        // A planned allocation that never happened keeps the failure result.
+        let alloc = FakePool::new(&[], &[NodeSpec::one(0x5a000, 9, 5, Row { region: 0, address: 0, bytes: 0x2000 })]);
+        let (remaining, admitted) = plan(&leases, allocator_ptr.addr(), &alloc, 2).ok().unwrap();
+        assert_eq!(install_scope(&slot, allocator_ptr.addr(), 2, remaining, admitted), 1);
+        assert_eq!(finish_startup_stream_scratch(&slot), 0);
     }
 }

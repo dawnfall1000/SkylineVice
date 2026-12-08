@@ -4,8 +4,9 @@
 
 use super::Reservation;
 use super::{
-    Access, LEASES, Lease, MAX_SEGMENT_BYTES, RESOURCE_CLASS, SLOT_BYTES, STREAMING_MEMORY,
-    ScratchReadLease, primary_scratch_allocator, stock_scratch_size,
+    Access, LEASES, Lease, MAX_SEGMENT_BYTES, SLOT_BYTES, STREAMING_MEMORY,
+    ScratchClass, ScratchReadLease, observe_region, primary_scratch_allocator,
+    stock_allocation_size, stock_scratch_size,
 };
 use anyhow::{Context, Result, ensure};
 use std::ptr::NonNull;
@@ -36,7 +37,8 @@ pub struct PhysicalStaging {
 pub fn physical_staging(address: usize, bytes: usize) -> Option<PhysicalStaging> {
     let leases = LEASES.lock().ok()?;
     let lease = leases.live.get(&address)?;
-    (lease.region == RESOURCE_CLASS
+    // The plane consumer copies class-6 (physical) staging: the recorded class decides.
+    (lease.class == ScratchClass::ResourceStaging
         && !lease.exchanging
         && !lease.read_pinned
         && lease.segment.address == address
@@ -62,7 +64,7 @@ impl PhysicalStaging {
         let pin = {
             let mut leases = LEASES.lock().map_err(|_| anyhow::anyhow!("scratch lease registry poisoned"))?;
             let lease = leases.live.get_mut(&self.address).context("decoded plane reservation retired")?;
-            ensure!(lease.region == RESOURCE_CLASS && !lease.exchanging && !lease.read_pinned
+            ensure!(lease.class == ScratchClass::ResourceStaging && !lease.exchanging && !lease.read_pinned
                 && lease.segment.address == self.address && lease.segment.stream_id == self.stream_id
                 && lease.logical_bytes == self.bytes as u64 && lease.reservation == self.reservation
                 && lease.reservation.access == Access::Cpu, "decoded plane scratch generation changed");
@@ -86,6 +88,7 @@ const MAP_BYTES: usize = 0x10 + 0x18;
 
 #[derive(Debug)]
 struct AllocationRow {
+    region: u64,
     stream_id: u32,
     address: usize,
     bytes: u64,
@@ -106,15 +109,17 @@ fn row(data: &[u8; SLOT_BYTES], map: &[u8; MAP_BYTES]) -> Result<AllocationRow> 
     );
     let address = word(0x20) as usize;
     let bytes = word(0x28);
+    // The row's first qword is not an input of stock allocation; it is observed against
+    // the lease in `matches`. The address must be a page-aligned native class-6 block.
     ensure!(
-        word(0x18) == RESOURCE_CLASS
-            && address != 0
+        address != 0
             && address.is_multiple_of(super::PAGE_BYTES as usize)
             && word(0x10) as usize == address
             && (1..=MAX_SEGMENT_BYTES).contains(&bytes),
         "allocation module ID {stream_id:#x} order {order}: invalid physical row ({address:#x}, {bytes:#x})"
     );
     Ok(AllocationRow {
+        region: word(0x18),
         stream_id,
         address,
         bytes,
@@ -124,16 +129,19 @@ fn row(data: &[u8; SLOT_BYTES], map: &[u8; MAP_BYTES]) -> Result<AllocationRow> 
 
 impl AllocationRow {
     fn matches(&self, lease: &Lease, allocator: usize, node: usize) -> bool {
+        observe_region("stream scratch allocation store region", lease, self.region, 0);
         !lease.read_pinned
             && !lease.exchanging
             && lease.owner == allocator
-            && lease.region == RESOURCE_CLASS
+            && lease.class == ScratchClass::ResourceStaging
             && lease.segment.node == node
             && lease.segment.stream_id == self.stream_id
             && lease.segment.address == self.address
             && lease.segment.order == self.order
             && lease.release_order_floor <= self.order
-            && lease.segment.bytes == stock_scratch_size(self.bytes)
+            // Same rounding as the allocation: class 6 (bytes + 255) & 0x1F00 for rows of
+            // <= 0x800 bytes, larger rows exact; the logical size is 16-rounded.
+            && lease.segment.bytes == stock_allocation_size(ScratchClass::ResourceStaging, self.bytes)
             && lease.logical_bytes == stock_scratch_size(self.bytes)
             && lease.reservation.requested_bytes == lease.segment.bytes
             && lease.reservation.access == Access::Cpu
@@ -177,18 +185,14 @@ pub unsafe fn pin_allocation_store(
     );
     let map = unsafe { descriptor.cast::<*const [u8; MAP_BYTES]>().read_unaligned() };
     ensure!(!map.is_null(), "missing plain allocation relocation rows");
+    let row = unsafe { row(&data, &map.read_unaligned()) }?;
     let AllocationRow {
         stream_id,
         address,
         bytes,
         order,
-    } = unsafe { row(&data, &map.read_unaligned()) }?;
-    let row = AllocationRow {
-        stream_id,
-        address,
-        bytes,
-        order,
-    };
+        ..
+    } = row;
 
     let mut leases = LEASES
         .lock()
@@ -227,7 +231,7 @@ pub unsafe fn pin_allocation_store(
 
 #[cfg(test)]
 mod tests {
-    use super::super::Segment;
+    use super::super::{RESOURCE_CLASS, Segment};
     use super::*;
 
     fn node() -> [u8; SLOT_BYTES] {
@@ -272,11 +276,84 @@ mod tests {
             (0xa, 1),
             (0x8b, 16),
             (0x20, 16),
-            (0x1b, 0x50),
         ] {
             let mut changed = data;
             changed[off] = value;
             assert!(row(&changed, &map(&changed)).is_err(), "byte {off:#x}");
+        }
+    }
+
+    #[test]
+    fn row_region_is_observed_not_checked() {
+        // r142: the first qword is not a stock allocation input (region 0 / class 5 range).
+        for region in [0u64, 0x5000_0000] {
+            let mut data = node();
+            data[0x18..0x20].copy_from_slice(&region.to_le_bytes());
+            let row = row(&data, &map(&data)).unwrap();
+            assert_eq!((row.region, row.address, row.bytes), (region, 0x30000, 0x7e9000));
+        }
+    }
+
+    fn lease_for(
+        memory: &mut crate::streaming_memory::StreamingMemory<std::convert::Infallible>,
+        region: u64,
+        bytes: u64,
+        logical: u64,
+    ) -> Lease {
+        use crate::streaming_memory::RangeRequest;
+        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
+        Lease {
+            owner: 0x100,
+            segment: Segment { node: 0x200, stream_id: 0x2ee9, order: 14, address: 0x30000, bytes },
+            region,
+            class: ScratchClass::ResourceStaging,
+            logical_bytes: logical,
+            reservation: memory
+                .reserve(RangeRequest { bytes, alignment: super::super::PAGE_BYTES, access: Access::Cpu })
+                .unwrap(),
+            lane: bank.reserve_shared_lane().unwrap(),
+            release_order_floor: 14,
+            read_pinned: false,
+            exchanging: false,
+        }
+    }
+
+    #[test]
+    fn region_zero_class6_lease_matches_by_recorded_class() {
+        use crate::streaming_memory::StartupStreamingMemory;
+        let data = {
+            let mut data = node();
+            data[0x18..0x20].copy_from_slice(&0u64.to_le_bytes());
+            data
+        };
+        let row = row(&data, &map(&data)).unwrap();
+        let mut memory = StartupStreamingMemory::<std::convert::Infallible>::new();
+        memory.initialize(row.bytes * 2).unwrap();
+        let owner = memory.owner_mut().unwrap();
+        let mut lease = lease_for(owner, 0, row.bytes, row.bytes);
+        assert!(row.matches(&lease, 0x100, 0x200));
+        // A class-5 lease at the same address is not class-6 staging.
+        lease.class = ScratchClass::Cpu;
+        assert!(!row.matches(&lease, 0x100, 0x200));
+    }
+
+    #[test]
+    fn class6_small_rows_use_the_allocation_rounding() {
+        use crate::streaming_memory::StartupStreamingMemory;
+        let mut memory = StartupStreamingMemory::<std::convert::Infallible>::new();
+        memory.initialize(super::super::PAGE_BYTES * 8).unwrap();
+        let owner = memory.owner_mut().unwrap();
+        for (bytes, allocated) in [(0x40u64, 0x100u64), (0x101, 0x200), (0x800, 0x800), (0x801, 0x801)] {
+            let mut data = node();
+            data[0x28..0x30].copy_from_slice(&bytes.to_le_bytes());
+            let row = row(&data, &map(&data)).unwrap();
+            let lease = lease_for(owner, RESOURCE_CLASS, allocated, stock_scratch_size(bytes));
+            assert!(row.matches(&lease, 0x100, 0x200), "{bytes:#x}");
+            // The pre-r142 16-byte rounding no longer matches a small class-6 block.
+            if bytes <= 0x800 && (bytes + 15) & !15 != allocated {
+                let lease = lease_for(owner, RESOURCE_CLASS, stock_scratch_size(bytes), stock_scratch_size(bytes));
+                assert!(!row.matches(&lease, 0x100, 0x200), "{bytes:#x}");
+            }
         }
     }
 
