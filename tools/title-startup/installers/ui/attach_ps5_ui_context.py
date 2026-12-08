@@ -622,17 +622,30 @@ def build_viewport_draw_frontier(base, end_draw_iat=None):
         t.rel("0f84", "end_flush")
     # The same leaf is reached from other 005126D0 callers; retain them, and
     # the original non-null-context path including projective matrices.
-    for pc in (sym("UiContextBuildViewportDrawFrontierSite120"), sym("UiContextBuildViewportDrawFrontierSite121")):
-        t.rel("488d05", pc + SHIFT)
-        t.emit("48394508")
-        t.rel("0f84", "parent")
+    # r87: 00513490 (return 00513495, Site120) is the display's viewport batch
+    # flush inside 00512B40: stock draws its prepared batches through 01A1FFA0
+    # (stock r14: material sel 0x1005 / 0x100D with return 005128E2 <- 00513495
+    # <- 018E4B82). With a live HAL and a null context that call is served by the
+    # 01A1FFA0 owner (attach_ps5_sf_hal_draw, third admitted route in
+    # startup_sf_child_material draw_chain), so it runs. [HAL+258] is the live
+    # HAL's MatrixState, not a second context, and is not tested.
+    t.rel("488d05", sym("UiContextBuildViewportDrawFrontierSite120") + SHIFT)
+    t.emit("48394508")
+    t.rel("0f84", "viewport")
+    t.rel("488d05", sym("UiContextBuildViewportDrawFrontierSite121") + SHIFT)
+    t.emit("48394508")
+    t.rel("0f84", "parent")
     t.rel("e9", "stock")
+    t.at("viewport")
+    t.emit("4c8b5d00")
+    t.rel("488d05", CALLER_RETURN + SHIFT)
+    t.emit("49394308")                         # 00512B40 frame returns to 018E4B82
+    t.rel("0f85", "stock")
+    t.rel("e9", "stock")                       # served draws (and live contexts) run stock
     t.at("parent")
     t.emit("4c8b5d00")
     t.rel("488d05", CALLER_RETURN + SHIFT)
     t.emit("49394308")
-    t.rel("0f85", "stock")
-    t.emit("4883bb5802000000")
     t.rel("0f85", "stock")
     t.emit("4883bba09b000000")
     t.rel("0f85", "stock")

@@ -46,6 +46,12 @@ const PE: usize = 0x10000;
 fn material_return() -> usize {
     sv_core::sym!("SfChildMaterialMaterialReturn_01A20440") + PE
 }
+/// `005128DD -> 01A1FFA0` (DrawPreparedViewportRingBatchCall) return, ELF literal.
+const VIEWPORT_DRAW_RETURN: usize = 0x0051_28e2;
+/// `00513490 -> 005126D0` return inside the ordered parent `00512B40`, ELF literal
+/// (symbol UiContextBuildViewportDrawFrontierSite120).
+const VIEWPORT_FLUSH_RETURN: usize = 0x0051_3495;
+
 /// `00513FC3 -> 01A1FFA0`: the ordered ring's draw call.
 fn draw_return() -> usize {
     sv_core::sym!("SfChildMaterialDrawReturn_00513FC8") + PE
@@ -228,8 +234,23 @@ unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
             "complex-mesh draw is outside the ring's item emit 0051407F"
         );
         unsafe { read::<usize>(emit) }
+    } else if draw_ret == image + PE + VIEWPORT_DRAW_RETURN {
+        // r87: the display's viewport batch flush 005126D0 (call 005128DD, return
+        // 005128E2), called by the ordered parent 00512B40 at 00513490 (return
+        // 00513495). Its frame's saved RBP is the parent frame itself.
+        let flush: usize = unsafe { read(draw) };
+        ensure!(
+            flush != 0 && unsafe { read::<usize>(flush + 8) } == image + PE + VIEWPORT_FLUSH_RETURN,
+            "viewport batch draw 005128DD is outside the ordered parent's 00513490"
+        );
+        let parent: usize = unsafe { read(flush) };
+        ensure!(
+            parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
+            "viewport batch flush is outside the ordered parent"
+        );
+        return Ok(parent);
     } else {
-        bail!("material draw is not the ordered ring draw 00513FC3 or the complex-mesh emit 01A1FE91");
+        bail!("material draw is not the ordered ring draw 00513FC3, the complex-mesh emit 01A1FE91 or the viewport batch draw 005128DD");
     };
     ensure!(ring != 0, "missing ordered ring frame");
     let ring_ret: usize = unsafe { read(ring + 8) };
@@ -423,5 +444,35 @@ mod tests {
         assert_eq!(menu_technique(16, 0, 16), Some(2));
         assert_eq!(menu_technique(32, 0, 31), None);
         assert_eq!(menu_technique(32, 1, 32), None);
+    }
+}
+
+#[cfg(test)]
+mod r87_viewport_route {
+    use super::*;
+
+    /// Frames as stock r14 shows them: 01A1FFA0 -> 005128E2 (005126D0) ->
+    /// 00513495 (00512B40) -> 018E4B82.
+    #[test]
+    fn viewport_batch_draw_reaches_the_ordered_parent() {
+        assert_eq!(sv_core::sym!("UiContextBuildViewportDrawFrontierSite120"), VIEWPORT_FLUSH_RETURN);
+        let image = 0x8_ffff_0000usize;
+        let mut parent = [0usize; 2];
+        parent[1] = image + *PARENT_RETURN_RVA;
+        assert_eq!(*PARENT_RETURN_RVA, 0x018e_4b82 + PE);
+        let flush = [parent.as_ptr().addr(), image + PE + 0x0051_3495];
+        let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e2];
+        assert_eq!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap(), parent.as_ptr().addr());
+        // Another caller of 005126D0 (00513832) or a foreign parent is refused.
+        let other = [parent.as_ptr().addr(), image + PE + 0x0051_3832];
+        let draw = [other.as_ptr().addr(), image + PE + 0x0051_28e2];
+        assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err());
+        parent[1] = 0;
+        let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e2];
+        assert!(unsafe { draw_chain(image, draw.as_ptr().addr()) }.is_err());
+        // Unknown draw return: named refusal.
+        let draw = [flush.as_ptr().addr(), image + PE + 0x0051_28e3];
+        let error = unsafe { draw_chain(image, draw.as_ptr().addr()) }.unwrap_err().to_string();
+        assert!(error.contains("viewport batch draw 005128DD"), "{error}");
     }
 }
