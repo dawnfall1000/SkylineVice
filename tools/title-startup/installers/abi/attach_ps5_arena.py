@@ -3899,18 +3899,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, original, thunk, b"\xe9")
 
-    # These readers need actual LUT bake or graphics recording inputs.
+    # r213: the two PostFX LUT readers (064B9D38 reads [postfx+0x9EC8] and takes its own null
+    # branch to 064BE8D4; ArenaAttachAnchor1011 reads a semantic id) run stock. They were traps
+    # whenever the native LUT existed; the LUT consumer gets its owner at the bind primitive.
     for site, original in (
         (pe_sym("ArenaAttachAnchor1010"), "498b86c89e0000"),
         (pe_sym("ArenaAttachAnchor1011"), "0fb78998980000"),
     ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray.fromhex("9c4153")
-        emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_startup_postfx_lut_native"))
-        code.extend(bytes.fromhex("41803b00415b74020f0b9d" + original))
-        jump(thunk, site + 7)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
+        if read_instructions(site, len(original) // 2) != bytes.fromhex(original):
+            raise ValueError(f"Unexpected PostFX LUT reader bytes at {site:#x}")
 
     site = pe_sym("InternRetailBlurFiltersParentColorState")
     thunk = scene_code_rva + len(scene_code)
