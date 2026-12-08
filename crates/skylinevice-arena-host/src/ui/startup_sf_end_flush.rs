@@ -48,10 +48,14 @@ impl EndFlush {
     pub(super) unsafe fn inspect(image: usize, hal: usize) -> Result<Self> {
         let ring: usize = unsafe { read(hal + 0xff0) };
         ensure!(ring != 0, "missing ordered ring for the end flush");
-        ensure!(
-            unsafe { read::<u32>(hal + 0xfe8) } == 0,
-            "end flush has pending auxiliary callbacks (005129DD/00512ACF)"
-        );
+        // r125: the cache-unlock callbacks (005129DD/00512ACF) are stock CPU
+        // code (r101 diagnosis); a set +FE8 mask is described, not refused.
+        let locked = unsafe { read::<u32>(hal + 0xfe8) };
+        if locked != 0 {
+            sv_core::startup_guard_log::observe_once("Scaleform end flush cache unlock mask", u64::from(locked), || {
+                format!("HAL {hal:#x} +FE8 = {locked:#x} at the end flush; the stock unlock runs")
+            });
+        }
         let prepared: u32 = unsafe { read(hal + 0x1010) };
         let write: u32 = unsafe { read(ring + 0x10) };
         let draw: u32 = unsafe { read(ring + 0x14) };

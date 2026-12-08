@@ -73,10 +73,12 @@ pub unsafe extern "sysv64" fn skylinevice_admit_regular_alias_camera(
         let alias = qword((*ALIAS_ELF));
         ensure!(alias != 0 && camera == alias + 0x10, "camera {camera:#x} is not the published list alias {alias:#x}+0x10");
         let vptr = unsafe { (alias as *const usize).read_unaligned() };
-        ensure!(
-            vptr == image as usize + SHIFT + (*ALIAS_VTABLE_ELF),
-            "camera-list alias class changed (vptr {vptr:#x})"
-        );
+        // r125: the alias class is described, not required.
+        if vptr != image as usize + SHIFT + (*ALIAS_VTABLE_ELF) {
+            sv_core::startup_guard_log::observe_once("camera-list alias class", vptr as u64, || {
+                format!("camera-list alias {alias:#x} vptr {vptr:#x} is not the mapped class; continues")
+            });
+        }
         ensure!(qword((*WEAK_OVERRIDE_ELF)) == 0, "camera activation weak override 0A3E9CC8 is published");
         ensure!(
             unsafe {

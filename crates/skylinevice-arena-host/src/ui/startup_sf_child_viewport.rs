@@ -334,14 +334,17 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
                 && unsafe { read::<usize>(hal + 0x9ba0) } == 0,
             "ordered child viewport has another parent, owner or context"
         );
+        // r125: HAL class identity is described, not required.
         let vt: usize = unsafe { read(hal) };
-        ensure!(
-            vt != 0
-                && unsafe { read::<usize>(vt + 0x118) } == image + PE + (sv_core::sym!("UiContextAdmitNoWorkDrawSite124") as usize)
-                && unsafe { read::<usize>(vt + 0x270) } == image + PE + 0x08ee_9590
-                && unsafe { read::<usize>(vt + 0x278) } == image + PE + 0x08cf_7bb0,
-            "unrecognized ordered child HAL methods"
-        );
+        if vt == 0
+            || unsafe { read::<usize>(vt + 0x118) } != image + PE + (sv_core::sym!("UiContextAdmitNoWorkDrawSite124") as usize)
+            || unsafe { read::<usize>(vt + 0x270) } != image + PE + 0x08ee_9590
+            || unsafe { read::<usize>(vt + 0x278) } != image + PE + 0x08cf_7bb0
+        {
+            sv_core::startup_guard_log::observe_once("ordered child viewport HAL methods", vt as u64, || {
+                format!("HAL {hal:#x} vtable {vt:#x}: +118/+270/+278 differ from the mapped methods; continues")
+            });
+        }
         let target = ordered_ui_target(image, parent)?;
         ensure!(
             target.renderer().get() == hal,

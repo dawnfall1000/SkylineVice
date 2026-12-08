@@ -89,12 +89,18 @@ fn ordered_ring_status(image: usize, flags: u32, method: usize, has_payload: boo
     if ring_proven_empty(image, flags, method, has_payload) {
         return Ok(1);
     }
-    ensure!(
-        !has_payload
-            && (image.checked_add((*RING_ORDINARY_METHOD_RVA)) == Some(method)
-                || image.checked_add((*RING_BYPASS_METHOD_RVA)) == Some(method)),
-        "unrecognized active ordered ring pair"
-    );
+    // r125 (AGENTS.md "Let the game's code run"): the stock CPU ring driver runs
+    // for every active pair; an unmapped method or a payload is described once.
+    // Its draws reach the native owners (or their own named refusals).
+    if has_payload
+        || !(image.checked_add(*RING_ORDINARY_METHOD_RVA) == Some(method)
+            || image.checked_add(*RING_BYPASS_METHOD_RVA) == Some(method))
+    {
+        let rel = method.wrapping_sub(image);
+        sv_core::startup_guard_log::observe_once("active ordered ring pair", (rel as u64) << 1 | u64::from(has_payload), || {
+            format!("ring method {rel:#x}, payload {has_payload}, flags {flags:#x}; the stock ring driver runs")
+        });
+    }
     Ok(3)
 }
 
@@ -1098,8 +1104,9 @@ mod tests {
         assert_eq!(ordered_ring_status(image, 0, ordinary, false)?, 1);
         assert_eq!(ordered_ring_status(image, 8, ordinary, false)?, 3);
         assert_eq!(ordered_ring_status(image, 0, bypass, false)?, 3);
-        assert!(ordered_ring_status(image, 8, ordinary, true).is_err());
-        assert!(ordered_ring_status(image, 8, ordinary + 1, false).is_err());
+        // r125: a payload or an unmapped method still enters the stock driver.
+        assert_eq!(ordered_ring_status(image, 8, ordinary, true)?, 3);
+        assert_eq!(ordered_ring_status(image, 8, ordinary + 1, false)?, 3);
         Ok(())
     }
 

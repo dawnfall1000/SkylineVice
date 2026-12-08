@@ -417,6 +417,15 @@ def thunk_fixture():
                 word(receiver + 0x9BA0, 1)
                 assert invoke(0, parent=0) == (0, 0, passed), hex(va)
                 word(receiver + 0x9BA0, 0)
+                # r125: with the frontier log bridge, status 1 (observed) continues
+                # stock; only a KEEP-b site's status 2 still traps.
+                t = ui.build_null_frontier(code, row, hal_reg=reg, log_iat=iat)
+                if kind == "call":
+                    t.fixups = [(offset, stock if dest == arg + ui.SHIFT else dest) for offset, dest in t.fixups]
+                put(code, t.finish())
+                assert invoke(1, parent=0) == (0, 1, passed), hex(va)
+                assert field("a1") == 2 and field("a2") == va, hex(va)
+                assert invoke(2, parent=0) == (1, 1, 0), hex(va)
                 word(raxcell, 0x69)
 
         for row in ui.LEGACY_FRONTIERS:
@@ -548,7 +557,8 @@ def thunk_fixture():
                 assert invoke(1, parent=caller) == (0, 1, 0), (op, matrix)
                 assert [field(f"a{i}") for i in range(4)] == [base, base + receiver, base + rbp, op]
                 assert invoke(2, parent=caller) == (1, 1, 0)
-                assert invoke(1, parent=0) == (1, 0, 0)   # foreign frame: focused trap
+                # r125: a foreign frame is served by the bridge too (no caller test).
+                assert invoke(1, parent=0) == (0, 1, 0)
                 word(receiver + 0x9BA0, 1)
                 assert invoke(1, parent=caller) == (0, 0, 0)   # live console context: stock replay
                 word(receiver + 0x9BA0, 0)

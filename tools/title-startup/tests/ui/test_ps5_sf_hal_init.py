@@ -144,10 +144,16 @@ def frontier_log_shape():
     for row in ui.RING_FRONTIERS:
         va = row[0]
         marker = b'\xba' + struct.pack('<I', va) + b'\xbe\x02\x00\x00\x00'
-        plain = ui.build_frontier(base, row, ring=True)
-        assert marker not in bytes(plain.finish())
+        try:
+            plain = ui.build_frontier(base, row, ring=True)
+        except ValueError:
+            unlock = True  # r101 cache-unlock rows exist only with the sf-hal bridge
+        else:
+            unlock = False
+            assert marker not in bytes(plain.finish())
         t = ui.build_frontier(base, row, ring=True, log_iat=iat)
-        assert [target for _, target in t.fixups].count('reject') == 1, hex(va)  # only the logger's jmp
+        # only the logger's jmp (r125: status 1 continues stock, 2 rejects)
+        assert [target for _, target in t.fixups].count('reject') == 1, (hex(va), unlock)
         code = bytes(t.finish())
         assert code.count(marker) == 1 and code.endswith(b'\x0f\x0b'), hex(va)
         at = code.index(marker) + len(marker)
@@ -395,11 +401,13 @@ def run_fixture(elf, dll_path):
         assert landed == ids['init_ok'] and mem(mesh + 0xB0) == 0x1234 and count('staging') == 1
         print('S4 live context replays the original store and body')
 
-        # S5: identity mismatch on the InitHAL edge -> focused UD2 after the bridge log.
+        # S5 (r125): an identity mismatch on the InitHAL edge is described once;
+        # the cache is bound natively and the original body runs as in S1.
         reset_hal(hal_vptr=0x1111)
-        landed, _ = go(PE(init_lo), init_regs(), trap=reject[patches[PE(mod.MESH_SITE[0])][0]])
-        assert landed == 0xDEAD and count('staging') == 0 and count('teardown') == 0
-        print('S5 foreign HAL identity stops at the thunk UD2')
+        landed, _ = go(PE(init_lo), init_regs())
+        assert landed == ids['init_ok'] and count('staging') == 1 and count('teardown') == 0
+        assert mem(mesh + 0xB0) == 0
+        print('S5 foreign HAL identity is logged, bound natively, original body ran')
 
         # S6: another caller with a null context -> original je to the failure (returns 0).
         reset_hal()

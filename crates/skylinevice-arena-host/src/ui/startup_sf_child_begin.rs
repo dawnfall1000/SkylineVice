@@ -193,18 +193,29 @@ unsafe fn chain(image: usize, begin_rbp: usize) -> Result<(usize, usize, usize)>
     Ok((producer, parent, child))
 }
 
+/// r125 (AGENTS.md "Let the game's code run"): describe a state that differs
+/// from the mapped shape once and continue.
+fn observe(what: &'static str, key: u64, text: impl FnOnce() -> String) {
+    sv_core::startup_guard_log::observe_once(what, key, || format!("{}; continues", text()));
+}
+
 unsafe fn check_hal(image: usize, hal: usize) -> Result<u32> {
+    // KEEP-b: these cuts replace windows that dereference the console context;
+    // with a live context the native half must not run.
     ensure!(
         unsafe { read::<usize>(hal + 0x9ba0) } == 0,
         "child begin with a legacy context"
     );
     let vt: usize = unsafe { read(hal) };
-    ensure!(vt != 0, "missing child begin HAL vtable");
-    for (slot, elf) in *HAL_SLOTS {
-        ensure!(
-            unsafe { read::<usize>(vt + slot) } == image + PE + elf,
-            "unrecognized child begin HAL method +{slot:#x}"
-        );
+    if vt != 0 {
+        for (slot, elf) in *HAL_SLOTS {
+            let got = unsafe { read::<usize>(vt + slot) };
+            if got != image + PE + elf {
+                observe("Scaleform child begin HAL method", slot as u64, || {
+                    format!("HAL {hal:#x} vslot +{slot:#x} is {got:#x}, mapped {:#x}", image + PE + elf)
+                });
+            }
+        }
     }
     let flags: u32 = unsafe { read(hal + 0x5c) };
     // r82c: u8 hal+9F00 is not a pending flush. Its only writers are 0050E380
@@ -215,10 +226,12 @@ unsafe fn check_hal(image: usize, hal: usize) -> Result<u32> {
     // block was skipped (non-empty surface stack). It has no console meaning and
     // is no longer checked. +9F6B (saved ctx primitive, 0xFF = none) still must be
     // clear: the null context saved nothing.
-    ensure!(
-        unsafe { read::<u8>(hal + 0x9f6b) } == NO_SAVED_PRIMITIVE,
-        "child begin has an unmatched saved primitive (hal+9F6B)"
-    );
+    let saved = unsafe { read::<u8>(hal + 0x9f6b) };
+    if saved != NO_SAVED_PRIMITIVE {
+        observe("Scaleform child begin saved primitive", u64::from(saved), || {
+            format!("HAL {hal:#x} +9F6B = {saved:#x} (mapped 0xFF)")
+        });
+    }
     Ok(flags)
 }
 
@@ -362,24 +375,42 @@ unsafe fn end_stack_release_is_refcount_only(image: usize, hal: usize) -> Result
 /// `0xFF` sentinel: the native begin saved no context primitive.
 pub(super) fn arm_end(image: usize, hal: usize, parent: usize) -> Result<u32> {
     let flags = unsafe { check_hal(image, hal)? };
-    ensure!(flags & 6 == 6, "end without an active begin");
+    // r125: the stock end 00511EA0 (status 4) is CPU code: its method
+    // identities, the frame-owner tail and the stack release are described,
+    // not required. The flush interval stays checked because the native end
+    // draws (startup_sf_end_flush) consume it (KEEP-a).
+    if flags & 6 != 6 {
+        observe("Scaleform child end flags", u64::from(flags), || format!("HAL {hal:#x} end with flags {flags:#x}"));
+    }
     let vt: usize = unsafe { read(hal) };
-    ensure!(
-        unsafe { read::<usize>(vt + 0x88) } == image + PE + *END_METHOD
-            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + *CACHE_TAIL,
-        "unrecognized end HAL methods +88/+D0"
-    );
+    if vt != 0
+        && (unsafe { read::<usize>(vt + 0x88) } != image + PE + *END_METHOD
+            || unsafe { read::<usize>(vt + 0xd0) } != image + PE + *CACHE_TAIL)
+    {
+        observe("Scaleform child end HAL methods", vt as u64, || format!("HAL {hal:#x} vtable {vt:#x}: +88/+D0 differ from the mapped end"));
+    }
+    if let Err(error) = unsafe { end_cache_tail_is_cpu_only(image, hal) } {
+        observe("Scaleform child end cache tail", hal as u64, || format!("{error:#}"));
+    }
+    if let Err(error) = unsafe { end_stack_release_is_refcount_only(image, hal) } {
+        observe("Scaleform child end stack release", hal as u64, || format!("{error:#}"));
+    }
     let flush = unsafe { EndFlush::inspect(image, hal)? };
-    unsafe { end_cache_tail_is_cpu_only(image, hal)? };
-    unsafe { end_stack_release_is_refcount_only(image, hal)? };
     let target = ordered_ui_target(image, parent)?;
     with_scope(image, parent, target, |slot| {
-        let receipt = slot.as_mut().context("end without a native child begin")?;
-        ensure!(
-            receipt.stage == Stage::Begun && receipt.hal == hal && receipt.target.frame() == target.frame(),
-            "end does not match the native child begin"
-        );
-        receipt.stage = Stage::Ending(flush);
+        match slot.as_mut() {
+            Some(receipt) if receipt.stage == Stage::Begun && receipt.hal == hal && receipt.target.frame() == target.frame() => {
+                receipt.stage = Stage::Ending(flush);
+            }
+            other => {
+                // No native begin to end: the stock end still runs; its draws
+                // (end flush) find no Ending receipt and refuse for that (KEEP-a).
+                let stage = other.map(|r| format!("{:?}", r.stage));
+                observe("Scaleform child end without its native begin", hal as u64, || {
+                    format!("HAL {hal:#x} receipt stage {stage:?}")
+                });
+            }
+        }
         Ok(4)
     })
 }
@@ -438,24 +469,43 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
         let flags = unsafe { check_hal(image, hal)? };
         match op {
             0 => {
-                ensure!(
-                    unsafe { read::<usize>(rbp + 8) } == image + *SURFACE_RETURN,
-                    "surface begin has another caller"
-                );
-                let begin_rbp: usize = unsafe { read(rbp) };
-                let (producer, parent, child) = unsafe { chain(image, begin_rbp)? };
-                // 00514712 sets 8; 0050DFB0 requires 2; 00514734 skipped the
-                // begin when 4 was already set.
-                ensure!(flags & 0xe == 0xa, "unexpected child begin flags {flags:#x}");
-                ensure!(
-                    unsafe { read::<usize>(hal + 0x1b0) } != 0
-                        && unsafe { read::<u8>(hal + 0x212) } == 1
-                        && unsafe { read::<u64>(hal + 0x1f8) } == 0xffff_ffff_0000_0000,
-                    "child begin did not take the stock nonempty CPU arm"
-                );
-                let target = ordered_ui_target(image, parent)?;
-                ensure!(target.renderer().get() == hal, "foreign ordered child renderer");
+                // r125: caller route, flags and the CPU arm are described, not
+                // required. The stock CPU stores of the skipped window always run;
+                // the native receipt is recorded when the ordered parent resolves.
+                let caller = unsafe { read::<usize>(rbp + 8) }.wrapping_sub(image);
+                if caller != *SURFACE_RETURN {
+                    observe("Scaleform child surface begin caller", caller as u64, || format!("0050E138 window reached from {caller:#x}"));
+                }
+                if flags & 0xe != 0xa {
+                    observe("Scaleform child begin flags", u64::from(flags), || format!("HAL {hal:#x} begin flags {flags:#x} (mapped 0xA)"));
+                }
+                if unsafe { read::<usize>(hal + 0x1b0) } == 0
+                    || unsafe { read::<u8>(hal + 0x212) } != 1
+                    || unsafe { read::<u64>(hal + 0x1f8) } != 0xffff_ffff_0000_0000
+                {
+                    observe("Scaleform child begin CPU arm", hal as u64, || format!("HAL {hal:#x} did not take the mapped nonempty CPU arm"));
+                }
                 let raster_select: u32 = unsafe { read(hal + 0x200) };
+                let begin_rbp: usize = unsafe { read(rbp) };
+                let resolved = unsafe { chain(image, begin_rbp) }.and_then(|(producer, parent, child)| {
+                    let target = ordered_ui_target(image, parent)?;
+                    ensure!(target.renderer().get() == hal, "foreign ordered child renderer");
+                    Ok((producer, parent, child, target))
+                });
+                let (producer, parent, child, target) = match resolved {
+                    Ok(found) => found,
+                    Err(error) => {
+                        observe("Scaleform child begin without an ordered parent", hal as u64, || {
+                            format!("HAL {hal:#x}: {error:#}; CPU stores only, no native receipt")
+                        });
+                        unsafe {
+                            write::<u64>(hal + 0x1f8, 1);
+                            write::<u32>(hal + 0x204, raster_select);
+                            write::<u32>(hal + 0x208, raster_select);
+                        }
+                        return Ok(1);
+                    }
+                };
                 let state = BeginState::surface(
                     unsafe { read(hal + 0x9f56) },
                     |i| unsafe { read(hal + 0x9f02 + 2 * i) },
@@ -465,7 +515,12 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
                     |i| unsafe { read(hal + 0x9f68 + i) },
                 )?;
                 with_scope(image, parent, target, |slot| {
-                    ensure!(slot.is_none(), "unretired ordered child begin");
+                    if let Some(old) = slot.as_ref() {
+                        let stage = old.stage;
+                        observe("Scaleform child begin over an unretired receipt", hal as u64, || {
+                            format!("HAL {hal:#x}: previous receipt {stage:?} replaced by the new begin")
+                        });
+                    }
                     // Stock CPU stores of 0050E160/0050E1AA/0050E1B4..0050E1EA.
                     unsafe {
                         write::<u64>(hal + 0x1f8, 1);
@@ -485,38 +540,54 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
                 })
             }
             1 => {
-                let (producer, parent, child) = unsafe { chain(image, rbp)? };
-                ensure!(flags & 6 == 6, "child begin returned without flag 4");
-                let target = ordered_ui_target(image, parent)?;
+                if flags & 6 != 6 {
+                    observe("Scaleform child begin return flags", u64::from(flags), || format!("HAL {hal:#x} flags {flags:#x}"));
+                }
+                let resolved = unsafe { chain(image, rbp) }.and_then(|(producer, parent, child)| {
+                    Ok((producer, parent, child, ordered_ui_target(image, parent)?))
+                });
+                let Ok((producer, parent, child, target)) = resolved else {
+                    observe("Scaleform child begin return without an ordered parent", hal as u64, || format!("HAL {hal:#x}: no native receipt"));
+                    return Ok(1);
+                };
                 with_scope(image, parent, target, |slot| {
-                    let receipt = slot.as_mut().context("missing child surface begin")?;
-                    ensure!(
-                        receipt.stage == Stage::Surface
-                            && receipt.target == target
-                            && receipt.hal == hal
-                            && receipt.producer == producer
-                            && receipt.child == child,
-                        "ordered child changed during begin"
-                    );
-                    receipt.state.primitive = Some(BEGIN_PRIMITIVE);
-                    receipt.stage = Stage::Begun;
+                    match slot.as_mut() {
+                        Some(receipt)
+                            if receipt.stage == Stage::Surface
+                                && receipt.target == target
+                                && receipt.hal == hal
+                                && receipt.producer == producer
+                                && receipt.child == child =>
+                        {
+                            receipt.state.primitive = Some(BEGIN_PRIMITIVE);
+                            receipt.stage = Stage::Begun;
+                        }
+                        _ => observe("Scaleform child begin return without its surface receipt", hal as u64, || {
+                            format!("HAL {hal:#x}: no matching native surface begin; draws of this child refuse for it")
+                        }),
+                    }
                     Ok(1)
                 })
             }
             2 => {
                 // 0051357B..B0: restore ctx+1222D from hal+9F6B. Nothing was
                 // saved (0xFF, checked above); 005135B7 stores the sentinel.
-                ensure!(
-                    unsafe { read::<usize>(rbp + 8) } == image + (*PARENT_RETURN_RVA),
-                    "end join outside the ordered parent"
-                );
-                ensure!(flags & 4 == 0, "00511EA0 did not clear the begin flag");
-                let target = ordered_ui_target(image, rbp)?;
+                // r125: the join retires whatever native receipt the parent holds.
+                if flags & 4 != 0 {
+                    observe("Scaleform child end join flags", u64::from(flags), || format!("HAL {hal:#x} flag 4 still set"));
+                }
+                let Ok(target) = (if unsafe { read::<usize>(rbp + 8) } == image + (*PARENT_RETURN_RVA) {
+                    ordered_ui_target(image, rbp)
+                } else {
+                    Err(anyhow::anyhow!("end join outside the ordered parent"))
+                }) else {
+                    observe("Scaleform child end join without an ordered parent", hal as u64, || format!("HAL {hal:#x}"));
+                    return Ok(1);
+                };
                 with_scope(image, rbp, target, |slot| {
-                    ensure!(
-                        slot.is_some_and(|r| matches!(r.stage, Stage::Ending(_)) && r.hal == hal),
-                        "end join without an admitted native end"
-                    );
+                    if !slot.is_some_and(|r| matches!(r.stage, Stage::Ending(_)) && r.hal == hal) {
+                        observe("Scaleform child end join without a native end", hal as u64, || format!("HAL {hal:#x}"));
+                    }
                     *slot = None;
                     Ok(1)
                 })
@@ -661,9 +732,13 @@ mod tests {
             hal[0x9f00] = f00; // stock sf12: 1 at 0050E109 after the 0050E471 store
             assert_eq!(unsafe { check_hal(image, h) }.unwrap(), 0xb);
         }
-        hal[0x9f6b] = 4; // a saved primitive the null context never produced
-        assert!(unsafe { check_hal(image, h) }.is_err());
+        // r125: a saved primitive or a foreign HAL method is described, not refused.
+        hal[0x9f6b] = 4;
+        assert_eq!(unsafe { check_hal(image, h) }.unwrap(), 0xb);
         hal[0x9f6b] = NO_SAVED_PRIMITIVE;
+        vt[HAL_SLOTS[0].0 / 8] = 0x1234;
+        assert_eq!(unsafe { check_hal(image, h) }.unwrap(), 0xb);
+        // KEEP-b: a live console context still refuses the native half.
         hal[0x9ba0] = 1;
         assert!(unsafe { check_hal(image, h) }.is_err());
     }

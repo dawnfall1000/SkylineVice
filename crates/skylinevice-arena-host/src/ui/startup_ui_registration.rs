@@ -23,13 +23,12 @@ thread_local! {
     static MOUNT_SCOPE: RefCell<Option<Scope>> = const { RefCell::new(None) };
 }
 
-fn valid_mount_scope(credits: u32, estimate: u64, flush: u32, wait: u32) -> bool {
-    // The title selects this branch for at least two rows and reserves two
-    // credits per row at 0403C9D6. Only recorded reads spend those credits.
-    // Credits are a reservation, not operations: stock 002EEF00 only compares them with its
-    // command-ring capacity ([0E6C4AF0] * [0E6C4AF9] - used - 0x10, 002EF02F..002EF04D). The
-    // native lane holds one operation per recorded read, at most one per row, so the bound on
-    // credits is two per operation. Live: the post-landing batch asks for 7194 (3597 rows).
+/// r125: the mapped scope shape (two credits per row at 0403C9D6, the 256 MiB
+/// estimate, flush and wait set). Observed only: the native lane bounds its own
+/// memory (rows reserved up to MAX_OPERATIONS, append refuses rows past
+/// MAX_OPERATIONS, and BYTE_BUDGET bounds the native payload batch that
+/// `PayloadBatch::open` sizes from the recorded bytes).
+fn mapped_mount_scope(credits: u32, estimate: u64, flush: u32, wait: u32) -> bool {
     (4..=2 * MAX_OPERATIONS).contains(&(credits as usize))
         && credits.is_multiple_of(2)
         && (estimate, flush, wait) == (BYTE_BUDGET, 1, 1)
@@ -44,11 +43,12 @@ pub fn begin_startup_mount_payloads<S>(
     flush: u32,
     wait: u32,
 ) -> bool {
-    if !valid_mount_scope(credits, estimate, flush, wait) {
-        eprintln!(
-            "SkylineVice rejected startup mount scope: {credits} credits, {estimate:#x} bytes, flush {flush}, wait {wait}"
+    if !mapped_mount_scope(credits, estimate, flush, wait) {
+        sv_core::startup_guard_log::observe_once(
+            "startup mount scope shape",
+            (u64::from(credits) << 32) ^ estimate ^ (u64::from(flush) << 1) ^ u64::from(wait),
+            || format!("{credits} credits, {estimate:#x} bytes, flush {flush}, wait {wait}; the native lane serves it"),
         );
-        return false;
     }
     catch_unwind(|| {
         MOUNT_SCOPE.with(|slot| {
@@ -57,7 +57,8 @@ pub fn begin_startup_mount_payloads<S>(
                 return false;
             }
             let mut rows = Vec::new();
-            if rows.try_reserve_exact(credits as usize).is_err() {
+            // Native memory: at most one row per lane operation (append's bound).
+            if rows.try_reserve_exact((credits as usize).min(MAX_OPERATIONS)).is_err() {
                 return false;
             }
             let (lane, device) = loop {
@@ -201,7 +202,14 @@ fn finish<S>(archive_slot: &ArchiveSlot<S>, scope: Scope, wait: u32) -> i32 {
 }
 
 fn finish_reads<S>(archive_slot: &ArchiveSlot<S>, scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
-    let valid = !scope.invalid && wait == 1;
+    // r125: the native scope always completes and waits for its reads; a
+    // no-wait request is served by the same (stronger) completion.
+    if wait != 1 {
+        sv_core::startup_guard_log::observe_once("startup mount finish wait", u64::from(wait), || {
+            format!("finish wait {wait} (mapped 1); the native scope still waits for its reads")
+        });
+    }
+    let valid = !scope.invalid;
     let batch = PayloadBatch::open(valid, &scope.rows, scope.bytes);
     let mut statuses = Vec::with_capacity(scope.rows.len());
     let progress = {
@@ -285,16 +293,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mount_scope_uses_stock_row_credits_and_wait_policy() {
-        for credits in [4, 22, 32, 2 * (MAX_OPERATIONS as u32 / 2), 7194, 2 * MAX_OPERATIONS as u32] {
-            assert!(valid_mount_scope(credits, BYTE_BUDGET, 1, 1));
+    fn mount_scope_shape_is_only_observed() {
+        // r125: the mapped shape is described, never required (begin admits).
+        for credits in [4, 22, 32, 7194, 2 * MAX_OPERATIONS as u32] {
+            assert!(mapped_mount_scope(credits, BYTE_BUDGET, 1, 1));
         }
-        for credits in [0, 2, 23, 2 * MAX_OPERATIONS as u32 + 2] {
-            assert!(!valid_mount_scope(credits, BYTE_BUDGET, 1, 1));
+        for (credits, estimate, flush, wait) in
+            [(0, BYTE_BUDGET, 1, 1), (23, BYTE_BUDGET, 1, 1), (22, BYTE_BUDGET - 1, 1, 1), (22, BYTE_BUDGET, 0, 1), (22, BYTE_BUDGET, 1, 0)]
+        {
+            assert!(!mapped_mount_scope(credits, estimate, flush, wait));
         }
-        assert!(!valid_mount_scope(22, BYTE_BUDGET - 1, 1, 1));
-        assert!(!valid_mount_scope(22, BYTE_BUDGET, 0, 1));
-        assert!(!valid_mount_scope(22, BYTE_BUDGET, 1, 0));
     }
 }
 

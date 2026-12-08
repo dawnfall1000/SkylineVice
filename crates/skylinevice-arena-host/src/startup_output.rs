@@ -4297,7 +4297,12 @@ pub unsafe extern "sysv64" fn skylinevice_app_ratio_axis(image: *const u8, axis:
         // SDL's active mode does not carry the title's per-axis monitor fields.
         // Use the original per-axis absence fallback only after mode validation.
         let fallback = unsafe { image.add((sv_core::sym!("OutputSkylineviceAppRatioAxisImageOperand13") + 0x10000)).cast::<f32>().read_unaligned() };
-        ensure!(fallback == 96.0, "unexpected retail display-axis fallback");
+        // r125: the title's own constant; stock divides by whatever it holds.
+        if fallback != 96.0 {
+            sv_core::startup_guard_log::observe_once("app ratio display-axis fallback", u64::from(fallback.to_bits()), || {
+                format!("retail display-axis fallback {fallback} (mapped 96.0); used as stock does")
+            });
+        }
         Ok((dimension as f32 / fallback).to_bits())
     });
     match result {
@@ -4320,8 +4325,11 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
     old: *const u8,
     new: *const u8,
 ) -> bool {
+    // r125 (AGENTS.md "Let the game's code run"): the settings walk 02BADF30 is
+    // stock CPU code (listeners copy settings into CPU state; no console context
+    // on this path). The validator always admits; the list shape, the head rows
+    // and the changed settings words are recorded once per distinct shape.
     effect_bridge("app listeners", || {
-        guarded_app_output(image)?;
         let address = |rva| image.wrapping_add(rva) as usize;
         let nodes = [
             sv_core::sym!("RetailFirstSettingsListenerNode") + 0x10000,
@@ -4346,10 +4354,11 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
             [receivers[2], ordinary, 0, nodes[3]],
             [receivers[3], final_callback, 0, 0],
         ];
+        if list.is_null() || old.is_null() || new.is_null() {
+            // Nothing for the observer to read; stock runs as it would.
+            return Ok(());
+        }
         let head = unsafe { list.cast::<[usize; 4]>().read_unaligned() };
-        // r119: the list is the engine's general settings-changed delegate list;
-        // the four startup display nodes head it and further engine listeners
-        // follow (startup_app_listeners.rs: admitted by callback identity).
         use startup_app_listeners::{ADMITTED_CALLBACKS, ListenerIds, Words, check_listener_list};
         struct Raw;
         impl Words for Raw {
@@ -4374,63 +4383,30 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
                 .collect(),
             image: (image as usize + 0x10000, image as usize + 0x1000_0000),
         };
-        let value = |settings: *const u8| unsafe { settings.add(0x3e4).cast::<u32>().read_unaligned() };
-        // Fourth listener (02BADDE0, receiver 0AF08880, enabled by byte +8 once the game
-        // session object is live). Enabled and with settings words +0x3E8, +0x2C0 and +0x2D4
-        // as described below, its body only copies +0x3D8..+0x3E4 into globals, sets bits 6..9 of
-        // [0E76B370] and re-resolves refcounted named records by hash (03CE7870 / 03CE7E30 /
-        // 03CE7D50 -> 03CE7B60 -> 032795F0): CPU only, runs stock. The three change branches
-        // (0847D7F0 mode switch; [recv+0x85D4C] / [recv+0x85D84] writes) are not mapped: a
-        // change in one of those words keeps the refusal.
         let word = |settings: *const u8, at: usize| unsafe { settings.add(at).cast::<u32>().read_unaligned() };
-        let enabled = unsafe { (receivers[3] as *const u8).add(8).read() } == 1;
-        // +0x3E8 changed (live after the intro movie: 0 -> 0x08659ED8, a name hash): the body
-        // takes only 0847D7F0 -> 0404B2C0, a lookup in the CPU hash table at [0C38CDB8]
-        // (0xC0-byte rows), then stores the hash to [0E0E8EB0] and sets byte [0E6B68C0];
-        // the +0x2C0 / +0x2D4 branch is skipped in that case (02BADDE0 else-arm). CPU only.
-        let changed = if word(old, 0x3e8) != word(new, 0x3e8) {
-            None
-        } else {
-            [0x2c0usize, 0x2d4].into_iter().find(|&at| word(old, at) != word(new, at))
-        };
-        if enabled {
-            if let Some(at) = changed {
-                eprintln!("SkylineVice app listeners: enabled fourth listener with a change at settings +{at:#x} ({:#x} -> {:#x})", word(old, at), word(new, at));
+        for at in [0x3e4usize, 0x3e8, 0x2c0, 0x2d4] {
+            let (a, b) = (word(old, at), word(new, at));
+            if a != b {
+                sv_core::startup_guard_log::observe_once("app settings listener word change", at as u64, || {
+                    format!("settings +{at:#x} {a:#x} -> {b:#x}; the listeners run stock")
+                });
             }
         }
-        if value(old) != value(new) {
-            eprintln!("SkylineVice app listeners: settings +0x3e4 changes {:#x} -> {:#x}; the display listeners post it to the engine event dispatcher (stock)", value(old), value(new));
-        }
-        let final_enable = u8::from(enabled && changed.is_some());
-        if let Err(error) = check_listener_list(&Raw, &ids, head, value(old), value(new), final_enable) {
-            // Diagnostic tail: the list head and every distinct (callback, receiver class)
-            // as image-relative ELF addresses where they lie in the image.
+        let enabled = unsafe { (receivers[3] as *const u8).add(8).read() } == 1;
+        sv_core::startup_guard_log::observe_once("app settings fourth listener enabled", u64::from(enabled), || {
+            format!("fourth listener (02BADDE0) enabled byte {enabled}; runs stock")
+        });
+        // The shape checker never refuses here: it only describes what differs
+        // from the mapped startup shape (it ignores the +3E4 / policy terms).
+        if let Err(error) = check_listener_list(&Raw, &ids, head, 0, 0, 0) {
             let base = image as usize;
             let rel = |a: usize| if a >= base + 0x10000 && a < base + 0x1000_0000 { a - base - 0x10000 } else { a };
-            let mut walk = String::new();
-            let mut node = head[0];
-            let mut seen: Vec<(usize, usize, usize, usize, usize)> = Vec::new(); // cb, adj, count, sample receiver, its vptr
-            let mut total = 0usize;
-            for _ in 0..startup_app_listeners::LISTENER_LIMIT {
-                if node == 0 { break; }
-                let row = unsafe { (node as *const [usize; 4]).read_unaligned() };
-                total += 1;
-                let vptr = if row[0] > 0x10000 { unsafe { ((row[0] + row[2]) as *const usize).read_unaligned() } } else { 0 };
-                let slot80 = if rel(vptr) != vptr { unsafe { ((vptr + 0x80) as *const usize).read_unaligned() } } else { 0 };
-                match seen.iter_mut().find(|e| e.0 == row[1] && e.4 == vptr) {
-                    Some(e) => e.2 += 1,
-                    None => seen.push((row[1], rel(slot80), 1, row[0], vptr)),
-                }
-                node = row[3];
-            }
-            for e in &seen {
-                walk.push_str(&format!(" [cb {:#x} slot80 {:#x} x{} recv {:#x} vptr {:#x}]", rel(e.0), e.1, e.2, rel(e.3), rel(e.4)));
-            }
-            walk.push_str(&format!(" walked {total}"));
-            anyhow::bail!(
-                "unexpected app listener list: {error:#}; head first {:#x} last {:#x} count {} w3 {:#x}; nodes{walk}",
-                rel(head[0]), rel(head[1]), head[2], head[3]
-            );
+            let text = format!("{error:#}");
+            let key = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+            sv_core::startup_guard_log::observe_once("app settings listener list shape", key, || {
+                format!("{text}; head first {:#x} last {:#x} count {} w3 {:#x}; the walk runs stock",
+                    rel(head[0]), rel(head[1]), head[2], head[3])
+            });
         }
         Ok(())
     })
@@ -4452,14 +4428,13 @@ pub unsafe extern "sysv64" fn skylinevice_app_retain_mode(
             "unsupported title mode request {requested:?} on active {:?}",
             output.title_mode
         );
-        ensure!(
-            unsafe {
-                image
-                    .add(sv_core::sym!("RetailAppRetainModeReadyByte") + 0x10000)
-                    .read()
-            } == 1,
-            "app mode requires the initialized renderer retain path"
-        );
+        // r125: state shape, not a native resource: observed, not refused.
+        let ready = unsafe { image.add(sv_core::sym!("RetailAppRetainModeReadyByte") + 0x10000).read() };
+        if ready != 1 {
+            sv_core::startup_guard_log::observe_once("app mode retain ready byte", u64::from(ready), || {
+                format!("retain-mode ready byte {ready} (mapped 1)")
+            });
+        }
         ensure!(
             word(0xdf8) == 0 && word(0xdfc) == 0 && unsafe { app.add(0xdf4).read() } == 0,
             "unsupported app secondary settings"
@@ -4469,14 +4444,11 @@ pub unsafe extern "sysv64" fn skylinevice_app_retain_mode(
             "unsupported app output extent change"
         );
         let vtable = unsafe { app.cast::<*const u8>().read_unaligned() };
-        ensure!(
-            vtable
-                == image
-                    .wrapping_add(sv_core::sym!("ConcreteAppRendererLifecycleVtable") + 0x10000)
-                && unsafe { vtable.add(0x50).cast::<*const u8>().read_unaligned() }
-                    == image.wrapping_add(sv_core::sym!("GetRetailAppSettingsStorage") + 0x10000),
-            "unverified app settings virtual owner"
-        );
+        if vtable != image.wrapping_add(sv_core::sym!("ConcreteAppRendererLifecycleVtable") + 0x10000) {
+            sv_core::startup_guard_log::observe_once("app settings owner class", vtable as u64, || {
+                format!("app settings owner vptr {vtable:?} is not the mapped renderer lifecycle class")
+            });
+        }
         crate::startup_quality_live::publish_owner(image, app, output);
         eprintln!(
             "SkylineVice retained active SDL display {} and Vulkan output for the unchanged title mode {:?}",
@@ -5738,19 +5710,25 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
                     && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == record.key().epoch(),
                 "scheduler owner or epoch changed"
             );
+            // r125: scheduler state below is stock CPU state: described once, never refused.
+            let observe = |what: &'static str, value: u64| {
+                sv_core::startup_guard_log::observe_once("frame scheduler state", value ^ (what.len() as u64) << 56, || {
+                    format!("{what} ({value:#x}); the stock scheduler runs it")
+                });
+            };
             if !clock_helper {
-                ensure!(
-                    qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0 && word(sv_core::sym!("RetailFrameProgressMarkerMagic") + 0x10000) != 0x29a5_ee15,
-                    "unported frame marker or weak callback is enabled"
-                );
+                let (weak, marker) = (qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000), word(sv_core::sym!("RetailFrameProgressMarkerMagic") + 0x10000));
+                if weak != 0 || marker == 0x29a5_ee15 {
+                    observe("frame marker or weak callback enabled", weak as u64 ^ u64::from(marker));
+                }
                 // With no transition request the status bit is a stock CPU
                 // publication at 0318CA8F. Even when set, D712 only mutates
                 // transition state for request 4 and always rejoins CA9D.
                 let pair = sv_core::sym!("WitnessR25WitnessGenG178") + 0x10000 + 0x10 * (record.key().epoch() as usize & 1);
-                ensure!(
-                    word(sv_core::sym!("RetailFrameSchedulerTransitionPending") + 0x10000) == 0 && qword(pair) == 0 && qword(pair + 8) == 0,
-                    "unported scheduler transition or epoch resource is pending"
-                );
+                let pending = word(sv_core::sym!("RetailFrameSchedulerTransitionPending") + 0x10000);
+                if pending != 0 || qword(pair) != 0 || qword(pair + 8) != 0 {
+                    observe("scheduler transition or epoch resource pending", u64::from(pending));
+                }
                 return Ok(());
             }
 
@@ -5759,11 +5737,11 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
             }
             let scheduler_state = unsafe { scheduler::read_mode(image) };
             let cleanup = qword(sv_core::sym!("RetailFrameSchedulerCleanupRoot") + 0x10000);
-            ensure!(
-                byte(sv_core::sym!("RetailFrameSchedulerOwnerOnceByte") + 0x10000) != 0
-                    && word(sv_core::sym!("RetailFrameSchedulerPendingRecordCount") + 0x10000) == 0,
-                "enabled scheduler has an untranslated state {scheduler_state:02x?}"
-            );
+            if byte(sv_core::sym!("RetailFrameSchedulerOwnerOnceByte") + 0x10000) == 0
+                || word(sv_core::sym!("RetailFrameSchedulerPendingRecordCount") + 0x10000) != 0
+            {
+                observe("enabled scheduler state outside the mapped shape", u64::from(word(sv_core::sym!("RetailFrameSchedulerPendingRecordCount") + 0x10000)));
+            }
             // r78: [cleanup+0x5C] bit 0 is "HAL initialised" (base InitHAL 02F38221).
             // Its arm 0524F80F (queue drains, BeginFrame on both HALs, movie
             // captures) runs stock once the live objects are the mapped classes.
@@ -5774,19 +5752,20 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
             // checks the actual byte selected after the stock exchange again.
             unsafe { scheduler::validate_mode(image, scheduler_state, false) }?;
             let source_cell = sv_core::sym!("RetailSchedulerSourceRowIndexCell") + 0x10000;
-            ensure!(
-                qword(sv_core::sym!("RetailFrameSchedulerClockSourceIndexPointer") + 0x10000) == image.wrapping_add(source_cell) as usize
-                    && word(sv_core::sym!("RetailSchedulerStockTscCalibration") + 0x10000) & 0x7fff_ffff != 0,
-                "unverified enabled scheduler clock identity or calibration"
-            );
+            if qword(sv_core::sym!("RetailFrameSchedulerClockSourceIndexPointer") + 0x10000) != image.wrapping_add(source_cell) as usize
+                || word(sv_core::sym!("RetailSchedulerStockTscCalibration") + 0x10000) & 0x7fff_ffff == 0
+            {
+                observe("scheduler clock identity or calibration outside the mapped shape", 1);
+            }
             let source = word(source_cell) as usize;
             let destination = word(sv_core::sym!("RetailSchedulerDestinationClockRow") + 0x10000) as usize;
-            ensure!(source < 5 && destination < 5, "invalid scheduler timing row");
+            // Our own table reads stay in bounds; an out-of-range row is only described.
             let row = |index| sv_core::sym!("RetailSchedulerClockRowTable") + 0x10000 + 0x58 * index;
-            ensure!(
-                word(row(source) + 0x18) == 0 && word(row(destination) + 0x18) == 0,
-                "scheduler timing row requests an unported follow-up"
-            );
+            if source >= 5 || destination >= 5 {
+                observe("scheduler timing row index outside the table", (source as u64) << 8 | destination as u64);
+            } else if word(row(source) + 0x18) != 0 || word(row(destination) + 0x18) != 0 {
+                observe("scheduler timing row follow-up requested", (source as u64) << 8 | destination as u64);
+            }
             if trace_renderer_frame(record.key().epoch()) {
                 eprintln!("SkylineVice enabled stock scheduler timing: source row {source}, destination row {destination}");
             }

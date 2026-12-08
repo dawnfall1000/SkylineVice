@@ -1599,23 +1599,17 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     ):
         app_retarget(rva, original, ratio_thunk + axis_entry, b"\xe8")
 
-    # Keep the stock traversal and original arguments after checking the B8
-    # listener chain and the branch inputs of its four real callbacks.
+    # r125 (AGENTS.md "Let the game's code run"): the settings-listener walk is
+    # stock CPU code for every caller. The observer (always admits) records the
+    # list shape and changed words once; the original arguments are preserved
+    # and the walk always runs. No caller identity or result test remains.
     listener_thunk = scene_code_rva + len(scene_code)
     code = bytearray()
-    app_failures = []
-    app_parent(listener_thunk, early_settings_return)
-    jump(listener_thunk, pe_sym("WalkRetailAppSettingsListeners"), b"\x0f\x84")
-    recurring_or_b8(listener_thunk)
     code.extend(bytes.fromhex("5756524889d14889f24889fe"))
     emit_rip(listener_thunk, b"\x48\x8d\x3d", 0)
     emit_rip(listener_thunk, b"\xff\x15", va + iat + 312)
-    code.extend(bytes.fromhex("5a5e5f84c0"))
-    reject_if(0x74)
+    code.extend(bytes.fromhex("5a5e5f"))
     jump(listener_thunk, pe_sym("WalkRetailAppSettingsListeners"))
-    for offset in app_failures:
-        code[offset] = len(code) - offset - 1
-    code.extend(bytes.fromhex("cd410f0b"))
     scene_code.extend(code)
     app_retarget(pe_sym("NotifyLiveRetailAppSettingsListeners"), "e839a2c3fe", listener_thunk, b"\xe8")
 

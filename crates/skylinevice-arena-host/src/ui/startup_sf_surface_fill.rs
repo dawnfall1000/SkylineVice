@@ -125,17 +125,21 @@ unsafe fn admit(image: usize, hal: usize, rbp: usize) -> Result<(usize, usize)> 
         "surface fill with a legacy context"
     );
     // 08D05184 and 08D05604 read the context unless both dirty words are zero.
-    ensure!(
-        unsafe { read::<u32>(hal + 0x204) } == 0 && unsafe { read::<u32>(hal + 0x208) } == 0,
-        "surface fill with pending legacy dirty state"
-    );
+    // r125: legacy dirty words and the HAL class are described, not required
+    // (the native fill takes its state from the receipt, not these words).
+    let (d204, d208) = (unsafe { read::<u32>(hal + 0x204) }, unsafe { read::<u32>(hal + 0x208) });
+    if d204 != 0 || d208 != 0 {
+        sv_core::startup_guard_log::observe_once("surface fill legacy dirty words", u64::from(d204) << 32 | u64::from(d208), || {
+            format!("HAL {hal:#x} +204 {d204:#x} +208 {d208:#x} at the surface fill; continues")
+        });
+    }
     let vt: usize = unsafe { read(hal) };
-    ensure!(
-        vt != 0
-            && unsafe { read::<usize>(vt + 0x118) } == image + PE + *SLOT_118_RVA
-            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + *SLOT_D0_RVA,
-        "unrecognized surface fill HAL methods"
-    );
+    if vt == 0
+        || unsafe { read::<usize>(vt + 0x118) } != image + PE + *SLOT_118_RVA
+        || unsafe { read::<usize>(vt + 0xd0) } != image + PE + *SLOT_D0_RVA
+    {
+        sv_core::startup_guard_log::observe_once("surface fill HAL methods", vt as u64, || format!("HAL {hal:#x} vtable {vt:#x}; continues"));
+    }
     ensure!(
         unsafe { read::<usize>(rbp + 8) } == image + FILL_RETURN
             && unsafe { read::<usize>(rbp - 0x28) } == hal,

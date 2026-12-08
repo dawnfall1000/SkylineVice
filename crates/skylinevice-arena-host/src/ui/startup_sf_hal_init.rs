@@ -119,9 +119,8 @@ pub(crate) trait Guest {
     fn word(&self, address: usize) -> Result<usize>;
 }
 
-/// The admission predicate at `02C16B29` with RSI == 0. Returns the HAL.
-/// Refuses anything that is not the PS5 HAL's embedded mesh cache with a
-/// null console context and the stock interner argument.
+/// The mapped shape at `02C16B29` with RSI == 0 (r125: a describer only;
+/// `admit` logs a difference once and lets the stock body run). Returns the HAL.
 pub(crate) fn check_admission(
     guest: &impl Guest,
     ids: Identities,
@@ -237,7 +236,18 @@ fn log(line: &str) {
 }
 
 fn admit(image: usize, mesh: usize, formats: usize) -> Result<u32> {
-    let hal = check_admission(&Raw, identities(image), mesh, formats)?;
+    // r125: the identities are described, not required (the stock body of
+    // 02C16B20 decides success from its own allocations). Only an address we
+    // cannot derive the HAL from takes the original failure path.
+    let Some(hal) = mesh.checked_sub(HAL_MESH_CACHE).filter(|&hal| hal != 0 && mesh % 8 == 0) else {
+        log(&format!("SkylineVice sf-hal: mesh cache {mesh:#x} has no HAL below it; original InitHAL failure path"));
+        return Ok(ORIGINAL_FAILURE);
+    };
+    if let Err(error) = check_admission(&Raw, identities(image), mesh, formats) {
+        sv_core::startup_guard_log::observe_once("sf-hal InitHAL mesh cache shape", mesh as u64, || {
+            format!("mesh cache {mesh:#x} (interner {formats:#x}): {error:#}; bound natively, stock body runs")
+        });
+    }
     if let Err(error) = native_renderer_live() {
         // No native renderer: the cache cannot own GPU storage. Take the
         // original refusal (teardown 08CF6BF0, InitHAL failure 02F37C77).
@@ -294,13 +304,7 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_init(image: usize, op: u32, obj
             OP_ADMIT => admit(image, object, arg),
             OP_PARAMS => params(image, object),
             OP_UNLOCK => unlock(image, object, arg),
-            OP_FRONTIER => {
-                log(&format!(
-                    "SkylineVice sf-hal: ordered UI frontier at ELF {object:08X}: {} (focused stop)",
-                    frontier_label(object)
-                ));
-                Ok(STOP)
-            }
+            OP_FRONTIER => Ok(frontier(object)),
             _ => bail!("unknown sf-hal operation {op}"),
         }
     });
@@ -412,27 +416,44 @@ pub(crate) fn check_unlock(guest: &impl Guest, ids: UnlockIds, kind: UnlockKind,
     Ok(())
 }
 
-static GLYPH_UNLOCK_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// r125 (AGENTS.md "Let the game's code run"): the unlock vcalls are stock CPU
+/// code; the mapped identities are only described (once per site and shape).
 fn unlock(image: usize, site: usize, hal: usize) -> Result<u32> {
-    let kind = unlock_kind(site).with_context(|| format!("ELF {site:08X} is not a cache unlock site"))?;
-    match check_unlock(&Raw, unlock_ids(image), kind, hal) {
-        Ok(()) => {
-            if kind == UnlockKind::Glyph && !GLYPH_UNLOCK_SEEN.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                log(&format!(
-                    "SkylineVice sf-hal: glyph cache unlock admitted (first observation) at ELF {site:08X}, HAL {hal:#x}"
-                ));
-            }
-            Ok(NATIVE)
-        }
-        Err(error) => {
-            log(&format!(
-                "SkylineVice sf-hal: {:?} cache unlock at ELF {site:08X} refused: HAL {hal:#x}: {error:#} (focused stop)",
-                kind
-            ));
-            Ok(STOP)
-        }
+    let kind = unlock_kind(site);
+    let described = match kind {
+        Some(kind) => check_unlock(&Raw, unlock_ids(image), kind, hal).err().map(|e| format!("{kind:?}: {e:#}")),
+        None => Some("not a mapped cache unlock site".to_owned()),
+    };
+    let key = (site as u64) << 1 | u64::from(described.is_some());
+    sv_core::startup_guard_log::observe_once("sf-hal cache unlock", key, || match &described {
+        Some(text) => format!("ELF {site:08X} HAL {hal:#x}: {text}; runs stock"),
+        None => format!("ELF {site:08X} HAL {hal:#x}: {kind:?} cache unlock, mapped identity; runs stock"),
+    });
+    Ok(NATIVE)
+}
+
+/// KEEP-b frontier sites: their stock continuation dereferences the absent
+/// console context `[HAL+9BA0]` (02588A20: `[rcx+1221C]` at 02588A95 and
+/// `[rcx+12510]` at 02588AD5; 01A1DD50: `[rdx+1221E]` at 01A1DE12).
+pub(crate) fn frontier_stops(site: usize) -> bool {
+    use sv_core::sym;
+    [sym!("SfHalComplexEmitFilterCall"), sym!("SfHalComplexEmitFilterPopCall")].contains(&site)
+}
+
+/// Op 2: every other ordered-UI frontier is stock CPU code that runs on (r125).
+fn frontier(site: usize) -> u32 {
+    if frontier_stops(site) {
+        log(&format!(
+            "SkylineVice sf-hal: ordered UI frontier at ELF {site:08X}: {} (stock continuation dereferences the absent console context; focused stop)",
+            frontier_label(site)
+        ));
+        return STOP;
     }
+    sv_core::startup_guard_log::observe_once("sf-hal ordered UI frontier", site as u64, || {
+        format!("ELF {site:08X}: {}; runs stock", frontier_label(site))
+    });
+    NATIVE
 }
 
 // ---------------------------------------------------------------- r78 BeginFrame admission
@@ -737,20 +758,19 @@ pub(crate) fn begin_frame_admission(image: usize) -> Result<()> {
         queues: [word(sv_core::sym!("RetailFrameSchedulerCommandQueueA")), word(sv_core::sym!("RetailFrameSchedulerCommandQueueB"))],
         captures: word(sv_core::sym!("RetailFrameSchedulerMovieCaptureCount")) as u32,
     };
-    let result = check_begin_frame(&Raw, frame_ids(image), roots);
-    static ADMITTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    match &result {
-        Ok(()) => {
-            if !ADMITTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                log(&format!(
-                    "SkylineVice sf-hal: BeginFrame arm 0524F80F admitted for HALs {:#x}/{:#x} (null console context, mapped notify/mesh/pending classes)",
-                    roots.hals[0], roots.hals[1]
-                ));
-            }
-        }
-        Err(error) => log(&format!("SkylineVice sf-hal: BeginFrame arm 0524F80F refused: {error:#}")),
+    // r125 (AGENTS.md "Let the game's code run"): BeginFrame 01A1E700 and the
+    // deferred-release drain are stock CPU code on this arm. The mapped shape
+    // (HAL classes, notify handlers, mesh-cache deferred-destroy list, pending
+    // queue items, movie captures) is described once per distinct difference;
+    // the arm always runs stock.
+    if let Err(error) = check_begin_frame(&Raw, frame_ids(image), roots) {
+        let text = format!("{error:#}");
+        let key = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+        sv_core::startup_guard_log::observe_once("sf-hal BeginFrame arm 0524F80F shape", key, || {
+            format!("{text}; runs stock")
+        });
     }
-    result
+    Ok(())
 }
 
 #[cfg(test)]
@@ -818,6 +838,18 @@ mod tests {
         assert!(params_status(&registry, 1, mesh, 5).is_err());
         assert_eq!(registry.bind(1, mesh, HAL).admissions, 2);
         assert_eq!(registry.len(), 1);
+    }
+
+    /// r125: only the two complex-emit side paths (their stock continuation
+    /// dereferences [HAL+9BA0]) still stop; every other frontier continues.
+    #[test]
+    fn only_console_context_frontiers_stop() {
+        assert!(frontier_stops(0x01a1_ff3c) && frontier_stops(0x01a1_ff60));
+        for (site, _) in frontier_labels() {
+            assert_eq!(frontier_stops(site), [0x01a1_ff3c, 0x01a1_ff60].contains(&site), "{site:#x}");
+        }
+        assert_eq!(frontier(0x0051_29e1), NATIVE);
+        assert_eq!(frontier(0x01a1_ff3c), STOP);
     }
 
     #[test]
