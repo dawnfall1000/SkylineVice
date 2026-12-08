@@ -10,7 +10,6 @@ use sv_vkcore::vk_device::lock_renderer_pool;
 #[derive(Default)]
 pub(crate) struct SchedResources {
     pub(crate) map_states: Option<Arc<crate::startup_map_states::MapStates>>,
-    pub(crate) row180_descriptors: crate::startup_row180_descriptor_banks::ChildDescriptorBanks,
     pub(crate) row180_tiled_buffers: crate::startup_row180_tiled_buffers::TiledBuffers,
     pub(crate) row180_tiled_raw_buffers: crate::startup_row180_tiled_raw_buffers::TiledRawBuffers,
     pub(crate) row180_ph_g1: crate::startup_targets::startup_row180_ph_g1::PhG1Buffers,
@@ -33,28 +32,6 @@ pub(crate) fn with_startup_map_states<T>(
     let pool = pool.as_mut().context("missing renderer pool")?;
     let (_, resources) = pool.component_mut::<SchedResources>()?;
     work(&mut resources.map_states)
-}
-
-pub(crate) fn with_startup_row180_descriptor_banks<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row180_descriptor_banks::ChildDescriptorBanks,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.component_mut::<SchedResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_descriptors,
-    )
-    .map(Some)
 }
 
 pub(crate) fn with_startup_row180_tiled_buffers<T>(

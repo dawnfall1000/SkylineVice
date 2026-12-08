@@ -187,8 +187,6 @@ mod startup_row180_ph_g5;
 mod startup_row180_g5_slices;
 #[path = "sched/startup_c25_post_admission.rs"]
 mod startup_c25_post_admission;
-#[path = "sched/startup_row180_descriptor_banks.rs"]
-mod startup_row180_descriptor_banks;
 #[path = "sched/startup_row180_tiled_buffers.rs"]
 mod startup_row180_tiled_buffers;
 #[path = "sched/startup_row180_tiled_raw_buffers.rs"]
@@ -205,8 +203,6 @@ mod startup_row180_nested_geometry;
 mod startup_row180_semantic_fallback;
 #[path = "sched/startup_row180_uint16_three_lane.rs"]
 mod startup_row180_uint16_three_lane;
-#[path = "sched/startup_row180_post_depth_mode7.rs"]
-mod startup_row180_post_depth_mode7;
 pub(crate) use sv_frame::startup_named_scope_registry;
 #[path = "sched/startup_row180_named_scopes.rs"]
 mod startup_row180_named_scopes;
@@ -389,8 +385,6 @@ mod startup_row180_render_family;
 #[allow(dead_code)]
 #[path = "sched/startup_row180_gpu_scratch.rs"]
 mod startup_row180_gpu_scratch;
-#[path = "sched/startup_row180_rotating_banks.rs"]
-mod startup_row180_rotating_banks;
 #[cfg(windows)]
 #[path = "vkcore/startup_depth_pyramid_companion.rs"]
 mod startup_depth_pyramid_companion;
@@ -402,8 +396,6 @@ mod startup_row180_mode2_buffers;
 mod startup_row180_bvh_markers;
 #[path = "post/startup_deferred_graph_records.rs"]
 mod startup_deferred_graph_records;
-#[path = "sched/startup_row180_stride_two.rs"]
-mod startup_row180_stride_two;
 #[path = "sched/startup_row180_record_operations.rs"]
 mod startup_row180_record_operations;
 #[path = "sched/startup_mode2_geometry.rs"]

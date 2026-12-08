@@ -43,8 +43,6 @@ from installers.effects.attach_ps5_row180_ped_metadata import EXPORTS as ROW180_
 from installers.effects.attach_ps5_row180_ped_sampler_readers import EXPORTS as ROW180_PED_SAMPLER_READERS, install_row180_ped_sampler_readers
 from installers.effects.attach_ps5_row180_ped_samplers import EXPORTS as ROW180_PED_SAMPLERS, install_row180_ped_samplers
 from installers.sched.attach_ps5_row180_render_family import EXPORTS as ROW180_RENDER_FAMILY, install_row180_render_family
-from installers.sched.attach_ps5_row180_rotating_banks import EXPORTS as ROW180_ROTATING_BANKS, install_row180_rotating_banks
-from installers.sched.attach_ps5_row180_stride_two import EXPORTS as ROW180_STRIDE_TWO, install_row180_stride_two
 from installers.sched.attach_ps5_row180_late_effects import EXPORTS as ROW180_LATE_EFFECTS, install_row180_late_effects
 from installers.sched.attach_ps5_row180_late_im import EXPORTS as ROW180_LATE_IM, install_row180_late_im
 from installers.sched.attach_ps5_row180_intern_alt import EXPORTS as ROW180_INTERN_ALT, install_row180_intern_alt, intern_alt_passtables_iat, loads_only_retarget, readers_only_retarget
@@ -89,7 +87,6 @@ from installers.sched.attach_ps5_row180_completion import EXPORTS as ROW180_COMP
 from installers.post.attach_ps5_deferred_gbuffer_fill import EXPORTS as DEFERRED_GBUFFER_FILL, install_deferred_gbuffer_fill
 from installers.post.attach_ps5_deferred_lighting_targets import EXPORTS as DEFERRED_LIGHTING_TARGETS, install_deferred_lighting_targets
 from installers.post.attach_ps5_deferred_lighting_runtime import EXPORTS as DEFERRED_LIGHTING_RUNTIME, install_deferred_lighting_runtime
-from installers.sched.attach_ps5_row180_descriptor_banks import EXPORTS as ROW180_DESCRIPTOR_BANKS, install_row180_descriptor_banks
 from installers.post.attach_ps5_deferred_lighting_buffers import EXPORTS as DEFERRED_LIGHTING_BUFFERS, install_deferred_lighting_buffers
 from installers.sched.attach_ps5_row180_tiled_buffers import EXPORTS as ROW180_TILED_BUFFERS, install_row180_tiled_buffers
 from installers.sched.attach_ps5_row180_tiled_raw_buffers import EXPORTS as ROW180_TILED_RAW_BUFFERS, install_row180_tiled_raw_buffers
@@ -137,7 +134,6 @@ from installers.sched.attach_ps5_row180_compute_graph import EXPORTS as ROW180_C
 from installers.sched.attach_ps5_row180_hair_recipes import EXPORTS as ROW180_HAIR_RECIPES, install_row180_hair_recipes
 from installers.sched.attach_ps5_row180_semantic_fallback import EXPORTS as ROW180_SEMANTIC_FALLBACK, install_row180_semantic_fallback
 from installers.sched.attach_ps5_row180_uint16_three_lane import EXPORTS as ROW180_UINT16_THREE_LANE, install_row180_uint16_three_lane
-from installers.sched.attach_ps5_row180_post_depth_mode7 import EXPORTS as ROW180_POST_DEPTH_MODE7, install_row180_post_depth_mode7
 from installers.sched.attach_ps5_row180_named_scopes import EXPORTS as ROW180_NAMED_SCOPES, install_row180_named_scopes
 from installers.sched.attach_ps5_row180_smh import EXPORTS as ROW180_SMH, install_row180_smh
 from installers.sched.attach_ps5_row180_smh_draw_entry import EXPORTS as ROW180_SMH_DRAW, install_row180_smh_draw_entry
@@ -628,14 +624,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + NESTED_DISPLAY_ATTACHMENTS + ROW179_LUMINANCE_PYRAMID + ROW179_LUMINANCE_RESOURCES
         + ROW180_DEFAULT_BUFFER + ROW180_BINNING + ROW180_BVH + ROW180_BVH_MARKERS + ROW180_GEOMETRY
         + ROW180_MODE2_BUFFERS + ROW180_SYNTHESIZED_BUFFERS + ROW180_PED_METADATA + ROW180_ARENA_CONSUMERS
-        + MODE2_GEOMETRY + GEOMETRY_ROTATION + ROW180_STRIDE_TWO + DEPTH_PYRAMID_COMPANION
-        + ROW180_PED_SAMPLERS + ROW180_PED_SAMPLER_READERS + ROW180_RENDER_FAMILY + ROW180_ROTATING_BANKS
+        + MODE2_GEOMETRY + GEOMETRY_ROTATION + DEPTH_PYRAMID_COMPANION
+        + ROW180_PED_SAMPLERS + ROW180_PED_SAMPLER_READERS + ROW180_RENDER_FAMILY
         + ROW180_LATE_EFFECTS + ROW180_LATE_IM + ROW180_INTERN_ALT + ROW180_NEXT4 + ROW180_VEHICLE_EFFECTS + ROW180_ROPE + INDIRECT_LIGHTING
         + tuple(name for group in row180_effect_groups for name in ROW180_EFFECT_EXPORTS[group])
         + DEFERRED_FRAME_TARGETS + DEFERRED_CPU_RECIPES + DEFERRED_TILED + DEFERRED_TILED_CPU
         + (DEFERRED_TILED_BOUNDS if arm_tiled_bounds else ())
         + DEFERRED_GRAPH_RECORDS + ROW180_COMPLETION + DEFERRED_GBUFFER_FILL + DEFERRED_LIGHTING_TARGETS
-        + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
+        + DEFERRED_LIGHTING_RUNTIME + DEFERRED_LIGHTING_BUFFERS
         + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_PH_G1 + ROW180_SCALED_TARGETS
         + ROW180_HAIR_GLOBAL_BUFFERS + ROW180_HAIR_KEY_BANKS
         + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED + ROW181_REST + ROW181_GRID_READBACK + ROW181_TERRAIN_CONSUMERS + ROW181_RIVER
@@ -643,7 +639,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5 + ROW180_PH_G2 + ROW180_TAILB + ROW180_BB_READERS
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
-        + ROW180_POST_DEPTH_MODE7
         + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_SMH_DRAW + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
@@ -4409,7 +4404,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_hair_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_semantic_fallback(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_uint16_three_lane(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_post_depth_mode7(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # misc + agcdirect: after the named-scope arms (handoff-prim-misc/agcdirect).
     install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4456,8 +4450,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
                                        app_retarget, read_instructions)
     install_row180_render_family(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                  read_instructions)
-    install_row180_rotating_banks(scene_code, scene_code_rva, export_iat_rva, app_retarget,
-                                  read_instructions)
     install_row180_gpu_scratch(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                read_instructions)
     install_row180_arena_consumers(scene_code, scene_code_rva, export_iat_rva, app_retarget,
@@ -4465,8 +4457,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_mode2_geometry(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_geometry_rotation(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                               read_instructions)
-    install_row180_stride_two(scene_code, scene_code_rva, export_iat_rva, app_retarget,
-                             read_instructions)
     install_depth_pyramid_companion(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_late_im(scene_code, scene_code_rva, export_iat_rva, loads_only_retarget(app_retarget), read_instructions)
@@ -4490,8 +4480,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_deferred_gbuffer_fill(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_lighting_targets(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_lighting_runtime(scene_code, scene_code_rva, export_iat_rva, app_retarget)
-    install_row180_descriptor_banks(scene_code, scene_code_rva, export_iat_rva, app_retarget,
-                                    read_instructions)
     install_deferred_lighting_buffers(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_tiled_buffers(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions,

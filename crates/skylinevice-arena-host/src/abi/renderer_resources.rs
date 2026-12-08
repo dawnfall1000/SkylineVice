@@ -50,7 +50,6 @@ impl PoolResources for ArenaResources {
         if self.stream_decoder.is_some()
             || self.ped_samplers.is_some()
             || !self.deferred_lighting.is_empty()
-            || !self.scheduler.row180_descriptors.is_empty()
             || !self.deferred_lighting_buffers.is_empty()
             || !self.scheduler.row180_tiled_buffers.is_empty()
             || !self.scheduler.row180_tiled_raw_buffers.is_empty()
@@ -66,7 +65,6 @@ impl PoolResources for ArenaResources {
             drop(self.stream_decoder.take());
             drop(self.ped_samplers.take());
             self.deferred_lighting.clear();
-            self.scheduler.row180_descriptors.clear();
             self.deferred_lighting_buffers.clear();
             self.scheduler.row180_tiled_buffers.clear();
             self.scheduler.row180_tiled_raw_buffers.clear();
