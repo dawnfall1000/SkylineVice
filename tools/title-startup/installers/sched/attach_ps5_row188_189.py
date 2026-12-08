@@ -38,10 +38,6 @@ _SYMBOLS = {
     "reflection": "startup_particle_reflection",
     "ordinals": "create_startup_particle_ordinals",
     "ordinals_retire": "retire_startup_particle_ordinals",
-    "state_root": "create_startup_particle_state_root",
-    "state_view": "create_startup_particle_state_view",
-    "state_native": "startup_particle_state_native",
-    "state_retire": "retire_startup_particle_state",
     "semantics": "publish_startup_particle_semantics",
     "collision": "startup_particle_collision_selector",
     "attach_tree": "publish_startup_particle_attach_tree",
@@ -656,82 +652,33 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             setup="89d189f24889fe", on_success="b001", relocate=(1, 5))
     retire(sym("Row188189Row188189Anchor41"), "488b1daff45806", "ordinals_retire", relocate=(3, 7))
 
-    # Keep the original constructor and its bookkeeping stores. The native
-    # root/view identity lives in Rust and no guest handle is published.
-    def particle_state(elf, original, key):
-        def build(t):
-            # The SysV bridge validates the enclosing return and obtains the
-            # pre-call arguments and outgoing stack from the _SAVE spill.
-            t.emit("488b7508ba")
-            t.emit(struct.pack("<I", elf))
-            t.emit("488b8c2400020000")
-            t.image()
-            t.call(key)
-            t.emit("85c0")
-            t.rel("0f84", "stock")
-            if key == "state_view":
-                t.emit("83f804")
-                t.rel("0f84", "null_root")
-            t.emit("83f801")
-            t.rel("0f84", "publish_null")
-            t.emit("83f803")
-            t.rel("0f85", "reject")
-            t.at("publish_null")
-            t.emit("31c0")
-            t.keep_result()
-            t.restore()
-            t.resume()
-            t.at("stock")
-            t.restore()
-            t.replay(1, 5)
-            if key == "state_view":
-                t.at("null_root")
-                t.restore()
-                # The original factory diagnoses a null root at 0135E038.
-                # A view allocation failure, status 3, does not take this arm.
-                t.emit("bf00000000")
-                t.replay(1, 5)
-        install(elf, original, build)
-
-    check(sym("Row188189Row188189Anchor42"), "e8326869ff")
-    check(sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41e933fbffff")
-    for elf, original, key, successor in (
-        (sym("Row188189StateRoot"), "e8dc100000", "state_root", "4883c420"),
-        (sym("Row188189StateView"), "e81793d8fe", "state_view", "c5f857c0"),
-        (sym("Row188189StateRoot2"), "e863100000", "state_root", "4883c420"),
-        (sym("Row188189StateView2"), "e8af92d8fe", "state_view", "c5f857c0"),
+    # Particle state banks (025D47A0): phase 2 (family 'world'). The root and view calls
+    # 025D47EF/025D4824/025D4868/025D488C run stock through the shared grid-root and
+    # raw-view owners; the cleanup loads 081E46F1/081E47FD and the enumerators
+    # 0021F0B4/0021F11D run stock. The readers in 08D2C4B0 go on to the thread render
+    # context: they keep a fence on the slot record they load (class 4, phase 3).
+    iats["world"] = export_iat_rva(b"skylinevice_world_record_native")
+    for elf, original, load in (
+        (sym("Row188189Row188189Anchor128"), "488b14c1498b0b", "488b34c1"),
+        (sym("Row188189Row188189Anchor129"), "488b14c1498b02", "488b34c1"),
+        (sym("Row188189Row188189Anchor130"), "488b14c1498b08", "488b34c1"),
+        (sym("Row188189Row188189Anchor131"), "488b34c1498b03", "488b34c1"),
+        (sym("Row188189Row188189Anchor132"), "488b14c1498b00", "488b34c1"),
+        (sym("Row188189Row188189Anchor133"), "488b34c1488b03", "488b34c1"),
+        (sym("Row188189Row188189Anchor134"), "488b34c1498b03", "488b34c1"),
+        (sym("Row188189Row188189Anchor135"), "498b34c4488b81a8020000", "498b34c4"),
+        (sym("Row188189Row188189Anchor136"), "498b14c4488b81d0000000", "498b34c4"),
     ):
-        check(elf + 5, successor)
-        particle_state(elf, original, key)
-
-    def retire_particle_state(elf, original):
-        def build(t):
-            t.emit("be")
-            t.emit(struct.pack("<I", elf))
+        def build(t, elf=elf, load=load):
+            t.emit(load)  # RSI = the slot record the stock load reads
+            t.emit("ba" + struct.pack("<I", elf).hex())
             t.image()
-            t.call("state_retire")
+            t.call("world")
             t.emit("85c0")
             t.rel("0f85", "reject")
             t.restore()
-            t.replay(3, 7)
+            t.replay()
         install(elf, original, build)
-    retire_particle_state(sym("Row188189Row188189Anchor44"), "488b3df0035906")
-    retire_particle_state(sym("Row188189Row188189Anchor45"), "488b3dec025906")
-
-    for elf, original in (
-        (sym("Row188189Row188189Anchor126"), "498b04c60fb75016"),
-        (sym("Row188189Row188189Anchor127"), "498b04c60fb75016"),
-        (sym("Row188189Row188189Anchor128"), "488b14c1498b0b"),
-        (sym("Row188189Row188189Anchor129"), "488b14c1498b02"),
-        (sym("Row188189Row188189Anchor130"), "488b14c1498b08"),
-        (sym("Row188189Row188189Anchor131"), "488b34c1498b03"),
-        (sym("Row188189Row188189Anchor132"), "488b14c1498b00"),
-        (sym("Row188189Row188189Anchor133"), "488b34c1488b03"),
-        (sym("Row188189Row188189Anchor134"), "488b34c1498b03"),
-        (sym("Row188189Row188189Anchor135"), "498b34c4488b81a8020000"),
-        (sym("Row188189Row188189Anchor136"), "498b14c4488b81d0000000"),
-    ):
-        guard(elf, original, "state_native", mask=3)
 
     # The next 0xC800 x 0x0C root is a different resource family.
 

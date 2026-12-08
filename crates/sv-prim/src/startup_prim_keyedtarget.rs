@@ -343,15 +343,12 @@ static KEY650_ARM_OUTER_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::Lazy
 /// `0386BC10` direct callers owned by an existing per-callsite arm.
 static BUFFER_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| {
     let mut v = vec![
-    sv_core::sym!("PrimKeyedtargetAddress02996277") as u32, // 02996277
     sv_core::sym!("PrimKeyedtargetArmReturn0386EBA0") as u32, // 0386EBA0
     sv_core::sym!("PrimKeyedtargetArmReturn0386EC07") as u32, // 0386EC07
     sv_core::sym!("PrimKeyedtargetArmReturn0386EC70") as u32, // 0386EC70
     sv_core::sym!("PrimKeyedtargetArmReturn0386ECDF") as u32, // 0386ECDF
     sv_core::sym!("Row180ComputeGraphAnchorsAnchor17") as u32, // 03871563
     sv_core::sym!("Row180ComputeGraphAnchorsAnchor19") as u32, // 038715A2
-    sv_core::sym!("PrimKeyedtargetArmReturn05B99141") as u32, // 05B99141
-    sv_core::sym!("PrimKeyedtargetArmReturn05B991F0") as u32, // 05B991F0
     sv_core::sym!("PrimKeyedtargetArmReturn063EF7C8") as u32, // 063EF7C8
     sv_core::sym!("PrimKeyedtargetArmReturn063EF82F") as u32, // 063EF82F
     sv_core::sym!("PrimKeyedtargetArmReturn063EF935") as u32, // 063EF935
@@ -370,7 +367,6 @@ static ROOT_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::ne
     sv_core::sym!("PrimTexfamilySite01BC74B5") as u32, // 01BC74B5
     sv_core::sym!("PrimTexfamilySite01BC74FF") as u32, // 01BC74FF
     sv_core::sym!("PrimTexfamilySite01BC7881") as u32, // 01BC7881
-    sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32, // 01BC7B38
     sv_core::sym!("PrimTexfamilySite02993754") as u32, // 02993754
     sv_core::sym!("PrimTexfamilySite029937F5") as u32, // 029937F5
     sv_core::sym!("PrimTexfamilySite02993847") as u32, // 02993847
@@ -406,7 +402,6 @@ static ROOT_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::ne
     sv_core::sym!("PrimTexfamilySite04239B6C") as u32, // 04239B6C
     sv_core::sym!("PrimTexfamilySite04239C2E") as u32, // 04239C2E
     sv_core::sym!("PrimTexfamilySite04239E0F") as u32, // 04239E0F
-    sv_core::sym!("Row181TerrainPedAnchorsSite6") as u32, // 0643DA2F
     sv_core::sym!("PrimTexfamilySite064AE926") as u32, // 064AE926
     ];
     v.sort_unstable();
@@ -1926,15 +1921,16 @@ mod tests {
             assert!(table.windows(2).all(|w| w[0] < w[1]));
             assert!(table.iter().all(|&r| r < ELF_TEXT_END));
         }
-        // Sites owned elsewhere (ph_g4 C11, row189, A9-AA bank, display_direct; terrain_ped buffer).
+        // Sites owned elsewhere (ph_g4 C11, row189, A9-AA bank, display_direct).
         for owned in [sv_core::sym!("PrimKeyedtargetAddress0386958E") as u32, sv_core::sym!("Row189VisibilityAttachmentChecksAnchor29") as u32, sv_core::sym!("PrimKeyedtargetAddress040C3B34") as u32, sv_core::sym!("PrimKeyedtargetAddress03FCFFE8") as u32] {
             assert!(listed(&TEXTURE_ARM_RETURNS, owned), "{owned:08X}");
         }
-        assert!(listed(&BUFFER_ARM_RETURNS, sv_core::sym!("PrimKeyedtargetAddress02996277") as u32));
+        // Phase 2 (world): the terrain/PED 0386BC10 arms (02996277, 05B99141, 05B991F0) are gone.
+        assert!(!listed(&BUFFER_ARM_RETURNS, sv_core::sym!("PrimKeyedtargetAddress02996277") as u32));
         assert!(!listed(&TEXTURE_ARM_RETURNS, *KEY650_RETURN));
         assert_eq!(
             (TEXTURE_ARM_RETURNS.len(), KEY650_ARM_OUTER_RETURNS.len(), BUFFER_ARM_RETURNS.len(), ROOT_ARM_RETURNS.len()),
-            (166, 4, 13, 43)
+            (166, 4, 10, 41)
         );
     }
 

@@ -2464,7 +2464,7 @@ static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     std::sync::LazyLock::new(|| { let mut v = vec![
     (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
     (sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32), (sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC7881") as u32), (sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32), (sv_core::sym!("PrimTexfamilySite02993754") as u32), (sv_core::sym!("PrimTexfamilySite029937F5") as u32), (sv_core::sym!("PrimTexfamilySite02993847") as u32), (sv_core::sym!("PrimTexfamilySite02993B0E") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC7881") as u32), (sv_core::sym!("PrimTexfamilySite02993754") as u32), (sv_core::sym!("PrimTexfamilySite029937F5") as u32), (sv_core::sym!("PrimTexfamilySite02993847") as u32), (sv_core::sym!("PrimTexfamilySite02993B0E") as u32),
     (sv_core::sym!("PrimTexfamilySite02993F02") as u32), (sv_core::sym!("PrimTexfamilySite02993F61") as u32), (sv_core::sym!("PrimTexfamilySite029A2400") as u32), (sv_core::sym!("PrimTexfamilySite029A24BD") as u32), (sv_core::sym!("Row181EffectsLookupsSite8") as u32), (sv_core::sym!("PrimTexfamilySite029A256F") as u32),
     // w2-12: keep the keyed C16 G4 exclusions. The nine immediate key-0 calls
     // below this bank's G4 guards deliberately replay with the exact return
@@ -2477,8 +2477,8 @@ static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     (sv_core::sym!("PrimTexfamilySite0423863B") as u32), (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
     (sv_core::sym!("PrimTexfamilySite04238FF2") as u32), (sv_core::sym!("PrimTexfamilySite0423902F") as u32), (sv_core::sym!("PrimTexfamilySite04239054") as u32), (sv_core::sym!("ArenaAttachSite367") as u32), (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
     (sv_core::sym!("PrimTexfamilySite042395B4") as u32), (sv_core::sym!("PrimTexfamilySite042397B4") as u32), (sv_core::sym!("PrimTexfamilySite0423999D") as u32), (sv_core::sym!("PrimTexfamilySite04239B6C") as u32), (sv_core::sym!("PrimTexfamilySite04239C2E") as u32), (sv_core::sym!("PrimTexfamilySite04239E0F") as u32),
-    (sv_core::sym!("PrimTexfamilySite062B7295") as u32), (sv_core::sym!("PrimTexfamilySite062B748D") as u32), (sv_core::sym!("Row181TerrainPedAnchorsSite3") as u32), (sv_core::sym!("Row181TerrainPedAnchorsSite5") as u32),
-    (sv_core::sym!("Row181TerrainPedAnchorsSite6") as u32), (sv_core::sym!("PrimTexfamilySite064AE926") as u32), (sv_core::sym!("PrimTexfamilySite064AEAF9") as u32), (sv_core::sym!("PrimTexfamilySite064EF62E") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32),
+    (sv_core::sym!("PrimTexfamilySite062B7295") as u32), (sv_core::sym!("PrimTexfamilySite062B748D") as u32),
+    (sv_core::sym!("PrimTexfamilySite064AE926") as u32), (sv_core::sym!("PrimTexfamilySite064AEAF9") as u32), (sv_core::sym!("PrimTexfamilySite064EF62E") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32),
 ]; v.sort_unstable(); v });
 
 #[cfg(test)]
@@ -4508,10 +4508,9 @@ mod w2_10_served {
 ///   The two `01BCA490` views (`0386C6F5` / `0386C7E0`) read `[root+8]` of the key-0 roots, request
 ///   `{2, 0, 15, 0, 0xFFF}` (`word 09D1B6C4` = `02 0F`) -> `sampled_view` of a native backing.
 /// * `01BC7A80` (depth-pyramid companion, `02997890 -> 029979DA`): the `01BCA490` / `01BC9780` loop
-///   `01BC7B73..01BC7BE1` follows the root at `01BC7B33`, which `startup_depth_pyramid_companion`
-///   owns (native -> resume `01BC7BE3`, past the loop; failure -> UD2). Its stock arm needs
-///   `[0B3EFC98] != 0`, written only by the skipped `01BC7B3C` (and cleared by `064DE2BF`), so the
-///   view calls never run.
+///   `01BC7B73..01BC7BE1` follows the root at `01BC7B33`. Phase 2 (family 'world') deleted the
+///   companion arm: the root call runs stock, stock stores it at `[0B3EFC98]` (`01BC7B3C`) and the
+///   view calls reach this owner by their arguments.
 /// * `08D4E930` (`0643D8A0 -> 0643DD8F`): `0643DD88` stores 1 into stack arg 0 (`[r14+58h]`), so
 ///   `08D4EA52 cmp byte [r14+58h],0; jz 08D4EAC4` never reaches the `01BCA490` call at `08D4EACE`
 ///   from this caller (no backing is built either: `08D4E9CA` skips `01BCBCD0`).
@@ -4529,8 +4528,9 @@ mod w2_09_census {
         KeyedRoot,
         /// `01BCA490` over a key-0 native root -> `sampled_view` (admitted by return).
         NativeSampledView,
-        /// Skipped by the depth-pyramid companion cut at `01BC7B33`.
-        CompanionSkipped,
+        /// View loop over the depth-pyramid root `01BC7B33`, which runs stock since phase 2
+        /// (family 'world'): the root and its views reach this owner by their arguments.
+        CompanionViews,
         /// Unreachable from the census caller (branch above).
         Unreachable,
         /// `002F2630` entry retire cut.
@@ -4555,12 +4555,12 @@ mod w2_09_census {
         (sv_core::sym!("PrimTexfamilySite0386CFAB") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0062, 0x2a),
         (sv_core::sym!("PrimTexfamilySite0386D029") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0062, 0x2a),
         (sv_core::sym!("PrimTexfamilySite0386D0BE") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0062, 0x31),
-        (sv_core::sym!("PrimTexfamilySite01BC7BB7") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::CompanionSkipped, 0, 0x29),
-        (sv_core::sym!("PrimTexfamilySite01BC7BD2") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), Arm::CompanionSkipped, 0, 0x29),
+        (sv_core::sym!("PrimTexfamilySite01BC7BB7") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::CompanionViews, 0, 0x29),
+        (sv_core::sym!("PrimTexfamilySite01BC7BD2") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), Arm::CompanionViews, 0, 0x29),
         (sv_core::sym!("PrimTexfamilySite08D4EAD3") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::Unreachable, 0, 0),
         (sv_core::sym!("PrimTexfamilySite002F0C56") as u32, (sv_core::sym!("PrimTexfamilyRetiresSite41") as u32), Arm::RetireCut, 0, 0),
     ]);
-    /// Return word of the companion-owned root call (`01BC7B33`), an existing arm.
+    /// Return word of the depth-pyramid root call (`01BC7B33`), stock since phase 2.
     static COMPANION_ROOT_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("DepthPyramidCompanionPrepareSite18"));
 
@@ -4577,12 +4577,13 @@ mod w2_09_census {
                     assert!(return_admitted(image, image + PE + ret as usize), "{ret:#010x} not admitted");
                     assert!(OWNER_FORMATS.contains(&fmt), "{ret:#010x} format {fmt:#x}");
                 }
-                Arm::CompanionSkipped => assert!(ret > (*COMPANION_ROOT_RETURN as u32) && ret < (sv_core::sym!("DepthPyramidCompanionPrepareSite6") as u32)),
+                Arm::CompanionViews => assert!(return_admitted(image, image + PE + ret as usize)
+                    && ret > (*COMPANION_ROOT_RETURN as u32) && ret < (sv_core::sym!("DepthPyramidCompanionPrepareSite6") as u32)),
                 Arm::Unreachable | Arm::RetireCut => {}
             }
         }
-        // The companion keeps its own arm: the shared owner must keep replaying 01BC7B38 stock.
-        assert!(!return_admitted(image, image + PE + (*COMPANION_ROOT_RETURN as u32) as usize));
+        // Phase 2: the companion arm is gone; the root call reaches the shared owner.
+        assert!(return_admitted(image, image + PE + (*COMPANION_ROOT_RETURN as u32) as usize));
         assert_eq!(ROWS.len(), 19);
     }
 

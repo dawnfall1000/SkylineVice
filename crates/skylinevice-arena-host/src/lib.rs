@@ -391,9 +391,6 @@ mod startup_row180_render_family;
 mod startup_row180_gpu_scratch;
 #[path = "sched/startup_row180_rotating_banks.rs"]
 mod startup_row180_rotating_banks;
-#[cfg(windows)]
-#[path = "vkcore/startup_depth_pyramid_companion.rs"]
-mod startup_depth_pyramid_companion;
 #[path = "sched/startup_row180_synthesized_buffers.rs"]
 mod startup_row180_synthesized_buffers;
 #[path = "sched/startup_row180_mode2_buffers.rs"]
@@ -446,9 +443,6 @@ mod startup_meshlet_resources;
 #[allow(dead_code)] // Recording and CPU mapping consumers remain guarded.
 #[path = "sched/startup_row189_shell.rs"]
 mod startup_row189_shell;
-#[allow(dead_code)] // Installed by the combined particle startup and consumer cuts.
-#[path = "effects/startup_particle_state.rs"]
-mod startup_particle_state;
 #[path = "sched/startup_row189_resources.rs"]
 mod startup_row189_resources;
 #[path = "vkcore/startup_projected_decals.rs"]
