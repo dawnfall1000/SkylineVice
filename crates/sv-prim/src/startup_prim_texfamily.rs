@@ -3542,8 +3542,13 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     let st = borrowed_texture_status(native_shell);
                     if st == STOCK && a.flags & 8 != 0 {
                         // 01BCC050: flag 8 continues into 01BCADB0 at 01BCC10C (legacy pool).
-                        return Ok(texture_backing_stock(image, ret, &a,
-                            "borrowed-shell-inline-view-would-pop-legacy-pool"));
+                        // The legacy descriptor pools exist now (startup_legacy_descriptor_pools),
+                        // so the stock inline-view pop succeeds; record the texture and run stock.
+                        let d = read_desc(a.desc);
+                        sv_core::startup_guard_log::observe_once("texfamily streamed texture backing runs stock (no native image yet)",
+                            ret as u64 ^ ((d.fmt as u64) << 32), || format!(
+                            "caller ELF {ret:08X}: w={} h={} cnt={} kind={} fmt={:#x} mips={} flags={:#x} cfg={:#x}",
+                            d.w, d.h, d.cnt, d.kind, d.fmt, d.mips, a.flags, a.cfg));
                     }
                     return Ok(st);
                 }
