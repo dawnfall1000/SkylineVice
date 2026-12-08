@@ -1,4 +1,13 @@
-"""Stock-byte-checked native row-181 mirror setup and unsupported-use gates."""
+"""Row-181 mirror: CPU declarations (effect, semantics, configurations) and reader gates.
+
+Phase 2 (family 'world'): the 16 attachment factories and 13 view wrappers of 064ADF50
+(and the hair-bank tail 040B9C91) run stock; the keyed-target and texture-family owners
+create the native halves keyed by the engine records stock stores in the mirror cells.
+The mandatory-null jump guards and the first-retirement guard (0699DCB1) went with them.
+The resource readers in 0369E590 go on to the thread render context and keep a fence on
+the record they load (`skylinevice_world_record_native`, phase 3). The effect-cell guards
+stay with the effect declarations (class 5): those cells stay null by contract.
+"""
 
 from pathlib import Path as _SV_Path
 import sys as _SV_sys
@@ -24,8 +33,6 @@ _IM = b"skylinevice_prepare_pending181_im"
 _EFFECT = b"skylinevice_prepare_pending181_mirror"
 _RECIPES = b"skylinevice_prepare_pending181_mirror_recipes"
 _ACTIVE = b"skylinevice_startup_pending181_mirror_native"
-_ATTACHMENT = b"skylinevice_create_mirror_attachment"
-_VIEW = b"skylinevice_create_mirror_view"
 _IMAGE = b"skylinevice_create_mirror_nested_image"
 _IMAGE_VIEW = b"skylinevice_create_mirror_nested_image_view"
 _BUFFER = b"skylinevice_create_mirror_nested_buffer"
@@ -34,7 +41,7 @@ _BUFFER_VIEW = b"skylinevice_create_mirror_nested_buffer_view"
 # Rust (nested images/buffers/aliases and the cold +0x98 geometry child).
 _NESTED_ACTIVE = b"skylinevice_mirror_nested_bank_active"
 _NESTED_GEOMETRY = b"skylinevice_prepare_mirror_nested_geometry"
-EXPORTS = (_IM, _EFFECT, _RECIPES, _ACTIVE, _ATTACHMENT, _VIEW,
+EXPORTS = (_IM, _EFFECT, _RECIPES, _ACTIVE,
            _IMAGE, _IMAGE_VIEW, _BUFFER, _BUFFER_VIEW,
            _NESTED_ACTIVE, _NESTED_GEOMETRY)
 
@@ -42,35 +49,6 @@ EXPORTS = (_IM, _EFFECT, _RECIPES, _ACTIVE, _ATTACHMENT, _VIEW,
 _ROW = (sym("Row181MirrorRowSite2"),)
 _NESTED = (sym("Row181MirrorNestedSite3"), *_ROW)
 _TAIL = (sym("Row181MirrorTailSite4"), sym("Row181MirrorTailSite5"), *_ROW)
-
-_ATTACHMENTS = (
-    (sym("CreateRetailDeferredMirrorPrimaryColorAttachment"), "e80ac53bfd"), (sym("Row181MirrorAttachmentsAnchor7"), "e8cac43bfd"),
-    (sym("Row181MirrorAttachmentsAnchor8"), "e88ac43bfd"), (sym("Row181MirrorAttachmentsAnchor9"), "e819c43bfd"),
-    (sym("Row181MirrorAttachmentsAnchor10"), "e8a8c33bfd"), (sym("Row181MirrorAttachmentsAnchor11"), "e817c33bfd"),
-    (sym("Row181MirrorAttachmentsAnchor12"), "e86ec23bfd"), (sym("Row181MirrorAttachmentsAnchor13"), "e8c5c13bfd"),
-    (sym("Row181MirrorAttachmentsAnchor14"), "e81cc13bfd"), (sym("Row181MirrorAttachmentsAnchor15"), "e847c03bfd"),
-    (sym("Row181MirrorAttachmentsAnchor16"), "e897bf3bfd"), (sym("Row181MirrorAttachmentsAnchor17"), "e8eabe3bfd"),
-    (sym("Row181MirrorAttachmentsAnchor18"), "e81ebe3bfd"), (sym("Row181MirrorAttachmentsAnchor19"), "e81a7c71fb"),
-    (sym("Row181MirrorAttachmentsAnchor20"), "e8d1bb3bfd"), (sym("Row181MirrorAttachmentsAnchor21"), "e8fa097bff"),
-)
-
-# Only overwrite a whole-instruction prefix; the stock format-test detours
-# can still jump back into their original body when this is not the row call.
-_VIEWS = (
-    (sym("Row181MirrorViewsAnchor22"), "488b7808488d75b0", sym("Row181MirrorViewsSite23"), "4889c6"),
-    (sym("Row181MirrorViewsAnchor24"), "410fb64713", sym("Row181MirrorViewsSite25"), "4c89fe"),
-    (sym("Row181MirrorViewsAnchor26"), "410fb64713", sym("Row181MirrorViewsSite27"), "4c89fe"),
-    (sym("Row181MirrorViewsAnchor28"), "410fb64713", sym("Row181MirrorViewsSite29"), "4c89fe"),
-    (sym("Row181MirrorViewsAnchor30"), "410fb64713", sym("Row181MirrorViewsSite31"), "4c89fe"),
-    (sym("Row181MirrorViewsAnchor32"), "488b7808488d75b0", sym("Row181MirrorViewsSite33"), "4889c6"),
-    (sym("Row181MirrorViewsAnchor34"), "410fb64713", sym("Row181MirrorViewsSite35"), "4c89fe"),
-    (sym("Row181MirrorViewsAnchor36"), "410fb64713", sym("Row181MirrorViewsSite37"), "4c89fe"),
-    (sym("Row181MirrorViewsAnchor38"), "488b7808488d7590", sym("Row181MirrorViewsSite39"), "4889c6"),
-    (sym("Row181MirrorViewsAnchor40"), "410fb64513", sym("Row181MirrorViewsSite41"), "4c89ee"),
-    (sym("Row181MirrorViewsAnchor42"), "488b7808e857b771fb", sym("Row181MirrorViewsSite43"), "4889c6"),
-    (sym("Row181MirrorViewsAnchor44"), "488b78084c89fe", sym("Row181MirrorViewsSite45"), "4889c6"),
-    (sym("Row181MirrorViewsAnchor46"), "488b7808488d75b0", sym("Row181MirrorViewsSite47"), "4889c6"),
-)
 
 _BUFFERS = (
     (sym("Row181MirrorBuffersAnchor48"), "e89a6ed6fe"), (sym("Row181MirrorBuffersAnchor49"), "e8366ed6fe"),
@@ -92,11 +70,14 @@ _EFFECT_READS = (
     (sym("Row181MirrorEffectReadsAnchor70"), "488b0d7dfc8408"), (sym("Row181MirrorEffectReadsAnchor71"), "488d0d1822ac05"),
     (sym("Row181MirrorEffectReadsAnchor72"), "488b0d26068b08"), (sym("Row181MirrorEffectReadsAnchor73"), "488b0dea058b08"),
 )
+# Class 4: loads of the mirror target cells (0BF0C270, 0BF6DDA8 x2, 0BF0C2C0, 0BF6DDA0) in
+# 0369E590, which goes on to the thread render context.
 _RESOURCE_READS = (
     (sym("Row181MirrorResourceReadsAnchor74"), "4c8b3598b68508"), (sym("Row181MirrorResourceReadsAnchor75"), "4c8b3debca8c08"),
     (sym("Row181MirrorResourceReadsAnchor76"), "4c8b353a438b08"), (sym("Row181MirrorResourceReadsAnchor77"), "488b1d9e238508"),
     (sym("Row181MirrorResourceReadsAnchor78"), "4c8b2dd83d8b08"),
 )
+_WORLD = b"skylinevice_world_record_native"
 
 
 # 064AE99A loads this cell; 064AEA2D stores the (possibly reused) 0xA0 owner
@@ -193,9 +174,6 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
     def stock(t, elf, original, *, rip=False):
         if original[0] == 0xE8:
             t.stock_call(elf, original)
-        elif elf == sym("Row181MirrorViewsAnchor42"):
-            t.code.extend(original[:4])
-            t.stock_call(elf + 4, original[4:])
         elif original[0] == 0xE9:
             dest = elf + len(original) + struct.unpack("<i", original[1:])[0]
             t.rel("e9", dest + _BASE)
@@ -207,26 +185,6 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
             else:
                 t.code.extend(original)
             t.rel("e9", end)
-
-    def factory(elf, original, chain, name, args, rejoin, *, site_arg=None):
-        def build(t, before):
-            t.code.extend(_SAVE)
-            fallback = origin(t, chain)
-            t.raw("498b4340")  # Restore input RAX after the return-chain check.
-            t.raw(args)
-            if site_arg is not None:
-                t.site_argument(site_arg)
-            t.rel("ff15", iat[name])
-            t.raw("4883f8ff75020f0b")
-            # Saved caller stack pointer and saved RAX, respectively.
-            t.raw("4c8b9c240002000049894340")
-            t.code.extend(_RESTORE)
-            t.rel("e9", rejoin + _BASE)
-            t.bind(fallback)
-            t.code.extend(_RESTORE)
-            stock(t, elf, before)
-
-        install(elf, original, build)
 
     def guard(elf, original, *, chain=None, rip=False, flags=(_ACTIVE,)):
         def build(t, before):
@@ -254,11 +212,6 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
             t.raw("83f801")
             success = t.branch("0f84")
             t.raw("85c074020f0b")
-            if name in (_EFFECT, _RECIPES):
-                # The row's factories already published D16. Failed native
-                # effect admission must stop before stock recipes touch it.
-                t.rel("48833d", sym("Row181MirrorBuildGlobal106") + _BASE - 1)
-                t.raw("0074020f0b")
             t.code.extend(_RESTORE)
             stock(t, elf, before, rip=rip)
             t.bind([success])
@@ -280,38 +233,31 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
     prepare(sym("Row181MirrorRow181MirrorAnchor92"), "488b0562195d05", _RECIPES, sym("Row181MirrorRow181MirrorSite93"),
             recipes_live_out, rip=True)
 
-    # Saved-title RSP is r11+0xd0 after the non-destructive save sequence.
-    for elf, original in _ATTACHMENTS:
-        if elf == sym("Row181MirrorAttachmentsAnchor19"):
-            # previous=RDX, clear=R8, descriptor=RCX.
-            args = "4889ce4c89c14989d0418b93d0000000"
-        else:
-            # previous=RSI, descriptor=RDX, clear=RCX.
-            args = "4989f04889d6418b93d0000000"
-        chain = _TAIL if elf == sym("Row181MirrorAttachmentsAnchor21") else _ROW
-        factory(elf, original, chain, _ATTACHMENT, args, elf + 5, site_arg=elf)
-
-    for elf, original, site, source in _VIEWS:
-        factory(elf, original, _ROW, _VIEW, source, site + 5, site_arg=site)
-
-
-    # Keep the original assertion instruction and its fault address. Guard
-    # its resume jump so a native mandatory-null failure cannot enter a view.
-    for elf, original in (
-        (sym("Row181MirrorRow181MirrorAnchor99"), "e9d2f6ffff"), (sym("Row181MirrorRow181MirrorAnchor100"), "e92cfaffff"),
-        (sym("Row181MirrorRow181MirrorAnchor101"), "e94dfcffff"), (sym("Row181MirrorRow181MirrorAnchor102"), "e9cdfeffff"),
-        (sym("Row181MirrorRow181MirrorAnchor103"), "e913ffffff"),
-    ):
-        guard(elf, original, chain=_ROW)
-
-
-    for elf, original in (*_EFFECT_READS, *_RESOURCE_READS):
+    for elf, original in _EFFECT_READS:
         guard(elf, original, rip=True)
 
-    # The first global mirror retirement precedes the raw and D16 pairs.
-    # Until real GPU last-use is tracked, never clear their cells or call the
-    # stock destructors for a native owner, including at reload.
-    guard(sym("Row181MirrorRow181MirrorAnchor94"), "488b1d68e55605", rip=True)
+    world = export_iat_rva(_WORLD)
+    for elf, original in _RESOURCE_READS:
+        def fence(t, before, elf=elf):
+            # RSI = [cell] (the record the stock load reads), EDX = site; 1 refuses.
+            end = elf + _BASE + len(before)
+            cell = end + struct.unpack("<i", before[3:7])[0]
+            t.code.extend(_SAVE)
+            t.rel("488b35", cell)
+            t.raw("ba")
+            t.code.extend(struct.pack("<I", elf))
+            t.rel("488d3d", 0)
+            t.raw("c5f877")
+            t.rel("ff15", world)
+            t.raw("85c0")
+            refuse = t.branch("0f85")
+            t.code.extend(_RESTORE)
+            stock(t, elf, before, rip=True)
+            t.bind([refuse])
+            t.code.extend(_RESTORE)
+            t.raw("0f0b")
+        install(elf, original, fence)
+
     # The same destructor/reload also walks the nested owner's children,
     # including the three cold +0x98 slots, so either native owner fences it.
     guard(sym("Row181MirrorRow181MirrorAnchor95"), "e8a906b1ff", flags=(_ACTIVE, _NESTED_ACTIVE))

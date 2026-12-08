@@ -74,7 +74,6 @@ def verify_routes(read_elf):
         expected = bytes.fromhex(raw)
         assert read_elf(site, len(expected)) == expected, f"ELF {site:08X}"
 
-    views = {site: (cut, raw) for cut, raw, site, _ in mirror._VIEWS}
     tex_entries = {site: raw for site, _, raw, *_ in texfamily.ENTRIES}
     assert mirror._ROW == (0x0699C0E3,)
     assert mirror._TAIL == (0x040B98D9, 0x064AEBA5, 0x0699C0E3)
@@ -87,8 +86,9 @@ def verify_routes(read_elf):
             assert len(op) == 5 and op[0] == 0xE8
             assert following + struct.unpack_from("<i", op, 1)[0] == sink
         if route == "MIRROR":
-            assert views[site][0] == cut
-            expect(*views[site])
+            # Phase 2 (world): the mirror view wrappers run stock; the view call reaches
+            # the shared texture-family view constructors by its arguments.
+            assert not hasattr(mirror, "_VIEWS") and sink in (0x01BC9780, 0x01BCA490, 0x01BCA250)
         elif route in {"BACKING", "RIVER_STATE"}:
             expect(cut, tex_entries[cut])
         elif route == "SCOPE":

@@ -379,9 +379,6 @@ mod startup_row180_render_family;
 #[allow(dead_code)]
 #[path = "sched/startup_row180_gpu_scratch.rs"]
 mod startup_row180_gpu_scratch;
-#[cfg(windows)]
-#[path = "vkcore/startup_depth_pyramid_companion.rs"]
-mod startup_depth_pyramid_companion;
 #[path = "sched/startup_row180_synthesized_buffers.rs"]
 mod startup_row180_synthesized_buffers;
 #[path = "sched/startup_row180_mode2_buffers.rs"]
@@ -427,9 +424,6 @@ mod startup_full_rotating_buffer;
 mod startup_full_zero_constant;
 #[path = "effects/startup_meshlet_resources.rs"]
 mod startup_meshlet_resources;
-#[allow(dead_code)] // Installed by the combined particle startup and consumer cuts.
-#[path = "effects/startup_particle_state.rs"]
-mod startup_particle_state;
 #[path = "vkcore/startup_projected_decals.rs"]
 mod startup_projected_decals;
 #[path = "vkcore/startup_projected_decal_dispatch.rs"]
