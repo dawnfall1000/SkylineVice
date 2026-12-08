@@ -902,12 +902,15 @@ pub fn register_initial_upload(upload: InitialUpload) {
 /// seeding producer fills it: `cfg+0` source, `cfg+8` byte length, `cfg+0x10/+0x18` (borrowed
 /// storage address/span) zero, and the tail words `cfg+0x20` (dword) / `cfg+0x24` (byte) zero.
 /// Stock copies the source into the console layout of the backing; the native owner uploads the
-/// same bytes into the Vulkan image. Admitted for one tightly packed colour subresource (2D, one
-/// mip, one layer, non-block, non-depth; r205: or one packed 3D volume, mip 0, all Z slices),
-/// which covers every producer verified so far: river seed `0299DC8F` (1x1 fmt 1C, 0x80808080),
-/// water surface detail `041D9F8E` (1x1 fmt 1C, 0x00008080, r48-o1), the curve table `03C58479`
-/// (16 x rows fmt 0A, rows*128 bytes) and the WindNew volumes `032A3F10` (W*H*D*8 bytes; formerly
-/// a per-return lane, now the same argument rule).
+/// same bytes into the Vulkan image. Admitted for one tightly packed colour mip 0 (non-block,
+/// non-depth, one mip): a 2D image, a packed 3D volume (all Z slices), and (r209) 1D images, 2D
+/// arrays and cube / cube arrays with every layer packed in order. The layer order is the stock
+/// source-offset rule `02253D90`: `offset = layer * sum(mip sizes) + mip offset`, so with one mip
+/// each layer is one tight `W*H*bpe` span after the previous one. Producers verified so far: river
+/// seed `0299DC8F` (1x1 fmt 1C, 0x80808080), water surface detail `041D9F8E` (1x1 fmt 1C,
+/// 0x00008080, r48-o1), the curve table `03C58479` (16 x rows fmt 0A, rows*128 bytes), the WindNew
+/// volumes `032A3F10` (W*H*D*8 bytes) and the 21 engine defaults of `01BC4120` through `01BC7E10`
+/// (1x1 2D / 3D fmt 1C/1E/29, 1x1 cube and 2D arrays of 2/6/12 layers, 256x1 1D fmt 1D).
 #[derive(Debug, PartialEq, Eq)]
 enum Seed {
     /// No CPU seed (cfg null, or source and borrowed address both zero): an empty image.
@@ -930,16 +933,24 @@ fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
     if tail & 0xFF_FFFF_FFFF != 0 {
         return Seed::Refused("cfg-tail-words-nonzero");
     }
-    // One 2D subresource, or one 3D volume whose Z extent is desc+4 (one mip, one layer).
-    if !(d.kind == 1 && d.cnt == 1 || d.kind == 3 && d.cnt >= 1) || d.mips != 1 || d.samples != 0 {
-        return Seed::Refused("seed-not-single-2d-subresource-or-volume");
+    // One mip of a 1D image (h 1), a 2D image or array, a cube or cube array (square faces,
+    // whole cubes), or a 3D volume whose Z extent is desc+4.
+    let shape = match d.kind {
+        0 => d.h == 1 && d.cnt >= 1,
+        1 | 3 => d.cnt >= 1,
+        2 => d.w == d.h && d.cnt >= 6 && d.cnt % 6 == 0,
+        _ => false,
+    };
+    if !shape || d.mips != 1 || d.samples != 0 {
+        return Seed::Refused("seed-not-single-mip-image-shape");
     }
     if is_depth_class(d) || is_block_compressed(d.fmt) {
         return Seed::Refused("seed-format-class-not-lowered");
     }
     let bpe = bytes_per_element(d.fmt, table_entry) as u64;
-    let depth = if d.kind == 3 { d.cnt as u64 } else { 1 };
-    let tight = (d.w as u64) * (d.h as u64) * depth * bpe;
+    // Z slices of a volume, or the layers of 1D/2D/cube arrays (each one tight mip-0 span).
+    let depth_or_layers = d.cnt as u64;
+    let tight = (d.w as u64) * (d.h as u64) * depth_or_layers * bpe;
     if bpe == 0 || len != tight {
         return Seed::Refused("seed-length-not-tight-mip0-span");
     }
@@ -1007,7 +1018,7 @@ mod seed_contract_tests {
             Seed::Refused("cfg-borrowed-storage-without-producer-contract"));
         assert_eq!(seed_contract(&ONE, [0, 4, 0, 0, 0], 32), Seed::Empty);
         assert_eq!(seed_contract(&Desc { mips: 2, w: 2, h: 2, ..ONE }, [0x1000, 20, 0, 0, 0], 32),
-            Seed::Refused("seed-not-single-2d-subresource-or-volume"));
+            Seed::Refused("seed-not-single-mip-image-shape"));
     }
 
     // w2-20: no return-specific texture override. Exercise the same shared
@@ -1063,10 +1074,93 @@ mod seed_contract_tests {
         assert_eq!(seed_contract(&v, [0, 2048, 0, 0, 0], 64), Seed::Empty, "null source: stock skips the copy");
         assert_eq!(seed_contract(&v, [0x1000, 512, 0, 0, 0], 64), Seed::Refused("seed-length-not-tight-mip0-span"));
         assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2048, 0, 0, 0], 64),
-            Seed::Refused("seed-not-single-2d-subresource-or-volume"));
-        // 2D arrays keep stock (the uploader writes one layer).
-        assert_eq!(seed_contract(&Desc { kind: 1, ..v }, [0x1000, 2048, 0, 0, 0], 64),
-            Seed::Refused("seed-not-single-2d-subresource-or-volume"));
+            Seed::Refused("seed-not-single-mip-image-shape"));
+        // r209: a 2D array of the same span is the same tight rule over four layers.
+        assert_eq!(seed_contract(&Desc { kind: 1, ..v }, [0x1000, 2048, 0, 0, 0], 64), Seed::Pixels((0x1000, 2048)));
+        // Cubes need square faces and whole cubes.
+        assert_eq!(seed_contract(&Desc { kind: 2, cnt: 6, ..v }, [0x1000, 8 * 8 * 6 * 8, 0, 0, 0], 64),
+            Seed::Pixels((0x1000, 3072)));
+        assert_eq!(seed_contract(&Desc { kind: 2, cnt: 4, ..v }, [0x1000, 2048, 0, 0, 0], 64),
+            Seed::Refused("seed-not-single-mip-image-shape"));
+        assert_eq!(seed_contract(&Desc { kind: 2, cnt: 6, h: 4, ..v }, [0x1000, 8 * 4 * 6 * 8, 0, 0, 0], 64),
+            Seed::Refused("seed-not-single-mip-image-shape"));
+        // 1D images are one row.
+        assert_eq!(seed_contract(&Desc { kind: 0, h: 2, cnt: 1, ..v }, [0x1000, 128, 0, 0, 0], 64),
+            Seed::Refused("seed-not-single-mip-image-shape"));
+    }
+
+    /// r209: the 21 engine defaults of `ConstructInitialAuxiliaryTargetViews` (01BC4120), as the
+    /// stock code builds them before `call 01BC7E10` (ELF literals: descriptor dword at +0,
+    /// count word at +4, `kind | fmt << 8 | 0xFF << 16` dword at +6, mips byte 1 at +0A, zero
+    /// +0B..+0D; cfg {pixels, length, 0, 0, 0}, usage 8). Every one is a plain uncompressed CPU seed
+    /// of the shared rule, sampled through the inline view (flag 8) of the expected type.
+    #[test]
+    fn engine_default_calls_are_admitted_by_arguments() {
+        // Return words of the 21 stock `call 01BC7E10` in 01BC4120 (call site + 5, ELF literals).
+        let image = 0x4000_0000usize;
+        for ret in [0x01BC4466usize, 0x01BC44A6, 0x01BC44F0, 0x01BC4530, 0x01BC4577, 0x01BC45BB, 0x01BC4606,
+            0x01BC464A, 0x01BC4695, 0x01BC46D9, 0x01BC4719, 0x01BC4761, 0x01BC47A5, 0x01BC4A70, 0x01BC4AEC,
+            0x01BC4B37, 0x01BC4BB3, 0x01BC4C26, 0x01BC4C90, 0x01BC4CFD, 0x01BC4D95] {
+            assert!(return_admitted(image, image + PE + ret), "{ret:08X}");
+        }
+        // The auxiliary colour/depth pair keeps its existing arm (01BC4897 / 01BC48D6).
+        for ret in [0x01BC489Cusize, 0x01BC48DB] {
+            assert!(!return_admitted(image, image + PE + ret), "{ret:08X}");
+        }
+    }
+
+    #[test]
+    fn engine_default_textures_are_shared_seed_shapes() {
+        // (store site, w, h, cnt, kind, fmt, seed length, Vulkan view type)
+        let defaults: [(u32, u16, u16, u16, u8, u8, u64, vk::ImageViewType); 21] = [
+            (0x01BC4487, 1, 1, 1, 1, 0x1c, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC44CC, 1, 1, 1, 1, 0x1c, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC4511, 1, 1, 1, 1, 0x1c, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC4553, 1, 1, 1, 1, 0x1e, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC459C, 1, 1, 1, 1, 0x1c, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC45E2, 1, 1, 1, 1, 0x1c, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC462B, 1, 1, 1, 1, 0x29, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC4671, 1, 1, 1, 1, 0x29, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC46BA, 1, 1, 1, 3, 0x1c, 4, vk::ImageViewType::TYPE_3D),
+            (0x01BC46FA, 1, 1, 1, 3, 0x1c, 4, vk::ImageViewType::TYPE_3D),
+            (0x01BC4742, 1, 1, 1, 3, 0x1c, 4, vk::ImageViewType::TYPE_3D),
+            (0x01BC4786, 1, 1, 1, 1, 0x1c, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC47AC, 1, 1, 1, 1, 0x29, 4, vk::ImageViewType::TYPE_2D),
+            (0x01BC4A93, 1, 1, 6, 2, 0x1c, 0x18, vk::ImageViewType::CUBE),
+            (0x01BC4B0F, 1, 1, 6, 1, 0x1c, 0x18, vk::ImageViewType::TYPE_2D_ARRAY),
+            (0x01BC4B5A, 1, 1, 6, 2, 0x1c, 0x18, vk::ImageViewType::CUBE),
+            (0x01BC4BE0, 1, 1, 6, 1, 0x1c, 0x18, vk::ImageViewType::TYPE_2D_ARRAY),
+            (0x01BC4C4A, 1, 1, 12, 2, 0x1c, 0x30, vk::ImageViewType::CUBE_ARRAY),
+            (0x01BC4CB5, 1, 1, 12, 2, 0x1c, 0x30, vk::ImageViewType::CUBE_ARRAY),
+            (0x01BC4D0A, 1, 1, 2, 1, 0x1c, 8, vk::ImageViewType::TYPE_2D_ARRAY),
+            (0x01BC4D95, 256, 1, 1, 0, 0x1d, 0x400, vk::ImageViewType::TYPE_1D),
+        ];
+        for (store, w, h, cnt, kind, fmt, len, view_type) in defaults {
+            let mut bytes = [0u8; 14];
+            bytes[0..2].copy_from_slice(&w.to_le_bytes());
+            bytes[2..4].copy_from_slice(&h.to_le_bytes());
+            bytes[4..6].copy_from_slice(&cnt.to_le_bytes());
+            bytes[6..10].copy_from_slice(&(u32::from(kind) | u32::from(fmt) << 8 | 0xff << 16).to_le_bytes());
+            bytes[10] = 1;
+            let d = unsafe { read_desc(bytes.as_ptr() as usize) };
+            assert!(desc_valid(&d), "{store:08X}");
+            assert!(!is_depth_class(&d) && !is_block_compressed(d.fmt), "{store:08X}");
+            assert!(engine_format_to_vk_mapped(d.fmt, 0).is_some(), "{store:08X} fmt {fmt:#x}");
+            // All four formats are 32-bit texels (09E8DC40 entry 32).
+            assert_eq!(bytes_per_element(d.fmt, 32), 4);
+            assert_eq!(seed_contract(&d, [0x1000, len, 0, 0, 0], 32), Seed::Pixels((0x1000, len as usize)), "{store:08X}");
+            assert_eq!(seed_contract(&d, [0x1000, len - 4, 0, 0, 0], 32),
+                Seed::Refused("seed-length-not-tight-mip0-span"), "{store:08X}");
+            // Inline sampled view (usage 8) as `prepare_backing` builds it.
+            let mut req = ViewReq { w0: 2, first_mip: 0, mips: 0xF, first_layer: 0, layers: 0xFFF, w5: 0, b24: 0, ty: 0, fmt: 0 };
+            normalize_view_request(&d, &mut req);
+            let (ty, _) = view_type_kind(&d, 0);
+            assert_eq!(vk_view_type(ty), Some(view_type), "{store:08X}");
+            let faces = if kind == 2 { 6 } else { 1 };
+            let layers = if kind == 3 { 1 } else { req.layers.max(1) * faces };
+            assert_eq!(layers, if kind == 3 { 1 } else { u32::from(cnt) }, "{store:08X} view covers every layer");
+            assert_eq!(linear_elements(&d), Some(u64::from(w) * u64::from(cnt)), "{store:08X}");
+        }
     }
 }
 /// Return word of `01BC7D11 call 01BC7E10` in the placed-target wrapper `01BC7C10`. Its only
@@ -1722,142 +1816,6 @@ unsafe fn build_fresh_backing_with_formats(
     }
 }
 
-/// Stock-call inputs of a `01BC7E10` constructor whose Vulkan image already has a native owner
-/// (r53-z1: the 21 engine default slots built by `skylinevice_publish_default_texture`). Field
-/// meaning is exactly [`BackingArgs`] for `WHICH_COLOR_BACKING`.
-#[derive(Clone, Copy, Debug)]
-pub struct InlineBackingArgs {
-    pub tag: usize,
-    pub desc: usize,
-    pub a3: u8,
-    pub flags: u32,
-    pub init_a5: u8,
-    pub plus76: u16,
-    pub clear: usize,
-    pub cfg: usize,
-    pub ptr32: usize,
-    pub existing: usize,
-}
-
-/// A completed, externally owned sampled image (and its whole-resource view) to publish through
-/// this registry. `keep` is the owner's lease; it outlives every record that borrows the image.
-pub struct BorrowedImage {
-    pub dev: Device,
-    pub image: vk::Image,
-    pub view: vk::ImageView,
-    pub format: vk::Format,
-    pub extent: vk::Extent3D,
-    pub layers: u32,
-    pub usage: vk::ImageUsageFlags,
-    pub keep: Arc<dyn Send + Sync>,
-}
-
-/// Publish the stock CPU shape of a usage-8 `01BC7E10` backing (96-byte backing, vtable
-/// `0A398C50`, `+40` -> inline sampled view at `+96`, view `+24` = this registry's token) for an
-/// image another native owner already uploaded. Same guest writes as [`build_fresh_backing`],
-/// without creating or uploading an image. Inputs outside the admitted default shape are refused
-/// before any guest write. Returns the backing address.
-///
-/// # Safety
-/// `image` is the title image base; `a.desc` / `a.cfg` / `a.clear` are the stock live inputs.
-pub unsafe fn register_borrowed_inline_backing(
-    image: usize, a: InlineBackingArgs, b: BorrowedImage,
-) -> Result<usize> {
-    unsafe {
-        anyhow::ensure!(
-            a.desc != 0 && a.existing == 0 && a.flags & 8 != 0 && a.flags & 0x60 == 0,
-            "borrowed backing outside the inline-view default shape (flags {:#x}, existing {:#x})",
-            a.flags, a.existing
-        );
-        let d = read_desc(a.desc);
-        anyhow::ensure!(desc_valid(&d) && d.samples == 0 && d.mips == 1, "borrowed backing description {d:?}");
-        let table_entry: u32 = rd(g(image, (*FORMAT_BITS)) + 4 * (d.fmt as usize).wrapping_sub(1));
-        let bpe = bytes_per_element(d.fmt, table_entry);
-        let elements = linear_elements(&d).filter(|_| d.fmt != 0 && bpe != 0).context("borrowed backing element count")?;
-        let mapped = engine_format_to_vk_mapped(d.fmt, 0).context("borrowed backing engine format")?;
-        anyhow::ensure!(
-            mapped.format == b.format && is_identity(mapped.swizzle),
-            "borrowed image format {:?} does not match engine format {:#x}", b.format, d.fmt
-        );
-        let mut req = ViewReq { w0: a.plus76 as u32, first_mip: 0, mips: 0xF, first_layer: 0, layers: 0xFFF, w5: 0, b24: matches!(d.fmt, 20 | 36 | 55 | 118) as u8, ty: 0, fmt: 0 };
-        normalize_view_request(&d, &mut req);
-        let (ty, k4) = view_type_kind(&d, 0);
-        let vt = vk_view_type(ty).context("borrowed backing inline view type")?;
-        let scale = if matches!(vt, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) { 6 } else { 1 };
-        let (fl, nl) = if vt == vk::ImageViewType::TYPE_3D { (0, 1) } else { (req.first_layer * scale, req.layers.max(1) * scale) };
-        let range = ViewRange { view_type: vt, first_mip: req.first_mip, mips: req.mips.max(1), first_layer: fl, layers: nl };
-        anyhow::ensure!(
-            range.first_mip == 0 && range.first_layer == 0 && (vt == vk::ImageViewType::TYPE_3D || range.layers == b.layers),
-            "borrowed inline view range does not cover the owner's whole view"
-        );
-        let native = Arc::new(NativeImage {
-            dev: b.dev,
-            image: b.image,
-            memory: vk::DeviceMemory::null(),
-            format: b.format,
-            extent: b.extent,
-            mips: 1,
-            layers: b.layers,
-            depth: false,
-            usage: b.usage,
-            swizzle: vk::ComponentMapping::default(),
-            attachment_route: AttachmentRoute::Identity,
-            views: Mutex::new(Vec::new()),
-            standalone_color_view: None,
-            placement: None,
-            frame_formats: None,
-            borrowed: Some(b.keep),
-        });
-        let args = BackingArgs {
-            tag: a.tag, desc: a.desc, a3: a.a3, flags: a.flags, init_a5: a.init_a5, plus76: a.plus76,
-            clear: a.clear, cfg: a.cfg, ptr32: a.ptr32, existing: 0, storage_borrowed: false,
-        };
-        let size = 96 + 32;
-        let p = engine_alloc(image, size, 8).context("engine allocator unavailable for default backing")?;
-        let tag_node = if a.tag != 0 {
-            match engine_alloc(image, 16, 16) {
-                Some(n) => Some(n),
-                None => anyhow::bail!("engine allocator refused the default backing tag node (backing {p:#x} leaked to the engine heap)"),
-            }
-        } else {
-            None
-        };
-        std::ptr::write_bytes(p as *mut u8, 0, size);
-        wr::<u64>(p, g(image, (*VT_BACKING)) as u64);
-        wr::<u16>(p + 60, 1);
-        wr::<u8>(p + 66, 1);
-        wr::<u32>(p + 62, 0x00FF_0001);
-        wr::<u32>(p + 80, u32::MAX);
-        if let Some(n) = tag_node {
-            wr::<u64>(n, 5);
-            wr::<u64>(n + 8, a.tag as u64);
-            wr::<u64>(p + 48, n as u64);
-        }
-        wr::<u32>(p + 72, if a.ptr32 != 0 { rd(a.ptr32) } else { 0 });
-        write_entry_fields(p, &args, elements, bpe);
-        let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
-        let backing = Arc::new(NativeBacking { image: native.clone(), desc: d, generation, clear: [0.0; 4] });
-        let states = initial_states(image, &args, &d);
-        let rec = p + 96;
-        wr::<u64>(rec, g(image, (*VT_VIEW)) as u64);
-        wr::<u64>(rec + 8, p as u64);
-        wr::<u16>(rec + 16, 532);
-        wr::<u8>(rec + 16, (16 * ty) | k4);
-        wr::<u32>(rec + 18, u32::MAX);
-        wr::<u16>(rec + 22, u16::MAX);
-        let tok = new_token(Role::Sampled, p, rec, b.view, generation);
-        wr::<u64>(rec + 24, &*tok as *const Token as u64);
-        wr::<u64>(p + 40, rec as u64);
-        let record = Record { role: Role::Sampled, backing: p, view: b.view, format: b.format, image: native, range, token: tok };
-        with_bank(image, |bank| {
-            bank.backings.insert(p, backing);
-            bank.states.insert(p, StateBlock { states, generation });
-            bank.records.insert(rec, record);
-        });
-        Ok(p)
-    }
-}
-
 /// Live records of `image` whose token satisfies `pred` (the token is never dereferenced here).
 /// Used by heap-index readers that only hold `(token - [0E7911F8]) >> 5`.
 pub fn records_with_token(image: usize, mut pred: impl FnMut(usize) -> bool) -> Vec<(usize, usize)> {
@@ -2499,13 +2457,13 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
 /// ps5-boot-current and re-checked against target/stage in r205.
 /// 04249131 / 062FF19D / 041EA6E4 (former row-180 G3 frontiers, removed): the
 /// indirect-lighting banks now reach this owner for those calls.
+/// r209: the 21 engine-default returns of 01BC4120 (01BC4466..01BC4D95) are
+/// removed: those stock calls now reach this owner by their arguments. The
+/// auxiliary colour/depth pair (01BC489C, 01BC48DB) keeps its arm.
 static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     std::sync::LazyLock::new(|| { let mut v = vec![
-    (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC4466") as u32), (sv_core::sym!("PrimTexfamilySite01BC44A6") as u32), (sv_core::sym!("PrimTexfamilySite01BC44F0") as u32), (sv_core::sym!("PrimTexfamilySite01BC4530") as u32), (sv_core::sym!("PrimTexfamilySite01BC4577") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC45BB") as u32), (sv_core::sym!("PrimTexfamilySite01BC4606") as u32), (sv_core::sym!("PrimTexfamilySite01BC464A") as u32), (sv_core::sym!("PrimTexfamilySite01BC4695") as u32), (sv_core::sym!("PrimTexfamilySite01BC46D9") as u32), (sv_core::sym!("PrimTexfamilySite01BC4719") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC4761") as u32), (sv_core::sym!("StopBeforeAuxiliaryAdapterCapabilityRead") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC4A70") as u32), (sv_core::sym!("PrimTexfamilySite01BC4AEC") as u32), (sv_core::sym!("PrimTexfamilySite01BC4B37") as u32), (sv_core::sym!("PrimTexfamilySite01BC4BB3") as u32), (sv_core::sym!("PrimTexfamilySite01BC4C26") as u32), (sv_core::sym!("PrimTexfamilySite01BC4C90") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC4CFD") as u32), (sv_core::sym!("StoreOriginalRetailDefaultWhiteSrgb1d") as u32), (sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32), (sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32),
+    (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32), (sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32),
     (sv_core::sym!("PrimTexfamilySite01BC7881") as u32), (sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32), (sv_core::sym!("PrimTexfamilySite02993754") as u32), (sv_core::sym!("PrimTexfamilySite029937F5") as u32), (sv_core::sym!("PrimTexfamilySite02993847") as u32), (sv_core::sym!("PrimTexfamilySite02993B0E") as u32),
     (sv_core::sym!("PrimTexfamilySite02993F02") as u32), (sv_core::sym!("PrimTexfamilySite02993F61") as u32), (sv_core::sym!("PrimTexfamilySite029A2400") as u32), (sv_core::sym!("PrimTexfamilySite029A24BD") as u32), (sv_core::sym!("Row181EffectsLookupsSite8") as u32), (sv_core::sym!("PrimTexfamilySite029A256F") as u32),
     // w2-12: keep the keyed C16 G4 exclusions. The nine immediate key-0 calls
@@ -3747,8 +3705,20 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if ret_elf == (*PLACED_TARGET_RETURN) {
                     a.storage_borrowed = borrowed_storage_cfg(&a);
                 }
+                // Shared seed rule (r209): 01BC7E10 configures through the same `01BCC4E0`
+                // (`01BC8189..01BC818F`, rsi = the R8 cfg) as 01BCBCD0, so a CPU-seeded colour
+                // backing is the same argument contract. Borrowed placed storage is not a seed.
+                let pixels = if a.storage_borrowed {
+                    None
+                } else {
+                    match cpu_seed(image, &a, ret_elf) {
+                        Seed::Empty => None,
+                        Seed::Pixels(p) => Some(p),
+                        Seed::Refused(check) => return Ok(backing_stock(image, which, ret_elf, &a, check)),
+                    }
+                };
                 let _depth = (a.flags & USAGE_DEPTH_TARGET != 0).then(DepthUsageLane::enter);
-                match create_backing(image, &a) {
+                match build_backing(image, &a, pixels) {
                     Ok((DONE, p)) => { rax(p); Ok(DONE) }
                     Ok((STOCK, _)) => Ok(backing_stock(image, which, ret_elf, &a, backing_decline_reason(image, &a))),
                     Ok((st, _)) => Ok(st), // REJECT: stock's own trap at the same allocation

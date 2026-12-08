@@ -430,7 +430,7 @@ fn terrain_provider(
         let constants = cpu(claims.constants)?;
         let rows = cpu(claims.rows)?;
         bank::resolve_constants(&constants, |index| {
-            crate::startup_output::default_readers::slots::resolve_heap_index(image, index)
+            sv_prim::startup_default_cells::resolve_heap_index(image, index)
         })?;
         // ---- r57: rows stride, dense bank, owner descriptors, VS 6341 and fixed state (startup_terrain_pass)
         unsafe { self::pass::finish(request, device, ready, pass_stages, stages, plan, &claims, &constants, &rows) }
@@ -446,9 +446,9 @@ pub(crate) fn bank_for(
     constants: &[u8],
     rows: &[u8],
     rows_stride: usize,
-) -> Result<bank::DenseBank<crate::startup_output::default_readers::slots::HeapIndexTarget>> {
+) -> Result<bank::DenseBank<sv_prim::startup_default_cells::HeapIndexTarget>> {
     bank::plan(constants, rows, rows_stride, |index| {
-        crate::startup_output::default_readers::slots::resolve_heap_index(image, index)
+        sv_prim::startup_default_cells::resolve_heap_index(image, index)
     })
     .context("terrain descriptor-table bank (PS 6100 bindings 1/6)")
 }

@@ -2,8 +2,6 @@
 //! Guest records remain CPU records; no console descriptor/token is dereferenced.
 #![allow(dead_code)] // Installed shared readers consume these APIs in the integration batch.
 
-use sv_vkcore::startup_default_textures::DefaultTexture as MountedTexture;
-use crate::sched::archive_services;
 use crate::startup_output::startup_transient_transition::TransientTexture;
 use crate::startup_output::startup_transient_transition::acquire_transient_texture;
 use crate::startup_prim_rawview as rawview;
@@ -16,7 +14,7 @@ use crate::startup_row181_rest::{
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeMap;
-use std::sync::{LazyLock, Arc, Mutex};
+use std::sync::{LazyLock, Mutex};
 
 const SHIFT: usize = 0x10000;
 fn shell_cell() -> usize {
@@ -223,21 +221,15 @@ pub(crate) const DEFAULT_ROWS: [DefaultTexture; 4] = [A, B, A, B]; // 4 rows x 1
 pub(crate) const DEFAULT_F4A4: [DefaultTexture; 10] = [C, C, A, A, A, A, A, A, A, A];
 pub(crate) const DEFAULT_F550: [DefaultTexture; 3] = [A, B, A];
 
+/// r209: the engine defaults are stock records of the shared texture-family owner (cells written
+/// by the stock stores of 01BC4120); one registry path serves them and authored textures alike.
 pub(crate) enum DefaultBinding {
-    Mounted(Arc<MountedTexture>),
     Texfamily(NativeBinding),
-}
-
-fn mounted_default(image: usize, backing_va: usize) -> Option<Arc<MountedTexture>> {
-    archive_services::sampled_default_backing(image, backing_va as u32)
 }
 
 unsafe fn default_is_native(image: usize, va: usize) -> bool {
     let backing = unsafe { cell(image, va) };
-    if backing == 0 {
-        return mounted_default(image, va).is_some();
-    }
-    tex::resolve_backing(image, backing).is_some()
+    backing != 0 && tex::resolve_backing(image, backing).is_some()
 }
 
 pub(crate) struct ShellRecipe {
@@ -292,9 +284,6 @@ pub(crate) unsafe fn shell_recipe(
     };
     let atlas = unsafe { acquire_transient_texture(image as *const u8, owner.backing, pass) }?;
     let defaults = DEFAULTS.map(|va| {
-        if let Some(texture) = mounted_default(image, va) {
-            return Some(DefaultBinding::Mounted(texture));
-        }
         let backing = unsafe { cell(image, va) };
         let native = tex::resolve_backing(image, backing)?;
         let record = unsafe { read(backing + 0x28) };

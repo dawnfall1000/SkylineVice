@@ -8,7 +8,7 @@ pub mod host_services;
 #[cfg(feature = "fixture-support")]
 pub use device_service::register_fixture_device;
 
-pub mod startup_default_readers;
+pub mod startup_default_cells;
 pub mod startup_direct_compute;
 pub mod startup_prim_agcdirect;
 pub mod startup_prim_bindreaders;
