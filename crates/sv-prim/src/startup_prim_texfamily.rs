@@ -584,18 +584,104 @@ pub fn streamed_state(image: usize, backing: usize) -> Option<StreamedState> {
 }
 
 /// r167: the native backing of a streamed record for `desc`: the registered one when its
-/// description matches, else a fresh image (a description change in place retires the old
-/// native backing first). `Ok(None)`: no native image can be made for `desc`.
-pub(crate) fn streamed_backing_for(image: usize, backing: usize, desc: &Desc) -> Result<Option<(Arc<NativeBacking>, bool)>> {
+/// description matches, else a fresh sampled-only image in `format` with the sampled `swizzle`
+/// (the TXD sampled mapping, `resolve_txd_sampled_view`); a description change in place retires
+/// the old native backing first. `Ok(Err(reason))`: no native image can be made for `desc`.
+pub(crate) fn streamed_backing_for(
+    image: usize, backing: usize, desc: &Desc, format: vk::Format, swizzle: vk::ComponentMapping,
+) -> Result<std::result::Result<(Arc<NativeBacking>, bool), String>> {
     if let Some(native) = resolve_backing(image, backing) {
-        if native.desc == *desc && with_bank(image, |b| b.streamed.contains_key(&backing)) {
-            return Ok(Some((native, false)));
+        if native.desc == *desc && native.image.format == format && with_bank(image, |b| b.streamed.contains_key(&backing)) {
+            return Ok(Ok((native, false)));
         }
         retire_backing(image, backing);
     }
-    let Some(img) = make_image(desc, false, None)? else { return Ok(None) };
+    let img = match with_startup_device(|inst, phys, dev| make_sampled_image_on_device(inst, phys, dev, desc, format, swizzle))? {
+        Ok(img) => img,
+        Err(reason) => return Ok(Err(reason)),
+    };
     let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
-    Ok(Some((Arc::new(NativeBacking { image: Arc::new(img), desc: *desc, generation, clear: [0.0; 4] }), true)))
+    Ok(Ok((Arc::new(NativeBacking { image: Arc::new(img), desc: *desc, generation, clear: [0.0; 4] }), true)))
+}
+
+/// r170: a sampled-only 2D / 2D-array image (SAMPLED | TRANSFER_DST, OPTIMAL tiling) for a
+/// resident streamed chain. `Ok(Err(reason))` names exactly why the device cannot create it.
+fn make_sampled_image_on_device(
+    inst: &Instance, phys: vk::PhysicalDevice, dev: &Device, d: &Desc, format: vk::Format, swizzle: vk::ComponentMapping,
+) -> Result<std::result::Result<NativeImage, String>> {
+    if d.kind != 1 || d.samples != 0 {
+        return Ok(Err(format!("kind {} samples {} is not a single-sample 2D (array) texture", d.kind, d.samples)));
+    }
+    let (w, h, layers) = (u32::from(d.w), u32::from(d.h), u32::from(d.cnt.max(1)));
+    let chain = mip_chain(w, h, 1);
+    if d.mips == 0 || u32::from(d.mips) > chain {
+        return Ok(Err(format!("mip count {} outside 1..={chain} for {w}x{h}", d.mips)));
+    }
+    let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
+    unsafe {
+        let features = inst.get_physical_device_format_properties(phys, format).optimal_tiling_features;
+        for (need, name) in [(vk::FormatFeatureFlags::SAMPLED_IMAGE, "SAMPLED_IMAGE"), (vk::FormatFeatureFlags::TRANSFER_DST, "TRANSFER_DST")] {
+            if !features.contains(need) {
+                return Ok(Err(format!("device lacks optimal-tiling {name} for {format:?} (features {features:?})")));
+            }
+        }
+        let limits = match inst.get_physical_device_image_format_properties(
+            phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::empty(),
+        ) {
+            Ok(limits) => limits,
+            Err(e) => return Ok(Err(format!("image format properties for {format:?} rejected: {e:?}"))),
+        };
+        if w > limits.max_extent.width || h > limits.max_extent.height
+            || u32::from(d.mips) > limits.max_mip_levels || layers > limits.max_array_layers
+        {
+            return Ok(Err(format!("{w}x{h}x{layers} mips {} exceeds the {format:?} limits {:?}", d.mips, limits)));
+        }
+        let ci = vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(format)
+            .extent(vk::Extent3D { width: w, height: h, depth: 1 })
+            .mip_levels(u32::from(d.mips))
+            .array_layers(layers)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .tiling(vk::ImageTiling::OPTIMAL)
+            .usage(usage)
+            .initial_layout(vk::ImageLayout::UNDEFINED);
+        let image = dev.create_image(&ci, None)?;
+        let req = dev.get_image_memory_requirements(image);
+        let memory = match find_memory_type(inst, phys, req.memory_type_bits).and_then(|ty| {
+            dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty), None)
+                .map_err(Into::into)
+        }) {
+            Ok(m) => m,
+            Err(error) => {
+                dev.destroy_image(image, None);
+                return Ok(Err(format!("device memory for {:#x} bytes: {error:#}", req.size)));
+            }
+        };
+        if let Err(error) = dev.bind_image_memory(image, memory, 0) {
+            dev.destroy_image(image, None);
+            dev.free_memory(memory, None);
+            return Err(anyhow::Error::new(error).context("bind streamed image memory"));
+        }
+        Ok(Ok(NativeImage {
+            dev: dev.clone(),
+            image,
+            memory,
+            format,
+            extent: vk::Extent3D { width: w, height: h, depth: 1 },
+            mips: u32::from(d.mips),
+            layers,
+            depth: false,
+            usage,
+            swizzle,
+            attachment_route: AttachmentRoute::Identity,
+            views: Mutex::new(Vec::new()),
+            standalone_color_view: None,
+            placement: None,
+            frame_formats: None,
+            borrowed: None,
+        }))
+    }
 }
 
 /// Publish (or update) a streamed backing and its state.
