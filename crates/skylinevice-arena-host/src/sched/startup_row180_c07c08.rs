@@ -98,10 +98,7 @@ mod c09_bind {
         let Some(native) = crate::startup_row180_ph_g3::view(image, *C09_BIND_CELL)? else {
             return Ok(0);
         };
-        ensure!(
-            guest::<8>(image, *C09_BIND_CELL)? == [0; 8],
-            "C09 view cell {C09_BIND_CELL:08X} has a conflicting guest handle"
-        );
+        // Phase 2: the cell holds the real engine record (the native view is keyed by it).
         let slot = u16::from_le_bytes(guest::<2>(image, *C09_BIND_SLOT_WORD)?);
         let _ = native;
         SELECTED
