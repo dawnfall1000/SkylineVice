@@ -1,0 +1,2 @@
+# advance from the narration landing screen
+6000 repeat 2000 8 cross 150

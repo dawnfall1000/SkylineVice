@@ -4358,17 +4358,16 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
                 if node == 0 { break; }
                 let row = unsafe { (node as *const [usize; 4]).read_unaligned() };
                 total += 1;
-                match seen.iter_mut().find(|e| e.0 == row[1] && e.1 == row[2]) {
+                let vptr = if row[0] > 0x10000 { unsafe { ((row[0] + row[2]) as *const usize).read_unaligned() } } else { 0 };
+                let slot80 = if rel(vptr) != vptr { unsafe { ((vptr + 0x80) as *const usize).read_unaligned() } } else { 0 };
+                match seen.iter_mut().find(|e| e.0 == row[1] && e.4 == vptr) {
                     Some(e) => e.2 += 1,
-                    None => {
-                        let vptr = if row[0] > 0x10000 { unsafe { ((row[0] + row[2]) as *const usize).read_unaligned() } } else { 0 };
-                        seen.push((row[1], row[2], 1, row[0], vptr));
-                    }
+                    None => seen.push((row[1], rel(slot80), 1, row[0], vptr)),
                 }
                 node = row[3];
             }
             for e in &seen {
-                walk.push_str(&format!(" [cb {:#x} adj {:#x} x{} recv {:#x} vptr {:#x}]", rel(e.0), e.1, e.2, rel(e.3), rel(e.4)));
+                walk.push_str(&format!(" [cb {:#x} slot80 {:#x} x{} recv {:#x} vptr {:#x}]", rel(e.0), e.1, e.2, rel(e.3), rel(e.4)));
             }
             walk.push_str(&format!(" walked {total}"));
             anyhow::bail!(
