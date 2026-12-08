@@ -26,7 +26,11 @@ thread_local! {
 fn valid_mount_scope(credits: u32, estimate: u64, flush: u32, wait: u32) -> bool {
     // The title selects this branch for at least two rows and reserves two
     // credits per row at 0403C9D6. Only recorded reads spend those credits.
-    (4..=MAX_OPERATIONS).contains(&(credits as usize))
+    // Credits are a reservation, not operations: stock 002EEF00 only compares them with its
+    // command-ring capacity ([0E6C4AF0] * [0E6C4AF9] - used - 0x10, 002EF02F..002EF04D). The
+    // native lane holds one operation per recorded read, at most one per row, so the bound on
+    // credits is two per operation. Live: the post-landing batch asks for 7194 (3597 rows).
+    (4..=2 * MAX_OPERATIONS).contains(&(credits as usize))
         && credits.is_multiple_of(2)
         && (estimate, flush, wait) == (BYTE_BUDGET, 1, 1)
 }
@@ -129,6 +133,7 @@ pub unsafe fn append_startup_mount_payload(
             let request = (|| {
                 if scope.invalid
                     || scope.rows.len() >= scope.credits
+                    || scope.rows.len() >= MAX_OPERATIONS
                     || image.is_null()
                     || file.is_null()
                     || destination.is_null()
@@ -281,10 +286,10 @@ mod tests {
 
     #[test]
     fn mount_scope_uses_stock_row_credits_and_wait_policy() {
-        for credits in [4, 22, 32, 2 * (MAX_OPERATIONS as u32 / 2)] {
+        for credits in [4, 22, 32, 2 * (MAX_OPERATIONS as u32 / 2), 7194, 2 * MAX_OPERATIONS as u32] {
             assert!(valid_mount_scope(credits, BYTE_BUDGET, 1, 1));
         }
-        for credits in [0, 2, 23, MAX_OPERATIONS as u32 + 1] {
+        for credits in [0, 2, 23, 2 * MAX_OPERATIONS as u32 + 2] {
             assert!(!valid_mount_scope(credits, BYTE_BUDGET, 1, 1));
         }
         assert!(!valid_mount_scope(22, BYTE_BUDGET - 1, 1, 1));
