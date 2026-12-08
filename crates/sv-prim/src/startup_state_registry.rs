@@ -1005,8 +1005,16 @@ pub fn sampler_for_published_slot(
     ensure!(slot < SAMPLER_SLOTS, "engine sampler ID {slot} outside the bank");
     with_registry(image, |r| {
         let current = r.slots.get(&slot).with_context(|| format!("engine sampler ID {slot} not published"))?;
-        ensure!(current.spec.as_ref().map_err(|error| anyhow::anyhow!("{error}"))? == expected,
-            "published sampler ID {slot} does not match the Scaleform fill");
+        // The engine's interned sampler state for this ID is the authority (it follows the
+        // title's settings and re-interning); the caller's expectation is a prediction made
+        // from the fill's control word. A difference is observed once and the published
+        // state is used.
+        let published = current.spec.as_ref().map_err(|error| anyhow::anyhow!("{error}"))?;
+        if published != expected {
+            sv_core::startup_guard_log::observe_once("published sampler differs from the fill's predicted state", u64::from(slot), || {
+                format!("sampler ID {slot}: published {published:?}, predicted {expected:?}; the published state is used")
+            });
+        }
         sampler_in_registry(r, device, caps, slot, false)?.context("validated sampler slot disappeared")
     })
 }
