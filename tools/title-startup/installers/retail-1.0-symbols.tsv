@@ -11290,3 +11290,11 @@ UnlockRetailScaleformMeshCacheBuffers	function	0x02547d30	16	554889e541574156535
 UnlockRetailScaleformMeshBuffer	function	0x02547da0	16	554889e54157415641554154534881ec	r101 mesh buffer vt+20 (vtables 0A3DAA88 / 0A3DA9E8): edx==0 merges dirty ranges (08D0FAA0), zeroes [buf+38]/[buf+28]; edx!=0 copies via RendererCopyRegion (console ctx)
 ScaleformGlyphCache_Vtable	table	0x0a3e5698	16	00000000000000000000000000000000	r101 glyph cache vtable: +10 UnlockBuffers 036E4BF0, +40 0050A610; live [HAL+FE0] = HAL+C120 (probes svtrace-r101/r102)
 UnlockRetailScaleformGlyphCacheBuffers	function	0x036e4bf0	16	554889e54157415641554154535083bf	r101 glyph cache vt+10: per mapped slot texture vt+18(esi=1) unmap (ui_texture), optional 08EE25F0 atlas flush when [gc+FD0]==1; clears bit 1 of [[gc+1060]+10]; not yet observed live
+ScaleformMeshCacheKillList_Vtable	table	0x0a2de210	16	00000000000000000000000000000000	r112 UI mesh cache deferred-destroy list K at [HAL+240] (head K+38, first [K+48]); drained CPU-only in BeginFrame 01A1E7AB..01A1E9B2
+ScaleformMeshCacheKillFrame_Vtable	table	0x0a3e9108	16	00000000000000000000000000000000	r112 deferred-destroy entry (sub-list head E+28, [E+18] = K); slots +10/+18 = 000012D0 null virtual
+ScaleformMeshCacheBatch_Vtable	table	0x0a3e7730	16	00000000000000000000000000000000	r112 UI mesh cache batch object: +0 0297A100 destroy, +8 0297A0E0 delete; [obj+8] refcount, [obj+50] entry back-ref
+ScaleformMeshCacheBatch_SecondaryVtable	table	0x0a3e5e40	16	00000000000000000000000000000000	r112 mesh cache batch secondary vptr at [obj+10]
+DestroyRetailUiMeshCacheBatch	function	0x0297a100	16	554889e541574156415541545350488d	r112 batch destructor body: per page ref ReleaseRetailUiMeshCacheRanges 0297A200, unlink, free array, release [obj+58] via 00504A80, [[obj+50]]+18, vptr 0A2DC6E0; CPU only
+DeleteRetailUiMeshCacheBatch	function	0x0297a0e0	16	554889e553504889fbe8120000004889	r112 batch deleting destructor: 0297A100 then 0050ACC0
+ReleaseRetailRefCounted	function	0x00504a80	16	554889e55350f0ff4f0874074883c408	r112 lock dec [obj+8], destructor on zero (BeginFrame drain, deferred-release queues)
+FreeRetailScaleformPoolObject	function	0x0050acc0	16	554889e54157415641554154534883ec	r112 frees a Scaleform pool object (drain nodes/entries, 0297A0E0)

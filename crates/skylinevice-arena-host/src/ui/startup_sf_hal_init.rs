@@ -444,8 +444,9 @@ fn unlock(image: usize, site: usize, hal: usize) -> Result<u32> {
 //      (each pending item: `[[obj]+0x10](obj, ...)` then release `00504A80`);
 //   2. HAL::BeginFrame `01A1E700` on `[AF8D9F0]` and `[AF8D9F8]` (returns
 //      `0524F833`/`0524F83F`): notify list `HAL+0x148` (event 4), vslot +118
-//      getter, `bt [HAL+5C],0xD`, `or [HAL+5C],2` at `01A1E7A7`, render-target
-//      kill list `[HAL+240]`, glyph cache creation `038B4550` through the
+//      getter, `bt [HAL+5C],0xD`, `or [HAL+5C],2` at `01A1E7A7`, the UI mesh
+//      cache's deferred-destroy list `[HAL+240]` (CPU-only drain, r112),
+//      glyph cache creation `038B4550` through the
 //      texture manager `[HAL+248]` (first frame; textures through
 //      `01A1ABD4 -> 01A1B2F9`, texfamily lane), mesh-owner registration at
 //      `[HAL+FD0]+9BC0` (mesh vslot +40 byte getter), `[HAL+FF0]` frame cursor,
@@ -458,7 +459,7 @@ fn unlock(image: usize, site: usize, hal: usize) -> Result<u32> {
 // texture uploads in the texture manager's event-4 handler `01A1A710 ->
 // 01A1A740 -> 01A1B580`: ui_texture map/unmap). The admission below proves the
 // live objects are exactly the mapped classes and refuses, naming the object,
-// anything else: unknown notify handlers, a non-empty render-target kill list,
+// anything else: unknown notify handlers, deferred-destroy entries outside the mapped classes,
 // pending deferred-release items and movie captures (no native owner yet).
 
 /// Title identities of the BeginFrame arm (live = image + ELF VA + 0x10000).
@@ -477,6 +478,13 @@ pub(crate) struct FrameIds {
     pub null_ret: usize,
     pub owner_flag: usize,
     pub pending_begin: usize,
+    /// r112: the mesh-cache deferred-destroy list `[HAL+240]` and its members.
+    pub kill_list_vptr: usize,
+    pub kill_frame_vptr: usize,
+    pub batch_vptr: usize,
+    pub batch_secondary: usize,
+    pub batch_destroy: usize,
+    pub batch_delete: usize,
 }
 
 /// Live globals the arm reads.
@@ -489,7 +497,10 @@ pub(crate) struct FrameRoots {
 
 const HAL_NOTIFY_HEAD: usize = 0x148;
 const HAL_NOTIFY_FIRST: usize = 0x158;
-const HAL_KILL_LIST: usize = 0x240;
+/// r112: the UI mesh cache's deferred-destroy list (not a render-target list).
+const HAL_MESH_KILL_LIST: usize = 0x240;
+const KILL_ENTRY_LIMIT: usize = 256;
+const KILL_NODE_LIMIT: usize = 4096;
 const HAL_MANAGER: usize = 0x248;
 const HAL_MESH_OWNER: usize = 0xFD0;
 const HAL_FRAME_CURSOR: usize = 0xFF0;
@@ -534,25 +545,7 @@ pub(crate) fn check_begin_frame_hal(guest: &impl Guest, ids: FrameIds, hal: usiz
     );
     ensure!(guest.word(hal + HAL_FRAME_CURSOR)? != 0, "HAL {hal:#x} has no frame cursor [+FF0]");
     ensure!(guest.word(hal + HAL_MANAGER)? != 0, "HAL {hal:#x} has no texture manager [+248]");
-    let kill = guest.word(hal + HAL_KILL_LIST)?;
-    ensure!(kill != 0, "HAL {hal:#x} has no render-target kill list [+240]");
-    let first = guest.word(kill + 0x48)?;
-    if first != kill + 0x38 {
-        // Diagnostic detail for the unmapped drain (01A1E8BE..01A1E9B2): entry, its held
-        // object [+18], the sub-list node [+30] and that node's object with its [+50] target.
-        let w = |a: usize| guest.word(a).unwrap_or(0);
-        let (e18, node) = (w(first + 0x18), w(first + 0x30));
-        let obj = if node != first + 0x28 { w(node + 0x18) } else { 0 };
-        let d50 = if obj != 0 { w(obj + 0x50) } else { 0 };
-        let vt = |o: usize| if o != 0 { w(o) } else { 0 };
-        let slot = |o: usize, off: usize| if vt(o) != 0 { w(vt(o) + off) } else { 0 };
-        anyhow::bail!(
-            "HAL {hal:#x} render-target kill list {kill:#x} is not empty (first {first:#x}): its releases have no mapped owner \
-             [entry vt {:#x} next {:#x} +18 {e18:#x} (vt {:#x}) +20 {:#x} sublist head {:#x} node {node:#x} (next {:#x}) obj {obj:#x} (vt {:#x}, words {:#x} {:#x} {:#x} {:#x}) obj+50 {d50:#x} (vt {:#x} slot+18 {:#x} slot+8 {:#x})]",
-            vt(first), w(first + 8), vt(e18), w(first + 0x20), first + 0x28, w(node + 8), vt(obj),
-            w(obj + 8), w(obj + 0x10), w(obj + 0x18), w(obj + 0x20), vt(d50), slot(d50, 0x18), slot(d50, 8)
-        );
-    }
+    check_mesh_kill_list(guest, ids, hal)?;
     let head = hal + HAL_NOTIFY_HEAD;
     let mut node = guest.word(hal + HAL_NOTIFY_FIRST)?;
     for _ in 0..NOTIFY_LIMIT {
@@ -577,6 +570,104 @@ pub(crate) fn check_begin_frame_hal(guest: &impl Guest, ids: FrameIds, hal: usiz
         node = guest.word(node + 0x10)?;
     }
     bail!("HAL {hal:#x} notify list longer than {NOTIFY_LIMIT}")
+}
+
+/// r112: `[HAL+240]` is the UI mesh cache's deferred-destroy list. Its drain in
+/// BeginFrame (`01A1E7AB..01A1E7D5`, `01A1E8BE..01A1E9B2`) is CPU-only: per
+/// entry E (class `0A3E9108`, sub-list head E+0x28) and node (obj = [node+18]):
+/// `[[obj+50]]+18` (the null virtual for the mapped classes), then
+/// `00504A80(obj)` (refcount release; destructor `0297A0E0` -> `0297A100`, which
+/// frees the CPU ranges through `0297A200`/`0297A400` and the objects) and
+/// `0050ACC0` frees the node; then `00504A80([E+18])` (the list K itself, also
+/// held by the HAL: a decrement) and E is freed. No console context, AGC or
+/// command buffer. Admitted by identity; anything else is a named refusal.
+pub(crate) fn check_mesh_kill_list(guest: &impl Guest, ids: FrameIds, hal: usize) -> Result<()> {
+    let kill = guest.word(hal + HAL_MESH_KILL_LIST)?;
+    ensure!(kill != 0, "HAL {hal:#x} has no mesh-cache deferred-destroy list [+240]");
+    let kill_vt = guest.word(kill)?;
+    ensure!(
+        kill_vt == ids.kill_list_vptr,
+        "HAL {hal:#x} mesh-cache deferred-destroy list {kill:#x} has class {kill_vt:#x}, not 0A2DE210"
+    );
+    let sentinel = kill + 0x38;
+    let mut entry = guest.word(kill + 0x48)?;
+    for _ in 0..KILL_ENTRY_LIMIT {
+        if entry == sentinel {
+            return Ok(());
+        }
+        let refuse = |node: usize, failed: String| -> anyhow::Error {
+            // Detailed shape of the refused entry (format of the r112a diagnostic).
+            let w = |a: usize| guest.word(a).unwrap_or(0);
+            let e18 = w(entry + 0x18);
+            let node = if node != 0 { node } else { w(entry + 0x30) };
+            let obj = if node != entry + 0x28 && node != 0 { w(node + 0x18) } else { 0 };
+            let d50 = if obj != 0 { w(obj + 0x50) } else { 0 };
+            let vt = |o: usize| if o != 0 && o % 8 == 0 { w(o) } else { 0 };
+            let slot = |o: usize, off: usize| if vt(o) != 0 { w(vt(o) + off) } else { 0 };
+            anyhow::anyhow!(
+                "HAL {hal:#x} mesh-cache deferred-destroy list {kill:#x}: {failed} \
+                 [entry {entry:#x} vt {:#x} next {:#x} +18 {e18:#x} (vt {:#x}) +20 {:#x} sublist head {:#x} node {node:#x} (next {:#x}) obj {obj:#x} (vt {:#x}, words {:#x} {:#x} {:#x} {:#x}) obj+50 {d50:#x} (vt {:#x} slot+18 {:#x} slot+8 {:#x}) obj+58 {:#x} (vt {:#x})]",
+                vt(entry), w(entry + 8), vt(e18), w(entry + 0x20), entry + 0x28, w(node + 8), vt(obj),
+                w(obj + 8), w(obj + 0x10), w(obj + 0x18), w(obj + 0x20), vt(d50), slot(d50, 0x18), slot(d50, 8),
+                if obj != 0 { w(obj + 0x58) } else { 0 }, vt(if obj != 0 { w(obj + 0x58) } else { 0 })
+            )
+        };
+        if entry == 0 || entry % 8 != 0 {
+            return Err(refuse(0, format!("broken entry link {entry:#x}")));
+        }
+        let evt = guest.word(entry)?;
+        if evt != ids.kill_frame_vptr || guest.word(evt + 0x18)? != ids.null_ret {
+            return Err(refuse(0, format!("entry class {evt:#x} is not 0A3E9108 with slot +18 = 000012D0")));
+        }
+        if guest.word(entry + 0x18)? != kill {
+            return Err(refuse(0, "entry +18 is not the list itself".into()));
+        }
+        let head = entry + 0x28;
+        let mut node = guest.word(entry + 0x30)?;
+        let mut done = false;
+        for _ in 0..KILL_NODE_LIMIT {
+            if node == head {
+                done = true;
+                break;
+            }
+            if node == 0 || node % 8 != 0 {
+                return Err(refuse(node, format!("broken node link {node:#x}")));
+            }
+            let obj = guest.word(node + 0x18)?;
+            if obj == 0 || obj % 8 != 0 {
+                return Err(refuse(node, format!("node object {obj:#x} is null or misaligned")));
+            }
+            let ovt = guest.word(obj)?;
+            if ovt != ids.batch_vptr
+                || guest.word(ovt)? != ids.batch_destroy
+                || guest.word(ovt + 8)? != ids.batch_delete
+                || guest.word(obj + 0x10)? != ids.batch_secondary
+            {
+                return Err(refuse(node, format!("object {obj:#x} class {ovt:#x} is not the mesh-cache batch 0A3E7730 (0297A100/0297A0E0, secondary 0A3E5E40)")));
+            }
+            let target = guest.word(obj + 0x50)?;
+            if target != 0 {
+                let tvt = if target % 8 == 0 { guest.word(target)? } else { 0 };
+                if tvt == 0 || guest.word(tvt + 0x18)? != ids.null_ret {
+                    return Err(refuse(node, format!("object +50 target {target:#x} (vt {tvt:#x}) slot +18 is not the null virtual 000012D0")));
+                }
+            }
+            let held = guest.word(obj + 0x58)?;
+            if held != 0 {
+                let hvt = if held % 8 == 0 { guest.word(held)? } else { 0 };
+                let count = if hvt != 0 { dword(guest, held + 8)? } else { 0 };
+                if hvt == 0 || count == 0 {
+                    return Err(refuse(node, format!("object +58 {held:#x} (vt {hvt:#x}, refcount {count}) is not a readable refcounted object")));
+                }
+            }
+            node = guest.word(node + 8)?;
+        }
+        if !done {
+            return Err(refuse(0, format!("entry sub-list longer than {KILL_NODE_LIMIT}")));
+        }
+        entry = guest.word(entry + 8)?;
+    }
+    bail!("HAL {hal:#x} mesh-cache deferred-destroy list {kill:#x} longer than {KILL_ENTRY_LIMIT} entries")
 }
 
 /// The whole arm (`0524F80F..0524F8B3`).
@@ -627,6 +718,12 @@ fn frame_ids(image: usize) -> FrameIds {
         null_ret: at(sv_core::sym!("SfHalNullVirtualRet")),
         owner_flag: at(sv_core::sym!("SfHalMeshCacheOwnerFlag")),
         pending_begin: at(sv_core::sym!("SfHalFramePendingBeginFrame")),
+        kill_list_vptr: at(sv_core::sym!("ScaleformMeshCacheKillList_Vtable")),
+        kill_frame_vptr: at(sv_core::sym!("ScaleformMeshCacheKillFrame_Vtable")),
+        batch_vptr: at(sv_core::sym!("ScaleformMeshCacheBatch_Vtable")),
+        batch_secondary: at(sv_core::sym!("ScaleformMeshCacheBatch_SecondaryVtable")),
+        batch_destroy: at(sv_core::sym!("DestroyRetailUiMeshCacheBatch")),
+        batch_delete: at(sv_core::sym!("DeleteRetailUiMeshCacheBatch")),
     }
 }
 
@@ -751,6 +848,12 @@ mod tests {
         null_ret: 0x7000_0000_12D0,
         owner_flag: 0x7000_01A1_D7E0,
         pending_begin: 0x7000_0050_A620,
+        kill_list_vptr: 0x7000_0A2D_E210,
+        kill_frame_vptr: 0x7000_0A3E_9108,
+        batch_vptr: 0x7000_0A3E_7730,
+        batch_secondary: 0x7000_0A3E_5E40,
+        batch_destroy: 0x7000_0297_A100,
+        batch_delete: 0x7000_0297_A0E0,
     };
     const HAL2: usize = 0x2_1000_0000;
     const Q0: usize = 0x5_0000_0000;
@@ -770,6 +873,9 @@ mod tests {
             m.insert(FIDS.manager_vptr + 0x70, FIDS.manager_begin);
             m.insert(0x7000_A3E5_58B8 + 0x10, FIDS.forwarder);
             m.insert(0x7000_A3E5_5858 + 0x10, FIDS.init_only);
+            m.insert(FIDS.kill_frame_vptr + 0x18, FIDS.null_ret);
+            m.insert(FIDS.batch_vptr, FIDS.batch_destroy);
+            m.insert(FIDS.batch_vptr + 8, FIDS.batch_delete);
         };
         class(&mut m);
         for (n, hal) in [HAL, HAL2].into_iter().enumerate() {
@@ -782,7 +888,8 @@ mod tests {
             m.insert(hal + HAL_MESH_OWNER, hal);
             m.insert(hal + HAL_FRAME_CURSOR, hal + 0x5000);
             m.insert(hal + HAL_MANAGER, manager);
-            m.insert(hal + HAL_KILL_LIST, kill);
+            m.insert(hal + HAL_MESH_KILL_LIST, kill);
+            m.insert(kill, FIDS.kill_list_vptr);
             m.insert(kill + 0x48, kill + 0x38);
             m.insert(manager, FIDS.manager_vptr);
             m.insert(manager + 0x18, 0x7000_A3E5_58B8);
@@ -827,7 +934,7 @@ mod tests {
         refuse(m, roots(), "not the mapped texture manager");
         let mut m = frame_world();
         m.0.insert(0x4_0000_0000 + 0x48, 0x9_0000_0000);
-        refuse(m, roots(), "kill list");
+        refuse(m, roots(), "deferred-destroy list");
         let mut m = frame_world();
         m.0.insert(Q1 + 0x18, 8);
         m.0.insert(Q1 + 0x28, 0x6_0000_0000);
@@ -920,5 +1027,77 @@ mod tests {
         refuse(&|m| { m.0.insert(0x7000_0A3E_A9E8 + 0x20, 0x26_A900); }, UnlockKind::Mesh, "locked buffer #1 0x500000450");
         // an unbounded list
         refuse(&|m| { m.0.insert(0x5_0000_0450 + 0x58, 0x5_0000_0500); }, UnlockKind::Mesh, "more than 64");
+    }
+
+    // r112: the mesh-cache deferred-destroy list of the second HAL (live kill
+    // list K = 0x4_0000_1000). Entries: entry[i] with nodes; objects are batches
+    // whose +50 is the entry (class 0A3E9108, slot +18 = null virtual), refcount 1.
+    const K2: usize = 0x4_0000_1000;
+    fn kill_world(shape: &[usize]) -> Mem {
+        let mut m = frame_world();
+        let mut prev = K2 + 0x48; // [K+48] = first entry
+        for (e, &nodes) in shape.iter().enumerate() {
+            let entry = 0x7_0000_0000 + e * 0x10_0000;
+            m.0.insert(prev, entry);
+            m.0.insert(entry, FIDS.kill_frame_vptr);
+            m.0.insert(entry + 0x18, K2);
+            let mut link = entry + 0x30;
+            for n in 0..nodes {
+                let node = entry + 0x1000 + n * 0x100;
+                let obj = entry + 0x8_0000 + n * 0x100;
+                m.0.insert(link, node);
+                m.0.insert(node + 0x18, obj);
+                m.0.insert(obj, FIDS.batch_vptr);
+                m.0.insert(obj + 8, 0x11_0000_0001);
+                m.0.insert(obj + 0x10, FIDS.batch_secondary);
+                m.0.insert(obj + 0x50, entry);
+                link = node + 8;
+            }
+            m.0.insert(link, entry + 0x28);
+            prev = entry + 8;
+        }
+        m.0.insert(prev, K2 + 0x38);
+        m
+    }
+
+    #[test]
+    fn mesh_kill_list_admits_the_stock_drain_shapes() {
+        // empty, the live r112a shape (one entry, one node), and 2 entries x several nodes
+        for shape in [&[][..], &[1], &[3, 5]] {
+            check_begin_frame(&kill_world(shape), FIDS, roots()).unwrap_or_else(|e| panic!("{shape:?}: {e:#}"));
+        }
+        // obj+58: zero or a readable refcounted object.
+        let mut m = kill_world(&[1]);
+        let obj = 0x7_0000_0000 + 0x8_0000;
+        m.0.insert(obj + 0x58, 0x7_5000_0000);
+        m.0.insert(0x7_5000_0000, 0x7000_0BBB_0000);
+        m.0.insert(0x7_5000_0008, 2);
+        check_begin_frame(&m, FIDS, roots()).unwrap();
+    }
+
+    #[test]
+    fn mesh_kill_list_refuses_unmapped_members_by_name() {
+        let entry = 0x7_0000_0000usize;
+        let obj = entry + 0x8_0000;
+        let refuse = |edit: &dyn Fn(&mut Mem), needle: &str| {
+            let mut m = kill_world(&[1]);
+            edit(&mut m);
+            let e = format!("{:#}", check_begin_frame(&m, FIDS, roots()).unwrap_err());
+            assert!(e.contains(needle) && (needle.contains("longer") || e.contains("[entry")), "{needle}: {e}");
+        };
+        refuse(&|m| { m.0.insert(K2, 0x7000_0A2D_0000); }, "not 0A2DE210");
+        refuse(&|m| { m.0.insert(entry, 0x7000_0A3E_0000); }, "entry class 0x70000a3e0000");
+        refuse(&|m| { m.0.insert(entry + 0x18, 0x4_0000_0000); }, "entry +18 is not the list itself");
+        refuse(&|m| { m.0.insert(obj, 0x7000_0A3E_0001 & !7); }, "is not the mesh-cache batch");
+        refuse(&|m| { m.0.insert(obj + 0x10, 0x7000_0A3E_0000); }, "is not the mesh-cache batch");
+        refuse(&|m| {
+            m.0.insert(obj + 0x50, 0x7_6000_0000);
+            m.0.insert(0x7_6000_0000, 0x7000_0CCC_0000);
+            m.0.insert(0x7000_0CCC_0018, 0x7000_0DDD_0000);
+        }, "slot +18 is not the null virtual");
+        refuse(&|m| { m.0.insert(obj + 0x58, 0x7_5000_0000); }, "not a readable refcounted object");
+        // unbounded: the node loops to itself, and the entry list loops to itself.
+        refuse(&|m| { m.0.insert(entry + 0x1000 + 8, entry + 0x1000); }, "longer than 4096");
+        refuse(&|m| { m.0.insert(entry + 8, entry); }, "longer than 256");
     }
 }
