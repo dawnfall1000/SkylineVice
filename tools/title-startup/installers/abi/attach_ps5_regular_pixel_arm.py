@@ -73,6 +73,10 @@ GUARDS = (
 )
 
 
+SMH_WARM = sym("WarmRetailSmhDrawRecipeTechniques")
+SMH_MAP_COUNT = sym("RetailSmhDrawEffectMapCount")
+SMH_WARM_PROLOGUE = "554889e54157"
+
 BOOKKEEPING_CUT = "c6872421010001" "4809c1" "e8"   # store, or rcx,rax, call (rel32 checked separately)
 BOOKKEEPING_BETWEEN = "488b8d60ffffff41b88300000031f6488bb8d8ffffff8b41188b491c48c1e120"
 # (TLS read, cut, resume, callee)
@@ -147,6 +151,27 @@ def install_regular_pixel_arm(scene_code, scene_code_rva, app_retarget, read_ins
         entry = scene_code_rva + len(scene_code) + len(fragment)
         fragment.extend(build_bookkeeping_guard(entry, cut, resume, callee).finish())
         patches.append((_pe(cut), bookkeeping_raw(cut, callee), entry, b"\xe9"))
+    # r192: WarmRetailSmhDrawRecipeTechniques 025242C0 looks its smh_draw effect up in
+    # g_retailSmhDrawEffectMap and dereferences the result unconditionally
+    # (FindRetailSmhDrawEffectEntry 025244F0 returns 0 for an empty map; AV at 02524347,
+    # boot r191a, from InitCableEffect). The map is filled by InitializeRetailSmhRegistry
+    # 03947E20, which the native SMH registry owns cold, so the count is 0 here. The
+    # function only interns console render configurations for the warm-up: with an
+    # empty map it returns at entry (its callers read no result).
+    if read_instructions(_pe(SMH_WARM), 6) != bytes.fromhex(SMH_WARM_PROLOGUE):
+        raise ValueError("Unexpected smh_draw warm prologue at ELF 025242C0")
+    entry = scene_code_rva + len(scene_code) + len(fragment)
+    t = _Thunk(entry, _pe(SMH_WARM), SMH_WARM_PROLOGUE, {})
+    t.code = bytearray()
+    t.rel("8b05", _pe(SMH_MAP_COUNT))    # mov eax, [g_retailSmhDrawEffectMap+0x10] (rax is dead at entry)
+    t.emit("85c0")                       # test eax, eax
+    t.rel("0f85", "stock")
+    t.emit("c3")                         # empty map: nothing to warm
+    t.at("stock")
+    t.emit(SMH_WARM_PROLOGUE)
+    t.rel("e9", _pe(SMH_WARM + 6))
+    fragment.extend(t.finish())
+    patches.append((_pe(SMH_WARM), SMH_WARM_PROLOGUE, entry, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(fragment)

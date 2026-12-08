@@ -11434,3 +11434,5 @@ RetailUpdateThreadBufferIndex	global	0x0e6b6fe8	0		r176: update-thread buffer in
 RetailRenderThreadBufferIndex	global	0x0e6b6fec	0		r176: render-thread buffer index (0/1), movsxd + imul stride by renderer readers, e.g. 0318D66B; alias DeferredTiledCpuPortalIndex
 ApplyRetailScaleformCaptureViewportReturn	site	0x0050742b	16	41c64650004d8d6e384d8b66404d39ec	r181 00507400 ApplyRetailScaleformCapturedChangesToHal: return of call [rax+0x30] at 00507428 (HAL slot +0x30 = 00512B40, packet = capture item + 0x18); next stock clears item +0x50
 ApplyRetailScaleformCapturedChangesToHal	function	0x00507400	16	554889e5415741564155415453504989	r181 applies a queued movie capture item to the HAL (called from ScaleformMovieDisplayHandleNextCapture 004F9600, return 004F9755)
+WarmRetailSmhDrawRecipeTechniques	site	0x025242c0	6	554889e54157	r192 entry of the smh_draw recipe warm (callers InitCableEffect 03FBD751 ...): returns when the stock smh_draw effect map is empty (native SMH registry owns it)
+RetailSmhDrawEffectMapCount	global	0x0e6766b8	0		r192 g_retailSmhDrawEffectMap+0x10: bucket count, 0 on the native build (InitializeRetailSmhRegistry 03947E20 is native/cold)
