@@ -1,18 +1,20 @@
-//! Validate and pin the streaming generation backing a store relocation
-//! callback whose node carries class-6 (GPU resource) rows.
+//! Read the streaming generation behind a store relocation callback whose
+//! node carries class-6 (GPU resource) rows.
 //!
 //! Two stores are admitted, each with its own native consumer in `sv-prim`:
 //! the texture dictionary store (`RetailTxdStore`, vtable slot 4 08BFA4F0)
 //! and the drawable dictionary store (`RetailDwdStore`, slot 4 08BDD970 ->
 //! functor 00AA6E40). Every other store with class-6 rows is refused with
 //! the self-identifying "untranslated class-6 store" message.
-use super::{
-    BANK_RVA, LEASES, PRIMARY_POOL, SCRATCH_ALLOCATOR, SLOT_BYTES, SLOT_LIMIT, STREAMING_MEMORY,
-    Lease, ScratchClass, ScratchReadLease, observe_region,
-};
+//!
+//! r152: the rows are the title's own allocations (stock streaming allocator
+//! on the base's AMPR). The generation is keyed by the node's title
+//! addresses and sizes. It is valid only during the stock relocation
+//! callback (08AE5506): the native consumer reads and copies the texels it
+//! needs there, before the title can release the rows.
+use super::{PRIMARY_POOL, SLOT_BYTES, SLOT_LIMIT, bank_rva};
 use anyhow::{Context, Result, ensure};
 use std::num::NonZeroUsize;
-use std::ptr::NonNull;
 
 static STORE_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTxdStore") + 0x10000);
@@ -73,6 +75,8 @@ pub fn relocate_serialized(rows: &[RelocationRow], serialized: u64) -> Option<us
     })
 }
 
+/// The title generation of one relocation callback. Holds no memory; every
+/// span is a title address that is valid until the callback returns.
 pub struct PinnedDictionary {
     pub kind: StoreKind,
     pub object: NonZeroUsize,
@@ -80,35 +84,36 @@ pub struct PinnedDictionary {
     pub order: u64,
     /// TXD: member count (+0x38). DWD: drawable count (+0x38).
     pub expected: usize,
-    spans: Vec<ScratchReadLease>,
     rows: Vec<RelocationRow>,
     cpu_count: usize,
 }
 
 impl PinnedDictionary {
-    pub fn span(&self, address: usize, len: usize, cpu: bool) -> Result<*const u8> {
-        let spans = if cpu {
-            &self.spans[..self.cpu_count]
+    fn spans(&self, cpu: bool) -> &[RelocationRow] {
+        if cpu {
+            &self.rows[..self.cpu_count]
         } else {
-            &self.spans[self.cpu_count..]
-        };
-        for span in spans {
-            if let Some(offset) = address.checked_sub(span.destination.as_ptr().addr())
-                && offset.checked_add(len).is_some_and(|end| end <= span.bytes)
+            &self.rows[self.cpu_count..]
+        }
+    }
+
+    pub fn span(&self, address: usize, len: usize, cpu: bool) -> Result<*const u8> {
+        for row in self.spans(cpu) {
+            if let Some(offset) = address.checked_sub(row.base)
+                && offset.checked_add(len).is_some_and(|end| end <= row.bytes)
             {
-                return Ok(span.destination.as_ptr().wrapping_add(offset));
+                return Ok(row.base.wrapping_add(offset) as *const u8);
             }
         }
         anyhow::bail!("TXD address {address:#x} length {len:#x} is outside its generation");
     }
 
-    /// True when any byte of `[address, address + len)` lies in a pinned class-6 span.
+    /// True when any byte of `[address, address + len)` lies in a class-6 row.
     pub fn touches_class6(&self, address: usize, len: usize) -> bool {
         let end = address.saturating_add(len.max(1));
-        self.spans[self.cpu_count..].iter().any(|span| {
-            let base = span.destination.as_ptr().addr();
-            address < base + span.bytes && base < end
-        })
+        self.spans(false)
+            .iter()
+            .any(|row| address < row.base + row.bytes && row.base < end)
     }
 
     /// Rebase one serialized pointer through this generation's relocation rows.
@@ -129,35 +134,30 @@ fn word(bytes: &[u8], offset: usize) -> usize {
     usize::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap())
 }
 
-/// The span for row `index` (class by index: CPU spans first, then class 6) must be the
-/// exact live block of this node and generation, recorded at allocation with that class
-/// (the class splits the pinned spans into the CPU and class-6 consumers). The row's
-/// first qword is only the relocation base for serialized pointers; it is not checked.
-#[allow(clippy::too_many_arguments)]
-fn source_lease_matches(
-    lease: &Lease,
-    class: ScratchClass,
-    allocator: usize,
-    node: usize,
-    stream_id: u32,
-    base: usize,
-    callback_order: u64,
-    bytes: usize,
-) -> bool {
-    !lease.read_pinned
-        && lease.class == class
-        && lease.owner == allocator
-        && lease.segment.node == node
-        && lease.segment.stream_id == stream_id
-        && lease.segment.address == base
-        && lease.segment.order <= callback_order
-        && bytes != 0
-        && bytes as u64 == lease.logical_bytes
-        && bytes as u64 <= lease.reservation.requested_bytes
+/// Read the node's rows: CPU rows first, then class 6, each the title's
+/// `(region, base, bytes)`. A zero base or size is not a readable span.
+fn node_rows(data: &[u8; SLOT_BYTES], cpu_count: usize, gpu_count: usize) -> Result<Vec<RelocationRow>> {
+    let mut rows = Vec::with_capacity(cpu_count + gpu_count);
+    for index in 0..cpu_count + gpu_count {
+        let at = 0x18 + index * 0x18;
+        let row = RelocationRow {
+            region: word(data, at) as u64,
+            base: word(data, at + 8),
+            bytes: word(data, at + 16),
+        };
+        ensure!(
+            row.base != 0 && row.bytes != 0 && row.base.checked_add(row.bytes).is_some(),
+            "TXD row {index} is not a title span: base {:#x} bytes {:#x}",
+            row.base,
+            row.bytes
+        );
+        rows.push(row);
+    }
+    Ok(rows)
 }
 
 /// # Safety
-/// Call only from the pinned store callback (08AE5506) with live guest records.
+/// Call only from the store callback bridge (08AE5506) with live guest records.
 pub unsafe fn pin_dictionary(
     image: *const u8,
     store: *const u8,
@@ -168,7 +168,7 @@ pub unsafe fn pin_dictionary(
         !image.is_null() && !node.is_null(),
         "missing TXD callback owner"
     );
-    let bank = unsafe { image.add(BANK_RVA).cast::<*const u8>().read_unaligned() };
+    let bank = unsafe { image.add(bank_rva()).cast::<*const u8>().read_unaligned() };
     ensure!(!bank.is_null(), "missing TXD streaming owner");
     let pool = unsafe { bank.add(PRIMARY_POOL) };
     let base = unsafe { pool.cast::<usize>().read_unaligned() };
@@ -187,6 +187,20 @@ pub unsafe fn pin_dictionary(
         "TXD callback node is outside the current worker pool"
     );
     let data = unsafe { node.cast::<[u8; SLOT_BYTES]>().read_unaligned() };
+    unsafe { pin_node(image, store, &data, descriptor) }
+}
+
+/// The node-level half of [`pin_dictionary`], after the pool lookup.
+///
+/// # Safety
+/// `data` is the live node; the descriptor and the dictionary root are
+/// readable title memory for the duration of the callback.
+unsafe fn pin_node(
+    image: *const u8,
+    store: *const u8,
+    data: &[u8; SLOT_BYTES],
+    descriptor: *const u8,
+) -> Result<Option<PinnedDictionary>> {
     let cpu_count = data[8] as usize;
     let gpu_count = data[9] as usize;
     if gpu_count == 0 {
@@ -208,12 +222,12 @@ pub unsafe fn pin_dictionary(
         "untranslated class-6 store: store ELF {:#x} vtable ELF {:#x}, stream ID {:#x}, order {}, class5 rows {cpu_count}, class6 rows {gpu_count} (first class-6 bytes {:#x})",
         store.addr().wrapping_sub(image.addr()).wrapping_sub(0x10000),
         store_vtable.wrapping_sub(image.addr()).wrapping_sub(0x10000),
-        dword(&data, 0),
-        word(&data, 0x98),
-        word(&data, 0x18 + cpu_count.min(3) * 0x18 + 16)
+        dword(data, 0),
+        word(data, 0x98),
+        word(data, 0x18 + cpu_count.min(3) * 0x18 + 16)
     );
     ensure!(
-        cpu_count != 0 && cpu_count + gpu_count <= 4 && half(&data, 0xa) == 0,
+        cpu_count != 0 && cpu_count + gpu_count <= 4 && half(data, 0xa) == 0,
         "unsupported {kind:?} relocation span counts"
     );
     let kind = kind.unwrap();
@@ -228,125 +242,30 @@ pub unsafe fn pin_dictionary(
         "TXD relocation rows differ from their worker node"
     );
 
-    let object = NonZeroUsize::new(word(&data, 0x10)).context("missing TXD dictionary root")?;
-    let stream_id = dword(&data, 0);
-    let callback_order = word(&data, 0x98) as u64;
-    let allocator = unsafe { bank.add(SCRATCH_ALLOCATOR) }.addr();
-    let mut leases = LEASES
-        .lock()
-        .map_err(|_| anyhow::anyhow!("TXD scratch registry poisoned"))?;
-    let mut memory = STREAMING_MEMORY
-        .lock()
-        .map_err(|_| anyhow::anyhow!("TXD scratch memory poisoned"))?;
-    let memory = memory.owner_mut().context("missing TXD scratch memory")?;
-    let mut order = None;
-    let mut checked = Vec::with_capacity(cpu_count + gpu_count);
-    let mut rows = Vec::with_capacity(cpu_count + gpu_count);
-    for index in 0..cpu_count + gpu_count {
-        let row = 0x18 + index * 0x18;
-        let region = word(&data, row) as u64;
-        let base = word(&data, row + 8);
-        let bytes = word(&data, row + 16);
-        let class = if index < cpu_count {
-            ScratchClass::Cpu
-        } else {
-            ScratchClass::ResourceStaging
-        };
-        let lease = leases
-            .live
-            .get(&base)
-            .context("TXD source lease unavailable")?;
-        observe_region("stream scratch txd pin region", lease, region as u64, index);
-        ensure!(
-            source_lease_matches(lease, class, allocator, node.addr(), stream_id, base, callback_order, bytes)
-                && *order.get_or_insert(lease.segment.order) == lease.segment.order
-                && !checked.iter().any(|&(address, _, _, _)| address == base),
-            "TXD source lease does not match the current relocation generation: row {index} region {region:#x} base {base:#x} bytes {bytes:#x}; lease class {:?} region {:#x} node {:#x} id {:#x} order {} logical {:#x} requested {:#x} pinned {}",
-            lease.class, lease.region, lease.segment.node, lease.segment.stream_id, lease.segment.order,
-            lease.logical_bytes, lease.reservation.requested_bytes, lease.read_pinned
-        );
-        let backing = memory
-            .cpu_bytes(lease.reservation.id)
-            .map_err(|error| anyhow::anyhow!("TXD mapping is unavailable: {error:?}"))?;
-        ensure!(
-            backing.as_ptr().addr() == base && backing.len() >= bytes,
-            "TXD mapping changed"
-        );
-        // Construct the address from the owning mapping, without borrowing its
-        // contents across the subsequent title relocation calls.
-        let destination = NonNull::new(backing.as_ptr().cast_mut()).context("null TXD mapping")?;
-        checked.push((base, lease.reservation, destination, bytes));
-        rows.push(RelocationRow { region, base, bytes });
-    }
-    let expected = checked[..cpu_count]
+    let object = NonZeroUsize::new(word(data, 0x10)).context("missing TXD dictionary root")?;
+    let stream_id = dword(data, 0);
+    let order = word(data, 0x98) as u64;
+    let rows = node_rows(data, cpu_count, gpu_count)?;
+    let expected = rows[..cpu_count]
         .iter()
-        .find_map(|&(base, _, destination, bytes)| {
-            let offset = object.get().checked_sub(base)?;
-            if offset.checked_add(0x3a)? > bytes {
+        .find_map(|row| {
+            let offset = object.get().checked_sub(row.base)?;
+            if offset.checked_add(0x3a)? > row.bytes {
                 return None;
             }
-            let field = unsafe { destination.as_ptr().add(offset + 0x38) };
-            Some(unsafe { field.cast::<u16>().read_unaligned() } as usize)
+            let field = row.base.wrapping_add(offset + 0x38) as *const u16;
+            Some(unsafe { field.read_unaligned() } as usize)
         })
         .context("TXD dictionary root is outside CPU spans")?;
     // Both dictionaries are pgDictionary<T>: +0x30 entries, +0x38 u16 count.
     ensure!(expected != 0, "empty class-6 {kind:?} dictionary");
-    let order = order.context("missing TXD allocation generation")?;
-    // No failure after marking a pin. Drop the completed scope outside the
-    // registry lock so each ScratchReadLease can clear its reservation pin.
-    let mut spans = Vec::with_capacity(checked.len());
-    for (base, reservation, destination, bytes) in checked {
-        leases.live.get_mut(&base).unwrap().read_pinned = true;
-        spans.push(ScratchReadLease {
-            base,
-            reservation,
-            destination,
-            bytes,
-        });
-    }
-    Ok(Some(PinnedDictionary { kind, object, stream_id, order, spans, rows, cpu_count, expected }))
+    Ok(Some(PinnedDictionary { kind, object, stream_id, order, rows, cpu_count, expected }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Lease, Segment, CPU_CLASS, RESOURCE_CLASS};
+    use super::super::{CPU_CLASS, RESOURCE_CLASS};
     use super::*;
-    use crate::streaming_memory::{Access, PAGE_BYTES, RangeRequest};
-
-    #[test]
-    fn region_zero_source_lease_matches_by_recorded_class() {
-        let mut memory = crate::streaming_memory::StartupStreamingMemory::<std::convert::Infallible>::new();
-        memory.initialize(PAGE_BYTES * 2).unwrap();
-        let owner = memory.owner_mut().unwrap();
-        let mut bank = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
-        let lane = bank.reserve_shared_lane().unwrap();
-        let reservation = owner
-            .reserve(RangeRequest { bytes: 0x2000, alignment: PAGE_BYTES, access: Access::Cpu })
-            .unwrap();
-        let segment = Segment { node: 0x200, stream_id: 0x36e7, order: 2851, address: 0x40000, bytes: 0x2000 };
-        let mut lease = Lease {
-            owner: 0x100,
-            segment,
-            region: 0,
-            class: ScratchClass::ResourceStaging,
-            logical_bytes: 0x2000,
-            reservation,
-            lane,
-            release_order_floor: 2851,
-            read_pinned: false,
-            exchanging: false,
-        };
-        let check = |lease: &Lease, class| {
-            source_lease_matches(lease, class, 0x100, 0x200, 0x36e7, 0x40000, 2851, 0x2000)
-        };
-        assert!(check(&lease, ScratchClass::ResourceStaging));
-        assert!(!check(&lease, ScratchClass::Cpu));
-        lease.class = ScratchClass::Cpu;
-        assert!(check(&lease, ScratchClass::Cpu));
-        lease.read_pinned = true;
-        assert!(!check(&lease, ScratchClass::Cpu));
-        let _ = (CPU_CLASS, RESOURCE_CLASS);
-    }
 
     #[test]
     fn relocation_rows_follow_the_stock_first_match() {
@@ -375,112 +294,68 @@ mod tests {
         assert_eq!(classify_store(image, 0, 0, rvas), None);
     }
 
-    /// Fixture of boot r77t's stream ID 0x36e7 shape (order 2851): one
-    /// class-5 row and two class-6 rows, scaled down to two pages.
+    /// Boot r77t's stream ID 0x36e7 shape (order 2851): one class-5 row and
+    /// two class-6 rows, at plain title addresses (no native owner).
     #[test]
-    fn dwd_generation_pins_its_class6_rows_and_other_stores_keep_the_refusal() {
-        let mut memory = STREAMING_MEMORY.lock().unwrap();
-        let _ = memory.initialize(PAGE_BYTES * 16);
-        let owner = memory.owner_mut().unwrap();
-        let mut bank_storage = vec![0u8; SCRATCH_ALLOCATOR + 0x10];
-        let mut nodes = vec![[0u8; SLOT_BYTES]; 1];
-        let node = nodes[0].as_mut_ptr();
+    fn dwd_generation_is_keyed_by_its_title_rows_and_other_stores_keep_the_refusal() {
         let stream_id = 0x36e7u32;
         let order = 2851u64;
-        let allocator = bank_storage.as_ptr().addr() + SCRATCH_ALLOCATOR;
-        let mut apr = crate::startup_apr_bank::StartupAprBank::initialize().unwrap();
-        let lane = apr.reserve_shared_lane().unwrap();
-        let shape = [(CPU_CLASS, 0x610u64), (RESOURCE_CLASS, 0x2000), (RESOURCE_CLASS + 0x2000, 0xaf0)];
-        let mut bases = Vec::new();
-        let mut leases = Vec::new();
-        for (index, (region, bytes)) in shape.into_iter().enumerate() {
-            let reservation = owner
-                .reserve(RangeRequest { bytes, alignment: 16, access: Access::Cpu })
-                .unwrap();
-            owner.publish_cpu(reservation.id).unwrap();
-            let base = owner.cpu_bytes_mut(reservation.id).unwrap().as_mut_ptr().addr();
+        let shape = [(CPU_CLASS, 0x610usize), (RESOURCE_CLASS, 0x2000), (RESOURCE_CLASS + 0x2000, 0xaf0)];
+        let mut storage: Vec<Vec<u8>> = shape.iter().map(|&(_, bytes)| vec![0u8; bytes]).collect();
+        // Dwd root inside the class-5 span with one drawable (+0x38).
+        storage[0][0x138] = 1;
+        let bases: Vec<usize> = storage.iter().map(|span| span.as_ptr().addr()).collect();
+        let mut node = [0u8; SLOT_BYTES];
+        for (index, &(region, bytes)) in shape.iter().enumerate() {
             let row = 0x18 + index * 0x18;
-            nodes[0][row..row + 8].copy_from_slice(&region.to_le_bytes());
-            nodes[0][row + 8..row + 16].copy_from_slice(&base.to_le_bytes());
-            nodes[0][row + 16..row + 24].copy_from_slice(&(bytes as usize).to_le_bytes());
-            let segment = Segment { node: node.addr(), stream_id, order, address: base, bytes };
-            leases.push((
-                base,
-                Lease {
-                    owner: allocator,
-                    segment,
-                    region,
-                    class: if region >= RESOURCE_CLASS {
-                        super::super::ScratchClass::ResourceStaging
-                    } else {
-                        super::super::ScratchClass::Cpu
-                    },
-                    logical_bytes: bytes,
-                    reservation,
-                    lane,
-                    release_order_floor: order,
-                    read_pinned: false,
-                    exchanging: false,
-                },
-            ));
-            if index == 0 {
-                // Dwd root inside the class-5 span with one drawable (+0x38).
-                owner.cpu_bytes_mut(reservation.id).unwrap()[0x138] = 1;
-            }
-            bases.push(base);
+            node[row..row + 8].copy_from_slice(&region.to_le_bytes());
+            node[row + 8..row + 16].copy_from_slice(&bases[index].to_le_bytes());
+            node[row + 16..row + 24].copy_from_slice(&bytes.to_le_bytes());
         }
         let root = bases[0] + 0x100;
-        drop(memory);
-        LEASES.lock().unwrap().live.extend(leases);
-        nodes[0][0..4].copy_from_slice(&stream_id.to_le_bytes());
-        nodes[0][8] = 1;
-        nodes[0][9] = 2;
-        nodes[0][0x10..0x18].copy_from_slice(&root.to_le_bytes());
-        nodes[0][0x98..0xa0].copy_from_slice(&order.to_le_bytes());
-        let relocation = nodes[0][8..8 + 0x10 + 3 * 0x18].to_vec();
+        node[0..4].copy_from_slice(&stream_id.to_le_bytes());
+        node[8] = 1;
+        node[9] = 2;
+        node[0x10..0x18].copy_from_slice(&root.to_le_bytes());
+        node[0x98..0xa0].copy_from_slice(&order.to_le_bytes());
+        let relocation = node[8..8 + 0x10 + 3 * 0x18].to_vec();
         let descriptor = [relocation.as_ptr()];
-
-        // image + BANK_RVA and the two store objects share one buffer.
-        let dwd = *DWD_STORE_RVA;
-        let txd = *STORE_RVA;
-        let mut window = vec![0u8; dwd.max(txd) - BANK_RVA + 0x10];
-        let image = window.as_ptr().wrapping_sub(BANK_RVA);
-        window[..8].copy_from_slice(&bank_storage.as_ptr().addr().to_le_bytes());
-        let pool = &mut bank_storage[PRIMARY_POOL..PRIMARY_POOL + 0x10];
-        pool[..8].copy_from_slice(&node.addr().to_le_bytes());
-        pool[8..12].copy_from_slice(&(SLOT_BYTES as u32).to_le_bytes());
-        pool[12..16].copy_from_slice(&1u32.to_le_bytes());
-        let dwd_vtable = image.addr().wrapping_add(*DWD_STORE_VTABLE_RVA);
-        window[dwd - BANK_RVA..dwd - BANK_RVA + 8].copy_from_slice(&dwd_vtable.to_le_bytes());
-        window[txd - BANK_RVA..txd - BANK_RVA + 8].copy_from_slice(&dwd_vtable.to_le_bytes());
-        let store = |rva: usize| image.wrapping_add(rva);
         let descriptor = descriptor.as_ptr().cast::<u8>();
 
-        let pins = unsafe { pin_dictionary(image, store(dwd), node, descriptor) }
-            .unwrap()
-            .unwrap();
+        let dwd = *DWD_STORE_RVA;
+        let txd = *STORE_RVA;
+        let lowest = dwd.min(txd);
+        let mut window = vec![0u8; dwd.max(txd) - lowest + 0x10];
+        let image = window.as_ptr().wrapping_sub(lowest);
+        let dwd_vtable = image.addr().wrapping_add(*DWD_STORE_VTABLE_RVA);
+        window[dwd - lowest..dwd - lowest + 8].copy_from_slice(&dwd_vtable.to_le_bytes());
+        window[txd - lowest..txd - lowest + 8].copy_from_slice(&dwd_vtable.to_le_bytes());
+        let store = |rva: usize| image.wrapping_add(rva);
+
+        let pins = unsafe { pin_node(image, store(dwd), &node, descriptor) }.unwrap().unwrap();
         assert_eq!(pins.kind, StoreKind::Dwd);
         assert_eq!((pins.object.get(), pins.stream_id, pins.order, pins.expected), (root, stream_id, order, 1));
         assert_eq!(pins.relocate(0x5000_0200), Some(bases[0] + 0x200));
         assert_eq!(pins.relocate(0x6000_2010), Some(bases[2] + 0x10));
         assert!(pins.touches_class6(bases[1] + 0x1ff0, 0x20));
         assert!(pins.span(bases[1] + 0x1ff0, 0x20, false).is_err());
-        assert!(pins.span(bases[2], 0xaf0, false).is_ok());
+        assert_eq!(pins.span(bases[2], 0xaf0, false).unwrap().addr(), bases[2]);
         assert!(!pins.touches_class6(bases[0], 0x610));
-        assert!(LEASES.lock().unwrap().live[&bases[1]].read_pinned);
-        // A second callback over the same pinned generation is refused.
-        assert!(unsafe { pin_dictionary(image, store(dwd), node, descriptor) }.is_err());
-        drop(pins);
-        assert!(bases.iter().all(|base| !LEASES.lock().unwrap().live[base].read_pinned));
+        // The same generation can be read again: nothing is pinned.
+        assert!(unsafe { pin_node(image, store(dwd), &node, descriptor) }.is_ok());
 
         // The TXD store object with the DWD vtable keeps the refusal.
-        let error = unsafe { pin_dictionary(image, store(txd), node, descriptor) }
+        let error = unsafe { pin_node(image, store(txd), &node, descriptor) }
             .err()
             .unwrap()
             .to_string();
-        assert!(error.starts_with("untranslated class-6 store: store ELF 0xe7923b0 vtable ELF 0xa2b8c78, stream ID 0x36e7, order 2851, class5 rows 1, class6 rows 2"), "{error}");
-        for base in &bases {
-            LEASES.lock().unwrap().live.remove(base);
-        }
+        assert!(error.starts_with("untranslated class-6 store: "), "{error}");
+        assert!(error.contains("stream ID 0x36e7, order 2851, class5 rows 1, class6 rows 2"), "{error}");
+        drop(window);
+
+        // A zero row is not a title span.
+        let mut zero = node;
+        zero[0x18 + 0x18 + 8..0x18 + 0x18 + 16].fill(0);
+        assert!(node_rows(&zero, 1, 2).is_err());
     }
 }

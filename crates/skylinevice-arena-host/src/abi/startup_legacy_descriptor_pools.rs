@@ -107,7 +107,7 @@ pub(crate) trait PoolGuest {
     fn zero(&mut self, at: usize, len: usize);
     /// Store u32 at absolute `at`.
     fn store_u32(&mut self, at: usize, value: u32);
-    /// `[start, end)` of the native streaming window, if published.
+    /// `[start, end)` of the title's AMPR streaming range (stock `[0E546058]`), if published.
     fn streaming_window(&self) -> Option<(usize, usize)>;
 }
 
@@ -214,7 +214,8 @@ impl PoolGuest for LiveGuest {
     }
 }
 
-/// Size of the native streaming window published at `[0E546058]`.
+/// Size of the title's AMPR streaming range `[base, base + 0x617000000)`; the
+/// base is the stock `[0E546058]` (r152: the executing base's libAmpr range).
 pub(crate) const STREAMING_WINDOW_BYTES: usize = 0x6_1700_0000;
 
 /// Create both pools (texture first, as stock) and log one line.
