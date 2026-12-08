@@ -1830,7 +1830,7 @@ mod tests {
         assert_eq!(unsafe { route(image, texture_entry_site(), image + PE + arm as usize, 0) }, Caller::Arm(arm));
         assert_eq!(unsafe { route(image, buffer_entry_site(), image + PE + arm as usize, 0) }, Caller::Title(arm));
         // Root arms mirror texfamily's EXISTING_ARM_RETURNS members on 01BC6540.
-        let root_arm = sv_core::sym!("PrimTexfamilySite029A2400") as u32;
+        let root_arm = ROOT_ARM_RETURNS[0]; // any member still owned by an arm
         assert_eq!(unsafe { route(image, root_entry_site(), image + PE + root_arm as usize, 0) }, Caller::Arm(root_arm));
     }
 
@@ -1906,7 +1906,7 @@ mod tests {
             let arm = [0u64, (image + PE + sv_core::sym!("PrimKeyedtargetArmReturn0386A561")) as u64]; // G2
             assert_eq!(
                 base_caller(image, texture_entry_site(), image + PE + *KEY650_RETURN as usize, arm.as_ptr() as usize),
-                None
+                Some(sv_core::sym!("PrimKeyedtargetArmReturn0386A561") as u32) // phase 2: the G2 arm is gone
             );
             assert_eq!(
                 base_caller(image, buffer_entry_site(), image + PE + sv_core::sym!("PrimKeyedtargetAddress0424AA9E"), 0),
