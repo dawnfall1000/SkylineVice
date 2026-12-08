@@ -53,8 +53,29 @@ struct RecordAttachment {
     record: usize,
     image: vk::Image,
     view: vk::ImageView,
+    sample: SampleRole,
     spec: AttachmentSpec,
     _keep: Arc<dyn Send + Sync>,
+}
+
+/// r104: which view a descriptor that samples a regular target receives. A
+/// regular colour target has two view roles: the attachment view (rendering
+/// scopes, clears) and the sample view. A view restricted by
+/// `VkImageViewUsageCreateInfo` to an attachment usage must not be sampled
+/// (VUID-VkWriteDescriptorSet-descriptorType-00337: the imageView of a
+/// COMBINED_IMAGE_SAMPLER "must have been created with the
+/// VK_IMAGE_USAGE_SAMPLED_BIT usage flag set"; VkImageViewUsageCreateInfo's usage
+/// "overrides the implicit usage parameter inherited from image creation time").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SampleRole {
+    /// The attachment view carries no usage restriction, so it inherits the
+    /// image usage (which the caller checked includes SAMPLED). True for the
+    /// texfamily record views of the handoff pair (texfamily `target_view`
+    /// chains no `VkImageViewUsageCreateInfo`) and for the owned handoff image
+    /// (`OwnedAttachment::create` views with the full spec usage).
+    AttachmentViewUnrestricted,
+    /// A separate SAMPLED view of the same image (keyedtarget `KeyedViews::sampled`).
+    Separate(vk::ImageView),
 }
 
 impl RegularTarget {
@@ -70,15 +91,17 @@ impl RegularTarget {
     /// Adopt the engine view record the stock factory produced. `spec` is the
     /// native image's attachment contract (checked by the caller against the
     /// stock description); `keep` owns the native image.
+    /// `sample` states how descriptors sample it (texfamily: the unrestricted view).
     pub fn from_engine_record(
         record: usize,
         image: vk::Image,
         view: vk::ImageView,
+        sample: SampleRole,
         spec: AttachmentSpec,
         keep: Arc<dyn Send + Sync>,
     ) -> Self {
         Self(Arc::new(RegularTargetBacking {
-            attachment: RegularBacking::Record(RecordAttachment { record, image, view, spec, _keep: keep }),
+            attachment: RegularBacking::Record(RecordAttachment { record, image, view, sample, spec, _keep: keep }),
             submitted: Mutex::new(None),
         }))
     }
@@ -117,6 +140,21 @@ impl RegularTarget {
         matches!(self.0.attachment, RegularBacking::Scene(_))
     }
 
+    /// r104: the sample role of this target: same image, range and title
+    /// identity as `binding()`, but the view every sampling descriptor must use.
+    pub fn sample_binding(&self) -> Result<AttachmentBinding<'_>> {
+        match &self.0.attachment {
+            RegularBacking::Owned(a) => Ok(a.spec.binding(&a.image, &a.view)),
+            RegularBacking::Scene(scene) => scene.sample_binding(),
+            RegularBacking::Record(r) => Ok(match &r.sample {
+                SampleRole::AttachmentViewUnrestricted => r.spec.binding_titled(&r.image, &r.view, r.record),
+                SampleRole::Separate(view) => r.spec.binding_titled(&r.image, view, r.record),
+            }),
+        }
+    }
+
+    /// The sample role used by the composition / finish readers (COLOR aspect,
+    /// SAMPLED image usage). Never the attachment-only view.
     pub fn sampled_color_binding(&self) -> Result<AttachmentBinding<'_>> {
         let (usage, aspect) = match &self.0.attachment {
             RegularBacking::Owned(attachment) => (attachment.spec.usage, attachment.spec.range.aspect_mask),
@@ -130,7 +168,7 @@ impl RegularTarget {
             usage.contains(vk::ImageUsageFlags::SAMPLED) && aspect == vk::ImageAspectFlags::COLOR,
             "regular target lacks sampled color usage"
         );
-        Ok(self.binding())
+        self.sample_binding()
     }
 
     pub fn previous_access(&self, commands: &mut FrameCommands) -> Result<AttachmentAccess> {
@@ -267,7 +305,9 @@ pub fn adopt_regular_target_record(
             && usage.contains(spec.usage),
         "regular {site:?} record {record:#x}: native image {format:?} {extent:?} mips {mips} layers {layers} usage {usage:?} does not serve {:?} {:?} usage {:?}", spec.format, spec.extent, spec.usage
     );
-    Ok(RegularTargetPreparation::Prepared(RegularTarget::from_engine_record(record, image, view, spec, keep)))
+    // texfamily record views chain no VkImageViewUsageCreateInfo: unrestricted.
+    Ok(RegularTargetPreparation::Prepared(RegularTarget::from_engine_record(
+        record, image, view, SampleRole::AttachmentViewUnrestricted, spec, keep)))
 }
 
 /// Prepare the image at one selected factory cut. Supply the live guard bytes

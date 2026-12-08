@@ -252,20 +252,36 @@ enum ScenePrimary {
 }
 
 /// r84: a scene attachment whose title identity is the stock engine view record
-/// `CreateKeyedRenderTargetAndView` 0386A690 returned (texfamily owns the native
-/// image and its record view). `keep` holds the native image; `view` is the
-/// record's attachment view (valid while `keep` lives).
+/// `CreateKeyedRenderTargetAndView` 0386A690 returned (keyedtarget owns the native
+/// image and its views). `keep` holds the native texture, i.e. the image AND both
+/// views; `view` is the attachment view (rendering scopes, clears) and
+/// `sample_view` the separate SAMPLED view (every descriptor that samples it).
+///
+/// r104: keyedtarget restricts the attachment view with VkImageViewUsageCreateInfo
+/// to the attachment usage, so it must never be sampled:
+/// VUID-VkWriteDescriptorSet-descriptorType-00337 (descriptorsets): a
+/// SAMPLED_IMAGE / COMBINED_IMAGE_SAMPLER imageView "must have been created with
+/// the VK_IMAGE_USAGE_SAMPLED_BIT usage flag set"; with VkImageViewUsageCreateInfo
+/// chained, its usage "overrides the implicit usage parameter inherited from
+/// image creation time" (resources, VkImageViewUsageCreateInfo).
 pub struct RecordSceneAttachment {
     pub record: usize,
     pub image: vk::Image,
     pub view: vk::ImageView,
+    pub sample_view: vk::ImageView,
     pub spec: AttachmentSpec,
     pub keep: std::sync::Arc<dyn Send + Sync>,
 }
 
 impl RecordSceneAttachment {
+    /// The attachment role (rendering scopes, clears).
     pub fn binding(&self) -> AttachmentBinding<'_> {
         self.spec.binding_titled(&self.image, &self.view, self.record)
+    }
+
+    /// The sample role (descriptors). Same image, range and title identity.
+    pub fn sample_binding(&self) -> AttachmentBinding<'_> {
+        self.spec.binding_titled(&self.image, &self.sample_view, self.record)
     }
 }
 
@@ -494,6 +510,20 @@ impl SceneAttachment {
         match &self.primary {
             ScenePrimary::Owned(owned) => owned.spec.binding(&owned.image, &owned.view),
             ScenePrimary::Record(record) => record.binding(),
+        }
+    }
+
+    /// r104: the view role for descriptors that sample this attachment. Only a
+    /// record-backed attachment has a published separate SAMPLED view; the owned
+    /// primary view is created with the attachment usage only (see
+    /// `create_transient_sampled_view` for its sampled role), so it is refused.
+    pub fn sample_binding(&self) -> Result<AttachmentBinding<'_>> {
+        match &self.primary {
+            ScenePrimary::Record(record) => Ok(record.sample_binding()),
+            ScenePrimary::Owned(owned) => bail!(
+                "owned scene attachment {:?} has no published sample view (its primary view is attachment-only)",
+                owned.view
+            ),
         }
     }
 
@@ -1320,12 +1350,18 @@ mod r84_record_scene_tests {
             record: 0x10_0629_5f70,
             image: vk::Image::from_raw(7),
             view: vk::ImageView::from_raw(9),
+            sample_view: vk::ImageView::from_raw(11),
             spec,
             keep: std::sync::Arc::new(()),
         });
         assert!(scene.is_engine_record());
         let binding = scene.binding();
         assert_eq!((binding.title, binding.view.as_raw(), binding.image.as_raw()), (0x10_0629_5f70, 9, 7));
+        // r104: the sample role is the separate SAMPLED view of the same image.
+        let sample = scene.sample_binding().unwrap();
+        assert_eq!((sample.title, sample.view.as_raw(), sample.image.as_raw()), (0x10_0629_5f70, 11, 7));
+        assert_eq!((sample.format, sample.extent), (binding.format, binding.extent));
+        assert_eq!(sample.range.aspect_mask, binding.range.aspect_mask);
         assert_eq!(scene.image_usage(), spec.usage);
         // Native-only views (transient sampled/storage, depth aliases) need an owned image.
         assert!(unsafe { scene.create_transient_sampled_view() }.is_err());

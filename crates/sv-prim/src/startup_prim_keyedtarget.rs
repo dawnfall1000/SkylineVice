@@ -693,6 +693,12 @@ pub struct NativeTexture {
     layers: u32,
     mips: u32,
     reinterpret_formats: [vk::Format; 3],
+    /// r104: the published SAMPLED view's mapping and aspect (its format is
+    /// `format`, its mips `mips`). The attachment view is restricted by
+    /// `VkImageViewUsageCreateInfo` to the attachment usage and must never be
+    /// sampled; consumers that sample use `KeyedViews::sampled`.
+    sampled_swizzle: vk::ComponentMapping,
+    sampled_aspect: vk::ImageAspectFlags,
 }
 
 impl NativeTexture {
@@ -889,6 +895,8 @@ pub unsafe fn create_texture(
             layers: vkr.layers,
             mips: vkr.mips,
             reinterpret_formats: reinterpret,
+            sampled_swizzle: vkr.sampled_swizzle,
+            sampled_aspect: vkr.sampled_aspect,
         };
         let requirements = device.get_image_memory_requirements(texture.image);
         let memory = instance.get_physical_device_memory_properties(physical);
@@ -1113,6 +1121,10 @@ pub struct KeyedImageInfo {
     /// planner key `(last << 16) | first`; identifies the engine producer in refusals.
     pub caller: u32,
     pub key: u32,
+    /// r104: the SAMPLED view (`KeyedViews::sampled`): format `format`, this
+    /// component mapping and aspect, mips `mips`.
+    pub sampled_swizzle: vk::ComponentMapping,
+    pub sampled_aspect: vk::ImageAspectFlags,
 }
 
 impl KeyedImageInfo {
@@ -1374,6 +1386,8 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         layers: texture.layers, mips: texture.mips,
         reinterpret_formats: texture.reinterpret_formats,
         caller, key,
+        sampled_swizzle: texture.sampled_swizzle,
+        sampled_aspect: texture.sampled_aspect,
     };
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
     unsafe {

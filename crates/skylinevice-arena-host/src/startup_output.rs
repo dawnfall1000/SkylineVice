@@ -3371,6 +3371,11 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
             .with_context(|| format!("scene backing {backing:#x} has no keyed recipe for image {:?}", texture.image))?;
         let view = texture.views.attachment
             .with_context(|| format!("scene backing {backing:#x} was published without an attachment view"))?;
+        // r104: the attachment view is restricted (VkImageViewUsageCreateInfo) to the
+        // attachment usage; every sampling descriptor gets the keyed SAMPLED view,
+        // which must be the plain image format with identity mapping over the
+        // attachment's aspect (no fallback to the attachment view).
+        let sample_view = scene_sample_view(index, backing, texture.views.sampled, &info)?;
         let desc = scene_keyed_desc(index, format, usage, option, options, info.extent)?;
         let spec = scene_keyed_spec(desc, info.format, info.usage, info.layers, info.mips)?;
         let generation = initial_scene_output_generation()?;
@@ -3387,10 +3392,10 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
         }
         let handle = texture.image;
         let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {
-            record, image: handle, view, spec, keep: Arc::clone(&texture.lease),
+            record, image: handle, view, sample_view, spec, keep: Arc::clone(&texture.lease),
         });
         owners[index] = Some(PublishedSceneAttachment::new(generation, fields, target));
-        eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, keyed engine record {record:#x} (backing {backing:#x}, passes {:#x}..={:#x}), image {handle:?} {:?}, view {view:?}",
+        eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, keyed engine record {record:#x} (backing {backing:#x}, passes {:#x}..={:#x}), image {handle:?} {:?}, view {view:?}, sample view {sample_view:?}",
             desc.extent.width, desc.extent.height, texture.first_pass, texture.last_pass, info.format);
         Ok(record)
     })();
@@ -3398,6 +3403,34 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
         sv_core::startup_guard_log::log_now(&format!("SkylineVice scene attachment adoption refused: {error:#}"));
         usize::MAX
     })
+}
+
+/// Every component IDENTITY (or the explicit R/G/B/A it denotes).
+fn identity_mapping(m: vk::ComponentMapping) -> bool {
+    use vk::ComponentSwizzle as C;
+    [(m.r, C::R), (m.g, C::G), (m.b, C::B), (m.a, C::A)].into_iter().all(|(c, own)| c == C::IDENTITY || c == own)
+}
+
+/// r104: the sample role of an adopted keyed scene attachment. Refuses (naming
+/// the values) a texture without a SAMPLED view, or one whose SAMPLED view is not
+/// the plain image format with identity mapping and the attachment's aspect
+/// (colour 7: COLOR; depth 3: DEPTH, the keyed sampled aspect of a depth recipe).
+fn scene_sample_view(
+    index: usize,
+    backing: usize,
+    sampled: Option<vk::ImageView>,
+    info: &crate::startup_prim_keyedtarget::KeyedImageInfo,
+) -> Result<vk::ImageView> {
+    let view = sampled.with_context(|| format!(
+        "scene attachment {index} backing {backing:#x} was published without a SAMPLED view"))?;
+    let aspect = if index == 3 { vk::ImageAspectFlags::DEPTH } else { vk::ImageAspectFlags::COLOR };
+    ensure!(
+        identity_mapping(info.sampled_swizzle) && info.sampled_aspect == aspect,
+        "scene attachment {index} backing {backing:#x}: SAMPLED view {view:?} format {:?} mapping {:?} aspect {:?} is not the plain {:?} identity view with aspect {aspect:?}",
+        info.format, info.sampled_swizzle, info.sampled_aspect, info.format
+    );
+    ensure!(view != vk::ImageView::null(), "scene attachment {index} backing {backing:#x}: null SAMPLED view");
+    Ok(view)
 }
 
 #[cfg(test)]

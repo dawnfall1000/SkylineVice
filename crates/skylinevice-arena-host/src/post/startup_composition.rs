@@ -1210,7 +1210,38 @@ mod r94_fixture {
                 )?;
                 Ok((image, memory, view))
             };
-            let (source, source_mem, source_view) = image(vk::ImageUsageFlags::from_raw(0x1f) | vk::ImageUsageFlags::COLOR_ATTACHMENT, true)?;
+            let (source, source_mem, source_plain_view) = image(vk::ImageUsageFlags::from_raw(0x1f) | vk::ImageUsageFlags::COLOR_ATTACHMENT, true)?;
+            // r104: the live source is the keyed scene colour 7 (keyedtarget): an
+            // attachment view restricted by VkImageViewUsageCreateInfo to
+            // COLOR_ATTACHMENT plus a separate SAMPLED view. The composite takes its
+            // view from the target's sample role, never the attachment view.
+            let restricted = |usage: vk::ImageUsageFlags| -> Result<vk::ImageView> {
+                let mut view_usage = vk::ImageViewUsageCreateInfo::default().usage(usage);
+                Ok(device.create_image_view(
+                    &vk::ImageViewCreateInfo::default().image(source).view_type(vk::ImageViewType::TYPE_2D).format(FORMAT)
+                        .subresource_range(range).push_next(&mut view_usage),
+                    None,
+                )?)
+            };
+            let attachment_view = restricted(vk::ImageUsageFlags::COLOR_ATTACHMENT)?;
+            let sampled_view = restricted(vk::ImageUsageFlags::SAMPLED)?;
+            let keyed_source = RegularTarget::from_engine_record(
+                0x1004_8028_f0,
+                source,
+                attachment_view,
+                sv_frame::startup_regular_targets::SampleRole::Separate(sampled_view),
+                sv_vkcore::vk_targets::AttachmentSpec {
+                    extent: vk::Extent2D { width: W, height: H },
+                    format: FORMAT,
+                    usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                    samples: vk::SampleCountFlags::TYPE_1,
+                    range,
+                    clear: crate::startup_targets::StartupClear::Color([0.0; 4]),
+                },
+                Arc::new(()),
+            );
+            let source_view = *keyed_source.sampled_color_binding()?.view;
+            ensure!(source_view == sampled_view && source_view != attachment_view, "composite was handed the attachment view");
             let (primary, primary_mem, primary_view) = image(
                 vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_DST
                     | vk::ImageUsageFlags::TRANSFER_SRC,
@@ -1308,7 +1339,10 @@ mod r94_fixture {
                 device.destroy_buffer(buffer, None);
                 device.free_memory(memory, None);
             }
-            for (image, memory, view) in [(source, source_mem, source_view), (primary, primary_mem, primary_view)] {
+            drop(keyed_source);
+            device.destroy_image_view(attachment_view, None);
+            device.destroy_image_view(sampled_view, None);
+            for (image, memory, view) in [(source, source_mem, source_plain_view), (primary, primary_mem, primary_view)] {
                 device.destroy_image_view(view, None);
                 device.destroy_image(image, None);
                 device.free_memory(memory, None);
@@ -1357,7 +1391,46 @@ mod r95_descriptor_key {
             range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
             clear: StartupClear::Color([0.0; 4]),
         };
-        RegularTarget::from_engine_record(record, vk::Image::from_raw(image), vk::ImageView::from_raw(view), spec, Arc::new(()))
+        RegularTarget::from_engine_record(record, vk::Image::from_raw(image), vk::ImageView::from_raw(view),
+            sv_frame::startup_regular_targets::SampleRole::AttachmentViewUnrestricted, spec, Arc::new(()))
+    }
+
+    /// r104 (GPU-free): a keyed scene colour target carries two view roles. The
+    /// composition source binding (`sampled_color_binding`) is the SAMPLED view;
+    /// rendering keeps the attachment view; image, range and title identity agree.
+    #[test]
+    fn the_composite_is_never_handed_the_attachment_only_view() {
+        let spec = AttachmentSpec {
+            extent: vk::Extent2D { width: 1920, height: 1080 },
+            format: FORMAT,
+            usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            samples: vk::SampleCountFlags::TYPE_1,
+            range: vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            clear: StartupClear::Color([0.0; 4]),
+        };
+        // Record-backed regular target (keyed) with a separate SAMPLED view.
+        let keyed = RegularTarget::from_engine_record(0x1004_8028_f0, vk::Image::from_raw(0x11), vk::ImageView::from_raw(0xa77),
+            sv_frame::startup_regular_targets::SampleRole::Separate(vk::ImageView::from_raw(0x5a3)), spec, Arc::new(()));
+        let sample = keyed.sampled_color_binding().unwrap();
+        let attach = keyed.binding();
+        assert_eq!((sample.view.as_raw(), attach.view.as_raw()), (0x5a3, 0xa77));
+        assert_eq!((sample.image, sample.title), (attach.image, attach.title));
+        assert_eq!(sample.range.aspect_mask, attach.range.aspect_mask);
+        // The same through the scene attachment adopted from keyedtarget (index 7).
+        let scene = crate::startup_targets::SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {
+            record: 0x1004_8028_f0,
+            image: vk::Image::from_raw(0x11),
+            view: vk::ImageView::from_raw(0xa77),
+            sample_view: vk::ImageView::from_raw(0x5a3),
+            spec,
+            keep: Arc::new(()),
+        });
+        let scene_target = RegularTarget::from_scene(Arc::new(scene));
+        assert_eq!(scene_target.sampled_color_binding().unwrap().view.as_raw(), 0x5a3);
+        assert_eq!(scene_target.binding().view.as_raw(), 0xa77);
+        // texfamily handoff pair: the unrestricted record view serves both roles.
+        let texfamily = target(0x1004_803a_40, 0x33, 0x44);
+        assert_eq!(texfamily.sampled_color_binding().unwrap().view.as_raw(), 0x44);
     }
 
     /// r94a: the record released at the transient handoff and its successor

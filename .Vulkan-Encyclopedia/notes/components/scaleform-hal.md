@@ -73,3 +73,8 @@ Project observations (not spec text). Spec pages consulted are listed at the end
   - the hand pipeline with premultiplied blend ONE / ONE_MINUS_SRC_ALPHA over a LOAD primary;
   - viewport y = h, height = -h (negative height needs Vulkan 1.1 / maintenance1);
   - BL/BR/TL/TR clip strip, UV (0,0) = top-left of the source.
+
+## r104: sample role vs attachment role of a regular colour target
+- VUID-VkWriteDescriptorSet-descriptorType-00337 (descriptorsets): a SAMPLED_IMAGE / COMBINED_IMAGE_SAMPLER imageView must have been created with VK_IMAGE_USAGE_SAMPLED_BIT.
+- VkImageViewUsageCreateInfo (resources): its usage overrides the usage inherited from the image. keyedtarget restricts attachment views to COLOR/DEPTH_STENCIL_ATTACHMENT, so they are never valid in a sampled descriptor (live: such a view sampled 0 on this driver, r103/r104).
+- RegularTarget / SceneAttachment: `binding()` = attachment role, `sample_binding()` / `sampled_color_binding()` = sample role (keyed SAMPLED view; texfamily views are unrestricted).
