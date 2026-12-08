@@ -13,6 +13,16 @@
 //! tagged native token. Transient (tag-2) arms are guest bookkeeping consumed by row 252 and are
 //! replayed stock. Nothing is written into console pools, and no guest slot is fabricated: a record's
 //! descriptor pointer is a token owned by this registry (`TOKEN_MAGIC`).
+//!
+//! Admission (cut rework phase 1, r205; docs/renderer-cut-rework.md): one native owner serves every
+//! caller, decided by the primitive's arguments (description, usage flags, cfg/seed shape, existing
+//! object, view request). Arguments the native half does not serve run the stock primitive and are
+//! logged once (`decline`); Vulkan exhaustion maps to the primitive's own stock failure result.
+//! The return word is consulted only for (a) the existing-arm replay precedence
+//! (`existing_arm_replay`, phase-2 debt) and (b) listed overrides that carry information the
+//! arguments do not: the C16 standalone colour cell, the placed shadow-cache block, the Scaleform
+//! lane routes, the dictionary BC zero span, Bink planes, borrowed-storage producers and the
+//! `03006321` inline-descriptor slot.
 
 use anyhow::{Context, Result, bail};
 use ash::{Device, Instance, vk};
@@ -108,15 +118,12 @@ pub mod formats {
     /// being refused until a caller needs them and their readers are proven.
     const SWIZZLED_SAMPLED_CODES: &[u8] = &[0x57];
 
-    // Scaleform HAL descriptors at 09EF8BD0 advertise these ordinary BC
-    // sampled images. Geometry and format come from the shared table.
-    const SCALEFORM_BC_CODES: &[u8] = &[0x47, 0x4a, 0x4d, 0x62];
-
     /// Mapping-aware table lookup used by the image and view builders of this owner.
+    /// r205: block-compressed codes (first proven by the Scaleform HAL descriptors at
+    /// 09EF8BD0: 47/4A/4D/62) are ordinary sampled images for every caller; geometry and
+    /// format come from the shared table, and a code the device cannot create takes stock.
     pub fn engine_format_to_vk_mapped(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
-        let scaleform_bc = SCALEFORM_BC_CODES.contains(&code)
-            && super::SCALEFORM_TARGET_LANE.with(|c| c.get());
-        if view_mode != 0 || !(OWNER_CODES.contains(&code) || scaleform_bc) {
+        if view_mode != 0 || !(OWNER_CODES.contains(&code) || super::is_block_compressed(code)) {
             return None;
         }
         sv_vkcore::vk_formats::engine_format_to_vk(code, view_mode)
@@ -194,13 +201,16 @@ pub fn is_depth_class(d: &Desc) -> bool {
     matches!(d.fmt, 20 | 40 | 55 | 118) && d.f13 & 2 != 0
 }
 
+/// Depth-plane image format of an engine code, from the one shared table (`vk_formats`):
+/// 0x14 D32+S8, 0x28 D32, 0x37 D16, 0x76 D16+S8 (widened to D32+S8 by the caller only when the
+/// device cannot use D16+S8).
 fn depth_vk(fmt: u8) -> Option<vk::Format> {
-    Some(match fmt {
-        20 | 40 => vk::Format::D32_SFLOAT,
-        55 => vk::Format::D16_UNORM,
-        118 => vk::Format::D32_SFLOAT_S8_UINT,
-        _ => return None,
-    })
+    sv_vkcore::vk_formats::engine_depth_attachment_to_vk(fmt).map(|m| m.format)
+}
+
+/// True if a depth format carries a stencil plane (attachment views cover both aspects).
+fn has_stencil(f: vk::Format) -> bool {
+    matches!(f, vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT)
 }
 
 /// 1BCABF0 NormalizeTextureViewRequest. `req` = u32 words (+4 mip, +8 mips, +12 layer, +16 layers)
@@ -879,89 +889,25 @@ pub fn register_initial_upload(upload: InitialUpload) {
     INITIAL_UPLOAD.get_or_init(|| upload);
 }
 
-static CURVE_TABLE_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyCurveTableReturn"));
-
-// WindNew initialisation at 032A3F10. These are the immediate backing returns, not the
-// also-gated 032A46A4 tag-2 planner (040D4180), which has a different lifetime contract.
-// First three sites run twice (r14 = 0, 1); 433B/45C0 are flag 0x02, 4784/485D flag 0x20.
-fn wind_volume_format(ret: usize) -> Option<(u8, bool)> {
-    Some(match ret {
-        r if [sv_core::sym!("PrimTexfamilySite032A4248"), sv_core::sym!("PrimTexfamilySite032A4931"), sv_core::sym!("PrimTexfamilySite032A4784"), sv_core::sym!("PrimTexfamilySite032A485D")].contains(&r) => (0x0a, true),
-        r if r == sv_core::sym!("PrimTexfamilySite032A433B") => (0x2a, false),
-        r if r == sv_core::sym!("PrimTexfamilySite032A4425") => (0x36, false),
-        r if r == sv_core::sym!("PrimTexfamilySite032A45C0") => (0x3d, false),
-        _ => return None,
-    })
-}
-
-/// The producer writes its rounded grid dimensions at 032A4090..032A40AD,
-/// allocates and zeros W*H*D*8 bytes at 032A412F..032A41AB, and describes exactly
-/// that span at 032A41BF..032A41E7. It passes no alternate rows or borrowed storage.
-/// Stock derives source pitches from the description at 02253D90 (kind-3 arm
-/// 022540C0 reads desc+4 as Z). The format table cell 09E8DC64 is 64 bits/texel;
-/// for this block-1 case 01BCDDEA..01BCDE41 pass the linear row and row*height
-/// strides into the swizzle copy. Thus row=W*8, slice=row*H (512/32768 bytes for
-/// the observed grid), extent depth=D, one mip and *one* array layer. 032A49A9
-/// frees the shared CPU seed only after all of its uses. At 032A42AF/032A42B4
-/// the immediate 01BC9780 consumer constructs and publishes the full view as
-/// type 10 (its kind-3 switch), not a request for D individual layers. The later
-/// 0023C11F/0023C164 state-bookkeeping access is gated by a legacy registry ID;
-/// do not fill that ID with a Vulkan handle.
-unsafe fn wind_volume_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
-    let Some((format, allows_seed)) = wind_volume_format(ret) else {
-        return Seed::Refused("not-a-wind-volume-return");
-    };
-    let d = unsafe { read_desc(a.desc) };
-    if a.tag != 0 || a.a3 != 1 || a.flags != 0x88 || a.init_a5 != 0
-        || d.kind != 3 || d.fmt != format || d.tile != 0xff || d.samples != 0
-        || d.mips != 1 || d.f11 != 0 || d.f13 != 0
-        || !(1..=0x4000).contains(&d.w) || !(1..=0x4000).contains(&d.h)
-        || !(1..=0x2000).contains(&d.cnt) || (a.cfg != 0 && !allows_seed)
-    {
-        return Seed::Refused("wind-volume-description-or-flags");
-    }
-    if a.cfg == 0 {
-        return Seed::Empty; // stock TLS-disabled lane or an intentionally unseeded sibling
-    }
-    let [source, len, borrowed, span]: [u64; 4] = unsafe {
-        [rd(a.cfg), rd(a.cfg + 8), rd(a.cfg + 16), rd(a.cfg + 24)]
-    };
-    if borrowed != 0 || span != 0 || unsafe { rd::<u32>(a.cfg + 32) != 0 || rd::<u8>(a.cfg + 36) != 0 } {
-        return Seed::Refused("wind-volume-cfg-has-non-seed-fields");
-    }
-    let table_entry: u32 = unsafe { rd(g(image, (*FORMAT_BITS)) + 4 * (usize::from(format) - 1)) };
-    let Some(mapped) = engine_format_to_vk_mapped(format, 0) else {
-        return Seed::Refused("wind-volume-format-unmapped");
-    };
-    let bpe = bytes_per_element(format, table_entry);
-    if bpe != 8 || mapped.bytes_per_block != 8 || mapped.block_extent.width != 1
-        || mapped.block_extent.height != 1 || mapped.block_extent.depth != 1
-    {
-        return Seed::Refused("wind-volume-format-not-eight-byte-texels");
-    }
-    let row_pitch = u64::from(d.w) * u64::from(bpe);
-    let slice_pitch = row_pitch * u64::from(d.h);
-    let total = slice_pitch * u64::from(d.cnt);
-    if len != total || (source as usize).checked_add(total as usize).is_none() {
-        return Seed::Refused("wind-volume-source-not-exact-packed-span");
-    }
-    if source == 0 {
-        Seed::Empty // 01BCDAF3 skips copy on a null source, including on the second loop lane
-    } else {
-        Seed::Pixels((source as usize, total as usize))
-    }
-}
-
+// r205: the WindNew (032A3F10) and curve-table (03C582D0) per-return lanes are gone; both are the
+// shared seed rule of `seed_contract`. Evidence kept for the volume case: the producer writes its
+// rounded grid dimensions at 032A4090..032A40AD, allocates and zeros W*H*D*8 bytes at
+// 032A412F..032A41AB and describes exactly that span at 032A41BF..032A41E7 (no alternate rows, no
+// borrowed storage). Stock derives source pitches from the description at 02253D90 (kind-3 arm
+// 022540C0 reads desc+4 as Z): row = W*bpe, slice = row*H, one mip, one array layer. 01BCDAF3
+// skips the copy on a null source. The immediate 01BC9780 consumer (032A42AF/032A42B4) publishes
+// the full view as type 10.
 
 /// CPU initial-data contract of `ConfigureRetailTextureBackingAndLayout` (`01BCC4E0`), as every
 /// seeding producer fills it: `cfg+0` source, `cfg+8` byte length, `cfg+0x10/+0x18` (borrowed
 /// storage address/span) zero, and the tail words `cfg+0x20` (dword) / `cfg+0x24` (byte) zero.
 /// Stock copies the source into the console layout of the backing; the native owner uploads the
 /// same bytes into the Vulkan image. Admitted for one tightly packed colour subresource (2D, one
-/// mip, one layer, non-block, non-depth), which covers every producer verified so far:
-/// river seed `0299DC8F` (1x1 fmt 1C, 0x80808080), water surface detail `041D9F8E` (1x1 fmt 1C,
-/// 0x00008080, r48-o1) and the curve table `03C58479` (16 x rows fmt 0A, rows*128 bytes).
+/// mip, one layer, non-block, non-depth; r205: or one packed 3D volume, mip 0, all Z slices),
+/// which covers every producer verified so far: river seed `0299DC8F` (1x1 fmt 1C, 0x80808080),
+/// water surface detail `041D9F8E` (1x1 fmt 1C, 0x00008080, r48-o1), the curve table `03C58479`
+/// (16 x rows fmt 0A, rows*128 bytes) and the WindNew volumes `032A3F10` (W*H*D*8 bytes; formerly
+/// a per-return lane, now the same argument rule).
 #[derive(Debug, PartialEq, Eq)]
 enum Seed {
     /// No CPU seed (cfg null, or source and borrowed address both zero): an empty image.
@@ -984,14 +930,16 @@ fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
     if tail & 0xFF_FFFF_FFFF != 0 {
         return Seed::Refused("cfg-tail-words-nonzero");
     }
-    if d.kind != 1 || d.mips != 1 || d.cnt != 1 || d.samples != 0 {
-        return Seed::Refused("seed-not-single-2d-subresource");
+    // One 2D subresource, or one 3D volume whose Z extent is desc+4 (one mip, one layer).
+    if !(d.kind == 1 && d.cnt == 1 || d.kind == 3 && d.cnt >= 1) || d.mips != 1 || d.samples != 0 {
+        return Seed::Refused("seed-not-single-2d-subresource-or-volume");
     }
     if is_depth_class(d) || is_block_compressed(d.fmt) {
         return Seed::Refused("seed-format-class-not-lowered");
     }
     let bpe = bytes_per_element(d.fmt, table_entry) as u64;
-    let tight = (d.w as u64) * (d.h as u64) * bpe;
+    let depth = if d.kind == 3 { d.cnt as u64 } else { 1 };
+    let tight = (d.w as u64) * (d.h as u64) * depth * bpe;
     if bpe == 0 || len != tight {
         return Seed::Refused("seed-length-not-tight-mip0-span");
     }
@@ -1059,7 +1007,7 @@ mod seed_contract_tests {
             Seed::Refused("cfg-borrowed-storage-without-producer-contract"));
         assert_eq!(seed_contract(&ONE, [0, 4, 0, 0, 0], 32), Seed::Empty);
         assert_eq!(seed_contract(&Desc { mips: 2, w: 2, h: 2, ..ONE }, [0x1000, 20, 0, 0, 0], 32),
-            Seed::Refused("seed-not-single-2d-subresource"));
+            Seed::Refused("seed-not-single-2d-subresource-or-volume"));
     }
 
     // w2-20: no return-specific texture override. Exercise the same shared
@@ -1101,8 +1049,24 @@ mod seed_contract_tests {
 
     #[test]
     fn curve_table_rows_are_tight_rgba16f_rows() {
+        // 03C582D0: 16 RGBA16F texels per row, rows rounded to four; cfg {src, rows*128}.
         let d = Desc { w: 16, h: 8, cnt: 1, kind: 1, fmt: 0x0a, tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 };
         assert_eq!(seed_contract(&d, [0x1000, 1024, 0, 0, 0], 64), Seed::Pixels((0x1000, 1024)));
+        assert_eq!(seed_contract(&d, [0x1000, 1023, 0, 0, 0], 64), Seed::Refused("seed-length-not-tight-mip0-span"));
+    }
+
+    #[test]
+    fn wind_volumes_are_the_shared_seed_rule() {
+        // 032A4248 class: kind 3, fmt 0x0A (64 bits), W*H*D*8 zeroed bytes, one mip.
+        let v = Desc { w: 8, h: 8, cnt: 4, kind: 3, fmt: 0x0a, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert_eq!(seed_contract(&v, [0x1000, 8 * 8 * 4 * 8, 0, 0, 0], 64), Seed::Pixels((0x1000, 2048)));
+        assert_eq!(seed_contract(&v, [0, 2048, 0, 0, 0], 64), Seed::Empty, "null source: stock skips the copy");
+        assert_eq!(seed_contract(&v, [0x1000, 512, 0, 0, 0], 64), Seed::Refused("seed-length-not-tight-mip0-span"));
+        assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2048, 0, 0, 0], 64),
+            Seed::Refused("seed-not-single-2d-subresource-or-volume"));
+        // 2D arrays keep stock (the uploader writes one layer).
+        assert_eq!(seed_contract(&Desc { kind: 1, ..v }, [0x1000, 2048, 0, 0, 0], 64),
+            Seed::Refused("seed-not-single-2d-subresource-or-volume"));
     }
 }
 /// Return word of `01BC7D11 call 01BC7E10` in the placed-target wrapper `01BC7C10`. Its only
@@ -1113,30 +1077,6 @@ mod seed_contract_tests {
 /// block; the builder records the alias set itself in tag-2 entries after creation.
 static PLACED_TARGET_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyPlacedTargetReturn"));
-/// Return word of `01BCA0EC call 01BCA250` in the per-subresource view builder `01BC9F70`, which
-/// creates one 168-byte target-view record (vtable `0A398D78`) per mip x slice for every backing,
-/// colour or depth. For a colour backing stock encodes the console target descriptor from the
-/// registry id and backing+0x18 (`08517A80`).
-static MULTI_VIEW_TARGET_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyMultiViewTargetReturn"));
-static CURVE_TABLE_ROWS: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyCurveTableRows"));
-
-// 03C582D0 stores sixteen RGBA half-float texels per row, then rounds the
-// allocated height to four rows. cfg+0/+8 is that CPU span; cfg+0x10 is
-// deliberately zero (the alternate *borrowed* backing, not initial data).
-fn curve_table_bytes(d: &Desc, rows: u32, length: usize) -> Option<usize> {
-    let rows = rows.checked_add(3)? & !3;
-    if !(1..=0x4000).contains(&rows)
-        || *d != (Desc { w: 16, h: rows as u16, cnt: 1, kind: 1, fmt: 0x0a,
-            tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 })
-    {
-        return None;
-    }
-    let bytes = rows as usize * 128;
-    (length == bytes).then_some(bytes)
-}
-
 #[cfg(test)]
 mod placed_target_cfg_tests {
     use super::*;
@@ -1160,25 +1100,6 @@ mod placed_target_cfg_tests {
         let mut none = args(&ok, 0, 0);
         none.cfg = 0;
         assert!(!borrowed_storage_cfg(&none));
-    }
-}
-
-#[cfg(test)]
-mod curve_table_upload_tests {
-    use super::*;
-
-    #[test]
-    fn checks_description_against_encoder_rows_and_exact_span() {
-        let d = Desc { w: 16, h: 8, cnt: 1, kind: 1, fmt: 0x0a,
-            tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 };
-        assert_eq!(curve_table_bytes(&d, 5, 1024), Some(1024));
-        assert_eq!(curve_table_bytes(&d, 8, 1024), Some(1024));
-        assert_eq!(curve_table_bytes(&d, 4, 1024), None);
-        assert_eq!(curve_table_bytes(&d, 5, 1023), None);
-        assert_eq!(curve_table_bytes(&d, 0, 0), None);
-        assert_eq!(curve_table_bytes(&d, u32::MAX, 1024), None);
-        assert_eq!(curve_table_bytes(&Desc { tile: 5, ..d }, 5, 1024), None);
-        assert_eq!(curve_table_bytes(&Desc { fmt: 0x1c, ..d }, 5, 1024), None);
     }
 }
 
@@ -1297,21 +1218,26 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
     if d.samples != 0 || d.kind > 3 || d.mips == 0 {
         return Ok(None);
     }
-    let depth = is_depth_class(d) || regular_depth_lane(d);
+    let depth = is_depth_class(d) || depth_usage_lane(d);
     let (format, swizzle, route) = if depth {
-        // r86: the regular depth (05307ECE) follows the engine depth class of the shared
-        // vk_formats table: 0x14 is D32 + S8 (64-bit stride), the same image format the
-        // keyed scene depth [0BF1A5C8] and the row-252 placement views use. Other texfamily
-        // depth planes keep their existing depth-only mapping.
-        let lane = if regular_depth_lane(d) {
-            sv_vkcore::vk_formats::engine_depth_attachment_to_vk(d.fmt).map(|m| m.format)
-        } else {
-            None
+        // r205: every depth plane follows the engine depth class of the shared vk_formats
+        // table (0x14 is D32 + S8, the image format the keyed scene depth [0BF1A5C8] and the
+        // row-252 placement views use). D16 + S8 widens to D32 + S8 only when the device
+        // cannot use it as a depth attachment.
+        let Some(mapped) = sv_vkcore::vk_formats::engine_depth_attachment_to_vk(d.fmt) else { return Ok(None) };
+        let usable = |f: vk::Format| unsafe {
+            inst.get_physical_device_format_properties(phys, f).optimal_tiling_features
+                .contains(vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT | vk::FormatFeatureFlags::SAMPLED_IMAGE)
         };
-        match lane.or_else(|| depth_vk(d.fmt)) {
-            Some(f) => (f, vk::ComponentMapping::default(), AttachmentRoute::Identity),
-            None => return Ok(None),
-        }
+        let format = if usable(mapped.format) {
+            mapped.format
+        } else {
+            match sv_vkcore::vk_formats::widen_d16_stencil(mapped) {
+                Some(wide) if usable(wide.format) => wide.format,
+                _ => return Ok(None),
+            }
+        };
+        (format, vk::ComponentMapping::default(), AttachmentRoute::Identity)
     } else if let Some((f, route)) = scaleform_target_format(d.fmt) {
         (f.format, f.swizzle, route)
     } else {
@@ -1475,7 +1401,7 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
     }
     let sampled_depth = img.depth && role == Role::Sampled;
     let aspect = if img.depth {
-        if role == Role::DepthAttachment && format == vk::Format::D32_SFLOAT_S8_UINT {
+        if role == Role::DepthAttachment && has_stencil(format) {
             vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
         } else {
             vk::ImageAspectFlags::DEPTH
@@ -2187,10 +2113,11 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
 /// Depth (168 B, +24/+28 via the xor transform of 01BCA250) and aux colour (1056 B, direct bits of
 /// 01BC71C0) views share one shape: header, backing reference, subresource bits, token in the body.
 ///
-/// `multi_view`: the call comes from `01BC9F70` (`MULTI_VIEW_TARGET_RETURN`), which builds a 168-byte
-/// target-view record for every subresource of colour backings too. For a colour-class native
-/// image that record keeps its stock CPU shape (vtable, backing reference, subresource bits) and
-/// carries a colour-attachment token; readers resolve the role from the token.
+/// A depth-class view (`01BCA250`) requested over a colour-class native image (the per-subresource
+/// builder `01BC9F70` does this for every backing; stock then encodes a colour target descriptor
+/// through `08517A80`) keeps its stock CPU shape (vtable, backing reference, subresource bits) and
+/// carries a colour-attachment token; readers resolve the role from the token. r205: decided by the
+/// arguments (backing class), for every caller.
 /// Witness-only mirror of the STOCK arms of [`target_view`]: `(code, name, request)`. Reads only; the
 /// request dwords are `{mip, slice0, nslices, format}` as `target_view` reads them.
 unsafe fn target_view_stock_reason(image: usize, backing: usize, req_p: usize, depth: bool) -> (u8, &'static str, String) {
@@ -2203,8 +2130,8 @@ unsafe fn target_view_stock_reason(image: usize, backing: usize, req_p: usize, d
             return (2, "deferred-backing", req);
         }
         let Some(bk) = resolve_backing(image, backing) else { return (3, "backing-not-native", req) };
-        if depth != bk.image.depth {
-            return (4, "role-class-mismatch", req);
+        if !depth && bk.image.depth {
+            return (4, "colour-view-of-depth-image", req);
         }
         let (mut mip, mut s0, mut ns): (u32, u32, u32) = (rd(req_p), rd(req_p + 4), rd(req_p + 8));
         let mut fmt: u8 = rd(req_p + 12);
@@ -2219,14 +2146,14 @@ unsafe fn target_view_stock_reason(image: usize, backing: usize, req_p: usize, d
         (7, "existing-record-mismatch-or-alloc-or-view", req)
     }
 }
-unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usize, depth: bool, multi_view: bool) -> Result<(u32, usize)> {
+unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usize, depth: bool) -> Result<(u32, usize)> {
     unsafe {
         if backing == 0 || is_deferred(backing) {
             return Ok((STOCK, 0));
         }
         let Some(bk) = resolve_backing(image, backing) else { return Ok((STOCK, 0)) };
         let d = bk.desc;
-        let colour_target_record = depth && multi_view && !bk.image.depth;
+        let colour_target_record = depth && !bk.image.depth;
         if depth != bk.image.depth && !colour_target_record {
             return Ok((STOCK, 0)); // role/class mismatch (e.g. depth view of a colour-class image)
         }
@@ -2447,10 +2374,6 @@ unsafe fn root_record(image: usize, a: &BackingArgs, key: u32) -> Result<(u32, u
 // ---------------------------------------------------------------- C16 standalone colour
 static STANDALONE_BACKING_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStandaloneBackingReturn"));
-static STANDALONE_AUX_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStandaloneAuxReturn"));
-static STANDALONE_BODY_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStandaloneBodyReturn"));
 
 // 0386A690's colour arm calls the backing factory with entry RSP=RBP-0x78.
 // The return to 02F2DB00 is therefore at entry RSP+0x80, not an argument.
@@ -2483,7 +2406,9 @@ unsafe fn standalone_null(image: usize, prior: usize) -> (u32, usize) {
     (DONE, 0)
 }
 
-unsafe fn standalone_backing(image: usize, cell: usize, fmt: u8, a: &BackingArgs) -> (u32, usize) {
+/// `None`: the arguments are not the standalone recipe; the call is served by the generic
+/// colour-backing path like any other caller (logged once).
+unsafe fn standalone_backing(image: usize, cell: usize, fmt: u8, a: &BackingArgs, ret_elf: usize) -> Option<(u32, usize)> {
     unsafe {
         let d = read_desc(a.desc);
         let prior: usize = rd(cell);
@@ -2494,29 +2419,33 @@ unsafe fn standalone_backing(image: usize, cell: usize, fmt: u8, a: &BackingArgs
             || (prior != 0 && (rd::<usize>(prior) != g(image, (*VT_COLOR))
                 || a.existing == 0 || rd::<usize>(prior + 8) != a.existing))
         {
-            return (refuse(WHICH_COLOR_BACKING, (*STANDALONE_BACKING_RETURN), "standalone-input",
-                format_args!("format={fmt:#x} desc={d:?} prior={prior:#x}")), 0);
+            sv_core::startup_guard_log::observe_once("texfamily standalone colour recipe differs, generic backing path",
+                shape_key(a), || format!("caller ELF {ret_elf:08X} format={fmt:#x} desc={d:?} flags={:#x} prior={prior:#x} existing={:#x}",
+                    a.flags, a.existing));
+            return None;
         }
         if !desc_valid(&d) {
-            return standalone_null(image, prior); // same null as 01BC8270; no allocation
+            return Some(standalone_null(image, prior)); // same null as 01BC8270; no allocation
         }
         let result = if a.existing == 0 {
             build_fresh_backing(image, a, None, None, true)
         } else {
             rebuild_backing(image, a, None, true)
         };
-        match result {
+        Some(match result {
             Ok((DONE, backing)) => (DONE, backing),
-            Err(error) if matches!(error.downcast_ref::<vk::Result>().copied(),
-                Some(vk::Result::ERROR_OUT_OF_HOST_MEMORY | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
-                    | vk::Result::ERROR_TOO_MANY_OBJECTS)) =>
-            {
+            Err(error) if vulkan_exhausted(&error) => {
                 eprintln!("texfamily standalone {fmt:#x} allocation: {error:#}");
                 standalone_null(image, prior)
             }
-            other => (refuse(WHICH_COLOR_BACKING, (*STANDALONE_BACKING_RETURN), "standalone-backing",
-                format_args!("format={fmt:#x} {other:?}")), 0),
-        }
+            Ok((REJECT, _)) => (REJECT, 0), // stock's own trap at the same allocation
+            other => {
+                if let Err(error) = &other {
+                    eprintln!("texfamily standalone {fmt:#x}: {error:#}");
+                }
+                (backing_stock(image, WHICH_COLOR_BACKING, ret_elf, a, "standalone-colour-not-lowered"), 0)
+            }
+        })
     }
 }
 
@@ -2533,13 +2462,18 @@ unsafe fn standalone_color_body(image: usize, frame: *mut u64) -> u32 {
         let Some(bk) = resolve_backing(image, backing) else { return STOCK };
         let Some(view) = bk.image.standalone_color_view else { return STOCK };
         let req = arg(frame, F_RSI) as usize;
-        if arg(frame, F_STACK - 1) as usize != g(image, (*STANDALONE_BODY_RETURN))
-            || rd::<usize>(rec) != g(image, (*VT_COLOR)) || req == 0
+        // Admitted by arguments: a colour wrapper over a standalone native backing whose request
+        // is the prepared whole-image view. Anything else keeps the stock body.
+        if rd::<usize>(rec) != g(image, (*VT_COLOR)) || req == 0
             || [rd::<u32>(req), rd::<u32>(req + 4), rd::<u32>(req + 8)] != [0, 0, 1]
             || rd::<u8>(req + 12) != bk.desc.fmt
         {
-            return refuse(WHICH_STANDALONE_COLOR_BODY, (*STANDALONE_BODY_RETURN), "standalone-view-request",
-                format_args!("record={rec:#x} backing={backing:#x}"));
+            let ret_elf = (arg(frame, F_STACK - 1) as usize).wrapping_sub(g(image, 0));
+            return decline(WHICH_STANDALONE_COLOR_BODY, ret_elf, "standalone-view-request", u64::from(bk.desc.fmt), || {
+                let words = if req == 0 { [0; 3] } else { [rd::<u32>(req), rd::<u32>(req + 4), rd::<u32>(req + 8)] };
+                format!("record={rec:#x} backing={backing:#x} request={words:?} fmt={:#x}",
+                    if req == 0 { 0 } else { rd::<u8>(req + 12) })
+            });
         }
         let token = new_token(Role::ColorAttachment, backing, rec, view, bk.generation);
         std::ptr::write_bytes((rec + 32) as *mut u8, 0, 1056 - 32);
@@ -2557,11 +2491,12 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
     unsafe { *frame.add(i) }
 }
 
-/// Census owner rule (target/integ-prim-report.md): call sites already owned
-/// by an existing per-callsite arm (call/return window patched in the
-/// integrated stage, or an arm thunk returning into the retail word) keep
-/// their stock contract; the primitive replays stock for them. ELF return VAs,
-/// sorted; generated from the integrated PE vs ps5-boot-current.
+/// Existing-arm replay precedence list (see [`existing_arm_replay`]; phase-2
+/// debt): call sites already owned by an existing per-callsite arm (call/return
+/// window patched in the integrated stage, or an arm thunk returning into the
+/// retail word) keep their stock contract; the primitive replays stock for
+/// them. ELF return VAs, sorted; generated from the integrated PE vs
+/// ps5-boot-current and re-checked against target/stage in r205.
 /// 04249131 / 062FF19D / 041EA6E4 (former row-180 G3 frontiers, removed): the
 /// indirect-lighting banks now reach this owner for those calls.
 static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
@@ -2630,24 +2565,85 @@ mod w2_12 {
     }
 }
 
-/// Admit only retail callers not owned by an existing arm. Host (Rust) or
-/// scene-code thunk return words, e.g. ph_g4's Rust replay of 01BC6540,
-/// are existing-owner replays and take stock. Since r46-m1 a thunk that
-/// replays a relocated stock call and jumps back reaches the callee with the
-/// original ELF return word (`attach_ps5_return_words`); every such 01BC6540
-/// site in the integrated stage is listed in `EXISTING_ARM_RETURNS`, so the
-/// arm keeps precedence.
-fn caller_admitted(image: usize, frame: *mut u64, which: u32) -> bool {
-    let slot = if which == WHICH_TEXTURE_BACKING { F_STACK_TAIL8 - 1 } else { F_STACK - 1 };
-    return_admitted(image, unsafe { *frame.add(slot) } as usize)
+/// Existing-arm replay precedence (cut rework phase 1; phase-2 debt). This is
+/// not a caller filter: admission to the native owner is decided by the
+/// primitive's arguments alone (`run`). The only calls the owner leaves to
+/// stock by return word are replays of the primitive by another module's
+/// existing arm, which must not be double-owned:
+/// * host (Rust) or scene-code thunk return words outside ELF text
+///   (`0..08F6A000`), e.g. ph_g4's Rust replay of 01BC6540;
+/// * the ELF return words in `EXISTING_ARM_RETURNS`: since r46-m1 a thunk that
+///   replays a relocated stock call reaches the callee with the original
+///   return word (`attach_ps5_return_words`). Every entry's call site is
+///   patched in the integrated stage except `0386BA4C`, whose stock record the
+///   nested-dimensions alias arm (`0386BA53` store) publishes.
+/// Phase 2 deletes those arms and this list with them.
+fn existing_arm_replay(image: usize, ret: usize) -> bool {
+    let Some(elf) = ret.checked_sub(image + PE) else { return true };
+    elf >= 0x08F6_A000 || EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_ok()
 }
 
-/// Same rule for a bare return word (the keyed-root publication hook reads it
-/// from the `01BC6540` frame instead of a saved-register frame).
+/// [`existing_arm_replay`] for the return word of the hooked frame.
+fn replayed_by_existing_arm(image: usize, frame: *mut u64, which: u32) -> bool {
+    existing_arm_replay(image, unsafe { *frame.add(return_slot(which)) } as usize)
+}
+
+/// Frame index of the caller's return word for `which`.
+fn return_slot(which: u32) -> usize {
+    if which == WHICH_TEXTURE_BACKING { F_STACK_TAIL8 - 1 } else { F_STACK - 1 }
+}
+
+/// Kept name and signature for `startup_prim_keyedtarget` (keyed-root
+/// publication): true for every retail caller that is not an existing-arm
+/// replay ([`existing_arm_replay`]). It no longer filters callers.
 pub fn return_admitted(image: usize, ret: usize) -> bool {
-    let Some(elf) = ret.checked_sub(image + PE) else { return false };
-    // ELF text (.elf0) is 0..08F6A000; thunk/host return words are outside.
-    elf < 0x08F6_A000 && EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_err()
+    !existing_arm_replay(image, ret)
+}
+
+#[cfg(test)]
+mod r205_admission_by_arguments {
+    use super::*;
+
+    #[test]
+    fn only_existing_arm_replays_take_stock_by_return_word() {
+        let image = 0x4000_0000usize;
+        let at = |elf: usize| image + PE + elf;
+        // Any retail return word that is not an existing-arm replay is admitted, listed or not.
+        for elf in [0x0000_1000usize, 0x0123_4567, 0x0E4B_53C8 & 0x07FF_FFFF, 0x08F6_9FFF] {
+            if EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_err() {
+                assert!(return_admitted(image, at(elf)), "{elf:08X}");
+                assert!(!existing_arm_replay(image, at(elf)));
+            }
+        }
+        // Existing-arm replays: the list, host/thunk return words, and words below the image.
+        for &ret in EXISTING_ARM_RETURNS.iter() {
+            assert!(existing_arm_replay(image, at(ret as usize)) && !return_admitted(image, at(ret as usize)));
+        }
+        assert!(existing_arm_replay(image, at(0x08F6_A000)));
+        assert!(existing_arm_replay(image, 0x1000));
+        assert!(EXISTING_ARM_RETURNS.windows(2).all(|p| p[0] < p[1]));
+        assert_eq!(return_slot(WHICH_TEXTURE_BACKING), F_STACK_TAIL8 - 1);
+        assert_eq!(return_slot(WHICH_COLOR_BACKING), F_STACK - 1);
+    }
+
+    #[test]
+    fn unserved_arguments_run_stock_and_never_trap() {
+        assert_eq!(decline(WHICH_TEXTURE_BACKING, 0x0123_4567, "r205-test", 7, || "detail".into()), STOCK);
+        assert_eq!(decline(WHICH_TEXTURE_BACKING, 0x0123_4567, "r205-test", 7, || unreachable!("logged once")), STOCK);
+        assert!(vulkan_exhausted(&anyhow::Error::new(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY)));
+        assert!(!vulkan_exhausted(&anyhow::anyhow!("upload layout mismatch")));
+    }
+
+    #[test]
+    fn block_compressed_codes_are_descriptor_admitted_for_every_caller() {
+        // Formerly only inside the Scaleform materialize lane.
+        for code in [0x47u8, 0x4a, 0x4d] {
+            assert!(!SCALEFORM_TARGET_LANE.with(|c| c.get()));
+            assert!(engine_format_to_vk_mapped(code, 0).is_some(), "{code:#x}");
+        }
+        // Lane-routed attachment codes stay with the listed Scaleform override.
+        assert!(scaleform_target_format(0x41).is_none());
+    }
 }
 
 // ---------------------------------------------------------------- w2-08
@@ -2888,7 +2884,7 @@ mod borrowed_texture_tests {
             assert!(!is_borrowed_texture_caller(ret - 5));
             assert!(!is_borrowed_texture_caller(ret + 1));
         }
-        assert!(!is_borrowed_texture_caller((*CURVE_TABLE_RETURN)));
+        assert!(!is_borrowed_texture_caller(sv_core::sym!("PrimTexfamilyCurveTableReturn")));
         // Direct slab reconfigure enters 01BCC4E0 without passing this hook.
         assert!(!is_borrowed_texture_caller(sv_core::sym!("PrimTexfamilySite03006263")));
         assert_eq!(borrowed_texture_status(false), STOCK);
@@ -3448,36 +3444,71 @@ unsafe fn drain_view_without_placement(image: usize, frame: *mut u64, ret_elf: u
     }
 }
 
-/// Typed refusal of an admitted caller: the stock body would reach a console sink (legacy
-/// descriptor pool pop at `01BCADB0`, or console storage from the `0E7911A8` allocators in
-/// `01BCC4E0`). Printed once per (which, caller, check); the thunk then takes its focused UD2.
-fn refuse(which: u32, ret_elf: usize, check: &str, detail: std::fmt::Arguments<'_>) -> u32 {
-    static SEEN: Mutex<Option<std::collections::HashSet<(u32, usize, String)>>> = Mutex::new(None);
-    let first = SEEN
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(Default::default)
-        .insert((which, ret_elf, check.to_owned()));
-    if first {
-        // Synchronous: the refusal is usually the last line before the thunk's UD2 (r79a).
-        sv_core::startup_guard_log::log_now(&format!(
-            "SkylineVice texfamily refusal: which={which} caller ELF {ret_elf:08X}: {check} ({detail})"));
-    }
-    REJECT
+/// Arguments the native half cannot serve (cut rework rule 4): the stock primitive runs unchanged
+/// and the case is described once per (which, check, shape key). Since `224086e` the legacy
+/// descriptor pools exist natively, so the stock pool pop and descriptor words are plain CPU code.
+/// `ret_elf` is the caller's return word, for the log only.
+fn decline(which: u32, ret_elf: usize, check: &'static str, key: u64, detail: impl FnOnce() -> String) -> u32 {
+    sv_core::startup_guard_log::observe_once("texfamily arguments not served natively, stock runs",
+        (u64::from(which) << 56) ^ (fxhash(check) << 24) ^ key,
+        || format!("which={which} caller ELF {ret_elf:08X}: {check} ({})", detail()));
+    STOCK
 }
 
-/// Admitted `01BCBCD0` callers never fall to stock except where stock itself returns NULL before
-/// any console work (null/invalid description) or the borrowed-storage producer contract without
-/// an inline view (stock stores `cfg+0x10` and returns). Everything else stock would allocate
-/// console storage and, with flag 8, pop the empty legacy pool at `01BCC10C` (r46 stop).
-unsafe fn texture_backing_stock(image: usize, ret_elf: usize, a: &BackingArgs, check: &str) -> u32 {
-    let detail = unsafe {
+/// Small stable hash for observe keys (not security relevant).
+fn fxhash(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)) & 0xFFFF_FFFF
+}
+
+/// Shape key of a backing description for [`decline`]: one line per distinct
+/// (kind, format, mips, flags) shape rather than per caller.
+unsafe fn shape_key(a: &BackingArgs) -> u64 {
+    let d = unsafe { read_desc(a.desc) };
+    u64::from(d.kind) | u64::from(d.fmt) << 4 | u64::from(d.mips) << 12 | u64::from(a.flags as u16) << 20
+        | u64::from(a.existing != 0) << 37 | u64::from(a.cfg != 0) << 38
+}
+
+/// A `01BC7E10` / `01BCBCD0` / `01BC6540` call whose arguments the native half does not serve:
+/// stock runs. If `existing` is a backing of this owner, its native generation is retired first
+/// (same path as the engine's own free), so the registry never answers for a shell that stock
+/// re-describes; `01BCBAB0` (`release_guard`) then skips the pool release of its retired token.
+unsafe fn backing_stock(image: usize, which: u32, ret_elf: usize, a: &BackingArgs, check: &'static str) -> u32 {
+    let existing_native = a.existing != 0 && resolve_backing(image, a.existing).is_some();
+    let status = decline(which, ret_elf, check, unsafe { shape_key(a) }, || unsafe {
         let d = read_desc(a.desc);
-        format!("desc w={} h={} cnt={} kind={} fmt={:#x} mips={} f13={:#x} flags={:#x} tag={:#x} cfg={:#x} existing={:#x} existing_native={}",
-            d.w, d.h, d.cnt, d.kind, d.fmt, d.mips, d.f13, a.flags, a.tag, a.cfg, a.existing,
-            a.existing != 0 && resolve_backing(image, a.existing).is_some())
-    };
-    refuse(WHICH_TEXTURE_BACKING, ret_elf, check, format_args!("{detail}"))
+        format!("desc w={} h={} cnt={} kind={} fmt={:#x} tile={:#x} samples={} mips={} f11={:#x} f13={:#x} \
+                 flags={:#x} a3={} init={} tag={:#x} cfg={:#x} existing={:#x} existing_native={existing_native}",
+            d.w, d.h, d.cnt, d.kind, d.fmt, d.tile, d.samples, d.mips, d.f11, d.f13,
+            a.flags, a.a3, a.init_a5, a.tag, a.cfg, a.existing)
+    });
+    if existing_native {
+        retire_backing(image, a.existing);
+    }
+    status
+}
+
+unsafe fn texture_backing_stock(image: usize, ret_elf: usize, a: &BackingArgs, check: &'static str) -> u32 {
+    unsafe { backing_stock(image, WHICH_TEXTURE_BACKING, ret_elf, a, check) }
+}
+
+/// Vulkan exhaustion while creating a backing (the only failure result the native half keeps):
+/// the primitive's own stock failure result. Stock `01BCC11E` frees the shell (fresh or the
+/// existing one being re-described, `003A4CA0`) and returns NULL. A fresh native shell is not
+/// allocated before the image, so only an existing native shell is retired and freed here.
+fn vulkan_exhausted(e: &anyhow::Error) -> bool {
+    matches!(e.downcast_ref::<vk::Result>().copied(),
+        Some(vk::Result::ERROR_OUT_OF_HOST_MEMORY | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
+            | vk::Result::ERROR_TOO_MANY_OBJECTS | vk::Result::ERROR_FRAGMENTED_POOL))
+}
+
+unsafe fn backing_failure_null(image: usize, a: &BackingArgs) -> usize {
+    if a.existing != 0 && resolve_backing(image, a.existing).is_some() {
+        retire_backing(image, a.existing);
+        let free: unsafe extern "sysv64" fn(usize) =
+            unsafe { std::mem::transmute(g(image, sv_core::sym!("DeferredGraphRecordsDeferredGraphRecordsAnchor6"))) };
+        unsafe { free(a.existing) };
+    }
+    0
 }
 
 /// Witness name for why `build_backing` declined a lowered seed/empty image (mirrors the
@@ -3497,6 +3528,9 @@ unsafe fn backing_decline_reason(image: usize, a: &BackingArgs) -> &'static str 
             }
         }
         let d = read_desc(a.desc);
+        if a.cfg != 0 && !a.storage_borrowed && !(rd::<u64>(a.cfg) == 0 && rd::<u64>(a.cfg + 16) == 0) {
+            return "cfg-borrowed-storage-without-producer-contract";
+        }
         if a.flags & 0x60 != 0 && a.clear == 0 {
             return "clear-colour-pointer-null";
         }
@@ -3518,68 +3552,66 @@ unsafe fn backing_decline_reason(image: usize, a: &BackingArgs) -> &'static str 
 }
 
 
-// ---------------------------------------------------------------- r78 regular callback targets
+// ---------------------------------------------------------------- depth usage (r78 -> r205)
 //
 // The regular callback's zero-key factories (05307B86 colour, 05307ECE depth) call
 // `CreateKeyedRenderTargetAndView` 0386A690. Its colour arm (flags | 0x28) calls
 // 01BC7E10 (return 0386A788) + 01BC71C0 (0386A7B9); its depth arm (flags 0x48,
-// `a7 & 0x40`) calls 01BC7E10 (return 0386A863) + BuildDepthTargetView 01BCA250
-// (0386A89A). The depth description is engine format 0x14 with option word 1 and
-// no render-target gate bit (+0x0D = 0), so the desc alone does not classify it as
-// a depth plane; the depth arm's 0x40 usage does (stock probe stock-r7: the view
-// record is the depth class 0A398D78 over backing 0A398C50, 3840x2160). The lane
-// applies that classification to exactly this call (both return words checked).
+// `a7 & 0x40`, 0386A740) calls 01BC7E10 (return 0386A863) with the caller's flags
+// unchanged in R9 + BuildDepthTargetView 01BCA250 (0386A89A). The depth description
+// is engine format 0x14 with option word 1 and no render-target gate bit (+0x0D = 0),
+// so the desc alone does not classify it as a depth plane; the 0x40 usage bit does
+// (stock probe stock-r7: the view record is the depth class 0A398D78 over backing
+// 0A398C50, 3840x2160). r205: that classification is an argument rule of the colour
+// target backing primitive (usage 0x40 + a depth-table format), not a return word.
 thread_local! {
-    static REGULAR_DEPTH_LANE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DEPTH_USAGE_LANE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-struct RegularDepthLane;
-impl RegularDepthLane {
+struct DepthUsageLane;
+impl DepthUsageLane {
     fn enter() -> Self {
-        REGULAR_DEPTH_LANE.with(|c| c.set(true));
-        RegularDepthLane
+        DEPTH_USAGE_LANE.with(|c| c.set(true));
+        DepthUsageLane
     }
 }
-impl Drop for RegularDepthLane {
+impl Drop for DepthUsageLane {
     fn drop(&mut self) {
-        REGULAR_DEPTH_LANE.with(|c| c.set(false));
+        DEPTH_USAGE_LANE.with(|c| c.set(false));
     }
 }
 
-fn regular_depth_lane(d: &Desc) -> bool {
-    REGULAR_DEPTH_LANE.with(|c| c.get()) && depth_vk(d.fmt).is_some()
+fn depth_usage_lane(d: &Desc) -> bool {
+    DEPTH_USAGE_LANE.with(|c| c.get()) && depth_vk(d.fmt).is_some()
 }
 
-static REGULAR_DEPTH_BACKING_RETURN: sv_core::startup_symbols::Address =
-    sv_core::startup_symbols::Address::new(|| sv_core::sym!("KeyedTargetDepthArmBackingReturn"));
-
-/// The depth arm of 0386A690 (taken on `flags & 0x40`, 0386A740), backing call
-/// 0386A85E -> return 0386A863, followed by BuildDepthTargetView at 0386A895.
-/// That arm passes the caller's flags unchanged in R9 (the colour arm ORs 0x28).
-unsafe fn regular_depth_call(image: usize, frame: *mut u64) -> bool {
-    unsafe {
-        arg(frame, F_STACK - 1) as usize == g(image, (*REGULAR_DEPTH_BACKING_RETURN))
-            && arg(frame, F_R9) as u32 & 0x40 != 0
-    }
-}
+/// Usage bit 0x40 of a `01BC7E10` / `01BC6540` target backing: the keyed-target depth arm's
+/// selector (0386A740), passed through unchanged to the backing constructor.
+const USAGE_DEPTH_TARGET: u32 = 0x40;
 
 #[cfg(test)]
 mod r78_regular_depth_lane {
     use super::*;
 
     #[test]
-    fn depth_arm_classifies_only_depth_formats_inside_the_lane() {
+    fn depth_usage_classifies_only_depth_formats_inside_the_lane() {
         // 05307E9E: w,h, cnt 1, kind 1, fmt 0x14, tile 0xFF, samples 0, mips 1, +0B = 1, +0D = 0.
         let depth = Desc { w: 1920, h: 1080, cnt: 1, kind: 1, fmt: 0x14, tile: 0xff, samples: 0, mips: 1, f11: 1, f13: 0 };
         let color = Desc { fmt: 0x1c, f11: 0, ..depth };
         assert!(!is_depth_class(&depth), "the regular depth desc has no render-target gate bit");
-        assert!(!regular_depth_lane(&depth));
+        assert!(!depth_usage_lane(&depth));
         {
-            let _lane = RegularDepthLane::enter();
-            assert!(regular_depth_lane(&depth));
-            assert!(!regular_depth_lane(&color));
+            let _lane = DepthUsageLane::enter();
+            assert!(depth_usage_lane(&depth));
+            assert!(!depth_usage_lane(&color));
         }
-        assert!(!regular_depth_lane(&depth), "lane ends with the backing call");
+        assert!(!depth_usage_lane(&depth), "lane ends with the backing call");
+        assert_eq!(USAGE_DEPTH_TARGET, 0x40);
+        // Every depth class maps through the shared table only.
+        assert_eq!(depth_vk(0x28), Some(vk::Format::D32_SFLOAT));
+        assert_eq!(depth_vk(0x37), Some(vk::Format::D16_UNORM));
+        assert_eq!(depth_vk(0x76), Some(vk::Format::D16_UNORM_S8_UINT));
+        assert!(has_stencil(vk::Format::D16_UNORM_S8_UINT) && !has_stencil(vk::Format::D32_SFLOAT));
         // The lane's image format is the engine depth class (D32 + S8) of the shared table.
         assert_eq!(sv_vkcore::vk_formats::engine_depth_attachment_to_vk(0x14).map(|m| m.format), Some(vk::Format::D32_SFLOAT_S8_UINT));
     }
@@ -3640,9 +3672,12 @@ static SCALEFORM_MATERIALIZE_RETURN: sv_core::startup_symbols::Address =
 
 fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
     unsafe {
-        if !caller_admitted(image, frame, which) {
+        // Existing-arm replay precedence only (phase-2 debt); every other call is admitted by
+        // its arguments below.
+        if replayed_by_existing_arm(image, frame, which) {
             return Ok(STOCK);
         }
+        let ret_elf = (arg(frame, return_slot(which)) as usize).wrapping_sub(g(image, 0));
         let rax = |v: usize| *frame.add(F_RAX) = v as u64;
         match which {
             WHICH_ROOT => {
@@ -3663,11 +3698,23 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if a.desc == 0 {
                     return Ok(STOCK);
                 }
-                let (st, rec) = root_record(image, &a, key)?;
-                if st == DONE {
-                    rax(rec);
+                let _depth = (key == 0 && a.flags & USAGE_DEPTH_TARGET != 0).then(DepthUsageLane::enter);
+                match root_record(image, &a, key) {
+                    Ok((DONE, rec)) => { rax(rec); Ok(DONE) }
+                    // key != 0: the transient arm is engine bookkeeping (row 252 / keyed publication).
+                    Ok((STOCK, _)) if key != 0 => Ok(STOCK),
+                    Ok((STOCK, _)) => Ok(backing_stock(image, which, ret_elf, &a, backing_decline_reason(image, &a))),
+                    Ok((st, _)) => Ok(st), // REJECT: stock's own trap at the same allocation
+                    Err(e) if vulkan_exhausted(&e) && a.existing == 0 => {
+                        eprintln!("texfamily root caller ELF {ret_elf:08X}: {e:#}");
+                        rax(0); // 01BC65DC -> 01BC6ABA: stock asserts (INT 41) then returns NULL
+                        Ok(DONE)
+                    }
+                    Err(e) => {
+                        eprintln!("texfamily root caller ELF {ret_elf:08X}: {e:#}");
+                        Ok(backing_stock(image, which, ret_elf, &a, "native-image-error"))
+                    }
                 }
-                Ok(st)
             }
             WHICH_COLOR_BACKING => {
                 let mut a = BackingArgs {
@@ -3686,20 +3733,35 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if a.desc == 0 {
                     return Ok(STOCK);
                 }
+                // Listed override (caller information the arguments do not carry): the C16
+                // standalone colour publication cell and its prior wrapper.
                 if let Some((cell, fmt)) = standalone_cell(image, frame) {
-                    let (status, backing) = standalone_backing(image, cell, fmt, &a);
-                    if status == DONE { rax(backing); }
-                    return Ok(status);
+                    if let Some((status, backing)) = standalone_backing(image, cell, fmt, &a, ret_elf) {
+                        if status == DONE { rax(backing); }
+                        return Ok(status);
+                    }
                 }
-                if arg(frame, F_STACK - 1) as usize == g(image, (*PLACED_TARGET_RETURN)) {
+                // Listed override: the shadow-cache tier builders alias one engine block across
+                // three targets and record the alias set themselves; borrowed storage is only
+                // known to be engine-private for this wrapper.
+                if ret_elf == (*PLACED_TARGET_RETURN) {
                     a.storage_borrowed = borrowed_storage_cfg(&a);
                 }
-                let _depth_lane = regular_depth_call(image, frame).then(RegularDepthLane::enter);
-                let (st, p) = create_backing(image, &a)?;
-                if st == DONE {
-                    rax(p);
+                let _depth = (a.flags & USAGE_DEPTH_TARGET != 0).then(DepthUsageLane::enter);
+                match create_backing(image, &a) {
+                    Ok((DONE, p)) => { rax(p); Ok(DONE) }
+                    Ok((STOCK, _)) => Ok(backing_stock(image, which, ret_elf, &a, backing_decline_reason(image, &a))),
+                    Ok((st, _)) => Ok(st), // REJECT: stock's own trap at the same allocation
+                    Err(e) if vulkan_exhausted(&e) => {
+                        eprintln!("texfamily colour backing caller ELF {ret_elf:08X}: {e:#}");
+                        rax(backing_failure_null(image, &a)); // the constructor frees the shell, returns NULL
+                        Ok(DONE)
+                    }
+                    Err(e) => {
+                        eprintln!("texfamily colour backing caller ELF {ret_elf:08X}: {e:#}");
+                        Ok(backing_stock(image, which, ret_elf, &a, "native-image-error"))
+                    }
                 }
-                Ok(st)
             }
             WHICH_TEXTURE_BACKING => {
                 let a = BackingArgs {
@@ -3715,12 +3777,14 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     existing: arg(frame, F_STACK_TAIL8 + 1) as usize,
                     storage_borrowed: false,
                 };
-                let ret = arg(frame, F_STACK_TAIL8 - 1) as usize - g(image, 0);
+                let ret = ret_elf;
                 // Stock returns NULL before any console work for a null/invalid description
                 // (01BCBCF2..01BCBF9F); that original failure path stays stock for every caller.
                 if a.desc == 0 || !desc_valid(&read_desc(a.desc)) {
                     return Ok(STOCK);
                 }
+                // Listed override: Bink decoder planes (the decoder writes the borrowed staging
+                // a decoded-frame owner uploads; the cfg does not say who writes it).
                 if startup_bink_planes::bink_plane_caller(ret) {
                     match startup_bink_planes::admit_bink_plane(image, &a, read_desc(a.desc)) {
                         Ok((DONE, backing)) => { rax(backing); return Ok(DONE); }
@@ -3728,20 +3792,19 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                         Ok(_) => {},
                         Err(error) => sv_core::startup_guard_log::log_now(&format!("SkylineVice Bink plane: {error:#}")),
                     }
-                    if a.flags & 8 != 0 {
-                        return Ok(texture_backing_stock(image, ret, &a,
-                            "bink-plane-staging-not-admitted-inline-view-would-pop-legacy-pool"));
-                    }
+                    return Ok(texture_backing_stock(image, ret, &a, "bink-plane-staging-not-admitted"));
                 }
+                // Separate owners (behaviour unchanged in r205): borrowed-storage producers whose
+                // contract belongs to the producer (frame-texture placement, streamed textures
+                // 0133FEE0, the remaining borrowed callers).
                 if is_borrowed_texture_caller(ret) {
                     let native_shell = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if ret == (*FRAME_TEXTURE_RETURN) && a.existing == 0 {
                         let (st, p) = admit_frame_texture(image, &a)?;
                         if st == DONE {
                             rax(p);
-                        } else if st == STOCK && a.flags & 8 != 0 {
-                            return Ok(texture_backing_stock(image, ret, &a,
-                                "frame-texture-placement-not-admitted-inline-view-would-pop-legacy-pool"));
+                        } else if st == STOCK {
+                            return Ok(texture_backing_stock(image, ret, &a, "frame-texture-placement-not-admitted"));
                         }
                         return Ok(st);
                     }
@@ -3765,90 +3828,11 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     }
                     return Ok(st);
                 }
-                if wind_volume_format(ret).is_some() {
-                    let pixels = match wind_volume_seed(image, &a, ret) {
-                        Seed::Empty => None,
-                        Seed::Pixels(p) => Some(p),
-                        Seed::Refused(check) => return Ok(texture_backing_stock(image, ret, &a, check)),
-                    };
-                    if a.existing != 0 {
-                        // Only the matched owner's immediate inline record can be rebuilt here.
-                        // Stock would release that record before reconfiguring the same CPU shell.
-                        let p = a.existing;
-                        let prior_ok = resolve_backing(image, p).is_some_and(|bk| {
-                            bk.desc.kind == 3 && bk.desc.fmt == read_desc(a.desc).fmt
-                                && p & 7 == 0 && rd::<usize>(p) == g(image, (*VT_BACKING))
-                                && rd::<usize>(p + 24) == 0 && rd::<usize>(p + 48) == 0
-                                && rd::<usize>(p + 40) == p + 96
-                                && with_bank(image, |b| b.records.get(&(p + 96))
-                                    .is_some_and(|r| r.backing == p && Arc::ptr_eq(&r.image, &bk.image)))
-                        });
-                        if !prior_ok {
-                            return Ok(texture_backing_stock(image, ret, &a, "wind-volume-existing-shell-mismatch"));
-                        }
-                    }
-                    match build_backing(image, &a, pixels) {
-                        Ok((DONE, p)) => { rax(p); return Ok(DONE); }
-                        Ok((REJECT, _)) => return Ok(REJECT),
-                        Ok(_) => {},
-                        Err(e) => eprintln!("texfamily WindNew volume ELF {ret:08X}: {e:#}"),
-                    }
-                    // 01BCC11E frees the failed shell (including the existing-shell arm)
-                    // and returns NULL. Rebuild has not changed guest fields on failure;
-                    // unpublish our generation before the same engine free. Uploads and
-                    // recorded readers retain their native image through queue retirement.
-                    // The title consumes NULL on its original path; 01BC9780+0x42B is
-                    // still the stock null-backing assertion when view creation is enabled.
-                    if a.existing != 0 {
-                        retire_backing(image, a.existing);
-                        let free: unsafe extern "sysv64" fn(usize) =
-                            std::mem::transmute(g(image, sv_core::sym!("DeferredGraphRecordsDeferredGraphRecordsAnchor6")));
-                        free(a.existing);
-                    }
-                    rax(0);
-                    return Ok(DONE);
-                }
-                if ret == (*CURVE_TABLE_RETURN) {
-                    let native_old = a.existing != 0 && resolve_backing(image, a.existing).is_some();
-                    if a.existing != 0 && !native_old {
-                        return Ok(texture_backing_stock(image, ret, &a, "existing-backing-not-native"));
-                    }
-                    let pixels = if a.tag == 0 && a.flags == 8 && a.a3 == 0 && a.init_a5 == 0 && a.cfg != 0
-                        && rd::<u64>(a.cfg + 16) == 0
-                    {
-                        let source: usize = rd(a.cfg);
-                        let d = read_desc(a.desc);
-                        let rows: u32 = rd(g(image, (*CURVE_TABLE_ROWS)));
-                        let length: usize = rd(a.cfg + 8);
-                        curve_table_bytes(&d, rows, length)
-                            .filter(|&bytes| source != 0 && source.checked_add(bytes).is_some())
-                            .map(|bytes| (source, bytes))
-                    } else {
-                        None
-                    };
-                    if let Some(pixels) = pixels {
-                        match build_backing(image, &a, Some(pixels)) {
-                            Ok((DONE, p)) => { rax(p); return Ok(DONE); }
-                            Err(e) => {
-                                eprintln!("texfamily CPU curve table upload: {e:#}");
-                                if native_old { return Ok(REJECT); }
-                                rax(0); // stock failed configuration returns NULL before publication
-                                return Ok(DONE);
-                            }
-                            Ok(_) => {}
-                        }
-                    }
-                    // A previously native shell cannot go through stock descriptor retirement, and a
-                    // fresh one would allocate console storage and pop the legacy pool (flag 8).
-                    return Ok(texture_backing_stock(image, ret, &a, if native_old {
-                        "curve-table-rows-or-span-mismatch-on-native-shell"
-                    } else {
-                        "curve-table-rows-or-span-mismatch"
-                    }));
-                }
-                // r78: Scaleform planes may use the lane-routed 0x41/0x57 targets (see above).
+                // Listed override: the Scaleform plane materializer's readers are the only proven
+                // consumers of the lane-routed 0x41 (alpha via R) and 0x57 attachment images.
                 let _lane = (ret == (*SCALEFORM_MATERIALIZE_RETURN)).then(ScaleformLane::enter);
-                // Shared primitive: an empty image or one CPU-seeded subresource (`cpu_seed`).
+                // Shared primitive, admitted by its arguments: an empty image or one tightly packed
+                // CPU-seeded subresource (`cpu_seed`), fresh or re-described in place.
                 let pixels = match cpu_seed(image, &a, ret) {
                     Seed::Empty => None,
                     Seed::Pixels(p) => Some(p),
@@ -3859,16 +3843,17 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                         rax(p);
                         Ok(DONE)
                     }
-                    Ok((REJECT, _)) => Ok(texture_backing_stock(image, ret, &a, "engine-allocator-failed-for-tag-node")),
+                    // Stock traps (INT 41 / BUG) at the same tag-node allocation.
+                    Ok((REJECT, _)) => Ok(REJECT),
                     Ok(_) => Ok(texture_backing_stock(image, ret, &a, backing_decline_reason(image, &a))),
-                    Err(e) if pixels.is_some() && !(a.existing != 0 && resolve_backing(image, a.existing).is_some()) => {
-                        // Stock 01BCC4E0 failure frees the shell and returns NULL (01BCC11E).
-                        eprintln!("texfamily CPU seed upload for caller ELF {ret:08X}: {e:#}");
-                        rax(0);
+                    Err(e) if vulkan_exhausted(&e) => {
+                        // Stock 01BCC4E0 failure: 01BCC11E frees the shell and returns NULL.
+                        eprintln!("texfamily texture backing for caller ELF {ret:08X}: {e:#}");
+                        rax(backing_failure_null(image, &a));
                         Ok(DONE)
                     }
                     Err(e) => {
-                        eprintln!("texfamily backing for caller ELF {ret:08X}: {e:#}");
+                        eprintln!("texfamily texture backing for caller ELF {ret:08X}: {e:#}");
                         Ok(texture_backing_stock(image, ret, &a, "native-image-or-upload-error"))
                     }
                 }
@@ -3881,6 +3866,10 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 let (st, rec) = sampled_view(image, b, r, e)?;
                 if st == DONE {
                     rax(rec);
+                } else if st == STOCK && resolve_backing(image, b).is_some() && !is_deferred(b) {
+                    let req = read_req(r);
+                    decline(which, ret_elf, "sampled-view-not-lowered", u64::from(req.ty) | u64::from(req.fmt) << 8, || format!(
+                        "backing={b:#x} existing={e:#x} request={req:?}"));
                 }
                 Ok(st)
             }
@@ -3890,17 +3879,20 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     return Ok(STOCK);
                 }
                 if which == WHICH_AUX_COLOR_VIEW
-                    && arg(frame, F_STACK - 1) as usize == g(image, (*STANDALONE_AUX_RETURN))
                     && resolve_backing(image, b).is_some_and(|bk| bk.image.standalone_color_view.is_some())
                 {
-                    return Ok(STOCK); // keep CPU wrapper work; 08517340 publishes the native body
+                    // Standalone colour backing (any caller): keep the stock CPU wrapper work;
+                    // 08517340 publishes the prepared native body.
+                    return Ok(STOCK);
                 }
-                let multi_view = which == WHICH_DEPTH_VIEW
-                    && arg(frame, F_STACK - 1) as usize == g(image, (*MULTI_VIEW_TARGET_RETURN));
-                let (st, rec) = target_view(image, b, r, e, which == WHICH_DEPTH_VIEW, multi_view)?;
+                let (st, rec) = target_view(image, b, r, e, which == WHICH_DEPTH_VIEW)?;
                 if st == DONE {
                     rax(rec);
-                } else if st == STOCK && sv_frame::startup_witness_trace::enabled() {
+                } else if st == STOCK && resolve_backing(image, b).is_some() && !is_deferred(b) {
+                    let reason = target_view_stock_reason(image, b, r, which == WHICH_DEPTH_VIEW);
+                    decline(which, ret_elf, reason.1, u64::from(reason.0), || format!("backing={b:#x} existing={e:#x} req_mip_slice_n_fmt={}", reason.2));
+                }
+                if st == STOCK && sv_frame::startup_witness_trace::enabled() {
                     // r26-s11: 0386A7B4 (which 4) replayed stock in the r25 witness boot with no reason
                     // recorded. Name why the native view declined, once per (which, caller, reason).
                     let reason = target_view_stock_reason(image, b, r, which == WHICH_DEPTH_VIEW);
@@ -3914,8 +3906,9 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
             }
             WHICH_STANDALONE_COLOR_BODY => Ok(standalone_color_body(image, frame)),
             WHICH_NORMALIZED_VIEW => {
-                // The caller, not the descriptor helper, identifies the publication slot.
-                let ret_elf = (arg(frame, F_STACK - 1) as usize).wrapping_sub(g(image, 0));
+                // Listed override: the caller, not the descriptor helper, identifies the
+                // publication slot (01BCADB0 returns a descriptor the caller stores wherever it
+                // likes; only 03006321 stores it into the backing's own inline record +0x18).
                 if ret_elf != (*NORMALIZED_INLINE_RETURN) {
                     // Every other caller's stock body pops a legacy descriptor pool. Stock
                     // `01BCC10C` (inline view of a stock-built 01BCBCD0 backing) is unreachable
@@ -3949,6 +3942,11 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                             "ret={ret_elf:08X} {pool}; backing={backing:#x} backing_native={} req_ty={} free={free} end={end}; stock runs",
                             resolve_backing(image, backing).is_some(), rd::<u8>(req + 0x19)));
                     }
+                    let backing = arg(frame, F_RDI) as usize;
+                    if resolve_backing(image, backing).is_some() {
+                        decline(which, ret_elf, "descriptor-of-native-backing-for-foreign-slot", u64::from(rd::<u8>(req + 0x19)), || format!(
+                            "backing={backing:#x} req_ty={} req_fmt={:#x}", rd::<u8>(req + 0x19), rd::<u8>(req + 0x1A)));
+                    }
                     if sv_frame::startup_witness_trace::enabled()
                         && sv_frame::startup_witness_trace::first("texfamily_pool_live", ret_elf as u64)
                     {
@@ -3961,13 +3959,14 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     image, arg(frame, F_RDI) as usize, arg(frame, F_RSI) as usize,
                     arg(frame, F_RDX) as u32,
                 ) {
-                    Ok((st, value)) => {
-                        if st == DONE { rax(value); }
-                        Ok(st)
-                    }
+                    Ok((DONE, value)) => { rax(value); Ok(DONE) }
+                    // An inline record this owner did not prepare, or a request it does not
+                    // lower: the legacy pools exist (224086e), so the stock descriptor body runs.
+                    Ok(_) => Ok(decline(which, ret_elf, "normalized-inline-view-not-lowered", arg(frame, F_RDX), || format!(
+                        "backing={:#x} request={:#x} mode={}", arg(frame, F_RDI), arg(frame, F_RSI), arg(frame, F_RDX) as u32))),
                     Err(e) => {
                         eprintln!("texfamily normalized inline view: {e:#}");
-                        Ok(REJECT)
+                        Ok(decline(which, ret_elf, "normalized-inline-view-error", 0, || format!("{e:#}")))
                     }
                 }
             }
@@ -4006,7 +4005,8 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
 
 /// Thunk target: `frame` is the `_SAVE` register frame (see F_* indices).
 /// Returns STOCK (replay the original bytes), DONE (RAX already stored in the frame; `ret`), or
-/// REJECT (focused UD2).
+/// REJECT (focused UD2; only where stock itself traps at the same point, e.g. an engine
+/// allocator failure, or a separate owner's contract: borrowed producers, Bink planes).
 ///
 /// # Safety
 /// `image` is the mapped retail image and `frame` the live saved-register frame.
@@ -4014,8 +4014,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *m
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(image, frame, which))) {
         Ok(Ok(s)) => {
             if s == STOCK && sv_frame::startup_witness_trace::enabled() {
-                let slot = if which == WHICH_TEXTURE_BACKING { F_STACK_TAIL8 - 1 } else { F_STACK - 1 };
-                let ret = sv_frame::startup_witness_trace::elf_va(image, unsafe { arg(frame, slot) } as usize);
+                let ret = sv_frame::startup_witness_trace::elf_va(image, unsafe { arg(frame, return_slot(which)) } as usize);
                 if sv_frame::startup_witness_trace::first("texfamily_stock", (u64::from(which) << 32) | u64::from(ret)) {
                     // Why the owner declined, so the next boot needs no static guess:
                     // roots carry the factory key (non-zero = transient queue arm, published
@@ -4031,7 +4030,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *m
                         _ => String::new(),
                     };
                     sv_frame::startup_witness_trace::emit("g9", ret, "texfamily_stock_return", format_args!(
-                        "ret={ret:08X} which={which} caller_admitted={}{detail}", caller_admitted(image, frame, which) as u8));
+                        "ret={ret:08X} which={which} existing_arm_replay={}{detail}", replayed_by_existing_arm(image, frame, which) as u8));
                 }
             }
             s
@@ -4396,8 +4395,7 @@ mod w2_11_census {
     fn w2_11_texture_backing_caller_takes_the_generic_empty_arm() {
         let ret = sv_core::sym!("PrimTexfamilySite01BC3EC9");
         assert!(return_admitted(0, ret + PE), "01BC3E00 must stay admitted");
-        assert!(!is_borrowed_texture_caller(ret) && wind_volume_format(ret).is_none());
-        assert_ne!(ret, (*CURVE_TABLE_RETURN));
+        assert!(!is_borrowed_texture_caller(ret));
         // 01BC3E86..01BC3EBA: cfg is a zeroed stack block (source 0, borrowed 0) -> empty image.
         let d = Desc { w: 64, h: 64, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
         assert_eq!(seed_contract(&d, [0; 5], 32), Seed::Empty);
@@ -4984,8 +4982,7 @@ mod w2_13_served {
                 // Not a borrowed/frame/curve/wind producer: the generic `cpu_seed` arm owns it.
                 let ret = ret as usize;
                 assert_eq!(owner, TextureBackingSeed);
-                assert!(!is_borrowed_texture_caller(ret) && wind_volume_format(ret).is_none());
-                assert!(ret != (*CURVE_TABLE_RETURN) && ret != (*FRAME_TEXTURE_RETURN));
+                assert!(!is_borrowed_texture_caller(ret) && ret != (*FRAME_TEXTURE_RETURN));
             }
         }
         // The luminance arm's own returns keep precedence over the primitive (01BC5E6A / 01BC600E).
