@@ -528,13 +528,18 @@ pub fn register_recorder(recorder: RecorderFn) -> Result<()> {
 }
 
 pub fn with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<()> {
+    ensure!(try_with_recording(image, work)?, "no active native recording");
+    Ok(())
+}
+
+/// A producer with an idle-queue path may distinguish absence of a command
+/// buffer from a failure while recording. A failed callback is not retryable.
+pub fn try_with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool> {
     let recorder = RECORDER
         .lock()
         .ok()
-        .context("reader recorder lock poisoned")?
-        .context("no native recorder registered for reader choke points")?;
-    ensure!(recorder(image, work)?, "no active native recording");
-    Ok(())
+        .context("reader recorder lock poisoned")?;
+    recorder.map_or(Ok(false), |run| run(image, work))
 }
 
 // -------------------------------------------------------- image state

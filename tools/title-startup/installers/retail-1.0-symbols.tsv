@@ -1594,6 +1594,9 @@ SyncPrimitivesSitesAnchor9	site	0x01a1b2b7	16	e8b4dd5407488b8570ffffff41c68508	t
 UiTextureRawAnchorsAnchor5	site	0x01a1b7d6	16	4d8b7e50498d47184939c50f85160600	tools/title-startup/installers/ui/attach_ps5_ui_texture.py:42 (0x01A1B7D6 ELF VA)
 UiTextureRawAnchorsAnchor6	site	0x01a1bdfd	16	498b064c89f74c89eeff90b800000048	tools/title-startup/installers/ui/attach_ps5_ui_texture.py:43 (0x01A1BDFD ELF VA)
 UpdateScaleformTextureFromCpuImageData	site	0x01a1be06	16	ff90b8000000488b1d95e19c084c8d75	tools/title-startup/installers/ui/attach_ps5_ui_texture.py:39 (0x01A1BE06 ELF VA); IDA-Names-PS5-Retail.md
+PublishScaleformMappedCpuPlaneSize	site	0x01a1c6fb	5	48894c1010	tools/title-startup/installers/ui/attach_ps5_ui_texture.py
+WriteScaleformMappedGlyphRect	site	0x01c34714	7	4d8b7e204d85ff	tools/title-startup/installers/ui/attach_ps5_ui_texture.py
+FlushScaleformCpuAtlasRects	site	0x08ee288b	7	4989c4488b4028	tools/title-startup/installers/ui/attach_ps5_ui_texture.py
 UiTextureRawAnchorsAnchor7	site	0x01a1be0c	16	488b1d95e19c084c8d75b0e9fff9ffff	tools/title-startup/installers/ui/attach_ps5_ui_texture.py:44 (0x01A1BE0C ELF VA)
 UiTextureMapAnchorsAnchor15	site	0x01a1c4be	16	44894d8c74174989d64189cf4d89c4e8	tools/title-startup/installers/ui/attach_ps5_ui_texture.py:66 (0x01A1C4BE ELF VA)
 UiTextureMapAnchorsAnchor12	site	0x01a1c505	16	894d884c89458048898568ffffffc5f9	tools/title-startup/installers/ui/attach_ps5_ui_texture.py:63 (0x01A1C505 ELF VA)

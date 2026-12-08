@@ -14,7 +14,7 @@
 //! Copy completion retires staging and command buffers. The renderer holds
 //! the destination through its separate final consumer completion using its
 //! existing resource retirement path.
-use ash::{Device, Instance, vk};
+use ash::{vk, Device, Instance};
 use std::fmt;
 use std::ops::Range;
 use std::ptr::NonNull;
@@ -186,7 +186,9 @@ impl FilledLease {
             // Every lease occupies disjoint whole noncoherent atoms.
             unsafe {
                 device.flush_mapped_memory_ranges(&[vk::MappedMemoryRange::default()
-                    .memory(map.memory).offset(slice.start).size(slice.length)])?;
+                    .memory(map.memory)
+                    .offset(slice.start)
+                    .size(slice.length)])?;
             }
         }
         Ok((map.buffer, slice.start))
@@ -275,12 +277,16 @@ pub struct ImageTarget {
 pub enum UploadCopy {
     Buffer(FilledLease, BufferTarget),
     Image(FilledLease, ImageTarget),
+    /// Tight staging for a rectangular region of one color mip.
+    ImageRect(FilledLease, ImageTarget, vk::Rect2D),
 }
 
 impl UploadCopy {
     fn source(&self) -> &Slice {
         match self {
-            Self::Buffer(source, _) | Self::Image(source, _) => &source.0,
+            Self::Buffer(source, _) | Self::Image(source, _) | Self::ImageRect(source, _, _) => {
+                &source.0
+            }
         }
     }
 
@@ -291,7 +297,10 @@ impl UploadCopy {
                     && first.offset < second.offset + b.0.bytes as u64
                     && second.offset < first.offset + a.0.bytes as u64
             }
-            (Self::Image(_, first), Self::Image(_, second)) => {
+            (
+                Self::Image(_, first) | Self::ImageRect(_, first, _),
+                Self::Image(_, second) | Self::ImageRect(_, second, _),
+            ) => {
                 first.image == second.image
                     && first.mip == second.mip
                     && first.first_layer < second.first_layer + second.layer_count
@@ -747,6 +756,41 @@ impl ImageTarget {
         image_mip_extent(self.base_extent, self.mip)
     }
 
+    pub fn rect_layout(&self, rect: vk::Rect2D) -> Result<(usize, u64)> {
+        self.staging_layout()?;
+        let mip = self.mip_extent();
+        let (bw, bh, _) =
+            texel_block(self.format).ok_or(UploadError::Invalid("unsupported raw image format"))?;
+        let x = u32::try_from(rect.offset.x).ok();
+        let y = u32::try_from(rect.offset.y).ok();
+        let (w, h) = (rect.extent.width, rect.extent.height);
+        let fits = |offset: Option<u32>, len: u32, bound: u32, block: u32| {
+            offset.is_some_and(|o| {
+                o.is_multiple_of(block)
+                    && len > 0
+                    && o.checked_add(len).is_some_and(|end| {
+                        end <= bound && (end == bound || len.is_multiple_of(block))
+                    })
+            })
+        };
+        if mip.depth != 1
+            || self.layer_count != 1
+            || !fits(x, w, mip.width, bw)
+            || !fits(y, h, mip.height, bh)
+        {
+            return Err(UploadError::Invalid("invalid color mip rectangle"));
+        }
+        packed_image_layout(
+            self.format,
+            vk::Extent3D {
+                width: w,
+                height: h,
+                depth: 1,
+            },
+            1,
+        )
+    }
+
     /// The exact payload length and required staging-offset alignment for
     /// this mip and layer range. Compute these before issuing the read.
     pub fn staging_layout(&self) -> Result<(usize, u64)> {
@@ -875,8 +919,11 @@ impl UploadCopy {
                 }
                 validate_scopes(target.before, target.after)
             }
-            Self::Image(source, target) => {
-                let (bytes, alignment) = target.staging_layout()?;
+            Self::Image(source, target) | Self::ImageRect(source, target, _) => {
+                let (bytes, alignment) = match self {
+                    Self::ImageRect(_, _, rect) => target.rect_layout(*rect)?,
+                    _ => target.staging_layout()?,
+                };
                 if target.image == vk::Image::null()
                     || bytes != source.0.bytes
                     || !source.0.start.is_multiple_of(alignment)
@@ -916,7 +963,7 @@ impl UploadCopy {
                         .dst_access_mask(target.after.access),
                 );
             }
-            Self::Image(_, target) => {
+            Self::Image(_, target) | Self::ImageRect(_, target, _) => {
                 let barrier = vk::ImageMemoryBarrier2::default()
                     .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                     .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
@@ -965,12 +1012,27 @@ impl UploadCopy {
                         .size(source.0.bytes as u64)],
                 );
             },
-            Self::Image(source, target) => unsafe {
+            Self::Image(source, target) | Self::ImageRect(source, target, _) => unsafe {
                 let layers = vk::ImageSubresourceLayers::default()
                     .aspect_mask(vk::ImageAspectFlags::COLOR)
                     .mip_level(target.mip)
                     .base_array_layer(target.first_layer)
                     .layer_count(target.layer_count);
+                let (offset, extent) = match self {
+                    Self::ImageRect(_, _, rect) => (
+                        vk::Offset3D {
+                            x: rect.offset.x,
+                            y: rect.offset.y,
+                            z: 0,
+                        },
+                        vk::Extent3D {
+                            width: rect.extent.width,
+                            height: rect.extent.height,
+                            depth: 1,
+                        },
+                    ),
+                    _ => (vk::Offset3D::default(), target.mip_extent()),
+                };
                 device.cmd_copy_buffer_to_image(
                     command,
                     staging,
@@ -979,7 +1041,8 @@ impl UploadCopy {
                     &[vk::BufferImageCopy::default()
                         .buffer_offset(source.0.start)
                         .image_subresource(layers)
-                        .image_extent(target.mip_extent())],
+                        .image_offset(offset)
+                        .image_extent(extent)],
                 );
             },
         }

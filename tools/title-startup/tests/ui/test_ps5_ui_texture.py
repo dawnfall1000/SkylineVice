@@ -1,5 +1,5 @@
 """ui-texture checks: patch windows vs ELF and both PEs, emitted x64 thunks executed against the real
-Rust owner (compiled with the real stream_upload.rs and startup_prim_texfamily.rs) on a synthetic
+Rust owner (compiled against the real upload ring and texfamily crate) on a synthetic
 mapping, uploaded pixels read back from the actual Vulkan device, and the full integrated attach on
 a scratch copy of attach_ps5_arena.py. No boot.
 
@@ -21,34 +21,20 @@ if str(_SV_START) not in _SV_sys.path:
 
 import argparse
 import ctypes as C
+import csv
+import os
 from pathlib import Path
 import struct
-import subprocess
 import sys
 
 import installers.ui.attach_ps5_ui_texture as edge
 from tests.sched.test_ps5_row180_nested_subsurface import readers
+from tests.prim.prim_fixture_cargo import build_code
 
 ROOT = _SV_ROOT
 HERE = _SV_START
 SRC = ROOT / "crates/skylinevice-arena-host/src"
 OUT = ROOT / "target/wk-ui-texture"
-def _deps():
-    """rlibs of the current CARGO_TARGET_DIR build (worktree builds have no target/ of their own)."""
-    import os
-    roots = [Path(os.environ["CARGO_TARGET_DIR"]) / p for p in ("debug/deps", "release/deps")] if os.environ.get("CARGO_TARGET_DIR") else []
-    roots.append(ROOT / "target/arena-host/release/deps")
-    for d in roots:
-        if list(d.glob("libash-*.rlib")):
-            return d
-    return roots[-1]
-
-
-DEPS = _deps()
-_latest = lambda pattern: max(DEPS.glob(pattern), key=lambda p: p.stat().st_mtime, default=DEPS / pattern)
-ASH = _latest("libash-*.rlib")
-ANYHOW = _latest("libanyhow-*.rlib")
-STREAMING = _latest("libskylinevice_native_streaming-*.rlib")
 pe = lambda elf: elf + 0x10000
 SCENE, IAT = 0x10010000, 0x10020000
 MARK = 0x57C0
@@ -78,7 +64,7 @@ def preflight(elf_path, images):
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
     for image_path in images:
         read_elf, read_pe = readers(elf, Path(image_path).read_bytes())
-        for e, w in edge.WINDOWS + edge._MAP_ANCHORS + edge.RAW_ANCHORS + edge.ABORT_ANCHORS:
+        for e, w in edge.WINDOWS + edge._MAP_ANCHORS + edge.RAW_ANCHORS + edge.ABORT_ANCHORS + edge.RECT_ANCHORS + edge.ATLAS_ANCHORS:
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
@@ -99,8 +85,8 @@ def preflight(elf_path, images):
     for e, w in edge.WINDOWS:
         inside = [t for t in targets if e < t < e + len(w) // 2]
         assert not inside, (hex(e), [hex(t) for t in inside])
-    assert len(patches) == 6 and len(iats) == 5
-    print(f"6 patch windows and {len(edge._MAP_ANCHORS + edge.RAW_ANCHORS)} live-in anchors match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
+    assert len(patches) == len(edge.WINDOWS) and len(iats) == len(edge.EXPORTS)
+    print(f"{len(patches)} patch windows match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -109,15 +95,11 @@ FIXTURE = r"""
 mod renderer_memory {
     use anyhow::{Context, Result};
     use ash::{Device, Entry, Instance, vk};
-    use std::sync::Mutex;
+    use std::sync::{Mutex, OnceLock};
     use crate::stream_upload::{UploadLimits, UploadQueue};
     pub(crate) struct Vulkan { pub entry: Entry, pub inst: Instance, pub physical: vk::PhysicalDevice, pub dev: Device, pub family: u32, pub queue: vk::Queue, pub uploads: UploadQueue }
     pub(crate) static DEVICE: Mutex<Option<Vulkan>> = Mutex::new(None);
-    pub(crate) fn with_startup_device<T>(f: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>) -> Result<T> {
-        let d = DEVICE.lock().unwrap();
-        let v = d.as_ref().context("missing renderer device")?;
-        f(&v.inst, v.physical, &v.dev)
-    }
+    static PRIM_DEVICE: OnceLock<(Instance, vk::PhysicalDevice, Device)> = OnceLock::new();
     pub(crate) fn with_eager_texture_upload<T>(f: impl FnOnce(&Instance, vk::PhysicalDevice, &Device, vk::PhysicalDeviceFeatures, &mut UploadQueue) -> Result<T>) -> Result<T> {
         let mut d = DEVICE.lock().unwrap();
         let v = d.as_mut().context("missing renderer device")?;
@@ -137,6 +119,11 @@ mod renderer_memory {
         let dev = unsafe { inst.create_device(physical, &vk::DeviceCreateInfo::default().queue_create_infos(&queues).push_next(&mut f13).push_next(&mut f12), None)? };
         let queue = unsafe { dev.get_device_queue(family, 0) };
         let uploads = unsafe { UploadQueue::new(&inst, physical, &dev, queue, family, UploadLimits { bytes: staging, leases: 16, batches: 4, copies_per_batch: 4 })? };
+        assert!(PRIM_DEVICE.set((inst.clone(), physical, dev.clone())).is_ok());
+        sv_prim::register_fixture_device(|| {
+            let (i, p, d) = PRIM_DEVICE.get().unwrap();
+            (i, *p, d)
+        });
         *DEVICE.lock().unwrap() = Some(Vulkan { entry, inst, physical, dev, family, queue, uploads });
         Ok(())
     }
@@ -147,12 +134,12 @@ mod renderer_memory {
         if let Some(v) = DEVICE.lock().unwrap().take() { unsafe { v.dev.device_wait_idle().ok(); drop(v.uploads); v.dev.destroy_device(None); v.inst.destroy_instance(None); } }
     }
 }
-#[path = "__FORMATS__"]
-mod vk_formats;
-#[path = "__TEXFAMILY__"]
-mod startup_prim_texfamily;
-#[path = "__STREAM__"]
-mod stream_upload;
+use sv_vkcore::vk_formats;
+use sv_prim::{startup_prim_texfamily, startup_reader_chokes};
+mod stream_upload {
+    pub use sv_vkcore::vk_upload_ring::*;
+    pub(crate) use crate::renderer_memory::with_eager_texture_upload;
+}
 #[path = "__OWNER__"]
 mod startup_ui_texture;
 use ash::vk;
@@ -193,7 +180,7 @@ pub extern "system" fn fixture_pure() -> u32 {
     use startup_ui_texture::engine_row_bytes as e;
     if e(1, 64) != Some(256) || e(0x1002, 10) != Some(40) { bad |= 1; }
     if e(9, 33) != Some(33) || e(21, 7) != Some(14) || e(200, 5) != Some(5) { bad |= 2; }
-    if e(3, 5) != Some(16) || e(4, 4) != Some(12) { bad |= 4; }
+    if e(3, 5) != Some(16) || e(4, 4) != Some(12) || e(10, 256) != Some(4096) { bad |= 4; }
     if e(0x32, 64).is_some() || e(0, 8).is_some() || e(0x40, 8).is_some() || e(150, 8).is_some() { bad |= 8; }
     bad
 }
@@ -255,24 +242,17 @@ pub extern "system" fn fixture_upload_state(base: usize, backing: usize, out: *m
 pub extern "system" fn fixture_pending(ctx: usize) -> u32 { startup_ui_texture::pending_count(ctx) as u32 }
 #[unsafe(no_mangle)]
 pub extern "system" fn fixture_retire_backing(base: usize, backing: usize) { startup_ui_texture::retire_backing(base, backing); }
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_retire_all(base: usize) {
+    startup_ui_texture::retire_all(base);
+    startup_prim_texfamily::retire_all(base);
+}
 """
 
 
 def compile_fixture():
-    OUT.mkdir(parents=True, exist_ok=True)
-    stream = (ROOT / "crates/sv-stream-bridge/src/stream_upload.rs").read_text(encoding="utf-8")
-    cut = stream.index('#[path = "stream_upload/eager_texture.rs"]')
-    # eager_texture needs the renderer/default-texture modules; it is not part of this path.
-    (OUT / "stream/stream_upload.rs").write_text(stream[:cut], encoding="utf-8")
-    rs, dll = OUT / "ui_texture_fixture.rs", OUT / "ui_texture_fixture.dll"
-    rs.write_text(FIXTURE.replace("__OWNER__", (SRC / "ui/startup_ui_texture.rs").as_posix())
-                  .replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix())
-                  .replace("__TEXFAMILY__", (ROOT / "crates/sv-prim/src/startup_prim_texfamily.rs").as_posix())
-                  .replace("__STREAM__", (OUT / "stream/stream_upload.rs").as_posix()), encoding="utf-8")
-    subprocess.run(["rustc", "--edition=2024", "--crate-type=cdylib", "-C", "panic=unwind", "-O", str(rs),
-                    "-L", f"dependency={DEPS}", "--extern", f"ash={ASH}", "--extern", f"anyhow={ANYHOW}",
-                    "--extern", f"skylinevice_native_streaming={STREAMING}", "-o", str(dll)], check=True)
-    return dll
+    code = FIXTURE.replace("__OWNER__", (SRC / "ui/startup_ui_texture.rs").as_posix())
+    return build_code(ROOT, OUT, "ui_texture_fixture", code)
 
 
 def desc(w, h, fmt, mips=1):
@@ -280,6 +260,12 @@ def desc(w, h, fmt, mips=1):
 
 
 def execute(scene, iats, patches, dll_path):
+    # sv-prim as a dependency uses the production sidecar reader.
+    symbols = OUT / "ui_texture_fixture.svsym"
+    with (HERE / "installers/retail-1.0-symbols.tsv").open(encoding="utf-8", newline="") as table:
+        rows = csv.DictReader(table, delimiter="\t")
+        symbols.write_text("SVSYM1\n" + "".join(f"{row['name']}\t{row['va']}\n" for row in rows), encoding="utf-8")
+    os.environ["SKYLINEVICE_RUNTIME_SYMBOLS"] = str(symbols.resolve())
     dll = C.WinDLL(str(dll_path))
     dll.fixture_allocator.restype = C.c_size_t
     dll.fixture_set_heap.argtypes = [C.c_size_t, C.c_size_t]
@@ -290,6 +276,7 @@ def execute(scene, iats, patches, dll_path):
     dll.fixture_upload_state.argtypes = [C.c_size_t, C.c_size_t, C.c_void_p]
     dll.fixture_pending.argtypes = [C.c_size_t]
     dll.fixture_retire_backing.argtypes = [C.c_size_t, C.c_size_t]
+    dll.fixture_retire_all.argtypes = [C.c_size_t]
     bad = dll.fixture_pure()
     assert bad == 0, f"engine_row_bytes mismatches: {bad:#x}"
     print("engine_row_bytes (port of sub_8EDB780, uncompressed cases): pass", flush=True)
@@ -330,6 +317,10 @@ def execute(scene, iats, patches, dll_path):
     put(pe(edge.MAP_SITE), b"\xe9" + struct.pack("<i", patches[pe(edge.MAP_SITE)] - pe(edge.MAP_SITE) - 5))
     put(pe(edge.MAP_SITE + 5), b"\xc3")
     put(pe(edge.MAP_TARGET), b"\xb8" + struct.pack("<I", MARK | 1) + b"\xc3")
+    for elf in (edge.RAW_SITE, edge.SIZE_SITE):
+        rva = pe(elf)
+        put(rva, b"\xe9" + struct.pack("<i", patches[rva] - rva - 5))
+        put(rva + (6 if elf == edge.RAW_SITE else 5), b"\xc3")
     abort = pe(edge.ABORT_SITE)
     put(abort, b"\xe9" + struct.pack("<i", patches[abort] - abort - 5))
     assert abort + len(bytes.fromhex(edge.ABORT_BYTES)) == pe(edge.ABORT_EXIT)
@@ -372,7 +363,7 @@ def execute(scene, iats, patches, dll_path):
     put(0x10030000 + 0x2F0, b"\xb8\xad\xde\x00\x00\xc3")
     codepos = [pe(0x0800_0100)]
 
-    def call(elf, regs, ret_elf=None, *, dimensions=(64, 32), total=1, remaining=1):
+    def call(elf, regs, ret_elf=None, *, dimensions=(64, 32), total=1, remaining=1, base_mip=0):
         """Synthetic retail caller: `push rbp; mov rbp,rsp; mov regs; call elf` returning to ELF ret_elf."""
         regs_code = bytearray()
         for name, op in (("rax", b"\x48\xb8"), ("rdi", b"\x48\xbf"), ("rsi", b"\x48\xbe"), ("rdx", b"\x48\xba"), ("rcx", b"\x48\xb9"), ("r8", b"\x49\xb8"), ("r9", b"\x49\xb9"), ("rbx", b"\x48\xbb")):
@@ -385,7 +376,8 @@ def execute(scene, iats, patches, dll_path):
             pre += bytes.fromhex("c78568ffffff") + struct.pack("<I", total)
             pre += bytes.fromhex("c78540ffffff") + struct.pack("<I", dimensions[0])
             pre += bytes.fromhex("c78544ffffff") + struct.pack("<I", dimensions[1])
-            pre += bytes.fromhex("c7458c0000000041bd") + struct.pack("<I", remaining)
+            pre += bytes.fromhex("c7458c") + struct.pack("<I", base_mip)
+            pre += bytes.fromhex("41bd") + struct.pack("<I", remaining)
         pre += regs_code
         post = bytes.fromhex("4881c4e00000005e5f415d5b5dc3")
         if ret_elf is not None:
@@ -502,7 +494,43 @@ def execute(scene, iats, patches, dll_path):
     dll.fixture_retire_backing(base, b1)
     assert dll.fixture_upload_state(base, b1, st) == 0, "retired backing keeps no layout state"
     print("plane release / backing retire: slices dropped before the shell dies, layout state cleared: pass", flush=True)
+
+    # F: real FP32 layout for a 4096-byte kind-10 row, followed
+    # by the real RawImage update thunk on explicit pitched mip records.
+    put(DESC, desc(256, 1, 0x02, 2))
+    fp = dll.fixture_make_backing(base, base + DESC)
+    assert fp >= base + heap
+    put(CTX + 24, struct.pack("<I", 10))
+    assert call(edge.MAP_SITE, dict(rdi=mapdesc(fp), rbx=base + CTX), dimensions=(256, 1), base_mip=1) & 0xFF == 1
+    ptr = u64(MAPDESC)
+    assert u32(MAPDESC + 8) == u32(MAPDESC + 12) == 2048
+    probe = MAPDESC + 0x180
+    call(edge.SIZE_SITE, dict(rax=base + probe, rdx=0, rcx=999, rbx=base + CTX, rsi=ptr))
+    assert u64(probe + 0x10) == 2048, "size hook publishes the owning native lease span"
+    call(edge.SIZE_SITE, dict(rax=base + probe, rdx=0, rcx=999, rbx=base + CTX, rsi=0))
+    assert u64(probe + 0x10) == 999, "stock size remains unchanged"
+    C.memmove(ptr, pattern(4, 2048), 2048)
+    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1), ret_elf=0x01A1B7F5) == MARK | 2
+    assert read(fp, 1, 2048) == pattern(4, 2048)
+    FMT, DATA, RECORDS, PIXELS = 0x0B02_0400, 0x0B02_0500, 0x0B02_0600, 0x0B04_0000
+    put(PLANES, struct.pack("<Q", fp) + b"\0" * 0x28)
+    put(SHELL + 0x44, bytes([2, 1]))
+    q(SHELL + 0x58, base + FMT)
+    put(FMT + 8, struct.pack("<IIQ", 10, 0x1002, base + G(0x01A1D5F0)))
+    vt = G(0x0A3E5C50)
+    q(vt + 0xb8, base + G(0x08CF9840))
+    put(DATA, struct.pack("<IIBBHHH", 10, 0, 1, 2, 2, 0, 0))
+    q(DATA + 0x10, base + RECORDS)
+    for mip, n in enumerate((4096, 2048)):
+        pixels = PIXELS + 0x20000 * mip
+        put(pixels, pattern(5 + mip, n) + b"\xff" * 19)
+        put(RECORDS + 32 * mip, struct.pack("<IIQQQ", 256 >> mip, 1, n + 19, n, base + pixels))
+    call(edge.RAW_SITE, dict(rax=base + vt, rdi=base + SHELL, rsi=base + DATA))
+    for mip, n in enumerate((4096, 2048)):
+        assert read(fp, mip, n) == pattern(5 + mip, n)
+    print("FP32 map/published span, nonzero mip origin, and pitched RawImage update: pass", flush=True)
     assert not traps, traps
+    dll.fixture_retire_all(base)
     dll.fixture_shutdown()
 
 
@@ -538,7 +566,7 @@ def integrated_attach(base_pe):
         target, thunk = detour(elf)
         assert bytes.fromhex('0f0b') in thunk, hex(elf)  # every edge keeps its focused stop
     assert image.get_data(pe(0x00AC3A23), 5) == bytes.fromhex('0f0b909090')
-    print("full offline attach: five UI texture imports, six edges installed, RawImage stock continuation, TXD UD2 intact", flush=True)
+    print(f"full offline attach: {len(edge.EXPORTS)} imports, {len(edge.WINDOWS)} edges, RawImage stock continuation, TXD UD2 intact", flush=True)
 
 
 def edges_x64(scene, iats, patches):

@@ -1,6 +1,6 @@
 """Hooks for the Scaleform menu-texture source upload (arena-host/src/startup_ui_texture.rs).
 
-Five windows, all byte-checked against the stock bytes before anything is appended:
+All windows are byte-checked against stock before anything is appended:
 
 * RAW    01A1BE06  ImageData virtual update. 0 replays the original vcall with its exact return
                    PC, 1 rejoins cleanup after actual native submit; other results stop.
@@ -21,6 +21,9 @@ Five windows, all byte-checked against the stock bytes before anything is append
                     stock body always replays afterwards (stock only clears the context).
 * RETIRE  01A1A0F0  entry of the Scaleform plane release; drops leases of a shell that dies mid-map.
                     Stock always replays afterwards.
+* SIZE    01A1C6FB  Publish the actual byte span for a native mapped plane; leave stock span alone.
+* RECT    01C34714  Consume a glyph's CPU rows and destination rect for a native map; otherwise replay.
+* ATLAS   08EE288B  Flush staged A8 glyph rectangles; stock texture lookup and cleanup stay in place.
 """
 
 from pathlib import Path as _SV_Path
@@ -45,7 +48,22 @@ EXPORT_UNMAP = b"skylinevice_ui_texture_unmap"
 EXPORT_RETIRE = b"skylinevice_ui_texture_retire"
 EXPORT_ABORT = b"skylinevice_ui_texture_abort_map"
 EXPORT_RAW = b"skylinevice_ui_texture_raw_update"
-EXPORTS = (EXPORT_MAP, EXPORT_UNMAP, EXPORT_RETIRE, EXPORT_ABORT, EXPORT_RAW)
+EXPORT_SIZE = b"skylinevice_ui_texture_plane_size"
+EXPORT_RECT = b"skylinevice_ui_texture_glyph_rect"
+EXPORT_ATLAS = b"skylinevice_ui_texture_atlas_rects"
+EXPORTS = (EXPORT_MAP, EXPORT_UNMAP, EXPORT_RETIRE, EXPORT_ABORT, EXPORT_RAW, EXPORT_SIZE, EXPORT_RECT, EXPORT_ATLAS)
+SIZE_SITE = sym("PublishScaleformMappedCpuPlaneSize")  # 01A1C6FB
+SIZE_BYTES = "48894c1010"  # mov [rax+rdx+10h],rcx
+RECT_SITE = sym("WriteScaleformMappedGlyphRect")  # 01C34714
+RECT_BYTES = "4d8b7e204d85ff"  # mov r15,[r14+20h]; test r15,r15
+RECT_END = RECT_SITE + 0x5A  # 01C3476E: canary and stock epilogue
+RECT_ANCHORS = ((RECT_SITE + 0x47, "e8e0303307"), (RECT_END, "488b0533587b08"))
+ATLAS_SITE = sym("FlushScaleformCpuAtlasRects")  # 08EE288B
+ATLAS_BYTES = "4989c4488b4028"
+ATLAS_END = ATLAS_SITE + 0x47  # 08EE28D2: clear entry's pending count
+ATLAS_ANCHORS = ((ATLAS_SITE - 0xCC, "c4c17811441f08"),  # copy source pitch/span to update record
+                 (ATLAS_SITE - 0xA2, "4989441f18"),    # write offset source pointer
+                 (ATLAS_END, "c7436c00000000"))
 RAW_SITE = sym("UpdateScaleformTextureFromCpuImageData")
 RAW_BYTES = "ff90b8000000"
 RAW_ANCHORS = (
@@ -75,7 +93,9 @@ ENTRIES = (
     (sym("FinishScaleformPlaneWrite"), "554889e55350", "unmap", "map-context unmap (push rbp; mov rbp,rsp; push rbx; push rax)"),
     (sym("UiTextureRetire"), "554889e54157", "retire", "Scaleform plane release (push rbp; mov rbp,rsp; push r15)"),
 )
-WINDOWS = ((MAP_SITE, MAP_BYTES), (ABORT_SITE, ABORT_BYTES), (EARLY_SITE, EARLY_BYTES), (RAW_SITE, RAW_BYTES)) + tuple((e, w) for e, w, _, _ in ENTRIES)
+WINDOWS = ((MAP_SITE, MAP_BYTES), (ABORT_SITE, ABORT_BYTES), (EARLY_SITE, EARLY_BYTES),
+           (RAW_SITE, RAW_BYTES), (SIZE_SITE, SIZE_BYTES), (RECT_SITE, RECT_BYTES),
+           (ATLAS_SITE, ATLAS_BYTES)) + tuple((e, w) for e, w, _, _ in ENTRIES)
 # The native mapper uses stock loop live-ins that the overwritten call does
 # not carry. Pin their definitions independently of the actual patch window.
 _MAP_ANCHORS = (
@@ -88,11 +108,11 @@ _MAP_ANCHORS = (
 
 def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying every window against the stock bytes."""
-    for elf, window in WINDOWS + _MAP_ANCHORS + RAW_ANCHORS + ABORT_ANCHORS:
+    for elf, window in WINDOWS + _MAP_ANCHORS + RAW_ANCHORS + ABORT_ANCHORS + RECT_ANCHORS + ATLAS_ANCHORS:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected ui-texture bytes at ELF {elf:#010x}")
-    iats = dict(zip(("map", "unmap", "retire", "abort", "raw"), map(export_iat_rva, EXPORTS), strict=True))
+    iats = dict(zip(("map", "unmap", "retire", "abort", "raw", "size", "rect", "atlas"), map(export_iat_rva, EXPORTS), strict=True))
     base = scene_code_rva + len(scene_code)
     fragment, patches = bytearray(), []
 
@@ -104,7 +124,7 @@ def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     t.emit("488bb42400020000")              # RSI = saved-register frame (desc pointer is its saved RDI)
     t.emit("4889da")                        # RDX = map context (RBX)
     t.emit("8b8d68ffffff4429e9")            # ECX = total levels - R13D (level ordinal)
-    t.emit("4c8b8540ffffff")                # R8 = stock plane width (low) and height (high)
+    t.emit("4c8d8540ffffff")                # R8 = address of stock plane dimensions
     t.emit("448b4d8c")                      # R9D = requested base level
     t.call("map")
     t.emit("85c0")
@@ -170,6 +190,54 @@ def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     t.emit("50")
     t.rel("488d05", t.site + len(bytes.fromhex(RAW_BYTES)))
     t.emit("48870424ffa0b8000000")          # restore RAX, jmp [rax+B8] with original return word
+    fragment.extend(t.finish())
+
+    # 08EDB780 doesn't report a byte span for the title's FP32 extension.
+    # Publish the actual CPU span only for a lease claimed by our map; keep
+    # the original RCX value for every stock map.
+    entry = base + len(fragment)
+    t = _Thunk(entry, _pe(SIZE_SITE), SIZE_BYTES, iats)
+    patches.append((_pe(SIZE_SITE), SIZE_BYTES, entry, b"\xe9"))
+    t.emit("4889df4889f24889ce")             # RDI=ctx RBX, RSI=stock size RCX, RDX=plane pointer RSI
+    t.call("size")
+    t.emit("4c8b9c240002000049894338")     # write result to saved RCX (not RAX)
+    t.restore()
+    t.replay()
+    fragment.extend(t.finish())
+
+    entry = base + len(fragment)
+    t = _Thunk(entry, _pe(RECT_SITE), RECT_BYTES, iats)
+    patches.append((_pe(RECT_SITE), RECT_BYTES, entry, b"\xe9"))
+    t.image()
+    t.emit("4c89f64889da66490f7ec0")       # RSI=entry R14, RDX=source RBX, ECX=pitch, R8=packed XMM0
+    t.call("rect")
+    t.emit("85c0")
+    t.rel("0f84", "stock")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(RECT_END)
+    t.at("stock")
+    t.restore()
+    t.replay()
+    fragment.extend(t.finish())
+
+    entry = base + len(fragment)
+    t = _Thunk(entry, _pe(ATLAS_SITE), ATLAS_BYTES, iats)
+    patches.append((_pe(ATLAS_SITE), ATLAS_BYTES, entry, b"\xe9"))
+    t.image()
+    t.emit("4c8b45a04889c64889da")             # R8=[rbp-60h] source plane, RSI=texture RAX, RDX=entry RBX
+    t.emit("488b8d48ffffff488b8920100000")     # RCX=cache->updates
+    t.call("atlas")
+    t.emit("85c0")
+    t.rel("0f84", "stock")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(ATLAS_END)                        # queue/count cleanup, no stock map lock taken
+    t.at("stock")
+    t.restore()
+    t.replay()
     fragment.extend(t.finish())
 
     # --- entry hooks: native side effect, then the stock window always replays

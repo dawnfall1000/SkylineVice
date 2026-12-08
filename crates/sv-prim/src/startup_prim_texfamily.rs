@@ -108,9 +108,15 @@ pub mod formats {
     /// being refused until a caller needs them and their readers are proven.
     const SWIZZLED_SAMPLED_CODES: &[u8] = &[0x57];
 
+    // Scaleform HAL descriptors at 09EF8BD0 advertise these ordinary BC
+    // sampled images. Geometry and format come from the shared table.
+    const SCALEFORM_BC_CODES: &[u8] = &[0x47, 0x4a, 0x4d, 0x62];
+
     /// Mapping-aware table lookup used by the image and view builders of this owner.
     pub fn engine_format_to_vk_mapped(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
-        if view_mode != 0 || !OWNER_CODES.contains(&code) {
+        let scaleform_bc = SCALEFORM_BC_CODES.contains(&code)
+            && super::SCALEFORM_TARGET_LANE.with(|c| c.get());
+        if view_mode != 0 || !(OWNER_CODES.contains(&code) || scaleform_bc) {
             return None;
         }
         sv_vkcore::vk_formats::engine_format_to_vk(code, view_mode)
@@ -1124,6 +1130,11 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             }
         }
         if !f.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE) {
+            return Ok(None);
+        }
+        if SCALEFORM_TARGET_LANE.with(|c| c.get())
+            && !standalone_color && !f.contains(vk::FormatFeatureFlags::TRANSFER_DST)
+        {
             return Ok(None);
         }
         let mut usage = vk::ImageUsageFlags::SAMPLED;
