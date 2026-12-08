@@ -1,10 +1,13 @@
 """Row-180 post-hair G1 exact producer, alias, retirement and gated-reader cuts.
 
-C01 owns its embedded and explicit views through the CPU state recorder.
-C23 builds its own eight startup/empty-frame reader cuts (access, semantic bind,
-state enumeration; see attach_ps5_row180_ph_g1_readers._C23) and keeps the four
-nonempty-work guards as focused traps. C05 still requires companion reader
-coverage and remains disabled.
+C01 owns its embedded and explicit views through the CPU state recorder (kept by
+the cut-rework phase 2 as a class-4 cluster: its readers feed the compute
+dispatch-state flush 000500F0). C05 still requires companion reader coverage and
+remains disabled.
+C23 (phase 2): stock 025D58D0/0135DB40 create its records through the shared
+owners; no producer, retirement or reader cut is left. Group "C23" installs only
+the four nonempty-work guards, which stop by name when the cell's record is
+native (the function then reaches console calls).
 A nonzero semantic, mode bit or feature flag is not an occupancy gate.
 """
 
@@ -26,10 +29,10 @@ import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
-from installers.sched.attach_ps5_row180_ph_g1_readers import build_c01_readers, build_c23_readers
+from installers.sched.attach_ps5_row180_ph_g1_readers import build_c01_readers
 
 _SYMBOLS = {op: f"skylinevice_{op}_row180_ph_g1".encode()
-            for op in ("prepare", "publish", "retire", "status", "read", "read_c23")}
+            for op in ("prepare", "publish", "retire", "status", "read")}
 EXPORTS = tuple(_SYMBOLS.values())
 
 # root and alias CALL VAs/bytes; (count, stride, format), alias descriptor RBP disp.
@@ -40,7 +43,7 @@ _PAIRS = (
     (sym("Row180PhG1PairsAnchor7"), "e8a0d70ffc", sym("Row180PhG1PairsSite8"), "e8a459e8fa", 0x60000, 16, 0xff, -0x1440),
     (sym("Row180PhG1PairsAnchor9"), "e86dd70ffc", sym("Row180PhG1PairsSite10"), "e88059e8fa", 0x18040, 16, 0xff, -0x1440),
 )
-_GROUPS = {"C01": (0, 1), "C05": (2,), "C23": (3, 4)}
+_GROUPS = {"C01": (0, 1), "C05": (2,), "C23": ()}  # C23: nonempty guards only
 
 # One alias and then one root for each pair. A root with an unconditional
 # stock destructor is skipped only on native retirement. Null-tested loads
@@ -75,8 +78,7 @@ REQUIRED_READER_CUTS = {
         sym("Row180PhG1ReadersForwardedSite43"), sym("Row180PhG1ReadersForwardedSite45"), sym("Row180PhG1ReadersForwardedSite46"))),
     "C05": frozenset((sym("Row180PhG1RequiredReaderCutsSite57"), sym("Row180PhG1RequiredReaderCutsSite58"), sym("Row180PhG1RequiredReaderCutsSite59"), sym("Row180PhG1RequiredReaderCutsSite60"),
         sym("Row180PhG1RequiredReaderCutsSite61"), sym("Row180PhG1RequiredReaderCutsSite62"), sym("Row180PhG1RequiredReaderCutsSite63"))),
-    "C23": frozenset((sym("Row180PhG1ReadersC23Site77"), sym("Row180PhG1ReadersC23Site78"), sym("Row180PhG1ReadersC23Site79"), sym("Row180PhG1ReadersC23Site80"), sym("Row180PhG1ReadersC23Site81"),
-        sym("Row180PhG1ReadersC23Site82"), sym("Row180PhG1ReadersC23Site83"), sym("Row180PhG1ReadersC23ResumeSite89"))),
+    "C23": frozenset(),
 }
 
 # Exact dataflow windows: verify construction, original failure, and occupancy.
@@ -218,7 +220,7 @@ def _build(scene_rva, export_iat_rva, read_bytes, groups):
         code.extend(t.finish())
 
     for index, site, original in _NONEMPTY:
-        if index not in indices:
+        if "C23" not in groups:
             continue
         t = begin(site, original)
         call(t, "status", index)
@@ -232,11 +234,6 @@ def _build(scene_rva, export_iat_rva, read_bytes, groups):
         missing = REQUIRED_READER_CUTS["C01"] - covered
         if missing:
             raise ValueError(f"C01 reader compiler omitted {sorted(missing)}")
-    if "C23" in groups:
-        covered = build_c23_readers(begin, check, code, _pe)
-        missing = REQUIRED_READER_CUTS["C23"] - covered
-        if missing:
-            raise ValueError(f"C23 reader compiler omitted {sorted(missing)}")
     return patch, code
 
 
