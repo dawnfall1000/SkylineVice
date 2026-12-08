@@ -270,7 +270,10 @@ impl Native for Device {
             vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE,
         );
         let copy = (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE);
-        let recorded = crate::startup_output::deferred_recorder(self.image, self.ctx, &mut |rec| {
+        // r138: the legacy deferred recorder proves a live console context; with none
+        // ([fs:0-0x28] == 0) the upload records on the active native recording, like the
+        // other context-free owners (skin flush, spline bake).
+        let mut work = |rec: &mut crate::startup_reader_chokes::Recording<'_>| -> Result<()> {
             (rec.retain)(lease.clone())?;
             barrier(rec, any, copy);
             // SAFETY: outside rendering (deferred_recorder), TRANSFER_DST buffer,
@@ -278,7 +281,12 @@ impl Native for Device {
             unsafe { rec.device.cmd_update_buffer(rec.command, buffer, binding.offset, bytes) };
             barrier(rec, copy, any);
             Ok(())
-        })?;
+        };
+        let recorded = if self.ctx == 0 {
+            crate::startup_reader_chokes::try_with_recording(self.image, &mut work)?
+        } else {
+            crate::startup_output::deferred_recorder(self.image, self.ctx, &mut work)?
+        };
         ensure!(recorded, "no active regular recording for the C25 constant upload");
         Ok(())
     }
