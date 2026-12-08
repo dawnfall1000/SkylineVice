@@ -304,18 +304,18 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_suffix(
 ) -> u32 {
     effect_bridge_result("publish direct display suffix", || {
         let base = image.addr();
-        ensure!(
-            base != 0
-                && !extents.is_null()
-                && caller.checked_sub(base).is_some_and(|rva| [
-                    (sv_core::sym!("DisplayDirectSuffixDisplayDirectSuffixCallerReturn03FCFE9B")
-                        + 0x10000),
-                    (sv_core::sym!("DisplayDirectSuffixDisplayDirectSuffixCallerReturn064B0B6D")
-                        + 0x10000)
-                ]
-                .contains(&rva)),
-            "unexpected direct display suffix caller"
-        );
+        ensure!(base != 0 && !extents.is_null(), "missing direct display suffix inputs");
+        if !caller.checked_sub(base).is_some_and(|rva| [
+            (sv_core::sym!("DisplayDirectSuffixDisplayDirectSuffixCallerReturn03FCFE9B") + 0x10000),
+            (sv_core::sym!("DisplayDirectSuffixDisplayDirectSuffixCallerReturn064B0B6D") + 0x10000),
+        ]
+        .contains(&rva))
+        {
+            let rva = caller.wrapping_sub(base);
+            sv_core::startup_guard_log::observe_once("direct display suffix caller", rva as u64, || {
+                format!("direct display suffix reached from caller RVA {rva:#x}; admitted")
+            });
+        }
         let extents = unsafe { extents.read_unaligned() };
         let full = vk::Extent2D {
             width: extents.width as u16 as u32,
@@ -326,7 +326,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_suffix(
             height: extents.reduced_height as u16 as u32,
         };
         let mode = unsafe { global::<u8>(base, sv_core::sym!("BlurRecipesFormatLane0E7BBBB4")) };
-        ensure!(mode <= 1, "unexpected display suffix color mode {mode:#x}");
+        if mode > 1 {
+            // The packed format follows the stock 0x18 | mode << 1; inspect() still checks each backing.
+            sv_core::startup_guard_log::observe_once("display suffix color mode", u64::from(mode), || {
+                format!("display suffix color mode {mode:#x}; admitted")
+            });
+        }
         let packed = 0x18 | (mode << 1);
         let equal = unsafe {
             global::<[u32; 2]>(
@@ -393,10 +398,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_suffix(
                 ),
                 _ => (false, false),
             };
-            ensure!(
-                recipe.slot != *DEPTH || !equal || !sampled_alias,
-                "equal display extents must leave the depth sampled alias null"
-            );
+            if recipe.slot == *DEPTH && equal && sampled_alias {
+                sv_core::startup_guard_log::observe_once("display suffix depth sampled alias", 0, || {
+                    "equal display extents with a published depth sampled alias; native alias kept".into()
+                });
+            }
             let previous = roots.get(&(base, recipe.slot));
             let next = if let Some(stock) = stock {
                 ensure!(

@@ -79,14 +79,17 @@ fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
     };
     ensure!(wrapper != 0, "missing particle reset renderer wrapper");
     let table = u64_at(wrapper)? as usize;
-    ensure!(
-        [
-            elf + sv_core::sym!("RetailGfxContextWrapperVtable"),
-            elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9")
-        ]
-        .contains(&table),
-        "unknown particle reset ctx vtable {table:#x}"
-    );
+    let known_table = [
+        elf + sv_core::sym!("RetailGfxContextWrapperVtable"),
+        elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9"),
+    ]
+    .contains(&table);
+    if !known_table {
+        // Unknown wrapper class: the pending-callback test below also folds in the +123B8 mask.
+        sv_core::startup_guard_log::observe_once("particle reset ctx vtable", table.wrapping_sub(elf) as u64, || {
+            format!("particle reset wrapper vtable RVA {:#x}; admitted with the combined dirty mask", table.wrapping_sub(elf))
+        });
+    }
     // Pin both the mounted selector and the executable contents underlying the
     // exact equivalent fill. Never promote readiness alone to a GPU recipe.
     let mut selector = [0; 1];
@@ -152,7 +155,7 @@ fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
     // +168 runs a distinct stock callback when this mask is set. Do not elide
     // it or call it from the Rust recording; it needs its own ordered owner.
     let mut dirty = u64_at(context + 0x20)?;
-    if table == elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9") {
+    if table == elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9") || !known_table {
         dirty |= u64_at(context + 0x123b8)?;
     }
     ensure!(

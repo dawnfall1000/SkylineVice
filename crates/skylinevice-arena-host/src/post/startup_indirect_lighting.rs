@@ -139,7 +139,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_indirect_lighting_selectors(
             } else if selected == Some(TRACING.variants[bvh8 as usize].1) {
                 (2, &[&TRACING, &DENOISING])
             } else {
-                anyhow::bail!("unexpected stock indirect lighting effect selection");
+                let rva = selected.unwrap_or(usize::MAX);
+                sv_core::startup_guard_log::observe_once("indirect lighting effect selection", rva as u64, || {
+                    format!("indirect lighting lookup selected effect name RVA {rva:#x} (bvh8 {bvh8}); original lookup runs")
+                });
+                return Ok(0);
             };
         let slot = |offset: usize| unsafe { image.add(ELF_TO_PE + offset) };
         let owned = |declaration: &Declaration| unsafe {
@@ -149,11 +153,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_indirect_lighting_selectors(
                 != 0
         };
         if declarations.iter().any(|declaration| owned(declaration)) {
-            ensure!(
-                !selectors_are_native(group)
-                    && declarations.iter().all(|declaration| owned(declaration)),
-                "partial stock SR effect ownership"
-            );
+            if selectors_are_native(group) || !declarations.iter().all(|declaration| owned(declaration)) {
+                sv_core::startup_guard_log::observe_once("indirect lighting partial stock ownership", group as u64, || {
+                    format!("indirect lighting group {group} has stock effect slots beside native selectors or a partial stock group; original lookup runs")
+                });
+            }
             return Ok(0);
         }
         let generation = full_effects()?;
@@ -162,10 +166,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_indirect_lighting_selectors(
         for (declaration, receipt) in declarations.iter().zip(&mut receipts) {
             let name = declaration.variants[bvh8 as usize].0;
             if catalog.effect(name).is_none() {
-                ensure!(
-                    !selectors_are_native(group),
-                    "mounted indirect lighting effect disappeared"
-                );
+                if selectors_are_native(group) {
+                    sv_core::startup_guard_log::observe_once("indirect lighting effect unmounted", group as u64, || {
+                        format!("mounted {name} disappeared with native selectors published; original lookup runs")
+                    });
+                }
                 return Ok(0);
             }
             *receipt = resolve(catalog, name, declaration.selectors)?;

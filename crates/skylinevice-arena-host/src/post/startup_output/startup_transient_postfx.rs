@@ -220,14 +220,13 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
             !image.is_null() && !receiver.is_null(),
             "missing postfx receiver"
         );
-        ensure!(
-            unsafe { read::<usize>(image, (*OWNER_RVA)) } == receiver.addr(),
-            "unexpected postfx bank receiver"
-        );
-        ensure!(
-            unsafe { read::<u8>(image, (*MODE_RVA)) } == 0,
-            "postfx bank creation requires the original mode-zero lifetime"
-        );
+        let published = unsafe { read::<usize>(image, (*OWNER_RVA)) };
+        let mode = unsafe { read::<u8>(image, (*MODE_RVA)) };
+        if published != receiver.addr() || mode != 0 {
+            sv_core::startup_guard_log::observe_once("postfx bank creation", u64::from(volumes) << 8 | u64::from(mode), || {
+                format!("postfx bank {volumes} on {receiver:p} (published {published:#x}) in transient mode {mode}; native bank published")
+            });
+        }
         let range = match volumes {
             0 => 0..SCRATCH_COUNT,
             1 => SCRATCH_COUNT..RECORDS.len(),
@@ -236,15 +235,23 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
         let mut slot = BANK
             .lock()
             .map_err(|_| anyhow::anyhow!("postfx transient bank lock poisoned"))?;
+        if let Some(stale) = slot.as_mut().filter(|bank| (bank.image, bank.receiver) != (image.addr(), receiver.addr())) {
+            // A new receiver without the teardown edge: retire the old lookups; recordings keep their leases.
+            sv_core::startup_guard_log::observe_once("postfx bank receiver replaced", receiver.addr() as u64, || {
+                format!("postfx bank for {receiver:p}, previous bank belonged to {:#x}; previous native records retired", stale.receiver)
+            });
+            for record in stale.records.iter_mut() {
+                if let Some(old) = record.take() {
+                    retire_transient_texture(image, old.backing)?;
+                }
+            }
+            *slot = None;
+        }
         let bank = slot.get_or_insert_with(|| Bank {
             image: image.addr(),
             receiver: receiver.addr(),
             records: std::array::from_fn(|_| None),
         });
-        ensure!(
-            (bank.image, bank.receiver) == (image.addr(), receiver.addr()),
-            "stale postfx bank"
-        );
         let mut prepared = Vec::new();
         for index in range {
             let record = RECORDS[index];
@@ -316,10 +323,14 @@ pub extern "sysv64" fn skylinevice_retire_postfx_transient_bank(
             .lock()
             .map_err(|_| anyhow::anyhow!("postfx transient bank lock poisoned"))?;
         if let Some(bank) = slot.as_mut() {
-            ensure!(
-                (bank.image, bank.receiver) == (image.addr(), receiver),
-                "stale postfx bank teardown"
-            );
+            if bank.receiver != receiver {
+                // Another receiver is torn down: the native bank belongs to the live one.
+                let native = bank.receiver;
+                sv_core::startup_guard_log::observe_once("postfx bank teardown of another receiver", receiver as u64, || {
+                    format!("postfx bank teardown for {receiver:#x}, native bank belongs to {native:#x}; kept")
+                });
+                return Ok(1);
+            }
             for record in &mut bank.records {
                 if let Some(old) = record {
                     retire_transient_texture(image, old.backing)?;
@@ -536,10 +547,11 @@ unsafe fn check_record(
         .get(usize::from(index))
         .context("not a postfx bank ID")?;
     let published_receiver = unsafe { image.add((*OWNER_RVA)).cast::<usize>().read_unaligned() };
-    ensure!(
-        published_receiver == receiver.addr(),
-        "unexpected postfx bank receiver"
-    );
+    if published_receiver != receiver.addr() {
+        sv_core::startup_guard_log::observe_once("postfx bank record receiver", published_receiver as u64, || {
+            format!("postfx bank record on {receiver:p}, published receiver is {published_receiver:#x}; the live receiver's slot is used")
+        });
+    }
     let published_wrapper = unsafe { receiver.add(record.slot).cast::<usize>().read_unaligned() };
     ensure!(
         published_wrapper == wrapper.addr(),

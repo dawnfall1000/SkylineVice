@@ -122,26 +122,33 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_mosaic(image: *mut u8)
         ensure!(!image.is_null(), "missing Mosaic title image");
         let mut active = OWNER.lock().ok().context("Mosaic owner lock poisoned")?;
         if unsafe { image.add(RECEIVER).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(
-                active.is_none(),
-                "conflicting stock and native Mosaic owners"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("conflicting stock and native Mosaic owners", 0, || {
+                    "conflicting stock and native Mosaic owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT) {
-            ensure!(active.is_none(), "mounted Mosaic disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("mounted Mosaic disappeared", 0, || {
+                    "full FXDB no longer lists Mosaic while a native owner exists; stock path runs".into()
+                });
+            }
             // Stock still performs its two semantic lookups on a null effect
             // result and leaves its technique byte untouched on that path.
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
-        if let Some(owner) = active.as_ref() {
-            ensure!(
-                owner.image == image.addr() && std::ptr::eq(owner.readiness.catalog(), mounted),
-                "Mosaic mounted generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|owner| !(owner.image == image.addr() && std::ptr::eq(owner.readiness.catalog(), mounted))) {
+            // A new image or mounted catalog without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("Mosaic mounted generation changed", 0, || {
+                "Mosaic mounted generation changed; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let readiness = full.prepare_effect(EFFECT)?;
             ensure!(
                 std::ptr::eq(readiness.catalog(), mounted),
@@ -186,10 +193,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_mosaic(
         let Some(owner) = active.as_mut() else {
             return Ok(0);
         };
-        ensure!(
-            owner.image == image.addr(),
-            "Mosaic configuration image changed"
-        );
         let passes = owner.passes()?;
         let word = |offset| unsafe { image.add(offset).cast::<u16>().read_unaligned() };
         let mut tail = [0; 16];
@@ -219,10 +222,9 @@ pub extern "sysv64" fn skylinevice_retire_startup_mosaic(image: usize) -> u32 {
     effect_bridge_result("startup Mosaic reset", || {
         ensure!(image != 0, "missing Mosaic reset image");
         let mut active = OWNER.lock().ok().context("Mosaic owner lock poisoned")?;
-        let Some(owner) = active.as_ref() else {
+        let Some(_) = active.as_ref() else {
             return Ok(0);
         };
-        ensure!(owner.image == image, "Mosaic reset image changed");
         let retired = active.take();
         skylinevice_startup_mosaic_native.store(0, Ordering::Release);
         drop(active);

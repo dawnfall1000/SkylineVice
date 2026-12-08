@@ -70,10 +70,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_recipes(image: *c
             return Ok(0);
         }
         let inputs = blur_recipe_inputs()?;
-        ensure!(
-            inputs.receiver == receiver.addr(),
-            "BlurFilters receiver changed"
-        );
+        if inputs.receiver != receiver.addr() {
+            sv_core::startup_guard_log::observe_once("BlurFilters configuration receiver", receiver.addr() as u64, || {
+                format!("BlurFilters configurations for receiver {:#x}, native declaration is {:#x}; built from the native declaration", receiver.addr(), inputs.receiver)
+            });
+        }
         let lane = usize::from(unsafe { image.add(*FORMAT_LANE).read() });
         ensure!(lane < 2, "invalid BlurFilters format lane");
         let mut published = WARMUP
@@ -81,15 +82,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_recipes(image: *c
             .ok()
             .context("blur configuration lock poisoned")?;
         if let Some(previous) = &*published {
-            ensure!(
-                previous.image == image.addr()
-                    && previous.receiver == inputs.receiver
-                    && previous.format_lane == lane
-                    && previous.parent_key == inputs.color_key
-                    && Arc::ptr_eq(&previous.readiness, &inputs.readiness),
-                "BlurFilters configuration generation changed"
-            );
-            return Ok(1);
+            if previous.image == image.addr()
+                && previous.receiver == inputs.receiver
+                && previous.format_lane == lane
+                && previous.parent_key == inputs.color_key
+                && Arc::ptr_eq(&previous.readiness, &inputs.readiness)
+            {
+                return Ok(1);
+            }
+            sv_core::startup_guard_log::observe_once("BlurFilters configuration generation", lane as u64, || {
+                format!("BlurFilters configurations re-requested with lane {lane} or a new declaration; matrix rebuilt")
+            });
         }
 
         let matrix = build_configurations(&inputs, FORMAT_PAIRS, lane)?;

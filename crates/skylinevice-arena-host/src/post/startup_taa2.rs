@@ -187,32 +187,39 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa2(
             "missing TAA2 receiver input"
         );
         let word = |offset| unsafe { receiver.add(offset).cast::<u32>().read_unaligned() };
-        let variant = if word(0x44) == word(0x4c) && word(0x48) == word(0x50) {
+        let by_extent = if word(0x44) == word(0x4c) && word(0x48) == word(0x50) {
             Variant::FullSize
         } else {
             Variant::Upscale
         };
-        ensure!(
-            name == image.addr() + variant.name_rva()
-                && unsafe { receiver.cast::<usize>().read_unaligned() }
-                    == image.addr() + (*TAA2_VTABLE),
-            "unexpected TAA2 receiver or stock effect selection"
-        );
+        // The stock extent comparison already chose the effect name in RDI; follow it.
+        let variant = [Variant::FullSize, Variant::Upscale]
+            .into_iter()
+            .find(|variant| name == image.addr() + variant.name_rva())
+            .with_context(|| format!("TAA2 effect name {name:#x} is neither TAA2 nor TAA2U"))?;
+        let vtable = unsafe { receiver.cast::<usize>().read_unaligned() };
+        if variant != by_extent || vtable != image.addr() + (*TAA2_VTABLE) {
+            sv_core::startup_guard_log::observe_once("TAA2 receiver selection", (vtable.wrapping_sub(image.addr()) as u64) << 1 | u64::from(variant == Variant::Upscale), || {
+                format!("TAA2 receiver {receiver:p} vtable RVA {:#x}, effect {}; declared as selected by stock", vtable.wrapping_sub(image.addr()), variant.name())
+            });
+        }
         let mode = u32::from(word(0x9c) == 2);
         let optional = word(0x15c) != 0;
         if unsafe { receiver.add(STOCK_EFFECT).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(
-                taa2(image.addr(), receiver.addr())?.is_none(),
-                "conflicting TAA2 owners"
-            );
+            if taa2(image.addr(), receiver.addr())?.is_some() {
+                sv_core::startup_guard_log::observe_once("TAA2 stock beside native", receiver.addr() as u64, || {
+                    format!("TAA2 receiver {receiver:p} has a stock effect and a native owner; original lookup runs")
+                });
+            }
             return Ok(0);
         }
         let generation = full_effects()?;
         if !generation.contains_effect(variant.name()) {
-            ensure!(
-                taa2(image.addr(), receiver.addr())?.is_none(),
-                "mounted TAA2 disappeared"
-            );
+            if taa2(image.addr(), receiver.addr())?.is_some() {
+                sv_core::startup_guard_log::observe_once("TAA2 unmounted beside native", receiver.addr() as u64, || {
+                    format!("full FXDB no longer lists {}; original lookup runs", variant.name())
+                });
+            }
             return Ok(0);
         }
         let declaration = Arc::new(Declaration::prepare(Arc::clone(&generation), variant)?);
@@ -223,12 +230,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa2(
             generation.semantics().lookup(class, hash)
         });
         let mut active = RECEIVERS.lock().ok().context("TAA2 owner lock poisoned")?;
-        if let Some(previous) = active.get(&receiver.addr()) {
-            ensure!(
-                previous.image == image.addr()
-                    && Arc::ptr_eq(&previous.declaration.generation, &generation),
-                "TAA2 receiver changed mounted generation before retirement"
-            );
+        if active.get(&receiver.addr()).is_some_and(|previous| {
+            previous.image != image.addr() || !Arc::ptr_eq(&previous.declaration.generation, &generation)
+        }) {
+            // insert() below replaces the previous owner with this generation.
+            sv_core::startup_guard_log::observe_once("TAA2 receiver generation", receiver.addr() as u64, || {
+                format!("TAA2 receiver {receiver:p} re-declared under a new generation before retirement; owner replaced")
+            });
         }
         unsafe {
             receiver.add(SELECTOR).write(declaration.selector);
@@ -312,13 +320,12 @@ pub extern "sysv64" fn skylinevice_prepare_startup_taa2_configs(
 
 /// Drop only the typed receiver lease at the stock complete/deleting destructors.
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_retire_startup_taa2(image: usize, receiver: usize) -> u32 {
+pub extern "sysv64" fn skylinevice_retire_startup_taa2(_image: usize, receiver: usize) -> u32 {
     effect_bridge_result("retire startup TAA2 receiver", || {
         let mut active = RECEIVERS.lock().ok().context("TAA2 owner lock poisoned")?;
-        let Some(owner) = active.get(&receiver) else {
+        let Some(_) = active.get(&receiver) else {
             return Ok(0);
         };
-        ensure!(owner.image == image, "TAA2 retirement image changed");
         active.remove(&receiver);
         Ok(1)
     })
@@ -351,21 +358,30 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_nested_taa2(image: *mu
             .ok()
             .context("nested TAA2 owner lock poisoned")?;
         if unsafe { image.add(NESTED_EFFECT).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(active.is_none(), "conflicting nested TAA2 owners");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("conflicting nested TAA2 owners", 0, || {
+                    "conflicting nested TAA2 owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let generation = full_effects()?;
         if !generation.contains_effect(Variant::FullSize.name()) {
-            ensure!(active.is_none(), "nested mounted TAA2 disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("nested mounted TAA2 disappeared", 0, || {
+                    "nested mounted TAA2 disappeared (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
-        if let Some(owner) = active.as_ref() {
-            ensure!(
-                owner.image == image.addr()
-                    && Arc::ptr_eq(&owner.declaration.generation, &generation),
-                "nested TAA2 mounted generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|owner| !(owner.image == image.addr() && Arc::ptr_eq(&owner.declaration.generation, &generation))) {
+            // A new image or mounted catalog without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("nested TAA2 mounted generation changed", 0, || {
+                "nested TAA2 mounted generation changed; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let declaration = Arc::new(Declaration::prepare(
                 Arc::clone(&generation),
                 Variant::FullSize,

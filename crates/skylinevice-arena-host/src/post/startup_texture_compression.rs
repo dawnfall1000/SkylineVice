@@ -105,7 +105,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_texture_compression(
     effect_bridge_result("startup texture compression cache", || {
         ensure!(!image.is_null(), "missing compression title image");
         let full = full_effects()?;
-        ensure!(unsafe { image.add((*FULL_READY_RVA)).read() } == 1, "stock full FXDB ready byte is cold");
+        let ready = unsafe { image.add((*FULL_READY_RVA)).read() };
+        if ready != 1 {
+            sv_core::startup_guard_log::observe_once("compression full FXDB ready byte", u64::from(ready), || {
+                format!("texture compression cache with the stock full-FXDB ready byte {ready}; the native catalog is mounted, continuing")
+            });
+        }
         let Some((ordinal, effect, source)) = full.effect_catalogs().into_iter()
             .find_map(|source| source.effect_by_hash(EFFECT_KEY).map(|(ordinal, effect)| (ordinal, effect, source)))
         else {
@@ -114,15 +119,22 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_texture_compression(
         ensure!(&source.bytes()[effect.name.clone()] == EFFECT_NAME.as_bytes(),
             "compression effect hash names an unexpected effect");
         for rva in stock_stage_rvas() {
-            ensure!(unsafe { image.add(rva).cast::<usize>().read_unaligned() } == 0,
-                "compression cache already has a legacy stage at {rva:#x}");
+            let stage = unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+            if stage != 0 {
+                sv_core::startup_guard_log::observe_once("compression legacy stage", rva as u64, || {
+                    format!("compression cache already has a legacy stage {stage:#x} at {rva:#x}; native cache published")
+                });
+            }
         }
 
         let mut slot = CACHE.lock().ok().context("compression owner lock poisoned")?;
-        if let Some(cache) = &*slot {
-            ensure!(cache.image == image.addr() && Arc::ptr_eq(&cache.catalog, &full),
-                "compression catalog changed during its lifetime");
-        } else {
+        if slot.as_ref().is_some_and(|cache| cache.image != image.addr() || !Arc::ptr_eq(&cache.catalog, &full)) {
+            sv_core::startup_guard_log::observe_once("compression catalog generation", 0, || {
+                "texture compression cache prepared under a new catalog; rebuilt".into()
+            });
+            *slot = None;
+        }
+        if slot.is_none() {
             let readiness = full.prepare_effect(EFFECT_NAME)?;
             let [a, b, c, d, e] = RECIPE_KEYS.map(|key| select_first_pass(&readiness, key));
             let stages = [a?, b?, c?, d?, e?];

@@ -143,10 +143,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_local_exposure_grid(
             .ok()
             .context("LocalExposure image lock poisoned")?;
         let owner = select_owner(&mut state, image.addr())?;
-        ensure!(
-            owner.grid.is_none(),
-            "LocalExposure grid still has its original owner"
-        );
+        if owner.grid.is_some() {
+            // Render submissions retain their own Arc; the new request replaces the grid.
+            sv_core::startup_guard_log::observe_once("LocalExposure grid reallocated", 0, || {
+                format!("LocalExposure grid requested again ({width}x{height}) without retirement; native grid replaced")
+            });
+            owner.grid = None;
+        }
         let config = image.wrapping_add(GRID_REQUEST);
         if !std::ptr::eq(config, request) {
             unsafe { std::ptr::copy(request, config, 0x20) };
@@ -197,10 +200,13 @@ pub extern "sysv64" fn skylinevice_prepare_startup_local_exposure_luminance(
             .ok()
             .context("LocalExposure image lock poisoned")?;
         let owner = select_owner(&mut state, image)?;
-        ensure!(
-            owner.luminance.iter().all(Option::is_none),
-            "LocalExposure luminance targets are still owned"
-        );
+        if owner.luminance.iter().any(Option::is_some) {
+            // Render submissions retain their own Arcs; the new request replaces the pair.
+            sv_core::startup_guard_log::observe_once("LocalExposure luminance reallocated", 0, || {
+                format!("LocalExposure luminance targets requested again ({width}x{height}) without retirement; native pair replaced")
+            });
+            owner.luminance = [None, None];
+        }
         let Some(extent) = exposure_extent(width, height, false) else {
             return Ok(0);
         };

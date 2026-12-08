@@ -143,10 +143,16 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve(image: *
         if !catalog.contains_effect(EFFECT) {
             return Ok(0);
         }
+        if archive.composition.alpha_resolve.as_ref().is_some_and(|owner| {
+            owner.image != image.addr()
+                || !std::ptr::eq(owner.readiness.catalog(), catalog.effect_catalogs()[1])
+        }) {
+            sv_core::startup_guard_log::observe_once("alphaResolve generation", 0, || {
+                "alphaResolve re-declared under a new catalog generation; native owner rebuilt".into()
+            });
+            *archive.composition.alpha_resolve = None;
+        }
         let owner = if let Some(owner) = archive.composition.alpha_resolve.as_ref() {
-            ensure!(owner.image == image.addr()
-                && std::ptr::eq(owner.readiness.catalog(), catalog.effect_catalogs()[1]),
-                "alphaResolve generation changed");
             owner
         } else {
             let readiness = catalog.prepare_effect(EFFECT)?;
@@ -209,7 +215,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
         let Some(owner) = archive.as_mut().and_then(|archive| archive.composition.alpha_resolve.as_mut()) else {
             return Ok(0);
         };
-        ensure!(owner.image == image.addr(), "alphaResolve recipe owner changed");
         if owner.recipes.is_some() {
             return Ok(1);
         }
@@ -260,16 +265,10 @@ pub(super) fn alpha_resolve_inputs(image: usize) -> Option<Arc<AlphaResolveOwner
 
 /// Match the original renderer teardown preceding the adjacent depth release.
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_retire_startup_alpha_resolve(image: usize) -> u32 {
+pub extern "sysv64" fn skylinevice_retire_startup_alpha_resolve(_image: usize) -> u32 {
     effect_bridge_result("retire alphaResolve CPU owner", || {
         crate::startup_post_services::with_archive(|archive| {
         if let Some(mut archive) = archive {
-            if let Some(owner) = archive.composition.alpha_resolve.as_ref() {
-                ensure!(
-                    owner.image == image,
-                    "alphaResolve retirement owner changed"
-                );
-            }
             *archive.composition.alpha_resolve = None;
         }
         skylinevice_startup_alpha_resolve_native.store(0, Ordering::Release);

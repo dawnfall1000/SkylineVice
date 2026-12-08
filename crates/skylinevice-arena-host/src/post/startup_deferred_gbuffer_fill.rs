@@ -158,10 +158,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
                 .read_unaligned()
         };
         if stock != 0 {
-            ensure!(
-                skylinevice_deferred_gbuffer_fill_native.load(Ordering::Acquire) == 0,
-                "conflicting stock and native G-buffer fill declarations"
-            );
+            if skylinevice_deferred_gbuffer_fill_native.load(Ordering::Acquire) != 0 {
+                sv_core::startup_guard_log::observe_once("G-buffer fill stock beside native", 0, || {
+                    format!("G-buffer fill root {stock:#x} published while the native declaration is live; original lookup runs")
+                });
+            }
             return Ok(0);
         }
         let Some(full) = crate::startup_post_services::mounted_full_effects()? else { return Ok(0) };
@@ -172,10 +173,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
             .ok()
             .context("G-buffer fill declaration lock poisoned")?;
         if !full.contains_effect(EFFECT) {
-            ensure!(slot.is_none(), "mounted G-buffer fill effect disappeared");
+            if slot.is_some() {
+                sv_core::startup_guard_log::observe_once("G-buffer fill unmounted beside native", 0, || {
+                    "full FXDB no longer lists the G-buffer fill effect; original lookup runs".into()
+                });
+            }
             return Ok(0);
         }
-        if slot.is_none() {
+        if slot.as_ref().is_none_or(|owner| owner.declaration.image != image.addr()) {
             let readiness = full.prepare_effect(EFFECT)?;
             ensure!(
                 std::ptr::eq(readiness.catalog(), full.effect_catalogs()[1]),
@@ -216,10 +221,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
             });
         }
         let owner = slot.as_mut().expect("prepared G-buffer fill declaration");
-        ensure!(
-            owner.declaration.image == image.addr(),
-            "G-buffer fill declaration image changed"
-        );
         owner.bindings_published = false;
         owner.recipes = None;
         unsafe {
@@ -257,10 +258,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_gbuffer_fill_bindings
         let owner = slot
             .as_mut()
             .context("missing native G-buffer fill declaration")?;
-        ensure!(
-            !image.is_null() && owner.declaration.image == image.addr(),
-            "G-buffer fill semantics image changed"
-        );
+        ensure!(!image.is_null(), "missing G-buffer fill semantics image");
         for (index, id) in owner.declaration.bindings.iter().enumerate() {
             unsafe {
                 image
@@ -383,9 +381,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
     effect_bridge_result("prepare deferred G-buffer fill CPU recipes", || {
         ensure!(!image.is_null(), "missing G-buffer fill title image");
         let Some(declaration) = deferred_gbuffer_fill(image.addr())? else { return Ok(0) };
-        ensure!(unsafe { read_global::<usize>(image, (*STOCK_ROOT)) } == 0
-            && unsafe { read_global::<u8>(image, (*SELECTOR)) } == declaration.selector,
-            "G-buffer fill declaration publication changed");
+        // The recipes are built for the native selector; another selected technique would draw differently.
+        ensure!(unsafe { read_global::<u8>(image, (*SELECTOR)) } == declaration.selector,
+            "G-buffer fill selector differs from the native declaration");
+        let stock_root = unsafe { read_global::<usize>(image, (*STOCK_ROOT)) };
+        if stock_root != 0 {
+            sv_core::startup_guard_log::observe_once("G-buffer fill recipes stock root", 0, || {
+                format!("G-buffer fill recipes with a stock root {stock_root:#x}; native recipes prepared")
+            });
+        }
         let vertex_layout = crate::startup_post_services::with_archive(|archive| {
             let tail = archive.as_ref().and_then(|archive| archive.composition.default_tail.as_ref())
                 .context("missing G-buffer fill default vertex owner")?;
@@ -438,8 +442,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
         let mut slot = full.deferred_gbuffer_fill().0.lock().ok().context("G-buffer fill declaration lock poisoned")?;
         let owner = slot.as_mut().filter(|owner| owner.bindings_published
             && Arc::ptr_eq(&owner.declaration, &declaration)).context("G-buffer fill recipe generation changed")?;
-        ensure!(STOCK_RECIPES.into_iter().all(|cell| unsafe { read_global::<usize>(image, cell) } == 0),
-            "conflicting stock and native G-buffer fill recipes");
+        if !STOCK_RECIPES.into_iter().all(|cell| unsafe { read_global::<usize>(image, cell) } == 0) {
+            sv_core::startup_guard_log::observe_once("G-buffer fill stock recipe cells", 0, || {
+                "G-buffer fill recipe cells already hold stock recipes; native recipes retained beside them".into()
+            });
+        }
         owner.recipes = Some(recipes);
         eprintln!("SkylineVice retained two deferred G-buffer fill CPU recipes; formats {first_formats:02x?}/{second_formats:02x?}, depth {depth_format:02x}");
         Ok(1)

@@ -138,7 +138,15 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
             clear: StartupClear::Color([0.0; 4]),
         };
         let mut state = PAIR.lock().ok().context("TAA2 base target lock poisoned")?;
-        ensure!(state.is_none(), "TAA2 base targets already published");
+        if let Some(previous) = state.take() {
+            // A new factory run before cleanup: drop the previous planner entries; recordings keep their leases.
+            sv_core::startup_guard_log::observe_once("TAA2 base targets republished", receiver as u64, || {
+                format!("TAA2 base targets published again for receiver {receiver:#x} (previous {:#x}); native pair replaced", previous.receiver)
+            });
+            for stock in previous.targets.into_iter().flatten() {
+                retire_transient_texture(image, stock.backing)?;
+            }
+        }
         let (first_native, second_native) = with_startup_device(|instance, physical, device| {
             let allocate = || unsafe {
                 let attachment = OwnedAttachment::create_with_view_usage(
@@ -195,7 +203,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_taa_transient_root(
             "wrong TAA2 retirement slot"
         );
         let root = unsafe { read::<usize>(receiver, slot) };
-        let (target, backing) = pair
+        let Some((target, backing)) = pair
             .targets
             .iter_mut()
             .find_map(|entry| {
@@ -204,7 +212,13 @@ pub unsafe extern "sysv64" fn skylinevice_retire_taa_transient_root(
                     .then_some(stock.backing)
                     .map(|backing| (entry, backing))
             })
-            .context("unexpected TAA2 base root at retirement")?;
+            else {
+                // The slot holds another root: it is not one of the native pair.
+                sv_core::startup_guard_log::observe_once("TAA2 base retirement of another root", slot as u64, || {
+                    format!("TAA2 base slot +{slot:x} retires root {root:#x}, not a native target; stock cleanup runs")
+                });
+                return Ok(0);
+            };
         retire_transient_texture(image, backing)?;
         *target = None;
         if pair.targets.iter().all(Option::is_none) {
@@ -252,7 +266,11 @@ pub unsafe extern "sysv64" fn skylinevice_guard_taa_transient_use(
                 target.id
             );
         }
-        anyhow::bail!("unexpected TAA2 base wrapper at use +{slot:x}");
+        // The slot holds a wrapper that is not part of the native pair: the stock path owns it.
+        sv_core::startup_guard_log::observe_once("TAA2 base use of another wrapper", u64::from(site), || {
+            format!("TAA2 base use at ELF {site:#x} slot +{slot:x} sees wrapper {wrapper:#x}, not a native target; stock continues")
+        });
+        Ok(0)
     })
     .unwrap_or(2);
     if crate::startup_witness_trace::enabled()

@@ -131,25 +131,31 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_heat_haze(image: *mut 
         ensure!(!image.is_null(), "missing HeatHaze title image");
         let mut active = OWNER.lock().ok().context("HeatHaze owner lock poisoned")?;
         if unsafe { image.add(RECEIVER).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(
-                active.is_none(),
-                "conflicting stock and native HeatHaze owners"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("conflicting stock and native HeatHaze owners", 0, || {
+                    "conflicting stock and native HeatHaze owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT) {
-            ensure!(active.is_none(), "mounted HeatHaze disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("mounted HeatHaze disappeared", 0, || {
+                    "mounted HeatHaze disappeared (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
-        if let Some(publication) = active.as_ref() {
-            ensure!(
-                publication.image == image.addr()
-                    && std::ptr::eq(publication.owner.readiness.catalog(), mounted),
-                "HeatHaze mounted generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|publication| !(publication.image == image.addr() && std::ptr::eq(publication.owner.readiness.catalog(), mounted))) {
+            // A new image or mounted catalog without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("HeatHaze mounted generation changed", 0, || {
+                "HeatHaze mounted generation changed; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let readiness = full.prepare_effect(EFFECT)?;
             ensure!(
                 std::ptr::eq(readiness.catalog(), mounted),
@@ -257,10 +263,9 @@ pub extern "sysv64" fn skylinevice_retire_startup_heat_haze(image: usize) -> u32
     effect_bridge_result("startup HeatHaze reset", || {
         ensure!(image != 0, "missing HeatHaze reset image");
         let mut active = OWNER.lock().ok().context("HeatHaze owner lock poisoned")?;
-        let Some(publication) = active.as_ref() else {
+        let Some(_) = active.as_ref() else {
             return Ok(0);
         };
-        ensure!(publication.image == image, "HeatHaze reset image changed");
         let retired = active.take();
         skylinevice_startup_heat_haze_native.store(0, Ordering::Release);
         drop(active);

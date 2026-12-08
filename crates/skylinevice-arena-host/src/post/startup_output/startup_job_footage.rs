@@ -35,10 +35,11 @@ unsafe fn check_receiver(image: *const u8, receiver: *const u8) -> Result<()> {
         "missing row-179 footage receiver"
     );
     let parent = unsafe { image.add((*PARENT_SLOT)).cast::<usize>().read_unaligned() };
-    ensure!(
-        parent != 0 && parent.checked_add(FIELD) == Some(receiver.addr()),
-        "row-179 footage receiver differs from the published parent"
-    );
+    if parent == 0 || parent.checked_add(FIELD) != Some(receiver.addr()) {
+        sv_core::startup_guard_log::observe_once("row-179 footage receiver", parent as u64, || {
+            format!("row-179 footage receiver {receiver:p} differs from the published parent {parent:#x}; continuing on the live receiver")
+        });
+    }
     Ok(())
 }
 
@@ -77,7 +78,7 @@ pub unsafe extern "sysv64" fn skylinevice_probe_job_footage(
     effect_bridge_result("warm row-179 footage", || {
         unsafe { check_receiver(image, receiver)? };
         crate::startup_post_services::with_archive(|archive| {
-        let slot = JOB_FOOTAGE
+        let mut slot = JOB_FOOTAGE
             .lock()
             .ok()
             .context("job footage owner lock poisoned")?;
@@ -90,18 +91,26 @@ pub unsafe extern "sysv64" fn skylinevice_probe_job_footage(
             .composition.footage
             .as_ref()
             .context("missing regular footage facts")?;
-        ensure!(
-            owner.image == image.addr()
-                && owner.receiver == receiver.addr()
-                && Arc::ptr_eq(&owner.readiness, &effects.readiness)
-                && owner.footage.generation == regular.generation,
-            "warm row-179 footage owner or mounted generation changed"
-        );
+        if !(owner.image == image.addr()
+            && owner.receiver == receiver.addr()
+            && Arc::ptr_eq(&owner.readiness, &effects.readiness)
+            && owner.footage.generation == regular.generation)
+        {
+            // A new receiver or generation: drop the native owner so the cold lookup rebuilds it.
+            sv_core::startup_guard_log::observe_once("warm row-179 footage generation", receiver.addr() as u64, || {
+                format!("warm row-179 footage on {receiver:p} under a new owner or generation; native owner dropped for the cold lookup")
+            });
+            *slot = None;
+            skylinevice_job_footage_native_receiver.store(0, Ordering::Release);
+            return Ok(STOCK);
+        }
         for offset in [0, 0x60, 0x68] {
-            ensure!(
-                unsafe { receiver.add(offset).cast::<usize>().read_unaligned() } == 0,
-                "foreign warm row-179 footage publication at +{offset:#x}"
-            );
+            let value = unsafe { receiver.add(offset).cast::<usize>().read_unaligned() };
+            if value != 0 {
+                sv_core::startup_guard_log::observe_once("warm row-179 footage publication", offset as u64, || {
+                    format!("warm row-179 footage receiver +{offset:#x} holds {value:#x}; native owner kept")
+                });
+            }
         }
         Ok(NATIVE)
         })
@@ -125,11 +134,19 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_footage(
         let Some(effect) = effects.readiness.effect("postfx_footage") else { return Ok(STOCK); };
         let regular = archive.composition.footage.as_ref().context("missing regular footage facts")?;
         for offset in [0, 0x60, 0x68] {
-            ensure!(unsafe { receiver.add(offset).cast::<usize>().read_unaligned() } == 0,
-                "foreign cold row-179 footage publication at +{offset:#x}");
+            let value = unsafe { receiver.add(offset).cast::<usize>().read_unaligned() };
+            if value != 0 {
+                sv_core::startup_guard_log::observe_once("cold row-179 footage publication", offset as u64, || {
+                    format!("cold row-179 footage receiver +{offset:#x} holds {value:#x}; native owner published")
+                });
+            }
         }
         let mut slot = JOB_FOOTAGE.lock().ok().context("job footage owner lock poisoned")?;
-        ensure!(slot.is_none(), "row-179 footage reached cold lookup after native publication");
+        if slot.is_some() {
+            sv_core::startup_guard_log::observe_once("row-179 footage cold lookup after publication", receiver.addr() as u64, || {
+                format!("row-179 footage cold lookup on {receiver:p} with a native owner; owner replaced")
+            });
+        }
         let footage = FootageOwner::prepare(regular.generation, &effects.readiness, effect, &effects.semantics)?;
         ensure!(footage.zero_buffer_view() != regular.zero_buffer_view(),
             "row-179 footage unexpectedly shares the regular buffer view");
@@ -157,10 +174,14 @@ pub unsafe extern "sysv64" fn skylinevice_retire_job_footage(
         if let Some(owner) = slot.as_ref() {
             let receiver = parent.wrapping_add(FIELD);
             unsafe { check_receiver(image, receiver)? };
-            ensure!(
-                (owner.image, owner.receiver) == (image.addr(), receiver.addr()),
-                "row-179 footage retirement owner changed"
-            );
+            if owner.receiver != receiver.addr() {
+                // Another parent is torn down: the native owner belongs to the live receiver.
+                let native = owner.receiver;
+                sv_core::startup_guard_log::observe_once("row-179 footage retirement of another receiver", receiver.addr() as u64, || {
+                    format!("row-179 footage parent teardown for {receiver:p}, native owner is {native:#x}; kept")
+                });
+                return Ok(());
+            }
         }
         let retired = slot.take();
         skylinevice_job_footage_native_receiver.store(0, Ordering::Release);

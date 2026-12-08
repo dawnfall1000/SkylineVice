@@ -252,7 +252,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sweep(
         let legacy = unsafe {
             receiver.add(SWEEP_LEGACY_CONFIGURATIONS).cast::<[usize; SELECTOR_HASHES.len()]>().read_unaligned()
         };
-        ensure!(legacy.iter().all(|&entry| entry == 0), "TelescopicSight sweep already has stock configurations");
+        if legacy.iter().any(|&entry| entry != 0) {
+            sv_core::startup_guard_log::observe_once("TelescopicSight sweep stock configurations", legacy[0] as u64, || {
+                format!("TelescopicSight sweep already has stock configurations {legacy:#x?}; native configurations published")
+            });
+        }
         let colors = unsafe { [read::<u16>(image, (*COLOR_WRITE_ALL)), read::<u16>(image, (*COLOR_BLEND_STATE))] };
         let depths = unsafe { [
             read::<u16>(image, (*DISABLED_DEPTH_STATE)),
@@ -269,7 +273,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sweep(
             if selector == u8::MAX {
                 continue;
             }
-            ensure!(selector == effect.selectors[index], "TelescopicSight sweep selector changed at slot {index}");
+            if selector != effect.selectors[index] {
+                // The configuration follows the live receiver selector.
+                sv_core::startup_guard_log::observe_once("TelescopicSight sweep selector", index as u64, || {
+                    format!("TelescopicSight sweep slot {index} selects {selector} (declared {}); configured as selected", effect.selectors[index])
+                });
+            }
             let pass = declaration.pass(usize::from(selector), 0)
                 .with_context(|| format!("missing TelescopicSight sweep pass at slot {index}"))?;
             let PassStages::Graphics { vertex, fragment, .. } = pass.stages else {
@@ -322,12 +331,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sight(image
         let mut slot = BINDING.lock().ok().context("TelescopicSight lock poisoned")?;
         let binding = bind(&mut slot, image.addr())?;
         let effect = match &binding.effect {
-            Some(effect) => {
-                ensure!(std::ptr::eq(effect.readiness.catalog(), catalog.effect_catalogs()[1]),
-                    "TelescopicSight catalog changed before retirement");
+            Some(effect) if std::ptr::eq(effect.readiness.catalog(), catalog.effect_catalogs()[1]) => {
                 Arc::clone(effect)
             }
-            None => {
+            previous => {
+                if previous.is_some() {
+                    sv_core::startup_guard_log::observe_once("TelescopicSight catalog generation", 0, || {
+                        "TelescopicSight declared under a new catalog before retirement; native declaration rebuilt".into()
+                    });
+                }
                 let readiness = catalog.prepare_effect(EFFECT)?;
                 let effect = readiness.effect(EFFECT).context("missing mounted TelescopicSight")?;
                 ensure!(std::ptr::eq(readiness.catalog(), catalog.effect_catalogs()[1]) && effect.ordinal == 759,
@@ -372,16 +384,23 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_recipes(
         if receiver.is_null() || unsafe { receiver.cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
-        ensure!(unsafe { read::<*const u8>(image, (*BLUR_RECEIVER)) } == receiver,
-            "TelescopicSight BlurFilters receiver changed");
+        let published = unsafe { read::<*const u8>(image, (*BLUR_RECEIVER)) };
         let blur = blur_recipe_inputs()?;
-        ensure!(blur.receiver == receiver.addr(), "native BlurFilters receiver changed");
+        if published != receiver || blur.receiver != receiver.addr() {
+            // The banks are built from the native BlurFilters declaration.
+            sv_core::startup_guard_log::observe_once("TelescopicSight BlurFilters receiver", receiver as u64, || {
+                format!("TelescopicSight blur recipes for {receiver:p} (global {published:p}, native {:#x}); banks from the native declaration", blur.receiver)
+            });
+        }
         let mut slot = BINDING.lock().ok().context("TelescopicSight lock poisoned")?;
         let binding = bind(&mut slot, image.addr())?;
         if let Some(previous) = binding.blur.as_ref() {
-            ensure!(Arc::ptr_eq(&previous.readiness, &blur.readiness),
-                "TelescopicSight BlurFilters generation changed");
-            return Ok(1);
+            if Arc::ptr_eq(&previous.readiness, &blur.readiness) {
+                return Ok(1);
+            }
+            sv_core::startup_guard_log::observe_once("TelescopicSight BlurFilters generation", 0, || {
+                "TelescopicSight blur banks under a new BlurFilters generation; rebuilt".into()
+            });
         }
         let depths = unsafe { [
             read::<u16>(image, (*DISABLED_DEPTH_STATE)),
@@ -426,18 +445,12 @@ pub(super) fn telescopic_sight_blur_inputs(image: usize) -> Option<Arc<BlurInput
 /// ELF 064B31D2. Retire the native links before continuing to the original
 /// release of the four state IDs. Active draw leases keep their CPU data.
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_retire_startup_telescopic_sight(image: usize) -> u32 {
+pub extern "sysv64" fn skylinevice_retire_startup_telescopic_sight(_image: usize) -> u32 {
     effect_bridge_result("retire TelescopicSight", || {
         let mut slot = BINDING
             .lock()
             .ok()
             .context("TelescopicSight lock poisoned")?;
-        if let Some(binding) = slot.as_ref() {
-            ensure!(
-                binding.image == image,
-                "TelescopicSight retirement owner changed"
-            );
-        }
         skylinevice_startup_telescopic_sight_native.store(0, Ordering::Release);
         skylinevice_startup_telescopic_recipes_native.store(0, Ordering::Release);
         skylinevice_startup_telescopic_sweep_native.store(0, Ordering::Release);

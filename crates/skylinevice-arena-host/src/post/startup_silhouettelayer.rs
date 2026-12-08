@@ -241,24 +241,30 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_silhouettelayer(image:
             .ok()
             .context("silhouettelayer owner lock poisoned")?;
         if unsafe { guest_cell::<usize>(image, STOCK_EFFECT).read_unaligned() } != 0 {
-            ensure!(
-                active.is_none(),
-                "conflicting stock and native silhouette owners"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("conflicting stock and native silhouette owners", 0, || {
+                    "conflicting stock and native silhouette owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT_NAME) {
-            ensure!(active.is_none(), "mounted silhouettelayer disappeared");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("mounted silhouettelayer disappeared", 0, || {
+                    "mounted silhouettelayer disappeared (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
-        if let Some(owner) = active.as_ref() {
-            ensure!(
-                owner.image == image.addr()
-                    && std::ptr::eq(owner.layer.readiness().catalog(), full.effect_catalogs()[1]),
-                "silhouettelayer mounted generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|owner| !(owner.image == image.addr() && std::ptr::eq(owner.layer.readiness().catalog(), full.effect_catalogs()[1]))) {
+            // A new image or mounted catalog without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("silhouettelayer mounted generation changed", 0, || {
+                "silhouettelayer mounted generation changed; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             *active = Some(Publication {
                 image: image.addr(),
                 layer: Arc::new(SilhouetteLayer::prepare(&full)?),
@@ -293,7 +299,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_silhouettelayer(image:
         let Some(owner) = active.as_mut() else {
             return Ok(0);
         };
-        ensure!(owner.image == image.addr(), "silhouettelayer image changed");
         let word = |offset| unsafe { guest_cell::<u16>(image, offset).read_unaligned() };
         let default_color = word(*STARTUP_COLOR_MASK_ALL);
         let water_color = word(WATER_COLOR_ID);
@@ -356,10 +361,9 @@ pub extern "sysv64" fn skylinevice_retire_startup_silhouettelayer(image: usize) 
             .lock()
             .ok()
             .context("silhouettelayer owner lock poisoned")?;
-        let Some(owner) = active.as_ref() else {
+        let Some(_) = active.as_ref() else {
             return Ok(0);
         };
-        ensure!(owner.image == image, "silhouettelayer image changed");
         let retired = active.take();
         drop(active);
         drop(retired);

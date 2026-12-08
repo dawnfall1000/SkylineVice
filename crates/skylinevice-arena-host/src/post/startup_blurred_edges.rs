@@ -79,17 +79,24 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blurred_edges(image: *
         let full = if stock { None } else { full_effects().ok() };
         let mut active = OWNER.lock().ok().context("BlurredEdges owner lock poisoned")?;
         let Some(full) = full.filter(|full| full.contains_effect(EFFECT)) else {
-            ensure!(active.is_none(), "BlurredEdges native owner lost its catalog or conflicts with stock");
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("BlurredEdges stock beside native", u64::from(stock), || {
+                    format!("BlurredEdges lookup with a native owner (stock effect present: {stock}); original lookup runs")
+                });
+            }
             return Ok(0);
         };
 
-        if let Some(owner) = active.as_ref() {
-            ensure!(
-                owner.image == image.addr()
-                    && std::ptr::eq(owner.readiness.catalog(), full.effect_catalogs()[1]),
-                "BlurredEdges generation changed before retirement"
-            );
-        } else {
+        if active.as_ref().is_some_and(|owner| {
+            owner.image != image.addr()
+                || !std::ptr::eq(owner.readiness.catalog(), full.effect_catalogs()[1])
+        }) {
+            sv_core::startup_guard_log::observe_once("BlurredEdges generation", 0, || {
+                "BlurredEdges re-declared under a new catalog without retirement; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let readiness = full.prepare_effect(EFFECT)?;
             let declaration = readiness.effect(EFFECT).context("missing mounted BlurredEdges readiness")?;
             let catalog = readiness.catalog();
@@ -130,7 +137,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blurred_edges(image: *
 /// Detach the declaration at the original row teardown or the quiescent
 /// globals reset. The thunk preserves the original pointer and scalar stores.
 #[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_retire_startup_blurred_edges(image: usize) -> u32 {
+pub extern "sysv64" fn skylinevice_retire_startup_blurred_edges(_image: usize) -> u32 {
     effect_bridge_result("retire startup BlurredEdges", || {
         let mut active = OWNER
             .lock()
@@ -139,10 +146,7 @@ pub extern "sysv64" fn skylinevice_retire_startup_blurred_edges(image: usize) ->
         let Some(owner) = active.as_ref() else {
             return Ok(0);
         };
-        ensure!(
-            owner.image == image,
-            "BlurredEdges retirement image changed"
-        );
+        let _ = owner;
         skylinevice_startup_blurred_edges_native.store(0, Ordering::Release);
         let retired = active.take();
         drop(active);

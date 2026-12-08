@@ -234,10 +234,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ptx_prerender(image: *
             .context("ptx_prerender owner lock poisoned")?;
         // Keep a genuine already-registered effect on its original path.
         if unsafe { image.add(STOCK_EFFECT).cast::<usize>().read_unaligned() } != 0 {
-            ensure!(
-                active.is_none(),
-                "ptx_prerender has conflicting native and stock owners"
-            );
+            if active.is_some() {
+                sv_core::startup_guard_log::observe_once("ptx_prerender has conflicting native and stock owners", 0, || {
+                    "ptx_prerender has conflicting native and stock owners (native owner live); the stock path runs".into()
+                });
+            }
             return Ok(0);
         }
         let full = full_effects()?;
@@ -245,13 +246,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_ptx_prerender(image: *
             return Ok(0);
         }
         let mounted = full.effect_catalogs()[1];
-        if let Some(owner) = active.as_ref() {
-            ensure!(
-                owner.image == image.addr()
-                    && std::ptr::eq(owner.prepared.readiness.catalog(), mounted),
-                "ptx_prerender mounted generation changed"
-            );
-        } else {
+        if active.as_ref().is_some_and(|owner| !(owner.image == image.addr() && std::ptr::eq(owner.prepared.readiness.catalog(), mounted))) {
+            // A new image or mounted catalog without the reset edge: rebuild the native owner.
+            sv_core::startup_guard_log::observe_once("ptx_prerender mounted generation changed", 0, || {
+                "ptx_prerender mounted generation changed; native owner rebuilt".into()
+            });
+            *active = None;
+        }
+        if active.is_none() {
             let readiness = full.prepare_effect(EFFECT_NAME)?;
             ensure!(
                 std::ptr::eq(readiness.catalog(), mounted),

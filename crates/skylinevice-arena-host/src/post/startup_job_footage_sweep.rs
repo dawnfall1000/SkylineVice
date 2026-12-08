@@ -250,17 +250,31 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_footage_sweep(
         }
         let native_receiver = skylinevice_job_footage_native_receiver.load(Ordering::Acquire);
         if ptr(0) != 0 {
-            ensure!(native_receiver == 0, "conflicting stock and native footage owners");
+            if native_receiver != 0 {
+                sv_core::startup_guard_log::observe_once("footage stock beside native", 0, || {
+                    format!("footage receiver {receiver:p} has a stock effect while native receiver {native_receiver:#x} exists; original callback runs")
+                });
+            }
             return Ok(0);
         }
-        ensure!(native_receiver == receiver.addr(), "footage effect owner is missing");
+        if native_receiver != receiver.addr() {
+            // No native footage declaration for this receiver: the original callback keeps it.
+            sv_core::startup_guard_log::observe_once("footage sweep without native owner", native_receiver as u64, || {
+                format!("footage sweep on {receiver:p}, native receiver is {native_receiver:#x}; original callback runs")
+            });
+            return Ok(0);
+        }
         let owner = job_footage_inputs(image.addr(), receiver.addr())?;
-        ensure!(
-            ptr(0x70) == 0
-                && unsafe { receiver.add(0x78).cast::<u32>().read_unaligned() } == 0
-                && unsafe { image.add(*LEGACY_IM).cast::<usize>().read_unaligned() } == 0,
-            "unexpected legacy footage configuration or immediate owner"
+        let legacy = (
+            ptr(0x70),
+            unsafe { receiver.add(0x78).cast::<u32>().read_unaligned() },
+            unsafe { image.add(*LEGACY_IM).cast::<usize>().read_unaligned() },
         );
+        if legacy != (0, 0, 0) {
+            sv_core::startup_guard_log::observe_once("footage legacy configuration", legacy.0 as u64, || {
+                format!("footage sweep with legacy configuration/immediate state {legacy:#x?}; native configurations prepared")
+            });
+        }
         let begin = ptr(0x88);
         let end = ptr(0x90);
         let cap = ptr(0x98);

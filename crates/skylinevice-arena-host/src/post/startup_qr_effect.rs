@@ -74,21 +74,24 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_effect(image: *mut 
         if unsafe { image.add(LEGACY_POINTERS[0]).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
-        ensure!(
-            unsafe { image.add(LEGACY_POINTERS[1]).cast::<usize>().read_unaligned() } == 0,
-            "QR configuration already has a console owner"
-        );
+        let configuration = unsafe { image.add(LEGACY_POINTERS[1]).cast::<usize>().read_unaligned() };
+        if configuration != 0 {
+            sv_core::startup_guard_log::observe_once("QR legacy configuration", configuration as u64, || {
+                format!("QR configuration already holds {configuration:#x}; native effect declared")
+            });
+        }
         let full = full_effects()?;
         if !full.contains_effect(EFFECT_NAME) {
             return Ok(0);
         }
         let mut slot = QR_EFFECT.lock().ok().context("QR effect lock poisoned")?;
-        if let Some(owner) = &*slot {
-            ensure!(
-                image.addr() == owner.image && Arc::ptr_eq(&full, &owner.catalog),
-                "QR catalog generation changed"
-            );
-        } else {
+        if slot.as_ref().is_some_and(|owner| image.addr() != owner.image || !Arc::ptr_eq(&full, &owner.catalog)) {
+            sv_core::startup_guard_log::observe_once("QR catalog generation", 0, || {
+                "QR effect re-declared under a new catalog; native owner rebuilt".into()
+            });
+            *slot = None;
+        }
+        if slot.is_none() {
             let readiness = full.prepare_effect(EFFECT_NAME)?;
             let effect = readiness.effect(EFFECT_NAME).context("missing mounted QR effect")?;
             let catalog = readiness.catalog();

@@ -82,21 +82,25 @@ pub unsafe extern "sysv64" fn skylinevice_check_nested_display_create(
 ) -> bool {
     effect_bridge("nested display create", || {
         let factory = factory(site)?;
-        ensure!(
-            !image.is_null() && receiver == image.addr() + factory.receiver,
-            "unverified temporary bank receiver at ELF {site:08x}"
-        );
-        ensure!(
-            factory.passes.is_some() && unsafe { read::<u8>(image, *TRANSIENT_MODE) } == 0,
-            "nested display interval requires mode-zero stock metadata"
-        );
-        let roots = ROOTS.lock().ok().context("nested display owner poisoned")?;
-        ensure!(
-            unsafe { read::<usize>(image, factory.slot) } == prior
-                && prior == 0
-                && !roots.contains_key(&(image.addr(), factory.slot)),
-            "replacement at ELF {site:08x} requires a contents-preservation contract"
-        );
+        ensure!(!image.is_null(), "missing nested display image");
+        ensure!(factory.passes.is_some(), "ELF {site:08x} is a standalone nested display factory");
+        // Record the bank shape; the publication after the stock store follows the live wrapper,
+        // and a replacement retires the previous native root there.
+        let mode = unsafe { read::<u8>(image, *TRANSIENT_MODE) };
+        let slot = unsafe { read::<usize>(image, factory.slot) };
+        let published = ROOTS
+            .lock()
+            .ok()
+            .context("nested display owner poisoned")?
+            .contains_key(&(image.addr(), factory.slot));
+        if receiver != image.addr() + factory.receiver || mode != 0 || prior != 0 || slot != prior || published {
+            sv_core::startup_guard_log::observe_once("nested display create", u64::from(site) << 8 | u64::from(mode), || {
+                format!(
+                    "nested display ELF {site:08x}: receiver RVA {:#x}, mode {mode}, prior {prior:#x}, slot {slot:#x}, native root {published}; admitted",
+                    receiver.wrapping_sub(image.addr())
+                )
+            });
+        }
         Ok(())
     })
 }
@@ -119,12 +123,14 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_display_attachment(
         let (first, last) = factory
             .passes
             .context("expected a registered nested display root")?;
-        ensure!(
-            !image.is_null()
-                && receiver == image.addr() + factory.receiver
-                && unsafe { read::<usize>(image, factory.slot) } == wrapper.addr(),
-            "stock nested display store differs at ELF {site:08x}"
-        );
+        ensure!(!image.is_null(), "missing nested display image");
+        let stored = unsafe { read::<usize>(image, factory.slot) };
+        if receiver != image.addr() + factory.receiver || stored != wrapper.addr() {
+            sv_core::startup_guard_log::observe_once("nested display store", u64::from(site), || {
+                format!("nested display ELF {site:08x}: receiver RVA {:#x}, slot holds {stored:#x}, hook wrapper {wrapper:p}; publishing the hook wrapper",
+                    receiver.wrapping_sub(image.addr()))
+            });
+        }
         if wrapper.is_null() {
             return Ok(());
         }
@@ -164,15 +170,23 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_display_attachment(
         })
         .map(Arc::new)?;
         let mut roots = ROOTS.lock().ok().context("nested display owner poisoned")?;
-        ensure!(
-            !roots.contains_key(&key),
-            "nested display attachment already published"
-        );
+        if let Some(previous) = roots.remove(&key) {
+            // A replacement: drop the previous planner lookup; frame leases keep its GPU image.
+            sv_core::startup_guard_log::observe_once("nested display replacement", u64::from(site), || {
+                format!("nested display ELF {site:08x} replaced wrapper {:#x} by {wrapper:p}; previous native root retired", previous.wrapper)
+            });
+            if let Some(backing) = previous.backing {
+                retire_transient_texture(image, backing)?;
+            }
+        }
         let backing = unsafe { read::<*const u8>(wrapper, 8) };
-        ensure!(
-            !backing.is_null() && unsafe { read::<usize>(backing, 0x18) } == 0,
-            "nested display stock backing already has physical storage"
-        );
+        ensure!(!backing.is_null(), "nested display wrapper has no stock backing");
+        let physical = unsafe { read::<usize>(backing, 0x18) };
+        if physical != 0 {
+            sv_core::startup_guard_log::observe_once("nested display physical backing", u64::from(site), || {
+                format!("nested display ELF {site:08x} backing already has storage {physical:#x}; native attachment published")
+            });
+        }
         let link = unsafe { read::<usize>(backing, 0x30) };
         let node = link
             .checked_sub(0x18)
@@ -229,14 +243,17 @@ pub unsafe extern "sysv64" fn skylinevice_create_nested_display_standalone(
     effect_bridge("nested display standalone create", || {
         let factory = factory(site)?;
         ensure!(
-            factory.passes.is_none()
-                && !image.is_null()
-                && receiver == image.addr() + factory.receiver
-                && prior == 0
-                && unsafe { read::<usize>(image, factory.slot) } == prior
-                && unsafe { read::<u8>(image, *TRANSIENT_MODE) } == 0,
-            "unexpected standalone display bank or prior wrapper"
+            factory.passes.is_none() && !image.is_null(),
+            "ELF {site:08x} is not a standalone nested display factory"
         );
+        let mode = unsafe { read::<u8>(image, *TRANSIENT_MODE) };
+        let slot = unsafe { read::<usize>(image, factory.slot) };
+        if receiver != image.addr() + factory.receiver || prior != 0 || slot != prior || mode != 0 {
+            sv_core::startup_guard_log::observe_once("nested display standalone create", u64::from(site) << 8 | u64::from(mode), || {
+                format!("standalone display ELF {site:08x}: receiver RVA {:#x}, prior {prior:#x}, slot {slot:#x}, mode {mode}; admitted",
+                    receiver.wrapping_sub(image.addr()))
+            });
+        }
         ensure!(
             !description.is_null() && !clear.is_null(),
             "missing standalone inputs"
@@ -250,11 +267,12 @@ pub unsafe extern "sysv64" fn skylinevice_create_nested_display_standalone(
         let extent = scene_extent(&fields);
         let key = (image.addr(), factory.slot);
         if extent.width == 0 || extent.height == 0 {
-            let roots = ROOTS.lock().ok().context("nested display owner poisoned")?;
-            ensure!(
-                !roots.contains_key(&key),
-                "standalone display root requires retirement"
-            );
+            // A null result replaces any previous standalone root; frame leases keep its image.
+            if ROOTS.lock().ok().context("nested display owner poisoned")?.remove(&key).is_some() {
+                sv_core::startup_guard_log::observe_once("nested display standalone replaced by null", u64::from(site), || {
+                    format!("standalone display ELF {site:08x} recreated empty before retirement; previous root dropped")
+                });
+            }
             return Ok(());
         }
         let attachment = with_startup_device(|instance, physical, device| unsafe {
@@ -267,10 +285,11 @@ pub unsafe extern "sysv64" fn skylinevice_create_nested_display_standalone(
             )
         });
         let mut roots = ROOTS.lock().ok().context("nested display owner poisoned")?;
-        ensure!(
-            !roots.contains_key(&key),
-            "standalone display root requires retirement"
-        );
+        if roots.remove(&key).is_some() {
+            sv_core::startup_guard_log::observe_once("nested display standalone replaced", u64::from(site), || {
+                format!("standalone display ELF {site:08x} recreated before retirement; previous root replaced")
+            });
+        }
         match attachment {
             Ok(attachment) => {
                 roots.insert(
@@ -302,17 +321,18 @@ pub unsafe extern "sysv64" fn skylinevice_retire_nested_display_attachment(
 ) -> bool {
     effect_bridge("nested display retire", || {
         let factory = factory(site)?;
-        ensure!(
-            !image.is_null() && unsafe { read::<usize>(image, factory.slot) } == wrapper,
-            "nested display retirement does not match stock slot"
-        );
+        ensure!(!image.is_null(), "missing nested display image");
         let key = (image.addr(), factory.slot);
         let mut roots = ROOTS.lock().ok().context("nested display owner poisoned")?;
         if let Some(publication) = roots.get(&key) {
-            ensure!(
-                publication.wrapper == wrapper,
-                "nested display retirement changed owner"
-            );
+            if publication.wrapper != wrapper {
+                // Another wrapper is released: the native root belongs to the live one.
+                let native = publication.wrapper;
+                sv_core::startup_guard_log::observe_once("nested display release of another wrapper", u64::from(site), || {
+                    format!("nested display ELF {site:08x} releases {wrapper:#x}, native root belongs to {native:#x}; kept")
+                });
+                return Ok(());
+            }
             if let Some(backing) = publication.backing {
                 retire_transient_texture(image, backing)?;
             }

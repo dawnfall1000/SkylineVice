@@ -105,11 +105,16 @@ fn register(readiness: Arc<EffectReadiness>, semantics: &EffectSemantics) -> Res
         .lock()
         .ok()
         .context("ACES registration lock poisoned")?;
+    if slot
+        .as_ref()
+        .is_some_and(|previous| !std::ptr::eq(readiness.catalog(), previous._readiness.catalog()))
+    {
+        sv_core::startup_guard_log::observe_once("ACES catalog generation", 0, || {
+            "postfx_aces registered under a new catalog before retirement; native registration rebuilt".into()
+        });
+        *slot = None;
+    }
     if let Some(previous) = slot.as_mut() {
-        ensure!(
-            std::ptr::eq(readiness.catalog(), previous._readiness.catalog()),
-            "ACES catalog changed before owner retirement"
-        );
         // A second registration takes phase 3 and clears the ready byte in
         // 0x02994720. The tables stay allocated until renderer teardown.
         previous.ready = false;

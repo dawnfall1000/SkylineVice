@@ -82,13 +82,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_decoration_effect(
             return Ok(0);
         }
         let mut active = EFFECTS.lock().ok().context("decoration effect lock poisoned")?;
+        if let Some(index) = active.iter().position(|owner| {
+            owner.receiver == receiver.addr()
+                && (image.addr() != owner.image || !Arc::ptr_eq(&full, &owner.catalog))
+        }) {
+            sv_core::startup_guard_log::observe_once("decoration_blend generation", receiver.addr() as u64, || {
+                format!("decoration_blend re-declared on receiver {receiver:p} under a new generation; native owner rebuilt")
+            });
+            active.swap_remove(index);
+        }
         let owner = if let Some(index) = active.iter().position(|owner| owner.receiver == receiver.addr()) {
-            let owner = &active[index];
-            ensure!(
-                image.addr() == owner.image && Arc::ptr_eq(&full, &owner.catalog),
-                "decoration effect generation changed"
-            );
-            owner
+            &active[index]
         } else {
             let readiness = full.prepare_effect(EFFECT_NAME)?;
             let effect = readiness.effect(EFFECT_NAME).context("missing mounted decoration_blend")?;
@@ -169,10 +173,7 @@ pub extern "sysv64" fn skylinevice_retire_startup_decoration_effect(
             .ok()
             .context("decoration effect lock poisoned")?;
         if let Some(index) = active.iter().position(|owner| owner.receiver == receiver) {
-            ensure!(
-                active[index].image == image,
-                "decoration retirement image changed"
-            );
+            let _ = image;
             active.swap_remove(index);
         }
         Ok(())

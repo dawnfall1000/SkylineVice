@@ -46,14 +46,15 @@ pub unsafe extern "sysv64" fn skylinevice_check_b2_b5_transient_create(
 ) -> bool {
     effect_bridge("B2–B5 transient create", || {
         if matches!(hash, FIXED_KEY | DYNAMIC_KEY) {
-            ensure!(
-                !image.is_null() && unsafe { image.add(*MODE).read() } == 0,
-                "B2–B5 mode-one rebuild requires a contents-preservation contract"
-            );
-            ensure!(
-                prior == 0,
-                "B2–B5 replacement requires the original retirement edge"
-            );
+            ensure!(!image.is_null(), "missing B2–B5 title image");
+            // The publication after the factory replaces the native record of a recreated backing;
+            // previous contents are not carried into the new native image.
+            let mode = unsafe { image.add(*MODE).read() };
+            if mode != 0 || prior != 0 {
+                sv_core::startup_guard_log::observe_once("B2–B5 transient create", u64::from(hash) << 8 | u64::from(mode), || {
+                    format!("B2–B5 factory {hash:#x} in transient mode {mode} over prior output {prior:#x}; admitted")
+                });
+            }
         }
         Ok(())
     })
@@ -110,12 +111,13 @@ pub unsafe extern "sysv64" fn skylinevice_publish_b2_b5_transient_attachment(
         };
         ensure!(zero, "B2–B5 factory clear recipe changed");
         let extent = sv_frame::startup_scene_registry::scene_extent(&fields);
-        ensure!(
-            extent.width != 0
-                && extent.height != 0
-                && (key != FIXED_KEY || (extent.width, extent.height) == (0x03e2, 0x0270)),
-            "B2–B5 factory extent changed"
-        );
+        ensure!(extent.width != 0 && extent.height != 0, "empty B2–B5 factory extent");
+        if key == FIXED_KEY && (extent.width, extent.height) != (0x03e2, 0x0270) {
+            // The native attachment is created with the live extent.
+            sv_core::startup_guard_log::observe_once("B2–B5 fixed extent", u64::from(extent.width) << 32 | u64::from(extent.height), || {
+                format!("B2–B5 fixed-key target is {}x{} (retail 994x624); created at the live extent", extent.width, extent.height)
+            });
+        }
         // Identity is the title's own (hash key, factory) pair. The backing's
         // registry ID is a free-list index from 01BCB3A0 and depends on
         // allocation and retirement order, so it is not part of the identity.

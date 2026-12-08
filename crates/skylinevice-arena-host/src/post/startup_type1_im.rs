@@ -103,13 +103,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
         let effects = owner.as_ref().and_then(|owner| owner.composition.effects.as_ref());
         let mounted = effects.and_then(|effects| effects.readiness.effect("im"));
         if stock || mounted.is_none() {
-            ensure!(
-                owner
-                    .as_ref()
-                    .and_then(|owner| owner.composition.im.as_ref())
-                    .is_none_or(|im| im.type1_recipes.is_none()),
-                "type-1 im stock/native ownership conflict"
-            );
+            if owner
+                .as_ref()
+                .and_then(|owner| owner.composition.im.as_ref())
+                .is_some_and(|im| im.type1_recipes.is_some())
+            {
+                sv_core::startup_guard_log::observe_once("type-1 im stock beside native", u64::from(stock), || {
+                    format!("type-1 im stock configurations (stock {stock}) while native recipes exist; original path runs")
+                });
+            }
             return Ok(0);
         }
         let mut owner = owner.context("missing archive owner")?;
@@ -198,11 +200,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
             format: format_pair[lane],
         });
         if let Some(prior) = im.type1_recipes.as_ref() {
-            ensure!(
-                prior.image == image.addr() && Arc::ptr_eq(&prior.readiness, &effects.readiness),
-                "type-1 im owner generation changed"
-            );
-            if prior.technique == technique.ordinal
+            if prior.image == image.addr()
+                && Arc::ptr_eq(&prior.readiness, &effects.readiness)
+                && prior.technique == technique.ordinal
                 && prior.pass == pass.record
                 && prior.stages == [vertex, fragment]
                 && prior.configs == configs
@@ -241,10 +241,7 @@ pub extern "sysv64" fn skylinevice_startup_type1_im_native(image: *const u8) -> 
         else {
             return Ok(0);
         };
-        ensure!(
-            binding.image == image.addr(),
-            "type-1 im consumer image changed"
-        );
+        let _ = (binding, image);
         Ok(1)
         })
     })

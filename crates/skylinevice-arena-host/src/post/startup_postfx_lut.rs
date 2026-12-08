@@ -83,10 +83,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_lut(
 ) -> u32 {
     effect_bridge_result("startup postfx_lut", || {
         ensure!(!image.is_null() && !receiver.is_null(), "missing postfx LUT owner");
-        ensure!(
-            unsafe { image.add(sv_core::sym!("ArenaAttachGlobal550") + 0x10000).cast::<usize>().read_unaligned() } == receiver.addr(),
-            "unexpected postfx LUT receiver"
-        );
+        let published = unsafe { image.add(sv_core::sym!("ArenaAttachGlobal550") + 0x10000).cast::<usize>().read_unaligned() };
+        if published != receiver.addr() {
+            sv_core::startup_guard_log::observe_once("postfx LUT receiver", published as u64, || {
+                format!("postfx LUT global holds {published:#x}, the declaration runs on {receiver:p}; continuing on the live receiver")
+            });
+        }
         if unsafe { receiver.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
@@ -95,14 +97,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_lut(
             return Ok(0);
         }
         let mut slot = POSTFX_LUT.lock().ok().context("postfx LUT lock poisoned")?;
-        if let Some(owner) = &*slot {
-            ensure!(
-                owner.image == image.addr()
-                    && owner.receiver == receiver.addr()
-                    && Arc::ptr_eq(&owner.catalog, &full),
-                "postfx LUT owner generation changed"
-            );
-        } else {
+        if slot.as_ref().is_some_and(|owner| {
+            owner.image != image.addr() || owner.receiver != receiver.addr() || !Arc::ptr_eq(&owner.catalog, &full)
+        }) {
+            sv_core::startup_guard_log::observe_once("postfx LUT owner generation", receiver.addr() as u64, || {
+                format!("postfx_lut declared on {receiver:p} under a new owner or generation; native owner rebuilt")
+            });
+            *slot = None;
+        }
+        if slot.is_none() {
             let readiness = full.prepare_effect(EFFECT_NAME)?;
             let effect = readiness.effect(EFFECT_NAME).context("missing mounted postfx_lut")?;
             let catalog = readiness.catalog();
@@ -166,10 +169,15 @@ pub extern "sysv64" fn skylinevice_retire_startup_postfx_lut(
     effect_bridge_result("retire postfx LUT owner", || {
         let mut slot = POSTFX_LUT.lock().ok().context("postfx LUT lock poisoned")?;
         if let Some(owner) = &*slot {
-            ensure!(
-                owner.image == image && owner.receiver == receiver,
-                "postfx LUT retire receiver changed"
-            );
+            if owner.receiver != receiver {
+                // Another receiver is freed; the native owner stays with its own receiver.
+                let native = owner.receiver;
+                sv_core::startup_guard_log::observe_once("postfx LUT retire of another receiver", receiver as u64, || {
+                    format!("postfx LUT receiver {receiver:#x} freed, native owner is {native:#x}; kept")
+                });
+                let _ = image;
+                return Ok(());
+            }
             skylinevice_startup_postfx_lut_native.store(0, Ordering::Release);
             *slot = None;
         }
