@@ -11346,3 +11346,11 @@ RetailSettingsListenerForwardToSlot80	function	0x02bae360	16	488b07488db23006000
 RetailSettingsListenerSlot80Default	function	0x02bae380	16	8b46184883f803771f488d35a0a8f006	r119 receiver vtable slot +0x80 reached from a settings listener (CPU settings copy per orchestrator IDA read)
 SettingsListenerSlot80_06989FC0	function	0x06989fc0	16	8b46184883f803771f488d3560ec1203	r119 receiver vtable slot +0x80 reached from a settings listener (CPU settings copy per orchestrator IDA read)
 SettingsListenerSlot80_040234C0	function	0x040234c0	16	554889e5415741564154538b82f80300	r119 receiver vtable slot +0x80 reached from a settings listener (CPU settings copy per orchestrator IDA read)
+ScaleformTextureBindRecordAccess_ctx	site	0x01a22e67	16	64488b04250000000048b9ffffffffff	r122 01A22D20 block A: fs:[0] read opening [ctx+12124]=1 + 0023F890 access bookkeeping; null-context guard (attach_ps5_sf_publish CONTEXT_GUARDS)
+ScaleformTextureBindRecordAccessExit	site	0x01a22e95	16	48833d236e9c08007405e85cd15dfe4c	r122 01A22D20 block A stock exit
+ScaleformTextureBindPublishPlane_ctx	site	0x01a22ead	16	64488b0425000000004189df41c1ef02	r122 01A22D20 block B: fs:[0] read opening the sampled-plane publication into [ctx+40+slot*8] + 0092E0D0; null-context guard
+ScaleformTextureBindClearPlane_ctx	site	0x01a22f2f	16	64488b0425000000004189df41c1ef02	r122 01A22D20 block C: fs:[0] read opening the slot clear [ctx+40+slot*8]=0 (joins 01A22ED0); null-context guard
+ScaleformTextureBindPlaneExit	site	0x01a22efd	16	410fb64045488b7dc849ffc64939c60f	r122 01A22D20 blocks B/C stock exit (plane loop tail)
+ScaleformTextureBindRecordAccessCut	site	0x01a22e70	16	48b9ffffffffffff000041b881000000	r122 01A22D20 block A guard cut (after the fs:[0] read; RAX = fs:[0])
+ScaleformTextureBindPublishPlaneCut	site	0x01a22eb6	16	4189df41c1ef024c8ba8d8ffffff4f39	r122 01A22D20 block B guard cut (after the fs:[0] read)
+ScaleformTextureBindClearPlaneCut	site	0x01a22f38	16	4189df41c1ef024c8ba8d8ffffff4b83	r122 01A22D20 block C guard cut (after the fs:[0] read)
