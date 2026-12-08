@@ -2507,8 +2507,9 @@ unsafe fn build(
                         let owner_lists = keyed.get(&guest.backing).is_some_and(|info| info.views_as(mapped.format))
                             && guest.role != ViewRole::Storage;
                         if mapped.format != format && !owner_lists {
+                            let owner = keyed.get(&guest.backing).map(|info| (info.caller, info.key, info.usage, info.reinterpret_formats));
                             return Err(allocation(format!(
-                                "{key:?}: prebound owner did not publish the requested {:?} view", mapped.format
+                                "{key:?}: prebound owner did not publish the requested {:?} view (image format {format:?}, engine code {code:#x}, role {:?}, keyed owner caller/key/usage/list {owner:x?})", mapped.format, guest.role
                             )));
                         }
                         let root = &prebound[&guest.backing];
