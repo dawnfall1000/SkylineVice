@@ -1078,6 +1078,21 @@ fn texture_format(code: u8, usage: u16) -> Option<EngineVkFormat> {
     (mapped.block_extent.width == 1 && mapped.block_extent.height == 1).then_some(mapped)
 }
 
+/// r221: whether the keyed owner listed `view_format` in the image's format list for
+/// this role. Storage additionally needs the image's STORAGE usage
+/// (`KeyedImageInfo::views_as_storage`); the caller checks the view format's
+/// STORAGE_IMAGE feature. Unlisted formats keep the refusal.
+fn prebound_owner_lists(
+    keyed: Option<&crate::startup_prim_keyedtarget::KeyedImageInfo>,
+    view_format: vk::Format,
+    role: ViewRole,
+) -> bool {
+    keyed.is_some_and(|info| match role {
+        ViewRole::Storage => info.views_as_storage(view_format),
+        _ => info.views_as(view_format),
+    })
+}
+
 fn identity(components: vk::ComponentMapping) -> bool {
     [components.r, components.g, components.b, components.a] == [vk::ComponentSwizzle::IDENTITY; 4]
 }
@@ -2503,9 +2518,12 @@ unsafe fn build(
                         // A borrowed image cannot be retrofitted with a format list. Even
                         // for the same VkFormat, don't relabel its existing view's swizzle.
                         // The keyed owner publishes the formats of its image's format list
-                        // (`KeyedImageInfo::reinterpret_formats`, SAMPLED views only).
-                        let owner_lists = keyed.get(&guest.backing).is_some_and(|info| info.views_as(mapped.format))
-                            && guest.role != ViewRole::Storage;
+                        // (`KeyedImageInfo::reinterpret_formats`). r221: a Storage view in a
+                        // listed format is admitted when the image has STORAGE usage; the
+                        // STORAGE_IMAGE feature of the view format was checked above
+                        // (`storage_features`) and `create_view` chains
+                        // VkImageViewUsageCreateInfo{STORAGE} (VUID-VkImageViewCreateInfo-usage-02275).
+                        let owner_lists = prebound_owner_lists(keyed.get(&guest.backing), mapped.format, guest.role);
                         if mapped.format != format && !owner_lists {
                             let owner = keyed.get(&guest.backing).map(|info| (info.caller, info.key, info.usage, info.reinterpret_formats));
                             return Err(allocation(format!(
@@ -2531,6 +2549,17 @@ unsafe fn build(
                             create_view(device, &mut owned, image, view_type, mapped.format, range,
                                 role_usage, mapped.swizzle)?
                         };
+                        if guest.role == ViewRole::Storage && mapped.format != format {
+                            let caller = keyed.get(&guest.backing).map_or(0, |info| info.caller);
+                            crate::startup_guard_log::observe_once(
+                                "row252_prebound_listed_storage_view",
+                                (u64::from(caller) << 32) ^ mapped.format.as_raw() as u64,
+                                || format!(
+                                    "row252 prebound Storage view {:?} over listed image format {format:?} (engine code {code:#x}, keyed caller {caller:08X})",
+                                    mapped.format
+                                ),
+                            );
+                        }
                         return Ok((key, view, depth_planes));
                     }
                     if residence == Residence::Prebound && !depth {
@@ -3306,6 +3335,43 @@ pub unsafe extern "sysv64" fn skylinevice_reset_transient_placement(image: *cons
 #[cfg(test)]
 mod first_drain_tests {
     use super::*;
+
+    fn keyed_info(usage: vk::ImageUsageFlags, list: [vk::Format; 3]) -> crate::startup_prim_keyedtarget::KeyedImageInfo {
+        crate::startup_prim_keyedtarget::KeyedImageInfo {
+            format: vk::Format::R8G8B8A8_SRGB,
+            usage,
+            extent: vk::Extent3D { width: 64, height: 64, depth: 1 },
+            layers: 1,
+            mips: 1,
+            reinterpret_formats: list,
+            caller: 0x064a_e2e8,
+            key: 0x004d_003d,
+            sampled_swizzle: vk::ComponentMapping::default(),
+            sampled_aspect: vk::ImageAspectFlags::COLOR,
+        }
+    }
+
+    #[test]
+    fn r221_prebound_storage_view_needs_a_listed_format_and_storage_usage() {
+        use vk::{Format as F, ImageUsageFlags as U};
+        let writable = U::TRANSFER_DST | U::SAMPLED | U::STORAGE | U::COLOR_ATTACHMENT;
+        let listed = [F::R8G8B8A8_UNORM, F::UNDEFINED, F::UNDEFINED];
+        let unlisted = [F::UNDEFINED; 3];
+        let ok = keyed_info(writable, listed);
+        assert!(prebound_owner_lists(Some(&ok), F::R8G8B8A8_UNORM, ViewRole::Storage));
+        assert!(prebound_owner_lists(Some(&ok), F::R8G8B8A8_UNORM, ViewRole::Sampled));
+        // Unlisted format: refusal kept (the r220a stop shape).
+        let bare = keyed_info(writable, unlisted);
+        assert!(!prebound_owner_lists(Some(&bare), F::R8G8B8A8_UNORM, ViewRole::Storage));
+        assert!(!prebound_owner_lists(Some(&ok), F::R8G8B8A8_UINT, ViewRole::Storage));
+        assert!(!prebound_owner_lists(Some(&ok), F::UNDEFINED, ViewRole::Storage));
+        // Listed but the image has no STORAGE usage: Storage refused, Sampled kept.
+        let read_only = keyed_info(U::TRANSFER_DST | U::SAMPLED, listed);
+        assert!(!prebound_owner_lists(Some(&read_only), F::R8G8B8A8_UNORM, ViewRole::Storage));
+        assert!(prebound_owner_lists(Some(&read_only), F::R8G8B8A8_UNORM, ViewRole::Sampled));
+        // No keyed owner (borrowed image): nothing is listed.
+        assert!(!prebound_owner_lists(None, F::R8G8B8A8_UNORM, ViewRole::Storage));
+    }
 
     #[test]
     fn row252_volume_lut_uses_z_slices_instead_of_array_layers() -> Result<()> {

@@ -549,11 +549,14 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         );
     } else if recipe.usage & 0x80 != 0 {
         usage |= vk::ImageUsageFlags::STORAGE;
-        storage_format = Some(match format {
-            vk::Format::R8G8B8A8_SRGB => vk::Format::R8G8B8A8_UNORM,
-            other => {
+        // r221: an sRGB root written as a console UAV gets its UNORM sibling from the
+        // shared table (`vk_formats::storage_sibling`); the image becomes MUTABLE_FORMAT +
+        // EXTENDED_USAGE with the format list {root, sibling} (`plan_image`).
+        storage_format = Some(match srgb_storage_sibling(recipe.engine_format, format) {
+            Some(sibling) => sibling,
+            None => {
                 features |= vk::FormatFeatureFlags::STORAGE_IMAGE;
-                other
+                format
             }
         });
     }
@@ -611,6 +614,119 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         features,
         sampled_swizzle: vk::ComponentMapping::default(),
         quantise_bits: [0; 4],
+    })
+}
+
+/// sRGB formats of the shared engine table (`vk_formats::engine_format_to_vk`).
+/// Vulkan devices generally do not expose STORAGE_IMAGE on sRGB formats.
+fn is_srgb(format: vk::Format) -> bool {
+    use vk::Format as F;
+    matches!(format, F::R8G8B8A8_SRGB | F::B8G8R8A8_SRGB | F::BC1_RGBA_SRGB_BLOCK
+        | F::BC2_SRGB_BLOCK | F::BC3_SRGB_BLOCK | F::BC7_SRGB_BLOCK)
+}
+
+/// UNORM storage sibling of an sRGB root, taken from the one shared table
+/// (`vk_formats::storage_sibling`, e.g. 0x1D R8G8B8A8_SRGB -> R8G8B8A8_UNORM = 0x1C's row).
+/// Only same-class sRGB/UNORM pairs qualify (no second map here).
+fn srgb_storage_sibling(code: u8, root: vk::Format) -> Option<vk::Format> {
+    use sv_vkcore::vk_formats as f;
+    if !is_srgb(root) {
+        return None;
+    }
+    let (sibling, _) = f::storage_sibling(code)?;
+    let root_row = f::engine_format_to_vk(code, 0)?;
+    // The sibling must itself be a row of the shared table, in the root's class.
+    let sibling_row = (0..=u8::MAX)
+        .filter_map(|c| f::engine_format_to_vk(c, 0))
+        .find(|row| row.format == sibling)?;
+    (root_row.format == root && sibling != root && !is_srgb(sibling)
+        && f::recipe_view_formats_compatible(root_row, sibling_row))
+    .then_some(sibling)
+}
+
+/// One view the owner creates. `usage` is chained as `VkImageViewUsageCreateInfo`
+/// so a view never inherits image usage its format does not support
+/// (Vulkan spec, Image Views: VUID-VkImageViewCreateInfo-usage-02274/02275, pNext-02662).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ViewPlan {
+    format: vk::Format,
+    usage: vk::ImageUsageFlags,
+}
+
+/// Create-info decisions of one keyed image, device queries passed in.
+#[derive(Debug, PartialEq, Eq)]
+struct ImagePlan {
+    flags: vk::ImageCreateFlags,
+    /// `VkImageFormatListCreateInfo::pViewFormats` (chained only when `flags` is mutable).
+    view_formats: Vec<vk::Format>,
+    reinterpret: [vk::Format; 3],
+    sampled: ViewPlan,
+    storage: Option<ViewPlan>,
+    attachment: Option<ViewPlan>,
+}
+
+/// `features(f)`: optimal-tiling features; `list_ok(list)`: whether
+/// vkGetPhysicalDeviceImageFormatProperties2 accepts the image with
+/// MUTABLE_FORMAT | EXTENDED_USAGE and this `VkImageFormatListCreateInfo`.
+///
+/// Vulkan spec (Resources, Images): with VK_IMAGE_CREATE_EXTENDED_USAGE_BIT a usage
+/// bit is valid if it is supported for at least one format a view of the image can
+/// have, so STORAGE on an sRGB root is valid when the listed UNORM sibling supports
+/// it; VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT + VkImageFormatListCreateInfo restrict view
+/// formats to the list (VUID-VkImageViewCreateInfo-pNext-01585).
+fn plan_image(
+    vkr: &VkRecipe,
+    depth: bool,
+    features: impl Fn(vk::Format) -> vk::FormatFeatureFlags,
+    list_ok: impl Fn(&[vk::Format]) -> bool,
+) -> Result<ImagePlan> {
+    let mut view_formats = vec![vkr.format];
+    let mut reinterpret = [vk::Format::UNDEFINED; 3];
+    let mut extra = 0;
+    if let Some(sibling) = vkr.storage_format.filter(|f| *f != vkr.format) {
+        ensure!(
+            features(sibling).contains(vk::FormatFeatureFlags::STORAGE_IMAGE),
+            "{sibling:?} storage sibling lacks STORAGE_IMAGE"
+        );
+        view_formats.push(sibling);
+        ensure!(
+            list_ok(&view_formats),
+            "{:?} usage {:?} with format list {view_formats:?} (MUTABLE_FORMAT|EXTENDED_USAGE) unsupported",
+            vkr.format, vkr.usage
+        );
+        // r221: published so the placement may view this exact image as the sibling
+        // (Storage role: `KeyedImageInfo::views_as_storage`).
+        reinterpret[extra] = sibling;
+        extra += 1;
+    }
+    for &candidate in sampled_reinterpretations(vkr.format) {
+        if depth || extra == reinterpret.len() || !features(candidate).contains(vk::FormatFeatureFlags::SAMPLED_IMAGE) {
+            continue;
+        }
+        // Query with the complete list; an unsupported combination just means the
+        // owner does not promise the view (the placement refuses explicitly).
+        let mut trial = view_formats.clone();
+        trial.push(candidate);
+        if list_ok(&trial) {
+            view_formats.push(candidate);
+            reinterpret[extra] = candidate;
+            extra += 1;
+        }
+    }
+    let flags = if view_formats.len() > 1 {
+        vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE
+    } else {
+        vk::ImageCreateFlags::empty()
+    };
+    let attachment_usage = vkr.usage
+        & (vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT);
+    Ok(ImagePlan {
+        flags,
+        view_formats,
+        reinterpret,
+        sampled: ViewPlan { format: vkr.format, usage: vk::ImageUsageFlags::SAMPLED },
+        storage: vkr.storage_format.map(|format| ViewPlan { format, usage: vk::ImageUsageFlags::STORAGE }),
+        attachment: (!attachment_usage.is_empty()).then_some(ViewPlan { format: vkr.format, usage: attachment_usage }),
     })
 }
 
@@ -733,59 +849,25 @@ pub unsafe fn create_texture(
             vkr.features,
             features
         );
-        let mutable_storage = vkr.storage_format.is_some_and(|f| f != vkr.format);
-        if mutable_storage {
-            let storage = instance
-                .get_physical_device_format_properties(physical, vkr.storage_format.unwrap_or(vkr.format))
-                .optimal_tiling_features;
-            ensure!(
-                storage.contains(vk::FormatFeatureFlags::STORAGE_IMAGE),
-                "{:?} storage sibling lacks STORAGE_IMAGE",
-                vkr.storage_format.unwrap_or(vkr.format)
-            );
-        }
-        // Format list: root, storage sibling, and sampled reinterpretations.
-        let mut view_formats = vec![vkr.format];
-        if let Some(sibling) = vkr.storage_format.filter(|f| *f != vkr.format) {
-            view_formats.push(sibling);
-        }
-        let mut reinterpret = [vk::Format::UNDEFINED; 3];
-        let mut extra = Vec::new();
-        for &candidate in sampled_reinterpretations(vkr.format) {
-            let features = instance
-                .get_physical_device_format_properties(physical, candidate)
-                .optimal_tiling_features;
-            if recipe.depth() || !features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE) {
-                continue;
-            }
-            // Query with the complete list; an unsupported combination just means the
-            // owner does not promise the view (the placement refuses explicitly).
-            let mut trial = view_formats.clone();
-            trial.push(candidate);
-            let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&trial);
-            let info = vk::PhysicalDeviceImageFormatInfo2::default()
-                .format(vkr.format)
-                .ty(vkr.image_type)
-                .tiling(vk::ImageTiling::OPTIMAL)
-                .usage(vkr.usage)
-                .flags(vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE)
-                .push_next(&mut list);
-            let mut out = vk::ImageFormatProperties2::default();
-            if instance
-                .get_physical_device_image_format_properties2(physical, &info, &mut out)
-                .is_ok()
-            {
-                view_formats.push(candidate);
-                reinterpret[extra.len()] = candidate;
-                extra.push(candidate);
-            }
-        }
-        let mutable = view_formats.len() > 1;
-        let flags = if mutable {
-            vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE
-        } else {
-            vk::ImageCreateFlags::empty()
-        };
+        let plan = plan_image(
+            &vkr,
+            recipe.depth(),
+            |f| instance.get_physical_device_format_properties(physical, f).optimal_tiling_features,
+            |list| {
+                let mut list = vk::ImageFormatListCreateInfo::default().view_formats(list);
+                let info = vk::PhysicalDeviceImageFormatInfo2::default()
+                    .format(vkr.format)
+                    .ty(vkr.image_type)
+                    .tiling(vk::ImageTiling::OPTIMAL)
+                    .usage(vkr.usage)
+                    .flags(vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE)
+                    .push_next(&mut list);
+                let mut out = vk::ImageFormatProperties2::default();
+                instance.get_physical_device_image_format_properties2(physical, &info, &mut out).is_ok()
+            },
+        )?;
+        let (flags, view_formats, reinterpret) = (plan.flags, &plan.view_formats, plan.reinterpret);
+        let mutable = !flags.is_empty();
         let limits = instance
             .get_physical_device_image_format_properties(
                 physical,
@@ -822,7 +904,7 @@ pub unsafe fn create_texture(
             vkr.mips,
             vkr.extent
         );
-        let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&view_formats);
+        let mut list = vk::ImageFormatListCreateInfo::default().view_formats(view_formats);
         let mut info = vk::ImageCreateInfo::default()
             .flags(flags)
             .image_type(vkr.image_type)
@@ -907,38 +989,34 @@ pub unsafe fn create_texture(
         };
         let sampled = make(
             &mut texture,
-            vkr.format,
+            plan.sampled.format,
             vkr.sampled_swizzle,
             vkr.sampled_aspect,
-            vk::ImageUsageFlags::SAMPLED,
+            plan.sampled.usage,
             vkr.mips,
         )?;
         // The published storage view covers mip 0 (all layers); per-mip storage views are the consumer's.
-        let storage = match vkr.storage_format {
-            Some(format) => Some(make(
+        let storage = match plan.storage {
+            Some(view) => Some(make(
                 &mut texture,
-                format,
+                view.format,
                 vk::ComponentMapping::default(),
                 vkr.sampled_aspect,
-                vk::ImageUsageFlags::STORAGE,
+                view.usage,
                 1,
             )?),
             None => None,
         };
-        let attachment_usage = vkr.usage
-            & (vk::ImageUsageFlags::COLOR_ATTACHMENT
-                | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT);
-        let attachment = if attachment_usage.is_empty() {
-            None
-        } else {
-            Some(make(
+        let attachment = match plan.attachment {
+            Some(view) => Some(make(
                 &mut texture,
-                vkr.format,
+                view.format,
                 vk::ComponentMapping::default(),
                 vkr.attachment_aspect,
-                attachment_usage,
+                view.usage,
                 1,
-            )?)
+            )?),
+            None => None,
         };
         texture.handles = KeyedViews {
             sampled: Some(sampled),
@@ -1078,6 +1156,7 @@ pub struct KeyedImageInfo {
     /// Extra formats of the image's `VkImageFormatListCreateInfo` that are not the
     /// root format (`UNDEFINED` pads). The image was created MUTABLE_FORMAT +
     /// EXTENDED_USAGE with exactly these, so a SAMPLED view in any of them is valid.
+    /// r221: also holds the UNORM storage sibling of an sRGB writable root.
     pub reinterpret_formats: [vk::Format; 3],
     /// Creating call-site ELF VA (the admitted keyed producer's return) and the
     /// planner key `(last << 16) | first`; identifies the engine producer in refusals.
@@ -1093,6 +1172,14 @@ impl KeyedImageInfo {
     /// True when this exact image may be viewed (SAMPLED only) as `format`.
     pub fn views_as(&self, format: vk::Format) -> bool {
         format != vk::Format::UNDEFINED && self.reinterpret_formats.contains(&format)
+    }
+
+    /// r221: true when the image lists `format` and was created with STORAGE usage
+    /// (MUTABLE_FORMAT + EXTENDED_USAGE). The caller must still check the view
+    /// format's STORAGE_IMAGE feature and chain `VkImageViewUsageCreateInfo{STORAGE}`
+    /// (VUID-VkImageViewCreateInfo-usage-02275).
+    pub fn views_as_storage(&self, format: vk::Format) -> bool {
+        self.views_as(format) && self.usage.contains(vk::ImageUsageFlags::STORAGE)
     }
 }
 
@@ -2155,6 +2242,76 @@ mod tests {
         // Outside the proven shape (layers/mips) the refusal stays.
         let d2 = desc(64, 64, 2, 1, 0x37, 1);
         assert!(vk_recipe(&TextureRecipe::from_backing(d2, backing_with(d2), 0xc8).unwrap()).is_err());
+    }
+
+    /// RTX-5080-like features: sRGB has no STORAGE_IMAGE, every other format does.
+    fn r221_features(format: vk::Format) -> vk::FormatFeatureFlags {
+        use vk::FormatFeatureFlags as F;
+        let all = F::SAMPLED_IMAGE | F::TRANSFER_DST | F::TRANSFER_SRC | F::COLOR_ATTACHMENT;
+        if format == vk::Format::R8G8B8A8_SRGB { all } else { all | F::STORAGE_IMAGE }
+    }
+
+    #[test]
+    fn r221_srgb_writable_root_is_mutable_with_its_unorm_sibling() {
+        use vk::{Format as F, ImageCreateFlags as C, ImageUsageFlags as U};
+        // 0x1D with color attachment + UAV (0xA0): the r220a 064AE2E8 / 0386AE21 shape.
+        let d = desc(64, 64, 1, 1, 0x1d, 1);
+        let vkr = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0xa0).unwrap()).unwrap();
+        assert_eq!(vkr.format, F::R8G8B8A8_SRGB);
+        assert_eq!(vkr.storage_format, Some(F::R8G8B8A8_UNORM));
+        assert_eq!(vkr.usage, U::TRANSFER_DST | U::SAMPLED | U::STORAGE | U::COLOR_ATTACHMENT);
+        // The sRGB root itself is never required to support STORAGE_IMAGE.
+        assert!(!vkr.features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE));
+        let plan = plan_image(&vkr, false, r221_features, |list| {
+            assert_eq!(list, [F::R8G8B8A8_SRGB, F::R8G8B8A8_UNORM]);
+            true
+        })
+        .unwrap();
+        assert_eq!(plan.flags, C::MUTABLE_FORMAT | C::EXTENDED_USAGE);
+        assert_eq!(plan.view_formats, [F::R8G8B8A8_SRGB, F::R8G8B8A8_UNORM]);
+        assert_eq!(plan.reinterpret, [F::R8G8B8A8_UNORM, F::UNDEFINED, F::UNDEFINED]);
+        // Per-view usage: sRGB views never carry STORAGE.
+        assert_eq!(plan.sampled, ViewPlan { format: F::R8G8B8A8_SRGB, usage: U::SAMPLED });
+        assert_eq!(plan.storage, Some(ViewPlan { format: F::R8G8B8A8_UNORM, usage: U::STORAGE }));
+        assert_eq!(plan.attachment, Some(ViewPlan { format: F::R8G8B8A8_SRGB, usage: U::COLOR_ATTACHMENT }));
+        let info = KeyedImageInfo {
+            format: vkr.format, usage: vkr.usage, extent: vkr.extent, layers: 1, mips: 1,
+            reinterpret_formats: plan.reinterpret, caller: 0x064a_e2e8, key: 0x004d_003d,
+            sampled_swizzle: vk::ComponentMapping::default(), sampled_aspect: vk::ImageAspectFlags::COLOR,
+        };
+        assert!(info.views_as_storage(F::R8G8B8A8_UNORM));
+        assert!(!info.views_as_storage(F::R8G8B8A8_SRGB));
+        // Device refuses the list or the sibling's STORAGE: an error (left stock, observe_once).
+        assert!(plan_image(&vkr, false, r221_features, |_| false).is_err());
+        assert!(plan_image(&vkr, false, |f| r221_features(f) & !vk::FormatFeatureFlags::STORAGE_IMAGE, |_| true).is_err());
+    }
+
+    #[test]
+    fn r221_srgb_root_without_uav_is_unchanged() {
+        use vk::{Format as F, ImageUsageFlags as U};
+        let d = desc(64, 64, 1, 1, 0x1d, 1);
+        let vkr = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0x20).unwrap()).unwrap();
+        assert_eq!(vkr.storage_format, None);
+        assert!(!vkr.usage.contains(U::STORAGE));
+        let plan = plan_image(&vkr, false, r221_features, |_| panic!("no format list query")).unwrap();
+        assert!(plan.flags.is_empty());
+        assert_eq!(plan.view_formats, [F::R8G8B8A8_SRGB]);
+        assert_eq!(plan.reinterpret, [F::UNDEFINED; 3]);
+        assert_eq!(plan.storage, None);
+        assert_eq!(plan.sampled, ViewPlan { format: F::R8G8B8A8_SRGB, usage: U::SAMPLED });
+        assert_eq!(plan.attachment, Some(ViewPlan { format: F::R8G8B8A8_SRGB, usage: U::COLOR_ATTACHMENT }));
+        // A UNORM writable root needs no sibling: native STORAGE, immutable.
+        let d = desc(64, 64, 1, 1, 0x1c, 1);
+        let unorm = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0xa0).unwrap()).unwrap();
+        assert_eq!(unorm.storage_format, Some(F::R8G8B8A8_UNORM));
+        assert!(unorm.features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE));
+        let plan = plan_image(&unorm, false, r221_features, |_| panic!("no format list query")).unwrap();
+        assert!(plan.flags.is_empty());
+        assert_eq!(plan.reinterpret, [F::UNDEFINED; 3]);
+        // Sibling rule comes from the shared table: only sRGB roots with a same-class UNORM row.
+        assert_eq!(srgb_storage_sibling(0x1d, F::R8G8B8A8_SRGB), Some(F::R8G8B8A8_UNORM));
+        assert_eq!(srgb_storage_sibling(0x1c, F::R8G8B8A8_UNORM), None);
+        assert_eq!(srgb_storage_sibling(0x55, F::R5G6B5_UNORM_PACK16), None);
     }
 
     #[test]
