@@ -1,5 +1,6 @@
-//! Title boundary for the class-6 store relocation callbacks (TxdStore and
-//! DwdStore, worker call at ELF 08AE5506) and their eager sampled views.
+//! Title boundary for the class-6 store relocation callbacks (TxdStore,
+//! DwdStore and DrawableStore, worker call at ELF 08AE5506) and their eager
+//! sampled views.
 //!
 //! TXD (08BFA4F0): every member texture reaches the eager view cut; the
 //! scope requires created == member count.
@@ -18,6 +19,12 @@
 //! The DWD scope statically maps the textures reachable from the serialized
 //! dictionary before stock relocation runs (the floor) and refuses to finish
 //! unless each of them was created natively and nothing in the scope failed.
+//!
+//! Drawable (RetailDrawableStore 0E792598, vtable 0A2B8B48): the resource
+//! root is one drawable, laid out like a DWD dictionary entry. The scope is
+//! the DWD scope over that single root: the same per-drawable floor walk
+//! ([`drawable_texture_floor`]), the same texture cuts and the same class-6
+//! buffer-root accounting.
 
 use sv_stream_bridge::startup_stream_nodes::startup_allocation_store::{
     PlainAllocation, classify_allocation_store,
@@ -77,14 +84,15 @@ impl DictionaryScope {
     }
 
     fn texture(&self, address: usize) -> Result<[u8; 0x60]> {
-        if self.pins.kind == StoreKind::Dwd {
+        if self.pins.kind != StoreKind::Txd {
             // 00AA7C90 relocates the entry (00AC3720) or list slot before the
             // leaf constructor 00AC3900. Nested drawables (00AA7200 ->
             // 00AA7C90) add records beyond the static floor; each must still
             // be a CPU record of this generation with class-6 source bytes.
             ensure!(
                 !self.textures.contains(&address),
-                "texture {address:#x} is placed twice in DWD {:#x}",
+                "texture {address:#x} is placed twice in {:?} {:#x}",
+                self.pins.kind,
                 self.identity.stream_id
             );
             return self.cpu_record(address);
@@ -168,16 +176,55 @@ fn follow(image: &impl SerializedImage, field: usize, what: &str) -> Result<Opti
         .with_context(|| format!("DWD {what} {serialized:#x} at {field:#x} is outside its relocation rows"))
 }
 
+fn insert_floor(texture: usize, floor: &mut BTreeSet<usize>) -> Result<()> {
+    ensure!(floor.insert(texture), "DWD texture {texture:#x} is reachable twice");
+    Ok(())
+}
+
+/// Textures the stock placement reaches through one drawable's shader group
+/// (00AA7C90: embedded TXD members via 00AC3720, resource-texture list via
+/// 00AC3900), read from the still-serialized generation. Shared by the DWD
+/// dictionary walk (per entry) and the Drawable store (its root).
+pub(crate) fn drawable_texture_floor(
+    image: &impl SerializedImage,
+    drawable: usize,
+    floor: &mut BTreeSet<usize>,
+) -> Result<()> {
+    let Some(group) = follow(image, drawable + DRAWABLE_SHADER_GROUP, "shader group")? else {
+        return Ok(());
+    };
+    if let Some(txd) = follow(image, group + GROUP_TXD, "embedded TXD")? {
+        let members = usize::from(image.half(txd + DICTIONARY_COUNT)?);
+        if members != 0 {
+            let array = follow(image, txd + DICTIONARY_ENTRIES, "embedded TXD members")?
+                .context("DWD embedded TXD member array is null with a nonzero count")?;
+            for member in 0..members {
+                if let Some(texture) = follow(image, array + 8 * member, "embedded texture")? {
+                    insert_floor(texture, floor)?;
+                }
+            }
+        }
+    }
+    if let Some(list) = follow(image, group + GROUP_RESOURCE_TEXTURES, "resource texture list")? {
+        let mut terminated = false;
+        for slot in 0..RESOURCE_LIST_LIMIT {
+            let Some(texture) = follow(image, list + 8 * slot, "resource texture")? else {
+                terminated = true;
+                break;
+            };
+            insert_floor(texture, floor)?;
+        }
+        ensure!(terminated, "DWD resource texture list at {list:#x} is not terminated");
+    }
+    Ok(())
+}
+
 /// Textures the stock DWD placement reaches through each drawable's shader
 /// group, computed from the still-serialized generation before 00AA6E40
 /// runs. Nested drawables of the GPU extension (00AA7200 -> 00AA7C90) are
 /// not part of the floor; the scope admits them dynamically.
 pub(crate) fn dwd_texture_floor(image: &impl SerializedImage, root: usize) -> Result<BTreeSet<usize>> {
     let mut floor = BTreeSet::new();
-    let insert = |texture: usize, floor: &mut BTreeSet<usize>| {
-        ensure!(floor.insert(texture), "DWD texture {texture:#x} is reachable twice");
-        Ok::<_, anyhow::Error>(())
-    };
     let count = usize::from(image.half(root + DICTIONARY_COUNT)?);
     if count == 0 {
         return Ok(floor);
@@ -188,33 +235,15 @@ pub(crate) fn dwd_texture_floor(image: &impl SerializedImage, root: usize) -> Re
         let Some(drawable) = follow(image, entries + 8 * index, "drawable")? else {
             continue;
         };
-        let Some(group) = follow(image, drawable + DRAWABLE_SHADER_GROUP, "shader group")? else {
-            continue;
-        };
-        if let Some(txd) = follow(image, group + GROUP_TXD, "embedded TXD")? {
-            let members = usize::from(image.half(txd + DICTIONARY_COUNT)?);
-            if members != 0 {
-                let array = follow(image, txd + DICTIONARY_ENTRIES, "embedded TXD members")?
-                    .context("DWD embedded TXD member array is null with a nonzero count")?;
-                for member in 0..members {
-                    if let Some(texture) = follow(image, array + 8 * member, "embedded texture")? {
-                        insert(texture, &mut floor)?;
-                    }
-                }
-            }
-        }
-        if let Some(list) = follow(image, group + GROUP_RESOURCE_TEXTURES, "resource texture list")? {
-            let mut terminated = false;
-            for slot in 0..RESOURCE_LIST_LIMIT {
-                let Some(texture) = follow(image, list + 8 * slot, "resource texture")? else {
-                    terminated = true;
-                    break;
-                };
-                insert(texture, &mut floor)?;
-            }
-            ensure!(terminated, "DWD resource texture list at {list:#x} is not terminated");
-        }
+        drawable_texture_floor(image, drawable, &mut floor)?;
     }
+    Ok(floor)
+}
+
+/// The Drawable store's floor: the per-drawable walk over its one root.
+pub(crate) fn single_drawable_texture_floor(image: &impl SerializedImage, root: usize) -> Result<BTreeSet<usize>> {
+    let mut floor = BTreeSet::new();
+    drawable_texture_floor(image, root, &mut floor)?;
     Ok(floor)
 }
 
@@ -232,22 +261,24 @@ unsafe fn open_dictionary(
         stream_id: pins.stream_id,
         order: pins.order,
     };
-    let floor = match pins.kind {
-        StoreKind::Txd => BTreeMap::new(),
-        StoreKind::Dwd => dwd_texture_floor(&PinReader(&pins), pins.object.get())
-            .with_context(|| {
-                format!("DWD stream ID {:#x} order {} root {:#x}", pins.stream_id, pins.order, pins.object)
-            })?
-            .into_iter()
-            .map(|texture| (texture, false))
-            .collect(),
+    let walked = match pins.kind {
+        StoreKind::Txd => Ok(BTreeSet::new()),
+        StoreKind::Dwd => dwd_texture_floor(&PinReader(&pins), pins.object.get()),
+        StoreKind::Drawable => single_drawable_texture_floor(&PinReader(&pins), pins.object.get()),
     };
+    let floor: BTreeMap<usize, bool> = walked
+        .with_context(|| {
+            format!("{:?} stream ID {:#x} order {} root {:#x}", pins.kind, pins.stream_id, pins.order, pins.object)
+        })?
+        .into_iter()
+        .map(|texture| (texture, false))
+        .collect();
     Ok(Some(DictionaryScope {
         image: image.addr(),
         identity,
         expected: match pins.kind {
             StoreKind::Txd => pins.expected,
-            StoreKind::Dwd => floor.len(),
+            StoreKind::Dwd | StoreKind::Drawable => floor.len(),
         },
         pins,
         created: 0,
@@ -313,9 +344,15 @@ pub fn scoped_class6_buffer(obj: usize, backing: usize, bytes: u64, native: bool
 }
 
 /// Enter only around the completed worker relocation call at ELF 08AE5506.
-/// 1 admits a native TXD, DWD or plain-allocation scope, 0 leaves CPU-only
-/// descriptors stock, and -1 stops unsupported, unfinished or mismatched class-6
-/// descriptors (any other store keeps the "untranslated class-6 store" refusal).
+/// 1 admits a native TXD, DWD, Drawable or plain-allocation scope; 0 runs the
+/// stock relocation unscoped (CPU-only descriptors, and class-6 stores with no
+/// native scope, observed once); -1 stops a nested callback or an owned
+/// store whose generation is malformed: span counts beyond the node rows,
+/// rows that differ from the descriptor, a zero/overflowing row, a root
+/// outside the CPU rows, an empty TXD/DWD dictionary, or a floor walk that
+/// hits the stock INT 41 (unmatched pointer), a duplicate texture or an
+/// unterminated resource list. Each would make the native texture or buffer
+/// owners read texels or buffer bytes from the wrong title span.
 ///
 /// # Safety
 /// The byte-checked bridge passes the live image, RDI, R15 and RDX. Stock
@@ -353,7 +390,15 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
 }
 
 /// Leave the scope after the original store callback and before its result
-/// is published. A failed or incomplete generation cannot proceed.
+/// is published. 0: no scope (stock, unscoped). 1: complete. -1 only where a
+/// native image or buffer of this generation would be left half-built when
+/// the title retires the class-6 rows right after this call:
+/// * TXD: a member texture without its native view (created < members);
+/// * DWD/Drawable: a floor texture without its native view, or a texture
+///   view creation that failed (its record keeps no native image);
+/// * any owned scope: a class-6 buffer root the buffer owner refused
+///   (`ScopedBuffer::Refused`, the root has no native alias over its bytes),
+///   or a rejected backing request (the texture took an unported arm).
 pub extern "sysv64" fn skylinevice_finish_startup_txd_views() -> i32 {
     if PLAIN_ALLOCATION.with_borrow_mut(Option::take).is_some() {
         return 1;
@@ -380,11 +425,12 @@ fn finish_scope(scope: &DictionaryScope) -> i32 {
                 return -1;
             }
         }
-        StoreKind::Dwd => {
+        StoreKind::Dwd | StoreKind::Drawable => {
             let missing = missing_floor(&scope.floor);
             if scope.failed || !missing.is_empty() {
                 sv_core::startup_guard_log::log_now(&format!(
-                    "SkylineVice DWD {:#x} generation {} root {:#x}: failed {}, created {} views (floor {}, missing {:x?}), class-6 buffers {} ({:#x} bytes)",
+                    "SkylineVice {:?} {:#x} generation {} root {:#x}: failed {}, created {} views (floor {}, missing {:x?}), class-6 buffers {} ({:#x} bytes)",
+                    scope.pins.kind,
                     scope.identity.stream_id,
                     scope.identity.order,
                     scope.identity.object,
@@ -521,7 +567,7 @@ unsafe fn create(
     request: *const u8,
 ) -> Result<usize> {
     ensure!(
-        !scope.failed && (scope.pins.kind == StoreKind::Dwd || scope.created < scope.expected),
+        !scope.failed && (scope.pins.kind != StoreKind::Txd || scope.created < scope.expected),
         "TXD generation is closed"
     );
     let fields = scope.texture(texture.addr())?;
@@ -650,7 +696,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_txd_view(
             let token = unsafe { create(scope, image, texture, request) };
             if token.is_ok() {
                 scope.created += 1;
-                if scope.pins.kind == StoreKind::Dwd {
+                if scope.pins.kind != StoreKind::Txd {
                     scope.textures.insert(texture.addr());
                     if let Some(created) = scope.floor.get_mut(&texture.addr()) {
                         *created = true;
@@ -774,6 +820,32 @@ mod dwd_tests {
         let (mut m, root) = dictionary();
         m.ptr(root + 0x30, 0);
         assert!(dwd_texture_floor(&m, root).unwrap_err().to_string().contains("drawable array is null"));
+    }
+
+    /// The Drawable store's root is drawable 0 of [`dictionary`] by
+    /// itself: the same per-drawable walk, without the dictionary level.
+    #[test]
+    fn single_drawable_floor_is_the_per_drawable_walk() {
+        let (m, root) = dictionary();
+        let drawable = CPU + 0x200;
+        let floor = single_drawable_texture_floor(&m, drawable).unwrap();
+        assert_eq!(floor.into_iter().collect::<Vec<_>>(), vec![CPU + 0x700, CPU + 0x760, CPU + 0x900]);
+        // The dictionary walk is the union of its entries' walks.
+        let mut union = BTreeSet::new();
+        drawable_texture_floor(&m, drawable, &mut union).unwrap();
+        drawable_texture_floor(&m, CPU + 0x300, &mut union).unwrap();
+        assert_eq!(union, dwd_texture_floor(&m, root).unwrap());
+        // A drawable without a shader group has an empty floor.
+        assert!(single_drawable_texture_floor(&m, CPU + 0x300).unwrap().is_empty());
+        // The drawable root's dictionary-count offset (+0x38) is never read.
+        let (mut m, _) = dictionary();
+        m.count(drawable + 0x38, 0x7fff);
+        assert_eq!(single_drawable_texture_floor(&m, drawable).unwrap().len(), 3);
+        // Stock INT 41 on the shader group pointer: malformed owned scope.
+        let (mut m, _) = dictionary();
+        m.ptr(drawable + 0x10, 0x7000_0000);
+        let error = single_drawable_texture_floor(&m, drawable).unwrap_err().to_string();
+        assert!(error.contains("shader group 0x70000000"), "{error}");
     }
 
     #[test]
