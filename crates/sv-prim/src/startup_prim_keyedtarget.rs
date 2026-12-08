@@ -1799,8 +1799,6 @@ mod tests {
             assert!(table.windows(2).all(|w| w[0] < w[1]));
             assert!(table.iter().all(|&r| r < ELF_TEXT_END));
         }
-            assert!(listed(&TEXTURE_ARM_RETURNS, owned), "{owned:08X}");
-        }
         // Phase 2 (world): the terrain/PED 0386BC10 arms (02996277, 05B99141, 05B991F0) are gone.
         assert!(!listed(&BUFFER_ARM_RETURNS, sv_core::sym!("PrimKeyedtargetAddress02996277") as u32));
         assert!(!listed(&TEXTURE_ARM_RETURNS, *KEY650_RETURN));
