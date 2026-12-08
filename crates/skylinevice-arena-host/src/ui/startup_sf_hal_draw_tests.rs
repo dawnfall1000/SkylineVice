@@ -515,19 +515,9 @@ fn png_rgba(path: &std::path::Path) -> Result<(u32, u32, Vec<[u8; 4]>)> {
 /// probe `sf_batch_dump` at 01A21269: scalars + `idx` / `vtx0..6` / `cst` hex dumps)
 /// through `native_draw` over the stock image before that draw, and compares the
 /// whole 3840x2160 target with the stock image after it.
-#[test]
-fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
-    let Some(capture) = std::env::var_os("SKYLINEVICE_SF_BATCH_DUMP").map(std::path::PathBuf::from) else {
-        eprintln!("sf-hal stock replay skipped: SKYLINEVICE_SF_BATCH_DUMP (stock r5 capture dir) not set");
-        return Ok(());
-    };
-    let Some(path) = fixture_fxdb() else { anyhow::bail!("stock replay needs the mounted FXDB") };
-    let ready = readiness(&path)?;
-    let events = std::fs::read_to_string(capture.join("events.jsonl"))?;
-    let dump = events
-        .lines()
-        .find(|l| json_field(l, "name") == Some("sf_batch_dump") && l.contains("\"vals\""))
-        .context("no sf_batch_dump probe record")?;
+/// The 60-index menu batch of a `sf_batch_dump*` probe record (svtrace-sf5-hex /
+/// probes-r93 field set): indices, stride-16 vertices and the VS F rows.
+fn replay_from_dump(dump: &str) -> Result<(usize, usize, Replay)> {
     let value = |k: &str| -> Result<u64> {
         let v = json_field(dump, k).with_context(|| format!("dump has no {k}"))?;
         ensure!(v != "null", "dump value {k} unreadable");
@@ -555,6 +545,23 @@ fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
     ensure!(indices.iter().all(|&i| (i as usize) < vlen / 16), "index beyond the batch's vertices");
     let rows = hex("cst")?;
     ensure!(rows.len() == 32, "cst is {} bytes", rows.len());
+    Ok((count, vlen, Replay { vertices, indices, rows, prior: [0, 0, 0, 0] }))
+}
+
+#[test]
+fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
+    let Some(capture) = std::env::var_os("SKYLINEVICE_SF_BATCH_DUMP").map(std::path::PathBuf::from) else {
+        eprintln!("sf-hal stock replay skipped: SKYLINEVICE_SF_BATCH_DUMP (stock r5 capture dir) not set");
+        return Ok(());
+    };
+    let Some(path) = fixture_fxdb() else { anyhow::bail!("stock replay needs the mounted FXDB") };
+    let ready = readiness(&path)?;
+    let events = std::fs::read_to_string(capture.join("events.jsonl"))?;
+    let dump = events
+        .lines()
+        .find(|l| json_field(l, "name") == Some("sf_batch_dump") && l.contains("\"vals\""))
+        .context("no sf_batch_dump probe record")?;
+    let (count, vlen, replay) = replay_from_dump(dump)?;
     // The matching stock draw (VS 0-102, same count) and its before/after images.
     let draws: Vec<&str> = events.lines().filter(|l| json_field(l, "k") == Some("gpu.draw")).collect();
     let at = draws
@@ -569,7 +576,6 @@ fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
     // The previous draw left the target transparent black (stock image), the
     // replay starts from the same content.
     ensure!(before.iter().all(|p| *p == [0, 0, 0, 0]), "stock prior content is not cleared; replay needs a seeded target");
-    let replay = Replay { vertices, indices, rows, prior: [0, 0, 0, 0] };
     let drawn = draw_batch(&ready, 102, 119, &replay, w, h)?;
     let mut worst = 0u8;
     let mut differing = 0usize;
@@ -733,5 +739,54 @@ fn bound_pass_identity_is_not_a_technique_ordinal_search() -> Result<()> {
     assert!(resolve_pass(&ready, "scaleform_shaders_base", base2.ordinal, t24.passes.start, 24, t24.passes.start).is_err());
     assert!(resolve_pass(&ready, "scaleform_shaders_base2", base2.ordinal, t24.passes.start + 999, 24, t24.passes.start).is_err());
     assert!(resolve_pass(&ready, "scaleform_shaders_base2", base2.ordinal, t24.passes.start, 23, t24.passes.start).is_err());
+    Ok(())
+}
+
+/// r93: replay the live 60-index menu batch dumped by `sf_batch_dump_r93`
+/// (probes-r93.txt, site 01A21251, unpatched in both builds) through the owner
+/// and compare it with the stock backdrop image (svtrace-stock2 flip 3000: draw
+/// 112020 paints the cleared target 0x20202C opaque). Set
+/// SKYLINEVICE_SF_BATCH_STOCK to that capture dir and SKYLINEVICE_SF_BATCH_DUMP_STOCK /
+/// SKYLINEVICE_SF_BATCH_DUMP_OURS to the probes.jsonl files of each run.
+#[test]
+fn r93_dumped_menu_batch_replays_to_the_stock_backdrop() -> Result<()> {
+    let Some(capture) = std::env::var_os("SKYLINEVICE_SF_BATCH_STOCK").map(std::path::PathBuf::from) else {
+        eprintln!("r93 replay skipped: SKYLINEVICE_SF_BATCH_STOCK (svtrace-stock2/cap-001-flip3000) not set");
+        return Ok(());
+    };
+    let Some(path) = fixture_fxdb() else { anyhow::bail!("r93 replay needs the mounted FXDB") };
+    let ready = readiness(&path)?;
+    let (w, h, before) = png_rgba(&capture.join("images/112008.png"))?;
+    let (_, _, after) = png_rgba(&capture.join("images/112020.png"))?;
+    ensure!(before.iter().all(|p| *p == [0, 0, 0, 0]), "stock target before the backdrop is not cleared");
+    let mut verdicts = Vec::new();
+    for (label, var) in [("stock", "SKYLINEVICE_SF_BATCH_DUMP_STOCK"), ("ours", "SKYLINEVICE_SF_BATCH_DUMP_OURS")] {
+        let Some(file) = std::env::var_os(var) else { continue };
+        let probes = std::fs::read_to_string(&file)?;
+        let dump = probes
+            .lines()
+            .find(|l| json_field(l, "name") == Some("sf_batch_dump_r93") && l.contains("\"vals\""))
+            .with_context(|| format!("{label}: no sf_batch_dump_r93 record in {}", std::path::Path::new(&file).display()))?;
+        let (count, vlen, replay) = replay_from_dump(dump)?;
+        let drawn = draw_batch(&ready, 102, 119, &replay, w, h)?;
+        let (mut worst, mut differing) = (0u8, 0usize);
+        for i in 0..(w * h) as usize {
+            let d = (0..4).map(|c| drawn[i][c].abs_diff(after[i][c])).max().unwrap();
+            worst = worst.max(d);
+            differing += usize::from(d > 1);
+        }
+        let centre = drawn[(h / 2 * w + w / 2) as usize];
+        eprintln!(
+            "r93 {label}: {count} indices, {} vertices, centre {centre:02x?} (stock {:02x?}), worst {worst}, {differing} pixels > 1, rows {:02x?}",
+            vlen / 16,
+            after[(h / 2 * w + w / 2) as usize],
+            &replay.rows
+        );
+        verdicts.push((label, worst));
+    }
+    ensure!(!verdicts.is_empty(), "set SKYLINEVICE_SF_BATCH_DUMP_STOCK and/or SKYLINEVICE_SF_BATCH_DUMP_OURS");
+    for (label, worst) in verdicts {
+        ensure!(worst <= 2, "{label}: the replayed live batch does not produce the stock backdrop (worst {worst})");
+    }
     Ok(())
 }
