@@ -155,9 +155,22 @@ pub(super) unsafe fn validate_mode(
         }
         cell
     });
-    let work = work.map_err(|reason| {
-        anyhow::anyhow!("enabled scheduler has an untranslated state {snapshot:02x?}: {reason}")
-    })?;
+    // The scheduler at 027520B0 is the title's CPU code; the Timeline movie it prepares
+    // draws through the Scaleform HAL, which has native owners (and its own named
+    // refusals where a console half is missing). A state this table predicted as
+    // "untranslated" is observed once and the stock scheduler runs it.
+    let work = match work {
+        Ok(work) => work,
+        Err(reason) => {
+            let reason = reason.to_string();
+            sv_core::startup_guard_log::observe_once(
+                "frame scheduler mode transition",
+                u64::from_le_bytes(snapshot),
+                || format!("state {snapshot:02x?}: {reason}; the stock scheduler runs it"),
+            );
+            return Ok(());
+        }
+    };
     if dispatched && matches!(work, ModeWork::Suspend | ModeWork::EnterThenSuspend) {
         sv_core::startup_guard_log::log_now(&format!(
             "SkylineVice frame scheduler admitted stock suppression {snapshot:02x?}: empty Timeline controller, no unresolved graph child; stock audio stop retained"
