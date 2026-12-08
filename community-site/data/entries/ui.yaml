@@ -1,0 +1,95 @@
+- id: ui.ordered-ui-or-movie
+  name: RenderOrderedUiOrMovie
+  aliases: [RenderRetailOrderedUiOrMovie]
+  kind: function
+  library: { id: null, source: none }
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x031B6BA0" }
+  use:
+    role: Ordered UI and movie traversal, entered once per regular frame.
+  calls:
+    - { to: ui.submit-movie-capture, kind: reaches, note: through three functions without entries yet }
+  evidence: { level: static }
+  topics: [ui-draw-path-to-the-ui-root]
+
+- id: ui.submit-movie-capture
+  name: SubmitUiMovieCaptureToRenderer
+  aliases: [SubmitRetailUiMovieCaptureToRenderer]
+  kind: function
+  library: { id: null, source: none }
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x018E4A50" }
+  use:
+    role: Submits a movie capture to the renderer.
+  calls:
+    - { to: ui.viewport-content, kind: call }
+  evidence: { level: static }
+  topics: [ui-draw-path-to-the-ui-root]
+
+- id: ui.viewport-content
+  name: RenderTypeOneUiViewportContent
+  aliases: [RenderRetailTypeOneUiViewportContent]
+  kind: function
+  library: { id: scaleform, source: paired }
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x00512B40" }
+  use:
+    role: Renders viewport content for a type-one UI view.
+  calls:
+    - { to: ui.primitive-ring, kind: call }
+  evidence: { level: static }
+  topics: [ui-draw-path-to-the-ui-root]
+
+- id: ui.primitive-ring
+  name: ProcessUiOrderedPrimitiveRing
+  aliases: [ProcessRetailUiOrderedPrimitiveRing]
+  kind: function
+  library: { id: scaleform, source: paired }
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x00513D50" }
+  use:
+    role: Prepare loop. Checks the mesh cache before packing.
+  calls:
+    - { to: ui.pack-mesh-batch, kind: call, note: on a mesh cache miss }
+    - { to: ui.draw-prepared-batches, kind: reaches, note: intermediate hops not yet named }
+  evidence: { level: static }
+  topics: [text-ui-and-movies]
+
+- id: ui.pack-mesh-batch
+  name: PackUiMeshBatchIntoCache
+  aliases: [PackRetailUiMeshBatchIntoCache]
+  kind: function
+  library: { id: null, source: none }
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x02FE2440" }
+  use:
+    role: Writes converted vertices and rebased 16-bit indices on a cache miss.
+    notes: Preserves the original mesh order. Counts and byte offsets belong to the cache entry.
+  evidence: { level: static }
+  topics: [text-ui-and-movies]
+
+- id: ui.draw-prepared-batches
+  name: DrawUiPreparedPrimitiveBatches
+  aliases: [DrawRetailUiPreparedPrimitiveBatches]
+  kind: function
+  library: { id: ui-frontend, source: paired }
+  module: render.ui
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x01A1FFA0" }
+  use:
+    role: UI draw producer.
+    gates:
+      - Checks the renderer flags, the primitive and the batch cache before consuming the packed spans.
+  evidence: { level: static }
+  topics: [text-ui-and-movies]

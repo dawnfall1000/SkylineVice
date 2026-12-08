@@ -1,0 +1,100 @@
+- id: startup.render-owner-setup
+  name: RenderOwnerSetup
+  aliases: [RenderOwnerSetup_Candidate]
+  kind: function
+  library: { id: grcore, source: link-slot }
+  module: grcore
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x084E4C80" }
+  use:
+    role: Renderer worker setup entry.
+  calls:
+    - { to: startup.renderer-initialize, kind: call, note: "call at 0x084E4C8D" }
+  evidence: { level: static }
+  topics: [startup-render-heaps-and-state]
+
+- id: startup.renderer-initialize
+  name: RendererInitialize
+  aliases: [RendererInitialize_Candidate]
+  kind: function
+  library: { id: grcore, source: link-slot }
+  module: grcore
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x085434B0" }
+  use:
+    role: Graphics initializer. Copies the startup configuration and calls the device initializer.
+    notes: The configuration block it copies is 0x1DA bytes.
+  calls:
+    - { to: startup.init-memory-pools, kind: call, note: "call at 0x0854361A" }
+    - { to: startup.init-agc-device, kind: call, note: "call at 0x0854399C" }
+  evidence: { level: static }
+  topics: [startup-render-heaps-and-state]
+
+- id: startup.init-memory-pools
+  name: InitializeRendererMemoryPools
+  kind: function
+  library: { id: grcore, source: name }
+  module: grcore.memory
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x03E0FC20" }
+  use:
+    role: Initializes the renderer page pool.
+    notes: Publishes page bookkeeping before the transient planner selects and maps pages.
+  evidence: { level: static }
+  topics: [startup-render-heaps-and-state]
+
+- id: startup.init-agc-device
+  name: InitializeAgcDeviceState
+  kind: function
+  library: { id: grcore, source: link-slot }
+  module: grcore
+  locate:
+    anchors:
+      - type: import-call
+        steps:
+          - Open the cross-references of the import sceAgcInit.
+          - The function that calls it is this one.
+          - Confirm it also calls sceAgcGetRegisterDefaults2 shortly after.
+    addresses:
+      ps5-1.00:
+        va: "0x08517CA0"
+        related:
+          - { label: sceAgcInit call, va: "0x08517D4A" }
+          - { label: sceAgcGetRegisterDefaults2 call, va: "0x08517D5C" }
+  use:
+    role: Device initializer.
+  calls:
+    - { to: startup.context-construct, kind: call }
+    - { to: startup.context-configure, kind: call }
+  evidence: { level: static }
+  topics: [startup-render-heaps-and-state]
+
+- id: startup.context-construct
+  name: AllocateAndConstructRendererContext
+  kind: function
+  library: { id: grcore, source: paired }
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x03B2A590" }
+  use:
+    role: Constructs the worker render context.
+    notes: The context is 0x49100 bytes with 0x100 alignment.
+  evidence: { level: static }
+  topics: [startup-render-heaps-and-state]
+
+- id: startup.context-configure
+  name: ConfigureRendererContextAndCommandBacking
+  kind: function
+  library: { id: grcore, source: paired }
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x03B2A820" }
+  use:
+    role: Configures the context and its command backing.
+  evidence: { level: static }
+  topics: [startup-render-heaps-and-state]

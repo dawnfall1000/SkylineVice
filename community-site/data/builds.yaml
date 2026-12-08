@@ -1,0 +1,8 @@
+# One row per supported executable. Addresses in entries are keyed by `id`.
+# sha256 is of the decrypted eboot ELF; fill it in before publishing.
+- id: ps5-1.00
+  label: PS5 retail 1.00
+  sha256: null
+- id: ps5-1.002
+  label: PS5 retail 1.002
+  sha256: null

@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Function map with groups · mockup</title>
+<style>
+  :root {
+    --paper: oklch(98.2% 0.006 95);
+    --panel: oklch(96% 0.008 95);
+    --ink: oklch(24% 0.015 260);
+    --muted: oklch(50% 0.015 260);
+    --faint: oklch(66% 0.012 260);
+    --rule: oklch(89% 0.008 95);
+    --accent: oklch(47% 0.11 165);
+    --accent-soft: oklch(94% 0.035 165);
+    --warn: oklch(52% 0.13 60);
+    --warn-soft: oklch(95% 0.04 80);
+    --sans: "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 15px; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.5; height: 100vh; display: flex; flex-direction: column; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .bar { display: flex; align-items: center; gap: 20px; padding: 10px 24px; border-bottom: 1px solid var(--rule); }
+  .brand { font-weight: 650; white-space: nowrap; }
+  .brand small { font-weight: 400; color: var(--muted); margin-left: 8px; }
+  .bar input { flex: 1; max-width: 420px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; }
+  .draft { background: var(--warn-soft); color: var(--warn); font-size: 0.85rem; padding: 5px 24px; border-bottom: 1px solid var(--rule); }
+
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 24px; border-bottom: 1px solid var(--rule); font-size: 0.88rem; }
+  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; background: #fff; }
+  .seg button { border: 0; background: none; padding: 5px 12px; cursor: pointer; min-height: 32px; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--rule); }
+  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .hint { color: var(--muted); }
+  .legend { margin-left: auto; color: var(--muted); display: flex; gap: 16px; align-items: center; }
+  .legend svg { vertical-align: middle; }
+
+  .work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+  .canvas { overflow: auto; padding: 20px 24px 40px; }
+  svg#map { display: block; }
+  .band rect { fill: var(--panel); stroke: var(--rule); rx: 6; }
+  .band text { font-family: var(--sans); font-size: 12px; font-weight: 600; fill: var(--muted); cursor: pointer; }
+  .band text:hover { fill: var(--accent); text-decoration: underline; }
+  .band.iso rect { stroke: var(--accent); stroke-width: 1.5; }
+  .band.iso text { fill: var(--accent); }
+  .node rect { fill: #fff; stroke: var(--rule); stroke-width: 1; rx: 4; }
+  .node { cursor: pointer; }
+  .node:hover rect { stroke: var(--muted); }
+  .node.sel rect { stroke: var(--accent); stroke-width: 2; fill: var(--accent-soft); }
+  .node text.nm { font-family: var(--mono); font-size: 11.5px; fill: var(--ink); }
+  .node text.va { font-family: var(--mono); font-size: 10.5px; fill: var(--faint); }
+  .edge { fill: none; stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .edge.hops { stroke-dasharray: 1 5; stroke-linecap: round; stroke-width: 2; }
+  .edge.on { stroke: var(--accent); stroke-width: 1.8; }
+  .dim { opacity: 0.18; }
+  .ghost { opacity: 0.5; }
+  .hidden { display: none; }
+
+  aside { border-left: 1px solid var(--rule); padding: 20px 22px 30px; overflow: auto; font-size: 0.92rem; }
+  aside h2 { font-family: var(--mono); font-size: 1.05rem; margin: 0 0 4px; overflow-wrap: anywhere; }
+  aside h2.plain { font-family: var(--sans); }
+  aside .sub { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+  aside p { margin: 0 0 8px; }
+  aside h4 { margin: 18px 0 6px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); font-weight: 600; }
+  aside ul { list-style: none; margin: 0; padding: 0; }
+  aside li { padding: 4px 0; border-bottom: 1px solid var(--rule); }
+  aside li:last-child { border: 0; }
+  aside li button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent); font-family: var(--mono); font-size: 0.82rem; text-align: left; overflow-wrap: anywhere; }
+  aside li small { display: block; color: var(--muted); }
+  aside dl { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 4px 10px; margin: 12px 0 0; }
+  aside dt { color: var(--muted); }
+  aside dd { margin: 0; }
+  .empty { color: var(--muted); }
+  .btn { display: inline-block; margin-top: 18px; padding: 7px 12px; border-radius: 4px; background: var(--accent); color: #fff; font-weight: 600; border: 0; cursor: pointer; }
+  .btn.quiet { background: #fff; color: var(--ink); border: 1px solid var(--rule); font-weight: 400; margin-left: 6px; }
+  .btn:hover { text-decoration: none; filter: brightness(1.06); }
+
+  @media (max-width: 900px) {
+    body { height: auto; }
+    .work { grid-template-columns: minmax(0, 1fr); }
+    aside { border-left: 0; border-top: 1px solid var(--rule); }
+    .legend { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">Engine Map <small>Function map · ps5-1.00</small></div>
+  <input id="q" type="search" placeholder="Filter by name or address" aria-label="Filter">
+</header>
+<div class="draft">Mockup. The graph is laid out by script from the embedded data. Edges are from static analysis; library and module assignments are from the existing layout analysis and are not all confirmed.</div>
+
+<div class="tools">
+  <span>Group by</span>
+  <div class="seg" id="seg">
+    <button type="button" data-mode="lib" aria-pressed="true">Library</button>
+    <button type="button" data-mode="mod" aria-pressed="false">Module</button>
+    <button type="button" data-mode="none" aria-pressed="false">None</button>
+  </div>
+  <span class="hint">Click a group title to isolate it.</span>
+  <div class="legend">
+    <span><svg width="34" height="8"><line x1="0" y1="4" x2="34" y2="4" stroke="currentColor" stroke-width="1.2" stroke-dasharray="5 4"/></svg> static call</span>
+    <span><svg width="34" height="8"><line x1="0" y1="4" x2="34" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/></svg> reaches, hops not yet named</span>
+  </div>
+</div>
+
+<div class="work">
+  <div class="canvas"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <aside id="panel"></aside>
+</div>
+
+<script>
+// ---- data: in the real site this is generated from the entry files and modules.yaml ----
+// lib = linker-level library, mod = functional module label,
+// src = how the library was assigned: 'link slot' | 'paired' | 'name' | 'none'
+const GROUP_INFO = {
+  'RAGE grcore':          { range: '0x084DF900 to 0x08553620', note: 'Core renderer library. Its link slot holds the cold half; the hot half is scattered through the profile-ordered part of the binary and paired back to this slot.' },
+  'Scaleform GFx':        { range: '0x08DB2BE0 to 0x08F22D70', note: 'UI middleware: ActionScript VM and player.' },
+  'UI and HUD front-end': { range: '0x08C06D60 to 0x08D0F8E0', note: 'Game UI layer above Scaleform, including the minimap.' },
+  'Game renderer block':  { range: '0x05B80000 to 0x06AC6540', note: 'Game-side renderer code: post effects, lighting, water, technique owners.' },
+  'Game application':     { range: '0x04490000 to 0x05B80000', note: 'Application lifecycle and gameplay objects.' },
+  'Unassigned':           { note: 'No link slot and no reliable pairing yet. These are open work items.' },
+};
+const nodes = [
+  { id: 'owner',   name: 'RenderOwnerSetup',                          va: '0x084E4C80', lib: 'RAGE grcore', src: 'link slot', mod: 'grcore',          role: 'Renderer worker setup entry.' },
+  { id: 'rinit',   name: 'RendererInitialize',                        va: '0x085434B0', lib: 'RAGE grcore', src: 'link slot', mod: 'grcore',          role: 'Graphics initializer. Copies the startup configuration and calls the device initializer.' },
+  { id: 'pools',   name: 'InitializeRendererMemoryPools',             va: '0x03E0FC20', lib: 'RAGE grcore', src: 'name',      mod: 'grcore.memory',   role: 'Initializes the renderer page pool.' },
+  { id: 'agc',     name: 'InitializeAgcDeviceState',                  va: '0x08517CA0', lib: 'RAGE grcore', src: 'link slot', mod: 'grcore',          role: 'Device initializer.' },
+  { id: 'ctxnew',  name: 'AllocateAndConstructRendererContext',       va: '0x03B2A590', lib: 'RAGE grcore', src: 'paired',    mod: 'grcore.context',  role: 'Constructs the worker render context.' },
+  { id: 'ctxcfg',  name: 'ConfigureRendererContextAndCommandBacking', va: '0x03B2A820', lib: 'RAGE grcore', src: 'paired',    mod: 'grcore.context',  role: 'Configures the context and its command backing.' },
+
+  { id: 'regular', name: 'RenderRegularCallback',                     va: '0x0113C130', lib: 'Game application', src: 'paired', mod: 'render.phase',  role: 'Regular frame callback published by the scheduler.' },
+  { id: 'postadm', name: 'RunRegularPostAdmissionOwner',              va: '0x000B55E0', lib: 'RAGE grcore', src: 'name',      mod: 'grcore.context',  role: 'Regular post-admission work.' },
+  { id: 'uiroot',  name: 'RenderOrderedUiOrMovie',                    va: '0x031B6BA0', lib: 'Unassigned',  src: 'none',      mod: 'render.ui',       role: 'Ordered UI and movie traversal, entered once per regular frame.' },
+  { id: 'uisub',   name: 'SubmitUiMovieCaptureToRenderer',            va: '0x018E4A50', lib: 'Unassigned',  src: 'none',      mod: 'render.ui',       role: 'Submits a movie capture to the renderer.' },
+  { id: 'uivp',    name: 'RenderTypeOneUiViewportContent',            va: '0x00512B40', lib: 'Scaleform GFx', src: 'paired',  mod: 'render.ui',       role: 'Renders viewport content for a type-one UI view.' },
+  { id: 'uiring',  name: 'ProcessUiOrderedPrimitiveRing',             va: '0x00513D50', lib: 'Scaleform GFx', src: 'paired',  mod: 'render.ui',       role: 'Prepare loop. Checks the mesh cache before packing.' },
+  { id: 'uipack',  name: 'PackUiMeshBatchIntoCache',                  va: '0x02FE2440', lib: 'Unassigned',  src: 'none',      mod: 'render.ui',       role: 'Writes converted vertices and rebased indices on a cache miss.' },
+  { id: 'uidraw',  name: 'DrawUiPreparedPrimitiveBatches',            va: '0x01A1FFA0', lib: 'UI and HUD front-end', src: 'paired', mod: 'render.ui', role: 'UI draw producer.' },
+
+  { id: 'row181',  name: 'Row181WorldCallback',                       va: '0x069A1160', lib: 'Game renderer block', src: 'link slot', mod: 'render.lighting', role: 'Startup scheduler job that sets up mirror, water, terrain and ped render resources.' },
+  { id: 'mirror',  name: 'RenderRow181MirrorSetupCallback',           va: '0x064ADF50', lib: 'Game renderer block', src: 'link slot', mod: 'renderer, unsplit', role: 'Mirror setup.' },
+  { id: 'water',   name: 'RenderRow181WaterCallback',                 va: '0x0650C910', lib: 'Game renderer block', src: 'link slot', mod: 'renderer, unsplit', role: 'Water setup.' },
+  { id: 'terrain', name: 'RenderRow181TerrainCallback',               va: '0x0643D700', lib: 'Game renderer block', src: 'link slot', mod: 'renderer, unsplit', role: 'Terrain setup.' },
+  { id: 'ped',     name: 'RenderRow181PedCallback',                   va: '0x05B98F70', lib: 'Game renderer block', src: 'link slot', mod: 'renderer, unsplit', role: 'Ped setup.' },
+  { id: 'wsim',    name: 'WaterSim_InitShallowWaterAndManager',       va: '0x041CC950', lib: 'Game renderer block', src: 'paired',    mod: 'render.water',    role: 'Initializes the two water simulation effects.' },
+  { id: 'wshade',  name: 'InitWaterShadingSurfaceDetail',             va: '0x041D9D40', lib: 'Unassigned',  src: 'none',      mod: 'render.water',    role: 'Water shading init.' },
+  { id: 'rope',    name: 'RopeManager_Construct',                     va: '0x02C1E570', lib: 'Unassigned',  src: 'none',      mod: 'grmodel',         role: 'Constructs the rope manager.' },
+  { id: 'fxreg',   name: 'RequireRegisteredShaderEffect',             va: '0x03948FC0', lib: 'Unassigned',  src: 'none',      mod: 'renderer, unsplit', role: 'Returns the registered effect for a name; traps if it is not registered.' },
+];
+const edges = [
+  { from: 'owner', to: 'rinit', note: 'call at 0x084E4C8D' },
+  { from: 'rinit', to: 'pools', note: 'call at 0x0854361A' },
+  { from: 'rinit', to: 'agc', note: 'call at 0x0854399C' },
+  { from: 'agc', to: 'ctxnew' },
+  { from: 'agc', to: 'ctxcfg' },
+  { from: 'regular', to: 'postadm', note: 'call at 0x0113C930' },
+  { from: 'regular', to: 'uiroot', note: 'call at 0x0113D118' },
+  { from: 'uiroot', to: 'uisub', hops: true, note: 'through three functions without entries yet' },
+  { from: 'uisub', to: 'uivp' },
+  { from: 'uivp', to: 'uiring' },
+  { from: 'uiring', to: 'uipack', note: 'on a mesh cache miss' },
+  { from: 'uiring', to: 'uidraw', hops: true, note: 'intermediate hops not yet named' },
+  { from: 'row181', to: 'mirror' },
+  { from: 'row181', to: 'water', note: 'call at 0x0699CB89, mode 2' },
+  { from: 'row181', to: 'terrain', note: 'call at 0x0699D076' },
+  { from: 'row181', to: 'ped' },
+  { from: 'row181', to: 'rope', hops: true, note: 'through 0x02C1E510' },
+  { from: 'water', to: 'wsim', hops: true },
+  { from: 'water', to: 'wshade', hops: true },
+  { from: 'wshade', to: 'fxreg', note: 'lookup at 0x041D9DF9' },
+  { from: 'rope', to: 'fxreg', note: 'lookup at 0x02C1E60B' },
+];
+const SRC_TEXT = { 'link slot': 'address is inside the library\'s link slot', 'paired': 'paired to the library through shared vtables and private data', 'name': 'from the analyst name only', 'none': 'not assigned' };
+const KEY = { lib: n => n.lib, mod: n => n.mod, none: () => 'All functions' };
+const PALETTE = ['oklch(55% 0.12 250)', 'oklch(55% 0.12 165)', 'oklch(58% 0.13 60)', 'oklch(55% 0.12 320)', 'oklch(55% 0.13 25)', 'oklch(55% 0.1 205)', 'oklch(52% 0.1 110)', 'oklch(55% 0.02 260)'];
+
+// ---- graph prep: depth = longest path from a root, so calls flow left to right ----
+const W = 316, H = 42, COL = 372, ROW = 54, HEAD = 30, PAD = 14, GAP = 14;
+const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+nodes.forEach(n => { n.depth = 0; n.out = []; n.in = []; });
+edges.forEach(e => { byId[e.from].out.push(e); byId[e.to].in.push(e); });
+for (let i = 0; i < nodes.length; i++) edges.forEach(e => { byId[e.to].depth = Math.max(byId[e.to].depth, byId[e.from].depth + 1); });
+const maxDepth = Math.max(...nodes.map(n => n.depth));
+const totalW = PAD * 2 + maxDepth * COL + W;
+
+// ---- layout: one band per group, columns by depth inside each band ----
+let mode = 'lib', bands = [], selected = null, iso = null;
+function layout() {
+  const order = [];
+  nodes.forEach(n => { n.g = KEY[mode](n); if (!order.includes(n.g)) order.push(n.g); });
+  order.sort((a, b) => (a === 'Unassigned') - (b === 'Unassigned'));
+  const head = mode === 'none' ? 0 : HEAD;
+  let y = 0; bands = [];
+  order.forEach((g, gi) => {
+    const members = nodes.filter(n => n.g === g), cols = {};
+    members.forEach(n => { const c = cols[n.depth] || 0; n.x = PAD + n.depth * COL; n.y = y + head + c * ROW; n.gi = gi; cols[n.depth] = c + 1; });
+    const h = head + Math.max(...Object.values(cols)) * ROW - (ROW - H) + PAD;
+    bands.push({ g, y, h, members }); y += h + GAP;
+  });
+  return y - GAP;
+}
+
+// ---- draw ----
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('map');
+const sv = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+function draw() {
+  const height = layout();
+  svg.replaceChildren();
+  svg.setAttribute('width', totalW); svg.setAttribute('height', height + 4);
+  const gB = svg.appendChild(sv('g', {})), gE = svg.appendChild(sv('g', {})), gN = svg.appendChild(sv('g', {}));
+  bands.forEach(b => {
+    if (mode === 'none') { b.el = sv('g', {}); return; }
+    b.el = gB.appendChild(sv('g', { class: 'band' }));
+    b.el.appendChild(sv('rect', { x: 0.5, y: b.y + 0.5, width: totalW - 1, height: b.h }));
+    const t = b.el.appendChild(sv('text', { x: PAD, y: b.y + 19, tabindex: 0, role: 'button' }, `${b.g} · ${b.members.length}`));
+    const go = () => isolate(b.g);
+    t.addEventListener('click', go);
+    t.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+  });
+  edges.forEach(e => {
+    const a = byId[e.from], b = byId[e.to];
+    const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
+    e.el = gE.appendChild(sv('path', { class: 'edge' + (e.hops ? ' hops' : ''), d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}` }));
+  });
+  nodes.forEach(n => {
+    const g = gN.appendChild(sv('g', { class: 'node', transform: `translate(${n.x},${n.y})`, tabindex: 0, role: 'button', 'aria-label': n.name }));
+    g.appendChild(sv('rect', { width: W, height: H }));
+    g.appendChild(sv('circle', { cx: 12, cy: 15, r: 4, fill: n.g === 'Unassigned' ? PALETTE[7] : PALETTE[n.gi % 7] }));
+    g.appendChild(sv('text', { class: 'nm', x: 22, y: 19 }, n.name));
+    g.appendChild(sv('text', { class: 'va', x: 22, y: 34 }, n.va));
+    g.addEventListener('click', () => select(n.id));
+    g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(n.id); } });
+    n.el = g;
+  });
+  refresh();
+}
+
+// ---- state to classes ----
+const q = document.getElementById('q');
+q.addEventListener('input', refresh);
+function walk(id, dir, seen) {
+  byId[id][dir].forEach(e => { const nx = dir === 'out' ? e.to : e.from; if (!seen.has(nx)) { seen.add(nx); walk(nx, dir, seen); } });
+  return seen;
+}
+const inIso = id => byId[id].g === iso;
+function refresh() {
+  const term = q.value.trim().toLowerCase();
+  const lit = selected ? new Set([selected, ...walk(selected, 'out', new Set()), ...walk(selected, 'in', new Set())]) : null;
+  const near = new Set();
+  if (iso) edges.forEach(e => { if (inIso(e.from) !== inIso(e.to)) { near.add(e.from); near.add(e.to); } });
+  nodes.forEach(n => {
+    const match = !term || n.name.toLowerCase().includes(term) || n.va.toLowerCase().includes(term);
+    const member = !iso || inIso(n.id);
+    n.el.classList.toggle('hidden', !member && !near.has(n.id));
+    n.el.classList.toggle('ghost', !member && near.has(n.id));
+    n.el.classList.toggle('dim', lit ? !lit.has(n.id) : !match);
+    n.el.classList.toggle('sel', n.id === selected);
+  });
+  edges.forEach(e => {
+    const a = inIso(e.from), b = inIso(e.to);
+    const on = iso ? a !== b : !!(lit && lit.has(e.from) && lit.has(e.to));
+    e.el.classList.toggle('hidden', !!iso && !a && !b);
+    e.el.classList.toggle('on', on);
+    e.el.classList.toggle('dim', !iso && !!lit && !on);
+  });
+  bands.forEach(b => { b.el.classList.toggle('iso', b.g === iso); b.el.classList.toggle('dim', !!iso && b.g !== iso); });
+}
+
+// ---- side panel, built with DOM nodes so contributed text can never inject markup ----
+const panel = document.getElementById('panel');
+const h = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); kids.forEach(k => e.append(k)); return e; };
+function fnItem(n, small) {
+  const b = h('button', { type: 'button', textContent: n.name });
+  b.onclick = () => { selected = null; select(n.id); };
+  return h('li', null, b, h('small', { textContent: small }));
+}
+function list(items) { return items.length ? h('ul', null, ...items) : h('p', { className: 'empty', textContent: 'None recorded.' }); }
+function showEmpty() {
+  panel.replaceChildren(h('p', { className: 'empty', textContent: 'Select a function to see what it calls and what calls it. Click a group title to isolate a library or module and see its boundary.' }));
+}
+function edgeNote(e) { return e.note || (e.hops ? 'reaches, hops not yet named' : 'static call'); }
+function select(id) {
+  selected = selected === id ? null : id;
+  if (selected && iso && !inIso(selected)) iso = null;   // leaving the isolated group ends isolation
+  if (!selected) { iso ? showGroup() : showEmpty(); refresh(); return; }
+  const n = byId[id];
+  panel.replaceChildren(
+    h('h2', { textContent: n.name }),
+    h('div', { className: 'sub', textContent: n.va }),
+    h('p', { textContent: n.role }),
+    h('dl', null,
+      h('dt', { textContent: 'Library' }), h('dd', { textContent: `${n.lib} (${SRC_TEXT[n.src]})` }),
+      h('dt', { textContent: 'Module' }), h('dd', { textContent: n.mod })),
+    h('h4', { textContent: 'Calls' }), list(n.out.map(e => fnItem(byId[e.to], edgeNote(e)))),
+    h('h4', { textContent: 'Called by' }), list(n.in.map(e => fnItem(byId[e.from], edgeNote(e)))),
+    h('a', { className: 'btn', href: 'entry-page-mockup.html', textContent: 'Open entry' }));
+  n.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  refresh();
+}
+function isolate(g) {
+  iso = iso === g ? null : g; selected = null;
+  iso ? showGroup() : showEmpty();
+  refresh();
+}
+function showGroup() {
+  const band = bands.find(b => b.g === iso), info = (mode === 'lib' && GROUP_INFO[iso]) || {};
+  const outs = edges.filter(e => inIso(e.from) && !inIso(e.to)), ins = edges.filter(e => !inIso(e.from) && inIso(e.to));
+  const back = h('button', { className: 'btn quiet', type: 'button', textContent: 'Show everything' });
+  back.onclick = () => isolate(iso);
+  panel.replaceChildren(
+    h('h2', { className: 'plain', textContent: iso }),
+    h('div', { className: 'sub', textContent: info.range ? `Link slot ${info.range}` : (mode === 'lib' ? 'No link slot' : 'Functional module label') }),
+    h('p', { textContent: info.note || 'Functions that carry this module label, wherever they sit in the binary.' }),
+    h('h4', { textContent: `Members shown (${band.members.length})` }),
+    list(band.members.map(n => fnItem(n, mode === 'lib' ? SRC_TEXT[n.src] : n.lib))),
+    h('h4', { textContent: 'Calls leaving this group' }),
+    list(outs.map(e => fnItem(byId[e.to], `from ${byId[e.from].name}`))),
+    h('h4', { textContent: 'Calls entering this group' }),
+    list(ins.map(e => fnItem(byId[e.to], `from ${byId[e.from].name}`))),
+    h('a', { className: 'btn', href: '#', textContent: 'Open group page' }), back);
+}
+
+document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.mode; iso = null; selected = null;
+  document.querySelectorAll('#seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  showEmpty(); draw();
+}));
+showEmpty(); draw();
+</script>
+</body>
+</html>

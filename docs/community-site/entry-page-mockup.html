@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinalizePrimaryOutputFrame · entry page mockup</title>
+<style>
+  :root {
+    --paper: oklch(98.2% 0.006 95);
+    --panel: oklch(96% 0.008 95);
+    --ink: oklch(24% 0.015 260);
+    --muted: oklch(50% 0.015 260);
+    --faint: oklch(66% 0.012 260);
+    --rule: oklch(89% 0.008 95);
+    --accent: oklch(47% 0.11 165);
+    --accent-soft: oklch(94% 0.035 165);
+    --warn: oklch(52% 0.13 60);
+    --warn-soft: oklch(95% 0.04 80);
+    --sans: "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 15px; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.5; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  code, .mono { font-family: var(--mono); font-size: 0.92em; }
+
+  /* top bar */
+  .bar { display: flex; align-items: center; gap: 20px; padding: 10px 24px; border-bottom: 1px solid var(--rule); background: var(--paper); position: sticky; top: 0; z-index: 2; }
+  .brand { font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+  .brand small { font-weight: 400; color: var(--muted); margin-left: 8px; }
+  .search { flex: 1; max-width: 520px; }
+  .search input { width: 100%; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; }
+  .build { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; }
+  .build select { padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; font-family: var(--mono); font-size: 0.85rem; }
+
+  .draft { background: var(--warn-soft); color: var(--warn); font-size: 0.85rem; padding: 5px 24px; border-bottom: 1px solid var(--rule); }
+
+  /* frame */
+  .frame { display: grid; grid-template-columns: 220px minmax(0, 1fr) 240px; gap: 0; max-width: 1400px; margin: 0 auto; }
+  nav.side { border-right: 1px solid var(--rule); padding: 22px 16px 40px 24px; font-size: 0.92rem; }
+  nav.side h4 { margin: 0 0 8px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); font-weight: 600; }
+  nav.side ul { list-style: none; margin: 0 0 22px; padding: 0; }
+  nav.side li a { display: block; padding: 4px 8px; border-radius: 3px; color: var(--ink); }
+  nav.side li a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  nav.side li a:hover { background: var(--panel); text-decoration: none; }
+
+  main { padding: 26px 40px 80px; min-width: 0; }
+  .crumbs { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+  h1 { font-family: var(--mono); font-size: 1.7rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; overflow-wrap: anywhere; }
+  .role { font-size: 1.1rem; max-width: 62ch; margin: 0 0 14px; text-wrap: pretty; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.88rem; color: var(--muted); padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+  .meta b { color: var(--ink); font-weight: 600; }
+  .ev { color: var(--warn); font-weight: 600; }
+
+  .views { display: flex; gap: 2px; margin: 18px 0 4px; }
+  .views button { border: 0; background: none; padding: 6px 12px; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; }
+  .views button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+
+  .halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin-top: 14px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; }
+  .half { padding: 20px 24px 22px; min-width: 0; }
+  .half + .half { border-left: 1px solid var(--rule); }
+  .half > h2 { margin: 0 0 2px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); }
+  .half > p.sub { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+  h3 { font-size: 0.95rem; margin: 20px 0 6px; }
+  h3:first-of-type { margin-top: 0; }
+
+  ol.anchor { margin: 0; padding-left: 20px; }
+  ol.anchor li { margin-bottom: 6px; }
+  .tag { display: inline-block; font-family: var(--mono); font-size: 0.75rem; padding: 1px 6px; border: 1px solid var(--rule); border-radius: 3px; color: var(--muted); margin-right: 6px; vertical-align: 1px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--rule); }
+  td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.addr { font-family: var(--mono); white-space: nowrap; }
+  .copy { border: 1px solid var(--rule); background: var(--panel); border-radius: 3px; font-size: 0.72rem; padding: 0 6px; margin-left: 6px; cursor: pointer; color: var(--muted); }
+  .copy:hover { color: var(--ink); }
+  .unresolved { color: var(--warn); font-family: var(--sans); white-space: normal; }
+
+  dl { margin: 0; display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; font-size: 0.93rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  .unknown { color: var(--warn); }
+  .unknown a { margin-left: 8px; font-size: 0.85rem; }
+
+  section.block { margin-top: 30px; }
+  section.block > h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  .limits { background: var(--panel); border-radius: 6px; padding: 14px 18px; max-width: 70ch; }
+  .limits p { margin: 0 0 6px; }
+  .limits p:last-child { margin: 0; }
+
+  pre.yaml { display: none; margin-top: 14px; background: #fff; border: 1px solid var(--rule); border-radius: 6px; padding: 18px 22px; overflow: auto; font-family: var(--mono); font-size: 0.85rem; line-height: 1.55; }
+  body[data-view="source"] pre.yaml { display: block; }
+  body[data-view="source"] .entry-view { display: none; }
+
+  aside.rail { border-left: 1px solid var(--rule); padding: 26px 24px 40px 20px; font-size: 0.9rem; }
+  aside.rail h4 { margin: 0 0 8px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); font-weight: 600; }
+  aside.rail ul { list-style: none; margin: 0 0 24px; padding: 0; }
+  aside.rail li { padding: 3px 0; }
+  .apply button { display: block; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; cursor: pointer; min-height: 38px; }
+  .apply button:hover { border-color: var(--accent); }
+  .apply p { color: var(--muted); font-size: 0.82rem; margin: 6px 0 24px; }
+  .edit { display: inline-block; padding: 8px 12px; border-radius: 4px; background: var(--accent); color: #fff; font-weight: 600; }
+  .edit:hover { text-decoration: none; filter: brightness(1.08); }
+
+  @media (max-width: 1100px) {
+    .frame { grid-template-columns: minmax(0, 1fr); }
+    nav.side, aside.rail { border: 0; border-top: 1px solid var(--rule); padding: 20px 24px; }
+    nav.side { order: 3; }
+    main { padding: 22px 24px 40px; }
+    .halves { grid-template-columns: minmax(0, 1fr); }
+    .half + .half { border-left: 0; border-top: 1px solid var(--rule); }
+    .bar { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body data-view="entry">
+
+<header class="bar">
+  <div class="brand">Engine Map <small>PS5 retail · working title</small></div>
+  <div class="search"><input type="search" placeholder="Search names, addresses, imports, hashes" aria-label="Search"></div>
+  <label class="build">Build
+    <select id="build" aria-label="Build">
+      <option value="100">ps5-1.00</option>
+      <option value="1002">ps5-1.002</option>
+    </select>
+  </label>
+</header>
+<div class="draft">Mockup. Layout and wording are drafts; the entry content comes from the current analysis notes.</div>
+
+<div class="frame">
+
+  <nav class="side" aria-label="Subsystems">
+    <h4>Subsystems</h4>
+    <ul>
+      <li><a href="#">Startup and heaps</a></li>
+      <li><a href="#">Effect database</a></li>
+      <li><a href="#" aria-current="page">Frame and output</a></li>
+      <li><a href="#">Scene attachments</a></li>
+      <li><a href="#">Post-processing</a></li>
+      <li><a href="#">Geometry and compute</a></li>
+      <li><a href="#">Ray tracing and shadows</a></li>
+      <li><a href="#">Text, UI and movies</a></li>
+      <li><a href="#">Streaming</a></li>
+      <li><a href="#">Temporal reconstruction</a></li>
+      <li><a href="#">Scheduler</a></li>
+      <li><a href="#">Input and audio</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="#">Topic pages</a></li>
+      <li><a href="#">Glossary</a></li>
+      <li><a href="#">Format tables</a></li>
+      <li><a href="#">How to contribute</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <div class="crumbs"><a href="#">Frame and output</a> / frame.finalize-primary-output</div>
+    <h1>FinalizePrimaryOutputFrame</h1>
+    <p class="role">Ends the frame on the primary output: queues the flip, submits the command stream, retires the frame.</p>
+    <div class="meta">
+      <span><b>Kind</b> function</span>
+      <span><b>Evidence</b> <span class="ev">static only</span></span>
+      <span><b>Also known as</b> <span class="mono">FinalizeRetailPrimaryOutputFrame</span></span>
+    </div>
+
+    <div class="views" role="tablist">
+      <button role="tab" aria-selected="true" data-view="entry">Entry</button>
+      <button role="tab" aria-selected="false" data-view="source">Source (YAML)</button>
+    </div>
+
+    <div class="entry-view">
+      <div class="halves">
+        <div class="half" id="locate">
+          <h2>Locate</h2>
+          <p class="sub">Find this site in your own copy of the binary.</p>
+
+          <h3><span class="tag">import-call</span>Anchor</h3>
+          <ol class="anchor">
+            <li>Open the cross-references of the import <code>sceAgcDcbSetFlip</code>.</li>
+            <li>Keep the function that calls it twice.</li>
+            <li>Confirm it also calls <code>sceVideoOutSetFlipRate</code> once.</li>
+          </ol>
+
+          <h3>Addresses for <span class="mono" id="buildname">ps5-1.00</span></h3>
+          <table id="addrs">
+            <thead><tr><th>Site</th><th>ELF VA</th></tr></thead>
+            <tbody>
+              <tr><td>Function entry</td><td class="addr" data-va="0x08521F70"></td></tr>
+              <tr><td>SetFlip call, first</td><td class="addr" data-va="0x0852210E"></td></tr>
+              <tr><td>SetFlip call, second</td><td class="addr" data-va="0x0852213B"></td></tr>
+              <tr><td>Submit command stream</td><td class="addr" data-va="0x08522217"></td></tr>
+              <tr><td>SetFlipRate call</td><td class="addr" data-va="0x0852232E"></td></tr>
+              <tr><td>Retire frame and advance</td><td class="addr" data-va="0x0852235D"></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="half" id="use">
+          <h2>Use</h2>
+          <p class="sub">What the site does and how to work with it.</p>
+
+          <h3>Contract</h3>
+          <dl>
+            <dt>Inputs</dt><dd class="unknown">Not documented yet <a href="#">Add it</a></dd>
+            <dt>Outputs</dt><dd class="unknown">Not documented yet <a href="#">Add it</a></dd>
+            <dt>Gates</dt><dd>None recorded</dd>
+          </dl>
+
+          <h3>Call context</h3>
+          <dl>
+            <dt>Reached from</dt><dd><a href="#">frame.worker-frame-tail</a>, by tail call at <span class="mono">0x01A1DD47</span></dd>
+            <dt>Order inside</dt><dd>Flip, then submit, then flip rate, then retire</dd>
+          </dl>
+
+          <h3>Notes</h3>
+          <p style="margin:0">Slot selection, command-buffer rollover and presentation are separate steps. Do not treat this function as the place where the output slot is chosen.</p>
+        </div>
+      </div>
+
+      <section class="block" id="evidence">
+        <h2>Evidence and limits</h2>
+        <div class="limits">
+          <p><b>Static only.</b> The role is read from the call sequence in one build.</p>
+          <p>The meaning of the arguments is not established. No boot observation is attached to this entry.</p>
+        </div>
+      </section>
+
+      <section class="block" id="topics">
+        <h2>Read more</h2>
+        <p style="margin:0"><a href="#">Command contexts, frame ordering and output</a> (topic page)</p>
+      </section>
+    </div>
+
+<pre class="yaml">- id: frame.finalize-primary-output
+  name: FinalizePrimaryOutputFrame
+  aliases: [FinalizeRetailPrimaryOutputFrame]
+  kind: function
+  subsystem: frame
+
+  locate:
+    anchors:
+      - type: import-call
+        how: &gt;
+          The function contains two calls to sceAgcDcbSetFlip and one to
+          sceVideoOutSetFlipRate.
+    addresses:
+      - build: ps5-1.00
+        va: 0x08521F70
+        related:
+          set_flip_calls: [0x0852210E, 0x0852213B]
+          set_flip_rate_call: 0x0852232E
+          submit_command_stream: 0x08522217
+          retire_and_advance: 0x0852235D
+          tail_call_from: 0x01A1DD47
+
+  use:
+    role: Ends the frame on the primary output.
+    inputs: unknown
+    outputs: unknown
+    gates: []
+    producers: [frame.worker-frame-tail]
+
+  evidence:
+    level: static
+    limits: Role is read from the call sequence; argument meaning is not established.
+  topics: [command-contexts-frame-ordering-and-output]</pre>
+  </main>
+
+  <aside class="rail">
+    <h4>On this page</h4>
+    <ul>
+      <li><a href="#locate">Locate</a></li>
+      <li><a href="#use">Use</a></li>
+      <li><a href="#evidence">Evidence and limits</a></li>
+      <li><a href="#topics">Read more</a></li>
+    </ul>
+
+    <h4>Apply to your database</h4>
+    <div class="apply">
+      <button type="button">IDA script, this subsystem</button>
+      <button type="button">Ghidra script, this subsystem</button>
+      <button type="button">JSON, this entry</button>
+      <p>Names and comments only. You supply the binary.</p>
+    </div>
+
+    <h4>Contribute</h4>
+    <p style="margin:0 0 10px;color:var(--muted)">Two fields on this entry are still empty.</p>
+    <a class="edit" href="#">Edit this entry</a>
+  </aside>
+
+</div>
+
+<script>
+  // Build switch: 1.00 addresses are known; 1.002 is shown as unresolved.
+  const sel = document.getElementById('build');
+  const cells = document.querySelectorAll('#addrs td.addr');
+  function renderAddrs() {
+    const known = sel.value === '100';
+    document.getElementById('buildname').textContent = sel.options[sel.selectedIndex].text;
+    cells.forEach(td => {
+      td.textContent = '';
+      if (known) {
+        td.append(td.dataset.va);
+        const b = document.createElement('button');
+        b.className = 'copy'; b.type = 'button'; b.textContent = 'copy';
+        b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(td.dataset.va); b.textContent = 'copied'; setTimeout(() => b.textContent = 'copy', 1200); };
+        td.append(b);
+      } else {
+        const s = document.createElement('span');
+        s.className = 'unresolved'; s.textContent = 'Not resolved for this build. Use the anchor.';
+        td.append(s);
+      }
+    });
+  }
+  sel.addEventListener('change', renderAddrs);
+  renderAddrs();
+
+  // Entry / Source tabs
+  document.querySelectorAll('.views button').forEach(btn => btn.addEventListener('click', () => {
+    document.body.dataset.view = btn.dataset.view;
+    document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+  }));
+</script>
+</body>
+</html>

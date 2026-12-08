@@ -1,0 +1,132 @@
+- id: sched.row181-world-callback
+  name: Row181WorldCallback
+  aliases: [RunRetailDeferredMirrorStartupWorker]
+  kind: function
+  library: { id: game-renderer, source: link-slot }
+  module: render.lighting
+  locate:
+    anchors:
+      - type: constant
+        steps:
+          - Search for the 32-bit constant 0x2F4335A5.
+          - It appears in the function that registers this scheduler row.
+          - The callback pointer registered next to it is this function.
+    addresses:
+      ps5-1.00:
+        va: "0x069A1160"
+        related:
+          - { label: Registration function, va: "0x03797730" }
+          - { label: "Water call, passes mode 2", va: "0x0699CB89" }
+          - { label: Terrain call, va: "0x0699D076" }
+  use:
+    role: Startup scheduler job that sets up mirror, water, terrain and ped render resources.
+  calls:
+    - { to: world.mirror-setup, kind: call }
+    - { to: world.water-setup, kind: call, note: "call at 0x0699CB89, mode 2" }
+    - { to: world.terrain-setup, kind: call, note: "call at 0x0699D076" }
+    - { to: world.ped-setup, kind: call }
+    - { to: world.rope-manager-construct, kind: reaches, note: "through 0x02C1E510" }
+  evidence:
+    level: static
+    limits: Call order is from a static walk, not an observed boot.
+  topics: [row-181-world-callback-and-water]
+
+- id: world.mirror-setup
+  name: RenderRow181MirrorSetupCallback
+  kind: function
+  library: { id: game-renderer, source: link-slot }
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x064ADF50" }
+  use:
+    role: Mirror setup.
+  evidence: { level: static }
+  topics: [row-181-world-callback-and-water]
+
+- id: world.water-setup
+  name: RenderRow181WaterCallback
+  kind: function
+  library: { id: game-renderer, source: link-slot }
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x0650C910" }
+  use:
+    role: Water setup.
+  calls:
+    - { to: world.water-sim-init, kind: reaches }
+    - { to: world.water-shading-init, kind: reaches }
+  evidence: { level: static }
+  topics: [row-181-world-callback-and-water]
+
+- id: world.terrain-setup
+  name: RenderRow181TerrainCallback
+  kind: function
+  library: { id: game-renderer, source: link-slot }
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x0643D700" }
+  use:
+    role: Terrain setup.
+  evidence: { level: static }
+  topics: [row-181-world-callback-and-water]
+
+- id: world.ped-setup
+  name: RenderRow181PedCallback
+  kind: function
+  library: { id: game-renderer, source: link-slot }
+  module: renderer-unsplit
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x05B98F70" }
+  use:
+    role: Ped setup.
+  evidence: { level: static }
+  topics: [row-181-world-callback-and-water]
+
+- id: world.water-sim-init
+  name: WaterSim_InitShallowWaterAndManager
+  kind: function
+  library: { id: game-renderer, source: paired }
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x041CC950" }
+  use:
+    role: Initializes the two water simulation effects.
+    notes: Reads the effect table directly by fixed name and stores the result without a null check.
+  evidence: { level: static }
+  topics: [row-181-world-callback-and-water]
+
+- id: world.water-shading-init
+  name: InitWaterShadingSurfaceDetail
+  aliases: [InitRetailWaterShadingSurfaceDetail]
+  kind: function
+  library: { id: null, source: none }
+  module: render.water
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x041D9D40" }
+  use:
+    role: Water shading init.
+  calls:
+    - { to: fx.effect-registry-lookup, kind: call, note: "lookup at 0x041D9DF9" }
+  evidence: { level: static }
+  topics: [row-181-world-callback-and-water]
+
+- id: world.rope-manager-construct
+  name: RopeManager_Construct
+  kind: function
+  library: { id: null, source: none }
+  module: grmodel
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x02C1E570" }
+  use:
+    role: Constructs the rope manager.
+  calls:
+    - { to: fx.effect-registry-lookup, kind: call, note: "lookup at 0x02C1E60B" }
+  evidence: { level: static }
+  topics: [effect-registry-and-fixed-name-effect-lookups]

@@ -1,0 +1,87 @@
+# Libraries are linker-level groups: code the linker placed together.
+# `slots` is the contiguous link slot per build ([start, end), ELF VA).
+# In this binary only the cold half of a library sits in its slot; hot
+# functions are profile-ordered elsewhere and are assigned by pairing.
+libraries:
+  - id: grcore
+    name: RAGE grcore
+    description: Core renderer library. Device setup, render contexts, output slots, shader and effect loading.
+    identify: Contains most calls into the graphics, video-out and driver imports outside the hot draw path.
+    slots:
+      ps5-1.00: ["0x084DF900", "0x08553620"]
+  - id: scaleform
+    name: Scaleform GFx
+    description: "UI middleware: ActionScript VM and player."
+    identify: ActionScript error strings and flash.* class names.
+    slots:
+      ps5-1.00: ["0x08DB2BE0", "0x08F22D70"]
+  - id: ui-frontend
+    name: UI and HUD front-end
+    description: Game UI layer above Scaleform, including the minimap.
+    identify: Map, blip and navigation handler strings.
+    slots:
+      ps5-1.00: ["0x08C06D60", "0x08D0F8E0"]
+  - id: game-renderer
+    name: Game renderer block
+    description: "Game-side renderer code: post effects, lighting, water, technique owners."
+    identify: Shader technique name owners.
+    slots:
+      ps5-1.00: ["0x05B80000", "0x06AC6540"]
+  - id: game-app
+    name: Game application
+    description: Application lifecycle and gameplay objects.
+    identify: Lifecycle and ambience strings.
+    slots:
+      ps5-1.00: ["0x04490000", "0x05B80000"]
+  - id: bink
+    name: RAD Bink
+    description: Video codec library.
+    identify: "'Bink Error', 'Bink Snd', 'Bink IO' strings."
+    slots:
+      ps5-1.00: ["0x04468000", "0x04490000"]
+  - id: particles
+    name: Particle behaviours
+    description: ptxu_* particle behaviour classes.
+    identify: ptxu_* class name strings.
+    slots:
+      ps5-1.00: ["0x08D0FC40", "0x08D52790"]
+  - id: render-workers
+    name: Renderer worker threads
+    description: Renderer worker and frame-marker threads.
+    identify: Worker start, wait and callback-record functions.
+    slots:
+      ps5-1.00: ["0x08BBB4D0", "0x08C06A30"]
+  - id: psr
+    name: PSR ray-tracing library
+    description: Platform ray-tracing library at the end of the link order.
+    identify: psr_gpu_interface assertion strings.
+    slots:
+      ps5-1.00: ["0x08F28AC0", "0x08F638F0"]
+
+# Modules are functional labels. A module can span libraries.
+modules:
+  - { id: grcore, name: grcore, description: Core renderer, not yet split further. }
+  - { id: grcore.memory, name: grcore.memory, description: Renderer memory pools and page bookkeeping. }
+  - { id: grcore.context, name: grcore.context, description: Render contexts and command recording. }
+  - { id: render.phase, name: render.phase, description: Frame phases and scheduler callbacks. }
+  - { id: render.ui, name: render.ui, description: "UI, movies and immediate-mode drawing." }
+  - { id: render.lighting, name: render.lighting, description: Lighting, mirrors and probes. }
+  - { id: render.water, name: render.water, description: Water simulation and shading. }
+  - { id: grmodel, name: grmodel, description: Model and mesh construction. }
+  - { id: renderer-unsplit, name: "renderer, unsplit", description: Known renderer code without a finer label yet. }
+  - { id: grcore.device, name: grcore.device, description: Device setup and capability queries. }
+  - { id: grcore.shader, name: grcore.shader, description: Shader programs and the toolkit program bank. }
+  - { id: grcore.texture, name: grcore.texture, description: Texture backings, views and descriptors. }
+  - { id: grcore.buffer, name: grcore.buffer, description: Buffers and buffer views. }
+  - { id: grcore.state, name: grcore.state, description: Fixed-function state interning. }
+  - { id: render.post, name: render.post, description: Post-processing and temporal reconstruction. }
+  - { id: render.scene, name: render.scene, description: Scene targets and scene passes. }
+  - { id: render.particles, name: render.particles, description: Particles and decals. }
+  - { id: render.shadow, name: render.shadow, description: Shadow maps and shadow copies. }
+  - { id: render.sky, name: render.sky, description: "Sky, weather and weathering." }
+  - { id: render.present, name: render.present, description: Output slots and presentation. }
+  - { id: render.rt, name: render.rt, description: Ray tracing. }
+  - { id: render.streaming-gpu, name: render.streaming-gpu, description: GPU-side streaming and residency. }
+  - { id: not-renderer, name: not renderer, description: "Code outside the renderer: audio, files, gameplay, network." }
+  - { id: mixed, name: mixed, description: Ranges with conflicting evidence. }
+  - { id: unclassified, name: unclassified, description: No module evidence yet. All data addresses start here. }

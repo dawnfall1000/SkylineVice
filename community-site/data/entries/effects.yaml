@@ -1,0 +1,33 @@
+- id: fx.effect-registry-lookup
+  name: RequireRegisteredShaderEffect
+  aliases: [RequireRetailRegisteredShaderEffect]
+  kind: function
+  library: { id: null, source: none }
+  module: renderer-unsplit
+  locate:
+    anchors:
+      - type: string-arg
+        steps:
+          - Find the string "rope_standard".
+          - Follow its reference to the call that takes it.
+          - The callee is this function.
+        expect: 174 callers pass a literal effect name; 23 compute the name at runtime.
+      - type: failure-path
+        steps:
+          - A miss formats an assert message, then traps with INT 41.
+    addresses:
+      ps5-1.00:
+        va: "0x03948FC0"
+        related:
+          - { label: By-name wrapper, va: "0x03948E30" }
+          - { label: Miss message format, va: "0x039491F9" }
+          - { label: Miss trap, va: "0x039491FE" }
+  use:
+    role: Returns the registered effect for a name; traps if it is not registered.
+    gates:
+      - A name being present in the mounted effect database does not guarantee the effect loads.
+    notes: Five sites bypass this function and read the effect table directly without a null check.
+  evidence:
+    level: static
+    limits: Caller counts are from one build.
+  topics: [effect-registry-and-fixed-name-effect-lookups]

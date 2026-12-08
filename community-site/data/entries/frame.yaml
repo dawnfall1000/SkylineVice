@@ -1,0 +1,62 @@
+- id: frame.regular-callback
+  name: RenderRegularCallback
+  aliases: [RenderRetailRegularCallback]
+  kind: function
+  library: { id: game-app, source: paired }
+  module: render.phase
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x0113C130" }
+  use:
+    role: Regular frame callback published by the scheduler.
+  calls:
+    - { to: frame.post-admission-owner, kind: call, note: "call at 0x0113C930" }
+    - { to: ui.ordered-ui-or-movie, kind: call, note: "call at 0x0113D118" }
+  evidence: { level: static }
+  topics: [regular-frame-admission-and-frame-modes]
+
+- id: frame.post-admission-owner
+  name: RunRegularPostAdmissionOwner
+  aliases: [RunRetailRegularPostAdmissionOwner]
+  kind: function
+  library: { id: grcore, source: name }
+  module: grcore.context
+  locate:
+    addresses:
+      ps5-1.00: { va: "0x000B55E0" }
+  use:
+    role: Regular post-admission work.
+    gates:
+      - Its enabled path requires two ready bytes to both equal 1.
+  evidence: { level: static }
+  topics: [regular-frame-admission-and-frame-modes]
+
+- id: frame.finalize-primary-output
+  name: FinalizePrimaryOutputFrame
+  aliases: [FinalizeRetailPrimaryOutputFrame]
+  kind: function
+  library: { id: grcore, source: link-slot }
+  module: grcore
+  locate:
+    anchors:
+      - type: import-call
+        steps:
+          - Open the cross-references of the import sceAgcDcbSetFlip.
+          - Keep the function that calls it twice.
+          - Confirm it also calls sceVideoOutSetFlipRate once.
+    addresses:
+      ps5-1.00:
+        va: "0x08521F70"
+        related:
+          - { label: "SetFlip call, first", va: "0x0852210E" }
+          - { label: "SetFlip call, second", va: "0x0852213B" }
+          - { label: Submit command stream, va: "0x08522217" }
+          - { label: SetFlipRate call, va: "0x0852232E" }
+          - { label: Retire frame and advance, va: "0x0852235D" }
+  use:
+    role: "Ends the frame on the primary output: queues the flip, submits the command stream, retires the frame."
+    notes: Reached by tail call at 0x01A1DD47. Slot selection, command-buffer rollover and presentation are separate steps.
+  evidence:
+    level: static
+    limits: The role is read from the call sequence in one build. The meaning of the arguments is not established.
+  topics: [command-contexts-frame-ordering-and-output]

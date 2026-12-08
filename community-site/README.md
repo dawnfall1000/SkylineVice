@@ -1,0 +1,64 @@
+# Engine Map site
+
+Static React site for the public decompilation knowledge base. It holds names,
+locators and usage notes only. It contains no game code, no disassembly and no
+assets, and nothing in it runs the game.
+
+## Run
+
+```
+npm install
+npm run dev       # validate data, then start the dev server
+npm run build     # validate data, type-check, build to dist/
+npm run check     # validate data only (use this in CI)
+```
+
+## Data
+
+Everything the site shows is generated from `data/`:
+
+- `builds.yaml`: supported executables. Addresses are keyed by build id.
+- `modules.yaml`: libraries (linker-level groups with a link slot per build) and
+  modules (functional labels).
+- `entries/*.yaml`: one list of entries per file. Each entry has a `locate` half
+  (anchors and per-build addresses) and a `use` half (role, contract, gates, notes),
+  plus `calls` edges, a library with how it was assigned, a module and an evidence level.
+
+`scripts/build-data.mjs` validates the data and writes `src/generated/data.json`.
+Errors fail the build: unknown ids, bad addresses, and a `link-slot` claim whose
+address is outside that library's slot. Warnings become the "Open work" list on the
+browse page: entries without an anchor, without a library, or assigned by name only.
+
+## Bulk import
+
+```
+node scripts/import-ida-names.mjs [--names <name list>] [--rmap <rmap modules dir>]
+```
+
+Converts the analyst name list into entries under `data/entries/imported/` (one file
+per module) and puts rule-generated labels (shader blobs, import call sites, jump
+tables) into `data/tables/generated-labels.yaml`. Public names drop the `Retail`
+marker; the original name is kept as an alias. Function starts become `function`
+entries, names inside a function become `site` entries that point at their function,
+and addresses outside code become `data`, `vtable` or `table`. A library is assigned
+only when the address is inside that library's link slot. Imported entries are marked
+`unreviewed`. Hand-written entries in `data/entries/*.yaml` win over the import; to
+edit an imported entry, move it to a hand-written file first.
+
+## Pages
+
+- `/`: browse and search, group lists, open work.
+- `/entry/:id`: one entry.
+- `/group/lib/:id`, `/group/mod/:id`: members and boundary of a library or module.
+- `/map`: function map built from the `calls` edges (hand-written ones plus
+  `data/edges/static-calls.yaml`, generated from the disassembler's call graph). It
+  never draws every function at once; it has four levels:
+  - overview: modules or libraries as boxes with the calls between them added up,
+    as a graph or as a sortable matrix;
+  - group (`?group=mod:<id>` or `lib:<id>`): one group's functions, with every other
+    group folded into one box on the calling or the called side;
+  - link: exactly which functions of one group call which functions of another;
+  - focus (`?select=<entry id>`): one function and what is within a few calls of it.
+
+  Functions with many callers are treated as shared helpers and calls into them are
+  hidden unless switched on, because they tie every group to every other.
