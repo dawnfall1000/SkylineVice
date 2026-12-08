@@ -693,7 +693,7 @@ unsafe fn record_attachment_scope(
     ensure!(
         pass.frame == active.key()
             && !pass.color_is_primary
-            && targets.stencil == vk::ImageView::null(),
+            && (targets.stencil == vk::ImageView::null() || targets.stencil == targets.depth),
         "not the ordinary offscreen UI pass"
     );
     let (color, color_access) = pass.color.as_mut().context("missing UI color lease")?;
@@ -725,7 +725,7 @@ unsafe fn record_attachment_scope(
         ensure!(
             *depth.view == targets.depth
                 && *depth.image == targets.depth_stencil_image
-                && depth.range.aspect_mask == vk::ImageAspectFlags::DEPTH
+                && depth.range.aspect_mask == restore::depth_aspects(depth.format)
                 && matches!(
                     next.layout,
                     vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL
@@ -747,6 +747,10 @@ unsafe fn record_attachment_scope(
         .color_attachments(std::slice::from_ref(&color_info));
     if let Some(info) = depth_info.as_ref() {
         scope = scope.depth_attachment(info);
+        if targets.stencil != vk::ImageView::null() {
+            // Combined depth/stencil: the same view and layout for both planes.
+            scope = scope.stencil_attachment(info);
+        }
     }
     unsafe {
         record_load_scope(

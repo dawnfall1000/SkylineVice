@@ -633,3 +633,17 @@ mod stencil_0x76_tests {
         assert_eq!(stencil_depth_format_0x76(|_| none), None);
     }
 }
+
+
+/// Aspects of a depth attachment format: both planes for a combined depth/stencil
+/// format (its barriers name both planes without separateDepthStencilLayouts, and a
+/// rendering scope attaches the one view as depth and stencil), depth otherwise.
+pub fn depth_aspects(format: vk::Format) -> vk::ImageAspectFlags {
+    match format {
+        vk::Format::D32_SFLOAT_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D16_UNORM_S8_UINT => {
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+        }
+        vk::Format::S8_UINT => vk::ImageAspectFlags::STENCIL,
+        _ => vk::ImageAspectFlags::DEPTH,
+    }
+}

@@ -1087,7 +1087,16 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
     }
     let depth = is_depth_class(d) || regular_depth_lane(d);
     let (format, swizzle, route) = if depth {
-        match depth_vk(d.fmt) {
+        // r86: the regular depth (05307ECE) follows the engine depth class of the shared
+        // vk_formats table: 0x14 is D32 + S8 (64-bit stride), the same image format the
+        // keyed scene depth [0BF1A5C8] and the row-252 placement views use. Other texfamily
+        // depth planes keep their existing depth-only mapping.
+        let lane = if regular_depth_lane(d) {
+            sv_vkcore::vk_formats::engine_depth_attachment_to_vk(d.fmt).map(|m| m.format)
+        } else {
+            None
+        };
+        match lane.or_else(|| depth_vk(d.fmt)) {
             Some(f) => (f, vk::ComponentMapping::default(), AttachmentRoute::Identity),
             None => return Ok(None),
         }
@@ -3342,6 +3351,8 @@ mod r78_regular_depth_lane {
             assert!(!regular_depth_lane(&color));
         }
         assert!(!regular_depth_lane(&depth), "lane ends with the backing call");
+        // The lane's image format is the engine depth class (D32 + S8) of the shared table.
+        assert_eq!(sv_vkcore::vk_formats::engine_depth_attachment_to_vk(0x14).map(|m| m.format), Some(vk::Format::D32_SFLOAT_S8_UINT));
     }
 }
 

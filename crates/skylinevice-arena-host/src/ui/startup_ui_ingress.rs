@@ -542,7 +542,8 @@ pub(crate) fn ordinary_targets(
                 access.layout,
                 vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL
                     | vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL
-            ) && binding.range.aspect_mask == vk::ImageAspectFlags::DEPTH
+            ) && binding.range.aspect_mask.contains(vk::ImageAspectFlags::DEPTH)
+                && binding.range.aspect_mask == sv_vkcore::vk_formats::depth_aspects(binding.format)
                 && binding.extent == native_color.extent
                 && binding.samples == native_color.samples
                 && depth
@@ -562,8 +563,16 @@ pub(crate) fn ordinary_targets(
         depth_format: native_depth
             .as_ref()
             .map_or(vk::Format::UNDEFINED, |binding| binding.format),
-        stencil: vk::ImageView::null(),
-        stencil_format: vk::Format::UNDEFINED,
+        // r86: a combined depth/stencil selection (engine 0x14 = D32 + S8) attaches the
+        // same view as the stencil attachment (VUID-VkRenderingInfo-pDepthAttachment-06085).
+        stencil: native_depth
+            .as_ref()
+            .filter(|binding| binding.range.aspect_mask.contains(vk::ImageAspectFlags::STENCIL))
+            .map_or(vk::ImageView::null(), |binding| *binding.view),
+        stencil_format: native_depth
+            .as_ref()
+            .filter(|binding| binding.range.aspect_mask.contains(vk::ImageAspectFlags::STENCIL))
+            .map_or(vk::Format::UNDEFINED, |binding| binding.format),
         depth_stencil_image: native_depth
             .as_ref()
             .map_or(vk::Image::null(), |binding| *binding.image),

@@ -429,17 +429,6 @@ use formats_shim::engine_format_to_vk;
 /// (`0386A70E`, `040D4180`). With usage `0x40` the root is a depth attachment;
 /// the color-table row is its sampled interpretation. Depth formats: row252
 /// "depth attachment ... candidate" rows and `startup_row180_ph_g4::engine_format`.
-std::thread_local! {
-    /// Set while publishing a keyed backing whose depth is bound by the regular
-    /// selection (admitted return word 042384A5, scene attachment 3).
-    static REGULAR_DEPTH_CONTRACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Callers whose keyed depth must match the regular pass depth contract.
-fn regular_depth_caller(caller: u32) -> bool {
-    caller == sv_core::sym!("PrimKeyedtargetAddress042384A5") as u32
-}
-
 fn depth_format(code: u8) -> Option<(vk::Format, bool)> {
     Some(match code {
         0x14 => (vk::Format::D32_SFLOAT_S8_UINT, true),
@@ -552,20 +541,12 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         )
     })?;
     let (format, stencil) = if recipe.depth() {
-        let (format, stencil) = depth_format(recipe.engine_format).with_context(|| {
+        depth_format(recipe.engine_format).with_context(|| {
             format!(
                 "engine format {:#x} is not a depth class",
                 recipe.engine_format
             )
-        })?;
-        if REGULAR_DEPTH_CONTRACT.with(|c| c.get()) && recipe.engine_format == 0x14 {
-            // r85: the scene depth the regular selection binds ([0BF1A5C8]) follows the
-            // regular depth contract (D32_SFLOAT, depth aspect: texfamily depth_vk 0x14,
-            // the handoff depth, the regular clear and the prebuilt UI pipelines).
-            (vk::Format::D32_SFLOAT, false)
-        } else {
-            (format, stencil)
-        }
+        })?
     } else {
         ensure!(
             depth_format(recipe.engine_format).is_none() || recipe.usage & 0x20 == 0,
@@ -1384,13 +1365,9 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
     // address is stale (heap reuse). prior != 0: stock re-initialised it in place.
     retire_texture(image, backing)?;
     owned.remove(&(image, backing));
-    let contract = regular_depth_caller(caller);
-    REGULAR_DEPTH_CONTRACT.with(|c| c.set(contract));
     let texture = with_startup_device(|instance, physical, device| unsafe {
         create_texture(instance, physical, device, &recipe)
-    });
-    REGULAR_DEPTH_CONTRACT.with(|c| c.set(false));
-    let texture = texture?;
+    })?;
     let (handle, views) = (texture.image, texture.handles);
     let info = KeyedImageInfo {
         format: texture.format, usage: texture.image_usage, extent: texture.extent,
@@ -2510,19 +2487,22 @@ mod r85_scene_keyed_shapes {
     const COLOR: [u8; 14] = [0x80, 0x07, 0x38, 0x04, 1, 0, 1, 0x1c, 0xff, 0, 1, 0, 0, 3];
 
     #[test]
-    fn scene_depth_recipe_follows_the_regular_contract() {
+    fn scene_depth_recipe_is_the_engine_depth_stencil_class() {
         // 0386A7BE..0386A94C: the keyed depth arm keeps flags 0x48 (backing usage 0x48).
+        // Engine 0x14 reserves a 64-bit stride (D32 + S8): one image for the regular pass
+        // attachment (both planes) and the placement's mode-1 sampled view (depth plane).
         let recipe = TextureRecipe::from_backing(DEPTH, backing(DEPTH, 0x48), 0x48).unwrap();
         assert!(recipe.depth());
-        let generic = vk_recipe(&recipe).unwrap();
-        assert_eq!(generic.format, vk::Format::D32_SFLOAT_S8_UINT);
-        REGULAR_DEPTH_CONTRACT.with(|c| c.set(true));
-        let scene = vk_recipe(&recipe);
-        REGULAR_DEPTH_CONTRACT.with(|c| c.set(false));
-        let scene = scene.unwrap();
-        assert_eq!((scene.format, scene.attachment_aspect), (vk::Format::D32_SFLOAT, vk::ImageAspectFlags::DEPTH));
-        assert!(scene.usage.contains(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED));
-        assert_eq!(scene.extent, vk::Extent3D { width: 1920, height: 1080, depth: 1 });
+        let vk = vk_recipe(&recipe).unwrap();
+        assert_eq!(vk.format, vk::Format::D32_SFLOAT_S8_UINT);
+        assert_eq!(vk.attachment_aspect, vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+        assert_eq!(vk.sampled_aspect, vk::ImageAspectFlags::DEPTH);
+        assert!(vk.usage.contains(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED));
+        assert_eq!(vk.extent, vk::Extent3D { width: 1920, height: 1080, depth: 1 });
+        // r86a placement view 599 of this backing: sampled, format 0x14, mode 1.
+        let placed = sv_vkcore::vk_formats::engine_format_to_vk(0x14, 1).unwrap();
+        assert_eq!((placed.format, placed.aspect), (vk::Format::D32_SFLOAT_S8_UINT, vk::ImageAspectFlags::DEPTH));
+        assert_eq!(placed.format, vk.format, "the placement's mode-1 view must find the published image format");
     }
 
     #[test]
@@ -2543,6 +2523,5 @@ mod r85_scene_keyed_shapes {
         }
         assert_eq!(sv_core::sym!("PrimKeyedtargetAddress042384A5"), 0x0423_84a5);
         assert_eq!(sv_core::sym!("PrimKeyedtargetAddress04238E02"), 0x0423_8e02);
-        assert!(regular_depth_caller(0x0423_84a5) && !regular_depth_caller(0x0423_8e02));
     }
 }

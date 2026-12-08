@@ -333,12 +333,17 @@ impl TempDepth {
         extent: vk::Extent2D,
         format: vk::Format,
     ) -> Result<Self> {
+        // r86: engine 0x14 (the regular / scene depth) is D32_SFLOAT_S8_UINT (shared
+        // vk_formats table); its temporary counterpart keeps both planes.
         ensure!(
             matches!(
                 format,
-                vk::Format::D32_SFLOAT | vk::Format::D16_UNORM | vk::Format::X8_D24_UNORM_PACK32
+                vk::Format::D32_SFLOAT
+                    | vk::Format::D16_UNORM
+                    | vk::Format::X8_D24_UNORM_PACK32
+                    | vk::Format::D32_SFLOAT_S8_UINT
             ),
-            "temporary UI depth format {format:?} is not a depth-only format"
+            "temporary UI depth format {format:?} is not a supported depth format"
         );
         let features = unsafe { instance.get_physical_device_format_properties(physical, format) }
             .optimal_tiling_features;
@@ -398,7 +403,7 @@ impl TempDepth {
                         .image(this.image)
                         .view_type(vk::ImageViewType::TYPE_2D)
                         .format(format)
-                        .subresource_range(depth_range()),
+                        .subresource_range(depth_range(format)),
                     None,
                 )
             }?;
@@ -426,11 +431,26 @@ impl TempDepth {
     }
 }
 
-fn depth_range() -> vk::ImageSubresourceRange {
+pub(crate) use sv_vkcore::vk_formats::depth_aspects;
+
+fn depth_range(format: vk::Format) -> vk::ImageSubresourceRange {
     vk::ImageSubresourceRange::default()
-        .aspect_mask(vk::ImageAspectFlags::DEPTH)
+        .aspect_mask(depth_aspects(format))
         .level_count(1)
         .layer_count(1)
+}
+
+/// The attachment access of a temporary depth of `format` (combined formats use
+/// DEPTH_STENCIL_ATTACHMENT_OPTIMAL: both planes are attachments).
+fn depth_access(format: vk::Format) -> AttachmentAccess {
+    AttachmentAccess {
+        layout: if depth_aspects(format).contains(vk::ImageAspectFlags::STENCIL) {
+            vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+        } else {
+            vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL
+        },
+        ..DEPTH_ACCESS
+    }
 }
 
 const DEPTH_ACCESS: AttachmentAccess = AttachmentAccess {
@@ -698,14 +718,15 @@ pub(super) unsafe fn record_temp_begin(
     // zero. The depth value argument is zero too (call-site evidence; the
     // callee's parameter order was not decompiled).
     let depth_clear = target.image.depth.as_ref().map(|depth| {
+        let access = depth_access(depth.format);
         barriers.push(reuse_attachment(
             depth.image,
-            depth_range(),
+            depth_range(depth.format),
             target.depth_access,
-            DEPTH_ACCESS,
+            access,
         ));
-        target.depth_access = DEPTH_ACCESS;
-        rendering_attachment(*depth.view, DEPTH_ACCESS.layout)
+        target.depth_access = access;
+        rendering_attachment(*depth.view, access.layout)
             .load_op(vk::AttachmentLoadOp::CLEAR)
             .clear_value(vk::ClearValue {
                 depth_stencil: vk::ClearDepthStencilValue {
@@ -756,17 +777,18 @@ pub(super) unsafe fn record_temp_scope(
             target.depth_access.layout != vk::ImageLayout::UNDEFINED,
             "temporary depth was not cleared by the begin"
         );
+        let access = depth_access(depth.format);
         barriers.push(reuse_attachment(
             depth.image,
-            depth_range(),
+            depth_range(depth.format),
             target.depth_access,
-            DEPTH_ACCESS,
+            access,
         ));
-        Ok(rendering_attachment(*depth.view, DEPTH_ACCESS.layout))
+        Ok(rendering_attachment(*depth.view, access.layout))
     });
     let depth_load = depth_load.transpose()?;
     target.depth_access = if depth_load.is_some() {
-        DEPTH_ACCESS
+        target.image.depth.as_ref().map_or(DEPTH_ACCESS, |depth| depth_access(depth.format))
     } else {
         target.depth_access
     };

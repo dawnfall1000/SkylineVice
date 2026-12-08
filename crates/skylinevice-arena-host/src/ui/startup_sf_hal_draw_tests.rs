@@ -115,6 +115,13 @@ struct Replay {
 
 /// Draw `replay` through the lowered pass and `native_draw`; returns the W x H target.
 fn draw_batch(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Replay, w: u32, h: u32) -> Result<Vec<[u8; 4]>> {
+    draw_batch_with_depth(ready, vertex, fragment, replay, w, h, vk::Format::UNDEFINED)
+}
+
+/// As `draw_batch`; with a depth format the scope also attaches the selected depth
+/// (and, for a combined format, the same view as its stencil attachment), and the
+/// owner's pipeline names the same formats (r86: engine 0x14 = D32_SFLOAT_S8_UINT).
+fn draw_batch_with_depth(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Replay, w: u32, h: u32, depth_format: vk::Format) -> Result<Vec<[u8; 4]>> {
     let (technique, variation, pass) = find_pass(ready, vertex, fragment)?;
     let entry = ready.effect(EFFECT).context("effect")?;
     let mut ids = HashMap::new();
@@ -217,6 +224,32 @@ fn draw_batch(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Repl
             d.free_memory(target_memory, None);
         }));
 
+        let depth_aspects = sv_vkcore::vk_formats::depth_aspects(depth_format);
+        let depth_range = vk::ImageSubresourceRange::default().aspect_mask(depth_aspects).level_count(1).layer_count(1);
+        let depth_target = if depth_format != vk::Format::UNDEFINED {
+            let image = device.create_image(
+                &vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(depth_format)
+                    .extent(vk::Extent3D { width: w, height: h, depth: 1 })
+                    .mip_levels(1)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED),
+                None,
+            )?;
+            let memory = choose(device.get_image_memory_requirements(image), vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
+            device.bind_image_memory(image, memory, 0)?;
+            let dview = device.create_image_view(&vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::TYPE_2D).format(depth_format).subresource_range(depth_range), None)?;
+            objects.borrow_mut().push(Box::new(move |d: &ash::Device| {
+                d.destroy_image_view(dview, None);
+                d.destroy_image(image, None);
+                d.free_memory(memory, None);
+            }));
+            Some((image, dview))
+        } else {
+            None
+        };
         let extent = vk::Extent2D { width: w, height: h };
         // Stock viewport {x 0, y H, w W, h -H, 0..1}; scissor full target.
         let viewport = vk::Viewport { x: 0.0, y: h as f32, width: w as f32, height: -(h as f32), min_depth: 0.0, max_depth: 1.0 };
@@ -231,6 +264,7 @@ fn draw_batch(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Repl
             declaration: batch_declaration(),
             stride: 16,
             color_format: format,
+            depth_format,
             viewport,
             scissor,
             vertex: slice(vb),
@@ -275,9 +309,26 @@ fn draw_batch(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Repl
             };
             draws::prepare_reads(&mut rec, 0x7b1d_0000_0000, &draw)?;
             let attachment = [rendering_attachment(view, color.layout)];
-            record_load_scope(&device, cb, &[reuse_attachment(target, range, color, color)],
-                &vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&attachment),
-                || draws::record_in_scope(&mut rec, &draw))?;
+            let depth_access = AttachmentAccess {
+                layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                stage: vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
+                access: vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
+            };
+            let mut barriers = vec![reuse_attachment(target, range, color, color)];
+            let depth_info = depth_target.map(|(image, dview)| {
+                barriers.push(reuse_attachment(image, depth_range, undefined, depth_access));
+                rendering_attachment(dview, depth_access.layout)
+                    .load_op(vk::AttachmentLoadOp::CLEAR)
+                    .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 } })
+            });
+            let mut info = vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&attachment);
+            if let Some(depth) = depth_info.as_ref() {
+                info = info.depth_attachment(depth);
+                if depth_aspects.contains(vk::ImageAspectFlags::STENCIL) {
+                    info = info.stencil_attachment(depth);
+                }
+            }
+            record_load_scope(&device, cb, &barriers, &info, || draws::record_in_scope(&mut rec, &draw))?;
         }
         commands.retain(frame.key(), Arc::new(retained))?;
         let copy = AttachmentAccess { layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL, stage: vk::PipelineStageFlags2::COPY, access: vk::AccessFlags2::TRANSFER_READ };
@@ -380,6 +431,30 @@ fn batch_vertex_ealpha_pair_draws_through_the_owner_on_the_real_device() -> Resu
     let src = [c[0], c[1], c[2], c[3] * f32::from(ealpha) / 255.0];
     let worst = compare(&pixels, W, blend(src, replay.prior), replay.prior)?;
     eprintln!("sf-hal fixture VS 0-102/PS 1-119: {} pixels within {worst} of the reference", W * W);
+    Ok(())
+}
+
+/// r86: the same menu batch drawn inside a scope that also attaches the selected
+/// regular depth as D32_SFLOAT_S8_UINT (depth and stencil attachment, one view): the
+/// owner's pipeline names that format for both planes and the pixels are unchanged
+/// (the menu depth key disables both tests).
+#[test]
+fn batch_vertex_pair_draws_with_the_combined_regular_depth_attached() -> Result<()> {
+    let Some(path) = fixture_fxdb() else {
+        eprintln!("sf-hal Vulkan fixture skipped: no mounted FXDB");
+        return Ok(());
+    };
+    let ready = readiness(&path)?;
+    let color = [200u8, 40, 90, 200];
+    let ealpha = 192u8;
+    let (vertices, indices) = quad(color, ealpha);
+    let replay = Replay { vertices, indices, rows: rows(&[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]]), prior: [20, 60, 100, 255] };
+    const W: u32 = 16;
+    let pixels = draw_batch_with_depth(&ready, 102, 119, &replay, W, W, vk::Format::D32_SFLOAT_S8_UINT)?;
+    let c = color.map(|v| f32::from(v) / 255.0);
+    let src = [c[0], c[1], c[2], c[3] * f32::from(ealpha) / 255.0];
+    let worst = compare(&pixels, W, blend(src, replay.prior), replay.prior)?;
+    eprintln!("sf-hal fixture with D32_SFLOAT_S8_UINT depth+stencil attached: {} pixels within {worst} of the reference", W * W);
     Ok(())
 }
 

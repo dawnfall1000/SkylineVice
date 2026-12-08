@@ -3412,10 +3412,20 @@ mod r85_scene_keyed_adoption {
         let depth = scene_keyed_desc(3, 0x14, 0x48, 0, 0, EXTENT).unwrap();
         assert_eq!(scene_keyed_fields(depth), [0x80, 7, 0x38, 4, 1, 0, 1, 0x14, 0xff, 0, 1, 0, 0, 0]);
         let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
-        let spec = scene_keyed_spec(depth, vk::Format::D32_SFLOAT, usage, 1, 1).unwrap();
-        assert_eq!((spec.format, spec.range.aspect_mask, spec.extent), (vk::Format::D32_SFLOAT, vk::ImageAspectFlags::DEPTH, vk::Extent2D { width: 1920, height: 1080 }));
+        let spec = scene_keyed_spec(depth, vk::Format::D32_SFLOAT_S8_UINT, usage, 1, 1).unwrap();
+        assert_eq!((spec.format, spec.range.aspect_mask, spec.extent),
+            (vk::Format::D32_SFLOAT_S8_UINT, vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL, vk::Extent2D { width: 1920, height: 1080 }));
+        // One rule for both regular-selection depths: the handoff depth contract.
+        let regular = crate::startup_regular_targets::regular_target_spec(
+            crate::startup_regular_targets::RegularTargetSite::Depth, 0, 0, TitleAttachmentDesc {
+                extent: vk::Extent2D { width: 1920, height: 1080 }, layers: 1, kind: 1, format: 0x14,
+                layout_request: 0xff, sample_mode: 0, mip_levels: 1, options: 1, option_byte: 0,
+                usage_flags: 0x48, clear: StartupClear::Depth(0.0),
+            }).unwrap().unwrap();
+        assert_eq!((regular.format, regular.range.aspect_mask), (spec.format, spec.range.aspect_mask));
+        assert!(scene_keyed_spec(depth, vk::Format::D32_SFLOAT, usage, 1, 1).is_err());
         assert!(scene_keyed_spec(depth, vk::Format::R8G8B8A8_UNORM, usage, 1, 1).is_err());
-        assert!(scene_keyed_spec(depth, vk::Format::D32_SFLOAT, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT, 1, 1).is_err());
+        assert!(scene_keyed_spec(depth, vk::Format::D32_SFLOAT_S8_UINT, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT, 1, 1).is_err());
         let colour = scene_keyed_desc(7, 0x1c, 0x28, 3, 0, EXTENT).unwrap();
         assert_eq!(scene_keyed_fields(colour), [0x80, 7, 0x38, 4, 1, 0, 1, 0x1c, 0xff, 0, 1, 0, 0, 3]);
         let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::COLOR_ATTACHMENT;
@@ -3458,8 +3468,9 @@ fn scene_keyed_fields(desc: TitleAttachmentDesc) -> [u8; 14] {
 }
 
 /// The attachment contract of an adopted keyed scene image. Colour must match the
-/// scene-tail table exactly; the keyed depth class 0x14 is `D32_SFLOAT_S8_UINT`
-/// (keyedtarget `depth_format`), so its range covers both planes for barriers.
+/// scene-tail table exactly; the engine depth class 0x14 is `D32_SFLOAT_S8_UINT`
+/// (shared vk_formats table, keyedtarget `depth_format`, row-252 placement views), so
+/// its range covers both planes, as the regular depth does.
 fn scene_keyed_spec(
     desc: TitleAttachmentDesc,
     format: vk::Format,
@@ -3471,8 +3482,7 @@ fn scene_keyed_spec(
     ensure!(layers == 1 && mips == 1, "keyed scene image has {layers} layers / {mips} mips");
     let aspect = match (desc.format, format) {
         (0x14, vk::Format::D32_SFLOAT_S8_UINT) => vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
-        (0x14, vk::Format::D32_SFLOAT) => vk::ImageAspectFlags::DEPTH,
-        (_, f) if f == table.format => table.range.aspect_mask,
+        (code, f) if code != 0x14 && f == table.format => table.range.aspect_mask,
         (code, f) => bail!("keyed scene image format {f:?} does not serve engine format {code:#x} ({:?})", table.format),
     };
     ensure!(usage.contains(table.usage), "keyed scene image usage {usage:?} lacks {:?}", table.usage);

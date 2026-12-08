@@ -333,7 +333,7 @@ impl RegularTargetView<'_> {
                 resolve_regular(
                     selected,
                     selection.selected_depth,
-                    vk::ImageAspectFlags::DEPTH,
+                    vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
                 )
             })
             .transpose()?;
@@ -502,8 +502,10 @@ fn resolve_regular(
             ClearValue::Color([0.0; 4]),
         )
     } else {
+        // r86: the engine 0x14 depth class is D32 + S8; the selected depth carries both
+        // planes (the caller passes DEPTH | STENCIL).
         (
-            vk::Format::D32_SFLOAT,
+            vk::Format::D32_SFLOAT_S8_UINT,
             vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
             ClearValue::Depth(0.0),
         )

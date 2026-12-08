@@ -183,13 +183,16 @@ pub fn regular_target_spec(
             vk::ImageAspectFlags::COLOR,
             StartupClear::Color([0.0; 4]),
         ),
+        // r86: engine 0x14 is the D32 + S8 depth class (shared vk_formats table): the
+        // regular depth, the keyed scene depth [0BF1A5C8] and their placement views use
+        // one image format; barriers and the attachment cover both planes.
         RegularTargetSite::Depth => (
             0x14,
             0x48,
             1,
-            vk::Format::D32_SFLOAT,
+            vk::Format::D32_SFLOAT_S8_UINT,
             vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
-            vk::ImageAspectFlags::DEPTH,
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
             StartupClear::Depth(0.0),
         ),
     };
@@ -350,9 +353,9 @@ mod r78_record_tests {
         assert_eq!((binding.format, binding.samples), (vk::Format::R8G8B8A8_UNORM, vk::SampleCountFlags::TYPE_1));
         assert_eq!(binding.range.aspect_mask, vk::ImageAspectFlags::COLOR);
         assert!(matches!(
-            adopt(RegularTargetSite::Depth, 0x10_0000_2000, native(vk::Format::D32_SFLOAT, DEPTH_USAGE)).unwrap(),
+            adopt(RegularTargetSite::Depth, 0x10_0000_2000, native(vk::Format::D32_SFLOAT_S8_UINT, DEPTH_USAGE)).unwrap(),
             RegularTargetPreparation::Prepared(t) if t.binding().title == 0x10_0000_2000
-                && t.binding().range.aspect_mask == vk::ImageAspectFlags::DEPTH
+                && t.binding().range.aspect_mask == vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
         ));
     }
 

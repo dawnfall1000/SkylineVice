@@ -324,12 +324,15 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         }?;
 
         // Native state outside the guest scope: targets and the recording.
-        let (color_format, extent, context_mask, scissor) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
+        let (color_format, extent, context_mask, scissor, depth_format) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
             let frame = context.first_frame.as_ref().context("missing ordered UI recording")?;
             let ui = frame.regular_ui.as_ref().context("missing ordered UI state")?;
             ensure!(!ui.ordered_content.temps.is_active(), "Scaleform draw into a temporary target is not served yet");
             let pass = frame.regular_pass.as_ref().context("missing selected UI pass")?;
             let color = pass.color.as_ref().context("missing UI colour")?.0.binding();
+            // r86: the scope attaches the selected depth (and its stencil plane for a
+            // combined format): the pipeline must name the same formats.
+            let depth_format = pass.depth.as_ref().map_or(vk::Format::UNDEFINED, |(t, _)| t.binding().format);
             let mask = ui
                 .ordered_content
                 .output_masks
@@ -337,7 +340,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                 .flatten()
                 .find(|(renderer, _)| renderer.get() == hal)
                 .map_or(0xf, |(_, mask)| *mask);
-            Ok((color.format, color.extent, mask, frame.pending_scissor))
+            Ok((color.format, color.extent, mask, frame.pending_scissor, depth_format))
         })?;
         let viewport_words = super::child_viewport::published_viewport(image, parent)?;
         let (viewport, _) = menu::menu_rectangles(viewport_words, [0, 0, extent.width as i32, extent.height as i32], extent)?;
@@ -362,6 +365,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
             declaration: decl,
             stride: streams.stride,
             color_format,
+            depth_format,
             viewport,
             scissor,
             vertex: BufferSlice { buffer: vertex_buffer, offset: streams.vertex_offset, range: vk::WHOLE_SIZE, lease: vertex_lease },
@@ -424,6 +428,8 @@ pub(super) struct Batch {
     pub declaration: menu::vertex_decl::Declaration,
     pub stride: u32,
     pub color_format: vk::Format,
+    /// Selected depth attachment format of the scope (`UNDEFINED` without one).
+    pub depth_format: vk::Format,
     pub viewport: vk::Viewport,
     pub scissor: vk::Rect2D,
     pub vertex: BufferSlice,
@@ -455,7 +461,9 @@ pub(super) fn native_draw(
             .any(|f| matches!(*f, vk::BlendFactor::CONSTANT_COLOR | vk::BlendFactor::ONE_MINUS_CONSTANT_COLOR)),
         "Scaleform blend uses blend constants (ctx+121C0 has no native producer)"
     );
-    let depth = menu::depth_stencil_state(batch.depth_key, vk::Format::UNDEFINED, batch.stencil_reference)?;
+    let depth = menu::depth_stencil_state(batch.depth_key, batch.depth_format, batch.stencil_reference)?;
+    let stencil_format = if super::restore::depth_aspects(batch.depth_format)
+        .contains(vk::ImageAspectFlags::STENCIL) { batch.depth_format } else { vk::Format::UNDEFINED };
     let cull = menu::raster_cull(batch.raster_key)?;
     let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
     let plan = binder::plan(user, slots, &programs).context("Scaleform binder plan")?;
@@ -491,8 +499,8 @@ pub(super) fn native_draw(
         blend_constants: [0.; 4],
         depth: &depth,
         color_formats: &formats,
-        depth_format: vk::Format::UNDEFINED,
-        stencil_format: vk::Format::UNDEFINED,
+        depth_format: batch.depth_format,
+        stencil_format,
         samples: vk::SampleCountFlags::TYPE_1,
     };
     let key = DrawKey {
@@ -503,7 +511,7 @@ pub(super) fn native_draw(
         stride: batch.stride,
         attributes: attributes.iter().map(|a| (a.location, a.format.as_raw(), a.offset)).collect(),
         color_format: batch.color_format.as_raw(),
-        depth_format: 0,
+        depth_format: batch.depth_format.as_raw(),
         context_mask: batch.context_mask,
     };
     let identity = route.identity().clone();
