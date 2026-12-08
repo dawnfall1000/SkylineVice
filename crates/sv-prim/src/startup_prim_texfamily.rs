@@ -2468,6 +2468,17 @@ static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     (sv_core::sym!("PrimTexfamilySite0423863B") as u32), (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
     (sv_core::sym!("PrimTexfamilySite04238FF2") as u32), (sv_core::sym!("PrimTexfamilySite0423902F") as u32), (sv_core::sym!("PrimTexfamilySite04239054") as u32), (sv_core::sym!("ArenaAttachSite367") as u32), (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
     (sv_core::sym!("PrimTexfamilySite042395B4") as u32), (sv_core::sym!("PrimTexfamilySite042397B4") as u32), (sv_core::sym!("PrimTexfamilySite0423999D") as u32), (sv_core::sym!("PrimTexfamilySite04239B6C") as u32), (sv_core::sym!("PrimTexfamilySite04239C2E") as u32), (sv_core::sym!("PrimTexfamilySite04239E0F") as u32),
+        sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32,
+        sv_core::sym!("PrimTexfamilySite01BC6013") as u32,
+        sv_core::sym!("stop_after_native_atlas_fence_before_legacy_font_stores") as u32,
+        sv_core::sym!("PrimTexfamilySite0386BA4C") as u32,
+        sv_core::sym!("PrimTexfamilySite0386E991") as u32,
+        sv_core::sym!("PrimTexfamilySite0408F83B") as u32,
+        sv_core::sym!("Row180ScaledTargetsAnchorsSite20") as u32,
+        sv_core::sym!("PrimTexfamilySite062B7295") as u32,
+        sv_core::sym!("PrimTexfamilySite062B748D") as u32,
+        sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32,
+        sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32,
 ]; v.sort_unstable(); v });
 
 #[cfg(test)]
