@@ -33,6 +33,7 @@ from installers.symbols import sym
 import hashlib
 import struct
 
+from installers.prim.attach_ps5_txd_views import _SAVE
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -46,6 +47,7 @@ _SYMBOLS = {
 EXPORTS = tuple(_SYMBOLS.values())
 COUNT_STORE_EXPORT = b"skylinevice_prim_misc_count_store"  # s686: append in the composed IAT
 ROW189_SHELL_WRITE_EXPORT = b"skylinevice_prim_misc_row189_shell_write"
+REFRESH_BACKING_EXPORT = b"skylinevice_prim_misc_refresh_backing"  # r199: append in the composed IAT
 _SHELL_WRITES = ((sym("PrimMiscShellWritesAnchor7"), "e840055f07"), (sym("PrimMiscShellWritesAnchor8"), "e8a0035f07"))
 
 # (ELF VA, stock bytes). The call/window start the detour replaces.
@@ -56,6 +58,21 @@ _RANGE_CALL = (sym("PrimMiscRangeCallAnchor4"), "e802010000")  # call 01375960, 
 _RETIRE = (sym("PrimMiscRetireAnchor5"), "49c7451800000000")  # mov qword [r13+18h],0 (r13 = aux)
 
 _COUNT_STORE = (sym("PrimMiscCountStoreAnchor6"), "0fafd685d2")  # s686: multiply count*stride / test zero
+
+# r199: engine startup slot table refresh 05C74AD0 (shell cell 0B10CAD8). Stock
+# 0133E600 fills the map cell at [rbp-50h] (+0 = lane +0x18 CPU backing, +0x30 =
+# lane), then copies the canonical source into the lane. The lane's native view
+# root (014C9BB4 cut) is a separate buffer, so mirror the copy after it.
+_SLOT_REFRESH_LOAD = sym("ReadRetailStartupSlotTableShellForRefresh")  # 05C74B06
+_SLOT_REFRESH_COPY = (_SLOT_REFRESH_LOAD + 0x24, "e8112d2f03")  # 05C74B2A call memcpy
+_SLOT_REFRESH_ANCHORS = (
+    (_SLOT_REFRESH_LOAD - 0x26, "488d75b0"),  # 05C74AE0 lea rsi,[rbp-50h]: the map cell
+    (_SLOT_REFRESH_LOAD - 0x04, "c6463c01"),  # 05C74B02 cell+3Ch = 1
+    # 05C74B06..05C74B2A: shell load, call 0133E600, `test al,al; je 05C74B2F` (the
+    # copy and this cut run only on a mapped lane), memcpy(cell[0], [0B10CAD0], count << 9)
+    (_SLOT_REFRESH_LOAD, "488b3dcb7f4905e8ee9a6cfb84c074198b15ac7f4905488b7db0488b35a97f4905c1e209"),
+    (_SLOT_REFRESH_LOAD + 0x29, "488b03483b45f0"),  # 05C74B2F continuation (both arms)
+)
 
 
 # w2-20: exact admission windows for the shared count/stride seed lane.
@@ -193,6 +210,21 @@ def _read_view(t):
     t.resume(sym("PublishColdRetailImReadView"))  # stock `[r14+28h] = r15`
 
 
+def _slot_refresh(t):
+    # Stock copy first, with the original registers and stack.
+    t.restore()
+    t.rel("e8", t.site + 5 + struct.unpack_from("<i", t.original, 1)[0])
+    t.emit(_SAVE)
+    t.emit("488b75e0")  # rsi = [rbp-20h] = map cell +0x30 (lane)
+    t.emit("488b55b0")  # rdx = [rbp-50h] = map cell +0x00 (copy destination)
+    t.image()
+    t.call("slot_refresh")
+    t.emit("83f801")
+    t.rel("0f87", "reject")
+    t.restore()
+    t.resume()  # 05C74B2F
+
+
 def _retire(t):
     t.emit("4c89ee")  # mov rsi,r13 (aux)
     t.image()
@@ -219,6 +251,7 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
         (*_RANGE_CALL, _call_cut("range")),
         (*_RETIRE, _retire),
         *((elf, raw, _shell_write) for elf, raw in _SHELL_WRITES),
+        (*_SLOT_REFRESH_COPY, _slot_refresh),
     )
     for elf, raw, _ in specs:
         check(elf, raw)
@@ -241,12 +274,13 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
         (sym("PrimMiscPrimMiscAnchor52"), "c7042400000000498900e8f4782800"),  # mov [rsp],0; mov [r8],rax; call
     ):
         check(elf, raw)
-    for elf, raw in _COUNT_STORE_W2_20 + _TABLES:
+    for elf, raw in _COUNT_STORE_W2_20 + _TABLES + _SLOT_REFRESH_ANCHORS:
         check(elf, raw)
 
     iats = {key: export_iat_rva(symbol) for key, symbol in _SYMBOLS.items()}
     iats["count_store"] = export_iat_rva(COUNT_STORE_EXPORT)
     iats["shell_write"] = export_iat_rva(ROW189_SHELL_WRITE_EXPORT)
+    iats["slot_refresh"] = export_iat_rva(REFRESH_BACKING_EXPORT)
     base, fragment, patches = scene_code_rva + len(scene_code), bytearray(), []
     for elf, raw, emit in specs:
         addr = base + len(fragment)

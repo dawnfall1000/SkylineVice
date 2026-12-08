@@ -196,4 +196,60 @@ mod tests {
         }
         drop(stack);
     }
+
+    /// Engine startup slot table, ELF `05C5B5A7 call 02F3FB60`: RDI = shell
+    /// (cell `0B10CAD8`), ESI = 3, EDX = R14D = 600 << 9, ECX = 1, R8D = 1,
+    /// R9 = `[rbp-50]` source record; pushes 8 (flags), 0xFF (tag), 0x3E (alt).
+    #[test]
+    fn decodes_the_startup_slot_table_frame() {
+        let mut stack = vec![0u8; 0x200];
+        let base = stack.as_mut_ptr() as usize;
+        let frame = base + 0x180;
+        let image = 0x4000_0000usize;
+        let source_record = 0x7000_1000usize;
+        unsafe {
+            ((frame - 0x34) as *mut u32).write_unaligned(0x4b000);
+            ((frame - 0x38) as *mut u32).write_unaligned(1);
+            ((frame - 0x39) as *mut u8).write(1);
+            ((frame - 0x48) as *mut usize).write_unaligned(source_record);
+            ((frame - 0x49) as *mut u8).write(1);
+            ((frame + 0x10) as *mut u32).write_unaligned(8);
+            ((frame + 0x18) as *mut u8).write(0xff);
+            ((frame + 0x20) as *mut u8).write(0x3e);
+            let closure = frame - 0x90;
+            let slots = [
+                frame - 0x34, frame - 0x38, frame - 0x39, frame - 0x48,
+                frame + 0x10, frame - 0x49, frame + 0x18, frame + 0x20,
+            ];
+            for (index, value) in slots.iter().enumerate() {
+                ((closure + index * 8) as *mut usize).write_unaligned(*value);
+            }
+            let shell = 0x7000_2000usize;
+            let request = decode(image, frame, shell, 3, closure, image + SHIFT + (*CHILD_THUNK_ELF)).unwrap();
+            assert_eq!(
+                request,
+                BankRingRequest {
+                    shell,
+                    mode: 3,
+                    count: 600 << 9,
+                    stride: 1,
+                    kind: 1,
+                    source: source_record,
+                    flags: 8,
+                    lane_mode: 1,
+                    tag: 0xff,
+                    alt_tag: 0x3e,
+                    constructor: LaneConstructor::Child,
+                }
+            );
+            // Mode 3 has bit 1: three lanes (shell+0/8/10), one per rotation slot.
+            assert_eq!(request.lanes(), 3);
+            // Not the 0394FF90 wrapper (tag 0x2D, alt 0): the 02F3FC79 cut keys on that
+            // wrapper's return and replays stock for this caller.
+            assert!(!request.is_wrapper_shape());
+            // Flags bit 7 clear: the grid-root closure 053260E0 would be a contract violation.
+            assert!(decode(image, frame, shell, 3, closure, image + SHIFT + (*GRID_THUNK_ELF)).is_err());
+        }
+        drop(stack);
+    }
 }

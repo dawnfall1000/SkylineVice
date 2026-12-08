@@ -87,8 +87,6 @@ pub(crate) use sv_frame::startup_frame_commands;
 pub(crate) use sv_frame::startup_frame_capture;
 #[path = "post/startup_job_im_resources.rs"]
 mod startup_job_im_resources;
-#[path = "effects/startup_slot_buffer.rs"]
-mod startup_slot_buffer;
 #[path = "effects/startup_curve_textures.rs"]
 mod startup_curve_textures;
 #[path = "vkcore/startup_scene_default_colors.rs"]

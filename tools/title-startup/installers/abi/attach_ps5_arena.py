@@ -213,7 +213,8 @@ from installers.sched.attach_ps5_row180_c08_post import EXPORTS as ROW180_C08_PO
 from installers.sched.attach_ps5_row180_c08_lanes import EXPORTS as ROW180_C08_LANES, install_row180_c08_lanes
 from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
 from installers.prim.attach_ps5_prim_misc import (
-    COUNT_STORE_EXPORT, ROW189_SHELL_WRITE_EXPORT, EXPORTS as PRIM_MISC, install_prim_misc,
+    COUNT_STORE_EXPORT, ROW189_SHELL_WRITE_EXPORT, REFRESH_BACKING_EXPORT, EXPORTS as PRIM_MISC,
+    install_prim_misc,
 )
 from installers.prim.attach_ps5_seeded_uniform import EXPORTS as SEEDED_UNIFORM, install_seeded_uniform
 from installers.prim.attach_ps5_seeded_uniform_guards import install_seeded_uniform_guards
@@ -478,8 +479,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_prepare_bink_script_effect",
         b"skylinevice_prepare_job_im",
         b"skylinevice_job_im_is_native",
-        b"skylinevice_prepare_startup_slot_buffer",
-        b"skylinevice_startup_slot_buffer_is_native",
         b"skylinevice_publish_startup_curve",
         b"skylinevice_release_startup_curves",
         b"skylinevice_startup_curve_ready_mask",
@@ -703,6 +702,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (b"skylinevice_sf_texture_plane",)  # r124 null-context Scaleform texture plane (01A22D20 guards B/C); append only
         + NATIVE_AMPR  # r152 native libSceAmpr provider (PLT entries); append only
         + (STREAMED_TEXTURE_VIEW,)  # r167 0133FEE0 streamed-texture view entry; append only
+        + (REFRESH_BACKING_EXPORT,)  # r199 startup slot table refresh mirror (05C74B2A); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -2576,51 +2576,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "488b1d32e15d05", thunk, b"\xe9")
 
-    # Keep the canonical CPU payload and lock. Resume the stock failure test
-    # or unlock only after the native three-child resource factory returns.
-    site = pe_sym("CreateRetailStartupSlotTableBackings")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("4c89fe4489f24889d9")
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_startup_slot_buffer"))
-    code.extend(bytes.fromhex("85c0"))
-    jump(thunk, pe_sym("CheckRetailStartupSlotBufferAllocationFailure"), b"\x0f\x84")
-    code.extend(bytes.fromhex("83f801"))
-    jump(thunk, pe_sym("UnlockRetailStartupSlotTableAfterFactory"), b"\x0f\x84")
-    code.extend(bytes.fromhex("0f0b"))
-    scene_code.extend(code)
-    app_retarget(site, "bf40000000", thunk, b"\xe9")
-    for rva, original in ((pe_sym("CheckRetailStartupSlotBufferAllocationFailure"), "e9d3bdd00990909090"),
-                          (pe_sym("UnlockRetailStartupSlotTableAfterFactory"), "488d3d0b154b05")):
-        expected = bytes.fromhex(original)
-        at = file_offset(rva, len(expected))
-        if data[at:at + len(expected)] != expected:
-            raise ValueError(f"Unexpected startup slot-buffer continuation at {rva:#x}")
-
-    for site, original, load in (
-        (pe_sym("ReadRetailStartupSlotTableForSemanticBind"), "488b1d07147e0a", b"\x48\x8b\x1d"),
-        (pe_sym("ReadRetailStartupSlotTableForTrackedView"), "488b1dbeaff209", b"\x48\x8b\x1d"),
-        (pe_sym("ReadRetailStartupSlotTableForAlternateBind"), "4c8b353070d004", b"\x4c\x8b\x35"),
-        (pe_sym("ReadRetailStartupSlotTableShellForRefresh"), "488b3dcb7f4905", b"\x48\x8b\x3d"),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray()
-        emit_rip(thunk, b"\x48\x83\x3d", pe_sym("g_retailStartupSlotTableLegacyRotatingShell"), b"\x00")
-        code.extend(bytes.fromhex("75020f0b"))
-        emit_rip(thunk, load, pe_sym("g_retailStartupSlotTableLegacyRotatingShell"))
-        jump(thunk, site + 7)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
-
-    site = pe_sym("RetireRetailStartupSlotTableUnderMutex")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_startup_slot_buffer_is_native"))
-    code.extend(bytes.fromhex("84c074020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("g_retailStartupSlotTableLegacyRotatingShell"))
-    jump(thunk, site + 7)
-    scene_code.extend(code)
-    app_retarget(site, "488b1d16450d05", thunk, b"\xe9")
+    # Engine startup slot table (shell cell 0B10CAD8): stock factory 05C5B544 /
+    # 02F3FB60 (structured lanes 05326140 -> 014C9990, native view at the
+    # shared 014C9BB4 cut), refresh 05C74AD0 (native mirror after its memcpy in
+    # attach_ps5_prim_misc), readers and retire 060385BB all run stock.
 
     # Keep each title-generated sample row and substitute only its image.
     site = pe_sym("PrepareRetailEasingCurveTextureReplacement")

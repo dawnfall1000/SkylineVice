@@ -1089,6 +1089,9 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_structured_factory(
 pub mod row189_shell;
 pub use row189_shell::rotating_shell_binding;
 
+#[path = "startup_prim_misc_backing_refresh.rs"]
+pub mod backing_refresh;
+
 fn structured_view(
     image: *const u8,
     aux: *const u8,

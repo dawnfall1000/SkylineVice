@@ -12,30 +12,14 @@ The CPU source remains live after startup. When the type-3 path claims a slot, `
 
 The three view readers start at `0x0092B6CA`, `0x011E1B13` and `0x06405AA1`. The first lazily looks up metadata hash `0x642529E2` at `0x0092B7AF` and binds the selected child's view against its semantic. The mounted mode-zero catalog has the class-0 row at file offsets `0x1288..0x12A0`, with ID `0x0080` and no names in the row. The second reader also checks view tracking data before proceeding. The stock selector with flags 3 uses the packed base and threshold at shell `+0x20`, taking `(base + (threshold > selected_serial ? 2 : 0)) % 3` with unsigned comparison and wrapping addition. A native refresh must preserve that selection, wait for the selected slot's previous GPU uses and order the write before its next consumer. `0x060385BB` starts retirement under the stock mutex. It releases the children before freeing the canonical CPU arrays. Keep retirement guarded until the native owner can retire references and release its buffers under the renderer device lifetime.
 
-## Cut
+## Ownership (r199)
 
-Intercept only `0x05C5B544` before the shell allocation. Pass the image, R15 source, R14D exact byte count and RBX exact initializer length to `skylinevice_prepare_startup_slot_buffer`. The native call checks the matched producer, the cold legacy root, the live count and source pointer, and the complete zero source. It uses the process renderer device and the existing host-visible `OwnedBuffer` allocation and full-write path. The three storage backings publish together. No console shell, descriptors or GPU commands are constructed.
+There is no dedicated owner. The title's own producer, refresh, readers and retirement run stock; the console half is served by the shared primitives:
 
-| Result | Continuation |
+| ELF VA | Now |
 |---|---|
-| 1 | `0x05C5B5DE` releases the real mutex and runs the normal cookie/return. |
-| 0 | `0x05C5B5B4` enters original checked allocation failure. It traps at `0x05C5B5DC` for a valid thread ID and reaches the unlock path for the -1 sentinel. |
-| 2 | Diagnose the invalid producer, unsupported shape or other Vulkan failure before publishing. |
-
-Both rejoin sites expect the unchanged stack from before `0x05C5B584`. Preserve the stock CPU registers. The failure ingress has already been relinked for TLS. For an admitted native owner, guard the map, the three view readers and the retirement cut using `skylinevice_startup_slot_buffer_is_native`. No later shader or refresh has been exercised by the standalone construction test.
-
-| ELF VA | Retail | Pinned PE at ELF + `0x10000` |
-|---|---|---|
-| `05C5B544` | `bf40000000` | Match |
-| `05C5B538` | `4c893d91154b05` | Match |
-| `05C5B5A7` | `e8b4452efd` | Match |
-| `05C5B5B4` | `64488b042500000000` | `e9d3bdd00990909090` |
-| `05C5B5DE` | `488d3d0b154b05` | Match |
-| `014CA5DB` | `cd41` | Match |
-| `05C74B06` | `488b3dcb7f4905` | Match |
-| `0092B6CA` | `488b1d07147e0a` | Match |
-| `011E1B13` | `488b1dbeaff209` | Match |
-| `06405AA1` | `4c8b353070d004` | Match |
-| `060385BB` | `488b1d16450d05` | Match |
-
-The byte checks use the retail ELF and the `ps5-boot-native-menu-regular-ui-job-im-callers` PE from the captured run. The isolated Windows Vulkan test allocated and initialized three distinct buffers and rejected a short source.
+| `05C5B544` / `05C5B5A7` | Stock: allocates the 0x40-byte shell, publishes it at `0B10CAD8`, calls `02F3FB60` (mode 3, count `0x4B000`, stride 1, kind 1, flags 8, tag `0xFF`, alt `0x3E`). The shared `02F3FC79` cut replays stock for this caller (its return `05C5B5AC` is not the cut's key). Flags bit 7 clear selects `05326140 -> 014C9990`; each lane's console view is the native `startup_prim_misc` record taken at the `014C9BB4` cut (keyed by aux `[lane+0x28]`, initial content = the zeroed CPU source, `aux+0x18` null). |
+| `05C74B06` / `05C74B0D` | Stock shell load and `0133E600` lane lock. |
+| `05C74B2A` | Stock `memcpy(lane+0x18, source, count << 9)`, then `skylinevice_prim_misc_refresh_backing(image, [rbp-0x20] lane, [rbp-0x50] destination)` re-uploads the lane's whole CPU backing into its native root (the root is a separate HOST_VISIBLE buffer, not a mapping of `+0x18`). 0 = no native root (stock lane), 1 = mirrored, 2 = trap. Installed by `attach_ps5_prim_misc`. |
+| `0092B6CA`, `011E1B13`, `06405AA1` | Stock readers. |
+| `060385BB` | Stock retire: `00C95770` per lane (vtable `0A3DB2F0`, slot 1 = `002F0BE0`, inlined destroy) -> `002F2630` -> `002F272C`, where `skylinevice_prim_misc_retire` drops the native view and root. |
