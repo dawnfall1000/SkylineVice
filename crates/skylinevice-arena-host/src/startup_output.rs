@@ -2063,11 +2063,15 @@ impl StartupFirstFrame {
         // Backing is shared across recordings even if the title advanced its
         // cursor without GPU work. Poll the same native receipt, not the
         // stock two-entry stamp ring. The WSI owner retires present resources.
-        next.poll_predecessor(submitted, cursor, |predecessor| {
+        let polled = next.poll_predecessor(submitted, cursor, |predecessor| {
             let complete = self.commands.is_complete(predecessor)?;
             crate::startup_witness_trace::regular_predecessor_poll(cursor.0, predecessor.key(), complete);
             Ok(complete)
-        })
+        })?;
+        // An adopted forward cursor becomes the frame's published cursor, so the recording
+        // that begins at it is the selected one (WorkerRecording::is_selected).
+        self.next_frame = Some(next.with_adopted_cursor(cursor));
+        Ok(polled)
     }
 
     fn reset_frame_state(&mut self, output_slot: u32, scissor: vk::Rect2D, timing_indices: [i32; 3]) {

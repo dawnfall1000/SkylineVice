@@ -68,6 +68,16 @@ impl NextFrame {
         self.cursor
     }
 
+    /// The same predecessor with the title's adopted cursor (see `poll_predecessor`: the title
+    /// advanced its epoch on frames without native work). Never moves the cursor backwards.
+    pub fn with_adopted_cursor(self, cursor: (u32, u32)) -> Self {
+        if (cursor.0.wrapping_sub(self.cursor.0) as i32) > 0 {
+            Self { cursor, ..self }
+        } else {
+            self
+        }
+    }
+
     fn verify_receipt(self, submitted: SubmittedFrame) -> Result<(), NextFrameRefusal> {
         let observed = submitted.key();
         if observed != self.predecessor {

@@ -103,7 +103,8 @@ pub fn select_mode(frame: crate::worker_recording::WorkerRecording, observed: (u
     ensure!(frame.is_selected() && observed == (frame.key.epoch(), frame.output_slot)
         && frame.has_constants && frame.has_roots && frame.mode.is_none()
         && !frame.has_primary && !frame.has_regular_pass,
-        "decoration mode is outside the pre-attachment regular recording");
+        "decoration mode is outside the pre-attachment regular recording: selected {} observed {observed:?} key ({}, {}) next {:?} constants {} roots {} mode {:?} primary {} regular pass {}",
+        frame.is_selected(), frame.key.epoch(), frame.output_slot, frame.next_frame, frame.has_constants, frame.has_roots, frame.mode, frame.has_primary, frame.has_regular_pass);
     DecorationMode::select(previous, frame.key, receiver, selector)
 }
 
