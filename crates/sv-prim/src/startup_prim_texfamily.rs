@@ -2460,18 +2460,17 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
 /// r209: the 21 engine-default returns of 01BC4120 (01BC4466..01BC4D95) are
 /// removed: those stock calls now reach this owner by their arguments. The
 /// auxiliary colour/depth pair (01BC489C, 01BC48DB) keeps its arm.
+/// p2/phg45: the row-180 G4 returns (01BC74B5/74FF/7881, 02F2E578/6C3/76A/811/9F5,
+/// 03869A0B) and the G5 C29 return 04091274 are removed with their arms.
 static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     std::sync::LazyLock::new(|| { let mut v = vec![
     (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32), (sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32),
-    (sv_core::sym!("PrimTexfamilySite01BC7881") as u32), (sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32), (sv_core::sym!("PrimTexfamilySite02993754") as u32), (sv_core::sym!("PrimTexfamilySite029937F5") as u32), (sv_core::sym!("PrimTexfamilySite02993847") as u32), (sv_core::sym!("PrimTexfamilySite02993B0E") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32),
+    (sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32), (sv_core::sym!("PrimTexfamilySite02993754") as u32), (sv_core::sym!("PrimTexfamilySite029937F5") as u32), (sv_core::sym!("PrimTexfamilySite02993847") as u32), (sv_core::sym!("PrimTexfamilySite02993B0E") as u32),
     (sv_core::sym!("PrimTexfamilySite02993F02") as u32), (sv_core::sym!("PrimTexfamilySite02993F61") as u32), (sv_core::sym!("PrimTexfamilySite029A2400") as u32), (sv_core::sym!("PrimTexfamilySite029A24BD") as u32), (sv_core::sym!("Row181EffectsLookupsSite8") as u32), (sv_core::sym!("PrimTexfamilySite029A256F") as u32),
-    // w2-12: keep the keyed C16 G4 exclusions. The nine immediate key-0 calls
-    // below this bank's G4 guards deliberately replay with the exact return
-    // word, and belong to this shared factory, not to G4's keyed publisher.
-    (sv_core::sym!("PrimTexfamilySite029A25F3") as u32), (sv_core::sym!("PrimTexfamilySite029A2647") as u32), (sv_core::sym!("PrimTexfamilySite02F2E578") as u32), (sv_core::sym!("PrimTexfamilySite02F2E6C3") as u32), (sv_core::sym!("PrimTexfamilySite02F2E76A") as u32), (sv_core::sym!("PrimTexfamilySite02F2E811") as u32),
-    (sv_core::sym!("PrimTexfamilySite02F2E9F5") as u32), (sv_core::sym!("stop_after_native_atlas_fence_before_legacy_font_stores") as u32), (sv_core::sym!("PrimTexfamilySite03869A0B") as u32),
-    (sv_core::sym!("PrimTexfamilySite0386BA4C") as u32), (sv_core::sym!("PrimTexfamilySite0386E991") as u32), (sv_core::sym!("PrimTexfamilySite0408F83B") as u32), (sv_core::sym!("PrimTexfamilySite04091274") as u32), (sv_core::sym!("Row180ScaledTargetsAnchorsSite20") as u32),
+    (sv_core::sym!("PrimTexfamilySite029A25F3") as u32), (sv_core::sym!("PrimTexfamilySite029A2647") as u32),
+    (sv_core::sym!("stop_after_native_atlas_fence_before_legacy_font_stores") as u32),
+    (sv_core::sym!("PrimTexfamilySite0386BA4C") as u32), (sv_core::sym!("PrimTexfamilySite0386E991") as u32), (sv_core::sym!("PrimTexfamilySite0408F83B") as u32), (sv_core::sym!("Row180ScaledTargetsAnchorsSite20") as u32),
     (sv_core::sym!("Row180ScaledTargetsAnchorsSite23") as u32), (sv_core::sym!("PrimTexfamilySite04236D08") as u32), (sv_core::sym!("PrimTexfamilySite04236D39") as u32), (sv_core::sym!("PrimTexfamilySite04236F8A") as u32), (sv_core::sym!("PrimTexfamilySite04237047") as u32), (sv_core::sym!("PrimTexfamilySite042371DC") as u32),
     (sv_core::sym!("PrimTexfamilySite04237299") as u32), (sv_core::sym!("PrimTexfamilySite04237438") as u32), (sv_core::sym!("PrimTexfamilySite042374F2") as u32), (sv_core::sym!("PrimTexfamilySite04237DF8") as u32), (sv_core::sym!("PrimTexfamilySite04237E29") as u32), (sv_core::sym!("PrimTexfamilySite04238604") as u32),
     (sv_core::sym!("PrimTexfamilySite0423863B") as u32), (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
@@ -2485,9 +2484,9 @@ static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
 mod w2_12 {
     use super::*;
 
-    // (alias return, backing-factory return, exact root selector). The five
-    // nonzero 01BC6540 roots stay with G4. The last row uses 0386A690, not
-    // 01BC6540; G4 and row 252 own its keyed backing and deferred recipe.
+    // (alias return, backing-factory return, exact root selector). Since p2/phg45
+    // the five nonzero 01BC6540 roots have no G4 arm either: every row is admitted.
+    // The last row uses 0386A690, not 01BC6540 (keyed backing, row-252 recipe).
     static CASCADE_ALIASES: std::sync::LazyLock<[(usize, usize, u32); 15]> =
     std::sync::LazyLock::new(|| [
         (sv_core::sym!("PrimTexfamilySite02F2E254"), sv_core::sym!("PrimTexfamilySite02F2E1EF"), 0),
@@ -2515,7 +2514,7 @@ mod w2_12 {
         for (alias, root, key) in CASCADE_ALIASES.iter().copied() {
             assert!(root < alias);
             if key != 0x0052_0036 {
-                assert_eq!(return_admitted(image, image + PE + root), key == 0, "alias {alias:08X}");
+                assert!(return_admitted(image, image + PE + root), "alias {alias:08X}");
             }
         }
         assert!(return_admitted(image, image + PE + sv_core::sym!("PrimTexfamilySite041D9F93"))); // CPU-seeded water detail
@@ -2659,9 +2658,8 @@ mod w2_08_tests {
         ] {
             assert!(return_admitted(0, PE + ret), "w2-08 return {ret:08X}");
         }
-        // The key bridge uses the same filter as the texfamily entry; check
-        // that it still excludes an unrelated pre-existing G4 Image arm.
-        assert!(!return_admitted(0, PE + sv_core::sym!("PrimTexfamilySite03869A0B")));
+        // The former G4 Image arm (03869A0B) has no arm since p2/phg45.
+        assert!(return_admitted(0, PE + sv_core::sym!("PrimTexfamilySite03869A0B")));
     }
 }
 
@@ -4473,9 +4471,9 @@ mod w2_10_served {
         for ret in [sv_core::sym!("PrimTexfamilyStandaloneBackingReturn"), sv_core::sym!("PrimTexfamilyStandaloneAuxReturn")] {
             assert!(return_admitted(image, image + PE + ret));
         }
-        // ...while the three C16 root factories stay with their ph_g4 arm.
+        // ...and so are the three C16 root factories (their ph_g4 arm is gone, p2/phg45).
         for ret in [(sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32), (sv_core::sym!("PrimTexfamilySite01BC7881") as u32)] {
-            assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_ok());
+            assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_err());
         }
     }
 

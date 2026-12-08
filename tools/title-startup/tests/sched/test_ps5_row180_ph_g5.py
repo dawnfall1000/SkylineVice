@@ -56,15 +56,14 @@ def reader(image, sections):
 
 
 def rust_cut_sites(arena):
-    """Cut addresses written in the Rust ROWS table (first arg of root/view/
-    triple, second of target, or an explicit `va:` field)."""
+    """Cut addresses of the Rust ROWS table: the first `elf32!` symbol of every
+    root/view row and every explicit `va:` field, resolved through the symbols."""
+    from installers.symbols import sym
     text = (arena / "sched/startup_row180_ph_g5.rs").read_text(encoding="utf-8")
-    table = text[text.index("const ROWS"):text.index("/// ELF call sites cut")]
-    hexa = r"0x[0-9A-Fa-f_]+"
+    table = text[text.index("static ROWS"):text.index("/// ELF call sites cut")]
     found = set()
-    for pattern in (rf"(?:root|view|triple)\(\s*({hexa})", rf"target\({hexa},\s*({hexa})",
-                    rf"va:\s*({hexa})"):
-        found.update(int(m.replace("_", ""), 16) for m in re.findall(pattern, table))
+    for pattern in (r'(?:root|view)\(\s*elf32!\("(\w+)"\)', r'va:\s*elf32!\("(\w+)"\)'):
+        found.update(sym(name) for name in re.findall(pattern, table))
     return sorted(found)
 
 
@@ -74,6 +73,8 @@ def run_preflight(pe_paths, report_dir):
 
     arena = _SV_ROOT / "crates/skylinevice-arena-host" / "src"
     expected = rust_cut_sites(arena)
+    # p2/phg45: only the eight C25 producer cuts remain.
+    assert len(expected) == 8, expected
     assert expected == sorted(module.CUT_SITES), (
         "Rust cut table and installer differ: "
         f"{sorted(set(expected) ^ set(module.CUT_SITES))}")
@@ -109,61 +110,24 @@ def run_preflight(pe_paths, report_dir):
 
 
 def run_chain_check(module, pe_path, data, sections):
-    """Install the row 189 template cuts first, then G5: the three shared
-    025D3360 inner sites must chain to the existing row 189 thunks."""
-    import struct
+    """p2/phg45: G5 no longer cuts the three shared 025D3360 inner sites. Phase 2 (banks)
+    removed the row 189 template installer, so there is no chain left to check."""
     try:
         import installers.sched.attach_ps5_row189_resources as row189
     except ImportError:
-        # Phase 2 (banks) removed the row 189 template installer: the three
-        # 025D3360 inner calls are stock again and G5 replays them itself.
         print(f"chain check skipped for {pe_path.name}: no row 189 template installer")
         return
+    from installers.symbols import sym
 
-    image = bytearray(data)
-    read = reader(image, sections)
-
-    def offset(rva, size):
-        for _, va, raw_size, raw in sections:
-            if va <= rva and rva + size <= va + raw_size:
-                return raw + rva - va
-        raise ValueError(rva)
-
-    def retarget(site, original, target, opcode):
-        expected = bytes.fromhex(original)
-        at = offset(site, len(expected))
-        assert image[at:at + len(expected)] == expected, f"stale original at {site:#x}"
-        image[at:at + len(expected)] = (opcode + struct.pack("<i", target - site - 5)).ljust(len(expected), b"\x90")
-
-    # The row 189 installer needs its own symbols; give it placeholder IATs.
-    rows = list(row189.EXPORTS)
-    code189 = bytearray()
-    try:
-        row189.install_row189_resources(code189, 0x21000000, lambda n: 0x31000000 + 8 * rows.index(n), retarget, read)
-    except ValueError as error:
-        print(f"chain check skipped for {pe_path.name}: row 189 installer refused ({error})")
-        return
+    shared = {sym("Row189ResourcesRoot"), sym("Row189ResourcesRoot2"), sym("Row189ResourcesRoot3")}
+    assert not shared & set(module.CUT_SITES), "G5 still cuts a 025D3360 inner root"
+    patched = []
     names = list(module.EXPORTS)
-    code = bytearray()
-    module.install_row180_ph_g5(code, 0x20000000, lambda n: 0x30000000 + 8 * names.index(n), retarget, read)
-    chained = dict(module.install_row180_ph_g5.chained)
-    assert sorted(chained) == [0x025D3426, 0x025D3458, 0x025D3483], chained
-    for site, existing in chained.items():
-        assert 0x21000000 <= existing < 0x21000000 + len(code189), hex(existing)
-        # The G5 detour now owns the site; the row 189 thunk is its stock arm.
-        at = offset(site + 0x10000, 5)
-        assert image[at] == 0xE9
-        thunk = site + 0x10000 + 5 + struct.unpack_from("<i", image, at + 1)[0]
-        assert 0x20000000 <= thunk < 0x20000000 + len(code), hex(thunk)
-        end = bytes(code[thunk - 0x20000000:])
-        needle = b"\xe9" + struct.pack("<i", existing - 0)  # placeholder, patched below
-        found = False
-        for k in range(len(end) - 4):
-            if end[k] == 0xE9 and thunk + k + 5 + struct.unpack_from("<i", end, k + 1)[0] == existing:
-                found = True
-                break
-        assert found, f"{site:#x}: no jump to the existing thunk {existing:#x}"
-    print(f"chain check {pe_path.name}: {len(chained)} shared sites chain to the row 189 thunks")
+    module.install_row180_ph_g5(bytearray(), 0x20000000, lambda n: 0x30000000 + 8 * names.index(n),
+                                lambda site, *_: patched.append(site - 0x10000), reader(data, sections))
+    assert not shared & set(patched) and module.install_row180_ph_g5.chained == []
+    assert row189.EXPORTS, "row 189 installer still importable"
+    print(f"chain check {pe_path.name}: the shared 025D3360 roots stay with row 189")
 
 
 def main():

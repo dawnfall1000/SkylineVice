@@ -41,12 +41,11 @@ TRAP = 0x7E57_0BAD_0000_00A6
 
 
 def rust_tables():
+    from installers.symbols import sym
     text = RS.read_text()
-    keyed = {int(m.group(1).replace("_", ""), 16): m.group(2)
-             for m in re.finditer(r"keyed!\((0x[0-9a-fA-F_]+),\s*(\w+)", text)}
-    grids = {int(m.replace("_", ""), 16) for m in re.findall(r"GridSite \{\s*site: (0x[0-9a-fA-F_]+)", text)}
-    raws = {int(m.replace("_", ""), 16) for m in re.findall(r"RawSite \{\s*site: (0x[0-9a-fA-F_]+)", text)}
-    return keyed, grids, raws
+    grids = {sym(m) for m in re.findall(r'GridSite \{\s*site: sv_core::sym!\("(\w+)"\)', text)}
+    raws = {sym(m) for m in re.findall(r'RawSite \{\s*site: sv_core::sym!\("(\w+)"\)', text)}
+    return grids, raws
 
 
 def run(read_elf, read_stock, read_stage):
@@ -76,31 +75,26 @@ def run(read_elf, read_stock, read_stage):
     for site, original in (*bank._ANCHORS, *mirror.MIRROR_NESTED_ANCHORS, *bank._THIRD_ANCHORS):
         raw = bytes.fromhex(original)
         assert read_elf(site + B, len(raw)) == raw == read_stock(site + B, len(raw))
-    expected_own = len(g4.KEYED_SITES) + len(g4.ROOT_SITES) + len(g4.ALIAS_SITES) \
-        + len(g4._NESTED_FENCES) + len(g4._C17_FENCES) + len(g4._C16_FENCES) + len(g4._MIP_RETIRE) \
-        + len(g4._COLOR_PICKER_RETIRE)
-    assert len(own) == expected_own and len(g4.KEYED_SITES) == 42 and len(g4._C16_FENCES) == 40
+    # p2/phg45: the keyed arms, the C16 buffers and the retire hooks are gone.
+    expected_own = len(g4.ROOT_SITES) + len(g4.ALIAS_SITES) + len(g4._NESTED_FENCES) + len(g4._C17_FENCES)
+    assert len(own) == expected_own == 16, (len(own), expected_own)
     print(f"{len(patches)} non-overlapping cuts ({len(own)} G4) match the original ELF and the stock PE; "
           f"{len(bank._THIRD_ANCHORS)} third-owner anchors checked")
 
     # The Python tables are the install list; Rust owns the admission tables. They must agree.
-    keyed, grids, raws = rust_tables()
-    assert set(keyed) == {s for s, _ in g4.KEYED_SITES}, "KEYED differs between Python and Rust"
+    grids, raws = rust_tables()
     assert grids == {s for s, *_ in g4.ROOT_SITES} and raws == {s for s, *_ in g4.ALIAS_SITES}
-    op = {g4._KEY: "Key", g4._IMAGE: "Image", g4._KEY650: "Key650"}
-    assert all(keyed[s] == op[c] for s, c in g4.KEYED_SITES), "keyed op differs from callee"
-    print(f"Python/Rust site tables agree: {len(keyed)} keyed, {len(grids)} roots, {len(raws)} aliases")
+    print(f"Python/Rust site tables agree: {len(grids)} roots, {len(raws)} aliases")
 
     if read_stage is not None:
         # Informational: the previously staged image must not already own any G4 cut.
-        staged = [site for site in (s for s, _ in g4.KEYED_SITES) if read_stage(site + B, 1) != b"\xe8"]
-        fences = [entry[0] for entry in (*g4._NESTED_FENCES, *g4._C17_FENCES, *g4._C16_FENCES)
+        fences = [entry[0] for entry in (*g4._NESTED_FENCES, *g4._C17_FENCES)
                   if read_stage(entry[0] + B, 1) == b"\xe9"]
-        print(f"staged PE: {len(staged)} keyed cuts and {len(fences)} fences already patched (expect 0/0)")
-        assert not staged and not fences
+        print(f"staged PE: {len(fences)} G4 fences already patched (expect 0)")
+        assert not fences
 
     # Static: every fence relocates its RIP-relative operand to the original cell.
-    for site, hex_bytes, *native in (*g4._NESTED_FENCES, *g4._C17_FENCES, *g4._C16_FENCES):
+    for site, hex_bytes, *native in (*g4._NESTED_FENCES, *g4._C17_FENCES):
         original = bytes.fromhex(hex_bytes)
         target, _ = own[site + B]
         at = 31  # save + flag load + test/trap + restore, then the relocated instruction
@@ -117,11 +111,7 @@ def run(read_elf, read_stock, read_stage):
         raw = bytes.fromhex(signature)
         assert read_elf(site + B, len(raw)) == raw == read_stock(site + B, len(raw))
         assert site + B not in patches
-    for site, hex_bytes in g4._C16_FENCES:
-        d = bytes.fromhex(hex_bytes)
-        assert site + 7 + struct.unpack("<i", d[3:7])[0] == g4._C16_OWNER_CELL, hex(site)
-    print(f"{len(g4._NESTED_FENCES) + len(g4._C17_FENCES) + len(g4._C16_FENCES)} fences keep their cell operand; "
-          f"all {len(g4._C16_FENCES)} C16 loads read 0BE846A8")
+    print(f"{len(g4._NESTED_FENCES) + len(g4._C17_FENCES)} fences keep their cell operand")
 
     kernel = C.WinDLL("kernel32", use_last_error=True)
     allocate = kernel.VirtualAlloc
@@ -377,10 +367,8 @@ def run(read_elf, read_stock, read_stage):
 
         # ---- G4 inline hooks -----------------------------------------------------------------
         frame_value = 0xFACE_0000_0000_0001
-        sites = [("keyed", g4.KEYED_SITES[0][0]), ("keyed", g4.KEYED_SITES[9][0]),
-                 ("keyed", g4.KEYED_SITES[-1][0]), ("root", g4.ROOT_SITES[0][0]),
-                 ("root", g4.ROOT_SITES[-1][0]), ("alias", g4.ALIAS_SITES[2][0])]
-        exports = {"keyed": g4._KEYED, "root": g4._ROOT, "alias": g4._ALIAS}
+        sites = [("root", g4.ROOT_SITES[0][0]), ("alias", g4.ALIAS_SITES[0][0])]
+        exports = {"root": g4._ROOT, "alias": g4._ALIAS}
         for kind, site in sites:
             name = exports[kind]
             rejoin = base + site + B + 5
@@ -395,7 +383,7 @@ def run(read_elf, read_stock, read_stage):
                 assert cap[2] % 8 == 0 and cap[3] != 0 and cap[8] % 16 == 8
                 # Native RAX reaches the title; every other live-in is intact.
                 assert result == frame_value and cont[1:7] == regs and cont[7] == 0x4545, hex(site)
-                assert cap[4] == (0x4545 if owner_key else 0), "owner key is RBX for C16 sites only"
+                assert cap[4] == (0x4545 if owner_key else 0), "owner key is 0 for the static C17 owner"
             # Status 1: stock replay, original registers, original return word, same stack.
             result, cap, cont, count = execute(site, (0x1111, 0x2222), 0x4545, regs,
                                                natives=((name, 1),), stock=0x3434)
@@ -406,26 +394,17 @@ def run(read_elf, read_stock, read_stage):
                 result, _, cont, count = execute(site, (0x1111, 0x2222), 0x4545, regs,
                                                  natives=((name, status),), stock=0x3434)
                 assert result == TRAP and cont[0] == 0 and count == 1  # native ran, then UD2
-        print("G4 hooks (keyed key/image/650, root C16/C17, alias): frame/RBP/site/owner marshalling, "
+        print("G4 hooks (C17 root, alias): frame/RBP/site/owner marshalling, "
               "RAX from the native frame, stock replay with the original return word, UD2 on any other status")
-
-        # Both bank retirements preserve RDI and the exact stock return word.
-        for (site, _, _), bank in zip(g4._MIP_RETIRE, (0x0BE85BF8, 0x0BE85CD0)):
-            regs = (base + B + bank, 0x20, 0x30, 0x40, 0x50, 0x60)
-            result, cap, cont, count = execute(site, (0x1111, 0x2222), 0x4545, regs,
-                                               natives=((g4._KEYED, 1),), stock=0x3434)
-            assert count == 2 and result == 0x3434
-            assert cap[:6] == regs and cap[6] == cont[0] == base + B + site + 5
 
         # ---- fences ---------------------------------------------------------------------------
         def flags(nested=0, c16=0, c17=0):
             put(flags_rva, bytes((nested, c16, c17)))
 
-        for index, name in enumerate((bank._THIRD_ACTIVE, g4._C16_FLAG)):
-            put(iats[name], struct.pack("<Q", base + flags_rva + index))
-        for site, hex_bytes in (*g4._NESTED_FENCES, *g4._C16_FENCES):
+        put(iats[bank._THIRD_ACTIVE], struct.pack("<Q", base + flags_rva))
+        for site, hex_bytes in g4._NESTED_FENCES:
             original = bytes.fromhex(hex_bytes)
-            index = int((site, hex_bytes) in g4._C16_FENCES)
+            index = 0
             cell = site + len(original) + struct.unpack("<i", original[3:7])[0]
             put(cell + B, struct.pack("<Q", 0xC0DE_0000 + site))
             flags()
@@ -444,7 +423,7 @@ def run(read_elf, read_stock, read_stage):
             _, _, cont, count = execute(site, (0, 0), 0x4242, (1, 2, 3, 4, 5, 6))
             assert count == 0 and cont[0] == base + site + B + len(original)
         flags()
-        print(f"{len(g4._NESTED_FENCES) + len(g4._C16_FENCES)} legacy fences unchanged")
+        print(f"{len(g4._NESTED_FENCES)} nested fences unchanged")
 
         protect = kernel.VirtualProtect
         protect.argtypes = (C.c_void_p, C.c_size_t, C.c_ulong, C.POINTER(C.c_ulong))

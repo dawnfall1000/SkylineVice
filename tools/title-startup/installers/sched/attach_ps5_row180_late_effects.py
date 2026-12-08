@@ -24,8 +24,6 @@ _SYMBOLS = {
     "semantic": b"skylinevice_row180_late_semantic",
     "native": b"skylinevice_row180_late_effect_native",
     "studio_recipes": b"skylinevice_prepare_row180_studio_recipes",
-    "ped_allocate": b"skylinevice_allocate_row180_ped_head",
-    "ped_retire": b"skylinevice_retire_row180_ped_head",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 GROUPS = ("studio_shot", "im", "puddle_detect", "ped_head")
@@ -235,45 +233,10 @@ def install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_
                      sym("Row180LateEffectsRow180LateEffectsSite72"), sym("Row180LateEffectsRow180LateEffectsSite73"), sym("Row180LateEffectsRow180LateEffectsSite74"), sym("Row180LateEffectsRow180LateEffectsSite75"), sym("Row180LateEffectsRow180LateEffectsSite76"),
                      sym("Row180LateEffectsRow180LateEffectsSite77"), sym("Row180LateEffectsRow180LateEffectsSite78"), sym("Row180LateEffectsRow180LateEffectsSite79"), sym("Row180LateEffectsRow180LateEffectsSite80"), sym("Row180LateEffectsRow180LateEffectsSite81"),
                      sym("Row180LateEffectsRow180LateEffectsSite82"), sym("Row180LateEffectsRow180LateEffectsSite83"), sym("Row180LateEffectsRow180LateEffectsSite84")))
-        def ped_allocate(thunk):
-            # Count, stride, source and class come from the original call.
-            # ECX and the seventh argument are both zero at this exact cut.
-            thunk.emit("85c9")
-            thunk.rel("0f85", "reject")
-            thunk.emit("4c8b9c24000200004180bbd000000000")
-            thunk.rel("0f85", "reject")
-            thunk.emit("89f14189d24c89c24889fe4589d0")
-            thunk.image()
-            thunk.call("ped_allocate")
-            thunk.emit("85c0")
-            thunk.rel("0f84", "stock")
-            thunk.emit("83f801")
-            thunk.rel("0f84", "present")
-            thunk.emit("83f803")
-            thunk.rel("0f85", "reject")
-            thunk.restore()
-            thunk.emit("b800000000")  # Nullable failure returns false in AL.
-            thunk.resume()
-            thunk.at("present")
-            thunk.restore()
-            thunk.emit("b801000000")
-            thunk.resume()
-            thunk.at("stock")
-            thunk.restore()
-            replay(thunk)
-
-        install(sym("Row180LateEffectsRow180LateEffectsAnchor24"), "e89c802800", ped_allocate)
-
-        def ped_retire(thunk):
-            thunk.emit("4889fe")
-            thunk.image()
-            thunk.call("ped_retire")
-            thunk.emit("83f801")
-            thunk.rel("0f87", "reject")
-            thunk.restore()
-            replay(thunk)  # Release the original CPU shell through stock.
-
-        install(sym("Row180LateEffectsRow180LateEffectsAnchor25"), "e88578e2fc", ped_retire)
+        # p2/phg45: the ped-head storage call (029972CF call 02C1F370) and its
+        # retirement (064E4D06 call 0330C590) run stock through the shared
+        # count/stride owner. The shell guards below sit in front of console
+        # continuations and stay with the ped_head declaration.
         for elf, stock in (
             (sym("Row180LateEffectsRow180LateEffectsAnchor85"), "488b0572ab040b"),
             (sym("Row180LateEffectsRow180LateEffectsAnchor86"), "488b05a6aa040b"),

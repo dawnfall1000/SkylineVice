@@ -1,11 +1,16 @@
-"""Row 180 post-hair group G4: keyed roots (C11/C13/C16/C17/C18), typed raw
-buffers (C16/C17) and the owner-load fences of the third 0386E900 owner (C12).
+"""Row 180 post-hair group G4 after cut rework phase 2 (p2/phg45).
 
-The third nested owner itself is an additive arm of the single shared
-0386E900 installer (attach_ps5_row180_nested_subsurface.py); only its
-reader fences live here.  Every cut is a whole-instruction JMP detour whose
-original bytes are checked against the image being patched.  Static evidence
-only; nothing here has been run in a title boot.
+Left here: the C17 ColorPicker colour table root/alias (02F32192, 02F321C1)
+with its seven fences, and the reader fences of the third 0386E900 owner
+(C12, cell 0BF1FBA0). Both stay because another family still depends on
+them: startup_color_picker requires 0BED1A20/0BED1A28 to be null and owned
+here, and the shared nested installer stores Rust tokens in the 0BF1FBA0
+shell. The 42 keyed-root arms (0386A690 / 01BC6540 / 0386A650), the C16
+typed raw buffers (02996430: four 025D58D0 roots, four 0135DB40 and three
+014CCAA0 aliases) and the C16 mip-bank / ColorPicker retire hooks are gone:
+those calls run stock and the shared primitive owners serve them by their
+arguments. Every cut is a whole-instruction JMP detour whose original bytes
+are checked against the image being patched.
 """
 
 from pathlib import Path as _SV_Path
@@ -29,73 +34,24 @@ from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
 _BASE = 0x10000
 
-_KEYED = b"skylinevice_ph_g4_keyed_root"
 _ROOT = b"skylinevice_ph_g4_buffer_root"
 _ALIAS = b"skylinevice_ph_g4_buffer_alias"
-_C16_FLAG = b"skylinevice_ph_g4_c16_buffers_active"
 _C17_FENCE = b"skylinevice_ph_g4_c17_fence"
 # Defined by the shared nested installer's extension; imported by name only.
 _NESTED_FLAG = b"skylinevice_ph_g4_nested_bank_active"
-EXPORTS = (_KEYED, _ROOT, _ALIAS, _C16_FLAG, _C17_FENCE)
+EXPORTS = (_ROOT, _ALIAS, _C17_FENCE)
 
-_KEY, _IMAGE, _KEY650 = sym("PrimKeyedtargetTexture"), sym("CreateRetailColorTargetBacking"), sym("Row180PhG5AnchorsAnchor330")
-_GRID, _RAW, _RAW2 = sym("CreateRetailTypedDisplayGridBuffer"), sym("PrimRawviewRaw"), sym("CreateRetailBufferSampledViewAlias")
+_GRID, _RAW = sym("CreateRetailTypedDisplayGridBuffer"), sym("PrimRawviewRaw")
 
-# (site, callee) -- must match KEYED in startup_row180_ph_g4.rs.
-KEYED_SITES = (
-    (sym("Row180PhG4KeyedSitesSite19"), _KEY), (sym("Row180PhG4KeyedSitesSite20"), _KEY), (sym("Row180PhG4KeyedSitesSite21"), _KEY), (sym("Row180PhG4KeyedSitesSite22"), _KEY),
-    (sym("Row180PhG4KeyedSitesSite23"), _KEY), (sym("Row180PhG4KeyedSitesSite24"), _KEY), (sym("Row180PhG4KeyedSitesSite25"), _KEY), (sym("Row180PhG4KeyedSitesSite26"), _KEY),
-    (sym("Row180PhG4KeyedSitesSite27"), _KEY), (sym("PostgroupSitesSite92"), _IMAGE), (sym("Row180PhG4KeyedSitesSite29"), _KEY), (sym("Row180PhG4KeyedSitesSite30"), _KEY),
-    (sym("Row180PhG4KeyedSitesSite31"), _KEY), (sym("Row180PhG4KeyedSitesSite32"), _KEY), (sym("Row180PhG4KeyedSitesSite33"), _KEY),
-    (sym("Row180PhG4KeyedSitesSite34"), _KEY), (sym("Row180PhG4KeyedSitesSite35"), _KEY), (sym("Row180PhG4KeyedSitesSite36"), _KEY), (sym("Row180PhG4KeyedSitesSite37"), _KEY),
-    (sym("Row180PhG4KeyedSitesSite38"), _KEY), (sym("Row180PhG4KeyedSitesSite39"), _KEY), (sym("Row180PhG4KeyedSitesSite40"), _IMAGE), (sym("Row180PhG4KeyedSitesSite41"), _IMAGE),
-    (sym("Row180PhG4KeyedSitesSite42"), _IMAGE), (sym("Row180PhG4KeyedSitesSite43"), _IMAGE), (sym("Row180PhG4KeyedSitesSite44"), _IMAGE), (sym("Row180PhG4KeyedSitesSite45"), _IMAGE),
-    (sym("Row180PhG4KeyedSitesSite46"), _IMAGE), (sym("Row180PhG4KeyedSitesSite47"), _IMAGE), (sym("Row180PhG4KeyedSitesSite48"), _IMAGE), (sym("Row180PhG4KeyedSitesSite49"), _IMAGE),
-    (sym("Row180PhG4KeyedSitesSite50"), _IMAGE), (sym("Row180PhG4KeyedSitesSite51"), _IMAGE), (sym("Row180PhG4KeyedSitesSite52"), _IMAGE), (sym("Row180PhG4KeyedSitesSite53"), _IMAGE),
-    (sym("Row180PhG4KeyedSitesSite54"), _KEY),
-    (sym("G4_keyed_image_R16G16_mip8_site"), _IMAGE), (sym("Row180PhG4KeyedSitesSite56"), _IMAGE), (sym("G4_keyed_image_R16_mip3_site"), _IMAGE),
-    (sym("call_ColorPickerTargetKeyedRoot"), _KEY), (sym("DeclareColorPickerDepthTarget"), _KEY650),
-    (sym("Row180PhG4KeyedSitesSite60"), _KEY650),
-)
+# C17 root constructor then alias (owner key unused: static owner).
+ROOT_SITES = ((sym("Row180PhG4RootSitesSite69"), _GRID, False),)
+ALIAS_SITES = ((sym("Row180PhG4AliasSitesSite77"), _RAW, False),)
 
-# ColorPicker wrapper retirement precedes the stock global clears.
-_COLOR_PICKER_RETIRE = (
-    (sym("ReleaseColorPickerColorTarget"), "e8dd381600", "48c7057265660800000000"),
-    (sym("ReleaseColorPickerDepthTarget"), "e8cb381600", "48c7056865660800000000"),
-)
-
-# C16 bank teardown keeps the original call and its exact original return word.
-_MIP_RETIRE = (
-    (sym("CallRetireC16FirstMipBank"), "e8e160f6ff", "488d3d5e239a05"),
-    (sym("Row180PhG4MipRetireAnchor64"), "e8d560f6ff", "488d3d2a249a05"),
-)
-
-# Root constructors then aliases, with the owner key (guest RBX) passed for C16.
-ROOT_SITES = (
-    (sym("Row180PhG4RootSitesSite65"), _GRID, True), (sym("Row180PhG4RootSitesSite66"), _GRID, True), (sym("Row180PhG4RootSitesSite67"), _GRID, True),
-    (sym("Row180PhG4RootSitesSite68"), _GRID, True), (sym("Row180PhG4RootSitesSite69"), _GRID, False),
-)
-ALIAS_SITES = (
-    (sym("Row180PhG4AliasSitesSite70"), _RAW, True), (sym("Row180PhG4AliasSitesSite71"), _RAW, True), (sym("Row180PhG4AliasSitesSite72"), _RAW2, True),
-    (sym("Row180PhG4AliasSitesSite73"), _RAW, True), (sym("Row180PhG4AliasSitesSite74"), _RAW2, True), (sym("Row180PhG4AliasSitesSite75"), _RAW, True),
-    (sym("Row180PhG4AliasSitesSite76"), _RAW2, True), (sym("Row180PhG4AliasSitesSite77"), _RAW, False),
-)
-
-# Engine frames that the saved-return chains rely on: PUSH RBP; MOV RBP,RSP.
-FRAME_ENTRIES = (sym("Row180P2C11ContAnchorsSite9"), sym("Row180PhG4FrameEntriesSite9"), sym("Row180PhG4FrameEntriesSite10"), sym("Row180PhG4FrameEntriesSite11"), sym("Row180PhG4FrameEntriesSite12"), sym("Row180PhG5AnchorsAnchor344"),
-                 sym("Row180PhG4FrameEntriesSite14"), sym("Row180PhG4FrameEntriesSite15"), sym("Row180PhG4FrameEntriesSite16"), sym("Row180PhG4FrameEntriesSite17"), sym("Row180PhG4FrameEntriesSite18"))
-# Caller call sites whose return words the Rust chains compare against.
+# Engine frame and caller call sites the C17 saved-return chain relies on.
+FRAME_ENTRIES = (sym("Row180PhG4FrameEntriesSite14"),)
 CALLER_ANCHORS = (
-    (sym("Row180NestedSubsurfaceThirdAnchorsAnchor11"), "e83b2b39fd"),   # 064D69D5: C11 frame 03869510
-    (sym("Row180PhG4CallerAnchorsAnchor79"), "e899e1ffff"),   # 02F2F967 -> 02F2DB00
-    (sym("Row180P4CensusAnchorsSite34"), None), (sym("Row180P4CensusAnchorsSite35"), None),   # 02F2F0B8/D8 -> 01BC7390
-    (sym("Row180PhG4CallerAnchorsAnchor82"), "e8b2929300"),   # 02F3206E -> 0386B320
     (sym("Row180PhG4CallerAnchorsAnchor83"), "e878000000"),   # 02F32078 -> 02F320F0
     (sym("Row180PhG4CallerAnchorsAnchor84"), "e8b93639fd"),   # 064D7DE7 -> 0386B4A0
-    (sym("Row180PhG4CallerAnchorsAnchor85"), "e86ea2a5fc"),   # 064D7DE2 -> 02F32050
-    (sym("Row180PhG4CallerAnchorsSite86"), None),           # 02F30341 -> 02996430
-    (sym("Row180PhG4CallerAnchorsAnchor87"), "e86a000000"),   # 02F2F936 -> 02F2F9A0
-    (sym("Row180PhG4CallerAnchorsSite88"), None),           # 02F30E05 -> 02F2F600 (inside 02F30AF0)
 )
 
 # Direct RIP loads of the cells below, outside the producer (IDA xrefs on a
@@ -134,26 +90,6 @@ _C17_ANCHORS = (
     (sym("Row180PhG4C17AnchorsAnchor121"), "746f"), (sym("Row180PhG4C17AnchorsAnchor122"), "e838e183fa31c0488905dfa3a705488905e0a3a705"),
     (sym("Row180PhG4C17AnchorsAnchor123"), "6683bb9a34000000"),
 )
-# 0BE846A8: the 0x130-byte owner whose heap fields hold the C16 roots/aliases.
-_C16_FENCES = tuple((site, bytes_) for site, bytes_ in (
-    (sym("Row180PhG4C16FencesAnchor124"), "488b0d56ba550b"), (sym("Row180PhG4C16FencesAnchor125"), "4c8b3df848550b"), (sym("Row180PhG4C16FencesAnchor126"), "4c8b3d7042550b"),
-    (sym("Row180PhG4C16FencesAnchor127"), "488b05e0a10409"), (sym("Row180PhG4C16FencesAnchor128"), "488b3d11f57d08"), (sym("Row180PhG4C16FencesAnchor129"), "488b3dd6f47d08"),
-    (sym("Row180PhG4C16FencesAnchor130"), "488b3d07e77d08"), (sym("Row180PhG4C16FencesAnchor131"), "488b05aed77d08"), (sym("Row180PhG4C16FencesAnchor132"), "488b3d0bcb7d08"),
-    (sym("Row180PhG4C16FencesAnchor133"), "488b0528c87d08"), (sym("Row180PhG4C16FencesAnchor134"), "488b05cfc77d08"), (sym("Row180PhG4C16FencesAnchor135"), "488b0d48a37d08"),
-    (sym("Row180PhG4C16FencesAnchor136"), "488b05b7a07d08"), (sym("Row180PhG4C16FencesAnchor137"), "488b05739c7d08"), (sym("Row180PhG4C16FencesAnchor138"), "488b05d3927d08"),
-    (sym("Row180PhG4C16FencesAnchor139"), "488b3d7a8b7d08"), (sym("Row180PhG4C16FencesAnchor140"), "488b05608b7d08"), (sym("Row180PhG4C16FencesAnchor141"), "488b05b18a7d08"),
-    (sym("Row180PhG4C16FencesAnchor142"), "488b0577e87c08"), (sym("Row180PhG4C16FencesAnchor143"), "488b3dd49a7c08"), (sym("Row180PhG4C16FencesAnchor144"), "488b3d8c4a7c08"),
-    (sym("Row180PhG4C16FencesAnchor145"), "488b05155ec605"), (sym("Row180PhG4C16FencesAnchor146"), "488b1d3e96a305"), (sym("Row180PhG4C16FencesAnchor147"), "488b1d1296a305"),
-    (sym("Row180PhG4C16FencesAnchor148"), "488b1d5493a305"), (sym("Row180PhG4C16FencesAnchor149"), "488b05b08aa305"), (sym("Row180PhG4C16FencesAnchor150"), "488b1d8e82a305"),
-    (sym("Row180PhG4C16FencesAnchor151"), "488b1d3b82a305"), (sym("Row180PhG4C16FencesAnchor152"), "488b3da981a305"), (sym("Row180PhG4C16FencesAnchor153"), "488b3d8881a305"),
-    (sym("Row180PhG4C16FencesAnchor154"), "488b3d9c60a305"), (sym("Row180PhG4C16FencesAnchor155"), "488b3d4860a305"), (sym("Row180PhG4C16FencesAnchor156"), "488b3d3260a305"),
-    (sym("Row180PhG4C16FencesAnchor157"), "488b3d1760a305"), (sym("Row180PhG4C16FencesAnchor158"), "488b3dff5fa305"), (sym("Row180PhG4C16FencesAnchor159"), "488b3d7b5ba305"),
-    (sym("Row180PhG4C16FencesAnchor160"), "488b3d655ba305"), (sym("Row180PhG4C16FencesAnchor161"), "488b3d525ba305"), (sym("Row180PhG4C16FencesAnchor162"), "488b3d3d5ba305"),
-    (sym("Row180PhG4C16FencesAnchor163"), "488b056b5aa305"),
-))
-_C16_OWNER_CELL = sym("Row180PhG4C16OwnerCell")
-
-
 def _site_check(read_bytes, site, expected):
     if read_bytes(site + _BASE, len(expected)) != expected:
         raise ValueError(f"row 180 G4 original bytes differ at ELF {site:#010x}")
@@ -251,32 +187,16 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
         if raw[0] != 0xE8 or (hex_bytes and raw != bytes.fromhex(hex_bytes)):
             raise ValueError(f"row 180 G4 caller anchor differs at ELF {site:#010x}")
 
-    for site, expected, clear in _COLOR_PICKER_RETIRE:
-        _site_check(read_bytes, site, bytes.fromhex(expected))
-        _site_check(read_bytes, site + 5, bytes.fromhex(clear))
-
-    for site, callee in KEYED_SITES:
-        original = read_bytes(site + _BASE, 5)
-        if _call_target(site, original) != callee:
-            raise ValueError(f"row 180 G4 keyed site {site:#010x} calls another target")
     for table in (ROOT_SITES, ALIAS_SITES):
         for site, callee, _ in table:
             if _call_target(site, read_bytes(site + _BASE, 5)) != callee:
                 raise ValueError(f"row 180 G4 buffer site {site:#010x} calls another target")
-    for table in (_NESTED_FENCES, _C17_FOLDED, _C17_ANCHORS, _C16_FENCES):
+    for table in (_NESTED_FENCES, _C17_FOLDED, _C17_ANCHORS):
         for site, hex_bytes in table:
             _site_check(read_bytes, site, bytes.fromhex(hex_bytes))
     for site, hex_bytes, _ in _C17_FENCES:
         _site_check(read_bytes, site, bytes.fromhex(hex_bytes))
 
-    for site, expected, setup in _MIP_RETIRE:
-        _site_check(read_bytes, site - 7, bytes.fromhex(setup))
-        _site_check(read_bytes, site, bytes.fromhex(expected))
-
-    for site, _ in KEYED_SITES:
-        hook(site, read_bytes(site + _BASE, 5), _KEYED, owner=False)
-    for site, expected, _ in (*_MIP_RETIRE, *_COLOR_PICKER_RETIRE):
-        hook(site, bytes.fromhex(expected), _KEYED)
     for site, _, owner in ROOT_SITES:
         hook(site, read_bytes(site + _BASE, 5), _ROOT, owner=owner)
     for site, _, owner in ALIAS_SITES:
@@ -286,12 +206,6 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
         fence(site, bytes.fromhex(hex_bytes), nested_flag)
     for site, hex_bytes, join in _C17_FENCES:
         fence(site, bytes.fromhex(hex_bytes), join=join)
-    # r203: the 40 loads of CascadeShadowClassifierOwner 0BE846A8 run stock (bytes are
-    # still checked above). They were UD2 fences on any read once a native C16 root
-    # existed; the first one reached (0621E88C, boot r202a) only updates CPU parameters
-    # of the owner (+0xF0, +0x11C). Readers that need the native roots get owners at
-    # their bind/dispatch primitives, not a trap on the owner cell.
-
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(fragment)
