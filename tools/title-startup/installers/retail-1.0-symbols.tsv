@@ -11256,3 +11256,6 @@ SfHalDefaultTargetBuild	site	0x0050e3ea	16	4889dfe80e030000488b134989c6488d	r78 
 SfHalDefaultTargetSkip	site	0x0050e49b	16	4889dfe80dfbffff84c00f84b3010000	r78 0050E380: mov rdi,rbx; call BeginScene 0050DFB0 (stock skip target of 0050E3C8 / 0050E3D6)
 PrimKeyedtargetAddress042384A5	site	0x042384a5	16	4883c4204889051821ce07803d8a5818	r85 keyed scene depth: return of 042384A0 call CreateKeyedRenderTargetAndView key 0x00BF0085 flags 0x48 (scene attachment 3, [0BF1A5C8]); keyedtarget admitted caller + adoption cut
 PrimKeyedtargetAddress04238E02	site	0x04238e02	16	4883c4208b9d64feffffe98800000064	r85 keyed scene colour: return of 04238DFD call CreateKeyedRenderTargetAndView key 0x00BF0085 flags 0x28 (scene attachment 7, [0BF1A5C0]); keyedtarget admitted caller + adoption cut
+ScaleformRefCountedBatch_Vtable	table	0x0a2cb250	0		r90 HAL frame owner object vtable (005123C8 / 01A2342A / 08EE7AE0 allocations); +10 01A23460 AddRef, +18 01A23660 Release->pool, +20/+28 08CF9660/80 frame-fence tests
+RetainRetailScaleformFrameOwner	site	0x01a23460	5	f0ff470cc3	r90 frame owner vslot +10: lock inc [rdi+0Ch]
+ReleaseRetailScaleformFrameOwner	site	0x01a23660	7	f0ff4f0c7401c3	r90 frame owner vslot +18: lock dec [rdi+0Ch]; zero -> push to [[rdi+10]+98] pool

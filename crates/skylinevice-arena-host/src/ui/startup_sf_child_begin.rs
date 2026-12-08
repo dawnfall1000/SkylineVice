@@ -222,15 +222,60 @@ unsafe fn check_hal(image: usize, hal: usize) -> Result<u32> {
     Ok(flags)
 }
 
-unsafe fn end_cache_tail_is_cpu_only(hal: usize) -> Result<()> {
-    // 00511F02..15: the inlined 01A1E6F0 cache tail is a no-op unless
-    // [HAL+9E48] <= 2 and [HAL+9E30] != 0 (then 005122FB pools cache objects
-    // through unverified vcalls).
-    ensure!(
-        unsafe { read::<i32>(hal + 0x9e48) } > 2 || unsafe { read::<usize>(hal + 0x9e30) } == 0,
-        "end cache tail 005122FB has a pending object"
-    );
-    Ok(())
+/// `00511F02..15` + `005122FB..005123A8`: the inlined `01A1E6F0` frame-owner
+/// tail of EndDisplay (tracker = HAL+9DD0, vptr `RetailScaleformHalFrameOwnerVtable`).
+///
+/// r90: every draw in a display stores the tracker's current frame owner
+/// (`[tracker+60]` = HAL+9E30) into the cache entries it binds; the first draw
+/// creates it (`01A21141 -> 01A21726`) because `018E4AB4` arms `[tracker+80]`
+/// (HAL+9E50) on every movie submit, and `018E4AF9` sets `[tracker+78]`
+/// (HAL+9E48) to `2 - bit29([HAL+58])`, so a draw-bearing display always ends
+/// here with a pending owner in stock too (stock r9 `end_tail` sampled only the
+/// first, empty displays). The tail is CPU refcount and pool work: pop a pooled
+/// owner (`[tracker+98][--[tracker+94]]`) or allocate one (`0050D8B0`,
+/// vptr `ScaleformRefCountedBatch_Vtable`, `+10` = tracker), stamp it with the
+/// frame counter `[tracker+A0]`, AddRef (vslot +10), Release the display's owner
+/// (vslot +18, at zero back to the pool), push the new owner into the newest
+/// frame node's slot array (`GrowRetailScaleformOwnerSlotArray`) and clear the
+/// current. Retirement is by frame counter only (`08CF9660`: owner frame +
+/// `[tracker+A8]` >= `[tracker+A0]`; BeginFrame `0050A610` increments it,
+/// EndFrame `01A23300` retires), never a console label. Admit exactly those
+/// object identities; anything else stays the focused stop, with its values.
+unsafe fn end_cache_tail_is_cpu_only(image: usize, hal: usize) -> Result<()> {
+    unsafe {
+        let tracker = hal + 0x9dd0;
+        let stage = read::<i32>(tracker + 0x78);
+        let current: usize = read(tracker + 0x60);
+        if stage > 2 || current == 0 {
+            return Ok(());
+        }
+        let at = |va: usize| image + PE + va;
+        let owner_vt = at(sv_core::sym!("ScaleformRefCountedBatch_Vtable"));
+        let is_owner = |object: usize| -> bool {
+            object != 0
+                && read::<usize>(object) == owner_vt
+                && read::<usize>(owner_vt + 0x10) == at(sv_core::sym!("RetainRetailScaleformFrameOwner"))
+                && read::<usize>(owner_vt + 0x18) == at(sv_core::sym!("ReleaseRetailScaleformFrameOwner"))
+                && read::<usize>(object + 0x10) == tracker
+        };
+        let pooled = read::<u32>(tracker + 0x94) as usize;
+        let pool_top = if pooled == 0 { 0 } else { read::<usize>(read::<usize>(tracker + 0x98) + 8 * (pooled - 1)) };
+        let list = tracker + 0x10;
+        let node: usize = read(list);
+        let current_vt: usize = read(current);
+        ensure!(
+            read::<usize>(tracker) == at(sv_core::sym!("RetailScaleformHalFrameOwnerVtable"))
+                && is_owner(current)
+                && read::<i32>(current + 0xc) >= 1
+                && (pooled == 0 || is_owner(pool_top))
+                && (read::<usize>(tracker + 0x18) == list || node != 0),
+            "end cache tail 005122FB has an unanalyzed pending object: [HAL+9E48] {stage}, [HAL+9E30] {current:#x} \
+             vptr {current_vt:#x} (expected {owner_vt:#x}), refs {}, pool {pooled} top {pool_top:#x}, tracker vptr {:#x}",
+            read::<i32>(current + 0xc),
+            read::<usize>(tracker)
+        );
+        Ok(())
+    }
 }
 
 /// `00511F1B..0051208D`: the end releases the bottom stack entry's target.
@@ -325,7 +370,7 @@ pub(super) fn arm_end(image: usize, hal: usize, parent: usize) -> Result<u32> {
         "unrecognized end HAL methods +88/+D0"
     );
     let flush = unsafe { EndFlush::inspect(image, hal)? };
-    unsafe { end_cache_tail_is_cpu_only(hal)? };
+    unsafe { end_cache_tail_is_cpu_only(image, hal)? };
     unsafe { end_stack_release_is_refcount_only(image, hal)? };
     let target = ordered_ui_target(image, parent)?;
     with_scope(image, parent, target, |slot| {
@@ -488,6 +533,78 @@ mod tests {
 
     fn table(i: usize) -> u16 {
         0x100 + i as u16
+    }
+
+    /// r90: a draw-bearing display ends with the tracker's frame owner pending
+    /// (stock as well). ELF literals: tracker vtable 0A3E56C0, owner vtable
+    /// 0A2CB250 with +10 01A23460 / +18 01A23660 (vt.py); HAL+9DD0 tracker,
+    /// +78 stage, +60 current, +94/+98 pool, +10/+18 frame-node list.
+    #[test]
+    fn end_frame_owner_tail_is_cpu_refcount_work_or_refused() {
+        // Image window that makes both vtables readable at image + PE + VA.
+        let lo = 0x0a2c_b000usize;
+        let mut window = vec![0usize; (0x0a3e_6000 - lo) / 8];
+        let image = window.as_mut_ptr().addr() - PE - lo;
+        let m = |va: usize| image + PE + va;
+        let cell = |va: usize| (va - lo) / 8;
+        window[cell(0x0a2c_b250) + 2] = m(0x01a2_3460);
+        window[cell(0x0a2c_b250) + 3] = m(0x01a2_3660);
+        assert_eq!(sv_core::sym!("ScaleformRefCountedBatch_Vtable"), 0x0a2c_b250);
+        assert_eq!(sv_core::sym!("RetainRetailScaleformFrameOwner"), 0x01a2_3460);
+        assert_eq!(sv_core::sym!("ReleaseRetailScaleformFrameOwner"), 0x01a2_3660);
+        assert_eq!(sv_core::sym!("RetailScaleformHalFrameOwnerVtable"), 0x0a3e_56c0);
+
+        let mut hal = vec![0u8; 0x9f00];
+        let hal_at = hal.as_mut_ptr().addr();
+        let tracker = hal_at + 0x9dd0;
+        let mut owner = [0usize; 4];
+        owner[0] = m(0x0a2c_b250);
+        owner[1] = 2 << 32; // +8 = 1 (weak), +C refs 2
+        owner[2] = tracker;
+        owner[3] = 7; // frame stamp
+        let owner_at = owner.as_ptr().addr();
+        let put = |hal: &mut Vec<u8>, off: usize, v: usize| hal[off..off + 8].copy_from_slice(&v.to_le_bytes());
+        put(&mut hal, 0x9dd0, m(0x0a3e_56c0));
+        put(&mut hal, 0x9dd0 + 0x10, tracker + 0x10); // empty frame-node list
+        put(&mut hal, 0x9dd0 + 0x18, tracker + 0x10);
+        hal[0x9dd0 + 0x78..0x9dd0 + 0x7c].copy_from_slice(&2i32.to_le_bytes());
+        // No pending owner: nothing to check.
+        assert!(unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.is_ok());
+        // Stage > 2: the tail is skipped by 00511F0E.
+        put(&mut hal, 0x9dd0 + 0x60, 0xdead_0000);
+        hal[0x9dd0 + 0x78..0x9dd0 + 0x7c].copy_from_slice(&3i32.to_le_bytes());
+        assert!(unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.is_ok());
+        // The stock draw-bearing end: stage 2, pending owner, empty pool.
+        hal[0x9dd0 + 0x78..0x9dd0 + 0x7c].copy_from_slice(&2i32.to_le_bytes());
+        put(&mut hal, 0x9dd0 + 0x60, owner_at);
+        assert!(unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.is_ok());
+        // A pooled owner of the same tracker is admitted; a foreign one is refused.
+        let mut pooled = owner;
+        let pool = [pooled.as_ptr().addr()];
+        put(&mut hal, 0x9dd0 + 0x98, pool.as_ptr().addr());
+        hal[0x9dd0 + 0x94..0x9dd0 + 0x98].copy_from_slice(&1u32.to_le_bytes());
+        assert!(unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.is_ok());
+        pooled[2] = 0x1234;
+        let refused = unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.unwrap_err().to_string();
+        assert!(refused.contains("[HAL+9E48] 2") && refused.contains("pool 1"), "{refused}");
+        hal[0x9dd0 + 0x94..0x9dd0 + 0x98].copy_from_slice(&0u32.to_le_bytes());
+        // Another object class in the current slot is the focused stop, with its vptr.
+        let mut stranger = owner;
+        stranger[0] = m(0x0a3e_5000);
+        put(&mut hal, 0x9dd0 + 0x60, stranger.as_ptr().addr());
+        let refused = unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.unwrap_err().to_string();
+        assert!(refused.contains(&format!("vptr {:#x}", m(0x0a3e_5000))), "{refused}");
+        // A released (zero-reference) owner is refused.
+        let mut dead = owner;
+        dead[1] = 0;
+        put(&mut hal, 0x9dd0 + 0x60, dead.as_ptr().addr());
+        assert!(unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.is_err());
+        // A non-empty frame-node list needs its first node.
+        put(&mut hal, 0x9dd0 + 0x60, owner_at);
+        put(&mut hal, 0x9dd0 + 0x18, 0x5000);
+        put(&mut hal, 0x9dd0 + 0x10, 0);
+        assert!(unsafe { end_cache_tail_is_cpu_only(image, hal_at) }.is_err());
+        drop((pooled, stranger, dead, window));
     }
 
     #[test]
