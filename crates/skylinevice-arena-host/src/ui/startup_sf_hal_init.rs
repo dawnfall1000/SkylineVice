@@ -67,6 +67,8 @@ pub(crate) const ORIGINAL_FAILURE: u32 = 3;
 pub(crate) const OP_ADMIT: u32 = 0;
 pub(crate) const OP_PARAMS: u32 = 1;
 pub(crate) const OP_FRONTIER: u32 = 2;
+/// r101: the flush/ring cache-unlock vcalls (`[HAL+FD8]` / `[HAL+FE0]` vt+10).
+pub(crate) const OP_UNLOCK: u32 = 3;
 
 /// Title identities resolved for one image (live = image + ELF VA + 0x10000).
 #[derive(Clone, Copy, Debug)]
@@ -177,8 +179,8 @@ pub(crate) fn frontier_labels() -> [(usize, &'static str); 20] {
         (sym!("UiContextRingFrontiersAnchor44"), "arbitrary ring draw vcall"),
         (sym!("UiContextRingFrontiersAnchor45"), "full/grow ring drain"),
         (sym!("UiContextRingFrontiersAnchor47"), "arbitrary ring prepare vcall"),
-        (sym!("UiContextRingFrontiersAnchor48"), "nonnull auxiliary ring callback +FD8"),
-        (sym!("UiContextRingFrontiersAnchor49"), "nonnull auxiliary ring callback +FE0"),
+        (sym!("UiContextRingFrontiersAnchor48"), "ring mesh cache unlock +FD8 refused"),
+        (sym!("UiContextRingFrontiersAnchor49"), "ring glyph cache unlock +FE0 refused"),
         (sym!("UiContextRingFrontiersAnchor50"), "follow-up ring draw vcall"),
         (sym!("SfHalFlushRetryPrepare"), "batch flush 005126D0 retry prepare vcall (cache full, wait=1)"),
         (sym!("SfHalFlushItemEmitVcall"), "batch flush 005126D0 item emit vcall that is not the complex-mesh emit"),
@@ -280,6 +282,8 @@ fn params(image: usize, mesh: usize) -> Result<u32> {
 /// * op 1 (`08CF8E0C`, `[r15+0xB0] == 0`): RSI = mesh cache. 1 = rebuild
 ///   branch, 0 = stock store-only branch.
 /// * op 2 (ordered ring frontier): RSI = ELF site. Logs, returns 2 (stop).
+/// * op 3 (cache unlock, r101): RSI = ELF site, RDX = HAL. 1 runs the stock
+///   unlock vcall, 2 = named refusal (logged) and UD2.
 ///
 /// # Safety
 /// Only the byte-checked thunks call this, with live title pointers.
@@ -289,6 +293,7 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_init(image: usize, op: u32, obj
         match op {
             OP_ADMIT => admit(image, object, arg),
             OP_PARAMS => params(image, object),
+            OP_UNLOCK => unlock(image, object, arg),
             OP_FRONTIER => {
                 log(&format!(
                     "SkylineVice sf-hal: ordered UI frontier at ELF {object:08X}: {} (focused stop)",
@@ -308,6 +313,124 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_init(image: usize, op: u32, obj
         Err(_) => {
             log(&format!("SkylineVice sf-hal operation {op} panicked"));
             STOP
+        }
+    }
+}
+
+
+// ---------------------------------------------------------------- r101 cache unlock admission
+//
+// `[HAL+FD0]` is the renderer's cache set (ctor `03F79EC1`): `[HAL+FD8]` mesh
+// cache (BeginFrame `01A1E9FC` stores `HAL+9BA8`), `[HAL+FE0]` glyph cache,
+// u32 `[HAL+FE8]` locked mask (bit 0 mesh, bit 1 glyph). The flush `005126D0`
+// (`005129E1`/`00512AD3` mesh, `00512A01`/`00512AF3` glyph) and the ring
+// (`00514121` mesh, `00514141` glyph) call the locked cache's vt+10.
+// * mesh `02547D30` walks the locked buffers `[cache+1F8]` (next `+58`) and
+//   calls each buffer's vt+20 `02547DA0` with EDX = 0: CPU range bookkeeping
+//   only; `[cache+B0]` (console context, null here) is not dereferenced.
+// * glyph `036E4BF0` unmaps the slot textures (vt+18, served by ui_texture)
+//   and may flush the software atlas `08EE25F0` (served by ui_texture).
+// Anything but these exact objects is a named refusal.
+
+pub(crate) const HAL_MESH_UNLOCK_SLOT: usize = 0xFD8;
+pub(crate) const HAL_GLYPH_UNLOCK_SLOT: usize = 0xFE0;
+pub(crate) const HAL_GLYPH_CACHE: usize = 0xC120;
+const MESH_LOCKED_BUFFERS: usize = 0x1F8;
+const BUFFER_NEXT: usize = 0x58;
+const MAX_LOCKED_BUFFERS: usize = 64;
+
+/// Live identities (image + ELF VA + 0x10000) for the unlock admission.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct UnlockIds {
+    pub mesh_vptr: usize,
+    pub mesh_unlock: usize,
+    pub buffer_unlock: usize,
+    pub glyph_vptr: usize,
+    pub glyph_unlock: usize,
+}
+
+fn unlock_ids(image: usize) -> UnlockIds {
+    const PE: usize = 0x10000;
+    UnlockIds {
+        mesh_vptr: image + PE + sv_core::sym!("ScaleformMeshCache_Vtable"),
+        mesh_unlock: image + PE + sv_core::sym!("UnlockRetailScaleformMeshCacheBuffers"),
+        buffer_unlock: image + PE + sv_core::sym!("UnlockRetailScaleformMeshBuffer"),
+        glyph_vptr: image + PE + sv_core::sym!("ScaleformGlyphCache_Vtable"),
+        glyph_unlock: image + PE + sv_core::sym!("UnlockRetailScaleformGlyphCacheBuffers"),
+    }
+}
+
+/// Which cache a site unlocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnlockKind {
+    Mesh,
+    Glyph,
+}
+
+pub(crate) fn unlock_kind(site: usize) -> Option<UnlockKind> {
+    use sv_core::sym;
+    let mesh = [sym!("SfHalFlushAuxCallbackFd8"), sym!("SfHalFlushAuxCallbackFd8Tail"), sym!("UiContextRingFrontiersAnchor48")];
+    let glyph = [sym!("SfHalFlushAuxCallbackFe0"), sym!("SfHalFlushAuxCallbackFe0Tail"), sym!("UiContextRingFrontiersAnchor49")];
+    if mesh.contains(&site) {
+        Some(UnlockKind::Mesh)
+    } else if glyph.contains(&site) {
+        Some(UnlockKind::Glyph)
+    } else {
+        None
+    }
+}
+
+/// The admission predicate. `Err` carries the refusal text (pointer, vptr,
+/// slot target, first offending buffer).
+pub(crate) fn check_unlock(guest: &impl Guest, ids: UnlockIds, kind: UnlockKind, hal: usize) -> Result<()> {
+    let (slot, offset, vptr_want, target_want) = match kind {
+        UnlockKind::Mesh => (HAL_MESH_UNLOCK_SLOT, HAL_MESH_CACHE, ids.mesh_vptr, ids.mesh_unlock),
+        UnlockKind::Glyph => (HAL_GLYPH_UNLOCK_SLOT, HAL_GLYPH_CACHE, ids.glyph_vptr, ids.glyph_unlock),
+    };
+    let cache = guest.word(hal + slot)?;
+    let vptr = if cache != 0 && cache % 8 == 0 { guest.word(cache)? } else { 0 };
+    let target = if vptr != 0 && vptr % 8 == 0 { guest.word(vptr + 0x10)? } else { 0 };
+    let what = format!("pointer {cache:#x} (want HAL+{offset:#x} = {:#x}), vptr {vptr:#x} (want {vptr_want:#x}), slot +10 {target:#x} (want {target_want:#x})", hal + offset);
+    ensure!(cache == hal + offset && vptr == vptr_want && target == target_want, "{what}");
+    if kind == UnlockKind::Mesh {
+        let mut buffer = guest.word(cache + MESH_LOCKED_BUFFERS)?;
+        let mut seen = 0;
+        while buffer != 0 {
+            ensure!(seen < MAX_LOCKED_BUFFERS, "{what}; more than {MAX_LOCKED_BUFFERS} locked buffers");
+            ensure!(buffer % 8 == 0, "{what}; locked buffer {buffer:#x} misaligned");
+            let bvt = guest.word(buffer)?;
+            let unmap = if bvt != 0 && bvt % 8 == 0 { guest.word(bvt + 0x20)? } else { 0 };
+            ensure!(
+                unmap == ids.buffer_unlock,
+                "{what}; locked buffer #{seen} {buffer:#x} vptr {bvt:#x} slot +20 {unmap:#x} (want {:#x})",
+                ids.buffer_unlock
+            );
+            buffer = guest.word(buffer + BUFFER_NEXT)?;
+            seen += 1;
+        }
+    }
+    Ok(())
+}
+
+static GLYPH_UNLOCK_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn unlock(image: usize, site: usize, hal: usize) -> Result<u32> {
+    let kind = unlock_kind(site).with_context(|| format!("ELF {site:08X} is not a cache unlock site"))?;
+    match check_unlock(&Raw, unlock_ids(image), kind, hal) {
+        Ok(()) => {
+            if kind == UnlockKind::Glyph && !GLYPH_UNLOCK_SEEN.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                log(&format!(
+                    "SkylineVice sf-hal: glyph cache unlock admitted (first observation) at ELF {site:08X}, HAL {hal:#x}"
+                ));
+            }
+            Ok(NATIVE)
+        }
+        Err(error) => {
+            log(&format!(
+                "SkylineVice sf-hal: {:?} cache unlock at ELF {site:08X} refused: HAL {hal:#x}: {error:#} (focused stop)",
+                kind
+            ));
+            Ok(STOP)
         }
     }
 }
@@ -708,4 +831,82 @@ mod tests {
         refuse(m, roots(), "+9DD0");
     }
 
+
+    // r101: ELF literals for the unlock admission (live shapes from r101/r102).
+    const UIDS: UnlockIds = UnlockIds {
+        mesh_vptr: 0x7000_0A3F_5500,
+        mesh_unlock: 0x7000_0255_7D30,
+        buffer_unlock: 0x7000_0255_7DA0,
+        glyph_vptr: 0x7000_0A3F_5698,
+        glyph_unlock: 0x7000_036F_4BF0,
+    };
+
+    fn unlock_live() -> Mem {
+        let mesh = HAL + 0x9BA8;
+        let glyph = HAL + 0xC120;
+        let (b0, b1) = (0x5_0000_0500usize, 0x5_0000_0450usize);
+        let (bvt0, bvt1) = (0x7000_0A3E_AA88usize, 0x7000_0A3E_A9E8usize);
+        Mem(HashMap::from([
+            (HAL + 0xFD8, mesh),
+            (mesh, UIDS.mesh_vptr),
+            (UIDS.mesh_vptr + 0x10, UIDS.mesh_unlock),
+            (mesh + 0x1F8, b0),
+            (b0, bvt0),
+            (bvt0 + 0x20, UIDS.buffer_unlock),
+            (b0 + 0x58, b1),
+            (b1, bvt1),
+            (bvt1 + 0x20, UIDS.buffer_unlock),
+            (HAL + 0xFE0, glyph),
+            (glyph, UIDS.glyph_vptr),
+            (UIDS.glyph_vptr + 0x10, UIDS.glyph_unlock),
+        ]))
+    }
+
+    #[test]
+    fn unlock_sites_are_the_six_elf_sites() {
+        assert_eq!(unlock_kind(0x0051_29e1), Some(UnlockKind::Mesh));
+        assert_eq!(unlock_kind(0x0051_2ad3), Some(UnlockKind::Mesh));
+        assert_eq!(unlock_kind(0x0051_4121), Some(UnlockKind::Mesh));
+        assert_eq!(unlock_kind(0x0051_2a01), Some(UnlockKind::Glyph));
+        assert_eq!(unlock_kind(0x0051_2af3), Some(UnlockKind::Glyph));
+        assert_eq!(unlock_kind(0x0051_4141), Some(UnlockKind::Glyph));
+        assert_eq!(unlock_kind(0x0051_29aa), None);
+        let image = 0x9_0000_0000usize;
+        let ids = unlock_ids(image);
+        assert_eq!(ids.mesh_vptr, image + 0x10000 + 0x0A3E_5500);
+        assert_eq!(ids.mesh_unlock, image + 0x10000 + 0x0254_7D30);
+        assert_eq!(ids.buffer_unlock, image + 0x10000 + 0x0254_7DA0);
+        assert_eq!(ids.glyph_vptr, image + 0x10000 + 0x0A3E_5698);
+        assert_eq!(ids.glyph_unlock, image + 0x10000 + 0x036E_4BF0);
+    }
+
+    #[test]
+    fn unlock_admits_the_live_caches_and_refuses_foreign_shapes() {
+        let mem = unlock_live();
+        check_unlock(&mem, UIDS, UnlockKind::Mesh, HAL).unwrap();
+        check_unlock(&mem, UIDS, UnlockKind::Glyph, HAL).unwrap();
+        // An empty locked list is admitted too.
+        let mut m = unlock_live();
+        m.0.insert(HAL + 0x9BA8 + 0x1F8, 0);
+        check_unlock(&m, UIDS, UnlockKind::Mesh, HAL).unwrap();
+        let refuse = |edit: &dyn Fn(&mut Mem), kind, want: &str| {
+            let mut m = unlock_live();
+            edit(&mut m);
+            let err = check_unlock(&m, UIDS, kind, HAL).unwrap_err().to_string();
+            assert!(err.contains(want), "{err}");
+        };
+        // foreign pointer
+        refuse(&|m| { m.0.insert(HAL + 0xFD8, HAL + 0x9000); }, UnlockKind::Mesh, "pointer 0x200009000");
+        refuse(&|m| { m.0.insert(HAL + 0xFE0, HAL + 0x9BA8); }, UnlockKind::Glyph, "pointer 0x200009ba8");
+        // foreign vptr
+        refuse(&|m| { m.0.insert(HAL + 0x9BA8, UIDS.glyph_vptr); }, UnlockKind::Mesh, "vptr 0x70000a3f5698");
+        refuse(&|m| { m.0.insert(HAL + 0xC120, UIDS.mesh_vptr); }, UnlockKind::Glyph, "vptr 0x70000a3f5500");
+        // wrong slot
+        refuse(&|m| { m.0.insert(UIDS.mesh_vptr + 0x10, 0x1234); }, UnlockKind::Mesh, "slot +10 0x1234");
+        refuse(&|m| { m.0.insert(UIDS.glyph_vptr + 0x10, 0x1234); }, UnlockKind::Glyph, "slot +10 0x1234");
+        // a buffer with a foreign +0x20 (the second one)
+        refuse(&|m| { m.0.insert(0x7000_0A3E_A9E8 + 0x20, 0x26_A900); }, UnlockKind::Mesh, "locked buffer #1 0x500000450");
+        // an unbounded list
+        refuse(&|m| { m.0.insert(0x5_0000_0450 + 0x58, 0x5_0000_0500); }, UnlockKind::Mesh, "more than 64");
+    }
 }

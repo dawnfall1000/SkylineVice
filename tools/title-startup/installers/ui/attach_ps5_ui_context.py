@@ -334,8 +334,8 @@ LEGACY_FRONTIERS = (
 RING_FRONTIERS = (
     (sym("UiContextRingFrontiersAnchor37"), "498b3f488b55d0", None, None),  # retry prepare vcall (cache full, wait=1)
     (sym("UiContextRingFrontiersAnchor45"), "e8ed3a9c08", sym("UiContextRingFrontiersSite46"), None),  # full/grow drains
-    (sym("UiContextRingFrontiersAnchor48"), "488bbbd80f0000", None, 0xFD8),  # nonnull auxiliary callback
-    (sym("UiContextRingFrontiersAnchor49"), "488bbbe00f0000", None, 0xFE0),
+    (sym("UiContextRingFrontiersAnchor48"), "488bbbd80f0000", None, 0xFD8),  # mesh cache unlock (r101 op 3)
+    (sym("UiContextRingFrontiersAnchor49"), "488bbbe00f0000", None, 0xFE0),  # glyph cache unlock (r101 op 3)
     (sym("UiContextRingFrontiersAnchor50"), "498b4c240889c0", None, None),  # follow-up draw vcall
 )
 # (site, original, admitted RAX targets): the complex-mesh ring item.
@@ -353,8 +353,8 @@ RING_VCALLS = (
 # ring's dispatch. With a null console context ([HAL+9BA0], RBX = HAL) the
 # same frontier set applies there; the complex-mesh item methods are admitted
 # exactly as in RING_VCALLS. (site, original, kind, arg):
-#   "trap"  always a focused stop;   "slot" stop when [HAL+arg] is nonnull;
-#   "vcall" admit RAX in arg only.
+#   "trap"  always a focused stop;   "vcall" admit RAX in arg only;
+#   "unlock" nonnull [HAL+arg] admitted only by the op-3 identity bridge.
 FLUSH_FRONTIERS = (
     (sym("SfHalFlushRetryPrepare"), "498b3f488b55d0", "trap", None),   # retry prepare (cache full, wait=1)
     (sym("SfHalFlushItemEmitVcall"), "488b55d04889f7", "vcall",
@@ -362,10 +362,13 @@ FLUSH_FRONTIERS = (
     (sym("SfHalFlushItemPrepareVcall"), "488b55d0410fb6cd", "vcall",
      (sym("SfHalAlternatePrepare"), sym("SfHalAlternatePrepareAlt"))),
     (sym("SfHalFlushFollowUpDrawVcall"), "498b4c240889c0", "trap", None),  # follow-up draw vcall
-    (sym("SfHalFlushAuxCallbackFd8"), "488bbbd80f0000", "slot", 0xFD8),
-    (sym("SfHalFlushAuxCallbackFe0"), "488bbbe00f0000", "slot", 0xFE0),
-    (sym("SfHalFlushAuxCallbackFd8Tail"), "488bbbd80f0000", "slot", 0xFD8),
-    (sym("SfHalFlushAuxCallbackFe0Tail"), "488bbbe00f0000", "slot", 0xFE0),
+    # r101: cache unlock vcalls, admitted by identity in skylinevice_sf_hal_init op 3
+    # (mesh cache HAL+9BA8 / 02547D30 with every locked buffer's vt+20 = 02547DA0;
+    # glyph cache HAL+C120 / 036E4BF0), then the stock instructions run unchanged.
+    (sym("SfHalFlushAuxCallbackFd8"), "488bbbd80f0000", "unlock", 0xFD8),
+    (sym("SfHalFlushAuxCallbackFe0"), "488bbbe00f0000", "unlock", 0xFE0),
+    (sym("SfHalFlushAuxCallbackFd8Tail"), "488bbbd80f0000", "unlock", 0xFD8),
+    (sym("SfHalFlushAuxCallbackFe0Tail"), "488bbbe00f0000", "unlock", 0xFE0),
 )
 # r99: the complex-mesh emit 01A1FDF0 (R14 = HAL) side paths: an item of kind
 # [rsi+54] >= 0xC calls 02588A20, and the exit with [emit+18] != 0 calls
@@ -377,15 +380,33 @@ EMIT_SIDE_FRONTIERS = (
 )
 
 
+UNLOCK_OP = 3
+
+
+def _unlock_bridge(t, va, slot):
+    """r101: null [HAL+slot] (RBX = HAL) replays stock; otherwise the op-3
+    bridge (image, 3, ELF site, HAL) returns 1 to replay stock, else reject."""
+    if "frontier_log" not in t.iats:
+        raise ValueError(f"cache unlock site {va:08X} needs the sf-hal bridge")
+    t.emit(b"\x48\x83\xbb" + struct.pack("<I", slot) + b"\x00")   # cmp qword [rbx+slot],0
+    t.rel("0f84", "stock")
+    t.emit(b"\xba" + struct.pack("<I", va) + b"\xbe" + struct.pack("<I", UNLOCK_OP))
+    t.emit("4889d9")                                          # mov rcx,rbx (HAL)
+    t.image()
+    t.call("frontier_log")
+    t.emit("83f801")
+    t.rel("0f84", "stock")
+    t.rel("e9", "reject")
+
+
 def build_null_frontier(base, row, *, hal_reg="rbx", log_iat=None):
     """r99: a frontier scoped only by the null console context [HAL+9BA0]."""
     va, original, kind, arg = row
     t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
     t.emit({"rbx": "4883bba09b000000", "r14": "4983bea09b000000"}[hal_reg])
     t.rel("0f85", "stock")
-    if kind == "slot":
-        t.emit(b"\x48\x83\xbb" + struct.pack("<I", arg) + b"\x00")
-        t.rel("0f84", "stock")
+    if kind == "unlock":
+        _unlock_bridge(t, va, arg)
     elif kind == "vcall":
         t.emit("4c8b9c2400020000")                            # guest GPR spill
         t.emit("498b4340")                                    # guest RAX
@@ -793,9 +814,9 @@ def build_frontier(base, row, *, ring=False, log_iat=None):
         callee, optional_slot = a, b
         _ring_scope(t)
         if optional_slot is not None:
-            t.emit(b"\x48\x83\xbb" + struct.pack("<I", optional_slot) + b"\x00")
-            t.rel("0f84", "stock")
-        t.rel("e9", "reject")
+            _unlock_bridge(t, va, optional_slot)     # r101: +FD8 / +FE0 cache unlock
+        else:
+            t.rel("e9", "reject")
     else:
         reg, callee = a, b
         if reg == "tls":

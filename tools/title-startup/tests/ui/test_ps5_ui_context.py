@@ -321,6 +321,23 @@ def thunk_fixture():
 
         for row in ui.RING_FRONTIERS:
             va, sig, callee, optional_slot = row
+            if optional_slot is not None:
+                # r101: the +FD8 / +FE0 cache unlock goes through the op-3 bridge.
+                put(code, ui.build_frontier(code, row, ring=True, log_iat=iat).finish())
+                link = va + ui.SHIFT + len(bytes.fromhex(sig))
+                put(link, rip(link, "e9", exit_))
+                word(receiver + optional_slot, base + data + 0xE000)
+                for parent in (0x00512F20, ui.RING_CALLER_RETURNS[1]):
+                    assert invoke(1, parent=parent) == (0, 1, 0), hex(va)   # admitted: stock replay
+                    assert [field(f"a{i}") for i in range(4)] == [base, ui.UNLOCK_OP, va, base + receiver]
+                    assert invoke(2, parent=parent) == (1, 2, 0), hex(va)   # refused + frontier log, UD2
+                assert invoke(2, parent=0) == (0, 0, 0)                     # unrelated caller: stock
+                word(receiver + 0x9BA0, 1)
+                assert invoke(2, parent=0x00512F20) == (0, 0, 0)            # live console context: stock
+                word(receiver + 0x9BA0, 0)
+                word(receiver + optional_slot, 0)
+                assert invoke(2, parent=0x00512F20) == (0, 0, 0)            # null slot: stock skips
+                continue
             put(code, ui.build_frontier(code, row, ring=True).finish())
             link = va + ui.SHIFT + len(bytes.fromhex(sig))
             put(link, rip(link, "e9", exit_))
@@ -367,18 +384,30 @@ def thunk_fixture():
         assert [r[0] for r in ui.FLUSH_FRONTIERS] == [0x005127AE, 0x005129AA, 0x005129C8, 0x00512B0E,
                                                      0x005129E1, 0x00512A01, 0x00512AD3, 0x00512AF3]
         assert [r[0] for r in ui.EMIT_SIDE_FRONTIERS] == [0x01A1FF3C, 0x01A1FF60]
+        assert [r[0] for r in ui.FLUSH_FRONTIERS if r[2] == "unlock"] == [0x005129E1, 0x00512A01, 0x00512AD3, 0x00512AF3]
+        assert [(r[0], r[3]) for r in ui.RING_FRONTIERS if r[3] is not None] == [(0x00514121, 0xFD8), (0x00514141, 0xFE0)]
         for rows, reg in ((ui.FLUSH_FRONTIERS, "rbx"), (ui.EMIT_SIDE_FRONTIERS, "r14")):
             for row in rows:
                 va, sig, kind, arg = row
-                t = ui.build_null_frontier(code, row, hal_reg=reg)
+                t = ui.build_null_frontier(code, row, hal_reg=reg, log_iat=iat if kind == "unlock" else None)
                 if kind == "call":
                     t.fixups = [(offset, stock if dest == arg + ui.SHIFT else dest) for offset, dest in t.fixups]
                 put(code, t.finish())
                 link = va + ui.SHIFT + len(bytes.fromhex(sig))
                 put(link, rip(link, "e9", exit_))
                 passed = base + link if kind == "call" else 0
-                if kind == "slot":
-                    word(receiver + arg, 1)
+                if kind == "unlock":
+                    # r101: admitted by the op-3 bridge (status 1) -> stock; refused (2) -> log + UD2.
+                    word(receiver + arg, base + data + 0xE000)
+                    assert invoke(1, parent=0) == (0, 1, 0), hex(va)
+                    assert [field(f"a{i}") for i in range(4)] == [base, ui.UNLOCK_OP, va, base + receiver]
+                    assert invoke(2, parent=0) == (1, 2, 0), hex(va)   # bridge refusal + frontier log
+                    word(receiver + 0x9BA0, 1)
+                    assert invoke(2, parent=0) == (0, 0, 0), hex(va)
+                    word(receiver + 0x9BA0, 0)
+                    word(receiver + arg, 0)
+                    assert invoke(2, parent=0) == (0, 0, 0), hex(va)
+                    continue
                 if kind == "vcall":
                     for target in arg:
                         word(raxcell, base + target + ui.SHIFT)
@@ -388,9 +417,6 @@ def thunk_fixture():
                 word(receiver + 0x9BA0, 1)
                 assert invoke(0, parent=0) == (0, 0, passed), hex(va)
                 word(receiver + 0x9BA0, 0)
-                if kind == "slot":
-                    word(receiver + arg, 0)
-                    assert invoke(0, parent=0) == (0, 0, 0), hex(va)
                 word(raxcell, 0x69)
 
         for row in ui.LEGACY_FRONTIERS:
