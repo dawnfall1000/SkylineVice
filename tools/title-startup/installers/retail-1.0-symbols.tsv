@@ -11163,6 +11163,13 @@ RetailDwdStore	global	0x0e7924d0	0		crates/sv-stream-bridge/src/startup_txd_pins
 RetailDwdStoreVtable	global	0x0a2b8c78	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DWD_STORE_VTABLE_RVA); slot4 0A2B8C98 -> PlaceDwdStoreResource 08BDD970 (ELF RELA)
 RetailDrawableStore	global	0x0e792598	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DRAWABLE_STORE_RVA); single-drawable store, 12 code refs (e.g. GetParentTxdForStreamingIndex 00AA47E0); r163a stream ID 0x2b86a order 6518
 RetailDrawableStoreVtable	global	0x0a2b8b48	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DRAWABLE_STORE_VTABLE_RVA); vtable of RetailDrawableStore 0E792598 (r163a log)
+RetailFragmentStore	global	0x0e799630	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (Generic class-6 scope, r184a); store without a layout; r184a stream ID 0x40458 order 8916, 2 class-5 + 1 class-6 row (0x3b0)
+FragmentStoreVtable	global	0x0a2b8ec8	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (Generic class-6 scope, r184a); vtable of RetailFragmentStore 0E799630; place method PlaceFragmentStoreResource 00AA5F50
+RetailPtFxAssetStore	global	0x0e7926f0	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (Generic class-6 scope, r184a); store without a layout; r184a stream ID 0x11c787 order 8899, 2 class-5 + 2 class-6 rows (first 0x1f0000)
+PtFxAssetStoreVtable	global	0x0a2ce138	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (Generic class-6 scope, r184a); vtable of RetailPtFxAssetStore 0E7926F0; place method PlacePtFxAssetStoreResource 08D43360
+PlaceFragmentStoreResource	function	0x00aa5f50	0		FragmentStoreVtable place method; FragmentStorePlacementFunctor inside Begin/EndTextureDictionaryPlacementScope (canonical IDA)
+PlaceDrawableStoreResource	function	0x00aa6510	0		RetailDrawableStoreVtable place method; Begin/EndTextureDictionaryPlacementScope bracket (canonical IDA)
+PlacePtFxAssetStoreResource	function	0x08d43360	0		PtFxAssetStoreVtable place method; store functor inside Begin/EndTextureDictionaryPlacementScope (canonical IDA)
 PlaceRetailDrawableShaderInstance	site	0x0854a590	16	554889e54157415641554154534883e4	tools/title-startup/installers/effects/attach_ps5_shader_instance.py (0854A590 ELF VA); shader instance placement (drawable shader group member)
 ShaderInstanceDefaultEffectFallback	site	0x0854a69a	16	488b0d27acea0549894d004885c97506	tools/title-startup/installers/effects/attach_ps5_shader_instance.py (0854A69A ELF VA); mov rcx,[g_StandardRdpBaseEffect] (miss/zero-key arm)
 ShaderInstancePlacementReturn	site	0x00aa94e5	16	410fb744241849ffc64939c672e1488b	tools/title-startup/installers/effects/attach_ps5_shader_instance.py (00AA94E5 ELF VA); return word of 00AA94E0 call 0854A590

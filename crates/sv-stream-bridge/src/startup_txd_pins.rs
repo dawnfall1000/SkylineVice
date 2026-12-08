@@ -6,9 +6,12 @@
 //! the drawable dictionary store (`RetailDwdStore`, slot 4 08BDD970 ->
 //! functor 00AA6E40) and the single-drawable store (`RetailDrawableStore`
 //! 0E792598, vtable 0A2B8B48; r163a stream ID 0x2b86a). Any other store with
-//! class-6 rows is observed once and its relocation callback runs stock and
-//! unscoped: every GPU resource it creates goes through primitives with their
-//! own native owners or named refusals (AGENTS.md "Let the game's code run").
+//! class-6 rows (RetailFragmentStore 0E799630, RetailPtFxAssetStore 0E7926F0,
+//! and whatever follows) gets a Generic scope: only the node's rows are
+//! pinned, no root is walked and nothing is expected; the store-independent
+//! texture and buffer primitives admit what lies in those rows on demand and
+//! leave everything else stock. A Generic node that cannot be pinned is
+//! observed once and runs stock, unscoped (AGENTS.md "Let the game's code run").
 //!
 //! r152: the rows are the title's own allocations (stock streaming allocator
 //! on the base's AMPR). The generation is keyed by the node's title
@@ -38,8 +41,11 @@ static DRAWABLE_STORE_RVA: sv_core::startup_symbols::Address =
 static DRAWABLE_STORE_VTABLE_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailDrawableStoreVtable") + 0x10000);
 
-/// Observation site for class-6 stores the bridge has no native scope for.
-pub const UNSCOPED_CLASS6_STORE: &str = "class-6 store relocation without a native scope (runs stock, unscoped)";
+/// Observation site: a store without a layout got the generic class-6 scope.
+pub const GENERIC_CLASS6_STORE: &str = "class-6 store without a store layout: generic class-6 scope opened";
+/// Observation site: a store without a layout whose node cannot be pinned.
+pub const UNSCOPED_CLASS6_STORE: &str =
+    "class-6 store node not pinnable for the generic scope (runs stock, unscoped)";
 
 /// The store whose slot-4 placement callback the worker is about to run.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -50,6 +56,16 @@ pub enum StoreKind {
     Dwd,
     /// One gtaDrawable as the resource root (RetailDrawableStore).
     Drawable,
+    /// Any other store with class-6 rows (no store layout): rows only.
+    /// `store` and `vtable` are ELF VAs, for logging.
+    Generic { store: usize, vtable: usize },
+}
+
+impl StoreKind {
+    /// A store whose layout the bridge walks (TXD, DWD, Drawable).
+    pub fn is_owned(self) -> bool {
+        !matches!(self, StoreKind::Generic { .. })
+    }
 }
 
 /// Identify an admitted store from its live address and vtable (PE RVAs).
@@ -100,12 +116,28 @@ pub struct PinnedDictionary {
     pub stream_id: u32,
     pub order: u64,
     /// TXD: member count (+0x38). DWD: drawable count (+0x38). Drawable: 1.
+    /// Generic: 0 (nothing is expected).
     pub expected: usize,
     rows: Vec<RelocationRow>,
     cpu_count: usize,
 }
 
 impl PinnedDictionary {
+    /// A generation over explicit rows (CPU rows first). For synthetic
+    /// scopes in the consumers' GPU-free tests; the bridge uses `pin_dictionary`.
+    pub fn from_rows(
+        kind: StoreKind,
+        object: NonZeroUsize,
+        stream_id: u32,
+        order: u64,
+        expected: usize,
+        rows: Vec<RelocationRow>,
+        cpu_count: usize,
+    ) -> Self {
+        assert!(cpu_count <= rows.len());
+        PinnedDictionary { kind, object, stream_id, order, expected, rows, cpu_count }
+    }
+
     fn spans(&self, cpu: bool) -> &[RelocationRow] {
         if cpu {
             &self.rows[..self.cpu_count]
@@ -223,6 +255,43 @@ fn describe_unscoped(image: usize, store: usize, store_vtable: usize, data: &[u8
     )
 }
 
+/// Pin the node's rows (CPU rows first, then class 6) and its root for
+/// `kind`, after checking them against the relocation descriptor. Every
+/// failure is a node whose spans the native consumers could not trust.
+///
+/// # Safety
+/// `data` is the live node; the descriptor is readable title memory.
+unsafe fn pin_rows(kind: StoreKind, data: &[u8; SLOT_BYTES], descriptor: *const u8) -> Result<PinnedDictionary> {
+    let cpu_count = data[8] as usize;
+    let gpu_count = data[9] as usize;
+    // The rows beyond node+0x78 are not readable from the node.
+    ensure!(
+        cpu_count != 0 && cpu_count + gpu_count <= 4 && half(data, 0xa) == 0,
+        "unsupported {kind:?} relocation span counts"
+    );
+    ensure!(!descriptor.is_null(), "missing TXD relocation descriptor");
+    let relocation = unsafe { descriptor.cast::<*const u8>().read_unaligned() };
+    ensure!(!relocation.is_null(), "missing TXD relocation rows");
+    // 08AE5487..5503 copies these counts, root and rows from node+8
+    // before 08BFA51A takes them as the original store's relocation input.
+    let len = 0x10 + (cpu_count + gpu_count) * 0x18;
+    ensure!(
+        unsafe { std::slice::from_raw_parts(relocation, len) } == &data[8..8 + len],
+        "TXD relocation rows differ from their worker node"
+    );
+    let object = NonZeroUsize::new(word(data, 0x10)).context("missing TXD dictionary root")?;
+    let rows = node_rows(data, cpu_count, gpu_count)?;
+    Ok(PinnedDictionary {
+        kind,
+        object,
+        stream_id: dword(data, 0),
+        order: word(data, 0x98) as u64,
+        expected: 0,
+        rows,
+        cpu_count,
+    })
+}
+
 /// # Safety
 /// `data` is the live node; the descriptor and the dictionary root are
 /// readable title memory for the duration of the callback.
@@ -253,35 +322,31 @@ unsafe fn pin_node(
         ],
     );
     let Some(kind) = kind else {
-        // No native scope: the title's relocation callback runs stock. Each
-        // GPU resource it creates meets its primitive's own owner/refusal.
-        sv_core::startup_guard_log::observe_once(
-            UNSCOPED_CLASS6_STORE,
-            store.addr().wrapping_sub(image.addr()) as u64,
-            || describe_unscoped(image.addr(), store.addr(), store_vtable, data),
-        );
-        return Ok(None);
+        // No store layout: a Generic scope over the node's rows. A node that
+        // cannot be pinned is observed and runs stock: for a store without
+        // a layout the bridge must not refuse stock.
+        let generic = StoreKind::Generic {
+            store: store.addr().wrapping_sub(image.addr()).wrapping_sub(0x10000),
+            vtable: store_vtable.wrapping_sub(image.addr()).wrapping_sub(0x10000),
+        };
+        let key = store.addr().wrapping_sub(image.addr()) as u64;
+        return match unsafe { pin_rows(generic, data, descriptor) } {
+            Ok(pins) => {
+                sv_core::startup_guard_log::observe_once(GENERIC_CLASS6_STORE, key, || {
+                    describe_unscoped(image.addr(), store.addr(), store_vtable, data)
+                });
+                Ok(Some(pins))
+            }
+            Err(error) => {
+                sv_core::startup_guard_log::observe_once(UNSCOPED_CLASS6_STORE, key, || {
+                    format!("{}: {error:#}", describe_unscoped(image.addr(), store.addr(), store_vtable, data))
+                });
+                Ok(None)
+            }
+        };
     };
-    // Owned store: the rows beyond node+0x78 are not readable from the node.
-    ensure!(
-        cpu_count != 0 && cpu_count + gpu_count <= 4 && half(data, 0xa) == 0,
-        "unsupported {kind:?} relocation span counts"
-    );
-    ensure!(!descriptor.is_null(), "missing TXD relocation descriptor");
-    let relocation = unsafe { descriptor.cast::<*const u8>().read_unaligned() };
-    ensure!(!relocation.is_null(), "missing TXD relocation rows");
-    // 08AE5487..5503 copies these counts, root and rows from node+8
-    // before 08BFA51A takes them as the original store's relocation input.
-    let len = 0x10 + (cpu_count + gpu_count) * 0x18;
-    ensure!(
-        unsafe { std::slice::from_raw_parts(relocation, len) } == &data[8..8 + len],
-        "TXD relocation rows differ from their worker node"
-    );
-
-    let object = NonZeroUsize::new(word(data, 0x10)).context("missing TXD dictionary root")?;
-    let stream_id = dword(data, 0);
-    let order = word(data, 0x98) as u64;
-    let rows = node_rows(data, cpu_count, gpu_count)?;
+    let pins = unsafe { pin_rows(kind, data, descriptor) }?;
+    let PinnedDictionary { object, stream_id, order, rows, .. } = pins;
     if kind == StoreKind::Drawable {
         // The root is the drawable itself: no dictionary count to read. Its
         // shader group field is read (and bounded) by the native floor walk.
@@ -485,25 +550,29 @@ mod tests {
         drop(generation.storage);
     }
 
-    /// r163a's stop: a class-6 store without a native scope no longer
-    /// refuses. It is observed once and the relocation runs stock (0).
+    /// r163a's stop, then r184a: a class-6 store without a store layout
+    /// opens a Generic scope over its node's rows (begin returns 1).
     #[test]
-    fn untranslated_class6_store_runs_stock_unscoped() {
+    fn untranslated_class6_store_opens_a_generic_scope() {
         let shape = [(CPU_CLASS, 0x400usize), (RESOURCE_CLASS, 0xd700)];
         let generation = Generation::new(0x2b86a, 6518, &shape, 1, 0x40, |_| {});
-        let node = &generation.node;
+        let (bases, node) = (&generation.bases, &generation.node);
         let descriptor = [generation.relocation.as_ptr()];
         let descriptor = descriptor.as_ptr().cast::<u8>();
         // Every store object carries the DWD vtable: TXD and Drawable objects
-        // with a foreign vtable are not admitted.
+        // with a foreign vtable are not admitted as owned stores.
         let stores = Stores::new(|_| *DWD_STORE_VTABLE_RVA);
         for rva in [*STORE_RVA, *DRAWABLE_STORE_RVA] {
-            assert!(unsafe { pin_node(stores.image(), stores.store(rva), node, descriptor) }.unwrap().is_none());
+            let pins = unsafe { pin_node(stores.image(), stores.store(rva), node, descriptor) }.unwrap().unwrap();
+            assert_eq!(
+                pins.kind,
+                StoreKind::Generic { store: rva - 0x10000, vtable: *DWD_STORE_VTABLE_RVA - 0x10000 }
+            );
+            assert!(!pins.kind.is_owned());
+            assert_eq!((pins.object.get(), pins.stream_id, pins.order, pins.expected), (bases[0] + 0x40, 0x2b86a, 6518, 0));
+            assert!(pins.span(bases[0] + 0x40, 0x60, true).is_ok());
+            assert!(pins.span(bases[1], 0xd700, false).is_ok());
         }
-        // Unknown stores are not held to the owned-store span limits either.
-        let mut wide = *node;
-        wide[9] = 7;
-        assert!(unsafe { pin_node(stores.image(), stores.store(*STORE_RVA), &wide, descriptor) }.unwrap().is_none());
 
         let image = stores.image().addr();
         let text = describe_unscoped(image, image + *DRAWABLE_STORE_RVA, image + *DWD_STORE_VTABLE_RVA, node);
@@ -512,5 +581,92 @@ mod tests {
             "store ELF 0xe792598 vtable ELF 0xa2b8c78, stream ID 0x2b86a, order 6518, class5 rows 1, class6 rows 1 (first class-6 bytes 0xd700)"
         );
         drop(generation.storage);
+    }
+
+    /// A Generic node the scope cannot trust is not refused: no scope (0).
+    #[test]
+    fn malformed_generic_nodes_run_stock_unscoped() {
+        let shape = [(CPU_CLASS, 0x400usize), (RESOURCE_CLASS, 0xd700)];
+        let generation = Generation::new(0x2b86a, 6518, &shape, 1, 0x40, |_| {});
+        let node = &generation.node;
+        let descriptor = [generation.relocation.as_ptr()];
+        let descriptor = descriptor.as_ptr().cast::<u8>();
+        let stores = Stores::new(|_| *DWD_STORE_VTABLE_RVA);
+        let txd = stores.store(*STORE_RVA);
+        let unscoped = |node: &[u8; SLOT_BYTES], descriptor: *const u8| {
+            unsafe { pin_node(stores.image(), txd, node, descriptor) }.unwrap().is_none()
+        };
+        // row count > 4
+        let mut wide = *node;
+        wide[9] = 7;
+        assert!(unscoped(&wide, descriptor));
+        // node+0xa != 0
+        let mut flagged = *node;
+        flagged[0xa] = 1;
+        assert!(unscoped(&flagged, descriptor));
+        // descriptor rows differ from the node
+        let mut differing = generation.relocation.clone();
+        differing[0x10 + 0x10] ^= 1;
+        let other = [differing.as_ptr()];
+        assert!(unscoped(node, other.as_ptr().cast()));
+        // zero row (descriptor agrees with the node)
+        let mut zero = *node;
+        zero[0x18 + 0x18 + 8..0x18 + 0x18 + 16].fill(0);
+        let zero_relocation = zero[8..8 + 0x10 + 2 * 0x18].to_vec();
+        let zero_descriptor = [zero_relocation.as_ptr()];
+        assert!(unscoped(&zero, zero_descriptor.as_ptr().cast()));
+        // overflowing row
+        let mut overflow = *node;
+        overflow[0x18 + 0x18 + 16..0x18 + 0x18 + 24].copy_from_slice(&usize::MAX.to_le_bytes());
+        let overflow_relocation = overflow[8..8 + 0x10 + 2 * 0x18].to_vec();
+        let overflow_descriptor = [overflow_relocation.as_ptr()];
+        assert!(unscoped(&overflow, overflow_descriptor.as_ptr().cast()));
+        // missing descriptor
+        assert!(unscoped(node, std::ptr::null()));
+        // The same malformations stay refusals for an owned store.
+        let dwd = Stores::new(own_vtable);
+        assert!(unsafe { pin_node(dwd.image(), dwd.store(*DWD_STORE_RVA), &flagged, descriptor) }.is_err());
+        drop(generation.storage);
+    }
+
+    /// r184a's two live shapes: RetailFragmentStore stream 0x40458 (order
+    /// 8916; 2 class-5 rows, 1 class-6 row of 0x3b0) and RetailPtFxAssetStore
+    /// stream 0x11c787 (order 8899; 2 class-5 rows, 2 class-6 rows, first
+    /// 0x1f0000). Neither store is classified; both open a Generic scope.
+    #[test]
+    fn r184a_fragment_and_ptfx_nodes_open_generic_scopes() {
+        let fragment = [(CPU_CLASS, 0x800usize), (CPU_CLASS + 0x800, 0x200), (RESOURCE_CLASS, 0x3b0)];
+        let ptfx = [
+            (CPU_CLASS, 0x1000usize),
+            (CPU_CLASS + 0x1000, 0x400),
+            (RESOURCE_CLASS, 0x1f_0000),
+            (RESOURCE_CLASS + 0x1f_0000, 0x2000),
+        ];
+        // Store objects at the symbol-table RVAs, vtables at theirs.
+        let stores = [
+            (0x0e79_9630 + 0x10000usize, 0x0a2b_8ec8 + 0x10000usize, 0x40458u32, 8916u64, &fragment[..], 0x3b0usize),
+            (0x0e79_26f0 + 0x10000, 0x0a2c_e138 + 0x10000, 0x11c787, 8899, &ptfx[..], 0x1f_0000),
+        ];
+        for (object, table, stream_id, order, shape, first) in stores {
+            let generation = Generation::new(stream_id, order, shape, 2, 0x10, |_| {});
+            let descriptor = [generation.relocation.as_ptr()];
+            let mut window = vec![0u8; 0x10];
+            let image = window.as_ptr().wrapping_sub(object);
+            let vtable = image.addr().wrapping_add(table);
+            window[..8].copy_from_slice(&vtable.to_le_bytes());
+            let pins = unsafe { pin_node(image, image.wrapping_add(object), &generation.node, descriptor.as_ptr().cast()) }
+                .unwrap()
+                .unwrap();
+            assert_eq!(pins.kind, StoreKind::Generic { store: object - 0x10000, vtable: table - 0x10000 });
+            assert_eq!((pins.stream_id, pins.order, pins.expected), (stream_id, order, 0));
+            let bases = &generation.bases;
+            assert!(pins.span(bases[1], shape[1].1, true).is_ok());
+            assert!(pins.span(bases[2], first, false).is_ok());
+            assert!(pins.span(bases[2], first, true).is_err());
+            assert!(pins.touches_class6(bases[shape.len() - 1], 1));
+            assert!(describe_unscoped(image.addr(), image.addr() + object, vtable, &generation.node)
+                .ends_with(&format!("class5 rows 2, class6 rows {} (first class-6 bytes {first:#x})", shape.len() - 2)));
+            drop(window);
+        }
     }
 }
