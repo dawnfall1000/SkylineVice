@@ -1,46 +1,66 @@
 //! Shared native owner of the console half of `025D58D0`
-//! (`CreateRetailTypedDisplayGridBuffer`) roots for call sites whose only
-//! consumers are raw/structured views (`0135DB40`) lowered through the
-//! raw-view owner. ELF VAs; PE RVA = VA + 0x10000. Static evidence only.
+//! (`CreateRetailTypedDisplayGridBuffer`) roots, for every caller that reaches
+//! the typed-grid entry. Readers resolve the native buffer by engine record
+//! (raw/structured views `0135DB40`, sampled views, bind and draw choke points).
+//! ELF VAs; PE RVA = VA + 0x10000. Static evidence only.
 //!
-//! Stock contract (original ELF, `025D58D0..025D5BFF`):
+//! Stock contract (original ELF, `025D58D0..025D5C24`):
 //! `025D58D0(RDI=count, RSI=stride, RDX=kind, RCX=source span*, R8=flags,
 //! R9=mode; stack: tag byte, alt tag byte, prior root)`.
+//! * Prior root (`025D5906..025D595B`), released before anything else: when
+//!   `+0x10` bit 4 is clear, walk the tag chain from `+0x30` (link & 7 == 2 is
+//!   the tag node); a tag node whose `+0x11 != 0xFF` hands the prior to the
+//!   deferred release `08516B20` (`025D5C0B`). Otherwise vtable slot 1 equal to
+//!   the default destroy `002F0BE0` is inlined as `0330C590(prior)` +
+//!   `003A4CA0(prior, 0x40)`; any other slot 1 is called with the prior.
 //! * Allocates a 0x40-byte record (0x60 if `flags & 8`) with `005D0100`, zeroes
 //!   `+8..+0x40`, stores vtable `0A3DB2F0`, then calls the legacy registry
 //!   initializer `01BCB3A0` (console half, free-list id at `+0x12`).
 //! * Stores `+8 count`, `+0xC stride & 0xFFF`, `+0xE flags|0x80`, `+0x10 =
 //!   (tag & 0x3F) << 7 | (mode << 3) & 0x18 | kind & 3`, `+0x14 = 0`.
-//! * Data: with a null source, allocates `count * stride` bytes (32-bit
-//!   product; zero returns null) from the engine allocator, sets flag 4 of
-//!   `+0x10` (owning) and stores the pointer at `+0x18`. With `flags & 8` it
-//!   also embeds an auxiliary view object at `+0x40` (`+0x28` points at it) and
-//!   fills it through `014CA270` (legacy descriptor pool pop, `025D5AED`).
+//! * Data: the source span is `{ptr, len, borrowed}`. A nonzero `borrowed`
+//!   (`+0x10`, `025D5A70`) becomes `+0x18` as is: the record aliases the
+//!   caller's memory and does not own it. Otherwise allocates `count * stride`
+//!   bytes (32-bit product; zero frees the record and returns null,
+//!   `025D5BB0`), sets flag 4 of `+0x10` (owning), stores the pointer at
+//!   `+0x18` and copies `len` bytes from a nonzero `ptr` (`025D5B8C..025D5B9F`,
+//!   no length check). A failed data allocation also returns null. With
+//!   `flags & 8` the record embeds an auxiliary view object at `+0x40`
+//!   (`+0x28` points at it), filled through `014CA270` (legacy descriptor pool
+//!   pop, `025D5AED`).
 //! * `+0x18` is the CPU data pointer the engine itself reads and writes.
 //!
-//! Native cut: the whole constructor is replaced for admitted call sites. The
-//! engine record is rebuilt with exactly the fields above (the same shape the
-//! row-180 C08 triple publishes, `startup_row180_c08_triple::root_record`),
-//! except: the registry id stays 0 (no `01BCB3A0` entry; the bookkeeping guard
-//! skips id 0), flag 4 stays clear (the stock destructors then skip freeing
-//! `+0x18`), the embedded auxiliary view keeps a null descriptor slot (no pool
-//! pop), and `+0x18` is the persistent coherent host mapping of one native
-//! `VkBuffer`. CPU writers keep writing through `+0x18`; GPU readers use the
-//! same buffer through the raw-view owner's root resolver. Guest view `+0x18`
-//! stays null, so no console word is fabricated.
+//! Native cut: the whole constructor is replaced. The prior root is released
+//! exactly as stock does (above; a native prior retires through the
+//! `0330C590` / `002F0BE0` hooks). The engine record is rebuilt with exactly
+//! the fields above (the same shape the row-180 C08 triple publishes,
+//! `startup_row180_c08_triple::root_record`), except: the registry id stays 0
+//! (no `01BCB3A0` entry; the bookkeeping guard skips id 0), flag 4 stays clear
+//! (the stock destructors then skip freeing `+0x18`), the embedded auxiliary
+//! view keeps a null descriptor slot (no pool pop), and `+0x18` is the
+//! persistent coherent host mapping of one native `VkBuffer`. CPU writers keep
+//! writing through `+0x18`; GPU readers use the same buffer through the
+//! raw-view owner's root resolver. Guest view `+0x18` stays null, so no
+//! console word is fabricated. The buffer carries every usage a reader can
+//! request of a root view: storage/uniform buffer, storage/uniform texel
+//! buffer, vertex, index and indirect arguments, transfer.
 //!
-//! Admission: exact call-site return word in [`ADMITTED_CALLS`] (the sites the
-//! menu-x1 run showed taking only raw views of the root, see
-//! `target/handoff-r22-p2.md`), null prior root, a null or copied (not
-//! borrowed) source span no longer than the buffer, nonzero non-wrapping byte
-//! size within [`MAX_BYTES`], allocation success. Anything
-//! else, including every other caller, replays stock unchanged.
+//! Admission is by the constructor arguments only ([`Inputs::unserved`]):
+//! nonzero non-wrapping byte extent within [`MAX_BYTES`], a null source or a
+//! copied span whose nonzero `ptr` copies at most the extent. A borrowed span
+//! (the record must alias caller memory the caller keeps writing; a copy at
+//! creation would diverge) and every other refusal replay the stock
+//! constructor unchanged with one `observe_once` line. Vulkan exhaustion takes
+//! the stock failure result (null root, after the prior release). Phase-2
+//! debt: the post-shell owners at `025D5B20` ([`post_shell_precedence`]) still
+//! need the stock prologue for their return words.
 //!
 //! Lifetime: the registry holds a lease per root; `retire` runs at the default
-//! destroy `002F0BE0` and at the shared base release `0330C590` (also reached
-//! when a native root is passed as `prior` to a stock constructor), before the
-//! stock code runs. Frame submissions retain `RootBacking::lease` until their
-//! fence. Device teardown clears the registry (`retire_device`).
+//! destroy `002F0BE0`, at the shared base release `0330C590` (also reached
+//! from the prior release above) and at the `002F2630` cut of the inlined
+//! `00C95770` destroy, before the stock code runs. Frame submissions retain
+//! `RootBacking::lease` until their fence. Device teardown clears the
+//! registry (`retire_device`).
 //!
 //! G5 record mapping provider (consumer: the CS 1409 water readback owner,
 //! `startup_ctx_water_readback::RecordMapping`). Pooled records (published by
@@ -64,8 +84,9 @@
 //! so a reader can refuse them instead of treating them as stock records.
 //!
 //! Lock audit: `ROOTS` is a leaf mutex. Order on creation: renderer pool (only
-//! while creating the buffer) -> released; engine allocator call without any
-//! lock; `ROOTS` for insert only. The resolver, `retire` and `retire_device`
+//! while creating the buffer) -> released; prior release and engine allocator
+//! calls without any lock (the release re-enters `retire`); `ROOTS` for insert
+//! only. The resolver, `retire` and `retire_device`
 //! take only `ROOTS`; removed entries are dropped after unlock (a last release
 //! may destroy a `VkBuffer`). No title callback runs under a lock.
 
@@ -92,6 +113,11 @@ mod row189;
 
 const SHIFT: usize = 0x10000;
 const ALLOC_ENTRY: usize = 0x005D_0100;
+/// Prior-root release callees of `025D58D0` (`025D5906..025D595B`, `025D5C0B`).
+const DEFAULT_DESTROY: usize = 0x002F_0BE0; // typed-grid vtable slot 1 (`DestroyRetailTypedGridRootDefault`)
+const BASE_RELEASE: usize = 0x0330_C590; // inlined default destroy, part 1 (hooked: retires a native prior)
+const TITLE_FREE: usize = 0x003A_4CA0; // inlined default destroy, part 2 (`RetailTitleFree(record, 0x40)`)
+const DEFERRED_RELEASE: usize = 0x0851_6B20; // prior still tagged to a live slot (tag node `+0x11 != 0xFF`)
 static ROOT_VTABLE_ELF: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTypedGridRootVtable"));
 static AUX_VTABLE_ELF: sv_core::startup_symbols::Address =
@@ -106,66 +132,6 @@ pub(crate) const NULL_ROOT: u32 = 1;
 pub(crate) const STOP: u32 = 2;
 /// Native root published: the guest RAX is the new record (spill + 0x40).
 pub(crate) const ROOT: u32 = 3;
-
-/// Return words (ELF) of the admitted `call 025D58D0` sites. Each root is only
-/// viewed through `0135DB40` afterwards (p1 handoff r21; static walk in
-/// `target/handoff-r22-p2.md`). Siblings extend this list only after the same
-/// proof for their callers.
-pub(crate) static ADMITTED_CALLS: std::sync::LazyLock<Vec<u32>> =
-    std::sync::LazyLock::new(|| vec![
-    // 02993F90 (six typed/raw roots, views 029941E3..0299441E)
-    0x0299_41C3,
-    0x0299_4295,
-    0x0299_42F1,
-    0x0299_434F,
-    0x0299_43A7,
-    0x0299_43FF,
-    // 025D5540 / 025D57A0 / 025DAC70 (views 025D5616, 025D5890, 025DB757, 025DB79F)
-    0x025D_55EA,
-    0x025D_585E,
-    0x025D_B717,
-    // 029A17C0 (029A1F6B) and 03113D70 (031140A6): 16-byte seeded bank
-    0x029A_1F70,
-    (sv_core::sym!("PostgroupSitesWindowsAnchor100") as _),
-    // r43-j3: `0532612E`, the `call 025D58D0` inside the closure thunk `053260E0` that
-    // `02F3FB60` (initialized structured/typed bank ring) hands to `08541E80` once per lane
-    // (`02F3FC6D lea rcx,[053260E0]`; the thunk has no other xref). Its arguments are the
-    // closure fields written at `02F3FC32..69`: count, stride, kind byte, source span (null
-    // for the menu callers 02992389/0386750F/025D373C/041D9EDE; 0394FFAC forwards its R8),
-    // flags (8/0xFF/0x88), mode byte 1, tag 0x2D / [rbp+18], alt tag, prior 0 -- the same
-    // contract as a direct call, so `Inputs::admitted` still decides shape and every refusal
-    // replays stock. Callers claimed at their own call site never reach the thunk.
-    // Static proof only (no witness): the first title run logs `grid root ...` per lane; any
-    // later stop names the reader that bypassed `0135DB40`/`014CCAA0`.
-    0x0532_612E,
-    // r197: the row-180 primary UINT16 three-lane root (shell cell `0E4B53C8`) is created through
-    // this same return: `025D1E02 call 02F3FB60(shell, mode 3, 0x3598, stride 2, kind 1, source 0;
-    // flags 0x88, tag 0xFF, alt 0x39)`, so each of its three lanes is a 0x6B30-byte native root
-    // (word +0x10 = 0x1C89, kind 0x39 = R16_UINT). Stock 08541E80 stores the lanes at shell+0/8/10
-    // and mode 3 at +0x18; stock 0133E600 maps `+0x18` (this coherent mapping) for the CPU writers.
-    // r43-j3: water/terrain-subtree direct callers under 0650C910 (r39-f3 walk, 14 sites in 5
-    // functions with no site window and no entry owner). All have the grid-root shape: null source
-    // (`xor ecx,ecx`), kind 1, stride 4, flags 0x88/0x90/0x98, mode 0, the previous cell value as
-    // `prior` (0 on first creation, a nonzero prior replays stock), and the next instruction
-    // sequence is `call 0135DB40` on the new root (checked by byte scan, tools/census/r43_j3_*).
-    // 062C7830 (water view setup): 062C7A3C, 062C7B24; 0386C1F0: 0386C94A, 0386CCF0, 0386CDA6,
-    // 0386CE04, 0386CE5C; 0386E5A0: 0386E735, 0386E785; 06154860: 06154F70, 06154FEB, 06155048;
-    // 062C8020: 062C8410, 062C84A3. Static proof only.
-    0x062C_7A3C,
-    0x062C_7B24,
-    0x0386_C94A,
-    0x0386_CCF0,
-    0x0386_CDA6,
-    0x0386_CE04,
-    0x0386_CE5C,
-    0x0386_E735,
-    0x0386_E785,
-    0x0615_4F70,
-    0x0615_4FEB,
-    0x0615_5048,
-    0x062C_8410,
-    0x062C_84A3,
-]);
 
 struct RootBuffer {
     buffer: OwnedBuffer,
@@ -198,6 +164,37 @@ static ROOTS: Mutex<RootRegistry> = Mutex::new(RootRegistry {
     retired_g5: std::collections::BTreeSet::new(),
 });
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Constructor arguments the native half does not serve; the stock
+/// constructor replays unchanged and the case is logged once.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Unserved {
+    /// `count * (stride & 0xFFF) == 0`: stock frees the record and returns null.
+    ZeroExtent,
+    /// The 32-bit product wraps: stock allocates the truncated size.
+    WrappedExtent,
+    /// Above [`MAX_BYTES`] of host-visible coherent memory.
+    OverBudget,
+    /// `span+0x10 != 0`: the record aliases caller memory (`025D5A81`).
+    BorrowedSpan,
+    /// `span.len` above the extent: stock's copy overruns its allocation.
+    OversizedSpan,
+    /// The engine allocator `005D0100` returned no record.
+    RecordAllocation,
+}
+
+impl Unserved {
+    fn describe(self) -> &'static str {
+        match self {
+            Self::ZeroExtent => "zero byte extent (stock null result)",
+            Self::WrappedExtent => "32-bit byte extent wraps",
+            Self::OverBudget => "byte extent above the native host-visible budget",
+            Self::BorrowedSpan => "borrowed source span (record aliases caller memory)",
+            Self::OversizedSpan => "source span longer than the extent",
+            Self::RecordAllocation => "engine record allocation failed",
+        }
+    }
+}
 
 /// Constructor inputs decoded from the typed-grid entry spill (same layout as
 /// `startup_prim_typedgrid::Spill`).
@@ -233,34 +230,67 @@ impl Inputs {
     /// `025D5B20`: 32-bit `stride & 0xFFF` x `count`; zero returns null.
     pub(crate) fn bytes(&self) -> Option<u64> {
         let wide = u64::from(self.count) * u64::from(self.stride & 0xfff);
-        (wide != 0 && wide <= u64::from(u32::MAX) && wide <= MAX_BYTES).then_some(wide)
+        self.unserved_extent().is_none().then_some(wide)
     }
 
+    /// The register/stack arguments alone admit a native root: a nonzero
+    /// non-wrapping byte extent within [`MAX_BYTES`]. The prior root, the
+    /// flags and the tags never decline (stock releases the prior and stores
+    /// the flags/tags as is); the source span is checked by [`Self::seed`].
     pub(crate) fn admitted(&self) -> bool {
-        self.prior == 0 && self.flags <= 0xffff && self.bytes().is_some()
+        self.unserved_extent().is_none()
+    }
+
+    /// Why the byte extent alone cannot be served natively (stock replays).
+    fn unserved_extent(&self) -> Option<Unserved> {
+        let wide = u64::from(self.count) * u64::from(self.stride & 0xfff);
+        if wide == 0 {
+            Some(Unserved::ZeroExtent)
+        } else if wide > u64::from(u32::MAX) {
+            Some(Unserved::WrappedExtent)
+        } else if wide > MAX_BYTES {
+            Some(Unserved::OverBudget)
+        } else {
+            None
+        }
     }
 
     /// Initial contents from the stock source span `{ptr, len, borrowed}`
-    /// (`025D5A67..025D5BA4`): a borrowed (`+0x10 != 0`) or oversized span is
-    /// left to stock; a null pointer or zero length copies nothing.
-    fn seed(&self) -> Result<Option<Vec<u8>>> {
+    /// (`025D5A67..025D5BA4`). A borrowed span (`+0x10 != 0`) makes the record
+    /// alias caller memory, and a `len` above the extent overruns stock's own
+    /// allocation: both stay with stock. A null `ptr` copies nothing whatever
+    /// `len` says (stock skips the copy); otherwise `len` bytes are copied.
+    fn seed(&self) -> Result<std::result::Result<Vec<u8>, Unserved>> {
         if self.source == 0 {
-            return Ok(Some(Vec::new()));
+            return Ok(Ok(Vec::new()));
         }
         let mut span = [0u8; 0x18];
         read_title_memory(self.source as *const u8, &mut span)?;
         let word = |at: usize| u64::from_le_bytes(span[at..at + 8].try_into().unwrap());
-        let (pointer, len, borrowed) = (word(0), word(8), word(0x10));
-        let bytes = self.bytes().unwrap_or(0);
-        if borrowed != 0 || len > bytes {
-            return Ok(None);
+        Self::seed_from_span(word(0), word(8), word(0x10), self.bytes().unwrap_or(0), |pointer, data| {
+            read_title_memory(pointer as *const u8, data)
+        })
+    }
+
+    fn seed_from_span(
+        pointer: u64,
+        len: u64,
+        borrowed: u64,
+        bytes: u64,
+        read: impl FnOnce(u64, &mut [u8]) -> Result<()>,
+    ) -> Result<std::result::Result<Vec<u8>, Unserved>> {
+        if borrowed != 0 {
+            return Ok(Err(Unserved::BorrowedSpan));
         }
         if pointer == 0 || len == 0 {
-            return Ok(Some(Vec::new()));
+            return Ok(Ok(Vec::new()));
+        }
+        if len > bytes {
+            return Ok(Err(Unserved::OversizedSpan));
         }
         let mut data = vec![0u8; len as usize];
-        read_title_memory(pointer as *const u8, &mut data)?;
-        Ok(Some(data))
+        read(pointer, &mut data)?;
+        Ok(Ok(data))
     }
 
     /// Record size passed to the engine allocator (`025D5968..025D5971`).
@@ -318,19 +348,24 @@ fn exhaustion(error: &anyhow::Error) -> bool {
 
 /// Host-visible zeroed buffer with a persistent mapping; `Ok(None)` on Vulkan
 /// exhaustion (stock then runs its own failure handling with no writes).
-fn create_store(bytes: u64, indirect: bool) -> Result<Option<(Arc<RootBuffer>, usize)>> {
+fn create_store(bytes: u64) -> Result<Option<(Arc<RootBuffer>, usize)>> {
     let made = with_startup_device(|instance, physical, device| {
         // SAFETY: the pool lock keeps the device live; nothing else references the new buffer.
         unsafe {
             let memory = instance.get_physical_device_memory_properties(physical);
-            let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            // Every consumer a root view can reach: raw/structured views (storage, or uniform
+            // through `startup_reader_draws` descriptors), typed texel views
+            // (`startup_grid_sampled`; format support is checked per view by `startup_texel_views`),
+            // vertex/index slots and draw/dispatch indirect arguments of the draw recorders.
+            let usage = vk::BufferUsageFlags::STORAGE_BUFFER
+                | vk::BufferUsageFlags::UNIFORM_BUFFER
                 | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
                 | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
+                | vk::BufferUsageFlags::VERTEX_BUFFER
+                | vk::BufferUsageFlags::INDEX_BUFFER
+                | vk::BufferUsageFlags::INDIRECT_BUFFER
                 | vk::BufferUsageFlags::TRANSFER_SRC
                 | vk::BufferUsageFlags::TRANSFER_DST;
-            if indirect {
-                usage |= vk::BufferUsageFlags::INDIRECT_BUFFER;
-            }
             let mut buffer = OwnedBuffer::allocate(
                 device,
                 &memory,
@@ -357,48 +392,79 @@ fn create_store(bytes: u64, indirect: bool) -> Result<Option<(Arc<RootBuffer>, u
     }
 }
 
-/// Names every `025D58D0` caller that reaches the shared owner without an admission, once per return
-/// word. The stock constructor then runs: its console half (legacy descriptor pool, registry entry)
-/// is not served by a native buffer. Row 189 stage callers (r37 d3 census) were never executed by the
-/// stock menu run, so any line here is a first-use witness of an unlowered producer. Cold path only:
-/// one lock and one line per distinct return, never per frame.
-fn note_unadmitted_caller(return_elf: u32) {
-    static SEEN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
-    let Ok(mut seen) = SEEN.lock() else { return };
-    if seen.contains(&return_elf) {
-        return;
-    }
-    seen.push(return_elf);
-    drop(seen);
-    // r46-m1: the attach pass `attach_ps5_return_words` gives every relocated stock `call; jmp back` its
-    // original ELF return word, so a return outside the ELF text (>= 08F6A000) is a thunk that keeps
-    // working after the call; name it as such instead of as an engine caller.
-    let origin = if return_elf >= 0x08F6_A000 { " (installer thunk return, not an ELF site)" } else { "" };
-    eprintln!(
-        "SkylineVice grid root: unadmitted 025D58D0 caller, return {return_elf:#010x}{origin}; stock constructor replayed"
+/// Phase-2 debt (existing-arm precedence, not an admission): the post-shell
+/// owners at `025D5B20` (`prerender_store`: particle prerender, row-189 grid,
+/// including the outer-word rows) need the stock prologue to reach their cut,
+/// and `resolve_prerender_root` / the row-189 seed policy depend on that
+/// identity. The outer word is not visible at the prologue (RBP is not in the
+/// spill), so the outer-dependent returns keep stock for every outer. These
+/// returns go away with the module migration (phase 2).
+fn post_shell_precedence(return_elf: u32) -> bool {
+    prerender_shape(return_elf, None).is_some()
+        || matches!(return_elf, 0x025d_56a2 | 0x025d_56fd | 0x025d_574b)
+        || row189::shape(return_elf, None).is_some()
+        || row189::uses_outer(return_elf)
+}
+
+/// One line per (refusal, return word): the stock constructor replays.
+fn observe_unserved(return_elf: u32, inputs: &Inputs, why: Unserved) {
+    sv_core::startup_guard_log::observe_once(
+        "grid-root-unserved",
+        (u64::from(why as u8) << 32) | u64::from(return_elf),
+        || {
+            format!(
+                "SkylineVice grid root 025D58D0 return {return_elf:#010x}: {} (count {:#x} stride {:#x} kind {} \
+                 flags {:#x} mode {} tag {:#x}/{:#x} source {:#x} prior {:#x}); stock constructor replayed",
+                why.describe(),
+                inputs.count,
+                inputs.stride,
+                inputs.kind,
+                inputs.flags,
+                inputs.mode,
+                inputs.tag,
+                inputs.alt_tag,
+                inputs.source,
+                inputs.prior,
+            )
+        },
     );
 }
 
 /// Typed-grid entry fallback for `site == 025D58D0` when no direct/indirect
-/// pair rule matched. Returns `STOCK`, `ROOT` (record written to spill+0x40) or `STOP`.
+/// pair rule matched: every caller is admitted by its arguments. Returns
+/// `STOCK`, `ROOT` (record written to spill+0x40), `NULL_ROOT` (Vulkan
+/// exhaustion: the stock failure result) or `STOP` (title memory or registry
+/// failure, never a shape reason). `return_elf` is only logged.
 ///
 /// # Safety
 /// `spill` is the live `_SAVE` spill of the hooked prologue; `image` is the PE base.
 pub(crate) unsafe fn admit(image: usize, return_elf: u32, spill: *const u8) -> u32 {
-    if !ADMITTED_CALLS.contains(&return_elf) {
-        // The post-shell owner must replay the original prologue before
-        // taking its own cut; do not report those direct rows as uncovered.
-        if prerender_shape(return_elf, None).is_none() {
-            note_unadmitted_caller(return_elf);
-        }
+    if post_shell_precedence(return_elf) {
         return STOCK;
     }
     let inputs = unsafe { Inputs::from_spill(spill) };
-    if !inputs.admitted() {
+    if let Some(why) = inputs.unserved_extent() {
+        observe_unserved(return_elf, &inputs, why);
         return STOCK;
     }
-    match unsafe { publish(image, return_elf, &inputs, spill) } {
-        Ok(code) => code,
+    let made = unsafe { publish_record_with(image, &inputs, false) };
+    match made {
+        Ok(Made::Record(record)) => {
+            // The thunk restores RAX from here: the stock constructor's return value.
+            unsafe { spill.add(0x40).cast_mut().cast::<usize>().write_unaligned(record) };
+            ROOT
+        }
+        Ok(Made::Unserved(why)) => {
+            observe_unserved(return_elf, &inputs, why);
+            STOCK
+        }
+        Ok(Made::Exhausted) => {
+            eprintln!(
+                "SkylineVice grid root at return {return_elf:#010x}: Vulkan exhaustion for {:#x} bytes; null root",
+                inputs.bytes().unwrap_or(0)
+            );
+            NULL_ROOT
+        }
         Err(error) => {
             eprintln!("SkylineVice grid root owner stopped at return {return_elf:#x}: {error:#}");
             STOP
@@ -406,45 +472,60 @@ pub(crate) unsafe fn admit(image: usize, return_elf: u32, spill: *const u8) -> u
     }
 }
 
-/// Return word of the `call 025D58D0` in the bank-ring lane thunk `053260E0`.
-pub(crate) const BANK_RING_LANE_RETURN: u32 = 0x0532_612E;
-
 /// What one publication produced.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Made {
     Record(usize),
-    /// Borrowed/oversized source span or an engine record allocation failure:
-    /// nothing was published; stock keeps the constructor.
-    Stock,
-    /// Vulkan exhaustion (out of host/device memory, too many objects).
+    /// Nothing was published or released; stock keeps the constructor.
+    Unserved(Unserved),
+    /// Vulkan exhaustion (out of host/device memory, too many objects). The
+    /// prior root was already released, as stock does before its own
+    /// allocation fails (`025D5BA9..025D5BB8`: free the record, return null).
     Exhausted,
 }
 
-/// What `admit` answers when Vulkan cannot back an admitted root. A bank-ring
-/// lane (`053260E0`) returns the constructor's own null result: `08541E80`
-/// destroys the lanes it built and returns 0, `02F3FB60` returns AL = 0 and
-/// its caller takes its own failure path. Replaying the stock constructor
-/// there would pop the legacy descriptor pool (flags & 8), the console half.
-/// Other admitted sites keep their existing stock replay.
-fn exhausted_status(return_elf: u32) -> u32 {
-    if return_elf == BANK_RING_LANE_RETURN { NULL_ROOT } else { STOCK }
-}
-
-unsafe fn publish(image: usize, return_elf: u32, inputs: &Inputs, spill: *const u8) -> Result<u32> {
-    let record = match unsafe { publish_record_with(image, inputs, false) }? {
-        Made::Record(record) => record,
-        Made::Stock => return Ok(STOCK),
-        Made::Exhausted => {
-            eprintln!(
-                "SkylineVice grid root at return {return_elf:#010x}: Vulkan exhaustion for {:#x} bytes",
-                inputs.bytes().unwrap_or(0)
-            );
-            return Ok(exhausted_status(return_elf));
-        }
+/// `025D5906..025D595B` / `025D5C01..025D5C13`: the stock release of the prior
+/// root, before the new record exists. The callees are engine code (a native
+/// prior retires through the `0330C590` / `002F0BE0` hooks). No lock is held.
+///
+/// # Safety
+/// `image` is the live PE base; `prior` is the engine record the caller passed.
+unsafe fn release_prior(image: usize, prior: usize) -> Result<()> {
+    let base = image + SHIFT;
+    let byte = |address: usize| -> Result<u8> {
+        let mut value = [0u8; 1];
+        read_title_memory(address as *const u8, &mut value)?;
+        Ok(value[0])
     };
-    // The thunk restores RAX from here: the stock constructor's return value.
-    unsafe { spill.add(0x40).cast_mut().cast::<usize>().write_unaligned(record) };
-    Ok(ROOT)
+    if byte(prior + 0x10)? & 4 == 0 {
+        let mut node = title_word(prior + 0x30)?;
+        while node != 0 {
+            let link = title_word(node)?;
+            if link & 7 == 2 {
+                if byte(node + 0x11)? != 0xff {
+                    let deferred: unsafe extern "sysv64" fn(usize) =
+                        unsafe { std::mem::transmute(base + DEFERRED_RELEASE) };
+                    unsafe { deferred(prior) };
+                    return Ok(());
+                }
+                break;
+            }
+            node = link & !7;
+        }
+    }
+    let destroy = title_word(title_word(prior)? + 8)?;
+    if destroy == base + DEFAULT_DESTROY {
+        let release: unsafe extern "sysv64" fn(usize) = unsafe { std::mem::transmute(base + BASE_RELEASE) };
+        let free: unsafe extern "sysv64" fn(usize, u32) = unsafe { std::mem::transmute(base + TITLE_FREE) };
+        unsafe {
+            release(prior);
+            free(prior, 0x40);
+        }
+    } else {
+        let destroy: unsafe extern "sysv64" fn(usize) = unsafe { std::mem::transmute(destroy) };
+        unsafe { destroy(prior) };
+    }
+    Ok(())
 }
 
 /// Publish a G5 readback record with a coherent slice, not standalone memory.
@@ -452,29 +533,35 @@ unsafe fn publish(image: usize, return_elf: u32, inputs: &Inputs, spill: *const 
 pub(crate) unsafe fn publish_g5_record(image: usize, inputs: &Inputs) -> Result<Option<usize>> {
     Ok(match unsafe { publish_record_with(image, inputs, true) }? {
         Made::Record(record) => Some(record),
-        Made::Stock | Made::Exhausted => None,
+        Made::Unserved(_) | Made::Exhausted => None,
     })
 }
 
 /// Builds and registers one native root record for `inputs` (the constructor
 /// arguments of a `025D58D0` call) and returns the engine record, which the
-/// caller publishes as the constructor's RAX. `Made::Stock`: a borrowed/oversized
-/// source span or an engine allocation failure; `Made::Exhausted`: Vulkan
-/// exhaustion. In both cases nothing was published or registered. The
-/// typed-grid fallback (`pooled == false`) keeps its dedicated backing; the G5
-/// readback cuts use the same record publication with a pooled backing.
+/// caller publishes as the constructor's RAX. `Made::Unserved`: a source span
+/// or engine allocation stock keeps, nothing released or published;
+/// `Made::Exhausted`: Vulkan exhaustion, nothing published. The typed-grid
+/// fallback (`pooled == false`) keeps its dedicated backing and releases a
+/// nonzero prior root exactly as stock (before the engine record allocation,
+/// also on exhaustion). The G5 readback cuts use the same record publication
+/// with a pooled backing and keep their own null-prior contract.
 ///
-/// Lock order: renderer pool only inside `create_store`, the engine allocator
-/// with no lock held, `ROOTS` for the insert. Callers must hold neither the
-/// renderer pool nor any lock the engine allocator could take.
+/// Lock order: renderer pool only inside `create_store`, the prior release and
+/// the engine allocator with no lock held, `ROOTS` for the insert. Callers must
+/// hold neither the renderer pool nor any lock the engine allocator or the
+/// prior's destroy path could take.
 ///
 /// # Safety
 /// `image` is the live PE base.
 unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Result<Made> {
     ensure!(inputs.admitted(), "grid root inputs outside the native shape");
+    // The G5 readback cuts (row-180 ph_g5) only reach here with a null prior.
+    ensure!(!pooled || inputs.prior == 0, "pooled G5 record with a prior root");
     let bytes = inputs.bytes().expect("checked by admitted()");
-    let Some(seed) = inputs.seed()? else {
-        return Ok(Made::Stock);
+    let seed = match inputs.seed()? {
+        Ok(seed) => seed,
+        Err(why) => return Ok(Made::Unserved(why)),
     };
     register_root_resolver(resolve_root)?;
     if pooled {
@@ -506,17 +593,30 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
             Some((slice, host)),
         )
     } else {
-        let Some((store, host)) = create_store(bytes, false)? else { return Ok(Made::Exhausted) };
+        let Some((store, host)) = create_store(bytes)? else {
+            // Stock has released the prior before its own allocation fails.
+            if inputs.prior != 0 {
+                unsafe { release_prior(image, inputs.prior)? };
+            }
+            return Ok(Made::Exhausted);
+        };
         // SAFETY: dedicated coherent mapping has not been published; seed fits.
         unsafe { std::ptr::copy_nonoverlapping(seed.as_ptr(), host as *mut u8, seed.len()) };
         (RootBacking { buffer: store.buffer.handle(), base: 0, size: bytes, generation, lease: store }, host, None)
     };
+    // Stock order: the prior goes before the new record is allocated (`025D594E`).
+    if !pooled && inputs.prior != 0 {
+        unsafe { release_prior(image, inputs.prior)? };
+    }
     // Engine allocator `005D0100(size, align)` (SysV), no lock held.
     let allocate: unsafe extern "sysv64" fn(usize, usize) -> usize =
         unsafe { std::mem::transmute(image + SHIFT + ALLOC_ENTRY) };
     let record = unsafe { allocate(inputs.record_bytes(), 8) };
     if record == 0 {
-        return Ok(Made::Stock); // the buffer drops here; nothing was published or written
+        // Stock writes the null record at `025D59A8`; with the prior already released it
+        // cannot be replayed either. The buffer drops here; nothing was published.
+        ensure!(pooled || inputs.prior == 0, "engine allocator returned null after the prior release");
+        return Ok(Made::Unserved(Unserved::RecordAllocation));
     }
     let bytes_of_record = root_record(
         record,
@@ -624,9 +724,9 @@ fn prerender_shape(ret: u32, outer: Option<u32>) -> Option<PrerenderShape> {
 /// zero replays the stock null path and an extent above `MAX_BYTES` stops.
 
 // ---------------------------------------------------------------- w2-08
-// WaterGridRoots_06154860 loads old root cells +2B1B0/+C8/+D8. The entry
-// owner keeps cold calls; stock reaches this cut when a prior root is set.
-// Keep the 025D58D0 prior release (025D594E -> 0330C590) and stock shell.
+// WaterGridRoots_06154860 loads old root cells +2B1B0/+C8/+D8. `admit` (whole
+// constructor) serves every call, a prior root included; stock reaches this cut
+// only when `admit` replays it (an unserved argument). Keep the stock shell.
 // This shared 025D5B20 cut replaces only backing allocation / the embedded
 // view. The following 0135DB40 calls resolve the new backing by root identity.
 fn water_grid_shape(ret: u32) -> Option<PrerenderShape> {
@@ -636,8 +736,8 @@ fn water_grid_shape(ret: u32) -> Option<PrerenderShape> {
         0x0615_5048 => (Some(8), 4, 0x90, 0x27),
         // ---- w2-15: 062C8020 WaterGridRoots (0386E390 tail call) ----
         // 3*W*H and 3*(W+H+1) R32 grids (tags FF/2A), null source, prior = [obj+258h]/[obj+270h].
-        // Prior 0 stays with ADMITTED_CALLS (whole-constructor arm); a rebuild with a prior replays
-        // the stock constructor (prior released at 025D594E -> 0330C590) and lands at this cut.
+        // `admit` (whole constructor) serves both, a rebuild with a prior included (released as stock
+        // at 025D594E); this cut is reached only when `admit` replays stock (an unserved argument).
         0x062C_8410 | 0x062C_84A3 => (None, 4, 0x88, 0x2a),
         // ---- end w2-15 ----
         _ => return None,
@@ -699,9 +799,9 @@ pub(crate) fn prerender_store(image: usize, frame: usize, record: usize) -> u32 
         ensure!(aux == if shape.flags & 8 == 0 { 0 } else { record + 0x40 }, "unexpected embedded post-shell view");
         register_root_resolver(resolve_root)?;
         // 02F93C29/02F93E6E (offset 0/0x20) and the sibling's 02F946D8/02F94929
-        // sequences consume these two 16-dword grids as indirect arguments.
-        let indirect = matches!(ret, 0x03C6_7769 | 0x03C6_77C5);
-        let Some((store, host)) = create_store(bytes, indirect)? else {
+        // sequences consume the 03C67769/03C677C5 grids as indirect arguments;
+        // every root buffer carries INDIRECT_BUFFER usage.
+        let Some((store, host)) = create_store(bytes)? else {
             // Preserve the allocator/diagnostic route for the new admissions.
             return Ok(if owner == PostShell::Row189Grid { STOCK } else { PRERENDER_ALLOC_FAILED });
         };
@@ -902,7 +1002,7 @@ mod w2_08_tests {
             assert!(shape.matches(count.unwrap_or(3), stride, flags, (tag << 7) | 1));
             assert!(!shape.matches(0, stride, flags, (tag << 7) | 1));
             assert!(!shape.matches(count.unwrap_or(3), stride, flags ^ 8, (tag << 7) | 1));
-            assert!(ADMITTED_CALLS.contains(&root), "retain the already-owned cold lane");
+            assert!(!post_shell_precedence(root), "the whole-constructor owner serves the water roots");
             assert!(water_grid_shape(alias).is_none(), "an alias is not a root");
         }
         assert!(water_grid_shape(0x0615_4F71).is_none());
@@ -968,16 +1068,67 @@ mod tests {
         assert!(prerender_shape(0x0394_cc23, None).is_none());
     }
 
+    /// Admission is by the arguments only: a prior root, high flag bits and any tag are served;
+    /// only the byte extent declines (zero, 32-bit wrap, host-visible budget).
     #[test]
-    fn admission_shape() {
+    fn admission_is_by_arguments() {
         assert!(inputs(0x88).admitted());
-        assert!(!Inputs { prior: 8, ..inputs(0x88) }.admitted());
-        assert!(!Inputs { count: 0, ..inputs(0x88) }.admitted());
-        assert!(!Inputs { count: u32::MAX, stride: 0xfff, ..inputs(0x88) }.admitted());
-        assert!(!Inputs { count: 1 << 25, stride: 4, ..inputs(0x88) }.admitted());
-        assert!(!inputs(0x1_0000).admitted());
+        assert!(Inputs { prior: 0x7000_0040, ..inputs(0x88) }.admitted(), "stock releases the prior");
+        assert!(inputs(0x1_0088).admitted(), "stock truncates the flags to 16 bits at +0xE");
+        assert!(Inputs { tag: 0x3f, alt_tag: 0, kind: 3, mode: 3, ..inputs(0x90) }.admitted());
+        let unserved = |i: Inputs| i.unserved_extent();
+        assert_eq!(unserved(Inputs { count: 0, ..inputs(0x88) }), Some(Unserved::ZeroExtent));
+        assert_eq!(unserved(Inputs { stride: 0x1000, ..inputs(0x88) }), Some(Unserved::ZeroExtent), "stride & 0xFFF");
+        assert_eq!(
+            unserved(Inputs { count: u32::MAX, stride: 0xfff, ..inputs(0x88) }),
+            Some(Unserved::WrappedExtent)
+        );
+        assert_eq!(unserved(Inputs { count: 1 << 25, stride: 4, ..inputs(0x88) }), Some(Unserved::OverBudget));
+        assert_eq!(Inputs { count: 1 << 24, stride: 4, ..inputs(0x88) }.bytes(), Some(MAX_BYTES));
         assert_eq!(inputs(0x88).record_bytes(), 0x60);
         assert_eq!(inputs(0x90).record_bytes(), 0x40);
+        // High flag bits keep the stored word stock-shaped (`mov [rbx+0E], r14w`).
+        let r = root_record(0x1000, 0x7000, 0x8000, &inputs(0x1_0088), 0x9000);
+        assert_eq!(u16::from_le_bytes([r[0xe], r[0xf]]), 0x88);
+        assert_eq!(r.len(), 0x60);
+    }
+
+    /// `025D5A67..025D5BA4`: a borrowed span stays with stock, a null `ptr` copies nothing whatever
+    /// `len` says, `len` above the extent stays with stock, otherwise exactly `len` bytes are copied.
+    #[test]
+    fn source_span_follows_the_stock_copy() {
+        let never = |_: u64, _: &mut [u8]| -> Result<()> { panic!("no read expected") };
+        let seed = |p, l, b, n| Inputs::seed_from_span(p, l, b, n, never).unwrap();
+        assert_eq!(seed(0x1000, 4, 0x2000, 64), Err(Unserved::BorrowedSpan));
+        assert_eq!(seed(0, 4, 0x2000, 64), Err(Unserved::BorrowedSpan), "borrowed wins over a null ptr");
+        assert_eq!(seed(0, 0x1000, 0, 64), Ok(Vec::new()));
+        assert_eq!(seed(0x1000, 0, 0, 64), Ok(Vec::new()));
+        assert_eq!(seed(0x1000, 65, 0, 64), Err(Unserved::OversizedSpan));
+        let copied = Inputs::seed_from_span(0x1000, 3, 0, 64, |pointer, data| {
+            assert_eq!((pointer, data.len()), (0x1000, 3));
+            data.copy_from_slice(&[1, 2, 3]);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(copied, Ok(vec![1, 2, 3]));
+    }
+
+    /// Phase-2 debt: only the post-shell owners' returns keep the stock prologue; every other caller,
+    /// including the former return-word list and unknown returns, is admitted by its arguments.
+    #[test]
+    fn only_post_shell_owners_take_precedence() {
+        for ret in [0x029a_2c50, 0x029a_2f5e, 0x03c5_5afe, 0x0394_cc22, 0x025d_56a2, 0x025d_56fd, 0x025d_574b] {
+            assert!(post_shell_precedence(ret), "{ret:08X}");
+        }
+        for ret in [0x0641_5828, 0x0641_81d9, 0x0252_29AF, 0x0386_B845, 0x0411_EEC4] {
+            assert!(post_shell_precedence(ret), "row 189 {ret:08X}");
+        }
+        for ret in [
+            0x0299_41C3, 0x025D_55EA, 0x029A_1F70, 0x0532_612E, 0x062C_7A3C, 0x0386_C94A, 0x0615_4F70,
+            0x062C_8410, 0x0E4B_53C8, 0x0B10_CAD8, 0x0BE8_46A8, 0x0000_0000, 0x08F6_A010,
+        ] {
+            assert!(!post_shell_precedence(ret), "{ret:08X}");
+        }
     }
 
     #[test]
@@ -1076,7 +1227,7 @@ mod tests {
             assert!(seed == row189::Seed::Null);
             assert_eq!(row189::mode(ret), 0);
             assert!(!row189::uses_outer(ret) && prerender_shape(ret, None).is_none());
-            assert!(!ADMITTED_CALLS.contains(&ret));
+            assert!(post_shell_precedence(ret), "row-189 post-shell owner keeps the stock prologue");
             assert!(shape.matches(0x180, 16, 0x88, (0x2d << 7) | 1));
             assert!(!shape.matches(0x181, 16, 0x88, (0x2d << 7) | 1));
             assert!(!shape.matches(0x180, 16, 0x90, (0x2d << 7) | 1));
@@ -1086,8 +1237,8 @@ mod tests {
         for ret in [0x062C_8410, 0x062C_84A3] {
             let shape = water_grid_shape(ret).unwrap();
             assert!(row189::shape(ret, None).is_none() && prerender_shape(ret, None).is_none());
-            // Prior 0: whole-constructor arm first; rebuilds reach the post-shell cut.
-            assert!(ADMITTED_CALLS.contains(&ret));
+            // The whole constructor serves first creation and rebuilds; the cut only sees stock replays.
+            assert!(!post_shell_precedence(ret));
             for count in [3, 3 * 240 * 135, 3 * (240 + 135 + 1)] {
                 assert!(shape.matches(count, 4, 0x88, (0x2a << 7) | 1));
             }
@@ -1096,7 +1247,7 @@ mod tests {
             assert!(!shape.matches(3, 8, 0x88, (0x2a << 7) | 1));
         }
         for ret in [0x062C_7A3C, 0x062C_7B24] {
-            assert!(ADMITTED_CALLS.contains(&ret));
+            assert!(!post_shell_precedence(ret));
         }
         // (0135DB40 alias return, root return): the raw-view owner admits by `resolve_root`, so each
         // alias is native exactly when its root is (no alias-return gate).
@@ -1107,11 +1258,10 @@ mod tests {
         ];
         for &(alias, root) in RAW_ALIASES {
             assert!(alias > root && alias - root < 0x40, "{alias:08X}");
-            let owned = ADMITTED_CALLS.contains(&root)
-                || row189::shape(root, None).is_some()
-                || water_grid_shape(root).is_some();
-            assert!(owned, "root {root:08X} of alias {alias:08X} has no owner");
-            assert!(!ADMITTED_CALLS.contains(&alias) && row189::shape(alias, None).is_none());
+            // Every root has an owner now: `admit` unless a post-shell owner takes precedence.
+            let post_shell = row189::shape(root, None).is_some();
+            assert_eq!(post_shell_precedence(root), post_shell, "root {root:08X} of alias {alias:08X}");
+            assert!(row189::shape(alias, None).is_none());
         }
     }
 
@@ -1128,15 +1278,6 @@ mod tests {
         retire_post_shell(key.0, key.1);
         assert!(!ROOTS.lock().unwrap().entries.contains_key(&key));
         assert!(!retire(key.0, key.1), "already retired");
-    }
-
-    /// r197: Vulkan exhaustion of a bank-ring lane is the constructor's null result (AL = 0
-    /// from 02F3FB60); other admitted sites keep stock replay.
-    #[test]
-    fn bank_ring_lane_exhaustion_returns_the_null_root() {
-        assert_eq!(exhausted_status(BANK_RING_LANE_RETURN), NULL_ROOT);
-        assert!(ADMITTED_CALLS.contains(&BANK_RING_LANE_RETURN));
-        assert_eq!(exhausted_status(0x0299_41C3), STOCK);
     }
 
     #[test]

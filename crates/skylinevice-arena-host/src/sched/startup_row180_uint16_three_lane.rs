@@ -103,7 +103,7 @@ mod tests {
     //! arm) and `0021EC00` from the ELF.
     use super::*;
     use crate::startup_bank_ring::{LaneConstructor, decode, GRID_THUNK_ELF};
-    use crate::startup_prim_grid_roots::{ADMITTED_CALLS, BANK_RING_LANE_RETURN, root_record};
+    use crate::startup_prim_grid_roots::root_record;
 
     unsafe fn rd<T: Copy>(address: usize) -> T {
         unsafe { (address as *const T).read_unaligned() }
@@ -200,7 +200,7 @@ mod tests {
         assert_eq!(request.constructor, LaneConstructor::Grid);
         assert_eq!(request.lanes(), LANES);
         let inputs = request.grid_inputs();
-        assert!(ADMITTED_CALLS.contains(&BANK_RING_LANE_RETURN) && inputs.admitted());
+        assert!(inputs.admitted());
         assert_eq!((inputs.bytes(), inputs.record_bytes()), (Some(LANE_BYTES), 0x60));
         for lane in 0..LANES {
             let host = model.mappings[lane].as_mut_ptr() as usize;
