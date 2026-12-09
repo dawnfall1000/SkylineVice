@@ -268,6 +268,14 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
         // 0008EB28: a null F slot binds the stock global default address.
         return Classified::Stock;
     }
+    if key.table == Table::A && word != 0 {
+        // r311: the context-inline buffer record of 00936560 / 01342DE0 needs the context.
+        return match unsafe { chokes::resolve_slot_binding(image, ctx, key.slot, word) } {
+            Ok(Some(binding)) => Classified::View(SlotView::Native(binding)),
+            Ok(None) => Classified::Stock,
+            Err(error) => Classified::Unresolved(format!("{error:#}")),
+        };
+    }
     unsafe { classify_record(image, word) }
 }
 

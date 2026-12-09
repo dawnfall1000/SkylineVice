@@ -490,6 +490,22 @@ fn probe(image: usize, record: usize, field: Field) -> Result<Probe> {
     Ok(Probe::Stock)
 }
 
+/// Native binding behind a class-A context slot (`ctx+0x40+8*slot` holding `record`), for bind
+/// builders that know the context. A record that is the context's own inline buffer record
+/// (`00936560` / `01342DE0`, see `startup_ctx_inline_buffer`) is uploaded from the CPU bytes its
+/// descriptor names; every other record resolves through [`resolve_binding`]. The caller has
+/// already honoured the stock pending-constants word `ctx+0x6200+2*slot` (nonzero = CPU constants
+/// source, tested first by the stock flush `0008E4E4`); `00933580` / `009252B0` clear it.
+///
+/// # Safety
+/// `ctx` is the live renderer context the slot word was read from.
+pub unsafe fn resolve_slot_binding(image: usize, ctx: usize, slot: u16, record: usize) -> Result<Option<NativeBinding>> {
+    if let Some(binding) = unsafe { crate::startup_ctx_inline_buffer::bind(image, ctx, slot, record) }? {
+        return Ok(Some(binding));
+    }
+    resolve_binding(image, record)
+}
+
 /// Native binding behind a guest view record, for the lowered draw/copy owners.
 pub fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
     Ok(match probe(image, record, Field::Descriptor)? {
