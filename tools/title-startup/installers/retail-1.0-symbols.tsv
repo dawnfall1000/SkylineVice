@@ -11596,3 +11596,13 @@ AllocRetailAccelerationBucketStorageCall	site	0x014a2c83	5	e8f8fe7701	r234 call 
 AllocRetailRenderBucketAligned256Entry	function	0x02c22b80	5	554889e541	r234 aligned-256 render bucket allocator (INT 41 on size 0 at 02C22BB5)
 BindRetailScaleformSecondaryTexturePlanes	site	0x01a21919	16	e802140000410fb6cd498b46288d0c49	tools/title-startup/installers/ui/attach_ps5_sf_publish.py (ELF VA): r249 second call of 01A22D20 in DrawRetailUiPreparedPrimitiveBatches 01A1FFA0 (block 01A21896..01A21961): RDI = [HAL+9B98] secondary texture, ESI = movsx [[[HAL+2570]+10]+0E6]; op 13
 CaptureScaleformCompletedSecondaryTextureBind_inline	site	0x01a2191e	16	410fb6cd498b46288d0c494400f90fb6	tools/title-startup/installers/ui/attach_ps5_sf_publish.py (ELF VA): r249 return of the secondary 01A22D20 bind (sampler dword to [HAL+9B50] at 01A2194D); op 14
+CacheDcbEventPacketSizes	function	0x03e47c10	16	554889e5e847000000bf07000000e83d	r261 title packet-size cache (no args): calls CacheDcbPacketSizes 03E47C60 then four size getters; sole writer of the nine packet-size words; native device stage calls it once
+DcbEventWriteSizeType7	global	0x0e3becf0	2		r261 AGC packet size, u16 event-write size type 7; written only by CacheDcbEventPacketSizes 03E47C10
+DcbEventWriteSizeType15	global	0x0e3bece8	2		r261 AGC packet size, u16 event-write size type 15; written only by CacheDcbEventPacketSizes 03E47C10
+DcbEventWriteSizeType16	global	0x0e3becea	2		r261 AGC packet size, u16 event-write size type 16; written only by CacheDcbEventPacketSizes 03E47C10
+DcbStallCommandBufferParserSize	global	0x0e3becec	2		r261 AGC packet size, u16 stall-parser packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbAcquireMemPacketSize	global	0x0e3f57e2	2		r261 AGC packet size, u16 acquire-mem packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbCondExecPacketSize	global	0x0e3f5810	2		r261 AGC packet size, u16 cond-exec packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbJumpPacketSize	global	0x0e3f5812	2		r261 AGC packet size, u16 jump packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbQueueEndOfPipeActionSize	global	0x0e3f5808	2		r261 AGC packet size, u16 end-of-pipe action size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbRewindPacketSize	global	0x0e3f5814	2		r261 AGC packet size, u16 rewind packet size; written only by CacheDcbEventPacketSizes 03E47C10
