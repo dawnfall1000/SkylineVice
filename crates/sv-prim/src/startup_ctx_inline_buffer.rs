@@ -242,6 +242,83 @@ pub fn decode(d: [u32; 4]) -> Result<Decoded> {
     }
 }
 
+/// Engine format code of the raw branch of `00936560` (`fmt == 39`).
+pub const ENGINE_FORMAT_RAW: u8 = 39;
+/// Typed arms that duplicate an earlier arm's gfx word (`20/40/41 -> 0x16`, `55/56 -> 0x07`).
+const TYPED_ALIASES: &[u8] = &[40, 41, 56];
+
+/// Which `00936560` branch a CPU buffer bind takes (branch order: `fmt == 39`, `stride != 0`, typed).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InlineFormat {
+    Raw,
+    Structured,
+    Typed { code: u8 },
+}
+
+/// S3 BN-C native form of a CPU structured/raw/typed buffer bind: the engine inputs of
+/// `00933580` / `00936560` / `009252B0` (no context record, no V#). Bytes are read at resolve.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InlineBuffer {
+    pub ptr: usize,
+    pub bytes: u32,
+    pub stride: u32,
+    pub format: InlineFormat,
+}
+
+impl InlineBuffer {
+    /// `00936560(ctx, semantic, ptr, bytes, stride, fmt)`: the branch the encoder takes, refused
+    /// where no branch writes a descriptor (validator failure: the caller keeps the previous bind).
+    pub fn from_engine(ptr: usize, bytes: u32, stride: u32, fmt: u8) -> Result<Self> {
+        let format = if fmt == ENGINE_FORMAT_RAW {
+            InlineFormat::Raw
+        } else if stride != 0 {
+            InlineFormat::Structured
+        } else {
+            InlineFormat::Typed { code: fmt }
+        };
+        let buffer = InlineBuffer { ptr, bytes, stride, format };
+        buffer.decoded()?;
+        Ok(buffer)
+    }
+
+    /// What the descriptor `00936560` would write bounds: the same [`Decoded`] the title-record
+    /// path recovers from the V# words.
+    pub fn decoded(&self) -> Result<Decoded> {
+        let addr = self.ptr as u64;
+        match self.format {
+            InlineFormat::Raw => Ok(Decoded { addr, class: Class::Raw, stride: 1, count: self.bytes, bytes: u64::from(self.bytes), format: None }),
+            InlineFormat::Structured => {
+                ensure!(self.stride != 0, "structured CPU buffer with stride 0");
+                // d1 keeps (stride << 16) & 0x3FFF0000; d2 = bytes / stride (full stride).
+                let field = self.stride & 0x3FFF;
+                ensure!(field != 0, "structured CPU buffer stride {:#x} leaves a zero stride field (multiple of 0x4000)", self.stride);
+                let count = self.bytes / self.stride;
+                Ok(Decoded {
+                    addr,
+                    class: Class::Structured,
+                    stride: field,
+                    count,
+                    bytes: u64::from(count) * u64::from(field),
+                    format: (field == 1).then_some(vk::Format::R8_UINT),
+                })
+            }
+            InlineFormat::Typed { code } => {
+                ensure!(
+                    TYPED.iter().any(|(_, _, c)| *c == code) || TYPED_ALIASES.contains(&code),
+                    "engine format {code:#x} is no typed arm of 00936560"
+                );
+                let native = sv_vkcore::vk_formats::engine_format_to_vk(code, 0).with_context(|| format!("engine format {code:#x} has no native format"))?;
+                let id = vk::ComponentSwizzle::IDENTITY;
+                let sw = native.swizzle;
+                ensure!([sw.r, sw.g, sw.b, sw.a] == [id; 4], "engine format {code:#x} needs a lane route {sw:?} a texel buffer cannot express");
+                let elem = native.bytes_per_block;
+                let count = self.bytes / elem;
+                Ok(Decoded { addr, class: Class::Typed { code }, stride: elem, count, bytes: u64::from(count) * u64::from(elem), format: Some(native.format) })
+            }
+        }
+    }
+}
+
 /// The CPU bytes a recognised inline record describes, read at bind time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
@@ -280,25 +357,35 @@ pub unsafe fn snapshot(
     );
     let descriptor: [u32; 4] = unsafe { rd(descriptor_at) };
     let decoded = decode(descriptor)?;
-    ensure!(
-        decoded.bytes <= MAX_BYTES,
-        "ctx-inline V# {}: {} bytes exceed the {MAX_BYTES:#x} snapshot cap",
-        words(descriptor),
-        decoded.bytes
-    );
-    let bytes = if decoded.bytes == 0 {
+    let bytes = unsafe { snapshot_bytes(&decoded, &words(descriptor), readable) }?;
+    Ok(Some(Snapshot { area, descriptor, decoded, bytes }))
+}
+
+/// The bytes a decoded buffer bounds, copied now. `what` names the source in refusals.
+///
+/// # Safety
+/// `readable` answers for committed memory; the range is only read when it says so.
+unsafe fn snapshot_bytes(decoded: &Decoded, what: &str, readable: &dyn Fn(usize, usize) -> bool) -> Result<Vec<u8>> {
+    ensure!(decoded.bytes <= MAX_BYTES, "ctx-inline V# {what}: {} bytes exceed the {MAX_BYTES:#x} snapshot cap", decoded.bytes);
+    Ok(if decoded.bytes == 0 {
         vec![0; decoded.stride.max(4) as usize]
     } else {
         let addr = usize::try_from(decoded.addr).context("descriptor address")?;
         let len = decoded.bytes as usize;
-        ensure!(
-            addr != 0 && readable(addr, len),
-            "ctx-inline V# {}: title range {addr:#x}+{len:#x} is not readable memory",
-            words(descriptor)
-        );
+        ensure!(addr != 0 && readable(addr, len), "ctx-inline V# {what}: title range {addr:#x}+{len:#x} is not readable memory");
         unsafe { std::slice::from_raw_parts(addr as *const u8, len).to_vec() }
-    };
-    Ok(Some(Snapshot { area, descriptor, decoded, bytes }))
+    })
+}
+
+/// S3 BN-C: snapshot of a native [`InlineBuffer`] (no context record).
+///
+/// # Safety
+/// As [`snapshot`]: `readable` must answer for the CPU range.
+pub unsafe fn snapshot_cpu(buffer: &InlineBuffer, readable: &dyn Fn(usize, usize) -> bool) -> Result<(Decoded, Vec<u8>)> {
+    let decoded = buffer.decoded()?;
+    let what = format!("{buffer:?}");
+    let bytes = unsafe { snapshot_bytes(&decoded, &what, readable) }?;
+    Ok((decoded, bytes))
 }
 
 // ------------------------------------------------------------- stride query
@@ -338,32 +425,11 @@ pub const OWNER: &str = "ctx-inline";
 pub unsafe fn bind(image: usize, ctx: usize, slot: u16, word: usize) -> Result<Option<NativeBinding>> {
     let readable = |addr: usize, len: usize| crate::startup_rawview_pool::readable(addr, len);
     let Some(snap) = (unsafe { snapshot(ctx, slot, word, &readable) })? else { return Ok(None) };
-    let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER;
-    if snap.decoded.format.is_some() {
-        usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER;
-    }
-    // The consumer's descriptor type is not known here. Try a uniform-capable slice first; the
-    // uploader refuses ranges above the device's maxUniformBufferRange, then storage only.
-    let slice = if snap.bytes.len() <= 0x1_0000 {
-        crate::startup_reader_draws::upload(image, &snap.bytes, usage | vk::BufferUsageFlags::UNIFORM_BUFFER)
-            .or_else(|_| crate::startup_reader_draws::upload(image, &snap.bytes, usage))?
-    } else {
-        crate::startup_reader_draws::upload(image, &snap.bytes, usage)?
-    };
-    let key = (vk::Handle::as_raw(slice.buffer), slice.offset);
-    STRIDES
-        .lock()
-        .ok()
-        .context("ctx-inline stride lock poisoned")?
-        .get_or_insert_with(HashMap::new)
-        .insert(key, snap.decoded.stride);
-    let (buffer, offset, range) = (slice.buffer, slice.offset, slice.range);
-    let lease: Lease = Arc::new(InlineLease { key, _slice: slice.lease });
     let area_key = match snap.area {
         Area::Context => 0,
         Area::Twin => 1 << 32,
     };
-    sv_core::startup_guard_log::observe_once("ctx-inline buffer bind", area_key | snap.decoded.class.key(), || {
+    let describe = || {
         format!(
             "{:?} inline record (ctx+{:#x}+32*slot) class {:?}: slot {slot:#x} V# {} -> {} bytes stride {} format {:?} at {:#x}; bound native from the frame upload owner",
             snap.area,
@@ -375,16 +441,63 @@ pub unsafe fn bind(image: usize, ctx: usize, slot: u16, word: usize) -> Result<O
             snap.decoded.format,
             snap.decoded.addr
         )
-    });
-    Ok(Some(NativeBinding::Buffer {
+    };
+    upload_snapshot(image, &snap.decoded, &snap.bytes, area_key | snap.decoded.class.key(), describe).map(Some)
+}
+
+/// S3 BN-C native resolve of `Bound::Inline`: the CPU bytes the buffer names, uploaded now
+/// (stock binds by address, so the bytes at resolve time are what the GPU would read).
+///
+/// # Safety
+/// The CPU range is read after the committed-memory check.
+pub unsafe fn bind_cpu(image: usize, buffer: &InlineBuffer) -> Result<NativeBinding> {
+    let readable = |addr: usize, len: usize| crate::startup_rawview_pool::readable(addr, len);
+    let (decoded, bytes) = unsafe { snapshot_cpu(buffer, &readable) }?;
+    let describe = || {
+        format!(
+            "native CPU buffer {buffer:?} class {:?} -> {} bytes stride {} format {:?}; bound native from the frame upload owner",
+            decoded.class,
+            bytes.len(),
+            decoded.stride,
+            decoded.format
+        )
+    };
+    upload_snapshot(image, &decoded, &bytes, (2 << 32) | decoded.class.key(), describe)
+}
+
+fn upload_snapshot(image: usize, decoded: &Decoded, bytes: &[u8], log_key: u64, describe: impl FnOnce() -> String) -> Result<NativeBinding> {
+    let snap_bytes = bytes;
+    let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+    if decoded.format.is_some() {
+        usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER;
+    }
+    // The consumer's descriptor type is not known here. Try a uniform-capable slice first; the
+    // uploader refuses ranges above the device's maxUniformBufferRange, then storage only.
+    let slice = if snap_bytes.len() <= 0x1_0000 {
+        crate::startup_reader_draws::upload(image, snap_bytes, usage | vk::BufferUsageFlags::UNIFORM_BUFFER)
+            .or_else(|_| crate::startup_reader_draws::upload(image, snap_bytes, usage))?
+    } else {
+        crate::startup_reader_draws::upload(image, snap_bytes, usage)?
+    };
+    let key = (vk::Handle::as_raw(slice.buffer), slice.offset);
+    STRIDES
+        .lock()
+        .ok()
+        .context("ctx-inline stride lock poisoned")?
+        .get_or_insert_with(HashMap::new)
+        .insert(key, decoded.stride);
+    let (buffer, offset, range) = (slice.buffer, slice.offset, slice.range);
+    let lease: Lease = Arc::new(InlineLease { key, _slice: slice.lease });
+    sv_core::startup_guard_log::observe_once("ctx-inline buffer bind", log_key, describe);
+    Ok(NativeBinding::Buffer {
         owner: OWNER,
         buffer,
         offset,
         range,
         shader_offset: 0,
-        format: snap.decoded.format,
+        format: decoded.format,
         lease,
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -560,6 +673,43 @@ mod tests {
         let real = |a: usize, l: usize| crate::startup_rawview_pool::readable(a, l);
         let e = format!("{:#}", unsafe { snapshot(ctx.base(), 2, word_of(&ctx, 2), &real) }.unwrap_err());
         assert!(e.contains("0x10+0xb0"), "{e}");
+    }
+
+    /// S3 §7 group 3 (inline_cpu_snapshot): the native engine-input form decodes to exactly what
+    /// the V# words of the same `00936560` branch decode to (W3_* words become the expected
+    /// header), and its snapshot copies the same bytes.
+    #[test]
+    fn native_inline_buffer_matches_the_descriptor_branches() {
+        let data: Vec<u8> = (0..=255u8).cycle().take(176 * 5).collect();
+        let addr = data.as_ptr() as u64;
+        let ptr = data.as_ptr() as usize;
+        // structured: 00933580(ctx, slot, ptr, 176*5, 176) == d3 0x5204, d2 5.
+        let b = InlineBuffer::from_engine(ptr, 880, 176, 0).unwrap();
+        assert_eq!(b.format, InlineFormat::Structured);
+        assert_eq!(b.decoded().unwrap(), decode([lo(addr), hi(addr) | (176 << 16), 5, W3_STRUCTURED]).unwrap());
+        // count truncation: bytes not a multiple of the stride.
+        assert_eq!(InlineBuffer::from_engine(ptr, 0x1FF, 0x80, 0).unwrap().decoded().unwrap().bytes, 3 * 0x80);
+        // raw (fmt 39) == d3 0x30005004.
+        let raw = InlineBuffer::from_engine(ptr, 0x123, 0, ENGINE_FORMAT_RAW).unwrap();
+        assert_eq!(raw.decoded().unwrap(), decode([lo(addr), hi(addr) | 0x1_0000, 0x123, W3_RAW]).unwrap());
+        // fmt 39 wins over a nonzero stride (branch order).
+        assert_eq!(InlineBuffer::from_engine(ptr, 64, 16, ENGINE_FORMAT_RAW).unwrap().format, InlineFormat::Raw);
+        // typed: case 2 (R32G32B32A32_SFLOAT), 0x40 bytes -> 4 records.
+        let t = InlineBuffer::from_engine(ptr, 0x40, 0, 2).unwrap();
+        assert_eq!(t.decoded().unwrap(), decode([lo(addr), hi(addr) | (16 << 16), 4, (0x4D << 12) | 0xFAC]).unwrap());
+        // invalid (fmt, stride): no typed arm, BGRA route, zero stride field.
+        assert!(InlineBuffer::from_engine(ptr, 16, 0, 29).is_err());
+        assert!(InlineBuffer::from_engine(ptr, 16, 0, 21).is_err());
+        assert!(InlineBuffer::from_engine(ptr, 16, 0x4000, 0).is_err());
+        // snapshot: identical bytes; zero bytes -> one zeroed element.
+        let (_, bytes) = unsafe { snapshot_cpu(&b, &|_, _| true) }.unwrap();
+        assert_eq!(bytes, data);
+        let empty = InlineBuffer::from_engine(ptr, 0, 176, 0).unwrap();
+        let (_, bytes) = unsafe { snapshot_cpu(&empty, &|_, _| false) }.unwrap();
+        assert_eq!(bytes, vec![0; 176]);
+        // unreadable CPU range is a named refusal.
+        let e = format!("{:#}", unsafe { snapshot_cpu(&b, &|_, _| false) }.unwrap_err());
+        assert!(e.contains("not readable memory"), "{e}");
     }
 
     fn word_of(ctx: &Ctx, slot: usize) -> usize {
