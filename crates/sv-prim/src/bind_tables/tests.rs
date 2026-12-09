@@ -415,14 +415,24 @@ fn non_coherent_pages_report_atom_aligned_flushes() {
 
 #[test]
 fn typed_view_formats_and_stride_derivation() {
+    let identity = |m: ash::vk::ComponentMapping| {
+        use ash::vk::ComponentSwizzle as S;
+        [(m.r, S::R), (m.g, S::G), (m.b, S::B), (m.a, S::A)].iter().all(|&(c, own)| c == S::IDENTITY || c == own)
+    };
     for &code in CN_G_FORMAT_CODES {
+        let native = sv_vkcore::vk_formats::engine_format_to_vk(code, 0)
+            .unwrap_or_else(|| panic!("code {code:#x} is a 00090C10 switch arm without a shared vk_formats row"));
+        if !identity(native.swizzle) {
+            // A texel buffer view cannot route lanes (e.g. 0x15, BGRA-ordered 10:10:10:2): named refusal.
+            assert!(typed_view(code, 0).is_err(), "code {code:#x} needs a lane route");
+            continue;
+        }
         let view = typed_view(code, 0).unwrap_or_else(|e| panic!("code {code:#x}: {e:#}"));
-        let native = sv_vkcore::vk_formats::engine_format_to_vk(code, 0).unwrap();
         assert_eq!(view, TexelView { stride: native.bytes_per_block, format: Some(native.format) });
         assert_eq!(typed_view(code, 32).unwrap().stride, 32);
     }
     assert_eq!(typed_view(ENGINE_FORMAT_RAW, 0).unwrap(), TexelView { stride: 1, format: None });
-    assert!(typed_view(0x15, 0).is_err(), "not an arm of the switch");
+    assert!(typed_view(0x0F, 0).is_err(), "not an arm of the switch");
     assert!(typed_view(0x01, 0).is_err());
 }
 
