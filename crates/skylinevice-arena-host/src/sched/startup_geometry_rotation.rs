@@ -176,7 +176,10 @@ impl GeometryRotation {
                     && unsafe { title::<u8>(image, *SELECTED + index) } as usize == current
                     && (active == class.replicas[current].base
                         || !rotated && index == 0 && active == 0)
-                    && (packed >> 32) as u32 == class.bytes
+                    // The high dword is the allocation limit. The title lowers it when it
+                    // reserves bytes from the top of a class (0x1200000 -> 0x11F4000 observed for
+                    // class 1, boot r235a); the reservation stays inside the slot.
+                    && (packed >> 32) as u32 <= class.bytes
                     && cursor <= class.bytes
                     && (!reset || cursor == 0),
                 "geometry class {index} stock rotation state changed (reset {reset} rotated {rotated}: capacity {:#x}/{:#x}, replicas {}/{}, selected {}/{current}, active {active:#x} expected {:#x}, packed {packed:#x})",
