@@ -73,6 +73,9 @@ GUARDS = (
 )
 
 
+ACCEL_ALLOC = sym("AllocRetailAccelerationBucketStorageCall")
+ACCEL_ALLOCATOR = sym("AllocRetailRenderBucketAligned256Entry")
+ACCEL_ALLOC_BYTES = "e8f8fe7701"
 SMH_WARM = sym("WarmRetailSmhDrawRecipeTechniques")
 SMH_MAP_COUNT = sym("RetailSmhDrawEffectMapCount")
 SMH_WARM_PROLOGUE = "554889e54157"
@@ -172,6 +175,25 @@ def install_regular_pixel_arm(scene_code, scene_code_rva, app_retarget, read_ins
     t.rel("e9", _pe(SMH_WARM + 6))
     fragment.extend(t.finish())
     patches.append((_pe(SMH_WARM), SMH_WARM_PROLOGUE, entry, b"\xe9"))
+    # r234: ProvisionAccelerationBucketStorage 014A2AA0 sizes each lane's console acceleration
+    # storage with 01375AE0; the size is 0 while PsrProgramsReady (0E7C217D, set only by
+    # InitializeAgcDeviceState) is 0, and the allocator 02C22B80 asserts (INT 41) on size 0.
+    # The console storage does not exist on this build: a zero size yields a null backing
+    # (no allocation); a nonzero size runs stock. Map: target/wk-audit-rtmap/report.md.
+    if read_instructions(_pe(ACCEL_ALLOC), 5) != bytes.fromhex(ACCEL_ALLOC_BYTES):
+        raise ValueError("Unexpected acceleration bucket allocation call at ELF 014A2C83")
+    entry = scene_code_rva + len(scene_code) + len(fragment)
+    t = _Thunk(entry, _pe(ACCEL_ALLOC), ACCEL_ALLOC_BYTES, {})
+    t.code = bytearray()
+    t.emit("4885ff")                     # test rdi, rdi
+    t.rel("0f85", "stock")
+    t.emit("31c0")                       # no console storage: null backing
+    t.rel("e9", _pe(ACCEL_ALLOC + 5))
+    t.at("stock")
+    t.rel("e8", _pe(ACCEL_ALLOCATOR))
+    t.rel("e9", _pe(ACCEL_ALLOC + 5))
+    fragment.extend(t.finish())
+    patches.append((_pe(ACCEL_ALLOC), ACCEL_ALLOC_BYTES, entry, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(fragment)
