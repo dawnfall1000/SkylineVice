@@ -1,0 +1,9 @@
+$$ Data-breakpoint trace for guest heap corruption (run-kyty.ps1 -CdbScript tools/boot/watch-write.cdb).
+$$ Kyty uses access violations for its memory tracking: never break on them.
+sxd av
+sxd ii
+sxn -c "" ch
+sxn ld
+ba w8 0x101dedc018 ".printf \"WATCH1 rip=%p rsp=%p\\n\", @rip, @rsp; r rax,rbx,rcx,rdx,rsi,rdi,r8,r9; dq 0x101dedc000 L4; k 8; gc"
+ba w8 0x101ded0008 ".printf \"WATCH2 rip=%p rsp=%p\\n\", @rip, @rsp; r rax,rbx,rcx,rdx,rsi,rdi,r8,r9; dq 0x101ded0000 L4; k 8; gc"
+g
