@@ -2,7 +2,9 @@
 
 ## Scope and executing base
 
-- **Replaced at the engine:** only the renderer (resources, descriptors, views, command spans, shader/state, GPU memory) and input (native SDL3, `crates/sv-input`). Everything else (kernel, threads, files, libc, audio, save data, system services) runs through the executing base.
+- **Replaced at the engine:** the renderer (resources, descriptors, views, command spans, shader/state, GPU memory), streamed memory and its I/O, and input (native SDL3, `crates/sv-input`). Everything else (kernel, threads, files, libc, audio, save data, system services) runs through the executing base.
+- **Game core is in scope where a replacement touches it.** Replacing part of the renderer or memory changes what the game core sees (allocators and their scopes, resource placement, streaming, frame scheduling, thread state). That part of the core is decompiled and adjusted like renderer code; a core-side failure caused by our replacement is our work, not a reason to route around it.
+- **Static decompilation first.** The renderer and the affected core are mapped by traditional decompilation from the data we have (module map `target/rmap/modules`, names and comments in `_decomp-text/`, the console import boundary `target/rdecomp/agc-callsites.tsv`), fanned out over the agent fleet in chunks with one shared table schema. Boots verify merged work; they are not the discovery method.
 - **Executing base:** moving from AnyPS5 to KytyPS5 (github KytyPS5/KytyPS5, vendored at `third_party/KytyPS5`, pinned `d3e3251`; in progress, not yet in this tree). AnyPS5 (`external/AnyPS5`) remains the base until the switch lands. This is private educational use, so upstream licensing does not constrain how the base is used. Boundary inventory: `target/wk-r71-kytybound/{boundary.tsv,kyty-execution.md}` (730 imports: 475 real, 42 stub, 213 missing in Kyty). See [executing base](docs/executing-base.md).
 - **Boot and discovery:** see [boot how-to](docs/boot-howto.md), [discovery boots](docs/discovery-boots.md), and [PROGRESS.md](PROGRESS.md) for the stop log.
 
@@ -62,6 +64,7 @@ Maintain a named IDA database per build. Keep PS5 findings in `_decomp/ps5-retai
 
 - Give every newly identified engine function, global, table, and relevant instruction site a descriptive name at its verified address. Apply recovered types and field names when the layout is established. Preserve existing meaningful names and add the new role or alias in a repeatable comment.
 - Record the evidence and its limits next to the named object. For an inferred identity, record the candidate role as an inference. For findings in a DLL or shader, use its own address space and cross-reference the verified title call or dispatch site.
+- The database is a build product; the knowledge lives as text in git (`_decomp-text/ps5-retail`: names, comments, types; tools `tools/ida/export-db`). Agents contribute name tables (`va, name, kind, comment`) and never write a database; read-only queries go through the pooled copies (`tools/ida/query/qpool.sh`). After each applied batch the export is refreshed and committed.
 - Coordinate a single writer to the canonical database. Check the build identity and original bytes, preserve existing analyst work, save, then verify the names and comments by reopening the database. A report, TSV, private IDA copy, or Ghidra label alone does not complete an addressable finding.
 
 ## Native world streaming
