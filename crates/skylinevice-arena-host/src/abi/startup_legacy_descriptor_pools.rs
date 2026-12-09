@@ -229,6 +229,34 @@ pub(crate) fn create_legacy_descriptor_pools(guest: &mut impl PoolGuest) -> Resu
     Ok((texture, buffer))
 }
 
+/// Run the title's own packet-size cache `CacheDcbEventPacketSizes` (ELF 03E47C10, r261) once.
+/// Stock calls it from `InitializeAgcDeviceState` (08517CA0), which never runs here; it takes no
+/// arguments, touches no console context and only calls ten `sceAgc*GetSize` imports, so the stock
+/// code simply runs. It is the only writer of the nine packet-size words that 58 title functions
+/// read for command-space reservation. No guard on the values.
+///
+/// # Safety
+/// `pe_base` must be the attached title image base with Kyty's AGC imports bound, called on the
+/// renderer worker before any title frame code runs.
+pub(crate) unsafe fn cache_dcb_event_packet_sizes(pe_base: usize) {
+    let at = |va: usize| pe_base + 0x10000 + va;
+    // SAFETY: stock function, SysV ABI, no arguments (prologue verified by the symbol row).
+    unsafe {
+        let run = std::mem::transmute::<usize, unsafe extern "sysv64" fn()>(at(sv_core::sym!("CacheDcbEventPacketSizes")));
+        run();
+    }
+    // SAFETY: title data cells inside the mapped image.
+    let u16_at = |va: usize| unsafe { (at(va) as *const u16).read_unaligned() };
+    sv_core::startup_guard_log::log_now(&format!(
+        "SkylineVice AGC packet sizes cached by title CacheDcbEventPacketSizes (03E47C10): EventWrite7={} EventWrite15={} EventWrite16={} StallParser={} AcquireMem={} CondExec={} Jump={} QueueEndOfPipeAction={} Rewind={}",
+        u16_at(sv_core::sym!("DcbEventWriteSizeType7")), u16_at(sv_core::sym!("DcbEventWriteSizeType15")),
+        u16_at(sv_core::sym!("DcbEventWriteSizeType16")), u16_at(sv_core::sym!("DcbStallCommandBufferParserSize")),
+        u16_at(sv_core::sym!("DcbAcquireMemPacketSize")), u16_at(sv_core::sym!("DcbCondExecPacketSize")),
+        u16_at(sv_core::sym!("DcbJumpPacketSize")), u16_at(sv_core::sym!("DcbQueueEndOfPipeActionSize")),
+        u16_at(sv_core::sym!("DcbRewindPacketSize"))
+    ));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

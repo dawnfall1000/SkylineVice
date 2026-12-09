@@ -4094,6 +4094,9 @@ pub unsafe extern "sysv64" fn skylinevice_reserve_post_device_ranges(
         let (pe_base, _) = sv_core::startup_core_win32::title_image().context("title image is not attached")?;
         let mut guest = startup_legacy_descriptor_pools::LiveGuest { pe_base };
         startup_legacy_descriptor_pools::create_legacy_descriptor_pools(&mut guest)?;
+        // r261: the title packet-size cache (stock caller 08517CA0), once, before any frame code.
+        // SAFETY: image attached, AGC imports bound, on the renderer worker.
+        unsafe { startup_legacy_descriptor_pools::cache_dcb_event_packet_sizes(pe_base) };
         WORKER_CONTEXT.with_borrow_mut(|context| context.ranges_reserved = true);
         Ok(())
     })
