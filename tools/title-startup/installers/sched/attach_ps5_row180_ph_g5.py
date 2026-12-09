@@ -1,22 +1,17 @@
-"""Checked row 180 post-hair G5 cuts after cut rework phase 2 (p2/phg45).
+"""Checked row 180 post-hair G5 reader guards after the C25 producer cuts were deleted (r341/g5del).
 
-Only C25 keeps producer cuts (8 call sites, enclosing return word 064E8D2D):
-`startup_c25_post_admission` (another family) refuses unless the eight C25
-cells are null and owned by G5. Each cut is a JMP detour that saves the
-original register frame and calls `skylinevice_row180_ph_g5_cut(image, site,
-frame, rbp, rbx, r13)`; 0 replays the stock call with its original return
-word and stack arguments, 1 (native) and 3 (native allocation failed) resume
-after the call with RAX = 0, anything else is a focused UD2. The C25 teardown
-loads (`_TEARDOWN`) retire the cell and replay the load.
+The eight C25 producer calls in `064D2A90` (`064D864B/8683/86B7/86F0/8718/876A/87A3/880E`)
+are stock bytes: they reach the shared owners (`025D58D0` grid roots, `0135DB40` raw views,
+structured child `014C9990`) by their arguments, and the C25 cells hold real engine records.
+`install_row180_ph_g5` still checks the original bytes of those windows and refuses to attach
+over a build where they differ (`C25_PRODUCER_CALLS`), but patches nothing there.
 
-Every other former G5 producer (C15, C20, C22, C24, C27, C29 and the 025D3360
-triple callers) runs stock through the shared primitive owners. Their teardown
-loads and the reader guards whose continuation stays on the CPU are gone; the
-reader guards in front of a console continuation (AGC import or the legacy
-context fs:[0]-0x28; static scan target/wk-p2-phg45/sites.tsv) stay and
-`skylinevice_row180_ph_g5_status` answers them from the record in the cell.
-053B9DD0 (triple destructor) keeps one hook that ends the CS 1409 water
-readback receipts of the destroyed ring shell.
+What remains patched: the reader guards in front of a console continuation (AGC import or the
+legacy context fs:[0]-0x28; static scan target/wk-p2-phg45/sites.tsv). Each guard asks
+`skylinevice_row180_ph_g5_status(image, cell)`, which answers from the record in the cell
+(NATIVE when a shared owner holds its native half), and replays the load when it is STOCK.
+053B9DD0 (triple destructor) keeps one hook that ends the CS 1409 water readback receipts of
+the destroyed ring shell.
 
 Run as a script for a byte-check preflight: it applies the installer to an
 in-memory copy of a PE with placeholder IAT slots and writes a JSON report.
@@ -38,20 +33,18 @@ if str(_SV_START) not in _SV_sys.path:
 from installers.symbols import sym
 import struct
 
-from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
-    "cut": b"skylinevice_row180_ph_g5_cut",
-    "retire": b"skylinevice_row180_ph_g5_retire",
     "retire_shell": b"skylinevice_row180_ph_g5_retire_shell",
     "status": b"skylinevice_row180_ph_g5_status",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-# (ELF call site, original `call rel32`). Same set as ROWS in
-# startup_row180_ph_g5.rs (checked by test_ps5_row180_ph_g5.py).
-_CUTS = (
+# The eight C25 producer calls of 064D2A90, check-only (stock bytes after attach):
+# (ELF call site, original `call rel32`, callee). Targets: 025D58D0 grid root x2,
+# 014C9990 structured child x4, 0135DB40 raw view x2.
+C25_PRODUCER_CALLS = (
     (sym("Row180PhG5CutsAnchor37"), "e880d20ffc"),
     (sym("Row180PhG5CutsAnchor38"), "e848d20ffc"),
     (sym("Row180PhG5CutsAnchor39"), "e8d412fffa"),
@@ -61,7 +54,6 @@ _CUTS = (
     (sym("Row180PhG5CutsAnchor43"), "e8e811fffa"),
     (sym("Row180PhG5CutsAnchor44"), "e87d11fffa"),
 )
-CUT_SITES = [site for site, _ in _CUTS]
 
 # (ELF load, original bytes, guest cell): every direct RIP qword load of a
 # withheld cell outside the producer spans, from a whole-image scan of the
@@ -100,13 +92,8 @@ _READS = (
     (sym("Row180PhG5ReadsAnchor105"), "488b05f889340c", sym("Row180PhG5ReadsGlobal104")),
     (sym("Row180PhG5ReadsAnchor107"), "488b159989340c", sym("Row180PhG5ReadsGlobal108")),
     (sym("Row180PhG5ReadsAnchor109"), "488b151f89340c", sym("Row180PhG5ReadsGlobal108")),
-    (sym("Row180PhG5ReadsAnchor111"), "488b15b4a7240c", sym("Row180PhG5ReadsGlobal100")),
-    (sym("Row180PhG5ReadsAnchor113"), "488b159ea7240c", sym("Row180PhG5ReadsGlobal104")),
     (sym("Row180PhG5ReadsAnchor115"), "488b158a2cc80b", sym("Row180PhG5ReadsGlobal108")),
     (sym("Row180PhG5ReadsAnchor117"), "488b15452cc80b", sym("Row180PhG5ReadsGlobal108")),
-    (sym("Row180PhG5ReadsAnchor119"), "46488b0d6236c70b", sym("Row180PhG5ReadsGlobal120")),
-    (sym("Row180PhG5ReadsAnchor121"), "46488b0d1836c70b", sym("Row180PhG5ReadsGlobal122")),
-    (sym("Row180PhG5ReadsAnchor123"), "46488b0dce35c70b", sym("Row180PhG5ReadsGlobal124")),
     (sym("Row180PhG5ReadsAnchor125"), "488b152b0ec70b", sym("Row180PhG5ReadsGlobal108")),
     (sym("Row180PhG5ReadsAnchor127"), "488b15ec0dc70b", sym("Row180PhG5ReadsGlobal108")),
     (sym("Row180PhG5ReadsAnchor129"), "488b15a23da40b", sym("Row180PhG5ReadsGlobal130")),
@@ -171,20 +158,6 @@ _READS = (
     (sym("Row180PhG5ReadsAnchor249"), "488b05ebb3a305", sym("Row180PhG5ReadsGlobal134")),
 )
 
-# Stock teardown loads: retire the cell's native resources, then replay the
-# load (which reads the null the guest always held, so the stock release is
-# skipped by its own null test; 00C95770 and 01BCDF60 also test RDI).
-_TEARDOWN = (
-    (sym("Row180PhG5TeardownAnchor285"), "488b3da0370c06", sym("Row180PhG5ReadsGlobal100")),
-    (sym("Row180PhG5TeardownAnchor303"), "488b3daaea0b06", sym("Row180PhG5ReadsGlobal104")),
-    (sym("Row180PhG5TeardownAnchor305"), "488b1d46ea0b06", sym("Row180PhG5ReadsGlobal56")),
-    (sym("Row180PhG5TeardownAnchor307"), "488b1df0e90b06", sym("Row180PhG5ReadsGlobal58")),
-    (sym("Row180PhG5TeardownAnchor309"), "488b3d72e90b06", sym("Row180PhG5ReadsGlobal120")),
-    (sym("Row180PhG5TeardownAnchor311"), "488b3d5ee90b06", sym("Row180PhG5ReadsGlobal122")),
-    (sym("Row180PhG5TeardownAnchor313"), "488b3d4ae90b06", sym("Row180PhG5ReadsGlobal124")),
-    (sym("Row180PhG5TeardownAnchor315"), "488b3d46e90b06", sym("Row180PhG5ReadsGlobal108")),
-)
-
 # Check-only windows: callee prologues, the enclosing call sites that define
 # the admitted return words, and the stock failure arms.
 _ANCHORS = (
@@ -223,11 +196,11 @@ _ANCHORS = (
 
 # Corruption-test samples (tests/preflight).
 _SHELL_DESTROY = (sym("DestroyGridTripleViewsBeforeRoots"), "554889e55350")  # rbp frame; push rbx; push rax
-_SAMPLES = (sym("Row180PhG5CutsAnchor37"), sym("Row180PhG5TeardownAnchor315"), sym("Row180PhG5ReadsAnchor141"), _SHELL_DESTROY[0])
+_SAMPLES = (sym("Row180PhG5ReadsAnchor45"), sym("Row180PhG5ReadsAnchor141"), _SHELL_DESTROY[0])
 
 
 def detour_count():
-    return len(_CUTS) + len(_READS) + len(_TEARDOWN) + 1
+    return len(_READS) + 1
 
 
 def sample_windows():
@@ -256,45 +229,8 @@ def install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.emit(b"\xbe" + struct.pack("<I", cell))
         t.call(name)
 
-    for site, original in _ANCHORS:
+    for site, original in _ANCHORS + C25_PRODUCER_CALLS:
         check(site, original)
-
-    for site, original in _CUTS:
-        t = begin(site, original)
-        # RDX = saved-register frame (spill pointer), then the SysV arguments:
-        # RDI image, ESI site, RCX = original RBP, R8 = RBX (shell), R9 = R13 (index).
-        t.emit("488b942400020000")
-        t.image()
-        t.emit(b"\xbe" + struct.pack("<I", site))
-        t.emit("4889e9")
-        t.emit("4989d8")
-        t.emit("4d89e9")
-        t.call("cut")
-        t.emit("83f801")
-        t.rel("0f84", "native")
-        t.emit("83f803")
-        t.rel("0f84", "native")
-        t.emit("85c0")
-        t.rel("0f85", "reject")
-        t.restore()
-        # Original return word and stack arguments, not a call from the thunk.
-        stock = _StockCall(t.base + len(t.code))
-        stock.stock_call(site, t.original)
-        t.emit(stock.code)
-        t.at("native")
-        t.restore()
-        t.emit("b800000000")  # the stock store publishes a null guest object
-        t.resume()
-        fragment.extend(t.finish())
-
-    for site, original, cell in _TEARDOWN:
-        t = begin(site, original)
-        by_cell(t, cell, "retire")
-        t.emit("83f801")
-        t.rel("0f87", "reject")
-        t.restore()
-        t.replay(len(t.original) - 4, len(t.original))
-        fragment.extend(t.finish())
 
     for site, original, cell in _READS:
         t = begin(site, original)
@@ -378,8 +314,7 @@ def _preflight():
         "input": str(args.input),
         "input_sha256": hashlib.sha256(args.input.read_bytes()).hexdigest(),
         "anchors": len(_ANCHORS),
-        "cuts": len(_CUTS),
-        "teardown_loads": len(_TEARDOWN),
+        "c25_producer_calls_checked": len(C25_PRODUCER_CALLS),
         "reader_guards": len(_READS),
         "detours": patched,
         "chained_to_existing_detours": [
@@ -393,7 +328,7 @@ def _preflight():
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"verified {len(_ANCHORS)} anchors and {patched} detours "
-          f"({len(_CUTS)} cuts, {len(_TEARDOWN)} teardown, {len(_READS)} readers); "
+          f"({len(_READS)} readers, 0 producer cuts); "
           f"fragment {len(scene_code)} bytes")
 
 
