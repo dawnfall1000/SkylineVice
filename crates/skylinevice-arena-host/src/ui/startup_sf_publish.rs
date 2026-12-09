@@ -656,6 +656,9 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
             // r23-p5: UI mesh-cache page mirror (frame = preserved R15 batch / unused).
             7 => crate::startup_ui_cache_mirror::publish_after_miss(image, regs, frame)?,
             8 => crate::startup_ui_cache_mirror::withdraw_on_retire(image, *regs.add(F_RDI))?,
+            // r249: the secondary texture bind 01A21919 (13) and its completion
+            // 01A2191E (14) are recorded for the null-context route only.
+            13 | 14 => null_texture::tap(&null_texture::Raw, op, frame, *regs.add(F_RDI), *regs.add(F_RSI) as u32),
             1..=4 | 9..=12 => {
                 // r124: the null-context route records its texture bind here
                 // (the live-context capture below never exists for it).

@@ -34,8 +34,14 @@ SITES = (
     (sym("SfPublishSitesAnchor13"), "c5f96ec3498d948ea8e60100", None),  # both scalar-copy tails (op 10)
     (sym("SfPublishSitesAnchor14"), "c4e3310ca0e001000008", None), # selected CPU clip and four live XMM inputs
     (sym("SfPublishSitesAnchor15"), "e8ffd4ffff", sym("SfPublishSitesSite16")), # projective constant id 0x16, 16 floats
+    # r249: the second 01A22D20 call of 01A1FFA0 (block 01A21896..01A21961, run for
+    # technique 6 after the fill bind 01A204F2): RDI = [HAL+9B98] (the secondary
+    # texture), ESI = first slot movsx [[[HAL+2570]+10]+0E6]. Op 13 records the bind,
+    # op 14 (01A2191E) its completion; both only for the null-context route.
+    (sym("BindRetailScaleformSecondaryTexturePlanes"), "e802140000", sym("SfPublishSitesSite8")),  # secondary wrapper (RDI)
+    (sym("CaptureScaleformCompletedSecondaryTextureBind_inline"), "410fb6cd498b4628", None),  # completed secondary (op 14)
 )
-OP_IDS = (0, 1, 2, 3, 4, 9, 10, 11, 12)
+OP_IDS = (0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 14)
 WINDOWS = tuple((va, raw) for va, raw, _ in SITES)
 ANCHORS = (
     (sym("DrawPreparedViewportRingBatchCall"), "e8bed65001"),           # viewport parent / return 005128E2
