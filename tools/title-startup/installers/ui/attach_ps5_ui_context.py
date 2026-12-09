@@ -407,21 +407,53 @@ def _unlock_bridge(t, va, slot):
     t.rel("e9", "reject")
 
 
+VCALL_TARGET_OP = 4
+
+
+class _StockVcallThunk(_Thunk):
+    """r333: an item vcall frontier has no refusal arm: the thunk ends in the
+    stock call for every target, so finish() emits no reject block / UD2."""
+
+    def finish(self):
+        for offset, target in self.fixups:
+            if isinstance(target, str):
+                target = self.labels[target]
+            struct.pack_into("<i", self.code, offset, target - self.base - offset - 4)
+        return self.code
+
+
+def _vcall_tail(t, va, targets):
+    """Guest RAX is the call target. Listed complex-mesh targets replay stock
+    silently (their native cuts own them); any other target is logged once per
+    (site, target) through op 4 (rcx = target) and replays stock as well."""
+    t.emit("4c8b9c2400020000")                            # guest GPR spill
+    t.emit("498b4340")                                    # guest RAX
+    for target in targets:
+        t.rel("488d0d", target + SHIFT)
+        t.emit("4839c8")
+        t.rel("0f84", "stock")
+    if "frontier_log" in t.iats:
+        t.emit("4889c1")                                  # mov rcx,rax (target)
+        t.emit(b"\xba" + struct.pack("<I", va) + b"\xbe" + struct.pack("<I", VCALL_TARGET_OP))
+        t.image()
+        t.call("frontier_log")
+    t.at("stock")
+    t.restore()
+    t.replay()
+
+
 def build_null_frontier(base, row, *, hal_reg="rbx", log_iat=None):
     """r99: a frontier scoped only by the null console context [HAL+9BA0]."""
     va, original, kind, arg = row
-    t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
+    iats = {} if log_iat is None else {"frontier_log": log_iat}
+    t = (_StockVcallThunk if kind == "vcall" else _Thunk)(base, va + SHIFT, original, iats)
     t.emit({"rbx": "4883bba09b000000", "r14": "4983bea09b000000"}[hal_reg])
     t.rel("0f85", "stock")
+    if kind == "vcall":
+        _vcall_tail(t, va, arg)
+        return t
     if kind == "unlock":
         _unlock_bridge(t, va, arg)
-    elif kind == "vcall":
-        t.emit("4c8b9c2400020000")                            # guest GPR spill
-        t.emit("498b4340")                                    # guest RAX
-        for target in arg:
-            t.rel("488d0d", target + SHIFT)
-            t.emit("4839c8")
-            t.rel("0f84", "stock")
     t.rel("e9", "reject")
     t.at("stock")
     t.restore()
@@ -706,22 +738,10 @@ def _ring_scope(t):
 def build_ring_vcall(base, row, *, log_iat=None):
     """r78: admit an indirect ring call only for the mapped item methods."""
     va, original, targets = row
-    t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
+    t = _StockVcallThunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
     _ring_scope(t)
-    # The thunk prologue clobbered RAX: read the guest's from the GPR spill
-    # (r11, r10, r9, r8, rdi, rsi, rdx, rcx, rax).
-    t.emit("4c8b9c2400020000")                            # mov r11,[rsp+0x200]
-    t.emit("498b4340")                                    # mov rax,[r11+0x40]
-    for target in targets:
-        t.rel("488d0d", target + SHIFT)                   # lea rcx,[target]
-        t.emit("4839c8")                                  # cmp rax,rcx
-        t.rel("0f84", "stock")
-    t.rel("e9", "reject")
-    t.at("stock")
-    t.restore()
-    t.replay()
-    if log_iat is not None:
-        _log_frontier(t, va)
+    # The thunk prologue clobbered RAX: read the guest's from the GPR spill.
+    _vcall_tail(t, va, targets)
     return t
 
 
