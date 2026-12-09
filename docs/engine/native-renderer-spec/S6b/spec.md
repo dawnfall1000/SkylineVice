@@ -94,3 +94,7 @@ Minimum for the *first* world frame (geometry visibly lit): **T0 + T1 + T2 (ligh
 - G-S6b-1: runtime values of the 55 gate globals (`gates_initial.json` lists addresses and the pass-list sequence ids that depend on them). One normal boot witness at the first job record resolves T3.
 - G-S6b-2: per-row FXDB technique names need selector literal/global values (`byte_BF0E730`, `DeferredTiledPixelTechniqueSelector`, `g_weatheringSelector0`, ...): add them to the S6 census, then join effect+selector+variant to FXDB stage ids (S6 spec method).
 - G-S6b-3: 37 rows have no pseudo-C and 58 rows are weak-labelled; re-label with IDA containing-range and xrefs before use.
+
+## Runtime gate values (boot r350a, 2026-12-09)
+
+Sampled 8 times from RenderRetailRegularCallback (every 150th frame) on the integrated build; samples 6-8 are after world init. 23 of 55 gate globals are nonzero, e.g. g_retailSrMasterEnable 0B3F3DD4 = 0x10101 (SR tier enabled), BF6DD20/BF6DD24 = 0xde4f (async compute bits), 0A912C54 = 1, BE4602C = 1. Full values: gates_runtime_r350a.json. Closes gate G-S6b-1 for the loading phase; in-world values may still change.
