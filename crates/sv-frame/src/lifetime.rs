@@ -440,9 +440,11 @@ mod tests {
         assert_eq!(dropped.load(Ordering::SeqCst), 1);
     }
 
+    // Fields drop in declaration order. A real view destroys its VkImageView in Drop::drop, which runs
+    // before its fields (the root lease) are released; `_me` first models that.
     struct View {
-        _root: Arc<Probe>,
         _me: Probe,
+        _root: Arc<Probe>,
     }
 
     #[test]
@@ -451,7 +453,7 @@ mod tests {
             let log = Arc::new(Mutex::new(Vec::new()));
             let counter = Arc::new(AtomicUsize::new(0));
             let root = Arc::new(Probe { dropped: counter.clone(), order: Some((log.clone(), "root")) });
-            let view = Arc::new(View { _root: root.clone(), _me: Probe { dropped: counter.clone(), order: Some((log.clone(), "view")) } });
+            let view = Arc::new(View { _me: Probe { dropped: counter.clone(), order: Some((log.clone(), "view")) }, _root: root.clone() });
             let mut roots = LeaseRegistry::new("roots");
             let mut views = LeaseRegistry::new("views");
             roots.publish(1, root);

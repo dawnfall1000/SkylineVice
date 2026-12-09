@@ -828,7 +828,8 @@ mod tests {
             assert!(depth_class(f), "{f}");
             assert_eq!(decode_range(u64::MAX, &texture(1, 1, f)).unwrap().aspect, AspectClass::DepthStencil);
         }
-        for f in [0u8, 19, 21, 0x1c, 0x37, 0x38, 117] {
+        // 55 (0x37) is depth: bit 55 of the 0023F890 mask 0x80010000100000 (bits 20, 40, 55).
+        for f in [0u8, 19, 21, 0x1c, 0x38, 117] {
             assert!(!depth_class(f), "{f}");
         }
     }
