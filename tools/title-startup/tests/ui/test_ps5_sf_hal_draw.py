@@ -122,7 +122,7 @@ def ring(elf):
         assert elf.read(target, 4) == bytes.fromhex('837a2c00'), hex(target)
     for row in ui.RING_VCALLS:
         t = ui.build_ring_vcall(0x0F00_0000, row, log_iat=0x0E00_0000)
-        assert bytes(t.finish()).endswith(b'\x0f\x0b')
+        assert b'\x0f\x0b' not in bytes(t.finish())   # r333: stock for every target
     return len(ui.RING_FRONTIERS) + len(ui.RING_VCALLS)
 
 

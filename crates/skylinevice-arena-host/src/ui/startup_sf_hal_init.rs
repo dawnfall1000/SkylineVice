@@ -69,6 +69,9 @@ pub(crate) const OP_PARAMS: u32 = 1;
 pub(crate) const OP_FRONTIER: u32 = 2;
 /// r101: the flush/ring cache-unlock vcalls (`[HAL+FD8]` / `[HAL+FE0]` vt+10).
 pub(crate) const OP_UNLOCK: u32 = 3;
+/// Item emit/prepare vcall whose target is not a complex-mesh method: logged
+/// once per (site, target), then the thunk runs the stock call (no refusal arm).
+pub(crate) const OP_VCALL_TARGET: u32 = 4;
 
 /// Title identities resolved for one image (live = image + ELF VA + 0x10000).
 #[derive(Clone, Copy, Debug)]
@@ -175,15 +178,15 @@ pub(crate) fn frontier_labels() -> [(usize, &'static str); 20] {
         (sym!("DispatchRetailUiPreparedPrimitiveDraw"), "nonempty prepared draw 00513FC3 -> 01A1FFA0 (no native draw owner yet)"),
         (sym!("UiContextRingFrontiersAnchor40"), "64-byte state stack push"),
         (sym!("UiContextRingFrontiersAnchor42"), "transform record replay"),
-        (sym!("UiContextRingFrontiersAnchor44"), "arbitrary ring draw vcall"),
+        (sym!("UiContextRingFrontiersAnchor44"), "ring item emit vcall"),
         (sym!("UiContextRingFrontiersAnchor45"), "full/grow ring drain"),
-        (sym!("UiContextRingFrontiersAnchor47"), "arbitrary ring prepare vcall"),
+        (sym!("UiContextRingFrontiersAnchor47"), "ring item prepare vcall"),
         (sym!("UiContextRingFrontiersAnchor48"), "ring mesh cache unlock +FD8 refused"),
         (sym!("UiContextRingFrontiersAnchor49"), "ring glyph cache unlock +FE0 refused"),
         (sym!("UiContextRingFrontiersAnchor50"), "follow-up ring draw vcall"),
         (sym!("SfHalFlushRetryPrepare"), "batch flush 005126D0 retry prepare vcall (cache full, wait=1)"),
-        (sym!("SfHalFlushItemEmitVcall"), "batch flush 005126D0 item emit vcall that is not the complex-mesh emit"),
-        (sym!("SfHalFlushItemPrepareVcall"), "batch flush 005126D0 item prepare vcall that is not the complex-mesh prepare"),
+        (sym!("SfHalFlushItemEmitVcall"), "batch flush 005126D0 item emit vcall"),
+        (sym!("SfHalFlushItemPrepareVcall"), "batch flush 005126D0 item prepare vcall"),
         (sym!("SfHalFlushFollowUpDrawVcall"), "batch flush 005126D0 follow-up draw vcall"),
         (sym!("SfHalFlushAuxCallbackFd8"), "batch flush 005126D0 nonnull auxiliary callback +FD8"),
         (sym!("SfHalFlushAuxCallbackFe0"), "batch flush 005126D0 nonnull auxiliary callback +FE0"),
@@ -294,6 +297,8 @@ fn params(image: usize, mesh: usize) -> Result<u32> {
 /// * op 2 (ordered ring frontier): RSI = ELF site. Logs, returns 2 (stop).
 /// * op 3 (cache unlock, r101): RSI = ELF site, RDX = HAL. 1 runs the stock
 ///   unlock vcall, 2 = named refusal (logged) and UD2.
+/// * op 4 (item vcall, r333): RDX = ELF site, RCX = guest call target. Logs
+///   once per (site, target); the thunk always runs the stock call.
 ///
 /// # Safety
 /// Only the byte-checked thunks call this, with live title pointers.
@@ -305,6 +310,7 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_init(image: usize, op: u32, obj
             OP_PARAMS => params(image, object),
             OP_UNLOCK => unlock(image, object, arg),
             OP_FRONTIER => Ok(frontier(object)),
+            OP_VCALL_TARGET => Ok(vcall_target(image, object, arg)),
             _ => bail!("unknown sf-hal operation {op}"),
         }
     });
@@ -439,6 +445,20 @@ fn unlock(image: usize, site: usize, hal: usize) -> Result<u32> {
 pub(crate) fn frontier_stops(site: usize) -> bool {
     use sv_core::sym;
     [sym!("SfHalComplexEmitFilterCall"), sym!("SfHalComplexEmitFilterPopCall")].contains(&site)
+}
+
+/// Op 4: an item vcall frontier (flush/ring emit or prepare) reached a target
+/// other than the complex-mesh methods; the thunk replays the stock call
+/// whatever this returns. `target` is the guest absolute call target.
+fn vcall_target(image: usize, site: usize, target: usize) -> u32 {
+    let elf = target.wrapping_sub(image + 0x10000);
+    sv_core::startup_guard_log::observe_once("sf-hal item vcall target", (site as u64) << 32 ^ elf as u64, || {
+        format!(
+            "ELF {site:08X}: {} -> target ELF {elf:08X}, not a complex-mesh method (no native cut); runs stock",
+            frontier_label(site)
+        )
+    });
+    NATIVE
 }
 
 /// Op 2: every other ordered-UI frontier is stock CPU code that runs on (r125).
