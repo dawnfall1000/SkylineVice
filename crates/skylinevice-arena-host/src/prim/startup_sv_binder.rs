@@ -404,6 +404,8 @@ pub(crate) struct BindPlan {
     title_image: Option<usize>,
     /// Valid only for an externally attested shader with one draw-uniform index.
     uniform_sampler: Option<(u16, u32, state::SamplerSpec)>,
+    /// r321: user dwords whose published value is a bank sampler id: (stage, dword, id, spec).
+    bank_samplers: Vec<(vk::ShaderStageFlags, u16, u32, state::SamplerSpec)>,
     /// A textured UI plan that reads its images by texel fetch: no sampler index, no sampler binding.
     sampler_less_textured: bool,
     /// Scaleform's existing vertex lowerer takes two clip and two UV rows.
@@ -472,7 +474,7 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
             }
         }
     }
-    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, sampler_less_textured: false, ui_vertex_rows: None };
+    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None };
     let mut by_slot: BTreeMap<(u8, u8, u16, u16), usize> = BTreeMap::new();
     let mut push_offset = 0u32;
     for stage in stages {
@@ -647,7 +649,7 @@ impl BindPlan {
         owner_claims: Vec<(vk::ShaderStageFlags, String)>,
         value_dwords: Vec<(vk::ShaderStageFlags, u16)>,
     ) -> Self {
-        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, sampler_less_textured: false, ui_vertex_rows: None }
+        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None }
     }
 }
 
@@ -674,12 +676,36 @@ impl BindPlan {
         Ok(())
     }
 
+    /// r321 (G3): the Scaleform null-context draw publishes `[HAL+9B60]` words from
+    /// `[HAL+9B50]` into consecutive user dwords from the pass value base
+    /// (01A1FFA0.c:1562-1637); every word a bind stores there is a bank sampler id
+    /// (01A1FFA0.c:779, :1443, 08CF5660.c:28). The caller attests which planned user
+    /// dwords carry such an id; each indexed bank element gets that id's sampler. Any
+    /// stage may read the bank (stock publishes the same words to VS and PS).
+    pub(crate) fn set_bank_samplers(&mut self, samplers: Vec<(vk::ShaderStageFlags, u16, u32, state::SamplerSpec)>) -> Result<()> {
+        ensure!(self.uniform_sampler.is_none() && self.bank_samplers.is_empty() && !self.sampler_less_textured, "bind plan already textured");
+        ensure!(!samplers.is_empty(), "no user dword indexes the global sampler bank");
+        for source in [Source::GlobalSamplers, Source::GlobalSamplerCount] {
+            ensure!(self.bindings.iter().any(|b| b.source == source), "bank samplers without a planned {source:?} binding");
+        }
+        for (i, &(stage, dword, id, spec)) in samplers.iter().enumerate() {
+            ensure!(id < state::SAMPLER_SLOTS, "bank sampler id {id} of {stage:?} user dword {dword} is outside the bank");
+            ensure!(self.value_dwords.contains(&(stage, dword)), "{stage:?} user dword {dword} is not a planned scalar value {:?}", self.value_dwords);
+            for &(other_stage, other_dword, other_id, other_spec) in &samplers[..i] {
+                ensure!((other_stage, other_dword) != (stage, dword), "{stage:?} user dword {dword} attested twice");
+                ensure!(other_id != id || other_spec == spec, "bank sampler id {id} attested with two specs");
+            }
+        }
+        self.bank_samplers = samplers;
+        Ok(())
+    }
+
     /// r302: attest a textured plan whose lowered program reads its sampled images by texel
-    /// fetch (`OpImageFetch`): no user value dword, no global sampler bank and no SAMPLER /
-    /// COMBINED_IMAGE_SAMPLER binding in the reflection. Anything else refuses.
+    /// fetch (`OpImageFetch`): no global sampler bank and no SAMPLER / COMBINED_IMAGE_SAMPLER
+    /// binding in the reflection. r321: scalar user dwords are plain values the caller
+    /// supplies through `values` (`push` refuses one without a value). Anything else refuses.
     pub(crate) fn set_sampler_less_textured(&mut self) -> Result<()> {
-        ensure!(self.uniform_sampler.is_none() && !self.sampler_less_textured, "bind plan already textured");
-        ensure!(self.value_dwords.is_empty(), "sampler-less textured plan has user value dwords {:?}", self.value_dwords);
+        ensure!(self.uniform_sampler.is_none() && self.bank_samplers.is_empty() && !self.sampler_less_textured, "bind plan already textured");
         let sampler_like = |b: &PlannedBinding| matches!(b.source, Source::GlobalSamplers | Source::GlobalSamplerCount)
             || matches!(b.ty, vk::DescriptorType::SAMPLER | vk::DescriptorType::COMBINED_IMAGE_SAMPLER);
         ensure!(!self.bindings.iter().any(sampler_like), "sampler-less textured plan reflects a sampler binding");
@@ -688,7 +714,7 @@ impl BindPlan {
     }
 
     pub(crate) fn set_ui_vertex_rows(&mut self, rows: [u8; 64]) -> Result<()> {
-        ensure!(self.ui_vertex_rows.is_none() && (self.uniform_sampler.is_some() || self.sampler_less_textured), "not a textured UI bind plan");
+        ensure!(self.ui_vertex_rows.is_none() && (self.uniform_sampler.is_some() || !self.bank_samplers.is_empty() || self.sampler_less_textured), "not a textured UI bind plan");
         let [fragment] = self.stages.as_mut_slice() else { bail!("not a fragment-only plan") };
         ensure!(fragment.flags == vk::ShaderStageFlags::FRAGMENT && fragment.push_offset == 0
             && 4 * fragment.push_dwords <= 64, "fragment push range cannot follow the UI vertex rows");
@@ -1350,12 +1376,34 @@ fn signature(plan: &BindPlan) -> Signature {
 /// cannot carry an earlier draw's sampler. A draw-uniform plan reads only the
 /// element its pushed index selects: that published slot is re-validated under
 /// the registry lock and fills every element, without claiming other stock slots.
+///
+/// r321: a plan with attested bank samplers (`set_bank_samplers`) gets, per attested
+/// id, that id's sampler at its element; every other element holds the first attested
+/// sampler so each element of the statically used array is a valid descriptor
+/// (VUID-vkCmdDrawIndexed-None-08114). No element falls back to the stock bank.
 fn draw_sampler_bank(
     plan: &BindPlan,
     values: &impl Fn(vk::ShaderStageFlags, u16) -> Option<u32>,
-    selected: impl FnOnce(u32, &state::SamplerSpec) -> Result<vk::Sampler>,
+    mut selected: impl FnMut(u32, &state::SamplerSpec) -> Result<vk::Sampler>,
     stock: impl FnOnce() -> Result<Arc<[vk::Sampler]>>,
 ) -> Result<Arc<[vk::Sampler]>> {
+    if !plan.bank_samplers.is_empty() {
+        let mut by_id: Vec<(u32, vk::Sampler)> = vec![];
+        for &(stage, dword, id, spec) in &plan.bank_samplers {
+            ensure!(values(stage, dword) == Some(id), "global sampler selection differs from the pushed {stage:?} user dword {dword}");
+            if by_id.iter().any(|&(known, _)| known == id) {
+                continue;
+            }
+            let sampler = selected(id, &spec)?;
+            ensure!(sampler != vk::Sampler::null(), "published sampler ID {id} has no native handle");
+            by_id.push((id, sampler));
+        }
+        let fill = by_id[0].1;
+        return Ok((0..state::SAMPLER_SLOTS)
+            .map(|i| by_id.iter().find(|&&(id, _)| id == i).map_or(fill, |&(_, s)| s))
+            .collect::<Vec<_>>()
+            .into());
+    }
     let Some((dword, id, spec)) = plan.uniform_sampler else { return stock() };
     ensure!(values(vk::ShaderStageFlags::FRAGMENT, dword) == Some(id),
         "global sampler selection differs from the pushed draw index");
@@ -1714,6 +1762,33 @@ mod tests {
         let mut outside = base()?;
         outside.value_dwords = vec![(FRAGMENT, 4)];
         assert!(outside.set_draw_uniform_sampler(4, state::SAMPLER_SLOTS, uniform_spec(0)).is_err());
+        Ok(())
+    }
+
+    /// r321 (G3): two user dwords carrying two bank ids (kinds 9/10, 08CF5660) each select
+    /// their own sampler; other elements hold a valid sampler; never the stock bank.
+    #[test]
+    fn bank_samplers_fill_each_attested_id() -> Result<()> {
+        use ash::vk::Handle;
+        const FRAGMENT: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+        let user = PassUserData { global: Some(0), ..Default::default() };
+        let stage = sampler_bank_stage();
+        let mut p = plan(&user, &[], &[StageProgram { flags: FRAGMENT, lowered: &stage, vertex_tables: vec![], user_end: 2 }])?;
+        p.value_dwords = vec![(FRAGMENT, 4), (FRAGMENT, 5)];
+        assert!(p.clone().set_bank_samplers(vec![]).is_err(), "nothing indexes the bank");
+        assert!(p.clone().set_bank_samplers(vec![(FRAGMENT, 6, 3, uniform_spec(3))]).is_err(), "not a planned scalar");
+        p.set_bank_samplers(vec![(FRAGMENT, 4, 3, uniform_spec(3)), (FRAGMENT, 5, 8, uniform_spec(8))])?;
+        let pushed = |stage: vk::ShaderStageFlags, dword: u16| match (stage, dword) {
+            (FRAGMENT, 4) => Some(3),
+            (FRAGMENT, 5) => Some(8),
+            _ => None,
+        };
+        let (a, b) = (vk::Sampler::from_raw(0xA0), vk::Sampler::from_raw(0xB0));
+        let bank = draw_sampler_bank(&p, &pushed, |id, _| Ok(if id == 3 { a } else { b }), || bail!("never the stock bank"))?;
+        assert_eq!(bank.len(), state::SAMPLER_SLOTS as usize);
+        assert_eq!((bank[3], bank[8], bank[0]), (a, b, a));
+        let stale = |stage: vk::ShaderStageFlags, dword: u16| (stage == FRAGMENT && dword == 4).then_some(3);
+        assert!(draw_sampler_bank(&p, &stale, |_, _| Ok(a), || bail!("never")).is_err(), "dword 5 must push its id");
         Ok(())
     }
 
