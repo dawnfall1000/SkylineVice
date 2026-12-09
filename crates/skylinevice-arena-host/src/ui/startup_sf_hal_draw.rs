@@ -423,7 +423,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         }?;
 
         // Native state outside the guest scope: targets and the recording.
-        let (color_format, extent, context_mask, scissor, depth_format) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
+        let (color_format, extent, context_mask, scissor, depth_format, attachment_images) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
             let frame = context.first_frame.as_ref().context("missing ordered UI recording")?;
             let ui = frame.regular_ui.as_ref().context("missing ordered UI state")?;
             ensure!(!ui.ordered_content.temps.is_active(), "Scaleform draw into a temporary target is not served yet");
@@ -439,8 +439,23 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                 .flatten()
                 .find(|(renderer, _)| renderer.get() == hal)
                 .map_or(0xf, |(_, mask)| *mask);
-            Ok((color.format, color.extent, mask, frame.pending_scissor, depth_format))
+            let attachments = [Some(*color.image), pass.depth.as_ref().map(|(t, _)| *t.binding().image)];
+            Ok((color.format, color.extent, mask, frame.pending_scissor, depth_format, attachments))
         })?;
+        // r300: a sampled keyed target that is also an attachment of the pass this draw
+        // renders into is a real feedback loop: refuse it by name.
+        if let Some(textured) = texture.as_ref() {
+            let attachments: Vec<vk::Image> = attachment_images.into_iter().flatten().collect();
+            for arm in &textured.arms {
+                if let crate::startup_reader_chokes::NativeBinding::Image { owner, image: sampled, .. } = &arm.binding {
+                    if *owner == crate::startup_sf_publish::keyed_plane::KEYED_SAMPLE_OWNER {
+                        crate::startup_sf_publish::keyed_plane::ensure_not_attachment(
+                            *sampled, &attachments, &format!("{identity}: record {:#x} slot {:?}", arm.record, arm.key),
+                        )?;
+                    }
+                }
+            }
+        }
         let viewport_words = super::child_viewport::published_viewport(image, parent)?;
         let (viewport, _) = menu::menu_rectangles(viewport_words, [0, 0, extent.width as i32, extent.height as i32], extent)?;
 

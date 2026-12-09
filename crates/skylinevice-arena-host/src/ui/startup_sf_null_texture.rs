@@ -330,8 +330,11 @@ pub(crate) unsafe fn arm(image: usize, hal: usize, draw: &NullDraw, slots: &[Slo
             }
         };
         unsafe {
-            let published = plane_owner_of_record(image, record)
-                .with_context(|| format!("Scaleform plane record {record:#x} has no native sampled owner ({at})"))?;
+            let published = plane_owner_of_record(image, record).with_context(|| {
+                let backing_field: usize = rd(record + 8);
+                let dump = super::keyed_plane::backing_dump(backing_field);
+                format!("{} ({at})", super::keyed_plane::unknown_owner_message(record, backing_field, &dump))
+            })?;
             let (_, lease, binding) = resolve_plane_native(image, published).with_context(|| at.clone())?;
             let m = sampler_manager(image, hal, bind.wrapper).with_context(|| at.clone())?;
             ensure!(manager.is_none_or(|x| x == m), "Scaleform binds of one draw name two sampler banks ({at})");

@@ -5,6 +5,9 @@ pub(crate) mod continuation;
 #[path = "startup_sf_position.rs"]
 mod position;
 
+#[path = "startup_sf_keyed_plane.rs"]
+pub(crate) mod keyed_plane;
+
 #[path = "startup_sf_null_texture.rs"]
 pub(crate) mod null_texture;
 
@@ -153,6 +156,9 @@ struct TextureBind {
 enum SampledOwner {
     Texfamily(u64),
     MountedTxd(crate::startup_txd_views::TxdViewIdentity),
+    /// r300: a keyed render target (stock 0386A690) published by the keyed-target owner;
+    /// the raw handle of its native image is the live generation.
+    KeyedTarget(u64),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -361,12 +367,15 @@ unsafe fn sampled_plane(image: usize, ctx: usize, bind: &TextureBind) -> Option<
 unsafe fn plane_owner(image: usize, backing: usize, record: usize) -> Option<SampledPlane> {
     unsafe {
         let token = rd(record + 0x18);
-        let owner = if let Some(native) = tex::resolve_backing(image, backing) {
-            SampledOwner::Texfamily(native.generation)
-        } else {
-            let (identity, _) = crate::startup_txd_views::STARTUP_TXD_VIEWS
-                .acquire_published(backing, record, token)?;
-            SampledOwner::MountedTxd(identity)
+        // Order: texfamily, mounted TXD, keyed target (r300).
+        let owner = match keyed_plane::select(
+            tex::resolve_backing(image, backing).map(|native| native.generation),
+            || crate::startup_txd_views::STARTUP_TXD_VIEWS.acquire_published(backing, record, token).map(|(identity, _)| identity),
+            || keyed_plane::owner_generation(&keyed_plane::LiveKeyed, image, backing, record),
+        )? {
+            keyed_plane::Selected::Texfamily(generation) => SampledOwner::Texfamily(generation),
+            keyed_plane::Selected::Mounted(identity) => SampledOwner::MountedTxd(identity),
+            keyed_plane::Selected::Keyed(generation) => SampledOwner::KeyedTarget(generation),
         };
         Some(SampledPlane { backing, record, token, owner })
     }
@@ -419,6 +428,9 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
             };
             let NativeBinding::Image { format, .. } = &binding else { unreachable!() };
             Ok((*format, Arc::new((nb, native)) as Lease, binding))
+        }
+        SampledOwner::KeyedTarget(generation) => {
+            keyed_plane::bind(&keyed_plane::LiveKeyed, image, backing, record, generation)
         }
         SampledOwner::MountedTxd(identity) => {
             // Any COLOR 2D view is a valid sampler2D source (mip or layer sub-range included);
