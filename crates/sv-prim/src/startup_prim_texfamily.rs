@@ -1869,6 +1869,9 @@ unsafe fn build_fresh_backing_with_formats(
                 b.records.insert(rec, r);
             }
         });
+        if pixels.is_none() {
+            register_fresh_target_backing(image, a, &d, &native);
+        }
         remember_cpu_seed(image, p, generation, pixels);
         Ok((DONE, p))
     }
@@ -1884,6 +1887,76 @@ fn remember_cpu_seed(image: usize, backing: usize, generation: u64, pixels: Opti
         Err(error) => sv_core::startup_guard_log::observe_once("texfamily cpu lock seed read", backing as u64, || {
             format!("texfamily backing {backing:#x}: seed of {len} bytes at {source:#x} not kept for a CPU lock: {error:#}")
         }),
+    }
+}
+
+// r306: a render-target class backing without initial data (render-target root and colour
+// target backing arms incl. the standalone and placed-target wrappers, the Scaleform target
+// lane, depth planes) is queued for its first initialisation at the next frame begin
+// (`startup_reader_chokes::register_fresh_target`), so it has defined contents (its creation
+// clear, zero without one) before any rendering scope can read it. CPU-seeded backings and
+// generic empty textures (CPU-lock lanes, streamed textures) have their own producer.
+thread_local! {
+    static TARGET_ARM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct TargetArm(bool);
+impl TargetArm {
+    fn enter() -> Self {
+        TargetArm(TARGET_ARM.with(|c| c.replace(true)))
+    }
+}
+impl Drop for TargetArm {
+    fn drop(&mut self) {
+        let prior = self.0;
+        TARGET_ARM.with(|c| c.set(prior));
+    }
+}
+
+fn fresh_target_class(d: &Desc) -> bool {
+    TARGET_ARM.with(|c| c.get()) || SCALEFORM_TARGET_LANE.with(|c| c.get()) || is_depth_class(d) || depth_usage_lane(d)
+}
+
+fn register_fresh_target_backing(image: usize, a: &BackingArgs, d: &Desc, native: &Arc<NativeImage>) {
+    if !fresh_target_class(d) || native.borrowed.is_some() {
+        return;
+    }
+    let clear = (a.flags & 0x60 != 0 && a.clear != 0).then(|| unsafe { rd::<[f32; 4]>(a.clear) });
+    let aspect = if native.depth {
+        if has_stencil(native.format) {
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+        } else {
+            vk::ImageAspectFlags::DEPTH
+        }
+    } else {
+        vk::ImageAspectFlags::COLOR
+    };
+    let target = crate::startup_reader_chokes::FreshTarget {
+        owner: "texfamily",
+        image_base: image,
+        image: native.image,
+        image_type: match d.kind {
+            0 => vk::ImageType::TYPE_1D,
+            3 => vk::ImageType::TYPE_3D,
+            _ => vk::ImageType::TYPE_2D,
+        },
+        format: native.format,
+        extent: native.extent,
+        range: vk::ImageSubresourceRange {
+            aspect_mask: aspect,
+            base_mip_level: 0,
+            level_count: native.mips,
+            base_array_layer: 0,
+            layer_count: native.layers,
+        },
+        usage: native.usage,
+        clear,
+    };
+    let lease: crate::startup_reader_chokes::Lease = native.clone();
+    if let Err(error) = crate::startup_reader_chokes::register_fresh_target(target, &lease) {
+        sv_core::startup_guard_log::observe_once("texfamily fresh target registration", vk::Handle::as_raw(native.image), || {
+            format!("texfamily image {:?} {:?}: first-init registration failed: {error:#}", native.image, native.format)
+        });
     }
 }
 
@@ -1972,6 +2045,9 @@ unsafe fn rebuild_backing(
         // r225: a re-described lane drops its staging (new description, new image); the next
         // CPU lock stages the new one from the new seed.
         cpu_lock::retire(image, p, true);
+        if pixels.is_none() {
+            register_fresh_target_backing(image, a, &d, &native);
+        }
         remember_cpu_seed(image, p, generation, pixels);
         Ok((DONE, p))
     }
@@ -3747,6 +3823,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if a.desc == 0 {
                     return Ok(STOCK);
                 }
+                let _target = TargetArm::enter();
                 let _depth = (key == 0 && a.flags & USAGE_DEPTH_TARGET != 0).then(DepthUsageLane::enter);
                 match root_record(image, &a, key) {
                     Ok((DONE, rec)) => { rax(rec); Ok(DONE) }
@@ -3766,6 +3843,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 }
             }
             WHICH_COLOR_BACKING => {
+                let _target = TargetArm::enter();
                 let mut a = BackingArgs {
                     tag: arg(frame, F_RDI) as usize,
                     desc: arg(frame, F_RSI) as usize,

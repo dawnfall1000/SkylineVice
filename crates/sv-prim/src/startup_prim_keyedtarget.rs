@@ -1439,6 +1439,9 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         sampled_aspect: texture.sampled_aspect,
     };
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
+    // r306: a keyed transient texture never receives initial data; queue its first
+    // initialisation (zero: the stock transient has no creation clear) for the next frame begin.
+    register_fresh_keyed(image, &recipe, &info, handle, &lease);
     unsafe {
         (hooks.publish_texture)(
             image,
@@ -1456,6 +1459,41 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         Generation { caller, generation, image: handle, info },
     );
     Ok(())
+}
+
+/// r306: creation-time registration of a keyed texture in the shared pending first-init queue
+/// (`startup_reader_chokes::register_fresh_target`). Every keyed image has TRANSFER_DST
+/// (`vk_recipe`). A registration failure is logged once; creation continues.
+fn register_fresh_keyed(image: usize, recipe: &TextureRecipe, info: &KeyedImageInfo, handle: vk::Image, lease: &Arc<dyn Send + Sync>) {
+    let aspect = match info.format {
+        vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT => {
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+        }
+        vk::Format::D16_UNORM | vk::Format::D32_SFLOAT | vk::Format::X8_D24_UNORM_PACK32 => vk::ImageAspectFlags::DEPTH,
+        _ => vk::ImageAspectFlags::COLOR,
+    };
+    let target = crate::startup_reader_chokes::FreshTarget {
+        owner: "keyedtarget",
+        image_base: image,
+        image: handle,
+        image_type: if recipe.dimension == 3 { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D },
+        format: info.format,
+        extent: info.extent,
+        range: vk::ImageSubresourceRange {
+            aspect_mask: aspect,
+            base_mip_level: 0,
+            level_count: info.mips,
+            base_array_layer: 0,
+            layer_count: info.layers,
+        },
+        usage: info.usage,
+        clear: None,
+    };
+    if let Err(error) = crate::startup_reader_chokes::register_fresh_target(target, lease) {
+        sv_core::startup_guard_log::observe_once("keyedtarget fresh target registration", vk::Handle::as_raw(handle), || {
+            format!("keyed image {handle:?} {:?}: first-init registration failed: {error:#}", info.format)
+        });
+    }
 }
 
 struct BufferCall {

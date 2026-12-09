@@ -1099,6 +1099,19 @@ fn scope_open_message(image: &vk::Image) -> String {
     )
 }
 
+/// r306: last-resort refusal of [`FirstRead::ScopeOpen`]. Every registered fresh target is
+/// initialised by the frame-begin drain; what remains is an image created after this frame's
+/// drain and read inside the already open scope, or one its creating owner never registered.
+fn scope_open_refusal(image_base: usize, image: &vk::Image) -> String {
+    let pending = pending_contains((image_base, vk::Handle::as_raw(*image)));
+    let why = if pending {
+        "it was created after this frame's pre-pass first-init drain and read within the same already open scope"
+    } else {
+        "its creating owner did not register it for first initialisation (register_fresh_target)"
+    };
+    format!("{}: {why}", scope_open_message(image))
+}
+
 fn usage_name(usage: ImageUse) -> &'static str {
     match usage {
         ImageUse::Sampled => "Sampled",
@@ -1213,9 +1226,15 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
             prepare_attachment(rec, image_base, binding)?;
         } else if read {
             match first_read_decision(false, true, rec.dynamic_rendering, in_open_scope(image_base, *image)?) {
-                FirstRead::Initialise => initialise_unwritten(rec, image_base, binding, usage_name(usage))?,
+                // r306: a registered fresh target is initialised from its queue entry (owner's
+                // clear); anything else keeps r304's binding-clear initialisation.
+                FirstRead::Initialise => {
+                    if !drain_one(rec, key)? {
+                        initialise_unwritten(rec, image_base, binding, usage_name(usage))?
+                    }
+                }
                 FirstRead::FeedbackLoop => bail!("{}", feedback_message(image)),
-                FirstRead::ScopeOpen => bail!("{}", scope_open_message(image)),
+                FirstRead::ScopeOpen => bail!("{}", scope_open_refusal(image_base, image)),
                 FirstRead::Tracked => {}
             }
         }
@@ -1356,6 +1375,15 @@ pub unsafe extern "sysv64" fn skylinevice_reader_choke_read_slot(image: usize, s
 #[cfg(not(reader_chokes_fixture))]
 #[path = "startup_reader_deferred.rs"]
 pub mod startup_reader_deferred;
+
+/// r306: creation-time registration and frame-begin drain of native targets without initial data.
+#[path = "startup_reader_first_init.rs"]
+mod first_init;
+pub use first_init::{
+    DrainReport, Dropped, FreshTarget, InitMethod, InitRecorder, VkInit, drain_pending_first_init, drain_pending_with,
+    fresh_clear_value, init_method, pending_count, register_fresh_target,
+};
+use first_init::{drain_one, pending_contains};
 
 
 #[cfg(test)]

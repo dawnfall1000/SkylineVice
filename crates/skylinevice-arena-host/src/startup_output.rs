@@ -2233,6 +2233,32 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
 }
 
 
+/// r306: the packed scene image receives no initial data. Queue its first initialisation to the
+/// engine's creation clear (flags & 0x60, white for this producer) for the next frame begin, so a
+/// sampled read inside an open scope never finds it UNDEFINED.
+fn register_fresh_packed_scene(image: usize, published: &PublishedPackedScene) -> Result<()> {
+    let primary = published.target.primary();
+    let clear = match primary.clear {
+        StartupClear::Color(value) if published.inputs.1 & 0x60 != 0 => Some(value),
+        _ => None,
+    };
+    let lease: crate::startup_reader_chokes::Lease = published.target.clone();
+    crate::startup_reader_chokes::register_fresh_target(
+        crate::startup_reader_chokes::FreshTarget {
+            owner: "packed-scene",
+            image_base: image,
+            image: *primary.image,
+            image_type: vk::ImageType::TYPE_2D,
+            format: primary.format,
+            extent: vk::Extent3D { width: primary.extent.width, height: primary.extent.height, depth: 1 },
+            range: primary.range,
+            usage: published.target.image_usage(),
+            clear,
+        },
+        &lease,
+    )
+}
+
 /// Native owner for the engine's packed tinted-shadow target (site 0x04247561).
 /// Returns the address of `[primary record, writable companion]`, or 0 for the
 /// stock null route when the device cannot realize the engine's description.
@@ -2277,6 +2303,7 @@ fn publish_packed_scene(
         target,
         &PackedVtables::from_image(image),
     );
+    register_fresh_packed_scene(image, &published)?;
     let mut owner = PACKED_SCENE.lock().ok().context("packed scene owner lock poisoned")?;
     ensure!(owner.is_none(), "packed scene target raced a second publication");
     eprintln!(
@@ -5039,7 +5066,7 @@ unsafe fn begin_owned_frame(
         offset: vk::Offset2D::default(),
         extent: vk::Extent2D { width: scissor[2], height: scissor[3] },
     };
-    WORKER_CONTEXT.with_borrow_mut(|context| {
+    let began = WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing native frame owner on callback thread")?;
         context.slot.cpu_state(owner)?;
         let output = context.app_output.context("missing applied app output")?;
@@ -5146,7 +5173,26 @@ unsafe fn begin_owned_frame(
             context.first_frame = Some(frame);
         }
         Ok(true)
-    })
+    })?;
+    if began {
+        // r306: native targets created without initial data since the last frame begin get their
+        // first-use clear now, on the frame's primary recording before any rendering scope is
+        // begun (the title records nothing until this returns), after the CPU-lock upload flush
+        // above (an uploaded image is tracked and its entry dropped untouched).
+        let mut report = None;
+        crate::startup_reader_chokes::with_recording(image as usize, &mut |rec| {
+            report = Some(crate::startup_reader_chokes::drain_pending_first_init(rec)?);
+            Ok(())
+        })
+        .context("pending native target first initialisation at frame begin")?;
+        if let Some(report) = report.filter(|r| !r.initialised.is_empty() && trace_renderer_frame(epoch)) {
+            eprintln!(
+                "SkylineVice frame {epoch} began with {} native target first-init clears ({} dropped, {} refused)",
+                report.initialised.len(), report.dropped.len(), report.failed.len()
+            );
+        }
+    }
+    Ok(began)
 }
 
 
