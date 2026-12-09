@@ -571,6 +571,28 @@ pub(super) fn textured_uniform_dword(value_dwords: &[(vk::ShaderStageFlags, u16)
     }
 }
 
+/// r302: the sampler shape of a textured plan, read from the plan itself.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum TexturedKind {
+    /// One FRAGMENT value dword indexing the global sampler bank.
+    Sampler(u16),
+    /// No value dword and no sampler binding: the pass reads its images by texel fetch.
+    SamplerLess,
+}
+
+pub(super) fn textured_kind(plan: &binder::BindPlan) -> Result<TexturedKind> {
+    use binder::Source;
+    let bank = plan.bindings.iter().any(|b| matches!(b.source, Source::GlobalSamplers | Source::GlobalSamplerCount));
+    match (plan.value_dwords.as_slice(), bank) {
+        ([(vk::ShaderStageFlags::FRAGMENT, dword)], true) => Ok(TexturedKind::Sampler(*dword)),
+        ([], false) => Ok(TexturedKind::SamplerLess),
+        (other, _) => {
+            let bindings = plan.bindings.iter().map(|b| format!("({} {:?} {:?} {:?})", b.binding, b.ty, b.slot, b.source)).collect::<Vec<_>>().join(" ");
+            bail!("textured Scaleform plan value dwords {other:?} are neither one FRAGMENT sampler dword with the global sampler bank nor sampler-less; bindings {bindings}")
+        }
+    }
+}
+
 /// r124 / r295: the textured arm of one null-context draw: one sampled plane per
 /// table-B slot of the pass the recorded 01A22D20 binds name, in stock bind order
 /// (a slot stock cleared has no arm).
@@ -580,7 +602,8 @@ pub(super) struct TexturedArm {
     /// The draw-uniform sampler stock leaves in `[HAL+9B50]`: every bind route
     /// stores its derived sampler dword there (`01A20549`, `01A2194D`, `01A1F928`),
     /// so the last bind's wins.
-    pub sampler: crate::startup_sf_publish::null_texture::UniformSampler,
+    /// `Err` carries the lookup refusal; only plans that index the sampler bank surface it.
+    pub sampler: std::result::Result<crate::startup_sf_publish::null_texture::UniformSampler, String>,
     /// Log the first draw of this (pass, wrapper).
     pub first: bool,
     pub identity: String,
@@ -589,7 +612,7 @@ pub(super) struct TexturedArm {
 impl TexturedArm {
     pub(super) fn uniform(&self) -> Result<&crate::startup_sf_publish::null_texture::UniformSampler> {
         ensure!(!self.arms.is_empty(), "textured Scaleform draw without a sampled plane");
-        Ok(&self.sampler)
+        self.sampler.as_ref().map_err(|e| anyhow::anyhow!("{e}"))
     }
 
     fn arm_for(&self, slot: &draws::SlotKey) -> Option<&crate::startup_sf_publish::null_texture::NullTextureArm> {
@@ -633,14 +656,24 @@ pub(super) fn native_draw(
     // r124: the draw-uniform sampler index is the plan's one FRAGMENT scalar dword.
     let uniform = match texture {
         Some(t) => {
-            let dword = textured_uniform_dword(&plan.value_dwords)
-                .with_context(|| format!("bindings {}", bindings_of(&plan)))?;
-            let last = t.uniform()?;
-            plan.set_title_image(t.image)?;
-            plan.set_draw_uniform_sampler(dword, last.id, last.spec)
-                .with_context(|| format!("textured Scaleform plan bindings {}", bindings_of(&plan)))?;
-            ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
-            Some((dword, last.id))
+            match textured_kind(&plan)? {
+                TexturedKind::Sampler(dword) => {
+                    let last = t.uniform()?;
+                    plan.set_title_image(t.image)?;
+                    plan.set_draw_uniform_sampler(dword, last.id, last.spec)
+                        .with_context(|| format!("textured Scaleform plan bindings {}", bindings_of(&plan)))?;
+                    ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+                    Some((dword, last.id))
+                }
+                TexturedKind::SamplerLess => {
+                    ensure!(!t.arms.is_empty(), "textured Scaleform draw without a sampled plane");
+                    plan.set_title_image(t.image)?;
+                    plan.set_sampler_less_textured()
+                        .with_context(|| format!("textured Scaleform plan bindings {}", bindings_of(&plan)))?;
+                    ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+                    None
+                }
+            }
         }
         None => {
             plan.require_complete()?;
@@ -765,10 +798,13 @@ pub(super) fn native_draw(
     if let Some(t) = texture.filter(|t| t.first) {
         for arm in &t.arms {
             if let crate::startup_reader_chokes::NativeBinding::Image { image, view, format, extent, .. } = &arm.binding {
+                let sampler_text = match (&uniform, &t.sampler) {
+                    (Some(_), Ok(s)) => format!("draw-uniform sampler id {} selector {} {:?} (manager {:#x})", s.id, s.selector, s.spec, s.manager),
+                    _ => "no sampler (texel fetch)".to_owned(),
+                };
                 sv_core::startup_guard_log::log_now(&format!(
-                    "SkylineVice sf-hal first textured draw: {} plane of {} record {:#x} (wrapper {:#x}, word {:#x}, slot {:?}) native image {image:?} view {view:?} {format:?} {}x{}; draw-uniform sampler id {} selector {} {:?} (manager {:#x}); plan bindings {plan_bindings}",
-                    t.identity, t.arms.len(), arm.record, arm.wrapper, arm.word, arm.key, extent.width, extent.height,
-                    t.sampler.id, t.sampler.selector, t.sampler.spec, t.sampler.manager
+                    "SkylineVice sf-hal first textured draw: {} plane of {} record {:#x} (wrapper {:#x}, word {:#x}, slot {:?}) native image {image:?} view {view:?} {format:?} {}x{}; {sampler_text}; plan bindings {plan_bindings}",
+                    t.identity, t.arms.len(), arm.record, arm.wrapper, arm.word, arm.key, extent.width, extent.height
                 ));
             }
         }

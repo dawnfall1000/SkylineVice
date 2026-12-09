@@ -404,6 +404,8 @@ pub(crate) struct BindPlan {
     title_image: Option<usize>,
     /// Valid only for an externally attested shader with one draw-uniform index.
     uniform_sampler: Option<(u16, u32, state::SamplerSpec)>,
+    /// A textured UI plan that reads its images by texel fetch: no sampler index, no sampler binding.
+    sampler_less_textured: bool,
     /// Scaleform's existing vertex lowerer takes two clip and two UV rows.
     ui_vertex_rows: Option<[u8; 64]>,
 }
@@ -470,7 +472,7 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
             }
         }
     }
-    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, ui_vertex_rows: None };
+    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, sampler_less_textured: false, ui_vertex_rows: None };
     let mut by_slot: BTreeMap<(u8, u8, u16, u16), usize> = BTreeMap::new();
     let mut push_offset = 0u32;
     for stage in stages {
@@ -645,7 +647,7 @@ impl BindPlan {
         owner_claims: Vec<(vk::ShaderStageFlags, String)>,
         value_dwords: Vec<(vk::ShaderStageFlags, u16)>,
     ) -> Self {
-        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, ui_vertex_rows: None }
+        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, sampler_less_textured: false, ui_vertex_rows: None }
     }
 }
 
@@ -672,8 +674,21 @@ impl BindPlan {
         Ok(())
     }
 
+    /// r302: attest a textured plan whose lowered program reads its sampled images by texel
+    /// fetch (`OpImageFetch`): no user value dword, no global sampler bank and no SAMPLER /
+    /// COMBINED_IMAGE_SAMPLER binding in the reflection. Anything else refuses.
+    pub(crate) fn set_sampler_less_textured(&mut self) -> Result<()> {
+        ensure!(self.uniform_sampler.is_none() && !self.sampler_less_textured, "bind plan already textured");
+        ensure!(self.value_dwords.is_empty(), "sampler-less textured plan has user value dwords {:?}", self.value_dwords);
+        let sampler_like = |b: &PlannedBinding| matches!(b.source, Source::GlobalSamplers | Source::GlobalSamplerCount)
+            || matches!(b.ty, vk::DescriptorType::SAMPLER | vk::DescriptorType::COMBINED_IMAGE_SAMPLER);
+        ensure!(!self.bindings.iter().any(sampler_like), "sampler-less textured plan reflects a sampler binding");
+        self.sampler_less_textured = true;
+        Ok(())
+    }
+
     pub(crate) fn set_ui_vertex_rows(&mut self, rows: [u8; 64]) -> Result<()> {
-        ensure!(self.ui_vertex_rows.is_none() && self.uniform_sampler.is_some(), "not a textured UI bind plan");
+        ensure!(self.ui_vertex_rows.is_none() && (self.uniform_sampler.is_some() || self.sampler_less_textured), "not a textured UI bind plan");
         let [fragment] = self.stages.as_mut_slice() else { bail!("not a fragment-only plan") };
         ensure!(fragment.flags == vk::ShaderStageFlags::FRAGMENT && fragment.push_offset == 0
             && 4 * fragment.push_dwords <= 64, "fragment push range cannot follow the UI vertex rows");

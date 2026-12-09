@@ -310,8 +310,8 @@ pub(crate) fn selector_of(bank: [u32; 6], id: u32) -> Option<u8> {
 ///
 /// # Safety
 /// `hal` and the recorded addresses are live title objects of the current draw.
-pub(crate) unsafe fn arm(image: usize, hal: usize, draw: &NullDraw, slots: &[SlotKey]) -> Result<(Vec<NullTextureArm>, UniformSampler)> {
-    use super::{plane_owner_of_record, rd, resolve_plane_native, sampler_manager, sampler_spec};
+pub(crate) unsafe fn arm(image: usize, hal: usize, draw: &NullDraw, slots: &[SlotKey]) -> Result<(Vec<NullTextureArm>, std::result::Result<UniformSampler, String>)> {
+    use super::{plane_owner_of_record, rd, resolve_plane_native, sampler_manager};
     let selection = draw.select(slots)?;
     log_dropped("null-context submit", draw, selection.unpaired.iter().cloned());
     let mut arms = Vec::new();
@@ -343,6 +343,15 @@ pub(crate) unsafe fn arm(image: usize, hal: usize, draw: &NullDraw, slots: &[Slo
         }
     }
     let manager = manager.context("Scaleform textured draw resolved no sampled plane")?;
+    // r302: the draw-uniform sampler is only needed by plans that index the global sampler
+    // bank; a sampler-less (texel fetch) plan must not be refused by this lookup, so its
+    // failure is carried and surfaced by `native_draw` for sampler plans only.
+    let sampler = unsafe { uniform_sampler_of(hal, manager) }.map_err(|e| format!("{e:#}"));
+    Ok((arms, sampler))
+}
+
+unsafe fn uniform_sampler_of(hal: usize, manager: usize) -> Result<UniformSampler> {
+    use super::{rd, sampler_spec};
     unsafe {
         let id = rd::<u32>(hal + HAL_SAMPLER_WORD);
         ensure!(
@@ -353,7 +362,7 @@ pub(crate) unsafe fn arm(image: usize, hal: usize, draw: &NullDraw, slots: &[Slo
         let selector = selector_of(bank, id)
             .with_context(|| format!("Scaleform sampler id {id} at [HAL+9B50] is not in manager {manager:#x} bank {bank:?}"))?;
         let (_, spec) = sampler_spec(u16::from(selector));
-        Ok((arms, UniformSampler { manager, selector, id, spec }))
+        Ok(UniformSampler { manager, selector, id, spec })
     }
 }
 

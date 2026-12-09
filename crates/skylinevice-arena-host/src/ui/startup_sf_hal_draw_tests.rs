@@ -873,3 +873,60 @@ fn textured_uniform_dword_is_the_one_fragment_scalar() {
         assert!(e.contains("not exactly one FRAGMENT dword"), "{shape:?}: {e}");
     }
 }
+
+fn fake_binding(binding: u32, ty: vk::DescriptorType, source: binder::Source) -> binder::PlannedBinding {
+    binder::PlannedBinding {
+        binding,
+        ty,
+        stages: vk::ShaderStageFlags::FRAGMENT,
+        slot: None,
+        immutable: None,
+        source,
+        detail: sv_shader::BindingDetail::Single,
+        kind: sv_shader::DescKind::StorageBuffer,
+    }
+}
+
+fn fake_plan(bindings: Vec<binder::PlannedBinding>, values: Vec<(vk::ShaderStageFlags, u16)>) -> binder::BindPlan {
+    binder::BindPlan::fixture(bindings, vec![], vec![], vec![], values)
+}
+
+/// r302: the three textured plan kinds, read from the plan itself.
+#[test]
+fn textured_plan_kinds_are_read_from_the_plan() {
+    use binder::Source;
+    const F: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
+    let block = |field| Source::Block { dword: 2, field, class: binder::Class::Image32 };
+    let images = || vec![
+        fake_binding(0, vk::DescriptorType::SAMPLED_IMAGE, block(6)),
+        fake_binding(1, vk::DescriptorType::SAMPLED_IMAGE, block(2)),
+    ];
+    let bank = || vec![
+        fake_binding(2, vk::DescriptorType::SAMPLER, Source::GlobalSamplers),
+        fake_binding(3, vk::DescriptorType::STORAGE_BUFFER, Source::GlobalSamplerCount),
+    ];
+    // (a) one FRAGMENT dword + the global sampler bank.
+    let a = fake_plan([images(), bank()].concat(), vec![(F, 4)]);
+    assert_eq!(textured_kind(&a).unwrap(), TexturedKind::Sampler(4));
+    // (b) no value dword, no sampler binding.
+    let mut b = fake_plan(images(), vec![]);
+    assert_eq!(textured_kind(&b).unwrap(), TexturedKind::SamplerLess);
+    b.set_sampler_less_textured().unwrap();
+    assert!(b.set_sampler_less_textured().is_err(), "marked twice");
+    b.set_ui_vertex_rows([0; 64]).expect("a sampler-less textured plan is a textured UI plan");
+    // an unmarked, sampler-less plan is not a textured UI plan.
+    assert!(fake_plan(images(), vec![]).set_ui_vertex_rows([0; 64]).is_err());
+    // the reflection of a sampler-less plan must not contain a sampler binding.
+    let mut with_sampler = fake_plan([images(), vec![fake_binding(2, vk::DescriptorType::COMBINED_IMAGE_SAMPLER, Source::Owner("x".into()))]].concat(), vec![]);
+    assert!(with_sampler.set_sampler_less_textured().is_err());
+    // (c) everything else is a named refusal that prints value dwords and bindings.
+    for plan in [
+        fake_plan([images(), bank()].concat(), vec![]),
+        fake_plan(images(), vec![(F, 4)]),
+        fake_plan([images(), bank()].concat(), vec![(F, 4), (F, 5)]),
+        fake_plan([images(), bank()].concat(), vec![(vk::ShaderStageFlags::VERTEX, 4)]),
+    ] {
+        let e = textured_kind(&plan).unwrap_err().to_string();
+        assert!(e.contains("neither one FRAGMENT sampler dword") && e.contains("bindings (0 SAMPLED_IMAGE"), "{e}");
+    }
+}
