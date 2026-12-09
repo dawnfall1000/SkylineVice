@@ -225,7 +225,7 @@ from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, 
 # Available to fixtures; not added to names or run in the retail attach.
 from installers.frame.attach_ps5_lane_tickets import install_lane_tickets
 from installers.ui.attach_ps5_prim_menugaps import install_ordered_viewport_guard
-from installers.ui.attach_ps5_ui_context import BASE_EXPORTS as UI_CONTEXT, CHILD_BEGIN, CHILD_VIEWPORT, END_DRAW, install_ui_context
+from installers.ui.attach_ps5_ui_context import BASE_EXPORTS as UI_CONTEXT, CHILD_BEGIN, CHILD_VIEWPORT, install_ui_context
 from installers.ui.attach_ps5_ui_batches import verify_ui_batch_windows
 from installers.ui.attach_ps5_sf_publish import install_sf_publish
 from installers.abi.attach_ps5_regular_pixel_arm import install_regular_pixel_arm
@@ -652,7 +652,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + WATER_PRODUCER + CTX_INTERFACE + TILED_MASK_PORTAL + (CHILD_VIEWPORT,)
         + TERRAIN_CPU_BINDS  # r57 terrain; append; keep existing IAT ordinals
         + (MASK_RANGE_EXPORTS if arm_tiled_bounds else ())  # r59; append only
-        + (CHILD_BEGIN, END_DRAW)
+        + (CHILD_BEGIN,)  # r320: END_DRAW (005128DD end-flush route) removed
         + (SF_CHILD_MATERIAL,)  # r60 material owner; append only
         + (COUNT_STORE_EXPORT,)  # s686 shared count/stride backing; append only
         + (ROW189_SHELL_WRITE_EXPORT,)
