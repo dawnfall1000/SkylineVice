@@ -1,2 +1,2 @@
-# advance from the narration landing screen
-6000 repeat 2000 8 cross 150
+# advance from the narration landing screen (presses until ~66 s: a slow start, e.g. under probes, must still get one)
+6000 repeat 2000 30 cross 150
