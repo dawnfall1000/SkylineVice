@@ -1010,7 +1010,7 @@ mod tests {
         let mut s = Schedule::new(i);
         let d0 = s.next_deadline(0);
         let d1 = s.next_deadline(d0);
-        let stalled = d1 + i + 1;
+        let stalled = d1 + 2 * i + 1; // more than one interval past the pending deadline (d1 + i)
         assert_eq!(s.next_deadline(stalled), stalled + i);
         let mut s = Schedule::new(i);
         s.next_deadline(0);
