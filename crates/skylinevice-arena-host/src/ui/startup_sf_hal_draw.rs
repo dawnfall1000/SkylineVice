@@ -389,22 +389,23 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         let route_key: RouteKey = (effect, technique, variation);
         let enabled = enabled_features()?;
         let (user, slots) = pass_link(image, material.pass).with_context(|| identity.clone())?;
-        // r124: the null-context textured arm. A pass with table-B sampled slots
-        // takes the binds recorded for this 01A1FFA0 frame (op 4 / 01A22D20 guard /
-        // op 9, and r249 the secondary bind op 13 / guard / op 14): one plane per
-        // table-B slot; every other non-F slot keeps its refusal.
-        let pending_bind = crate::startup_sf_publish::null_texture::take(hal, rbp);
+        // r124 / r295: the null-context textured arm. The binds are recorded at the
+        // primitive 01A22D20 for every caller (op 15 + guard B/C) since the previous
+        // submit on this thread; a pass with table-B sampled slots pairs them by the
+        // authored slot word (one plane per slot). Every other non-F slot keeps its refusal.
+        let binds = crate::startup_sf_publish::null_texture::take();
         let texture = if slots.iter().any(|k| k.table == Table::B) {
-            let bind = pending_bind.with_context(|| format!(
-                "{identity}: textured pass {:?} without a recorded null-context texture bind (op 4 at 01A204F2)",
-                slots.iter().filter(|k| k.table == Table::B).collect::<Vec<_>>()
-            ))?;
-            let arms = crate::startup_sf_publish::null_texture::arm(image, hal, &bind, &slots)
-                .with_context(|| format!("{identity}: pass slots {slots:?}"))?;
+            let (arms, sampler) = crate::startup_sf_publish::null_texture::arm(image, hal, &binds, &slots)
+                .with_context(|| format!("{identity}: textured pass slots {slots:?}"))?;
             let wrappers: Vec<usize> = arms.iter().map(|a| a.wrapper).collect();
             let first = STATE.with_borrow_mut(|s| s.textured_seen.insert((material.pass, wrappers)));
-            Some(TexturedArm { image, arms, first, identity: identity.clone() })
+            Some(TexturedArm { image, arms, sampler, first, identity: identity.clone() })
         } else {
+            crate::startup_sf_publish::null_texture::log_dropped(
+                "untextured null-context submit",
+                &binds,
+                binds.binds.iter().map(|b| format!("{b:x?}")),
+            );
             None
         };
         let target = ordered_ui_target(image, parent)?;
@@ -555,23 +556,25 @@ pub(super) fn textured_uniform_dword(value_dwords: &[(vk::ShaderStageFlags, u16)
     }
 }
 
-/// r124: the textured arm of one null-context draw: one sampled plane per
-/// table-B slot of the pass, in bind order (fill `01A204F2`, then the
-/// secondary `01A21919` when the pass samples two).
+/// r124 / r295: the textured arm of one null-context draw: one sampled plane per
+/// table-B slot of the pass the recorded 01A22D20 binds name, in stock bind order
+/// (a slot stock cleared has no arm).
 pub(super) struct TexturedArm {
     pub image: usize,
     pub arms: Vec<crate::startup_sf_publish::null_texture::NullTextureArm>,
+    /// The draw-uniform sampler stock leaves in `[HAL+9B50]`: every bind route
+    /// stores its derived sampler dword there (`01A20549`, `01A2194D`, `01A1F928`),
+    /// so the last bind's wins.
+    pub sampler: crate::startup_sf_publish::null_texture::UniformSampler,
     /// Log the first draw of this (pass, wrapper).
     pub first: bool,
     pub identity: String,
 }
 
 impl TexturedArm {
-    /// The draw-uniform sampler stock leaves in `[HAL+9B50]`: both binds store
-    /// their derived sampler dword there (`01A20549`, then `01A2194D`), so the
-    /// last bind's wins.
-    pub(super) fn uniform(&self) -> Result<&crate::startup_sf_publish::null_texture::NullTextureArm> {
-        self.arms.last().context("textured Scaleform draw without a sampled plane")
+    pub(super) fn uniform(&self) -> Result<&crate::startup_sf_publish::null_texture::UniformSampler> {
+        ensure!(!self.arms.is_empty(), "textured Scaleform draw without a sampled plane");
+        Ok(&self.sampler)
     }
 
     fn arm_for(&self, slot: &draws::SlotKey) -> Option<&crate::startup_sf_publish::null_texture::NullTextureArm> {
@@ -619,10 +622,10 @@ pub(super) fn native_draw(
                 .with_context(|| format!("bindings {}", bindings_of(&plan)))?;
             let last = t.uniform()?;
             plan.set_title_image(t.image)?;
-            plan.set_draw_uniform_sampler(dword, last.sampler_id, last.spec)
+            plan.set_draw_uniform_sampler(dword, last.id, last.spec)
                 .with_context(|| format!("textured Scaleform plan bindings {}", bindings_of(&plan)))?;
             ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
-            Some((dword, last.sampler_id))
+            Some((dword, last.id))
         }
         None => {
             plan.require_complete()?;
@@ -748,9 +751,9 @@ pub(super) fn native_draw(
         for arm in &t.arms {
             if let crate::startup_reader_chokes::NativeBinding::Image { image, view, format, extent, .. } = &arm.binding {
                 sv_core::startup_guard_log::log_now(&format!(
-                    "SkylineVice sf-hal first textured draw: {} {:?} bind of {} plane record {:#x} (wrapper {:#x}, word {:#x}, slot {:?}) native image {image:?} view {view:?} {format:?} {}x{} sampler id {} {:?} (control {:#x}, manager {:#x}); draw-uniform sampler id {:?}; plan bindings {plan_bindings}",
-                    t.identity, arm.site, t.arms.len(), arm.record, arm.wrapper, arm.word, arm.key, extent.width, extent.height,
-                    arm.sampler_id, arm.spec, arm.control, arm.manager, uniform.map(|(_, id)| id)
+                    "SkylineVice sf-hal first textured draw: {} plane of {} record {:#x} (wrapper {:#x}, word {:#x}, slot {:?}) native image {image:?} view {view:?} {format:?} {}x{}; draw-uniform sampler id {} selector {} {:?} (manager {:#x}); plan bindings {plan_bindings}",
+                    t.identity, t.arms.len(), arm.record, arm.wrapper, arm.word, arm.key, extent.width, extent.height,
+                    t.sampler.id, t.sampler.selector, t.sampler.spec, t.sampler.manager
                 ));
             }
         }

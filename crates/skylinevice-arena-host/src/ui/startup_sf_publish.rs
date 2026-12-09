@@ -147,7 +147,6 @@ struct TextureBind {
     wrapper: usize,
     control: u16,
     slot_word: u16,
-    published: Option<SampledPlane>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -373,6 +372,23 @@ unsafe fn plane_owner(image: usize, backing: usize, record: usize) -> Option<Sam
     }
 }
 
+/// r295: the native owner of a sampled view record stock resolved for a plane,
+/// static (`[[entry]+0x28]`) or dynamic (a provider's result, `01A22F5C`): the
+/// texfamily token at `record+0x18` names its backing; otherwise the record's
+/// backing reference at `+8` (the mounted-TXD view, as the UI video quad's
+/// `081A8A40` view does). Both then go through `plane_owner`.
+unsafe fn plane_owner_of_record(image: usize, record: usize) -> Option<SampledPlane> {
+    unsafe {
+        let token: usize = rd(record + 0x18);
+        let backing = match tex::owner_of_token(token) {
+            Some((owner_image, owner_record, backing)) if owner_image == image && owner_record == record => backing,
+            _ => rd(record + 8),
+        };
+        (backing != 0).then_some(())?;
+        plane_owner(image, backing, record)
+    }
+}
+
 /// The native sampled binding of a published plane (context-free part of
 /// `textured`): format, lease and the image binding with the identity checks.
 unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<(vk::Format, Lease, NativeBinding)> {
@@ -384,12 +400,17 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
                 .context("Scaleform backing generation is no longer live in texfamily")?;
             let (owner_image, owner_record, owner_backing, role, view, native, range) =
                 tex::resolve_token(token).context("Scaleform sampled record is retired")?;
+            // r295: a sampled view of a depth image names exactly its DEPTH aspect
+            // (texfamily make_view; VUID-VkDescriptorImageInfo-imageView-01976): the
+            // depth-based UI shader samples the scene depth as a float texture through
+            // the ordinary sampler bank (no comparison sampler).
             ensure!(
                 owner_image == image && owner_record == record && owner_backing == backing
                     && role == tex::Role::Sampled && Arc::ptr_eq(&nb.image, &native)
                     && native.usage.contains(vk::ImageUsageFlags::SAMPLED)
-                    && range.aspect_mask == vk::ImageAspectFlags::COLOR && range.layer_count == 1,
-                "Scaleform plane is not the native sampled alias"
+                    && sampled_aspect_ok(range),
+                "Scaleform plane is not the native sampled alias (aspect {:?}, layers {})",
+                range.aspect_mask, range.layer_count
             );
             let binding = match chokes::resolve_binding(image, record)? {
                 Some(b @ NativeBinding::Image { role: ImageRole::Sampled, image: bound, view: bound_view, .. })
@@ -430,6 +451,12 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
             Ok((desc.format, lease, binding))
         }
     }
+}
+
+/// One sampled aspect (COLOR, or DEPTH of a depth image) over one layer.
+fn sampled_aspect_ok(range: vk::ImageSubresourceRange) -> bool {
+    (range.aspect_mask == vk::ImageAspectFlags::COLOR || range.aspect_mask == vk::ImageAspectFlags::DEPTH)
+        && range.layer_count == 1
 }
 
 /// The six-entry sampler-bank owner of a fill's texture wrapper: manager =
@@ -496,9 +523,9 @@ unsafe fn textured(c: &Capture, pass: usize, call: DrawCall) -> Result<(Rows, vk
             rd::<usize>(c.fill + 0x20) == wrapper && rd::<u16>(c.fill + 0x18) == control,
             "Scaleform fill or sampler control changed"
         );
-        let published = bind.published.context("Scaleform bind produced no native single-plane slot")?;
-        ensure!(sampled_plane(c.image, c.ctx, bind) == Some(published),
-            "Scaleform sampled slot changed after binding");
+        // r295: the completed CPU publication (01A22FCD zeroed the words), read at the draw.
+        let published = sampled_plane(c.image, c.ctx, bind)
+            .context("Scaleform bind produced no native single-plane slot")?;
         let SampledPlane { record, owner, .. } = published;
         let slots = pass_slots(pass)?;
         let mut b = slots.iter().filter(|k| k.table == Table::B);
@@ -662,19 +689,38 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                     draw(c, regs)?;
                 }
             }
-            6 => clear_pending(image, frame)?,
+            6 => {
+                // r295: binds this live-context draw published into the console
+                // context are not the null-context route's.
+                null_texture::discard();
+                clear_pending(image, frame)?
+            }
             // r23-p5: UI mesh-cache page mirror (frame = preserved R15 batch / unused).
             7 => crate::startup_ui_cache_mirror::publish_after_miss(image, regs, frame)?,
             8 => crate::startup_ui_cache_mirror::withdraw_on_retire(image, *regs.add(F_RDI))?,
-            // r249: the secondary texture bind 01A21919 (13) and its completion
-            // 01A2191E (14) are recorded for the null-context route only.
-            13 | 14 => null_texture::tap(&null_texture::Raw, op, frame, *regs.add(F_RDI), *regs.add(F_RSI) as u32),
-            1..=4 | 9..=12 => {
-                // r124: the null-context route records its texture bind here
-                // (the live-context capture below never exists for it).
-                if op == 4 || op == 9 {
-                    null_texture::tap(&null_texture::Raw, op, frame, *regs.add(F_RDI), *regs.add(F_RSI) as u32);
-                }
+            // r295: the entry of 01A22D20 (RDI = wrapper, ESI = first slot), every
+            // caller. `frame` is the caller's RBP and is not used.
+            15 => {
+                let (wrapper, first) = (*regs.add(F_RDI), *regs.add(F_RSI) as u32);
+                null_texture::tap_entry(&null_texture::Raw, wrapper, first);
+                // The live-context capture takes the bind of its own fill wrapper
+                // (argument identity: [fill+0x20]); other binds leave it unchanged.
+                CAPTURE.with_borrow_mut(|pending| {
+                    if let Some(c) = pending.as_mut().filter(|c| c.image == image && c.kind == Kind::SfTex) {
+                        let ordinal = first as usize;
+                        if wrapper != 0 && wrapper == rd::<usize>(c.fill + 0x20) && ordinal < 4 {
+                            // 01A204E5 stores the authored binding word; 01A22E2D
+                            // indexes it with ESI + plane (zero for a single plane).
+                            c.texture = Some(TextureBind {
+                                wrapper,
+                                control: rd(c.fill + 0x18),
+                                slot_word: rd(wrapper + 0x98 + 2 * ordinal),
+                            });
+                        }
+                    }
+                });
+            }
+            1..=3 | 10..=12 => {
                 CAPTURE.with_borrow_mut(|pending| {
                 let Some(c) = pending
                     .as_mut()
@@ -697,30 +743,6 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                     (12, _) => c.confirm_projective(regs)?,
                     // The loop emits texgen rows in order. Only the first pair is used by SF_TexTG.
                     (3, Kind::SfTex) if c.uv.is_none() => c.uv = Some(rd(frame - 0x70)),
-                    (4, Kind::SfTex) => {
-                        let wrapper = *regs.add(F_RDI);
-                        // 01A204E5 stores the authored binding word; 01A22E2D
-                        // indexes it with ESI + plane (zero for a single plane).
-                        let ordinal = *regs.add(F_RSI) as u32 as usize;
-                        c.texture = if wrapper != 0
-                            && wrapper == rd::<usize>(c.fill + 0x20)
-                            && ordinal < 4
-                        {
-                            Some(TextureBind {
-                                wrapper,
-                                control: rd(c.fill + 0x18),
-                                slot_word: rd(wrapper + 0x98 + 2 * ordinal),
-                                published: None,
-                            })
-                        } else {
-                            None
-                        };
-                    }
-                    (9, Kind::SfTex) => {
-                        if let Some(bind) = c.texture.as_mut() {
-                            bind.published = sampled_plane(image, c.ctx, bind);
-                        }
-                    }
                     (10, Kind::SfTex) => {
                         // R10 = selected linked pass; ECX = first scalar dword;
                         // R11 = copy count (zero reaches the rejoin without writing).
@@ -744,7 +766,8 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
 
 /// r124: guard B (`kind` 1) / C (`kind` 2) of `01A22D20` on the null-context
 /// path: the wrapper (`[rbp-0x30]`), R12 (the sampled view record stock would
-/// publish into `[ctx+0x40+slot*8]`), RBX (slot word) and R14 (plane index).
+/// publish into `[ctx+0x40+slot*8]`: static `[[entry]+0x28]` or, r295, the
+/// provider result of a dynamic plane), RBX (slot word) and R14 (plane index).
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_sf_texture_plane(
     _image: usize,
@@ -773,6 +796,22 @@ pub unsafe extern "sysv64" fn skylinevice_sf_publish(
 #[cfg(test)]
 mod r124_manager_tests {
     use super::*;
+
+    /// r295: a sampled plane names one aspect over one layer: COLOR, or DEPTH of a
+    /// depth image (the scene depth the depth-based UI shader samples, r291a).
+    #[test]
+    fn sampled_plane_accepts_colour_or_depth_single_aspect() {
+        let range = |aspect_mask, layer_count| vk::ImageSubresourceRange {
+            aspect_mask, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count,
+        };
+        use vk::ImageAspectFlags as A;
+        assert!(sampled_aspect_ok(range(A::COLOR, 1)));
+        assert!(sampled_aspect_ok(range(A::DEPTH, 1)));
+        assert!(!sampled_aspect_ok(range(A::DEPTH | A::STENCIL, 1)));
+        assert!(!sampled_aspect_ok(range(A::STENCIL, 1)));
+        assert!(!sampled_aspect_ok(range(A::DEPTH, 2)));
+        assert!(!sampled_aspect_ok(range(A::COLOR, 6)));
+    }
 
     /// r124: the six-entry sampler-bank owner of a wrapper: [[wrapper+28]+10]
     /// must be the HAL renderer's [+9E80] with class MANAGER_VPTR.
