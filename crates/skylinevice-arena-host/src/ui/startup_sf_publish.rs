@@ -400,15 +400,25 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
             Ok((*format, Arc::new((nb, native)) as Lease, binding))
         }
         SampledOwner::MountedTxd(identity) => {
-            let (actual, view) = crate::startup_txd_views::STARTUP_TXD_VIEWS
-                .acquire_published(backing, record, token)
+            // Any COLOR 2D view is a valid sampler2D source (mip or layer sub-range included);
+            // a non-2D view gets a TYPE_2D view of the same image, cached and retired with
+            // the dictionary entry. Only a non-colour aspect or a 3D image is refused.
+            let (actual, view) = crate::startup_txd_views::acquire_startup_sampled_2d(backing, record, token)
+                .context("Scaleform mounted TXD sampled plane")?
                 .context("mounted TXD sampled generation retired")?;
+            ensure!(actual == identity, "mounted TXD sampled generation changed");
             let desc = view.description();
-            ensure!(actual == identity && desc.view_type == vk::ImageViewType::TYPE_2D
-                && desc.range.aspect_mask == vk::ImageAspectFlags::COLOR
-                && desc.range.base_mip_level == 0 && desc.range.level_count == desc.mip_levels
-                && desc.range.base_array_layer == 0 && desc.range.layer_count == 1,
-                "Scaleform needs the mounted TXD default 2D sampled range");
+            let published = view.published();
+            let default_2d = published.view_type == vk::ImageViewType::TYPE_2D
+                && published.range.base_mip_level == 0 && published.range.level_count == published.mip_levels
+                && published.range.base_array_layer == 0 && published.range.layer_count == 1;
+            if !default_2d {
+                sv_core::startup_guard_log::observe_once(
+                    "Scaleform mounted TXD sampled plane shape", record as u64, || format!(
+                        "record {record:#x} texture {backing:#x} token {token:#x}: published {published:?}; \
+                         bound {} {desc:?}",
+                        if view.is_derived() { "derived TYPE_2D view" } else { "published view" }));
+            }
             let (bound, handle) = (view.resource().image(), view.view());
             let lease = Arc::new(view) as Lease;
             let binding = NativeBinding::Image {
