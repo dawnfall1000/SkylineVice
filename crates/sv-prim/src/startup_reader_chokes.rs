@@ -36,6 +36,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
+use sv_frame::resource_access::{AccessState, PlannedBarrier, SubRange, SubresourceTracker, Want};
 
 /// Resolved ELF VA of a named retail symbol, as the `u32` site key the thunks pass.
 macro_rules! v {
@@ -560,17 +561,16 @@ pub fn try_with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>)
 
 // -------------------------------------------------------- image state
 
-#[derive(Clone, Copy, Debug)]
-struct Tracked {
-    layout: vk::ImageLayout,
-    stage: vk::PipelineStageFlags2,
-    access: vk::AccessFlags2,
-}
+/// One subresource's (or a whole image's) layout and last use.
+type Tracked = AccessState;
 
 #[derive(Default)]
 struct State {
-    /// Whole-image layout per (image base, VkImage). Absent = never written.
-    images: HashMap<(usize, u64), Tracked>,
+    /// S1 RA 2.2.3: per-subresource state per (image base, VkImage), a
+    /// [`SubresourceTracker`] over (mip, layer) with the aspect fixed by the
+    /// image format. Whole-image owners use it as one cell until a ranged
+    /// declaration fixes the mip/layer counts. Absent = never written.
+    images: HashMap<(usize, u64), SubresourceTracker>,
     partial_uploads: HashSet<(usize, u64)>,
     /// Native attachments published by RT-EMIT per (image base, ctx).
     targets: HashMap<(usize, usize), Targets>,
@@ -593,9 +593,75 @@ pub struct UnloweredRead {
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
+/// S1 LP 1.2: VkImages whose tracker state is dropped by their lease `Drop`
+/// ([`release_lease_image`]), not at unpublish ([`forget_vk_image`]).
+static LEASE_OWNED: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
+/// Lease drops that found the state lock held (a `Drop` inside a state
+/// closure, or another thread): applied first thing by the next lock holder.
+static PENDING_FORGET: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+fn forget_handle(s: &mut State, raw: u64) {
+    s.images.retain(|k, _| k.1 != raw);
+    s.partial_uploads.retain(|k| k.1 != raw);
+}
+
+fn drain_pending_forgets(s: &mut State) {
+    let pending = std::mem::take(&mut *PENDING_FORGET.lock().unwrap_or_else(|e| e.into_inner()));
+    for raw in pending {
+        forget_handle(s, raw);
+    }
+}
+
 fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Result<T> {
     let mut guard = STATE.lock().ok().context("reader choke state poisoned")?;
-    Ok(f(guard.get_or_insert_with(State::default)))
+    let state = guard.get_or_insert_with(State::default);
+    drain_pending_forgets(state);
+    Ok(f(state))
+}
+
+/// Mark a VkImage as lease-owned: its tracker state lives until the lease's last `Drop`
+/// calls [`release_lease_image`] (S1 LP 1.2 / test LP-9), so an alias that still records
+/// after its root was unpublished keeps the right old layout.
+pub fn mark_lease_owned(vk_image: vk::Image) {
+    LEASE_OWNED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashSet::new)
+        .insert(vk::Handle::as_raw(vk_image));
+}
+
+pub fn is_lease_owned(vk_image: vk::Image) -> bool {
+    LEASE_OWNED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|set| set.contains(&vk::Handle::as_raw(vk_image)))
+}
+
+/// Called from the owner's `Drop` right before the VkImage is destroyed: forget its
+/// layout under every image base. Never blocks on the state lock (a `Drop` may run
+/// inside a state closure); a held lock defers the forget to the next lock holder.
+pub fn release_lease_image(vk_image: vk::Image) {
+    let raw = vk::Handle::as_raw(vk_image);
+    if let Some(set) = LEASE_OWNED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        set.remove(&raw);
+    }
+    match STATE.try_lock() {
+        Ok(mut guard) => {
+            if let Some(state) = guard.as_mut() {
+                drain_pending_forgets(state);
+                forget_handle(state, raw);
+            }
+        }
+        Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+            if let Some(state) = poisoned.into_inner().as_mut() {
+                forget_handle(state, raw);
+            }
+        }
+        Err(std::sync::TryLockError::WouldBlock) => {
+            PENDING_FORGET.lock().unwrap_or_else(|e| e.into_inner()).push(raw);
+        }
+    }
 }
 
 fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
@@ -618,6 +684,8 @@ pub fn float_clear_supported(format: vk::Format) -> bool {
         && !name.contains("SCALED")
 }
 
+/// Whole-image transition (every run of the image moves to `to`; one barrier per
+/// distinct run, each with its own old layout).
 fn transition(
     rec: &mut Recording<'_>,
     state_key: (usize, u64),
@@ -626,38 +694,53 @@ fn transition(
     discard: bool,
     to: Tracked,
 ) -> Result<()> {
-    let from = with_state(|s| {
+    transition_range(rec, state_key, image, aspect, None, None, discard, Want::State(to)).map(|_| ())
+}
+
+/// S1 RA 2.2.3 tracker update: plan the barriers of `want` over `range` (None =
+/// whole image) against the per-subresource state, commit it and record one
+/// `VkImageMemoryBarrier2` per distinct run (`vkCmdPipelineBarrier2`).
+/// `dims` (mips, layers) fixes the subresource grid; a partial range needs it.
+#[allow(clippy::too_many_arguments)]
+fn transition_range(
+    rec: &mut Recording<'_>,
+    state_key: (usize, u64),
+    image: vk::Image,
+    aspect: vk::ImageAspectFlags,
+    dims: Option<(u32, u32)>,
+    range: Option<SubRange>,
+    discard: bool,
+    want: Want,
+) -> Result<usize> {
+    let planned = with_state(|s| -> Result<Vec<PlannedBarrier>> {
         ensure!(!s.partial_uploads.contains(&state_key), "native image has a partial subresource upload");
-        Ok::<_, anyhow::Error>(s.images.get(&state_key).copied())
+        if want == Want::OrderOnly && !s.images.contains_key(&state_key) {
+            return Ok(Vec::new()); // an engine declaration never invents a first use
+        }
+        let tracker = s.images.entry(state_key).or_default();
+        if let Some((mips, layers)) = dims {
+            tracker.set_dims(mips, layers)?;
+        }
+        Ok(tracker.plan(range, want, discard)?)
     })??;
-    let (old, src_stage, src_access) = match from {
-        _ if discard => (vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::ALL_COMMANDS, vk::AccessFlags2::NONE),
-        Some(t) => (t.layout, t.stage, t.access),
-        None => (vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::TOP_OF_PIPE, vk::AccessFlags2::NONE),
-    };
-    let barrier = vk::ImageMemoryBarrier2::default()
-        .src_stage_mask(src_stage)
-        .src_access_mask(src_access)
-        .dst_stage_mask(to.stage)
-        .dst_access_mask(to.access)
-        .old_layout(old)
-        .new_layout(to.layout)
-        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-        .image(image)
-        .subresource_range(vk::ImageSubresourceRange {
-            aspect_mask: aspect,
-            base_mip_level: 0,
-            level_count: vk::REMAINING_MIP_LEVELS,
-            base_array_layer: 0,
-            layer_count: vk::REMAINING_ARRAY_LAYERS,
-        });
+    record_image_barriers(rec, image, aspect, &planned);
+    Ok(planned.len())
+}
+
+fn record_image_barriers(rec: &mut Recording<'_>, image: vk::Image, aspect: vk::ImageAspectFlags, planned: &[PlannedBarrier]) {
+    if planned.is_empty() {
+        return;
+    }
+    let barriers: Vec<_> = planned.iter().map(|b| b.image_barrier(image, aspect)).collect();
     unsafe {
         rec.device
-            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier]));
+            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().image_memory_barriers(&barriers));
     }
-    with_state(|s| s.images.insert(state_key, to))?;
-    Ok(())
+}
+
+/// Whole-image layout when every subresource agrees.
+fn uniform_layout(s: &State, key: &(usize, u64)) -> Option<vk::ImageLayout> {
+    s.images.get(key).and_then(|t| t.uniform()).map(|t| t.layout)
 }
 
 fn attachment_state(role: ImageRole) -> Tracked {
@@ -734,8 +817,9 @@ fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &Nati
         return transition(rec, key, *image, aspect, true, attachment_state(*role));
     }
     let want = attachment_state(*role);
-    let current = with_state(|s| s.images.get(&key).copied())?.context("tracked image vanished")?;
-    if current.layout != want.layout {
+    let current = with_state(|s| s.images.contains_key(&key).then(|| uniform_layout(s, &key)))?
+        .context("tracked image vanished")?;
+    if current != Some(want.layout) {
         transition(rec, key, *image, aspect, false, want)?;
     }
     Ok(())
@@ -1050,7 +1134,12 @@ pub fn retire_image(image: usize) -> Result<()> {
 }
 
 /// A retired VkImage must not keep a stale layout if its handle is reused.
+/// A lease-owned image ([`mark_lease_owned`]) keeps its layout until its lease
+/// drops ([`release_lease_image`]): unpublish is not destruction (S1 LP).
 pub fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
+    if is_lease_owned(vk_image) {
+        return Ok(());
+    }
     with_state(|s| {
         let key = (image, vk::Handle::as_raw(vk_image));
         s.images.remove(&key);
@@ -1299,13 +1388,10 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
             access: vk::AccessFlags2::TRANSFER_WRITE,
         },
     };
-    let current = with_state(|s| s.images.get(&key).copied())?;
-    match current {
-        // Read after read in the same layout: no hazard, keep the producer's state.
-        Some(t) if read && t.layout == to.layout && !t.access.intersects(WRITES) => Ok(()),
-        Some(_) => transition(rec, key, *image, aspect_of(*format), false, to),
-        None => transition(rec, key, *image, aspect_of(*format), true, to),
-    }
+    // Read after read in the same layout: no barrier (the tracker accumulates the readers);
+    // anything else: one barrier per distinct run. Never tracked: discard.
+    let tracked = with_state(|s| s.images.get(&key).is_some_and(SubresourceTracker::is_tracked))?;
+    transition_range(rec, key, *image, aspect_of(*format), None, None, !tracked, Want::State(to)).map(|_| ())
 }
 
 const WRITES: vk::AccessFlags2 = vk::AccessFlags2::from_raw(
@@ -1322,7 +1408,7 @@ pub fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLay
     with_state(|s| {
         let key = (image_base, vk::Handle::as_raw(vk_image));
         s.partial_uploads.remove(&key);
-        s.images.insert(key, Tracked { layout, stage, access });
+        s.images.entry(key).or_default().set_all(Some(Tracked { layout, stage, access }));
     })
 }
 
@@ -1335,8 +1421,62 @@ pub fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Result<()
     })
 }
 
+/// Whole-image layout of a tracked image (`None` = never tracked). A ranged image
+/// with mixed layouts reports its first tracked subresource's layout.
 pub fn tracked_upload_layout(image_base: usize, vk_image: vk::Image) -> Result<Option<vk::ImageLayout>> {
-    with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).map(|t| t.layout))
+    with_state(|s| {
+        s.images
+            .get(&(image_base, vk::Handle::as_raw(vk_image)))
+            .and_then(|t| t.uniform().map(|u| u.layout).or_else(|| t.first_layout()))
+    })
+}
+
+// --------------------------------------------- S1 RA: ranged access interface
+
+/// Distinct runs of a tracked image (diagnostics, tests): `(mip0, mips, layer0, layers, layout)`.
+pub fn tracked_runs(image_base: usize, vk_image: vk::Image) -> Result<Vec<(u32, u32, u32, u32, Option<vk::ImageLayout>)>> {
+    with_state(|s| {
+        s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).map_or_else(Vec::new, |t| {
+            t.runs().into_iter().map(|r| (r.mip0, r.mips, r.layer0, r.layers, r.value.map(|v| v.layout))).collect()
+        })
+    })
+}
+
+/// Any subresource of the image has a tracked state.
+pub fn image_tracked(image_base: usize, vk_image: vk::Image) -> Result<bool> {
+    with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).is_some_and(SubresourceTracker::is_tracked))
+}
+
+/// S1 RA: apply one declaration to a native image on the active recording, at
+/// replay time. `dims` = the image's (mips, layers); `range` None = whole.
+/// Retains `lease` on the recording. Returns the number of barriers recorded.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_image_access(
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    vk_image: vk::Image,
+    format: vk::Format,
+    dims: Option<(u32, u32)>,
+    range: Option<SubRange>,
+    want: Want,
+    lease: &Lease,
+) -> Result<usize> {
+    let aspect = aspect_of(format);
+    if let Some(r) = range {
+        let depth = aspect.intersects(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+        ensure!(
+            depth == (r.aspect == sv_frame::resource_access::AspectClass::DepthStencil),
+            "declared {:?} range on a {format:?} image",
+            r.aspect
+        );
+    }
+    (rec.retain)(lease.clone())?;
+    transition_range(rec, (image_base, vk::Handle::as_raw(vk_image)), vk_image, aspect, dims, range, false, want)
+}
+
+/// First-use initialisation of a registered fresh target (frame-begin queue entry), if any.
+pub fn drain_first_init_of(rec: &mut Recording<'_>, image_base: usize, vk_image: vk::Image) -> Result<bool> {
+    drain_one(rec, (image_base, vk::Handle::as_raw(vk_image)))
 }
 
 /// Native attachment behind a colour/depth view record (+0x20 body token), by identity.
@@ -1397,10 +1537,67 @@ pub mod startup_reader_deferred;
 mod first_init;
 pub use first_init::{
     DrainReport, Dropped, FreshTarget, InitMethod, InitRecorder, VkInit, drain_pending_first_init, drain_pending_with,
-    fresh_clear_value, init_method, pending_count, register_fresh_target,
+    fresh_clear_value, init_method, pending_count, purge_first_init, register_fresh_target,
 };
 use first_init::{drain_one, pending_contains};
 
+
+#[cfg(test)]
+mod lease_tracker_tests {
+    use super::*;
+
+    const BASE: usize = 0x7_7700_0000;
+
+    #[test]
+    fn lp9_forget_runs_on_lease_drop_not_on_unpublish() {
+        let handle: vk::Image = vk::Handle::from_raw(0x9_0001);
+        let plain: vk::Image = vk::Handle::from_raw(0x9_0002);
+        mark_lease_owned(handle);
+        adopt_layout(BASE, handle, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        adopt_layout(BASE, plain, vk::ImageLayout::GENERAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        // Unpublish (owner retire observer) keeps the lease-owned layout.
+        forget_vk_image(BASE, handle).unwrap();
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL));
+        // Non-lease images keep the old immediate forget.
+        forget_vk_image(BASE, plain).unwrap();
+        assert_eq!(tracked_upload_layout(BASE, plain).unwrap(), None);
+        // The lease Drop forgets it.
+        release_lease_image(handle);
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), None);
+        assert!(!is_lease_owned(handle));
+    }
+
+    #[test]
+    fn lease_drop_inside_the_state_lock_is_deferred_not_deadlocked() {
+        const BASE: usize = super::lease_tracker_tests::BASE + 0x1000;
+        let handle: vk::Image = vk::Handle::from_raw(0x9_0003);
+        mark_lease_owned(handle);
+        adopt_layout(BASE, handle, vk::ImageLayout::GENERAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        with_state(|_| release_lease_image(handle)).unwrap();
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), None, "applied by the next lock holder");
+    }
+
+    #[test]
+    fn whole_image_api_keeps_working_over_ranged_state() {
+        const BASE: usize = super::lease_tracker_tests::BASE + 0x2000;
+        let handle: vk::Image = vk::Handle::from_raw(0x9_0004);
+        adopt_layout(BASE, handle, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE).unwrap();
+        assert!(image_tracked(BASE, handle).unwrap());
+        assert_eq!(tracked_runs(BASE, handle).unwrap(), vec![(0, 1, 0, 1, Some(vk::ImageLayout::TRANSFER_DST_OPTIMAL))]);
+        // A ranged plan on the same entry (as the declare path does) splits it.
+        with_state(|s| {
+            let t = s.images.get_mut(&(BASE, vk::Handle::as_raw(handle))).unwrap();
+            t.set_dims(2, 1).unwrap();
+            let range = SubRange { mip0: 1, mips: 1, layer0: 0, layers: 1, aspect: sv_frame::resource_access::AspectClass::Color };
+            t.plan(Some(range), Want::State(sv_frame::resource_access::NativeAccess::Sampled.state()), false).unwrap()
+        })
+        .unwrap();
+        assert_eq!(tracked_runs(BASE, handle).unwrap().len(), 2);
+        assert_eq!(tracked_upload_layout(BASE, handle).unwrap(), Some(vk::ImageLayout::TRANSFER_DST_OPTIMAL));
+        retire_image(BASE).unwrap();
+        assert!(!image_tracked(BASE, handle).unwrap());
+    }
+}
 
 #[cfg(test)]
 mod first_read_tests {

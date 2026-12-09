@@ -11552,3 +11552,7 @@ DcbCondExecPacketSize	global	0x0e3f5810	2		r261 AGC packet size, u16 cond-exec p
 DcbJumpPacketSize	global	0x0e3f5812	2		r261 AGC packet size, u16 jump packet size; written only by CacheDcbEventPacketSizes 03E47C10
 DcbQueueEndOfPipeActionSize	global	0x0e3f5808	2		r261 AGC packet size, u16 end-of-pipe action size; written only by CacheDcbEventPacketSizes 03E47C10
 DcbRewindPacketSize	global	0x0e3f5814	2		r261 AGC packet size, u16 rewind packet size; written only by CacheDcbEventPacketSizes 03E47C10
+ReleaseRetailBufferRootConsoleStorageBranch	site	0x00c957fa	16	4889f0482b058c95720d483b059d9572	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): S1 1.3.5 console storage branch of ReleaseRetailBufferRoot 00C95770 (flags&4, +0x18 != 0)
+ReleaseRetailBufferRootRegistrationRejoin	site	0x00c9582c	16	4889dfe8fccd65ff64488b0425000000	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): 00C95770 join after both console storage arms (mov rdi,rbx; call 002F2630)
+ReleaseTextureBackingReferenceConsoleStorageBranch	site	0x00c87a17	16	4889f0482b056f73730d483b05807373	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): S1 1.3.5 console storage branch of ReleaseTextureBackingReference 00C87990
+ReleaseTextureBackingReferenceSlotDispatchRejoin	site	0x00c87a49	16	488b03488d0d3daa66ff488b40084839	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): 00C87990 join after both console storage arms (slot-1 dispatch)

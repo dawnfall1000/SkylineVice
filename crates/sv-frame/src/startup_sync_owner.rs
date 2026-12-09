@@ -449,6 +449,12 @@ pub trait SyncRecorder {
     fn dispatch(&mut self, _prepared: &mut dyn AcbPrepared) -> Result<bool> {
         Ok(false)
     }
+    /// S1 RA: apply a worker's resource-access declaration to the active
+    /// recording (`sv_prim::startup_resource_access::replay`). Ok(false): not
+    /// recorded. Default: no access replayer (a logged access then refuses).
+    fn access(&mut self, _op: &crate::resource_access::AccessOp) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 #[derive(Default)]
@@ -1035,6 +1041,9 @@ pub fn flush_worker_logs(recorder: &mut dyn SyncRecorder) -> Result<usize> {
                             ensure!(recorder.barrier(&plan)?, "replayed worker barrier not recorded")
                         }
                         LoggedOp::Label { packet, address, value } => state.board.upsert(packet, address, value),
+                        LoggedOp::Access(access) => {
+                            ensure!(recorder.access(&access)?, "replayed resource-access declaration not recorded")
+                        }
                         LoggedOp::Dispatch(token) => {
                             let prepared = state
                                 .prepared
@@ -1057,6 +1066,12 @@ pub fn flush_worker_logs(recorder: &mut dyn SyncRecorder) -> Result<usize> {
         }
         replay
     })
+}
+
+/// S1 RA 2.2.4: append a worker's resource-access declaration to the log of
+/// its command context `buffer`; [`flush_worker_logs`] replays it in log order.
+pub fn log_worker_access(buffer: u64, op: crate::resource_access::AccessOp) -> Result<()> {
+    with_state(|state| state.logs.push(buffer, LoggedOp::Access(op)))
 }
 
 /// Number of operations waiting in off-thread logs (diagnostics, tests).

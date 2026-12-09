@@ -25,6 +25,8 @@ pub mod startup_rawview_pool;
 pub mod startup_streamed_texture;
 pub mod startup_reader_chokes;
 pub mod startup_reader_draws;
+pub mod startup_lifetime;
+pub mod startup_resource_access;
 pub mod startup_state_registry;
 pub mod startup_toolkit_ops;
 pub mod startup_txd_ingress;

@@ -475,6 +475,11 @@ pub struct NativeImage {
 }
 impl Drop for NativeImage {
     fn drop(&mut self) {
+        if self.borrowed.is_none() {
+            // S1 LP: the last lease is gone (every recording that retained it completed):
+            // the tracker forgets this handle now, before Vulkan may reuse it.
+            crate::startup_reader_chokes::release_lease_image(self.image);
+        }
         unsafe {
             for v in self.views.lock().unwrap().drain(..) {
                 self.dev.destroy_image_view(v, None);
@@ -692,6 +697,7 @@ fn make_sampled_image_on_device(
             dev.free_memory(memory, None);
             return Err(anyhow::Error::new(error).context("bind streamed image memory"));
         }
+        crate::startup_reader_chokes::mark_lease_owned(image);
         Ok(Ok(NativeImage {
             dev: dev.clone(),
             image,
@@ -1213,6 +1219,34 @@ mod seed_contract_tests {
 /// block; the builder records the alias set itself in tag-2 entries after creation.
 static PLACED_TARGET_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyPlacedTargetReturn"));
+/// S1 1.3.5 / Q1: native backing shells never set `u16 +0x10` bit 2 (console-owned storage),
+/// so neither console storage arm of 00C95770 / 00C87990 runs for them.
+#[cfg(test)]
+mod console_storage_flag_tests {
+    use super::*;
+
+    #[test]
+    fn native_shell_flags_never_carry_bit_2() {
+        let desc = [0u8; 16];
+        for a3 in 0..=255u8 {
+            for init_a5 in 0..=255u8 {
+                for prior in [0u16, 0xFFFF, 0x0004, 0x8040] {
+                    let mut shell = [0u8; 96];
+                    shell[16..18].copy_from_slice(&prior.to_le_bytes());
+                    let a = BackingArgs {
+                        tag: 0, desc: desc.as_ptr() as usize, a3, flags: 0x48, init_a5, plus76: 0, clear: 0,
+                        cfg: 0, ptr32: 0, existing: 0, storage_borrowed: false,
+                    };
+                    unsafe { write_entry_fields(shell.as_mut_ptr() as usize, &a, 1, 4) };
+                    let flags = u16::from_le_bytes([shell[16], shell[17]]);
+                    assert_eq!(flags & 4, 0, "a3 {a3} init_a5 {init_a5} prior {prior:#x}: flags {flags:#x}");
+                    assert_eq!(flags & 0x1F80, 0x980, "typed texture record");
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod placed_target_cfg_tests {
     use super::*;
@@ -1495,6 +1529,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             dev.free_memory(memory, None);
             return Err(anyhow::Error::new(error).context("bind image memory"));
         }
+        crate::startup_reader_chokes::mark_lease_owned(image);
         Ok(Some(NativeImage {
             dev: dev.clone(),
             image,
@@ -4217,7 +4252,10 @@ pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
 /// sequences) and the five inlined copies of that body (2EF1A0 x2, C8C3A0, C94A80, 626C080), `ptr` =
 /// the backing; its records, state block and backing are retired. which 2: 01BCBAB0+0xA, `ptr` = the
 /// record whose `+0x18` descriptor word is released; returns 1 when that word is a native token and
-/// the stock pool release must be skipped (DONE jumps to 01BCBB6B), else 0. which 3 (w2-10):
+/// the stock pool release must be skipped (DONE jumps to 01BCBB6B), else 0. which 6 / 7 (S1 1.3.5):
+/// the console storage branch of `ReleaseRetailBufferRoot` (00C957FA) / `ReleaseTextureBackingReference`
+/// (00C87A17), `ptr` = the object (RBX); 0 replays the stock branch, 1 skips both console arms
+/// (native object), 2 is the named refusal (see `startup_lifetime`). which 3 (w2-10):
 /// 04167006 in `04166FA0`, `ptr` = the backing whose state block 01BCB3A0 just produced; see
 /// `promote_states` (0 stock read, 1 native fill + epilogue, 2 UD2). All others return 0
 /// (replay the stock window).
@@ -4235,12 +4273,15 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
             0
         }
         1 => {
-            crate::startup_prim_misc::retire_count_store(image, ptr); // s686: stock count/stride shell
-            crate::host_services::grid_root_retire_post_shell(image, ptr);
-            crate::startup_prim_typedgrid::retire_ambient_shell(image, ptr);
-            retire_backing(image, ptr);
+            // S1 LP retire fan-out (count/stride shell, grid root, ambient shell, backing,
+            // first-init queue), same owners and order as before.
+            crate::startup_lifetime::retire_object(image, ptr, crate::startup_lifetime::RetireKind::Registration);
             0
         }
+        6 => unsafe { crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::BufferRoot, ptr) },
+        7 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::TextureBackingReference, ptr)
+        },
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
         3 if ptr != 0 => promote_states(image, ptr),
         4 if ptr != 0 => unsafe { promote_native_backing(image, ptr) },

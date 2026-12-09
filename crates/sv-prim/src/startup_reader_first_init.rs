@@ -71,6 +71,16 @@ pub fn register_fresh_target(target: FreshTarget, lease: &Lease) -> Result<()> {
     Ok(())
 }
 
+/// S1 LP 1.3.1: a retired object leaves the first-init queue at its release call.
+/// Returns the number of entries removed.
+pub fn purge_first_init(image_base: usize, image: vk::Image) -> usize {
+    let key = (image_base, vk::Handle::as_raw(image));
+    let mut queue = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    let before = queue.len();
+    queue.retain(|p| p.target.key() != key);
+    before - queue.len()
+}
+
 pub(super) fn pending_contains(key: (usize, u64)) -> bool {
     PENDING.lock().map(|q| q.iter().any(|p| p.target.key() == key)).unwrap_or(false)
 }
