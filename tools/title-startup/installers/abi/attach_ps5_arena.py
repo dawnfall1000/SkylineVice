@@ -134,8 +134,6 @@ from installers.sched.attach_ps5_row180_hair_recipes import EXPORTS as ROW180_HA
 from installers.sched.attach_ps5_row180_semantic_fallback import EXPORTS as ROW180_SEMANTIC_FALLBACK, install_row180_semantic_fallback
 from installers.sched.attach_ps5_row180_uint16_three_lane import EXPORTS as ROW180_UINT16_THREE_LANE, install_row180_uint16_three_lane
 from installers.sched.attach_ps5_row180_named_scopes import EXPORTS as ROW180_NAMED_SCOPES, install_row180_named_scopes
-from installers.sched.attach_ps5_row180_smh import EXPORTS as ROW180_SMH, install_row180_smh
-from installers.sched.attach_ps5_row180_smh_draw_entry import EXPORTS as ROW180_SMH_DRAW, install_row180_smh_draw_entry
 from installers.sched.attach_ps5_row180_hair_extent_bank import EXPORTS as ROW180_HAIR_EXTENT, install_row180_hair_extent_bank
 from installers.effects.attach_ps5_row181_effects import EXPORTS as ROW181_EFFECTS, install_row181_effects
 from installers.frame.attach_ps5_row181_frame_record import EXPORTS as ROW181_RECORDS, install_row181_frame_records
@@ -616,7 +614,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5 + ROW180_PH_G2 + ROW180_TAILB + ROW180_BB_READERS
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
-        + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_SMH_DRAW + ROW180_HAIR_EXTENT
+        + ROW180_NAMED_SCOPES + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
@@ -4250,8 +4248,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_third_finish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_smh_draw_entry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions)
