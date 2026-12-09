@@ -1,0 +1,18 @@
+group	name	rows	rows_prior_family	rows_assigned_med	rows_assigned_low	rows_assigned_weak	rows_no_pseudoc	direct_dispatch_sites	direct_draw_sites	distinct_dispatch_callees	distinct_draw_callees	technique_select_sites	effects_referenced	effects_referenced_names	fxdb_passes_graphics_of_referenced	fxdb_passes_compute_of_referenced	fxdb_group_inventory_effects	fxdb_group_inventory_graphics_passes	fxdb_group_inventory_compute_passes	native_owner_files	native_owner_files_with_gpu_tokens	mainview_passlist_rows	mainview_cmd_ranges
+G01	shadows/cascades	27	25	1	1	0	2	55	2	5	1	12	2	cascadeshadows_processing,cascadeshadows_rendering	109	26	8	128	114	5	2	27	62,69,70,71,73,80,81,82
+G02	deferred/tiled lighting	6	4	1	1	0	0	8	6	1	3	8	2	deferred_lighting,deferred_tiled	22	21	8	115	28	21	2	28	67,68,70,71,73,81,82
+G03	indirect diffuse / SR / probes	16	14	2	0	0	0	33	5	2	5	3	5	deferred_tiled,indirect_light_probes,shader_binning_utils,sr_denoising,sr_tracing	17	172	6	10	244	11	4	92	63,67,70,71,72,73,74,75,78,79,80,81,82,83
+G04	water	12	7	5	0	0	0	3	10	2	3	3	4	OceanWaveSim,ShallowWaterSim,water_interaction_foam,water_shading	16	68	51	173	258	4	2	2	78,81
+G05	sky / scattering	2	0	2	0	0	0	0	0	0	0	0	1	scattering_transmittance_system	2	129	4	12	138	1	0	2	71
+G06	particles / weather / billboards	47	35	5	4	3	2	4	4	2	4	3	6	TemporalAA,scattering_transmittance_system,sky_scattering,sky_system,trailmap,weatherParticle	37	152	78	982	184	25	4	18	62,68,70,80,82
+G07	decals / decoration	8	6	2	0	0	0	22	2	1	2	17	4	ped_skin_processing,scattering_transmittance_system,sky_scattering,vfx_proj_decal_hit_detection	2	144	81	2138	28	4	0	1	82
+G08	terrain / virtual texture	3	3	0	0	0	0	8	1	1	1	0	1	terrain_indirection_texture	0	4	15	138	41	9	5	0	
+G09	hair / SMH	10	6	2	1	1	2	3	6	1	1	0	3	deferred_lighting,vehicle_deform,vfx_triangleClip	13	21	103	55	199	9	1	1	82
+G10	vehicles two-layer compute	1	1	0	0	0	0	0	0	0	0	0	0		0	0	39	3181	143	2	1	0	
+G11	RT scene (engine RT producer)	9	9	0	0	0	1	2	0	1	0	0	5	billboard_nobump,bvh_skinning,bvh_skinning_smh,instance_rotation_fixup,shader_binning_utils	24	61	9	0	319	4	0	11	69,70,72,73
+G12	UI / Scaleform / present	9	6	1	2	0	0	1	0	1	0	0	0		0	0	9	31	10	58	18	0	
+G13	mips / copies / blits	8	1	1	2	4	2	0	1	0	1	1	0		0	0	4	37	72	9	6	3	67,83
+G14	post (bloom, DOF, TAA, lens, motion, LUT, composite)	57	41	8	2	6	5	33	46	6	10	9	9	Bloom,Mosaic,MotionBlur,TAA2,TelescopicSight,TemporalAA,TurbulentDisplace,lens_flares,postfx	122	34	25	205	133	63	6	9	70,81,82
+G15	scene geometry (meshlet, visibility, model draw, gbuffer fill)	128	74	13	34	7	4	79	31	8	17	7	6	ContourMode,EntityMask,TemporalAA,trailmap,water_river_flow_tile_cache,water_vehicle_related	45	13	459	17252	1925	34	5	73	67,69,70,71,72,73,74,75,78,81,82,83
+G16	frame/camera control, state, barriers, color picker, shared helpers	49	9	1	2	37	19	0	0	0	0	0	0		0	0	0	0	0	31	4	54	62,64,66,68,69,70,78,80,81,82,83,None
+G17	first-person weapon / secondary view	0	0	0	0	0	0	0	0	0	0	0	0		0	0	0	0	0	0	0	1	81
