@@ -407,6 +407,8 @@ mod startup_weathering;
 mod startup_ped_skinning;
 #[path = "post/startup_taa2.rs"]
 mod startup_taa2;
+#[path = "post/native_post/mod.rs"]
+mod native_post;
 #[path = "effects/startup_screen_trail.rs"]
 mod startup_screen_trail;
 #[allow(dead_code)] // The native weathering draw and teardown are still guarded.
