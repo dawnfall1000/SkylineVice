@@ -616,7 +616,10 @@ def main():
     print('sites in copies by family:', dict(fam_sites))
     print('residual categories:', dict(collections.Counter(rcat(r) for r in resid)))
     print('local-dcb DcbJump anchors (not ctx rollover):', len(local_dcb))
+    return dict(owner=owner, in_copy=in_copy, in_ref=in_ref, resid=resid, local_dcb=ldset, rcat=rcat)
 
 if __name__ == '__main__':
     if '--rebuild-funcs' in sys.argv: print(rebuild_funcs())
-    else: main()
+    else:
+        R = main()
+        sys.path.insert(0, HERE); import ext2; ext2.run(sys.modules[__name__], R)

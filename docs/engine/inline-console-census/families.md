@@ -1,135 +1,94 @@
-# Inlined console-code families: signatures
+# Inlined console-code families (census 2, updated)
 
-Tags: **[R]** read from code (ELF disassembly by `scan.py`/capstone, pseudo-C, docs cited), **[I]** inferred. Addresses are ELF VA (PE RVA = +0x10000). Generated tables: `copies.tsv` (one row per copy, 3,505 rows), `totals.tsv`, `residual.tsv`, `residual_by_func.tsv`. All numbers below come from `py -3.12 -I scan.py` (about 11 s).
+Tags: **[R]** read from code (ELF disassembly by `scan.py`/`ext2.py`, pseudo-C, docs cited), **[I]** inferred. Supersedes `target/wk-inlinecensus/families.md` for family *identification*; the F1/F2/F4 skeleton text of that file still holds and is not repeated. Under `docs/design/renderer-context.md` the families are no longer redirect targets: each one disappears with the renderer function that contains it (`functions.md`). Per-copy entry/exit/live-in work for F1, F1b and F3 was dropped (it only served per-copy redirection); entry/exit columns in `copies.tsv` are kept as scanned in census 1.
 
-`ctx` = per-thread console context (`[fs:0]-0x28`). Fields used: DCB writer sub-object at `ctx+0x12610` (75280); ACB sub-object at `ctx+0x121C0`.
+Every one of the 2,445 import sites is in exactly one row below (`sites.tsv`, column `family`).
 
-## Family map and nesting
+| family | what it is | sites | functions | status |
+|---|---|---|---|---|
+| F1 | DCB segment rollover copy (ctx writer) | 631 | 35 | 105 exact, 1 partial (F1c below) |
+| F1b | ACB rollover copy | 60 | 9 | 10 exact |
+| F2 | deferred-flush + dispatch tail | 19 | 9 | re-delimited below (13 flush entries) |
+| F3 | SH/draw packet tails (anchors) | 321 | 40 | sub-families below |
+| F6 | segment/condexec/rewind encoders on a *local* (non-ctx) DCB | 50 | 8 | new/extended |
+| F7 | sync/label/barrier packets outside ProcessDeferredRendererOperations | 440 | 97 | new |
+| F8 | register-write packets outside flush copies | 421 | 55 | new |
+| F9-PDO | `ProcessDeferredRendererOperations 000227E0` (out of line; typed ops below) | 117 | 1 | new, decoded |
+| F10 | toolkit-program use (prebuilt console shader dispatch/draw) | 20 | 3 | new |
+| F11 | draw/dispatch packets outside copies | 92 | 33 | new |
+| F12 | packet-size getters | 23 | 9 | new |
+| F13 | VideoOut | 35 | 8 | new |
+| F14 | submission / segment management helpers | 20 | 7 | new |
+| F15 | resource creation (shader, prim state, interpolant, driver register) | 142 | 11 | new |
+| F16 | device init (`Init`, register defaults, TF ring, Hs offchip) | 6 | 1 | new |
+| F17 | other (`DebugRaiseException` in `CommandBufferOverflowDefaultCallback`) | 1 | 1 | new |
+| REF | out-of-line reference bodies (`000AF2A0, 002E08E0, 00129BB0, 0013AA30, 001399A0, ...`) | 47 | 5 | census 1 |
+| F4 | constant-record publish bodies (reached through `memcpy`, no import site) | 65 bodies | 61 funcs | census 1 |
+| F5 | bookkeeping bracket to `0023F890` (no import site) | 3,112 calls | 317 | variants below |
 
-```
-F2 compute/ctx state flush + CbDispatch tail   (8 flush+dispatch copies, 3 flush-only)
- |- F3a/F3b SH user-data range writes           (inside the flush; 42 pairs + 107 singletons in flush-bearing functions)
- |- F4b + F4c  per-lane legacy-record republish (exactly 2 per F2 flush+dispatch copy)  [R scan: 7/7 exact]
- |    `- F1 rollover (reserve-failure branch target)   exactly 3 F1 per F2 copy (2 under F4b/F4c, 1 under the SRT tail) [R scan]
-F4a transient constant record publish (00090520 / 000B4DF0 bodies; also ACB twins)  - contains 1 F1/F1b
-F5 bookkeeping bracket: mov byte [ctx+0x12124],1 ; ... ; call 0023F890             - independent, 3,112 sites
-F1b ACB rollover (same shape as F1 on ctx+0x121C0 with Acb*/Async* imports)         - 10 copies
-F3c draw-packet tails                                                              - 51 groups, region not delimited yet
-```
-[R] nesting counts from `scan.py` (copies.tsv, F2 windows `entry..exit`; e.g. 000B55E0 has F2 `000B5D86..000B764A` holding F4 x2 and F1 x3; 000500F0, 000F22A0 x2, 001236D0, 0014D220, 002E2040, 02E33470 identical).
+Domain tag (`sites.tsv` column `domain`): `engine`, `rt-builder` (name contains `Psr`: 23 functions), `toolkit-program` (`InitAgcToolkitProgramBank`, `*Toolkit*` dispatch/draw). Import kind (`kind`) follows `boundary.tsv` + AGC packet names: encoder (register write / draw-dispatch / segment-condexec) | size getter | sync/label | resource creation | device init | submission | videoout | other.
 
----
+## F1c: F1 variant without CondExec [R imports, I role]
+`002546E0 FinalizeRendererContextPendingWork` (anchor `00255436`): `DcbJump` close with the `ctx+0x12640` store, `JumpPatchSetTarget_0300 @255507`, then `CbNop @25565B`, `DcbRewind @25566C`, second `DcbJump @25568E`, three `CbReleaseMem` (`254F79, 255621, 25584E`). No `CbNopGetSize`, no `DcbCondExec`, no acquire of a next segment: it closes the last segment and rewinds, i.e. a *final close* (no re-arm). It also reads and zeroes the deferred count (`254E4E, 254EE9`) like F2 but has no `DcbSetShRegistersIndirect`: a drain without a state flush [R]. Role "end-of-frame close" is [I].
 
-## F1 command-segment rollover (DCB)
+## F2 re-delimitation [R]
+Method: every load of `ctx+0x1E690` (deferred-op count) in a function that holds an F2 copy is a flush entry; the tail is the first `CbDispatch`/draw packet CFG-reachable after the first `DcbSetShRegistersIndirect` without crossing another entry (`f2_entries.tsv`). 13 entries in 9 functions: 11 with `CbDispatch` tail, 2 flush-only.
+- The tail may sit at a **lower address** than the flush in the same function (`0009B250`: flush at `000A73F6` and `000AA9CB` use the dispatch at `000A66C0` / `000AA5B0`, each preceded by a read of `ctx+0x1E6A0`); census 1 treated those two as "flush-only, not delimited" because it only looked forward.
+- Flush-only (no dispatch/draw tail reachable): `0009B250` entry `000A6ACE` (load `000A6AF6`, no `DcbSetShRegistersIndirect` after it: this is a **drain only** copy: count load, group, `ProcessDeferredRendererOperations`, count zero at `000ACE60`) and `001236D0` entry `001255F7`. Both are the *drain-only* variant: sort/process the records and zero `ctx+0x1E690/0x1E698`, with no state flush (no `0x20000` dirty branch) [R]; they are a separate small family F2d.
+- `002E2040`: the load exists (`002E3631 mov r14d,[r12+0x1E690]`, store-zero at `002E36C4/36D0`); census 1 failed because it searched only 400 instructions back from the SH-indirect call (`002E44B2`, 3.7 KB later). Tail `CbDispatch @002E7CD3`, flag read `002E7CA6` [R]. It is a normal F2.
+- `00301320`: entry `00306EA9`, SH-indirect `003070DB`, tail `CbDispatch @003067E3` (below the entry) [R]. Also normal.
+- Draw-indirect twins: `002E2040`, `0009B250`, `00301320` additionally hold `DcbSetBaseIndirectArgs + DcbDrawIndirect` pairs (`002E2EB7, 002E60A8, 0009D62D, 00307B2A, ...`) in the same passes: those are F3-DRAW-indirect anchors in the pass body, not an F2 tail [R].
 
-**Reference [R]**: `DcbOutOfSpaceCallback 001399A0..00139F15` (disassembly `scratch/cb.dis`), same sequence as `RolloverDcbCommandSegment 0013AA30` and inlined in `00090520` (pc:115-345) and in every reserve idiom.
+## F3 sub-families: what each anchor encodes (200 copies, 321 sites) [R counts; engine meaning I]
+Argument registers read by decoding the last writer of `rdi..r9` before each call (`scan.py:arg_src`). `CbSetShRegisterRangeDirect(cb, startReg=esi, values=rdx, count=ecx)`; `CbSetShRegistersDirect(cb, regList=rsi, count=edx)` (first operand a register/value list stored in the shader object).
 
-### Canonical skeleton (reference offsets) [R]
-Block R0, test: `dwords_written = ([ctx+0x12620] - [ctx+0x12610]) >> 2`; nonzero -> close path.
-Block R1, close current segment (entry of console-only work):
-1. `cmp qword [ctx+0x12670],0` (CondExec predicate); if set: `SetNop` when `[ctx+0x12620] == [ctx+0x12678] + DcbCondExecPacketSize` else `CondExecPatchSetEnd`. (cold block, `jne` out of line)
-2. `mov dword [ctx+0x12640],0` <- the signature store (`0x30` relative to the DCB sub-object in the variant that works on the sub-object pointer)
-3. `DcbJump(dcb, 1, 2, 0, 0)` with `mov esi,1; mov edx,2; xor ecx,ecx; xor r8d,r8d`
-4. `if (words_written) { if [ctx+0x12660]: JumpPatchSetTarget(prev, 2, segStart) else { rec=[ctx+0x12658]; rec->addr=segStart; rec->dwords=n }; [ctx+0x12660] = segStart + n*4 - DcbJumpPacketSize }`
-5. `[ctx+0x12610..0x12620]=0 (vmovups xmm)`, `[ctx+0x12630]=CommandBufferOverflowDefaultCallback`, `[ctx+0x12638]=0`, `[ctx+0x12640]=0`, `jmp R2`.
-Block R2, release the old segment record: `if [ctx+0x12650]: dec dword [rec+0x20]; if zero -> append rec to the release list ([ctx+0x12180] tail, [ctx+0x12188]++, rec+0x40=0)`; `[ctx+0x12650]=0`.
-Block R3, acquire the next segment: credit word `[ctx+0x12118]` (byte0 produced, byte1 limit, bit 25 flag) wait loop (`CommandSegmentPoolLock` lock/unlock = PLT 0x1050/0x1000, `IsRendererStampComplete` = ELF 0x70, `sceKernelUsleep` 0x8F670E0, `sceKernelWaitSema` 0x8F675F0 on `RendererWorkerSemaphoreHandles[[fs:0]-0x144]`, `lock cmpxchg` on `RetiredConsoleSubmissionAccounting 0E6B6668`), list removal of the chosen free record (`rec+0x40=ctx`, `rec+0x24++`), `AcquireDcbCommandSegment`-like body: `CbNopGetSize(((u16)G1+(u16)G2+...+3)>>2 + 1)` (the sum of six `u16` size globals), 128-byte align.
-Block R4, publish new segment: `rec+0x18=-2; rec+0x20=1; [ctx+0x12178] list tail += rec+0x30; [ctx+0x12650]=rec; [ctx+0x12610]=[ctx+0x12620]=base; [ctx+0x12618]=[ctx+0x12628]=end; [ctx+0x12630]=DcbOutOfSpaceCallback(001399A0 ELF VA); [ctx+0x12638]=ctx; [ctx+0x12640]=DcbJumpPacketSize>>2; if byte [ctx+0x12668]==1: =0; if [ctx+0x12670]: [ctx+0x12678]=DcbCondExec(dcb, pred, 0)`.
-Exit M: the join after the `test [ctx+0x12670]; je M` skip (cookie check/`ret` in the reference; in an inlined copy the code that resumes the reserve idiom).
+| sub-family | copies | encodes | engine state it comes from |
+|---|---|---|---|
+| F3-UD-payload | 42 | SH user-data range write followed by `GetDataPacketPayloadAddress` (the written values are copied into the packet payload and patched later) | shader user-data table (shadow table `ctx+0x1E6A8`), draw/dispatch scalars |
+| F3-UD-range computed count | 45 | SH user-data range, start reg and count computed from the shadow dirty range | per-stage user-data shadow (bound resources, constants) |
+| F3-UD-range const count=1/2/3/4 | 32 / 1+22 / 1 / 5 | 1..4-word user-data (scalar args, lane words, `SetTlsContextShUserDataWord`-style); 22 of the count-2 ones use the fixed register offsets `0x82` or `0x102` (11 each) | per-draw scalars (draw/dispatch arguments, instance ids) |
+| F3-SHPAIRS | 1 | SH register pair list (shader program/resource registers) | the bound shader object's register list |
+| F3-DRAW-indirect | 19 | `DcbSetBaseIndirectArgs` + `DcbDrawIndirect` (+ `DcbDrawIndexIndirect` 2) | indirect-args buffer address, draw count |
+| F3-DISPATCH-indirect | 12 | `DcbDispatchIndirect` (+ base args) | indirect-args buffer |
+| F3-DRAW-auto | 7 | `DcbSetNumInstances` + `DcbDrawIndexAuto` | vertex/instance counts |
+| F3-DRAW-indexed | 3 | `DcbSetIndexBuffer/Count/Size` + `DcbDrawIndex` | index buffer, count |
+| F3-UC-register | 1 | single `DcbSetUcRegisterDirect` | UC register (primitive/clip state) |
+| F3-DRAW-other | 9 | packet group not matching the above | draw arguments |
 
-### What varies between copies [R scan, 106 F1 copies, 35 functions]
-- **Registers**: ctx register is not fixed. At entry the first ctx-field access uses rdi 13, r12 29, r14 25, rbx 14, r15 11, rcx 7, r13 2, rdx 1, none 4. Live-in set always contains {rcx, rsi, r8} + a few of {r12..r15, rdi, rbx}: these are the reserve idiom's `size`, `sizeof`, saved-slot values (e.g. `r9`=size, `r8`=slot pointer in 000B55E0 `000B6297..000B62C4`). The scanner prints `ctx=<reg> livein=<regs>` per copy.
-- **Spills**: ctx and the DCB pointer are often reloaded from stack slots (`[rbp-0x14f0]` = ctx, `[rbp-0x1500]` = `ctx+0x12610` in 000B55E0), so the thunk must not assume a register holds ctx.
-- **Layout**: 1,261..1,557 bytes (avg 1,416) in 3..15 runs (median 12): cold blocks (the PatchSetEnd/SetNop pair at the end of the function), wait loops and the close path are placed away from the fall-through. The reference is 1,397 bytes.
-- **Interleaving**: the compiler hoists spills (`mov [rbp-0x1550],r9`) and the reserve test into the first block; the first instruction that only exists for console work is the branch **target** of the reserve-failure test.
-- **Scheduling variants**: reference tests `shr rax,2; test eax,eax`; inlined copies use `movabs rcx,0x3fffffffc; test rax,rcx` (b63d5); the load of `[ctx+0x12650]` precedes/follows the `ctx+0x12118` load. Do not match on bytes.
-- **ACB twin F1b** [R]: same shape on the ACB sub-object (`mov dword [ctx+0x121E0],0` instead of `[ctx+0x12640]`), imports `CbNopGetSize, AcbCondExec, AcbJump, JumpPatchSetTarget_0300, AsyncCondExecPatchSetEnd, SetNop`; 10 copies in 9 functions; its `AcbJump`/`AcbCondExec` sites are already patched individually (`agc:2` in `copies.tsv`).
+Viewport/target/blend/depth state is **not** in F3: it is written by `DcbSetCxRegistersIndirect` + `SetCxRegIndirectPatch*` (F8, and the inlined draw-state copies inside `ProcessDeferredRendererOperations` ops 3/5/6), not by the SH/draw tails [R: those imports are absent from F3 anchors].
 
-### Signature used by `scan.py` [R, on decoded instructions]
-1. A call/jmp to the `DcbJump` PLT in a function (anchor); 2. walking predecessors (depth <= 6) there is `mov dword ptr [X+disp], 0` with `disp in {0x12640, 0x30}` (ACB: `0x121E0`) = close block B_close; 3. entry H = `idom(B_close)` (the block whose conditional branch chooses close vs not; in 000B55E0: `000B63B0`, `jne 0xb66ae` at `000B63D8`); 4. nearest `DcbCondExec` call reachable from the DcbJump block, M = the target of the `je` skip in its predecessor; 5. region = blocks reachable from H without entering M; accept `exact` iff it holds exactly one each of the six imports. Anchors that fail step 2 are local (non-ctx) command buffers (F6, see residual).
+## F5 pattern variants (3,112 calls) [R]
+- 3,106 store+call, 6 bare calls. Store base register: rbx 1,466, rdi 1,083, r14 251, r12 130, r15 112, r13 34, r8 25 (as in census 1).
+- Instructions between the `mov byte [ctx+0x12124],1` store and the call (`copies.tsv` column `subfamily`, key `n=`): **<= 4 in 3,038 of 3,106**, 5..8 in 67, 9..12 in 1.
+- ctx register at the store: live in a register 2,225, reloaded from a heap cell (`mov reg,[x+disp]`) 811, reloaded from a stack slot (`[rbp-..]`/`[rsp+..]`) 69, reg-to-reg move 1 [R].
+- `rdi` (ctx slot argument) last written inside the window: register copy 32, stack slot 15, none (set before the store) 3,059; `rdx` (record) written inside the window in a register in 12, otherwise before the store [R].
+- The **6 bare calls** (no store within 28 instructions): `0022AA90 InterpretRendererCommandSpanBody @0022B662`, `00B6B620 @00B6D6AF`, `00B77B70 @00B78DB4` and `@00B7955C`, `08525430 ResolveResourceAccessForCommand @08525970` (all `r8d=0x9C`, record `rdx=[x+idx*8+0x18]`, a per-command loop over resource records) and `062B0FD0 RecordMosaicPass @062B1084` (`r8d=0x83`). All six are in R-ctx renderer functions; the store is either hoisted out of the loop or absent because the function is not on the ctx path that reads the byte (the byte's only reader found is `000E759C`) [I].
+- Under the new design the bracket needs no installer rule: the functions that hold it are renderer functions and are not entered.
 
-### Entry, exits, inputs, CPU state left behind
-- **Entry**: H start; exactly one external branch reaches H in every copy (115/115): the reserve-failure test of the enclosing F4 body: `cmp r15,rax; jl H` at `000B62BE` and `je H` at `000B62D1` (`r15 = ([ctx+0x12628]-size) & ~0xF`, `rax = [ctx+0x12620]+4*[ctx+0x12640]`) [R b6.dis].
-- **Exit**: one edge, to M (105 copies); the single partial copy (`002546E0`, anchor `00255436`) has no DcbCondExec (a different shape, listed).
-- **Engine-meaning inputs**: none. F1 has no engine meaning by design [R: chunk06].
-- **State stock reads after the copy** [R]: `[ctx+0x12628]` (the stock epilogue does `sub r15,r9; and r15,-16; mov [ctx+0x12628],r15` at `000B6692..000B6699`, then `memcpy(r15,...)`), `[ctx+0x12620]`, `[ctx+0x12640]` (reserve test), `[ctx+0x12610..0x12618]`, the 80-byte segment records at `RendererLegacyStorageBaseInput+1` index `(addr-base)/CommandSegmentSize*80` (`+0x20` refcount, bumped by the F4 body right after: `inc dword [rcx+rax+0x20]`), `[ctx+0x12178/0x12180/0x12188]` list tails, `[ctx+0x12118]` credit word, `[ctx+0x12650]`. A native owner that makes F1 "nothing" must still leave a non-null top-down arena in `[ctx+0x12620..0x12628]` and a valid segment record index for the refcount increment, **or** the F4 parent must be replaced as a whole (see report).
-- **Registers clobbered by the region** [R scan]: every copy writes rax, rcx, rdx, rsi, rdi, r8; the callee-saved registers are written inside the region in most copies (r12 89, r13 89, r14 92, r15 89, rbx 87 of 106): stock code after M reads some of them (e.g. `mov r9,[rbp-0x1550]` reloads at `000B667D`, `r13`/`r12` swap at `000B62C4`/`000B62EF`). A thunk must save/restore or reproduce them (see report).
+## ProcessDeferredRendererOperations 000227E0 typed-op table [R]
+Dispatcher `000236A0..000236BC`: `cmp r14b,6; ja 23593; movzx eax,r14b; lea rcx,[rip+0x9d2bac3]=09D4F178; movsxd rax,[rcx+rax*4]; add rax,rcx; jmp rax` (ops > 6 skipped). Table `09D4F178` = 7 x int32 relative: `236BE, 23B96, 23A54, 23AE4, 2374A, 23C01, 23F08`. A typed record has flag bit 29 (`0x20000000`); low byte = opcode; `record+0x10` = resource/texture object, `+8/+0xC` = 48-bit aux address (record layout: `renderer-map.tsv` row `000227E0`). Each handler ends at the loop head `00023593`.
 
-References: `scan.py` rows `F1-*` in `copies.tsv` (e.g. `F1-0062 000B55E0 entry 000B66AE`: H block, `reserve-branch=000B63D8`).
+| op | handler | what it does | console imports reachable (CFG walk from the handler, `ext2.py`/census scratch `x4.py`) |
+|---|---|---|---|
+| 0 | `236BE` | surface-metadata clear/materialize: builds the surface description, `ApplyDeferredResourceBindingRecords 133EEE0` x2, `PrepareRetailClearFormatAliasParameters 251CE0` x2, `MaterializeColorTargetClear 1945B0` (1 call, the draw happens there), `powf` x3 (colour pack), `memset` x6 [R: calls; role from `ps5-command-span-admission.md`] | none direct (the clear draw is in `001945B0`: `CbSetShRegistersDirect, CbSetShRegisterRangeDirect, CbDispatch`, F8/F11 sites there) |
+| 1 | `23B96` | pattern fill / auxiliary-metadata write: `ApplyDeferredResourceBindingRecords` x2, `133FD50`, `1342A70`, lazy `InitAgcToolkitProgramBank 1340`, `memcpy`, `memset` x9; discriminating edges `3E5DB`, `415BC/626/65F` | none direct (compute through `031DD2E0 DispatchToolkitComputeWithBufferView`) |
+| 2 | `23A54` | DCC retile of the selected output: `InitAgcToolkitProgramBank`, `PackRetailBufferViewHardwareWords 135FE50` x2, `133EEE0`, then `DcbSetShRegistersIndirect @40911`, `DcbSetCxRegistersIndirect @40933`, `CbSetShRegisterRangeDirect @408F8`, `CbDispatch @4098A` (4 sites) | 4 sites |
+| 3 | `23AE4` | conditional (`2C387`) fullscreen draw: inlined draw-state copy `2B255..2C481` (`DcbContextStateOp_0100` x2, `DcbEventWrite`, Cx/Uc/Sh indirect + patch, `CreatePrimState`, `CreateInterpolantMapping`, `DcbSetNumInstances` x2, `DcbDrawIndexAuto`) | 33 sites |
+| 4 | `2374A` | depth/stencil metadata work: `memset` x11, lazy toolkit init, compute via `CbSetShRegistersDirect @381BB`, `CbSetShRegisterRangeDirect @382B7/38414`, `CbDispatch @382E7/38443` (the inline form of `031DD2E0`) | 5 sites |
+| 5 | `23C01` | conditional (`28D28`) draw / logical clear: same inlined draw-state copy `28214..28F9x` | 31 sites |
+| 6 | `23F08` | conditional (`2F420`) draw + `DcbDmaData` zero-fill of auxiliary bank runs (`2F954/2F9AC`, `dst=3 src=2 imm 0 len 4*run`) + `DcbCondExec`/`CondExecPatchSetEnd @2F859`/`SetNop @457A2`; copy `2E3C6..2F54A` | 37 + 1 sites |
+| common | range records | flag bits 0..11: label release/wait (`22F2F..23343`), group cache acquires (`23127, 2326B`), per-range acquires (`2358A, 2364A, 31959`), `AcquireMemSetEngine @23739`, `DcbStallCommandBufferParser @23FDF` | 15 sites |
 
----
+Total 117 sites in the function's residual (+9 in matched F3 copies inside it = 126 sites in the function). Ops 3/5/6 are the three inlined draw-state copies named in `chunk01.md` [R]; their draws are native render-target metadata work with no Vulkan meaning once the target is native (`ps5-command-span-admission.md`), so the function disappears with the renderer rather than being lowered per op [I].
 
-## F2 compute / ctx state flush + CbDispatch tail
-
-**Reference [R]**: `002E08E0` (pseudo-C `target/pseudoc/00/002E08E0.c`), `00920B80` (flush + `CbDispatch if ctx+0x1E6A0&1`), `000AF2A0`; inline in 000B55E0, 000500F0, 000F22A0 x2, 001236D0, 0014D220, 002E2040, 02E33470, 0009B250 and 00301320 (flush-only).
-
-### Skeleton [R 002E08E0 pc:60-339, confirmed in 0014D220 `00150C50..00150E10`]
-1. `n=[ctx+0x1E690]` (deferred-operation count 124560); if n: `SortRetailDeferredOperationRecords(ctx+0x12690, ctx+0x12690+24n, n)` (ELF 0x250B00), group by `rec[0]>>30`, `ProcessDeferredRendererOperations(ctx+0x12610, ptr, cnt)` (ELF 0x227E0) per group; `[ctx+0x1E690]=0; [ctx+0x1E698]=0`.
-2. Dirty merge: `d=[ctx+0x20]; [ctx+0x20]=0; [ctx+0x123B0] |= d; v=[ctx+0x123B8] | d; [ctx+0x123B8]=0`.
-3. `if v & 0x20000` (`bt r,0x11`): `p=[ctx+0x10]` (current state), `s=[p+0x100]`, `[ctx+0x18]=p`, `DcbSetShRegistersIndirect(ctx+0x12610, [s+0x20], byte [s+0x5c])`, `v |= 0x700000F0FF`, `[ctx+0x1E6A0] = dword [[s+0x28]+0x10]`.
-4. Lane loop (0..3 and the 248/249/250/251 ranges): resolve user-data slot pointers (`ResolveResourcePointersWithNullFallback`), release the old legacy block (`dec dword [seg+0x20]`, free-list append at `ctx+0x12180`), store pointer into `[ctx+0x1E6A8+8*(slot>>1)]`, `vpminud` slot-valid words into `[ctx+0x1E728]` (ymm) and `[ctx+0x1E748]`, per-lane `[ctx+0x1E6E8+8*...]` block pointers, publish bodies (F4b/F4c, each with an F1).
-5. `if v & 0x700000F0FF: EmitShUserDataRangeFromShadow(ctx+0x12610, 0, [[ctx+0x10]+264])` = `CbSetShRegisterRangeDirect` (F3).
-6. Tail: `if [ctx+0x1E6A0] & 1: CbDispatch(ctx+0x12610, 1, 1, 1)`.
-
-### Entry / exit / inputs [R scan, 7 exact, 4 partial]
-- **Entry**: block containing the load of `[ctx+0x1E690]` (`mov ebx,[r13+0x1e690]` at `00150C6E` in 0014D220; block start `00150C67`). Preceded by a cheap gate `test r14,r14; je join` on `[ctx+0x123B8]` (`00150C5E`): the gate and the join are stock CPU, keep them.
-- **Exit**: the instruction after the `CbDispatch` call whose predecessor window reads `[ctx+0x1E6A0]` (`000B764A` in 000B55E0, `001524FE` in 0014D220). Flush-only copies (0009B250 x2, 00301320) have no dispatch and are `partial`; 002E2040 has no readable defer-count and is `partial`.
-- **Engine meaning at entry**: ctx (`r12/r13/r15/rdi/rbx` by copy, a spilled `[rbp-...]` in the large copies), the current state object `[ctx+0x10]` (shader/technique, `+0x100` stage object with the shader at `+0x20`), the dirty mask `[ctx+0x20]`, group counts are the immediate (1,1,1) in 000B55E0 [R doc c25 §c.3]; the other seven were not read for their counts [I: same].
-- **CPU state left for stock** [R]: `[ctx+0x20]=0`, `[ctx+0x123B0]` accumulated, `[ctx+0x123B8]=0`, `[ctx+0x18]=[ctx+0x10]`, `[ctx+0x1E6A0]` (flag word, also read by the next dispatch), `[ctx+0x1E690]=0`, `[ctx+0x1E698]=0`, slot pointer tables `[ctx+0x1E6A8..]`, `[ctx+0x1E6E8..]` (legacy block refs), slot-valid ymm `[ctx+0x1E728]` and min `[ctx+0x1E748]`, user-data dwords at `[ctx+0x1E6A8+4*slot]`, shadows `[ctx+0x40+8*slot]`, `[ctx+0x5540+8*id]`, `[ctx+0x73C0+0x40*id]`, `[ctx+0x1E720]`.
-- Byte lengths: 6.1..7.7 KB for the compute copies (000500F0 6,770, 000B55E0 6,340, 000F22A0 6,257/6,129, 001236D0 6,074, 0014D220 6,165, 02E33470 7,696), 14,374 in 002E2040 (partial). **Includes F4/F1/F3 inside.**
-
----
-
-## F3 draw / SH user-data tails (delimited only as anchors)
-
-- **F3a** [R]: `CbSetShRegisterRangeDirect` followed within 12 instructions by `GetDataPacketPayloadAddress_0090` (42 pairs, 24 functions): SH user-data range write plus payload patch (`EmitShUserDataInlineTail 001299B0` is the out-of-line twin: one `CbSetShRegisterRangeDirect` at `00129B0F`).
-- **F3b** [R]: the other `CbSetShRegisterRangeDirect`/`CbSetShRegistersDirect` calls in a function that holds F1 copies (107 sites): range writes of the flush (`000B5C06`, `000B75EE` in 000B55E0).
-- **F3c** [R anchors, I region]: groups of draw-packet imports (`DcbDrawIndirect, DcbDrawIndexAuto, DcbDrawIndex, DcbDrawIndexIndirect, DcbSetBaseIndirectArgs, DcbSetNumInstances, DcbSetIndexBuffer, DcbSetIndexCount, DcbSetUcRegisterDirect`) within 0x300 bytes: 51 groups. In the draw functions (000115B0, 00014620, 0001F280, 0006B7D0, 0006E830, 00071980, 00074A50, 0008DF30, ...) the packet group sits at the **start** of the function and the flush code with its 5 F1/F4 copies sits after it ([R] site order in `t6.py 115B0`), so the draw tail is a separate piece from the flush.
-- Not yet delimited: no entry/exit; quality is `variant: anchor-only`. The draw-state flush `FlushRetailPendingDrawState 00129BB0` (13 `DcbSetCxRegistersIndirect`, 3 `DcbSetShRegistersIndirect`) is out of line and called, not inlined, from the draw functions [R: only 129BB0 itself and its F4 anchor contain those imports].
-
----
-
-## F4 transient constant record publish / legacy record republish bodies
-
-**Reference [R]**: `00090520 PublishTransientShaderConstantRecord` pc:104-353 (disassembly `00090580..00090623`).
-
-### Skeletons [R]
-Common prefix: reserve idiom `p = ([ctx+0x12628]-size) & ~0xF; if p < [ctx+0x12620]+4*[ctx+0x12640] -> F1 rollover; else [ctx+0x12628]=p`, then `inc dword [seg + 0x20]` with `seg = RendererLegacyStorageBase1 + 80*((p-RendererLegacyStorageBaseInput)/CommandSegmentSize)`, then `call memcpy (PLT 0x8F67840)(p, src, size)`.
-- **F4a** (11 copies; 00090520, 00090C10, 000B4DF0, 0135EBB0 exact; ACB twins 000E70B0, 003EDA30, 00820AE0, 00B724D0, 00B7DE20, 00BD5FD0, 0135F430 partial): after memcpy `id=slot>>2, bank=slot&3`; `[ctx+8*id+0x5540]=ctx+64*id+0x73C0`, `[rec+0x18]=p`, `[rec+8]=size>>4`, `(u16)[rec+0xC] = ([rec+0xC]&0xF000)|0x10`, `[ctx+0x20] |= 0x1000<<bank`. Exit = after the `or [ctx+0x20],r`. Inputs: slot id (`a2`), src (`a3`), bytes (`a4`), ctx (`a1`).
-- **F4b** (26 copies): the flush re-publishes a shadow slot: same prefix, then record header `mov dword [rcx+0xC], 0x30005004`, `[rdi+rsi*8+0xE780]=p` (a per-slot record table; `0xDAC0` = 56000 is the previous-record table in F4c) and `[rdi+rsi*8+0x40]=rcx` (slot pointer table). `0x30005004` is the invariant immediate [R].
-- **F4c** (26 copies): same, header is `(u16)[rec+0xC] = (x & 0xFFFFF000)|0x10`, `[rec+0x18]=p`, `[rec+8]=size>>4`, table `[ctx+8*slot+0xDAC0]`; follows F4b in each flush (the `0xb6924` copy in 000B55E0).
-- 2 `F4?` anchors (`FlushRetailPendingDrawState 00129BB0`, `RendererCopyRegion 0026A900`): anchor only, tail not classified.
-
-### Variations / entry / exit
-- Entry = first load of `[ctx+0x12628]` of the reserve idiom (`000B6297`, `000B6924`); exit = the final store of the header or the `or [ctx+0x20]`. 52 exact, 13 partial (ACB variants where the tail window is longer, or no record store in 60 instructions).
-- The F1 copy that rolls this body over is placed far away in the function; the only link is the reserve-failure branch (`resv` in `copies.tsv` notes).
-- CPU state left behind [R]: segment-record refcount (`+0x20`), slot pointer tables `ctx+8*id+0x5540` / `ctx+8*slot+0x40`, records at `ctx+0x73C0+0x40*id`, previous-record tables `ctx+0xDAC0/0xE780`, dirty bit `[ctx+0x20]`. `00090520` unpublishes (size 0) by clearing `[ctx+8*id+0x5540]`, setting the dirty bit and `sub_9308D0`, not covered by the inlined copies [R pc:355-366].
-
----
-
-## F5 console-context bookkeeping bracket
-
-**Reference [R]**: `0023F890 RecordResourceAccessBookkeeping` (ELF `0023F890..00240C45`); it first tests `[ctx+74124]` (`0x1218C`) `== 1` (pc:334).
-
-### Skeleton [R scan, 3,106 of 3,112 call sites]
-```
-mov byte ptr [reg+0x12124], 1         ; reg = ctx (rbx 1,466, rdi 1,083, r14 251, r12 130, r15 112, r13 34, r8 25)
-...                                   ; argument set-up, up to 24 instructions between
-xor esi,esi ; mov rdi,[ctx slot] ; mov rdx, record ; movabs rcx,0xFFFFFFFFFFFF ; mov r8d, class
-call 0x23F890
-```
-- Calls: `RecordResourceAccessBookkeeping(ctx, 0, resource_record, packed_range, class)`. `class` (r8d): 131 x1,466; 133 x1,174; 129 x185; 153 x76; 134 x75; 142 x38; 135 x33; 152 x28; 143 x12; 136 x4; 146 x3; 137 x3; 132 x2; unknown 8 (`class=` read from the last `mov r8d, imm`) [R]. 133 is the write class in 000B55E0 and 131 the read class in the same function (`ps5-vehicle-2lyr-compute-c25.md` §b rows 2/20) [R for those two, I for the rest].
-- 6 bare calls (no store within 28 instructions) are `partial` and listed.
-- Window store..call is 5 (bare call) to 24+ bytes (histogram: 12 B x932, 21 x565, 24 x410, 20 x272, 17 x214, 13 x158).
-- **Engine meaning at entry**: ctx, the engine record (rdx: a rip-relative cell, stack slot or register), the packed range, the class. `rsi` was `xor esi,esi` (0) in the two copies inspected by hand (000B55E0 `000B5699`, `000B56D9`) [R, not checked across all].
-- **CPU state left for stock** [I, one reader found]: byte `[ctx+0x12124]=1`; the only reader seen is `AcbIf_PublishTransientConstantRecord` at `000E759C: cmp byte [rdi+0x12124],1; jne; call RolloverRendererCommandContext(011F7180)(rdi,0)` [R]. The callee writes the deferred-operation records at `ctx+0x12690` and the count at `[ctx+0x1E690]` that F2 drains [I from 002E08E0; 0023F890 body not read in full].
-- **Scale**: 3,112 call sites in 317 functions (the earlier "about 150 repo-wide" figure in `ps5-vehicle-2lyr-compute-c25.md` §c.4 is low [R raw `E8` scan]). Largest holders: `MainViewRenderPhase_ExecuteJob 0369E590` 354, `RenderFrameWithTemporalReconstruction 03837D00` 159, `sub_1367FE0` 72, `RecordRetailSrSingleComputePass` 71, `UpdateRendererContextTextureAliasSlot` 67, `0014D220` 53. 128 of them are in functions that also hold F1 copies; 80 are in functions >= 08000000 (toolkit/PSR). Patched today: 4 (all in `03837D00`, three through symbol `RecordResourceAccessBookkeeping` at `0384AF6C`, `0384B191`, `0384B5FD`, one `***`).
-
----
-
-## Other families found
-
-- **F1b** ACB rollover: see F1.
-- **F6 local command-buffer close** [R]: `DcbJump(obj,1,2,0,0)` without the `[ctx+0x12640]` store, preceded by `call 0x8F68F50` / `call 0x8F691F0` (two AGC functions outside the 101 counted imports). 15 anchors in `000AF2A0` x2, `0009B250` x2, `002546E0` x2, `002F7270` x2, `011E1150`, `011F5120`, `011F7180` x2 (reference `RolloverRendererCommandContext`), `01315AA0` x2, `019889D0`, `08526AE0`, `08527130`, `08535B30`. These build a standalone DCB (e.g. `lea rdi,[rbp-0x70]`), not the ctx writer. Not an inlined primitive copy; kept in residual `R-localdcb`.
-- **Consumer of the F5 records**: `ProcessDeferredRendererOperations 000227E0` has 117 import sites (CbReleaseMem, DcbWriteData/EventWrite/AcquireMem, SetNop...) and is out of line; it is the console half of the bookkeeping records, not an inlined copy [R, I about role].
-- **Direct AGC users (toolkit, PSR ray-tracing build, VideoOut)**: `InitAgcToolkitProgramBank 00001340` (125 CreateShader/DriverRegister* sites), `08F44F50/08F515B0` PSR BLAS builds, `0853AF10/02B90380` PSR header finalizers etc. These call imports directly, once per function, and are not copies of any family.
+## Residual families F6..F17: patterns and engine inputs [R import sets, I engine meaning]
+- **F6 local-DCB close** (50 sites, 8 functions: `0009B250, 002546E0, 002F7270, 011E1150, 011F5120, 01315AA0, 019889D0, 08BBCF30`...): `DcbJump(obj,1,2,0,0)` on a standalone command buffer plus `CbNop/DcbRewind/CbNopGetSize/JumpPatchSetTarget/DcbCondExec` in the same function; no `ctx+0x12640` store.
+- **F7 sync/label** (440 sites): `CbReleaseMem` 140 (end-of-pipe label write; ticket/frame-epoch labels), `DcbEventWrite`, `DcbAcquireMem`, `DcbWaitRegMem`, `AcbWaitRegMem` (cross-queue wait), `DcbWriteData/AcbWriteData` (RT builders write build headers). Engine inputs: label address, value, event kind. 258 sites are in `rt-builder` functions.
+- **F8 register writes** (421 sites): `CbSetShRegistersDirect` (192), `CbSetShRegisterRangeDirect` (172), indirect SH/CX/UC + patches; 352 in `rt-builder` functions.
+- **F11 draw/dispatch** (92): `CbDispatch` 80, `AcbDispatchIndirect` 21..; 69 in `rt-builder`.
+- **F10 toolkit** (20): register writes + dispatch/draw in `DispatchToolkitComputeWithBufferView, DispatchAgcToolkitComputeKernel, DrawAgcToolkitPrimitivePass`.
+- **F15 resource creation** (142): 125 in `InitAgcToolkitProgramBank` (62 `CreateShader`, 62 `DriverRegisterResource`, 1 owner), 6 `LoadEffectStageFamily*` (game-core side, flagged `CORE-direct`), 6 in `ProcessDeferredRendererOperations`, interpolant/prim-state builders and `InternShaderStageCombination` (fuse).
+- **F12 size getters** (23): `Cache{Dcb,Acb}PacketSizes`, `CacheDcbEventPacketSizes` (`*GetSize` into a table), plus `CbNopGetSize` in `AcquireDcb/AcbCommandSegment`.
+- **F13 VideoOut** (35, 8 functions): display open/register/flip/close.
+- **F14 submission** (20): `DriverSubmitDcb/Acb`, `QueueEndOfPipeActionPatch*`, `RewindPatchSetRewindState`, segment-pool init.
+- **F16/F17**: device init (6), `DebugRaiseException` (1).
