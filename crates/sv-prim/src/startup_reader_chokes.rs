@@ -506,6 +506,13 @@ pub unsafe fn resolve_slot_binding(image: usize, ctx: usize, slot: u16, record: 
     resolve_binding(image, record)
 }
 
+/// S3 §3: the native form of [`resolve_slot_binding`]'s inline arm: `Bound::Inline` carries the
+/// CPU array directly (no `ctx+0x1E840+32*slot` address test); its bytes are uploaded now.
+pub fn resolve_inline(image: usize, buffer: &crate::startup_ctx_inline_buffer::InlineBuffer) -> Result<NativeBinding> {
+    // SAFETY: bind_cpu reads the CPU range only after the committed-memory check.
+    unsafe { crate::startup_ctx_inline_buffer::bind_cpu(image, buffer) }
+}
+
 /// Native binding behind a guest view record, for the lowered draw/copy owners.
 pub fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
     Ok(match probe(image, record, Field::Descriptor)? {

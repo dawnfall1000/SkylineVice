@@ -46,6 +46,7 @@ use ash::vk;
 
 use crate::startup_reader_chokes::{ImageRole, Lease, NativeBinding};
 use crate::startup_reader_draws::{SlotKey, Table};
+use sv_prim::bind_tables::{Domain, entries::bind_ui_plane};
 
 /// Plane words the stock loop can read (`first + p <= 3`, `01A22E22`).
 const WORDS: usize = 4;
@@ -190,14 +191,29 @@ pub(crate) enum SlotEntry<O> {
 }
 
 /// Per-thread mirror of the console slot table (`slot = word >> 2`).
-#[derive(Clone, Debug)]
+///
+/// S3 BN-D: the ordered-UI context's native bind domain. `domain` is its class-0 table (record
+/// identity per slot, dirty bits, the F1 change filter) as the native readers see it
+/// (`bind_tables::Domain::entry` / `snapshot`); `slots` keeps the per-slot report payload the
+/// Scaleform draw joins (wrapper, word, plane, resolved owner) and the cleared/never-published
+/// distinction the zero-image log names. Both are written by every report, never at a submit.
 pub(crate) struct SlotTable<O> {
     slots: HashMap<u16, SlotEntry<O>>,
+    domain: Box<Domain>,
 }
 
 impl<O> Default for SlotTable<O> {
     fn default() -> Self {
-        Self { slots: HashMap::new() }
+        Self { slots: HashMap::new(), domain: Box::new(Domain::new()) }
+    }
+}
+
+impl<O> std::fmt::Debug for SlotTable<O>
+where
+    O: std::fmt::Debug,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SlotTable").field("slots", &self.slots).field("dirty", &self.domain.dirty).finish()
     }
 }
 
@@ -230,8 +246,25 @@ impl<O: Clone> SlotTable<O> {
             1 | 2 => SlotEntry::Cleared { wrapper, word, plane },
             _ => return false,
         };
+        let bound = match entry {
+            SlotEntry::Published { record, .. } => record,
+            SlotEntry::Cleared { .. } => 0,
+        };
+        // The UI domain's class-0 slot (graphics only, F1 change filter). A word past the native
+        // table keeps the payload only (logged once; stock would have written a neighbouring table).
+        if let Err(error) = bind_ui_plane(&mut self.domain, word, bound, None) {
+            sv_core::startup_guard_log::observe_once("Scaleform 01A22D20 slot outside the native table", u64::from(word), || {
+                format!("SkylineVice sf texture: word {word:#x}: {error:#}; the slot payload is kept, the native UI domain is not updated; continues")
+            });
+        }
         self.slots.insert(word >> 2, entry);
         true
+    }
+
+    /// The ordered-UI context's native bind domain (class-0 = this table).
+    #[allow(dead_code)] // read by the native UI draw once S5's dispatcher owns it
+    pub(crate) fn domain(&self) -> &Domain {
+        &self.domain
     }
 
     #[cfg(test)]
@@ -727,6 +760,28 @@ mod tests {
         let e = arms_from(t.resolve(&[b(319, 6)]), "t", native(&live), |_, _| {}).err().expect("a retired owner must refuse");
         let e = format!("{e:#}");
         assert!(e.contains("no longer live") && e.contains("slot"), "{e}");
+    }
+
+    /// S3 §7 group 10 (sf_journal): the reports drive the UI domain's class-0 table: last wins,
+    /// a clear dirties only a bound slot, a repeated identical report is filtered.
+    #[test]
+    fn reports_drive_the_ui_domain_class_zero_table() {
+        use sv_prim::bind_tables::{Bound, SlotClass};
+        let mut t = SlotTable::<Owner>::default();
+        report(&mut t, TYPED, 0x10_0000_1000, 342, 1);
+        report(&mut t, FILL_WRAPPER, RECORD, 342, 1);
+        assert!(matches!(t.domain().get(SlotClass::C0, 342), Some(Bound::Record(r)) if r.get() == RECORD));
+        // word(slot) = slot << 2 | 1: lane 1 -> dirty bit 1 << 1.
+        assert_eq!(t.domain().dirty, 0b10);
+        let mut d = std::mem::take(&mut t);
+        d.domain.take_dirty();
+        report(&mut d, FILL_WRAPPER, RECORD, 342, 1);
+        assert_eq!(d.domain().dirty, 0, "same record: the change filter keeps the slot clean");
+        report(&mut d, DEPTH_WRAPPER, 0, 343, 0);
+        assert_eq!(d.domain().dirty, 0, "clearing a never-bound slot is not a change");
+        report(&mut d, FILL_WRAPPER, 0, 342, 0);
+        assert!(d.domain().get(SlotClass::C0, 342).is_some_and(Bound::is_null));
+        assert_eq!(d.domain().dirty, 0b10);
     }
 
     #[test]

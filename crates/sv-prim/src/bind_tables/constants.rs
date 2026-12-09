@@ -1,0 +1,255 @@
+//! S3 CN-A / CN-C / CN-D / CN-F / CN-G: constants published into the frame ring.
+
+use std::collections::HashMap;
+use std::num::NonZeroU64;
+use std::sync::Arc;
+
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+
+use super::ring::{FrameRing, RingSlice};
+use super::table::{BindTables, Route, SlotClass, TexelView, TransientConst, slot_of};
+
+/// Opaque token `00090520` returns (only ever fed to `Replace*ConstantSlotRef`): `generation << 1 | 1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ConstToken(NonZeroU64);
+
+impl ConstToken {
+    fn of_gen(generation: u64) -> Self {
+        ConstToken(NonZeroU64::new((generation << 1) | 1).expect("odd value is nonzero"))
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0.get()
+    }
+
+    pub fn generation(self) -> u64 {
+        self.0.get() >> 1
+    }
+
+    pub fn from_raw(raw: u64) -> Option<Self> {
+        (raw & 1 == 1).then(|| ConstToken(NonZeroU64::new(raw).expect("odd value is nonzero")))
+    }
+}
+
+/// CN-A `publish_transient`: `00090520(ctx, id, src, bytes)` / `000B4DF0` (gfx) / `000E70B0`,
+/// `003EDA30` (compute).
+///
+/// * `src.is_empty()`: a bound class-3 slot is cleared (dirty `0x1000 << lane`, pending cell 0);
+///   an already null slot is untouched; returns `None` (stock returns 0).
+/// * otherwise the bytes are copied **now** into one ring slice (the title passes stack
+///   temporaries), shared by every routed domain; `c3[id >> 2]` becomes `Transient`, the record
+///   cell gets `vec4 = bytes >> 4`, `flags = old & 0xF000 | 0x10`, dirty `0x1000 << lane`.
+///   The slice range is the byte count rounded up to 16 (a vec4 read of the last row stays in
+///   range). Returns the token. No id-0 skip: stock publishes whatever slot it is given.
+pub fn publish_transient(tables: &mut BindTables, route: Route, ring: &mut FrameRing, id: u16, src: &[u8]) -> Result<Option<ConstToken>> {
+    ensure!(slot_of(id) < SlotClass::C3.slots(), "constant semantic id {id:#x} is outside the class-3 table");
+    if src.is_empty() {
+        for d in tables.domains_mut(route)? {
+            d.unpublish_c3(id)?;
+        }
+        return Ok(None);
+    }
+    let bytes = u32::try_from(src.len()).context("constant publish larger than 4 GiB")?;
+    let slice = ring.write(src, u64::from(bytes).div_ceil(16) * 16)?;
+    let generation = slice.generation;
+    let t = Arc::new(TransientConst { slice, vec4: bytes >> 4, bytes, generation, view: None });
+    for d in tables.domains_mut(route)? {
+        d.publish_c3(id, t.clone())?;
+    }
+    Ok(Some(ConstToken::of_gen(generation)))
+}
+
+/// The callers' `Replace*ConstantSlotRef(ctx, slot, tok); len_b[slot] = 0` after a publish:
+/// no refcount, only the pending cell. A token that is not the slot's current publish is
+/// logged once (the title kept an older token) and still clears the cell, as stock does.
+pub fn retain_slot_token(tables: &mut BindTables, route: Route, slot: usize, token: Option<ConstToken>) -> Result<()> {
+    for d in tables.domains_mut(route)? {
+        if let Some(tok) = token {
+            let current = d.record(slot).map(|r| r.generation);
+            if current != Some(tok.generation()) {
+                sv_core::startup_guard_log::observe_once("bind-tables stale constant token", slot as u64, || {
+                    format!("SkylineVice bind tables: constant slot {slot} retains token {:#x} but holds publish {current:?}; continues", tok.raw())
+                });
+            }
+        }
+        d.clear_pending(SlotClass::C3, slot)?;
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ CN-G typed buffer views
+
+/// Engine format code of a raw buffer (`0x27`).
+pub const ENGINE_FORMAT_RAW: u8 = 0x27;
+/// The format switch of `00090C10` / `0135FE50` (besides raw 0x27).
+pub const CN_G_FORMAT_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x25, 0x26, 0x2A];
+
+/// `(stride, native format)` of a CN-G view: raw = stride as given (1 when 0), no format;
+/// typed = `vk_formats` (identity swizzle only: a texel buffer view cannot route lanes),
+/// `stride == 0` derives the element size from the format.
+pub fn typed_view(fmt: u8, stride: u32) -> Result<TexelView> {
+    if fmt == ENGINE_FORMAT_RAW {
+        return Ok(TexelView { stride: stride.max(1), format: None });
+    }
+    ensure!(CN_G_FORMAT_CODES.contains(&fmt), "engine buffer format {fmt:#x} is not an arm of the 00090C10 format switch");
+    let native = sv_vkcore::vk_formats::engine_format_to_vk(fmt, 0).with_context(|| format!("engine buffer format {fmt:#x} has no native format"))?;
+    let id = vk::ComponentSwizzle::IDENTITY;
+    let sw = native.swizzle;
+    ensure!(
+        [sw.r, sw.g, sw.b, sw.a] == [id; 4],
+        "engine buffer format {fmt:#x} needs lane route {sw:?}, which a texel buffer view cannot express"
+    );
+    let stride = if stride == 0 { native.bytes_per_block } else { stride };
+    Ok(TexelView { stride, format: Some(native.format) })
+}
+
+/// CN-G `00090C10(ctx, id, src, bytes, stride, fmt)`: copy now, bind at class 0 as a transient
+/// slice with its view. An unexpressible format is the entry's named refusal (the stock
+/// continuation would reach the console descriptor packer). Empty `src` binds Null [I].
+pub fn publish_typed_view(tables: &mut BindTables, route: Route, ring: &mut FrameRing, id: u16, src: &[u8], stride: u32, fmt: u8) -> Result<()> {
+    if id == 0 {
+        return Ok(());
+    }
+    let view = typed_view(fmt, stride)?;
+    if src.is_empty() {
+        tables.bind_null(route, SlotClass::C0, id)?;
+        return Ok(());
+    }
+    let bytes = u32::try_from(src.len()).context("typed view publish larger than 4 GiB")?;
+    let slice = ring.write(src, u64::from(bytes).div_ceil(16) * 16)?;
+    let generation = slice.generation;
+    let t = Arc::new(TransientConst { slice, vec4: bytes >> 4, bytes, generation, view: Some(view) });
+    tables.bind(route, SlotClass::C0, id, super::table::Bound::Transient(t))?;
+    Ok(())
+}
+
+// ------------------------------------------------------------------ CN-C SH user data
+
+/// User dwords kept per domain (the shadow `ctx+0x1E248`; 64 covers every stage table).
+pub const USER_DWORDS: usize = 64;
+
+/// CN-C sticky scalar arguments: values survive a pipeline switch and are re-pushed.
+#[derive(Clone, Debug)]
+pub struct UserDataShadow {
+    words: [u32; USER_DWORDS],
+    valid: u64,
+}
+
+impl Default for UserDataShadow {
+    fn default() -> Self {
+        UserDataShadow { words: [0; USER_DWORDS], valid: 0 }
+    }
+}
+
+impl UserDataShadow {
+    /// `001537B0(ctx, values, count, base)`: `limit` = the stage table's user dword count
+    /// (`P+264 -> +7`); writes past it are refused (original failure path).
+    pub fn set_scalars(&mut self, base: u32, values: &[u32], limit: u32) -> Result<()> {
+        let end = u64::from(base) + values.len() as u64;
+        ensure!(end <= u64::from(limit.min(USER_DWORDS as u32)), "user data {base}+{} exceeds the stage's {limit} user dwords", values.len());
+        for (i, v) in values.iter().enumerate() {
+            let at = base as usize + i;
+            self.words[at] = *v;
+            self.valid |= 1 << at;
+        }
+        Ok(())
+    }
+
+    pub fn get(&self, dword: u32) -> Option<u32> {
+        let i = dword as usize;
+        (i < USER_DWORDS && self.valid & (1 << i) != 0).then(|| self.words[i])
+    }
+
+    /// Push-constant bytes for a pass: `reads` = (user dword, push byte offset) from the
+    /// reflection join. A read dword never written is refused; `push_size` bounds the block.
+    pub fn push_block(&self, reads: &[(u32, u32)], push_size: u32) -> Result<Vec<u8>> {
+        let mut out = vec![0u8; push_size as usize];
+        for &(dword, offset) in reads {
+            let v = self.get(dword).with_context(|| format!("lowered program reads user dword {dword}, which no scalar write set"))?;
+            let o = offset as usize;
+            ensure!(o % 4 == 0 && o + 4 <= out.len(), "push offset {offset} of user dword {dword} is outside the {push_size}-byte block");
+            out[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        Ok(out)
+    }
+}
+
+/// CN-C on a routed domain set.
+pub fn set_scalars(tables: &mut BindTables, route: Route, base: u32, values: &[u32], limit: u32) -> Result<()> {
+    for d in tables.domains_mut(route)? {
+        d.user_data.set_scalars(base, values, limit)?;
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ CN-D frame constant rows
+
+/// `01208090`: one rotating row is `memcpy(dst, src, 2044)` (`g_ambientCameraConstantPool`, stride 0x7FC).
+pub const FRAME_ROW_BYTES: usize = 0x7FC;
+
+/// `SelectRotatingRootChildByLiveSerial`: `serial % 3`.
+pub const fn rotating_lane(serial: u64) -> u8 {
+    (serial % 3) as u8
+}
+
+struct RowCell {
+    bytes: Box<[u8; FRAME_ROW_BYTES]>,
+    slice: RingSlice,
+    frame: u64,
+}
+
+/// Frame-constant row registry (`(root, serial % 3) -> slice`). A row whose bytes are
+/// unchanged reuses its slice within the same recording; a new recording copies it again
+/// (ring slices retire with their recording).
+#[derive(Default)]
+pub struct FrameRows {
+    rows: HashMap<(u32, u8), RowCell>,
+}
+
+impl FrameRows {
+    /// Returns the slice and whether bytes were uploaded.
+    pub fn publish_row(&mut self, ring: &mut FrameRing, frame: u64, root: u32, serial: u64, row: &[u8]) -> Result<(RingSlice, bool)> {
+        ensure!(row.len() == FRAME_ROW_BYTES, "frame constant row of {} bytes (rows are {FRAME_ROW_BYTES:#x})", row.len());
+        let key = (root, rotating_lane(serial));
+        if let Some(cell) = self.rows.get(&key) {
+            if cell.frame == frame && cell.bytes[..] == row[..] {
+                return Ok((cell.slice.clone(), false));
+            }
+        }
+        let slice = ring.write(row, FRAME_ROW_BYTES.div_ceil(16) as u64 * 16)?;
+        let mut bytes = Box::new([0u8; FRAME_ROW_BYTES]);
+        bytes.copy_from_slice(row);
+        self.rows.insert(key, RowCell { bytes, slice: slice.clone(), frame });
+        Ok((slice, true))
+    }
+
+    pub fn row(&self, root: u32, serial: u64) -> Option<&RingSlice> {
+        self.rows.get(&(root, rotating_lane(serial))).map(|c| &c.slice)
+    }
+}
+
+/// CN-D row publish into the class-3 slot of `id` (the row copy the title published as a record).
+pub fn publish_frame_row(
+    tables: &mut BindTables,
+    route: Route,
+    ring: &mut FrameRing,
+    rows: &mut FrameRows,
+    frame: u64,
+    root: u32,
+    serial: u64,
+    id: u16,
+    row: &[u8],
+) -> Result<ConstToken> {
+    let (slice, _) = rows.publish_row(ring, frame, root, serial, row)?;
+    let generation = slice.generation;
+    let t = Arc::new(TransientConst { slice, vec4: (FRAME_ROW_BYTES >> 4) as u32, bytes: FRAME_ROW_BYTES as u32, generation, view: None });
+    for d in tables.domains_mut(route)? {
+        // Unchanged row: same generation → the change filter keeps dirty clear.
+        if d.record(slot_of(id)).map(|r| r.generation) == Some(generation) {
+            continue;
+        }
+        d.publish_c3(id, t.clone())?;
+    }
+    Ok(ConstToken::of_gen(generation))
+}
