@@ -2535,13 +2535,16 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
 /// r209: the 21 engine-default returns of 01BC4120 (01BC4466..01BC4D95) are
 /// removed: those stock calls now reach this owner by their arguments. The
 /// auxiliary colour/depth pair (01BC489C, 01BC48DB) keeps its arm.
+/// r290: the scene reconstruction depth returns (04238604 01BC7E10, 0423863B 01BCA250,
+/// 04238FF2 01BCA490, 0423902F / 04239054 / 0423907A 01BCA250) are removed: their
+/// producer arms are gone and the stock calls reach this owner by their arguments.
 static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     std::sync::LazyLock::new(|| { let mut v = vec![
     (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
     (sv_core::sym!("Row180ScaledTargetsAnchorsSite23") as u32), (sv_core::sym!("PrimTexfamilySite04236D08") as u32), (sv_core::sym!("PrimTexfamilySite04236D39") as u32), (sv_core::sym!("PrimTexfamilySite04236F8A") as u32), (sv_core::sym!("PrimTexfamilySite04237047") as u32), (sv_core::sym!("PrimTexfamilySite042371DC") as u32),
-    (sv_core::sym!("PrimTexfamilySite04237299") as u32), (sv_core::sym!("PrimTexfamilySite04237438") as u32), (sv_core::sym!("PrimTexfamilySite042374F2") as u32), (sv_core::sym!("PrimTexfamilySite04237DF8") as u32), (sv_core::sym!("PrimTexfamilySite04237E29") as u32), (sv_core::sym!("PrimTexfamilySite04238604") as u32),
-    (sv_core::sym!("PrimTexfamilySite0423863B") as u32), (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
-    (sv_core::sym!("PrimTexfamilySite04238FF2") as u32), (sv_core::sym!("PrimTexfamilySite0423902F") as u32), (sv_core::sym!("PrimTexfamilySite04239054") as u32), (sv_core::sym!("ArenaAttachSite367") as u32), (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
+    (sv_core::sym!("PrimTexfamilySite04237299") as u32), (sv_core::sym!("PrimTexfamilySite04237438") as u32), (sv_core::sym!("PrimTexfamilySite042374F2") as u32), (sv_core::sym!("PrimTexfamilySite04237DF8") as u32), (sv_core::sym!("PrimTexfamilySite04237E29") as u32), 
+    (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
+    (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
     (sv_core::sym!("PrimTexfamilySite042395B4") as u32), (sv_core::sym!("PrimTexfamilySite042397B4") as u32), (sv_core::sym!("PrimTexfamilySite0423999D") as u32), (sv_core::sym!("PrimTexfamilySite04239B6C") as u32), (sv_core::sym!("PrimTexfamilySite04239C2E") as u32), (sv_core::sym!("PrimTexfamilySite04239E0F") as u32),
         sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32,
         sv_core::sym!("PrimTexfamilySite01BC6013") as u32,
@@ -2636,6 +2639,20 @@ pub fn return_admitted(image: usize, ret: usize) -> bool {
 #[cfg(test)]
 mod r205_admission_by_arguments {
     use super::*;
+
+    /// r290: the scene reconstruction depth producer (04238636 BuildSceneRenderTargets) and its
+    /// four alias views reach the owner by their arguments. ELF return words, independent
+    /// literals from the stock disassembly (call site + 5).
+    #[test]
+    fn scene_reconstruction_depth_returns_are_admitted() {
+        let image = 0x4000_0000usize;
+        for elf in [0x0423_8604usize, 0x0423_863B, 0x0423_8FF2, 0x0423_902F, 0x0423_9054, 0x0423_907A] {
+            assert!(EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_err(), "{elf:08X}");
+            assert!(return_admitted(image, image + PE + elf), "{elf:08X}");
+        }
+        assert_eq!(sv_core::sym!("PrimTexfamilySite0423863B"), 0x0423_863B);
+        assert_eq!(sv_core::sym!("ArenaAttachSite367"), 0x0423_907A);
+    }
 
     #[test]
     fn only_existing_arm_replays_take_stock_by_return_word() {

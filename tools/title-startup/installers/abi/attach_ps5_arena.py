@@ -203,7 +203,6 @@ from installers.sched.attach_ps5_row180_c06c09_readers import install_row180_c06
 from installers.sched.attach_ps5_row180_c08_readers import install_row180_c08_readers
 from installers.sched.attach_ps5_row180_c08_triple import EXPORTS as ROW180_C08_TRIPLE, install_row180_c08_triple
 from installers.sched.attach_ps5_row180_c08_post import EXPORTS as ROW180_C08_POST, install_row180_c08_post
-from installers.sched.attach_ps5_row180_c08_lanes import EXPORTS as ROW180_C08_LANES, install_row180_c08_lanes
 from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
 from installers.prim.attach_ps5_prim_misc import (
     COUNT_STORE_EXPORT, ROW189_SHELL_WRITE_EXPORT, REFRESH_BACKING_EXPORT, EXPORTS as PRIM_MISC,
@@ -447,7 +446,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_create_startup_scene_dimensions",
         b"skylinevice_create_startup_scene_rw_mips",
         b"skylinevice_create_startup_scene_storage",
-        b"skylinevice_create_startup_scene_depth_aliases",
         b"skylinevice_prepare_regular_target",
         b"skylinevice_bind_regular_anim_img_filter",
         b"skylinevice_bind_regular_footage",
@@ -625,7 +623,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + PRIM_KEYEDROOT + POSTGROUP
         + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_POOLVIEWS + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + CRENDERER_INIT
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
-        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + WEATHERING_TILED_DRAW + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
+        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + WEATHERING_TILED_DRAW + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + MENU_EMITTERS
         + REGULAR_ALIAS_CAMERA  # r54-q1; append; keep existing IAT ordinals
         + (ROW180_C26_READERS3 if arm_c26 else ())
@@ -669,7 +667,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (SF_HAL_INIT_EXPORT,)  # r78 Scaleform HAL init + ring frontier log; append only
         + SF_HAL_DRAW_EXPORTS  # r78 Scaleform prepared-batch draw (null console context); append only
         + (b"skylinevice_adopt_regular_target",)  # r78 stock 0386A690 records adopted as regular targets; append only
-        + (b"skylinevice_adopt_scene_attachment",)  # r84 stock 0386A690 records adopted as scene attachments 3/7; append only
+        + (b"skylinevice_adopt_scene_attachment",)  # r84 stock records adopted as scene attachments 3/7 (0386A690), r290 5 (01BCA250); append only
         + (b"skylinevice_sf_texture_plane",)  # r124 null-context Scaleform texture plane (01A22D20 guards B/C); append only
         + NATIVE_AMPR  # r152 native libSceAmpr provider (PLT entries); append only
         + (STREAMED_TEXTURE_VIEW,)  # r167 0133FEE0 streamed-texture view entry; append only
@@ -2075,19 +2073,28 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "8b5fafb7e323952f38932a8e7963b59ca38ed4a95ba6e2f61aaa7875ef185d22", b"\x0f\x0b",
     )
 
-    # Create the reconstruction depth view from the title extent and
-    # attachment recipe. Validate the old slot before any legacy reuse.
-    site = pe_sym("SelectRetailSceneReconstructionDepthBacking")
-    code = bytearray(b"\xbf" + struct.pack("<I", pe_sym("construct_scene_depth_backing")))
-    code.extend(bytes.fromhex("488db51affffff4c89fa488d4d9041b848010000"))
-    emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_attachment"))
-    code.extend(bytes.fromhex("4883f8ff75020f0b4885c0"))
-    jump(site, pe_sym("ArenaAttachSite349"), b"\x0f\x84")
-    code.extend(bytes.fromhex("4989c7"))
-    jump(site, pe_sym("ArenaAttachSite350"))
-    replace_instructions(
-        site, pe_sym("ArenaAttachSite350"), "d55bc2f5950f6aa894f2e02a424050a30b8c4869d311a174924028e5b0927131", code,
-    )
+    # r290 (Option 1, scene attachment 5): 042385FF `call 01BC7E10` and 04238636 `call 01BCA250`
+    # run stock (texfamily owns the backing and the depth view by their arguments) and
+    # 0423866A publishes the engine view record to [0BF1A428]. The return cut after 01BCA250
+    # (0423863B) adopts that record as SCENE_ATTACHMENTS[5]: (site, record = RAX, usage 0x148
+    # from 042385EF, image), then replays `mov r15,rax; cmp r14,rbx` and rejoins the stock `je`
+    # at 04238641. Only RAX is live after the stock call (SysV), RSP is 16-byte aligned.
+    site = pe_sym("construct_scene_depth_backing")
+    ret = pe_sym("PrimTexfamilySite0423863B")
+    if read_instructions(site, 5) != bytes.fromhex("e80cf898fd") or read_instructions(pe_sym("ArenaAttachSite350") - 0x15, 5) != bytes.fromhex("e8151c99fd"):
+        raise ValueError("scene reconstruction depth producer no longer calls 01BC7E10 / 01BCA250")
+    if read_instructions(pe_sym("SelectRetailSceneReconstructionDepthBacking") + 0x1F, 6) != bytes.fromhex("41b948010000"):
+        raise ValueError("scene reconstruction depth usage is no longer 0x148")
+    thunk = scene_code_rva + len(scene_code)
+    code = bytearray(b"\xbf" + struct.pack("<I", site))  # mov edi, producer site
+    code.extend(bytes.fromhex("4889c6ba48010000"))      # mov rsi,rax; mov edx,148h
+    emit_rip(thunk, b"\x48\x8d\x0d", 0)                  # lea rcx,[image]
+    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_adopt_scene_attachment"))
+    code.extend(bytes.fromhex("4883f8ff75020f0b"))       # refusal: trap after the log
+    code.extend(bytes.fromhex("4989c74939de"))           # mov r15,rax; cmp r14,rbx (original)
+    jump(thunk, ret + 6)                                 # stock je at 04238641
+    scene_code.extend(code)
+    app_retarget(ret, "4989c74939de", thunk, b"\xe9")
 
     site = pe_sym("CreateRetailSceneFirstWritableFloatTarget")
     code = bytearray(b"\xbf" + struct.pack("<I", site))
@@ -2192,21 +2199,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         site, pe_sym("ArenaAttachSite365"), "3dd5163f945d9c0a124540c252081015f259204380949dcbfb9b9168ececa527", code,
     )
 
-    # Guard the original null branch and lower the four views of the
-    # positively identified depth image as one alias publication.
-    site = pe_sym("ReadRetailSceneReconstructionDepthBackingForLaterViews")
-    code = bytearray.fromhex("4889c7")
-    emit_rip(site, b"\x48\x8d\x35", 0)
-    emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_depth_aliases"))
-    code.extend(bytes.fromhex("4883f8ff75020f0b"))
-    for offset, slot in enumerate((pe_sym("g_retailSceneReconstructionDepthSampledAlias"), pe_sym("g_retailSceneReconstructionDepth11Alias"), pe_sym("g_retailSceneReconstructionDepth10Alias"), pe_sym("g_retailSceneReconstructionDepth01Alias"))):
-        code.extend(bytes.fromhex("488b50") + bytes([offset * 8]))
-        emit_rip(site, b"\x48\x89\x15", slot)
-    code.extend(bytes.fromhex("4c8d7da0"))  # retain the stock clear-tuple temporary
-    jump(site, pe_sym("ArenaAttachSite367"))
-    replace_instructions(
-        site, pe_sym("ArenaAttachSite367"), "f168891154541784bb3b67b287f449ba3204d4a1745898b50596411db6145848", code,
-    )
+    # r290: 04238FE2..0423907A run stock: 01BCA490 / 01BCA250 x3 build the four alias records
+    # over the scene depth backing through texfamily and 0423900C / 04239036 / 0423905B /
+    # 04239081 publish them. The null [0BF1A428] branch keeps its stock INT 41 (0423A035).
 
     # Bound untranslated producers before the stock factory can run.
     for start, end, digest in (
@@ -4376,7 +4371,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_c08_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_triple(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_c08_lanes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # typed grid: after ph_g5, which byte-checks the 025D58D0/014CCAA0 prologues.
     install_prim_typedgrid(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, row181_grid=True)

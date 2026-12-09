@@ -60,7 +60,7 @@ use crate::startup_output_state::{
 };
 use crate::startup_scene_registry::{
     PACKED_SCENE, PackedVtables, PublishedPackedScene, PublishedSceneAttachment, PublishedSceneColor,
-    PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES,
+    PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR,
     SCENE_DIMENSION_BYTES, SCENE_DIMENSIONS, SCENE_MIPS, SCENE_RW_MIPS, SCENE_STORAGE,
     SCENE_TARGETS, SceneColorPublication, scene_extent,
 };
@@ -263,8 +263,6 @@ pub(crate) mod startup_full_effect_mount;
 pub(crate) mod startup_effect_producers_slots;
 #[path = "abi/startup_row180_effect_hooks.rs"]
 pub(crate) mod startup_row180_effect_hooks;
-#[path = "sched/startup_row180_c08_lanes.rs"]
-mod startup_row180_c08_lanes;
 #[path = "post/startup_ptx_prerender.rs"]
 mod startup_ptx_prerender;
 #[path = "post/startup_taa_utilities.rs"]
@@ -2720,6 +2718,8 @@ fn scene_attachment_site(site: usize) -> Result<(usize, u8, u32, u8, u8)> {
 /// the keyed recipe of that backing. A repeat call whose backing was re-published
 /// (keyedtarget generation change) replaces the adopted image. A null record is
 /// the stock failure path; anything else is logged and traps.
+/// r290: index 5 (reconstruction depth, return cut `0423863B` after 01BCA250) is adopted from
+/// the texfamily record instead (`adopt_texfamily_scene_depth`).
 ///
 /// # Safety
 /// Called from the byte-checked return cut with RAX of the stock call, the
@@ -2733,12 +2733,16 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
 ) -> usize {
     let result = (|| -> Result<usize> {
         let (index, format, expected_usage, option, options) = scene_attachment_site(site)?;
-        ensure!(matches!(index, 3 | 7), "scene producer {site:#x} (index {index}) is not adopted from keyed records");
+        ensure!(matches!(index, 3 | 5 | 7), "scene producer {site:#x} (index {index}) is not adopted from engine records");
         if record == 0 {
-            eprintln!("SkylineVice scene attachment {site:#x}: stock keyed factory 0386A690 returned null (original failure path)");
+            let factory = if index == 5 { "BuildDepthTargetView 01BCA250 (04238636)" } else { "keyed factory 0386A690" };
+            eprintln!("SkylineVice scene attachment {site:#x}: stock {factory} returned null (original failure path)");
             return Ok(0);
         }
         ensure!(usage == expected_usage, "scene producer {site:#x} pushed usage {usage:#x}, expected {expected_usage:#x}");
+        if index == 5 {
+            return adopt_texfamily_scene_depth(site, record, usage, image, (format, option, options));
+        }
         let backing = unsafe { (record as *const usize).add(1).read_unaligned() };
         let texture = startup_transient_transition::TEXTURES
             .lock()
@@ -2784,6 +2788,75 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
         sv_core::startup_guard_log::log_now(&format!("SkylineVice scene attachment adoption refused: {error:#}"));
         usize::MAX
     })
+}
+
+/// r290 (Option 1 for scene attachment 5, the reconstruction depth `[0BF1A428]`). Stock shape
+/// (ELF, static): `042385FF call 01BC7E10` CreateColorTargetBacking (desc `[rbp-0E6h]`: format
+/// 0x14, +0B = 1, +0D = 2; usage `r9d = 0x148` at 042385EF; existing = `[r15+8]` of the prior view)
+/// returns the 96(+32)-byte backing, `04238636 call 01BCA250` BuildDepthTargetView over it returns
+/// the 168-byte depth view record that `0423866A` publishes to `[0BF1A428]`. Both calls reach the
+/// texfamily owner by their arguments (native D32S8 image, embedded sampled record at
+/// backing+0x60 = `[backing+0x28]`, depth attachment record). This adopts the returned view record
+/// at the return cut `0423863B`: the record keys `SCENE_ATTACHMENTS[5]`; the attachment view is the
+/// record's texfamily view, the sample view the backing's embedded sampled record's view, and the
+/// lease is the texfamily native image. A record texfamily does not know (stock declined) is
+/// logged once and stock continues without a native owner.
+fn adopt_texfamily_scene_depth(
+    site: usize,
+    record: usize,
+    usage: u32,
+    image: *const u8,
+    (format, option, options): (u8, u8, u8),
+) -> Result<usize> {
+    use crate::startup_prim_texfamily::{Role, resolve_view};
+    let base = image.addr();
+    let Some((role, view, native, range)) = resolve_view(base, record) else {
+        sv_core::startup_guard_log::observe_once("scene depth attachment 5 record without texfamily view", record as u64, || format!(
+            "SkylineVice scene attachment {site:#x}: 01BCA250 record {record:#x} has no native texfamily view; stock continues without a native owner"));
+        return Ok(record);
+    };
+    ensure!(role == Role::DepthAttachment && range.aspect_mask.contains(vk::ImageAspectFlags::DEPTH),
+        "scene depth record {record:#x}: texfamily role {role:?} range {range:?} is not a depth attachment view");
+    // Engine record shape (01BCA250 / texfamily `target_view`): +8 = backing; the backing's
+    // embedded sampled record is `[backing+0x28]` (01BC7E10 usage bit 8, flags word 0x0014).
+    let backing = unsafe { (record as *const usize).add(1).read_unaligned() };
+    let sampled = if backing == 0 { 0 } else { unsafe { ((backing + 0x28) as *const usize).read_unaligned() } };
+    let (sample_role, sample_view, sample_image, sample_range) = resolve_view(base, sampled).with_context(|| format!(
+        "scene depth record {record:#x}: backing {backing:#x} embedded sampled record {sampled:#x} has no native texfamily view"))?;
+    ensure!(
+        sample_role == Role::Sampled && sample_image.image == native.image
+            && sample_range.aspect_mask == vk::ImageAspectFlags::DEPTH && identity_mapping(native.swizzle)
+            && sample_view != vk::ImageView::null(),
+        "scene depth record {record:#x}: sampled record {sampled:#x} role {sample_role:?} image {:?} range {sample_range:?} \
+         is not the plain depth-aspect identity view of image {:?}", sample_image.image, native.image
+    );
+    let desc = scene_keyed_desc(5, format, usage, option, options, native.extent)?;
+    let spec = scene_keyed_spec(desc, native.format, native.usage, native.layers, native.mips)?;
+    let generation = initial_scene_output_generation()?;
+    let fields = scene_keyed_fields(desc);
+    let handle = native.image;
+    let shape = (native.format, native.extent);
+    let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
+    if let Some(owner) = owners[5].as_ref() {
+        let adopted = owner.target.binding().title;
+        if adopted == record && owner.generation == generation && *owner.target.binding().image == handle {
+            return Ok(record);
+        }
+        if adopted != record {
+            // Stock replaced the view without the 064E70D1 release (which drops the native state
+            // by key); the native state follows the engine.
+            sv_core::startup_guard_log::observe_once("scene depth attachment 5 re-adopted", record as u64, || format!(
+                "SkylineVice scene attachment {site:#x}: engine record {record:#x} replaces adopted {adopted:#x}"));
+        }
+    }
+    let keep: Arc<dyn Send + Sync> = native;
+    let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {
+        record, image: handle, view, sample_view, spec, keep,
+    });
+    owners[5] = Some(PublishedSceneAttachment::new(generation, fields, target));
+    eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, texfamily engine record {record:#x} (backing {backing:#x}, sampled {sampled:#x}), image {handle:?} {:?}, view {view:?}, sample view {sample_view:?}",
+        shape.1.width, shape.1.height, shape.0);
+    Ok(record)
 }
 
 /// Every component IDENTITY (or the explicit R/G/B/A it denotes).
@@ -2859,6 +2932,74 @@ mod r85_scene_keyed_adoption {
         assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site, 0, 0x48, image) }, 0);
         // A pushed usage other than the recipe's is refused before any lookup.
         assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site, 0x1000, 0x28, image) }, usize::MAX);
+    }
+}
+
+#[cfg(test)]
+mod r290_scene_depth_record {
+    use super::*;
+
+    fn depth_site() -> usize {
+        sv_core::sym!("construct_scene_depth_backing") + 0x10000
+    }
+
+    /// ELF literals of the stock producer (042385D9..0423866A): `call 01BC7E10` at 042385FF with
+    /// `r9d = 0x148`, `call 01BCA250` at 04238636, return cut 0423863B, publication 0423866A.
+    #[test]
+    fn scene_depth_site_contract() {
+        assert_eq!(sv_core::sym!("construct_scene_depth_backing"), 0x0423_85FF);
+        assert_eq!(sv_core::sym!("publish_scene_depth_view"), 0x0423_866A);
+        assert_eq!(sv_core::sym!("TemporalReconstructionInputReference08"), 0x0BF1_A428);
+        assert_eq!(scene_attachment_site(depth_site()).unwrap(), (5, 0x14, 0x148, 2, 1));
+        let desc = scene_keyed_desc(5, 0x14, 0x148, 2, 1, vk::Extent3D { width: 1280, height: 720, depth: 1 }).unwrap();
+        assert_eq!(scene_keyed_fields(desc), [0x00, 5, 0xd0, 2, 1, 0, 1, 0x14, 0xff, 0, 1, 1, 0, 2]);
+        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC
+            | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+        let spec = scene_keyed_spec(desc, vk::Format::D32_SFLOAT_S8_UINT, usage, 1, 1).unwrap();
+        assert_eq!(spec.range.aspect_mask, vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+        assert_eq!(spec.extent, vk::Extent2D { width: 1280, height: 720 });
+    }
+
+    /// The return cut's edges, GPU-free: a null record is the stock failure path, a usage other
+    /// than the producer's is refused, and a record texfamily does not know is logged once and
+    /// handed back to stock without a native owner.
+    #[test]
+    fn adoption_edges() {
+        let image = 0x5_0000_0000usize as *const u8;
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site(), 0, 0x148, image) }, 0);
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site(), 0x7123_4560, 0x48, image) }, usize::MAX);
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site(), 0x7123_4560, 0x148, image) }, 0x7123_4560);
+        assert_ne!(SCENE_ATTACHMENTS.lock().unwrap()[5].as_ref().map(|o| o.target.binding().title), Some(0x7123_4560));
+    }
+
+    /// Readers resolve attachment 5 by its engine record (title identity = record), never by a
+    /// pointer into Rust memory. Null Vulkan handles: no device is touched.
+    #[test]
+    fn readers_resolve_by_engine_record() {
+        let record = 0x7abc_0000usize;
+        let spec = crate::startup_targets::AttachmentSpec {
+            extent: vk::Extent2D { width: 1280, height: 720 },
+            format: vk::Format::D32_SFLOAT_S8_UINT,
+            usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+            samples: vk::SampleCountFlags::TYPE_1,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL)
+                .level_count(1)
+                .layer_count(1),
+            clear: StartupClear::Depth(0.0),
+        };
+        let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {
+            record, image: vk::Image::null(), view: vk::ImageView::null(),
+            sample_view: vk::ImageView::null(), spec, keep: Arc::new(()),
+        });
+        assert!(target.is_engine_record());
+        let previous = SCENE_ATTACHMENTS.lock().unwrap()[5].replace(PublishedSceneAttachment::new(1, [0; 14], target));
+        assert_eq!(regular_tail_scene_depth(5), Some(record));
+        let owner = regular_tail_depth_owner(record).unwrap().unwrap();
+        assert_eq!(owner.binding().title, record);
+        assert!(owner.is_engine_record());
+        assert!(regular_tail_depth_owner(record + 8).is_err());
+        SCENE_ATTACHMENTS.lock().unwrap()[5] = previous;
     }
 }
 
@@ -2973,36 +3114,9 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
     .unwrap_or(usize::MAX)
 }
 
-/// # Safety
-/// The pinned producer supplies the mapped title image and original backing identity.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_depth_aliases(
-    backing: usize,
-    image: *const u8,
-) -> usize {
-    effect_bridge_result("startup scene depth aliases", || {
-        let previous = [sv_core::sym!("g_retailSceneReconstructionDepthSampledAlias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth11Alias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth10Alias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth01Alias") + 0x10000]
-            .map(|rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() });
-        let generation = initial_scene_output_generation()?;
-        let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
-        let owner = owners[5].as_mut().context("missing reconstruction depth backing")?;
-        ensure!(generation == owner.generation && backing == owner.target.binding().title,
-            "scene depth alias backing changed");
-        let mut publication = SCENE_DEPTH_ALIASES.lock().ok().context("scene depth alias lock poisoned")?;
-        // r33-z1: the published image is shared (Arc) with regular selections; only the
-        // first alias creation needs exclusive access, a repeat validates the publication.
-        *publication = match owner.target.published_depth_aliases() {
-            Some(current) => {
-                ensure!(previous == current, "foreign scene depth alias publication");
-                current
-            }
-            None => owner.target_mut()?.depth_aliases(previous)?,
-        };
-        eprintln!("SkylineVice scene depth aliases share {:?}", owner.target.binding().image);
-        Ok(std::ptr::from_ref(&*publication).addr())
-    })
-    .unwrap_or(usize::MAX)
-}
+// r290: `skylinevice_create_startup_scene_depth_aliases` is gone. The four reconstruction depth
+// alias cells (0423900C / 04239036 / 0423905B / 04239081) hold the stock texfamily records of
+// 01BCA490 / 01BCA250 over the scene depth backing; no native token is published.
 
 
 /// Copies the six CPU-produced extent/reciprocal/dispatch records at
