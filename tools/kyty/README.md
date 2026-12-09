@@ -75,6 +75,13 @@ export. Rebuild Kyty and restage the arena together; see the [input ABI](../../d
    fallback. `_Exit` ends in `ExitProcess`, which runs DLL detach and thread-local destructors; a destructor
    calling into the graphics driver then waits forever and the process can neither finish nor be killed.
    Includes `trace/svtrace.h` unconditionally, so it depends on 0008.
+   The unhandled-host-exception report (`loader/runtimeLinker.cpp`, `KytyExceptionHandler`) also prints, after the
+   existing register/code/stack lines, for use-after-free diagnosis: the `stack:` dump is 0x60 qwords;
+   `ret-candidates: <ELF VAs>` lists every stack qword in `0x900000000..0x910200000` minus `0x900000000` as 8-digit hex;
+   per register (rax rbx rcx rdx rsi rdi rbp r8..r15) holding a readable user address (`IsReadableRange`, VirtualQuery
+   based, so the reporter cannot fault) a block `mem <reg>=<value>:` (0x40 bytes before to 0xC0 after, 8 qwords per line,
+   address prefix, duplicates of an already printed 16-byte-aligned window skipped) and `page <reg> @<value & ~0x3FFF>:`
+   (first 0x40 bytes of its 16 KiB page, where the title's slab allocator keeps its header).
 
 ### Which patches are generic and which are SkylineVice
 

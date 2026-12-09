@@ -39,3 +39,95 @@ index 9425501..51ef905 100644
  	std::_Exit(321);
  }
  
+diff --git a/src/loader/runtimeLinker.cpp b/src/loader/runtimeLinker.cpp
+index eef3611..2a6db08 100644
+--- a/src/loader/runtimeLinker.cpp
++++ b/src/loader/runtimeLinker.cpp
+@@ -627,6 +627,62 @@ static bool IsReadableRange(uint64_t addr, uint64_t size) {
+ 	return true;
+ }
+ 
++// Heap-corruption diagnosis: dump guarded memory windows around the faulting registers.
++// Every read is gated by IsReadableRange (VirtualQuery based), so the reporter cannot fault.
++static void PrintHexQwords(uint64_t base, uint64_t size) {
++	for (uint64_t off = 0; off < size; off += 64) {
++		std::printf(" %016" PRIx64 ":", base + off);
++		for (uint64_t i = off; i < off + 64 && i < size; i += 8) {
++			std::printf(" %016" PRIx64, *reinterpret_cast<const uint64_t*>(base + i));
++		}
++		std::printf("\n");
++	}
++}
++
++static void PrintRegisterMemory(const Common::HostException::ExceptionInfo* info) {
++	struct Reg {
++		const char* name;
++		uint64_t    value;
++	};
++	const Reg regs[] = {{"rax", info->rax}, {"rbx", info->rbx}, {"rcx", info->rcx},
++	                    {"rdx", info->rdx}, {"rsi", info->rsi}, {"rdi", info->rdi},
++	                    {"rbp", info->rbp}, {"r8", info->r8},   {"r9", info->r9},
++	                    {"r10", info->r10}, {"r11", info->r11}, {"r12", info->r12},
++	                    {"r13", info->r13}, {"r14", info->r14}, {"r15", info->r15}};
++	uint64_t       printed_windows[16] = {};
++	uint64_t       printed_pages[16]   = {};
++	int            window_count        = 0;
++	int            page_count          = 0;
++	constexpr uint64_t before          = 0x40;
++	constexpr uint64_t after           = 0xC0;
++	for (const auto& reg: regs) {
++		const uint64_t v = reg.value;
++		if (v < 0x10000 || v >= 0x800000000000ull || v < before) {
++			continue;
++		}
++		const uint64_t start = v - before;
++		bool           dup   = false;
++		for (int i = 0; i < window_count; i++) {
++			dup = dup || printed_windows[i] == (start & ~0xFull);
++		}
++		if (!dup && IsReadableRange(start, before + after)) {
++			printed_windows[window_count++] = start & ~0xFull;
++			std::printf("mem %s=%016" PRIx64 ":\n", reg.name, v);
++			PrintHexQwords(start, before + after);
++		}
++		const uint64_t page = v & ~0x3FFFull;
++		dup                 = false;
++		for (int i = 0; i < page_count; i++) {
++			dup = dup || printed_pages[i] == page;
++		}
++		if (!dup && IsReadableRange(page, 0x40)) {
++			printed_pages[page_count++] = page;
++			std::printf("page %s @%016" PRIx64 ":\n", reg.name, page);
++			PrintHexQwords(page, 0x40);
++		}
++	}
++}
++
+ bool KytyExceptionHandler(const Common::HostException::ExceptionInfo& exception_info) {
+ 	const auto* info = &exception_info;
+ 
+@@ -691,14 +747,22 @@ bool KytyExceptionHandler(const Common::HostException::ExceptionInfo& exception_
+ 			}
+ 			std::printf("\n");
+ 		}
+-		if (IsReadableRange(info->rsp, 32 * sizeof(uint64_t))) {
++		if (IsReadableRange(info->rsp, 0x60 * sizeof(uint64_t))) {
+ 			const auto* stack = reinterpret_cast<const uint64_t*>(info->rsp);
+ 			std::printf("stack:");
+-			for (int i = 0; i < 32; i++) {
++			for (int i = 0; i < 0x60; i++) {
+ 				std::printf("%s %016" PRIx64, (i % 4 == 0) ? "\n " : "", stack[i]);
+ 			}
+ 			std::printf("\n");
++			std::printf("ret-candidates:");
++			for (int i = 0; i < 0x60; i++) {
++				if (stack[i] >= 0x900000000ull && stack[i] < 0x910200000ull) {
++					std::printf(" %08" PRIx64, stack[i] - 0x900000000ull);
++				}
++			}
++			std::printf("\n");
+ 		}
++		PrintRegisterMemory(info);
+ 		std::fflush(stdout);
+ 	}
+ 	EXIT("Unhandled host exception: type=%u code=%u pc=0x%016" PRIx64
