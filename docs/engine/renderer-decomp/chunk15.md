@@ -1,0 +1,27 @@
+# chunk15 narrative (16 functions: 3 frame, 1 ctx, 3 resource, 9 pass)
+
+## Job family (9 pass functions)
+- 011F9F10 011FC350 011FCAF0 011FD3C0 011FDA10 011FE4A0 01200FF0 01201E90 012059F0 are RenderJobQueue job bodies, not callees: all registered by `01917610` (named BillboardDepthRenderPhase_Slot25, name unreliable; rmap says vtable A1BAA90 slot 25) which pops a node from RenderJobQueue (+1152 free count, +1168 free list, +80.. ring of 128) and fills {+0 dep, +8 fn, +16 a1 phase object, +24 qword (hi dword = phase id, lo = flag), +32 serial}.
+- Phase id (qword+24 >> 32) per job: 67 11F9F10 (also 1205290/1203BA0/6456190 share 67), 68 12031A0, 69 11FD3C0, 70 1200FF0, 71 11FC350, 72 91F4A0, 73 1201E90, 74 12059F0, 75 11FCAF0, 76 11FDA10, 77 11FE4A0, 78 RunRetailFrameRendererJob (flag 1), 79..82 11E9820/26A4070/11DB0C0/315CB70. Each job calls `sub_11E1150(a1, phase id, 0)` (phase begin, 011E1150..011E2E3D, itself rolls over/closes spans, selects render targets via SelectRenderPhaseColorTargets/DepthTarget/PrepareSelectedRenderTargets - not in this chunk).
+- Common skeleton (observed in all nine): set job thread phase slot (xmmword_AB1FA10[fs:-324]) + BeginRetailVisibilityPhaseTwo@011FE0F0; optional frame-progress marker; sub_11E1150; PrepareRenderPhaseComputeInputs; BindRetailRotatingFrameConstantRows@01208090; one or more EmitRetailComputeDispatchStateFlush@000AF2A0 calls with an effect-record pointer `*(D4B61A8[338*frame(HIDWORD(qword_E6B6FE8)) + 132 + 6*a1[3]]) + offset` (40-byte record stride: offsets 0/40/80/120, 280, 320, 360, 680, 720/760, 840, 1040/1080/1120, 1160), each followed by FinishRenderPhaseComputePass; raster/scissor shadow updates into ctx+74672 dirty mask (bits 19,20,25,26,28); FlushRenderPhaseFrameConstants; sub_1203FF0; EndRenderPhaseJob.
+- The only AGC import in each job is ONE sceAgcCbReleaseMem on ctx DCB (ctx+75280): end-of-pipe label write (action 40, dst sel 3, label RendererFrameRecordingBankLabels+32*(18*bank+ctx[0x1E838])) of a per-job magic. It runs only if ctx[74125+ctx[74129]] != 0; ctx[74129] is a nesting counter incremented when RetailFrameProgressMarkerMagic equals the job magic and the flag is taken from byte_E3F5378. Magics: 67 0x7D7134F2, 71 0x6E1D6E96, 75 0xD45947AB, 69 0x265BD524, 76 0x7ED12BEA, 77 0xD6A800AF, 70 0x47D250E2, 73 0x95737E9D, 74 0x1064448B. It looks like a frame-progress/capture feature (inferred); PC can drop it or map it to a debug label.
+- Consequence: the AGC import sites inside the jobs need no native owner; the real console work is in callees (AF2A0 dispatch encoder, 11E1150 begin, 1208090 constant rows). Job bodies only become runnable on PC when fs:[-40] ctx exists; they should run as CPU code above native owners for those callees.
+
+## Flush/rollover family
+- 011F7180 RolloverRendererCommandContext (451 callers, primitive) is already entry-cut (startup_command_span.rs). 01315AA0 is a conditional variant: first publishes the TLS per-thread batch record (matrices from camera fs:[-32] +0x80/+0x280, frustum planes, legacy storage offsets), then closes the DCB span only if pending-release count > RetailPendingReleaseCountThresholdSource/2 or span ring more than half full (condition at ~01315F..). 011F7180 shares the tail code with it (same reset constants ctx+74672=0x3FFFFFDFFFF, ctx+74680=0x3720002F0FF).
+- ACB (async compute) mirror: ACB sub-context lives at ctx+74160 (0x121B0); SubmitAcbSpanAndReserveTicket(a1=ctx+74160, a2=ctx) is the ACB analogue; the ACB twin of the rollover is called from 0135F430 followed by Rollover of linked gfx ctx at ctx+73992 when +74020==1.
+- Layout recovered (ctx = fs:[-40]): +32 slot dirty mask, +64+8*slot bound-record pointers, +25088/+28800 per-slot state words, +59264+8*slot transient storage ptr, +74008 submission accounting ptr, +74032 span ring (+4 size, +12 head, +16 tail, +20 serial), +74096 current span, +74104/74112 free lists, +75280 DCB writer (+0 start, +16 cursor, +24 end, +32 overflow callback, +40 arg, +48 reserve dwords, +80 jump patch, +96 condexec target, +104 condexec packet), +124992 descriptor scratch (32 B/slot), +299208 counting semaphore, +299216 ring index, +299232 stamp array.
+
+## Transient buffer-view publishers
+- 0135EBB0 (DCB) / 0135F430 (ACB) = context-interface vtable slot 35 (+0x118); 01374F10 = typed-buffer-view helper for ACB slots 29/30/33/36/37 (+0xE8..+0x128). Vtable bases from RELA: ACB 0A3DC2C8 (named RetailGfxContextWrapperVtable) and DCB 0A3DC5E8 (named RetailComputeContextWrapperVtable). Open: the names appear inverted relative to function behaviour (Gfx wrapper dispatches ACB code) - verify.
+- Descriptor word contract: word0=addr lo, word1=addr hi16 | stride<<16 (&0x3FFF0000), word2=size/stride (or size for raw), word3=0x5204 typed 32-bit stride or 0x30000904 raw (stride 0), 0x30000804 for format selector 39.
+
+## 01351EC0
+BindComputeProgramResourceList: program resource list binder (4 callers incl. PrepareGeometryMeshletDispatch, RenderBillboardBatchesFrameJob). Name PrepareFrameFeedbackPassProgram in rmap was a call-site label, not the function role.
+
+## Open questions
+- What sets byte_E3F5378 / RetailFrameProgressMarkerMagic (capture tooling vs retail feature)?
+- Roles of sub_8535B20 callback and a3 (stack object) in AcbIf_BindTransientTypedBufferView*.
+- Owner for ripload 01201FF9 (0B5E8ED0).
+- Exact effect identity of each D4B61A8 record offset (not resolved here).
+- Callers of the vtable slot 35 wrappers (virtual; not enumerated).

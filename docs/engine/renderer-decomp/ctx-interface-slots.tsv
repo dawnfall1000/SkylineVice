@@ -1,0 +1,97 @@
+slot_off	role	acb_table_0A3DC2C8	dcb_table_0A3DC5E8	shared	native_owned_today	confidence
++0x000	null/unused	000012D0	000012D0	yes	no	inferred from body size/callees
++0x008	destructor-free (RetailTlsAllocatorFree)	003A4C80	003A4C80	yes	no	inferred from body size/callees
++0x010	allocate command-space tail, no grow	0854F1C0	08550F20	no	no	inferred from body size/callees
++0x018	allocate command-space tail (out-of-space callback)	0854F200	00139910	no	no	inferred from body size/callees
++0x020	allocate tail and retain segment	0854F290	08550F60	no	no	inferred from body size/callees
++0x028	segment refcount increment (80-byte segment record +0x20)	0854F350	0854F350	yes	no	inferred from body size/callees
++0x030	segment refcount decrement; return to free list at 0	0854F380	08551020	no	no	inferred from body size/callees
++0x038	query: pending-release pressure above threshold	0854F3F0	0854F3F0	yes	no	inferred from body size/callees
++0x040	wait on worker semaphore until ring space (flow control)	0854F440	08551090	no	no	inferred from body size/callees
++0x048	submit span and rollover with wait (flow control)	0854F500	08551120	no	no	inferred from body size/callees
++0x050	set flag byte ctx+0x1210C	0854F750	0854F750	yes	no	inferred from body size/callees
++0x058	set per-stage SH table pointer pair (id&3 lane, ctx+0x1E678/0x1E698) + dirty	0854F760	08551330	no	no	inferred from body size/callees
++0x060	clear per-stage SH table pointer pair + dirty	0854F7A0	08551370	no	no	inferred from body size/callees
++0x068	SetComputeStage (NATIVE OWNED)	002266F0	002266F0	yes	startup_ctx_interface.rs	observed
++0x070	write SH user-data scalars (ptr,count,flags)	008550F0	001539C0	no	no	inferred from body size/callees
++0x078	write 1 SH user-data dword	0854F7D0	00153760	no	no	observed
++0x080	write 2 SH user-data dwords	0854F8E0	085513A0	no	no	observed
++0x088	write 3 SH user-data dwords	008550A0	085514E0	no	no	observed
++0x090	write 4 SH user-data dwords (NATIVE OWNED)	0195D440	0195D300	no	startup_ctx_interface.rs	observed
++0x098	BindStorageView (shared)	00226C20	00226C20	yes	no	inferred from body size/callees
++0x0A0	bind class-3 pointer under semantic id (+0x5540 table, dirty 0x1000<<lane)	00BD2970	00BD1CA0	no	no	inferred from body size/callees
++0x0A8	bind class-0/3 pointer variant (calls 9308D0/92E0D0)	0854FA10	08551530	no	no	inferred from body size/callees
++0x0B0	bind variant with wait/rollover	013158D0	022512E0	no	no	inferred from body size/callees
++0x0B8	publish transient constant record under semantic id (CB ring copy)	000E70B0	000B4DF0	no	no	observed
++0x0C0	allocate transient tail + bind	0854FA70	08551590	no	no	inferred from body size/callees
++0x0C8	bind inline raw address range record (64B at ctx+0x73C0)	00BD1AB0	00127800	no	no	inferred from body size/callees
++0x0D0	bind raw record variant	00BD2650	00BD1E40	no	no	inferred from body size/callees
++0x0D8	bind class-0 pointer under semantic id (+0x40 table, dirty 1<<lane)	00226090	00127670	no	no	inferred from body size/callees
++0x0E0	bind typed buffer view (calls 391E840/92E0D0)	0854FBF0	08551710	no	no	inferred from body size/callees
++0x0E8	upload+bind transient typed buffer view (checked)	0854FC40	08551760	no	no	inferred from body size/callees
++0x0F0	upload+bind transient typed buffer view (NoCheck)	0854FCD0	085517F0	no	no	inferred from body size/callees
++0x0F8	bind typed view variant	01360000	0391E7F0	no	no	inferred from body size/callees
++0x100	build structured V# and bind	0135FD60	08551860	no	no	inferred from body size/callees
++0x108	build typed V# (count) and bind	0854FD40	08551940	no	no	inferred from body size/callees
++0x110	bind typed view variant 2	0854FDC0	085519C0	no	no	inferred from body size/callees
++0x118	publish transient buffer view (ring copy + V#)	0135F430	0135EBB0	no	no	observed
++0x120	upload+bind transient typed view Alt	0854FF50	08551A10	no	no	inferred from body size/callees
++0x128	upload+bind transient typed view Alt2	01374E80	08551AA0	no	no	inferred from body size/callees
++0x130	bind view variant (calls 9308D0 / 92E0D0)	0853D930	01361270	no	no	inferred from body size/callees
++0x138	bind view variant	0853D770	01361200	no	no	inferred from body size/callees
++0x140	bind raw record variant	00BD2B30	00BD1E40	no	no	inferred from body size/callees
++0x148	bind class-0 pointer from record ([[rec+8]+0x28])	00226C60	0092CD20	no	no	inferred from body size/callees
++0x150	bind variant	013156B0	0092E930	no	no	inferred from body size/callees
++0x158	resource retirement wait/rollover (record+8 tag)	0854FFE0	08551B30	no	no	inferred from body size/callees
++0x160	transient allocation with wait	08550100	08551C30	no	no	inferred from body size/callees
++0x168	dispatch direct (NATIVE OWNED)	00226E30	002272E0	no	startup_ctx_interface.rs	observed
++0x170	dispatch indirect	08550420	08551F30	no	no	inferred from body size/callees
++0x178	declare resource access (read) bookkeeping	085505D0	08552020	no	no	inferred from body size/callees
++0x180	declare resource access bookkeeping	0023E510	08552070	no	no	inferred from body size/callees
++0x188	declare tracked backing whole read	0026A310	0023F7B0	no	no	inferred from body size/callees
++0x190	declare tracked view range read	00226250	0023F750	no	no	inferred from body size/callees
++0x198	declare target view access with subresources (big)	0023C950	002650E0	no	no	inferred from body size/callees
++0x1A0	declare access bookkeeping	0023C730	0023C0A0	no	no	inferred from body size/callees
++0x1A8	declare access bookkeeping	0023C660	0195D2A0	no	no	inferred from body size/callees
++0x1B0	declare target view access (largest, 1033 lines DCB)	0023F290	0025A160	no	no	inferred from body size/callees
++0x1B8	declare access (27E91A0)	021622C0	027E90D0	no	no	inferred from body size/callees
++0x1C0	declare access (27E91A0)	02162290	085520C0	no	no	inferred from body size/callees
++0x1C8	declare access bookkeeping	08550620	08552100	no	no	inferred from body size/callees
++0x1D0	declare access bookkeeping	08550680	08552160	no	no	inferred from body size/callees
++0x1D8	declare access bookkeeping	085506E0	085521C0	no	no	inferred from body size/callees
++0x1E0	declare access bookkeeping	08550750	08552230	no	no	inferred from body size/callees
++0x1E8	declare access bookkeeping	085507C0	085522A0	no	no	inferred from body size/callees
++0x1F0	declare access bookkeeping	08550830	08552310	no	no	inferred from body size/callees
++0x1F8	declare access bookkeeping	085508A0	08552380	no	no	inferred from body size/callees
++0x200	declare access bookkeeping	08550910	085523F0	no	no	inferred from body size/callees
++0x208	declare access (27E91A0)	08550990	08552470	no	no	inferred from body size/callees
++0x210	declare access (27E91A0)	085509D0	085524B0	no	no	inferred from body size/callees
++0x218	build target binding records	08541B50	085524F0	no	no	inferred from body size/callees
++0x220	release frame-epoch label (flush deferred ops)	0249FEF0	08552570	no	no	observed
++0x228	release frame-epoch label (twin)	0249FEF0	08552570	no	no	inferred from body size/callees
++0x230	wait frame epoch / compute ticket	00265CF0	085526D0	no	no	observed
++0x238	wait frame epoch / compute ticket (twin)	00265CF0	085526D0	no	no	inferred from body size/callees
++0x240	build target binding records	08550A00	08552850	no	no	inferred from body size/callees
++0x248	build target binding records	08550A80	085528D0	no	no	inferred from body size/callees
++0x250	build target binding records	08550B10	08552960	no	no	inferred from body size/callees
++0x258	declare access (27E91A0)	08550BB0	08552A00	no	no	inferred from body size/callees
++0x260	encode target view descriptor flags	08541C10	08552A90	no	no	inferred from body size/callees
++0x268	encode target view descriptor flags	08550C40	08552CE0	no	no	inferred from body size/callees
++0x270	encode target view descriptor flags	08550C90	08552F10	no	no	inferred from body size/callees
++0x278	encode target view descriptor flags	08550CE0	08553170	no	no	inferred from body size/callees
++0x280	null/unused	000012D0	000012D0	yes	no	inferred from body size/callees
++0x288	declare target view access (396 lines)	00256FD0	002640E0	no	no	inferred from body size/callees
++0x290	declare tracked backing range read	08550D30	0023F850	no	no	inferred from body size/callees
++0x298	declare target view access (601 lines)	08550D70	002636D0	no	no	inferred from body size/callees
++0x2A0	declare target view access (DCB 418 lines; ACB 4571 lines)	00B77B70	00264700	no	no	inferred from body size/callees
++0x2A8	declare bound resource read if tracked (DCB) / ACB 5235-line deferred scheduler	00B6B620	0022AA50	no	no	inferred from body size/callees
++0x2B0	declare target view access (610 lines)	0023C6C0	00262D00	no	no	inferred from body size/callees
++0x2B8	declare target view access (804 lines)	0023C360	00259030	no	no	inferred from body size/callees
++0x2C0	declare tracked view range write	08550DB0	0023F810	no	no	inferred from body size/callees
++0x2C8	declare access bookkeeping	08550DF0	0023C620	no	no	inferred from body size/callees
++0x2D0	declare access bookkeeping	08550E30	085533D0	no	no	inferred from body size/callees
++0x2D8	DCB: unknown 50-line; ACB: null	000012D0	08553420	no	no	inferred from body size/callees
++0x2E0	write frame recording label	08550E80	085534D0	no	no	observed
++0x2E8	PSR build batch	0286E8C0	08553540	no	no	inferred from body size/callees
++0x2F0	PSR compact copy	024635B0	085535E0	no	no	inferred from body size/callees
++0x2F8	PSR finalize headers	02B90360	08553600	no	no	inferred from body size/callees
