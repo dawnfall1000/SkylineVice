@@ -91,6 +91,9 @@ pub(crate) struct StartupFirstFrame {
     // Keep the output and per-frame backing alive through queue completion.
     pub(crate) submission: Option<(SharedOutput, PrimarySubmission)>,
     pub(crate) next_frame: Option<NextFrame>,
+    /// r372: recording begun early by the first native render job of the frame (the jobs
+    /// drain before the scheduler callback's frame begin); the regular begin adopts it.
+    pub(crate) early_job_recording: Option<sv_frame::FrameGeneration>,
     pub(crate) post_handoff_trace_start: Option<u32>,
     pub(crate) sample_zero_pixels: u8,
 }

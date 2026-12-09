@@ -1602,6 +1602,82 @@ fn begin_timed_recording(
 }
 
 
+/// r372: the regular begin adopts the recording a native render job began earlier in the same
+/// frame; the timer starts here, at the stock producer site, as for a fresh recording.
+fn adopt_timed_recording(
+    commands: &mut FrameCommands,
+    timer: &mut NoPairTimerState,
+    early: FrameGeneration,
+    sample_start: impl FnOnce() -> u64,
+) -> Result<Option<(RecordingFrame, u64)>> {
+    let recording = commands.active().filter(|active| active.key() == early)
+        .context("adopted render-job recording is no longer active")?;
+    let frame_start = sample_start();
+    if let Err(timing_error) = timer.begin_frame(frame_start) {
+        // The job segments are discarded with the recording (no prefix was submitted).
+        unsafe { commands.abort(early) }
+            .with_context(|| format!("abort adopted job recording after rejected timer start: {timing_error}"))?;
+        return Err(timing_error.into());
+    }
+    Ok(Some((recording, frame_start)))
+}
+
+/// r372 (S5 3.2): render jobs drain on the renderer worker before its scheduler callback runs
+/// `RunInitialFrameSetup` (08BD10E0: ring drained to the null marker, then `call [worker+0xC0]`
+/// at 08BD1925). The first native job of a frame therefore begins the regular recording here,
+/// with the predecessor checks of the regular begin, and parks its key for the regular begin to
+/// adopt. Returns the active recording (begun now or earlier), or `None` when the frame owner
+/// is busy or no regular frame exists yet (startup / handoff).
+///
+/// # Safety
+/// The live title image, called on the renderer worker that owns the frame.
+pub(crate) unsafe fn begin_job_frame_recording(image: *mut u8) -> Result<Option<RecordingFrame>> {
+    let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+    let epoch = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000);
+    let output_slot = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000);
+    let began = WORKER_CONTEXT.with_borrow_mut(|context| -> Result<Option<(RecordingFrame, bool)>> {
+        let Some((owner, _)) = context.binding else { return Ok(None) };
+        context.slot.cpu_state(owner)?;
+        let Some(frame) = context.first_frame.as_mut() else { return Ok(None) };
+        ensure!(frame.owner == owner, "render job on a worker whose frame owner changed");
+        if let Some(active) = frame.commands.active() {
+            ensure!(active.key().epoch() == epoch,
+                "render job found recording epoch {} while the title is at epoch {epoch}", active.key().epoch());
+            return Ok(Some((active, false)));
+        }
+        if frame.primary.is_some() || frame.submission.is_none() {
+            return Ok(None);
+        }
+        let Some(primary) = context.primary_output.as_ref() else { return Ok(None) };
+        if frame.poll_regular_predecessor(primary, (epoch, output_slot))?.is_some() {
+            return Ok(None);
+        }
+        if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?.poll_abandoned_primary()? {
+            return Ok(None);
+        }
+        let Some(recording) = frame.commands.begin(epoch)? else { return Ok(None) };
+        let key = recording.key();
+        frame.early_job_recording = Some(key);
+        let frame_image = image as usize;
+        let (tls, guest_ctx) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(frame_image) };
+        frame.deferred_identity = Some((frame_image, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity::new(frame_image, tls, guest_ctx, key)));
+        if trace_renderer_frame(epoch) {
+            eprintln!("SkylineVice began Vulkan frame {key:?} early for native render jobs (epoch {epoch}, output slot {output_slot})");
+        }
+        Ok(Some((recording, true)))
+    })?;
+    let Some((recording, fresh)) = began else { return Ok(None) };
+    if fresh {
+        // Same first-use clears as the regular begin, before any job opens a rendering scope.
+        crate::startup_reader_chokes::with_recording(image as usize, &mut |rec| {
+            crate::startup_reader_chokes::drain_pending_first_init(rec)?;
+            Ok(())
+        })
+        .context("pending native target first initialisation at early job frame begin")?;
+    }
+    Ok(Some(recording))
+}
+
 const POST_HANDOFF_TRACE_FRAMES: u32 = 4;
 
 impl StartupFirstFrame {
@@ -5083,23 +5159,33 @@ unsafe fn begin_owned_frame(
 
         let mut initial = None;
         let mut capture_output = None;
+        let mut adopted: Option<FrameGeneration> = None;
         let frame = if regular {
             let frame = context.first_frame.as_mut().context("callback thread has no native recording owner")?;
             ensure!(frame.owner == owner && frame.timing_owner == timing_owner
                     && frame.output_count == output.title_target_count,
                 "regular frame/callback renderer ownership changed");
-            ensure!(frame.primary.is_none() && frame.commands.active().is_none(),
-                "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
             let primary = context.primary_output.as_ref().context("missing prior output owner")?;
-            if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot))? {
-                log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), Some(predecessor), "previous frame fence unsignalled");
-                return Ok(false);
-            }
-            if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?
-                .poll_abandoned_primary()?
-            {
-                log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "abandoned primary acquire still recycling");
-                return Ok(false);
+            // r372: a native render job of this frame already began the recording (the job
+            // queue drains before this callback); adopt it. The predecessor checks ran then.
+            adopted = frame.early_job_recording.take()
+                .filter(|early| frame.commands.active().is_some_and(|active| active.key() == *early));
+            if let Some(early) = adopted {
+                ensure!(frame.primary.is_none() && early.epoch() == epoch,
+                    "regular begin for {epoch}/{output_slot} cannot adopt job recording {early:?}");
+            } else {
+                ensure!(frame.primary.is_none() && frame.commands.active().is_none(),
+                    "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
+                if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot))? {
+                    log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), Some(predecessor), "previous frame fence unsignalled");
+                    return Ok(false);
+                }
+                if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?
+                    .poll_abandoned_primary()?
+                {
+                    log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "abandoned primary acquire still recycling");
+                    return Ok(false);
+                }
             }
             capture_output = Some(primary);
             frame
@@ -5131,6 +5217,7 @@ unsafe fn begin_owned_frame(
                 decoration_mode: None,
                 submission: None,
                 next_frame: None,
+                early_job_recording: None,
                 post_handoff_trace_start: None,
                 sample_zero_pixels: 0xf,
             })
@@ -5142,15 +5229,19 @@ unsafe fn begin_owned_frame(
         let [short, signed, archive] = frame.timing_indices;
         let signed = if signed == 3 { 0 } else { signed + 1 };
         let timing_indices = [(short + 1) & 3, signed, if signed < 0 { archive } else { signed }];
-        let Some((record, frame_start)) =
-            begin_timed_recording(&mut frame.commands, &mut timer.no_pair, epoch, || {
-                let reciprocal =
-                    [1.0 / output.extent.width as f32, 1.0 / output.extent.height as f32];
-                unsafe {
-                    image.add((sv_core::sym!("OutputBeginOwnedFrameImageOperand19") + 0x10000)).cast::<[f32; 2]>().write_unaligned(reciprocal);
-                    tick()
-                }
-            })?
+        let sample_start = || {
+            let reciprocal =
+                [1.0 / output.extent.width as f32, 1.0 / output.extent.height as f32];
+            unsafe {
+                image.add((sv_core::sym!("OutputBeginOwnedFrameImageOperand19") + 0x10000)).cast::<[f32; 2]>().write_unaligned(reciprocal);
+                tick()
+            }
+        };
+        let started = match adopted {
+            Some(early) => adopt_timed_recording(&mut frame.commands, &mut timer.no_pair, early, sample_start)?,
+            None => begin_timed_recording(&mut frame.commands, &mut timer.no_pair, epoch, sample_start)?,
+        };
+        let Some((record, frame_start)) = started
         else {
             log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "recording bank still pending");
             return Ok(false);

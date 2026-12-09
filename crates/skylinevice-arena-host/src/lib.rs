@@ -357,6 +357,20 @@ pub(crate) mod startup_frame_completion;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_frame_graph_jobs_facade.rs"]
 pub(crate) mod startup_frame_graph_jobs;
+// r372 wave 2-B: native MainView owner (B1) and the pass modules it registers. The three pass
+// module lines are B1's stubs; B2/B3/B4 replace the module bodies, not these lines.
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_mainview/mod.rs"]
+pub(crate) mod native_mainview;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "prim/native_geometry/mod.rs"]
+pub(crate) mod native_geometry;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/native_lighting/mod.rs"]
+pub(crate) mod native_lighting;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/native_post/mod.rs"]
+pub(crate) mod native_post;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_cmd_recorders_facade.rs"]
 pub(crate) mod startup_cmd_recorders;
