@@ -11,7 +11,7 @@ export SV_INPUT_SCRIPT=${SV_INPUT_SCRIPT:-$ROOT/tools/boot/input-advance-landing
 export SKYLINEVICE_PKGFS_BIN=${SKYLINEVICE_PKGFS_BIN:-$ROOT/target/wk-r57/release}
 export SKYLINEVICE_WINDOW=windowed
 export SKYLINEVICE_CAPTURE_TITLE_PNG=$ROOT/target/$P-frame.png
-export SKYLINEVICE_CAPTURE_TITLE_PNG_TRIGGER_FILE=$ROOT/target/$P-frame.trigger
+export SKYLINEVICE_CAPTURE_TITLE_TRIGGER_FILE=$ROOT/target/$P-frame.trigger
 rm -f "target/$P-frame.png" "target/$P-frame.trigger"
 ( sleep "${SHOT_AT:-190}"; touch "target/$P-frame.trigger" ) &
 
