@@ -353,6 +353,10 @@ pub(crate) use sv_prim::startup_toolkit_ops;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_frame_completion_facade.rs"]
 pub(crate) mod startup_frame_completion;
+// r362: S5 render-job consumer cut (SKYLINEVICE_NATIVE_JOBS=1; default stock).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_frame_graph_jobs_facade.rs"]
+pub(crate) mod startup_frame_graph_jobs;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_cmd_recorders_facade.rs"]
 pub(crate) mod startup_cmd_recorders;

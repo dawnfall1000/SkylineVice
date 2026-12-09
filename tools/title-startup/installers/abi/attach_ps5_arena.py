@@ -220,6 +220,7 @@ from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT,
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
 from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion
 from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders
+from installers.frame.attach_ps5_frame_graph_jobs import EXPORTS as FRAME_GRAPH_JOBS, install_frame_graph_jobs
 # Available to fixtures; not added to names or run in the retail attach.
 from installers.frame.attach_ps5_lane_tickets import install_lane_tickets
 from installers.ui.attach_ps5_prim_menugaps import install_ordered_viewport_guard
@@ -670,6 +671,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + NATIVE_AMPR  # r152 native libSceAmpr provider (PLT entries); append only
         + (STREAMED_TEXTURE_VIEW,)  # r167 0133FEE0 streamed-texture view entry; append only
         + (REFRESH_BACKING_EXPORT,)  # r199 startup slot table refresh mirror (05C74B2A); append only
+        + FRAME_GRAPH_JOBS  # r362 S5 render-job consumer cut (08BD23B0, 08BD1BD3); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4248,6 +4250,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_third_finish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r362 S5: render-job body call + Subrender type test in FrameMarkerWorkerThreadEntry;
+    # both thunks replay stock unless SKYLINEVICE_NATIVE_JOBS=1 armed the exported flag.
+    install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions)

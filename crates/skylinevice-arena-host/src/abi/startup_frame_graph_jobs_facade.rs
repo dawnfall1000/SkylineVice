@@ -1,0 +1,139 @@
+//! Render-job consumer cut (spec S5 D1/D4): exports for
+//! `tools/title-startup/installers/frame/attach_ps5_frame_graph_jobs.py`.
+//!
+//! `SKYLINEVICE_NATIVE_JOBS=1` arms the dispatcher. Default off: the thunk at
+//! 08BD23B0 tests `skylinevice_native_jobs_enabled` and replays the stock
+//! `call [r12+8]`, and the fan-out test at 08BD1BD3 runs stock.
+//!
+//! Status protocol of `skylinevice_dispatch_render_job`: 0 replays the stock
+//! body, 1 = handled (native owner ran, or unowned body skipped) and the stock
+//! consumer tail completes the record, 2 stops at the focused UD2 after the
+//! named log line.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{LazyLock, Mutex};
+
+use sv_frame::frame_graph::jobs::layout;
+use sv_frame::frame_graph::{
+    EngineGlobals, JobCtx, JobDispatcher, JobKey, JobRecord, JobRef, JobRegistry, RangeRecorder,
+    native_jobs_enabled,
+};
+
+/// 1 while native jobs are armed; read by both thunks through the IAT.
+#[unsafe(no_mangle)]
+pub static skylinevice_native_jobs_enabled: AtomicU8 = AtomicU8::new(0);
+
+#[used]
+#[unsafe(link_section = ".CRT$XCU")]
+static ARM: extern "C" fn() = arm;
+
+extern "C" fn arm() {
+    let value = std::env::var("SKYLINEVICE_NATIVE_JOBS").ok();
+    if native_jobs_enabled(value.as_deref()) {
+        skylinevice_native_jobs_enabled.store(1, Ordering::Release);
+        eprintln!(
+            "SkylineVice frame graph: SKYLINEVICE_NATIVE_JOBS=1, render-job bodies go through the native dispatcher \
+             (unowned bodies are skipped; Subrender fan-out off)"
+        );
+    }
+}
+
+struct Consumer {
+    dispatcher: JobDispatcher,
+    /// Per-drain-batch range bookkeeping until FrameBegin/FrameEnd own the frame.
+    ranges: RangeRecorder<ash::vk::CommandBuffer>,
+    seq: u32,
+}
+
+/// Live registry: no pass owners yet (wave 1 part C).
+static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
+    Mutex::new(Consumer { dispatcher: JobDispatcher::new(JobRegistry::new()), ranges: RangeRecorder::new(), seq: 0 })
+});
+
+fn print(lines: Vec<String>) {
+    for line in lines {
+        eprintln!("SkylineVice frame graph: {line}");
+    }
+}
+
+/// Owner registration for later pass waves (before the first job is popped).
+#[allow(dead_code)]
+pub(crate) fn register_job_owner(
+    fn_va: u32,
+    owner: std::sync::Arc<dyn sv_frame::frame_graph::NativeJob>,
+) -> anyhow::Result<()> {
+    let mut consumer = CONSUMER.lock().map_err(|_| anyhow::anyhow!("render-job consumer poisoned"))?;
+    consumer.dispatcher.registry_mut().register(fn_va, owner)
+}
+
+/// Replaces `mov rdi,[r12+10h]; mov esi,[r12+18h]; call [r12+8]` at 08BD23B0
+/// in `FrameMarkerWorkerThreadEntry` when native jobs are armed.
+///
+/// # Safety
+/// `image` is the mapped title image; `record` is the popped 48-byte job record
+/// (`r12`), owned by the consumer until its stock completion tail.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, record: *const JobRecord) -> u32 {
+    if skylinevice_native_jobs_enabled.load(Ordering::Acquire) == 0 {
+        return 0;
+    }
+    if image.is_null() || record.is_null() {
+        eprintln!("SkylineVice frame graph: render-job dispatch without image or record");
+        return 2;
+    }
+    let record = unsafe { record.read_unaligned() };
+    let job = match JobRef::from_record(&record, image as usize) {
+        Ok(job) => job,
+        Err(error) => {
+            eprintln!("SkylineVice frame graph: {error:#} (type {})", record.job_type);
+            return 2;
+        }
+    };
+    let gates = unsafe { EngineGlobals::sample_image(image) };
+    let queue = unsafe {
+        image
+            .add(layout::QUEUE_CELL_VA as usize + sv_frame::frame_graph::gates::PE_BIAS)
+            .cast::<*const u8>()
+            .read_unaligned()
+    };
+    let Ok(mut guard) = CONSUMER.lock() else {
+        eprintln!("SkylineVice frame graph: render-job consumer poisoned");
+        return 2;
+    };
+    let consumer = &mut *guard;
+    let key = JobKey { seq: consumer.seq, job_type: job.job_type };
+    consumer.seq = consumer.seq.wrapping_add(1);
+    let (outcome, violations) = {
+        let mut ctx = JobCtx::new(job, key, &gates, &mut consumer.ranges);
+        let outcome = consumer.dispatcher.dispatch(&mut ctx);
+        ctx.end_job();
+        (outcome, ctx.take_violations())
+    };
+    for violation in violations {
+        eprintln!(
+            "SkylineVice frame graph: command range order violation: type {} range {} after range {}",
+            violation.job_type, violation.range, violation.previous
+        );
+    }
+    // The pop at 08BD1B58 already decremented the count: 0 = ring drained.
+    let drained = !queue.is_null() && unsafe { queue.add(layout::COUNT).cast::<u32>().read_volatile() } == 0;
+    if drained {
+        consumer.dispatcher.note_drained();
+        consumer.ranges.reset();
+        consumer.seq = 0;
+    }
+    print(consumer.dispatcher.take_log());
+    outcome.status()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disarmed_dispatch_replays_stock() {
+        assert_eq!(skylinevice_native_jobs_enabled.load(Ordering::Acquire), 0);
+        let record = JobRecord::default();
+        assert_eq!(unsafe { skylinevice_dispatch_render_job(std::ptr::null(), &record) }, 0);
+    }
+}

@@ -1,6 +1,7 @@
 //! Native frame recording, synchronization and render-pass bookkeeping.
 #![cfg(all(windows, target_arch = "x86_64"))]
 
+pub mod frame_graph;
 pub mod frame_primary;
 pub mod lifetime;
 pub mod resource_access;
