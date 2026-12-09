@@ -41,7 +41,6 @@ use super::{OrderedUiTarget, WORKER_CONTEXT, effect_bridge_result, ordered_ui_ta
 
 #[path = "startup_sf_end_flush.rs"]
 mod end_flush;
-use end_flush::EndFlush;
 
 const PE: usize = 0x10000;
 static CHILD_RETURN: sv_core::startup_symbols::Address =
@@ -138,7 +137,7 @@ enum Stage {
     Begun,
     /// Gate kind 1 at `00513576` admitted the stock `00511EA0` end; the
     /// `0051357B` primitive restore join is pending.
-    Ending(EndFlush),
+    Ending,
 }
 
 /// Native receipt of one child begin. Retired at the `0051357B` end join
@@ -377,8 +376,8 @@ pub(super) fn arm_end(image: usize, hal: usize, parent: usize) -> Result<u32> {
     let flags = unsafe { check_hal(image, hal)? };
     // r125: the stock end 00511EA0 (status 4) is CPU code: its method
     // identities, the frame-owner tail and the stack release are described,
-    // not required. The flush interval stays checked because the native end
-    // draws (startup_sf_end_flush) consume it (KEEP-a).
+    // not required. r320 (G1): so is the flush interval; its draws enter
+    // 01A1FFA0 stock and reach its hal_draw cuts (startup_sf_end_flush).
     if flags & 6 != 6 {
         observe("Scaleform child end flags", u64::from(flags), || format!("HAL {hal:#x} end with flags {flags:#x}"));
     }
@@ -395,16 +394,17 @@ pub(super) fn arm_end(image: usize, hal: usize, parent: usize) -> Result<u32> {
     if let Err(error) = unsafe { end_stack_release_is_refcount_only(image, hal) } {
         observe("Scaleform child end stack release", hal as u64, || format!("{error:#}"));
     }
-    let flush = unsafe { EndFlush::inspect(image, hal)? };
+    unsafe { end_flush::observe_end_flush(image, hal) };
     let target = ordered_ui_target(image, parent)?;
     with_scope(image, parent, target, |slot| {
         match slot.as_mut() {
             Some(receipt) if receipt.stage == Stage::Begun && receipt.hal == hal && receipt.target.frame() == target.frame() => {
-                receipt.stage = Stage::Ending(flush);
+                receipt.stage = Stage::Ending;
             }
             other => {
                 // No native begin to end: the stock end still runs; its draws
-                // (end flush) find no Ending receipt and refuse for that (KEEP-a).
+                // enter the 01A1FFA0 cuts, whose material owner (with_begun)
+                // names the missing Begun receipt.
                 let stage = other.map(|r| format!("{:?}", r.stage));
                 observe("Scaleform child end without its native begin", hal as u64, || {
                     format!("HAL {hal:#x} receipt stage {stage:?}")
@@ -585,7 +585,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
                     return Ok(1);
                 };
                 with_scope(image, rbp, target, |slot| {
-                    if !slot.is_some_and(|r| matches!(r.stage, Stage::Ending(_)) && r.hal == hal) {
+                    if !slot.is_some_and(|r| matches!(r.stage, Stage::Ending) && r.hal == hal) {
                         observe("Scaleform child end join without a native end", hal as u64, || format!("HAL {hal:#x}"));
                     }
                     *slot = None;
