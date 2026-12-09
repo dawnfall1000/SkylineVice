@@ -44,7 +44,7 @@ EXTRA = {"r12": b"\x49\xbc", "r13": b"\x49\xbd", "r14": b"\x49\xbe", "r15": b"\x
 
 def preflight(elf_path, images):
     elf = Path(elf_path).read_bytes()
-    spans = sorted([(e, e + len(w) // 2) for e, _, w, _, _ in edge.ENTRIES] + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.RETIRES] + [(e, e + len(w) // 2) for e, w in edge.BINK_PLANE_MAPS])
+    spans = sorted([(e, e + len(w) // 2) for e, _, w, _, _ in edge.ENTRIES] + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.RETIRES] + [(e, e + len(w) // 2) for e, w in edge.BINK_PLANE_MAPS] + [(e, e + len(w) // 2) for e, _, w, _, _ in edge.CPU_LOCKS])
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
     for image_path in images:
         read_elf, read_pe = readers(elf, Path(image_path).read_bytes())
@@ -68,9 +68,10 @@ def preflight(elf_path, images):
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_prim_texfamily(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 22 + len(edge.STATE_PROMOTIONS) + len(edge.BINK_PLANE_MAPS) and len(iats) == 2
+    assert len(patches) == 22 + len(edge.STATE_PROMOTIONS) + len(edge.BINK_PLANE_MAPS) + len(edge.CPU_LOCKS) and len(iats) == 2
     assert edge._pe(edge.STATE_PROMOTION_ENTRY[0]) in patches
-    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion + 5 Bink maps) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
+    assert all(edge._pe(e) in patches for e, *_ in edge.CPU_LOCKS)
+    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion + 5 Bink maps + r225 CPU lock) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 

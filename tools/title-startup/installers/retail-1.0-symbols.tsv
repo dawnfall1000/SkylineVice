@@ -11591,3 +11591,4 @@ PrimKeyedtargetArmReturn063EF7C8	site	0x063ef7c8	16	4883c410488b15cdb19d0549bc00
 PrimKeyedtargetArmReturn063EF82F	site	0x063ef82f	16	4883c410488b1576b19d054889c74889	crates/sv-prim/src/startup_prim_keyedtarget.rs (ELF VA): existing-arm return word of a 0386BC10 caller
 PrimKeyedtargetArmReturn063EF935	site	0x063ef935	16	4883c410488b15800c9c054889c74889	crates/sv-prim/src/startup_prim_keyedtarget.rs (ELF VA): existing-arm return word of a 0386BC10 caller
 PrimKeyedtargetArmReturn063EF990	site	0x063ef990	16	4883c410488b15350c9c05488d75a848	crates/sv-prim/src/startup_prim_keyedtarget.rs (ELF VA): existing-arm return word of a 0386BC10 caller
+SelectRotatingRootChildTextureArm	site	0x0133e6e3	16	450fb67d3f48b800001000000180004c	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): r225 texture arm of SelectRotatingRootChildByLiveSerial 0133E600 (0133E6AA je; r13 = selected lane, [r13+0x18] read at 0133EC4F / 0133ED46); CPU lock hook

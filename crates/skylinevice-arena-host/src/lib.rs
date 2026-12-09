@@ -83,8 +83,6 @@ mod startup_footage;
 #[allow(dead_code)] // Submission and retirement consumers remain guarded.
 pub(crate) use sv_frame::startup_frame_commands;
 pub(crate) use sv_frame::startup_frame_capture;
-#[path = "post/startup_job_im_resources.rs"]
-mod startup_job_im_resources;
 #[path = "effects/startup_curve_textures.rs"]
 mod startup_curve_textures;
 pub(crate) use sv_frame::startup_frame_end_timing;

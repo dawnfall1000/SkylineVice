@@ -256,8 +256,6 @@ pub(crate) mod startup_motion_blur;
 #[path = "ui/startup_bink_script_effect.rs"]
 pub(crate) mod startup_bink_script_effect;
 use startup_bink_script_effect::{BinkScriptEffect, BinkScriptOutputFormats};
-#[path = "post/startup_job_im.rs"]
-mod startup_job_im;
 pub(crate) use sv_effects::startup_full_effects;
 #[path = "abi/startup_full_effect_mount.rs"]
 pub(crate) mod startup_full_effect_mount;
@@ -283,8 +281,6 @@ pub(crate) mod startup_nested_display_grid_buffers;
 pub(crate) mod startup_nested_display_dimensions;
 #[path = "sched/startup_row179_recipe_states.rs"]
 pub(crate) mod startup_row179_recipe_states;
-use startup_job_im::{JobIm, JobImChildAllocation, prepare_job_im};
-use crate::startup_job_im_resources::{JobImTextures, create_job_im_textures};
 
 
 
@@ -2536,62 +2532,6 @@ fn initial_scene_output_generation() -> Result<u64> {
         Ok(output.generation())
     })
 }
-
-static STARTUP_JOB_IM: Mutex<Option<JobIm<JobImTextures>>> = Mutex::new(None);
-
-/// # Safety
-/// The byte-checked mode-2 dispatch supplies the mapped title image and the
-/// original caller return. Zero preserves the stock lookup and failure path.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prepare_job_im(image: *const u8, caller: usize) -> u32 {
-    effect_bridge_result("mode-2 startup im", || {
-        if caller != image.addr() + (sv_core::sym!("OutputSkylinevicePrepareJobImImageOperand7") + 0x10000) {
-            return Ok(0);
-        }
-        let (readiness, ordinal) = {
-            let archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
-            let archive = archive.as_ref().context("missing mounted archive owner")?;
-            let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
-            if effects.readiness.effect("im").is_none() {
-                return Ok(0);
-            }
-            let im = archive.composition.im.as_ref().context("missing registered immediate effect")?;
-            ensure!(im.ordinal == effects.semantics.im.ordinal, "mode-2 immediate owner changed");
-            (Arc::clone(&effects.readiness), im.ordinal)
-        };
-        let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        ensure!(qword(sv_core::sym!("g_retailModeTwoImEffect") + 0x10000) == 0 && qword(sv_core::sym!("g_retailModeTwoImFirstLegacyMipShell") + 0x10000) == 0 && qword(sv_core::sym!("g_retailModeTwoImSecondLegacyMipShell") + 0x10000) == 0,
-            "mode-2 startup im has live legacy owners");
-        let mut published = STARTUP_JOB_IM.lock().ok().context("mode-2 owner lock poisoned")?;
-        ensure!(published.is_none(), "mode-2 startup im owner is already published");
-        let prepared = sv_vkcore::vk_upload::with_job_im_upload(|upload| {
-            prepare_job_im(readiness, ordinal, |description, source| unsafe {
-                create_job_im_textures(upload, description, source)
-            })
-        });
-        let prepared = match prepared {
-            Err(error) if error.downcast_ref::<JobImChildAllocation>().is_some() => {
-                eprintln!("SkylineVice mode-2 startup im resource allocation refused: {error:#}");
-                return Ok(3);
-            }
-            other => other?,
-        };
-        eprintln!(
-            "SkylineVice published mode-2 startup im effect {}, color mask {:?}, sampled groups {:?} and {:?}",
-            prepared.effect_ordinal, prepared.color.target_write_mask,
-            prepared.primary.select(0).sampled_view(), prepared.secondary.select(0).sampled_view(),
-        );
-        *published = Some(prepared);
-        Ok(1)
-    })
-    .unwrap_or(2)
-}
-
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_job_im_is_native() -> bool {
-    STARTUP_JOB_IM.lock().map_or(true, |owner| owner.is_some())
-}
-
 
 /// # Safety
 /// The matched scheduler supplies the real slot, record address and image.
@@ -4970,6 +4910,11 @@ unsafe fn begin_owned_frame(
         "unexpected legacy frame publication"
     );
     let epoch = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000);
+    // r225: CPU-locked texfamily lanes (0133E600 texture arm) written since the last frame are
+    // uploaded on the renderer queue before this frame's recorded work can sample them (the
+    // rotating-buffer contract is stated at `flush_cpu_locked`). No renderer lock is held here.
+    crate::startup_prim_texfamily::flush_cpu_locked(u64::from(epoch))
+        .context("texfamily CPU-locked texture flush")?;
     let output_slot = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000);
     let scissor = unsafe { image.add((sv_core::sym!("OutputBeginOwnedFrameImageOperand18") + 0x10000)).cast::<[u32; 4]>().read_unaligned() };
     ensure!(scissor == [0, 0, 0x3fff, 0x3fff], "unexpected frame scissor seed");

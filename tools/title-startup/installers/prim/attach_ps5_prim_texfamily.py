@@ -165,6 +165,24 @@ STATE_PROMOTION_ANCHORS = (
 )
 
 
+# r225: CPU-lockable textures. The texture arm of the shared rotating lock
+# SelectRotatingRootChildByLiveSerial (0133E600) is entered only at 0133E6E3 (`0133E6AA je`, the
+# `[lane+0x10] & 0x1F80 == 0x980` test); every caller of the arm passes here with r13 = the
+# selected lane, before stock reads [r13+0x18] (0133EC4F, or 0133ED46 on the depth-format path).
+# The window `movzx r15d, byte [r13+3Fh]` is position independent and no branch lands inside it.
+# `which 5` of the existing `free` export (no new IAT ordinal): RCX = r13. The native owner stages
+# a host span at [r13+0x18] for a texfamily image and always answers 0; the window is replayed.
+# (site ELF VA, which, window, ptr move, role)
+CPU_LOCKS = (
+    (sym("SelectRotatingRootChildTextureArm"), 5, "450fb67d3f", "4c89e9", "0133E600 texture arm: CPU lock of the selected lane (r13)"),
+)
+# Stock bytes the hook relies on: the arm test and its branch, the [r13+0x18] reads.
+CPU_LOCK_ANCHORS = (
+    (sym("SelectRotatingRootChildTextureArm") - 0x48, "410fb7451025801f00003d800900007437"),  # 0133E69B..0133E6AA
+    (sym("SelectRotatingRootChildTextureArm") + 0x5, "48b80000100000018000"),  # 0133E6E8 movabs (resume)
+    (sym("SelectRotatingRootChildTextureArm") + 0x564, "480faf9da0f9ffff4d0375184c037118"),  # 0133EC47 imul; add r14,[r13+18h]
+)
+
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
 BINK_PLANE_MAPS = (
     (sym("RetailBinkMapLumaPlane"), "e8c364e400"),
@@ -179,7 +197,9 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
     for elf, window in BINK_PLANE_MAPS:
         if read_instructions(_pe(elf), 5) != bytes.fromhex(window):
             raise ValueError(f"Unexpected Bink plane CPU mapper call at ELF {elf:#010x}")
-    for elf, window in NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS + WIND_VOLUME_ANCHORS + BORROWED_CFG_ANCHORS + STANDALONE_ANCHORS + _DRAIN_B_RELEASE_ANCHORS:
+    for elf, window in (NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS + WIND_VOLUME_ANCHORS + BORROWED_CFG_ANCHORS
+                        + STANDALONE_ANCHORS + _DRAIN_B_RELEASE_ANCHORS + CPU_LOCK_ANCHORS
+                        + tuple((c[0], c[2]) for c in CPU_LOCKS)):
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected texfamily caller bytes at ELF {elf:#010x}")
@@ -297,6 +317,19 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.at("stock")
         thunk.restore()
         thunk.replay(*relocation)            # RIP-relative read, relocated
+        fragment.extend(thunk.finish())
+    # r225: CPU lock at the 0133E600 texture arm (which 5 of `free`, always replays stock).
+    for elf, which, window, ptr_move, _ in CPU_LOCKS:
+        site, entry = _pe(elf), base + len(fragment)
+        thunk = _Thunk(entry, site, window, iats)
+        patches.append((site, window, entry, b"\xe9"))
+        thunk.emit(ptr_move)                 # RCX = r13, the selected lane
+        thunk.image()
+        thunk.emit("488bb42400020000")
+        thunk.emit(b"\xba" + which.to_bytes(4, "little"))
+        thunk.call("free")
+        thunk.restore()
+        thunk.replay()                       # movzx r15d,[r13+3Fh]; resume at 0133E6E8
         fragment.extend(thunk.finish())
     for patch in patches:
         app_retarget(*patch)

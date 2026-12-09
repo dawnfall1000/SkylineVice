@@ -88,6 +88,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
         },
     );
     startup_prim_texfamily::register_initial_upload(texfamily_initial_upload::upload);
+    startup_prim_texfamily::register_cpu_lock_upload(texfamily_initial_upload::upload_cpu_locked);
     startup_prim_texfamily::register_streamed_upload(streamed_texture_upload::upload);
     startup_prim_texfamily::register_retirement_observers(
         |image, backing, vk_image| {

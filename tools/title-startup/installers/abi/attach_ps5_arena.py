@@ -469,8 +469,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_prepare_startup_bink_views",
         b"skylinevice_startup_bink_native_owner",
         b"skylinevice_prepare_bink_script_effect",
-        b"skylinevice_prepare_job_im",
-        b"skylinevice_job_im_is_native",
         b"skylinevice_publish_startup_curve",
         b"skylinevice_release_startup_curves",
         b"skylinevice_startup_curve_ready_mask",
@@ -2478,53 +2476,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # the null-context UI video quad, replays stock only with a live context and
     # a guest effect, and otherwise refuses before the stock body.
 
-    # Keep the mode-2 CPU setup and rejoin at the original callback list.
-    site = pe_sym("LookupRetailModeTwoOwnerImEffect")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("488b7508")
-    emit_rip(thunk, b"\x48\x8d\x3d", 0)
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_job_im"))
-    code.extend(bytes.fromhex("85c07513"))
-    emit_rip(thunk, b"\x48\x8d\x3d", pe_sym("ArenaAttachTable385"))
-    code.extend(bytes.fromhex("31f6"))
-    jump(thunk, pe_sym("RequireRetailRegisteredShaderEffect"), b"\xe8")
-    jump(thunk, site + 5)
-    code.extend(bytes.fromhex("83f801"))
-    jump(thunk, pe_sym("ResumeRetailModeTwoImCpuCallbackRegistration"), b"\x0f\x84")
-    code.extend(bytes.fromhex("83f8037502cd410f0b"))
-    scene_code.extend(code)
-    app_retarget(site, "e8c48dbe00", thunk, b"\xe9")
-    original = bytes.fromhex("488d3d7faf50ff")
-    at = file_offset(pe_sym("ResumeRetailModeTwoImCpuCallbackRegistration"), len(original))
-    if data[at:at + len(original)] != original:
-        raise ValueError("Unexpected mode-2 im callback registration continuation")
-
-    # Preserve stock consumers when a real legacy shell exists. No native
-    # Vulkan handle is published through either of these title globals.
-    for site, original, load, target in (
-        (pe_sym("SelectRetailModeTwoImWritableResources"), "488d05edd87605", b"\x48\x8d\x05", pe_sym("g_retailModeTwoImFirstLegacyMipShell")),
-        (pe_sym("ReadRetailModeTwoImFirstMipForShaderBind"), "488b1d804b090b", b"\x48\x8b\x1d", pe_sym("g_retailModeTwoImFirstLegacyMipShell")),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray()
-        targets = (target, target + 8) if site == pe_sym("SelectRetailModeTwoImWritableResources") else (target,)
-        for shell in targets:
-            emit_rip(thunk, b"\x48\x83\x3d", shell, b"\x00")
-            code.extend(bytes.fromhex("75020f0b"))
-        emit_rip(thunk, load, target)
-        jump(thunk, site + 7)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
-
-    site = pe_sym("ReadRetailModeTwoImFirstMipForRetirement")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray()
-    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_job_im_is_native"))
-    code.extend(bytes.fromhex("84c074020f0b"))
-    emit_rip(thunk, b"\x48\x8b\x1d", pe_sym("g_retailModeTwoImFirstLegacyMipShell"))
-    jump(thunk, site + 7)
-    scene_code.extend(code)
-    app_retarget(site, "488b1d32e15d05", thunk, b"\xe9")
+    # r225: the mode-2 `im` setup runs stock. LookupRetailModeTwoOwnerImEffect (02D601F7),
+    # the effect store, state intern and both rotating shells (08541E80 with the lane
+    # factory 08542170 -> 01BC7E10, served by the texfamily owner with its 7-level tight
+    # seed) are the title's own. The writer 0625A430 locks each lane through the 0133E600
+    # texture arm (texfamily CPU lock, attach_ps5_prim_texfamily.CPU_LOCKS), the readers
+    # 009331D1 / 063E9C1F read the stock shells. No fence, no private textures.
 
     # Engine startup slot table (shell cell 0B10CAD8): stock factory 05C5B544 /
     # 02F3FB60 (structured lanes 05326140 -> 014C9990, native view at the

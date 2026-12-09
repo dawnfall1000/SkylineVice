@@ -313,6 +313,20 @@ pub struct TxdLayout {
 /// (SW_LINEAR), 5 (SW_4KB_S) or 9 (SW_64KB_S). The size check keeps other
 /// packing modes cold.
 pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
+    plan(desc, Some(desc.footprint))
+}
+
+/// r225: the same console surface layout for a description whose footprint is not known in
+/// advance (a CPU-lockable texture: the planner *is* the source of its staging size). The
+/// returned `source_bytes` is the stock per-layer chain times the layer count; `desc.footprint`
+/// is ignored. Stock `0133EEE0` tile mode 0 (the 0133E600 texture-arm layout record) was checked
+/// against `plan_linear` for 128x72 base format 0x16, 7 levels: equal pitch, size and reverse
+/// offsets per level (target/wk-r225-jobim/handoff.md).
+pub fn plan_txd_surface(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
+    plan(desc, None)
+}
+
+fn plan(desc: TxdSourceDesc, footprint: Option<usize>) -> Result<TxdLayout, &'static str> {
     let volume = desc.kind == 3;
     let (linear, wide) = match (desc.tile_mode, desc.kind) {
         (0, 0..=3) => (true, false),
@@ -341,7 +355,7 @@ pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
         _ => return Err("unsupported startup TXD storage format"),
     };
     if linear {
-        return plan_linear(desc, element_bytes, block_span, depth, array_layers);
+        return plan_linear(desc, footprint, element_bytes, block_span, depth, array_layers);
     }
     let format_idx = element_bytes.ilog2() as usize;
     let base_axes = if volume {
@@ -442,7 +456,7 @@ pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
     let source_bytes = stride
         .checked_mul(source_units)
         .ok_or("startup TXD footprint overflow")?;
-    if source_bytes != desc.footprint {
+    if footprint.is_some_and(|footprint| source_bytes != footprint) {
         return Err("startup TXD tiled footprint differs from original record");
     }
 
@@ -463,6 +477,7 @@ pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
 /// per depth slice (KytyPS5 TileGetTextureSize / TileGetTextureTotalSize).
 fn plan_linear(
     desc: TxdSourceDesc,
+    footprint: Option<usize>,
     element_bytes: usize,
     block_span: u32,
     depth: u32,
@@ -501,7 +516,7 @@ fn plan_linear(
     let source_bytes = stride
         .checked_mul(units as usize)
         .ok_or("startup TXD footprint overflow")?;
-    if source_bytes != desc.footprint {
+    if footprint.is_some_and(|footprint| source_bytes != footprint) {
         return Err("startup TXD tiled footprint differs from original record");
     }
     Ok(TxdLayout {
@@ -528,13 +543,54 @@ impl TxdLayout {
         layer_count: u32,
         destination: &mut [u8],
     ) -> Result<(), &'static str> {
+        let source = source
+            .get(..self.source_bytes)
+            .ok_or("short startup TXD source")?;
+        let element = self.element_bytes;
+        self.visit_mip(level, first_layer, layer_count, destination.len(), |console, tight| {
+            destination[tight..tight + element].copy_from_slice(&source[console..console + element]);
+        })
+    }
+
+    /// r225: the inverse of [`Self::detile_mip`]: place one tight mip span (layers in order)
+    /// at its console subresource offsets in `destination` (a whole source span). Used to
+    /// initialise a CPU-lock staging span from the seed bytes.
+    pub fn retile_mip(
+        &self,
+        source: &[u8],
+        level: u32,
+        first_layer: u32,
+        layer_count: u32,
+        destination: &mut [u8],
+    ) -> Result<(), &'static str> {
+        let destination = destination
+            .get_mut(..self.source_bytes)
+            .ok_or("short startup TXD destination")?;
+        let element = self.element_bytes;
+        self.visit_mip(level, first_layer, layer_count, source.len(), |console, tight| {
+            destination[console..console + element].copy_from_slice(&source[tight..tight + element]);
+        })
+    }
+
+    /// Bytes of one storage element (a texel, or one compressed block).
+    pub fn element_bytes(&self) -> usize {
+        self.element_bytes
+    }
+
+    /// Call `copy(console offset, tight offset)` for every storage element of `level` in
+    /// layers `first_layer..first_layer + layer_count`. `tight_len` must be that exact span.
+    fn visit_mip(
+        &self,
+        level: u32,
+        first_layer: u32,
+        layer_count: u32,
+        tight_len: usize,
+        mut copy: impl FnMut(usize, usize),
+    ) -> Result<(), &'static str> {
         let mip = self
             .mips
             .get(level as usize)
             .ok_or("startup TXD mip index out of range")?;
-        let source = source
-            .get(..self.source_bytes)
-            .ok_or("short startup TXD source")?;
         if layer_count == 0
             || first_layer
                 .checked_add(layer_count)
@@ -546,7 +602,7 @@ impl TxdLayout {
             .tight_layer_bytes
             .checked_mul(layer_count as usize)
             .ok_or("startup TXD tight output size overflow")?;
-        if destination.len() != bytes {
+        if tight_len != bytes {
             return Err("startup TXD destination must be one exact tight mip span");
         }
 
@@ -564,24 +620,18 @@ impl TxdLayout {
             })
             .collect();
 
-        for (layer, dst) in destination
-            .chunks_exact_mut(mip.tight_layer_bytes)
-            .enumerate()
-        {
+        for layer in 0..layer_count as usize {
             let layer_base = mip.source_offset + (first_layer as usize + layer) * stride;
+            let tight_layer = layer * mip.tight_layer_bytes;
             for z in 0..depth {
                 let slab_base = layer_base + (z / tile_depth) * stride + axis_offset(z, z_bits);
                 for row in 0..rows {
                     let y = row + y_origin;
                     let tile_row = y / tile_h * mip.source_tiles_per_row * tile_bytes;
                     let row_base = slab_base + tile_row + axis_offset(y, y_bits);
-                    let dst_start = (z * rows + row) * mip.tight_row_bytes;
-                    let dst_row = &mut dst[dst_start..dst_start + mip.tight_row_bytes];
-                    for (dst_element, &x_offset) in
-                        dst_row.chunks_exact_mut(self.element_bytes).zip(&x_offsets)
-                    {
-                        let offset = row_base + x_offset;
-                        dst_element.copy_from_slice(&source[offset..offset + self.element_bytes]);
+                    let tight_row = tight_layer + (z * rows + row) * mip.tight_row_bytes;
+                    for (column, &x_offset) in x_offsets.iter().enumerate() {
+                        copy(row_base + x_offset, tight_row + column * self.element_bytes);
                     }
                 }
             }

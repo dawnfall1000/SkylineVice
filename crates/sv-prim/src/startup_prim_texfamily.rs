@@ -145,6 +145,11 @@ use formats::{engine_format_to_vk_mapped, is_identity, same_swizzle};
 mod startup_bink_planes;
 pub use startup_bink_planes::{BinkPlaneStaging, map_decoder_plane, resolve_bink_plane};
 
+// r225: CPU-lockable textures at the 0133E600 texture arm (host staging + explicit upload).
+#[path = "startup_texfamily_cpu_lock.rs"]
+mod cpu_lock;
+pub use cpu_lock::{CpuLockUpload, flush_cpu_locked, register_cpu_lock_upload};
+
 // ---------------------------------------------------------------- pure engine math
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Desc {
@@ -902,8 +907,10 @@ pub fn register_initial_upload(upload: InitialUpload) {
 /// seeding producer fills it: `cfg+0` source, `cfg+8` byte length, `cfg+0x10/+0x18` (borrowed
 /// storage address/span) zero, and the tail words `cfg+0x20` (dword) / `cfg+0x24` (byte) zero.
 /// Stock copies the source into the console layout of the backing; the native owner uploads the
-/// same bytes into the Vulkan image. Admitted for one tightly packed colour mip 0 (non-block,
-/// non-depth, one mip): a 2D image, a packed 3D volume (all Z slices), and (r209) 1D images, 2D
+/// same bytes into the Vulkan image. r225: the seed is the whole tight mip chain (layer-major,
+/// levels in order, as `02253D90` reads it; e.g. the mode-2 `im` lanes of 08542170, 128x72 R32F
+/// 7 levels = 49128 bytes) or mip 0 alone (one layer or a volume). Admitted for tightly packed
+/// colour levels (non-block, non-depth): a 2D image, a packed 3D volume (all Z slices), and (r209) 1D images, 2D
 /// arrays and cube / cube arrays with every layer packed in order. The layer order is the stock
 /// source-offset rule `02253D90`: `offset = layer * sum(mip sizes) + mip offset`, so with one mip
 /// each layer is one tight `W*H*bpe` span after the previous one. Producers verified so far: river
@@ -918,6 +925,26 @@ enum Seed {
     Pixels(CpuPixels),
     /// A seed the owner cannot express; the name of the failed check.
     Refused(&'static str),
+}
+
+const SEED_LENGTH_REFUSAL: &str = "seed-length-not-tight-chain-or-mip0-span";
+
+/// (mip-0 span, whole tight chain) of a description in bytes: per level `max(w>>m,1) *
+/// max(h>>m,1)` texels, times `max(d>>m,1)` for a volume or the layer count otherwise, in the
+/// stock source order of `02253D90` (layer-major, levels in order). Uncompressed formats only.
+pub(crate) fn tight_seed_spans(d: &Desc, bpe: u64) -> Option<(u64, u64)> {
+    let volume = d.kind == 3;
+    let layers = if volume { 1 } else { u64::from(d.cnt.max(1)) };
+    let h = if d.kind == 0 { 1 } else { u64::from(d.h) };
+    let level = |m: u32| -> Option<u64> {
+        let z = if volume { (u64::from(d.cnt) >> m).max(1) } else { 1 };
+        (u64::from(d.w) >> m).max(1).checked_mul((h >> m).max(1))?.checked_mul(z)?.checked_mul(bpe)
+    };
+    let mut per_layer = 0u64;
+    for m in 0..u32::from(d.mips) {
+        per_layer = per_layer.checked_add(level(m)?)?;
+    }
+    Some((level(0)?.checked_mul(layers)?, per_layer.checked_mul(layers)?))
 }
 
 /// Pure part of [`cpu_seed`]: `cfg` = the first five qwords, `table_entry` = `09E8DC40[fmt-1]`.
@@ -941,18 +968,23 @@ fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
         2 => d.w == d.h && d.cnt >= 6 && d.cnt % 6 == 0,
         _ => false,
     };
-    if !shape || d.mips != 1 || d.samples != 0 {
-        return Seed::Refused("seed-not-single-mip-image-shape");
+    if !shape || d.mips == 0 || d.samples != 0 {
+        return Seed::Refused("seed-not-image-shape");
     }
     if is_depth_class(d) || is_block_compressed(d.fmt) {
         return Seed::Refused("seed-format-class-not-lowered");
     }
     let bpe = bytes_per_element(d.fmt, table_entry) as u64;
-    // Z slices of a volume, or the layers of 1D/2D/cube arrays (each one tight mip-0 span).
-    let depth_or_layers = d.cnt as u64;
-    let tight = (d.w as u64) * (d.h as u64) * depth_or_layers * bpe;
-    if bpe == 0 || len != tight {
-        return Seed::Refused("seed-length-not-tight-mip0-span");
+    // r225: the whole tight chain (02253D90 source order: per layer, levels 0..n in order), or
+    // the mip-0 span alone. Z slices of a volume, or the layers of 1D/2D/cube arrays.
+    let Some((mip0, chain)) = tight_seed_spans(d, bpe) else {
+        return Seed::Refused("seed-span-overflow");
+    };
+    // A mip-0-only seed of a layered multi-level image would place layer L at L * mip-0 span,
+    // where stock reads it at L * chain: not the same bytes, keep stock.
+    let layered = d.kind != 3 && d.cnt > 1;
+    if bpe == 0 || !(len == chain || (len == mip0 && (d.mips == 1 || !layered))) {
+        return Seed::Refused(SEED_LENGTH_REFUSAL);
     }
     if (source as usize).checked_add(len as usize).is_none() {
         return Seed::Refused("seed-source-range-overflow");
@@ -1012,13 +1044,18 @@ mod seed_contract_tests {
         // 041D9F4A..041D9F7B: {src, 4, 0, 0, 0 through +0x24}; 09E8DC40[0x1B] = 32 bits.
         assert_eq!(seed_contract(&ONE, [0x1000, 4, 0, 0, 0], 32), Seed::Pixels((0x1000, 4)));
         assert_eq!(seed_contract(&ONE, [0x1000, 4, 0, 0, 0xAB << 40], 32), Seed::Pixels((0x1000, 4)), "padding");
-        assert_eq!(seed_contract(&ONE, [0x1000, 3, 0, 0, 0], 32), Seed::Refused("seed-length-not-tight-mip0-span"));
+        assert_eq!(seed_contract(&ONE, [0x1000, 3, 0, 0, 0], 32), Seed::Refused(SEED_LENGTH_REFUSAL));
         assert_eq!(seed_contract(&ONE, [0x1000, 4, 0, 0, 1 << 32], 32), Seed::Refused("cfg-tail-words-nonzero"));
         assert_eq!(seed_contract(&ONE, [0x1000, 4, 0x2000, 4, 0], 32),
             Seed::Refused("cfg-borrowed-storage-without-producer-contract"));
         assert_eq!(seed_contract(&ONE, [0, 4, 0, 0, 0], 32), Seed::Empty);
-        assert_eq!(seed_contract(&Desc { mips: 2, w: 2, h: 2, ..ONE }, [0x1000, 20, 0, 0, 0], 32),
-            Seed::Refused("seed-not-single-mip-image-shape"));
+        // r225: a 2x2 two-level image is seeded by its tight chain (16 + 4) or by mip 0 alone.
+        let two = Desc { mips: 2, w: 2, h: 2, ..ONE };
+        assert_eq!(seed_contract(&two, [0x1000, 20, 0, 0, 0], 32), Seed::Pixels((0x1000, 20)));
+        assert_eq!(seed_contract(&two, [0x1000, 16, 0, 0, 0], 32), Seed::Pixels((0x1000, 16)));
+        assert_eq!(seed_contract(&two, [0x1000, 18, 0, 0, 0], 32), Seed::Refused(SEED_LENGTH_REFUSAL));
+        assert_eq!(seed_contract(&Desc { samples: 1, ..two }, [0x1000, 20, 0, 0, 0], 32),
+            Seed::Refused("seed-not-image-shape"));
     }
 
     // w2-20: no return-specific texture override. Exercise the same shared
@@ -1063,7 +1100,7 @@ mod seed_contract_tests {
         // 03C582D0: 16 RGBA16F texels per row, rows rounded to four; cfg {src, rows*128}.
         let d = Desc { w: 16, h: 8, cnt: 1, kind: 1, fmt: 0x0a, tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 };
         assert_eq!(seed_contract(&d, [0x1000, 1024, 0, 0, 0], 64), Seed::Pixels((0x1000, 1024)));
-        assert_eq!(seed_contract(&d, [0x1000, 1023, 0, 0, 0], 64), Seed::Refused("seed-length-not-tight-mip0-span"));
+        assert_eq!(seed_contract(&d, [0x1000, 1023, 0, 0, 0], 64), Seed::Refused(SEED_LENGTH_REFUSAL));
     }
 
     #[test]
@@ -1072,21 +1109,26 @@ mod seed_contract_tests {
         let v = Desc { w: 8, h: 8, cnt: 4, kind: 3, fmt: 0x0a, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
         assert_eq!(seed_contract(&v, [0x1000, 8 * 8 * 4 * 8, 0, 0, 0], 64), Seed::Pixels((0x1000, 2048)));
         assert_eq!(seed_contract(&v, [0, 2048, 0, 0, 0], 64), Seed::Empty, "null source: stock skips the copy");
-        assert_eq!(seed_contract(&v, [0x1000, 512, 0, 0, 0], 64), Seed::Refused("seed-length-not-tight-mip0-span"));
-        assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2048, 0, 0, 0], 64),
-            Seed::Refused("seed-not-single-mip-image-shape"));
+        assert_eq!(seed_contract(&v, [0x1000, 512, 0, 0, 0], 64), Seed::Refused(SEED_LENGTH_REFUSAL));
+        // r225: two volume levels: mip 0 alone (2048) or the chain (2048 + 4*4*2*8).
+        assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2048, 0, 0, 0], 64), Seed::Pixels((0x1000, 2048)));
+        assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2304, 0, 0, 0], 64), Seed::Pixels((0x1000, 2304)));
+        assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2560, 0, 0, 0], 64), Seed::Refused(SEED_LENGTH_REFUSAL));
+        // A layered two-level array: only the whole chain (4 * (512 + 128)); mip-0 span refused.
+        assert_eq!(seed_contract(&Desc { mips: 2, kind: 1, ..v }, [0x1000, 2560, 0, 0, 0], 64), Seed::Pixels((0x1000, 2560)));
+        assert_eq!(seed_contract(&Desc { mips: 2, kind: 1, ..v }, [0x1000, 2048, 0, 0, 0], 64), Seed::Refused(SEED_LENGTH_REFUSAL));
         // r209: a 2D array of the same span is the same tight rule over four layers.
         assert_eq!(seed_contract(&Desc { kind: 1, ..v }, [0x1000, 2048, 0, 0, 0], 64), Seed::Pixels((0x1000, 2048)));
         // Cubes need square faces and whole cubes.
         assert_eq!(seed_contract(&Desc { kind: 2, cnt: 6, ..v }, [0x1000, 8 * 8 * 6 * 8, 0, 0, 0], 64),
             Seed::Pixels((0x1000, 3072)));
         assert_eq!(seed_contract(&Desc { kind: 2, cnt: 4, ..v }, [0x1000, 2048, 0, 0, 0], 64),
-            Seed::Refused("seed-not-single-mip-image-shape"));
+            Seed::Refused("seed-not-image-shape"));
         assert_eq!(seed_contract(&Desc { kind: 2, cnt: 6, h: 4, ..v }, [0x1000, 8 * 4 * 6 * 8, 0, 0, 0], 64),
-            Seed::Refused("seed-not-single-mip-image-shape"));
+            Seed::Refused("seed-not-image-shape"));
         // 1D images are one row.
         assert_eq!(seed_contract(&Desc { kind: 0, h: 2, cnt: 1, ..v }, [0x1000, 128, 0, 0, 0], 64),
-            Seed::Refused("seed-not-single-mip-image-shape"));
+            Seed::Refused("seed-not-image-shape"));
     }
 
     /// r209: the 21 engine defaults of `ConstructInitialAuxiliaryTargetViews` (01BC4120), as the
@@ -1150,7 +1192,7 @@ mod seed_contract_tests {
             assert_eq!(bytes_per_element(d.fmt, 32), 4);
             assert_eq!(seed_contract(&d, [0x1000, len, 0, 0, 0], 32), Seed::Pixels((0x1000, len as usize)), "{store:08X}");
             assert_eq!(seed_contract(&d, [0x1000, len - 4, 0, 0, 0], 32),
-                Seed::Refused("seed-length-not-tight-mip0-span"), "{store:08X}");
+                Seed::Refused(SEED_LENGTH_REFUSAL), "{store:08X}");
             // Inline sampled view (usage 8) as `prepare_backing` builds it.
             let mut req = ViewReq { w0: 2, first_mip: 0, mips: 0xF, first_layer: 0, layers: 0xFFF, w5: 0, b24: 0, ty: 0, fmt: 0 };
             normalize_view_request(&d, &mut req);
@@ -1213,6 +1255,8 @@ pub fn publish_upload_layout(image: usize, handle: vk::Image, layout: Option<vk:
 
 /// Retire views before roots; the Vulkan objects die when the last `Arc` lease is dropped.
 pub fn retire_backing(image: usize, backing: usize) -> bool {
+    // r225: the host staging span of a CPU-locked lane (and the +0x18 that publishes it).
+    unsafe { cpu_lock::retire(image, backing, true) };
     let removed = with_bank(image, |b| {
         b.records.retain(|_, r| r.backing != backing);
         b.states.remove(&backing);
@@ -1232,6 +1276,7 @@ pub fn retire_all(image: usize) {
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         retire(image);
     }
+    cpu_lock::retire_image(image);
     let mut g = BANKS.lock().unwrap();
     if let Some(m) = g.as_mut() {
         if let Some(b) = m.get_mut(&image) {
@@ -1247,6 +1292,7 @@ pub fn retire_all(image: usize) {
 
 /// Device teardown: every image, records before state blocks before backings.
 pub fn retire_device() -> bool {
+    cpu_lock::retire_device();
     let Some(mut m) = BANKS.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         for &image in m.keys() {
@@ -1812,7 +1858,21 @@ unsafe fn build_fresh_backing_with_formats(
                 b.records.insert(rec, r);
             }
         });
+        remember_cpu_seed(image, p, generation, pixels);
         Ok((DONE, p))
+    }
+}
+
+/// r225: keep the seed bytes of a native image for its first CPU lock (the staging span starts
+/// from the image's last known content). The producer frees its source after the constructor.
+fn remember_cpu_seed(image: usize, backing: usize, generation: u64, pixels: Option<CpuPixels>) {
+    let Some((source, len)) = pixels else { return };
+    let mut bytes = vec![0u8; len];
+    match sv_core::startup_title_memory::read_title_memory(source as *const u8, &mut bytes) {
+        Ok(()) => cpu_lock::remember_seed(image, backing, generation, &bytes),
+        Err(error) => sv_core::startup_guard_log::observe_once("texfamily cpu lock seed read", backing as u64, || {
+            format!("texfamily backing {backing:#x}: seed of {len} bytes at {source:#x} not kept for a CPU lock: {error:#}")
+        }),
     }
 }
 
@@ -1898,6 +1958,10 @@ unsafe fn rebuild_backing(
         if let Some((retire, _)) = RETIREMENT_OBSERVERS.get() {
             retire(image, p, old.image.image);
         }
+        // r225: a re-described lane drops its staging (new description, new image); the next
+        // CPU lock stages the new one from the new seed.
+        cpu_lock::retire(image, p, true);
+        remember_cpu_seed(image, p, generation, pixels);
         Ok((DONE, p))
     }
 }
@@ -2205,7 +2269,7 @@ unsafe fn normalized_inline_view(
     // Native admission has committed. An unknown layout must not reach the
     // legacy descriptor pool with a null console backing.
     if request == 0 || mode != 0 || bk.image.depth || unsafe {
-        is_deferred(backing) || rd::<usize>(backing + 24) != 0 || read_desc(backing + 56) != bk.desc
+        is_deferred(backing) || !cpu_lock::console_address_is_native(image, backing) || read_desc(backing + 56) != bk.desc
     } {
         return Ok((REJECT, 0));
     }
@@ -4074,6 +4138,9 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
         3 if ptr != 0 => promote_states(image, ptr),
         4 if ptr != 0 => unsafe { promote_native_backing(image, ptr) },
+        // r225: texture arm of 0133E600 (0133E6E3), ptr = the selected lane (r13). Always 0:
+        // stock continues and reads [lane+0x18] (the staging span for a native image).
+        5 if ptr != 0 => unsafe { cpu_lock::lock_cpu(image, ptr) },
         _ => 0,
     })
     .unwrap_or(0)
