@@ -1783,6 +1783,14 @@ unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> 
     unsafe { build_backing(image, a, None) }
 }
 
+/// Flag word of the auxiliary view record EMBEDDED at backing+96 (01BC7E10/01BCBCD0 `+112 = 20`).
+const EMBEDDED_AUX_FLAGS: u16 = 0x0014;
+
+/// Seed of a separately allocated (engine_alloc(32)) view record: 0x0314 / 0x0214 (bit 1 of +0x11 set).
+fn separate_view_flags(write_type: bool) -> u16 {
+    if write_type { 0x0314 } else { 0x0214 }
+}
+
 unsafe fn build_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<(u32, usize)> {
     unsafe {
         if a.existing != 0 {
@@ -1842,7 +1850,10 @@ unsafe fn build_fresh_backing_with_formats(
             let rec = p + 96;
             wr::<u64>(rec, g(image, (*VT_VIEW)) as u64);
             wr::<u64>(rec + 8, p as u64);
-            wr::<u16>(rec + 16, 532);
+            // Embedded record: stock 01BC7E10/01BCBCD0 write `+112 = 20` (0x0014), so byte +0x11 is 0.
+            // 002F2630 tests `[+17] & 2` to decide the record is a separate 32-byte heap block
+            // (003A4C90 frees it); an embedded record must therefore never carry bit 1 there.
+            wr::<u16>(rec + 16, EMBEDDED_AUX_FLAGS);
             wr::<u8>(rec + 16, tk);
             wr::<u32>(rec + 18, u32::MAX);
             wr::<u16>(rec + 22, u16::MAX);
@@ -2113,7 +2124,7 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
             };
             wr::<u64>(rec, g(image, vt_elf) as u64);
             wr::<u64>(rec + 8, 0);
-            wr::<u16>(rec + 16, if write_type { 788 } else { 532 }); // stock seeds 0x0314 / 0x0214
+            wr::<u16>(rec + 16, separate_view_flags(write_type)); // stock seeds 0x0314 / 0x0214
             wr::<u32>(rec + 18, u32::MAX);
             wr::<u16>(rec + 22, u16::MAX);
             wr::<u64>(rec + 24, 0);
@@ -5075,3 +5086,32 @@ mod w2_13_served {
 #[cfg(all(test, feature = "fixture-support"))]
 #[path = "startup_prim_texfamily_sf_tests.rs"]
 mod r78_scaleform_targets;
+
+#[cfg(test)]
+mod aux_flag_tests {
+    use super::*;
+
+    #[test]
+    fn embedded_aux_record_has_no_separate_block_bit() {
+        // Mirrors build_backing's embedded-record write at backing+96: +0x10 = flags, then low byte = tk.
+        let mut backing = [0u8; 128];
+        let p = backing.as_mut_ptr() as usize;
+        let rec = p + 96;
+        unsafe {
+            wr::<u16>(rec + 16, EMBEDDED_AUX_FLAGS);
+            wr::<u8>(rec + 16, 0x11);
+            assert_eq!(rd::<u8>(rec + 0x11) & 2, 0);
+            assert_eq!(rd::<u8>(rec + 0x11), 0);
+            assert_eq!(rd::<u8>(rec + 0x10), 0x11);
+        }
+        assert_eq!(EMBEDDED_AUX_FLAGS, 20);
+    }
+
+    #[test]
+    fn separately_allocated_view_record_keeps_stock_seed() {
+        assert_eq!(separate_view_flags(false), 0x0214);
+        assert_eq!(separate_view_flags(true), 0x0314);
+        assert_eq!(separate_view_flags(false) >> 8 & 2, 2);
+        assert_eq!(separate_view_flags(true) >> 8 & 2, 2);
+    }
+}
