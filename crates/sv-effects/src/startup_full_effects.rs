@@ -191,9 +191,108 @@ pub fn select_readiness<S: ?Sized>(
     Ok(Arc::clone(initial))
 }
 
+/// Registry selection rule (the key-side twin of [`select_readiness`]). With the
+/// full catalog mounted, every member it carries (init + full) answers and a key
+/// neither carries is definitively unknown (`Ok(None)`). Before the mount, a key the
+/// init FXDB carries is served from the init owner; any other key errs (not
+/// "unknown": the full catalog may still carry it, so the registry must not cache a
+/// verdict).
+pub fn select_by_hash<C: Copy>(
+    initial: Option<C>,
+    full: Option<[C; 2]>,
+    carries: impl Fn(C) -> bool,
+) -> Result<Option<C>> {
+    if let Some(members) = full {
+        return Ok(members.into_iter().find(|&member| carries(member)));
+    }
+    let initial = initial.context("missing init FXDB seed owner")?;
+    ensure!(
+        carries(initial),
+        "effect key needs the mounted full FXDB owner, which is not published yet"
+    );
+    Ok(Some(initial))
+}
+
+/// Canonical effect name for a registry key under [`select_by_hash`].
+pub fn effect_name_by_hash<S: ?Sized>(
+    initial: Option<&EffectReadiness>,
+    full: Option<&FullEffectCatalog<S>>,
+    hash: u32,
+) -> Result<Option<String>> {
+    let Some(catalog) = select_by_hash(
+        initial.map(EffectReadiness::catalog),
+        full.map(FullEffectCatalog::effect_catalogs),
+        |catalog: &EffectCatalog| catalog.effect_by_hash(hash).is_some(),
+    )?
+    else {
+        return Ok(None);
+    };
+    let (_, effect) = catalog
+        .effect_by_hash(hash)
+        .context("selected FXDB lost its effect key")?;
+    Ok(Some(
+        std::str::from_utf8(&catalog.bytes()[effect.name.clone()])
+            .context("non-UTF-8 FXDB effect name")?
+            .to_owned(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// r228: the registry serves an init-FXDB name (`im`) before the full mount,
+    /// the full owner after it, and never caches a pre-mount miss as unknown.
+    #[test]
+    fn registry_selection_rule() {
+        let init: &[&str] = &["im", "SF_Solid"];
+        let full: &[&str] = &["weathering", "ambient_map"];
+        let carries = |name: &'static str| move |member: &[&str]| member.contains(&name);
+        // Before mount: init-only name -> init; full-only and unknown names err.
+        assert_eq!(select_by_hash(Some(init), None, carries("im")).unwrap(), Some(init));
+        assert!(select_by_hash(Some(init), None, carries("weathering")).is_err());
+        assert!(select_by_hash(Some(init), None, carries("nonexistent_fx")).is_err());
+        assert!(select_by_hash(None::<&[&str]>, None, carries("im")).is_err());
+        // After mount: the full owner's members answer (init first, as stock).
+        assert_eq!(
+            select_by_hash(Some(init), Some([init, full]), carries("weathering")).unwrap(),
+            Some(full)
+        );
+        assert_eq!(
+            select_by_hash(Some(init), Some([init, full]), carries("im")).unwrap(),
+            Some(init)
+        );
+        assert_eq!(
+            select_by_hash(Some(init), Some([init, full]), carries("nonexistent_fx")).unwrap(),
+            None
+        );
+    }
+
+    /// Dump-gated: the init FXDB resolves the `im` key before any full mount.
+    #[test]
+    fn init_fxdb_names_im_by_key_before_full_mount() -> Result<()> {
+        use crate::startup_effect_db::decode_mode_zero;
+        let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
+            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let Ok(bytes) = std::fs::read(file) else { return Ok(()) };
+        let member = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
+        let catalog = Arc::new(decode_mode_zero(
+            MountedMember {
+                expected_path: member,
+                opened_path: member,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes.into(),
+        )?);
+        let init = EffectReadiness::build_for_effect(catalog, false, "im")?;
+        assert_eq!(
+            effect_name_by_hash::<()>(Some(&init), None, name_hash(b"im"))?.as_deref(),
+            Some("im")
+        );
+        assert!(effect_name_by_hash::<()>(Some(&init), None, name_hash(b"weathering")).is_err());
+        Ok(())
+    }
 
     /// Stop r10-1a: the worker publishes the unlit `im` owner before the full
     /// FXDB is mounted; the init readiness must serve it, nothing else.

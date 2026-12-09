@@ -5,7 +5,7 @@
 use crate::startup_guard_log::effect_bridge_result;
 use super::{
     startup_effect_registry::{self, Source, read_name},
-    startup_full_effect_mount::full_effects,
+    startup_full_effect_mount::registry_effect_name,
     startup_indirect_lighting::selectors_are_native,
     startup_row180_intern_alt,
     startup_row180_passtables,
@@ -13,7 +13,7 @@ use super::{
 };
 use crate::sched::effect_services::SchedEffectHost;
 pub(crate) use crate::sched::effect_services::retain_effect;
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 /// Effect object whose `+C60` compute entries are zeroed stage shells (terrain
 /// compute-stage setup walks the stage object). See
@@ -34,19 +34,11 @@ pub(crate) fn configuration_inputs(image: usize, address: usize) -> Option<[u8; 
 struct Mounted;
 
 impl Source for Mounted {
+    /// Before the full FXDB mounts, init-FXDB effects (`im`) are named from the init
+    /// owner; `publish` builds them from the init readiness. The registry caches the
+    /// object by key, so the full mount does not re-serve them.
     fn canonical(&self, hash: u32) -> Result<Option<String>> {
-        let full = full_effects()?;
-        for catalog in full.effect_catalogs() {
-            if let Some((_, effect)) = catalog.effect_by_hash(hash) {
-                let raw = &catalog.bytes()[effect.name.clone()];
-                return Ok(Some(
-                    std::str::from_utf8(raw)
-                        .context("non-UTF-8 FXDB effect name")?
-                        .to_owned(),
-                ));
-            }
-        }
-        Ok(None)
+        registry_effect_name(hash)
     }
 
     fn publish(&self, image: usize, name: &'static str) -> Result<usize> {

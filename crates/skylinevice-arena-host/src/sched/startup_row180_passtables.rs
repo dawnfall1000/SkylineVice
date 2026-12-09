@@ -1031,6 +1031,37 @@ mod tests {
         Ok(())
     }
 
+    /// r228 (dump-gated, `SKYLINEVICE_UI_FIXTURE_FXDB`): the registry serves `im`
+    /// from the init FXDB before the full mount. Its object has the same layout as a
+    /// full-catalog effect (including the `+D08` name), built from the init readiness.
+    #[test]
+    fn passtables_init_fxdb_im_object() -> Result<()> {
+        use crate::startup_effect_db::decode_mode_zero;
+        let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
+            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let Ok(bytes) = std::fs::read(file) else { return Ok(()) };
+        let member = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
+        let db = Arc::new(decode_mode_zero(
+            MountedMember {
+                expected_path: member,
+                opened_path: member,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes.into(),
+        )?);
+        let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, "im")?);
+        let tables = Tables::new(Arc::clone(&ready), "im", &[])?;
+        assert_stock_reader_shape(&tables, "im");
+        let e = db.effect("im").unwrap();
+        assert_eq!(
+            tables.object[0xc98 / 8] as usize,
+            db.bytes()[e.parameters.clone()].as_ptr().addr()
+        );
+        assert!(Arc::ptr_eq(&tables.ready, &ready));
+        Ok(())
+    }
+
     #[test]
     fn passtables_cache_key_and_record() {
         let mut registry = Registry::default();

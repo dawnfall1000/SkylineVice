@@ -125,6 +125,26 @@ pub(crate) fn effect_readiness(name: &str) -> Result<Arc<EffectReadiness>> {
     catalog::select_readiness(initial.as_ref(), full.as_deref(), name)
 }
 
+/// Canonical effect name for an effect-registry key (`catalog::select_by_hash`).
+/// Before the full FXDB mounts, a key the init FXDB carries (`im`) is named from
+/// the init owner; `retain_effect` then builds its object from the same init
+/// readiness (`effect_readiness`) and init semantics (`semantic_source`). Other
+/// keys err until the full owner is published, so the registry caches no verdict.
+pub(crate) fn registry_effect_name(hash: u32) -> Result<Option<String>> {
+    let (initial, full) = {
+        let archive = ARCHIVE_STARTUP
+            .lock()
+            .ok()
+            .context("archive owner lock poisoned")?;
+        let archive = archive.as_ref().context("missing native archive bank")?;
+        (
+            archive.composition.effects.as_ref().map(|init| Arc::clone(&init.readiness)),
+            archive.composition.full_effects.as_ref().cloned(),
+        )
+    };
+    catalog::effect_name_by_hash(initial.as_deref(), full.as_deref(), hash)
+}
+
 /// # Safety
 /// Called only at the pinned mode-one read cut. All guest spans and the
 /// mounted stream must satisfy the original loader's checked ABI.
