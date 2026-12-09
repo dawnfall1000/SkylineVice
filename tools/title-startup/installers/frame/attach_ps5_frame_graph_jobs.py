@@ -78,7 +78,7 @@ def check_static():
 def emit_dispatch(base, iats):
     elf, original = DISPATCH
     t = _Thunk(base, _pe(elf), original, iats)
-    t.test_mask("enabled")
+    t.test_mask("enabled", 0x03)
     t.rel("0f84", "stock")
     t.emit("4c89e6")            # rsi = r12 (popped record)
     t.image()                   # rdi = image base
@@ -97,7 +97,7 @@ def emit_dispatch(base, iats):
 def emit_fanout(base, iats):
     elf, original = FANOUT
     t = _Thunk(base, _pe(elf), original, iats)
-    t.test_mask("enabled")
+    t.test_mask("enabled", 0x01)
     t.rel("0f85", "inline")
     t.restore()
     t.emit("3b1481")                    # cmp edx,[rcx+rax*4]

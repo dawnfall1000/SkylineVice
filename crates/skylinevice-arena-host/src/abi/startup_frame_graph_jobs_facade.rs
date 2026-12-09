@@ -27,9 +27,16 @@ pub static skylinevice_native_jobs_enabled: AtomicU8 = AtomicU8::new(0);
 #[unsafe(link_section = ".CRT$XCU")]
 static ARM: extern "C" fn() = arm;
 
+/// Bit 0: native dispatch (owners run, unowned bodies skipped, fan-out inline).
+/// Bit 1: observe (every job body runs stock; type/fn/order are logged).
+const OBSERVE: u8 = 2;
+
 extern "C" fn arm() {
     let value = std::env::var("SKYLINEVICE_NATIVE_JOBS").ok();
-    if native_jobs_enabled(value.as_deref()) {
+    if value.as_deref().map(str::trim) == Some("observe") {
+        skylinevice_native_jobs_enabled.store(OBSERVE, Ordering::Release);
+        eprintln!("SkylineVice frame graph: SKYLINEVICE_NATIVE_JOBS=observe, job bodies run stock and are logged");
+    } else if native_jobs_enabled(value.as_deref()) {
         skylinevice_native_jobs_enabled.store(1, Ordering::Release);
         eprintln!(
             "SkylineVice frame graph: SKYLINEVICE_NATIVE_JOBS=1, render-job bodies go through the native dispatcher \
@@ -74,7 +81,14 @@ pub(crate) fn register_job_owner(
 /// (`r12`), owned by the consumer until its stock completion tail.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, record: *const JobRecord) -> u32 {
-    if skylinevice_native_jobs_enabled.load(Ordering::Acquire) == 0 {
+    let mode = skylinevice_native_jobs_enabled.load(Ordering::Acquire);
+    if mode == 0 {
+        return 0;
+    }
+    if mode == OBSERVE {
+        if !record.is_null() {
+            unsafe { observe(image, record.read_unaligned()) };
+        }
         return 0;
     }
     if image.is_null() || record.is_null() {
@@ -124,6 +138,47 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
     }
     print(consumer.dispatcher.take_log());
     outcome.status()
+}
+
+struct Observed {
+    seen: std::collections::HashSet<(u32, u64)>,
+    batch: Vec<String>,
+    batches: u32,
+}
+
+static OBSERVED: LazyLock<Mutex<Observed>> =
+    LazyLock::new(|| Mutex::new(Observed { seen: Default::default(), batch: Vec::new(), batches: 0 }));
+
+/// Observe mode: log each new (type, body) once, and the (type, body) order of the first 12
+/// drain batches, then let the stock body run.
+unsafe fn observe(image: *const u8, record: JobRecord) {
+    let base = image as u64;
+    let body = record.function.wrapping_sub(base).wrapping_sub(sv_frame::frame_graph::gates::PE_BIAS as u64);
+    let Ok(mut o) = OBSERVED.lock() else { return };
+    if o.seen.insert((record.job_type, body)) {
+        eprintln!(
+            "SkylineVice frame graph observe: new job type {} body ELF {body:#010x} arg {:#x}",
+            record.job_type, record.argument
+        );
+    }
+    if o.batches < 12 {
+        let item = format!("{}:{body:08X}", record.job_type);
+        o.batch.push(item);
+        let queue = unsafe {
+            image
+                .add(layout::QUEUE_CELL_VA as usize + sv_frame::frame_graph::gates::PE_BIAS)
+                .cast::<*const u8>()
+                .read_unaligned()
+        };
+        let drained = !queue.is_null() && unsafe { queue.add(layout::COUNT).cast::<u32>().read_volatile() } == 0;
+        if drained {
+            let n = o.batches;
+            let line = o.batch.join(" ");
+            eprintln!("SkylineVice frame graph observe: batch {n}: {line}");
+            o.batch.clear();
+            o.batches += 1;
+        }
+    }
 }
 
 #[cfg(test)]
