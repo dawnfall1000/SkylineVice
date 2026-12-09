@@ -179,7 +179,10 @@ impl GeometryRotation {
                     && (packed >> 32) as u32 == class.bytes
                     && cursor <= class.bytes
                     && (!reset || cursor == 0),
-                "geometry class {index} stock rotation state changed",
+                "geometry class {index} stock rotation state changed (reset {reset} rotated {rotated}: capacity {:#x}/{:#x}, replicas {}/{}, selected {}/{current}, active {active:#x} expected {:#x}, packed {packed:#x})",
+                unsafe { title::<u32>(image, *CAPACITY + index * 4) }, class.bytes,
+                unsafe { title::<u32>(image, *REPLICAS + index * 4) }, class.replicas.len(),
+                unsafe { title::<u8>(image, *SELECTED + index) }, class.replicas[current].base,
             );
             for (replica, expected) in class.replicas.iter().enumerate() {
                 ensure!(
