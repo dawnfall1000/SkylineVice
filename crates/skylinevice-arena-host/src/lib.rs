@@ -6,8 +6,6 @@ mod startup_arena_composition;
 pub(crate) use sv_frame::startup_witness_trace;
 #[path = "abi/startup_quality_live.rs"]
 mod startup_quality_live;
-#[path = "abi/plugin_settings.rs"]
-mod plugin_settings;
 #[path = "sched/startup_row180_smh_bridge.rs"]
 mod startup_row180_smh_bridge;
 #[path = "sched/startup_row252_views.rs"]
