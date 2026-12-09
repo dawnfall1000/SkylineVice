@@ -4765,12 +4765,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("SizeRetailMipmapParameterScratchFromParent"), bytes.fromhex("8b0d3119e905")),  # legacy mipmap parameter owner
         (pe_sym("BindRetailMipmapEffectAndSemanticSources"), bytes.fromhex("488b3d5d17e905")),  # legacy mipmap pass bind
         (pe_sym("BindRetailImTransientRectangleLayout"), bytes.fromhex("488b05c572b305")),  # legacy im rectangle recipe
-        (pe_sym("ArenaAttachAnchor1342"), bytes.fromhex("8b0d1589280e")),  # legacy 2D array descriptor index
-        (pe_sym("ArenaAttachAnchor1343"), bytes.fromhex("8b0d0a89280e")),
-        (pe_sym("ArenaAttachAnchor1344"), bytes.fromhex("8b0dff88280e")),
-        (pe_sym("ArenaAttachAnchor1345"), bytes.fromhex("8b0d4db9070e")),  # legacy sampled descriptor indices
-        (pe_sym("ArenaAttachAnchor1346"), bytes.fromhex("8b0d89b7070e")),
-        (pe_sym("ArenaAttachAnchor1347"), bytes.fromhex("8b0d72b7070e")),
+        # r331: ArenaAttachAnchor1342..1347 (ELF 001493AD/B8/C3, 00356365, 0035653D, 00356548) are stock again:
+        # plain loads of the default view-index globals whose value is stored into CPU material/record fields
+        # ([rsp+..] spills copied to _R14[9..11], [r13+0x30/0xc/0x10]); the cells are written by the native default tail.
         (pe_sym("ArenaAttachAnchor1348"), bytes.fromhex("488d0d866fe805")),  # legacy borrowed 1D view
         (pe_sym("ArenaAttachAnchor1349"), bytes.fromhex("488b352482aa0d")),  # legacy volume/default binds
         (pe_sym("ArenaAttachAnchor1350"), bytes.fromhex("488b35c33ee40d")),  # original white default bind
