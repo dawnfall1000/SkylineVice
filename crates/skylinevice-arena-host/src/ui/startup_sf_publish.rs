@@ -489,6 +489,23 @@ unsafe fn sampler_manager(image: usize, hal: usize, wrapper: usize) -> Result<us
     }
 }
 
+/// r321 (G4): the six-entry sampler bank a null-context draw's `[HAL+9B50]` words
+/// index: the HAL renderer's `[[HAL+2560]+9E80]`. Stock rebinds every wrapper to
+/// exactly this manager before it stores a bank id (`sub_8EF1B60` at 01A1FFA0.c
+/// ~765 / ~1436, 08CF5660.c:25-27), so no wrapper identity is needed. The class
+/// check stays: reading the bank of another object would select the wrong sampler.
+pub(crate) unsafe fn hal_sampler_manager(image: usize, hal: usize) -> Result<usize> {
+    unsafe {
+        let renderer: usize = rd(hal + 0x2560);
+        let manager: usize = if renderer != 0 { rd(renderer + 0x9E80) } else { 0 };
+        ensure!(
+            manager != 0 && rd::<usize>(manager) == image + SHIFT + MANAGER_VPTR,
+            "Scaleform HAL {hal:#x} renderer {renderer:#x} has no six-entry sampler-bank owner at [+9E80] (manager {manager:#x})"
+        );
+        Ok(manager)
+    }
+}
+
 /// The registry sampler spec the authored control selects (`sampler_info`).
 fn sampler_spec(control: u16) -> (u8, SamplerSpec) {
     let (selector, info) = sampler_info(control);
@@ -782,14 +799,15 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
 /// provider result of a dynamic plane), RBX (slot word) and R14 (plane index).
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_sf_texture_plane(
-    _image: usize,
+    image: usize,
     kind: u32,
     wrapper: usize,
     record: usize,
     word: usize,
     index: usize,
 ) {
-    null_texture::plane_event(kind, wrapper, record, word as u16, index as u32);
+    // r321 (G2): also the store / clear of this thread's persistent slot table.
+    unsafe { null_texture::plane_event(image, kind, wrapper, record, word as u16, index as u32) };
 }
 
 #[unsafe(no_mangle)]
@@ -852,6 +870,27 @@ mod r124_manager_tests {
         renderer[0x9E80 / 8] = m + 8;
         assert!(unsafe { sampler_manager(image, h, w) }.is_err());
         let _ = (&mut wrapper, &mut handle, &mut hal);
+    }
+
+    /// r321 (G4): the null-context draw's bank is the HAL renderer's [+9E80] of class
+    /// MANAGER_VPTR, with no wrapper identity.
+    #[test]
+    fn hal_sampler_manager_reads_the_renderer_bank_without_a_wrapper() {
+        let image = 0x7000_0000_0000usize;
+        let mut manager = vec![0usize; 0x200];
+        manager[0] = image + SHIFT + MANAGER_VPTR;
+        let m = manager.as_ptr() as usize;
+        let mut renderer = vec![0usize; 0x9E80 / 8 + 1];
+        renderer[0x9E80 / 8] = m;
+        let mut hal = vec![0usize; 0x2560 / 8 + 1];
+        hal[0x2560 / 8] = renderer.as_ptr() as usize;
+        let h = hal.as_ptr() as usize;
+        assert_eq!(unsafe { hal_sampler_manager(image, h) }.unwrap(), m);
+        manager[0] = image + SHIFT + 0x1234;
+        assert!(unsafe { hal_sampler_manager(image, h) }.unwrap_err().to_string().contains("sampler-bank owner"));
+        renderer[0x9E80 / 8] = 0;
+        assert!(unsafe { hal_sampler_manager(image, h) }.is_err());
+        let _ = (&mut manager, &mut hal);
     }
 }
 
