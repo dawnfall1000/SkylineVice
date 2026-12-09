@@ -909,7 +909,11 @@ fn textured_plan_kinds_are_read_from_the_plan() {
     let a = fake_plan([images(), bank()].concat(), vec![(F, 4)]);
     assert_eq!(textured_kind(&a).unwrap(), TexturedKind::Sampler(4));
     // (b) no value dword, no sampler binding.
-    let mut b = fake_plan(images(), vec![]);
+    // set_ui_vertex_rows requires a fragment-only plan: one FRAGMENT stage, push_offset 0.
+    let fragment_stage = binder::StagePlan {
+        flags: F, remap: vec![], push_offset: 0, push_dwords: 0, user: vec![], user_at: 0, strides: vec![],
+    };
+    let mut b = binder::BindPlan::fixture(images(), vec![], vec![fragment_stage], vec![], vec![]);
     assert_eq!(textured_kind(&b).unwrap(), TexturedKind::SamplerLess);
     b.set_sampler_less_textured().unwrap();
     assert!(b.set_sampler_less_textured().is_err(), "marked twice");

@@ -1059,10 +1059,146 @@ pub enum ImageUse {
     ClearDst,
 }
 
+/// Decision for the first read of an image by [`use_image`] (GPU-free).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstRead {
+    /// A producer is tracked (or the use is not a read): normal transition.
+    Tracked,
+    /// No tracked producer: initialise to the owner's clear value, then read.
+    Initialise,
+    /// Read of an image bound as a written attachment of the open scope (hazard).
+    FeedbackLoop,
+    /// Initialisation needed but a rendering scope is open and no pre-pass hook exists.
+    ScopeOpen,
+}
+
+pub fn first_read_decision(tracked: bool, read: bool, scope_open: bool, attachment_of_open_scope: bool) -> FirstRead {
+    if !read {
+        return FirstRead::Tracked;
+    }
+    if scope_open && attachment_of_open_scope {
+        return FirstRead::FeedbackLoop;
+    }
+    if tracked {
+        return FirstRead::Tracked;
+    }
+    if scope_open {
+        return FirstRead::ScopeOpen;
+    }
+    FirstRead::Initialise
+}
+
+fn feedback_message(image: &vk::Image) -> String {
+    format!("native image {image:?} is read while bound as a written attachment of the open rendering scope (feedback loop)")
+}
+
+fn scope_open_message(image: &vk::Image) -> String {
+    format!(
+        "native image {image:?} was read before any tracked producer wrote it while a rendering scope is open: \
+         its first-use clear cannot be recorded (no pre-pass transfer hook)"
+    )
+}
+
+fn usage_name(usage: ImageUse) -> &'static str {
+    match usage {
+        ImageUse::Sampled => "Sampled",
+        ImageUse::ComputeSampled => "ComputeSampled",
+        ImageUse::TransferSrc => "TransferSrc",
+        _ => "other",
+    }
+}
+
+fn in_open_scope(image_base: usize, image: vk::Image) -> Result<bool> {
+    with_state(|s| {
+        s.targets.iter().any(|(k, t)| {
+            k.0 == image_base
+                && t.color.iter().flatten().chain(t.depth.iter()).any(|(_, b)| {
+                    matches!(b, NativeBinding::Image { image: i, .. } if *i == image)
+                })
+        })
+    })
+}
+
+/// The value an unwritten image is initialised with (GPU-free mapping of the owner's clear).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InitClear {
+    ColorFloat([f32; 4]),
+    /// Integer colour format: only the all-zero value is exact.
+    ColorZeroUint,
+    DepthStencil { depth: f32, stencil: u32 },
+}
+
+pub fn init_clear_value(format: vk::Format, clear: Option<[f32; 4]>) -> Result<InitClear> {
+    let value = clear.unwrap_or([0.0; 4]);
+    let aspect = aspect_of(format);
+    if aspect.contains(vk::ImageAspectFlags::COLOR) {
+        if float_clear_supported(format) {
+            return Ok(InitClear::ColorFloat(value));
+        }
+        ensure!(
+            value.iter().all(|c| *c == 0.0),
+            "first-use clear of {format:?} to {value:?} needs the title's packed clear conversion"
+        );
+        return Ok(InitClear::ColorZeroUint);
+    }
+    ensure!(aspect.contains(vk::ImageAspectFlags::DEPTH), "stencil-only first-use clear of {format:?} is not lowered");
+    ensure!((0.0..=1.0).contains(&value[0]), "invalid first-use depth clear {}", value[0]);
+    ensure!(value[1] >= 0.0 && value[1] <= 255.0, "invalid first-use stencil clear {}", value[1]);
+    Ok(InitClear::DepthStencil { depth: value[0], stencil: value[1] as u32 })
+}
+
+/// First read of an image no tracked producer wrote: stock samples the target's initial contents,
+/// i.e. its creation clear. Records UNDEFINED -> TRANSFER_DST, a clear of every mip/layer, and
+/// registers the clear as the image's first tracked write. Outside any rendering scope only.
+fn initialise_unwritten(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, reader: &'static str) -> Result<()> {
+    let NativeBinding::Image { image, format, extent, usage, clear, lease, .. } = binding else {
+        bail!("native buffer used as an image");
+    };
+    ensure!(!rec.dynamic_rendering, "{}", scope_open_message(image));
+    ensure!(
+        usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
+        "native image {image:?} ({format:?}) was read before any tracked producer wrote it and lacks TRANSFER_DST for its first-use clear"
+    );
+    let value = init_clear_value(*format, *clear)?;
+    let key = (image_base, vk::Handle::as_raw(*image));
+    let aspect = aspect_of(*format);
+    (rec.retain)(lease.clone())?;
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: aspect,
+        base_mip_level: 0,
+        level_count: vk::REMAINING_MIP_LEVELS,
+        base_array_layer: 0,
+        layer_count: vk::REMAINING_ARRAY_LAYERS,
+    };
+    let dst = Tracked {
+        layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        stage: vk::PipelineStageFlags2::CLEAR,
+        access: vk::AccessFlags2::TRANSFER_WRITE,
+    };
+    // Both aspects of a depth-stencil image are in one barrier and one clear.
+    transition(rec, key, *image, aspect, true, dst)?;
+    unsafe {
+        match value {
+            InitClear::ColorFloat(c) => rec.device.cmd_clear_color_image(
+                rec.command, *image, dst.layout, &vk::ClearColorValue { float32: c }, &[range]),
+            InitClear::ColorZeroUint => rec.device.cmd_clear_color_image(
+                rec.command, *image, dst.layout, &vk::ClearColorValue { uint32: [0; 4] }, &[range]),
+            InitClear::DepthStencil { depth, stencil } => rec.device.cmd_clear_depth_stencil_image(
+                rec.command, *image, dst.layout, &vk::ClearDepthStencilValue { depth, stencil }, &[range]),
+        }
+    }
+    let (f, e) = (*format, *extent);
+    sv_core::startup_guard_log::observe_once("native-image-first-read-init", vk::Handle::as_raw(*image), || {
+        format!("image {image:?} {f:?} {}x{} first read by {reader} before any tracked producer: initialised to {value:?} (owner clear {clear:?})", e.width, e.height)
+    });
+    Ok(())
+}
+
 /// Puts a native image in the layout `usage` needs on the active recording,
 /// ordered after its last tracked use. A never-tracked attachment first gets
 /// its first-use initialisation (creation clear or discard); a read of an image
-/// that no tracked producer wrote is refused (its producer must `adopt_layout`).
+/// that no tracked producer wrote first initialises it to the owner's clear value (zero when none);
+/// a read of a written attachment of the open scope is refused (feedback loop).
 /// Record outside any rendering scope.
 pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
     let NativeBinding::Image { role, image, format, lease, .. } = binding else {
@@ -1075,9 +1211,16 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
             "native image {image:?} read/modified before any tracked producer wrote it");
         if *role != ImageRole::Sampled {
             prepare_attachment(rec, image_base, binding)?;
-        } else {
-            ensure!(!read, "native image {image:?} read before any tracked producer wrote it");
+        } else if read {
+            match first_read_decision(false, true, rec.dynamic_rendering, in_open_scope(image_base, *image)?) {
+                FirstRead::Initialise => initialise_unwritten(rec, image_base, binding, usage_name(usage))?,
+                FirstRead::FeedbackLoop => bail!("{}", feedback_message(image)),
+                FirstRead::ScopeOpen => bail!("{}", scope_open_message(image)),
+                FirstRead::Tracked => {}
+            }
         }
+    } else if read && rec.dynamic_rendering && in_open_scope(image_base, *image)? {
+        bail!("{}", feedback_message(image));
     }
     (rec.retain)(lease.clone())?;
     let to = match usage {
@@ -1214,3 +1357,59 @@ pub unsafe extern "sysv64" fn skylinevice_reader_choke_read_slot(image: usize, s
 #[path = "startup_reader_deferred.rs"]
 pub mod startup_reader_deferred;
 
+
+#[cfg(test)]
+mod first_read_tests {
+    use super::*;
+
+    #[test]
+    fn untracked_read_initialises_then_reads() {
+        assert_eq!(first_read_decision(false, true, false, false), FirstRead::Initialise);
+    }
+
+    #[test]
+    fn tracked_producer_is_unchanged() {
+        assert_eq!(first_read_decision(true, true, false, false), FirstRead::Tracked);
+        assert_eq!(first_read_decision(true, true, true, false), FirstRead::Tracked);
+    }
+
+    #[test]
+    fn attachment_of_open_scope_is_a_feedback_loop() {
+        assert_eq!(first_read_decision(true, true, true, true), FirstRead::FeedbackLoop);
+        assert_eq!(first_read_decision(false, true, true, true), FirstRead::FeedbackLoop);
+    }
+
+    #[test]
+    fn open_scope_without_hook_is_named_missing_piece() {
+        assert_eq!(first_read_decision(false, true, true, false), FirstRead::ScopeOpen);
+    }
+
+    #[test]
+    fn writes_never_take_the_read_path() {
+        assert_eq!(first_read_decision(false, false, false, false), FirstRead::Tracked);
+    }
+
+    #[test]
+    fn depth_stencil_clear_value_mapping() {
+        assert_eq!(
+            init_clear_value(vk::Format::D32_SFLOAT_S8_UINT, Some([0.5, 3.0, 0.0, 0.0])).unwrap(),
+            InitClear::DepthStencil { depth: 0.5, stencil: 3 }
+        );
+        assert_eq!(
+            init_clear_value(vk::Format::D32_SFLOAT_S8_UINT, None).unwrap(),
+            InitClear::DepthStencil { depth: 0.0, stencil: 0 }
+        );
+        assert!(init_clear_value(vk::Format::D32_SFLOAT, Some([2.0, 0.0, 0.0, 0.0])).is_err());
+    }
+
+    #[test]
+    fn colour_clear_value_mapping() {
+        assert_eq!(init_clear_value(vk::Format::R8G8B8A8_UNORM, None).unwrap(), InitClear::ColorFloat([0.0; 4]));
+        assert_eq!(
+            init_clear_value(vk::Format::R8G8B8A8_UNORM, Some([1.0, 0.5, 0.0, 1.0])).unwrap(),
+            InitClear::ColorFloat([1.0, 0.5, 0.0, 1.0])
+        );
+        assert_eq!(init_clear_value(vk::Format::R32_UINT, None).unwrap(), InitClear::ColorZeroUint);
+        assert!(init_clear_value(vk::Format::R32_UINT, Some([1.0, 0.0, 0.0, 0.0])).is_err());
+    }
+}
