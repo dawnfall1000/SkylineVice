@@ -58,34 +58,9 @@ C25_PRODUCER_CALLS = (
 # (ELF load, original bytes, guest cell): every direct RIP qword load of a
 # withheld cell outside the producer spans, from a whole-image scan of the
 # executable PT_LOAD. Replayed on the stock arm; native ownership traps.
+# r371: the 27 loads inside 000B55E0 (Anchor45..Anchor97) died with its entry
+# cut (attach_ps5_c25_frame.py): the title body is never entered.
 _READS = (
-    (sym("Row180PhG5ReadsAnchor45"), "488b15aaa74e0c", sym("Row180PhG5ReadsGlobal120")),
-    (sym("Row180PhG5ReadsAnchor47"), "488b1564a74e0c", sym("Row180PhG5ReadsGlobal122")),
-    (sym("Row180PhG5ReadsAnchor49"), "488b152ca74e0c", sym("Row180PhG5ReadsGlobal124")),
-    (sym("Row180PhG5ReadsAnchor51"), "488b0581a64e0c", sym("Row180PhG5ReadsGlobal100")),
-    (sym("Row180PhG5ReadsAnchor53"), "488b054ca64e0c", sym("Row180PhG5ReadsGlobal104")),
-    (sym("Row180PhG5ReadsAnchor55"), "2e488b0d76a54e0c", sym("Row180PhG5ReadsGlobal56")),
-    (sym("Row180PhG5ReadsAnchor57"), "2e488b0d44a54e0c", sym("Row180PhG5ReadsGlobal58")),
-    (sym("Row180PhG5ReadsAnchor59"), "488b0581a34e0c", sym("Row180PhG5ReadsGlobal56")),
-    (sym("Row180PhG5ReadsAnchor61"), "488b0541a34e0c", sym("Row180PhG5ReadsGlobal58")),
-    (sym("Row180PhG5ReadsAnchor63"), "488b0578874e0c", sym("Row180PhG5ReadsGlobal100")),
-    (sym("Row180PhG5ReadsAnchor65"), "488b0521874e0c", sym("Row180PhG5ReadsGlobal100")),
-    (sym("Row180PhG5ReadsAnchor67"), "488b15b1844e0c", sym("Row180PhG5ReadsGlobal120")),
-    (sym("Row180PhG5ReadsAnchor69"), "488b157c844e0c", sym("Row180PhG5ReadsGlobal122")),
-    (sym("Row180PhG5ReadsAnchor71"), "488b050e844e0c", sym("Row180PhG5ReadsGlobal120")),
-    (sym("Row180PhG5ReadsAnchor73"), "488b055d834e0c", sym("Row180PhG5ReadsGlobal122")),
-    (sym("Row180PhG5ReadsAnchor75"), "488b0d6d824e0c", sym("Row180PhG5ReadsGlobal100")),
-    (sym("Row180PhG5ReadsAnchor77"), "488b05f3814e0c", sym("Row180PhG5ReadsGlobal104")),
-    (sym("Row180PhG5ReadsAnchor79"), "488b0553814e0c", sym("Row180PhG5ReadsGlobal104")),
-    (sym("Row180PhG5ReadsAnchor81"), "488b0da6804e0c", sym("Row180PhG5ReadsGlobal120")),
-    (sym("Row180PhG5ReadsAnchor83"), "488b05fc7f4e0c", sym("Row180PhG5ReadsGlobal122")),
-    (sym("Row180PhG5ReadsAnchor85"), "488b0d3e7f4e0c", sym("Row180PhG5ReadsGlobal124")),
-    (sym("Row180PhG5ReadsAnchor87"), "488b0d767e4e0c", sym("Row180PhG5ReadsGlobal124")),
-    (sym("Row180PhG5ReadsAnchor89"), "488b15157c4e0c", sym("Row180PhG5ReadsGlobal120")),
-    (sym("Row180PhG5ReadsAnchor91"), "488b15da7b4e0c", sym("Row180PhG5ReadsGlobal122")),
-    (sym("Row180PhG5ReadsAnchor93"), "488b15a67b4e0c", sym("Row180PhG5ReadsGlobal124")),
-    (sym("Row180PhG5ReadsAnchor95"), "488b153b7b4e0c", sym("Row180PhG5ReadsGlobal108")),
-    (sym("Row180PhG5ReadsAnchor97"), "488b15ff7a4e0c", sym("Row180PhG5ReadsGlobal108")),
     (sym("Row180PhG5ReadsAnchor99"), "488b0dfd8a340c", sym("Row180PhG5ReadsGlobal100")),
     (sym("Row180PhG5ReadsAnchor101"), "488b0daf8a340c", sym("Row180PhG5ReadsGlobal100")),
     (sym("Row180PhG5ReadsAnchor103"), "488b05338a340c", sym("Row180PhG5ReadsGlobal104")),
@@ -196,7 +171,7 @@ _ANCHORS = (
 
 # Corruption-test samples (tests/preflight).
 _SHELL_DESTROY = (sym("DestroyGridTripleViewsBeforeRoots"), "554889e55350")  # rbp frame; push rbx; push rax
-_SAMPLES = (sym("Row180PhG5ReadsAnchor45"), sym("Row180PhG5ReadsAnchor141"), _SHELL_DESTROY[0])
+_SAMPLES = (sym("Row180PhG5ReadsAnchor99"), sym("Row180PhG5ReadsAnchor141"), _SHELL_DESTROY[0])
 
 
 def detour_count():

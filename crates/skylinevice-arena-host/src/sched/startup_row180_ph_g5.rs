@@ -12,15 +12,12 @@
 //!   holds the native half of the record in the cell, STOCK for a stock record or null.
 //! - [`skylinevice_row180_ph_g5_retire_shell`], the `053B9DD0` triple destructor hook that ends the
 //!   CS 1409 water readback receipts of the destroyed ring shell.
-//! - [`acquire_buffer`], [`acquire_triple_slot`] and [`finish_c08_slots`], kept only so the
-//!   consumers in other families (`startup_c25_post_admission`, `startup_row180_c08_triple`)
-//!   compile. G5 owns no native root, so they hand over nothing; `startup_c25_post_admission` is
-//!   replaced in a later step (docs/engine/ps5-vehicle-2lyr-compute-c25.md, plan step 7).
+//! - [`acquire_triple_slot`] and [`finish_c08_slots`], kept only so `startup_row180_c08_triple`
+//!   compiles. G5 owns no native root, so they hand over nothing. The C25 frame owner
+//!   (`startup_c25_frame`, entry cut at `000B55E0`) resolves the C25 roots through the shared
+//!   root front, not through G5; the reader guards inside `000B55E0` died with that cut.
 
-use crate::startup_row180_g5_slices::BufferSlice;
 use anyhow::{Context, Result, ensure};
-use ash::vk;
-use std::sync::Arc;
 
 const ELF_TO_PE: usize = 0x10000;
 /// Stock reader continues (null cell or stock record).
@@ -29,41 +26,6 @@ pub const STOCK: u32 = 0;
 pub const NATIVE: u32 = 1;
 /// Error: focused UD2.
 pub const REFUSE: u32 = 2;
-
-/// Backing store of a former G5 root. Nothing creates one any more; the type stays for the C25
-/// consumer until it is deleted.
-#[allow(dead_code)]
-pub(crate) struct Backing {
-    buffer: Option<BufferSlice>,
-    count: u32,
-    stride: u32,
-    range: vk::DeviceSize,
-}
-
-#[allow(dead_code)]
-impl Backing {
-    pub(crate) fn buffer(&self) -> vk::Buffer {
-        self.binding().buffer
-    }
-
-    pub(crate) fn geometry(&self) -> (u32, u32) {
-        (self.count, self.stride)
-    }
-
-    /// Full `{0, UINT_MAX, 0}` view as a storage-buffer range.
-    pub(crate) fn binding(&self) -> vk::DescriptorBufferInfo {
-        self.buffer.as_ref().map_or_else(
-            || vk::DescriptorBufferInfo::default().range(self.range),
-            BufferSlice::binding,
-        )
-    }
-}
-
-/// Lease of a C25 root for `startup_c25_post_admission`. The C25 roots are engine records of the
-/// shared owners now, not G5 resources: always `None`.
-pub(crate) fn acquire_buffer(_image: usize, _cell: u32, _index: u32) -> Result<Option<Arc<Backing>>> {
-    Ok(None)
-}
 
 /// The C08 triple (`063294F8 call 025D3360`) is no longer cut here: its three roots are
 /// stock records the shared grid-root owner serves, so there is never a pending G5 slot.

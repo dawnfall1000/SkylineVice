@@ -64,7 +64,7 @@ from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEA
 from installers.sched.attach_ps5_row180_billboard_readers import EXPORTS as ROW180_BB_READERS, install_row180_billboard_readers
 from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
-from installers.sched.attach_ps5_c25_post_admission import EXPORTS as C25_POST_ADMISSION, install_c25_post_admission
+from installers.sched.attach_ps5_c25_frame import EXPORTS as C25_FRAME, install_c25_frame
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from installers.sched.attach_ps5_regular_owner_retire import EXPORTS as REGULAR_OWNER_RETIRE, install_regular_owner_retire
 from installers.sched.attach_ps5_regular_mode1 import EXPORTS as REGULAR_MODE1, install_regular_mode1
@@ -640,7 +640,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (quality_live.EXPORT,)
         + GRID_ROOTS
         + (HEAP_SLAB if arm_heap_slab else ())  # append; keep existing IAT ordinals
-        + C25_POST_ADMISSION  # append; keep existing IAT ordinals
+        + C25_FRAME  # r371: replaces C25_POST_ADMISSION in place (one export); keep existing IAT ordinals
         + REGULAR_OWNER_RETIRE  # r32-y4; append; keep existing IAT ordinals
         + REGULAR_MODE1  # r33-z1; append; keep existing IAT ordinals
         + (HEAP_SLAB_RETIRE if arm_heap_slab else ())  # r52-u12; append; keep existing IAT ordinals
@@ -4367,8 +4367,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    # Regular post-admission owner at 000B561C (replaces the generic guard there).
-    install_c25_post_admission(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r371: native C25 owner, entry cut at 000B55E0 for all three callers (spec S5 FD-C25).
+    install_c25_frame(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_triple(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

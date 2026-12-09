@@ -249,7 +249,7 @@ SyncPrimitivesSitesAnchor37	site	0x000b4759	16	e80247eb084c89ff4c89eee80747eb08	
 SyncPrimitivesSitesAnchor39	site	0x000b4764	16	e80747eb084c8b7b18488d3dfca5300e	tools/title-startup/installers/frame/attach_ps5_sync_primitives.py:64 (0x000B4764 ELF VA)
 Row180DrainWindowsSite29	site	0x000b48fa	16	3d0100f0ff7215488d7dc0488955c044	tools/title-startup/installers/sched/attach_ps5_row180_drain.py:40 (0x000B48FA ELF VA)
 WitnessR25WitnessGenLegacyDescriptorTableRead141	site	0x000b493c	16	488b0d1573700e4889458848898d70ff	tools/boot/r25_witness_gen.py:713 (legacy_descriptor_table_read)
-RunRetailRegularPostAdmissionOwner	site	0x000b55e0	16	554889e54157415641554154534881ec	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:49 (0x000B55E0 ELF VA); IDA-Names-PS5-Retail.md
+RunRetailRegularPostAdmissionOwner	site	0x000b55e0	16	554889e54157415641554154534881ec	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
 C25PostAdmissionAnchorsAnchor4	site	0x000b55f4	16	4c8b35ad49330a498b06488945d0803d	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:50 (0x000B55F4 ELF VA)
 C25PostAdmissionAnchorsAnchor5	site	0x000b5602	16	803de563570c010f85992d0000803dca	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:51 (0x000B5602 ELF VA)
 C25PostAdmissionAnchorsAnchor6	site	0x000b560f	16	803dcaa74e0c010f858c2d0000486305	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:52 (0x000B560F ELF VA)
@@ -11550,3 +11550,8 @@ RenderJobWorkerSubrenderFanoutPath	site	0x08bd1ccd	16	64488b0425000000004589fd48
 RenderJobConsumerPop	site	0x08bd1b58	16	ff89580400008b8154040000ffc03d80	r362 consumer pop: dec [queue+0x458]; read=([queue+0x454]+1)%128; r12=[queue+0x50+8*read]
 EnqueueRenderJobHelper	function	0x08bbcea0	16	4883bf80040000007502cd414883bf88	r362 EnqueueRenderJob(queue,type,fn,arg,dep,flags): int41 if [q+0x480]==0; refuse if [q+0x488]<=0x2F; pop freelist [q+0x490]; record {dep,fn,arg,flags,type,serial=[q+0x10]++,0}; drop if count>127 else ring[(w+1)%128]
 RenderJobQueue	global	0x0e6b70a0	8		r362 pointer to the render-job queue object (ring +0x50, write +0x450, read +0x454, count +0x458, free +0x480, pool +0x488, freelist +0x490, lock +0x4A0, semaphore +0x4C0, type table +0x530); S5 3.4
+g_RetailC25ConstantUploadPending	global	0x0c62b9ec	0		crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs (flags byte pair EC/ED; alias WitnessR25WitnessGenG183/G184); IDA-Names-PS5
+g_RetailC25TypeTable	global	0x0c62b998	0		crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs (qword -> 48-B C25 type rows; u16 +0 = pool row; 000B7B45)
+g_RetailC25PoolTable	global	0x0c62b9c8	0		crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs (qword -> 20-B C25 pool rows; +8 pool base, +16/+17 frame flags; 000B7B6A, 000B81xx)
+CallRetailRegularPostAdmissionOwnerFromDecalHitJob	site	0x03185218	16	e8c303f3fc48833d33684a0900741780	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
+CallRetailRegularPostAdmissionOwnerFromAlternateOutput	site	0x05308c71	16	e86ac9dafa488b1d538fc6064885db74	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
