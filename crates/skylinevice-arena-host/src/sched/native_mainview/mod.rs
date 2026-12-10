@@ -44,10 +44,15 @@ pub fn install(registry: &mut JobRegistry) -> anyhow::Result<()> {
         eprintln!("SkylineVice frame graph: native pass registration refused: {error:#}");
     }
     let ids: Vec<&str> = passes.ids().map(|id| id.0).collect();
+    // The title enqueues the tail-jump entry, not the body. Register both to the same
+    // owner; dispatch stays keyed by exact function identity, never just job type 1.
+    let queued_entry = sv_core::sym!("MainViewRenderJobQueueEntry") as u32;
     eprintln!(
-        "SkylineVice frame graph: native MainView owner for {:08X} registered (T0 rows native; pass groups registered: [{}])",
+        "SkylineVice frame graph: native MainView owner for {:08X} registered (queue entry {queued_entry:08X}; T0 rows native; pass groups registered: [{}])",
         job::MAIN_VIEW_JOB_FN,
         ids.join(" ")
     );
-    registry.register(job::MAIN_VIEW_JOB_FN, Arc::new(job::MainViewJob::new(passes)))
+    let owner = Arc::new(job::MainViewJob::new(passes));
+    registry.register(job::MAIN_VIEW_JOB_FN, owner.clone())?;
+    registry.register(queued_entry, owner)
 }

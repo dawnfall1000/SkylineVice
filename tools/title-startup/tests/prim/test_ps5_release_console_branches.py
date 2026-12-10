@@ -1,7 +1,7 @@
-"""S1 1.3.5 console storage branch cuts of 00C95770 / 00C87990 (texfamily `free` which 6 / 7).
+"""S1 1.3.5 console storage branch cuts of the shared release/destructor family.
 
 GPU-free and boot-free: checks every window and anchor against the retail ELF, runs the texfamily
-installer on a synthetic reader over the ELF, and decodes the two emitted thunks (selector, export
+installer on a synthetic reader over the ELF, and decodes the emitted thunks (selector, export
 call, refusal and stock paths, the relocated RIP-relative replay and both rejoin jumps).
 
     py -3.12 test_ps5_release_console_branches.py [eboot.elf]
@@ -71,8 +71,9 @@ def main():
     expected = {
         sym("ReleaseRetailBufferRootConsoleStorageBranch"): (0x00C957FA, 6, 0x00C9582C),
         sym("ReleaseTextureBackingReferenceConsoleStorageBranch"): (0x00C87A17, 7, 0x00C87A49),
+        0x002F2164: (0x002F2164, 8, 0x002F2196),
     }
-    assert len(edge.CONSOLE_STORAGE_BRANCHES) == 2
+    assert len(edge.CONSOLE_STORAGE_BRANCHES) == len(expected)
     for elf, which, window, ptr_move, relocation, rejoin in edge.CONSOLE_STORAGE_BRANCHES:
         va, want_which, want_rejoin = expected[elf]
         assert (elf, which, rejoin) == (va, want_which, want_rejoin), hex(elf)
@@ -103,7 +104,7 @@ def main():
                    + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.CONSOLE_STORAGE_BRANCHES])
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
 
-    # Install on the stock bytes and decode the two thunks.
+    # Install on the stock bytes and decode the thunks.
     scene, iats, patches = bytearray(), {}, {}
 
     def patch(site, stock, entry, opcode):
@@ -128,7 +129,7 @@ def main():
         assert len(replay) == 1, "relocated replay"
         assert len(find_rel(code, entry, "e9", elf + 10 + PE)) == 1, "stock resume"
         assert code.endswith(bytes.fromhex("0f0b")), "refusal ends in the focused UD2"
-    print(f"console storage branches: 2 cuts, {len(edge.CONSOLE_STORAGE_ANCHORS)} anchors match {elf_path.name}; "
+    print(f"console storage branches: {len(expected)} cuts, {len(edge.CONSOLE_STORAGE_ANCHORS)} anchors match {elf_path.name}; "
           f"{len(patches)} texfamily windows installed without overlap")
 
 
