@@ -106,6 +106,9 @@ mod startup_stderr_relay;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_null_sink.rs"]
 mod startup_null_sink;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_render_state_imports.rs"]
+mod startup_render_state_imports;
 pub(crate) use sv_prim::startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
 mod startup_stream_entry;
