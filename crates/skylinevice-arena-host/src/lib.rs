@@ -390,6 +390,10 @@ pub(crate) mod native_rotating_constants;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "sched/native_rotating_rows.rs"]
 pub(crate) mod native_rotating_rows;
+// r425: terrain virtual-texture owner, block cuts of UpdateTerrainVirtualTextureState 0354A0F0
+// (W / F / A / P+C / I+E; spec S7-terrain stages 0 and 1).
+#[path = "sched/native_terrain_vt.rs"]
+pub(crate) mod native_terrain_vt;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "prim/native_geometry/mod.rs"]
 pub(crate) mod native_geometry;

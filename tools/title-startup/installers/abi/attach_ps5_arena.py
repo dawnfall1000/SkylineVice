@@ -165,6 +165,7 @@ from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHAS
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
+from installers.sched.attach_ps5_terrain_vt_cut import EXPORTS as TERRAIN_VT_CUT, install_terrain_vt_cuts
 from installers.post.attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
 from installers.post.attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
 # Primitive owners (target/integ-prim-report.md). Install order matters; see below.
@@ -685,6 +686,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (b"skylinevice_publish_fxdb_cbuffer_registry",)  # r418 FxdbCbRecordRegistry E3F5100 stock replay; append only
         + ROTATING_CONSTANTS_CUT  # r420 BindRegularFrameRotatingConstants 01140C00 entry cut; append only
         + ROTATING_ROWS_CUT  # r422 rotating-row family 01207AB0/012094F0/01209740/01208090/0120ACB0/0249F9E0 entry cuts; append only
+        + TERRAIN_VT_CUT  # r425 UpdateTerrainVirtualTextureState 0354A0F0 block cuts (W/F/A/P+C/I+E); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4631,6 +4633,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Terrain feedback setup and pending indirection clear share a recorder.
     install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r425: block cuts of UpdateTerrainVirtualTextureState 0354A0F0 (after every row-181 arm
+    # inside it; those arms become unreachable and the I block calls their recorders).
+    install_terrain_vt_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # ColorPicker native owner: console halves of the CS_Reduction / CS_SetPickedColors blocks.
     # The pass-table guard at 02F31FDF asks the same owner (see attach_ps5_row180_passtables).
     install_color_picker(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
