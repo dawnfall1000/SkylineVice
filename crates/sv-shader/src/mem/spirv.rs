@@ -1241,7 +1241,9 @@ impl Emitter<'_, '_> {
         if m.compare {
             ensure!(dmask == 1, "image_sample_c result in channels other than x (dmask {dmask:#x})");
         }
-        let implicit = !(m.lz || m.lod || m.deriv == Deriv::D);
+        // r388 follow-up 4: implicit-LOD sample inside a per-lane arm, gradients captured at the arm entry
+        let arm_grad = super::arm_grad::take(self.cx, self.cx.cur)?;
+        let implicit = arm_grad.is_none() && !(m.lz || m.lod || m.deriv == Deriv::D);
         if implicit {
             ensure!(!req.inst.unorm, "unnormalised coordinates with an implicit LOD");
             match self.cx.input.stage {
@@ -1286,6 +1288,10 @@ impl Emitter<'_, '_> {
         } else if m.lod {
             mask |= 2;
             ops.push(self.cx.b.tf(Self::addr_of(req, AddrComp::Lod)?));
+        } else if let Some((dx, dy)) = &arm_grad {
+            mask |= 4;
+            ops.push(self.construct(tf, dx));
+            ops.push(self.construct(tf, dy));
         } else if m.deriv == Deriv::D {
             let g = req.inst.dim.grads().context("derivative layout of this dimension")?;
             let mut dx = vec![];
@@ -1312,7 +1318,7 @@ impl Emitter<'_, '_> {
             args.push(mask);
             args.extend(&ops);
         }
-        let explicit = m.lz || m.lod || m.deriv == Deriv::D;
+        let explicit = m.lz || m.lod || m.deriv == Deriv::D || arm_grad.is_some();
         let opc = match (dref.is_some(), explicit) {
             (false, false) => op::IMAGE_SAMPLE_IMPLICIT_LOD,
             (false, true) => op::IMAGE_SAMPLE_EXPLICIT_LOD,

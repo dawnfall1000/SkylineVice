@@ -165,7 +165,7 @@ impl Walker<'_> {
             }
             self.plan.whole_quad_at.insert(idx);
         }
-        if derivative {
+        if derivative && !self.plan.arm_grads.contains_key(&idx) {
             if st.exec != TRUE || arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty() {
                 return Err((
                     idx,
