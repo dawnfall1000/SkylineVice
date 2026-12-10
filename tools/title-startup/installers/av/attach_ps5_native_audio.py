@@ -8,12 +8,9 @@ the arena export, so every caller (audio thread 041579C0, mixer frame 083870B0, 
 player 08D55EB0 / 08D570C0, speaker array 04055E80, port state reader 044DAE50) reaches
 `sv_audio::guest` with its original SysV arguments.
 
-Not wired into attach_ps5_arena.py: the executing base still plays the title's audio. To
-switch, add `+ NATIVE_AUDIO` to the arena export name list (append only) and call
-`install_native_audio(scene_code, scene_code_rva, export_iat_rva, app_retarget,
-read_instructions)` next to `install_native_ampr`. All 24 entries move together: the two
-libraries share handles and device state, so a partial switch would split them between two
-owners.
+Wired into attach_ps5_arena.py next to install_native_ampr. All 24 entries move together:
+the two libraries share handles and device state, so a partial switch would split them
+between two owners. The appended arena imports preserve the existing IAT indices.
 
 AJM, ACM, AvPlayer and Voice imports are not touched: they never open a device.
 """

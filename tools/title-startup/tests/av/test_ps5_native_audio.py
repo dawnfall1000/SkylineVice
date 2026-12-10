@@ -15,6 +15,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 import csv
+import ast
 import re
 import struct
 import subprocess
@@ -85,9 +86,36 @@ def test_exports_exist_with_the_sysv_abi():
     assert facade.count("#[unsafe(no_mangle)]") == 24
 
 
-def test_not_in_the_attach_plan_yet():
+def test_in_the_attach_plan():
     arena = (ROOT / "tools/title-startup/installers/abi/attach_ps5_arena.py").read_text(encoding="utf8")
-    assert "attach_ps5_native_audio" not in arena, "wiring the installer is the migration task"
+    tree = ast.parse(arena)
+    imports = [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+               and node.module == "installers.av.attach_ps5_native_audio"]
+    assert len(imports) == 1
+    assert {(item.name, item.asname) for item in imports[0].names} == {
+        ("EXPORTS", "NATIVE_AUDIO"), ("install_native_audio", None)}
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Name) and node.func.id == "install_native_audio"]
+    assert len(calls) == 1, "all output imports must be installed exactly once"
+    assert all(isinstance(arg, ast.Name) for arg in calls[0].args)
+    assert [arg.id for arg in calls[0].args if isinstance(arg, ast.Name)] == [
+        "scene_code", "scene_code_rva", "export_iat_rva", "app_retarget", "read_instructions"]
+    assert arena.count("+ NATIVE_AUDIO") == 1
+    assert arena.index("+ (REFRESH_BACKING_EXPORT,)") < arena.index("+ NATIVE_AUDIO")
+
+
+def test_all_audited_device_call_sites_are_retargeted():
+    with (ROOT / "docs/engine/audio-native/title-audio-callsites.tsv").open(encoding="utf8") as handle:
+        rows = list(csv.DictReader(handle, delimiter="\t"))
+    device_rows = [row for row in rows if row["library"] in ("libSceAudioOut", "libSceAudioOut2")]
+    assert len(device_rows) == 58
+    native = {name[4:] for name, *_ in edge.PLT}
+    assert all(row["import"] in native for row in device_rows)
+    # The other audited imports remain executing-base consumers, not migrated output.
+    remaining = [row for row in rows if row["import"] not in native]
+    assert len({row["import"] for row in remaining}) == 37
+    assert len([row for row in remaining if row["site"]]) == 64
+    assert len([row for row in remaining if not row["site"]]) == 1  # sceVoiceStart
 
 
 def check_install(read):

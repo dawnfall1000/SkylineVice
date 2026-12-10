@@ -8,7 +8,7 @@ Follow-up to [`kyty-audio-audit.md`](kyty-audio-audit.md) for task `t_16a58e15`.
 
 - `crates/sv-audio` is new. It owns contexts, users, ports, queue state, mixing, ambisonic decode, gain, channel layouts, pacing, haptics routing, legacy ports, diagnostics and the SDL3 device layer. It has no dependency on Kyty code or on other workspace crates.
 - The arena DLL exports its 24 guest entry points as `skylinevice_native_audio_out_*` and `skylinevice_native_audio_out2_*` (`crates/skylinevice-arena-host/src/av/sv_audio_facade.rs`). The `native_` part keeps them apart from the old `sv-av` exports `skylinevice_audio_out_*` and `skylinevice_audio_out2_*`, which have a different ABI and are still in the DLL.
-- The installer that redirects the title's 24 PLT entries exists (`tools/title-startup/installers/av/attach_ps5_native_audio.py`) and is **not** in the attach plan. Nothing calls the new exports, so audio still runs through Kyty exactly as before. Switching is the migration task (`t_69241f05`).
+- The installer that redirects the title's 24 PLT entries (`tools/title-startup/installers/av/attach_ps5_native_audio.py`) is now wired into the attach plan by migration task `t_69241f05`. Existing generated plans are unchanged until regenerated. Runtime playback has not yet been verified; see [migration-status.md](migration-status.md) for the remaining scope and smoke-test prerequisites.
 - Tested without a title boot: 66 Rust tests (65 device-free on a virtual clock, 1 against SDL's dummy audio driver in real time) and 6 Python boundary checks. It has not played the title's audio yet; that needs the migration task's boot.
 
 ## Gap list from the audit (section 5)
