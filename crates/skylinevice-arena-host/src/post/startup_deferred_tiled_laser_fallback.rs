@@ -42,12 +42,12 @@ use crate::startup_deferred_tiled_vk::{
 };
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::effect_readiness;
-use crate::startup_reader_chokes::{Lease, Recording, startup_reader_deferred};
+use crate::startup_reader_chokes::{Lease, Recording, startup_reader_deferred, try_with_recording};
 use crate::startup_row180_mode2_buffers::{Row180Mode2Buffer, acquire};
 use crate::vk_device::lock_renderer_pool;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
-use std::sync::{LazyLock, Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use sv_shader::{BindingDetail, DescKind, ResourcePath};
 
 const PE_SHIFT: usize = 0x10000;
@@ -66,7 +66,12 @@ const WORKGROUP: u32 = 32;
 /// The structured stride the stock V# carries and the program indexes by.
 const STRIDE: u32 = 8;
 /// Whole-range access cuts of the AB88 alias in 062F6D30.
-static RANGE_SITES: LazyLock<[u32; 2]> = LazyLock::new(|| [sv_core::sym!("DeferredTiledCpuLaserRangesSite32") as u32, sv_core::sym!("DeferredTiledCpuLaserRangesSite34") as u32]);
+static RANGE_SITES: LazyLock<[u32; 2]> = LazyLock::new(|| {
+    [
+        sv_core::sym!("DeferredTiledCpuLaserRangesSite32") as u32,
+        sv_core::sym!("DeferredTiledCpuLaserRangesSite34") as u32,
+    ]
+});
 
 type Prepared = (usize, std::result::Result<Arc<TiledPipeline>, String>);
 static PIPELINE: Mutex<Option<Prepared>> = Mutex::new(None);
@@ -323,50 +328,9 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_laser_fallback(
             unsafe { read::<u32>(ctx, 0x1E6A0) } & 1 != 0,
             "laser fallback compute emission is disabled; legacy barrier-only path not admitted"
         );
-        // Stock grid: (count + 31) >> 5 at 062F8DD2..8DE2 (signed, count > 0).
-        let groups = count.div_ceil(WORKGROUP);
-        let (capacity, stride) = owner.geometry();
+        let (_, mut work) = fallback_work(image, count, owner)?;
         ensure!(
-            stride == STRIDE && u64::from(groups) * u64::from(WORKGROUP) <= u64::from(capacity),
-            "laser fallback grid {groups}x{WORKGROUP} exceeds the native {capacity}x{stride} alias"
-        );
-        let pipeline = pipeline(image)?;
-        let binding = pipeline
-            .descriptors(0)
-            .iter()
-            .find(|d| d.source == source())
-            .map(|d| d.binding)
-            .context("laser fallback binding vanished")?;
-        let layout = pipeline.push_layout(0);
-        let word = layout
-            .field(&format!("buffer_stride_{binding}"))
-            .context("laser fallback stride word vanished")?;
-        // Table pointer words stay zero; the stride comes from the typed owner.
-        let mut push = vec![0u32; layout.dwords as usize];
-        push[word.at as usize] = stride;
-        let info = owner.binding();
-        let lease: Lease = owner;
-        let bindings = [Binding {
-            source: source(),
-            binding,
-            resource: Resource::Buffer(info),
-            lease,
-        }];
-        let stage = StageBindings {
-            bindings: &bindings,
-            push: &push,
-        };
-        ensure!(
-            startup_reader_deferred::record(image, ctx, &mut |rec| {
-                barrier(rec, info, Dependency::BeforeWrite);
-                // SAFETY: ordered frame compute encoder; exact owner range,
-                // stock grid and prior dependency established above.
-                unsafe {
-                    pipeline.dispatch(rec, &stage, [groups, 1, 1])?;
-                }
-                barrier(rec, info, Dependency::AfterWrite);
-                Ok(())
-            })?,
+            startup_reader_deferred::record(image, ctx, &mut work)?,
             "laser fallback has no owning recorder"
         );
         unsafe { ((ctx + CTX_WORK) as *mut u8).write(1) };
@@ -375,9 +339,133 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_laser_fallback(
     .unwrap_or(2)
 }
 
+fn laser_groups(count: u32, capacity: u32, stride: u32) -> Result<u32> {
+    // Stock grid: (count + 31) >> 5 at 062F8DD2..8DE2 (signed, count > 0).
+    let groups = count.div_ceil(WORKGROUP);
+    ensure!(
+        stride == STRIDE && u64::from(groups) * u64::from(WORKGROUP) <= u64::from(capacity),
+        "laser fallback grid {groups}x{WORKGROUP} exceeds the native {capacity}x{stride} alias"
+    );
+    Ok(groups)
+}
+
+/// Prepare the same CS 5-282 recording for the guest cut and native pass.
+fn fallback_work(
+    image: usize,
+    count: u32,
+    owner: Arc<Row180Mode2Buffer>,
+) -> Result<(u32, impl FnMut(&mut Recording<'_>) -> Result<()>)> {
+    let (capacity, stride) = owner.geometry();
+    let groups = laser_groups(count, capacity, stride)?;
+    let pipeline = pipeline(image)?;
+    let binding = pipeline
+        .descriptors(0)
+        .iter()
+        .find(|d| d.source == source())
+        .map(|d| d.binding)
+        .context("laser fallback binding vanished")?;
+    let layout = pipeline.push_layout(0);
+    let word = layout
+        .field(&format!("buffer_stride_{binding}"))
+        .context("laser fallback stride word vanished")?;
+    // Table pointer words stay zero; the stride comes from the typed owner.
+    let mut push = vec![0u32; layout.dwords as usize];
+    push[word.at as usize] = stride;
+    let info = owner.binding();
+    let lease: Lease = owner;
+    let bindings = [Binding {
+        source: source(),
+        binding,
+        resource: Resource::Buffer(info),
+        lease,
+    }];
+    Ok((groups, move |rec: &mut Recording<'_>| {
+        let stage = StageBindings {
+            bindings: &bindings,
+            push: &push,
+        };
+        // Pin the buffer before a barrier names it; a later bind/validation
+        // refusal may leave only that harmless dependency in the recording.
+        (rec.retain)(bindings[0].lease.clone())?;
+        barrier(rec, info, Dependency::BeforeWrite);
+        // SAFETY: the frame owner has closed rendering at both entry points;
+        // the prior dependency and retained binding cover the exact owner range.
+        unsafe {
+            pipeline.dispatch(rec, &stage, [groups, 1, 1])?;
+        }
+        barrier(rec, info, Dependency::AfterWrite);
+        Ok(())
+    }))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NativeLaserFallback {
+    Recorded {
+        groups: u32,
+    },
+    NoWork,
+    EffectNotMounted,
+    /// The AB88 alias cell (ELF address) has no native owner.
+    AliasNotOwned(usize),
+    NoRecording,
+}
+
+/// Record the non-RT laser fallback on the frame owner's ordered native
+/// recording, outside rendering. `count` is the selected-light count (job+0
+/// in the guest cut); the caller has already selected the non-RT path.
+pub(crate) fn record_native_laser_fallback(
+    image: usize,
+    count: u32,
+) -> Result<NativeLaserFallback> {
+    if count == 0 {
+        return Ok(NativeLaserFallback::NoWork);
+    }
+    if deferred_tiled(image)?.is_none() {
+        return Ok(NativeLaserFallback::EffectNotMounted);
+    }
+    let cell = alias_cell();
+    let Some(owner) = acquire(image, cell)? else {
+        return Ok(NativeLaserFallback::AliasNotOwned(cell));
+    };
+    ensure!(
+        unsafe { read::<usize>(image, PE_SHIFT + cell) } == 0,
+        "mixed native and guest laser fallback alias"
+    );
+    let (groups, mut work) = fallback_work(image, count, owner)?;
+    Ok(if try_with_recording(image, &mut work)? {
+        NativeLaserFallback::Recorded { groups }
+    } else {
+        NativeLaserFallback::NoRecording
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn laser_fallback_rounds_selected_lights_up() -> Result<()> {
+        assert_eq!(laser_groups(1, 32, 8)?, 1);
+        assert_eq!(laser_groups(32, 32, 8)?, 1);
+        assert_eq!(laser_groups(33, 64, 8)?, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn laser_fallback_requires_capacity_for_all_rounded_lanes() {
+        assert!(laser_groups(33, 63, 8).is_err());
+        assert!(laser_groups(1, 32, 4).is_err());
+        assert!(laser_groups(u32::MAX, u32::MAX, 8).is_err());
+    }
+
+    #[test]
+    fn native_laser_fallback_zero_does_not_require_mounted_state() -> Result<()> {
+        assert_eq!(
+            record_native_laser_fallback(0, 0)?,
+            NativeLaserFallback::NoWork
+        );
+        Ok(())
+    }
 
     #[test]
     fn laser_fallback_replays_stock_and_refuses_unowned_null_alias() {
@@ -402,7 +490,15 @@ mod tests {
         }
         // Only the two AB88 whole-range cuts share this export.
         assert_eq!(
-            unsafe { skylinevice_tiled_laser_alias_range(0, 0, 0, sv_core::sym!("SelectRetailTiledResetTilesMask") as u32, 0x1000) },
+            unsafe {
+                skylinevice_tiled_laser_alias_range(
+                    0,
+                    0,
+                    0,
+                    sv_core::sym!("SelectRetailTiledResetTilesMask") as u32,
+                    0x1000,
+                )
+            },
             2
         );
     }

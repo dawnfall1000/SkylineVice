@@ -436,6 +436,11 @@ fn reset_work(
             bindings: &bindings,
             push: &push,
         };
+        // A pre-dispatch failure may leave only the dependency command. Its
+        // buffers must still outlive submission/retirement of that recording.
+        for binding in &bindings {
+            (rec.retain)(binding.lease.clone())?;
+        }
         barrier(rec, buffers, Dependency::BeforeReset);
         // SAFETY: ordered frame compute encoder; exact owner views,
         // stock grid and prior dependency established above.
