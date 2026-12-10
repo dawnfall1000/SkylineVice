@@ -36,5 +36,14 @@ and `vk.xml`), read 2026-12-10. Project observations are marked as such.
   per `vkCmdBuildAccelerationStructuresKHR` call with a memory barrier between calls, so one scratch buffer is reused
   sequentially within a frame.
 - `rayTracingMaintenance1` is not enabled; compaction copies are synchronized at the build stage.
+- Descriptors (`sv_rt::startup_rt_bind`, checked in `validusage.json` of SDK 1.4.363.1): a write of
+  `ACCELERATION_STRUCTURE_KHR` carries `VkWriteDescriptorSetAccelerationStructureKHR` in `pNext` with
+  `accelerationStructureCount == descriptorCount` (VkWriteDescriptorSet descriptorType-02382; in ash set
+  `descriptor_count` by hand, the base struct has no array for this type); only top-level structures
+  (pAccelerationStructures-03579); a null handle needs `nullDescriptor` (03580), which is not enabled. The TLAS is
+  bound per dispatch, never in the update-after-bind set. A descriptor pool is reset only after every command
+  buffer that used its sets has completed (vkResetDescriptorPool descriptorPool-00313).
+- Reading a compute-written buffer on the host: `HOST_READ` access needs the `HOST` stage in the barrier
+  (VkMemoryBarrier2 dstAccessMask-03916); the read itself waits for the recording's receipt.
 - Registry buffers are sub-allocated from the `vk_memory` device-address pool family (`AddressMode::Device`). A
   fixture that opens its own device must call `vk_memory::retire_device` before `vkDestroyDevice`.

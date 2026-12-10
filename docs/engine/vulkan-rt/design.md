@@ -10,7 +10,8 @@ Inputs:
   `189b66ad`). Its gaps are cited as G1-G11.
 
 Status of this document: sections 1-9 are the design (nothing was built or run when they were
-written); section 10 records the implementation of steps a1-a5 and its deviations.
+written); section 10 records the implementation of steps a1-a5 and its deviations, section 11
+that of steps b1-b2.
 Design-time note: statements about `crates/sv-rt`,
 `vk_device.rs`, `vk_memory.rs` and the frame graph were re-read in source for this design; engine
 facts are taken from the producer audit with its own tags. Vulkan rules quoted here are from memory
@@ -615,3 +616,92 @@ synchronized at the build stage.
 | BLAS and TLAS on the GPU (RTX 5080) | `SKYLINEVICE_RT_FIXTURE_SPV=<spv> cargo test -p sv-rt --lib rtx_scene -- --include-ignored --nocapture`, shader compiled as `tools/title-startup/tests/rt/test_ps5_rt_scene.py --vulkan` does; for validation set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` and `VK_ADD_LAYER_PATH=D:/VulkanSDK/1.4.363.1/Bin` (the fixture opens its own instance) |
 | Title, supported path | boot with `SKYLINEVICE_NATIVE_JOBS=1 SKYLINEVICE_RT_STAGE=force SKYLINEVICE_RT_LOG=1`; expect the capability line, "native owner created", "first RT scene recorded" and one "RT scene frame" line per frame |
 | Title, unsupported path | add `SKYLINEVICE_RT=0`; expect "ray tracing: refused (disabled by SKYLINEVICE_RT=0)" and "no native owner"; no registry, no memory |
+
+## 11. Implementation record: slice (b), steps b1-b2
+
+Written 2026-12-10 with the implementation (kanban `t_3731e523`, branch `wt/t_3731e523`, on
+`wt/t_3171fba4` `c41e67b9`). Sections 1-9 are the design; this section records what was built and
+where it differs.
+
+### 11.1 Status
+
+| Step | State | Where |
+|---|---|---|
+| Acceleration-structure descriptors | built | `sv-rt/src/startup_rt_bind.rs`: `tlas_layout_binding`, `write_tlas`, `TraceSets` (per-recording descriptor pool). `startup_rt_bvh8.rs` now takes `RayTracingCaps` and binds its TLAS through it |
+| b1 publish | built | `sv-rt/src/startup_rt_scene_publish.rs` (`PublishedScene`), registered with `startup_rt_trace::set_scene` by `arena-host/src/rt/startup_rt_scene_owner.rs`; `native_rtupdate/job.rs` clears the view in every frame whose stage does not record |
+| b2 `RT-DBG` | built, see E-1..E-4 | `sv-rt/src/startup_rt_debug_trace.rs` (`DebugTrace`, `Camera`, `debug_stage`, `shade`), `sv-rt/shaders/rt/rt_debug_rays.comp`, `arena-host/src/rt/startup_rt_debug_view.rs` |
+| Shader build step | built, see E-5 | `tools/shaders/rt_shaders.py`, `sv-rt/shaders/rt/manifest.tsv`, `sv-rt/build.rs` |
+| b3 `Dep::RtScene` | not done | see 11.4 |
+
+Verified: `cargo check -p skylinevice-arena-host --tests` and `cargo build -p skylinevice-arena-host`
+succeed; `rt_debug_rays.spv` compiles with glslangValidator and passes `spirv-val` (Vulkan SDK
+1.4.363.1, target `vulkan1.2`); `tools/shaders/rt_shaders.py --check` reports 5 pinned shaders and
+no problem; the build script was seen to warn on an edited source. Not run: any test, GPU
+fixture or title boot (worker rule). **Nothing of slice (a) or (b) has executed on a GPU.** The
+machine has an RTX 5080; the first run belongs to the integrator (11.5).
+
+### 11.2 What the debug view shows
+
+`SKYLINEVICE_RT_DEBUG_TRACE=1` (with `SKYLINEVICE_NATIVE_JOBS=1`). Once every 120 scene frames, at
+most 8 times per session, the RT stage of job 37 / 78 records after the TLAS build:
+
+1. `rt_debug_rays.comp` (8x8x1): one primary ray per pixel of a 480x272 grid into the 48-byte `Ray`
+   layout;
+2. the `bvh8::Pipeline` kernel (8x8x1, closest surface, both faces, candidates confirmed, mask
+   `0xFF`) against the frame's TLAS, bound per dispatch through `startup_rt_bind`;
+3. a barrier that hands the hit buffer to the host.
+
+When the frame owner reports that recording as executed, the hit records are read on the CPU and
+written as `rt-debug-<scene frame>.png` to `SKYLINEVICE_RT_DEBUG_TRACE_DIR` (absolute directory;
+default `<temp>/skylinevice-rt-debug`): one colour per `InstanceCustomIndex`, darker with distance
+and on back faces, a small step per triangle, dark background for a miss, magenta for an invalid
+slot. One log line per picture gives rays, hits, pixels per instance, misses and the `t` range.
+
+Disabled (default), or with ray tracing refused, none of it exists: no pipeline, buffer, descriptor
+pool, instance or file. The only code that runs without the switch is the published-view
+bookkeeping of b1, which records no command.
+
+### 11.3 Deviations
+
+| ID | Design | Built | Why |
+|---|---|---|---|
+| E-1 | Section 5: rays from the title's main camera | A debug stage: with no engine instances in the TLAS, one synthetic instance per producer geometry (unit box, unit quad, BB32 shell), each scaled to unit size on a row, seen by the debug view's own camera. With engine instances the stage is not added and no picture is taken (logged once) | The TLAS of slice (a) has no instances (B1), so a main-camera trace could only miss. The triangles traced are the producers'; the placement is not the engine's and the log says so. The main-camera path belongs with a7 |
+| E-2 | Section 5: a second compute stage writes a colour image | The hit buffer is host-visible and the colouring is CPU code (`shade`) | The picture leaves through a file, so a GPU image would only add an image, a view and a copy |
+| E-3 | Section 5: output through the existing title PNG capture | Own PNG files | The title capture reads the presented primary. Showing the debug picture there needs a composite step in the frame owner's present path, which is not touched without being able to run it. The debug view is therefore a file, not an on-screen overlay |
+| E-4 | 4.4: per-frame descriptor pool reset on the frame's timeline value | `TraceSets`: one pool, reset by its user when the recording that used it is resolved by the frame owner's receipt (`Completion::External`, as D-1) | One capture is in flight at a time. A capture whose recording was discarded is not reused for a full interval (120 scene frames) |
+| E-5 | Section 6: `build.rs` compiles with glslangValidator when present and compares | `tools/shaders/rt_shaders.py` compiles and writes `manifest.tsv` (source hash, SPIR-V hash, target env per shader); `build.rs` only checks the hashes and warns | The four existing binaries were built with two targets (SPIR-V 1.5 and 1.6 headers), and `bvh8_rayquery.spv`, the one that was recompiled to check, does not reproduce byte-for-byte with the installed compiler, so a compile-and-compare step would warn on every build. The hash pin detects a stale binary without a compiler |
+| E-6 | b1: view cleared "on abandon and teardown" | Cleared at the next visit of the RT stage (recorded frame resolved, stage gated off, stage failed, no recording) and at retire | The owner learns about an abandoned recording at its next visit (D-1). If job 37 / 78 stops being enqueued, the last view stays published; no installed consumer reads it outside that job |
+| E-7 | none | `SKYLINEVICE_RT_DEBUG_TRACE=1` also runs the RT stage for any scene record (as `SKYLINEVICE_RT_STAGE=force`) | The debug view needs a recorded scene; one switch enables it |
+
+With the debug view armed, the published `RtSceneView` contains the synthetic instances. No engine
+consumer is installed (`attach_ps5_rt_trace.py` is not referenced by the arena installer), so
+`skylinevice_rt_trace_admit` has no caller today.
+
+### 11.4 Not done
+
+- b3 (`Dep::RtScene` to `sv-quality`): admitting the RT knobs lets the overlay turn the engine RT
+  gates on, and no native engine consumer exists yet. It should land with the first consumer.
+- On-screen presentation of the debug picture (E-3) and the main-camera path (E-1).
+- Fixture for `DebugTrace` on a GPU (design b2 check "known camera and one box gives the expected
+  hit mask"): the CPU parts have unit tests; the GPU path has none.
+
+### 11.5 Spec checks and how to exercise
+
+Checked against the Vulkan SDK 1.4.363.1 registry (`validusage.json`):
+VUID-VkWriteDescriptorSet-descriptorType-02382 (the acceleration-structure write carries
+`VkWriteDescriptorSetAccelerationStructureKHR` with a matching count),
+VUID-VkWriteDescriptorSetAccelerationStructureKHR-pAccelerationStructures-03579 / 03580 (top-level
+only; no null handle without `nullDescriptor`), VUID-vkResetDescriptorPool-descriptorPool-00313
+(pool reset only after all uses completed), VUID-VkDescriptorPoolSize-descriptorCount-00302,
+VUID-VkMemoryBarrier2-dstAccessMask-03916 (`HOST_READ` needs the `HOST` stage).
+
+| What | Command |
+|---|---|
+| Descriptor helpers, debug stage, camera block, colouring, published view (no GPU) | `cargo test -p sv-rt --lib startup_rt_bind`, `cargo test -p sv-rt --lib startup_rt_debug_trace`, `cargo test -p sv-rt --lib startup_rt_scene_publish` |
+| Shader pins | `python tools/shaders/rt_shaders.py --check` |
+| Debug view on the title | boot with `SKYLINEVICE_NATIVE_JOBS=1 SKYLINEVICE_RT_DEBUG_TRACE=1 SKYLINEVICE_RT_LOG=1 SKYLINEVICE_RT_DEBUG_TRACE_DIR=<abs dir>` and validation on (`SKYLINEVICE_VK_VALIDATION=1`, `VK_ADD_LAYER_PATH=D:/VulkanSDK/1.4.363.1/Bin`). Expect "RT debug trace: armed", "debug stage adds 3 synthetic instance(s)", then "RT debug trace: scene frame N, ... hit H ... wrote ...png" with H > 0 and three instance ids, and a picture with three coloured shapes (box, quad, shell) on a dark background; zero validation messages |
+| Disabled | same boot without `SKYLINEVICE_RT_DEBUG_TRACE`: no "RT debug trace" line, no file; with `SKYLINEVICE_RT=0` in addition: "ray tracing: refused" and no owner |
+
+Open for that first run: whether job 37 / 78 is enqueued at all (O10; without it nothing of the RT
+stage runs), and whether the three producer geometries have been captured by the time the stage
+runs (fewer instances are then shown until they are).
