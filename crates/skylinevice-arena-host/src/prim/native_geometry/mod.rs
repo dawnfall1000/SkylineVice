@@ -41,6 +41,7 @@ pub(crate) mod vis_mode;
 pub(crate) mod vk_record;
 pub(crate) mod world_item;
 pub(crate) mod world_material;
+pub(crate) mod world_raster;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
