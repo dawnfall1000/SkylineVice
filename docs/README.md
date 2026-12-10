@@ -16,6 +16,7 @@ Rules for docs: a new doc goes into one of the four folders and gets one line he
 ## howto/ (procedures and tool references)
 
 - [boot-howto.md](howto/boot-howto.md): build, gate, plan export and unattended Kyty boot; reading a stop.
+- [load-savegame.md](howto/load-savegame.md): select an ASAV with `-SaveGame`, isolated title-owned loading, preflight checks and the renderer handoff.
 - [discovery-boots.md](howto/discovery-boots.md): what discovery boots were, and their status on Kyty.
 - [kyty-trace.md](howto/kyty-trace.md): svtrace, the ground-truth tracer and probes.
 - [input-native-abi.md](howto/input-native-abi.md): native input ABI and Kyty user identities.

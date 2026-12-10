@@ -30,6 +30,12 @@ KYTY_SVTRACE_ELF_SHA256, KYTY_SVTRACE_SV_COMMIT, KYTY_SVTRACE_KYTY_PINNED and KY
 for meta.json. Without -Trace every KYTY_SVTRACE* variable is cleared. Request a capture while it
 runs with: Add-Content <dir>/control 'capture 2'.
 
+-SaveGame <ASAV file or installed story slot> (or SKYLINEVICE_SAVE_GAME) selects a save for the
+title's real Continue flow. -RunDir supplies the user's existing Player/settings profiles;
+the actual process runs in a unique target/save-launches/save-* sandbox with only the selected
+story entry. Original saves are not changed, and sessions are retained after shutdown/failure.
+-PrepareSaveOnly validates and stages without launching anything. See docs/howto/load-savegame.md.
+
 Logs: target/ps5-kyty-<Prefix>.log (stdout) and .log.err (stderr; arena DLL eprintln).
 Kyty's sandbox directories (_TempData, _DownloadData) live in target/kyty-run.
 
@@ -53,6 +59,11 @@ param(
     [string]$Pkg = '',
     [string]$App0 = '',
     [string]$RunDir = 'target/kyty-run',
+    # Selected ASAV container (or installed SAVEDATASARCxxxx slot directory). The title loads
+    # it through its normal Continue path in a private copy of the user's save/profile tree.
+    [string]$SaveGame = '',
+    # Headless preparation/preflight only: no package, ELF, plan, GPU or title process needed.
+    [switch]$PrepareSaveOnly,
     # Map, apply and verify the plan, then exit before any title code (no window, no title run).
     [switch]$DryRun,
     # Dry-run image dump for tools/kyty/verify_kyty_plan.py dump.
@@ -85,6 +96,29 @@ param(
     [string]$TraceProbes = ''
 )
 $ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+function Repo([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $repo $path } }
+if (-not $PSBoundParameters.ContainsKey('SaveGame')) { $SaveGame = $env:SKYLINEVICE_SAVE_GAME }
+if ($PrepareSaveOnly -and -not $SaveGame) { throw '-PrepareSaveOnly requires -SaveGame or SKYLINEVICE_SAVE_GAME' }
+if ($SaveGame -and $Stock) { throw '-SaveGame uses the native input Continue path; omit -Stock' }
+function New-SaveLaunch {
+    $result = & py -3.12 -B (Join-Path $PSScriptRoot 'prepare_save_launch.py') `
+        --save-game (Repo $SaveGame) --run-dir (Repo $RunDir) --output-parent (Join-Path $repo 'target/save-launches')
+    if ($LASTEXITCODE -ne 0) { throw 'Save preparation failed; see the save launch error above. No title process was started.' }
+    $result | ConvertFrom-Json
+}
+$saveLaunchEnvironment = @{}
+foreach ($name in 'SKYLINEVICE_NATIVE_JOBS', 'SKYLINEVICE_WINDOW', 'SV_INPUT_SCRIPT') {
+    $saveLaunchEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
+try {
+if ($PrepareSaveOnly) {
+    New-SaveLaunch | ConvertTo-Json -Depth 6
+    return
+}
+if ($SaveGame -and -not (Test-Path -LiteralPath (Repo $SaveGame))) {
+    throw "Save path not found: $SaveGame. Pass an ASAV container (SARCxxxx or memory.dat), not a decoded JSAV."
+}
 if ($Stock -and ($DryRun -or $DumpImage -or $KytyPresenter -or $Discovery -or $AgcSink -or $CdbScript)) {
     throw '-Stock runs Kyty without the bridge: -DryRun, -DumpImage, -KytyPresenter, -Discovery, -AgcSink and -CdbScript need the plan'
 }
@@ -93,14 +127,12 @@ if ($Pkg -and $Dump) { throw 'pass -Dump or -Pkg, not both' }
 $Dump = Get-SkylineViceDumpRoot $(if ($Pkg) { $Pkg } else { $Dump })
 $fromPackage = Test-SkylineViceDumpPackage $Dump
 $env:SKYLINEVICE_DUMP = $Dump
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if ($fromPackage -and -not $env:SKYLINEVICE_PKGFS_INDEX) {
     # Explicit sv-pkgfs sidecar (built on first open, revalidated by size/mtime/header hash).
     # Kyty, sv_core::dump and dump_path.py share it; it never lives next to the package.
     $env:SKYLINEVICE_PKGFS_INDEX = Join-Path $repo "target/pkgfs-cache/$([IO.Path]::GetFileName($Dump)).svidx"
     New-Item -ItemType Directory -Force -Path (Split-Path $env:SKYLINEVICE_PKGFS_INDEX) | Out-Null
 }
-function Repo([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $repo $path } }
 if (-not $Elf -and $fromPackage) { throw "-Elf is required with a package ($Dump): pass the unwrapped retail ELF" }
 $Elf = if ($Elf) { Repo $Elf } else { Join-Path $Dump 'eboot.elf' }
 if (-not (Test-Path -LiteralPath $Elf -PathType Leaf)) {
@@ -134,6 +166,25 @@ foreach ($prx in 'libc.prx', 'libSceNpCppWebApi.prx') {
     if (-not $item -or $item.IsDir) { throw "missing original SELF $shown" }
     $magic = Read-SkylineViceDumpBytes $Dump "sce_module/$prx" 0 2
     if ($magic[0] -eq 0x4D -and $magic[1] -eq 0x5A) { throw "$shown is a converted PE; use the original dump" }
+}
+
+# Prepare only after the executable/plan/assets preflight. Kyty uses cwd/_SaveData: the
+# source RunDir is NEVER overwritten or redirected with a junction. Each invocation gets its
+# own retained sandbox, including autosaves made by the title after entering the world.
+if ($SaveGame) {
+    $saveLaunch = New-SaveLaunch
+    $RunDir = $saveLaunch.run_dir
+    # The stock render-job prologue dereferences the absent console context (08BD2177).
+    # A save launch always uses the real native dispatcher, not the diagnostic observe mode.
+    $env:SKYLINEVICE_NATIVE_JOBS = '1'
+    if (-not $env:SKYLINEVICE_WINDOW) { $env:SKYLINEVICE_WINDOW = 'windowed' }
+    if (-not $env:SV_INPUT_SCRIPT) { $env:SV_INPUT_SCRIPT = Join-Path $PSScriptRoot 'input-advance-landing.txt' }
+    else { $env:SV_INPUT_SCRIPT = Repo $env:SV_INPUT_SCRIPT }
+    if (-not (Test-Path -LiteralPath $env:SV_INPUT_SCRIPT -PathType Leaf)) {
+        throw "Missing input script $env:SV_INPUT_SCRIPT. Save sandbox retained at $RunDir; use tools/boot/input-advance-landing.txt."
+    }
+    Write-Host "save prepared: $($saveLaunch.selected_slot) '$($saveLaunch.display_name)' (not yet decoded by title)"
+    Write-Host "private run/save directory: $RunDir; receipt: $($saveLaunch.manifest)"
 }
 
 # 1. /app0 view: the dump's entries plus the plan's ELF as eboot.elf. With a package the view is
@@ -249,8 +300,8 @@ if ($CdbScript) {
     $exited = if ($TimeoutSeconds -gt 0) { $process.WaitForExit($TimeoutSeconds * 1000) } else { $process.WaitForExit(); $true }
     if (-not $exited) {
         Write-Host "timeout after $TimeoutSeconds s; stopping cdb and Kyty"
-        Stop-Process -Id $process.Id -Force
-        Get-Process kyty_emulator -ErrorAction SilentlyContinue | Stop-Process -Force
+        # Kill only this debugger's process tree, never another worker's title session.
+        & taskkill.exe /PID $process.Id /T /F | Out-Host
     }
     return
 }
@@ -280,6 +331,21 @@ if (-not $exited) {
     $process.WaitForExit()
 }
 Write-Host "exit code $($process.ExitCode)"
+if ($SaveGame) {
+    Write-Host "save session retained: $RunDir (original save unchanged)"
+    if ($process.ExitCode -ne 0 -and $exited) {
+        Write-Warning "Title exited before a clean shutdown. Inspect $log and $log.err; save preflight is not proof of body decode or in-game readiness. Session receipt: $($saveLaunch.manifest)"
+    }
+}
 Get-Content -LiteralPath $log, "$log.err" -ErrorAction SilentlyContinue | Select-String -SimpleMatch 'SkylineVice' | Select-Object -Last 20 |
     ForEach-Object { $_.Line }
 exit $process.ExitCode
+} finally {
+    # Also restore on debugger/survey return and errors when called with & in an existing
+    # PowerShell session. A later normal launch must not inherit our scripted Continue input.
+    if ($SaveGame) {
+        foreach ($name in $saveLaunchEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $saveLaunchEnvironment[$name], 'Process')
+        }
+    }
+}
