@@ -1,6 +1,9 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 use std::ffi::{c_char, c_void};
+// Pure entity preparation; does not alter title publications or the render loop.
+#[path = "prim/entity_transform.rs"]
+pub mod entity_transform;
 #[path = "abi/startup_arena_composition.rs"]
 mod startup_arena_composition;
 pub(crate) use sv_frame::startup_witness_trace;
