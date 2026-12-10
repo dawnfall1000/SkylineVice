@@ -273,6 +273,8 @@ fn emit_inst(cx: &mut Ctx<'_>, idx: usize) -> Result<()> {
             cx.b.emit_void(crate::interlock::END, &[]);
         }
     }
+    // r388 follow-up 4: arm-entry gradients of implicit-LOD samples inside per-lane arms (before EXEC narrows)
+    crate::mem::arm_grad::capture(cx, idx)?;
     if cx.lower_wave_step(idx, &i) {
         return Ok(());
     }

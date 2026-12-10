@@ -159,6 +159,10 @@ pub(crate) struct ExecPlan {
     /// (`numeric_spills`), by the walk's flow-sensitive word identities.
     pub mask_spills: BTreeSet<usize>,
     pub numeric_spills: BTreeSet<usize>,
+    /// r388 follow-up 4 (per-invocation model only): implicit-LOD sample inside a per-lane arm -> the EXEC-narrowing
+    /// instruction at the arm entry, still in the converged whole-quad region. The lowering takes fine screen
+    /// derivatives of the sample's coordinate VGPRs there (`mem::arm_grad`) and samples with explicit gradients.
+    pub arm_grads: BTreeMap<usize, usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -1433,6 +1437,63 @@ impl Walker<'_> {
             && self.loop_stack.iter().all(|l| l.linear && l.once.is_none() && l.quad.is_none())
     }
 
+    /// r388 follow-up 4: an implicit-LOD `image_sample*` at `idx` inside a per-lane arm takes its quad derivatives
+    /// from the quad lanes' coordinate VGPRs even where they are inactive (EXEC gates writes only), i.e. from the
+    /// values at the arm entry when no instruction on the way writes them. Returns the arm-entry EXEC narrowing
+    /// instruction (in the converged whole-quad region) or the named refusal.
+    fn arm_grad_entry(&self, idx: usize, arm: Arm) -> Result<usize, String> {
+        use crate::mem::{Deriv, ImageKind, MemInst};
+        let i = &self.ins[idx];
+        if !i.name.starts_with("image_sample") {
+            return Err(format!("{} is not an image_sample (gather / LOD query)", i.name));
+        }
+        let img = match MemInst::decode_at(&i.w[..usize::from(i.nw)], 0) {
+            Some(Ok((MemInst::Image(img), _))) => img,
+            _ => return Err("MIMG layout not decoded".into()),
+        };
+        let ImageKind::Sample(m) = img.kind else { return Err("not a sample".into()) };
+        if m.bias {
+            return Err("bias variant (explicit gradients cannot carry the LOD bias)".into());
+        }
+        if m.clamp || m.lod || m.lz || m.deriv != Deriv::None || m.g16 {
+            return Err("not a plain implicit-LOD sample".into());
+        }
+        if img.a16 {
+            return Err("16-bit packed address".into());
+        }
+        let Some(g) = img.dim.grads() else {
+            return Err(format!("{:?} sampling needs the face-projected derivative", img.dim));
+        };
+        if arm.id.is_none() || !arm.per_lane || !self.loop_stack.is_empty() {
+            return Err("not a per-lane arm outside loops".into());
+        }
+        let layout = img.addr_layout().map_err(|e| format!("{e:?}"))?;
+        let coords: Vec<u32> = layout.iter().enumerate()
+            .filter(|(_, c)| matches!(c, crate::mem::AddrComp::Coord(n) if *n < g))
+            .map(|(k, _)| img.addr_vgpr(k))
+            .collect();
+        let Some(e) = (0..idx).rev().find(|&j| self.acc[j].is_none_or(|a| a.writes_s(EXEC))) else {
+            return Err("no EXEC narrowing before the sample".into());
+        };
+        if self.plan.arm_of[e].is_some() || self.exec_at[e] != TRUE {
+            return Err(format!("arm not entered from a converged whole-quad region (EXEC narrowing at {:#x})", self.ins[e].pc));
+        }
+        if self.loop_back.iter().any(|(&h, backs)| h <= e && backs.iter().any(|&b| b >= e)) {
+            return Err("arm entry inside a loop".into());
+        }
+        for j in e..idx {
+            let x = &self.ins[j];
+            if (x.name.starts_with("s_cbranch") && x.name != "s_cbranch_execz") || x.name == "s_branch" {
+                return Err(format!("{} at {:#x} between the arm entry and the sample", x.name, x.pc));
+            }
+            let Some(a) = self.acc[j] else { return Err(format!("{} at {:#x}: register access not modelled", x.name, x.pc)) };
+            if let Some(r) = coords.iter().find(|&&r| a.writes_v(r)) {
+                return Err(format!("address VGPR v{r} written inside the arm at {:#x}", x.pc));
+            }
+        }
+        Ok(e)
+    }
+
     fn linear_derivatives(&self, idx: usize) -> bool {
         if self.wave32 || self.loop_stack.iter().any(|l| !l.linear) {
             return false;
@@ -2216,7 +2277,18 @@ impl Walker<'_> {
         });
         let in_once = self.loop_stack.iter().any(|l| l.once.is_some());
         let wqm_identity = i.name == "s_wqm_b64" && self.wqm_identity(&i, st);
-        if (arm.per_lane || in_once) && !waterfall_head && !uniform_head && !wqm_identity {
+        // r388 follow-up 4: explicit-gradient sample inside a per-lane arm (per-invocation model only)
+        let mut arm_grad_why = None;
+        if self.per_inv && arm.per_lane && implicit_derivative(&i) {
+            match self.arm_grad_entry(idx, arm) {
+                Ok(e) => {
+                    self.plan.arm_grads.insert(idx, e);
+                }
+                Err(why) => arm_grad_why = Some(why),
+            }
+        }
+        let arm_grad = self.plan.arm_grads.contains_key(&idx);
+        if (arm.per_lane || in_once) && !waterfall_head && !uniform_head && !wqm_identity && !arm_grad {
             if let Some(what) = cross_lane(&i, self.wave32) {
                 // r49-p1: implicit derivatives of linear predicated code are the title's (`linear_derivatives`).
                 // Parent decision (r49 integration, ACCEPTED): in the linear SPIR-V every quad invocation executes the
@@ -2229,7 +2301,8 @@ impl Walker<'_> {
                     } else {
                         "inside a single-trip waterfall loop (body effects must be lane-local)"
                     };
-                    return Err((idx, format!("{}: {what} {place}", i.name)));
+                    let grad = arm_grad_why.as_ref().map_or(String::new(), |w| format!(" (arm-entry gradients refused: {w})"));
+                    return Err((idx, format!("{}: {what} {place}{grad}", i.name)));
                 }
             }
         }
@@ -2689,6 +2762,52 @@ mod tests {
         0xbeea1352, 0xbec4047e, 0x8f536a81, 0x36000253, 0x7daa0080, 0xbf880008, 0x8154516a, 0xbe84037c, 0xb07c0000,
         0x8f6a8954, 0xdac40000, 0x00000000, 0xf4280c14, 0xd4000040, 0xbf810000,
     ];
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x1d74..0x1db8 verbatim behind a whole-quad entry
+    /// (`s_mov_b32 s6, exec_lo; s_wqm_b32 exec_lo, exec_lo`, standing in for 0x1d70 `s_mov_b32 exec_lo, vcc_hi`):
+    /// 0x1da0 `v_cmpx_lt_f32 exec, vcc_lo, v0`; 0x1da4 `s_cbranch_execz`; 0x1db4 `image_sample_a` 2D, vaddr v24/v25.
+    const TL_GRAD: [u32; 21] = [
+        0xbe86037e, 0xbefe097e, 0xf4201aa0, 0xfa00068c, 0x10005329, 0x7e2c02f2, 0xbf8cc07f, 0xbea30380, 0xb0200092,
+        0x92218c8c, 0x3e005128, 0x8f229885, 0x3e004d26, 0x7c22006a, 0xbf880005, 0xf40c0202, 0xfa0000a0, 0xbf8cc07f,
+        0xf0800109, 0x01021618, 0xbf810000,
+    ];
+
+    fn plan32(words: &[u32]) -> Result<ExecPlan, Why> {
+        let p = prog(words);
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        let span = wqm32::span(&p.ins[..=end]).expect("whole-quad entry");
+        plan_wave32(&p, end, span, &BTreeSet::new())
+    }
+
+    #[test]
+    fn arm_sample_takes_gradients_at_the_converged_arm_entry() {
+        let p = prog(&TL_GRAD);
+        let (sample, cmpx) = (p.index_of(0x48).unwrap(), p.index_of(0x34).unwrap());
+        assert_eq!((p.ins[sample].name, p.ins[cmpx].name), ("image_sample_a", "v_cmpx_lt_f32"));
+        let e = plan32(&TL_GRAD).unwrap_err();
+        assert!(e.1.contains("implicit-derivative sample inside a per-lane predicated arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_GRAD).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(pl.arm_grads.get(&sample), Some(&cmpx));
+    }
+
+    #[test]
+    fn arm_sample_gradients_refuse_written_address_bias_and_cube() {
+        let _model = PerInvocationScalars::enable(true);
+        // v_mov_b32 v24, 0 inside the arm (branch offset +1)
+        let mut w = TL_GRAD.to_vec();
+        w[14] = 0xbf88_0006;
+        w.insert(15, 0x7e30_0280);
+        assert!(plan32(&w).unwrap_err().1.contains("address VGPR v24 written inside the arm"));
+        // image_sample_b_a (opcode 0xa5)
+        let mut w = TL_GRAD.to_vec();
+        w[18] = 0xf094_0109;
+        assert!(plan32(&w).unwrap_err().1.contains("bias variant"));
+        // cube dimension
+        let mut w = TL_GRAD.to_vec();
+        w[18] = 0xf080_0119;
+        assert!(plan32(&w).unwrap_err().1.contains("face-projected derivative"));
+    }
 
     fn plan_prog(p: &Program) -> Result<ExecPlan, Why> {
         let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
