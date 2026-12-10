@@ -132,7 +132,7 @@ fn sampled() -> DescKind {
 /// PS 6100 as the r54-p5 census reflects it (bindings 0..6) and the terrain pass 0 link layout
 /// `02 04 ff ff 00 ..` (r55-n1 census): table stage 0 at user dword 2, stage 1 at 4, bank at 0.
 fn ps6100() -> (Vec<Descriptor>, PassUserData) {
-    let mut table = desc(1, sampled(), 0, vec![(0x10, true)], 0, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32 });
+    let mut table = desc(1, sampled(), 0, vec![(0x10, true)], 0, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: sv_shader::ImageDim::D2 });
     table.source.dynamic = true;
     let mut count = desc(6, DescKind::StorageBuffer, 0, vec![(0x10, true)], 0, BindingDetail::RuntimeSampledImageCount { array_binding: 1 });
     count.source.dynamic = true;
