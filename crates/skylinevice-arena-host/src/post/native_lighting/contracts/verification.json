@@ -1,0 +1,134 @@
+{
+  "task": "t_4864aa68",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "deliverable": "Selected static joins and implementation contracts, not runtime lighting",
+  "table_counts": {
+    "admission.tsv": 22,
+    "async-finalize-inventory.tsv": 4,
+    "async-finalize-routes.tsv": 308,
+    "capability-frontiers.tsv": 16,
+    "inventory.tsv": 320,
+    "light-loads.tsv": 18,
+    "names-queue.tsv": 6,
+    "outside-selected.tsv": 679,
+    "packed-lanes.tsv": 4,
+    "reveal-storage.tsv": 18,
+    "selected-reflection.tsv": 169,
+    "semantic-routes.tsv": 27948,
+    "sort-branches.tsv": 15
+  },
+  "checks": {
+    "fresh_original_FXDB_extraction_exit": 0,
+    "fresh_stage_blobs_equal_prior_sha256": true,
+    "selected_pass_stage_linkage_checks": true,
+    "TSV_column_consistency": true,
+    "live_record_paths_exact": [
+      [
+        "1",
+        "344",
+        "USER[0]+0x50"
+      ],
+      [
+        "5",
+        "124",
+        "USER[2]+0xb0"
+      ],
+      [
+        "5",
+        "273",
+        "USER[2]+0x1b0"
+      ]
+    ],
+    "live_bin_paths_exact": [
+      [
+        "1",
+        "343",
+        "USER[0]+0x20"
+      ],
+      [
+        "1",
+        "344",
+        "USER[0]+0x20"
+      ]
+    ],
+    "reveal_variants": 18,
+    "PPPC_quad_buffer_live_variations": [
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "original_sort_float_branch_sites": 15,
+    "original_record_load_sites": 18,
+    "standalone_interface_rustc_exit": 0,
+    "interface_compile_output_exists": true,
+    "interface_compile_output_bytes": 78204,
+    "git_diff_whitespace_exit": 0,
+    "argument_allocation_bytes": 800,
+    "reveal_last_read_end": 556,
+    "quad_upload_max_bytes": 22400
+  },
+  "execution": {
+    "tests_run": false,
+    "GPU_or_window": false,
+    "title_boot": false,
+    "host_cargo_check": false,
+    "standalone_interface_compile": true,
+    "runtime_owners_installed": false,
+    "shared_root_N1_publication_admitted": false,
+    "overall_lighting_complete": false,
+    "canonical_IDA_mutated": false,
+    "legacy_mirror_merged": false,
+    "main_tree_written": false,
+    "wk_r57_used": false
+  },
+  "review": {
+    "independent_cross_family": "Reviewer-Claude",
+    "errors_corrected": true,
+    "corrections": [
+      "numeric high-byte clamp independent of resource presence",
+      "source-slot-null optional-context fallback",
+      "complete-bound-consumer N1 preflight",
+      "resource2 typed domain, not sampled-image assumption",
+      "immediate samplers; extra storage/counter writes; exact PCs"
+    ],
+    "second_independent_post_correction_review": false
+  },
+  "irrecoverable_static_frontiers_identified": [],
+  "remaining_work": "admission.tsv distinguishes native implementation/capability work and required runtime inputs; none is declared recorded",
+  "source_file_sha256": {
+    "admission.tsv": "58b7cadf3e028f0c6c78ded00e299c7de4ff5d08cc1ca2dc18a50b7d1ff80434",
+    "async-finalize-inventory.tsv": "b3d61337431274492fc5ce99b2326d6a06960b7feb4a28452e583fa3db4d00be",
+    "async-finalize-routes.tsv": "8e68387aeb97ae9db059934062a621f04fde52355238878d67d8c75728abae2b",
+    "async-finalize.md": "a56adb110d57c850e4e8fd24f85e82220f4107015c5cf7cc84d21238cef3d53b",
+    "capability-frontiers.tsv": "82a3e294ba4008f29f36f2d41e7610b0baa6803e1e5201675f9876bf6d357c1e",
+    "cpu.md": "4e141198b709ad902bf4298b5849336bd8de2681a3fd79f946b9688b6bf002e6",
+    "evidence.json": "ee83deb54c727aec17f382ca009c381b75da3543fa598549463258be0df86931",
+    "interface.rs": "6616f1472aab7bb9f50159cdeadc35d3c94473a01deb315b3fb9ea235d7ff368",
+    "inventory.tsv": "df0a4c71016ea27e44179d574a63537c9f9222ef4e02551b1bdc6497c9da73be",
+    "light-loads.tsv": "2ca247738824f1bf104a379a10d25149cf174f009c0e24cfa43062e2a6524cf4",
+    "lighting.md": "e3e052cd3a90ec73fec9469e612eded92a49749ecce769973af910aa720cff80",
+    "names-queue.tsv": "03783f82dbc67e32a957704297c58f643dbcad7dbb53af2fb1f8fa809086fccf",
+    "outside-selected.tsv": "d8842daea7ef865e3dc2cdd46aca5c71cc06d7e553d3959223d4f910411635c0",
+    "packed-lanes.tsv": "f023e7569b43b258ed1fdcac34f8f18b5534f370ddf78821dd06f4fa4612e9f3",
+    "README.md": "fdca0de19696e413750729203b9ce6f1a944a2534b0ad75a749a542064cd49a1",
+    "recover_selected.py": "5c6f19f3550c75f4010c244eb35eeec3ba4019bc68c13400c7a1e942d784caea",
+    "reveal-storage.tsv": "06e55684cb2eab57e7c1faa67216446d08752f639545e4d7d59c1832682df0d4",
+    "review.md": "c87cad71f5c7df6422f5a40d58fb6455a0d85b56fadedfaa66c1261c1a1ab753",
+    "selected-reflection.tsv": "fe9250bfcd47c0dd2be98fb3905e15bf3454bdfc22674b6b00cbf7e90dc4231b",
+    "semantic-routes.tsv": "e375cea840ea1ce53e0f475a2c9f79c849badec27be3002ad90333ac116f108f",
+    "shadow.md": "f166503e52af9f571271414d365cbba6329dc4738d2367544c74bde620ba6300",
+    "sort-branches.tsv": "8c12d73bc616929d8608ddea68bb51ef7fce5fd459fa734f6c1da8706c040d9d",
+    "vulkan-reference.md": "85cc27c41854739a84a95b448ccd19be5c9e0bb3b6b8ca14d4ada9d0cd6538ee"
+  },
+  "official_reference_cache_sha256": {
+    "dispatch.adoc": "3994c246d7997101be82292b3e06ae92c03155d370c9c2d33bf6b91254d607df",
+    "draw_dispatch_indirect_common.adoc": "8438724352685c57df926a320e0ed1682f98c0b5647ea4ad5dcc8c0b05dd7639",
+    "synchronization.adoc": "18ccaff0e2e49b71cc4a6bcf37563dfb94ef21bbecbee136d2479245a5ea10b4"
+  }
+}
