@@ -14,8 +14,9 @@ r383 item 4); they are now served instead. Each entry is replaced by a thunk tha
 (``crates/skylinevice-arena-host/src/sched/native_renderer_context.rs``), which return to the caller.
 No caller reads ``rax`` (the stock value is the stack-guard word or a context pointer). Call sites
 another installer already retargets keep their arms and never reach the entry: for 011F5120 the
-regular frame-mode select 0113C9EA, UI composite ranges B8/B9 018E5027 / 018E58EA and the finish-mode
-selects 01A1E551 / 06F65207 / 06F70AF5 (6 of 174 rel32 sites); none for the two camera functions
+regular frame-mode select 0113C9EA, UI composite ranges B8/B9 018E5027 / 018E58EA, the finish-mode
+selects 01A1E551 / 06F65207 / 06F70AF5 and (r436) the alternate-output frame-mode select 05308CE4
+(7 of 174 rel32 sites); none for the two camera functions
 (16 and 49 rel32 sites). The first instructions
 (``push rbp; mov rbp,rsp; push r15``) are stock ELF bytes at all three entries (no converter
 ``mov reg, fs:[0]`` shim in the window). Install order: after every installer that byte-checks

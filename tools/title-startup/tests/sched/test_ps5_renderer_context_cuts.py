@@ -42,8 +42,9 @@ CUTS = (
 MIN_CALLERS = {RANGE: 170, RESET: 16, UPDATE: 49}
 # Call sites other installers retarget (their arms keep precedence), pinned from the r415 attach.
 RETARGETED = {
-    # RenderRetailRegularCallback range select, UI composite B8/B9, the three finish-mode selects.
-    RANGE: {0x0113C9EA, 0x018E5027, 0x018E58EA, 0x01A1E551, 0x06F65207, 0x06F70AF5},
+    # RenderRetailRegularCallback range select, UI composite B8/B9, the three finish-mode selects,
+    # r436: the alternate-output frame-mode select 05308CE4 (S8 cut K0, attach_ps5_alternate_output.py).
+    RANGE: {0x0113C9EA, 0x018E5027, 0x018E58EA, 0x01A1E551, 0x06F65207, 0x06F70AF5, 0x05308CE4},
     RESET: set(),
     UPDATE: set(),
 }

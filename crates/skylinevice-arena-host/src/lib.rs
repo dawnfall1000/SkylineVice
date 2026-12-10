@@ -131,6 +131,9 @@ pub(crate) use sv_frame::startup_scene_registry;
 mod startup_output_state;
 #[path = "abi/startup_worker_context.rs"]
 mod startup_worker_context;
+// r436: per-frame native admission marker (regular vs non-admitted frame begin).
+#[path = "abi/startup_frame_admission.rs"]
+mod startup_frame_admission;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_upscale.rs"]
 mod startup_upscale;
