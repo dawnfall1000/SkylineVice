@@ -89,8 +89,29 @@ unsafe extern "system" fn callback(
             if error { "ERROR" } else { "WARNING" },
             data.message_id_number,
         ));
+        if sighting == 1 && kind.contains(vk::DebugUtilsMessageTypeFlagsEXT::VALIDATION) {
+            log_now(&format!("SkylineVice Vulkan call site of {:#x}:\n{}", data.message_id_number, call_site()));
+        }
     });
     vk::FALSE
+}
+
+/// Our own frames of the calling thread's stack (the callback runs inside the Vulkan call).
+fn call_site() -> String {
+    let trace = std::backtrace::Backtrace::force_capture().to_string();
+    let frames: Vec<&str> = trace
+        .lines()
+        .map(str::trim)
+        .filter(|line| own_frame(line))
+        .take(12)
+        .collect();
+    if frames.is_empty() { "  (no symbols: the DLL's PDB was not found)".to_string() } else { frames.join("\n") }
+}
+
+/// Keeps `N: path::function` lines of this workspace's crates, drops this module and std.
+pub fn own_frame(line: &str) -> bool {
+    let Some((_, symbol)) = line.split_once(": ") else { return false };
+    (symbol.starts_with("sv_") || symbol.starts_with("skylinevice_")) && !symbol.contains("vk_debug::")
 }
 
 fn messenger_info() -> vk::DebugUtilsMessengerCreateInfoEXT<'static> {
@@ -190,6 +211,15 @@ mod tests {
         for off in ["0", "off", "FALSE", " no "] {
             assert!(!parse_request(Some(off), true), "{off}");
         }
+    }
+
+    #[test]
+    fn validation_call_site_keeps_own_frames() {
+        assert!(own_frame("12: sv_prim::startup_prim_texfamily::build_backing"));
+        assert!(own_frame("3: skylinevice_arena::abi::renderer_output::create_output"));
+        assert!(!own_frame("1: sv_vkcore::vk_debug::callback"));
+        assert!(!own_frame("7: ash::device::Device::create_image_view"));
+        assert!(!own_frame("at D:\\SkylineVice\\crates\\sv-prim\\src\\lib.rs:10"));
     }
 
     #[test]

@@ -854,6 +854,13 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .vulkan_memory_model(
                 enabled_shader_features.fragment_quad_control() && v12.vulkan_memory_model == vk::TRUE,
             )
+            // Lowered atomics use Device scope; with vulkanMemoryModel enabled that needs this
+            // feature too (VUID-RuntimeSpirv-vulkanMemoryModel-06265).
+            .vulkan_memory_model_device_scope(
+                enabled_shader_features.fragment_quad_control()
+                    && v12.vulkan_memory_model == vk::TRUE
+                    && v12.vulkan_memory_model_device_scope == vk::TRUE,
+            )
             .timeline_semaphore(true)
             .buffer_device_address(buffer_address)
             .runtime_descriptor_array(v12.runtime_descriptor_array == vk::TRUE)

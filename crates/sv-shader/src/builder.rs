@@ -6,6 +6,23 @@ use std::collections::{BTreeSet, HashMap};
 
 mod integer_compute;
 
+/// `VkPhysicalDeviceFloatControlsProperties::shaderDenormFlushToZeroFloat32` of the device that
+/// runs the lowered modules. A module may declare the `DenormFlushToZero` execution mode for
+/// 32-bit floats only where this is true (VUID-RuntimeSpirv-shaderDenormFlushToZeroFloat32-06300).
+/// Default true: offline lowering and the census keep the console's assumed mode.
+static DEVICE_FP32_DENORM_FLUSH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Set once by the device owner before any module is lowered for that device.
+pub fn set_device_fp32_denorm_flush(supported: bool) {
+    DEVICE_FP32_DENORM_FLUSH.store(supported, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether lowered modules may declare `DenormFlushToZero 32`. Where it is false, denormal
+/// results follow the device default instead of the console's assumed flush mode.
+pub fn device_fp32_denorm_flush() -> bool {
+    DEVICE_FP32_DENORM_FLUSH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// SPIR-V opcodes (unified specification numbers).
 pub mod op {
     pub const SOURCE: u16 = 3;
@@ -663,6 +680,7 @@ impl Builder {
     }
 
     fn assemble_with_fp32_ftz(mut self, exec_model: u32, main_fn: u32, fn_ty: u32, fp32_ftz: bool) -> Vec<u32> {
+        let fp32_ftz = fp32_ftz && device_fp32_denorm_flush();
         let mut out: Vec<u32> = vec![0x0723_0203, 0x0001_0300, 0, 0, 0];
         if fp32_ftz {
             self.capability(cap::DENORM_FLUSH_TO_ZERO);
