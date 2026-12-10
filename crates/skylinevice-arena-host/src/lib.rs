@@ -363,6 +363,10 @@ pub(crate) mod startup_frame_completion;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_frame_graph_jobs_facade.rs"]
 pub(crate) mod startup_frame_graph_jobs;
+// r403: per-job context prologue 08BD1FD1..08BD23B0 of the same consumer (native jobs only).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_frame_graph_jobs_prologue.rs"]
+pub(crate) mod startup_frame_graph_jobs_prologue;
 // r372 wave 2-B: native MainView owner (B1) and the pass modules it registers. The three pass
 // module lines are B1's stubs; B2/B3/B4 replace the module bodies, not these lines.
 #[cfg(all(windows, target_arch = "x86_64"))]
