@@ -17,6 +17,8 @@
 //! * [`model_items`]: MP-1 / MD-2 mode-0 item decisions;
 //! * [`lift`] (+ generated `lift_table.rs`): MD-1..MD-4 pattern table and the entry policy;
 //! * [`range67`]: MV-05;
+//! * [`transient_publish`] / [`resource_access_entry`]: native owners of the console-frontier publishers
+//!   and resource-access bookkeeping on the thread render state block;
 //! * [`gbuffer_fill_job`]: job type 74.
 //!
 //! Policy (S5 D1 / AGENTS "Let the game's code run"): an op this tier cannot record yet is
@@ -34,7 +36,9 @@ pub(crate) mod model_items;
 pub(crate) mod pipeline_key;
 pub(crate) mod prim_table;
 pub(crate) mod range67;
+pub(crate) mod resource_access_entry;
 pub(crate) mod title_mem;
+pub(crate) mod transient_publish;
 pub(crate) mod vis_mode;
 pub(crate) mod vk_record;
 
