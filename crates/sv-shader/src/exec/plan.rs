@@ -2265,11 +2265,15 @@ impl Walker<'_> {
         } else {
             st.exec == TRUE && arm.id.is_none()
         };
-        let epoch_uniform = i.name == "v_readfirstlane_b32"
-            && !waterfall_head
-            && all_reaching_active
-            && self.loop_stack.is_empty()
-            && crate::wave::uniform_same_epoch_sel(self.prog, idx, self.per_inv).is_ok();
+        // r388 follow-up 5: under the per-invocation model the read may sit in a per-lane loop body. The proof is per
+        // iteration: the epoch floor of `prove_same_epoch_sel` stops at the loop header (a branch target) and at
+        // every EXEC write / branch, so no slice definition is reached through the back edge or across an EXEC write.
+        // Quad-convergent and single-trip waterfall loops keep the refusal.
+        let loop_ok = self.loop_stack.is_empty()
+            || (self.per_inv && self.loop_stack.iter().all(|l| l.quad.is_none() && l.once.is_none()));
+        let epoch_proof = (i.name == "v_readfirstlane_b32" && !waterfall_head && all_reaching_active && loop_ok)
+            .then(|| crate::wave::uniform_same_epoch_sel(self.prog, idx, self.per_inv));
+        let epoch_uniform = matches!(epoch_proof, Some(Ok(())));
         let uniform_head = i.name == "v_readfirstlane_b32" && (epoch_uniform || if self.wave32 {
             self.uniform_read32(idx, st, arm)
         } else {
@@ -2301,7 +2305,16 @@ impl Walker<'_> {
                     } else {
                         "inside a single-trip waterfall loop (body effects must be lane-local)"
                     };
-                    let grad = arm_grad_why.as_ref().map_or(String::new(), |w| format!(" (arm-entry gradients refused: {w})"));
+                    let mut grad = arm_grad_why.as_ref().map_or(String::new(), |w| format!(" (arm-entry gradients refused: {w})"));
+                    if self.per_inv && i.name == "v_readfirstlane_b32" {
+                        let why = match &epoch_proof {
+                            Some(Err(e)) => e.clone(),
+                            Some(Ok(())) => String::new(),
+                            None if !all_reaching_active => "an invocation reaching the read is inactive at it".into(),
+                            None => "quad-convergent or single-trip waterfall loop".into(),
+                        };
+                        grad = format!(" (same-epoch read refused: {why})");
+                    }
                     return Err((idx, format!("{}: {what} {place}{grad}", i.name)));
                 }
             }
@@ -2807,6 +2820,45 @@ mod tests {
         let mut w = TL_GRAD.to_vec();
         w[18] = 0xf080_0119;
         assert!(plan32(&w).unwrap_err().1.contains("face-projected derivative"));
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) light loop: header..read 0x215c..0x21e4 and latch
+    /// 0x42e4..0x42fc verbatim, behind `s_mov_b32 s100, exec_lo; s_wqm_b32 exec_lo, exec_lo; v_writelane_b32 v26, s0, 17`
+    /// (the spill slot the body reloads); the loop exit (0x2160 scc0) retargeted to the appended `s_endpgm`, the arm
+    /// skip (0x2184 execz) to the latch, the back edge (0x42fc) to the header. Read: 0x21bc `v_cvt_f32_ubyte3 v0, s11`,
+    /// 0x21dc `v_mul_f32 v0, 0x3b808081, v0`, 0x21e4 `v_readfirstlane_b32 s1, v0` (here at 0x98).
+    const TL_LOOP: [u32; 47] = [
+        0xbee4037e, 0xbefe097e, 0xd761001a, 0x00012200, 0xbf070680, 0xbf840028, 0xd761001a, 0x00010c2d, 0xbeea1306,
+        0x8f076a81, 0x36007807, 0xd761001a, 0x0001387e, 0x7daa0080, 0xbf880018, 0xd7600000, 0x0001231a, 0x7e960323,
+        0x7e7c0331, 0x7e7a032f, 0xbe99037c, 0x812c006a, 0xb07c0000, 0x8f18892c, 0x8f6a832c, 0xf4300228, 0x30000040,
+        0xbf8cc07f, 0x7e00280b, 0xf4200026, 0xd4000000, 0x906b980b, 0xbf8cc07f, 0xd761001a, 0x00012400, 0xbf0b806b,
+        0x100000ff, 0x3b808081, 0x7e020500, 0xd7600000, 0x0001391a, 0xd760002d, 0x00010d1a, 0x89060706, 0xbefe0300,
+        0xbf82ffd6, 0xbf810000,
+    ];
+
+    #[test]
+    fn loop_arm_readfirstlane_is_uniform_per_iteration() {
+        let p = prog(&TL_LOOP);
+        let read = p.index_of(0x98).unwrap();
+        assert_eq!(p.ins[read].name, "v_readfirstlane_b32");
+        let e = plan32(&TL_LOOP).unwrap_err();
+        assert!(e.1.contains("inside a per-lane predicated arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_LOOP).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(pl.word_uniform_reads.contains(&read));
+    }
+
+    #[test]
+    fn loop_arm_readfirstlane_across_the_epoch_is_refused() {
+        // drop the in-iteration definitions of v0 (0x21bc cvt, 0x21dc mul -> v_mov_b32 v40, 0): v0 would come from
+        // before the arm's v_cmpx / across the back edge
+        let mut w = TL_LOOP.to_vec();
+        for k in [28, 36, 37] {
+            w[k] = 0x7e50_0280;
+        }
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&w).unwrap_err();
+        assert!(e.1.contains("same-epoch read refused: v0 has no definition in the read's EXEC epoch"), "{e:?}");
     }
 
     fn plan_prog(p: &Program) -> Result<ExecPlan, Why> {
