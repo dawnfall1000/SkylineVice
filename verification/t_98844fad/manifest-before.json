@@ -1,0 +1,116 @@
+{
+  "time": "2026-12-10T18:26:31.228520+01:00",
+  "prerequisites": [
+    {
+      "path": "D:/SkylineVice/_decomp/ps5-retail/eboot.elf",
+      "exists": true,
+      "size": 195233998,
+      "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a"
+    },
+    {
+      "path": "G:/PS5DumpV1-002/EP1004-PPSA38500_00-GRANDTHEFTAUTO00-A0102-V0102.pkg",
+      "exists": true,
+      "size": 211819529661
+    },
+    {
+      "path": "D:/SkylineVice/target/kyty/build/kyty_emulator.exe",
+      "exists": true,
+      "size": 30970368,
+      "sha256": "86336ae9479769bd8239f72c5816989bc05539b77312693b478712b56eb81bed"
+    },
+    {
+      "path": "D:/SkylineVice-wt/integ/tools/census/boundary_coverage.py",
+      "exists": true,
+      "size": 4225,
+      "sha256": "f417992f71530f3a0f7445b5ce8a5ee3eef540d607173a06b69ec318236b0d23"
+    },
+    {
+      "path": "D:/VulkanSDK/1.4.363.1/Bin/VkLayer_khronos_validation.dll",
+      "exists": true,
+      "size": 21867448,
+      "sha256": "451ed11cbc799f858cbc0e843766d2990527c03f93f7a85f03bc1e67b605a435"
+    }
+  ],
+  "saves": [
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\sce_sdmemory\\1000\\memory.dat",
+      "exists": true,
+      "size": 2097152,
+      "sha256": "37c6981e416108ed822985f983a0a0891aeccdfef0ea078e6809777b6c6a71ff",
+      "magic": "ASAV",
+      "mtime_ns": 1796901810893928900
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATASARC0001\\SARC0001",
+      "exists": true,
+      "size": 645008,
+      "sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+      "magic": "ASAV",
+      "mtime_ns": 1796595923000000000
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATASARC0000\\SARC0000",
+      "exists": true,
+      "size": 376000,
+      "sha256": "fc48b4f51f580df358df554993820de6d9cd8d9a9c2cb77132e67543194b80bc",
+      "magic": "ASAV",
+      "mtime_ns": 1795304802000000000
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATAPlayer\\Player",
+      "exists": true,
+      "size": 2012,
+      "sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+      "magic": "ASAV",
+      "mtime_ns": 1796595926000000000
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATASettingsProfileSettings\\SettingsProfileSettings",
+      "exists": true,
+      "size": 7520,
+      "sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+      "magic": "ASAV",
+      "mtime_ns": 1796564923000000000
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\sce_sdmemory\\1000\\memory.dat",
+      "exists": true,
+      "size": 2097152,
+      "sha256": "8ce269ec8627cfc22d89bccadae9818cbc9202740ef681f571497d4182ab7c1b",
+      "magic": "ASAV",
+      "mtime_ns": 1796728030795537500
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATASARC0001\\SARC0001",
+      "exists": true,
+      "size": 645008,
+      "sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+      "magic": "ASAV",
+      "mtime_ns": 1796595923000000000
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATASARC0000\\SARC0000",
+      "exists": true,
+      "size": 376000,
+      "sha256": "fc48b4f51f580df358df554993820de6d9cd8d9a9c2cb77132e67543194b80bc",
+      "magic": "ASAV",
+      "mtime_ns": 1795304802000000000
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATAPlayer\\Player",
+      "exists": true,
+      "size": 2012,
+      "sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+      "magic": "ASAV",
+      "mtime_ns": 1796595926000000000
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATASettingsProfileSettings\\SettingsProfileSettings",
+      "exists": true,
+      "size": 7520,
+      "sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+      "magic": "ASAV",
+      "mtime_ns": 1796564923000000000
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+[
+  {
+    "name": "revision",
+    "args": [
+      "git",
+      "status",
+      "--porcelain=v1"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:26.606192+01:00",
+    "exit_code": 0,
+    "log": "revision.log"
+  },
+  {
+    "name": "head",
+    "args": [
+      "git",
+      "rev-parse",
+      "HEAD"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:26.739866+01:00",
+    "exit_code": 0,
+    "log": "head.log"
+  },
+  {
+    "name": "integration-head",
+    "args": [
+      "git",
+      "rev-parse",
+      "integ/r267"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:26.786244+01:00",
+    "exit_code": 0,
+    "log": "integration-head.log"
+  },
+  {
+    "name": "versions",
+    "args": [
+      "powershell.exe",
+      "-NoProfile",
+      "-Command",
+      "$PSVersionTable; Get-CimInstance Win32_OperatingSystem | Select Caption,Version,BuildNumber; Get-CimInstance Win32_Processor | Select Name,NumberOfLogicalProcessors; Get-CimInstance Win32_VideoController | Select Name,DriverVersion; Get-CimInstance Win32_Process -Filter \"Name='kyty_emulator.exe'\" | Select ProcessId,ExecutablePath; Get-Command rustc,cargo,cmake,py,pwsh,cl,glslangValidator,vulkaninfo -ErrorAction SilentlyContinue | Select Name,Source"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:26.833658+01:00",
+    "exit_code": 1,
+    "log": "versions.log"
+  },
+  {
+    "name": "rustc",
+    "args": [
+      "rustc",
+      "-Vv"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:31.047911+01:00",
+    "exit_code": 0,
+    "log": "rustc.log"
+  },
+  {
+    "name": "cargo",
+    "args": [
+      "cargo",
+      "-V"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:31.119336+01:00",
+    "exit_code": 0,
+    "log": "cargo.log"
+  },
+  {
+    "name": "cmake",
+    "args": [
+      "cmake",
+      "--version"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:31.173511+01:00",
+    "exit_code": 0,
+    "log": "cmake.log"
+  },
+  {
+    "name": "save-verification",
+    "args": [
+      "py",
+      "-3.12",
+      "-B",
+      "D:/SkylineVice/.worktrees/t_a185022c/tools/boot/verify_save_set.py",
+      "D:/SkylineVice/target/kyty-run/_SaveData/PPSA38500",
+      "--json"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:31.588872+01:00",
+    "exit_code": 0,
+    "log": "save-verification.log"
+  },
+  {
+    "name": "boundary-gate",
+    "args": [
+      "py",
+      "-3.12",
+      "D:/SkylineVice-wt/integ/tools/census/boundary_coverage.py"
+    ],
+    "cwd": "D:/SkylineVice-wt/integ",
+    "start": "2026-12-10T18:26:31.764788+01:00",
+    "exit_code": 0,
+    "log": "boundary-gate.log"
+  },
+  {
+    "name": "clean-build",
+    "args": [
+      "cargo",
+      "build",
+      "--locked",
+      "--offline",
+      "--release",
+      "-p",
+      "skylinevice-arena-host"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "start": "2026-12-10T18:26:32.036947+01:00",
+    "exit_code": "timeout",
+    "log": "clean-build.log"
+  },
+  {
+    "name": "clean-build-resume",
+    "args": [
+      "cargo",
+      "build",
+      "--locked",
+      "--offline",
+      "--release",
+      "-p",
+      "skylinevice-arena-host"
+    ],
+    "cwd": "D:\\SkylineVice\\.worktrees\\t_98844fad",
+    "environment": {
+      "CARGO_TARGET_DIR": "D:\\SkylineVice\\.worktrees\\t_98844fad\\target\\verification-clean",
+      "CARGO_BUILD_JOBS": "1",
+      "CMAKE_BUILD_PARALLEL_LEVEL": "1",
+      "CARGO_NET_OFFLINE": "true",
+      "removed": [
+        "PYTHONPATH",
+        "PYTHONHOME"
+      ]
+    },
+    "exit_code": 0,
+    "log": "clean-build-resume.log"
+  },
+  {
+    "name": "vulkan-summary",
+    "args": [
+      "vulkaninfo",
+      "--summary"
+    ],
+    "exit_code": 0,
+    "log": "vulkan-summary.log"
+  },
+  {
+    "name": "workspace-metadata",
+    "args": [
+      "cargo",
+      "metadata",
+      "--locked",
+      "--offline",
+      "--no-deps",
+      "--format-version",
+      "1"
+    ],
+    "exit_code": 0,
+    "log": "workspace-metadata.json"
+  }
+]
