@@ -1,0 +1,38 @@
+{
+  "task": "t_03397fcb",
+  "reviewed_publication": "3ffa1fee30b899e416b187c685d5b4c719eb3a4e",
+  "tested_combined_runtime": "6242b5df621103a8a70121a9c0883abfcd5aeb53",
+  "integration": "fast-forward; whole parent chain included",
+  "fresh_checks": [
+    "boundary PASS",
+    "migration PASS",
+    "removal PASS",
+    "vendor PASS",
+    "whitespace PASS"
+  ],
+  "archive": {
+    "sha256": "a70d3bcc6c4ead853c3e0a21284704d3ae2dd6b50069feb0adc7a652c5a3a170",
+    "bytes": 1793756,
+    "entries": 65,
+    "verified_manifest_entries": 64,
+    "crc": "PASS"
+  },
+  "coverage_counts": {
+    "scenarios": 20,
+    "audit_risks": 15,
+    "behavioral_differences": 11,
+    "ignored_cases": 56,
+    "cpp_test_executables": 54,
+    "standalone_manifests": 8
+  },
+  "verdict": "NOT ACCEPTED; report and architecture migration delivered, parity/build-all-tests acceptance remains open",
+  "acceptance_flags": {
+    "all_required_acceptance_met": false,
+    "actual_title_audio_certified": false,
+    "all_platforms_pass": false,
+    "all_tests_pass": false,
+    "no_stale_current_architecture_references": false
+  },
+  "followup_owner": "t_6fc55c0b",
+  "no_new_device_title_or_full_suite_execution_in_this_review": true
+}
