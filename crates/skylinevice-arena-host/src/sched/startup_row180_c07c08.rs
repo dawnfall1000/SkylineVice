@@ -62,7 +62,10 @@ mod c09_bind {
             .checked_add(SHIFT + elf)
             .context("guest address overflow")?;
         let mut bytes = [0u8; N];
-        ensure!(sv_core::startup_title_memory::copy_title_span(address, &mut bytes), "unreadable guest memory {address:#x}");
+        ensure!(
+            sv_core::startup_title_memory::copy_title_span(address, &mut bytes),
+            "unreadable guest memory {address:#x}"
+        );
         Ok(bytes)
     }
 

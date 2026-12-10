@@ -352,4 +352,3 @@ pub(crate) fn standalone_engine_format(image: *const u8, slot: usize) -> Result<
         .filter(|root| root.wrapper == 0)
         .map(|root| root.engine_format))
 }
-

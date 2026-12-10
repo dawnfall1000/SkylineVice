@@ -835,7 +835,10 @@ pub(crate) fn retire_device() -> bool {
 
 fn read_bytes<const N: usize>(address: usize) -> Result<[u8; N]> {
     let mut bytes = [0u8; N];
-    ensure!(sv_core::startup_title_memory::copy_title_span(address, &mut bytes), "unreadable guest memory {address:#x}");
+    ensure!(
+        sv_core::startup_title_memory::copy_title_span(address, &mut bytes),
+        "unreadable guest memory {address:#x}"
+    );
     Ok(bytes)
 }
 

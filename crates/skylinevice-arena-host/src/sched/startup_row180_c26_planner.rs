@@ -53,7 +53,10 @@ pub(crate) static SET_TEXTURE_SITES: std::sync::LazyLock<[u32; 3]> = std::sync::
 
 fn read_u64(address: usize) -> Result<u64> {
     let mut bytes = [0u8; 8];
-    ensure!(sv_core::startup_title_memory::copy_title_span(address, &mut bytes), "unreadable guest memory {address:#x}");
+    ensure!(
+        sv_core::startup_title_memory::copy_title_span(address, &mut bytes),
+        "unreadable guest memory {address:#x}"
+    );
     Ok(u64::from_le_bytes(bytes))
 }
 

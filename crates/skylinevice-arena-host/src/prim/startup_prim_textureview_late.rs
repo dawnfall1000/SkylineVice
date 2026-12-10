@@ -54,7 +54,10 @@ static VIEWS: Mutex<BTreeMap<(usize, usize), LateView>> = Mutex::new(BTreeMap::n
 fn read_guest<const N: usize>(address: usize) -> Result<[u8; N]> {
     ensure!(address != 0, "null guest pointer");
     let mut out = [0u8; N];
-    ensure!(sv_core::startup_title_memory::copy_title_span(address, &mut out), "unreadable guest span {address:#x}");
+    ensure!(
+        sv_core::startup_title_memory::copy_title_span(address, &mut out),
+        "unreadable guest span {address:#x}"
+    );
     Ok(out)
 }
 
