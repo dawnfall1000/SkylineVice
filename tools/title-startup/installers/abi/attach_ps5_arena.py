@@ -2846,7 +2846,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Guard the real draw and hierarchical-depth readers for this owner.
     for site, original, compare, root in (
         (pe_sym("ProcessRetailDecorationSceneLists"), "554889e54157", "493b3b", None),
-        (pe_sym("ArenaAttachAnchor912"), "4c8b054714ad05", "4d3b03", pe_sym("RetailDecorationBlendManager")),
     ):
         thunk = scene_code_rva + len(scene_code)
         code = bytearray()
