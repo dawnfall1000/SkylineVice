@@ -1609,8 +1609,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("4c8b5d00"))
     app_parent(inner_dispatch, pe_sym("CheckAdmittedRetailRegularFrameBeginResult"), indirect=True)
     jump(inner_dispatch, regular_begin, b"\x0f\x84")
-    app_parent(inner_dispatch, pe_sym("test_frame_setup_result_before_primary_target_preparation"), indirect=True)
-    reject_if(0x75)
+    # Every other RunInitialFrameSetup caller (scheduler-first 06F64C55, alternate output
+    # 05308C64, hair key-bank transfer 06F684EF, startup 05309A9D) begins a non-admitted frame:
+    # the stock body does the same work for all of them, so no caller-identity refusal here
+    # (AGENTS.md "Let the game's code run"; r431b trapped on the alternate-output caller).
     code.extend(bytes.fromhex("4889de"))
     emit_rip(inner_dispatch, b"\x48\x8d\x3d", 0)
     emit_rip(inner_dispatch, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
