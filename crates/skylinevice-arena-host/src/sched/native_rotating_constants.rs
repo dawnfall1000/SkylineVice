@@ -527,6 +527,8 @@ mod tests {
     #[test]
     fn temporal_binds_need_both_ring_slots_and_resource_bind_its_global() {
         let mut rig = Rig::new();
+        // Each run toggles BF04DA8, so the second run selects row 32: both rows must exist.
+        rig.put(ROWS + 0x100, 0x5000usize);
         rig.put(ROWS + 0x108, 0x5000usize);
         rig.put(RING, 1i32);
         rig.put(TEMPORAL + 0x38 + 8, 0x10usize);
