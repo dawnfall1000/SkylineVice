@@ -407,6 +407,11 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
             let nb = tex::resolve_backing(image, backing)
                 .filter(|b| b.generation == generation)
                 .context("Scaleform backing generation is no longer live in texfamily")?;
+            // The plane is the engine record; its descriptor word can be re-minted after
+            // publication (texfamily rebuilds the record's view when its backing is rebuilt),
+            // so the live word at draw time names the view, not the word captured at publish.
+            let live = unsafe { rd::<usize>(record + 0x18) };
+            let token = if live != token && tex::resolve_token(live).is_some() { live } else { token };
             let (owner_image, owner_record, owner_backing, role, view, native, range) =
                 tex::resolve_token(token).context("Scaleform sampled record is retired")?;
             // r295: a sampled view of a depth image names exactly its DEPTH aspect
