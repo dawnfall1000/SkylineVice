@@ -45,6 +45,8 @@ Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-r
 | Variable | Effect |
 |---|---|
 | `SV_INPUT_SCRIPT=<file>` | Scripted native input for unattended boots. |
+| `SKYLINEVICE_NATIVE_JOBS=1` | Render jobs go through the native frame-graph dispatcher. `boot-only.sh` sets it by default (the stock per-job prologue faults at ELF `08BD2177` on the absent console context); `0` or `observe` overrides. |
+| `SV_INPUT_SCRIPT=tools/boot/input-landing-check.txt` | Holds the landing screen for 42 s (Square at 34 s), then advances with Cross: use it to capture the landing screen and to check that it waits for input. |
 | `SKYLINEVICE_WINDOW=windowed\|borderless` | Windowed (decorated, resizable; the title renders offscreen at its extent and the frame is blitted to the window with aspect-preserving letterbox) or the old full-extent borderless path. `boot-only.sh` sets `windowed`. |
 | `SKYLINEVICE_WINDOW_SIZE=WxH` | Window size override. Default: largest 16:9 rectangle with each side at most half the work area. |
 | `SKYLINEVICE_STDERR_RELAY=0` | Disable the stderr relay (`abi/startup_stderr_relay.rs`): by default stderr goes into a pipe drained in memory (cap 256 MiB, drops reported in-band) so a slow console cannot stall the frame-end clock and trip the title's 30 s watchdog (`0847C55A`). |
