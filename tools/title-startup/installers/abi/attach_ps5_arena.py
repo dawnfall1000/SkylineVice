@@ -161,6 +161,7 @@ from installers.sched.attach_ps5_row188_189 import EXPORTS as ROW188_189, _Thunk
 from installers.sched import attach_ps5_scheduler_mode as scheduler_mode
 from installers.effects.attach_ps5_trail_geometry import EXPORTS as TRAIL_GEOMETRY, install_trail_intersect_geometry
 from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_SCENE_LISTS, install_decoration_scene_lists
+from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHASE_CUTS, install_render_phase_cuts
 from installers.post.attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
 from installers.post.attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
 # Primitive owners (target/integ-prim-report.md). Install order matters; see below.
@@ -676,6 +677,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + FRAME_GRAPH_JOBS  # r362 S5 render-job consumer cut (08BD23B0, 08BD1BD3); append only
         + NATIVE_POST  # r375 S5 FD-POST 03837D00 entry cut (SKYLINEVICE_NATIVE_POST); append only
         + FRAME_COMPUTE_COPIES  # r382 0318D693 queued frame compute copies (was stamp ArenaAttachAnchor1353); append only
+        + RENDER_PHASE_CUTS  # r409 Begin/EndRenderPhaseJob 011F6070/011F61E0 entry cuts; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4360,6 +4362,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_tailB(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_billboard_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_decoration_scene_lists(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    # r409: entry cuts of BeginRenderPhaseJob/EndRenderPhaseJob for every caller (null renderer context).
+    install_render_phase_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
