@@ -10,14 +10,17 @@
 //! consumer tail completes the record, 2 stops at the focused UD2 after the
 //! named log line.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use sv_frame::frame_graph::jobs::layout;
 use sv_frame::frame_graph::{
-    EngineGlobals, JobCtx, JobDispatcher, JobKey, JobRecord, JobRef, JobRegistry, RangeRecorder,
+    EngineGlobals, JobCtx, JobDispatcher, JobKey, JobRecord, JobRef, JobRegistry, JobServices, RangeRecorder,
     native_jobs_enabled,
 };
+
+use crate::native_mainview::services::{ArenaDeclare, ContextServices, FrameSegments, JobEnv, with_job_env};
 
 /// 1 while native jobs are armed; read by both thunks through the IAT.
 #[unsafe(no_mangle)]
@@ -47,14 +50,27 @@ extern "C" fn arm() {
 
 struct Consumer {
     dispatcher: JobDispatcher,
-    /// Per-drain-batch range bookkeeping until FrameBegin/FrameEnd own the frame.
+    /// Per-drain-batch range bookkeeping. Segments are the regular frame recording's primary
+    /// command buffer (r372: begun early by the first job, adopted by the regular begin), so the
+    /// recorder keeps the S5 3.4 phase-1 order check; submission order is recording order.
     ranges: RangeRecorder<ash::vk::CommandBuffer>,
     seq: u32,
+    /// S3 bind tables + constant ring per job context key (`thread_context_id`).
+    services: HashMap<u32, ContextServices>,
 }
 
-/// Live registry: no pass owners yet (wave 1 part C).
+/// Live registry: the r372 MainView owner (0369E590) with the pass modules' passes.
 static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
-    Mutex::new(Consumer { dispatcher: JobDispatcher::new(JobRegistry::new()), ranges: RangeRecorder::new(), seq: 0 })
+    let mut registry = JobRegistry::new();
+    if let Err(error) = crate::native_mainview::install(&mut registry) {
+        eprintln!("SkylineVice frame graph: native MainView owner not registered: {error:#}");
+    }
+    Mutex::new(Consumer {
+        dispatcher: JobDispatcher::new(registry),
+        ranges: RangeRecorder::new(),
+        seq: 0,
+        services: HashMap::new(),
+    })
 });
 
 fn print(lines: Vec<String>) {
@@ -117,12 +133,41 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
     let consumer = &mut *guard;
     let key = JobKey { seq: consumer.seq, job_type: job.job_type };
     consumer.seq = consumer.seq.wrapping_add(1);
-    let (outcome, violations) = {
-        let mut ctx = JobCtx::new(job, key, &gates, &mut consumer.ranges);
+    // Job context services (S5 D5): S3 tables + ring per job context key, S1 declare, and the
+    // frame recording as segment source.
+    let context_key = sv_frame::renderer_context::thread_context_id();
+    if !consumer.services.contains_key(&context_key) {
+        // RendererPostDeviceFlag 0E7BBB11 == 1: the mode-zero compute companion exists.
+        let companion = gates.byte(0x0E7B_BB11).is_ok_and(|flag| flag == 1);
+        match ContextServices::create(companion) {
+            Ok(created) => {
+                consumer.services.insert(context_key, created);
+            }
+            Err(error) => eprintln!("SkylineVice frame graph: job context {context_key} has no S3 services: {error:#}"),
+        }
+    }
+    let (tls, _) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image as usize) };
+    let env = JobEnv { image: image as usize, tls };
+    let mut declare = ArenaDeclare { image: image as usize };
+    let mut segments = FrameSegments { image: image as usize, frame: None };
+    let (outcome, violations) = with_job_env(env, || {
+        let (binds, constants) = match consumer.services.get_mut(&context_key) {
+            Some(services) => (
+                Some(&mut services.binds as &mut dyn sv_frame::frame_graph::BindTablesHandle),
+                Some(&mut services.ring as &mut dyn sv_frame::frame_graph::ConstantRing),
+            ),
+            None => (None, None),
+        };
+        let services = JobServices { declare: Some(&mut declare), binds, constants };
+        let mut ctx = JobCtx::new(job, key, &gates, &mut consumer.ranges)
+            .with_segments(&mut segments)
+            .with_services(services);
+        // Stock worker context reset before every job (08BD2200..08BD2368).
+        ctx.reset_for_job();
         let outcome = consumer.dispatcher.dispatch(&mut ctx);
         ctx.end_job();
         (outcome, ctx.take_violations())
-    };
+    });
     for violation in violations {
         eprintln!(
             "SkylineVice frame graph: command range order violation: type {} range {} after range {}",
