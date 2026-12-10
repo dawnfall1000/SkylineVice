@@ -67,11 +67,14 @@ impl Gpu {
             let mut as_feat = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default().acceleration_structure(true);
             let mut rq = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
             let mut f12 = vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true);
+            // `sr_trace_rayquery.spv` uses LocalSizeId (VUID-RuntimeSpirv-LocalSizeId-06434).
+            let mut f13 = vk::PhysicalDeviceVulkan13Features::default().maintenance4(true);
             let _ = &mut bda;
             let info = vk::DeviceCreateInfo::default()
                 .queue_create_infos(&queues)
                 .enabled_extension_names(&ext_ptrs)
                 .push_next(&mut f12)
+                .push_next(&mut f13)
                 .push_next(&mut as_feat)
                 .push_next(&mut rq);
             let device = instance.create_device(physical, &info, None)?;

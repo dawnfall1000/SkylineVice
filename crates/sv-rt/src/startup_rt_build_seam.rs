@@ -1,8 +1,8 @@
 //! PSR builder data path. These are resolved engine leases, NOT a guest ABI.
 //! No guest pointer dereferences, node writes, or ring/scratch publications here.
-#![allow(dead_code)] // Installed only as an opt-in recorder probe; see handoff.
+#![allow(dead_code)] // Native services are consumed by the integration owner.
 
-use crate::startup_rt_scene::{Geometry, GeometryKey, Mutability};
+use crate::startup_rt_scene::{BakedTriangleAttributes, Geometry, GeometryKey, Mutability};
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, HashSet};
 
@@ -32,12 +32,7 @@ thread_local! {
 
 pub struct ProbeScope(std::marker::PhantomData<std::rc::Rc<()>>);
 impl ProbeScope {
-    pub fn arm(
-        image: u64,
-        context: u64,
-        recorder: Recorder,
-        return_pc: u64,
-    ) -> Result<Self> {
+    pub fn arm(image: u64, context: u64, recorder: Recorder, return_pc: u64) -> Result<Self> {
         ensure!(
             image != 0
                 && context != 0
@@ -106,6 +101,12 @@ pub enum IndexTriple {
     U8,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Winding {
+    AsStored,
+    SwapFirstAndLast,
+}
+
 #[derive(Clone, Copy)]
 pub struct Raster<'a> {
     pub vertices: &'a [u8],
@@ -119,7 +120,12 @@ pub struct Raster<'a> {
     /// Number of source PrimitiveIndex slots, independent of the IB lease length.
     pub primitive_count: u32,
     pub index: IndexTriple,
+    /// Used for reconstruction/dynamic rows. Baked rows use decoded reference bit0.
     pub opaque: bool,
+    /// Verified engine index winding, independent of baked reference bit31.
+    /// Applied to source indices before local/slot transforms. Mirroring either
+    /// transform naturally reverses facing; no second sign correction is added.
+    pub winding: Winding,
     /// Evaluated geometry-local transform, excluding the baked slot transform.
     pub transform: [[f32; 4]; 3],
 }
@@ -129,6 +135,8 @@ pub struct Raster<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Primitive {
     pub geometry: u32,
+    /// Original baked geometry ID, independent of raster slice order.
+    pub source_geometry: u32,
     pub primitive: u32,
     pub index_triple: u32,
     pub opaque: bool,
@@ -147,6 +155,12 @@ pub enum Input<'a> {
         slot_transform: [[f32; 4]; 3],
     },
     Dynamic,
+    /// Rebuild from decoded engine geometry when packed semantics are unavailable.
+    /// This is NOT a successful decode of the baked hierarchy.
+    Reconstructed {
+        mutability: Mutability,
+        slot_transform: [[f32; 4]; 3],
+    },
 }
 
 pub struct Row<'a> {
@@ -161,6 +175,7 @@ pub struct Row<'a> {
 pub struct Observation {
     pub baked: usize,
     pub dynamic: usize,
+    pub reconstructed: usize,
     pub geometries: usize,
     pub formats: BTreeMap<(Xyz, IndexTriple), usize>,
 }
@@ -171,6 +186,7 @@ pub fn observe(rows: &[Row<'_>]) -> Observation {
         match r.input {
             Input::Baked { .. } => out.baked += 1,
             Input::Dynamic => out.dynamic += 1,
+            Input::Reconstructed { .. } => out.reconstructed += 1,
         }
         out.geometries += r.raster.len();
         for g in r.raster {
@@ -235,6 +251,8 @@ pub struct Joined {
     /// One flag per ordered primitive slot, including inactive slots. For a
     /// mixed group it must be consumed by the native candidate path.
     pub opacity: Vec<bool>,
+    source_primitives: Vec<u32>,
+    source_geometries: Vec<u32>,
 }
 impl Joined {
     pub fn geometry(&self) -> Geometry<'_> {
@@ -246,7 +264,11 @@ impl Joined {
             positions: &self.positions,
             triangles: &self.triangles,
             opaque: false,
-            baked: None,
+            baked: (self.mutability == Mutability::Static).then_some(BakedTriangleAttributes {
+                opaque: &self.opacity,
+                source_primitives: &self.source_primitives,
+                source_geometries: &self.source_geometries,
+            }),
         }
     }
 }
@@ -315,12 +337,16 @@ fn index(g: &Raster<'_>, n: u32) -> Result<[u32; 3]> {
             IndexTriple::U8 => u32::from(read::<1>(g.indices, addr)?[0]),
         };
     }
+    if g.winding == Winding::SwapFirstAndLast {
+        tri.swap(0, 2);
+    }
     Ok(tri)
 }
 
 /// Proven ownership has to precede every read, including decoder invocation.
-/// A mixed batch is not partly replaced; the outer guest owner decides whether
-/// to replay stock or take the original owned failure continuation.
+/// A mixed batch is not partly replaced. The outer engine owner handles an
+/// unclaimed row explicitly; it must not replay console work into an absent
+/// context. The new conversion services do not install this legacy probe.
 pub fn join_batch(
     rows: &[Row<'_>],
     claimed: &HashSet<GeometryKey>,
@@ -339,9 +365,43 @@ pub fn join_batch(
     Ok(Some(joined))
 }
 
-fn join(row: &Row<'_>, decoder: &impl BakedDecoder) -> Result<Joined> {
+/// Resolve one already leased, same-generation engine row. No console replay or
+/// context is needed; errors leave the caller's raster resources untouched.
+/// Caller must prove geometry order, primitive mapping, winding and transforms.
+pub(crate) fn join(row: &Row<'_>, decoder: &impl BakedDecoder) -> Result<Joined> {
+    // Native conversion allocations are bounded independently of source counts.
+    // Reject before resize/allocation, with an actionable chunking requirement.
+    const MAX_JOIN_BYTES: usize = 256 << 20;
+    let mut budget = 12usize; // inactive vertex sentinel
+    for g in row.raster {
+        budget = budget
+            .checked_add(
+                (g.vertex_count as usize)
+                    .checked_mul(12)
+                    .context("RT vertex allocation overflow")?,
+            )
+            .context("RT join allocation overflow")?;
+        budget = budget
+            .checked_add(
+                (g.primitive_count as usize)
+                    .checked_mul(128)
+                    .context("RT primitive allocation overflow")?,
+            )
+            .context("RT join allocation overflow")?;
+        budget = budget
+            .checked_add(64)
+            .context("RT geometry allocation overflow")?;
+    }
+    ensure!(
+        budget <= MAX_JOIN_BYTES,
+        "RT row exceeds 256 MiB native join budget; split the engine geometry row before conversion"
+    );
     let (packed, slot, mutability) = match row.input {
         Input::Dynamic => (None, IDENTITY, Mutability::Deformed),
+        Input::Reconstructed {
+            mutability,
+            slot_transform,
+        } => (None, slot_transform, mutability),
         Input::Baked {
             packed,
             reservation,
@@ -363,6 +423,8 @@ fn join(row: &Row<'_>, decoder: &impl BakedDecoder) -> Result<Joined> {
     let mut triangles = Vec::new();
     let mut opacity = Vec::new();
     let mut groups = Vec::new();
+    let mut source_primitives = Vec::new();
+    let mut source_geometries = Vec::new();
     let mut ranges = Vec::new();
     for g in row.raster {
         if packed.is_none() {
@@ -411,9 +473,13 @@ fn join(row: &Row<'_>, decoder: &impl BakedDecoder) -> Result<Joined> {
         triangles.try_reserve(count)?;
         opacity.try_reserve(count)?;
         triangles.resize(start + count, [0; 3]);
-        opacity.resize(start + count, false);
+        opacity.resize(start + count, true); // inactive holes need no candidate segment
         ranges.push((base, start));
         groups.push((g.primitive_count, false));
+        source_primitives.try_reserve(count)?;
+        source_geometries.try_reserve(count)?;
+        source_primitives.extend(0..g.primitive_count);
+        source_geometries.resize(start + count, u32::try_from(groups.len() - 1)?);
     }
     ensure!(!triangles.is_empty(), "no RT primitive slots");
     let mut all_opaque = vec![true; groups.len()];
@@ -429,19 +495,20 @@ fn join(row: &Row<'_>, decoder: &impl BakedDecoder) -> Result<Joined> {
         );
         let (base, start) = ranges[id];
         let local = index(g, p.index_triple)?;
-        // Bound every index; route invalid triangles to the inactive NaN
-        // sentinel instead of creating false hits at the last valid vertex.
-        let tri = if local
-            .iter()
-            .all(|&i| i < g.vertex_count && positions[(base + i) as usize][0].is_finite())
-        {
-            local.map(|i| base + i)
-        } else {
-            [0; 3]
-        };
+        // Sparse *absent* source slots use the inactive sentinel. A referenced
+        // invalid triangle is instead an actionable join error, never a false hit.
+        ensure!(
+            local
+                .iter()
+                .all(|&i| i < g.vertex_count && positions[(base + i) as usize][0].is_finite()),
+            "geometry {id} primitive {} references invalid/nonfinite raster vertices",
+            p.primitive
+        );
+        let tri = local.map(|i| base + i);
         let i = start + p.primitive as usize;
         triangles[i] = tri;
         opacity[i] = p.opaque;
+        source_geometries[i] = p.source_geometry;
         all_opaque[id] &= p.opaque || tri == [0; 3];
         Ok(())
     };
@@ -462,6 +529,7 @@ fn join(row: &Row<'_>, decoder: &impl BakedDecoder) -> Result<Joined> {
             for p in 0..g.primitive_count {
                 insert(Primitive {
                     geometry: i as u32,
+                    source_geometry: i as u32,
                     primitive: p,
                     index_triple: p,
                     opaque: g.opaque,
@@ -481,5 +549,7 @@ fn join(row: &Row<'_>, decoder: &impl BakedDecoder) -> Result<Joined> {
         triangles,
         groups,
         opacity,
+        source_primitives,
+        source_geometries,
     })
 }

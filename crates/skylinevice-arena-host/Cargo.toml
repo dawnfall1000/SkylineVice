@@ -21,6 +21,7 @@ sv-effects = { path = "../sv-effects" }
 sv-shader = { path = "../sv-shader", features = ["fxdb"] }
 sv-frame = { path = "../sv-frame" }
 sv-prim = { path = "../sv-prim" }
+sv-rt = { path = "../sv-rt" }
 sv-input-remap = { path = "../sv-input-remap", features = ["c-abi"] }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }

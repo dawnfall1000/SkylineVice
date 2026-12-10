@@ -1,0 +1,35 @@
+// SkylineVice RT-DBG ray generation (docs/engine/vulkan-rt/design.md section 5). Diagnostic
+// only: one primary ray per pixel of the debug extent, written in the 48-byte `Ray` layout of
+// bvh8_rayquery.comp. Not a translation of a title shader.
+#version 460
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+struct Ray {
+    vec4 origin_and_tmin;
+    vec4 direction_and_tmax;
+    uvec4 control; // x: bit 8 active, bits 7:0 cull mask, others zero
+};
+layout(std430, set = 0, binding = 0) writeonly buffer Rays { Ray rays[]; };
+layout(push_constant) uniform Camera {
+    vec4 origin_tmin;   // xyz eye, w tmin
+    vec4 forward_tmax;  // xyz unit view direction, w tmax
+    vec4 right;         // xyz image-plane half width vector at distance 1
+    vec4 up;            // xyz image-plane half height vector at distance 1
+    uvec4 grid;         // x: padded width, y: padded height, z: active width, w: active height
+    uvec4 control;      // x: cull mask (8 bits)
+} cam;
+
+void main() {
+    uvec2 p = gl_GlobalInvocationID.xy;
+    if (p.x >= cam.grid.x || p.y >= cam.grid.y) return;
+    uint i = p.y * cam.grid.x + p.x;
+    Ray r = Ray(vec4(0.0), vec4(0.0), uvec4(0u));
+    if (p.x < cam.grid.z && p.y < cam.grid.w) {
+        vec2 ndc = (vec2(p) + 0.5) / vec2(cam.grid.zw) * 2.0 - 1.0;
+        vec3 d = normalize(cam.forward_tmax.xyz + cam.right.xyz * ndc.x - cam.up.xyz * ndc.y);
+        r.origin_and_tmin = cam.origin_tmin;
+        r.direction_and_tmax = vec4(d, cam.forward_tmax.w);
+        r.control = uvec4(0x100u | (cam.control.x & 0xffu), 0u, 0u, 0u);
+    }
+    rays[i] = r;
+}
