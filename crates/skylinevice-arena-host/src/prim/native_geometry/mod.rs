@@ -1,5 +1,5 @@
 //! Native scene geometry, tier T1 (wave 2-B2): S4 MD/DW/MP contracts and the MainView
-//! geometry pass of command range 67, plus the type-74 G-buffer fill compute job.
+//! geometry pass of command range 67, the opaque world jobs (69–71), and the type-74 G-buffer fill job.
 //!
 //! Interface contract (wave 2-B): every pass is an `sv_frame::frame_graph::NativePass` with
 //! the S5 pass-list id; [`native_passes`] exports them to the MainView owner's registry;
@@ -30,9 +30,11 @@
 pub(crate) mod draw_ops;
 pub(crate) mod gbuffer_fill_job;
 pub(crate) mod lift;
+mod list_run;
 pub(crate) mod md5;
 pub(crate) mod mesh_draw;
 pub(crate) mod model_items;
+mod opaque_list_jobs;
 pub(crate) mod pipeline_key;
 pub(crate) mod prim_table;
 pub(crate) mod range67;
@@ -98,7 +100,7 @@ pub fn native_passes() -> Vec<Arc<dyn sv_frame::frame_graph::NativePass>> {
 
 /// Render-job owners of this tier: `(job function VA, owner)`.
 pub fn native_jobs() -> Vec<(u32, Arc<dyn sv_frame::frame_graph::NativeJob>)> {
-    vec![gbuffer_fill_job::owner()]
+    std::iter::once(gbuffer_fill_job::owner()).chain(opaque_list_jobs::owners()).collect()
 }
 
 /// Registers [`native_jobs`] with the render-job facade (call before the first job pops).
@@ -119,7 +121,7 @@ mod tests {
         let passes = native_passes();
         assert_eq!(passes.iter().map(|p| (p.id().0, p.range())).collect::<Vec<_>>(), [("MV-05", 67)]);
         let jobs = native_jobs();
-        assert_eq!(jobs.iter().map(|j| j.0).collect::<Vec<_>>(), [0x0120_59F0]);
+        assert_eq!(jobs.iter().map(|j| j.0).collect::<Vec<_>>(), [0x0120_59F0, 0x011F_D3C0, 0x0120_0FF0, 0x011F_C350]);
     }
 
     #[test]

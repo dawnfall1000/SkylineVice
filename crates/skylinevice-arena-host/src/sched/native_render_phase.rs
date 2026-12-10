@@ -2,8 +2,9 @@
 //!
 //! One shared pair of functions, used by the MainView owner (`native_mainview/job.rs`), the job-36
 //! decoration owner, and the entry cuts that take every stock caller (stock-run render-job bodies:
-//! colour picker 01317B80, decal hit 03180380, terrain callback 011F5060, ...). On PC the renderer
-//! context `[fs:0]-0x28` is null in every mode, so no context access of the stock functions runs.
+//! colour picker 01317B80, decal hit 03180380, terrain callback 011F5060, ...). The ordinary entry
+//! cuts do not touch the renderer context. The opaque-world jobs also share the prefix, with
+//! their installed engine-state block taking the stock default texture bind.
 //!
 //! # `BeginRenderPhaseJob(phase rdi, type esi, wait dl)` 011F6070, store by store
 //!
@@ -232,11 +233,29 @@ pub fn phase_flags(phase_type: u32, flags_in: u16, cascade_bit7: bool) -> u16 {
 /// thread's guest TLS base; `cells` address mapped title memory.
 pub unsafe fn begin_render_phase_job(cells: &PhaseCells, tls: usize, phase: usize, phase_type: u32, wait: bool) -> BeginOutcome {
     unsafe {
+        let (outcome, _) = begin_phase(cells, tls, phase, phase_type, wait, None);
+        outcome
+    }
+}
+
+/// Shared prefix of 011F6070 and 011E1150(phase, 69..71, 0). Returns whether the ring
+/// was opened by this call, so the effect owner can make its two stock access declarations.
+/// `ctx` is the installed engine-state block, not a console command context.
+pub(crate) unsafe fn begin_opaque_effect_phase(cells: &PhaseCells, tls: usize, phase: usize, phase_type: u32, ctx: usize) -> bool {
+    unsafe { begin_phase(cells, tls, phase, phase_type, false, Some(ctx)).1 }
+}
+
+unsafe fn begin_phase(cells: &PhaseCells, tls: usize, phase: usize, phase_type: u32, wait: bool, ctx: Option<usize>) -> (BeginOutcome, bool) {
+    unsafe {
         let vtable: usize = rd(phase);
-        let slot48: usize = rd(vtable + 0x48);
+        let slot48: usize = if ctx.is_some() && vtable == 0 { 0 } else { rd(vtable + 0x48) };
         // Game core virtual, stock.
-        let virtual48 = std::mem::transmute::<usize, unsafe extern "sysv64" fn(usize)>(slot48);
-        virtual48(phase);
+        if ctx.is_none() || slot48 != 0 {
+            let virtual48 = std::mem::transmute::<usize, unsafe extern "sysv64" fn(usize)>(slot48);
+            virtual48(phase);
+        } else {
+            note("phase-vcall", "BeginRetailEffectRenderPassJob: missing phase vtable slot +72");
+        }
 
         let phase_word: u32 = rd(phase + 12);
         let mut outcome = BeginOutcome::default();
@@ -247,11 +266,25 @@ pub unsafe fn begin_render_phase_job(cells: &PhaseCells, tls: usize, phase: usiz
             let id: u16 = rd(cells.default_texture_id);
             if id != 0 {
                 let owner: usize = rd(cells.default_texture_owner);
-                // Stock reads `[owner+0x28]` and rebinds it into the context table: skipped here.
+                // Stock reads `[owner+0x28]`; route it to the block or report it to the caller.
                 if owner != 0 {
-                    outcome.default_bind = Some(DefaultBind { id, record: rd::<usize>(owner + 0x28) });
+                    let record = rd::<usize>(owner + 0x28);
+                    if let Some(ctx) = ctx {
+                        let slot = usize::from(id >> 2);
+                        let cell = ctx + 0x40 + 8 * slot;
+                        if rd::<usize>(cell) != record {
+                            wr(cell, record);
+                            wr(ctx + 0x20, rd::<u64>(ctx + 0x20) | (1 << (id & 3)));
+                            // Console release records never exist in the state block.
+                            wr::<u16>(ctx + 0x6200 + 2 * slot, 0);
+                        }
+                    } else {
+                        outcome.default_bind = Some(DefaultBind { id, record });
+                    }
                 }
-                note("default-texture", "BeginRenderPhaseJob: default texture slot rebind lives in the null context; native C0 bind only with a frame recording");
+                if ctx.is_none() {
+                    note("default-texture", "BeginRenderPhaseJob: default texture slot rebind lives in the null context; native C0 bind only with a frame recording");
+                }
             }
             phase_word
         };
@@ -264,43 +297,56 @@ pub unsafe fn begin_render_phase_job(cells: &PhaseCells, tls: usize, phase: usiz
                 note("ticket-wait", "BeginRenderPhaseJob: sub_11E2EE0 camera ticket wait has no native effect (single serial recording)");
             }
         }
-        let v10: u8 = rd(vtable - 17);
+        let vtable = if ctx.is_some() { rd(phase) } else { vtable };
+        let v10: u8 = if ctx.is_some() && vtable == 0 { 0 } else { rd(vtable - 17) };
         weak_hook(cells.weak_profiler, "profiler");
         tls_wr::<u8>(tls, TLS_VTABLE_FLAG, u8::from(v10 & 4 != 0));
 
-        register_shadow_work_resource_accesses(cells, tls, phase_type);
-        outcome
+        let opened = open_phase_ring(cells, tls, phase_type, ctx.is_some());
+        (outcome, opened)
     }
 }
 
-/// `RegisterShadowWorkResourceAccesses` 011F9BC0 (tail of Begin): TLS stores only.
-unsafe fn register_shadow_work_resource_accesses(cells: &PhaseCells, tls: usize, phase_type: u32) {
+/// Shared TLS stores of 011F9BC0 (tail of Begin) and the opaque arm of 011E1150.
+unsafe fn open_phase_ring(cells: &PhaseCells, tls: usize, phase_type: u32, effect: bool) -> bool {
     unsafe {
         ensure_init_marker(tls);
         let flags: u16 = tls_rd(tls, TLS_FLAGS);
         if flags & 1 != 0 {
-            return;
+            return false;
         }
-        let parity: i32 = rd(cells.cascade_parity);
-        let byte_at = i64::from(parity ^ 1) * CASCADE_STRIDE + CASCADE_BYTE_OFFSET;
-        let cascade_bit7 = rd::<u8>((cells.cascade_state as i64 + byte_at) as usize) & 0x80 != 0;
-        let new_flags = phase_flags(phase_type, flags, cascade_bit7);
+        let new_flags = if effect {
+            ((flags & 0xC7C0 | 0x1001) & 0xF83F) | 0x40
+        } else {
+            let parity: i32 = rd(cells.cascade_parity);
+            let byte_at = i64::from(parity ^ 1) * CASCADE_STRIDE + CASCADE_BYTE_OFFSET;
+            let cascade_bit7 = rd::<u8>((cells.cascade_state as i64 + byte_at) as usize) & 0x80 != 0;
+            phase_flags(phase_type, flags, cascade_bit7)
+        };
         let flags_base = tls - TLS_FLAGS;
         tls_wr::<u32>(tls, TLS_RING_INDEX, u32::MAX);
         tls_wr::<u32>(tls, TLS_FLAGS_HI, 0);
-        std::ptr::write_bytes((flags_base + 0x10) as *mut u8, 0, 0x4A - 0x10);
+        if effect {
+            std::ptr::write_bytes((flags_base + 0x10) as *mut u8, 0, 0x29 - 0x10);
+            std::ptr::write_bytes((flags_base + 0x30) as *mut u8, 0, 0x49 - 0x30);
+        } else {
+            std::ptr::write_bytes((flags_base + 0x10) as *mut u8, 0, 0x4A - 0x10);
+        }
         std::ptr::write_bytes((flags_base + 0x50) as *mut u8, 0, 0x20);
         std::ptr::write_bytes((flags_base + 0x90) as *mut u8, 0, 0x20);
-        tls_wr::<u64>(tls, TLS_RING_Q, 0x0000_0040_0000_0400);
+        tls_wr::<u64>(tls, TLS_RING_Q, if effect { 0x0000_0400_0000_0400 } else { 0x0000_0040_0000_0400 });
         tls_wr::<u32>(tls, TLS_RING_D, 0x400);
         let constant: [u8; 16] = rd(cells.ring_constant);
         tls_wr::<[u8; 16]>(tls, TLS_RING_CONST, constant);
         tls_wr::<u32>(tls, TLS_PHASE_TYPE, phase_type);
         tls_wr::<u16>(tls, TLS_FLAGS, new_flags);
-        note(
-            "ctx-bookkeeping",
-            "RegisterShadowWorkResourceAccesses: [ctx+0x12124]=1 and RecordResourceAccessBookkeeping 0023F890 act on the null context; skipped",
-        );
+        if !effect {
+            note(
+                "ctx-bookkeeping",
+                "RegisterShadowWorkResourceAccesses: [ctx+0x12124]=1 and RecordResourceAccessBookkeeping 0023F890 act on the null context; skipped",
+            );
+        }
+        true
     }
 }
 
