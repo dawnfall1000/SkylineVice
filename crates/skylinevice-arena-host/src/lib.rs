@@ -651,3 +651,8 @@ mod startup_deferred_tiled_cpu;
 #[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
 #[path = "post/startup_deferred_lighting_buffers.rs"]
 mod startup_deferred_lighting_buffers;
+
+// wave 2-B2: native scene geometry tier T1 (S4 MD/DW/MP, MV-05, job 74).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "prim/native_geometry/mod.rs"]
+pub(crate) mod native_geometry;
