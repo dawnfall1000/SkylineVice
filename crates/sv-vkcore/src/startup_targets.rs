@@ -347,9 +347,13 @@ impl SceneAttachment {
         depth: bool,
     ) -> Result<Self> {
         let (format, aspect, attachment_use, clear) = if depth {
+            // Engine format 0x14 is depth + stencil (`vk_formats`: D32_SFLOAT_S8_UINT). Row-252
+            // placement derives the same format from the engine code and builds depth+stencil
+            // attachment views and depth-plane sampled views of this image
+            // (VUID-VkImageViewCreateInfo-image-12397, -subresourceRange-09594 with a depth-only image).
             (
-                vk::Format::D32_SFLOAT,
-                vk::ImageAspectFlags::DEPTH,
+                vk::Format::D32_SFLOAT_S8_UINT,
+                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
                 StartupClear::Depth(0.0),
             )
@@ -381,9 +385,7 @@ impl SceneAttachment {
     }
 
     pub unsafe fn create_transient_sampled_view(&self) -> Result<TransientSampledView> {
-        Ok(TransientSampledView(unsafe {
-            OwnedImageView::create(self.owned()?, vk::ImageUsageFlags::SAMPLED)
-        }?))
+        Ok(TransientSampledView(unsafe { OwnedImageView::create_sampled(self.owned()?) }?))
     }
 
     /// Single-view resources from the fixed scene-tail producers. The
