@@ -10,10 +10,10 @@ callback body, where rsp is 16-byte aligned (prologue: 6 pushes + ``sub rsp,0x28
 | K0  | 05308CE4 ``call 011F5120`` (5) | 05308CE9 | ``skylinevice_set_regular_frame_mode(image, ctx, 0xBB)`` (same thunk as 0113C9EA) |
 | K1  | 05308D82 presets (6) | 05308E5D | op PRESETS (logs the ids; ctx-only block skipped) |
 | K2a | 05308F15 ``E7BBB58[E7BB968]`` address (17) | 05308F26 | ``skylinevice_regular_primary_color_token(image)`` -> ``[rbp-0x40]``, ``rax = &[rbp-0x40]`` |
-| K2  | 05308F72 (8) | 05309092 | op ATTACHMENTS(r15, rbx, r12b) |
+| K2  | 05308F72 (8) | 05309092 | op ATTACHMENTS(r15, rbx, r12b): offscreen UI colour + depth, title clear |
 | K3  | 053090BC (7) | 0530927D | op SECOND_TARGET (log, block O skipped) |
-| K5  | 053092AE ``call 011EE4D0`` (5) | 053092B3 | op END_OF_PASS (C353120=0, A96CC44=1) |
-| K7  | 053093BE flag clear (23) | 053093D5 | op CLOSE_UI(tls) |
+| K5  | 053092AE ``call 011EE4D0`` (5) | 053092B3 | op END_OF_PASS(tls): C353120=0, A96CC44=1, frame floats +0/+0xC |
+| K7  | 053093BE flag clear (23) | 053093D5 | op CLOSE_UI(tls): restore + composite of the offscreen UI colour |
 | K9  | 053093F1 IM slot (12) | 05309453 | op IM_SLOT (log when nonzero, block U skipped) |
 | K8a | 05309677 ``call 02F5F0C0`` (5) | 0530967C | op HDR_BLEND (log, call skipped) |
 | K8b | 05309686 ``call 064FDA40`` (5) | 0530968B | op HDR_TO_PRIMARY (log, call skipped) |
@@ -118,7 +118,7 @@ def emit_cut(base, name, iats):
         t.raw("488d45c0")       # lea rax, [rbp-0x40]: 05308F2E loads r15 = [rax]
     else:
         t.raw(ARGS.get(name, ""))
-        if operation == OP_CLOSE_UI:
+        if operation in (OP_END_OF_PASS, OP_CLOSE_UI):
             t.raw("65488b042558000000")        # mov rax, gs:[58h]
             t.rel("8b0d", ANYPS5_TLS_INDEX_RVA)  # mov ecx, [title TLS index]
             t.raw("488b14c8" "4881c240130000")  # rdx = TLS block + 0x1340 (fs:0 view)

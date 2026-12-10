@@ -11,7 +11,7 @@ Checks on the combined attach of the baseline PE (independent ELF literals):
    default clear 0xFF000000 maps to (0,0,0,1).
 3. Each window holds ``jmp thunk`` + NOPs; everything else in 05308C40..05309720 is stock.
 4. Unicorn runs every cut thunk with a stub export (codes 1 / 0): arguments (rdi = image,
-   esi = op / mode, rdx/rcx/r8 = stock operands, K7 rdx = TLS + 0x1340 through gs:[58h] and the
+   esi = op / mode, rdx/rcx/r8 = stock operands, K5/K7 rdx = TLS + 0x1340 through gs:[58h] and the
    title TLS index), rsp 8 mod 16 at the export, callee-saved registers kept, the rejoin reached on
    success and the thunk's ud2 on a refusal. K2a stores the token at [rbp-0x40] and returns
    rax = rbp-0x40 at 05308F26.
@@ -253,7 +253,7 @@ def check_cuts(staged):
                     assert (ev["edx"], ev["rcx"]) == (0xC0C0, 0x5150), (name, ev)
                 if name == "K8b":
                     assert ev["rcx"] == 0x5150, (name, ev)
-                if name == "K7":
+                if name in ("K5", "K7"):
                     assert ev["edx"] == x["tls"], (name, hex(ev["edx"]), hex(x["tls"]))
             if code_value == 0:
                 assert trap is not None and not finished, (name, "refusal must stop at the thunk ud2")

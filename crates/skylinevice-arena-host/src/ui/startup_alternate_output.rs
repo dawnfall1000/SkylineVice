@@ -5,11 +5,21 @@
 //! The callback begins the frame (05308C5F, native non-admitted begin), publishes the rotating
 //! constants / post-admission / decoration / skin work through their entry cuts, sets the pass
 //! mode 0xBB (K0, the shared frame-mode owner), activates its camera stock (05308D65), binds and
-//! clears the output (K2, the shared attachment owner with the title clear colour), draws the
-//! ordered-UI records with order >= 10000 through the stock walk 053092F7..05309373 (record draw
-//! virtuals are the same native ordered-UI owners the regular route reaches from 018E4600), closes
-//! the UI scope and publishes the direct primary write (K7), and tail-jumps to the shared frame end
-//! (01A1E520: finish mode 01A1E551, finish and present 01A1E599).
+//! clears the output (K2), draws the ordered-UI records with order >= 10000 through the stock walk
+//! 053092F7..05309373 (record draw virtuals are the same native ordered-UI owners the regular route
+//! reaches from 018E4600), closes the UI scope and composites (K7), and tail-jumps to the shared
+//! frame end (01A1E520: finish mode 01A1E551, finish and present 01A1E599).
+//!
+//! Output structure (orchestrator r436 decision 2): stock binds the console primary and draws the
+//! UI straight into it. Natively the route uses the regular route's structure: K2 binds the
+//! offscreen colour (+ depth) the regular tail selects in the current transient mode (mode 0: the
+//! regular targets of 05307B86/05307ECE; mode 1: the published scene colour [0BF1A5C0] with the
+//! stock scene depth, which the callback's rbx already equals) through the shared attachment owner,
+//! clears it with the title colour [AFAD5D8] (the primary gets the regular preclear to 0), the
+//! records draw into it through the unchanged ordered-UI owners, and K7 composites it into the
+//! primary with the regular composite owner (`regular_output(image, Some(colour), tls)`, the
+//! 0113D213 path). The composite blends ONE / ONE_MINUS_SRC_ALPHA over the zero preclear, so the
+//! SDR image equals stock (clear colour + UI records, no scene).
 //!
 //! Every operation enters through [`skylinevice_alternate_output`] from a byte-checked thunk
 //! (`tools/title-startup/installers/ui/attach_ps5_alternate_output.py`). Return 1 continues at the
@@ -32,7 +42,7 @@ pub(crate) mod op {
     pub const ATTACHMENTS: u32 = 1;
     /// K3 053090BC: HDR / secondary second target (block O). Logs and skips.
     pub const SECOND_TARGET: u32 = 2;
-    /// K5 053092AE: `011EE4D0(0, 8)` end of the UI pass.
+    /// K5 053092AE: `011EE4D0(0, 8)` end of the UI pass. p0 = title TLS pointer.
     pub const END_OF_PASS: u32 = 3;
     /// K7 053093BE: p0 = title TLS pointer (`TLS + 0x1340`).
     pub const CLOSE_UI: u32 = 4;
@@ -119,7 +129,7 @@ unsafe fn dispatch(image: *mut u8, operation: u32, p: [usize; 3]) -> Result<u32>
                 byte(sv_core::sym!("ArenaAttachGlobal1232"))));
             Ok(1)
         }
-        op::END_OF_PASS => unsafe { end_of_pass(image) }.map(|()| 1),
+        op::END_OF_PASS => unsafe { end_of_pass(image, p[0] as *const u8) }.map(|()| 1),
         op::CLOSE_UI => unsafe { close_ui(image, p[0] as *const u8) }.map(|()| 1),
         op::HDR_BLEND => {
             observe_once("alternate output refusal", 0x0530_9677, || format!(
@@ -147,14 +157,41 @@ unsafe fn dispatch(image: *mut u8, operation: u32, p: [usize; 3]) -> Result<u32>
     }
 }
 
-/// K2 05308F72..05309092: bind the selected colour (native primary token after K2a) and depth,
-/// clear to the title colour `[AFAD5D8]`, open the UI scope and set the bound flag.
-unsafe fn attachments(image: *mut u8, color: usize, depth: usize, hdr: u8) -> Result<()> {
+/// The offscreen colour/depth pair the regular tail selects in the current transient mode
+/// (`skylinevice_record_regular_attachments` arms): mode 0 the regular targets (05307B86 colour,
+/// 05307ECE depth), mode 1 the published scene colour `[0BF1A5C0]` (scene attachment 7) with the
+/// stock scene depth (the callback's rbx, computed at 05308E6D..05308E9D like 0113CA7F..CAAF).
+unsafe fn offscreen_selection(image: *const u8, stock_depth: usize) -> Result<(usize, usize)> {
+    let mode = unsafe { image.add(sv_core::sym!("RetailTransientRendererMode") + SHIFT).read() };
+    match mode {
+        0 => {
+            let targets = super::REGULAR_TARGETS.lock().ok().context("regular attachment lock poisoned")?;
+            let color = targets[0].as_ref().with_context(|| format!(
+                "alternate output has no offscreen UI colour in transient mode 0: the regular colour 05307B86 \
+                 is not live (released by the handoff drain 0113D58D?); stock depth {stock_depth:#x}"))?;
+            let depth = targets[1].as_ref().context("alternate output: regular colour without its regular depth 05307ECE")?;
+            Ok((color.binding().title, depth.binding().title))
+        }
+        1 => {
+            let color = unsafe { image.add(sv_core::sym!("OutputMode1SceneColorTargetImageOperand24") + SHIFT).cast::<usize>().read_unaligned() };
+            ensure!(color != 0, "alternate output: transient mode 1 without the published scene colour [0BF1A5C0]");
+            Ok((color, stock_depth))
+        }
+        mode => bail!("alternate output in unknown transient mode {mode}"),
+    }
+}
+
+/// K2 05308F72..05309092: stock binds r15 (the console primary, the native primary token after
+/// K2a) and rbx and clears to `[AFAD5D8]`. Natively: bind the regular route's offscreen UI colour
+/// and depth through the shared attachment owner, clear it to the title colour, open the UI scope
+/// and set the bound flag.
+unsafe fn attachments(image: *mut u8, stock_color: usize, stock_depth: usize, hdr: u8) -> Result<()> {
     let packed = unsafe { image.add(sv_core::sym!("RetailAlternateOutputClearRgba8") + SHIFT).cast::<u32>().read_unaligned() };
     let clear = unpack_clear_rgba8(packed);
-    ensure!(color != 0,
-        "alternate output selected no colour target (r15 = 0, depth {depth:#x}, HDR {hdr}): stock binds no colour; \
-         the selected-colour owner (K2a 05308F15) refused or the HDR arm selected an empty slot");
+    ensure!(stock_color == super::startup_arena_regular_composition::regular_primary_token(),
+        "alternate output selected colour {stock_color:#x} is not the primary (HDR {hdr}: the HDR arm [0BF1A5B0] has \
+         no native owner; K2a refused when 0)");
+    let (color, depth) = unsafe { offscreen_selection(image, stock_depth) }?;
     unsafe { super::record_regular_attachments_with_clear(image, color, depth, clear) }?;
     let output = startup_regular_ui::ui_default_output()?;
     let frame_key = WORKER_CONTEXT.with_borrow_mut(|context| -> Result<_> {
@@ -173,19 +210,36 @@ unsafe fn attachments(image: *mut u8, color: usize, depth: usize, hdr: u8) -> Re
     })?;
     unsafe { startup_regular_ui::startup_ui_context::alternate_output_bind(image as usize, color, depth) }?;
     if trace_renderer_frame(frame_key.epoch()) {
-        eprintln!("SkylineVice alternate output bound colour {color:#x}, depth {depth:#x} and cleared to {clear:?} \
-            ([AFAD5D8] = {packed:#010x}) for {frame_key:?}; UI scope open");
+        eprintln!("SkylineVice alternate output bound offscreen colour {color:#x}, depth {depth:#x} (stock primary, depth \
+            {stock_depth:#x}) and cleared to {clear:?} ([AFAD5D8] = {packed:#010x}) for {frame_key:?}; UI scope open");
     }
     Ok(())
 }
 
-/// K5 053092AE: `011EE4D0(0, 8)` for this caller. The title stores are replayed in stock order;
-/// the context work (FinishRenderPhaseComputePass, presets, IM slot restore) is the renderer's.
-unsafe fn end_of_pass(image: *mut u8) -> Result<()> {
+/// K5 053092AE: `011EE4D0(0, 8)` for this caller. Title-visible CPU effects in stock order:
+/// 1. 011EE4EB/011EE4F2: `C353120 = 0`, `A96CC44 = 1`;
+/// 2. 011EE4F9 `011FF620` with `[09C7A2DC]`: `RetailFrameBitZeroConstantSource` row float `+0x0`
+///    and `RetailFrameDirtyPhaseMasks` (`set_frame_context_float`);
+/// 3. 011EE50B `0260E610(1)` with `[09C7A2DC]`: the same at `+0xC`;
+/// 4. 011EE70C deferred quad walk: the loop itself stores nothing; each record goes to
+///    `06E38DB0`, which has no native owner (`startup_bink_ui_frame.rs`, caller
+///    ScriptDefaultTexture is not served): logged once with the count and skipped;
+/// 5. 011EE9DB tail `0260E610(0)` with `[09C7A2DC]` (an ordered-equal no-op after 3 unless it
+///    changed).
+/// The context work (presets, colour mask, constants, IM slot restore, `ctx+0x20` dirty bits) is
+/// the renderer's.
+unsafe fn end_of_pass(image: *mut u8, tls: *const u8) -> Result<()> {
+    use crate::native_renderer_context::{CameraCells, set_frame_context_float};
+    ensure!(!tls.is_null(), "missing title TLS");
     for (name, value) in END_OF_PASS_STORES {
         unsafe { image.add(va(name) + SHIFT).write(value) };
     }
     let word = |va: usize| unsafe { image.add(va + SHIFT).cast::<u32>().read_unaligned() };
+    let value = f32::from_bits(word(sv_core::sym!("RetailUiPassEndFrameFloat")));
+    let cells = CameraCells::from_image(image as usize);
+    for (offset, function) in FRAME_FLOAT_SETTERS[..2].iter().copied() {
+        unsafe { set_frame_context_float(&cells, tls as usize, offset, value, function) };
+    }
     // 011EE70C: deferred 80-byte quads of the render-thread buffer bank (sub_6E38DB0 each).
     let index = word(sv_core::sym!("RetailRenderThreadBufferIndex")) as i32;
     let (bank, count_va) = deferred_quad_bank(sv_core::sym!("RetailDeferredUiQuadBanks"), index);
@@ -194,15 +248,21 @@ unsafe fn end_of_pass(image: *mut u8) -> Result<()> {
         if count != 0 {
             observe_once("alternate output deferred quads", u64::from(count) | (index as u64) << 32, || format!(
                 "011EE4D0 deferred quad bank {bank:#x} (index {index}) holds {count} records (sub_6E38DB0 each); \
-                 not drawn on the alternate output (no native owner of 06E38DB0 here)"));
+                 no native owner of 06E38DB0 (script quad, 06E3A5AC not served): not drawn, its CPU stores not replayed"));
         }
     } else {
         observe_once("alternate output deferred quads", 0xffff_0000_0000 | u64::from(index as u32), || format!(
             "011EE4D0 render-thread buffer index {index} is outside the two deferred quad banks; not read"));
     }
+    let (offset, function) = FRAME_FLOAT_SETTERS[2];
+    unsafe { set_frame_context_float(&cells, tls as usize, offset, value, function) };
     unsafe { observe_post_hdr_records(image) };
     Ok(())
 }
+
+/// `011EE4D0`'s frame float setters in stock order: (row offset, stock function).
+pub(crate) const FRAME_FLOAT_SETTERS: [(usize, &str); 3] =
+    [(0, "011FF620"), (0xC, "0260E610(1)"), (0xC, "0260E610(0)")];
 
 /// Log once which ordered-UI records the stock walk 053092F7 will draw (order >= 10000).
 unsafe fn observe_post_hdr_records(image: *const u8) {
@@ -244,15 +304,15 @@ unsafe fn observe_post_hdr_records(image: *const u8) {
     }
     let key = drawn.iter().fold(count as u64, |key, (order, vtable)| key.rotate_left(7) ^ (*order as u64) ^ (*vtable as u64) << 20);
     observe_once("alternate output post-HDR UI records", key, || format!(
-        "bank {bank}: {count} records, {} drawn by the stock walk 053092F7 (order >= 10000) as (order, vtable ELF VA): {drawn:x?}",
+        "bank {bank}: {count} records, {} drawn by the stock walk 053092F7 into the offscreen UI colour (order >= 10000) as (order, vtable ELF VA): {drawn:x?}",
         drawn.len()));
 }
 
 /// K7 053093BE..053093D5: stock `if (+0x1222C == 1) +0x1222C = 0`; then the UI scope is closed
-/// (the regular route's D122 restore) and the direct primary write and restored camera are
-/// published (the regular route's D1FC `regular_output(image, None, tls)`). The camera is the
-/// one the callback activated at 05308D65 (`RendererStartupContextArray[idx]`, same index math
-/// as 0113D1EA).
+/// (the regular route's D122 restore) and the offscreen UI colour is composited into the primary
+/// with the restored camera (the regular route's D213 `regular_output(image, Some(colour), tls)`).
+/// The camera is the one the callback activated at 05308D65 (`RendererStartupContextArray[idx]`,
+/// same index math as 0113D1EA).
 unsafe fn close_ui(image: *mut u8, tls: *const u8) -> Result<()> {
     ensure!(!tls.is_null(), "missing title TLS");
     let flag = unsafe { startup_regular_ui::startup_ui_context::alternate_output_take_dirty(image as usize) }?;
@@ -262,7 +322,13 @@ unsafe fn close_ui(image: *mut u8, tls: *const u8) -> Result<()> {
         });
     }
     unsafe { startup_regular_ui::restore_regular_ui_attachments(image, tls) }?;
-    unsafe { regular_output(image, None, tls) }
+    let color = WORKER_CONTEXT.with_borrow(|context| -> Result<usize> {
+        let frame = context.first_frame.as_ref().context("missing alternate output frame")?;
+        let pass = frame.regular_pass.as_ref().context("missing alternate output attachments")?;
+        ensure!(!pass.color_is_primary, "alternate output pass lost its offscreen colour");
+        Ok(pass.color.as_ref().context("missing alternate output offscreen colour")?.0.binding().title)
+    })?;
+    unsafe { regular_output(image, Some(color), tls) }
 }
 
 /// Log-once selection probe at 05308C40 entry and the three queue sites (spec S8 section 1).
@@ -341,6 +407,11 @@ mod tests {
             image[cells(name)] = value;
         }
         assert_eq!((image[3], image[9]), (0, 1));
+    }
+
+    #[test]
+    fn end_of_pass_frame_floats_follow_011ee4d0() {
+        assert_eq!(FRAME_FLOAT_SETTERS, [(0, "011FF620"), (0xC, "0260E610(1)"), (0xC, "0260E610(0)")]);
     }
 
     #[test]

@@ -11597,3 +11597,4 @@ AltOutputCutK7CloseUi	site	0x053093be	23	488b80d8ffffff80b82c220100017507c6802c2
 AltOutputCutK9ImSlot	site	0x053093f1	12	0fb7053a1dc1064885c07456	r436 S8 K9 optional IM blit slot (rejoin 05309453)
 AltOutputCutK8aHdrBlend	site	0x05309677	5	e8445ac5fd	r436 S8 K8a call 02F5F0C0 BlendSeparateUiIntoHdrScene (rejoin 0530967C)
 AltOutputCutK8bHdrToPrimary	site	0x05309686	5	e8b5431f01	r436 S8 K8b call 064FDA40 TransformCompositedHdrSceneToPrimary (rejoin 0530968B)
+RetailUiPassEndFrameFloat	global	0x09c7a2dc	0		r436 S8 f32 passed in xmm0 by 011EE4D0 to 011FF620 / 0260E610 (RetailFrameBitZeroConstantSource +0x0/+0xC)
