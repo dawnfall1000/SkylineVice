@@ -521,8 +521,7 @@ mod tests {
     #[test]
     fn intern_alt_mounted_late_im_selectors() -> Result<()> {
         use super::super::startup_row180_late_im::{SELECTOR_TECHNIQUES, selector_bytes};
-        let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
-            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let file = sv_core::dump::ui_fixture_fxdb_path();
         let bytes = std::fs::read(file)?;
         let path = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
         let db = Arc::new(decode_mode_zero(
@@ -590,8 +589,7 @@ mod tests {
     /// `+C78`; the interner must resolve those, not only `&PassReadiness`.
     #[test]
     fn intern_alt_mounted_handle_keys_are_owned() -> Result<()> {
-        let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
-            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let file = sv_core::dump::ui_fixture_fxdb_path();
         let bytes = std::fs::read(file)?;
         let path = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
         let db = Arc::new(decode_mode_zero(

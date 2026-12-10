@@ -41,13 +41,6 @@ const STOCK_BLEND: [u8; 8] = [1, 5, 6, 1, 2, 6, 1, 0xf];
 const NO_DEPTH: [u8; 24] = [0; 24];
 const NO_CULL: [u8; 16] = [3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0];
 
-fn fixture_fxdb() -> Option<std::path::PathBuf> {
-    std::env::var_os("SKYLINEVICE_UI_FIXTURE_FXDB").map(Into::into).or_else(|| {
-        let default = std::path::PathBuf::from("D:/SkylineVice/target/ps5-fxdb-mounted-input.bin");
-        default.exists().then_some(default)
-    })
-}
-
 fn readiness(path: &std::path::Path) -> Result<EffectReadiness> {
     let bytes = std::fs::read(path)?;
     let name = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
@@ -443,7 +436,7 @@ fn rows(values: &[[f32; 4]]) -> Vec<u8> {
 /// colour with alpha * factor.w (EAlpha), blended over the prior content.
 #[test]
 fn batch_vertex_ealpha_pair_draws_through_the_owner_on_the_real_device() -> Result<()> {
-    let Some(path) = fixture_fxdb() else {
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
         eprintln!("sf-hal Vulkan fixture skipped: no mounted FXDB");
         return Ok(());
     };
@@ -467,7 +460,7 @@ fn batch_vertex_ealpha_pair_draws_through_the_owner_on_the_real_device() -> Resu
 /// (the menu depth key disables both tests).
 #[test]
 fn batch_vertex_pair_draws_with_the_combined_regular_depth_attached() -> Result<()> {
-    let Some(path) = fixture_fxdb() else {
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
         eprintln!("sf-hal Vulkan fixture skipped: no mounted FXDB");
         return Ok(());
     };
@@ -491,7 +484,7 @@ fn batch_vertex_pair_draws_with_the_combined_regular_depth_attached() -> Result<
 /// position. Output colour = colour * mul + add, alpha * factor.w.
 #[test]
 fn batch_vertex_cxform_pair_draws_through_the_owner_on_the_real_device() -> Result<()> {
-    let Some(path) = fixture_fxdb() else {
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
         eprintln!("sf-hal Vulkan fixture skipped: no mounted FXDB");
         return Ok(());
     };
@@ -525,7 +518,7 @@ fn batch_vertex_cxform_pair_draws_through_the_owner_on_the_real_device() -> Resu
 /// owner, same cxform rows and fixed state as the stock menu draw.
 #[test]
 fn complex_mesh_shaped_cxform_batch_draws_through_the_owner() -> Result<()> {
-    let Some(path) = fixture_fxdb() else {
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
         eprintln!("sf-hal complex-mesh fixture skipped: no mounted FXDB");
         return Ok(());
     };
@@ -611,7 +604,7 @@ fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
         eprintln!("sf-hal stock replay skipped: SKYLINEVICE_SF_BATCH_DUMP (stock r5 capture dir) not set");
         return Ok(());
     };
-    let Some(path) = fixture_fxdb() else { anyhow::bail!("stock replay needs the mounted FXDB") };
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else { anyhow::bail!("stock replay needs the mounted FXDB") };
     let ready = readiness(&path)?;
     let events = std::fs::read_to_string(capture.join("events.jsonl"))?;
     let dump = events
@@ -725,7 +718,7 @@ const MENU_SELECTORS: [(u32, u32, u32, &str, &str, u32, u32); 3] = [
 
 #[test]
 fn every_menu_selector_resolves_and_plans_from_the_engine_chain() -> Result<()> {
-    let (Some(path), Some(elf)) = (fixture_fxdb(), Elf::open()) else { return Ok(()) };
+    let (Some(path), Some(elf)) = (sv_core::dump::ui_fixture_fxdb_for_test(), Elf::open()) else { return Ok(()) };
     let ready = full_readiness(&path)?;
     let bytes = ready.catalog().bytes();
     for (selector, key, row, effect, technique_name, vs, ps) in MENU_SELECTORS {
@@ -778,7 +771,7 @@ fn every_menu_selector_resolves_and_plans_from_the_engine_chain() -> Result<()> 
 /// technique range must be refused.
 #[test]
 fn bound_pass_identity_is_not_a_technique_ordinal_search() -> Result<()> {
-    let Some(path) = fixture_fxdb() else { return Ok(()) };
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else { return Ok(()) };
     let ready = full_readiness(&path)?;
     let base = ready.effect("scaleform_shaders_base").context("base")?;
     let base2 = ready.effect("scaleform_shaders_base2").context("base2")?;
@@ -811,7 +804,7 @@ fn r93_dumped_menu_batch_replays_to_the_stock_backdrop() -> Result<()> {
         eprintln!("r93 replay skipped: SKYLINEVICE_SF_BATCH_STOCK (svtrace-stock2/cap-001-flip3000) not set");
         return Ok(());
     };
-    let Some(path) = fixture_fxdb() else { anyhow::bail!("r93 replay needs the mounted FXDB") };
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else { anyhow::bail!("r93 replay needs the mounted FXDB") };
     let ready = readiness(&path)?;
     let (w, h, before) = png_rgba(&capture.join("images/112008.png"))?;
     let (_, _, after) = png_rgba(&capture.join("images/112020.png"))?;

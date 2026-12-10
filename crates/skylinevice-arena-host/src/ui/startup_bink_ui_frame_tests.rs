@@ -10,13 +10,6 @@ use crate::startup_effect_db::{MountedMember, decode_mode_zero};
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_output::startup_bink_script_effect::{BINK_SCRIPT_VERTEX_WORDS, BinkScriptOutputFormats, recipe_order};
 
-fn fixture_fxdb() -> Option<std::path::PathBuf> {
-    std::env::var_os("SKYLINEVICE_UI_FIXTURE_FXDB").map(Into::into).or_else(|| {
-        let default = std::path::PathBuf::from("D:/SkylineVice/target/ps5-fxdb-mounted-input.bin");
-        default.exists().then_some(default)
-    })
-}
-
 fn readiness(path: &std::path::Path) -> Result<EffectReadiness> {
     let bytes = std::fs::read(path)?;
     let name = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
@@ -158,7 +151,7 @@ fn callers_are_identified_by_their_return_words() {
 
 #[test]
 fn only_pass_one_is_admitted_and_it_links_the_three_engine_fields() -> Result<()> {
-    let Some(path) = fixture_fxdb() else {
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
         eprintln!("bink_script_im route skipped: no mounted FXDB");
         return Ok(());
     };
@@ -264,7 +257,7 @@ fn lowered_pass_draws_with_the_regular_depth_bound() -> Result<()> {
 }
 
 fn draw_fixture(with_depth: bool) -> Result<()> {
-    let Some(path) = fixture_fxdb() else {
+    let Some(path) = sv_core::dump::ui_fixture_fxdb_for_test() else {
         eprintln!("bink_script_im Vulkan fixture skipped: no mounted FXDB");
         return Ok(());
     };
