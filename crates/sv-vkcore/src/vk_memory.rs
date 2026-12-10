@@ -909,9 +909,10 @@ mod tests {
         let _d = ranges.allocate(64, 1).unwrap();
         ranges.free(a, 1024);
         ranges.free(c, 2048);
-        // A small request must take the smaller hole, leaving the 2048 hole whole.
+        // Holes: [0,1024), [1088,3136) and the tail [3200,4096). Best fit takes the tail (896),
+        // never the 2048 hole.
         let small = ranges.allocate(512, 1).unwrap();
-        assert!(small < 1024);
+        assert!(!(c..c + 2048).contains(&small), "best fit split the 2048 hole at {small}");
         assert!(ranges.largest_free() >= 2048);
     }
 
