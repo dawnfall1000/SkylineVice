@@ -45,19 +45,29 @@ pub(crate) fn lower_linked(
     mirrors: &crate::varying_link::Mirrors,
 ) -> Result<Lowered> {
     let quad = opts.fragment_quad_control && input.stage == Stage::Pixel && !input.wave32;
-    let attempt = |reduce: bool| {
+    let attempt = |reduce: bool, per_invocation: bool| {
+        // r388 follow-up 3: the per-invocation scalar model of the EXEC planner (thread-scoped, restored on drop)
+        let _model = crate::exec::PerInvocationScalars::enable(per_invocation);
         let first = lower_impl(input, opts, reflection, false, mirrors, reduce);
         // Do not change any successful baseline variant, even if the caller opts in. A quad schedule
         // is a recovery path for an otherwise unsupported fragment, not a new preferred wave model.
         if first.is_err() && quad { lower_impl(input, opts, reflection, true, mirrors, reduce) } else { first }
     };
-    let baseline = attempt(false);
-    // r388: only a program the stock lowering refuses is retried with its Wave64 reduction idioms rewritten as
-    // native subgroup reductions (`wave::reduce`); a program that already lowers keeps its exact lowering.
-    if baseline.is_err() && decode(input.code).is_ok_and(|p| crate::wave::reduce::has_candidate(&p)) {
-        return attempt(true);
+    let baseline = attempt(false, false);
+    if baseline.is_ok() {
+        return baseline;
     }
-    baseline
+    // r388: only a program the stock lowering refuses is retried, first with its wave reduction idioms rewritten as
+    // native subgroup reductions (`wave::reduce`), then also under the per-invocation scalar model; a program that
+    // already lowers keeps its exact lowering.
+    let reduce = decode(input.code).is_ok_and(|p| crate::wave::reduce::has_candidate(&p));
+    if reduce {
+        let r = attempt(true, false);
+        if r.is_ok() {
+            return r;
+        }
+    }
+    attempt(reduce, true)
 }
 
 fn lower_impl(

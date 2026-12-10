@@ -71,7 +71,61 @@ fn covers(runs: &[(u32, u32)], r: u32) -> bool {
     runs.iter().any(|&(f, c)| (f..f.saturating_add(c)).contains(&r))
 }
 
+/// r388 (per-invocation scalar model): `v_cndmask_b32` at `j` selects on a lane mask built in the same epoch
+/// (`start..j`) from `v_cmp*` (not cmpx) results and scalar mask algebra over them, EXEC and constants (gg
+/// 0x4ec/0x4f4 compares, 0x51c `s_or_b32 vcc_lo, vcc_hi, vcc_lo`, 0x528 SDWA `v_cndmask_b32 v5, 0, 1`). Every lane
+/// active in the epoch sees the same mask bit when the compares' operands are uniform (checked by the caller on the
+/// returned compare indices), so it takes the same side.
+fn uniform_select(prog: &Program, start: usize, j: usize) -> Result<Vec<usize>, String> {
+    let d = &prog.ins[j];
+    let mask = match d.enc {
+        Enc::VOP2 if d.dpp_sdwa().is_none_or(|(t, _)| t == 249) => crate::ctx::VCC,
+        Enc::VOP3 if d.w[0] & 0xff00 == 0 && d.w[1] >> 29 == 0 => d.vop3_src_raw(2),
+        _ => return Err(format!("{} at {:#x}: unsupported select form", d.name, d.pc)),
+    };
+    let mut out = vec![];
+    uniform_mask(prog, start, j, mask, 0, &mut out).map_err(|e| format!("select of {} at {:#x}: {e}", d.name, d.pc))?;
+    Ok(out)
+}
+
+/// Lane mask SGPR `mask` read at `at`: defined in `start..at` by compares and mask algebra (see `uniform_select`).
+fn uniform_mask(prog: &Program, start: usize, at: usize, mask: u32, depth: u32, out: &mut Vec<usize>) -> Result<(), String> {
+    if mask == crate::ctx::EXEC {
+        return Ok(()); // all-ones over the lanes active in the epoch
+    }
+    if mask > crate::ctx::VCC + 1 || depth > 16 {
+        return Err(format!("mask s{mask} is not an SGPR mask of the epoch"));
+    }
+    let Some(k) = (start..at).rev().find(|&k| regs::access(&prog.ins[k]).is_none_or(|a| a.writes_s(mask))) else {
+        return Err(format!("mask s{mask} is not defined in the read's EXEC epoch"));
+    };
+    let c = &prog.ins[k];
+    if c.name.starts_with("v_cmp_") && matches!(c.enc, Enc::VOPC | Enc::VOP3) && c.dpp_sdwa().is_none_or(|(t, _)| t == 249) {
+        out.push(k);
+        return Ok(());
+    }
+    let algebra = matches!(c.enc, Enc::SOP2)
+        && ["s_and_b", "s_or_b", "s_xor_b", "s_andn2_b", "s_orn2_b", "s_nand_b", "s_nor_b", "s_xnor_b"].iter().any(|p| c.name.starts_with(p))
+        || matches!(c.enc, Enc::SOP1) && ["s_not_b", "s_mov_b"].iter().any(|p| c.name.starts_with(p));
+    if !algebra {
+        return Err(format!("mask s{mask} is written by {} at {:#x}, not a lane compare or mask algebra", c.name, c.pc));
+    }
+    let srcs: &[u32] = if c.enc == Enc::SOP2 { &[c.w[0] & 0xff, (c.w[0] >> 8) & 0xff] } else { &[c.w[0] & 0xff] };
+    for &raw in srcs {
+        match crate::decode::src9(raw, c.lit()) {
+            Ok(crate::decode::Src::S(r)) => uniform_mask(prog, start, k, r, depth + 1, out)?,
+            Ok(crate::decode::Src::K(..)) => {}
+            _ => return Err(format!("mask operand of {} at {:#x} is not a mask SGPR or constant", c.name, c.pc)),
+        }
+    }
+    Ok(())
+}
+
 fn uniform(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, seen: &mut BTreeSet<(usize, u32)>) -> Result<(), String> {
+    uniform_sel(prog, start, at, reg, depth, seen, false)
+}
+
+fn uniform_sel(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, seen: &mut BTreeSet<(usize, u32)>, select: bool) -> Result<(), String> {
     if !seen.insert((at, reg)) {
         return Ok(());
     }
@@ -83,13 +137,24 @@ fn uniform(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, seen: 
         return Err(format!("v{reg} reaches the read from the stage entry (per-lane hardware input)"));
     };
     let d = &prog.ins[j];
-    if !lane_local(d) {
+    let mut compare = vec![];
+    if select && d.name == "v_cndmask_b32" {
+        compare = uniform_select(prog, start, j)?;
+    } else if !lane_local(d) {
         return Err(format!("v{reg} is defined by {} at {:#x}, not a lane-local function of explicit operands", d.name, d.pc));
     }
     let a = regs::access(d).ok_or_else(|| format!("register model does not know {} at {:#x}", d.name, d.pc))?;
     for r in 0..256 {
         if a.reads_v(r) {
-            uniform(prog, start, j, r, depth + 1, seen)?;
+            uniform_sel(prog, start, j, r, depth + 1, seen, select)?;
+        }
+    }
+    for k in compare {
+        let c = regs::access(&prog.ins[k]).ok_or_else(|| "register model does not know the compare".to_string())?;
+        for r in 0..256 {
+            if c.reads_v(r) {
+                uniform_sel(prog, start, k, r, depth + 1, seen, select)?;
+            }
         }
     }
     Ok(())
@@ -110,6 +175,48 @@ pub(crate) fn proven_for_planner(prog: &Program, expand: Option<usize>, at: usiz
         None => entry_start(prog, true),
     };
     prove_first_lane(prog, start, at).is_ok()
+}
+
+/// r388 same-epoch rule (orchestrator diagnosis, TL_PS_PBR_MATERIAL_STANDARD 0x384..0x3c4): the read VGPR's
+/// backward slice is lane-local VALU with scalar/constant leaves (SDWA with S0/S1 SGPR sources included), and every
+/// definition of the slice lies in the read's EXEC epoch: after the last EXEC write, branch and branch target
+/// (label) before the read. Every lane active at the read was active at each definition and computed the same
+/// value from the same wave-uniform scalars, so the first active lane's value is each active invocation's own
+/// value (any lane partition). The old rule (`prove_first_lane` from the stage entry) is the special case of an
+/// epoch that starts at the entry. Invocations INACTIVE at the read would keep a stale VGPR in the projected
+/// model, so the callers (EXEC planners) additionally require every invocation active at the read.
+pub(crate) fn prove_same_epoch(prog: &Program, at: usize) -> Result<(), String> {
+    prove_same_epoch_sel(prog, at, false)
+}
+
+/// As [`prove_same_epoch`]; `select` (per-invocation scalar model only) also admits `v_cndmask_b32` whose lane
+/// mask is a compare of the same epoch over scalars/constants/uniform VGPRs (tl 0x438 / 0x454 / 0x458).
+pub(crate) fn prove_same_epoch_sel(prog: &Program, at: usize, select: bool) -> Result<(), String> {
+    let i = &prog.ins[at];
+    if i.name != "v_readfirstlane_b32" || i.enc != Enc::VOP1 || i.nw != 1 {
+        return Err("only the plain VOP1 v_readfirstlane_b32 form is proven".into());
+    }
+    let src = i.w[0] & 0x1ff;
+    if src < 256 {
+        return Err("source is not a VGPR".into());
+    }
+    let mut floor = 0;
+    for (j, x) in prog.ins.iter().enumerate() {
+        let branch = x.enc == Enc::SOPP && (x.name.starts_with("s_cbranch") || x.name == "s_branch");
+        if branch {
+            if j < at {
+                floor = floor.max(j + 1);
+            }
+            if let Some(t) = prog.index_of(x.branch_target()).filter(|&t| t <= at) {
+                floor = floor.max(t);
+            }
+        }
+        if j < at && (matches!(x.name, "s_setpc_b64" | "s_swappc_b64") || exec_effect(x) != ExecEffect::None) {
+            floor = floor.max(j + 1);
+        }
+    }
+    uniform_sel(prog, floor, at, src - 256, 0, &mut BTreeSet::new(), select)
+        .map_err(|e| format!("{e} (same-epoch slice from {:#x})", prog.ins.get(floor).map_or(0, |x| x.pc)))
 }
 
 /// Prove that `v_readfirstlane_b32` at `at` reads a wave-uniform value that every invocation holds. `Err` is
@@ -152,6 +259,62 @@ mod tests {
         // weathering VS 0-6954 @0x7c..0xac: v6 = cvt(s9); rcp_iflag; mul 0x4f7ffffe; cvt_u32; readfirstlane
         let p = prog(&[0x7e0c_0c09, 0x7e0c_5706, 0x100c_0cff, 0x4f7f_fffe, 0x7e0c_0f06, 0x7ed6_0506, 0xbf81_0000]);
         assert_eq!(prove_first_lane(&p, 0, 4), Ok(()));
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x384..0x3c4 verbatim: `s_mov_b32 exec_lo, vcc_lo`;
+    /// v56 = 0; s_buffer_load s[62:63]; v5 = s63 - s62 and v0 = s62 * s63 (SDWA, S0/S1 SGPR sources); ...;
+    /// v_readfirstlane s63, v0; v_readfirstlane s72, v5.
+    const TL_EPOCH: [u32; 15] = [
+        0xbefe036a, 0x7e700280, 0xf4240fa4, 0xfa000034, 0xbf8cc07f, 0x080a7cf9, 0x8686063f, 0x10007ef9, 0x8686063e,
+        0xbe86037c, 0xb07c0000, 0xf4041a82, 0xfa000128, 0xd5410106, 0x00fa0b37,
+    ];
+
+    fn tl_epoch(extra: &[u32]) -> Program {
+        let mut w = TL_EPOCH.to_vec();
+        w.extend_from_slice(extra);
+        w.extend([0xbf81_0000]);
+        prog(&w)
+    }
+
+    #[test]
+    fn tiled_lighting_same_epoch_scalar_sdwa_reads_are_uniform() {
+        // + 0x3c0 v_readfirstlane_b32 s63, v0; 0x3c4 v_readfirstlane_b32 s72, v5 (the words of tl.bin)
+        let p = tl_epoch(&[0x7e7e0500, 0x7e900505]);
+        let (r0, r1) = (p.ins.len() - 3, p.ins.len() - 2);
+        assert_eq!(p.ins[r1].name, "v_readfirstlane_b32");
+        assert_eq!(prove_same_epoch(&p, r0), Ok(()));
+        assert_eq!(prove_same_epoch(&p, r1), Ok(()));
+        // the old entry rule refuses: the EXEC write at 0x384 precedes the read
+        assert!(prove_first_lane(&p, 0, r1).unwrap_err().contains("EXEC"));
+    }
+
+    #[test]
+    fn same_epoch_refuses_exec_write_between_definition_and_read() {
+        // s_mov_b32 exec_lo, vcc_lo between the SDWA definitions and the read
+        let p = tl_epoch(&[0xbefe036a, 0x7e900505]);
+        assert!(prove_same_epoch(&p, p.ins.len() - 2).unwrap_err().contains("same-epoch"));
+        // a per-lane VGPR leaf (v_mov_b32 v5, v1 instead of the SDWA scalar subtract) stays refused
+        let mut w = TL_EPOCH.to_vec();
+        w[5] = 0x7e0a_0301;
+        w[6] = 0x7e00_0000; // v_nop (keeps the word count)
+        w.extend([0x7e900505, 0xbf81_0000]);
+        let p = prog(&w);
+        assert!(prove_same_epoch(&p, p.ins.len() - 2).is_err());
+    }
+
+    /// TL 0x400..0x458 (the arm body after the 0x3fc execz skip): the slice of `v_readfirstlane_b32 s7, v6` goes
+    /// through `v_cndmask_b32 v6, s107, v6` selecting on the SDWA compare `v_cmp_neq_f32 vcc, -1, s7` (0x438).
+    #[test]
+    fn select_on_a_scalar_compare_is_uniform_only_with_select() {
+        let p = prog(&[
+            0x7e0002ff, 0xc47a0000, 0xf40c0201, 0xfa000780, 0xf40c0401, 0xfa0011a0, 0xbf8cc07f, 0xf0000108, 0x00020414,
+            0xf0000108, 0x00040514, 0xf40001de, 0xfa000930, 0xbf8cc07f, 0x7c1a0ef9, 0x868600f3, 0x7e0c0207, 0xf4001ade,
+            0xfa00074c, 0xbe86037e, 0xbf8cc07f, 0x020c0c6b, 0x7e0e0506, 0xbf810000,
+        ]);
+        let at = p.ins.len() - 2;
+        assert_eq!(p.ins[at].name, "v_readfirstlane_b32");
+        assert!(prove_same_epoch(&p, at).is_err(), "cndmask is not lane-local without the select rule");
+        assert_eq!(prove_same_epoch_sel(&p, at, true), Ok(()));
     }
 
     #[test]
