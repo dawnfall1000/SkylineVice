@@ -16,6 +16,8 @@ fn main() -> anyhow::Result<()> {
         // r47-n1: extracted `*.sga` blobs (lower_all inputs) carry the code after their header
         let code = if f.ends_with(".sga") { sv_shader::harness::sga::Sga::parse(&bytes)?.code.to_vec() } else { bytes };
         let mut p = decode_program_general(&code)?;
+        // r388: WAVE_PERINV=1 probes under the per-invocation scalar model (the lowering's last retry)
+        sv_shader::wave::set_per_invocation_scalars(std::env::var_os("WAVE_PERINV").is_some());
         // r388: WAVE_REDUCE=1 probes the program after the Wave64 reduction idiom rewrite (the lowering's retry)
         if std::env::var_os("WAVE_REDUCE").is_some() {
             match sv_shader::wave::reduce_rewrite(&mut p) {

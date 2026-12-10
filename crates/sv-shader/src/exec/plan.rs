@@ -49,6 +49,32 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[path = "wqm32.rs"]
 pub(crate) mod wqm32;
 
+thread_local! {
+    /// r388 per-invocation scalar model (orchestrator decision, follow-up 3): set only by the lowering's retry after
+    /// the existing model refused (`driver::lower_linked`), so programs that lower today are untouched.
+    static PER_INVOCATION_SCALARS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the per-invocation scalar model is enabled on this thread.
+pub(crate) fn per_invocation_scalars() -> bool {
+    PER_INVOCATION_SCALARS.with(|c| c.get())
+}
+
+/// Enable the per-invocation scalar model on this thread until the guard drops.
+pub(crate) struct PerInvocationScalars(bool);
+
+impl PerInvocationScalars {
+    pub(crate) fn enable(on: bool) -> Self {
+        Self(PER_INVOCATION_SCALARS.with(|c| c.replace(on)))
+    }
+}
+
+impl Drop for PerInvocationScalars {
+    fn drop(&mut self) {
+        PER_INVOCATION_SCALARS.with(|c| c.set(self.0));
+    }
+}
+
 /// What a predicated branch tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CondSrc {
@@ -268,6 +294,8 @@ struct Walker<'p> {
     live: Vec<Bits>,
     wqm: Option<WqmSpan>,
     allow_quad_loops: bool,
+    /// r388: per-invocation scalar model (`per_invocation_scalars`)
+    per_inv: bool,
     wave32: bool,
     bdd: Bdd,
     e0: u32,
@@ -497,6 +525,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         live,
         wqm,
         allow_quad_loops,
+        per_inv: per_invocation_scalars(),
         wave32,
         bdd,
         e0,
@@ -2166,12 +2195,20 @@ impl Walker<'_> {
         let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && (uv_has(&st.uv, (i.w[0] & 0x1ff) - 256) || (uv_has(&st.ua, (i.w[0] & 0x1ff) - 256) && st.exec == st.ua_exec));
         // r388: same-EXEC-epoch scalar-only slice (`wave::uniform::prove_same_epoch`); every invocation active at the
         // read (EXEC proven all-ones, outside arms and per-lane loops), so no invocation keeps a stale source VGPR
+        // Per-invocation scalar model (r388 follow-up 3): inside a predicated arm, every invocation that reaches the
+        // read (`reach`: the arm's own invocations) must be active at it; the SGPR copy of the others is untouched
+        // (arm-gated write), and the slice may select on a same-epoch compare of scalars.
+        let all_reaching_active = if self.per_inv {
+            let off = self.bdd.not(st.exec);
+            self.bdd.and(self.reach, off) == FALSE
+        } else {
+            st.exec == TRUE && arm.id.is_none()
+        };
         let epoch_uniform = i.name == "v_readfirstlane_b32"
             && !waterfall_head
-            && st.exec == TRUE
-            && arm.id.is_none()
+            && all_reaching_active
             && self.loop_stack.is_empty()
-            && crate::wave::uniform_same_epoch(self.prog, idx).is_ok();
+            && crate::wave::uniform_same_epoch_sel(self.prog, idx, self.per_inv).is_ok();
         let uniform_head = i.name == "v_readfirstlane_b32" && (epoch_uniform || if self.wave32 {
             self.uniform_read32(idx, st, arm)
         } else {
@@ -2202,7 +2239,10 @@ impl Walker<'_> {
                 // r49-p1: inside a single-trip waterfall every wave-uniform consumer of a waterfall value (descriptor
                 // fetch offset, resource words) runs, for each active lane, with that lane's own value
                 let waterfall_index = (i.name.starts_with("v_movrel") || in_once) && st.wf.contains(&r);
-                if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) && !waterfall_index {
+                // r388 per-invocation scalar model: a per-invocation operand makes a per-invocation access (runtime
+                // descriptor arrays are already NonUniform-decorated, `mem::bindless`); mask words stay refused
+                // (`st.words`, below)
+                if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) && !waterfall_index && !self.per_inv {
                     return Err((idx, format!("{}: wave-uniform operand s{r} differs between invocations (a per-lane predicated arm wrote it)", i.name)));
                 }
             }
@@ -2623,6 +2663,60 @@ mod tests {
         let p = prog(words);
         let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
         build(&p, end, None, false, false)
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x3f4..0x458 verbatim, the execz skip at 0x3fc retargeted
+    /// to the appended `s_endpgm`: arm opened by `v_cmpx_ne_u32 exec, 0, v4`; 0x438 SDWA `v_cmp_neq_f32 vcc, -1, s7`;
+    /// 0x440 `v_mov_b32 v6, s7`; 0x454 `v_cndmask_b32 v6, s107, v6`; 0x458 `v_readfirstlane_b32 s7, v6`.
+    const TL_ARM: [u32; 27] = [
+        0x7daa0880, 0xbefc0306, 0xbf880017, 0x7e0002ff, 0xc47a0000, 0xf40c0201, 0xfa000780, 0xf40c0401, 0xfa0011a0,
+        0xbf8cc07f, 0xf0000108, 0x00020414, 0xf0000108, 0x00040514, 0xf40001de, 0xfa000930, 0xbf8cc07f, 0x7c1a0ef9,
+        0x868600f3, 0x7e0c0207, 0xf4001ade, 0xfa00074c, 0xbe86037e, 0xbf8cc07f, 0x020c0c6b, 0x7e0e0506, 0xbf810000,
+    ];
+
+    /// PS_TexturedLit_5c439494 (dis/PS_TexturedLit_5c439494.bin) 0x7a8..0x8f8 verbatim, the branches leaving the
+    /// window (0x7b0, 0x80c, 0x8c4, 0x8dc) retargeted to the appended `s_endpgm`; contains the 0x854 Or reduction
+    /// idiom and the 0x8f8 `s_buffer_load_dwordx4 s48, s[40], off 0x40 soff vcc_lo` whose offset the arm wrote.
+    const TLIT_ARM: [u32; 87] = [
+        0x7daa0080, 0xbefc0304, 0xbf880053, 0x7c0238f9, 0x0686c280, 0x81ea4d32, 0xf4080501, 0xfa0000f0, 0x814e816a,
+        0xf4080a01, 0xfa0003c0, 0xf4080b01, 0xfa0003f0, 0x904f8532, 0x9050854d, 0x8f6a5081, 0xbe84037c, 0xb07c0000,
+        0xbf0b4f50, 0xdac40200, 0x00000000, 0xbefc0304, 0xbf8cc07f, 0x3600006a, 0x7d8a0080, 0xbf84003c, 0x7e020280,
+        0xbeea246a, 0xbf880009, 0xb07c0000, 0xdac40100, 0x00000000, 0xbefc0304, 0xbf8cc07f, 0xd76d0000, 0x01420081,
+        0xe0002000, 0x80040100, 0x8f518550, 0xbefe046a, 0x81ea514d, 0xbe8603c1, 0x83079f6a, 0xbeea287e, 0xbf8c3f70,
+        0x02380280, 0x383838fa, 0xff01111c, 0x383838fa, 0xff01121c, 0x383838fa, 0xff01141c, 0x383838fa, 0xff01181c,
+        0xd7781000, 0x0305831c, 0x3838011c, 0xbefe046a, 0x846b8007, 0x81ea6ba0, 0xd7600004, 0x00013f1c, 0xd7600005,
+        0x00017f1c, 0x836a6a4e, 0x88080504, 0xbf076aa0, 0xbf840001, 0x92066b6a, 0x87520608, 0xbf075280, 0xbf84000e,
+        0xbeea1352, 0xbec4047e, 0x8f536a81, 0x36000253, 0x7daa0080, 0xbf880008, 0x8154516a, 0xbe84037c, 0xb07c0000,
+        0x8f6a8954, 0xdac40000, 0x00000000, 0xf4280c14, 0xd4000040, 0xbf810000,
+    ];
+
+    fn plan_prog(p: &Program) -> Result<ExecPlan, Why> {
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        build(p, end, None, false, false)
+    }
+
+    #[test]
+    fn tiled_lighting_readfirstlane_in_arm_needs_the_per_invocation_model() {
+        let p = prog(&TL_ARM);
+        let at = p.index_of(0x64).unwrap();
+        assert_eq!(p.ins[at].name, "v_readfirstlane_b32");
+        let e = plan_prog(&p).unwrap_err();
+        assert!(e.1.contains("inside a per-lane predicated arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan_prog(&p).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(pl.uniform_reads.contains(&at));
+    }
+
+    #[test]
+    fn texturedlit_arm_written_load_offset_needs_the_per_invocation_model() {
+        let mut p = prog(&TLIT_ARM);
+        assert_eq!(crate::wave::reduce_rewrite(&mut p).unwrap().len(), 1);
+        let e = plan_prog(&p).unwrap_err();
+        assert!(e.1.contains("differs between invocations"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        plan_prog(&p).unwrap_or_else(|e| panic!("{e:?}"));
+        drop(_model);
+        assert!(!per_invocation_scalars(), "the guard restores the default model");
     }
 
     const CMP_VCC: [u32; 2] = [0x7c02_00ff, 0x3f80_0000]; // v_cmp_lt_f32 vcc, 1.0, v0
