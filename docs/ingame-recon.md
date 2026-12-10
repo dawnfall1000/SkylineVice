@@ -16,6 +16,8 @@ reads the save, builds the world and decides what to draw. Two consequences:
 - **No savegame parser is needed or wanted.** The save is consumed by stock title code through the
   executing base's `libSceSaveData`. A Rust `load(path) -> world state` would not be used by
   anything. The savegame work is: confirm the title reads the installed set, and fix what stops it.
+  Task `t_a185022c` therefore delivered a pre-boot acceptance check
+  (`tools/boot/verify_save_set.py`, section 3) instead of a loader; there is no loader API.
 - **No standalone renderer with a mock world, own camera or placeholder geometry.** The renderer
   is replaced at the game-core call boundary and is fed by the engine (AGENTS.md, "Choose the
   replacement boundary by subsystem"). Camera, entities and terrain arrive as engine records, not
@@ -87,33 +89,74 @@ Each folder also has `sce_sys/param.sfo`, `keystone`, and Kyty's `param.bin` (1,
 `_SaveData.bak-pre-own` (the earlier third-party save). The save tree is under gitignored
 `target/` and exists nowhere else in the repo; the original decrypted download is not kept.
 
-Format, read from the headers only (little endian):
+Container header, from the title's own reader `084047F0` (368 bytes, little endian). All five
+installed files pass every check below, including the hash, with
+`py -3.12 -B tools/boot/verify_save_set.py` (added by task `t_a185022c`):
 
-| Offset | Field | Story saves | Player / settings |
+| Offset | Field | Check in `084047F0` | User's files |
 |---|---|---|---|
-| 0x00 | magic | `ASAV` | `ASAV` |
-| 0x04 | version | 1 | 1 |
-| 0x08 | kind | 1 | 3 (player), 2 (settings) |
-| 0x0C | codec or flags | 3 | 1 |
-| 0x10 | payload offset | 0x180 | 0 (body at 0x170) |
-| 0x14 | header size | 0x170 | 0x170 |
-| 0x18 | stored payload size | 0x5BC9A / 0x9D765 / 0x9D80B | 0 |
-| 0x1C | decoded size | 0x139EF0 / 0x1DFF30 / 0x1DFF30 | file size |
-| 0x20 | Unix time | `0x6B15E0D3` = 2026-12-06 (slot 1) | same form |
-| 0x28 | UTF-16LE display name | mission name | `Player`, `Profile Settings` |
+| 0x00 | magic `ASAV` | must match | all |
+| 0x04 | version | copied | 1 |
+| 0x08 | kind | 1..10 | 1 story save, 2 settings, 3 player |
+| 0x0C | revision | must equal table `09E60828[kind-1]` = 3,1,1,1,1,1,1,1,2,1 | 3 / 1 / 1 |
+| 0x10, 0x18, 0x1C | three u32 | copied | story: 0x180, ~stored size, decoded size (0x139EF0 / 0x1DFF30); others: 0, 0, file size |
+| 0x14 | u32 | copied | 0x170 (header size) |
+| 0x20 | u64 Unix time | copied; the save list sorts by it | 2026-11-21 (slot 0), 2026-12-06 22:25:17 (autosave), 22:25:23 (slot 1) |
+| 0x28 | UTF-16LE display name, 128 units | copied | mission name |
+| 0x128 | 43 bytes, internal name | copied | `SARC0000`, `SARC0001`, `SARC0015` (autosave), `Player`, `SettingsProfileSettings` |
+| 0x153 | byte | must be 0 | 0 |
+| 0x154 | u32 | copied; same value as `SaveDataParam.user_param` | 0x9B808200 (slot 1 and autosave) |
+| 0x158 | float | copied | 20.79 (slot 0), 75.24 (slot 1, autosave); meaning not established |
+| 0x15C | u32 | copied | 0, 1, 15 = slot number (inferred from the files) |
+| 0x160 | u32 hash | Jenkins one-at-a-time, seed `0x4BF672ED`, over the 368 bytes read as signed chars with this field zeroed | matches in all five |
+| 0x164 | float | copied | 0 |
+| 0x168 | u32 | copied | stored length of the container = file size (inferred) |
+| 0x16C | 4 bytes | must be 0 | 0 |
 
-Story payloads start with the same 16 bytes (`cf 28 1e c0 fa 4d 65 55 ...`) and are about three
-times smaller than the decoded size, so the body is compressed or encrypted; the field names
-above are inferences from five files, not from the title's reader. The decoded form (`JSAV`,
+The body follows the header at 0x170. In story saves it starts with the same 16 bytes in all three
+files and is about a third of the decoded size (compressed or encrypted); nothing in this
+repository decodes it and nothing needs to: only the title reads it. The decoded form (`JSAV`,
 returned by the decrypt service) is not what the title reads and was not kept.
 
-**What is not known:** whether the title has read any of these files. The arena log has no
-save-data lines, and the Kyty log of r435b is 70 lines with none either. Of the 21
-`sceSaveData*` imports the title uses, Kyty implements 18, stubs 2 (`sceSaveDataInitialize3`,
-`sceSaveDataDeleteTransactionResource`) and lacks 1 (`sceSaveDataGetConvertProgress`)
-(`target/wk-r71-kytybound/boundary.tsv`). It is also not established which save the title enters
-after the landing screen (autosave, newest manual slot, or a new game), nor whether the world that
-loads in r435b is the saved location.
+**How the title finds the saves (static, `RunRetailSaveDirectorySearchWorker 084057E0`, story
+mode `[0E061978]=1`):**
+
+1. `sceSaveDataDirNameSearch` with user `[0E061954]`, pattern `SAVEDATA%`, sort key 3 (mtime),
+   descending, capacity `[0E061974]`, with a `SaveDataParam` array.
+2. Autosave: `sceSaveDataGetSaveDataMemory2` reads 368 bytes at offset 0 of save-data memory
+   slot 0. On failure it calls `sceSaveDataSetupSaveDataMemory2` (option 3, size 0x200000) and
+   reads again. If the header passes `084047F0`, has revision 3 and a nonzero time, it becomes list
+   entry `SARC0015` with the header's time and name. **If not, the title writes a zeroed 368-byte
+   header and an empty param over the autosave** (`sceSaveDataSetSaveDataMemory2`).
+3. Every directory `SAVEDATASARC*` except `SAVEDATASARC0015` becomes a 312-byte list entry:
+   time = `SaveDataParam.mtime`, name = `sub_title`, `+308` = `user_param`. The directories are
+   not mounted during enumeration.
+4. The list `[0E061968]` (count `[0E061970]`) is sorted newest first (`08405570`; equal times
+   have no defined order).
+
+On Kyty, `SaveDataParam.mtime` of a directory is the newest host file time below it
+(`libSaveData.cpp newest_save_time`), not the value in `param.bin`. The installer left every file
+with the install time, so both manual slots carried the same second (2026-12-08 11:13:20 UTC),
+newer than the autosave, in undefined order: the older save `Recalibration` could be listed first.
+Fixed on 2026-12-10: `verify_save_set.py --fix-mtimes` set the file times of each slot directory
+to its container's own time, in `_SaveData` and in `_SaveData.own-full`, and
+`install-decrypted-save.py` now does the same at install. The list the title will build is now
+`SARC0001` (22:25:23), `SARC0015` autosave (22:25:17), `SARC0000`.
+
+Kyty-side contract, checked by the same tool: user 1000 is the primary (non-guest) user, so the set is read from
+`_SaveData/PPSA38500/` directly (not `[users]/`); each directory has a 1,328-byte
+`sce_sys/param.bin` and an 8-byte `sce_sys/blocks.bin` in 48..16384; the memory save has
+`memory.dat` (2,097,152 bytes = the size the title sets up) and `param.bin` beside it.
+
+**What is not known:** whether the title has executed this path in a boot. The arena log has no
+save-data lines, and Kyty's own call log is off (`printf_direction` is Silent). No file of the set
+carried a time later than the install until 2026-12-10, so the title had not saved or reset the autosave. The three
+Kyty gaps named by `target/wk-r71-kytybound/boundary.tsv` (`sceSaveDataInitialize3`,
+`sceSaveDataDeleteTransactionResource`, `sceSaveDataGetConvertProgress`) are closed in the
+vendored source by patch `0001-kyty-core-hle-gaps.patch`; that inventory predates the patch. The
+title imports 17 `sceSaveData*` functions (plus 4 dialog ones) and all 17 are bound. Still open: which list entry the
+landing screen's Continue loads (the newest entry is the working assumption, not traced), and
+whether the world that loads in r435b is the saved location.
 
 **Assets.** The save references world content by engine hashes resolved from the package's RPF
 archives. The package is mounted and the title streams from it (section 4, stage 5), so the assets
@@ -158,10 +201,10 @@ a worker gets it only as a finished diagnosis.
 
 | # | Blocker | Where | Done when |
 |---|---|---|---|
-| A1 | No evidence that the title reads the save set | svtrace probes (func+4) on the title's PLT entries for `sceSaveDataMount3`/`Mount2`, `sceSaveDataDirNameSearch`, `sceSaveDataGetSaveDataMemory2`, `sceSaveDataGetParam`; Kyty side `third_party/KytyPS5/src/libs/libSaveData.cpp`, `saveDataMountSlots.h` | one boot log lists each call with directory name, user id and result |
-| A2 | Kyty gaps on the save path: `sceSaveDataInitialize3` and `sceSaveDataDeleteTransactionResource` are stubs, `sceSaveDataGetConvertProgress` is missing | same files; skill `skylinevice-kyty-hle-gap` | each is implemented, or shown unreached on the load path by A1 |
-| A3 | Metadata Kyty needs is synthesised: `param.bin` (struct `<128s128s1024sIiq32s`) and `blocks.bin` come from `param.sfo`; memory save is at `sce_sdmemory/1000/` with `param.bin` beside it | `tools/boot/install-decrypted-save.py` | A1 shows the title accepting (not rejecting or recreating) each directory; the title must not overwrite `memory.dat` with an empty autosave (keep `_SaveData.own-full` as the restore source) |
-| A4 | Which save the session enters is unknown; the input script only presses Cross | `tools/boot/input-advance-landing.txt`; frontend flow in `docs/engine/ps5-main-menu-content.md`, script engine in `docs/engine/ps5-rage-script-engine.md` | the path landing -> story session is mapped statically (which script/native picks autosave vs slot), and the input script selects the user's save deterministically |
+| A1 | No runtime evidence that the title reads the save set (the static path is in section 3) | probe sites from `docs/history/ps5-retail-save-provider-r55.md`: search result at `08405A27`, receipt `[0E06197C]`, error `[0E061958]`, count `[0E061970]`; Kyty side `third_party/KytyPS5/src/libs/libSaveData.cpp` | one boot log shows count 3 and no error |
+| A2 | **Closed.** The three Kyty save-library gaps are implemented by patch `0001` (section 3) | - | - |
+| A3 | **Closed statically.** Metadata and headers satisfy Kyty and the title's reader; run `py -3.12 -B tools/boot/verify_save_set.py` before a boot (exit 0 = accepted). Restore source: `_SaveData.own-full` | `tools/boot/verify_save_set.py`, `install-decrypted-save.py` | after a boot the tool still reports the three story entries (the title did not zero the autosave) |
+| A4 | The list order is now deterministic (slot 1 newest, section 3). Which entry Continue loads is not traced; the input script only presses Cross | `tools/boot/input-advance-landing.txt`; consumers of list `[0E061968]`; frontend flow in `docs/engine/ps5-main-menu-content.md` | the path landing -> story session is mapped statically and the boot enters `Blood Sweat and Gear` |
 | A5 | User identity: save calls are keyed by Kyty's user `0x3e8`; an invented id already broke `sceUserServiceGetGamePresets` once | `crates/sv-input`, Kyty patch `0009`, `docs/howto/input-native-abi.md` | A1 shows user id `0x3e8` on every save call |
 | A6 | The save tree lives only under `target/` | `target/kyty-run/_SaveData*` | documented restore step, or a private copy outside `target/` (never in git) |
 | A7 | Proof that the loaded world is the saved one | title state after load: player position and mission name read through svtrace from the title's own globals | the reported position/mission matches `Blood Sweat and Gear` rather than a new-game start |
