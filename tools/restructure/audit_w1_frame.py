@@ -9,7 +9,6 @@ arch-rust's census.py: explicit imports, qualified paths, and macro token paths
 
 import argparse
 import collections as C
-import csv
 import io
 import posixpath
 import json

@@ -12,7 +12,6 @@ Writes one TSV row per annotation: kind, ea (hex), value. Kinds:
 The database is discarded on exit (DBFL_KILL); nothing is saved.
 """
 
-import sys
 
 import ida_auto
 import ida_bytes

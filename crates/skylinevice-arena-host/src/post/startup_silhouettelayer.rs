@@ -46,25 +46,6 @@ pub(crate) const DEPTH_STENCIL_MAIN: [u8; 24] = {
     key
 };
 pub(crate) const DRAW_RASTER: [u8; 16] = [3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0];
-pub(crate) const WATER_COLOR: [u8; 68] = {
-    let slot = [0, 2, 1, 1, 2, 1, 1, 0];
-    let mut key = [0; 68];
-    let mut target = 0;
-    while target < 8 {
-        let mut byte = 0;
-        while byte < slot.len() {
-            key[4 + target * slot.len() + byte] = slot[byte];
-            byte += 1;
-        }
-        target += 1;
-    }
-    key[4 + 3 * 8 + 7] = 15;
-    key[4 + 4 * 8 + 7] = 15;
-    key[4 + 5 * 8 + 7] = 15;
-    key[4 + 6 * 8 + 7] = 15;
-    key[4 + 7 * 8 + 7] = 15;
-    key
-};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SilhouetteColor {

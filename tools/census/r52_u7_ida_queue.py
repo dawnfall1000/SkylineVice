@@ -1,5 +1,5 @@
 """r52-u7: build ida-queue-r52-u7.json (names/comments for rows 181..220), bytes checked against the stock ELF."""
-import csv, hashlib, json, re, sys
+import csv, hashlib, json, re
 ELF = open('D:/SkylineVice/_decomp/ps5-retail/eboot.elf', 'rb').read()
 assert hashlib.sha256(ELF).hexdigest() == '8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a'
 names = {}

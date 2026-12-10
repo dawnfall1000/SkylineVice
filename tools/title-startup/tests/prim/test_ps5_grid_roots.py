@@ -8,7 +8,6 @@ return (status 3) is the extended fixture in ``test_ps5_prim_typedgrid.py``
     py -3.12 tools/title-startup/tests/prim/test_ps5_grid_roots.py <retail.exe>
 """
 
-import ctypes as C
 from pathlib import Path
 import struct
 import sys

@@ -257,22 +257,6 @@ impl Row181IndexLease {
     }
 }
 
-/// Only an active native root can be leased. Retired roots still fence legacy
-/// consumers, but cannot be used to record new native commands.
-pub(crate) fn row181_index(image: usize, kind: Row181Index) -> Result<Option<Row181IndexLease>> {
-    Ok(with_startup_row181_indices(|_, _, _, owners| {
-        Ok(owners
-            .roots
-            .get(&(image, kind))
-            .filter(|root| !root.retired)
-            .map(|root| Row181IndexLease {
-                buffer: Arc::clone(&root.buffer),
-                index_count: kind.recipe().count,
-            }))
-    })?
-    .flatten())
-}
-
 /// # Safety
 /// `image` must be the pinned mapped PE with the selected pointer slot readable.
 unsafe fn require_empty_guest_slot(image: usize, recipe: &Recipe) -> Result<()> {

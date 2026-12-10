@@ -1,4 +1,4 @@
-import struct,re,collections,subprocess,os
+import struct, re, collections, os
 S=open('D:/SkylineVice/target/stage/retail.exe','rb').read()
 B=open('D:/SkylineVice/target/ps5-boot-current/retail.exe','rb').read()
 def secs(d):

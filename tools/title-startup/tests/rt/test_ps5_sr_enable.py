@@ -20,7 +20,6 @@ import argparse
 import hashlib
 import os
 import subprocess
-import tempfile
 from pathlib import Path
 
 from installers.sched.attach_ps5_row188_189 import _pe

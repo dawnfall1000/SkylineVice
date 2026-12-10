@@ -360,14 +360,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_autofocus(
     .unwrap_or(2)
 }
 
-pub(crate) fn autofocus_resources(image: usize) -> Option<Arc<Autofocus>> {
-    let active = AUTOFOCUS.lock().ok()?;
-    active
-        .as_ref()
-        .filter(|owner| owner.image == image)
-        .cloned()
-}
-
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_startup_autofocus(
     image: *const u8,

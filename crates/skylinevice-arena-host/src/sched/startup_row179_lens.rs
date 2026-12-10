@@ -551,14 +551,6 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_depth_of_field_quad(
     .unwrap_or(2)
 }
 
-pub(crate) fn depth_of_field_resources(image: usize) -> Option<Arc<LensResources>> {
-    LENS.lock()
-        .ok()?
-        .as_ref()
-        .filter(|o| o.image == image && o.phase == 5)
-        .cloned()
-}
-
 /// Drop publication before stock frees the containing receiver. Frame-held
 /// Arcs continue to own their views, images and buffers until submission retires.
 #[unsafe(no_mangle)]

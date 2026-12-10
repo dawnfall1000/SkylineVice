@@ -80,27 +80,6 @@ impl TrailGeometry {
     }
 }
 
-/// Returns the two buffers for the selected stock mesh, with a 12-byte
-/// XYZ float vertex stride and UINT16 indices.
-pub(crate) fn trail_geometry(image: usize, mesh: usize) -> Result<TrailGeometry> {
-    ensure!(mesh < 3, "unknown TrailIntersect mesh selector");
-    let owner = OWNER
-        .lock()
-        .ok()
-        .context("TrailIntersect geometry owner poisoned")?;
-    let owner = owner
-        .as_ref()
-        .filter(|owner| owner.image == image)
-        .context("TrailIntersect geometry missing")?;
-    let vertex = owner.buffers[mesh * 2]
-        .clone()
-        .context("TrailIntersect vertex allocation failed")?;
-    let index = owner.buffers[mesh * 2 + 1]
-        .clone()
-        .context("TrailIntersect index allocation failed")?;
-    Ok(TrailGeometry { vertex, index })
-}
-
 unsafe fn legacy_cells_empty(image: *const u8) -> bool {
     (*ROOTS)
         .into_iter()

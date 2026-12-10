@@ -108,14 +108,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_lod_marker(
     .unwrap_or(2)
 }
 
-/// Clone the registration when its actual recorder is entered. The recording
-/// owner retains this identity through completion or abandonment.
-pub(crate) fn lod_marker_recipe(image: usize, slot: usize) -> Option<Arc<LodMarkerRecipe>> {
-    let registry = MARKERS.lock().ok()?;
-    let markers = registry.as_ref().filter(|owner| owner.image == image)?;
-    markers.recipes.get(slot)?.clone()
-}
-
 /// At 063C629C, before the original shell cleanup. Return 0 for a stock owner,
 /// 1 for native retirement, or 2 for a mismatched native owner.
 ///

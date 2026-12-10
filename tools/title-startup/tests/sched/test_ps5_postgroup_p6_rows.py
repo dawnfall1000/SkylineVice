@@ -29,7 +29,6 @@ if str(_SV_START) not in _SV_sys.path:
 import argparse
 import ctypes as C
 import os
-import re
 import struct
 import subprocess
 import sys

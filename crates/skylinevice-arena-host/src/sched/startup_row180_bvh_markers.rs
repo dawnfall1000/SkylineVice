@@ -29,15 +29,6 @@ static LABELS: Mutex<Option<Labels>> = Mutex::new(None);
 #[unsafe(no_mangle)]
 pub static skylinevice_row180_bvh_marker_mask: AtomicU8 = AtomicU8::new(0);
 
-/// Acquire the original marker recipe at the actual native renderer operation.
-/// The recorder keeps the lease through completion or abandonment.
-pub(crate) fn row180_bvh_marker(image: usize, cell_elf: usize) -> Option<Arc<LodMarkerRecipe>> {
-    let index = CELLS.iter().position(|&cell| cell == cell_elf)?;
-    let labels = LABELS.lock().ok()?;
-    let owner = labels.as_ref().filter(|owner| owner.image == image)?;
-    owner.recipes[index].clone()
-}
-
 /// 0 runs the original registration with a live stock completion pool.
 /// 1 publishes the CPU label recipe, and 2 diagnoses invalid ownership.
 ///

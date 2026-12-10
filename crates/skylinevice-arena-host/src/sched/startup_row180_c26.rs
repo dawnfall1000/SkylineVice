@@ -814,10 +814,6 @@ pub(crate) fn acquire_image(image: usize, slot: usize) -> Option<Arc<NativeImage
     banks().ok()?.get(&image)?.images.get(&slot).cloned()
 }
 
-pub(crate) fn acquire_view(image: usize, slot: usize) -> Option<Arc<NativeView>> {
-    banks().ok()?.get(&image)?.views.get(&slot).cloned()
-}
-
 pub(crate) fn acquire_slice(image: usize, index: u32) -> Option<Arc<NativeView>> {
     banks().ok()?.get(&image)?.slices.get(&index).cloned()
 }

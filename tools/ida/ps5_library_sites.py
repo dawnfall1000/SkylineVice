@@ -1,6 +1,5 @@
 """Apply or verify the PS5 ELF library-site inventory in IDA batch mode."""
 import csv
-import hashlib
 import os
 import re
 import traceback
