@@ -21,6 +21,7 @@ Rules for docs: a new doc goes into one of the four folders and gets one line he
 - [input-native-abi.md](howto/input-native-abi.md): native input ABI and Kyty user identities.
 - [title-symbols.md](howto/title-symbols.md): dump configuration and the hook symbol table.
 - [vulkan-capture-harness.md](howto/vulkan-capture-harness.md): frame capture and replay harness.
+- [Vulkan validation on a title boot](howto/vulkan-validation.md): switch, log format, symbolised call sites, open findings.
 - [native-stream-replay.md](howto/native-stream-replay.md): opt-in comparison of a sequential reader and the bounded IOCP reader over local archives (the `stream_replay` tool).
 - [ps5-pkg-format.md](howto/ps5-pkg-format.md): FIH v3 package layout read by `crates/sv-pkgfs`.
 
