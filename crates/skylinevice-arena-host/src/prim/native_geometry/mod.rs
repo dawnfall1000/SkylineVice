@@ -40,8 +40,11 @@ pub(crate) mod title_mem;
 pub(crate) mod vis_mode;
 pub(crate) mod vk_record;
 pub(crate) mod world_item;
+pub(crate) mod world_list;
 pub(crate) mod world_material;
 pub(crate) mod world_raster;
+pub(crate) mod world_scissor;
+pub(crate) mod world_select;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};

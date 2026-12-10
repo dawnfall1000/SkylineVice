@@ -41,7 +41,7 @@ List header: capacity u32 +24, count **i32** +28, entries pointer +32; stride40 
 | +28 | u16 | batch key; bit0 ignored for key transitions |
 | +30 | u16 | lanes, lane value and flag bits |
 
-Exact masks (`000AF2A0.c:709–740,764–844`): require all bits `required_class | kind_bit`, reject any forbidden class; require all required pass bits and no forbidden pass. Kind bits: 0→4; 1→80000000 for job 21..28,48,84,85 else8; 2→10h; 3→20h; 6→40h; 7→80h; otherwise0. Conditional LOD gate reads proxy byte +0x121 and skips below4. cb0 receives `(kind,input,slice,extra,tzcnt(u32(lanes&31)),proxy,depth,passmask)`; zero lanes yields32, not16.
+Exact masks (`000AF2A0.c:709–740,764–844`): require all bits `required_class | kind_bit`, reject any forbidden class; require all required pass bits and no forbidden pass. Kind bits: 0→4; 1→80000000 for job 21..28,48,84,85 else8; 2→10h; 3→20h; 6→40h; 7→80h; otherwise0. Conditional LOD gate reads proxy byte +0x121, writes that same byte to params+8, and skips below4. Without that gate, preserve the caller-initialized LOD byte. cb0 receives `(kind,input,slice,extra,tzcnt(u32(lanes&31)),proxy,depth,passmask)`; zero lanes yields32, not16.
 
 For each passing entry: predicate before key callback; rejection preserves previous key. cb1 only when `(entry.batch&fffe)!=previous`; fill params; native typed proxy route; only after that set previous to current key. At end emit `previous→0` iff previous!=0 and cb1 exists. Empty/rejected entries do not cause spurious scissor changes. Each traversal has its own previous key initialized0.
 
