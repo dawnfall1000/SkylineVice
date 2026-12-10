@@ -48,3 +48,12 @@ skip-logonce 18, other/needs-read 29.
 
 - `r436/altout` (S8 alternate-output callback 05308C40 native owner, offscreen UI + composite)
   merged into integ/r267 unbuilt and unbooted; its handoff is `target/wk-r436-altout/handoff.md`.
+
+### r436/altout round 2 (a05f27bb, merged)
+
+UI-only frame route draws offscreen (mode 0: regular colour/depth targets; mode 1: scene colour
+[0BF1A5C0] + the callback's depth) cleared to [AFAD5D8], then the regular composite copies it to
+the primary. 011EE4D0 stores replayed at K5 (C353120=0, A96CC44=1, per-context float rows +0x0/+0xC
+via shared `set_frame_context_float`). Open: mode 0 after the handoff drain has no offscreen target
+(named refusal at K2); a non-empty deferred quad bank (06E38DB0, no native owner) is logged and
+skipped. Handoff: target/wk-r436-altout/handoff.md.
