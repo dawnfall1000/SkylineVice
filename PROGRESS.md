@@ -1,5 +1,7 @@
 # SkylineVice progress
 
+> **Audio provenance note (December 10, 2026):** the dated r188 “with audio” observations below predate removal of the Kyty audio layer; they do not certify playback through the current native `sv-audio` / SDL3 owner. The dated status/patch counts are historical. See [current audio architecture](docs/engine/audio-native/README.md) and [consolidated verification](docs/engine/audio-native/verification.md) for measured coverage and unresolved acceptance gates.
+
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
 ## Status (2026-12-08)
