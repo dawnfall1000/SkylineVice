@@ -57,7 +57,13 @@ placement and the camera are the debug view's own, because the engine instances 
 
 ### First title run (not done yet)
 
-Boots are the orchestrator's (`AGENTS.md`); run `tools/census/boundary_coverage.py` first.
+**Do not run this experimental job on the 1.002 dump as-is.** It reads the phase singleton
+using a 1.0 address before checking RT capability or stage gates. `SKYLINEVICE_RT=0` disables
+Vulkan RT negotiation but does not bypass that address read; `SKYLINEVICE_RT_JOB=0` leaves the
+job unowned. Resolve and verify the job's runtime symbols on the selected dump before testing.
+Boots are the orchestrator's (`AGENTS.md`); run `tools/census/boundary_coverage.py` on the exact
+staged build and close uncovered milestone-path edges before booting. The commands below apply
+only after those prerequisites.
 
 ```
 # V3 + V4: supported path with the debug picture, validation layer on
