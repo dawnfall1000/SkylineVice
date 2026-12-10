@@ -372,6 +372,11 @@ impl Walker<'_> {
             self.scc_written[idx] = true;
         }
         self.plan.word_masks.insert(idx);
+        if self.per_inv {
+            // r388 follow-up 8: the walk claimed this mask algebra from its own state; the lowering's `Ctx::mask_bit`
+            // trusts that claim (`mask_ops`) where a joined arm made an operand a number in other invocations
+            self.plan.mask_ops.insert(idx);
+        }
         Ok(true)
     }
 
