@@ -102,6 +102,9 @@ pub(crate) mod startup_app_listeners;
 pub(crate) mod startup_legacy_descriptor_pools;
 #[path = "ui/startup_regular_ui.rs"]
 pub(crate) mod startup_regular_ui;
+// r436: alternate-output callback 05308C40 owner (S8 cuts K1..K9, selection probes).
+#[path = "ui/startup_alternate_output.rs"]
+pub(crate) mod startup_alternate_output;
 #[path = "sched/startup_regular_camera.rs"]
 pub(crate) mod startup_regular_camera;
 #[path = "abi/startup_regular_context_constants_facade.rs"]
@@ -5105,6 +5108,8 @@ unsafe fn begin_owned_frame_with(
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
     let timing_owner = NonZeroUsize::new(timing_owner).context("missing title frame timing owner")?;
+    // r436: no frame is admitted on this thread until this begin produced its recording.
+    crate::startup_frame_admission::begin_attempt();
     ensure!(qword(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) == timing_owner.get(), "frame timing owner changed");
     if admitted {
         ensure!(unsafe { regular_frame_admitted(image) }, "regular callback has no title admission");
@@ -5302,6 +5307,11 @@ unsafe fn begin_owned_frame_with(
                 "SkylineVice frame {epoch} began with {} native target first-init clears ({} dropped, {} refused)",
                 report.initialised.len(), report.dropped.len(), report.failed.len()
             );
+        }
+        // r436: the per-frame native admission marker of the frame begun here. The initial
+        // startup frame (`regular` false) carries none (owners keep the title word check).
+        if regular {
+            crate::startup_frame_admission::began(admitted);
         }
     }
     Ok(began)
@@ -5633,7 +5643,9 @@ pub unsafe extern "sysv64" fn skylinevice_set_regular_frame_mode(
     mode: u32,
 ) -> bool {
     effect_bridge("regular frame pass mode", || {
-        ensure!(legacy_context == 0 && mode == 0xbb && unsafe { regular_frame_admitted(image) },
+        // r436: per-frame native marker (regular admitted, or the non-admitted alternate
+        // output 05308CE4 K0 cut); the title word is still required for an admitted frame.
+        ensure!(legacy_context == 0 && mode == 0xbb && unsafe { crate::startup_frame_admission::output_frame_admitted(image) },
             "unexpected regular pass mode or context");
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("missing regular frame owner")?;
@@ -5660,6 +5672,27 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
     depth: usize,
 ) -> bool {
     effect_bridge("regular attachment recording", || {
+        // Stock 0113CCD4 clears slot 0 with the constant tuple at 09D11930 ((0,0,0,1)).
+        let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
+        unsafe { record_regular_attachments_with_clear(image, color, depth, clear) }
+    })
+}
+
+/// Shared owner of the selected-target bind + clear of both output callbacks: the regular
+/// tail cut 0113CB41 (clear tuple 09D11930) and the alternate-output K2 cut 05308F72 (clear
+/// `unpack_rgba8([AFAD5D8]) / 255`, stock 0530901F..0530908D). r436: the clear value is the
+/// caller's title value (any finite RGBA), no longer required to be (0,0,0,1).
+///
+/// # Safety
+/// `image` is the mapped title; called on the frame owner thread between begin and finish.
+pub(crate) unsafe fn record_regular_attachments_with_clear(
+    image: *const u8,
+    color: usize,
+    depth: usize,
+    clear: [f32; 4],
+) -> Result<()> {
+    {
+        ensure!(clear.iter().all(|value| value.is_finite()), "non-finite output clear {clear:?}");
         let byte = |rva| unsafe { image.add(rva).read() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
@@ -5667,7 +5700,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
         // temporary owners, the tail selects no color of its own and the fallback
         // `064AA3C0(0)` (native: `skylinevice_regular_primary_color_token`) returns the primary.
         if color == startup_arena_regular_composition::regular_primary_token() {
-            return unsafe { record_primary_regular_attachments(image, color, depth) };
+            return unsafe { record_primary_regular_attachments(image, color, depth, clear) };
         }
         // r40-g3: in transient mode 1 (secondary arm off) stock 0113CAE9..CAFF selects
         // `rbx = [0BF1A5C0]`, and `[0BF1A5C0]` is NOT null: 04238D43 compares `[E7BBAAC]` with the
@@ -5686,7 +5719,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             qword(sv_core::sym!("TemporalReconstructionInputReference08") + 0x10000),
             byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000)
         );
-        ensure!(unsafe { regular_frame_admitted(image) }
+        ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
             && byte(sv_core::sym!("ArenaAttachGlobal1232") + 0x10000) == 1
             && byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000) == 0
             && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
@@ -5731,9 +5764,6 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             "regular selection colour {color:#x} is not an engine view record: producer {}", producer(true));
         ensure!(depth_target.is_engine_record(),
             "regular selection depth {depth:#x} is not an engine view record: producer {}", producer(false));
-        let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
-        ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
-            "stock regular clear tuple changed");
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("missing regular callback renderer")?;
             let facts = context.app_output.context("missing committed regular output")?;
@@ -5791,7 +5821,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             }
             Ok(())
         })
-    })
+    }
 }
 
 /// Stock depth choice of the regular tail for the selected-primary arm.
@@ -5872,11 +5902,11 @@ fn regular_tail_depth_owner(depth: usize) -> Result<Option<crate::startup_regula
 /// CB59 finds the selection equal to the current primary, skips the preliminary
 /// primary clear (CB62..CC1F), binds primary plus the selected depth (CC76/CC88)
 /// and clears slot 0 with the tuple at 09D11930 (CCD4).
-unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, depth: usize) -> Result<()> {
+unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, depth: usize, clear: [f32; 4]) -> Result<()> {
     let byte = |rva| unsafe { image.add(rva).read() };
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-    ensure!(unsafe { regular_frame_admitted(image) }
+    ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
         && byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000) == 0
         && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
         && qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0
@@ -5888,9 +5918,6 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
         byte(sv_core::sym!("RetailTransientRendererMode") + 0x10000)
     );
     let depth_target = regular_tail_depth_owner(depth)?;
-    let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
-    ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
-        "stock regular clear tuple changed");
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular callback renderer")?;
         let facts = context.app_output.context("missing committed regular output")?;

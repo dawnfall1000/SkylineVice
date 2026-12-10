@@ -11570,3 +11570,31 @@ InsertFxdbCbRecordRegistryKey	function	0x040407a0	16	554889e541574156535089f0c1e
 EffectRegistryRelativeBase	global	0x0e67dac0	0		r418 qword base (title arena base - 16, stored at 041C662D); registry offsets are (u32)ptr - (u32)base (08548F87)
 RetailFxdbEffectPublicationLock	global	0x0e3f2010	0		r418 lock around the FXDB effect loop (08548C0D lock via 00001050, 08548E94 unlock via 00001000)
 RetailFullRotatingFrameConstantRowKeys	table	0x09e1c6e0	16	6db01fb2815b5ed7815b5ed7815b5ed7	r418 dword_9E1C6E0: 62 u32 registry keys (32 distinct) looked up by PrepareRetailFullReadyRotatingConstantBuffer 0394F6A0 into rows 0BF049B0
+FinishRetailAlternateOutputRenderCallback	function	0x05308c40	6	554889e54157	r436 S8 UI-only output frame callback (scheduler record fn, queued by 0411735B/04117591/06AAC405); entry probe
+g_retailRegularRendererLifecycleMode	global	0x0afad5f0	0		r436 S8 lifecycle mode read by 041170F0 / 06AAC210 (alternate-output selection probe)
+RetailAlternateOutputRetireRequest	global	0x0afad5dc	0		r436 S8 byte set to 1 in RetireRetailStartupRendererOwners 04498930; 06AAC3FC queues the alternate record when set
+RetailAlternateOutputSelectByteC353121	global	0x0c353121	0		r436 S8 byte gate of the 06AAC210 alternate-record selection
+RetailUiPassEndFlagC353120	global	0x0c353120	0		r436 S8 byte stored 0 by 011EE4D0 at 011EE4EB (replayed by the K5 owner)
+RetailUiPassEndFlagA96CC44	global	0x0a96cc44	0		r436 S8 byte stored 1 by 011EE4D0 at 011EE4F2 (replayed by the K5 owner)
+RetailRendererComponentTable	global	0x0e76f518	0		r436 S8 component table read by 06AAC210 (entries 0x1C46AD2/0xBAAB6434)
+RetailAlternateOutputClearRgba8	global	0x0afad5d8	0		r436 S8 packed RGBA8 output clear colour read at 0530901F/0530920A (default 0xFF000000)
+g_retailImBlitOptionalTextureSemantic	global	0x0bf1b132	0		r436 S8 u16 optional IM blit texture semantic read at 053093F1 / 011EE971
+RetailDeferredUiQuadBanks	global	0x0c342ee0	0		r436 S8 two 0x7D08-byte banks of 80-byte deferred quads (count +0x7D00), walked by 011EE70C
+RetailOrderedUiBankWalkEnable	global	0x0af08888	0		r436 S8 byte gate of the ordered-UI bank walk 053092CE
+ReturnRetailOrderedRecordBaseStride	function	0x045751e0	0		r436 S8 base-class record stride virtual compared at 05309330
+StartupRasterPreset1StateId	global	0x0e7691c2	0		r436 S8 u8 raster preset 1 id read at 05308D82 / 011EE775
+RetailDepthLessStateId	global	0x0e6b6664	0		r436 S8 u16 depth-less state id read at 05308DE2 / 011EE7CE
+AltOutputProbeQueueSite1	site	0x0411735b	7	4c8d25de181f01	r436 S8 lea r12, 05308C40 (041170F0 lifecycle mode 3/4 queue); probe window
+AltOutputProbeQueueSite2	site	0x04117591	7	4c8d25a8161f01	r436 S8 lea r12, 05308C40 (041170F0 lifecycle mode 5 queue); probe window
+AltOutputProbeQueueSite3	site	0x06aac405	7	4c8d3534c885fe	r436 S8 lea r14, 05308C40 (06AAC210 mode 0 alt queue); probe window
+AltOutputCutK0FrameMode	site	0x05308ce4	5	e837c4eefb	r436 S8 K0 call 011F5120(ctx, 0xBB) -> skylinevice_set_regular_frame_mode
+AltOutputCutK1Presets	site	0x05308d82	6	8a0d3a044609	r436 S8 K1 state presets (rejoin 05308E5D)
+AltOutputCutK2aColorSelect	site	0x05308f15	17	8b054d2a4b0948c1e003480305322c4b09	r436 S8 K2a inlined 064AA3C0 SDR arm (E7BBB58 table, null natively) -> skylinevice_regular_primary_color_token (rejoin 05308F26)
+AltOutputCutK2Attachments	site	0x05308f72	8	488d55c04c897dc0	r436 S8 K2 bind + clear (rejoin 05309092)
+AltOutputCutK3SecondTarget	site	0x053090bc	7	4c8bb0d8ffffff	r436 S8 K3 HDR/secondary second target (skip to 0530927D)
+AltOutputCutK5EndOfPass	site	0x053092ae	5	e81d52eefb	r436 S8 K5 call 011EE4D0(0, 8) (rejoin 053092B3)
+AltOutputCutK7CloseUi	site	0x053093be	23	488b80d8ffffff80b82c220100017507c6802c22010000	r436 S8 K7 bound-flag clear (rejoin 053093D5)
+AltOutputCutK9ImSlot	site	0x053093f1	12	0fb7053a1dc1064885c07456	r436 S8 K9 optional IM blit slot (rejoin 05309453)
+AltOutputCutK8aHdrBlend	site	0x05309677	5	e8445ac5fd	r436 S8 K8a call 02F5F0C0 BlendSeparateUiIntoHdrScene (rejoin 0530967C)
+AltOutputCutK8bHdrToPrimary	site	0x05309686	5	e8b5431f01	r436 S8 K8b call 064FDA40 TransformCompositedHdrSceneToPrimary (rejoin 0530968B)
+RetailUiPassEndFrameFloat	global	0x09c7a2dc	0		r436 S8 f32 passed in xmm0 by 011EE4D0 to 011FF620 / 0260E610 (RetailFrameBitZeroConstantSource +0x0/+0xC)

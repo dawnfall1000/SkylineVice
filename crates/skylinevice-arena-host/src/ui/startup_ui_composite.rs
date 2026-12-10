@@ -583,7 +583,7 @@ pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Res
         Ok(())
     })?;
     if target != 0 {
-        ensure!(unsafe { regular_frame_admitted(image) }, "wrapped movie outside the regular frame");
+        ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }, "wrapped movie outside the regular frame");
         let clear = flags & 1 != 0 && [sv_core::sym!("UiCompositeWrappedMovieClearGate0E799700"), sv_core::sym!("UiCompositeWrappedMovieClearGate0E7586B2"), sv_core::sym!("UiCompositeWrappedMovieClearGate0E799701")]
             .into_iter().all(|va| unsafe { image.add(va + SHIFT).read() == 0 });
         with_startup_device(|_, _, device| {
@@ -818,7 +818,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
     let bound = if ctx != 0 {
         // A live title context can target the same engine view recorded natively.
         // Replay foreign frames and targets; do not infer native admission from TLS alone.
-        if !unsafe { regular_frame_admitted(image) }
+        if !unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
             || !WORKER_CONTEXT.with_borrow(|worker| worker.first_frame.as_ref().is_some_and(|frame| {
                 frame.commands.active().is_some_and(|recording| {
                     frame.regular_ui.as_ref().is_some_and(|ui| ui.frame == recording.key() && !ui.restored)
@@ -835,7 +835,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
         }
         bound
     } else {
-        ensure!(unsafe { regular_frame_admitted(image) }, "fade outside an admitted regular frame");
+        ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }, "fade outside an admitted regular frame");
         STATE.with_borrow(|state| state.bound)
     };
     let fade = f32::from_bits(qword(fade_value()));

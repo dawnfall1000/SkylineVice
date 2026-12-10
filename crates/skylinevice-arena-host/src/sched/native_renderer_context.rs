@@ -187,33 +187,7 @@ pub unsafe fn reset_camera_and_default_constant_binding(cells: &CameraCells, tls
              live in the null context; natively the job's bind tables are marked frame-dirty"
                 .into()
         });
-        let tid = u32::from(rd::<u8>(tls - TLS_THREAD_INDEX));
-        let sel = u32::from(rd::<u8>(tls - TLS_FRAME_SELECT));
-        let current = cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * (tid + sel) as usize;
-        // `vucomiss f, 1.0; jne/jp`: only an ordered equal skips.
-        if rd::<f32>(current) != 1.0 {
-            if rd::<usize>(tls - TLS_SECOND_CONTEXT) != 0 {
-                note("second-context", || {
-                    "ResetCameraAndDefaultConstantBinding: [fs:0]-0x3F0 context is set; its dirty bit 40 is not written natively".into()
-                });
-            }
-            if sel & 1 == 0 {
-                for k in 0..5 {
-                    or_all_masks(cells);
-                    wr::<f32>(cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * k, 1.0);
-                }
-            } else {
-                if sel == 1 {
-                    let row = cells.dirty_masks + 4 * (tid + 1) as usize;
-                    for offset in [0, 0x14, 0x28] {
-                        wr::<u8>(row + offset, rd::<u8>(row + offset) | 1);
-                    }
-                } else {
-                    or_all_masks(cells);
-                }
-                wr::<f32>(current, 1.0);
-            }
-        }
+        set_frame_context_float(cells, tls, 0, 1.0, "ResetCameraAndDefaultConstantBinding");
         // LABEL_32 camera tail (011E07D0).
         let camera: usize = rd(tls - TLS_ACTIVE_CAMERA);
         if camera == 0 {
@@ -228,6 +202,51 @@ pub unsafe fn reset_camera_and_default_constant_binding(cells: &CameraCells, tls
             wr::<u32>(dirty, rd::<u32>(dirty) | 1u32.wrapping_shl(i));
         }
         ResetOutcome { camera, bind_zero_k: rd::<u16>(cells.semantic_id) != 0 }
+    }
+}
+
+/// Shared CPU half of the per-context frame float setters on `RetailFrameBitZeroConstantSource`
+/// (0C0321B0, stride 0x80, row `tid + sel`): the 011E0630 reset (offset 0, value 1.0), and (r436)
+/// `011FF620` (offset 0) and `0260E610` (offset 0xC), which `011EE4D0` calls with `[09C7A2DC]`.
+/// Their bodies are the same: `F[(tid+sel)*0x80 + off] == value` (ordered) returns; else `sel`
+/// even: five rows `k`: OR every `RetailFrameDirtyPhaseMasks` word, `F[k*0x80 + off] = value`;
+/// `sel` odd: `sel == 1` ORs bit 0 of the thread row of the three mask rows, other odd ORs every
+/// word, then `F[(tid+sel)*0x80 + off] = value`. The context dirty bits (`ctx+0x20`,
+/// `[[fs:0]-0x3F0]+0x20`, null-checked by stock) are the renderer's. Returns whether it stored.
+///
+/// # Safety
+/// `tls` is this thread's guest TLS base; `cells` address mapped title memory.
+pub unsafe fn set_frame_context_float(cells: &CameraCells, tls: usize, offset: usize, value: f32, function: &'static str) -> bool {
+    unsafe {
+        let tid = u32::from(rd::<u8>(tls - TLS_THREAD_INDEX));
+        let sel = u32::from(rd::<u8>(tls - TLS_FRAME_SELECT));
+        let current = cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * (tid + sel) as usize + offset;
+        // `vucomiss f, value; jne/jp`: only an ordered equal skips.
+        if rd::<f32>(current) == value {
+            return false;
+        }
+        if rd::<usize>(tls - TLS_SECOND_CONTEXT) != 0 {
+            note("second-context", || {
+                format!("{function}: [fs:0]-0x3F0 context is set; its dirty bit 40 is not written natively")
+            });
+        }
+        if sel & 1 == 0 {
+            for k in 0..5 {
+                or_all_masks(cells);
+                wr::<f32>(cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * k + offset, value);
+            }
+        } else {
+            if sel == 1 {
+                let row = cells.dirty_masks + 4 * (tid + 1) as usize;
+                for mask in [0, 0x14, 0x28] {
+                    wr::<u8>(row + mask, rd::<u8>(row + mask) | 1);
+                }
+            } else {
+                or_all_masks(cells);
+            }
+            wr::<f32>(current, value);
+        }
+        true
     }
 }
 
@@ -522,6 +541,25 @@ mod tests {
         assert_eq!(outcome.camera, rig.base() + CAMERA);
         assert!(outcome.bind_zero_k);
         assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_ENABLED), 0);
+    }
+
+    #[test]
+    fn frame_float_setter_at_offset_c_matches_the_reset_rows() {
+        // 0260E610 (offset 0xC), even selector: every mask, five rows at +0xC; row +0 untouched.
+        let rig = Rig::new(2, 0);
+        assert!(unsafe { set_frame_context_float(&rig.cells, rig.tls, 0xC, 0.5, "0260E610") });
+        assert!(rig.masks().iter().all(|m| m & 1 == 1));
+        for k in 0..5 {
+            assert_eq!(rig.get::<f32>(FBZ + 0x80 * k + 0xC), 0.5);
+            assert_eq!(rig.fbz(k), 0.0);
+        }
+        // Selector one: the thread row only; the same value again is an ordered equal (no store).
+        let rig = Rig::new(2, 1);
+        assert!(unsafe { set_frame_context_float(&rig.cells, rig.tls, 0xC, 0.5, "0260E610") });
+        let masks = rig.masks();
+        assert!(!unsafe { set_frame_context_float(&rig.cells, rig.tls, 0xC, 0.5, "0260E610") });
+        assert_eq!(rig.masks(), masks);
+        assert_eq!(rig.get::<f32>(FBZ + 0x80 * 3 + 0xC), 0.5);
     }
 
     #[test]
