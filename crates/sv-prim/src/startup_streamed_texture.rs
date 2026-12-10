@@ -37,6 +37,50 @@ use sv_stream_bridge::startup_txd_layout::{TxdLayout, TxdSourceDesc, plan_txd_la
 
 const PE: usize = 0x10000;
 
+// Fixed-size telemetry: no retained asset names, pointers or error strings. Counters are
+// process cumulative and saturating; callers compare snapshots around a scene lifecycle.
+use std::sync::atomic::{AtomicU64, Ordering};
+static CALLS: AtomicU64 = AtomicU64::new(0);
+static RELEASES: AtomicU64 = AtomicU64::new(0);
+static LAYOUT_FAILURES: AtomicU64 = AtomicU64::new(0);
+static ALLOCATION_FAILURES: AtomicU64 = AtomicU64::new(0);
+static READ_FAILURES: AtomicU64 = AtomicU64::new(0);
+static UPLOAD_FAILURES: AtomicU64 = AtomicU64::new(0);
+static UPLOADED_MIPS: AtomicU64 = AtomicU64::new(0);
+static UPLOADED_BYTES: AtomicU64 = AtomicU64::new(0);
+
+fn count(counter: &AtomicU64, amount: u64) {
+    let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(amount)));
+}
+
+/// Upload requests accepted by the existing queue, not GPU completions. File I/O completion,
+/// publication and last GPU use remain distinct events. Snapshot fields are individually atomic,
+/// not a transaction across concurrent producers. No counter reset races with live requests.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StreamedUploadStats {
+    pub calls: u64,
+    pub content_releases: u64,
+    pub layout_failures: u64,
+    pub allocation_failures: u64,
+    pub source_read_failures: u64,
+    pub upload_failures: u64,
+    pub submitted_mips: u64,
+    pub submitted_bytes: u64,
+}
+
+pub fn upload_stats() -> StreamedUploadStats {
+    StreamedUploadStats {
+        calls: CALLS.load(Ordering::Relaxed),
+        content_releases: RELEASES.load(Ordering::Relaxed),
+        layout_failures: LAYOUT_FAILURES.load(Ordering::Relaxed),
+        allocation_failures: ALLOCATION_FAILURES.load(Ordering::Relaxed),
+        source_read_failures: READ_FAILURES.load(Ordering::Relaxed),
+        upload_failures: UPLOAD_FAILURES.load(Ordering::Relaxed),
+        submitted_mips: UPLOADED_MIPS.load(Ordering::Relaxed),
+        submitted_bytes: UPLOADED_BYTES.load(Ordering::Relaxed),
+    }
+}
+
 /// The backing record fields read at 0133FEE0 (offsets in the 0x80-byte record).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamedRecord {
@@ -167,9 +211,10 @@ pub fn sampled_view(fmt: u8) -> Result<crate::startup_txd_view::TxdSampledView> 
     }
 }
 
-/// Kinds/formats the native owner can serve: 2D or 2D array, single sample, a sampled mapping
-/// and a verified storage geometry. Cubes (kind 2) and volumes (kind 3) are not served; their
-/// sampled slots get the placeholder of their shape.
+/// Kinds/formats the native owner can serve: 2D/arrays and full-allocation 3D surfaces,
+/// single sample, a sampled mapping and verified storage geometry. Volumes use the shared
+/// planner's slab equations (covered by the Kyty tiler oracle), never array-layer arithmetic.
+/// Volumes with D>0 and streamed cubes remain explicitly unserved.
 ///
 /// Cubes were tried (boot t7431a) and withdrawn: the planner strides whole per-face chains
 /// (face `n` at `n * chain`), but with three dropped levels only a prefix of the record is
@@ -182,8 +227,8 @@ pub fn lowerable(d: &Desc, hw_format: u32) -> Result<(), &'static str> {
     if d.kind == 2 {
         return Err("cube chain layout not established");
     }
-    if d.kind != 1 || d.samples != 0 {
-        return Err("kind/samples not a thin 2D (array) texture");
+    if !matches!(d.kind, 1 | 3) || d.samples != 0 {
+        return Err("kind/samples not a single-sample 2D (array) or 3D texture");
     }
     if sampled_view(d.fmt).is_err() {
         return Err("engine format has no TXD sampled mapping");
@@ -240,10 +285,17 @@ pub fn reduced_desc(d: &Desc, k: u32) -> Option<Desc> {
 /// 7-level chain). `k` is found by footprint: `dropped` first, then every smaller `k`; several
 /// matching `k` are accepted only when they place every resident level identically.
 pub fn plan_resident(d: &Desc, hw_format: u32, bytes: u64, dropped: u32) -> Result<(TxdLayout, u32)> {
+    // Equal footprints do NOT prove volume storage identity: a reduced thick mip-tail
+    // allocation can occupy the same block as the original yet use different tail origins.
+    // Until the title supplies the allocation's actual base level, admit volumes only at D=0.
+    ensure!(d.kind != 3 || dropped == 0, "partially resident volume allocation base level is not established");
     let whole = match plan(d, hw_format, bytes) {
         Ok(layout) => return Ok((layout, 0)),
         Err(error) => error,
     };
+    if d.kind == 3 {
+        return Err(whole.context("reduced-allocation volume chain layout is not established"));
+    }
     let mips = u32::from(d.mips);
     let last = dropped.min(mips.saturating_sub(1));
     let mut hits: Vec<(TxdLayout, u32)> = (1..=last)
@@ -281,6 +333,7 @@ pub fn creation_lowerable(image: usize, d: &Desc) -> Result<(), &'static str> {
 /// Hook body at the entry of 0133FEE0 (`skylinevice_streamed_texture_view`). Never refuses:
 /// stock 0133FEE0 continues unchanged afterwards.
 pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) -> Result<()> {
+    count(&CALLS, 1);
     ensure!(image != 0 && backing != 0 && request != 0, "missing 0133FEE0 arguments");
     let ret_elf = ret.wrapping_sub(image + PE);
     if caller_index(ret_elf).is_none() {
@@ -302,7 +355,8 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     let bytes = record.bytes();
     if bytes == 0 {
         // Pages released (03004DA0 zeroes +8/+84/+92 and +12 & 0xFFF): drop the content.
-        if tex::streamed_update(image, backing, |s| s.valid = false) {
+        if tex::invalidate_streamed_content(image, backing) {
+            count(&RELEASES, 1);
             sv_core::startup_guard_log::observe_once("streamed texture content released", 1, || {
                 format!("backing {backing:#x} (caller {ret_elf:#010x}): zero bytes, native content invalid")
             });
@@ -314,6 +368,9 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     // A sampled slot naming this texture gets the placeholder of its shape whenever the texels
     // are not held natively; the placeholder is made here, never at bind time.
     let unserved = |why: String| {
+        // Never expose an older real image behind a failed replacement. Existing upload/draw
+        // leases retain the withdrawn generation; subsequent content gets a fresh image.
+        tex::invalidate_streamed_content(image, backing);
         tex::streamed_register_view(image, backing, record.inline_view, &d, Some(why));
         if let Some(shape) = tex::PlaceholderShape::of(&d) {
             if let Err(error) = tex::ensure_placeholder(image, shape) {
@@ -329,30 +386,17 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
         return Ok(());
     }
     let sampled = sampled_view(d.fmt)?;
-    let (native, fresh) = match tex::streamed_backing_for(image, backing, &d, sampled.format, sampled.components)? {
-        Ok(pair) => pair,
-        Err(reason) => {
-            sv_core::startup_guard_log::observe_once("streamed texture native image unavailable", u64::from(d.fmt) << 8 | u64::from(d.mips), || {
-                format!(
-                    "fmt {:#x} -> {:?} {}x{}x{} mips {} tile mode {}: {reason}; placeholder",
-                    d.fmt, sampled.format, d.w, d.h, d.cnt, d.mips, d.tile
-                )
-            });
-            unserved(reason);
-            return Ok(());
-        }
-    };
     let mips = u32::from(d.mips);
-    let previous = if fresh { None } else { tex::streamed_state(image, backing) };
+    // Reject an unverified layout BEFORE allocating a device image. Unsupported content is
+    // explicitly unserved, not a repeatedly allocated, permanently empty real resource.
     let (layout, skipped) = match plan_resident(&d, hw, bytes, request.dropped_levels) {
         Ok(planned) => planned,
         Err(error) => {
-            // Not detilable by the shared TXD path: the native image exists without content;
-            // never a refusal.
-            tex::streamed_publish(image, backing, native, empty_state(previous, request.dropped_levels, mips));
+            count(&LAYOUT_FAILURES, 1);
+            // The console layout is not proven. Withdraw native content; never upload guesses.
             sv_core::startup_guard_log::observe_once("streamed texture without content (layout not served)", u64::from(d.fmt) << 8 | u64::from(d.tile), || {
                 format!(
-                    "backing {backing:#x}: desc w {} h {} cnt {} kind {} fmt {:#x} tile mode {} samples {} mips {} f11 {:#x} f13 {:#x}, base format {hw:#x}, {bytes:#x} bytes, dropped levels {}: {error:#}; native image published without content",
+                    "backing {backing:#x}: desc w {} h {} cnt {} kind {} fmt {:#x} tile mode {} samples {} mips {} f11 {:#x} f13 {:#x}, base format {hw:#x}, {bytes:#x} bytes, dropped levels {}: {error:#}; no native content published",
                     d.w, d.h, d.cnt, d.kind, d.fmt, d.tile, d.samples, d.mips, d.f11, d.f13, request.dropped_levels
                 )
             });
@@ -368,7 +412,36 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
             )
         });
     }
-    ensure!(record.data != 0, "streamed backing {backing:#x} has {bytes:#x} bytes but no data address");
+    // 0133FEE0 is a content-publication producer, never a draw-time lookup. Its record may
+    // move or replace texels without changing shape or even source address. With no proved
+    // source-content revision, use copy-on-publication: withdraw aliases and upload current
+    // resident bytes into a fresh native generation. Old recorded readers retain their leases.
+    // This also means UNDEFINED upload barriers never discard an in-flight generation.
+    tex::invalidate_streamed_content(image, backing);
+    let allocated = tex::streamed_backing_for(image, backing, &d, sampled.format, sampled.components)
+        .map_err(|error| {
+            count(&ALLOCATION_FAILURES, 1);
+            unserved(format!("allocation failed ({error:#})"));
+            error
+        })?;
+    let (native, fresh) = match allocated {
+        Ok(pair) => pair,
+        Err(reason) => {
+            count(&ALLOCATION_FAILURES, 1);
+            sv_core::startup_guard_log::observe_once("streamed texture native image unavailable", u64::from(d.fmt) << 8 | u64::from(d.mips), || {
+                format!("backing {backing:#x} fmt {:#x} -> {:?} {}x{}x{} mips {}: {reason}; placeholder",
+                    d.fmt, sampled.format, d.w, d.h, d.cnt, d.mips)
+            });
+            unserved(reason);
+            return Ok(());
+        }
+    };
+    let previous = if fresh { None } else { tex::streamed_state(image, backing) };
+    if record.data == 0 {
+        count(&READ_FAILURES, 1);
+        unserved("nonempty streamed texture has no source data address".to_owned());
+        anyhow::bail!("streamed backing {backing:#x} has {bytes:#x} bytes but no data address");
+    }
     // r172: only levels >= D are resident; count*bytes is the size of the WHOLE chain, whose top
     // D levels lie in address space the title never backed. Upload the newly resident levels
     // (those below what is already uploaded), reading only their source spans.
@@ -384,8 +457,9 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
             match read_level(&layout, level - skipped, record.data, &mut source) {
                 Ok(()) => first = level,
                 Err((at, len, error)) => {
+                    count(&READ_FAILURES, 1);
                     let pages = first_unreadable_page(at, len);
-                    sv_core::startup_guard_log::observe_once("streamed texture data unreadable", record.data as u64, || {
+                    sv_core::startup_guard_log::observe_once("streamed texture data unreadable", u64::from(d.fmt) << 8 | u64::from(d.tile), || {
                         format!(
                             "{error:#}: backing {backing:#x} caller {ret_elf:#010x} desc w {} h {} cnt {} kind {} fmt {:#x} tile mode {} mips {} \
                              dropped levels {} level {level} span {at:#x}+{len:#x} (chain {bytes:#x} at {:#x}); {pages}; level {level} and above not published",
@@ -401,15 +475,18 @@ pub unsafe fn on_view(image: usize, backing: usize, request: usize, ret: usize) 
     if !uploaded.is_empty() {
         let chain = detile_levels(&layout, uploaded.start - skipped..uploaded.end - skipped, &source)?;
         drop(source);
-        let upload = tex::streamed_upload().context("native streamed texture uploader unavailable")?;
+        let upload = tex::streamed_upload().ok_or_else(|| {
+            count(&UPLOAD_FAILURES, 1);
+            unserved("native streamed texture uploader unavailable".to_owned());
+            anyhow::anyhow!("native streamed texture uploader unavailable")
+        })?;
         if let Err(error) = upload(image, &native.image, uploaded.start, &chain, uploaded.start == 0) {
-            if fresh {
-                tex::retire_backing(image, backing);
-            } else {
-                tex::streamed_update(image, backing, |s| s.valid = false);
-            }
+            count(&UPLOAD_FAILURES, 1);
+            unserved(format!("upload failed ({error:#})"));
             return Err(error.context(format!("streamed texture upload for backing {backing:#x}")));
         }
+        count(&UPLOADED_MIPS, chain.len() as u64);
+        for bytes in &chain { count(&UPLOADED_BYTES, bytes.len() as u64); }
     }
     let state = after_call(previous, request.dropped_levels, mips, uploaded.start.min(step.upload.end));
     tex::streamed_publish(image, backing, native, state);
@@ -439,17 +516,16 @@ pub struct ResidencyStep {
 /// Levels newly resident at this call: `[D, already uploaded)`; nothing when D grew or stayed
 /// (only the view range shrinks). Content uploaded earlier is kept (same backing, same texture).
 pub fn residency(previous: Option<StreamedState>, dropped: u32, mips: u32) -> ResidencyStep {
-    let uploaded_from = previous.map_or(mips, |s| s.uploaded_from).min(mips);
+    let uploaded_from = previous.filter(|s| s.valid).map_or(mips, |s| s.uploaded_from).min(mips);
     let d = dropped.min(mips);
     ResidencyStep { upload: d..uploaded_from.max(d) }
 }
 
 /// The source span of `level` for every layer: `(start, len)` relative to the chain base.
 pub fn level_spans(layout: &TxdLayout, level: u32) -> Vec<(usize, usize)> {
-    let mip = &layout.mips[level as usize];
-    (0..layout.array_layers as usize)
-        .map(|layer| (layer * layout.source_layer_or_slab_stride + mip.source_offset, mip.source_bytes))
-        .collect()
+    // Legacy inspection API: callers must supply a validated mip index. The producer uses
+    // the fallible shared method directly, so invalid input never escapes its error path.
+    layout.source_mip_spans(level).expect("validated streamed mip spans")
 }
 
 /// Highest source byte any of `levels` needs (exclusive), for the first layer.
@@ -459,10 +535,12 @@ pub fn read_end(layout: &TxdLayout, levels: std::ops::Range<u32>) -> usize {
 
 /// Read one level's source spans (all layers) into `source`; failure = (address, len, error).
 fn read_level(layout: &TxdLayout, level: u32, data: usize, source: &mut [u8]) -> std::result::Result<(), (usize, usize, anyhow::Error)> {
-    for (start, len) in level_spans(layout, level) {
-        let dst = &mut source[start..start + len];
-        if let Err(error) = sv_core::startup_title_memory::read_title_memory((data + start) as *const u8, dst) {
-            return Err((data + start, len, error));
+    let spans = layout.source_mip_spans(level).map_err(|why| (data, 0, anyhow::anyhow!(why)))?;
+    for (start, len) in spans {
+        let at = data.checked_add(start).ok_or_else(|| (data, len, anyhow::anyhow!("streamed source address overflow")))?;
+        let dst = source.get_mut(start..start + len).ok_or_else(|| (at, len, anyhow::anyhow!("short streamed source staging")))?;
+        if let Err(error) = sv_core::startup_title_memory::read_title_memory(at as *const u8, dst) {
+            return Err((at, len, error));
         }
     }
     Ok(())
@@ -533,7 +611,7 @@ fn first_unreadable_page(address: usize, len: usize) -> String {
 /// State after a call: D recorded, `uploaded_from` lowered to the levels uploaded now, the view
 /// reset when the sampled range changed.
 pub fn after_call(previous: Option<StreamedState>, dropped: u32, mips: u32, uploaded_from: u32) -> StreamedState {
-    let base = previous.unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
+    let base = previous.filter(|s| s.valid).unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
     let mut next = StreamedState {
         valid: true,
         dropped_levels: dropped.min(mips),
@@ -549,7 +627,7 @@ pub fn after_call(previous: Option<StreamedState>, dropped: u32, mips: u32, uplo
 
 /// State of a published image whose texels the shared detile path cannot serve.
 pub fn empty_state(previous: Option<StreamedState>, dropped: u32, mips: u32) -> StreamedState {
-    let base = previous.unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
+    let base = previous.filter(|s| s.valid).unwrap_or(StreamedState { uploaded_from: mips, ..Default::default() });
     StreamedState { valid: false, dropped_levels: dropped.min(mips), view: ash::vk::ImageView::null(), ..base }
 }
 
@@ -702,7 +780,7 @@ mod tests {
     }
 
     #[test]
-    fn format_0x5b_is_lowerable_cubes_volumes_and_0x0b_are_not() {
+    fn format_0x5b_and_volume_shapes_are_lowerable_cubes_and_0x0b_are_not() {
         // r167a 128x4 fmt 0x0B, base format 0x41: not in the verified storage table.
         let d = decode_desc(&hex::<16>("800004000100010b0500010040000100"));
         assert!(lowerable(&d, 0x41).is_err());
@@ -716,9 +794,9 @@ mod tests {
         let layout = plan_txd_surface_bytes(&big, 0xB3);
         assert_eq!((layout.array_layers, layout.source_bytes), (6, 0x204000));
         assert_eq!(level_spans(&layout, 9)[1].0, 0x56000);
-        // t1333i: 32x64x32 fmt 0x0A volume (kind 3): placeholder.
+        // t1333i: 32x64x32 fmt 0x0A volume shape: served only at D=0 with exact allocation layout.
         let volume = Desc { w: 32, h: 64, cnt: 32, kind: 3, fmt: 0x0a, tile: 5, samples: 0, mips: 1, f11: 0, f13: 0 };
-        assert!(lowerable(&volume, 0x47).is_err());
+        assert!(lowerable(&volume, 0x47).is_ok());
         assert_eq!(tex::PlaceholderShape::of(&volume), Some(tex::PlaceholderShape::D3));
         assert_eq!(tex::PlaceholderShape::of(&cube), Some(tex::PlaceholderShape::Cube));
         assert_eq!(tex::PlaceholderShape::of(&Desc { cnt: 12, ..cube }), None);
@@ -913,6 +991,65 @@ mod tests {
         cached.view = ash::vk::Handle::from_raw(0x1234);
         assert_eq!(after_call(Some(cached), 3, 10, 10).view, cached.view);
         assert_eq!(after_call(Some(cached), 1, 10, 1).view, ash::vk::ImageView::null());
+    }
+
+    #[test]
+    fn count_saturates_without_retaining_per_asset_state() {
+        let counter = AtomicU64::new(u64::MAX - 1);
+        count(&counter, 9);
+        assert_eq!(counter.load(Ordering::Relaxed), u64::MAX);
+    }
+
+    #[test]
+    fn invalid_content_never_reuses_uploaded_levels_or_a_cached_view() {
+        let old = StreamedState { valid: false, uploaded_from: 1, uploads: 7,
+            view: ash::vk::Handle::from_raw(0x1234), ..Default::default() };
+        assert_eq!(residency(Some(old), 3, 9).upload, 3..9);
+        let next = after_call(Some(old), 3, 9, 5);
+        assert_eq!((next.uploaded_from, next.uploads, next.view), (5, 1, ash::vk::ImageView::null()));
+        assert_eq!(next.sampled_levels(9), 5..9);
+    }
+
+    #[test]
+    fn same_footprint_volume_tail_collision_is_not_accepted_as_residency_proof() {
+        let full = Desc { w: 16, h: 16, cnt: 8, kind: 3, fmt: 0x0a, tile: 9,
+            samples: 0, mips: 5, f11: 0, f13: 0 };
+        let reduced = Desc { w: 8, h: 8, cnt: 4, mips: 4, ..full };
+        let a = plan_txd_surface_bytes(&full, 0x47);
+        let b = plan_txd_surface_bytes(&reduced, 0x47);
+        assert_eq!(a.source_bytes, b.source_bytes);
+        assert_ne!(a.mips[1].tail_origin, b.mips[0].tail_origin);
+        assert!(plan_resident(&full, 0x47, a.source_bytes as u64, 1).is_err());
+        assert!(plan_resident(&full, 0x47, a.source_bytes as u64, 0).is_ok());
+    }
+
+    #[test]
+    fn full_allocation_volume_uses_all_depth_slabs_and_rejects_reduced_guessing() {
+        use sv_stream_bridge::startup_txd_layout::plan_txd_surface;
+        // RGBA16F and R16F volume shapes already seen in the title. Footprints come from
+        // the existing surface planner, not fabricated runtime records.
+        for (w, h, depth, fmt, hw) in [(32, 64, 32, 0x0a, 0x47), (256, 32, 8, 0x36, 0x0e)] {
+            for tile in [0, 5, 9] {
+                let desc = Desc { w, h, cnt: depth, kind: 3, fmt, tile, samples: 0, mips: 6, f11: 0, f13: 0 };
+                assert!(lowerable(&desc, hw).is_ok());
+                let layout = plan_txd_surface(TxdSourceDesc { kind: 3, hw_format: hw as u8, tile_mode: tile,
+                    width: w as u32, height: h as u32, depth_or_layers: depth as u32, mip_levels: 6, footprint: 0 }).unwrap();
+                let (same, skipped) = plan_resident(&desc, hw, layout.source_bytes as u64, 0).unwrap();
+                assert!(plan_resident(&desc, hw, layout.source_bytes as u64, 2).is_err());
+                assert_eq!(skipped, 0);
+                assert_eq!(same.array_layers, 1);
+                let spans = same.source_mip_spans(0).unwrap();
+                assert!(!spans.is_empty());
+                if tile == 0 { assert_eq!(spans.len(), depth as usize, "linear volume has one span per slice"); }
+                let source = vec![0x6d; same.source_bytes];
+                let chain = detile_levels(&same, 2..6, &source).unwrap();
+                for (i, bytes) in chain.iter().enumerate() {
+                    assert_eq!(bytes.len(), same.mips[i + 2].tight_layer_bytes);
+                    assert!(bytes.iter().all(|&b| b == 0x6d));
+                }
+                assert!(plan_resident(&desc, hw, layout.source_bytes as u64 - 1, 2).is_err());
+            }
+        }
     }
 
     #[test]
