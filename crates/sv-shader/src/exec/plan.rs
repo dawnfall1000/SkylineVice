@@ -700,6 +700,12 @@ fn mask_operand(i: &Inst, r: u32) -> bool {
     decode_op(i).is_some_and(|(_, _, x, y)| [x, y].contains(&Some(Opnd::Pair(r))))
 }
 
+/// r388 follow-up 8: Wave32 word-mask algebra operand (SSRC0/SSRC1 of `wqm32::decode` forms, `*_saveexec_b32` SSRC0
+/// included). The saveexec forms read EXEC implicitly too; only explicit operands count here.
+fn mask_operand32(i: &Inst, r: u32) -> bool {
+    wqm32::decode(i).is_some_and(|(_, _, x, y)| [x, y].contains(&Some(Opnd::Pair(r))))
+}
+
 /// r52-v6: instruction `i` reads SGPR `r` only as a number: an explicit numeric operand of a vector instruction that
 /// has no lane-mask operand, or a scalar instruction that is not lane-mask algebra / a branch.
 fn numeric_only_read(i: &Inst, r: u32) -> bool {
@@ -1992,6 +1998,16 @@ impl Walker<'_> {
                 if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r).is_some() && class(t, r).is_none() && self.plan.mask_ops.contains(&j) && (mask_operand(&self.ins[j], r) || (r % 2 == 1 && mask_operand(&self.ins[j], r - 1))) {
                     continue;
                 }
+                // r388 follow-up 8 (per-invocation model): the same converse for Wave32 word-mask algebra (`wqm32::decode`:
+                // `s_and/or/andn2/orn2/nand/nor_b32`, the `*_saveexec_b32` family reading SSRC0, `s_mov/s_not/s_cselect`)
+                // claimed by the ELSE walk (`word_masks` + `mask_ops`, from the ELSE entry state). The THEN arm's scalar
+                // writes are predicated per invocation, so every ELSE invocation still holds its entry mask bit; on hardware
+                // such scalar-condition arms are mutually exclusive per wave, and the ELSE wave reads the same entry mask.
+                if self.per_inv && self.wave32 && a.reads_s(r) && wr >> r & 1 == 0 && class(b, r).is_some() && class(t, r).is_none()
+                    && self.plan.word_masks.contains(&j) && self.plan.mask_ops.contains(&j) && mask_operand32(&self.ins[j], r)
+                {
+                    continue;
+                }
                 if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r) != class(t, r) {
                     return Err((j, format!("{}: s{r} changes between lane mask and number in the THEN arm and is read in the ELSE arm", self.ins[j].name)));
                 }
@@ -2899,6 +2915,32 @@ mod tests {
         let _model = PerInvocationScalars::enable(true);
         let e = plan32(&TL_VCC_HDR_READ).unwrap_err();
         assert!(e.1.contains("lane-mask pair s107 is projected on one path through the loop and not on another"), "{e:?}");
+    }
+
+    /// r388 follow-up 8: the tl.bin shape (TL_PS_PBR_MATERIAL_STANDARD 0x309c..0x38c0) reduced to its diamond, with the
+    /// verbatim tl.bin words of the THEN number write 0x37cc `s_lshl_b32 vcc_lo, s36, 5`, the ELSE mask read 0x30f0
+    /// `s_and_saveexec_b32 vcc_hi, vcc_lo` and its restore 0x38b8 `s_mov_b32 exec_lo, vcc_hi`, behind a whole-quad entry
+    /// and `s_mov_b32 vcc_lo, exec_lo` (vcc_lo a lane mask at the diamond); scalar condition `s_cmp_eq_u32 s0, 0`.
+    const TL_DIAMOND: [u32; 10] =
+        [0xbee4037e, 0xbefe097e, 0xbeea037e, 0xbf068000, 0xbf840002, 0x8f6a8524, 0xbf820002, 0xbeeb3c6a, 0xbefe036b, 0xbf810000];
+
+    #[test]
+    fn else_saveexec_reads_its_entry_mask_after_a_then_number() {
+        let e = plan32(&TL_DIAMOND).unwrap_err();
+        assert!(e.1.contains("s106 changes between lane mask and number in the THEN arm and is read in the ELSE arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_DIAMOND).unwrap_or_else(|e| panic!("{e:?}"));
+        let save = prog(&TL_DIAMOND).index_of(0x1c).unwrap();
+        assert!(pl.word_masks.contains(&save) && pl.mask_ops.contains(&save));
+    }
+
+    #[test]
+    fn else_numeric_read_of_the_entry_mask_stays_refused() {
+        // ELSE: s_add_u32 s5, vcc_lo, 1 (a numeric read of the mask the ELSE entry holds)
+        let w = [0xbee4037e, 0xbefe097e, 0xbeea037e, 0xbf068000, 0xbf840002, 0x8f6a8524, 0xbf820001, 0x8005816a, 0xbf810000];
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&w).unwrap_err();
+        assert!(e.1.contains("s106"), "{e:?}");
     }
 
     fn plan_prog(p: &Program) -> Result<ExecPlan, Why> {
