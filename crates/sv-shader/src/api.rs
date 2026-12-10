@@ -13,6 +13,9 @@ pub enum Stage {
     Primitive,
     Hull,
     Domain,
+    /// Native MeshEXT stage lowered from a retail fast-launch NGG program (`ngg::lower_mesh_stage`).
+    /// Only produced as `Lowered::stage`; never an input stage (the lowering runs it as `Compute`).
+    Mesh,
 }
 
 impl Stage {
@@ -28,6 +31,7 @@ impl Stage {
             Stage::Geometry => 3,
             Stage::Pixel => 4,
             Stage::Compute => 5,
+            Stage::Mesh => 5365,
         }
     }
 }

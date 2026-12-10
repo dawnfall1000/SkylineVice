@@ -358,6 +358,9 @@ pub enum NativeAccess {
     IndexInput,
     IndirectArgs,
     ShaderRead,
+    /// Buffer read by a mesh-stage graphics draw (meshlet records, vertex streams, constants):
+    /// `VK_EXT_mesh_shader` stage plus the fragment stage.
+    MeshShaderRead,
     ComputeShaderRead,
     ComputeShaderWrite,
 }
@@ -391,6 +394,9 @@ impl NativeAccess {
             Self::IndexInput => (L::UNDEFINED, S::INDEX_INPUT, A::INDEX_READ),
             Self::IndirectArgs => (L::UNDEFINED, S::DRAW_INDIRECT, A::INDIRECT_COMMAND_READ),
             Self::ShaderRead => (L::UNDEFINED, graphics, A::SHADER_STORAGE_READ | A::UNIFORM_READ),
+            Self::MeshShaderRead => {
+                (L::UNDEFINED, S::MESH_SHADER_EXT | S::FRAGMENT_SHADER, A::SHADER_STORAGE_READ | A::UNIFORM_READ)
+            }
             Self::ComputeShaderRead => (L::UNDEFINED, S::COMPUTE_SHADER, A::SHADER_STORAGE_READ | A::UNIFORM_READ),
             Self::ComputeShaderWrite => {
                 (L::UNDEFINED, S::COMPUTE_SHADER, A::SHADER_STORAGE_READ | A::SHADER_STORAGE_WRITE)

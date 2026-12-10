@@ -389,6 +389,9 @@ pub(crate) struct StagePlan {
     /// slot carries them; `BindPlan::push` packs one only from the caller's typed owner and never
     /// defaults it. They stay in `owner_claims`, so `require_complete` still refuses them.
     pub strides: Vec<(String, u32)>,
+    /// Mesh stage only: absolute push dword of `sv_shader::ngg::MESHLET_BASE_FIELD`. The meshlet draw owns it
+    /// (`native_geometry::mesh_draw`): [`BindPlan::push`] writes 0 and the draw pushes each range's base.
+    pub meshlet_base: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -575,6 +578,7 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
         let mut user_dwords = vec![];
         let mut user_at = 0;
         let mut strides = vec![];
+        let mut meshlet_base = None;
         for field in &lowered.push.fields {
             if field.name == "user" {
                 user_at = field.at;
@@ -597,6 +601,12 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
                 }
             } else if is_stride_field(&field.name) && field.dwords == 1 {
                 strides.push((field.name.clone(), field.at));
+            } else if field.name == sv_shader::ngg::MESHLET_BASE_FIELD
+                && field.dwords == 1
+                && stage.flags == vk::ShaderStageFlags::MESH_EXT
+                && lowered.stage == sv_shader::Stage::Mesh
+            {
+                meshlet_base = Some(field.at);
             } else {
                 out.owner_claims.push((stage.flags, format!("push field {} ({} dwords at {}): no engine slot carries it", field.name, field.dwords, field.at)));
             }
@@ -616,7 +626,7 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
             ));
             keyed
         });
-        out.stages.push(StagePlan { flags: stage.flags, remap, push_offset, push_dwords: lowered.push.dwords, user: user_dwords, user_at, strides });
+        out.stages.push(StagePlan { flags: stage.flags, remap, push_offset, push_dwords: lowered.push.dwords, user: user_dwords, user_at, strides, meshlet_base });
         push_offset += 4 * lowered.push.dwords;
     }
     ensure!(push_offset <= 128, "combined push blocks are {push_offset} bytes (Vulkan guarantees 128)");
@@ -1219,6 +1229,24 @@ unsafe fn build_graphics_with_limit(
     for stage in stages {
         super::check_enabled_features(&stage.lowered, enabled)?;
     }
+    // A mesh pipeline (VK_EXT_mesh_shader): mesh + fragment stages, no vertex input or input assembly state
+    // (the spec ignores both when a mesh stage is present; they are left null here).
+    let mesh = stages.iter().any(|s| s.flags == vk::ShaderStageFlags::MESH_EXT);
+    if mesh {
+        let caps = enabled.mesh_shader()?;
+        ensure!(
+            stages.iter().all(|s| matches!(s.flags, f if f == vk::ShaderStageFlags::MESH_EXT || f == vk::ShaderStageFlags::FRAGMENT)),
+            "mesh pipeline stages must be one mesh and at most one fragment stage"
+        );
+        ensure!(ui_vertex.is_none() && fixed.vertex_bindings.is_empty() && fixed.vertex_attributes.is_empty(),
+            "mesh pipeline with vertex input state");
+        for stage in stages.iter().filter(|s| s.flags == vk::ShaderStageFlags::MESH_EXT) {
+            ensure!(stage.lowered.stage == sv_shader::Stage::Mesh, "{}: MESH_EXT stage is not a lowered mesh stage", stage.lowered.key);
+            let params = stage.lowered.outputs.iter().filter(|o| o.builtin.is_none()).count() as u32;
+            caps.check_stage(params, 4 * stage.lowered.uses_lds_dwords)
+                .with_context(|| format!("{}: mesh stage limits", stage.lowered.key))?;
+        }
+    }
     check_vertex_inputs(stages, fixed.vertex_attributes)?;
     let programs: Vec<StageProgram<'_>> = stages.iter().map(LoweredStage::program).collect();
     let mut code = relocated_modules(plan, &programs)?;
@@ -1267,10 +1295,9 @@ unsafe fn build_graphics_with_limit(
         .color_attachment_formats(fixed.color_formats)
         .depth_attachment_format(fixed.depth_format)
         .stencil_attachment_format(fixed.stencil_format);
-    let info = vk::GraphicsPipelineCreateInfo::default()
-        .stages(&infos)
-        .vertex_input_state(&vertex)
-        .input_assembly_state(&assembly)
+    let info = vk::GraphicsPipelineCreateInfo::default().stages(&infos);
+    let info = if mesh { info } else { info.vertex_input_state(&vertex).input_assembly_state(&assembly) };
+    let info = info
         .viewport_state(&viewport)
         .rasterization_state(&raster)
         .multisample_state(&multisample)

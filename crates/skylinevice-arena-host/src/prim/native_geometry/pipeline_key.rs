@@ -86,10 +86,23 @@ pub(crate) struct AttachSig {
     pub view_mask: u32,
 }
 
+/// The geometry stage a graphics pipeline is built with.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub(crate) enum GeometryStage {
+    /// Vertex (or NGG passthrough as vertex) stage fed by the input assembler.
+    #[default]
+    Vertex,
+    /// Fast-launch NGG stage (`VGT_SHADER_STAGES_EN 0x82030`) lowered to a `MeshEXT` stage
+    /// (`sv_shader::ngg::lower_mesh_stage`): no vertex input, no input assembly, triangle-list output.
+    Mesh,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct GfxPipelineKey {
     pub program: PassVariantId,
     pub variation: u8,
+    /// Vertex or mesh geometry stage: the same pass can never be both, but the key keeps them apart.
+    pub geometry: GeometryStage,
     /// Interned vertex declaration identity (`0252B590`); 0 = no vertex input.
     pub vertex_decl: usize,
     pub topology: vk::PrimitiveTopology,
@@ -119,10 +132,27 @@ impl GfxPipelineKey {
         if caps.extended_dynamic_state3 {
             self.fixed = FixedStateIds::default();
         }
-        if caps.vertex_input_dynamic {
+        if caps.vertex_input_dynamic || self.geometry == GeometryStage::Mesh {
             self.vertex_decl = 0;
         }
+        if self.geometry == GeometryStage::Mesh {
+            // A mesh pipeline has no input assembly; the stage emits triangle lists (OutputTrianglesEXT).
+            self.topology = vk::PrimitiveTopology::TRIANGLE_LIST;
+        }
         self
+    }
+
+    /// The key of a meshlet draw (`DrawRetailDirectIndexAuto` mode 4): the pass's mesh stage.
+    pub(crate) fn mesh(program: PassVariantId, variation: u8, fixed: FixedStateIds, attach: AttachSig) -> Self {
+        GfxPipelineKey {
+            program,
+            variation,
+            geometry: GeometryStage::Mesh,
+            vertex_decl: 0,
+            topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+            fixed,
+            attach,
+        }
     }
 }
 
@@ -260,6 +290,7 @@ mod tests {
         GfxPipelineKey {
             program: PassVariantId { effect: 0x2000_0000, technique: 1, row: 7, pass: 0 },
             variation: 0,
+            geometry: GeometryStage::Vertex,
             vertex_decl: 0xDEC1,
             topology: vk::PrimitiveTopology::TRIANGLE_LIST,
             fixed: FixedStateIds { raster: 3, depth_stencil: 9, blend: 2, color_mask: 0xF },
@@ -279,6 +310,21 @@ mod tests {
         other.fixed.raster = 4;
         assert_ne!(other, k);
         assert_eq!(other.reduce(DynamicCaps { extended_dynamic_state3: true, vertex_input_dynamic: false }), k.reduce(DynamicCaps { extended_dynamic_state3: true, vertex_input_dynamic: false }));
+    }
+
+    #[test]
+    fn mesh_key_is_distinct_and_has_no_vertex_input() {
+        let k = key();
+        let m = GfxPipelineKey::mesh(k.program, k.variation, k.fixed, k.attach);
+        assert_eq!(m.geometry, GeometryStage::Mesh);
+        assert_eq!((m.vertex_decl, m.topology), (0, vk::PrimitiveTopology::TRIANGLE_LIST));
+        assert_ne!(m, GfxPipelineKey { vertex_decl: 0, ..k }, "the mesh stage is a key bit");
+        // A mesh key with a stray declaration or topology reduces to the same built pipeline.
+        let stray = GfxPipelineKey { vertex_decl: 0xDEC1, topology: vk::PrimitiveTopology::POINT_LIST, ..m };
+        assert_eq!(stray.reduce(DynamicCaps::default()), m.reduce(DynamicCaps::default()));
+        let dynamic = DynamicCaps { extended_dynamic_state3: true, vertex_input_dynamic: false };
+        assert_eq!(m.reduce(dynamic).fixed, FixedStateIds::default());
+        assert_eq!(k.reduce(DynamicCaps::default()).vertex_decl, 0xDEC1, "vertex keys keep their declaration");
     }
 
     #[test]

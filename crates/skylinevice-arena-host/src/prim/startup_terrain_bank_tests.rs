@@ -175,7 +175,7 @@ fn bind_plan(pixel: &[Descriptor]) -> BindPlan {
     BindPlan::fixture(
         bindings,
         vec![],
-        vec![StagePlan { flags: fs, remap: (0..7).map(|b| (b, b + 10)).collect(), push_offset: 0, push_dwords: 7, user: vec![], user_at: 0, strides: vec![] }],
+        vec![StagePlan { flags: fs, remap: (0..7).map(|b| (b, b + 10)).collect(), push_offset: 0, push_dwords: 7, user: vec![], user_at: 0, strides: vec![], meshlet_base: None }],
         vec![
             (fs, "binding 1: USER[0]{0x10}+0x0[]: RuntimeSampledImageArray".into()),
             (fs, "binding 6: USER[0]{0x10}+0x0[]: RuntimeSampledImageCount".into()),
