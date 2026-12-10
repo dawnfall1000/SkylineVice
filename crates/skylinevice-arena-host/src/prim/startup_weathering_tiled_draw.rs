@@ -155,7 +155,9 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_tiled_draw(
         eprintln!("SkylineVice weathering tiled draw: unknown op {op:#x}");
         return STOP;
     }
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { entry(image, ctx, a, b as u32) })) {
+    // te3ff (a): inside a native job scope the block policy never replays stock.
+    let work = || crate::startup_reader_draws::block_policy(image, || op, ctx, || unsafe { entry(image, ctx, a, b as u32) });
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
         Ok(Ok(status)) => status,
         Ok(Err(error)) => {
             stop_message(&error);

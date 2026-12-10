@@ -117,14 +117,45 @@ impl ArenaBindTables {
 impl BindTablesHandle for ArenaBindTables {
     /// Stock per-job worker reset (08BD2200..08BD2368): every dirty bit set; native state ids
     /// are re-applied by the binder from the tables, so only the dirty mask is mirrored.
+    ///
+    /// te3ff (c): also names these tables as the running job's S3 tables on this thread, so the
+    /// reader draw entries reached from title code inside the job see the natively published
+    /// graphics entries (camera T/P/K, frame constants) ahead of the thread render state block.
     fn reset_for_job(&mut self) {
         self.tables.mark_frame_dirty();
         self.tables.mark_worker_dirty();
+        JOB_TABLES.set(&self.tables as *const BindTables);
+        sv_prim::startup_reader_draws::register_job_graphics_entry(job_graphics_entry);
     }
 
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
+}
+
+thread_local! {
+    /// Tables of the job context whose `reset_for_job` ran last on this thread.
+    static JOB_TABLES: Cell<*const BindTables> = const { Cell::new(std::ptr::null()) };
+}
+
+/// The running job's S3 graphics-domain entry for `key` (te3ff (c)); `None` outside a job.
+///
+/// Lifetime: the dispatcher (`skylinevice_dispatch_render_job`) calls `reset_for_job` at the start
+/// of every job of a context that has services, and holds the consumer lock (which owns the
+/// services map) for the whole job, so the pointer names live tables whenever a job runs on this
+/// thread; a context's services, once created, exist for every later job of the same thread
+/// context. The reader runs synchronously inside a title call the job owner made; no owner
+/// mutates the tables during that call (publications from title cuts are deferred job ops).
+fn job_graphics_entry(key: crate::startup_reader_draws::SlotKey) -> Option<sv_prim::bind_tables::SlotEntry> {
+    if !sv_frame::frame_graph::job_running_on_thread() {
+        return None;
+    }
+    let tables = JOB_TABLES.get();
+    if tables.is_null() {
+        return None;
+    }
+    // SAFETY: see the lifetime note above.
+    unsafe { (*tables).gfx.entry(key) }
 }
 
 // ------------------------------------------------------------------------- S3 constant ring
