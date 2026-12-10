@@ -177,7 +177,12 @@ private:
 	std::vector<Use>    uses;
 };
 
-static_assert(sizeof(Inst) <= 120, "Inst operand and backend storage unintentionally increased");
+// Budget the fixed IR payload independently of the standard library's vector
+// control block. MSVC Debug adds an iterator-proxy pointer to `uses` (32 versus
+// 24 bytes); that is not an extra operand or backend field. New payload fields
+// still fail the original 96-byte budget in both Debug and Release.
+static_assert(sizeof(Inst) - sizeof(std::vector<Use>) <= 96,
+              "Inst operand and backend storage unintentionally increased");
 
 // Called per operand by the IR passes and the resource walker; inline, as the build has no LTO.
 inline bool Value::IsIdentity() const {

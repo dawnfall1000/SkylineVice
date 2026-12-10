@@ -3,6 +3,7 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Config = 'Release',
     [string]$Glslang = '',
     [string]$SubmoduleCache = '',
+    [string]$QtPrefix = '',
     [ValidateRange(1, 64)][int]$Jobs = 4,
     [switch]$ConfigureOnly,
     [switch]$Launcher
@@ -17,15 +18,21 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 # build-kyty imported MSVC, clang-cl (including its LLVM fallback) and Ninja into
 # the process environment. Do not initialize vcvars twice.
 $launcherFlag = if ($Launcher) { 'ON' } else { 'OFF' }
-& cmake -S "$repo/third_party/KytyPS5" -B $build -DBUILD_TESTING=ON "-DKYTY_BUILD_LAUNCHER=$launcherFlag"
+$qtArgs = @()
+if ($QtPrefix) { $qtArgs = @("-DCMAKE_PREFIX_PATH=$QtPrefix") }
+& cmake -S "$repo/third_party/KytyPS5" -B $build -DBUILD_TESTING=ON "-DKYTY_BUILD_LAUNCHER=$launcherFlag" @qtArgs
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($ConfigureOnly) { exit 0 }
-# This is the Windows workflow's explicit test-target list, not every optional
-# upstream fixture. Keep failures visible: -k 0 collects all link/compile errors.
-$targets = @('kyty_emulator', 'controller_settings_tests', 'host_input_tests', 'ime_dialog_tests', 'lru_cache_tests', 'virtual_memory_allocation_tests', 'shader_recompiler_compute_tests', 'resource_tracking_tests', 'scalar_provenance_tests', 'resource_materialization_tests', 'shader_vertex_metadata_tests', 'archive_file_tests', 'memory_tracker_tests', 'page_manager_tests', 'image_page_table_tests', 'bit_array_tests', 'build_flags_tests', 'event_queue_lifetime_tests', 'sync_on_address_tests', 'save_data_memory_tests', 'trophy_system_tests', 'png_enc_tests', 'jpeg_dec_tests', 'jpeg_enc_tests', 'occlusion_queries_tests', 'ces_tests', 'save_data_dialog_tests', 'psml_tests')
-if ($Launcher) { $targets += 'launcher' }
+# Build the configured aggregate, not just the upstream CI selection. Native
+# fixture execution is separate so hardware-dependent tests stay explicit.
+# svtrace_probe_tests is registered with CTest but is not in kyty_tests.
+$targets = @('kyty_emulator', 'kyty_tests', 'svtrace_probe_tests')
+if ($Launcher) { $targets += @('launcher', 'launcher_game_views_tests', 'launcher_cheat_tests') }
 & cmake --build $build --target @targets --parallel $Jobs -- -k 0
 $result = $LASTEXITCODE
 $pkgfs = "$repo/target/audio-qa/pkgfs/release/sv_pkgfs.dll"
-if (Test-Path $pkgfs) { Copy-Item $pkgfs -Destination $build -Force }
+if (Test-Path $pkgfs) {
+    Copy-Item $pkgfs -Destination $build -Force
+    if (Test-Path "$build/launcher") { Copy-Item $pkgfs -Destination "$build/launcher" -Force }
+}
 exit $result

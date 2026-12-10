@@ -198,13 +198,19 @@ fn physical_device_formats_mixing_streaming_and_lifecycle() {
         }
         assert_eq!(concurrent.close(h), OK);
     });
+    let grains = std::env::var("SV_AUDIO_SOAK_GRAINS")
+        .map(|v| {
+            v.parse::<u32>()
+                .expect("SV_AUDIO_SOAK_GRAINS is an integer")
+        })
+        .unwrap_or(2000);
+    assert!((2000..=112_500).contains(&grains));
+    let expected_seconds = f64::from(grains) * 256.0 / 48_000.0;
+    let deadline = Duration::from_secs_f64(expected_seconds + 10.0);
     let start = Instant::now();
     let mut max_push = Duration::ZERO;
-    for grain in 0..2000 {
-        assert!(
-            start.elapsed() < Duration::from_secs(20),
-            "stream deadline exceeded"
-        );
+    for grain in 0..grains {
+        assert!(start.elapsed() < deadline, "stream deadline exceeded");
         assert_eq!(stats.snapshot().stalls, 0, "device stopped consuming");
         if grain == 600 {
             backend.set_paused(true);
@@ -226,10 +232,7 @@ fn physical_device_formats_mixing_streaming_and_lifecycle() {
         }
         // Advance can legitimately answer NOT_READY; only admitted grains may be pushed.
         while audio.context_advance(context) != OK {
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "Advance never became ready"
-            );
+            assert!(start.elapsed() < deadline, "Advance never became ready");
             std::thread::sleep(Duration::from_millis(1));
         }
         let push = Instant::now();
@@ -238,16 +241,30 @@ fn physical_device_formats_mixing_streaming_and_lifecycle() {
     }
     let elapsed = start.elapsed().as_secs_f64();
     assert!(
-        (9.5..15.0).contains(&elapsed),
-        "2000 grains took {elapsed}s"
+        (expected_seconds - 1.0..expected_seconds + 5.0).contains(&elapsed),
+        "{grains} grains took {elapsed}s, expected {expected_seconds}s"
     );
     worker.join().expect("concurrent output worker");
     let after = stats.snapshot();
-    assert_eq!(
-        after.sinks_opened,
-        before.sinks_opened + 2,
-        "context and concurrent streams must both open"
-    );
+    let expected_reroutes = std::env::var("SV_AUDIO_EXPECT_REROUTES")
+        .map(|v| {
+            v.parse::<u64>()
+                .expect("SV_AUDIO_EXPECT_REROUTES is an integer")
+        })
+        .unwrap_or(0);
+    if expected_reroutes == 0 {
+        assert_eq!(
+            after.sinks_opened,
+            before.sinks_opened + 2,
+            "context and concurrent streams must both open"
+        );
+    } else {
+        assert!(after.sinks_opened >= before.sinks_opened + 2);
+        assert!(
+            after.reroutes >= expected_reroutes,
+            "real default-device route changes not observed"
+        );
+    }
     assert_eq!(after.underruns, 0);
     assert!(after.peak > 0.0);
     assert_eq!(after.put_failures, 0);

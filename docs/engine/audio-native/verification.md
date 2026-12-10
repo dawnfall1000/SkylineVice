@@ -1,6 +1,56 @@
 # Native PCL / SDL3 audio verification
 
-**Verdict: PARTIAL PASS; final parity approval is BLOCKED.** The clean Windows Rust builds and native audio regressions pass. The complete build/test/platform matrix does not pass, and no title playback, acoustic comparison or physical hot-plug result is claimed.
+## Current verdict — continued QA, December 10, 2026
+
+**PARTIAL PASS; not a title-audio or all-platform parity certificate.** The initially fresh Windows Rust builds and the configured full Rust **library** suites pass. Native output/mixing, codecs, shutdown/restart and a three-minute WASAPI output soak pass. Both Kyty configurations and the Release Qt launcher now build. Full CTest still fails; physical route verification failed and loopback is inconclusive. The initial checkpoint below is retained as history, **not the current status**.
+
+| Current check | Result and measured evidence |
+|---|---|
+| Rust full library suites, Debug and Release, matching retail inputs | **PASS**: each **1,273 passed, 0 failed, 41 ignored**, across 20 binary results. `test-workspace-{debug,release}-final.log`. Not every ignored/integration/doc test was run. |
+| Native audio unit tests, both profiles | **PASS**: 103 passed, 2 ignored; real-media and dummy cases separately executed. |
+| Kyty full configured `kyty_tests`, standalone `svtrace_probe_tests`, emulator | **PASS — compile/link**, Debug and Release. `kyty-{debug,release}-qa-complete.log`; both helpers exit 0. |
+| Full Release CTest, 20-second per-test deadline | **FAIL**: **73 passed / 6 failed / 79 total**. `ctest-release-complete.log`. All registered binaries now exist. |
+| Full Debug CTest, same deadline | **FAIL**: **67 passed / 12 failed / 79 total**. `ctest-debug-complete.log`. |
+| Narrower Windows workflow selection, Release | **PASS**: 26/26, `ctest-release-final.log`. Does not supersede full-suite failures. |
+| Controller-settings fixture | **PASS — executed**, including both complete CTest runs. Not hardware haptics coverage. |
+| Qt 6.10.3 Release launcher and two launcher fixtures | **PASS — compile/link/deploy only**. Qt was provisioned privately; final Release helper includes all three. Offscreen game-view execution exceeded 60 seconds with no output. Cheat runtime not established. Debug Qt not tested. |
+| Three-minute real WASAPI output soak | **PASS — queue/resources**: **33,750 context grains**, **180.015940 s**, max observed push **52.876 ms**, **0 underruns / stalls / put failures**. Normal destroy/reinitialize and subsequent real queue-consumption probe pass. `soak-calibrated/device-soak.log`. |
+| Memory/handle soak | **PASS — bounded process observation**, not leak-detector certification: after warmup private-byte growth **-114,688 bytes**, handle growth **-3**; limits 16 MiB / 10 handles. No sanitizer/heap-profiler or actual guest teardown result. |
+| Full-length generated Opus, 180 seconds | **PASS — decoder/lifecycle**: **8,640,000 samples/channel**, 9,001 audio frames; close retires buffers. Decoder runs faster than real time; physical streaming is the separate soak. `long-media-final.log`. |
+| Real default-device route change | **FAIL — verification attempt**: logs show TV/stereo -> AvReceiver/8-channel and one underrun, but required reroute count was not met. Prior default endpoint was restored. Not a two-transition or cable-unplug pass; this result alone does not diagnose a production defect. `device-change.log`. |
+| Loopback / physical attenuation | **INCONCLUSIVE**: SPDIF peak ~3.53e-8, control 997 Hz ~7.92e-7, native ~1.36e-8; capture discontinuities reported. Values are below the strengthened **1e-5 signal floor**. Floating-point noise plus a relative ratio is not output proof. No acoustic/title certificate. |
+| Vendored source reproducibility | **PASS**: pinned `d3e3251` plus **13 patches** reproduces the tree. |
+| Actual title audio / lip-sync / guest shutdown | **NOT RUN**: mandatory renderer gate remains open in the captured census (2,414 edges / 274 entry points); no bypass or substitute host frame. |
+| Linux/macOS, hardware controller audio, physical cable hot-plug | **NOT RUN**; corresponding runners/hardware operations were not available. Windows x86-64 results do not certify upstream portable workflows. |
+
+### Repairs and scope
+
+- Audio-only MP3's pause test no longer depends on video frames; explicit missing real-media inputs fail rather than skip. Added bounded soak duration, reroute assertions and full long-file sample counting.
+- Common assertions referenced `SvTrace::Flush` in standalone fixtures and launcher without a trace session. A fallback archive supplies that sink **only to standalone consumers**, never the emulator or core; consumers supplying real trace support retain it.
+- Save-data fixture now matches the mount ABI and initializes fixture state before use.
+- MSVC Debug's vector iterator proxy makes `Inst` 128 instead of 120 bytes. The compile-time check now enforces the unchanged **96-byte fixed payload**, excluding `sizeof(std::vector<Use>)`. Added operands/backend fields still fail the budget in both profiles; no renderer behavior was changed.
+- Build helper includes the configured aggregate, standalone trace fixture and optional Qt fixtures. Vendoring patch `0013-audio-qa-build-support.patch` reproduces all four changed vendored files.
+- Hardened loopback acceptance so near-zero control/native samples cannot pass through a permissive ratio. The 1e-5 floor is a verification prerequisite, not a physical audibility measurement. The existing capture is rejected by this criterion; it was not amplified/normalized into evidence.
+
+No production audio algorithm changed in this QA phase. Initially empty private Rust/Kyty build trees were used; later repaired builds are incremental. A second clean checkout of the final QA changes has **not** been built.
+
+### Remaining failure reproductions
+
+Run `ctest --test-dir target/audio-qa/kyty-Release --output-on-failure --timeout 20 -j 1`. Failures: **shader_cfg** (mixed ordinary/P0 interpolation assertion), **vdecsw** (`!output.valid`), **common** (Windows `last_write_time` invalid parameter), **kernel_file_system** (mutex waiter progress), **user_service** (configuration expectations), **shader_recompiler_compute** (timeout). Debug additionally fails **graphics_pipeline_rasterization**, **virtual_memory_allocation** (small-fiber supplied-stack boundary), **compute_meta_clear_classification**, **texture_cache_image_overlap**, **texture_cache_htile_clear**, **buffer_cache_ranges**. Complete logs distinguish assertion/timeout/segfault. No causality to audio deletion is inferred.
+
+Reproduce the route case with `SV_AUDIO_SOAK_GRAINS=11250`, `SV_AUDIO_EXPECT_REROUTES=2`, then explicitly run the device fixture while changing the real Windows default endpoint. A repeatable two-transition test with verified restoration and bounded recovery is still required. One observed layout transition cannot satisfy two required reroutes.
+
+For long decode, generate a local tone with `ffmpeg -f lavfi -i sine=frequency=997:sample_rate=48000 -t 180 -c:a libopus -ac 2 long.opus`, set `SV_AVPLAYER_TEST_MEDIA` to that file and `SV_AVPLAYER_TEST_MIN_SAMPLES=8640000`, set `SV_FFMPEG_DIR` to the FFmpeg 7.x x64 shared DLL directory, then run `cargo test --locked -p sv-audio ffmpeg_end_to_end -- --ignored --test-threads=1 --nocapture`. This is decoder coverage, not real-time playback.
+
+For the soak use `SV_AUDIO_SOAK_GRAINS=33750` and `cargo test --locked -p sv-audio --test device_regression -- --ignored --nocapture`. `tools/kyty/audio-qa-loopback.py <device_regression.exe> --output <private-dir>` additionally needs `numpy`, `psutil`, `soundcard`; it records playback loopback only, never a microphone. Its 35-second recording covers the initial probe/format cases, **not all 180 seconds** of context output. Process memory/handles are sampled for the whole run. Reject unobservable calibration rather than claiming attenuation or audibility.
+
+Current audit disposition: short pacing becomes **180-second bounded pacing PASS**, system-leak observation becomes **bounded soak PASS**, long decode becomes **PASS**, real route-change verification is **FAIL**, and loopback attenuation remains **INCONCLUSIVE**. Every other risk in the complete historical matrix below remains open or bounded exactly as stated: in particular actual title clock/lip-sync, ACM/AJM semantics, acoustic ambisonics, multichannel speaker mapping, controller transport and guest TLS teardown are not certified.
+
+Qt and Rust-fixture availability and the Debug compile/link failure from the first checkpoint are **resolved**, not current blockers. Full CTest/historical Python failures, actual title/hardware/platform coverage and the protected `AGENTS.md` ownership sentence remain unresolved. The instruction-file correction was denied by the approval mechanism and was not bypassed. Findings and reproductions are routed to orchestration card `t_6fc55c0b`; no nonexistent specialist cards or self-assigned follow-ups are claimed. **This task is not accepted while these criteria remain open.**
+
+## Initial checkpoint — historical, superseded by current results above
+
+**Initial verdict: PARTIAL PASS.** The following tables describe the first checkpoint only; unresolved risk explanations remain relevant, but resolved failures and initial counts are not the current result.
 
 Task `t_03397fcb`, December 10, 2026. Source baseline: removal commit `e10dd7bd37232cb0f50cc3cd3837ba457fe19ed1` (including migration `17617bd1`). QA ran in the task's initially clean worktree, `wt/t_03397fcb`. Build directories were initially empty and private: `target/audio-qa/cargo`, `kyty-Release`, `kyty-Debug`, dependencies and pkgfs. Pinned dependency Git objects were optionally cloned from a local source cache; no old Rust/Kyty build objects or boot DLL were reused. Later incremental runs compiled the test-only corrections below.
 

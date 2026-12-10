@@ -360,7 +360,9 @@ fn ffmpeg_end_to_end() {
         assert_eq!(skylinevice_native_avplayer_start(h), abi::OK);
         let (mut video, mut audio, mut last_v) = (0u32, 0u32, None::<u64>);
         let mut paused_once = false;
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut samples_per_channel = 0u64;
+        let mut audio_peak = 0i32;
+        let deadline = Instant::now() + Duration::from_secs(60);
         while skylinevice_native_avplayer_is_active(h) == 1 && Instant::now() < deadline {
             let mut a = FrameInfo::zeroed();
             if skylinevice_native_avplayer_get_audio_data(h, &mut a) == 1 {
@@ -368,6 +370,10 @@ fn ffmpeg_end_to_end() {
                 assert!(!a.data.is_null());
                 assert!(d.channel_count > 0 && d.sample_rate > 0);
                 assert_eq!(d.size % (u32::from(d.channel_count) * 2), 0);
+                samples_per_channel += u64::from(d.size) / (u64::from(d.channel_count) * 2);
+                let pcm = std::slice::from_raw_parts(a.data.cast::<i16>(), d.size as usize / 2);
+                audio_peak =
+                    audio_peak.max(pcm.iter().map(|&v| i32::from(v).abs()).max().unwrap_or(0));
                 audio += 1;
             }
             let mut v = FrameInfoEx::zeroed();
@@ -410,6 +416,20 @@ fn ffmpeg_end_to_end() {
         }
         if kinds.contains(&abi::STREAM_AUDIO) {
             assert!(audio > 0, "no audio frames");
+            assert!(audio_peak > 0, "tone fixture decoded only digital silence");
+            let minimum = std::env::var("SV_AVPLAYER_TEST_MIN_SAMPLES")
+                .map(|v| {
+                    v.parse::<u64>()
+                        .expect("SV_AVPLAYER_TEST_MIN_SAMPLES is an integer")
+                })
+                .unwrap_or(1);
+            assert!(
+                samples_per_channel >= minimum,
+                "decoded {samples_per_channel} samples, expected at least {minimum}"
+            );
+            println!(
+                "decoded_audio_frames={audio} samples_per_channel={samples_per_channel} peak_s16={audio_peak}"
+            );
         }
         // Still in the playing state (drained playback stays there until Stop).
         assert_eq!(skylinevice_native_avplayer_jump_to_time(h, 0), abi::OK);

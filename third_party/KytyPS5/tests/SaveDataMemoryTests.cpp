@@ -34,7 +34,10 @@ double GetTimeMs() {
 } // namespace Loader
 
 namespace Libs::LibKernel::FileSystem {
-void Mount(const std::filesystem::path& directory, const std::string& point, bool) {
+void Mount(const std::filesystem::path& directory, const std::string& point, bool,
+           const std::filesystem::path& overlay) {
+	// The fixture only mounts real directories; package overlays are integration-only.
+	if (!overlay.empty()) { std::abort(); }
 	g_mounted_directory = directory;
 	g_test_mounts[point] = directory;
 }
@@ -95,6 +98,7 @@ std::vector<uint8_t> Get(size_t size = 16, int32_t user = 1, uint32_t slot = 0) 
 
 void Reset(const char* title) {
 	CHECK(SaveDataTerminate() == OK);
+	CHECK(SaveDataInitialize3(nullptr) == OK);
 	g_test_title = title;
 }
 
@@ -158,6 +162,7 @@ void TestValidationAndScatter() {
 	CHECK(byte == 0xaa);
 	CHECK(Get() == std::vector<uint8_t>(original.begin(), original.end()));
 	CHECK(SaveDataTerminate() == OK);
+	CHECK(SaveDataInitialize3(nullptr) == OK);
 	CHECK(Setup() == original.size());
 	CHECK(Get() == std::vector<uint8_t>(original.begin(), original.end()));
 }
@@ -243,6 +248,7 @@ void TestFailedWritePreservesSave() {
 	CHECK(fs::remove("_SaveData"));
 	fs::rename("save-backup", "_SaveData");
 	CHECK(SaveDataTerminate() == OK);
+	CHECK(SaveDataInitialize3(nullptr) == OK);
 	CHECK(Setup() == 16);
 	CHECK(Get()[0] == 42);
 }
@@ -299,6 +305,7 @@ void ReadRestartFixture() {
 	CHECK(std::string(param.detail) == "Coins, level state, rescued bots");
 	CHECK(param.user_param == 18);
 	CHECK(SaveDataTerminate() == OK);
+	CHECK(SaveDataInitialize3(nullptr) == OK);
 	CHECK(Setup(7, 3, 6) == 16);
 	expected.resize(6);
 	CHECK(Get(6, 7, 3) == expected);
@@ -771,6 +778,7 @@ void RunChild(const fs::path& executable, const char* mode) {
 
 int main(int argc, char** argv) {
 	Config::Initialize();
+	CHECK(Libs::SaveData::SaveDataInitialize3(nullptr) == OK);
 	if (argc == 2) {
 		if (std::string_view(argv[1]) == "write") {
 			WriteRestartFixture();
