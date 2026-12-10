@@ -20,8 +20,8 @@ def preflight(root):
             read = lambda r, n: reader(data, r, n)
             scene, patches = bytearray(), []
             args = (0x0A000000, lambda _: 0x0A001000)
-            assert cut.install_menu_emitters(scene, *args, lambda *p: patches.append(p), read) == len(cut.ENTRIES)
-            assert [p[0] for p in patches] == [cut._pe(x) for x in cut.ENTRIES]
+            assert cut.install_menu_emitters(scene, *args, lambda *p: patches.append(p), read) == len(cut.ALL_ENTRIES)
+            assert [p[0] for p in patches] == [cut._pe(x) for x in cut.ALL_ENTRIES]
             for va, _ in windows:
                 spot = cut._pe(va)
                 def corrupt(r, n):
@@ -34,7 +34,16 @@ def preflight(root):
                     assert not code and not writes
                 else:
                     raise AssertionError(f'accepted corrupt window {va:#x}')
-        print(f'{path.name}: {len(cut.ENTRIES)} entry windows and {len(cut.ANCHORS)} anchors checked')
+        print(f'{path.name}: {len(cut.ALL_ENTRIES)} entry windows and {len(cut.ANCHORS)} anchors checked')
+
+
+def block_entries():
+    """te3ff: the seven block-scope cuts are the E14 indirect emitters, disjoint from the four
+    existing entry cuts, and share the verified 8-byte prologue."""
+    assert cut.BLOCK_ENTRIES == (0x000115B0, 0x00014620, 0x00071980, 0x001279C0, 0x002C73E0, 0x00923CB0, 0x08535A00)
+    assert not set(cut.BLOCK_ENTRIES) & set(cut.ENTRIES)
+    assert cut.DIRECT_AUTO in cut.ENTRIES and len(set(cut.ALL_ENTRIES)) == 11
+    print('block-scope entries: 7 indirect emitters, distinct from the 4 existing cuts')
 
 
 def run_x64():
@@ -45,8 +54,14 @@ def run_x64():
     api.AddVectoredExceptionHandler.argtypes = [C.c_uint32, C.c_void_p]
     api.AddVectoredExceptionHandler.restype = C.c_void_p
     api.RemoveVectoredExceptionHandler.argtypes = [C.c_void_p]
-    base = api.VirtualAlloc(None, 0xA00000, 0x3000, 0x40)
+    # Reserve up to the highest entry (08535A00 lies far above the scratch pages) and commit the
+    # scratch window plus each entry's page only.
+    span = (max(cut._pe(x) for x in cut.ALL_ENTRIES) + 0x2000 + 0xFFFF) & ~0xFFFF
+    base = api.VirtualAlloc(None, max(span, 0xA00000), 0x2000, 0x40)
     assert base
+    assert api.VirtualAlloc(base, 0xA00000, 0x1000, 0x40)
+    for entry in cut.ALL_ENTRIES:
+        assert api.VirtualAlloc(base + (cut._pe(entry) & ~0xFFF), 0x2000, 0x1000, 0x40)
     SCENE, WRAP, BRIDGE, IAT, CELL, LAND = range(0x980000, 0x986000, 0x1000)
     q = lambda x: struct.pack('<Q', x)
     rel = lambda dst, end: struct.pack('<i', dst - end)
@@ -69,7 +84,7 @@ def run_x64():
     token = api.AddVectoredExceptionHandler(1, handler)
     assert token
     try:
-        for entry in cut.ENTRIES:
+        for entry in cut.ALL_ENTRIES:
             site = cut._pe(entry)
             put(SCENE, cut.entry_thunk(SCENE, entry, IAT))
             put(site, b'\xe9' + rel(SCENE, site + 5))
@@ -95,7 +110,7 @@ def run_x64():
                 assert C.CFUNCTYPE(C.c_uint64)(base + WRAP)() == expected
                 assert struct.unpack('<7Q', C.string_at(base + CELL, 56)) == (base, entry, ctx, a, b, c, d)
                 assert struct.unpack('<5Q', C.string_at(base + CELL + 0x40, 40)) == ((ctx, a, b, c, d) if status == 0 else (0,) * 5)
-        assert len(traps) == len(cut.ENTRIES)
+        assert len(traps) == len(cut.ALL_ENTRIES)
     finally:
         api.RemoveVectoredExceptionHandler(token)
         api.VirtualFree(base, 0, 0x8000)
@@ -107,6 +122,7 @@ if __name__ == '__main__':
     parser.add_argument('--assets-root', type=Path, default=Path('D:/SkylineVice'))
     parser.add_argument('--offline-only', action='store_true', help='check ELF/PE bytes without executing emitted x64')
     args = parser.parse_args()
+    block_entries()
     preflight(args.assets_root)
     if not args.offline_only:
         run_x64()

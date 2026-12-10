@@ -1002,6 +1002,15 @@ pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize)
         }
         None => None,
     };
+    // te3ff (d): inside a native job scope the selected depth view of a combined depth/stencil
+    // format is also the stencil attachment (opaque world passes test/replace stencil). Every
+    // pipeline provider derives `stencilAttachmentFormat` from the depth format the same way
+    // (`depth_aspects`), and Vulkan requires the render pass's stencil attachment to match it.
+    // Outside the scope the begin info stays as before.
+    let stencil = match &targets.depth {
+        Some((_, binding)) if crate::startup_reader_draws::in_block_scope(ctx) && stencil_attachment_view(binding) => depth,
+        _ => None,
+    };
     let mut info = vk::RenderingInfo::default()
         .render_area(vk::Rect2D { offset: vk::Offset2D::default(), extent })
         .layer_count(layers)
@@ -1009,8 +1018,31 @@ pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize)
     if let Some(depth) = depth.as_ref() {
         info = info.depth_attachment(depth);
     }
+    if let Some(stencil) = stencil.as_ref() {
+        info = info.stencil_attachment(stencil);
+    }
     unsafe { rec.device.cmd_begin_rendering(rec.command, &info) };
     Ok(extent)
+}
+
+/// The depth view's format has a stencil aspect, so in a dynamic rendering scope the same view
+/// is bound as `pStencilAttachment` (VUID-VkRenderingInfo-pDepthAttachment-06085: depth and
+/// stencil attachments with views must use the same view; LOAD/STORE and
+/// DEPTH_STENCIL_ATTACHMENT_OPTIMAL apply to both aspects).
+pub fn stencil_attachment_format(format: vk::Format) -> bool {
+    aspect_of(format).contains(vk::ImageAspectFlags::STENCIL) && aspect_of(format).contains(vk::ImageAspectFlags::DEPTH)
+}
+
+/// A selected depth attachment that is also bound as the stencil attachment inside a native job
+/// scope: combined depth/stencil format and a view range that includes the stencil aspect.
+/// Pipeline providers of block-scope draws set `stencilAttachmentFormat` from the same test.
+pub fn stencil_attachment_view(binding: &NativeBinding) -> bool {
+    match binding {
+        NativeBinding::Image { format, range, .. } => {
+            stencil_attachment_format(*format) && range.aspect_mask.contains(vk::ImageAspectFlags::STENCIL)
+        }
+        _ => false,
+    }
 }
 
 /// MATERIALIZE guard: `record` is the stock register record (view+20 or the
@@ -1678,5 +1710,41 @@ mod first_read_tests {
         );
         assert_eq!(init_clear_value(vk::Format::R32_UINT, None).unwrap(), InitClear::ColorZeroUint);
         assert!(init_clear_value(vk::Format::R32_UINT, Some([1.0, 0.0, 0.0, 0.0])).is_err());
+    }
+}
+
+#[cfg(test)]
+mod stencil_attachment_tests {
+    use super::*;
+
+    fn depth_view(format: vk::Format, aspect: vk::ImageAspectFlags) -> NativeBinding {
+        NativeBinding::Image {
+            owner: "test",
+            role: ImageRole::Depth,
+            image: vk::Image::null(),
+            view: vk::ImageView::null(),
+            format,
+            extent: vk::Extent3D { width: 8, height: 8, depth: 1 },
+            usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+            range: vk::ImageSubresourceRange { aspect_mask: aspect, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 },
+            clear: None,
+            lease: Arc::new(()),
+        }
+    }
+
+    /// te3ff (d): the scene depth target D32_SFLOAT_S8_UINT (both aspects in the view) is also the
+    /// stencil attachment; depth-only formats, stencil-only formats and depth-only views are not.
+    #[test]
+    fn stencil_attachment_selected_by_format_and_view_aspects() {
+        let both = vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL;
+        for format in [vk::Format::D32_SFLOAT_S8_UINT, vk::Format::D24_UNORM_S8_UINT, vk::Format::D16_UNORM_S8_UINT] {
+            assert!(stencil_attachment_format(format), "{format:?}");
+            assert!(stencil_attachment_view(&depth_view(format, both)), "{format:?}");
+            assert!(!stencil_attachment_view(&depth_view(format, vk::ImageAspectFlags::DEPTH)), "{format:?} depth-only view");
+        }
+        for format in [vk::Format::D32_SFLOAT, vk::Format::D16_UNORM, vk::Format::S8_UINT, vk::Format::R8G8B8A8_UNORM] {
+            assert!(!stencil_attachment_format(format), "{format:?}");
+            assert!(!stencil_attachment_view(&depth_view(format, both)), "{format:?}");
+        }
     }
 }

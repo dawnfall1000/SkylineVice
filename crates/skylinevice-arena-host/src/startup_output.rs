@@ -1540,6 +1540,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_effect_semantics(image: *const
         crate::startup_menu_providers::register_menu_providers(readiness.clone())?;
         crate::startup_terrain_raster::register()?;
         crate::startup_water_draws::register()?;
+        crate::world_pass_provider::register()?;
         startup_regular_ui::startup_ui_context::register_restore_provider(
             startup_regular_ui::startup_ui_context::RestoreProvider {
                 readiness: readiness.clone(),
