@@ -2164,11 +2164,19 @@ impl Walker<'_> {
         let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
         // r47-n1: a read of a VGPR every invocation holds alike (the walk's uniform set) is that value in every lane
         let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && (uv_has(&st.uv, (i.w[0] & 0x1ff) - 256) || (uv_has(&st.ua, (i.w[0] & 0x1ff) - 256) && st.exec == st.ua_exec));
-        let uniform_head = i.name == "v_readfirstlane_b32" && if self.wave32 {
+        // r388: same-EXEC-epoch scalar-only slice (`wave::uniform::prove_same_epoch`); every invocation active at the
+        // read (EXEC proven all-ones, outside arms and per-lane loops), so no invocation keeps a stale source VGPR
+        let epoch_uniform = i.name == "v_readfirstlane_b32"
+            && !waterfall_head
+            && st.exec == TRUE
+            && arm.id.is_none()
+            && self.loop_stack.is_empty()
+            && crate::wave::uniform_same_epoch(self.prog, idx).is_ok();
+        let uniform_head = i.name == "v_readfirstlane_b32" && (epoch_uniform || if self.wave32 {
             self.uniform_read32(idx, st, arm)
         } else {
             walk_uniform || crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx)
-        };
+        });
         let in_once = self.loop_stack.iter().any(|l| l.once.is_some());
         let wqm_identity = i.name == "s_wqm_b64" && self.wqm_identity(&i, st);
         if (arm.per_lane || in_once) && !waterfall_head && !uniform_head && !wqm_identity {
@@ -2288,7 +2296,7 @@ impl Walker<'_> {
             // scalar every invocation holds
             if self.wave32 {
                 self.plan.word_uniform_reads.insert(idx);
-            } else if walk_uniform {
+            } else if walk_uniform || epoch_uniform {
                 self.plan.uniform_reads.insert(idx);
             }
             let d = a.swrite.trailing_zeros();

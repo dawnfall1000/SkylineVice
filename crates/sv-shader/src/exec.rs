@@ -781,6 +781,10 @@ pub(crate) fn prove(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<
                 written[idx] |= 3u128 << pair_key(dst);
             }
             slot_written[idx] = eff[idx].writes;
+        } else if i.name == "v_readfirstlane_b32" && st.exec == TRUE && crate::wave::uniform_same_epoch(prog, idx).is_ok() {
+            // r388: same-EXEC-epoch scalar-only slice, every invocation active: a numeric SGPR (`wave::uniform`)
+            clobber(&mut st, &mut bdd, a.swrite.trailing_zeros());
+            written[idx] |= a.swrite;
         } else if i.name == crate::wave::reduce::NAME {
             // r388: the synthetic wave reduction writes a numeric SGPR (`wave::reduce`), not a lane mask
             clobber(&mut st, &mut bdd, i.w[0] & 0xff);

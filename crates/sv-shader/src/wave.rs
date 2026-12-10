@@ -19,6 +19,7 @@ pub(crate) use spill::SpillPlan;
 pub(crate) use waterfall::{waterfall_compare, waterfall_read};
 pub(crate) use uniform::proven_for_planner as uniform_read_proven;
 pub(crate) use uniform::lane_function;
+pub(crate) use uniform::prove_same_epoch as uniform_same_epoch;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
 pub(crate) use spill::{ExecEffect, bank_access, exec_effect, vgpr_writes};

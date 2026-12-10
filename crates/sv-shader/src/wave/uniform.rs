@@ -112,6 +112,42 @@ pub(crate) fn proven_for_planner(prog: &Program, expand: Option<usize>, at: usiz
     prove_first_lane(prog, start, at).is_ok()
 }
 
+/// r388 same-epoch rule (orchestrator diagnosis, TL_PS_PBR_MATERIAL_STANDARD 0x384..0x3c4): the read VGPR's
+/// backward slice is lane-local VALU with scalar/constant leaves (SDWA with S0/S1 SGPR sources included), and every
+/// definition of the slice lies in the read's EXEC epoch: after the last EXEC write, branch and branch target
+/// (label) before the read. Every lane active at the read was active at each definition and computed the same
+/// value from the same wave-uniform scalars, so the first active lane's value is each active invocation's own
+/// value (any lane partition). The old rule (`prove_first_lane` from the stage entry) is the special case of an
+/// epoch that starts at the entry. Invocations INACTIVE at the read would keep a stale VGPR in the projected
+/// model, so the callers (EXEC planners) additionally require every invocation active at the read.
+pub(crate) fn prove_same_epoch(prog: &Program, at: usize) -> Result<(), String> {
+    let i = &prog.ins[at];
+    if i.name != "v_readfirstlane_b32" || i.enc != Enc::VOP1 || i.nw != 1 {
+        return Err("only the plain VOP1 v_readfirstlane_b32 form is proven".into());
+    }
+    let src = i.w[0] & 0x1ff;
+    if src < 256 {
+        return Err("source is not a VGPR".into());
+    }
+    let mut floor = 0;
+    for (j, x) in prog.ins.iter().enumerate() {
+        let branch = x.enc == Enc::SOPP && (x.name.starts_with("s_cbranch") || x.name == "s_branch");
+        if branch {
+            if j < at {
+                floor = floor.max(j + 1);
+            }
+            if let Some(t) = prog.index_of(x.branch_target()).filter(|&t| t <= at) {
+                floor = floor.max(t);
+            }
+        }
+        if j < at && (matches!(x.name, "s_setpc_b64" | "s_swappc_b64") || exec_effect(x) != ExecEffect::None) {
+            floor = floor.max(j + 1);
+        }
+    }
+    uniform(prog, floor, at, src - 256, 0, &mut BTreeSet::new())
+        .map_err(|e| format!("{e} (same-epoch slice from {:#x})", prog.ins.get(floor).map_or(0, |x| x.pc)))
+}
+
 /// Prove that `v_readfirstlane_b32` at `at` reads a wave-uniform value that every invocation holds. `Err` is
 /// the exact refusal.
 pub(crate) fn prove_first_lane(prog: &Program, start: usize, at: usize) -> Result<(), String> {
@@ -152,6 +188,47 @@ mod tests {
         // weathering VS 0-6954 @0x7c..0xac: v6 = cvt(s9); rcp_iflag; mul 0x4f7ffffe; cvt_u32; readfirstlane
         let p = prog(&[0x7e0c_0c09, 0x7e0c_5706, 0x100c_0cff, 0x4f7f_fffe, 0x7e0c_0f06, 0x7ed6_0506, 0xbf81_0000]);
         assert_eq!(prove_first_lane(&p, 0, 4), Ok(()));
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x384..0x3c4 verbatim: `s_mov_b32 exec_lo, vcc_lo`;
+    /// v56 = 0; s_buffer_load s[62:63]; v5 = s63 - s62 and v0 = s62 * s63 (SDWA, S0/S1 SGPR sources); ...;
+    /// v_readfirstlane s63, v0; v_readfirstlane s72, v5.
+    const TL_EPOCH: [u32; 15] = [
+        0xbefe036a, 0x7e700280, 0xf4240fa4, 0xfa000034, 0xbf8cc07f, 0x080a7cf9, 0x8686063f, 0x10007ef9, 0x8686063e,
+        0xbe86037c, 0xb07c0000, 0xf4041a82, 0xfa000128, 0xd5410106, 0x00fa0b37,
+    ];
+
+    fn tl_epoch(extra: &[u32]) -> Program {
+        let mut w = TL_EPOCH.to_vec();
+        w.extend_from_slice(extra);
+        w.extend([0xbf81_0000]);
+        prog(&w)
+    }
+
+    #[test]
+    fn tiled_lighting_same_epoch_scalar_sdwa_reads_are_uniform() {
+        // + 0x3c0 v_readfirstlane_b32 s63, v0; 0x3c4 v_readfirstlane_b32 s72, v5 (the words of tl.bin)
+        let p = tl_epoch(&[0x7e7e0500, 0x7e900505]);
+        let (r0, r1) = (p.ins.len() - 3, p.ins.len() - 2);
+        assert_eq!(p.ins[r1].name, "v_readfirstlane_b32");
+        assert_eq!(prove_same_epoch(&p, r0), Ok(()));
+        assert_eq!(prove_same_epoch(&p, r1), Ok(()));
+        // the old entry rule refuses: the EXEC write at 0x384 precedes the read
+        assert!(prove_first_lane(&p, 0, r1).unwrap_err().contains("EXEC"));
+    }
+
+    #[test]
+    fn same_epoch_refuses_exec_write_between_definition_and_read() {
+        // s_mov_b32 exec_lo, vcc_lo between the SDWA definitions and the read
+        let p = tl_epoch(&[0xbefe036a, 0x7e900505]);
+        assert!(prove_same_epoch(&p, p.ins.len() - 2).unwrap_err().contains("same-epoch"));
+        // a per-lane VGPR leaf (v_mov_b32 v5, v1 instead of the SDWA scalar subtract) stays refused
+        let mut w = TL_EPOCH.to_vec();
+        w[5] = 0x7e0a_0301;
+        w[6] = 0x7e00_0000; // v_nop (keeps the word count)
+        w.extend([0x7e900505, 0xbf81_0000]);
+        let p = prog(&w);
+        assert!(prove_same_epoch(&p, p.ins.len() - 2).is_err());
     }
 
     #[test]
