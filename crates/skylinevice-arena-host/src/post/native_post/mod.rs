@@ -1,10 +1,29 @@
-//! Stub provided by wave 2-B1 for the B4 post (S6b T5) pass module; the owning worker replaces this body.
-//! Contract: export the module's native passes; ids are S5 pass-list ids (MV-xx / PO-xx).
+//! Native post tier T5 (spec S5 section 6, S6b T5): the native owner of
+//! `RenderFrameWithTemporalReconstruction` 03837D00 and its pass list
+//! PO-01..PO-28 (`passlist_post_03837D00.tsv`).
+//!
+//! - `table`: the 28 passes over the 214 tsv rows, ranges, gates, policy;
+//! - `temporal`: the nine inlined `GetSelectedTemporalReconstructionMode`
+//!   copies (18 `g_TemporalReconstructionCapabilityFlags` stores) and the
+//!   PSML -> TAA2U forcing;
+//! - `chain`: `PostChain::run(view)`, the `NativePass` objects and the
+//!   per-pass recorder registry;
+//! - `entry`: the 03837D00 entry export (`SKYLINEVICE_NATIVE_POST`).
+//!
+//! Interface contract (wave 2-B): `native_passes()` returns one
+//! `NativePass` per PO id; the MainView owner's registry looks them up by
+//! `PassId`.
 
-use std::sync::Arc;
+pub(crate) mod chain;
+pub(crate) mod entry;
+pub(crate) mod table;
+pub(crate) mod temporal;
 
-use sv_frame::frame_graph::NativePass;
+#[cfg(test)]
+mod tests;
 
-pub fn native_passes() -> Vec<Arc<dyn NativePass>> {
-    Vec::new()
+/// The post passes PO-01..PO-28 in code order (one per `PassId`).
+#[allow(dead_code)] // Consumed by the wave 2-B MainView pass registry (B1).
+pub fn native_passes() -> Vec<std::sync::Arc<dyn sv_frame::frame_graph::NativePass>> {
+    chain::passes()
 }
