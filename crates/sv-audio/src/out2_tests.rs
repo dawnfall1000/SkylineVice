@@ -580,6 +580,8 @@ fn offrate_stream_queue_stays_bounded_over_one_minute() {
         rig.grain(context);
     }
     let queued = own.queued_frames();
+    assert_eq!(own.clears(), 0, "clearing is not a rate-conversion fix");
+    assert_eq!(own.total_frames(), 11250 * GRAIN, "submitted PCM must not be silently dropped");
     println!(
         "offrate_queue_frames={queued} seconds={} context_seconds={}",
         queued as f64 / 44_100.0,

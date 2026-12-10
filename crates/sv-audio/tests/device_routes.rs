@@ -1,8 +1,9 @@
 //! Real-WASAPI AudioOut2 format and user-setting route tests.
 //! These never change the Windows default endpoint or certify physical hotplug.
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 use sv_audio::abi::{ContextParam, OK, PortParam};
-use sv_audio::backend::Backend;
+use sv_audio::backend::{Backend, Clock, Sink, SinkSpec};
 use sv_audio::diag::Stats;
 use sv_audio::haptics::Haptics;
 use sv_audio::layout::OutputType;
@@ -10,17 +11,72 @@ use sv_audio::out2::{AudioOut2, RawAttr};
 use sv_audio::sdl::{self, SdlBackend};
 use sv_audio::settings::{OutputSetting, Settings};
 
+struct ObservedBackend {
+    inner: SdlBackend,
+    last: Mutex<Option<Weak<dyn Sink>>>,
+}
+
+impl ObservedBackend {
+    fn sink(&self) -> Arc<dyn Sink> {
+        self.last
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .upgrade()
+            .expect("context owns a live stream")
+    }
+}
+
+impl Backend for ObservedBackend {
+    fn clock(&self) -> &dyn Clock {
+        self.inner.clock()
+    }
+    fn route(&self) -> sv_audio::layout::Route {
+        self.inner.route()
+    }
+    fn device_generation(&self) -> u32 {
+        self.inner.device_generation()
+    }
+    fn rumble(&self, large: u8, small: u8) {
+        self.inner.rumble(large, small);
+    }
+    fn open_sink(&self, spec: SinkSpec) -> Option<Arc<dyn Sink>> {
+        let sink = self.inner.open_sink(spec)?;
+        *self.last.lock().unwrap() = Some(Arc::downgrade(&sink));
+        Some(sink)
+    }
+}
+
+fn advance(audio: &AudioOut2, context: u64) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let status = audio.context_advance(context);
+        if status == OK {
+            return;
+        }
+        assert_eq!(status, sv_audio::abi::out2::NOT_READY);
+        assert!(std::time::Instant::now() < deadline, "Advance deadline");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 #[ignore = "opens actual WASAPI streams; synthetic low-volume output, no endpoint changes"]
 fn physical_context_formats_and_configured_routes() {
     assert!(std::env::var_os("SDL_AUDIODRIVER").is_none());
     sdl::initialize().expect("SDL audio");
     // SAFETY: SDL audio is initialized; its driver name remains valid in this session.
-    let driver = unsafe { std::ffi::CStr::from_ptr(sdl3::sys::audio::SDL_GetCurrentAudioDriver()) };
+    let driver_ptr = unsafe { sdl3::sys::audio::SDL_GetCurrentAudioDriver() };
+    assert!(!driver_ptr.is_null());
+    let driver = unsafe { std::ffi::CStr::from_ptr(driver_ptr) };
     assert_eq!(driver.to_bytes(), b"wasapi");
     let settings = Arc::new(Settings::default());
     settings.set_master_volume(0.01);
-    let backend = Arc::new(SdlBackend::new(settings.clone()));
+    let backend = Arc::new(ObservedBackend {
+        inner: SdlBackend::new(settings.clone()),
+        last: Mutex::new(None),
+    });
     let stats = Arc::new(Stats::default());
     let audio = AudioOut2::new(
         backend.clone(),
@@ -79,9 +135,21 @@ fn physical_context_formats_and_configured_routes() {
                         },
                         OK
                     );
-                    assert_eq!(audio.context_advance(context), OK);
+                    advance(&audio, context);
                     assert_eq!(audio.context_push(context, 1), OK);
                 }
+                let sink = backend.sink();
+                assert!(
+                    sink.has_device(),
+                    "format case must not run on the sample clock"
+                );
+                let queued = sink.queued_frames();
+                assert!(queued > 0, "format case queued no PCM");
+                std::thread::sleep(Duration::from_millis(150));
+                let drained = sink.queued_frames();
+                assert!(drained < queued, "format case was not consumed by WASAPI");
+                println!("context_queue_frames_before={queued} after_150ms={drained}");
+                drop(sink);
                 let after = stats.snapshot();
                 assert_eq!(after.sinks_opened, before.sinks_opened + 1);
                 assert_eq!(after.put_failures, before.put_failures);
@@ -115,9 +183,10 @@ fn physical_context_formats_and_configured_routes() {
             },
         )
         .unwrap();
+    settings.set_output(OutputSetting::Fixed(OutputType::Tv));
     // Establish the initial stream before checking deltas. Only supported native
     // output settings are changed; this is not a physical default-device change.
-    assert_eq!(audio.context_advance(context), OK);
+    advance(&audio, context);
     assert_eq!(audio.context_push(context, 1), OK);
     let mut changes = 0;
     for output in [
@@ -130,7 +199,7 @@ fn physical_context_formats_and_configured_routes() {
         let expected = backend.route();
         let state = audio.port_get_state(port);
         assert_eq!(u32::from(state.num_channels), output.channels());
-        assert_eq!(audio.context_advance(context), OK);
+        advance(&audio, context);
         assert_eq!(audio.context_push(context, 1), OK);
         changes += 1;
         assert_eq!(stats.snapshot().reroutes, changes);

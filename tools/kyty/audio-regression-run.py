@@ -24,13 +24,23 @@ def main():
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--grains', type=int, default=33750)
     args = p.parse_args()
+    if not 11250 <= args.grains <= 112500:
+        p.error('--grains must be 11250..112500 for post-warmup observation')
     root = Path(__file__).resolve().parents[2]
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    dirty = subprocess.check_output(['git', 'status', '--porcelain', '--', 'crates/sv-audio', 'Cargo.toml', 'Cargo.lock', 'tools/kyty/audio-regression-run.py'], cwd=root, text=True)
+    if dirty.strip():
+        raise RuntimeError('Commit audio source/harness changes before revision-labelled execution: ' + dirty)
+    build_env = dict(os.environ, CARGO_TARGET_DIR=str(args.target.resolve()), CMAKE_BUILD_PARALLEL_LEVEL='1', CARGO_BUILD_JOBS='4')
+    with (output/'build.log').open('w', encoding='utf-8') as log:
+        subprocess.run(['cargo', 'test', '--locked', '-p', 'sv-audio', '--no-run'], cwd=root, env=build_env,
+                       stdout=log, stderr=subprocess.STDOUT, timeout=300, check=True)
     deps = args.target.resolve() / 'debug' / 'deps'
     def binary(pattern):
         matches = list(deps.glob(pattern))
-        assert len(matches) == 1, (pattern, matches)
+        if len(matches) != 1:
+            raise RuntimeError(f'{pattern}: expected one binary after build, got {matches}')
         return matches[0]
     unit = binary('sv_audio-*.exe')
     device = binary('device_regression-*.exe')
@@ -86,6 +96,9 @@ def main():
             warm = [s for s in samples if 45 <= s['seconds'] <= 60]
             tail = samples[-40:]
             observation: dict[str, Any] = {'available': bool(warm and tail), 'samples': samples, 'leak_detector_certification': False}
+            if not warm or not tail:
+                record['status'] = 'FAIL'
+                observation['status'] = 'UNAVAILABLE'
             if warm and tail:
                 private_growth = max(s['private_bytes'] for s in tail) - min(s['private_bytes'] for s in warm)
                 handle_growth = max(s['handles'] for s in tail) - min(s['handles'] for s in warm)
@@ -99,6 +112,7 @@ def main():
         (output/'execution.json').write_text(json.dumps(report, indent=2)+'\n')
         print(json.dumps(record), flush=True)
     run('units', [unit, '--test-threads=1', '--nocapture'])
+    run('known-issue-AR-01', [unit, 'offrate_stream_queue_stays_bounded', '--ignored', '--test-threads=1', '--nocapture'])
     run('dummy', [unit, 'sdl_dummy', '--ignored', '--test-threads=1', '--nocapture'])
     for name in ['regression.mp4', 'regression.mp3', 'regression.opus', 'long.opus']:
         media = args.media.resolve()/name
