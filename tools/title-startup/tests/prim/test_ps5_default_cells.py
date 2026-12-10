@@ -134,6 +134,8 @@ def census_rows(stock, staged):
                     j += 1
                 rows.append((va + i - 0x10000, a[i:i + 16]))
                 i = max(j, i + 5)
+            elif a[i:i + 4096] == b[i:i + 4096]:
+                i += 4096  # identical block: no row can start in it
             else:
                 i += 1
     return rows
