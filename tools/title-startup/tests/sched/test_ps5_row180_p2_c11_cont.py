@@ -48,11 +48,11 @@ def rip_refs(elf, cell):
     for va, off, fs in elf_segments(elf):
         for phase in range(4):
             n = (fs - phase) // 4
-            view = np.frombuffer(elf, dtype='<i4', offset=off + phase, count=n).astype(np.int64)
+            view = np.frombuffer(elf, dtype='<i4', offset=off + phase, count=n)
             pos = va + phase + 4 * np.arange(n, dtype=np.int64)
-            for k in range(5):
-                for i in np.nonzero(pos + 4 + k + view == cell)[0]:
-                    hits.append((int(pos[i]), k))
+            tail = cell - (pos + 4 + view)  # imm bytes this disp would need to reach the cell
+            for i in np.nonzero((tail >= 0) & (tail < 5))[0]:
+                hits.append((int(pos[i]), int(tail[i])))
     return sorted(hits)
 
 
