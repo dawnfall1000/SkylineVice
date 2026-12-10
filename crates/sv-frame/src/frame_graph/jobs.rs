@@ -117,22 +117,27 @@ pub trait NativeJob: Send + Sync {
     fn run(&self, ctx: &mut JobCtx<'_>) -> Result<()>;
 }
 
-/// Job bodies that stay stock: GAME-CORE side per boundary.tsv (S5 D1).
-pub static STOCK_JOBS: [(u32, &str); 1] = [(
-    0x011F5060,
-    "type 33 RunTerrainCallbackGatedByEnableByte: GAME-CORE (boundary.tsv); runs stock, only its Begin/End/Switch entries are native (S5 D1)",
-)];
-
-/// Job bodies with CPU-visible effects: named refusal until an owner exists (S5 D1).
-pub static REFUSED_JOBS: [(u32, &str); 6] = [
+/// Job bodies that stay stock: the GAME-CORE side per boundary.tsv (S5 D1), and renderer jobs whose
+/// body already runs on native primitive owners (it ran that way with native jobs off, and the native
+/// prologue/tail now keep the null console context out of the worker loop). A native owner replaces
+/// the second group by moving the row to an owner registration.
+pub static STOCK_JOBS: [(u32, &str); 3] = [
+    (
+        0x011F5060,
+        "type 33 RunTerrainCallbackGatedByEnableByte: GAME-CORE (boundary.tsv); runs stock, only its Begin/End/Switch entries are native (S5 D1)",
+    ),
     (
         0x03180380,
-        "type 36 ProcessDecalHitDetectionPass_Candidate: calls RunRetailRegularPostAdmissionOwner 000B55E0 @03185218 and produces CPU hit results (S5 D1, finding 6)",
+        "type 36 ProcessDecalHitDetectionPass_Candidate: CPU hit results; its 000B55E0 call is the native C25 owner and its primitives are owned (runs stock)",
     ),
     (
         0x01317B80,
-        "type 45 RasterizeAndReduceQueuedColorPickerRequests: CPU readback of the colour-picker requests (S5 D1)",
+        "type 45 RasterizeAndReduceQueuedColorPickerRequests: CPU readback served by the native colour-picker owners (startup_color_picker_*) (runs stock)",
     ),
+];
+
+/// Job bodies with CPU-visible effects: named refusal until an owner exists (S5 D1).
+pub static REFUSED_JOBS: [(u32, &str); 4] = [
     (0x02E33470, "type 65 sub_2E33470: meshlet culling + composite (S5 D1)"),
     (0x03256CB0, "type 11 sub_3256CB0 first-person weapon: reader guards (S5 D1)"),
     (0x02E51B10, "type 13 sub_2E51B10 first-person weapon: reader guards (S5 D1)"),
@@ -648,7 +653,7 @@ mod tests {
         let mut registry = JobRegistry::new();
         registry.register(0x02BB3B70, Arc::new(NoopJob::new())).unwrap();
         assert!(matches!(registry.route(0x02BB3B70), Route::Owned(_)));
-        assert!(matches!(registry.route(0x03180380), Route::Refused(_)));
+        assert!(matches!(registry.route(0x03180380), Route::Stock(_)));
     }
 
     #[test]
@@ -682,11 +687,12 @@ mod tests {
         assert_eq!(terrain.status(), 0);
         // GAME-CORE job cannot be given an owner.
         assert!(dispatcher.registry_mut().register(0x011F5060, Arc::new(NoopJob::new())).is_err());
+        assert_eq!(run(&mut dispatcher, job(0x01317B80, 45)), Outcome::RunStock);
         // A refused job becomes native once an owner exists.
         let owner = Arc::new(NoopJob::new());
-        dispatcher.registry_mut().register(0x01317B80, owner.clone()).unwrap();
-        assert_eq!(run(&mut dispatcher, job(0x01317B80, 45)), Outcome::RanNative);
-        assert!(dispatcher.registry_mut().register(0x01317B80, owner).is_err(), "second owner");
+        dispatcher.registry_mut().register(0x02E33470, owner.clone()).unwrap();
+        assert_eq!(run(&mut dispatcher, job(0x02E33470, 65)), Outcome::RanNative);
+        assert!(dispatcher.registry_mut().register(0x02E33470, owner).is_err(), "second owner");
     }
 
     #[test]
