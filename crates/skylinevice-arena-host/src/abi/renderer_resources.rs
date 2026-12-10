@@ -30,6 +30,17 @@ struct ArenaResources {
     ped_samplers: Option<crate::startup_output::startup_ped_samplers::PedSamplerBank>,
     deferred_lighting: crate::startup_targets::startup_deferred_lighting_targets::ChildTargets,
     deferred_lighting_buffers: crate::startup_deferred_lighting_buffers::Banks,
+    rt_scene: RtSceneSlot,
+}
+
+/// The native RT scene owner (docs/engine/vulkan-rt/design.md 2.3): created on first use when
+/// the device negotiated ray tracing, absent for good otherwise.
+enum RtSceneSlot {
+    /// Not asked for yet.
+    Unprobed,
+    Ready(Box<crate::startup_rt_scene_owner::RtSceneResources>),
+    /// Ray tracing was refused at device init, or the owner could not be created (logged).
+    Unavailable,
 }
 
 impl PoolResources for ArenaResources {
@@ -38,6 +49,12 @@ impl PoolResources for ArenaResources {
     }
 
     fn retire(&mut self, device: &Device) {
+        // The RT owner goes first: its acceleration structures and buffers may be referenced by
+        // submitted frames, so the device is made idle before they are destroyed.
+        if let RtSceneSlot::Ready(mut rt_scene) = std::mem::replace(&mut self.rt_scene, RtSceneSlot::Unavailable) {
+            let _ = unsafe { device.device_wait_idle() };
+            rt_scene.retire();
+        }
         // Submitters/waiters are quiescent; drop completion leases before producer roots.
         if let Err(error) = unsafe { crate::startup_cmd_recorders::release_engine_timelines() } {
             eprintln!("SkylineVice release engine completion timelines: {error:#}");
@@ -127,9 +144,49 @@ fn open_renderer_pool(capacity: u64) -> Result<RendererPool> {
                 ped_samplers: None,
                 deferred_lighting: Default::default(),
                 deferred_lighting_buffers: Default::default(),
+                rt_scene: RtSceneSlot::Unprobed,
             })
         },
     )
+}
+
+/// Runs `work` on the native RT scene owner and the device services it records with.
+/// `Ok(None)`: there is no renderer device, or ray tracing is unavailable on it (refused at
+/// device init, `SKYLINEVICE_RT=0`, or the owner could not be created). That is the clean skip
+/// of the non-RT path: no registry, no memory, nothing recorded.
+pub(crate) fn with_rt_scene<T>(
+    work: impl FnOnce(
+        &mut crate::vk_device::DeviceServices,
+        &mut crate::startup_rt_scene_owner::RtSceneResources,
+    ) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut pool = lock_renderer_pool()?;
+    let Some(pool) = pool.as_mut() else {
+        return Ok(None);
+    };
+    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
+    if matches!(resources.rt_scene, RtSceneSlot::Unprobed) {
+        resources.rt_scene = match pool.enabled_shader_features.ray_tracing_support() {
+            crate::vk_device::RayTracingSupport::Refused(why) => {
+                eprintln!("SkylineVice RT scene: no native owner ({why}); the RT stage of render job 37/78 is skipped");
+                RtSceneSlot::Unavailable
+            }
+            crate::vk_device::RayTracingSupport::Enabled(_) => {
+                // SAFETY: the owner is retired in `PoolResources::retire`, before the device.
+                match unsafe { crate::startup_rt_scene_owner::RtSceneResources::create(pool) } {
+                    Ok(owner) => RtSceneSlot::Ready(Box::new(owner)),
+                    Err(error) => {
+                        eprintln!("SkylineVice RT scene: native owner not created: {error:#}; the RT stage is skipped");
+                        RtSceneSlot::Unavailable
+                    }
+                }
+            }
+        };
+    }
+    match &mut resources.rt_scene {
+        RtSceneSlot::Ready(owner) => work(pool, owner).map(Some),
+        RtSceneSlot::Unprobed | RtSceneSlot::Unavailable => Ok(None),
+    }
 }
 
 /// Lazily construct streaming staging on the existing renderer device and

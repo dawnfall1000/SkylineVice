@@ -829,6 +829,7 @@ dependencies = [
  "sv-input-remap",
  "sv-prim",
  "sv-quality",
+ "sv-rt",
  "sv-shader",
  "sv-stream-bridge",
  "sv-vkcore",

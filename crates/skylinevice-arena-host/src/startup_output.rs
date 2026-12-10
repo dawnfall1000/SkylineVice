@@ -4230,6 +4230,24 @@ pub(crate) fn frame_generation_retired(key: FrameGeneration) -> Result<bool> {
     })
 }
 
+/// Submission state of a recording of this worker's frame owner, for owners that keep their own
+/// per-frame resources (the native RT scene). Unlike [`frame_generation_retired`] an aborted
+/// recording is an answer, not an error. Error off the frame owner, inside a worker-context
+/// borrow, or for a key the owner no longer knows.
+pub(crate) fn frame_generation_status(key: FrameGeneration) -> Result<sv_frame::GenerationStatus> {
+    WORKER_CONTEXT.with(|cell| {
+        let mut context = cell
+            .try_borrow_mut()
+            .ok()
+            .context("frame status query inside a worker-context borrow")?;
+        let frame = context
+            .first_frame
+            .as_mut()
+            .context("frame status query off the renderer frame owner")?;
+        frame.commands.generation_status(key)
+    })
+}
+
 /// Full key of the recording this worker's frame owner has open now. A
 /// producer that records later in the same title call compares it with the
 /// recording it is handed, so a rotated or foreign frame refuses. Error off

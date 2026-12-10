@@ -30,7 +30,9 @@
 //! * `02C22A52` / `063EF5BA call 02C22A80 WriteRetailTriangleGeometryBuildRow`
 //!   (-> `01364A80 CreateRetailTriangleAccelerationStructureOwner`) are
 //!   skipped; the unit geometry's `+0x28` / `+0x18` stay null. Both callers
-//!   only return after the call;
+//!   only return after the call. The geometry owner in `rdi` is decoded there
+//!   for the native RT scene (`startup_rt_scene_read::capture_unit_geometry`),
+//!   which builds its BLAS in the native body of render job 37/78;
 //! * `06401496 ReadBillboard32BlasGeometryChildren` decodes the BB32 shell's
 //!   engine records into the native BLAS input ([`billboard_blas_input`]) and
 //!   stops by name: its continuation reaches `064019E5 call 01366FC0
@@ -39,6 +41,8 @@
 #[path = "startup_row180_billboard_blas.rs"]
 mod billboard_blas;
 pub(crate) use billboard_blas::BillboardBlasInput;
+// Shared with the native RT scene reader (`rt/startup_rt_scene_read.rs`).
+pub(crate) use billboard_blas::{PositionStream, build as build_blas_input, decode_shell as decode_billboard_shell};
 
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
@@ -130,7 +134,9 @@ fn as_row_site(site: usize) -> bool {
 
 fn operate(g: Guest, site: usize) -> Result<u32> {
     if as_row_site(site) {
-        // Console triangle-AS row (02C22A80 -> 01364A80): never run.
+        // Console triangle-AS row (02C22A80 -> 01364A80): never run. RDI = the geometry owner
+        // (first argument of 02C22A80); its vertex/index records feed the native BLAS instead.
+        crate::startup_rt_scene_read::capture_unit_geometry(g.image, g.rdi());
         return Ok(NATIVE);
     }
     if site == sv_core::sym!("ReadBillboard32BlasGeometryChildren") {

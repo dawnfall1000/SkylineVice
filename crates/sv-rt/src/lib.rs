@@ -1,9 +1,11 @@
-//! sv-rt: dormant ray-tracing owners (scene registry/BLAS+TLAS build, ray-query trace,
-//! SR lowering, baked-BVH stream, reconstruction depth). UNWIRED: the arena does not depend
-//! on this crate and nothing here is installed in retail (see target/handoff-w2-rt.md).
-//! Depends only on sv-vkcore and sv-effects (sv-core is not used yet); no frame/stream edges.
-//! Planned later edges (injection, not yet needed): sv-frame (viewport/camera/target receipts
-//! for tracing), stream-bridge (engine scene/retirement receipts, BVH payload reads).
+//! sv-rt: ray-tracing owners (scene registry/BLAS+TLAS build, producer-side collection,
+//! ray-query trace, SR lowering, baked-BVH stream, reconstruction depth).
+//! Wired (docs/engine/vulkan-rt/design.md slice a): the arena host owns a
+//! `startup_rt_scene::Registry` (`RtSceneResources`) and drives it from the native body of
+//! render job 37/78 through `startup_rt_scene_collect`. Not wired yet: the trace kernels
+//! (`startup_rt_trace`, `startup_rt_bvh8`), SR lowering and the baked-BVH stream.
+//! Depends on sv-vkcore, sv-effects, sv-shader and sv-core; no frame/stream edges (the frame
+//! owner's receipts reach the registry through `Completion::External`).
 #![cfg(all(windows, target_arch = "x86_64"))]
 #![allow(dead_code)]
 
@@ -12,6 +14,7 @@ pub mod startup_reconstruction_depth;
 pub mod startup_rt_build_seam;
 pub mod startup_rt_bvh8;
 pub mod startup_rt_scene;
+pub mod startup_rt_scene_collect;
 #[cfg(test)]
 mod startup_rt_scene_fixture;
 pub mod startup_rt_scene_hooks;

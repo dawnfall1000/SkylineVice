@@ -1,8 +1,10 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 #![allow(dead_code)]
 use crate::startup_rt_scene::{
-    BakedTriangleAttributes, Geometry, GeometryKey, Mutability, Registry, SceneInstance, SceneKey,
+    BakedTriangleAttributes, Completion, Geometry, GeometryKey, Mutability, Registry, SceneInstance,
+    SceneKey,
 };
+use sv_vkcore::vk_device::RayTracingCaps;
 use sv_vkcore::vk_upload_ring::{UploadLimits, UploadQueue};
 use anyhow::{Context, Result, ensure};
 use ash::{Entry, khr, vk};
@@ -105,7 +107,14 @@ unsafe fn run(code: &[u32]) -> Result<()> {
                 copies_per_batch: 16,
             },
         )?;
-        let mut registry = Registry::new(&inst, physical, &dev, timeline, 2)?;
+        let mut registry = Registry::new(
+            &inst,
+            physical,
+            &dev,
+            RayTracingCaps::query(&inst, physical),
+            Completion::Timeline(timeline),
+            2,
+        )?;
         let output = dev.create_buffer(
             &vk::BufferCreateInfo::default()
                 .size(64)
@@ -263,20 +272,34 @@ unsafe fn run(code: &[u32]) -> Result<()> {
                 frame: frame_num,
             };
             if frame_num == 1 {
+                // A budget of one BLAS operation builds the first geometry and defers the
+                // second together with its instance; nothing is committed from this attempt.
                 registry.set_work_budget(1, 64 << 20)?;
+                let partial = registry.record(
+                    scene_key,
+                    cmd,
+                    &mut upload,
+                    &geom,
+                    &scene,
+                    vk::PipelineStageFlags2::COMPUTE_SHADER,
+                )?;
                 ensure!(
-                    registry
-                        .record(
-                            scene_key,
-                            cmd,
-                            &mut upload,
-                            &geom,
-                            &scene,
-                            vk::PipelineStageFlags2::COMPUTE_SHADER
-                        )
-                        .is_err(),
-                    "BLAS work budget not enforced"
+                    partial.deferred().geometries == [static_key]
+                        && partial.deferred().instances == 1
+                        && partial.stats().blas_built == 1
+                        && partial.stats().instances == 1,
+                    "BLAS work budget not deferred: {:?} {:?}",
+                    partial.deferred(),
+                    partial.stats()
                 );
+                // Discard: the command buffer is reset before the frame's objects are dropped.
+                dev.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                drop(partial);
+                dev.begin_command_buffer(
+                    cmd,
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                )?;
                 registry.set_work_budget(64, 64 << 20)?;
             }
             let frame = registry.record(
@@ -287,6 +310,8 @@ unsafe fn run(code: &[u32]) -> Result<()> {
                 if frame_num == 4 { &[] } else { &scene },
                 vk::PipelineStageFlags2::COMPUTE_SHADER,
             )?;
+            ensure!(frame.deferred().geometries.is_empty(), "work deferred within budget");
+            println!("frame {frame_num} stats: {:?}", frame.stats());
             let trace = frame.trace();
             let tlas = [trace.tlas];
             let mut as_info = vk::WriteDescriptorSetAccelerationStructureKHR::default()
@@ -379,6 +404,8 @@ unsafe fn run(code: &[u32]) -> Result<()> {
         registry.collect()?;
         drop(registry);
         drop(upload);
+        // Registry buffers are sub-allocated: release the allocator's blocks before the device.
+        ensure!(sv_vkcore::vk_memory::retire_device(&dev) == 0, "RT allocations outlived the registry");
         dev.destroy_pipeline(pipeline, None);
         dev.destroy_shader_module(shader, None);
         dev.destroy_pipeline_layout(pipeline_layout, None);

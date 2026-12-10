@@ -72,6 +72,14 @@ static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
     if let Err(error) = registry.register(fn_va, owner) {
         eprintln!("SkylineVice frame graph: decoration job owner {fn_va:#010x} not registered: {error:#}");
     }
+    // Vulkan RT slice (a): job 37/78 (RunRetailFrameRendererJob 011E6B30) -> native RT scene update.
+    // `SKYLINEVICE_RT_JOB=0` leaves the job unowned (its body skipped, as before this owner).
+    let (fn_va, owner) = crate::native_rtupdate::native_job();
+    if std::env::var("SKYLINEVICE_RT_JOB").is_ok_and(|value| value.trim() == "0") {
+        eprintln!("SkylineVice frame graph: SKYLINEVICE_RT_JOB=0, RT update job {fn_va:#010x} stays unowned");
+    } else if let Err(error) = registry.register(fn_va, owner) {
+        eprintln!("SkylineVice frame graph: RT update job owner {fn_va:#010x} not registered: {error:#}");
+    }
     for (fn_va, owner) in crate::native_geometry::native_jobs() {
         if let Err(error) = registry.register(fn_va, owner) {
             eprintln!("SkylineVice frame graph: geometry job owner {fn_va:#010x} not registered: {error:#}");

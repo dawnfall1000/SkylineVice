@@ -1,8 +1,16 @@
 //! Native RT scene recorder. No guest descriptors or PS5 node addresses cross
 //! this interface. The renderer must use a single externally serialized queue
-//! for staging, builds and tracing, and a single renderer last-use timeline.
-#![allow(dead_code)] // Not wired to retail until the engine producer ABI is proven.
+//! for staging, builds and tracing, and a single renderer last-use clock
+//! ([`Completion`]): a timeline semaphore, or the frame owner's own receipts.
+//!
+//! Update model (docs/engine/vulkan-rt/design.md section 4): the TLAS is rebuilt
+//! every frame on pooled storage; static BLAS are built once and compacted when
+//! that pays; deformed BLAS are refitted, with a full rebuild every
+//! [`REFIT_REBUILD_INTERVAL`] refits; work over the per-frame budget is deferred.
+#![allow(dead_code)]
 
+use sv_vkcore::vk_device::RayTracingCaps;
+use sv_vkcore::vk_memory::{self, AddressMode, MemoryAllocation};
 use sv_vkcore::vk_upload_ring::{AccessScope, BufferTarget, UploadCopy, UploadQueue};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, khr, vk};
@@ -74,16 +82,15 @@ pub struct TraceScene<'a> {
 struct Buffer {
     device: Device,
     handle: vk::Buffer,
-    memory: vk::DeviceMemory,
+    /// Range of a device-address block (`vk_memory`), returned after the buffer is destroyed.
+    _memory: MemoryAllocation,
     bytes: u64,
     address: u64,
 }
 impl Drop for Buffer {
     fn drop(&mut self) {
-        unsafe {
-            self.device.destroy_buffer(self.handle, None);
-            self.device.free_memory(self.memory, None);
-        }
+        // The handle goes first; `_memory` drops after this body.
+        unsafe { self.device.destroy_buffer(self.handle, None) };
     }
 }
 struct Accel {
@@ -104,6 +111,12 @@ impl Drop for Accel {
 struct Mesh {
     accel: Arc<Accel>,
     revision: u64,
+    /// Consecutive `UPDATE` builds since the last full build.
+    refits: u32,
+    /// `SceneKey::frame` of the last frame that referenced this geometry.
+    last_used: u64,
+    /// The compacted-size answer was read and compaction was done or declined.
+    compaction_settled: bool,
     vertices: u32,
     indices: Box<[[u32; 3]]>,
     ready: u64,
@@ -126,14 +139,48 @@ pub struct SceneKey {
 
 pub struct Frame {
     key: SceneKey,
+    resources: Arc<FrameResources>,
+    replacements: Vec<(GeometryKey, Mesh)>,
+    settled: Vec<GeometryKey>,
+    deferred: Deferred,
+    stats: FrameStats,
+}
+
+/// Every Vulkan object the frame's recorded commands and its trace consumers use: the TLAS and
+/// its pooled storage, attribute and build-input buffers, scratch, and each referenced BLAS
+/// (including update and compaction sources). Nothing in it is destroyed while a holder exists.
+struct FrameResources {
+    key: SceneKey,
     _scratch: Arc<Buffer>,
     tlas: Arc<Accel>,
     instance_attributes: Arc<Buffer>,
     geometry_attributes: Arc<Buffer>,
     _inputs: Vec<Arc<Buffer>>,
     _blases: Vec<Arc<Accel>>,
-    replacements: Vec<(GeometryKey, Mesh)>,
 }
+
+/// Work left out of a frame because the per-frame BLAS budget was used up. The geometries build
+/// in a following frame, in arrival order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Deferred {
+    /// Geometries not (re)built this frame. One that already had a BLAS keeps tracing its
+    /// previous state for this frame; a new one is absent.
+    pub geometries: Vec<GeometryKey>,
+    /// Instances left out of this frame's TLAS because their geometry has no BLAS yet.
+    pub instances: u32,
+}
+
+/// Per-frame counts (`SKYLINEVICE_RT_LOG`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameStats {
+    pub blas_built: u32,
+    pub blas_refit: u32,
+    pub blas_compacted: u32,
+    pub blas_reused: u32,
+    pub instances: u32,
+    pub tlas_bytes: u64,
+}
+
 impl Frame {
     pub fn trace(&self) -> TraceScene<'_> {
         let descriptor = |buffer: &Buffer| {
@@ -142,29 +189,84 @@ impl Frame {
                 .range(buffer.bytes)
         };
         TraceScene {
-            tlas: self.tlas.handle,
-            instances: descriptor(&self.instance_attributes),
-            geometries: descriptor(&self.geometry_attributes),
+            tlas: self.resources.tlas.handle,
+            instances: descriptor(&self.resources.instance_attributes),
+            geometries: descriptor(&self.resources.geometry_attributes),
             _scope: std::marker::PhantomData,
         }
     }
+
+    pub fn key(&self) -> SceneKey {
+        self.key
+    }
+
+    pub fn deferred(&self) -> &Deferred {
+        &self.deferred
+    }
+
+    pub fn stats(&self) -> FrameStats {
+        self.stats
+    }
+
+    /// Keeps the frame's Vulkan objects alive for as long as the returned lease is held. With
+    /// [`Completion::External`] the frame owner retains it until the submission that recorded
+    /// this frame (and its last trace consumer) has completed, or until that recording is
+    /// discarded.
+    pub fn lease(&self) -> Arc<dyn Send + Sync> {
+        self.resources.clone()
+    }
+}
+
+/// Where the registry learns that submitted work has executed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Completion {
+    /// A timeline semaphore signalled only by the ordered scene/trace queue. The registry keeps
+    /// committed frames until the semaphore reaches their `last_use` value.
+    Timeline(vk::Semaphore),
+    /// The frame owner keeps each frame's [`Frame::lease`] with its own submission receipt and
+    /// reports executed work through [`Registry::set_completed`]. `last_use` values passed to
+    /// [`Registry::commit`] are the owner's own strictly increasing serials.
+    External,
 }
 
 pub struct Registry {
     device: Device,
     api: khr::acceleration_structure::Device,
     memory: vk::PhysicalDeviceMemoryProperties,
-    properties: vk::PhysicalDeviceAccelerationStructurePropertiesKHR<'static>,
+    caps: RayTracingCaps,
     max_storage_range: u64,
     max_buffer_size: u64,
     meshes: HashMap<GeometryKey, Mesh>,
-    timeline: vk::Semaphore,
+    completion: Completion,
+    /// Highest value reported through `set_completed` (`Completion::External`).
+    completed: u64,
     last: u64,
-    in_flight: VecDeque<(u64, Frame)>,
+    in_flight: VecDeque<(u64, Arc<FrameResources>)>,
     max_frames: usize,
     max_blas_ops: usize,
     max_scratch_bytes: u64,
     scratch_pool: Vec<Arc<Buffer>>,
+    /// TLAS storage buffers, reused once no frame holds the acceleration structure on them.
+    tlas_pool: Vec<Arc<Buffer>>,
+}
+
+/// Static BLAS below this storage size are never compacted: the copy and the second allocation
+/// cost more than they return (unit geometry, billboards).
+pub const COMPACT_MIN_BYTES: u64 = 64 << 10;
+/// Compaction must return at least 1/`COMPACT_MIN_SAVING_DIVISOR` of the storage.
+pub const COMPACT_MIN_SAVING_DIVISOR: u64 = 8;
+/// A deformed BLAS is rebuilt in full after this many consecutive refits.
+pub const REFIT_REBUILD_INTERVAL: u32 = 32;
+
+/// Whether a ready compacted size is worth a compaction copy.
+pub fn compaction_pays(storage: u64, compacted: u64) -> bool {
+    compacted > 0 && storage >= COMPACT_MIN_BYTES && compacted <= storage - storage / COMPACT_MIN_SAVING_DIVISOR
+}
+
+/// TLAS storage capacity for a requested size: the next power of two, so a growing instance
+/// count reallocates logarithmically.
+pub fn tlas_capacity(size: u64) -> Option<u64> {
+    size.max(1).checked_next_power_of_two()
 }
 
 const BUILD: vk::PipelineStageFlags2 = vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR;
@@ -213,22 +315,27 @@ fn instance_bytes(i: &SceneInstance, address: u64) -> Result<[u32; 16]> {
 }
 
 impl Registry {
+    /// `caps` is the device layer's negotiated answer (`EnabledShaderFeatures::require_ray_tracing`,
+    /// which also covers the `R32G32B32_SFLOAT` build-input format check); the registry does not
+    /// re-query acceleration-structure properties.
+    ///
     /// # Safety
     /// Device has enabled KHR acceleration structures, BDA, timeline and
-    /// synchronization2. `timeline` is live and signaled only by the ordered
-    /// scene/trace queue. Keep the device and semaphore until registry drop.
+    /// synchronization2. A `Completion::Timeline` semaphore is live and signaled
+    /// only by the ordered scene/trace queue. Keep the device (and semaphore)
+    /// until registry drop. With `Completion::External` the owner makes the device
+    /// idle, or drops every [`Frame::lease`], before dropping the registry's device.
     pub unsafe fn new(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
-        timeline: vk::Semaphore,
+        caps: RayTracingCaps,
+        completion: Completion,
         max_frames: usize,
     ) -> Result<Self> {
-        let mut properties = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
         let mut maintenance = vk::PhysicalDeviceMaintenance4Properties::default();
-        let mut physical_properties = vk::PhysicalDeviceProperties2::default()
-            .push_next(&mut properties)
-            .push_next(&mut maintenance);
+        let mut physical_properties =
+            vk::PhysicalDeviceProperties2::default().push_next(&mut maintenance);
         unsafe {
             instance.get_physical_device_properties2(physical, &mut physical_properties);
         }
@@ -238,42 +345,62 @@ impl Registry {
                 .limits
                 .max_storage_buffer_range,
         );
-        let format = unsafe {
-            instance.get_physical_device_format_properties(physical, vk::Format::R32G32B32_SFLOAT)
-        };
-        ensure!(
-            format
-                .buffer_features
-                .contains(vk::FormatFeatureFlags::ACCELERATION_STRUCTURE_VERTEX_BUFFER_KHR),
-            "RT float3 build input format unsupported"
-        );
         ensure!(
             max_frames != 0
-                && properties.max_geometry_count != 0
-                && properties.max_instance_count != 0
-                && properties
-                    .min_acceleration_structure_scratch_offset_alignment
-                    .is_power_of_two(),
+                && caps.max_geometry_count != 0
+                && caps.max_instance_count != 0
+                && caps.max_primitive_count != 0
+                && caps.min_scratch_offset_alignment.is_power_of_two(),
             "invalid RT limits"
         );
-        properties.p_next = std::ptr::null_mut();
-        let last = unsafe { device.get_semaphore_counter_value(timeline)? };
+        let last = match completion {
+            Completion::Timeline(timeline) => unsafe { device.get_semaphore_counter_value(timeline)? },
+            Completion::External => 0,
+        };
         Ok(Self {
             device: device.clone(),
             api: khr::acceleration_structure::Device::new(instance, device),
             memory: unsafe { instance.get_physical_device_memory_properties(physical) },
-            properties,
+            caps,
             max_storage_range,
             max_buffer_size: maintenance.max_buffer_size,
             meshes: HashMap::new(),
-            timeline,
+            completion,
+            completed: last,
             last,
             in_flight: VecDeque::new(),
             max_frames,
             max_blas_ops: 64,
             max_scratch_bytes: 64 << 20,
             scratch_pool: Vec::new(),
+            tlas_pool: Vec::new(),
         })
+    }
+
+    /// `Completion::External`: every frame committed with a serial at or below `value` has
+    /// executed on the device (its submission's receipt signalled). Values only move forward.
+    pub fn set_completed(&mut self, value: u64) {
+        self.completed = self.completed.max(value);
+    }
+
+    /// Number of geometries with a BLAS.
+    pub fn geometry_count(&self) -> usize {
+        self.meshes.len()
+    }
+
+    /// Drops every geometry not referenced since frame `now - idle` (`SceneKey::frame` units).
+    /// Their BLAS are destroyed when the last frame holding them retires. Returns the count.
+    pub fn evict_idle(&mut self, now: u64, idle: u64) -> usize {
+        let before = self.meshes.len();
+        self.meshes.retain(|_, mesh| now.saturating_sub(mesh.last_used) <= idle);
+        before - self.meshes.len()
+    }
+
+    /// Drops every geometry and pooled buffer. In-flight frames keep what they reference.
+    pub fn clear(&mut self) {
+        self.meshes.clear();
+        self.scratch_pool.clear();
+        self.tlas_pool.clear();
     }
 
     pub fn set_work_budget(
@@ -338,29 +465,26 @@ impl Registry {
                     .usage(usage | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS),
                 None,
             )?;
-            let r = self.device.get_buffer_memory_requirements(handle);
-            let allocation = (|| {
-                let ty = (0..self.memory.memory_type_count)
-                    .find(|&i| {
-                        r.memory_type_bits & (1 << i) != 0
-                            && self.memory.memory_types[i as usize]
-                                .property_flags
-                                .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
-                    })
-                    .context("no device-local RT memory type")?;
-                let mut flags = vk::MemoryAllocateFlagsInfo::default()
-                    .flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
-                Ok::<_, anyhow::Error>(
-                    self.device.allocate_memory(
-                        &vk::MemoryAllocateInfo::default()
-                            .allocation_size(r.size)
-                            .memory_type_index(ty)
-                            .push_next(&mut flags),
-                        None,
-                    )?,
-                )
-            })();
-            let memory = match allocation {
+            // Sub-allocated from the device-address block family and bound there: one
+            // VkDeviceMemory per buffer would run into maxMemoryAllocationCount with scene geometry.
+            let memory = &self.memory;
+            let allocation = vk_memory::allocate_buffer_addressed(
+                &self.device,
+                memory,
+                handle,
+                AddressMode::Device,
+                |r| {
+                    (0..memory.memory_type_count)
+                        .find(|&i| {
+                            r.memory_type_bits & (1 << i) != 0
+                                && memory.memory_types[i as usize]
+                                    .property_flags
+                                    .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                        })
+                        .context("no device-local RT memory type")
+                },
+            );
+            let allocation = match allocation {
                 Ok(m) => m,
                 Err(e) => {
                     self.device.destroy_buffer(handle, None);
@@ -370,11 +494,10 @@ impl Registry {
             let mut buffer = Buffer {
                 device: self.device.clone(),
                 handle,
-                memory,
+                _memory: allocation,
                 bytes: size,
                 address: 0,
             };
-            self.device.bind_buffer_memory(handle, memory, 0)?;
             buffer.address = self
                 .device
                 .get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(handle));
@@ -393,6 +516,18 @@ impl Registry {
             size,
             vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR,
         )?;
+        self.accel_on(storage, ty, size, query_compacted)
+    }
+
+    /// Creates an acceleration structure of `size` bytes at offset 0 of `storage`.
+    fn accel_on(
+        &self,
+        storage: Arc<Buffer>,
+        ty: vk::AccelerationStructureTypeKHR,
+        size: u64,
+        query_compacted: bool,
+    ) -> Result<Arc<Accel>> {
+        ensure!(size <= storage.bytes, "acceleration structure exceeds its storage buffer");
         let handle = unsafe {
             self.api.create_acceleration_structure(
                 &vk::AccelerationStructureCreateInfoKHR::default()
@@ -483,12 +618,39 @@ impl Registry {
         size
     }
 
+    /// A TLAS storage buffer no frame references, of at least `size` bytes.
+    fn tlas_storage(&mut self, size: u64) -> Result<Arc<Buffer>> {
+        if let Some(buffer) = self
+            .tlas_pool
+            .iter()
+            .filter(|b| Arc::strong_count(b) == 1 && b.bytes >= size)
+            .min_by_key(|b| b.bytes)
+        {
+            return Ok(buffer.clone());
+        }
+        let capacity = tlas_capacity(size)
+            .filter(|&capacity| capacity <= self.max_buffer_size)
+            .unwrap_or(size);
+        let new = self.buffer(capacity, vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR)?;
+        // An idle buffer that is too small is replaced; otherwise the pool grows to the number
+        // of frames that can be in flight plus the one being recorded.
+        if let Some(slot) = self.tlas_pool.iter().position(|b| Arc::strong_count(b) == 1) {
+            self.tlas_pool[slot] = new.clone();
+        } else if self.tlas_pool.len() <= self.max_frames {
+            self.tlas_pool.push(new.clone());
+        }
+        Ok(new)
+    }
+
     pub fn collect(&mut self) -> Result<()> {
         self.collect_completed().map(|_| ())
     }
 
     fn collect_completed(&mut self) -> Result<u64> {
-        let done = unsafe { self.device.get_semaphore_counter_value(self.timeline)? };
+        let done = match self.completion {
+            Completion::Timeline(timeline) => unsafe { self.device.get_semaphore_counter_value(timeline)? },
+            Completion::External => self.completed,
+        };
         while self.in_flight.front().is_some_and(|(v, _)| *v <= done) {
             self.in_flight.pop_front();
         }
@@ -532,7 +694,7 @@ impl Registry {
         );
         ensure!(
             !trace_stages.is_empty()
-                && (instances.len() as u64) <= self.properties.max_instance_count
+                && (instances.len() as u64) <= self.caps.max_instance_count
                 && u32::try_from(instances.len()).is_ok(),
             "invalid RT frame limits"
         );
@@ -560,6 +722,11 @@ impl Registry {
         let mut compact_copies = Vec::new();
         let mut scratch_size = 0;
         let mut selected = HashMap::new();
+        let mut settled = Vec::new();
+        let mut compaction_candidates = Vec::new();
+        let mut deferred = Deferred::default();
+        let mut deferred_keys = HashSet::new();
+        let mut stats = FrameStats::default();
         let mut geometry_attrs = vec![[0; 4]; geometries.len()];
         for (ordinal, g) in geometries.iter().enumerate() {
             let vertices = u32::try_from(g.positions.len())?;
@@ -567,7 +734,7 @@ impl Registry {
             ensure!(
                 vertices != 0
                     && count != 0
-                    && u64::from(count) <= self.properties.max_primitive_count,
+                    && u64::from(count) <= self.caps.max_primitive_count,
                 "invalid RT triangle range"
             );
             let segment_base = u32::try_from(geometry_attrs.len())?;
@@ -587,7 +754,7 @@ impl Registry {
                 let mut segments = Vec::new();
                 let present = groups.iter().filter(|v| !v.is_empty()).count();
                 ensure!(
-                    (present as u64) <= self.properties.max_geometry_count,
+                    (present as u64) <= self.caps.max_geometry_count,
                     "baked opacity groups exceed device limit"
                 );
                 geometry_attrs.resize(geometry_attrs.len() + present, [0; 4]);
@@ -644,7 +811,10 @@ impl Registry {
                     "geometry revision reused with different metadata"
                 );
                 let mut compacted = [0u64];
-                let size_ready = if m.accel.query == vk::QueryPool::null() || m.ready > done {
+                let size_ready = if m.compaction_settled
+                    || m.accel.query == vk::QueryPool::null()
+                    || m.ready > done
+                {
                     false
                 } else {
                     match unsafe {
@@ -660,44 +830,40 @@ impl Registry {
                         Err(e) => return Err(e.into()),
                     }
                 };
-                if size_ready && compacted[0] > 0 && compacted[0] < m.accel.storage.bytes {
-                    ensure!(
-                        builds.len() + compact_copies.len() < self.max_blas_ops,
-                        "RT BLAS work budget occupied"
-                    );
-                    let accel = self.accel(bottom, compacted[0], false)?;
-                    compact_copies.push((m.accel.handle, accel.handle));
-                    references.push(m.accel.clone());
-                    replacements.push((
-                        g.key,
-                        Mesh {
-                            accel: accel.clone(),
-                            revision: m.revision,
-                            vertices,
-                            indices: m.indices.clone(),
-                            ready: 0,
-                            build_scratch: m.build_scratch,
-                            update_scratch: m.update_scratch,
-                            mutable: m.mutable,
-                            opaque: m.opaque,
-                            material: m.material,
-                            baked: m.baked.clone(),
-                            bad_vertices: m.bad_vertices.clone(),
-                        },
-                    ));
-                    accel
-                } else {
-                    m.accel.clone()
+                stats.blas_reused += 1;
+                if size_ready {
+                    if compaction_pays(m.accel.storage.bytes, compacted[0]) {
+                        // Granted after the loop from what the builds leave of the budget.
+                        compaction_candidates.push((g.key, compacted[0]));
+                    } else {
+                        // Answer read, copy declined: stop polling this geometry's query.
+                        settled.push(g.key);
+                    }
                 }
+                m.accel.clone()
             } else {
                 ensure!(
                     old.is_none_or(|m| m.revision < g.revision),
                     "stale geometry revision"
                 );
-                ensure!(
-                    builds.len() + compact_copies.len() < self.max_blas_ops,
-                    "RT BLAS work budget occupied"
-                );
+                if builds.len() >= self.max_blas_ops {
+                    // Over the per-frame budget: this build waits for a following frame. A
+                    // geometry that already has a BLAS keeps tracing it (one frame stale).
+                    deferred.geometries.push(g.key);
+                    match old {
+                        Some(m) => {
+                            ensure!(
+                                selected.insert(g.key, (ordinal as u32, m.accel.address)).is_none(),
+                                "duplicate geometry key"
+                            );
+                            references.push(m.accel.clone());
+                        }
+                        None => {
+                            ensure!(deferred_keys.insert(g.key), "duplicate geometry key");
+                        }
+                    }
+                    continue;
+                }
                 // Keep counts and source IDs stable. An invalid position or index
                 // disables only its triangles (degenerate, finite, in-range).
                 let bad_vertices: Box<[bool]> = g
@@ -786,6 +952,8 @@ impl Registry {
                     .collect();
                 let flags = policy(g.mutability);
                 let size = self.sizes(bottom, flags, &geo, &counts);
+                // Refit only while the topology is unchanged, and rebuild in full every
+                // REFIT_REBUILD_INTERVAL refits so repeated updates do not degrade the BLAS.
                 let update = old.filter(|m| {
                     m.mutable == Mutability::Deformed
                         && g.mutability == Mutability::Deformed
@@ -793,11 +961,20 @@ impl Registry {
                         && m.vertices == vertices
                         && m.indices.as_ref() == g.triangles
                         && m.bad_vertices == bad_vertices
+                        && m.refits < REFIT_REBUILD_INTERVAL
                 });
+                let refits = update.map_or(0, |m| m.refits + 1);
+                if update.is_some() {
+                    stats.blas_refit += 1;
+                } else {
+                    stats.blas_built += 1;
+                }
+                // The compacted-size query exists only where compaction can pay.
                 let accel = self.accel(
                     bottom,
                     size.acceleration_structure_size,
-                    g.mutability == Mutability::Static,
+                    g.mutability == Mutability::Static
+                        && size.acceleration_structure_size >= COMPACT_MIN_BYTES,
                 )?;
                 let source = update.map(|m| {
                     references.push(m.accel.clone());
@@ -814,6 +991,9 @@ impl Registry {
                     Mesh {
                         accel: accel.clone(),
                         revision: g.revision,
+                        refits,
+                        last_used: key.frame,
+                        compaction_settled: false,
                         vertices,
                         indices: g.triangles.into(),
                         ready: 0,
@@ -842,13 +1022,51 @@ impl Registry {
             );
             references.push(accel);
         }
+        // Compaction copies count against the BLAS budget and builds come first: a copy that
+        // does not fit waits for a later frame and its geometry traces uncompacted meanwhile.
+        for (compact_key, compacted_size) in compaction_candidates {
+            if builds.len() + compact_copies.len() >= self.max_blas_ops {
+                break;
+            }
+            let m = self.meshes.get(&compact_key).context("compaction source left the registry")?;
+            let accel = self.accel(bottom, compacted_size, false)?;
+            compact_copies.push((m.accel.handle, accel.handle));
+            stats.blas_compacted += 1;
+            replacements.push((
+                compact_key,
+                Mesh {
+                    accel: accel.clone(),
+                    revision: m.revision,
+                    refits: m.refits,
+                    last_used: key.frame,
+                    compaction_settled: true,
+                    vertices: m.vertices,
+                    indices: m.indices.clone(),
+                    ready: 0,
+                    build_scratch: m.build_scratch,
+                    update_scratch: m.update_scratch,
+                    mutable: m.mutable,
+                    opaque: m.opaque,
+                    material: m.material,
+                    baked: m.baked.clone(),
+                    bad_vertices: m.bad_vertices.clone(),
+                },
+            ));
+            // The copy is recorded ahead of the TLAS build, so this frame's instances already
+            // reference the compacted BLAS; the source stays referenced by the frame.
+            selected.get_mut(&compact_key).context("compacted geometry missing from frame")?.1 = accel.address;
+            references.push(accel);
+        }
         let mut packed = Vec::with_capacity(instances.len().max(1));
         let mut instance_attrs = Vec::with_capacity(instances.len().max(1));
         let mut ids = HashSet::new();
         for i in instances {
-            let &(ordinal, address) = selected
-                .get(&i.geometry)
-                .context("instance geometry missing from frame")?;
+            let Some(&(ordinal, address)) = selected.get(&i.geometry) else {
+                // Its geometry's first build was deferred: left out of this frame's TLAS.
+                ensure!(deferred_keys.contains(&i.geometry), "instance geometry missing from frame");
+                deferred.instances += 1;
+                continue;
+            };
             ensure!(ids.insert(i.id), "duplicate custom instance id");
             packed.push(instance_bytes(i, address)?);
             instance_attrs.push([i.id, i.material, ordinal, i.flags.as_raw()]);
@@ -889,13 +1107,14 @@ impl Registry {
                     },
                 ),
             });
-        let flags = vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE;
+        // Rebuilt every frame (the instance set changes every frame), so build time wins.
+        let flags = vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_BUILD;
         let size = self.sizes(top, flags, &[geo], &[n]);
-        let tlas = self.accel(top, size.acceleration_structure_size, false)?;
-        let alignment = u64::from(
-            self.properties
-                .min_acceleration_structure_scratch_offset_alignment,
-        );
+        let tlas_storage = self.tlas_storage(size.acceleration_structure_size)?;
+        let tlas = self.accel_on(tlas_storage, top, size.acceleration_structure_size, false)?;
+        stats.instances = n;
+        stats.tlas_bytes = size.acceleration_structure_size;
+        let alignment = u64::from(self.caps.min_scratch_offset_alignment);
         let scratch = self.scratch(
             scratch_size
                 .max(size.build_scratch_size)
@@ -985,15 +1204,27 @@ impl Registry {
             None,
         );
         barrier(BUILD, AS_WRITE, trace_stages, AS_READ);
+        // Idle eviction clock: every geometry this frame referenced.
+        for used in selected.keys() {
+            if let Some(mesh) = self.meshes.get_mut(used) {
+                mesh.last_used = key.frame;
+            }
+        }
         Ok(Frame {
             key,
-            _scratch: scratch,
-            tlas,
-            instance_attributes,
-            geometry_attributes,
-            _inputs: inputs,
-            _blases: references,
+            resources: Arc::new(FrameResources {
+                key,
+                _scratch: scratch,
+                tlas,
+                instance_attributes,
+                geometry_attributes,
+                _inputs: inputs,
+                _blases: references,
+            }),
             replacements,
+            settled,
+            deferred,
+            stats,
         })
     }
 
@@ -1002,22 +1233,32 @@ impl Registry {
     /// consumers on the same queue and signals `last_use` after their last use.
     /// Signal values are strictly increasing. This must not be used for a failed
     /// submission; discard that command buffer and frame rather than publishing.
+    ///
+    /// With `Completion::External`, `last_use` is the owner's serial for that submission and
+    /// the owner already holds the frame's [`Frame::lease`]; the registry keeps nothing.
     pub unsafe fn commit(&mut self, mut frame: Frame, last_use: u64) {
         assert!(last_use > self.last, "nonmonotonic RT timeline submission");
         self.last = last_use;
+        for key in frame.settled.drain(..) {
+            if let Some(mesh) = self.meshes.get_mut(&key) {
+                mesh.compaction_settled = true;
+            }
+        }
         self.meshes
             .extend(frame.replacements.drain(..).map(|(key, mut mesh)| {
                 mesh.ready = last_use;
                 (key, mesh)
             }));
-        self.in_flight.push_back((last_use, frame));
+        if matches!(self.completion, Completion::Timeline(_)) {
+            self.in_flight.push_back((last_use, frame.resources));
+        }
     }
 }
 
 impl Drop for Registry {
     fn drop(&mut self) {
-        if !self.in_flight.is_empty() {
-            let semaphores = [self.timeline];
+        if let (false, Completion::Timeline(timeline)) = (self.in_flight.is_empty(), self.completion) {
+            let semaphores = [timeline];
             let values = [self.last];
             // Device loss also ends device execution; all handles are still destroyable.
             let _ = unsafe {
@@ -1029,5 +1270,71 @@ impl Drop for Registry {
                 )
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compaction_needs_size_and_saving() {
+        // Below 64 KiB: never (unit geometry, billboards).
+        assert!(!compaction_pays(COMPACT_MIN_BYTES - 1, 1));
+        // At least 1/8 of the storage must come back.
+        let storage = 1 << 20;
+        assert!(compaction_pays(storage, storage - storage / 8));
+        assert!(!compaction_pays(storage, storage - storage / 8 + 1));
+        assert!(!compaction_pays(storage, storage));
+        // A zero answer is not a size.
+        assert!(!compaction_pays(storage, 0));
+    }
+
+    #[test]
+    fn tlas_storage_grows_by_powers_of_two() {
+        assert_eq!(tlas_capacity(0), Some(1));
+        assert_eq!(tlas_capacity(4096), Some(4096));
+        assert_eq!(tlas_capacity(4097), Some(8192));
+        assert_eq!(tlas_capacity(u64::MAX), None);
+    }
+
+    #[test]
+    fn build_flags_follow_the_update_model() {
+        use vk::BuildAccelerationStructureFlagsKHR as F;
+        assert_eq!(policy(Mutability::Static), F::PREFER_FAST_TRACE | F::ALLOW_COMPACTION);
+        assert_eq!(policy(Mutability::Deformed), F::PREFER_FAST_BUILD | F::ALLOW_UPDATE);
+    }
+
+    fn instance(rows: [[f32; 4]; 3], id: u32, flags: vk::GeometryInstanceFlagsKHR) -> SceneInstance {
+        SceneInstance { geometry: GeometryKey { object: 1, generation: 1 }, rows, id, mask: 0x5A, flags, material: 0 }
+    }
+
+    #[test]
+    fn instance_record_packs_as_vk_acceleration_structure_instance() {
+        use vk::GeometryInstanceFlagsKHR as F;
+        let rows = [[1., 0., 0., 10.], [0., 2., 0., 20.], [0., 0., 3., 30.]];
+        let words = instance_bytes(&instance(rows, 0x00AB_CDEF, F::TRIANGLE_FACING_CULL_DISABLE), 0x1122_3344_5566_7788).unwrap();
+        // 64 bytes: 3x4 row-major transform, custom index (24) | mask (8), SBT offset (24, zero
+        // with ray query) | flags (8), BLAS device address.
+        assert_eq!(std::mem::size_of_val(&words), std::mem::size_of::<vk::AccelerationStructureInstanceKHR>());
+        assert_eq!(f32::from_bits(words[3]), 10.);
+        assert_eq!(f32::from_bits(words[5]), 2.);
+        assert_eq!(f32::from_bits(words[11]), 30.);
+        assert_eq!(words[12], 0x5AAB_CDEF);
+        assert_eq!(words[13], F::TRIANGLE_FACING_CULL_DISABLE.as_raw() << 24);
+        assert_eq!((words[14], words[15]), (0x5566_7788, 0x1122_3344));
+    }
+
+    #[test]
+    fn invalid_instances_are_refused() {
+        use vk::GeometryInstanceFlagsKHR as F;
+        let identity = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]];
+        assert!(instance_bytes(&instance(identity, 0, F::empty()), 8).is_ok());
+        assert!(instance_bytes(&instance(identity, 1 << 24, F::empty()), 8).is_err(), "25-bit id");
+        assert!(instance_bytes(&instance(identity, 0, F::FORCE_OPAQUE | F::FORCE_NO_OPAQUE), 8).is_err());
+        let singular = [[1., 0., 0., 0.], [2., 0., 0., 0.], [0., 0., 1., 0.]];
+        assert!(instance_bytes(&instance(singular, 0, F::empty()), 8).is_err(), "zero determinant");
+        let nan = [[f32::NAN, 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]];
+        assert!(instance_bytes(&instance(nan, 0, F::empty()), 8).is_err());
     }
 }

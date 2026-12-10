@@ -9,7 +9,9 @@ Inputs:
 - Backend audit: `docs/engine/vulkan-rt/vulkan-backend-audit.md` (branch `wt/t_f6e66c6e`,
   `189b66ad`). Its gaps are cited as G1-G11.
 
-Status of this document: design only. Nothing was built or run. Statements about `crates/sv-rt`,
+Status of this document: sections 1-9 are the design (nothing was built or run when they were
+written); section 10 records the implementation of steps a1-a5 and its deviations.
+Design-time note: statements about `crates/sv-rt`,
 `vk_device.rs`, `vk_memory.rs` and the frame graph were re-read in source for this design; engine
 facts are taken from the producer audit with its own tags. Vulkan rules quoted here are from memory
 of the specification and each one that an implementer relies on is listed in section 9 to be checked
@@ -524,3 +526,92 @@ BLAS references) against the `SKYLINEVICE_RT_LOG` counts.
 
 What these checks do not show: correctness of any engine RT effect. That needs a real consumer pass
 with its own goldens (O7).
+
+## 10. Implementation record: slice (a), steps a1-a5
+
+Written 2026-12-10 with the implementation (kanban `t_3171fba4`, branch `wt/t_3171fba4`, on
+`integ/r267` `b8e25a5d`). Sections 1-9 above are the design as written; this section records what
+was built and every place it differs.
+
+### 10.1 Status
+
+| Step | State | Where |
+|---|---|---|
+| a1 | built | `sv-vkcore/src/vk_device.rs`: `RayTracingCaps`, `RayTracingProbe`, `RayTracingSupport`, `EnabledShaderFeatures::{ray_tracing_support, require_ray_tracing}`, `SKYLINEVICE_RT=0`, capability log line |
+| a2 | built | `sv-vkcore/src/vk_memory.rs`: `AddressMode`, device-address pool family, `allocate_addressed`, `allocate_buffer_addressed`, `MemoryStats::device_address_blocks` |
+| a3 | built | `sv-rt/src/startup_rt_scene.rs`: caps injection, sub-allocated buffers, `Completion`, TLAS storage pool, `PREFER_FAST_BUILD` TLAS, compaction thresholds, refit interval, deferral, idle eviction |
+| a4 | built, see D-1 | `arena-host/src/rt/startup_rt_scene_owner.rs`, `abi/renderer_resources.rs` (`with_rt_scene`, retirement) |
+| a5 | built, see D-5..D-8 | `sv-rt/src/startup_rt_scene_collect.rs`, `arena-host/src/rt/startup_rt_scene_read.rs`, `arena-host/src/sched/native_rtupdate/` |
+| a6, a7 | not started | still blocked on B2 and B1 |
+
+Verified: `cargo check -p skylinevice-arena-host --tests` and `cargo build -p skylinevice-arena-host`
+succeed. Not run: any test, GPU fixture or title boot (worker rule). Nothing here has executed on a
+GPU, and whether job 37 / 78 is enqueued at all (O10) is still unknown.
+
+### 10.2 Deviations
+
+| ID | Design | Built | Why |
+|---|---|---|---|
+| D-1 | 4.4 / a4: the registry is constructed with the frame completion timeline; `startup_frame_output.rs` calls `commit_frame(value)` / `abandon_frame` | `Completion::External`: the owner keeps a `FrameLedger` keyed by the recording's `FrameGeneration` and asks the frame owner for its status (`startup_output::frame_generation_status`) at the next visit. Submitted -> `commit` with the ledger's serial; aborted -> dropped without commit; retired -> `set_completed`, leases dropped. `startup_frame_output.rs` is not touched | The completion ledger's timelines carry engine stamps per lane, not one value per frame submission. `FrameCommands::generation_status` is the existing per-recording receipt and it distinguishes an aborted recording, which a commit must never follow. `Completion::Timeline` is kept for the fixture |
+| D-2 | 3.2: `record` returns `Frame` plus `Deferred` | `Frame::deferred()` and `Frame::stats()` | Same data; the fixture call sites keep their shape |
+| D-3 | 2.2: `negotiate` with seven positional arguments | `negotiate(RayTracingProbe)` | Same inputs, named |
+| D-4 | section 6: add a `JobRow` for 011E6B30 and RT gate bytes to `EngineGlobals` | Neither. The gate bytes are read in `startup_rt_scene_read.rs` | `job_table.rs` is generated from the S5 TSV and the owner is keyed by function VA; the row only changes a log description. The gate bytes have one reader |
+| D-5 | section 6: `attach_ps5_rt_scene.py` becomes the installer of the job body | No installer change | The owner is registered with the render-job dispatcher (`startup_frame_graph_jobs_facade.rs`), which already cuts every job body at 08BD23B0. It runs only with `SKYLINEVICE_NATIVE_JOBS=1` |
+| D-6 | section 6: `native_rtupdate/{mod,job,passlist}.rs`, passes `RU-01`/`RU-02` | `mod.rs` and `job.rs`; the two stages are one function (`rt_stage`) | Two fixed stages need no pass list |
+| D-7 | a5: unit and BB32 geometry pushed from `startup_row180_ph_g2.rs` | Unit box and quad are decoded at the two cut sites (02C22A52, 063EF5BA) into a table in `startup_rt_scene_read.rs`. BB32 is read by the job from the cell `g_RetailBillboard32VertexShell` 0BF2B008. The trap at 06401496 is unchanged | 06401496 lies inside 063F6350, which does not run in the native body, so that site cannot be the source |
+| D-8 | 2.3: the job "runs its non-RT part only" | Native `BeginRenderPhaseJob`, range 41, RT stage, `EndRenderPhaseJob`. `BindRenderPhaseDefaultState`, the weak hook and the non-RT parts of 032325E0 are logged once and not reproduced | The non-RT parts of 032325E0 were never specified (138 KB of pseudo-C). Before this owner the dispatcher skipped the whole body, so nothing that ran before is lost |
+| D-9 | 3.2: `max_blas_ops` default 64 | 14 in the arena owner | The upload ring refuses a batch above 32 copies; a frame stages two copies per new BLAS and three for the instance and attribute buffers |
+| D-10 | 4.4: scene teardown at 063F0C80 and 064DAA70 | Only `PoolResources::retire` (device idle, then everything dropped) | The two engine sites are not cut today |
+| D-11 | section 6: `sv-rt/build.rs` | Not added | It checks shader binaries; it belongs with the trace stages of slice (b) |
+| D-12 | 4.1: stage runs when the RT knob is on and the queues are nonempty | Same, plus `SKYLINEVICE_RT_STAGE=force` (run for any scene record) and `SKYLINEVICE_RT_JOB=0` (leave the job unowned) | With the knob off in normal play nothing would exercise the path; the second switch isolates the new Begin/End if a boot stops there |
+
+Also different from the text above: the stale-geometry rule under budget pressure. A geometry whose
+rebuild is deferred keeps tracing its previous BLAS for that frame; only a geometry with no BLAS yet
+is left out together with its instances.
+
+### 10.3 Engine facts re-read for the implementation (O9)
+
+From `target/pseudoc/03/032325E0.c` (the loop at `if ( dword_BDB4714 )`), recorded in the header of
+`startup_rt_scene_read.rs`: record stride 0x460 from 0BDB4720; stock instance-update condition
+`dword[+0x9C] | dword[+0xAC]` or `[[+0xD8] + 0x114]`; lane count `dword[+0x10C]`; lane capacity
+`dword[+0x24] & 0x3FFFFFF`; lane mode `byte[+0x26C + lane] & 3`; lane records 0x68 bytes at
+`qword[+0x18]` with the console owner at `+0x28`. The third queue count (`+0xBC`) was not re-read.
+The scene record, `RenderPhaseType37Instance` 0BEFFFE0 and the three gate bytes are used as
+retail 1.0 ELF addresses without rows in `retail-1.0-symbols.tsv`; they need rows before the
+1.002 port.
+
+### 10.4 Section 9 spec checks
+
+Checked against the Vulkan SDK 1.4.363.1 registry (`validusage.json`, `vk.xml`), not from memory:
+
+1. Confirmed: VUID-vkBindBufferMemory-bufferDeviceAddress-03339.
+2. Confirmed: `VK_KHR_acceleration_structure` depends on (1.1 + descriptor indexing + buffer device
+   address, or 1.2) and `VK_KHR_deferred_host_operations`; `VK_KHR_ray_query` on (SPIR-V 1.4 or 1.2)
+   and `VK_KHR_acceleration_structure`.
+3. Confirmed: scratch address multiple of `minAccelerationStructureScratchOffsetAlignment`
+   (pInfos-03710); scratch ranges must not overlap among the `pInfos` of one command
+   (scratchData-03704). The registry issues one build per command with a barrier between them.
+4. Confirmed for the parts checked: update source built with `ALLOW_UPDATE` (pInfos-03667), same
+   vertex format (pInfos-03763); scratch must not overlap the update source (scratchData-03705).
+5. Confirmed: compaction source built with `ALLOW_COMPACTION` (src-03411, accelerationStructures-03431).
+6. Confirmed: `ACCELERATION_STRUCTURE_READ` with a shader stage needs `rayQuery` enabled
+   (dstAccessMask-03927 / 06256); `SHADER_READ` is valid at the build stage (07454).
+7. Confirmed: instance data aligned to 16 bytes (pInfos-03715).
+8. Confirmed: the vertex format check is a valid-usage rule (vertexFormat-03797); kept.
+
+Two rules the design did not list: the acceleration-structure offset in its buffer must be a
+multiple of 256 (offset-03734; the registry always uses offset 0), and the copy stage
+`ACCELERATION_STRUCTURE_COPY` needs `rayTracingMaintenance1` (10752), so compaction copies are
+synchronized at the build stage.
+
+### 10.5 How to exercise
+
+| What | Command |
+|---|---|
+| Negotiation and memory unit tests | `cargo test -p sv-vkcore ray_tracing` and `cargo test -p sv-vkcore device_address` |
+| Registry rules without a GPU | `cargo test -p sv-rt --lib startup_rt_scene::tests` |
+| Collector, lane table, receipts ledger | `cargo test -p sv-rt --lib startup_rt_scene_collect` |
+| Guest reads and the stage gate | `cargo test -p skylinevice-arena-host startup_rt_scene_read` and `cargo test -p skylinevice-arena-host native_rtupdate` |
+| BLAS and TLAS on the GPU (RTX 5080) | `SKYLINEVICE_RT_FIXTURE_SPV=<spv> cargo test -p sv-rt --lib rtx_scene -- --include-ignored --nocapture`, shader compiled as `tools/title-startup/tests/rt/test_ps5_rt_scene.py --vulkan` does; for validation set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` and `VK_ADD_LAYER_PATH=D:/VulkanSDK/1.4.363.1/Bin` (the fixture opens its own instance) |
+| Title, supported path | boot with `SKYLINEVICE_NATIVE_JOBS=1 SKYLINEVICE_RT_STAGE=force SKYLINEVICE_RT_LOG=1`; expect the capability line, "native owner created", "first RT scene recorded" and one "RT scene frame" line per frame |
+| Title, unsupported path | add `SKYLINEVICE_RT=0`; expect "ray tracing: refused (disabled by SKYLINEVICE_RT=0)" and "no native owner"; no registry, no memory |

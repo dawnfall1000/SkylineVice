@@ -1,5 +1,5 @@
 {
-  "_comment": "Wave 2 subset of arch-policy.json (Wave 1b + sv-rt + sv-stream-bridge + sv-frame; arena is NOT allowed to depend on sv-rt: dormant): only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row. r72 main merge: integ/r62-menu crates admitted with their actual edges (arena -> sv-input, sv-input-remap, sv-quality, sv-shader; sv-input, sv-quality -> sv-input-remap; sv-shader -> sv-effects; sv-rt -> sv-shader). ps5-shader-input is a workspace member (leaf, sha2 only); sv-shader -> ps5-shader-input is its optional 'toolkit' dep.",
+  "_comment": "Wave 2 subset of arch-policy.json (Wave 1b + sv-rt + sv-stream-bridge + sv-frame; arena -> sv-rt admitted with Vulkan RT slice (a): the arena owns the RT scene registry, docs/engine/vulkan-rt/design.md): only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row. r72 main merge: integ/r62-menu crates admitted with their actual edges (arena -> sv-input, sv-input-remap, sv-quality, sv-shader; sv-input, sv-quality -> sv-input-remap; sv-shader -> sv-effects; sv-rt -> sv-shader). ps5-shader-input is a workspace member (leaf, sha2 only); sv-shader -> ps5-shader-input is its optional 'toolkit' dep.",
   "packages": {
     "skylinevice": [
       "skylinevice-render-capture"
@@ -18,7 +18,8 @@
       "sv-input",
       "sv-input-remap",
       "sv-quality",
-      "sv-shader"
+      "sv-shader",
+      "sv-rt"
     ],
     "sv-core": [],
     "sv-av": [

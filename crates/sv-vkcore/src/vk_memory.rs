@@ -273,6 +273,20 @@ impl Pool {
 struct PoolKey {
     type_index: u32,
     tiling: ResourceTiling,
+    /// Blocks allocated with `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT` are their own pool family:
+    /// a buffer created with `SHADER_DEVICE_ADDRESS` usage may only be bound to such memory
+    /// (VUID-vkBindBufferMemory-bufferDeviceAddress-03339), and existing blocks stay as they are.
+    device_address: bool,
+}
+
+/// Whether the resource's memory must be allocated with `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AddressMode {
+    #[default]
+    None,
+    /// For buffers created with `VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT` (acceleration-structure
+    /// storage, scratch and build inputs). Requires the `bufferDeviceAddress` feature.
+    Device,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -293,6 +307,7 @@ struct BlockMemory {
     memory: vk::DeviceMemory,
     mapped: usize,
     size: u64,
+    device_address: bool,
 }
 
 /// Snapshot of one device's allocator.
@@ -307,6 +322,8 @@ pub struct MemoryStats {
     /// `VkDeviceMemory` objects owned (blocks + dedicated), against
     /// `maxMemoryAllocationCount`.
     pub vk_allocations: usize,
+    /// Blocks of the device-address pool family (subset of `blocks`).
+    pub device_address_blocks: usize,
     /// The device's `bufferImageGranularity`; satisfied by keeping linear and
     /// optimal-tiling resources in separate pools.
     pub buffer_image_granularity: u64,
@@ -356,6 +373,7 @@ impl DeviceState {
             dedicated: self.dedicated,
             dedicated_bytes: self.dedicated_bytes,
             vk_allocations: self.blocks.len() + self.dedicated,
+            device_address_blocks: self.blocks.values().filter(|b| b.device_address).count(),
             buffer_image_granularity: self.limits.buffer_image_granularity,
         }
     }
@@ -664,6 +682,28 @@ pub unsafe fn allocate(
     target: DedicatedTarget,
     force_dedicated: bool,
 ) -> Result<MemoryAllocation> {
+    unsafe {
+        allocate_addressed(device, memory, requirements, type_index, tiling, target, force_dedicated, AddressMode::None)
+    }
+}
+
+/// [`allocate`] with the memory's device-address mode. `AddressMode::Device` places the range in
+/// the device-address pool family (or chains the flag on a dedicated allocation).
+///
+/// # Safety
+/// See [`allocate`]; with `AddressMode::Device` the device has `bufferDeviceAddress` enabled.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn allocate_addressed(
+    device: &Device,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    requirements: &Requirements,
+    type_index: u32,
+    tiling: ResourceTiling,
+    target: DedicatedTarget,
+    force_dedicated: bool,
+    address: AddressMode,
+) -> Result<MemoryAllocation> {
+    let device_address = address == AddressMode::Device;
     let types = memory.memory_types_as_slice();
     let ty = *types
         .get(type_index as usize)
@@ -703,19 +743,20 @@ pub unsafe fn allocate(
         placement,
     };
     if !dedicated {
-        let key = PoolKey { type_index, tiling };
+        let key = PoolKey { type_index, tiling, device_address };
         let pool = state.pools.entry(key).or_default();
         let mut placed = pool.try_allocate(size, alignment);
         if placed.is_none() {
-            match unsafe { create_block(&state.device, type_index, block_size, host_visible) } {
+            match unsafe { create_block(&state.device, type_index, block_size, host_visible, device_address) } {
                 Ok(block) => {
                     let id = state.next_block;
                     state.next_block += 1;
                     eprintln!(
-                        "SkylineVice vk memory: block {id} type {type_index} {} MiB ({}, {:?})",
+                        "SkylineVice vk memory: block {id} type {type_index} {} MiB ({}, {:?}{})",
                         block_size >> 20,
                         if host_visible { "host-visible" } else { "device-local" },
                         tiling,
+                        if device_address { ", device address" } else { "" },
                     );
                     state.blocks.insert(id, block);
                     let pool = state.pools.get_mut(&key).expect("pool created above");
@@ -743,15 +784,15 @@ pub unsafe fn allocate(
         DedicatedTarget::Buffer(buffer) => vk::MemoryDedicatedAllocateInfo::default().buffer(buffer),
         DedicatedTarget::Image(image) => vk::MemoryDedicatedAllocateInfo::default().image(image),
     };
-    let device_memory = unsafe {
-        state.device.allocate_memory(
-            &vk::MemoryAllocateInfo::default()
-                .allocation_size(req.size)
-                .memory_type_index(type_index)
-                .push_next(&mut dedicated_info),
-            None,
-        )
+    let mut address_flags = vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+    let mut allocate_info = vk::MemoryAllocateInfo::default()
+        .allocation_size(req.size)
+        .memory_type_index(type_index)
+        .push_next(&mut dedicated_info);
+    if device_address {
+        allocate_info = allocate_info.push_next(&mut address_flags);
     }
+    let device_memory = unsafe { state.device.allocate_memory(&allocate_info, None) }
     .context("allocate dedicated resource memory")?;
     let mapped = if host_visible {
         match unsafe {
@@ -778,16 +819,18 @@ unsafe fn create_block(
     type_index: u32,
     size: u64,
     host_visible: bool,
+    device_address: bool,
 ) -> Result<BlockMemory> {
     unsafe {
-        let memory = device
-            .allocate_memory(
-                &vk::MemoryAllocateInfo::default()
-                    .allocation_size(size)
-                    .memory_type_index(type_index),
-                None,
-            )
-            .context("allocate memory block")?;
+        let mut address_flags =
+            vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+        let mut info = vk::MemoryAllocateInfo::default()
+            .allocation_size(size)
+            .memory_type_index(type_index);
+        if device_address {
+            info = info.push_next(&mut address_flags);
+        }
+        let memory = device.allocate_memory(&info, None).context("allocate memory block")?;
         let mapped = if host_visible {
             match device.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) {
                 Ok(pointer) => pointer as usize,
@@ -799,7 +842,7 @@ unsafe fn create_block(
         } else {
             0
         };
-        Ok(BlockMemory { memory, mapped, size })
+        Ok(BlockMemory { memory, mapped, size, device_address })
     }
 }
 
@@ -813,10 +856,25 @@ pub unsafe fn allocate_buffer(
     buffer: vk::Buffer,
     select: impl FnOnce(&vk::MemoryRequirements) -> Result<u32>,
 ) -> Result<MemoryAllocation> {
+    unsafe { allocate_buffer_addressed(device, memory, buffer, AddressMode::None, select) }
+}
+
+/// [`allocate_buffer`] for a buffer whose memory needs `address` (`AddressMode::Device` for every
+/// buffer created with `SHADER_DEVICE_ADDRESS` usage).
+///
+/// # Safety
+/// See [`allocate_addressed`].
+pub unsafe fn allocate_buffer_addressed(
+    device: &Device,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    buffer: vk::Buffer,
+    address: AddressMode,
+    select: impl FnOnce(&vk::MemoryRequirements) -> Result<u32>,
+) -> Result<MemoryAllocation> {
     unsafe {
         let requirements = buffer_requirements(device, buffer);
         let type_index = select(&requirements.requirements)?;
-        let allocation = allocate(
+        let allocation = allocate_addressed(
             device,
             memory,
             &requirements,
@@ -824,6 +882,7 @@ pub unsafe fn allocate_buffer(
             ResourceTiling::Linear,
             DedicatedTarget::Buffer(buffer),
             false,
+            address,
         )?;
         device
             .bind_buffer_memory(buffer, allocation.memory(), allocation.offset())
@@ -997,14 +1056,31 @@ mod tests {
         // bufferImageGranularity is satisfied by pool separation: the two keys
         // select distinct pools and therefore distinct blocks.
         let mut pools: HashMap<PoolKey, Pool> = HashMap::new();
-        let linear = PoolKey { type_index: 3, tiling: ResourceTiling::Linear };
-        let optimal = PoolKey { type_index: 3, tiling: ResourceTiling::Optimal };
+        let linear = PoolKey { type_index: 3, tiling: ResourceTiling::Linear, device_address: false };
+        let optimal = PoolKey { type_index: 3, tiling: ResourceTiling::Optimal, device_address: false };
         assert_ne!(linear, optimal);
         pools.entry(linear).or_default().add_block(0, 1024);
         assert_eq!(pools.entry(optimal).or_default().try_allocate(64, 64), None);
         pools.get_mut(&optimal).unwrap().add_block(1, 1024);
         assert_eq!(pools.get_mut(&linear).unwrap().try_allocate(64, 64), Some((0, 0)));
         assert_eq!(pools.get_mut(&optimal).unwrap().try_allocate(64, 64), Some((1, 0)));
+    }
+
+    #[test]
+    fn device_address_buffers_get_their_own_pool_family() {
+        // A SHADER_DEVICE_ADDRESS buffer may only be bound to memory allocated with the
+        // DEVICE_ADDRESS flag (VUID-vkBindBufferMemory-bufferDeviceAddress-03339): the address
+        // bit is part of the pool key, so such a buffer never lands in an ordinary block.
+        let mut pools: HashMap<PoolKey, Pool> = HashMap::new();
+        let plain = PoolKey { type_index: 1, tiling: ResourceTiling::Linear, device_address: false };
+        let addressed = PoolKey { device_address: true, ..plain };
+        assert_ne!(plain, addressed);
+        assert_eq!(AddressMode::default(), AddressMode::None);
+        pools.entry(plain).or_default().add_block(0, 1024);
+        assert_eq!(pools.entry(addressed).or_default().try_allocate(64, 64), None);
+        pools.get_mut(&addressed).unwrap().add_block(1, 1024);
+        assert_eq!(pools.get_mut(&addressed).unwrap().try_allocate(64, 64), Some((1, 0)));
+        assert_eq!(pools.get_mut(&plain).unwrap().try_allocate(64, 64), Some((0, 0)));
     }
 
     #[test]

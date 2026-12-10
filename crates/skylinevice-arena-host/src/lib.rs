@@ -379,6 +379,17 @@ pub(crate) mod startup_frame_graph_jobs_prologue;
 pub(crate) mod native_mainview;
 #[path = "sched/native_render_phase.rs"]
 pub(crate) mod native_render_phase;
+// Vulkan RT slice (a) (docs/engine/vulkan-rt/design.md): native RT scene owner, its guest reads,
+// and the native body of render job 37/78 (RunRetailFrameRendererJob 011E6B30).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "rt/startup_rt_scene_owner.rs"]
+pub(crate) mod startup_rt_scene_owner;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "rt/startup_rt_scene_read.rs"]
+pub(crate) mod startup_rt_scene_read;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_rtupdate/mod.rs"]
+pub(crate) mod native_rtupdate;
 // r415: SwitchRetailLegacyCommandRange 011F5120, ResetCameraAndDefaultConstantBinding 011E0630,
 // UpdateCameraConstantBinding 0196D630 (entry cuts + MainView shared functions).
 #[cfg(all(windows, target_arch = "x86_64"))]
