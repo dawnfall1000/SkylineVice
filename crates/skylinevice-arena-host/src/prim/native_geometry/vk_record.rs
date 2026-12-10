@@ -150,11 +150,12 @@ pub(crate) fn plan(op: &GeomOp, pipeline: vk::Pipeline, res: &OpResources) -> Re
                 calls.push(VkCall::PushConstants { layout: mesh.layout, block: *block });
             }
             let ranges = super::mesh_draw::group_ranges(groups.groups, mesh.max_groups_x, mesh.max_groups_total)?;
-            let pushed_base = mesh_block.words[base_at.expect("checked") as usize];
+            let mut pushed_base = mesh_block.words[base_at.expect("checked") as usize];
             for (base, n) in ranges {
                 if base != pushed_base {
                     let block = PushBlock::new(vk::ShaderStageFlags::MESH_EXT, mesh.meshlet_base_offset, &[base])?;
                     calls.push(VkCall::PushConstants { layout: mesh.layout, block });
+                    pushed_base = base;
                 }
                 calls.push(VkCall::DrawMeshTasks([n, 1, 1]));
             }
@@ -304,6 +305,28 @@ mod tests {
             max_groups_x: 65535,
             max_groups_total: 1 << 22,
         }
+    }
+
+    #[test]
+    fn direct_index_auto_splits_by_total_limit_and_pushes_each_range_base() {
+        let mut mesh = mesh_inputs(7);
+        mesh.max_groups_x = 5;
+        mesh.max_groups_total = 3;
+        mesh.pushes[0].as_mut().unwrap().words[9] = 3;
+        let resources = OpResources { mesh: Some(mesh), ..Default::default() };
+        let calls = plan(&GeomOp::DirectIndexAuto { count: 1 }, vk::Pipeline::null(), &resources).unwrap();
+        let mut base = None;
+        let mut actual = vec![];
+        for call in calls {
+            match call {
+                VkCall::PushConstants { block, .. } if block.stages == vk::ShaderStageFlags::MESH_EXT => {
+                    base = Some(block.words[((mesh.meshlet_base_offset - block.offset) / 4) as usize]);
+                }
+                VkCall::DrawMeshTasks([x, 1, 1]) => actual.push((base.unwrap(), x)),
+                _ => {}
+            }
+        }
+        assert_eq!(actual, [(0, 3), (3, 3), (6, 1)]);
     }
 
     #[test]

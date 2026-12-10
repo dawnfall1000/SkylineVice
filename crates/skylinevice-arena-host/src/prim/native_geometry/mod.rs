@@ -30,6 +30,7 @@ pub(crate) mod gbuffer_fill_job;
 pub(crate) mod lift;
 pub(crate) mod md5;
 pub(crate) mod mesh_draw;
+pub(crate) mod mesh_route;
 pub(crate) mod model_items;
 pub(crate) mod pipeline_key;
 pub(crate) mod prim_table;

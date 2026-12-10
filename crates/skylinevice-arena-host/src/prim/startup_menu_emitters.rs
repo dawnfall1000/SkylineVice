@@ -161,6 +161,28 @@ unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
     Ok(NATIVE)
 }
 
+/// Only the block owns the native world mesh route; the existing reader still owns menu draws.
+unsafe fn direct_auto_entry(image: usize, ctx: usize, count: u32) -> Result<u32> {
+    direct_auto_for_context(ctx, || Ok(crate::native_geometry::mesh_route::draw_direct_index_auto(image, ctx, count)), || {
+        unsafe { crate::startup_reader_draws::direct_auto_entry(image, ctx, count) }
+    })
+}
+
+fn direct_auto_for_context<T>(ctx: usize, block: impl FnOnce() -> T, reader: impl FnOnce() -> T) -> T {
+    if sv_frame::thread_render_state::is_state_block(ctx) { block() } else { reader() }
+}
+
+#[cfg(test)]
+#[test]
+fn direct_auto_delegates_only_for_the_state_block() {
+    let mut tls_area = [0usize; 16];
+    let tls = tls_area.as_mut_ptr() as usize + 8 * size_of::<usize>();
+    assert_eq!(direct_auto_for_context(0, || panic!("null ctx is not a block"), || 7), 7);
+    let scope = sv_frame::thread_render_state::enter(0x1_0000, tls, 0).unwrap();
+    assert_eq!(direct_auto_for_context(scope.ctx(), || NATIVE, || panic!("block cannot replay")), NATIVE);
+    assert_eq!(direct_auto_for_context(tls, || panic!("unowned ctx is not a block"), || 7), 7);
+}
+
 /// Shared SysV marshalling: (image, ELF entry, ctx, RSI, RDX, RCX, R8).
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_menu_emit(
@@ -176,7 +198,7 @@ pub unsafe extern "sysv64" fn skylinevice_menu_emit(
         candidate if candidate == *DRAW_RECTANGLE => unsafe {
             crate::startup_reader_draws::rectangle_entry(image, ctx, a, b, c)
         },
-        candidate if candidate == *DRAW_DIRECT_AUTO => unsafe { crate::startup_reader_draws::direct_auto_entry(image, ctx, a) },
+        candidate if candidate == *DRAW_DIRECT_AUTO => unsafe { direct_auto_entry(image, ctx, a) },
         candidate if candidate == *DRAW_INSTANCED_INDEX => unsafe {
             crate::startup_reader_draws::instanced_index_entry(image, ctx, a, b, c, d)
         },
