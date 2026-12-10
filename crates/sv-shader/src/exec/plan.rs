@@ -509,9 +509,11 @@ pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry
 fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize, allow_quad_loops: bool) -> Result<Walker<'p>, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
+    // r388 follow-up 6: per-half (Wave32 single-SGPR) mask operand reads only in the per-invocation model's retry
+    let per_half = per_invocation_scalars();
     let acc: Vec<Option<Access>> = ins.iter().map(|i| {
         let mut a = planner_access(i)?;
-        if wave32 { wqm32::access(i, &mut a); }
+        if wave32 { wqm32::access(i, &mut a, per_half); }
         Some(a)
     }).collect();
     let mut slot_ids = HashMap::new();
@@ -2859,6 +2861,44 @@ mod tests {
         let _model = PerInvocationScalars::enable(true);
         let e = plan32(&w).unwrap_err();
         assert!(e.1.contains("same-epoch read refused: v0 has no definition in the read's EXEC epoch"), "{e:?}");
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x23e0..0x2484 verbatim behind `s_mov_b32 s100, exec_lo;
+    /// s_wqm_b32 exec_lo, exec_lo; s_mov_b32 vcc_hi, exec_lo` (vcc_hi a projected mask on entry, as the WQM exec it held
+    /// since 0x1d70) and `v_writelane_b32 v26, s0, 21` (the slot 0x246c reloads); 0x2418 exit retargeted to the appended
+    /// `s_endpgm`. Inner loop 0x2424..0x2468 uses vcc_lo/vcc_hi as numbers; 0x2484 `v_cndmask_b32` reads VCC as a
+    /// Wave32 mask (vcc_lo only).
+    const TL_VCC: [u32; 48] = [
+        0xbee4037e, 0xbefe097e, 0xbeeb037e, 0xd761001a, 0x00012a00, 0xbf0d8400, 0xbf800000, 0x856a807e, 0x10026500,
+        0xbf0d8500, 0x02000300, 0x856a807e, 0xd5410001, 0x24020132, 0x02180300, 0x876aff00, 0x00000100, 0x90009827,
+        0xbf076a80, 0xbf84001b, 0x7e0002f2, 0xbead0380, 0xbf0a002d, 0xbf840010, 0x8f6a852d, 0x8f6b892c, 0xb7ea00a0,
+        0x812d812d, 0x816a6b6a, 0xf4280a28, 0xd4000000, 0xbf8cc07f, 0x10028e28, 0x3e028c29, 0x3e028a2a, 0x080202f9,
+        0x0686262b, 0x10020301, 0x10000101, 0xbf82ffee, 0xd7600000, 0x00012b1a, 0x080200f2, 0xbf0d8b00, 0xbf800000,
+        0x856a807e, 0x02000300, 0xbf810000,
+    ];
+    /// The same with `v_cndmask_b32 v2, 0, 1, vcc_hi` (VOP3, mask s107) inserted at the loop header: s107 is live there.
+    const TL_VCC_HDR_READ: [u32; 50] = [
+        0xbee4037e, 0xbefe097e, 0xbeeb037e, 0xd761001a, 0x00012a00, 0xbf0d8400, 0xbf800000, 0x856a807e, 0x10026500,
+        0xbf0d8500, 0x02000300, 0x856a807e, 0xd5410001, 0x24020132, 0x02180300, 0x876aff00, 0x00000100, 0x90009827,
+        0xbf076a80, 0xbf84001d, 0x7e0002f2, 0xbead0380, 0xd5010002, 0x01ad0280, 0xbf0a002d, 0xbf840010, 0x8f6a852d,
+        0x8f6b892c, 0xb7ea00a0, 0x812d812d, 0x816a6b6a, 0xf4280a28, 0xd4000000, 0xbf8cc07f, 0x10028e28, 0x3e028c29,
+        0x3e028a2a, 0x080202f9, 0x0686262b, 0x10020301, 0x10000101, 0xbf82ffec, 0xd7600000, 0x00012b1a, 0x080200f2,
+        0xbf0d8b00, 0xbf800000, 0x856a807e, 0x02000300, 0xbf810000,
+    ];
+
+    #[test]
+    fn dead_vcc_half_may_change_class_through_the_loop() {
+        let e = plan32(&TL_VCC).unwrap_err();
+        assert!(e.1.contains("lane-mask pair s107 is projected on one path through the loop"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        plan32(&TL_VCC).unwrap_or_else(|e| panic!("{e:?}"));
+    }
+
+    #[test]
+    fn live_vcc_half_with_conflicting_classes_is_refused() {
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&TL_VCC_HDR_READ).unwrap_err();
+        assert!(e.1.contains("lane-mask pair s107 is projected on one path through the loop and not on another"), "{e:?}");
     }
 
     fn plan_prog(p: &Program) -> Result<ExecPlan, Why> {
