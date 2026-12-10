@@ -4,7 +4,7 @@ SkylineVice is a private, educational work-in-progress Windows runtime for the P
 
 ## Status
 
-Native rendering shows the landing screen, the full intro movie with audio and the title's loading screen; world loading is in progress and the main menu has not been reached. Current stop, open items and log: [PROGRESS.md](PROGRESS.md). Design in force for the renderer cut: [docs/design/renderer-cut-rework.md](docs/design/renderer-cut-rework.md).
+Earlier integrated builds showed the landing screen, the full intro movie with audio and the title's loading screen; that historical audio observation is not verification of the newly migrated native audio path. Current native-audio coverage and remaining title-playback gates are in the [QA report](docs/engine/audio-native/verification.md); world loading is in progress and the main menu has not been reached. Current stop, open items and log: [PROGRESS.md](PROGRESS.md). Design in force for the renderer cut: [docs/design/renderer-cut-rework.md](docs/design/renderer-cut-rework.md).
 
 ## Layout
 
@@ -16,7 +16,7 @@ Native rendering shows the landing screen, the full intro movie with audio and t
 | `tools/title-startup/` | installers that attach the arena to the stock PE, and the Python tests |
 | `tools/census/`, `tools/ida/` | census and IDA scripts; `tools/ida/query/` read-only query helpers |
 | `docs/` | `design/`, `howto/`, `engine/`, `history/`; index in [docs/README.md](docs/README.md) |
-| `third_party/KytyPS5/` | vendored KytyPS5 at `d3e3251` plus `tools/kyty/patches/0001..0012` |
+| `third_party/KytyPS5/` | vendored KytyPS5 at `d3e3251` plus `tools/kyty/patches/0001..0013` |
 | `external/` | submodules: `AnyPS5` (only to regenerate the stock PE), `ReScaleFrame` (reference) |
 | `community-site/` | separate community knowledge site |
 
@@ -27,6 +27,8 @@ Project rules and the division of work: [AGENTS.md](AGENTS.md).
 - Rust MSVC toolchain, Visual Studio C++ Build Tools, CMake, LLVM (`clang-cl`, `llvm-readobj`), Ninja, `pwsh`, Python 3.12 (`py -3.12`), Git Bash, a Vulkan 1.3 GPU and driver, `glslang` (Vulkan SDK). Cargo builds SDL3 from source.
 - Local inputs (all git-ignored): your PS5 retail package or dump (`SKYLINEVICE_PKG` / `SKYLINEVICE_DUMP`); the unwrapped retail ELF `_decomp/ps5-retail/eboot.elf`; the stock converted PE `target/ps5-boot-current/retail.exe`; the canonical IDA database `_decomp/ps5-retail/retail.i64` for analysis.
 - Regenerating the stock PE is the one place AnyPS5 is still needed: initialize `external/AnyPS5`, build its relinker at the pinned revision and convert the ELF (recipe: [ps5-boot-architecture.md](docs/history/ps5-boot-architecture.md#reproduce-the-converted-image), written for the AnyPS5 era). The result is only an input to the attach step; it is not booted.
+
+- Native media deployment: FFmpeg 7.x x64 shared DLLs (not Kyty's static FFmpeg); pass `run-kyty.ps1 -Ffmpeg <directory>`. See [audio setup and API migration](docs/engine/audio-native/api-migration.md).
 
 ## Build, gate, export, boot
 

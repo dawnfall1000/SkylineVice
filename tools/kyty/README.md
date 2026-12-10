@@ -5,11 +5,11 @@ AnyPS5 is only used to regenerate the stock PE the attach plan is exported from)
 (`/app0/sce_module/libc.prx`, `libSceNpCppWebApi.prx`, original SELF files) and serves the
 system libraries from its HLE. Before title code runs, the bridge applies the SkylineVice
 attach plan and loads `skylinevice_arena.dll`, which keeps its engine-level renderer and
-input replacements and owns the window, swapchain and pad input through SDL3.
+input replacements and owns the window, swapchain and pad input through SDL3. Native title audio (engine-native PCL / `sv-audio` over SDL3) also belongs to the arena; Kyty supplies guest TLS/threads and files, not the removed audio provider. See [architecture](../../docs/engine/audio-native/README.md) and [verified API/config migration](../../docs/engine/audio-native/api-migration.md).
 
 | Path | Role |
 |---|---|
-| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` (0001-0012) |
+| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` (0001-0013) |
 | `tools/kyty/patches/` | every Kyty change, Kyty-root relative, applied in name order |
 | `tools/kyty/bridge/` | `sv_kyty_bridge.{h,cpp}`: plan loader/applier, dry-run, host exports for the DLL |
 | `tools/kyty/export_kyty_plan.py` | attached PE -> `.svkp` plan (checked writes, relinker spans, TLS lowerings, arena imports) |
@@ -85,6 +85,7 @@ export. Rebuild Kyty and restage the arena together; see the [input ABI](../../d
 
 11. `0011-native-audio-consumers` — redirects all 61 title audio imports to the native Rust owner, provides explicit lifecycle/guest-worker hooks, migrates launcher preview to FFmpeg and removes base audio registrations.
 12. `0012-remove-retired-audio` — deletes the retired sources, internal tests/targets, audio-only dependencies, configuration and CI references. Keeps SDL3 and FFmpeg for live consumers; see [removal verification](../../docs/engine/audio-native/removal-status.md).
+13. `0013-audio-qa-build-support` — standalone fixture/launcher no-session trace support and save-data fixture ABI repair, plus the fixed IR payload budget across Debug/Release builds; no production audio-algorithm replacement.
 
 Native audio uses the matching arena DLL and attach plan. A no-plan executable from this patched tree no longer provides title audio; preserve a separate pristine executable for historical comparison. Native AvPlayer requires staged FFmpeg 7.x shared DLLs; see [migration/deployment](../../docs/engine/audio-native/migration-status.md).
 
@@ -93,7 +94,7 @@ Native audio uses the matching arena DLL and attach plan. A no-plan executable f
 | Class | Patches | Rule |
 |---|---|---|
 | Generic HLE/platform fixes (candidates to upstream; carry no SkylineVice names) | 0001 core HLE gaps, 0002 net/NP HLE gaps, 0004 libc.prx kernel imports, 0005 win32 stat/size follow symlinks | A missing or wrong console service is fixed here, as a normal Kyty HLE change. |
-| SkylineVice hooks and features (need the bridge, the plan, pkgfs or svtrace) | 0003 bridge hooks, 0006 `InvalidateMemory` no-op without a Kyty renderer, 0007 `/app0` from `.pkg`, 0008 svtrace, 0009 native input login, 0010 fatal exit (depends on 0008), 0011 native audio consumers, 0012 retired audio removal | Guarded by `SKYLINEVICE_KYTY_BRIDGE` / `SKYLINEVICE_PKGFS` / `KYTY_SVTRACE` where possible. Audio removal is intentionally unconditional; no-plan title audio is no longer an upstream-compatible path. |
+| SkylineVice hooks and features (need the bridge, the plan, pkgfs or svtrace) | 0003 bridge hooks, 0006 `InvalidateMemory` no-op without a Kyty renderer, 0007 `/app0` from `.pkg`, 0008 svtrace, 0009 native input login, 0010 fatal exit (depends on 0008), 0011 native audio consumers, 0012 retired audio removal, 0013 standalone QA/launcher build support | Guarded by `SKYLINEVICE_KYTY_BRIDGE` / `SKYLINEVICE_PKGFS` / `KYTY_SVTRACE` where possible. Audio removal is intentionally unconditional; no-plan title audio is no longer an upstream-compatible path. |
 
 Patch rules: one concern per patch; a new patch gets the next number and a name that says what it does; never edit
 `third_party/KytyPS5` without the matching patch (`vendor_kyty.py check` must stay green, it is the only guard);

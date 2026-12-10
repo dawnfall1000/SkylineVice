@@ -30,6 +30,8 @@ SDL follows the default device. Native polling/event watches update route/device
 
 ## Downstream migration
 
+See [API and configuration migration](api-migration.md) for verified entry-point mappings, old CLI/config replacements, missing equivalents and behavioral differences.
+
 1. Rebuild the **matching arena DLL and Kyty bridge** and regenerate the attach plan; do not combine an old plan/bridge with new exports. The bridge checks the complete 61-name boundary. Old output IAT positions are preserved.
 2. Do not include/link deleted `Libs::Audio`, AJM/ACM/AvPlayer/Voice, spatial or DualSense audio transport headers/targets. There is no source-compatible replacement of their internal C++ API. Guest code retains its console import ABI, redirected by `attach_ps5_native_audio.py`; native host code uses `sv_audio` owners and the two host lifecycle exports. The old `skylinevice_audio_out*` exports in `sv-av` have a **different ABI** from `skylinevice_native_audio_out*`; they are not aliases.
 3. Remove downstream OpenAL Soft, LibAtrac9 and C Opus build requirements **only if they were exclusive to this layer**. Keep SDL3 and FFmpeg. Apply all vendoring patches in order; old patches intentionally contain the layer that later patches delete.
@@ -39,7 +41,7 @@ SDL follows the default device. Native polling/event watches update route/device
 
 ## Settings
 
-Read from the environment at owner creation; setters on `owner().settings` permit live changes.
+Read from the environment at the first process-wide owner creation; setters on `sv_audio::guest::owner().settings` permit live changes. Shutdown/reinitialize does not reread the environment.
 
 | Variable | Values / default |
 |---|---|
