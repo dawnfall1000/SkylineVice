@@ -426,12 +426,30 @@ impl ViewOwner {
         backing: &[u8],
     ) -> Result<Descriptor> {
         if let Some(old) = self.views.get(&aux) {
-            anyhow::bail!(
-                "auxiliary view {aux:#x} already has a native alias (bound gen {} obj {:#x} layout {:?} off {:#x} len {:#x} leases {}; \
-                 new obj {obj_addr:#x} layout {:?} off {:#x} len {:#x} count {} stride {} kind {:#x})",
-                old.generation, old.obj, old.plan.layout, old.plan.byte_offset, old.plan.byte_len, old.leases,
-                plan.layout, plan.byte_offset, plan.byte_len, obj.count, obj.stride, obj.kind_word
+            // An address hosts one live engine view: a bind on a bound address means the title
+            // re-created the view there (its previous object was released on a path that does not
+            // reach the 002F272C retire cut). The old alias is retired as that cut would do.
+            let (old_gen, old_obj, old_layout, old_leases) = (old.generation, old.obj, old.plan.layout, old.leases);
+            ensure!(
+                old_leases == 0,
+                "auxiliary view {aux:#x} re-created while a recorder holds its alias (gen {old_gen} obj {old_obj:#x})"
             );
+            sv_core::startup_guard_log::observe_once("misc alias re-created", aux as u64, || {
+                format!(
+                    "auxiliary view {aux:#x} re-created without a retire (old gen {old_gen} obj {old_obj:#x} {old_layout:?}; \
+                     new obj {obj_addr:#x} {:?} count {} stride {} kind {:#x}): old alias retired",
+                    plan.layout, obj.count, obj.stride, obj.kind_word
+                )
+            });
+            unsafe { self.retire(Some(gpu), aux) }?;
+            // A surviving root (count/stride shell or other aliases) holds the old object's bytes.
+            if !plan.unbacked && !backing.is_empty() {
+                if let Some(root) = self.roots.get_mut(&obj_addr) {
+                    if let Some(buffer) = Arc::get_mut(&mut root.buffer) {
+                        unsafe { buffer.write_prefix(backing) }?;
+                    }
+                }
+            }
         }
         let format = match plan.layout {
             Layout::Typed { code, .. } => {
