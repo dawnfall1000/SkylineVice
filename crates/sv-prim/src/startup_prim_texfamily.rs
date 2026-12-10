@@ -2972,6 +2972,62 @@ mod s62amb_tests {
 //   `00C87990`. Neither return is in `EXISTING_ARM_RETURNS`.
 // ---- end r62-s5ba ----
 
+/// Return word of the `01BCBCD0` call inside `08D4E930` (`08D4E9F5`). `08D4E930` reaches it only
+/// when its stack arg `a9` is 0, which only the five `sub_64A02C0` per-owner decoration texture
+/// layers pass (`064A0893/064A09F0/064A0B57/064A0CBE/064A0E1D`, return words site+5); the other
+/// caller `0643DD8F` stores 1 there and skips the backing call. The return word therefore names
+/// exactly those five producers.
+static DECORATION_OWNER_TEXTURE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilySite08D4E9FD"));
+
+/// `08D4E930` engine formats for class 0..3 (BC1, BC3, BC5, BC7) and the sRGB-ish bit.
+#[cfg(test)]
+fn decoration_class_format(class: u8, bit: u8) -> Option<u8> {
+    match class {
+        0 => Some(0x47 + bit),
+        1 => Some(0x4D + bit),
+        2 => Some(0x53),
+        3 => Some(0x62 | bit),
+        _ => None,
+    }
+}
+
+/// The record description `08D4E930` writes (`+0 W, +2 H, +4 depth 1, +6 kind 1, +7 format,
+/// +10 mips`) is one square 2D block-compressed image; anything else is not a decoration layer.
+fn decoration_owner_texture_desc(d: &Desc) -> bool {
+    matches!(d.fmt, 0x47 | 0x48 | 0x4D | 0x4E | 0x53 | 0x62 | 0x63)
+        && d.kind == 1 && d.cnt == 1 && d.samples == 0
+        && d.w == d.h && d.w.is_power_of_two() && d.mips >= 1
+}
+
+/// Native image of one per-owner decoration texture layer, keyed by its record (the `08D4E930`
+/// description, which is also what the texfamily registry keys the returned backing by). The
+/// stock backing aliases the manager's transient pyramid through `cfg` (`a10`); the native image
+/// owns its own memory and ignores `cfg`, which stock still stores into the record at +32..+64.
+/// The content (decoration blend + compression, stock writes `record+48`) stays zero until a
+/// native pass writes the image.
+unsafe fn admit_decoration_owner_texture(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe {
+        let d = read_desc(a.desc);
+        if a.existing != 0 || a.tag != 0 || !decoration_owner_texture_desc(&d) {
+            return Ok((STOCK, 0));
+        }
+        let mut b = *a;
+        b.cfg = 0; // borrowed transient pyramid: not storage of this image
+        b.storage_borrowed = false;
+        let result = build_fresh_backing(image, &b, None, None, false)?;
+        if result.0 == DONE {
+            static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                sv_core::startup_guard_log::log_now(&format!(
+                    "SkylineVice decoration owner texture: record {:#x} fmt {:#x} {}x{} mips {}",
+                    a.desc, d.fmt, d.w, d.h, d.mips));
+            }
+        }
+        Ok(result)
+    }
+}
+
 /// These producers pass a borrowing contract to ConfigureRetailTextureBackingAndLayout
 /// (`01BCC4E0`, cfg+0x10), not a CPU upload (cfg+0). The contract belongs to the
 /// producer even if its handle resolves to NULL. Do not let a failed resolution
@@ -3971,6 +4027,18 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 // Separate owners (behaviour unchanged in r205): borrowed-storage producers whose
                 // contract belongs to the producer (frame-texture placement, streamed textures
                 // 0133FEE0, the remaining borrowed callers).
+                if ret == (*DECORATION_OWNER_TEXTURE_RETURN) {
+                    // Per-owner decoration texture layer (sub_64A02C0 -> 08D4E930): native image.
+                    let (st, p) = admit_decoration_owner_texture(image, &a)?;
+                    if st == DONE {
+                        rax(p);
+                        return Ok(DONE);
+                    }
+                    if st == REJECT {
+                        return Ok(REJECT);
+                    }
+                    // not lowerable: the borrowed-caller path below keeps its stock behaviour
+                }
                 if is_borrowed_texture_caller(ret) {
                     let native_shell = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if ret == (*FRAME_TEXTURE_RETURN) && a.existing == 0 {
@@ -5249,5 +5317,67 @@ mod aux_flag_tests {
         assert_eq!(separate_view_flags(true), 0x0314);
         assert_eq!(separate_view_flags(false) >> 8 & 2, 2);
         assert_eq!(separate_view_flags(true) >> 8 & 2, 2);
+    }
+}
+
+#[cfg(test)]
+mod decoration_owner_texture_tests {
+    use super::*;
+
+    /// `sub_64A02C0` call sites of `08D4E930` (+5 = return words into the caller).
+    const CALL_SITES: [usize; 5] = [0x064A_0893, 0x064A_09F0, 0x064A_0B57, 0x064A_0CBE, 0x064A_0E1D];
+
+    fn desc(fmt: u8, size: u16) -> Desc {
+        Desc { w: size, h: size, cnt: 1, kind: 1, fmt, tile: 0xFF, samples: 0,
+            mips: size.trailing_zeros() as u8 + 1, f11: 0, f13: 0 }
+    }
+
+    #[test]
+    fn class_and_bit_lower_to_bc_vulkan_formats() {
+        use vk::Format as F;
+        let cases = [
+            (0, 0, 0x47, F::BC1_RGBA_UNORM_BLOCK), (0, 1, 0x48, F::BC1_RGBA_SRGB_BLOCK),
+            (1, 0, 0x4D, F::BC3_UNORM_BLOCK), (1, 1, 0x4E, F::BC3_SRGB_BLOCK),
+            (2, 0, 0x53, F::BC5_UNORM_BLOCK), (3, 0, 0x62, F::BC7_UNORM_BLOCK),
+            (3, 1, 0x63, F::BC7_SRGB_BLOCK),
+        ];
+        for (class, bit, fmt, vkf) in cases {
+            assert_eq!(decoration_class_format(class, bit), Some(fmt));
+            assert!(decoration_owner_texture_desc(&desc(fmt, 256)), "{fmt:#x}");
+            assert_eq!(sv_vkcore::vk_formats::engine_format_to_vk(fmt, 0).unwrap().format, vkf);
+        }
+        assert_eq!(decoration_class_format(4, 0), None);
+    }
+
+    #[test]
+    fn mips_follow_the_size_and_shape_is_square_2d_bc() {
+        assert_eq!(desc(0x47, 256).mips, 9);
+        assert_eq!(desc(0x62, 4).mips, 3);
+        assert!(decoration_owner_texture_desc(&desc(0x47, 1024)));
+        assert!(!decoration_owner_texture_desc(&Desc { h: 128, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { cnt: 6, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { kind: 2, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { samples: 1, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { mips: 0, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&desc(0x1c, 256)), "not a BC layer format");
+        assert!(!decoration_owner_texture_desc(&desc(0x47, 100)), "not a power of two");
+    }
+
+    #[test]
+    fn only_the_backing_call_inside_08d4e930_is_admitted() {
+        let ret = *DECORATION_OWNER_TEXTURE_RETURN;
+        assert_eq!(ret, 0x08D4_E9FD);
+        assert!(ret != 0 && ret != sv_core::sym!("PrimTexfamilyFrameTextureReturn"));
+        // The five producers are 5-byte calls of 08D4E930 whose return words are not this word.
+        for site in CALL_SITES {
+            assert_ne!(site + 5, ret);
+        }
+        let anchors = [sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor33"), sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor34"),
+            sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor35"), sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor36"),
+            sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor37")];
+        assert_eq!(anchors.map(|a| a as usize), CALL_SITES);
+        // The hook sees 08D4E9FD; the shared-owner fallbacks stay on their original predicate.
+        assert!(is_borrowed_texture_caller(ret));
+        assert!(!is_borrowed_texture_caller(ret + 5));
     }
 }
