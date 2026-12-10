@@ -11,8 +11,12 @@
 //! subresource range bits and whose console part (T#/RT descriptor words, `0E3BEC30` pool slot,
 //! `RendererResourceRegistry` entry) is what this owner replaces by a native Vulkan image/view and a
 //! tagged native token. Transient (tag-2) arms are guest bookkeeping consumed by row 252 and are
-//! replayed stock. Nothing is written into console pools, and no guest slot is fabricated: a record's
-//! descriptor pointer is a token owned by this registry (`TOKEN_MAGIC`).
+//! replayed stock. r405: a record's descriptor word (sampled `+0x18`, target body `+0x20`) is a real
+//! slot of the title's texture alias pool (the console T32 descriptor heap `[0E7911F8]`), popped and
+//! pushed with the stock pool semantics (`startup_descriptor_heap`); the slot holds a 32-byte token
+//! header (`TOKEN_MAGIC`), the native objects stay in this registry keyed by the slot and record, and
+//! stock heap indices `(slot - [0E7911F8]) >> 5` are dense. Sampled views are mirrored into the global
+//! bindless set (`startup_bindless_heap`) at their heap index.
 //!
 //! Admission (cut rework phase 1, r205; docs/design/renderer-cut-rework.md): one native owner serves every
 //! caller, decided by the primitive's arguments (description, usage flags, cfg/seed shape, existing
@@ -67,7 +71,10 @@ static STATE_TABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStateTable")); // dword per resource state kind
 static REGISTRY_FREELIST: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR51S11ProbesG85")); // qword; null until unported device init runs
-pub const TOKEN_MAGIC: u32 = 0x3146_5854; // "TXF1"
+pub use crate::startup_descriptor_heap::TOKEN_MAGIC; // "TXF1", the slot token header
+use crate::startup_bindless_heap as bindless;
+use crate::startup_descriptor_heap as heap;
+static POOL_CELLS: std::sync::LazyLock<heap::PoolCells> = std::sync::LazyLock::new(heap::PoolCells::texture);
 
 // Saved-register frame written by the shared thunk prologue (`_SAVE`), qword indices.
 const F_R9: usize = 2;
@@ -511,6 +518,7 @@ pub enum Role {
     ColorAttachment,
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct ViewRange {
     pub view_type: vk::ImageViewType,
     pub first_mip: u32,
@@ -533,28 +541,6 @@ pub struct StateBlock {
     pub generation: u64,
 }
 
-static RETIRED: Mutex<Option<std::collections::HashSet<usize>>> = Mutex::new(None);
-
-impl Drop for Token {
-    fn drop(&mut self) {
-        if let Ok(mut g) = RETIRED.lock() {
-            g.get_or_insert_with(Default::default).insert(self as *const Token as usize);
-        }
-    }
-}
-
-#[repr(C, align(16))]
-pub struct Token {
-    pub magic: u32,
-    pub role: u32,
-    pub generation: u64,
-    pub backing: u64,
-    pub record: u64,
-    pub view: u64,
-    pub id: u64,
-    pub pad: u64,
-}
-
 pub struct Record {
     pub role: Role,
     pub backing: usize,
@@ -562,7 +548,20 @@ pub struct Record {
     pub format: vk::Format,
     pub image: Arc<NativeImage>,
     pub range: ViewRange,
-    token: Box<Token>,
+    /// The texture alias pool slot published in the record's descriptor word (r405).
+    slot: usize,
+    /// Dense heap index of `slot` (`(slot - [0E7911F8]) >> 5`).
+    index: u32,
+    generation: u64,
+    /// Element `index` of the bindless set names this view.
+    bindless: bool,
+}
+
+impl Record {
+    fn new(role: Role, backing: usize, view: vk::ImageView, format: vk::Format, image: Arc<NativeImage>, range: ViewRange,
+        (slot, owner): (usize, heap::SlotOwner)) -> Self {
+        Record { role, backing, view, format, image, range, slot, index: owner.index, generation: owner.generation, bindless: false }
+    }
 }
 
 #[derive(Default)]
@@ -573,6 +572,8 @@ struct Bank {
     bink_planes: HashMap<usize, BinkPlaneStaging>,
     /// r167: streamed world textures (stock CPU record, native image keyed by the record).
     streamed: HashMap<usize, StreamedState>,
+    /// r405: texture alias pool slots held by this owner's view records.
+    slots: heap::SlotRegistry,
 }
 
 /// r167/r172: native state of a streamed texture backing (`startup_streamed_texture`).
@@ -826,20 +827,59 @@ pub fn resolve_token_with_format(token: usize) -> Option<(usize, usize, usize, R
     let (role, view, format, img, range) = resolve_view_with_format(image, record)?;
     Some((image, record, backing, role, view, format, img, range))
 }
-/// (image base, record address, backing address) owning a live native token, else None.
-pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
-    if token == 0 || token & 15 != 0 {
-        return None;
+/// Registry state of a texture alias pool slot (never dereferenced).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SlotState {
+    /// (image base, record, backing): the record's live native view.
+    Live(usize, usize, usize),
+    /// (image base, record): the native view was retired; the engine record still holds the slot.
+    Orphan(usize, usize),
+    None,
+}
+
+fn slot_state(token: usize) -> SlotState {
+    if token == 0 || token % heap::SLOT_BYTES != 0 {
+        return SlotState::None;
     }
     let g = BANKS.lock().unwrap_or_else(|e| e.into_inner());
-    for (&image, bank) in g.as_ref()?.iter() {
-        for (&rec, r) in bank.records.iter() {
-            if &*r.token as *const Token as usize == token {
-                return Some((image, rec, r.backing));
+    let Some(banks) = g.as_ref() else { return SlotState::None };
+    for (&image, bank) in banks.iter() {
+        if let Some(o) = bank.slots.live(token) {
+            if let Some(r) = bank.records.get(&o.record).filter(|r| r.slot == token) {
+                return SlotState::Live(image, o.record, r.backing);
             }
         }
+        if let Some(o) = bank.slots.orphan(token) {
+            return SlotState::Orphan(image, o.record);
+        }
     }
-    None
+    SlotState::None
+}
+
+/// (image base, record address, backing address) owning a live native slot, else None. O(1) per
+/// title image: the registry is keyed by slot address.
+pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
+    match slot_state(token) {
+        SlotState::Live(image, rec, backing) => Some((image, rec, backing)),
+        _ => None,
+    }
+}
+
+/// The slot record `rec` publishes and its heap index, if `rec` has a live native view.
+pub fn slot_of_record(image: usize, rec: usize) -> Option<(usize, u32)> {
+    with_bank(image, |b| b.records.get(&rec).map(|r| (r.slot, r.index)))
+}
+
+/// Dense stock heap index (`(view+0x18 - [0E7911F8]) >> 5`) of a native view record, for binders
+/// that index the bindless set (`startup_bindless_heap::bindless_set`).
+pub fn heap_index_of(view_record: usize) -> Option<u32> {
+    let g = BANKS.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()?.values().find_map(|b| b.records.get(&view_record).map(|r| r.index))
+}
+
+/// The Vulkan view type of a native record's view.
+pub fn view_type_of(image: usize, rec: usize) -> Option<vk::ImageViewType> {
+    with_bank(image, |b| b.records.get(&rec).map(|r| r.range.view_type))
 }
 /// Guard contract for `skylinevice_txd_view_edge`: None = not a texfamily token (txd/stock rules
 /// apply); Some(1) = live native token matching (backing, record) (op 1 retires record + backing);
@@ -847,22 +887,32 @@ pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
 /// turns into the focused UD2 until a native binder is wired through `resolve_token`.
 pub fn txd_guard(texture: usize, auxiliary: usize, token: usize, operation: u32) -> Option<i32> {
     let token_only = texture == 0 && auxiliary == 0;
-    match owner_of_token(token) {
-        Some((image, rec, backing)) => {
+    match slot_state(token) {
+        SlotState::Live(image, rec, backing) => {
             if !token_only && (texture != backing || auxiliary != rec) {
                 return Some(-1);
             }
             if operation == 1 {
-                retire_record(image, rec);
+                // Answer 1 makes the thunk skip the stock pool release: the slot goes back to the
+                // pool here, through the stock push, exactly once.
+                with_bank(image, |b| detach(b, image, rec, Detach::Release));
                 retire_backing(image, backing);
             }
             Some(1)
         }
-        // Retired native tokens stay recognised (address set, never dereferenced) so a stale
-        // reader traps instead of reading freed host memory as a console T#.
-        // At the destructor (op 1) the cut at 002F2490 may already have retired the backing, so a
-        // retired token only asks the stock body to skip its pool release (answer 1).
-        None => RETIRED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&token)).then_some(if operation == 1 { 1 } else { -1 }),
+        // Retired native views keep their slot until the record word is released, so a stale
+        // reader traps instead of reading a token header as a console T#. At the destructor (op 1)
+        // the cut at 002F2490 may already have retired the backing: the slot is released here
+        // (the thunk skips the stock pool release on answer 1).
+        SlotState::Orphan(image, rec) => Some(if operation == 1 {
+            if token_only || auxiliary == rec {
+                with_bank(image, |b| detach(b, image, rec, Detach::Release));
+            }
+            1
+        } else {
+            -1
+        }),
+        SlotState::None => None,
     }
 }
 pub fn resolve_state(image: usize, backing: usize) -> Option<Vec<u32>> {
@@ -1289,7 +1339,12 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
     // r225: the host staging span of a CPU-locked lane (and the +0x18 that publishes it).
     unsafe { cpu_lock::retire(image, backing, true) };
     let removed = with_bank(image, |b| {
-        b.records.retain(|_, r| r.backing != backing);
+        // r405: the engine records keep their slot words; the stock or native release of each
+        // word frees the slot later (orphan).
+        let records: Vec<usize> = b.records.iter().filter(|(_, r)| r.backing == backing).map(|(&rec, _)| rec).collect();
+        for rec in records {
+            detach(b, image, rec, Detach::Orphan);
+        }
         b.states.remove(&backing);
         b.bink_planes.remove(&backing);
         b.streamed.remove(&backing);
@@ -1300,9 +1355,128 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
     }
     removed.is_some()
 }
+/// The native view of `record` is withdrawn while its engine word stays (orphan slot).
 pub fn retire_record(image: usize, record: usize) -> bool {
-    with_bank(image, |b| b.records.remove(&record).is_some())
+    with_bank(image, |b| detach(b, image, record, Detach::Orphan))
 }
+
+/// What happens to a record's slot when its native view leaves the registry (r405).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Detach {
+    /// The engine record keeps its word: a later stock or native release of the word frees it.
+    Orphan,
+    /// The word is cleared (or its record re-described) by a path that bypasses the stock push:
+    /// the slot goes back to the pool here with the stock push, exactly once.
+    Release,
+    /// The stock release (`01BCBAB0` body after the `+0xA` guard) pushes the slot right after:
+    /// forget it only.
+    Stock,
+    /// The record memory is freed (sized-free entries): a `+0x18` word follows stock (no release
+    /// is made for it there; the slot stays allocated as stock leaves it), a `+0x20` body word,
+    /// which no stock path releases, is released here.
+    Freed,
+}
+
+/// The slot still carries the header this registry wrote for `owner` (no stock push or re-pop
+/// happened since). Guards every native push of an orphan against a double free.
+fn header_intact(slot: usize, owner: &heap::SlotOwner) -> bool {
+    let bytes = unsafe { rd::<[u8; heap::SLOT_BYTES]>(slot) };
+    let h = heap::TokenHeader::from_bytes(&bytes);
+    h.magic == TOKEN_MAGIC && h.record == owner.record as u64 && h.id == owner.id
+}
+
+/// Remove `rec`'s native view (bindless element released) and dispose of its slot.
+fn detach(b: &mut Bank, image: usize, rec: usize, how: Detach) -> bool {
+    let removed = b.records.remove(&rec);
+    if let Some(r) = removed.as_ref().filter(|r| r.bindless) {
+        if let Err(e) = bindless::release(r.index) {
+            sv_core::startup_guard_log::observe_once("texfamily bindless release", r.index as u64, || format!("{e:#}"));
+        }
+    }
+    let Some((slot, owner, live)) = b.slots.of_record(rec) else { return removed.is_some() };
+    let push = match how {
+        Detach::Orphan => {
+            if live {
+                b.slots.orphan_live(slot, rec);
+            }
+            false
+        }
+        Detach::Stock => false,
+        Detach::Release => true,
+        Detach::Freed => owner.body,
+    };
+    if !push || !header_intact(slot, &owner) {
+        if how != Detach::Orphan {
+            if how == Detach::Freed && header_intact(slot, &owner) {
+                // The dying `+0x18` word keeps its slot as stock would; it is no token any more.
+                unsafe { std::ptr::write_bytes(slot as *mut u8, 0, heap::SLOT_BYTES) };
+            }
+            b.slots.take(slot, rec);
+        }
+        return true;
+    }
+    if let Err(e) = heap::release(&mut heap::LivePool { image }, &POOL_CELLS, &mut b.slots, slot, rec) {
+        sv_core::startup_guard_log::observe_once("texfamily slot release", slot as u64, || format!("record {rec:#x}: {e:#}"));
+    }
+    true
+}
+
+/// Pop a texture alias pool slot for `rec` (stock pop, token header written, registered live).
+/// `Ok(None)`: named refusal (pool exhausted, stock `int 41` at 01BCB387, or a pool double free),
+/// logged; the caller returns REJECT.
+fn mint(b: &mut Bank, image: usize, role: Role, rec: usize, generation: u64, body: bool) -> Result<Option<(usize, heap::SlotOwner)>> {
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    match heap::mint(&mut heap::LivePool { image }, &POOL_CELLS, &mut b.slots, rec, role as u32, id, generation, body) {
+        Ok(minted) => Ok(Some(minted)),
+        Err(e) if e.downcast_ref::<heap::HeapRefusal>().is_some() => {
+            eprintln!("SkylineVice texfamily record {rec:#x}: {e:#}");
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn mint_for(image: usize, role: Role, rec: usize, generation: u64, body: bool) -> Result<Option<(usize, heap::SlotOwner)>> {
+    with_bank(image, |b| mint(b, image, role, rec, generation, body))
+}
+
+/// Mirror a sampled record into the bindless set at its heap index: binding 0 gets a 2D view
+/// (the record's own 2D view, or a 2D view of the first layer of a 2D-array view), binding 1 a
+/// cube view (the record's own, or the first cube of a cube-array view). Other view types leave
+/// both elements to the defaults. Failures are logged once (the stock path is unaffected).
+fn publish_bindless(image: usize, rec: usize) {
+    if !bindless::is_active() {
+        return;
+    }
+    let Some((slot, img, view, format, r)) = with_bank(image, |b| {
+        b.records.get(&rec).filter(|r| r.role == Role::Sampled && !r.bindless).map(|r| (r.slot, r.image.clone(), r.view, r.format, r.range))
+    }) else { return };
+    let fmt = (format != img.format).then_some(format);
+    let derived = |view_type, layers| {
+        make_view(&img, ViewRange { view_type, layers, ..r }, Role::Sampled, fmt).map(|v| v.map(|(v, _)| v))
+    };
+    let views = match r.view_type {
+        vk::ImageViewType::TYPE_2D => Ok([Some(view), None]),
+        vk::ImageViewType::TYPE_2D_ARRAY => derived(vk::ImageViewType::TYPE_2D, 1).map(|v| [v, None]),
+        vk::ImageViewType::CUBE => Ok([None, Some(view)]),
+        vk::ImageViewType::CUBE_ARRAY => derived(vk::ImageViewType::CUBE, 6).map(|v| [None, v]),
+        _ => Ok([None, None]),
+    };
+    let result = views.and_then(|views| {
+        let lease: bindless::Lease = img.clone();
+        with_bank(image, |b| match b.records.get_mut(&rec).filter(|r| r.slot == slot && !r.bindless) {
+            Some(r) => {
+                r.bindless = true;
+                bindless::write(r.index, views, lease)
+            }
+            None => Ok(()),
+        })
+    });
+    if let Err(e) = result {
+        sv_core::startup_guard_log::observe_once("texfamily bindless write", rec as u64, || format!("record {rec:#x}: {e:#}"));
+    }
+}
+
 pub fn retire_all(image: usize) {
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         retire(image);
@@ -1311,6 +1485,10 @@ pub fn retire_all(image: usize) {
     let mut g = BANKS.lock().unwrap();
     if let Some(m) = g.as_mut() {
         if let Some(b) = m.get_mut(&image) {
+            for r in b.records.values().filter(|r| r.bindless) {
+                let _ = bindless::release(r.index);
+            }
+            b.slots.clear();
             b.records.clear();
             b.states.clear();
             b.bink_planes.clear();
@@ -1324,6 +1502,7 @@ pub fn retire_all(image: usize) {
 /// Device teardown: every image, records before state blocks before backings.
 pub fn retire_device() -> bool {
     cpu_lock::retire_device();
+    bindless::retire_device();
     let Some(mut m) = BANKS.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         for &image in m.keys() {
@@ -1689,26 +1868,6 @@ pub unsafe fn is_deferred(backing: usize) -> bool {
     }
 }
 
-fn new_token(role: Role, backing: usize, record: usize, view: vk::ImageView, generation: u64) -> Box<Token> {
-    use ash::vk::Handle;
-    let t = Box::new(Token {
-        magic: TOKEN_MAGIC,
-        role: role as u32,
-        generation,
-        backing: backing as u64,
-        record: record as u64,
-        view: view.as_raw(),
-        id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-        pad: 0,
-    });
-    if let Ok(mut g) = RETIRED.lock() {
-        if let Some(set) = g.as_mut() {
-            set.remove(&(&*t as *const Token as usize));
-        }
-    }
-    t
-}
-
 // ---------------------------------------------------------------- backing construction
 #[derive(Clone, Copy)]
 struct BackingArgs {
@@ -1903,7 +2062,8 @@ unsafe fn build_fresh_backing_with_formats(
         let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         let backing = Arc::new(NativeBacking { image: native.clone(), desc: d, generation, clear });
         let states = initial_states(image, a, &d);
-        let aux_record = aux.map(|(role, view, range, tk)| {
+        let mut aux_record = None;
+        if let Some((role, view, range, tk)) = aux {
             let rec = p + 96;
             wr::<u64>(rec, g(image, (*VT_VIEW)) as u64);
             wr::<u64>(rec + 8, p as u64);
@@ -1914,11 +2074,13 @@ unsafe fn build_fresh_backing_with_formats(
             wr::<u8>(rec + 16, tk);
             wr::<u32>(rec + 18, u32::MAX);
             wr::<u16>(rec + 22, u16::MAX);
-            let tok = new_token(role, p, rec, view, generation);
-            wr::<u64>(rec + 24, &*tok as *const Token as u64);
+            // Stock pops the inline view's slot in 01BCADB0 at this point (int 41 when exhausted).
+            let Some(minted) = mint_for(image, role, rec, generation, false)? else { return Ok((REJECT, 0)) };
+            wr::<u64>(rec + 24, minted.0 as u64);
             wr::<u64>(p + 40, rec as u64);
-            (rec, Record { role, backing: p, view, format: native.format, image: native.clone(), range, token: tok })
-        });
+            aux_record = Some((rec, Record::new(role, p, view, native.format, native.clone(), range, minted)));
+        }
+        let aux_rec = aux_record.as_ref().map(|(rec, _)| *rec);
         with_bank(image, |b| {
             b.backings.insert(p, backing);
             b.states.insert(p, StateBlock { states, generation });
@@ -1926,6 +2088,9 @@ unsafe fn build_fresh_backing_with_formats(
                 b.records.insert(rec, r);
             }
         });
+        if let Some(rec) = aux_rec {
+            publish_bindless(image, rec);
+        }
         if pixels.is_none() {
             register_fresh_target_backing(image, a, &d, &native);
         }
@@ -2023,7 +2188,7 @@ pub fn records_with_token(image: usize, mut pred: impl FnMut(usize) -> bool) -> 
     with_bank(image, |b| {
         b.records
             .iter()
-            .map(|(&rec, r)| (rec, &*r.token as *const Token as usize))
+            .map(|(&rec, r)| (rec, r.slot))
             .filter(|&(_, token)| pred(token))
             .collect()
     })
@@ -2071,31 +2236,31 @@ unsafe fn rebuild_backing(
         let states = initial_states(image, a, &d);
         let mut new_record = None;
         if inline != 0 {
-            // 01BCBAB0(+40): the old descriptor is released and `[view+0x18]` zeroed.
+            // 01BCBAB0(+40): the old descriptor is released (stock push of its slot) and
+            // `[view+0x18]` zeroed.
+            with_bank(image, |b| detach(b, image, inline, Detach::Release));
             wr::<u64>(inline + 24, 0);
             if let Some((role, view, range, tk)) = aux {
                 wr::<u64>(inline + 8, p as u64);
                 wr::<u8>(inline + 16, tk);
                 wr::<u32>(inline + 18, u32::MAX);
                 wr::<u16>(inline + 22, u16::MAX);
-                let tok = new_token(role, p, inline, view, generation);
-                wr::<u64>(inline + 24, &*tok as *const Token as u64);
-                new_record = Some(Record { role, backing: p, view, format: native.format, image: native.clone(), range, token: tok });
+                let Some(minted) = mint_for(image, role, inline, generation, false)? else { return Ok((REJECT, 0)) };
+                wr::<u64>(inline + 24, minted.0 as u64);
+                new_record = Some(Record::new(role, p, view, native.format, native.clone(), range, minted));
             }
         }
+        let republish = new_record.is_some();
         with_bank(image, |b| {
             b.backings.insert(p, backing);
             b.states.insert(p, StateBlock { states, generation });
-            match new_record {
-                Some(r) => {
-                    b.records.insert(inline, r);
-                }
-                None if inline != 0 => {
-                    b.records.remove(&inline);
-                }
-                None => {}
+            if let Some(r) = new_record {
+                b.records.insert(inline, r);
             }
         });
+        if republish {
+            publish_bindless(image, inline);
+        }
         if let Some((retire, _)) = RETIREMENT_OBSERVERS.get() {
             retire(image, p, old.image.image);
         }
@@ -2185,7 +2350,7 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
                 return Ok((STOCK, 0));
             }
             let old: usize = rd(existing + 24);
-            if old != 0 && !(is_token(old) && with_bank(image, |b| b.records.contains_key(&existing))) {
+            if old != 0 && !with_bank(image, |b| b.records.get(&existing).is_some_and(|r| r.slot == old)) {
                 return Ok((STOCK, 0));
             }
         }
@@ -2224,7 +2389,8 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
                     | vk::Result::ERROR_TOO_MANY_OBJECTS)) => {
                 write_normalized_request();
                 if existing != 0 {
-                    retire_record(image, existing);
+                    // The stock free branch releases the record's slot (01BCBAB0) before the free.
+                    with_bank(image, |b| detach(b, image, existing, Detach::Release));
                     wr::<usize>(existing + 8, backing);
                     wr::<u64>(existing + 24, 0);
                     if write_type {
@@ -2269,9 +2435,16 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
         wr::<u32>(rec + 18, lo);
         wr::<u16>(rec + 22, hi);
         let generation = bk.generation;
-        let token = new_token(Role::Sampled, backing, rec, view, generation);
-        wr::<u64>(rec + 24, &*token as *const Token as u64);
-        with_bank(image, |b| b.records.insert(rec, Record { role: Role::Sampled, backing, view, format: fmt_override.unwrap_or(bk.image.format), image: bk.image.clone(), range, token }));
+        // Stock re-describes an existing record by releasing its slot (01BCBAB0) and popping a
+        // new one in 01BCADB0.
+        if existing != 0 {
+            with_bank(image, |b| detach(b, image, existing, Detach::Release));
+            wr::<u64>(rec + 24, 0);
+        }
+        let Some(minted) = mint_for(image, Role::Sampled, rec, generation, false)? else { return Ok((REJECT, 0)) };
+        wr::<u64>(rec + 24, minted.0 as u64);
+        with_bank(image, |b| b.records.insert(rec, Record::new(Role::Sampled, backing, view, fmt_override.unwrap_or(bk.image.format), bk.image.clone(), range, minted)));
+        publish_bindless(image, rec);
         Ok((DONE, rec))
     }
 }
@@ -2395,10 +2568,14 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
             wr::<u8>(rec + 18, ((2 * mip) as u8 & 0x1E) | (b & 0xE1));
             wr::<u8>(rec + 19, fmt);
         }
+        if existing != 0 {
+            // The re-described record's body word: its slot goes back to the pool.
+            with_bank(image, |b| detach(b, image, existing, Detach::Release));
+        }
         std::ptr::write_bytes((rec + 32) as *mut u8, 0, size - 32);
-        let token = new_token(role, backing, rec, view, bk.generation);
-        wr::<u64>(rec + 32, &*token as *const Token as u64);
-        with_bank(image, |b| b.records.insert(rec, Record { role, backing, view, format: fmt_override.unwrap_or(bk.image.format), image: bk.image.clone(), range, token }));
+        let Some(minted) = mint_for(image, role, rec, bk.generation, true)? else { return Ok((REJECT, 0)) };
+        wr::<u64>(rec + 32, minted.0 as u64);
+        with_bank(image, |b| b.records.insert(rec, Record::new(role, backing, view, fmt_override.unwrap_or(bk.image.format), bk.image.clone(), range, minted)));
         Ok((DONE, rec))
     }
 }
@@ -2431,8 +2608,8 @@ unsafe fn normalized_inline_view(
     }
     let token = unsafe { rd::<usize>(rec + 24) };
     let current = with_bank(image, |bank| bank.records.get(&rec).map(|r|
-        r.backing == backing && r.role == Role::Sampled && r.token.generation == bk.generation &&
-        (&*r.token as *const Token as usize) == token && r.range.first_mip == 0 &&
+        r.backing == backing && r.role == Role::Sampled && r.generation == bk.generation &&
+        r.slot == token && r.range.first_mip == 0 &&
         r.range.mips == req.mips && r.range.first_layer == 0 && r.range.layers == req.layers));
     match (current, token) {
         (Some(true), _) => return Ok((DONE, token)), // idempotent on a prepared inline view
@@ -2444,24 +2621,26 @@ unsafe fn normalized_inline_view(
     let Some((view, range)) = make_view(&bk.image, range, Role::Sampled, None)? else {
         return Ok((REJECT, 0));
     };
-    let token = new_token(Role::Sampled, backing, rec, view, bk.generation);
-    let value = &*token as *const Token as usize;
-    let mut pending = Some(Record { role: Role::Sampled, backing, view, format: bk.image.format, image: bk.image.clone(), range, token });
-    let published = with_bank(image, |bank| {
+    let format = bk.image.format;
+    let image_lease = bk.image.clone();
+    let published = with_bank(image, |bank| -> Result<Option<usize>> {
         if !bank.backings.get(&backing).is_some_and(|b| Arc::ptr_eq(b, &bk)) ||
             bank.records.contains_key(&rec) {
-            return false;
+            return Ok(None);
         }
-        if let Some(record) = pending.take() {
-            bank.records.insert(rec, record);
-            true
-        } else {
-            false
+        // The slot 01BCADB0 would pop for this view (stock int 41 when exhausted -> REJECT).
+        let Some(minted) = mint(bank, image, Role::Sampled, rec, bk.generation, false)? else { return Ok(None) };
+        bank.records.insert(rec, Record::new(Role::Sampled, backing, view, format, image_lease, range, minted));
+        Ok(Some(minted.0))
+    })?;
+    // The guest continuation, not this bridge, stores the returned slot at +0x18.
+    Ok(match published {
+        Some(slot) => {
+            publish_bindless(image, rec);
+            (DONE, slot)
         }
-    });
-    // Any rejected record is dropped after releasing BANKS.
-    // The guest continuation, not this bridge, stores the returned token at +0x18.
-    Ok(if published { (DONE, value) } else { (REJECT, 0) })
+        None => (REJECT, 0),
+    })
 }
 
 fn hi_nibble(lo: u32, hi: u16) -> u32 {
@@ -2641,13 +2820,21 @@ unsafe fn standalone_color_body(image: usize, frame: *mut u64) -> u32 {
                     if req == 0 { 0 } else { rd::<u8>(req + 12) })
             });
         }
-        let token = new_token(Role::ColorAttachment, backing, rec, view, bk.generation);
+        // A wrapper re-filled in place gives its previous body slot back first.
+        with_bank(image, |b| detach(b, image, rec, Detach::Release));
         std::ptr::write_bytes((rec + 32) as *mut u8, 0, 1056 - 32);
-        wr::<usize>(rec + 32, &*token as *const Token as usize);
-        with_bank(image, |b| b.records.insert(rec, Record {
-            role: Role::ColorAttachment, backing, view, format: bk.image.format, image: bk.image.clone(),
-            range: standalone_color_range(), token,
-        }));
+        let minted = match mint_for(image, Role::ColorAttachment, rec, bk.generation, true) {
+            Ok(Some(minted)) => minted,
+            Ok(None) => return REJECT,
+            Err(e) => {
+                eprintln!("texfamily standalone colour body {rec:#x}: {e:#}");
+                return REJECT;
+            }
+        };
+        wr::<usize>(rec + 32, minted.0);
+        with_bank(image, |b| b.records.insert(rec, Record::new(
+            Role::ColorAttachment, backing, view, bk.image.format, bk.image.clone(), standalone_color_range(), minted,
+        )));
         DONE // 01BC7318 returns the stock wrapper in R14, not the helper's RAX
     }
 }
@@ -4301,7 +4488,8 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *m
         }
         Ok(Err(e)) => {
             eprintln!("texfamily({which}): {e:#}");
-            STOCK
+            // r405: a texture alias pool refusal is stock's own int 41 at the same pop.
+            if e.downcast_ref::<heap::HeapRefusal>().is_some() { REJECT } else { STOCK }
         }
         Err(_) => REJECT,
     }
@@ -4320,19 +4508,31 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_retire(image: usize, ba
     }
 }
 
-/// 01BCBAB0 (descriptor release of a record that is being re-initialised): true when the record's
-/// `+0x18` word is a native token (live and owned by `record`, or retired). A live token retires its
-/// record; either way the stock pool release (bounds test -> INT41 on a non-pool word) must be
-/// skipped and the stock tail `[record+0x18] = 0` run instead. Never dereferences the token.
+/// 01BCBAB0 (descriptor release of a view record): r405, the record's `+0x18` word is a real
+/// texture alias pool slot, so the stock release runs (answer false): its range test passes and it
+/// pushes the slot (memset, free list) and zeroes `+0x18`. This guard only withdraws the native
+/// view (live or orphan slot of `record`) from the registry and the bindless set first. A slot this
+/// registry holds for a *different* record is never pushed (answer true: the stock tail only
+/// zeroes the word), so a slot cannot reach the free list twice.
 pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
-    if token == 0 || token & 15 != 0 {
+    if token == 0 || token % heap::SLOT_BYTES != 0 {
         return false;
     }
-    let live = with_bank(image, |b| b.records.get(&record).is_some_and(|r| &*r.token as *const Token as usize == token));
-    if live {
-        return retire_record(image, record);
-    }
-    RETIRED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&token))
+    with_bank(image, |b| {
+        let owner = b.slots.live(token).or_else(|| b.slots.orphan(token));
+        match owner {
+            Some(o) if o.record == record => {
+                detach(b, image, record, Detach::Stock);
+                false
+            }
+            Some(o) => {
+                sv_core::startup_guard_log::observe_once("texfamily release of a foreign slot", token as u64, || format!(
+                    "01BCBAB0 record {record:#x} releases slot {token:#x} held for record {:#x}; stock push skipped", o.record));
+                true
+            }
+            None => false,
+        }
+    })
 }
 
 /// Destructor retire cuts (EXISTING stock bodies replayed afterwards, which free the memory).
@@ -4355,7 +4555,7 @@ pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _frame: *mut u64, which: u32, ptr: usize) -> u32 {
     std::panic::catch_unwind(|| match which {
         0 => {
-            retire_record(image, ptr);
+            with_bank(image, |b| detach(b, image, ptr, Detach::Freed));
             // 003A4C90 is also slot 1 of the raw-view vtable 0A295F50 (pool-view aliases, r41-h1).
             if let Err(error) = crate::startup_prim_poolviews::retire(image, ptr) {
                 eprintln!("SkylineVice pool view retire at 003A4C90: {error:#}");

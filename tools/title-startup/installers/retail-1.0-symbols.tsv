@@ -11562,3 +11562,6 @@ RenderJobWorkerDrainContextRestart	site	0x08bd270f	16	f645a0017437488b45a8c68065
 RenderJobWorkerDrainContextSkip	site	0x08bd274c	16	4d85ed7405e8aad842f764488b042500	r403 join after the drain-path context restart: test r13,r13 (profiler hook)
 RenderJobWorkerTailR15Copy	site	0x08bd24d7	16	4d89ef41c686659004000141889e6690	r403 completion tail: mov r15,r13 (r13 restored from r15 at 08BD2554) then ctx+0x49065/66 stores
 RenderJobWorkerTailResume	site	0x08bd24e9	16	4d85ed7405e80ddb42f74c8bad70ffff	r403 completion tail after the context span close: r13 profiler hook, TLS -0x28/-0x418 clears, freelist return; native jobs resume here
+ConsoleDescriptorHeapBase_T32	global	0x0e7911f8	0		r405 console T32 descriptor heap base (qword) = texture alias pool base; stock InitializeAgcDeviceState 0851A4F1/0851A516; published by the native device stage (startup_legacy_descriptor_pools); readers compute (view+0x18 - [0E7911F8]) >> 5
+ConsoleDescriptorHeapCount_T32	global	0x0e3840f8	0		r405 console T32 descriptor heap count (dword) = [0E7BBAF4]; stock 0851A4F8/0851A51D; range-checked readers 00DC746B / 0148C140
+TextureAliasSlabLock	global	0x0e3bec60	0		r405 texture alias pool lock object; stock pop 01BCAE9F / push 01BCBAF3 lock it through 00001050 and unlock through 00001000

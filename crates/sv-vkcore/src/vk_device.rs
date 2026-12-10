@@ -74,7 +74,16 @@ pub struct EnabledShaderFeatures {
     sampled_image_array_non_uniform_indexing: bool,
     sampler_filter_minmax: bool,
     sampler_mirror_clamp_to_edge: bool,
+    descriptor_indexing: DescriptorIndexing,
     mesh_shader: MeshShaderSupport,
+}
+
+/// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DescriptorIndexing {
+    pub partially_bound: bool,
+    pub update_unused_while_pending: bool,
+    pub sampled_image_update_after_bind: bool,
 }
 
 /// Mesh work of one meshlet draw: workgroup 128 invocations (two Wave64 waves), up to 128 vertices and
@@ -213,7 +222,17 @@ impl EnabledShaderFeatures {
             enabled.shader_sampled_image_array_non_uniform_indexing == vk::TRUE;
         self.sampler_filter_minmax = enabled.sampler_filter_minmax == vk::TRUE;
         self.sampler_mirror_clamp_to_edge = enabled.sampler_mirror_clamp_to_edge == vk::TRUE;
+        self.descriptor_indexing = DescriptorIndexing {
+            partially_bound: enabled.descriptor_binding_partially_bound == vk::TRUE,
+            update_unused_while_pending: enabled.descriptor_binding_update_unused_while_pending == vk::TRUE,
+            sampled_image_update_after_bind: enabled.descriptor_binding_sampled_image_update_after_bind == vk::TRUE,
+        };
         self
+    }
+
+    /// Descriptor-indexing binding features enabled on this device.
+    pub fn descriptor_indexing(self) -> DescriptorIndexing {
+        self.descriptor_indexing
     }
 
     pub fn runtime_descriptor_array(self) -> bool {
@@ -830,6 +849,14 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .sampler_mirror_clamp_to_edge(v12.sampler_mirror_clamp_to_edge == vk::TRUE)
             .shader_storage_image_array_non_uniform_indexing(
                 v12.shader_storage_image_array_non_uniform_indexing != 0,
+            )
+            // r405: the bindless heap set (sv_prim::startup_bindless_heap) checks these at init.
+            .descriptor_binding_partially_bound(v12.descriptor_binding_partially_bound == vk::TRUE)
+            .descriptor_binding_update_unused_while_pending(
+                v12.descriptor_binding_update_unused_while_pending == vk::TRUE,
+            )
+            .descriptor_binding_sampled_image_update_after_bind(
+                v12.descriptor_binding_sampled_image_update_after_bind == vk::TRUE,
             );
         let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
             .synchronization2(true)
