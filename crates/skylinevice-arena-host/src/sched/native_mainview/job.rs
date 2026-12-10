@@ -1,8 +1,9 @@
 //! Native owner of `MainViewRenderPhase_ExecuteJob` 0369E590 (job type 1, S5 section 5).
 //!
-//! Prologue = native `BeginRenderPhaseJob(phase, 1, 1)` 011F6070: the phase object's vtable slot
-//! +0x48 (game core) runs stock; the title-visible cells it writes are written as stock
-//! (`E6B4650[tid] = phase+12`, `[fs:0]-4796 = (vtbl[-17] & 4) != 0`); the default texture slot
+//! Prologue = native `BeginRenderPhaseJob(phase, 1, 1)` 011F6070 (shared with the entry cuts,
+//! `sched/native_render_phase.rs`): the phase object's vtable slot +0x48 (game core) runs stock;
+//! the title-visible cells it writes are written as stock (`E6B4650[tid] = phase+12`,
+//! `[fs:0]-4796 = (vtbl[-17] & 4) != 0`, the `011F9BC0` TLS words); the default texture slot
 //! rebind becomes a native C0 bind; TLS `[fs:0]-0xA3C = 1` is saved and restored around the
 //! body (0369E5xx / 036BF0C6..036BF0D6). Then the pass-list rows run in code order (`plan.rs`):
 //! range selects, T0 rows natively, registered group passes at their anchor rows, everything
@@ -21,16 +22,12 @@ use super::passlist::MV_ROWS;
 use super::plan::{Step, T0Op, plan};
 use super::registry::PassRegistry;
 use super::services::{ArenaBindTables, ArenaConstantRing, JobEnv, job_env};
+use crate::native_render_phase::{PhaseCells, begin_render_phase_job, end_render_phase_job};
 
 pub const MAIN_VIEW_JOB_FN: u32 = 0x0369_E590;
 const PE_BIAS: usize = sv_frame::frame_graph::gates::PE_BIAS;
 
 // Title cells [R ELF / pseudo-C, cited per use].
-/// `xmmword_E6B4650`: dword per render thread (`*((_DWORD*)&xmmword_E6B4650 + tid)`, 011F6070).
-const PHASE_ID_ARRAY_VA: usize = 0x0E6B_4650;
-/// `word_E383E9E` default texture semantic and `qword_E383EA8` (+40 = record), 011F6070.
-const DEFAULT_TEXTURE_ID_VA: usize = 0x0E38_3E9E;
-const DEFAULT_TEXTURE_OWNER_VA: usize = 0x0E38_3EA8;
 /// `[0BED0AC8]`: cascade scene object; camera at +0x7A0 (0369F954..0369F959).
 const CASCADE_OBJECT_VA: usize = 0x0BED_0AC8;
 const CASCADE_CAMERA_OFFSET: usize = 0x7A0;
@@ -47,8 +44,6 @@ const SCENE_PLANE_OFFSET: usize = 0x91F0;
 const TLS_ACTIVE_CAMERA: usize = 0x20;
 const TLS_AXIS: usize = 0xA40;
 const TLS_MAIN_VIEW: usize = 0xA3C;
-const TLS_THREAD_INDEX: usize = 324;
-const TLS_VTABLE_FLAG: usize = 4796;
 
 fn title<T: Copy>(image: usize, va: usize) -> T {
     // SAFETY: callers pass ELF VAs of title data cells of the mapped image.
@@ -211,16 +206,9 @@ impl NativeJob for MainViewJob {
         // SAFETY: the phase object is the live title object the producer enqueued (rec+16).
         let vtable = unsafe { (phase as *const usize).read_unaligned() };
         ensure!(vtable != 0, "phase object {phase:#x} has no vtable");
-        let slot48 = unsafe { ((vtable + 0x48) as *const usize).read_unaligned() };
-        // Game-core virtual, stock (S5 finding 4).
-        let virtual48 = unsafe { std::mem::transmute::<usize, unsafe extern "sysv64" fn(usize)>(slot48) };
-        unsafe { virtual48(phase) };
-        let phase_id = unsafe { ((phase + 12) as *const u32).read_unaligned() };
-        let tid: u8 = tls_read(env, TLS_THREAD_INDEX);
-        // SAFETY: dword array cell of this render thread.
-        unsafe { ((env.image + PHASE_ID_ARRAY_VA + PE_BIAS + 4 * usize::from(tid)) as *mut u32).write_unaligned(phase_id) };
-        let vtbl_byte = unsafe { ((vtable - 17) as *const u8).read() };
-        tls_write::<u8>(env, TLS_VTABLE_FLAG, u8::from(vtbl_byte & 4 != 0));
+        // Shared native BeginRenderPhaseJob (game-core virtual +0x48 stock, S5 finding 4).
+        let cells = PhaseCells::from_image(env.image);
+        let begin = unsafe { begin_render_phase_job(&cells, env.tls, phase, 1, true) };
         let saved_main_view: u32 = tls_read(env, TLS_MAIN_VIEW);
         tls_write::<u32>(env, TLS_MAIN_VIEW, 1);
 
@@ -247,13 +235,9 @@ impl NativeJob for MainViewJob {
                 }
             }
             // Default texture slot rebind (011F6070): native C0 bind of `[E383EA8]+40`.
-            let default_id: u16 = title(env.image, DEFAULT_TEXTURE_ID_VA);
-            let owner: usize = title(env.image, DEFAULT_TEXTURE_OWNER_VA);
-            if default_id != 0 && owner != 0 && run.publish {
-                // SAFETY: the title texture owner object (`qword_E383EA8`).
-                let record = unsafe { ((owner + 40) as *const usize).read_unaligned() };
-                if let (Some((binds, _)), Some(record)) = (services(ctx), std::num::NonZeroUsize::new(record)) {
-                    binds.tables.bind(Route::GraphicsOnly, SlotClass::C0, default_id, Bound::Record(record))?;
+            if let (Some(default), true) = (begin.default_bind, run.publish) {
+                if let (Some((binds, _)), Some(record)) = (services(ctx), std::num::NonZeroUsize::new(default.record)) {
+                    binds.tables.bind(Route::GraphicsOnly, SlotClass::C0, default.id, Bound::Record(record))?;
                 }
             }
             log_once("begin-render-phase-job-drops", || {
@@ -264,12 +248,15 @@ impl NativeJob for MainViewJob {
             self.walk(frame.is_some(), &mut run, ctx)
         })();
 
-        // ---- epilogue: EndRenderPhaseJob 011F61E0 + A3C restore (036BF0C6..036BF0D6)
+        // ---- epilogue: EndRenderPhaseJob 011F61E0 (shared native: TLS words + range close) + A3C restore
+        // (036BF0C6..036BF0D6)
         ctx.end_job();
+        let ended = unsafe { end_render_phase_job(&cells, env.tls) };
         tls_write::<u32>(env, TLS_MAIN_VIEW, saved_main_view);
         if let Some((_, ring)) = services(ctx) {
             ring.flush()?;
         }
+        ended?;
         result
     }
 }

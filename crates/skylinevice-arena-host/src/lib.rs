@@ -372,6 +372,8 @@ pub(crate) mod startup_frame_graph_jobs_prologue;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "sched/native_mainview/mod.rs"]
 pub(crate) mod native_mainview;
+#[path = "sched/native_render_phase.rs"]
+pub(crate) mod native_render_phase;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "prim/native_geometry/mod.rs"]
 pub(crate) mod native_geometry;

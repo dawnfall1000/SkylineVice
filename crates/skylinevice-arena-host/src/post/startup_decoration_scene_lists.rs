@@ -570,15 +570,11 @@ pub(crate) mod job {
     use anyhow::{Result, ensure};
     use sv_frame::frame_graph::{JobCtx, NativeJob};
 
-    use crate::native_mainview::job::log_once;
+    use crate::native_render_phase::{PhaseCells, begin_render_phase_job, end_render_phase_job};
     use crate::native_mainview::services::job_env;
 
     pub const JOB_FN: u32 = 0x02BB_3B70;
     const PE_BIAS: usize = super::PE_BIAS;
-    /// `xmmword_E6B4650`: dword per render thread (011F6070).
-    const PHASE_ID_ARRAY_VA: usize = 0x0E6B_4650;
-    const TLS_THREAD_INDEX: usize = 324;
-    const TLS_VTABLE_FLAG: usize = 4796;
 
     pub struct DecorationJob;
 
@@ -592,36 +588,22 @@ pub(crate) mod job {
             ensure!(env.tls != 0, "job 36 without guest TLS");
             let phase = ctx.job.argument as usize;
             ensure!(phase != 0, "job 36 without a phase object");
-            // ---- BeginRenderPhaseJob(phase, 36, 1) 011F6070, game-visible parts.
+            // ---- BeginRenderPhaseJob(phase, 36, 1) 011F6070 (shared native; game-core virtual +0x48 stock).
             // SAFETY: the phase object the producer enqueued (record argument).
             let vtable = unsafe { (phase as *const usize).read_unaligned() };
             ensure!(vtable != 0, "phase object {phase:#x} has no vtable");
-            // Game-core virtual `[vtbl+48h](phase)`, stock.
-            let slot72 = unsafe { ((vtable + 0x48) as *const usize).read_unaligned() };
-            let virtual72 = unsafe { std::mem::transmute::<usize, unsafe extern "sysv64" fn(usize)>(slot72) };
-            unsafe { virtual72(phase) };
-            // `v9 = phase+12` (or -1 when it is -1: the same value).
-            let phase_id = unsafe { ((phase + 12) as *const u32).read_unaligned() };
-            let tid = unsafe { ((env.tls - TLS_THREAD_INDEX) as *const u8).read() };
-            // SAFETY: dword cell of this render thread.
-            unsafe {
-                ((env.image + PHASE_ID_ARRAY_VA + PE_BIAS + 4 * usize::from(tid)) as *mut u32).write_unaligned(phase_id)
-            };
-            let vtbl_byte = unsafe { ((vtable - 17) as *const u8).read() };
-            unsafe { ((env.tls - TLS_VTABLE_FLAG) as *mut u8).write(u8::from(vtbl_byte & 4 != 0)) };
-            log_once("job36-begin-drops", || {
-                "job 36 BeginRenderPhaseJob: default texture slot rebind (GPU bind), sub_11E2EE0 camera ticket wait \
-                 and RegisterShadowWorkResourceAccesses 011F9BC0 have no native effect here"
-                    .into()
-            });
+            let cells = PhaseCells::from_image(env.image);
+            // The default texture rebind is a GPU bind: this job has no frame recording.
+            let _ = unsafe { begin_render_phase_job(&cells, env.tls, phase, 36, true) };
             // ---- body: `if (RetailDecorationBlendManager) ProcessRetailDecorationSceneLists()`.
             let cell = env.image + sv_core::sym!("RetailDecorationBlendManager") + PE_BIAS;
             let manager = unsafe { (cell as *const usize).read_unaligned() };
             if manager != 0 {
                 unsafe { super::run_title(env.image, manager) };
             }
-            // ---- EndRenderPhaseJob 011F61E0: command-range close (renderer TLS bookkeeping only).
+            // ---- EndRenderPhaseJob 011F61E0: shared native (TLS words) + command-range close.
             ctx.end_job();
+            unsafe { end_render_phase_job(&cells, env.tls) }?;
             Ok(())
         }
     }
