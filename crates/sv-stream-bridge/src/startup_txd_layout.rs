@@ -278,6 +278,7 @@ impl fmt::Display for TxdSourceDesc {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TxdMipLayout {
     pub extent: [u32; 3],
     /// Offset in the first layer or slab. Tail levels share offset zero.
@@ -351,7 +352,7 @@ fn plan(desc: TxdSourceDesc, footprint: Option<usize>) -> Result<TxdLayout, &'st
         0x16 | 0x1d | 0x32 | 0x38 | 0x82 => (4, 1),
         0x47 => (8, 1),
         0xa9 | 0xaa | 0xaf => (8, 4),
-        0xab | 0xad | 0xae | 0xb1 | 0xb3 | 0xb5 | 0xb6 => (16, 4),
+        0xab | 0xad | 0xae | 0xb1 | 0xb3 | 0xb4 | 0xb5 | 0xb6 => (16, 4),
         _ => return Err("unsupported startup TXD storage format"),
     };
     if linear {
