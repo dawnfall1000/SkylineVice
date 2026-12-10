@@ -36,15 +36,18 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 _SYMBOLS = {"copies": b"skylinevice_frame_compute_copies"}
 EXPORTS = tuple(_SYMBOLS.values())
 
-SITE = sym("ArenaAttachAnchor1353")  # 0318D693
-# Baseline PE bytes: jmp rel32 (converter TLS thunk for `mov rcx, fs:[0]`) + 4 nops.
-ORIGINAL = "e9b82c6a0c90909090"
+# The converter already owns 0318D693 (its TLS thunk for `mov rcx, fs:[0]`); the stage audit requires
+# every retarget to start on stock ELF bytes, so the cut sits on the next stock instruction
+# `lea rax, [rax+rdx+0x2c]` at 0318D69C (the TLS load before it is harmless: r14 is reloaded at 0318D894).
+SITE = sym("ArenaAttachAnchor1353") + 9  # 0318D69C
+ORIGINAL = "488d44102c"
 CONTINUE = 0x0318D894
 
 # Check-only windows: the entry-count test that branches to the continuation, and the
 # continuation's first instruction (`mov eax,[rip+..]`).
 _ANCHORS = (
-    (SITE - 6, "0f8401020000"),  # je 0318D894
+    (SITE - 15, "0f8401020000"),  # je 0318D894
+    (SITE - 9, "e9b82c6a0c90909090"),  # converter TLS thunk jump at 0318D693
     (CONTINUE, "8b05f256d708"),
 )
 

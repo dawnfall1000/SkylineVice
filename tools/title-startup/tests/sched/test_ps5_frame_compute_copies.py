@@ -30,9 +30,10 @@ import sys
 from pathlib import Path
 
 # Independent literals (ELF VAs).
-SITE = 0x0318D693
+SITE = 0x0318D69C  # lea rax, [rax+rdx+0x2c]: first stock instruction after the converter TLS thunk
+TLS_JUMP = (0x0318D693, "e9b82c6a0c90909090")  # converter TLS thunk jmp + 4 nops (left in place)
 CONTINUE = 0x0318D894
-BASELINE = "e9b82c6a0c90909090"  # jmp rel32 (converter TLS thunk) + 4 nops
+BASELINE = "488d44102c"
 JE_CONTINUE = (0x0318D68D, "0f8401020000")  # je 0318D894 (0318D68D + 6 + 0x201)
 CONTINUE_HEAD = (CONTINUE, "8b05f256d708")  # mov eax, [rip+0x8d756f2]
 PE_SHIFT = 0x10000
@@ -90,18 +91,18 @@ def run(pe_paths):
     for pe_path in pe_paths:
         data, sections = load_pe(pe_path)
         baseline = bytes(data)
-        at = file_offset(sections, SITE + PE_SHIFT, 9)
-        assert baseline[at:at + 9] == bytes.fromhex(BASELINE), "baseline bytes differ"
-        for site, word in (JE_CONTINUE, CONTINUE_HEAD):
-            o = file_offset(sections, site + PE_SHIFT, 6)
-            assert baseline[o:o + 6] == bytes.fromhex(word), f"baseline window {site:#x}"
+        at = file_offset(sections, SITE + PE_SHIFT, 5)
+        assert baseline[at:at + 5] == bytes.fromhex(BASELINE), "baseline bytes differ"
+        for site, word in (JE_CONTINUE, CONTINUE_HEAD, TLS_JUMP):
+            o = file_offset(sections, site + PE_SHIFT, len(word) // 2)
+            assert baseline[o:o + len(word) // 2] == bytes.fromhex(word), f"baseline window {site:#x}"
 
         count, patches, scene = attach(module, data, sections)
-        assert count == 1 and patches == [(SITE + PE_SHIFT, 9, SCENE_RVA)], patches
+        assert count == 1 and patches == [(SITE + PE_SHIFT, 5, SCENE_RVA)], patches
         rel = struct.unpack_from("<i", data, at + 1)[0]
-        assert data[at] == 0xE9 and SITE + PE_SHIFT + 5 + rel == SCENE_RVA and bytes(data[at + 5:at + 9]) == b"\x90" * 4
-        assert bytes(data[:at]) == baseline[:at] and bytes(data[at + 9:]) == baseline[at + 9:], \
-            "bytes outside the 9-byte cut changed"
+        assert data[at] == 0xE9 and SITE + PE_SHIFT + 5 + rel == SCENE_RVA
+        assert bytes(data[:at]) == baseline[:at] and bytes(data[at + 5:]) == baseline[at + 5:], \
+            "bytes outside the 5-byte cut changed"
 
         # Thunk: image -> rdi, r12 -> rsi, rbx -> rdx, call [IAT], `cmp eax,1; jne reject`, restore,
         # `jmp 0318D894`, reject: restore, UD2.
@@ -119,7 +120,7 @@ def run(pe_paths):
         assert reject - SCENE_RVA == jumps[0] + 5, "the reject tail directly follows the resume"
 
         # A corrupted baseline window refuses the attach.
-        for site, size in ((SITE, 9), (JE_CONTINUE[0], 6), (CONTINUE, 6)):
+        for site, size in ((SITE, 5), (TLS_JUMP[0], 9), (JE_CONTINUE[0], 6), (CONTINUE, 6)):
             for k in (0, size - 1):
                 corrupt = bytearray(baseline)
                 corrupt[file_offset(sections, site + PE_SHIFT + k, 1)] ^= 0xFF
