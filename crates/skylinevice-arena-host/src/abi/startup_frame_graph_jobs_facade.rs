@@ -65,6 +65,11 @@ static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
     if let Err(error) = crate::native_mainview::install(&mut registry) {
         eprintln!("SkylineVice frame graph: native MainView owner not registered: {error:#}");
     }
+    for (fn_va, owner) in crate::native_geometry::native_jobs() {
+        if let Err(error) = registry.register(fn_va, owner) {
+            eprintln!("SkylineVice frame graph: geometry job owner {fn_va:#010x} not registered: {error:#}");
+        }
+    }
     Mutex::new(Consumer {
         dispatcher: JobDispatcher::new(registry),
         ranges: RangeRecorder::new(),
@@ -148,6 +153,8 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
     }
     let (tls, _) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image as usize) };
     let env = JobEnv { image: image as usize, tls };
+    crate::native_geometry::title_mem::set_guest_tls(tls);
+    crate::native_lighting::bind_title_image(image as usize);
     let mut declare = ArenaDeclare { image: image as usize };
     let mut segments = FrameSegments { image: image as usize, frame: None };
     let (outcome, violations) = with_job_env(env, || {

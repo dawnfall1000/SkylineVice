@@ -421,8 +421,6 @@ mod startup_weathering;
 mod startup_ped_skinning;
 #[path = "post/startup_taa2.rs"]
 mod startup_taa2;
-#[path = "post/native_post/mod.rs"]
-mod native_post;
 #[path = "effects/startup_screen_trail.rs"]
 mod startup_screen_trail;
 #[allow(dead_code)] // The native weathering draw and teardown are still guarded.
@@ -641,9 +639,6 @@ mod startup_deferred_tiled_bounds;
 mod startup_deferred_tiled_masks;
 #[path = "post/startup_deferred_tiled_laser_fallback.rs"]
 mod startup_deferred_tiled_laser_fallback;
-#[allow(dead_code)] // Entry points are wired by the MainView registry (wave 2-B1).
-#[path = "post/native_lighting/mod.rs"]
-pub(crate) mod native_lighting;
 #[path = "sched/startup_row180_completion.rs"]
 mod startup_row180_completion;
 
@@ -657,7 +652,3 @@ mod startup_deferred_tiled_cpu;
 #[path = "post/startup_deferred_lighting_buffers.rs"]
 mod startup_deferred_lighting_buffers;
 
-// wave 2-B2: native scene geometry tier T1 (S4 MD/DW/MP, MV-05, job 74).
-#[cfg(all(windows, target_arch = "x86_64"))]
-#[path = "prim/native_geometry/mod.rs"]
-pub(crate) mod native_geometry;
