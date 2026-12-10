@@ -129,7 +129,10 @@ rustc --edition 2024 --crate-name entity_transform --crate-type lib --emit metad
 rustc --edition 2024 --crate-name entity_transform --test --emit metadata -D warnings crates/skylinevice-arena-host/src/prim/entity_transform.rs -o target/entity-transform/tests.rmeta
 ```
 
-Verification worker `t_95a76d71` should actually run the pure CPU tests:
+Independent execution is now complete in task `t_95a76d71`; see
+[entity-transform-verification.md](entity-transform-verification.md) for the
+commands, passing results, cross-consumer fixture and integration requirements.
+The implementation-stage commands below remain useful for reproducing the check:
 
 ```bash
 rustc --edition 2024 --crate-name entity_transform --test -D warnings crates/skylinevice-arena-host/src/prim/entity_transform.rs -o target/entity-transform/tests.exe
