@@ -6114,14 +6114,12 @@ GuardRetailFirstJobFootageDrawReceiver	site	0x06494fee	16	48833dca4cf50300498b1f
 UiCompositeSitesSite21	site	0x064956cb	16	4c8ba8d8ffffff4c89efe86666d5fa4c	tools/title-startup/installers/ui/attach_ps5_ui_composite.py:90 (0x064956CB ELF VA)
 ArenaSite86	site	0x06499ca0	16	554889e54157415641554154534883ec	tools/title-startup/installers/abi/attach_ps5_arena.py:3904 (0x064A9CA0 PE RVA)
 ArenaSite87	site	0x0649a3a6	16	4d8bb7780600004d85f674154c89f7e8	tools/title-startup/installers/abi/attach_ps5_arena.py:3936 (0x064AA3A6 PE RVA)
-CreateRetailDecorationColorMipFamilies	site	0x0649abb3	16	8a93d0000000b10cc5f9efc0c5fa7f45	tools/title-startup/installers/abi/attach_ps5_arena.py:3057 (0x064AABB3 PE RVA); IDA-Names-PS5-Retail.md
 PrimKeyedextraAnchorsAnchor3	site	0x0649abfa	16	e861dc3cfdc5fa6f0509f161034a8984	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:33 (0x0649ABFA ELF VA)
 PrimKeyedextraAnchorsAnchor4	site	0x0649ac40	16	e81bdc3cfd4a8984ebf0000000b10cc5	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:33 (0x0649AC40 ELF VA)
 PrimKeyedextraAnchorsAnchor5	site	0x0649ac87	16	e8d4db3cfd4a8984ebf8000000c5f9ef	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:33 (0x0649AC87 ELF VA)
 PrimKeyedextraAnchorsAnchor6	site	0x0649acc9	16	e892db3cfd4a8984eb00010000b10cc5	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:34 (0x0649ACC9 ELF VA)
 PrimKeyedextraAnchorsAnchor7	site	0x0649ad10	16	e84bdb3cfdf64588014a8984eb080100	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:34 (0x0649AD10 ELF VA)
-CreateRetailDecorationDepthHiZFamilies	site	0x0649ad32	16	41beb0050000be6005000041bf9c0000	tools/title-startup/installers/abi/attach_ps5_arena.py:3058 (0x064AAD32 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite918	site	0x0649aee8	16	488b05b9f0f403488b00483b45d07536	tools/title-startup/installers/abi/attach_ps5_arena.py:3058 (0x064AAEE8 PE RVA)
+ArenaAttachSite918	site	0x0649aee8	16	488b05b9f0f403488b00483b45d07536	tools/title-startup/installers/abi/attach_ps5_arena.py (0x064AAEE8 PE RVA): r390 decoration resources publish after the stock depth/HiZ loop of 0649AA30
 ArenaAttachAnchor912	site	0x064a0782	16	4c8b054714ad054c6bd078c5f9efc048	tools/title-startup/installers/abi/attach_ps5_arena.py:3031 (0x064B0782 PE RVA)
 PrimTexfamilyBorrowedCfgAnchorsAnchor33	site	0x064a0893	16	e898e08a020fb6b31702000031c083fe	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py:92 (0x064A0893 ELF VA)
 PrimTexfamilyBorrowedCfgAnchorsAnchor34	site	0x064a09f0	16	e83bdf8a020fb6b31802000031c083fe	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py:93 (0x064A09F0 ELF VA)

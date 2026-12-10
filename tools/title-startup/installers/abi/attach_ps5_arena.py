@@ -580,8 +580,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_decoration_deferred_providers",
         b"skylinevice_retire_startup_decoration_configs",
         b"skylinevice_prepare_decoration_constants",
-        b"skylinevice_prepare_decoration_colors",
-        b"skylinevice_prepare_decoration_depth",
+        b"skylinevice_publish_decoration_resources",
         b"skylinevice_decoration_resources_owner",
         b"skylinevice_retire_decoration_resources",
         b"skylinevice_startup_resource_staging",
@@ -2872,26 +2871,24 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    # Both instruction-site hooks retain the prepared stock constructor
-    # inputs and original vector state for the legacy arm.
-    for site, original, rejoin, symbol in (
-        (pe_sym("CreateRetailDecorationColorMipFamilies"), "8a93d0000000", pe_sym("CreateRetailDecorationDepthHiZFamilies"), b"skylinevice_prepare_decoration_colors"),
-        (pe_sym("CreateRetailDecorationDepthHiZFamilies"), "41beb0050000", pe_sym("ArenaAttachSite918"), b"skylinevice_prepare_decoration_depth"),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
-        emit_ymm_stack_moves(0x7f, 0x200)
-        code.extend(bytes.fromhex("4889de"))
-        emit_rip(thunk, b"\x48\x8d\x3d", 0)
-        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(symbol))
-        code.extend(bytes.fromhex("83f801760983f8037502cd410f0b"))
-        emit_ymm_stack_moves(0x6f, 0x200)
-        code.extend(bytes.fromhex("480fae0c244881c40004000085c0415b415a41594158595a5e5f5874069d"))
-        jump(thunk, rejoin)
-        code.extend(bytes.fromhex("9d" + original))
-        jump(thunk, site + 6)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
+    # r390: stock 0649AA30 creates the decoration colour chains, depth targets and
+    # HiZ pyramids through the shared factories (no cut at 0649ABB3 / 0649AD32).
+    # After its depth loop (only exit: jmp at 0649AEDF, manager in RBX) publish
+    # the owner for the draw guard above, then replay the stock guard load.
+    site = pe_sym("ArenaAttachSite918")
+    original = "488b05b9f0f403"
+    thunk = scene_code_rva + len(scene_code)
+    code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
+    emit_ymm_stack_moves(0x7f, 0x200)
+    code.extend(bytes.fromhex("4889de"))
+    emit_rip(thunk, b"\x48\x8d\x3d", 0)
+    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_decoration_resources"))
+    emit_ymm_stack_moves(0x6f, 0x200)
+    code.extend(bytes.fromhex("480fae0c244881c400040000415b415a41594158595a5e5f589d"))
+    emit_rip(thunk, b"\x48\x8b\x05", site + 7 + struct.unpack("<i", bytes.fromhex(original)[3:])[0])
+    jump(thunk, site + 7)
+    scene_code.extend(code)
+    app_retarget(site, original, thunk, b"\xe9")
 
     # Replace the three console mapping calls as one owned CPU reservation.
     # The title still publishes the base and builds its page tables and slices.

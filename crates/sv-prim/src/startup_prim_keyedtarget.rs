@@ -2352,6 +2352,44 @@ mod tests {
         assert_eq!(srgb_storage_sibling(0x55, F::R5G6B5_UNORM_PACK16), None);
     }
 
+    /// r390: stock `0649AA30` (decoration blend manager) creates its images through the shared
+    /// factories. Colour: `03868860(1, 2, ..., flags 0x1A8)`, 2048², engine 0x1D/0x1C, 12 mips
+    /// (keyedextra publishes through `publish_texture`). Depth: `0386A690(0x20001, ..., flags
+    /// 0x148)` at return `0649ADAB`, 2048 >> k, engine 0x14, 1 mip (argument rule). The recipes
+    /// keep what the retired dedicated owner created: SAMPLED|COLOR_ATTACHMENT|STORAGE, the sRGB
+    /// root MUTABLE_FORMAT|EXTENDED_USAGE with the {SRGB, UNORM} list; D32S8 depth attachment.
+    #[test]
+    fn r390_decoration_manager_images_reach_the_shared_owner() {
+        use vk::{Format as F, ImageCreateFlags as C, ImageUsageFlags as U};
+        let color = U::SAMPLED | U::COLOR_ATTACHMENT | U::STORAGE;
+        for (fmt, root) in [(0x1d, F::R8G8B8A8_SRGB), (0x1c, F::R8G8B8A8_UNORM)] {
+            let d = desc(2048, 2048, 1, 1, fmt, 12);
+            let vkr = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0x1a8).unwrap()).unwrap();
+            assert_eq!((vkr.format, vkr.mips, vkr.extent.width, vkr.layers), (root, 12, 2048, 1));
+            assert!(vkr.usage.contains(color | U::TRANSFER_SRC), "{fmt:#x} {:?}", vkr.usage);
+            assert_eq!(vkr.storage_format, Some(F::R8G8B8A8_UNORM));
+            let plan = plan_image(&vkr, false, r221_features, |_| true).unwrap();
+            if root == F::R8G8B8A8_SRGB {
+                assert_eq!(plan.flags, C::MUTABLE_FORMAT | C::EXTENDED_USAGE);
+                assert_eq!(plan.view_formats[..2], [F::R8G8B8A8_SRGB, F::R8G8B8A8_UNORM]);
+            }
+            assert_eq!(plan.storage, Some(ViewPlan { format: F::R8G8B8A8_UNORM, usage: U::STORAGE }));
+            assert_eq!(plan.attachment, Some(ViewPlan { format: root, usage: U::COLOR_ATTACHMENT }));
+        }
+        for k in 0..5u16 {
+            let d = desc(2048 >> k, 2048 >> k, 1, 1, 0x14, 1);
+            let vkr = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0x148).unwrap()).unwrap();
+            assert_eq!(vkr.format, F::D32_SFLOAT_S8_UINT);
+            assert!(vkr.usage.contains(U::SAMPLED | U::DEPTH_STENCIL_ATTACHMENT));
+            assert!(!vkr.usage.intersects(U::STORAGE | U::COLOR_ATTACHMENT));
+        }
+        // The depth call is a plain title caller: admitted by its arguments, no arm owns it.
+        let ret = sv_core::sym!("PrimKeyedtargetAddress0649ADAB") as u32;
+        assert_eq!(ret, 0x0649_adab);
+        let image = 0x4000_0000usize;
+        assert_eq!(unsafe { title_caller(image, texture_entry_site(), image + PE + ret as usize, 0) }, Some(ret));
+    }
+
     #[test]
     fn planner_node_checks_interval() {
         // backing (0x80) | node (0x30): node+0x18 is the tagged link stored at backing+0x30.
