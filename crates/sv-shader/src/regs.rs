@@ -108,6 +108,7 @@ const READS_DST: &[&str] = &[
 /// VOP3-only (opcode >= 0x140 outside the VOP1 range) forms with two sources.
 const VOP3_TWO: &[&str] = &[
     "v_readlane_b32",
+    crate::wave::reduce::NAME,
     "v_writelane_b32",
     "v_ldexp_f32",
     "v_bfm_b32",
@@ -417,7 +418,7 @@ pub fn access(i: &Inst) -> Option<Access> {
                 } else {
                     a.sw(vdst, 2);
                 }
-            } else if matches!(n, "v_readlane_b32" | "v_readfirstlane_b32") {
+            } else if matches!(n, "v_readlane_b32" | "v_readfirstlane_b32" | crate::wave::reduce::NAME) {
                 a.sw(vdst, 1);
             } else {
                 if i.enc == Enc::VOP3 && VOP3B_SDST.contains(&n) {

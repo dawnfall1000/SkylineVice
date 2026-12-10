@@ -2312,6 +2312,20 @@ impl Walker<'_> {
             self.effectful[idx] = false;
             return Ok(());
         }
+        if i.name == crate::wave::reduce::NAME {
+            // r388: the synthetic wave reduction (`wave::reduce`) writes a numeric SGPR, the same value in every
+            // invocation of the native subgroup; inside a per-lane arm only the arm's invocations write it.
+            let d = a.swrite.trailing_zeros();
+            self.written[idx] |= a.swrite;
+            self.clobber(st, d);
+            if arm.per_lane {
+                st.varying.insert(d);
+            } else {
+                st.varying.remove(&d);
+            }
+            self.effectful[idx] = false;
+            return Ok(());
+        }
         if is_vector(i.enc) {
             if a.swrite != 0 {
                 if matches!(i.name, "v_readlane_b32" | "v_readfirstlane_b32") {
