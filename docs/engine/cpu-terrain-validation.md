@@ -84,6 +84,25 @@ These are actual executions, not the parent's earlier metadata-only checks.
 Only CPU tests were launched. No title boot, GPU fixture, texture loading, savegame loading or
 window was started. No world-input, shared render loop or GPU allocation code was modified.
 
+## Parent integration receipt (`t_e9e78437`)
+
+Integrated both upstream changes into `wt/t_e9e78437`: converter `6ff96861` as
+`0a63d2d2`, validation `d6ef392e` as `9772dac7`. The parent read the source, recon,
+renderer interface and upstream completion notes, then repeated the exact standalone
+and Cargo-filtered commands above in its own worktree. Observed results:
+
+- rustfmt and standalone compilation with warnings denied: exit 0.
+- standalone tests: **12 passed, 0 failed**, 0.08 s.
+- `cargo test --locked -p sv-core --lib terrain_conversion -- --nocapture` with
+  private `target/cargo`: **12 passed, 0 failed, 14 filtered out**, 0.10 s.
+- `git diff 461e7a9d..HEAD --check`: exit 0; working tree clean before this receipt.
+
+No production logic was altered during integration. Downstream validation card
+`t_c3258f3e` can consume this branch directly; it need not reconstruct the missing
+input prerequisite or cherry-pick the original implementation a second time.
+The CPU fixture remains opt-in and does not create an alternate world/render loop.
+The live-declaration limits below still apply.
+
 ## Compatibility limits and unresolved assumptions
 
 1. Synthetic fixture choices are explicit right-handed XY/+Z with the stated units and UVs.
