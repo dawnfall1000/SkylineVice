@@ -588,6 +588,102 @@ mod tests {
     }
 
     #[test]
+    fn oblique_basis_preserves_explicit_positions_plane_normal_and_tiled_uvs() {
+        let mut g = smoke_fixture::terrain();
+        g.column_step = [2.0, 0.0, 1.0];
+        g.row_step = [1.0, 3.0, 0.0];
+        g.height_axis = [1.0, 0.0, 2.0];
+        g.uv_origin = [2.0, -1.0];
+        g.uv_column_step = [2.0, 0.25];
+        g.uv_row_step = [-0.5, -3.0];
+        let m = convert_terrain(&g).unwrap();
+        // Independent oracle: all samples lie on -3*x-y+3*z = -9.
+        // This checks a non-orthogonal, non-unit basis, not just axis permutations.
+        let positions = [
+            [10.0, -6.0, 5.0],
+            [13.0, -6.0, 8.0],
+            [16.0, -6.0, 11.0],
+            [13.0, -3.0, 9.0],
+            [16.0, -3.0, 12.0],
+            [19.0, -3.0, 15.0],
+        ];
+        let uvs = [
+            [2.0, -1.0],
+            [4.0, -0.75],
+            [6.0, -0.5],
+            [1.5, -4.0],
+            [3.5, -3.75],
+            [5.5, -3.5],
+        ];
+        let normal = [-3.0_f32, -1.0, 3.0].map(|x| x / 19.0_f32.sqrt());
+        for (i, v) in m.vertices.iter().enumerate() {
+            assert_eq!(v.position, positions[i]);
+            assert_eq!(v.uv, uvs[i]);
+            close(
+                -3.0 * v.position[0] - v.position[1] + 3.0 * v.position[2],
+                -9.0,
+            );
+            for (actual, expected) in v.normal.into_iter().zip(normal) {
+                close(actual, expected);
+            }
+        }
+        assert_eq!(m.bounds.min, [10.0, -6.0, 5.0]);
+        assert_eq!(m.bounds.max, [19.0, -3.0, 15.0]);
+    }
+
+    #[test]
+    fn bounds_include_interior_peak_and_pit_not_only_outer_corners() {
+        for center in [7.0, -7.0] {
+            let heights = [0.0, 0.0, 0.0, 0.0, center, 0.0, 0.0, 0.0, 0.0];
+            let mut g = smoke_fixture::terrain();
+            g.rows = 3;
+            g.heights = &heights;
+            g.uv_row_step = [0.0, 0.5];
+            let m = convert_terrain(&g).unwrap();
+            assert_eq!(m.vertices.len(), 9);
+            assert_eq!(m.indices.len(), 24);
+            assert_eq!(m.vertices[4].position, [12.0, -3.0, 5.0 + center]);
+            assert_eq!(m.vertices[4].uv, [0.5, 0.5]);
+            assert_eq!(
+                m.bounds.min,
+                [10.0, -6.0, if center > 0.0 { 5.0 } else { -2.0 }]
+            );
+            assert_eq!(
+                m.bounds.max,
+                [14.0, 0.0, if center > 0.0 { 12.0 } else { 5.0 }]
+            );
+            for v in &m.vertices {
+                assert!(
+                    v.position
+                        .iter()
+                        .chain(&v.normal)
+                        .chain(&v.uv)
+                        .all(|x| x.is_finite())
+                );
+                close(v.normal.iter().map(|n| n * n).sum(), 1.0);
+                assert!(v.normal[2] > 0.0);
+                for axis in 0..3 {
+                    assert!(m.bounds.min[axis] <= v.position[axis]);
+                    assert!(v.position[axis] <= m.bounds.max[axis]);
+                }
+            }
+            // Every claimed bound is attained, not merely a conservative envelope.
+            for axis in 0..3 {
+                assert!(
+                    m.vertices
+                        .iter()
+                        .any(|v| v.position[axis] == m.bounds.min[axis])
+                );
+                assert!(
+                    m.vertices
+                        .iter()
+                        .any(|v| v.position[axis] == m.bounds.max[axis])
+                );
+            }
+        }
+    }
+
+    #[test]
     fn supports_more_than_u16_vertices() {
         let heights = vec![0.0; 257 * 257];
         let mut g = smoke_fixture::terrain();

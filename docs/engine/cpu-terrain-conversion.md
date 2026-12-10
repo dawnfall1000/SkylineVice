@@ -37,6 +37,12 @@ Sources inspected before implementation (upstream docs are not merged into this 
 No title handedness, height encoding, UV convention or world extent was recovered by those
 sources. **None is hardcoded as a retail fact.** Callers supply them explicitly as below.
 
+## Resource-preparation handoff
+
+The validated consumer checklist, ownership/byte-range rules and latest 14-test execution
+receipt are in `terrain-resource-preparation-contract.md` (task `t_c3258f3e`). This complements
+the interface below; it does not install a GPU resource or retail terrain binding.
+
 ## Callable interface
 
 `crates/sv-core/src/terrain_conversion.rs`, exported as `sv_core::terrain_conversion`:
