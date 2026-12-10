@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
+use crate::native_geometry::title_mem::{PE_BIAS, TitleMemory};
+use crate::native_geometry::world_select::{AdmittedProfileKeys, OwnedEffect, ProfileKeys};
+
 const COMPUTE: usize = 5;
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
@@ -39,6 +42,12 @@ struct Tables {
     object: Box<[u64; 0x1000 / 8]>,
     ready: Arc<EffectReadiness>,
     effect: usize,
+    /// Frozen at this owner's first effect publication. Re-retention must not
+    /// admit later profile registrations: stock 00329E30 does not backfill effects.
+    world_profiles: Option<Arc<AdmittedProfileKeys>>,
+    /// Admission failure is frozen too: unrelated effects still publish, while
+    /// a world selector gets the original diagnostic, never a later snapshot.
+    world_profile_error: Option<Arc<str>>,
     stages: [Box<[usize]>; COMPUTE + 1],
     /// Typed `+C78` pass handles (see [`PassHandle`]); `pairs` holds their addresses.
     handles: Box<[PassHandle]>,
@@ -67,6 +76,29 @@ const STAGE_STUB_QWORDS: usize = 0x100 / 8;
 pub(crate) type Slots<'a> = &'a [(u32, &'a [usize])];
 
 impl Tables {
+    /// The caller must own the original load-boundary profile publication and
+    /// keep the counted prefix stable. This helper adds no title synchronization.
+    fn admit_world_profiles(
+        &mut self,
+        memory: &dyn TitleMemory,
+        image: usize,
+        name: &str,
+    ) -> Result<()> {
+        ensure!(
+            self.world_profiles.is_none(),
+            "world profiles already admitted"
+        );
+        let keys = Arc::new(ProfileKeys::capture(
+            memory,
+            memory.global(0x0E3F_2080),
+            memory.global(0x0E3F_2090),
+        )?);
+        let effect =
+            OwnedEffect::from_readiness(image, self.address(), name, Arc::clone(&self.ready))?;
+        self.world_profiles = Some(Arc::new(AdmittedProfileKeys::admit_at_load(effect, keys)?));
+        Ok(())
+    }
+
     fn new(ready: Arc<EffectReadiness>, name: &str, required: &[(u32, usize)]) -> Result<Self> {
         Self::build(ready, name, required, &[])
     }
@@ -179,6 +211,8 @@ impl Tables {
             object: Box::new([0; 0x1000 / 8]),
             ready: Arc::clone(&ready),
             effect,
+            world_profiles: None,
+            world_profile_error: None,
             stages,
             handles,
             words,
@@ -248,7 +282,11 @@ impl Tables {
         self.stubs = vec![[0u64; STAGE_STUB_QWORDS]; live].into_boxed_slice();
         let mut next = self.stubs.iter();
         for slot in self.stages[COMPUTE].iter_mut().filter(|p| **p != 0) {
-            *slot = next.next().expect("one shell per live stage").as_ptr().addr();
+            *slot = next
+                .next()
+                .expect("one shell per live stage")
+                .as_ptr()
+                .addr();
         }
     }
 
@@ -273,7 +311,10 @@ impl Tables {
             let start = ((self.words[i] >> 15) & 0x1ff) as usize;
             let count = usize::from(self.words[i].to_le_bytes()[3]);
             for &v in variations {
-                ensure!(v < count, "required variation {v} unavailable in {hash:08x}");
+                ensure!(
+                    v < count,
+                    "required variation {v} unavailable in {hash:08x}"
+                );
                 ensure!(
                     self.pairs.get(start + v).is_some_and(|&p| p != 0),
                     "configuration recipe requires a graphics pass: {hash:08x} variation {v} is not graphics"
@@ -465,7 +506,30 @@ pub(crate) fn retain_effect_slots_with(
     required: &[(u32, usize)],
     slots: Slots<'_>,
 ) -> Result<usize> {
-    retain_inner(host, image, name, required, slots, false)
+    retain_inner(host, image, name, required, slots, false, None)
+}
+
+/// Explicit seam for a constructor-proved original effect-load producer.
+/// Lazy native retain is not that proof. The caller keeps its original profile
+/// publication stable through this call; an existing effect is never refreshed.
+/// No live caller is installed until that original publication event is joined.
+pub(crate) fn retain_effect_slots_at_load_with(
+    host: &dyn EffectHost,
+    image: usize,
+    name: &'static str,
+    required: &[(u32, usize)],
+    slots: Slots<'_>,
+    profile_source: &dyn TitleMemory,
+) -> Result<usize> {
+    retain_inner(
+        host,
+        image,
+        name,
+        required,
+        slots,
+        false,
+        Some(profile_source),
+    )
 }
 
 /// `retain_effect_slots_with` for an effect whose compute stages the title selects
@@ -476,7 +540,7 @@ pub(crate) fn retain_effect_stubbed_with(
     image: usize,
     name: &'static str,
 ) -> Result<usize> {
-    retain_inner(host, image, name, &[], &[], true)
+    retain_inner(host, image, name, &[], &[], true, None)
 }
 
 fn retain_inner(
@@ -486,6 +550,7 @@ fn retain_inner(
     required: &[(u32, usize)],
     slots: Slots<'_>,
     stub_compute: bool,
+    profile_source: Option<&dyn TitleMemory>,
 ) -> Result<usize> {
     ensure!(image != 0, "missing title image");
     {
@@ -496,7 +561,9 @@ fn retain_inner(
             tables.check(required)?;
             tables.check_slots(slots)?;
             ensure!(
-                !stub_compute || !tables.stubs.is_empty() || tables.stages[COMPUTE].iter().all(|&p| p == 0),
+                !stub_compute
+                    || !tables.stubs.is_empty()
+                    || tables.stages[COMPUTE].iter().all(|&p| p == 0),
                 "effect `{name}` was retained without stubbed compute stages"
             );
             return Ok(tables.address());
@@ -532,7 +599,36 @@ fn retain_inner(
         tables.check_slots(slots)?;
         return Ok(tables.address());
     }
-    host.register_effect(image, candidate.address(), Arc::clone(&candidate.ready), name)?;
+    let admission = (|| -> Result<()> {
+        let memory = profile_source.context(
+            "original title effect-load profile publication not supplied; native retain timing is not admission proof")?;
+        ensure!(
+            memory.global(0).checked_sub(PE_BIAS) == Some(image),
+            "world profile admission: effect and profile registry belong to different images"
+        );
+        candidate.admit_world_profiles(memory, image, name)
+    })();
+    if let Err(error) = admission {
+        let error: Arc<str> = format!("{error:#}").into();
+        candidate.world_profile_error = Some(error.clone());
+        if profile_source.is_some() {
+            sv_core::startup_guard_log::observe_once(
+                "native-world-profile-admission",
+                candidate.effect as u64,
+                || {
+                    format!(
+                        "SkylineVice effect {name}: world profile admission unavailable: {error}; existing effect publication continues"
+                    )
+                },
+            );
+        }
+    }
+    host.register_effect(
+        image,
+        candidate.address(),
+        Arc::clone(&candidate.ready),
+        name,
+    )?;
     Ok(registry.insert_effect(image, name, candidate))
 }
 
@@ -649,9 +745,18 @@ pub(crate) fn native_compute_stage(
         if k == 0 {
             continue;
         }
-        let effect = tables.ready.effects().iter().find(|e| e.ordinal == tables.effect)?;
+        let effect = tables
+            .ready
+            .effects()
+            .iter()
+            .find(|e| e.ordinal == tables.effect)?;
         let id = *effect.local_stages[COMPUTE].get(k - 1)?;
-        return Some((name, Arc::clone(&tables.ready), id, !tables.stubs.is_empty()));
+        return Some((
+            name,
+            Arc::clone(&tables.ready),
+            id,
+            !tables.stubs.is_empty(),
+        ));
     }
     None
 }
@@ -681,6 +786,30 @@ pub(crate) fn owned_effect_readiness(
         .map(|((_, name), t)| (*name, Arc::clone(&t.ready)))
 }
 
+/// Acquire selector keys and effect publication together under the existing
+/// owner lock. No draw-time registry refresh or second effect catalogue.
+pub(crate) fn owned_world_profiles(
+    image: usize,
+    effect: usize,
+) -> Result<Arc<AdmittedProfileKeys>> {
+    let owner = OWNER
+        .lock()
+        .map_err(|_| anyhow::anyhow!("world profile owner poisoned"))?;
+    let tables = owner
+        .effects
+        .iter()
+        .find(|((base, _), t)| *base == image && t.address() == effect)
+        .map(|(_, t)| t)
+        .context("world selector: effect is not owner-published")?;
+    if let Some(error) = &tables.world_profile_error {
+        anyhow::bail!("world selector: profile snapshot unavailable at publication: {error}");
+    }
+    tables
+        .world_profiles
+        .clone()
+        .context("world selector: no load-boundary profile snapshot")
+}
+
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_passtables_is_effect(image: usize, effect: usize) -> u32 {
     u32::from(OWNER.lock().is_ok_and(|owner| {
@@ -705,13 +834,152 @@ mod tests {
     use crate::startup_effect_db::{MountedMember, decode_mode_one};
     use std::io::{Read, Seek, SeekFrom};
 
+    fn world_test_readiness() -> Result<Arc<EffectReadiness>> {
+        // Authored decoder-only FXDB, not a title shader or a GPU witness.
+        let mut bytes = b"SGD5".to_vec();
+        bytes.extend([0; 16 + 6 * 4]);
+        let word = |bytes: &mut Vec<u8>, value: u32| bytes.extend(value.to_le_bytes());
+        word(&mut bytes, 1);
+        bytes.extend(b"\x06world\0");
+        bytes.extend([0; 4 + 6 * 4 + 0x50 + 4 * 4]);
+        word(&mut bytes, 1); // technique count
+        word(&mut bytes, 1 << 24); // one pass at ordinal zero
+        word(&mut bytes, 1); // pass count
+        bytes.extend([0; 24]);
+        bytes.extend([0; 5 * 4]);
+        word(&mut bytes, 9);
+        bytes.extend(b"selected\0");
+        let path = "platform:/shaders/v2/fxdb/sga_ps5_final.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?);
+        Ok(Arc::new(EffectReadiness::build(db, false)?))
+    }
+
+    #[test]
+    fn world_profile_admission_is_frozen_at_owner_publication() -> Result<()> {
+        use crate::native_geometry::title_mem::FakeMemory;
+        use crate::native_geometry::world_select::{ProfileId, TechniqueProfiles};
+        let ready = world_test_readiness()?;
+        let mut tables = Tables::new(Arc::clone(&ready), "world", &[])?;
+        let mut memory = FakeMemory::default();
+        let count = memory.global(0x0E3F_2080);
+        let rows = memory.global(0x0E3F_2090);
+        memory.put_u32(count, 1)?;
+        memory.put_u32(rows + 4 * 8, name_hash(b"selected"))?;
+        let image = memory.global(0) - PE_BIAS;
+        tables.admit_world_profiles(&memory, image, "world")?;
+        let admitted = tables
+            .world_profiles
+            .clone()
+            .context("missing admitted snapshot")?;
+        let effect = admitted.effect();
+        ensure!(effect.image() == image && effect.address() == tables.address());
+        ensure!(Arc::ptr_eq(effect.readiness(), &ready));
+        ensure!(
+            admitted
+                .select(effect, TechniqueProfiles::current_only(ProfileId(0)), 8)?
+                .context("no selected technique")?
+                .selector()
+                == 0
+        );
+        // Late append and even modification of the live source cannot refresh
+        // this already loaded effect. Only its admitted prefix remains usable.
+        memory.put_u32(count, 2)?;
+        memory.put_u32(rows + 4 * 8, 0x1234_5678)?;
+        memory.put_u32(rows + 80 + 4 * 8, name_hash(b"selected"))?;
+        ensure!(
+            admitted
+                .select(effect, TechniqueProfiles::current_only(ProfileId(0)), 8)?
+                .is_some()
+        );
+        ensure!(
+            admitted
+                .select(effect, TechniqueProfiles::current_only(ProfileId(1)), 8)?
+                .is_none()
+        );
+        ensure!(
+            tables
+                .admit_world_profiles(&memory, image, "world")
+                .is_err()
+        );
+        // Existing registry remains the catalogue; moving Tables does not move
+        // its boxed effect object or detach the captured readiness identity.
+        let address = tables.address();
+        let mut registry = Registry::default();
+        ensure!(registry.insert_effect(image, "world", tables) == address);
+        let stored = registry.effects[&(image, "world")]
+            .world_profiles
+            .as_ref()
+            .unwrap();
+        ensure!(Arc::ptr_eq(stored, &admitted));
+        Ok(())
+    }
+
+    #[test]
+    fn profile_capture_failure_does_not_block_existing_effect_publication_or_retry() -> Result<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Host {
+            ready: Arc<EffectReadiness>,
+            registrations: AtomicUsize,
+        }
+        impl EffectHost for Host {
+            fn readiness(&self, _: &str) -> Result<Arc<EffectReadiness>> {
+                Ok(self.ready.clone())
+            }
+            fn full_readiness(&self, _: &str) -> Result<Arc<EffectReadiness>> {
+                Ok(self.ready.clone())
+            }
+            fn register_effect(
+                &self,
+                _: usize,
+                _: usize,
+                _: Arc<EffectReadiness>,
+                _: &'static str,
+            ) -> Result<()> {
+                self.registrations.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+        }
+        let host = Host {
+            ready: world_test_readiness()?,
+            registrations: AtomicUsize::new(0),
+        };
+        // Unique synthetic namespace cannot equal the attached title image.
+        let namespace = Box::new(0u64);
+        let image = std::ptr::from_ref(namespace.as_ref()).addr();
+        let address = retain_effect_slots_with(&host, image, "world", &[], &[])?;
+        ensure!(host.registrations.load(Ordering::SeqCst) == 1);
+        let error = owned_world_profiles(image, address)
+            .err()
+            .context("missing frozen failure")?;
+        ensure!(
+            error
+                .to_string()
+                .contains("snapshot unavailable at publication")
+        );
+        ensure!(retain_effect_slots_with(&host, image, "world", &[], &[])? == address);
+        ensure!(host.registrations.load(Ordering::SeqCst) == 1);
+        // Test-only cleanup, using the same owner lock. Production title-lifetime
+        // effects are never withdrawn by a selector or a failed admission.
+        OWNER.lock().unwrap().effects.remove(&(image, "world"));
+        Ok(())
+    }
+
     #[test]
     fn binder_does_not_read_adjacent_native_handle_layout() -> Result<()> {
         use crate::startup_reader_draws::{DrawCall, PipelineRequest};
         use crate::startup_sv_pixel_binding::binder::plan_request;
         use ash::vk;
 
-        let mut handles: [PassHandle; 6] = std::array::from_fn(|ordinal| PassHandle { ordinal, linked: 1 });
+        let mut handles: [PassHandle; 6] =
+            std::array::from_fn(|ordinal| PassHandle { ordinal, linked: 1 });
         assert_eq!(std::mem::size_of::<PassHandle>(), 0x10);
         // Make offset +0x50 of the first handle a valid stock layout in-bounds
         // of the fixture. A stock fallthrough would accept it as table 1 at dword 0.
@@ -725,18 +993,29 @@ mod tests {
             pass,
             recipe: 0,
             primitive: 0,
-            call: DrawCall::Auto { vertex_count: 3, first_vertex: 0, instances: 1 },
+            call: DrawCall::Auto {
+                vertex_count: 3,
+                first_vertex: 0,
+                instances: 1,
+            },
             index_type: None,
             color_formats: &[],
             depth_format: vk::Format::UNDEFINED,
-            extent: vk::Extent2D { width: 1, height: 1 },
+            extent: vk::Extent2D {
+                width: 1,
+                height: 1,
+            },
             slots: &[],
         };
         // SAFETY: the fixture provides the entire stock layout read by plan_request.
         unsafe { plan_request(&request, &[]) }?;
         // Model a recognized native identity with no mounted FXDB link. The
         // registry lookup must suppress the stock read even on this error path.
-        OWNER.lock().unwrap().passes.insert((image, pass), GraphicsStages([None; COMPUTE]));
+        OWNER
+            .lock()
+            .unwrap()
+            .passes
+            .insert((image, pass), GraphicsStages([None; COMPUTE]));
         let recognized = crate::startup_config_bind::pass_is_native(image, pass);
         // SAFETY: the identity and adjacent layout remain live for the call.
         let routed = unsafe { plan_request(&request, &[]) };
@@ -751,7 +1030,9 @@ mod tests {
 
     #[test]
     fn passtables_mounted_sr_denoising_and_color_picker() -> Result<()> {
-        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+            return Ok(());
+        };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;
@@ -869,7 +1150,9 @@ mod tests {
 
     #[test]
     fn passtables_mounted_weathering_aux_slots_are_graphics_only_where_stock_reads() -> Result<()> {
-        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+            return Ok(());
+        };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;
@@ -894,9 +1177,16 @@ mod tests {
         let bank: Vec<usize> = (0..128).collect();
         let slots: Slots<'_> = &[(0xdd28_cdc9, &bank), (0x4e39_b2c1, &[1, 2])];
         let tables = Tables::build(Arc::clone(&ready), name, &[], slots)?;
-        let aux = tables.hashes.iter().position(|&h| h == 0x4e39_b2c1).unwrap();
+        let aux = tables
+            .hashes
+            .iter()
+            .position(|&h| h == 0x4e39_b2c1)
+            .unwrap();
         let first = ((tables.words[aux] >> 15) & 0x1ff) as usize;
-        assert_eq!(tables.pairs[first], 0, "variation 0 stays a null +C78 entry");
+        assert_eq!(
+            tables.pairs[first], 0,
+            "variation 0 stays a null +C78 entry"
+        );
         assert!(tables.pairs[first + 1] != 0 && tables.pairs[first + 2] != 0);
         let kinds: Vec<bool> = (0..6).map(|v| tables.pairs[first + v] != 0).collect();
         assert_eq!(kinds, [false, true, true, false, false, false]);
@@ -907,7 +1197,15 @@ mod tests {
                 "{bad:?}"
             );
         }
-        assert!(Tables::build(ready, name, &[], &[(0x4e39_b2c1, &[1, 2]), (0xdead_beef, &[0])]).is_err());
+        assert!(
+            Tables::build(
+                ready,
+                name,
+                &[],
+                &[(0x4e39_b2c1, &[1, 2]), (0xdead_beef, &[0])]
+            )
+            .is_err()
+        );
         Ok(())
     }
 
@@ -934,7 +1232,11 @@ mod tests {
             let rows = object[0xc70 / 8] as *const u8;
             let stages = object[0xc60 / 8] as *const usize;
             let first = ((words.add(technique).read() >> 15) & 0x1ff) as usize;
-            let stage = |pass: usize| stages.add(usize::from(rows.add(pass * 24 + 5).read())).read();
+            let stage = |pass: usize| {
+                stages
+                    .add(usize::from(rows.add(pass * 24 + 5).read()))
+                    .read()
+            };
             Some((stage(first), stage(first + 1)))
         }
     }
@@ -959,11 +1261,30 @@ mod tests {
         let passes = ((object[0xcf8 / 8] >> 16) & 0xffff) as usize;
         assert_eq!(count, tables.hashes.len(), "{name}: +CF8 technique count");
         assert_eq!(passes, tables.rows.len(), "{name}: +CF8 pass count");
-        assert_eq!(object[0xc80 / 8] as usize, tables.hashes.as_ptr().addr(), "{name}: +C80");
-        assert_eq!(object[0xc68 / 8] as usize, tables.words.as_ptr().addr(), "{name}: +C68");
-        assert_eq!(object[0xc70 / 8] as usize, tables.pass_block.as_ptr().addr(), "{name}: +C70");
-        assert_eq!(object[0xc60 / 8] as usize, tables.stages[5].as_ptr().addr(), "{name}: +C60");
-        assert_eq!(tables.stages[5][0], 0, "{name}: ordinal zero is the null selector");
+        assert_eq!(
+            object[0xc80 / 8] as usize,
+            tables.hashes.as_ptr().addr(),
+            "{name}: +C80"
+        );
+        assert_eq!(
+            object[0xc68 / 8] as usize,
+            tables.words.as_ptr().addr(),
+            "{name}: +C68"
+        );
+        assert_eq!(
+            object[0xc70 / 8] as usize,
+            tables.pass_block.as_ptr().addr(),
+            "{name}: +C70"
+        );
+        assert_eq!(
+            object[0xc60 / 8] as usize,
+            tables.stages[5].as_ptr().addr(),
+            "{name}: +C60"
+        );
+        assert_eq!(
+            tables.stages[5][0], 0,
+            "{name}: ordinal zero is the null selector"
+        );
         let e = tables.ready.effect(name).expect("effect");
         for pass in &e.passes {
             // The row bytes the reader indexes with agree with the typed pass.
@@ -980,9 +1301,15 @@ mod tests {
                     "{name}: pass {} compute stage",
                     pass.ordinal
                 );
-                assert_eq!(tables.pairs[pass.ordinal], 0, "{name}: compute pass has no pair");
+                assert_eq!(
+                    tables.pairs[pass.ordinal], 0,
+                    "{name}: compute pass has no pair"
+                );
             } else {
-                assert_ne!(tables.pairs[pass.ordinal], 0, "{name}: graphics pass handle");
+                assert_ne!(
+                    tables.pairs[pass.ordinal], 0,
+                    "{name}: graphics pass handle"
+                );
             }
         }
     }
@@ -992,7 +1319,9 @@ mod tests {
     /// effects share this builder: check a spread of them, not one arm.
     #[test]
     fn passtables_owned_object_satisfies_stock_reader_for_served_effects() -> Result<()> {
-        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+            return Ok(());
+        };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;
@@ -1006,14 +1335,27 @@ mod tests {
             },
             bytes,
         )?);
-        for name in ["ColorPicker", "sr_denoising", "weathering", "cascadeshadows_rendering"] {
-            let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, name)?);
+        for name in [
+            "ColorPicker",
+            "sr_denoising",
+            "weathering",
+            "cascadeshadows_rendering",
+        ] {
+            let ready = Arc::new(EffectReadiness::build_for_effect(
+                Arc::clone(&db),
+                false,
+                name,
+            )?);
             let tables = Tables::new(Arc::clone(&ready), name, &[])?;
             assert_stock_reader_shape(&tables, name);
             if name != "ColorPicker" {
                 continue;
             }
-            let selected = tables.hashes.iter().position(|&h| h == 0x9e33_354b).unwrap();
+            let selected = tables
+                .hashes
+                .iter()
+                .position(|&h| h == 0x9e33_354b)
+                .unwrap();
             let (first, second) = stock_color_picker_reader(&tables.object)
                 .expect("stock reader completes over the owned object");
             for (variation, got) in [first, second].into_iter().enumerate() {
@@ -1039,7 +1381,9 @@ mod tests {
         use crate::startup_effect_db::decode_mode_zero;
         let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
             .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
-        let Ok(bytes) = std::fs::read(file) else { return Ok(()) };
+        let Ok(bytes) = std::fs::read(file) else {
+            return Ok(());
+        };
         let member = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
         let db = Arc::new(decode_mode_zero(
             MountedMember {
@@ -1050,7 +1394,11 @@ mod tests {
             },
             bytes.into(),
         )?);
-        let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, "im")?);
+        let ready = Arc::new(EffectReadiness::build_for_effect(
+            Arc::clone(&db),
+            false,
+            "im",
+        )?);
         let tables = Tables::new(Arc::clone(&ready), "im", &[])?;
         assert_stock_reader_shape(&tables, "im");
         let e = db.effect("im").unwrap();

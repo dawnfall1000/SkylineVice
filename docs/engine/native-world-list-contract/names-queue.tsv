@@ -17,6 +17,8 @@ va	name	kind	comment
 0032F64F	PublishWorldBatchTechniqueProfileOverrideThird	code	Sibling override path from drawable owner +B20/+B24 seed pair, registered through 00329E30.
 003328C8	PublishSiblingWorldBatchTechniqueProfileOverride	code	Scope alternate profile and old-current fallback; exit at 00332CEE clears enable and restores previous current.
 003E85D0	ProxyDrawCompositeScopedResources	function	composite resource and child dispatch; retail RELA slot +0x30 at 0A34D1F0; E2 section 003E85D0; ELF 003E8B6F/003E9C0D/003EC56D; :11-25,1088,1859,5914; preserve meaningful existing name as appropriate
+00CFAB30	CollectDeferredProxyChildRows124	function	Feeds00CFABB0 with child count/vector+124/+128; factories063E14E0/063E15F0 publish0A38B6A0/0A38B820; ordered deferred nodes must remain live through replay003E77F0.
+00CFAB70	CollectDeferredProxyChildRows18C	function	Feeds00CFABB0 with child count/vector+18C/+190; factory063E13A0 publishes0A38AF20; +108 collection operation, not a GPU draw.
 00E414F0	SelectCpuShadowSamplerIndex	function	Proposed role alias; preserve meaningful existing canonical name. CPU cache/light compatibility selection; pseudoc/00/00E414F0.c:29-275
 011DE090	ResolveRetailTechniquePassAndRecipe	function	Existing name. EDX is already a selector, ECX variation; BEXTR 0x090f plus variation forms ordinal. No profile lookup or range check in this body.
 011FC350	RunWorldListJob71	function	Proposed role alias; preserve meaningful existing canonical name. consume phase list +360; pseudoc/01/011FC350.c; lists.md; profile-writers.md
@@ -33,6 +35,7 @@ va	name	kind	comment
 040094A0	EndScopedTechniqueProfileRemap	function	Alongside sub-pass unwinding, outermost exit restores saved current profile and clears fallback enable.
 044960C0	RetailInt41VirtualTrap	function	Original ELF CD 41 C3: int 0x41; ret. Inherited ReturnZeroForRetailAuxiliaryVirtual name is misleading; preserve it as a historical alias/comment, not a CPU-safe permission. Three E2 slot6 address points; never invoke stock or count as explicit-empty.
 05C4DB81	PublishPhaseTechniqueProfileOverride	code	Sets fallback=current and current=byte_A919BE0 on gated prior byte_A8822F2 profile. Exits disable fallback and restore current.
+0617AFC0	GetRopeConfigVariantRow	function	Leaf returns1+u8[self+70]; 03820BE0 constructs vptr0A34CE98, RELA+50 selects this getter; consumed0637D224. Constructor zero is not a permanent value.
 06342480	ProxyDrawSharedScene	function	shared scene wrapper; retail RELA slot +0x30 at 0A38B988,0A38C3E8; :3-6; ELF 06342490/0634249B/063424B5; preserve meaningful existing name as appropriate
 06344EB0	ProxyDrawSelectEmbeddedOrModelTransform	function	embedded instance or transform-based model; retail RELA slot +0x30 at 0A34C720,0A34CC00; :18-86; E3 map; preserve meaningful existing name as appropriate
 063487D0	TranslateBillboardDrawRecord	function	billboard record/material/visibility; retail RELA slot +0x30 at 0A34D778,0A34D958; ELF 063489F8/0634A296/0634A2AA/0634A537; :777-818; preserve meaningful existing name as appropriate
@@ -62,8 +65,13 @@ va	name	kind	comment
 063DFE88	PublishProxyTechniqueProfileOverride	code	Uses owner +A7C unfinished seed, saves old current as fallback, enables fallback and installs 00329E30 result.
 064245E0	SetPendingScissorAndDirty	function	Proposed role alias; preserve meaningful existing canonical name. update pending scissor; pseudoc/06/064245E0.c:13-35
 0648E750	SelectBatchKeyScissor	function	Proposed role alias; preserve meaningful existing canonical name. batch bit3 scissor transition; pseudoc/06/0648E750.c:54-112; ELF0648E760-0648E896
+06733030	CreateProxyResourceIdentityExtension	function	Constructs16-byte payload/vptr0A1C60E0 and prepends payload+oldhead node at record+10; sets type presence bit. Preserve existing meaningful name as alias.
+06738BD0	PublishProxyResourceExtensionIdentity	function	Copies full qword source+10 to payload+8; ELF06738BD0..D8. Zero is a real override; lookup028ACFD0 takes first matching type.
+0673A640	GetProxyResourceExtensionTypeId	function	Leaf mov eax,[C1501D4];ret; RELA 0A1C60F0, constructor06733030 publishes vptr0A1C60E0. Startup0672F852/5C writes ID30. No proxy slot6 identity implied.
 07D0EF30	GeometryIndexInLaneLodMask	function	LOD slot/mask predicate from TLS model/part list and C62C150.
 07D0F0E0	GeometryEffectMatchesLaneSelection	function	Effect pointer equality against C62C178 lane slot.
+07D12110	IsPrimaryDeferredProxyChildEligible	function	Factory063E0F90 publishes0A2603C8; +D8 predicate requires child+18 nonnull,+3C!=2 and !(child+29C&8); consumed0638B2B9. 00D53660 comparison is a different address point.
+07D151E0	HasDeferredProxyChildTypeTwoRecord	function	Factory-joined +D8 eligibility for alternate children; child+18 nonnull,+3C!=2 and matching+70 list record with(+8C&7)==2. Not proof of a draw.
 0851E830	DeserializeFxdbEffect	function	Existing name. Counted FXDB words +C68 and sized name block +CF0 produce ordered name hashes +C80 and profile-column selector bytes +8 on successful load.
 0851F6C6	SwapFxdbShaderModelTechniqueNameOffsets	code	Matching earlier _sm base: swap only low 15 bits of words and write five underscores in variant name; preserves pass ordinal and count bits.
 0851F7B6	StoreFxdbTechniqueNameHash	code	Store finalized folded u32 hash in effect +C80 array at original technique ordinal, after name rewrite.

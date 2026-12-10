@@ -120,23 +120,22 @@ fn fallback_is_same_column_and_does_not_depend_on_lowering() {
 }
 
 #[test]
-fn unadmitted_profile_invalid_profile_and_invalid_kind_are_not_selector_misses() {
+fn load_time_tail_rows_are_misses_but_invalid_profile_and_kind_are_errors() {
     let effect = owned(readiness(&[("hit", 1)]));
     let keys = admit(&effect, &[row(&[(KIND, "hit")]), row(&[])]);
-    assert!(matches!(
-        keys.select(&effect, profiles(2, 0), KIND),
-        Err(SelectorError::ProfileNotAdmitted {
-            id: ProfileId(2),
-            admitted: 2,
-        })
-    ));
-    assert!(matches!(
-        keys.select(&effect, profiles(1, 2), KIND),
-        Err(SelectorError::ProfileNotAdmitted {
-            id: ProfileId(2),
-            admitted: 2,
-        })
-    ));
+    assert_eq!(
+        keys.select(&effect, profiles(2, 0), KIND)
+            .unwrap()
+            .unwrap()
+            .selector(),
+        0
+    );
+    assert!(
+        keys.select(&effect, profiles(1, 2), KIND)
+            .unwrap()
+            .is_none()
+    );
+    assert!(!keys.probe_setup(&effect, ProfileId(154), false).unwrap());
     assert!(matches!(
         keys.select(&effect, profiles(155, 0), KIND),
         Err(SelectorError::MissingProfile(ProfileId(155)))
@@ -151,6 +150,27 @@ fn unadmitted_profile_invalid_profile_and_invalid_kind_are_not_selector_misses()
     ));
     assert!(
         keys.select(&effect, TechniqueProfiles::current_only(ProfileId(1)), KIND)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn empty_technique_names_hash_as_stock_but_absent_profile_rows_stay_ff() {
+    let effect = owned(readiness(&[("", 1)]));
+    let keys = admit(&effect, &[row(&[])]);
+    assert_eq!(name_hash(b""), 0);
+    assert_eq!(
+        keys.select(&effect, TechniqueProfiles::current_only(ProfileId(0)), KIND)
+            .unwrap()
+            .unwrap()
+            .selector(),
+        0
+    );
+    let no_rows = admit(&effect, &[]);
+    assert!(
+        no_rows
+            .select(&effect, TechniqueProfiles::current_only(ProfileId(0)), KIND)
             .unwrap()
             .is_none()
     );
@@ -380,13 +400,21 @@ fn selection_retains_admitted_keys_and_qualifies_reused_effect_addresses() {
     let admitted = AdmittedProfileKeys::admit_at_load(effect.clone(), Arc::clone(&keys)).unwrap();
     let late = ProfileKeys::new(&[row(&[]), row(&[(KIND, "selected")])]).unwrap();
     assert!(late.row(ProfileId(1)).is_ok());
-    assert!(matches!(
-        admitted.select(&effect, profiles(1, 0), KIND),
-        Err(SelectorError::ProfileNotAdmitted {
-            id: ProfileId(1),
-            admitted: 1,
-        })
-    ));
+    // The later row is not joined, but its load-time FF permits fallback.
+    assert_eq!(
+        admitted
+            .select(&effect, profiles(1, 0), KIND)
+            .unwrap()
+            .unwrap()
+            .selector(),
+        0
+    );
+    assert!(
+        admitted
+            .select(&effect, TechniqueProfiles::current_only(ProfileId(1)), KIND)
+            .unwrap()
+            .is_none()
+    );
     let selected = admitted
         .select(&effect, profiles(0, 1), KIND)
         .unwrap()
@@ -422,6 +450,8 @@ fn material_plan_requires_the_same_effect_publication() {
     assert!(Arc::ptr_eq(effect.readiness(), &ready));
     assert_eq!(effect.effect_ordinal(), 0);
     let mut plan = MaterialPlan {
+        image: IMAGE,
+        effect: ADDRESS,
         name: "world",
         readiness: ready,
         effect_ordinal: 0,
@@ -432,6 +462,19 @@ fn material_plan_requires_the_same_effect_publication() {
         ops: vec![],
     };
     assert_eq!(effect.validate_material_plan(&plan), Ok(()));
+
+    plan.effect = ADDRESS + 16;
+    assert_eq!(
+        effect.validate_material_plan(&plan),
+        Err(SelectorError::PublicationMismatch)
+    );
+    plan.effect = ADDRESS;
+    plan.image = IMAGE + 16;
+    assert_eq!(
+        effect.validate_material_plan(&plan),
+        Err(SelectorError::PublicationMismatch)
+    );
+    plan.image = IMAGE;
 
     let republished = owned(readiness(&[("selected", 1)]));
     assert_eq!(republished.address(), effect.address());

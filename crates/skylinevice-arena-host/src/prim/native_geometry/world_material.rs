@@ -427,7 +427,11 @@ impl EffectCatalogue for OwnedEffects {
         }
         // Address match only; the handle is never read.
         match native_pass_identity(image, handle) {
-            Some((owner, _, _, o)) if owner == name && o == ordinal => {}
+            Some((owner, ref pass_ready, e, o))
+                if owner == name
+                    && e == entry.ordinal
+                    && o == ordinal
+                    && Arc::ptr_eq(pass_ready, &readiness) => {}
             other => {
                 let other = other.map(|(n, _, e, o)| (n, e, o));
                 return skip(
@@ -490,6 +494,9 @@ pub(crate) enum MaterialOp {
 
 #[derive(Clone)]
 pub(crate) struct MaterialPlan<R> {
+    /// Binding's exact effect publication namespace/address, not just its name.
+    pub image: usize,
+    pub effect: usize,
     pub name: &'static str,
     pub readiness: R,
     pub effect_ordinal: usize,
@@ -812,6 +819,8 @@ pub(crate) fn plan_material<M: TitleMemory, C: EffectCatalogue>(
         }
     }
     Ok(MaterialPlan {
+        image,
+        effect,
         name,
         readiness: resolved.readiness,
         effect_ordinal: resolved.effect_ordinal,

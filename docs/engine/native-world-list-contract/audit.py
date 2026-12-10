@@ -112,7 +112,23 @@ def main():
         for r in e2: assert reloc[int(r['vtable'],16)+0x30] == int(r['target'],16),r
         assert reloc[0x0A34C8C0+0x148] == reloc[0x0A38C928+0x148] == 0x12D0
         assert data(0x12D0,1)==b'\xc3'
+        # Constructor-joined follow-up facts. These address points, not nearby
+        # relocation cells, are written into the actual child/config objects.
+        for at, target in {
+            0x0A1C60F0: 0x0673A640, 0x0A1C6100: 0x06738BD0,
+            0x0A34CE68: 0x00011550, 0x0A34CEE8: 0x0617AFC0,
+            0x0A2603C8+0x108: 0x07D09830,
+            0x0A38AA80+0x108: 0x07D09BA0,
+            0x0A38AF20+0x108: 0x00CFAB70,
+            0x0A38B6A0+0x108: 0x00CFAB30,
+            0x0A38B820+0x108: 0x00CFAB30,
+        }.items():
+            assert reloc[at] == target, (hex(at), hex(target))
         byte_claims = {
+            0x0672F852:'48b80100000030000000',
+            0x06738BD0:'488b461048894708c3',
+            0x0673A640:'8b058e5ba105c3',
+            0x0851FD64:'4181fe9a000000', 0x0851FD7B:'beff000000',
             0x044960C0:'cd41c3', 0x0851FD27:'478b2499', 0x0851FD2E:'473924b8',
             0x0851FD32:'740b', 0x0851FD3C:'41b7ff',
             0x0851FD43:'47883c13', 0x0851FD47:'410f95c7',
