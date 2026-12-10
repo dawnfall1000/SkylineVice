@@ -125,8 +125,9 @@ pub(crate) struct Idiom {
     pub save: usize,
     pub select: usize,
     pub steps: [usize; 4],
-    pub perm: usize,
-    pub combine: usize,
+    /// Wave64 only: the permlanex16 and the half combine (Wave32 reads lanes 15/31 of the row results).
+    pub perm: Option<usize>,
+    pub combine: Option<usize>,
     pub restore: usize,
     pub reads: [usize; 2],
     pub sop: usize,
@@ -137,11 +138,12 @@ pub(crate) struct Idiom {
     /// mask M (tiled_lighting: whole-quad EXEC & exact mask) makes R = op over SAVE & M: lanes in M still see a set
     /// containing themselves; lanes in SAVE & !M (helper lanes there) see a partition-dependent R (reported).
     pub mask: u32,
+    pub wave32: bool,
 }
 
 type Refusal = (usize, String);
 
-fn neutral_scalar(i: &Inst, save_dst: u32) -> bool {
+fn neutral_scalar(i: &Inst, save_dst: u32, w32: bool) -> bool {
     if matches!(i.name, "s_waitcnt" | "s_waitcnt_vscnt" | "s_waitcnt_vmcnt" | "s_waitcnt_lgkmcnt" | "s_waitcnt_expcnt" | "s_nop") {
         return true;
     }
@@ -149,7 +151,10 @@ fn neutral_scalar(i: &Inst, save_dst: u32) -> bool {
         return false;
     }
     let Some(a) = access(i) else { return false };
-    ![save_dst, save_dst + 1, EXEC, EXEC + 1].iter().any(|&r| a.reads_s(r) || a.writes_s(r))
+    // the saved mask may be read (TL underwater 0x2898 `s_and_b32 s15, vcc_lo, s15` builds the next idiom's select
+    // mask from SAVE); it must not be written, and EXEC (the whole wave inside the window) is neither read nor written
+    let (saved, exec): (&[u32], &[u32]) = if w32 { (&[save_dst], &[EXEC]) } else { (&[save_dst, save_dst + 1], &[EXEC, EXEC + 1]) };
+    !saved.iter().any(|&r| a.writes_s(r)) && !exec.iter().any(|&r| a.reads_s(r) || a.writes_s(r))
 }
 
 fn vgpr(raw: u32) -> Option<u32> {
@@ -200,8 +205,23 @@ fn successors(cfg: &Cfg, block_of: &[usize], prog: &Program, idx: usize) -> Vec<
     }
 }
 
+/// `regs::access` reads a VOP lane-mask operand as an SGPR pair; in a Wave32 program the mask is one SGPR, so the
+/// high register (`m + 1`, VCC_HI for the implicit VCC) is not read by it.
+fn wave32_mask_high_only(i: &Inst, r: u32) -> bool {
+    if i.name != "v_cndmask_b32" || r == 0 {
+        return false;
+    }
+    let mask = match i.enc {
+        Enc::VOP2 => crate::ctx::VCC,
+        Enc::VOP3 => i.vop3_src_raw(2),
+        _ => return false,
+    };
+    let other = |k: usize| i.enc == Enc::VOP3 && i.vop3_src_raw(k) == r;
+    mask + 1 == r && !other(0) && !other(1) && !(i.enc == Enc::VOP2 && i.w[0] & 0x1ff == r)
+}
+
 /// Every CFG path from `from` (inclusive) writes register `r` before reading it (or ends).
-fn dead_from(prog: &Program, cfg: &Cfg, block_of: &[usize], from: Vec<usize>, vector: bool, r: u32) -> Result<(), usize> {
+fn dead_from(prog: &Program, cfg: &Cfg, block_of: &[usize], from: Vec<usize>, vector: bool, r: u32, w32: bool) -> Result<(), usize> {
     let mut seen = std::collections::HashSet::new();
     let mut work = from;
     while let Some(idx) = work.pop() {
@@ -217,7 +237,7 @@ fn dead_from(prog: &Program, cfg: &Cfg, block_of: &[usize], from: Vec<usize>, ve
             let w1 = i.w[1];
             (reads, writes) = if i.name == "ds_read_addtid_b32" { (false, w1 >> 24 & 0xff == r) } else { (w1 >> 8 & 0xff == r, false) };
         }
-        if reads {
+        if reads && !(w32 && !vector && wave32_mask_high_only(i, r)) {
             return Err(idx);
         }
         if writes {
@@ -238,20 +258,55 @@ fn block_map(prog: &Program, cfg: &Cfg) -> Vec<usize> {
     m
 }
 
+/// Wave size of a saveexec that starts the idiom: `Some(true)` = Wave32 (`_b32`), `Some(false)` = Wave64.
+fn saveexec_form(i: &Inst) -> Option<bool> {
+    match (i.name, i.enc) {
+        ("s_orn2_saveexec_b64", Enc::SOP1) => Some(false),
+        ("s_orn2_saveexec_b32", Enc::SOP1) => Some(true),
+        _ => None,
+    }
+}
+
+/// The saveexec source makes EXEC all lanes: `exec | ~exec`, or `S | ~exec` where S holds the current EXEC: the
+/// last write of EXEC or S in the block is `s_mov exec, S` (the previous idiom's restore `s_mov exec, vcc`, or
+/// `s_mov_b32 exec_lo, vcc_hi` / `s_mov_b64 exec, s[12:13]` in PSSpotLightAtmosphericVolumetric / FogCompositeTemporal).
+fn whole_wave_source(prog: &Program, block_first: usize, save: usize, _d: u32) -> bool {
+    let src = prog.ins[save].w[0] & 0xff;
+    if src == EXEC {
+        return true;
+    }
+    if src >= 106 && src != crate::ctx::VCC && src != crate::ctx::VCC + 1 {
+        return false;
+    }
+    let wide = prog.ins[save].name.ends_with("_b64");
+    for k in (block_first..save).rev() {
+        let i = &prog.ins[k];
+        let Some(a) = access(i) else { return false };
+        if a.writes_s(EXEC) || a.writes_s(src) || (wide && a.writes_s(src + 1)) {
+            let mov = if wide { "s_mov_b64" } else { "s_mov_b32" };
+            return i.name == mov && i.enc == Enc::SOP1 && i.sdst7() == EXEC && i.w[0] & 0xff == src;
+        }
+    }
+    false
+}
+
 /// All idiom candidates of `prog`: `Ok` = recognized and proven, `Err((idx, why))` = it starts like the idiom
 /// (whole-wave saveexec, select, DPP row_shr:1) but some part is not the proven shape.
 pub(crate) fn find(prog: &Program, cfg: &Cfg) -> Vec<Result<Idiom, Refusal>> {
     let block_of = block_map(prog, cfg);
     let mut out = vec![];
     for (save, i) in prog.ins.iter().enumerate() {
-        if i.name != "s_orn2_saveexec_b64" || i.enc != Enc::SOP1 || i.w[0] & 0xff != EXEC || block_of[save] == usize::MAX {
+        let Some(w32) = saveexec_form(i) else { continue };
+        if block_of[save] == usize::MAX {
             continue;
         }
         let d = i.sdst7();
         // candidate: the next vector instruction is a cndmask and the one after it a row_shr:1 DPP op
-        let block_end = cfg.blocks[block_of[save]].last;
-        let mut vec_ins = (save + 1..=block_end).filter(|&k| !neutral_scalar(&prog.ins[k], d));
-        let (Some(select), Some(step0)) = (vec_ins.next(), vec_ins.next()) else { continue };
+        let block = &cfg.blocks[block_of[save]];
+        let Some(select) = (save + 1..=block.last).find(|&k| !neutral_scalar(&prog.ins[k], d, w32) && !foreign_readlane(&prog.ins[k], u32::MAX, d)) else { continue };
+        let sel = &prog.ins[select];
+        let acc = if sel.enc == Enc::VOP3 { sel.w[0] & 0xff } else { (sel.w[0] >> 17) & 0xff };
+        let Some(step0) = (select + 1..=block.last).find(|&k| !neutral_scalar(&prog.ins[k], d, w32) && !foreign_readlane(&prog.ins[k], acc, d)) else { continue };
         let s0 = &prog.ins[step0];
         let looks = prog.ins[select].name == "v_cndmask_b32"
             && RedOp::of_vector(s0.name).is_some()
@@ -261,32 +316,61 @@ pub(crate) fn find(prog: &Program, cfg: &Cfg) -> Vec<Result<Idiom, Refusal>> {
         if !looks {
             continue;
         }
-        out.push(match_at(prog, cfg, &block_of, save, select).map_err(|(at, why)| (at, format!("wave reduction idiom @{:#x}: {why}", prog.ins[save].pc))));
+        let m = if whole_wave_source(prog, block.first, save, d) {
+            match_at(prog, cfg, &block_of, save, select, w32)
+        } else {
+            Err((save, "saveexec source does not make EXEC the whole wave".to_string()))
+        };
+        out.push(m.map_err(|(at, why)| (at, format!("wave reduction idiom @{:#x}: {why}", prog.ins[save].pc))));
     }
     out
 }
 
-fn match_at(prog: &Program, cfg: &Cfg, block_of: &[usize], save: usize, select: usize) -> Result<Idiom, Refusal> {
+/// A constant-lane exchange of another VGPR inside this idiom's whole-wave window: a previous idiom's
+/// `v_readlane_b32` (Wave32 tiled_lighting interleaving) or a scalar spill `v_writelane_b32` (tiled_lighting
+/// 0x2100..0x2110). Both ignore EXEC, so the whole-wave EXEC does not change them; they touch neither acc, the
+/// saved mask nor EXEC.
+fn foreign_readlane(i: &Inst, acc: u32, d: u32) -> bool {
+    if i.enc != Enc::VOP3 || i.w[0] & 0xff00 != 0 || i.w[1] >> 27 != 0 || constant(i, i.vop3_src_raw(1)).is_none() {
+        return false;
+    }
+    match i.name {
+        "v_readlane_b32" => {
+            i.vop3_src_raw(0) != 256 + acc && vgpr(i.vop3_src_raw(0)).is_some() && i.w[0] & 0xff != d && i.w[0] & 0xff < 106
+        }
+        "v_writelane_b32" => {
+            i.w[0] & 0xff != acc && matches!(src9(i.vop3_src_raw(0), i.lit()), Ok(Src::S(s)) if s != d && s < 106)
+        }
+        _ => false,
+    }
+}
+
+fn match_at(prog: &Program, cfg: &Cfg, block_of: &[usize], save: usize, select: usize, w32: bool) -> Result<Idiom, Refusal> {
     let ins = &prog.ins;
     let d = ins[save].sdst7();
-    if d % 2 != 0 || d > 106 {
+    if w32 {
+        if d > 107 {
+            return Err((save, format!("saved mask s{d} is not an SGPR")));
+        }
+    } else if d % 2 != 0 || d > 106 {
         return Err((save, format!("saved mask s{d} is not an SGPR pair")));
     }
     let block_end = cfg.blocks[block_of[save]].last;
-    // ---- whole-wave window: save .. restore, only idiom vector instructions and neutral scalars
-    let mut window = (select..=block_end).filter(|&k| !neutral_scalar(&ins[k], d));
     // select
     let sel = &ins[select];
+    let mask_ok = |m: u32| if w32 { m <= 107 } else { m % 2 == 0 && m <= crate::ctx::VCC };
     let (identity_raw, x_raw, acc, mask) = match sel.enc {
         Enc::VOP2 => (sel.w[0] & 0x1ff, 256 + ((sel.w[0] >> 9) & 0xff), (sel.w[0] >> 17) & 0xff, crate::ctx::VCC),
-        // r388: the tiled_lighting form selects on another lane-mask pair (`s_and_b64 M, exec, s[exact]`, i.e. the
+        // r388: the tiled_lighting / cable form selects on another lane mask (`s_and M, exec, live`, i.e. the
         // non-helper lanes of the whole-quad EXEC) instead of the saved EXEC; see `Idiom::mask`
-        Enc::VOP3 if sel.w[0] & 0xff00 == 0 && sel.w[1] >> 29 == 0 && sel.vop3_src_raw(2) % 2 == 0 && sel.vop3_src_raw(2) <= crate::ctx::VCC => {
+        Enc::VOP3 if sel.w[0] & 0xff00 == 0 && sel.w[1] >> 29 == 0 && mask_ok(sel.vop3_src_raw(2)) => {
             (sel.vop3_src_raw(0), sel.vop3_src_raw(1), sel.w[0] & 0xff, sel.vop3_src_raw(2))
         }
-        _ => return Err((select, "select is not v_cndmask_b32 acc, ID, X on an SGPR-pair lane mask".to_string())),
+        _ => return Err((select, "select is not v_cndmask_b32 acc, ID, X on an SGPR lane mask".to_string())),
     };
-    let _ = window.next();
+    // ---- whole-wave window: save .. restore, only idiom vector instructions, neutral scalars and other idioms'
+    // constant-lane readlanes
+    let mut window = (select + 1..=block_end).filter(|&k| !neutral_scalar(&ins[k], d, w32) && !foreign_readlane(&ins[k], acc, d));
     let Some(identity) = constant(sel, identity_raw) else {
         return Err((select, "select identity is not a constant".into()));
     };
@@ -305,49 +389,57 @@ fn match_at(prog: &Program, cfg: &Cfg, block_of: &[usize], save: usize, select: 
     if identity != op.identity() {
         return Err((select, format!("select identity {identity:#x} is not the {} identity {:#x}", op.label(), op.identity())));
     }
-    let Some(perm) = window.next() else { return Err((block_end, "no permlanex16".into())) };
-    let p = &ins[perm];
-    let perm_dst = p.w[0] & 0xff;
-    if p.name != "v_permlanex16_b32" || p.enc != Enc::VOP3 || p.w[0] & 0xe700 != 0 || p.w[1] >> 27 != 0
-        || p.vop3_src_raw(0) != 256 + acc
-        || constant(p, p.vop3_src_raw(1)) != Some(u32::MAX)
-        || constant(p, p.vop3_src_raw(2)) != Some(u32::MAX)
-        || perm_dst == acc
-    {
-        return Err((perm, format!("expected v_permlanex16_b32 P, v{acc}, -1, -1")));
-    }
-    let Some(combine) = window.next() else { return Err((block_end, "no half combine".into())) };
-    let c = &ins[combine];
-    let srcs = match c.enc {
-        Enc::VOP2 if c.w[0] & 0x1ff < 512 && c.w[0] & 0x1ff != 250 && c.w[0] & 0x1ff != 249 => Some(((c.w[0] & 0x1ff), 256 + ((c.w[0] >> 9) & 0xff), (c.w[0] >> 17) & 0xff)),
-        Enc::VOP3 if c.w[0] & 0xff00 == 0 && c.w[1] >> 29 == 0 => Some((c.vop3_src_raw(0), c.vop3_src_raw(1), c.w[0] & 0xff)),
-        _ => None,
-    };
-    let ok = c.name == op.vector()
-        && srcs.is_some_and(|(a, b, dst)| dst == acc && ((a == 256 + acc && b == 256 + perm_dst) || (b == 256 + acc && a == 256 + perm_dst)));
-    if !ok {
-        return Err((combine, format!("expected {} v{acc}, v{acc}, v{perm_dst}", op.vector())));
+    // Wave64: the two 16-lane rows of each half meet through permlanex16 + combine; Wave32: lanes 15 and 31
+    // already hold the two row results
+    let mut cross = None;
+    if !w32 {
+        let Some(perm) = window.next() else { return Err((block_end, "no permlanex16".into())) };
+        let p = &ins[perm];
+        let perm_dst = p.w[0] & 0xff;
+        if p.name != "v_permlanex16_b32" || p.enc != Enc::VOP3 || p.w[0] & 0xe700 != 0 || p.w[1] >> 27 != 0
+            || p.vop3_src_raw(0) != 256 + acc
+            || constant(p, p.vop3_src_raw(1)) != Some(u32::MAX)
+            || constant(p, p.vop3_src_raw(2)) != Some(u32::MAX)
+            || perm_dst == acc
+        {
+            return Err((perm, format!("expected v_permlanex16_b32 P, v{acc}, -1, -1")));
+        }
+        let Some(combine) = window.next() else { return Err((block_end, "no half combine".into())) };
+        let c = &ins[combine];
+        let srcs = match c.enc {
+            Enc::VOP2 if c.w[0] & 0x1ff < 512 && c.w[0] & 0x1ff != 250 && c.w[0] & 0x1ff != 249 => Some(((c.w[0] & 0x1ff), 256 + ((c.w[0] >> 9) & 0xff), (c.w[0] >> 17) & 0xff)),
+            Enc::VOP3 if c.w[0] & 0xff00 == 0 && c.w[1] >> 29 == 0 => Some((c.vop3_src_raw(0), c.vop3_src_raw(1), c.w[0] & 0xff)),
+            _ => None,
+        };
+        let ok = c.name == op.vector()
+            && srcs.is_some_and(|(a, b, dst)| dst == acc && ((a == 256 + acc && b == 256 + perm_dst) || (b == 256 + acc && a == 256 + perm_dst)));
+        if !ok {
+            return Err((combine, format!("expected {} v{acc}, v{acc}, v{perm_dst}", op.vector())));
+        }
+        cross = Some((perm, combine, perm_dst));
     }
     let Some(restore) = window.next() else { return Err((block_end, "EXEC is not restored in the block".into())) };
     let r = &ins[restore];
-    if !(r.name == "s_mov_b64" && r.enc == Enc::SOP1 && r.sdst7() == EXEC && r.w[0] & 0xff == d) {
-        return Err((restore, format!("vector instruction inside the whole-wave window (expected s_mov_b64 exec, s{d})")));
+    let mov = if w32 { "s_mov_b32" } else { "s_mov_b64" };
+    if !(r.name == mov && r.enc == Enc::SOP1 && r.sdst7() == EXEC && r.w[0] & 0xff == d) {
+        return Err((restore, format!("vector instruction inside the whole-wave window (expected {mov} exec, s{d})")));
     }
-    // ---- readlanes of lanes 31 and 63 (any order w.r.t. the restore), nothing else touches acc meanwhile
+    // ---- readlanes of the two half/row results (any order w.r.t. the restore), matched by data flow: nothing
+    // else touches acc or the read SGPRs meanwhile (a following idiom may be interleaved)
+    let lanes = if w32 { [15, 31] } else { [31, 63] };
+    let chain_end = cross.map_or(steps[3], |c| c.1);
     let mut reads = [usize::MAX; 2];
     let mut sdst = [0u32; 2];
-    let mut at = combine + 1;
+    let mut at = chain_end + 1;
     while reads.contains(&usize::MAX) {
         if at > block_end {
-            return Err((block_end, format!("readlanes 31/63 of v{acc} not found in the block")));
+            return Err((block_end, format!("readlanes {}/{} of v{acc} not found in the block", lanes[0], lanes[1])));
         }
         let i = &ins[at];
         if i.name == "v_readlane_b32" && i.enc == Enc::VOP3 && i.vop3_src_raw(0) == 256 + acc {
             let lane = constant(i, i.vop3_src_raw(1));
-            let slot = match lane {
-                Some(31) => 0,
-                Some(63) => 1,
-                _ => return Err((at, format!("readlane of v{acc} at lane {lane:?}, not 31/63"))),
+            let Some(slot) = lane.and_then(|l| lanes.iter().position(|&x| x == l)) else {
+                return Err((at, format!("readlane of v{acc} at lane {lane:?}, not {}/{}", lanes[0], lanes[1])));
             };
             if i.w[0] & 0xff00 != 0 || i.w[1] >> 27 != 0 || i.w[0] & 0xff > 105 || reads[slot] != usize::MAX {
                 return Err((at, "readlane modifiers, destination or repeated lane".into()));
@@ -383,16 +475,18 @@ fn match_at(prog: &Program, cfg: &Cfg, block_of: &[usize], save: usize, select: 
     let fold = s.sdst7();
     for &sr in &sdst {
         if sr != fold {
-            dead_from(prog, cfg, block_of, after(sop), false, sr)
+            dead_from(prog, cfg, block_of, after(sop), false, sr, w32)
                 .map_err(|k| (k, format!("readlane SGPR s{sr} is read after the combine at {:#x}", ins[k].pc)))?;
         }
     }
-    dead_from(prog, cfg, block_of, after(last_read), true, acc)
+    dead_from(prog, cfg, block_of, after(last_read), true, acc, w32)
         .map_err(|k| (k, format!("reduction VGPR v{acc} is read after the readlanes at {:#x}", ins[k].pc)))?;
-    // the permlane destination (often the selected value's register) holds a cross-lane value afterwards
-    dead_from(prog, cfg, block_of, after(combine), true, perm_dst)
-        .map_err(|k| (k, format!("permlane destination v{perm_dst} is read after the idiom at {:#x}", ins[k].pc)))?;
-    Ok(Idiom { save, select, steps, perm, combine, restore, reads, sop, op, acc, sdst, mask })
+    if let Some((_, combine, perm_dst)) = cross {
+        // the permlane destination (often the selected value's register) holds a cross-lane value afterwards
+        dead_from(prog, cfg, block_of, after(combine), true, perm_dst, w32)
+            .map_err(|k| (k, format!("permlane destination v{perm_dst} is read after the idiom at {:#x}", ins[k].pc)))?;
+    }
+    Ok(Idiom { save, select, steps, perm: cross.map(|c| c.0), combine: cross.map(|c| c.1), restore, reads, sop, op, acc, sdst, mask, wave32: w32 })
 }
 
 /// Rewrite every recognized idiom of `prog` (see the module docs). Returns the notes, or the first refused
@@ -410,7 +504,7 @@ pub(crate) fn rewrite(prog: &mut Program) -> Result<Vec<String>> {
     }
     for f in found {
         let m = f.unwrap();
-        for k in m.steps.into_iter().chain([m.perm, m.combine]) {
+        for k in m.steps.into_iter().chain(m.perm).chain(m.combine) {
             let i = prog.ins[k];
             prog.ins[k] = crate::decode::Inst { pc: i.pc, enc: Enc::SOPP, op: 0, nw: i.nw, name: "s_nop", w: [0xbf80_0000, 0, 0, 0, 0] };
         }
@@ -420,10 +514,13 @@ pub(crate) fn rewrite(prog: &mut Program) -> Result<Vec<String>> {
             i.w[4] = m.op.code();
         }
         let d = prog.ins[m.save].sdst7();
-        let over = if m.mask == d { String::new() } else { format!(", select mask s{} is not the saved EXEC s{d}: lanes of SAVE outside it see a partition-dependent result", m.mask) };
+        // orchestrator (r388 follow-up): M = exec & the pre-WQM live mask (spilled projected mask) is the
+        // non-helper active set; the projected EXEC model computes that bit per invocation
+        let over = if m.mask == d { String::new() } else { format!(", select mask s{} instead of the saved EXEC s{d}: reduction over SAVE & s{}", m.mask, m.mask) };
         notes.push(format!(
-            "wave reduction idiom @{:#x} {} -> subgroup {} Reduce of v{} into s{}/s{} (partition-independent consumer at {:#x}{over})",
+            "wave reduction idiom @{:#x}{} {} -> subgroup {} Reduce of v{} into s{}/s{} (partition-independent consumer at {:#x}{over})",
             prog.ins[m.save].pc,
+            if m.wave32 { " (Wave32)" } else { "" },
             m.op.vector(),
             m.op.label(),
             m.acc,
@@ -437,8 +534,8 @@ pub(crate) fn rewrite(prog: &mut Program) -> Result<Vec<String>> {
 
 /// The program contains a recognizer candidate (cheap pre-check for the retry in `driver`).
 pub(crate) fn has_candidate(prog: &Program) -> bool {
-    prog.ins.iter().any(|i| i.name == "s_orn2_saveexec_b64")
-        && prog.ins.iter().any(|i| i.name == "v_permlanex16_b32")
+    prog.ins.iter().any(|i| saveexec_form(i).is_some())
+        && prog.ins.iter().any(|i| i.dpp_sdwa().is_some_and(|(tag, ctl)| tag == 250 && (ctl >> 8) & 0x1ff == 0x111))
 }
 
 /// Lower one synthetic readlane: SGPR := subgroup reduction of the selected value. Every invocation running the
@@ -544,6 +641,62 @@ mod tests {
         assert_eq!(recognized(&w)[0].as_ref().unwrap().op, RedOp::Or);
     }
 
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x1fb0..0x2088, verbatim: two interleaved Wave32 idioms
+    /// (UMin of v8 on s10 = exec & live, UMax of v5 on s11 started by `s_orn2_saveexec_b32 vcc_lo, vcc_lo` while
+    /// the first idiom's readlanes 15/31 and s_min_u32 s16 run inside its whole-wave window).
+    const TL_MINMAX: [u32; 55] = [
+        0x870a0b7e, 0x870b0b7e, 0x02000300, 0xbeea407e, 0xb03c01b6, 0xd5010008, 0x002a08c1, 0x923d8c8c, 0xf4081100,
+        0xfa000010, 0xf4081201, 0xfa000000, 0xf4081301, 0xfa0000a0, 0x261010fa, 0xff011108, 0xf4081401, 0xfa0001b0,
+        0xf4081501, 0xfa0001e0, 0xf4081602, 0xfa000030, 0x261010fa, 0xff011208, 0x261010fa, 0xff011408, 0x261010fa,
+        0xff011808, 0xbefe036a, 0xbf800000, 0xbeea406a, 0xd5010005, 0x002e0a80, 0xd7600000, 0x00011f08, 0xd7600001,
+        0x00013f08, 0x280a0afa, 0xff011105, 0x83900100, 0x280a0afa, 0xff011205, 0x280a0afa, 0xff011405, 0x280a0afa,
+        0xff011805, 0xbefe036a, 0x7d86005f, 0x4a020008, 0xd7600006, 0x00011f05, 0xd7600007, 0x00013f05, 0x02760300,
+        0x84890706,
+    ];
+    /// Same program 0x20f4..0x2158: Wave32 Or idiom with scalar spill writelanes inside the whole-wave window.
+    const TL_OR: [u32; 26] = [
+        0x8706007e, 0xbeea407e, 0x8f008510, 0xd761001a, 0x00012200, 0xd761001a, 0x00010a2c, 0xd761001a, 0x00012001,
+        0xbf8c3f70, 0xd5010004, 0x001a7880, 0x380808fa, 0xff011104, 0x380808fa, 0xff011204, 0x380808fa, 0xff011404,
+        0x380808fa, 0xff011804, 0xbefe036a, 0xd7600000, 0x00011f04, 0xd7600001, 0x00013f04, 0x88060100,
+    ];
+
+    #[test]
+    fn tiled_lighting_wave32_interleaved_windows_are_recognized() {
+        let mut w = TL_MINMAX.to_vec();
+        w.push(END);
+        let found = recognized(&w);
+        assert_eq!(found.len(), 2, "{found:?}");
+        let a = found[0].as_ref().unwrap_or_else(|e| panic!("{e:?}"));
+        let b = found[1].as_ref().unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(a.wave32 && b.wave32 && a.perm.is_none());
+        assert_eq!((a.op, a.acc, a.sdst, a.mask), (RedOp::UMin, 8, [0, 1], 10));
+        assert_eq!((b.op, b.acc, b.sdst, b.mask), (RedOp::UMax, 5, [6, 7], 11));
+        let mut p = prog(&w);
+        let notes = rewrite(&mut p).unwrap();
+        assert!(notes.iter().all(|n| n.contains("(Wave32)")), "{notes:?}");
+        assert_eq!(p.ins.iter().filter(|i| i.name == NAME).count(), 4);
+        assert!(!p.ins.iter().any(|i| i.dpp_sdwa().is_some()));
+    }
+
+    #[test]
+    fn tiled_lighting_wave32_or_with_spill_writelanes_is_recognized() {
+        let mut w = TL_OR.to_vec();
+        w.push(END);
+        let found = recognized(&w);
+        let m = found[0].as_ref().unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!((m.op, m.acc, m.sdst, m.mask), (RedOp::Or, 4, [0, 1], 6));
+    }
+
+    #[test]
+    fn saveexec_source_must_hold_the_current_exec() {
+        // second idiom's `s_orn2_saveexec_b32 vcc_lo, vcc_lo` without the preceding `s_mov_b32 exec_lo, vcc_lo`
+        let mut w = TL_MINMAX.to_vec();
+        w[28] = 0xbf80_0000; // restore of the first idiom -> s_nop: both idioms now refused
+        w.push(END);
+        let found = recognized(&w);
+        assert!(found.iter().any(|f| f.as_ref().is_err_and(|e| e.1.contains("does not make EXEC the whole wave"))), "{found:?}");
+    }
+
     #[test]
     fn cable_select_on_another_mask_is_recognized_and_flagged() {
         // PS_Cable 0xff4..0x1060: v_cndmask_b32 v12, -1, v5, s[36:37] (VOP3 0x101; s36 = exec & exact mask)
@@ -554,7 +707,7 @@ mod tests {
         let m = found[0].as_ref().unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!((m.op, m.mask), (RedOp::UMin, 36));
         let notes = rewrite(&mut prog(&w)).unwrap();
-        assert!(notes[0].contains("select mask s36 is not the saved EXEC s106"), "{}", notes[0]);
+        assert!(notes[0].contains("select mask s36 instead of the saved EXEC s106"), "{}", notes[0]);
     }
 
     #[test]

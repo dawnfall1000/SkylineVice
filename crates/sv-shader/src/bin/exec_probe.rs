@@ -3,8 +3,11 @@ use sv_shader::api::Stage;
 use sv_shader::decode::decode_program_general;
 fn main() -> anyhow::Result<()> {
     let mut a = std::env::args().skip(1);
-    let stage = match a.next().as_deref() {
-        Some("ps") => Stage::Pixel,
+    let kind = a.next();
+    // r388: `ps32` = a Wave32 pixel program (the retail Wave32 register state lower_all derives)
+    let wave32 = kind.as_deref() == Some("ps32");
+    let stage = match kind.as_deref() {
+        Some("ps") | Some("ps32") => Stage::Pixel,
         Some("cs") => Stage::Compute,
         _ => Stage::Vertex,
     };
@@ -20,7 +23,7 @@ fn main() -> anyhow::Result<()> {
                 Err(e) => println!("{f}\tREDUCE-REFUSED\t{e:#}"),
             }
         }
-        match sv_shader::wave::prove_why(stage, false, &p) {
+        match sv_shader::wave::prove_why(stage, wave32, &p) {
             Ok(()) => println!("{f}\tPROVEN"),
             Err(e) => println!("{f}\tREFUSED\t{e}"),
         }
