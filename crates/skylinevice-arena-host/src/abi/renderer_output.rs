@@ -28,6 +28,8 @@ use sv_quality::overlay::{OutputDesc, Overlay, Target, VulkanContext};
 #[path = "startup_overlay_mount.rs"]
 mod startup_overlay_mount;
 use startup_overlay_mount::MountedOverlay;
+#[path = "startup_debug_view.rs"]
+mod startup_debug_view;
 #[path = "startup_title_png.rs"]
 mod startup_title_png;
 #[path = "startup_trace_image.rs"]
@@ -555,7 +557,15 @@ impl RendererOutput {
                 primary.access == vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
                 "recorded primary does not have the expected color attachment access"
             );
-            let (extent, _, _) = self.settings();
+            let (extent, primary_format, _) = self.settings();
+            // Opt-in SKYLINEVICE_DEBUG_VIEW: replace the primary by one scene target
+            // (before the overlay, which composites on top; before PNG and window).
+            if regular_frame {
+                unsafe {
+                    startup_debug_view::record(&self.device, commands, frame, &primary,
+                        primary_format, extent, title_image)
+                };
+            }
             // The final title store is already recorded; LOAD composites onto this
             // exact acquired image and leaves its attachment layout unchanged.
             let overlay_recorded = if let Some(overlay) = self.overlay.as_mut() {
@@ -855,7 +865,7 @@ pub(crate) fn create_output(
             output._primary.image_usage() | vk::ImageUsageFlags::TRANSFER_SRC
         } else {
             output._primary.image_usage()
-        };
+        } | startup_debug_view::primary_usage();
         let storage_companion = usage.contains(vk::ImageUsageFlags::STORAGE);
         let mut features = vk::FormatFeatureFlags::COLOR_ATTACHMENT;
         if storage_companion {
@@ -864,6 +874,7 @@ pub(crate) fn create_output(
         if output.windowed {
             features |= vk::FormatFeatureFlags::TRANSFER_SRC | vk::FormatFeatureFlags::BLIT_SRC;
         }
+        features |= startup_debug_view::primary_features();
         ensure!(
             instance
                 .get_physical_device_format_properties(pool.physical, format)
