@@ -1,0 +1,5 @@
+effect	effect_ordinal	technique	selector	variation	pass	family	ordinal	program	key	header_fnv	code_fnv	code_len	local
+rtdirectionalshadows	315	RTDistantShadow	0	4	4	5	1143	rtdirectionalshadows:CS_RTDistantShadowFinalUpsample_884d28d3_Wrapped	9b84ae3413c666ee	575f1c0732453947	fd1b36554c1cc527	1664	8x4x1
+rtdirectionalshadows	315	RTDistantShadow	0	5	5	5	1144	rtdirectionalshadows:CS_RTDistantShadowFinalCopy_884d28d3_Wrapped	6042ea95ac8e563d	ecc79e8dc831fb11	924bcd1e98e07aef	976	8x4x1
+rtdirectionalshadows_bvh8	316	RTDistantShadow	0	4	4	5	1143	rtdirectionalshadows:CS_RTDistantShadowFinalUpsample_884d28d3_Wrapped	9b84ae3413c666ee	575f1c0732453947	fd1b36554c1cc527	1664	8x4x1
+rtdirectionalshadows_bvh8	316	RTDistantShadow	0	5	5	5	1144	rtdirectionalshadows:CS_RTDistantShadowFinalCopy_884d28d3_Wrapped	6042ea95ac8e563d	ecc79e8dc831fb11	924bcd1e98e07aef	976	8x4x1
