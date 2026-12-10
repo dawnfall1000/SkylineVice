@@ -680,6 +680,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + FRAME_COMPUTE_COPIES  # r382 0318D693 queued frame compute copies (was stamp ArenaAttachAnchor1353); append only
         + RENDER_PHASE_CUTS  # r409 Begin/EndRenderPhaseJob 011F6070/011F61E0 entry cuts; append only
         + RENDERER_CONTEXT_CUTS  # r415 011F5120/011E0630/0196D630 renderer-context entry cuts; append only
+        + (b"skylinevice_publish_fxdb_cbuffer_registry",)  # r418 FxdbCbRecordRegistry E3F5100 stock replay; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1219,6 +1220,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     jump(full_effect, pe_sym("ArenaAttachSite232"), b"\xe8")  # both results close the original stream exactly once
     code.extend(bytes.fromhex("84db"))
     jump(full_effect, pe_sym("reference___stack_chk_guard_8548045"), b"\x0f\x84")
+    # r418: replay the stock FxdbCbRecordRegistry (E3F5100) record loops of this
+    # mount on this loader thread (title allocator [fs:-0x140]) before
+    # 0654D070 reaches PrepareRetailFullReadyRotatingConstantBuffer. A refusal
+    # is the stock INT 41 of the conflicting-duplicate/unresolved paths.
+    emit_rip(full_effect, b"\x48\x8d\x3d", 0)
+    code.extend(bytes.fromhex("be01000000"))
+    emit_rip(full_effect, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_fxdb_cbuffer_registry"))
+    code.extend(bytes.fromhex("84c07504cd410f0b"))
     code.extend(bytes.fromhex("31ffbe64000000"))
     emit_rip(full_effect, b"\xff\x15", pe_sym("EffectDatabaseLoadProgressCallback"))  # original terminal progress callback
     jump(full_effect, pe_sym("reference___stack_chk_guard_8548045"))
@@ -1252,6 +1261,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_decode_startup_effect_stream"))
     code.extend(b"\x84\xc0")
     jump(fxdb_read_thunk, pe_sym("ArenaAttachSite240"), b"\x0f\x84")  # original buffer cleanup/false return
+    # r418: init-FXDB records of FxdbCbRecordRegistry (E3F5100), stock order, on
+    # this loader thread. Before the semantic publication: the full FXDB load
+    # (mode 1, possibly on another thread) refuses without that init owner, so
+    # every init record is inserted before any full record (stock order).
+    emit_rip(fxdb_read_thunk, b"\x48\x8d\x3d", 0)
+    code.extend(bytes.fromhex("31f6"))
+    emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_fxdb_cbuffer_registry"))
+    code.extend(bytes.fromhex("84c07504cd410f0b"))
     emit_rip(fxdb_read_thunk, b"\x48\x8d\x3d", 0)  # relocated image base for the original seeds
     emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_effect_semantics"))
     code.extend(b"\x84\xc0")

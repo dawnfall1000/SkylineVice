@@ -115,6 +115,8 @@ mod startup_ampr_exports;
 pub(crate) mod startup_scene_retire;
 #[path = "abi/startup_archive_mount.rs"]
 mod startup_archive_mount;
+#[path = "abi/startup_fxdb_cbuffer_registry.rs"]
+mod startup_fxdb_cbuffer_registry;
 #[path = "abi/startup_ui_host_provider.rs"]
 mod startup_ui_host_provider;
 pub(crate) use sv_frame::startup_regular_blit_state;
