@@ -26,8 +26,20 @@ Two thunks, both gated on the exported byte `skylinevice_native_jobs_enabled`
 * FANOUT (08BD1BD3, 9 bytes): armed -> resume at 08BD1BDC (inline path, D4:
   single recording thread); disarmed -> replay `cmp` + `jno 08BD1CCD`.
 
+* PROLOGUE (08BD1FD1, 9 bytes; r403): the per-job context prologue
+  08BD1FD1..08BD23B0 loads the renderer context r14 = [fs:0]-0x28 (null
+  natively) and resets it. Armed (bit 0) -> `skylinevice_render_job_prologue(image)`
+  replays the game-visible stores (busy byte 0E63A7E0, slot table 0E3D1BE0,
+  companion +0x20 bit 40, TLS -0x410/-0x40C/-0x408/-0x20) in stock order; status 1
+  sets rax = fs base, r14 = [fs:0]-0x28, rbx = 0E3D1BE0 as stock leaves them and
+  enters DISPATCH at 08BD23B0; 0 (disarmed, observe, or a live weak hook cell)
+  runs the stock prologue; else UD2. The staged PE already rewrote the window's
+  `mov rax,fs:[0]` into a jmp to the converter TLS shim (+4 NOP); the stock
+  replay jumps to that shim, which returns to 08BD1FDA itself.
+
 No other byte of the consumer changes. Windows are disjoint from every other
-installer (no existing symbol in 08BD1BD3..08BD1BDC or 08BD23B0..08BD23BF).
+installer (no existing symbol in 08BD1BD3..08BD1BDC, 08BD1FD1..08BD1FDA or
+08BD23B0..08BD23BF).
 """
 
 from pathlib import Path as _SV_Path
@@ -43,12 +55,13 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
-from installers.symbols import sym
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _NAMES = {
     "enabled": b"skylinevice_native_jobs_enabled",
     "dispatch": b"skylinevice_dispatch_render_job",
+    "prologue": b"skylinevice_render_job_prologue",
 }
 EXPORTS = tuple(_NAMES.values())
 
@@ -60,10 +73,22 @@ FANOUT = (sym("RenderJobWorkerSubrenderTypeTest"), "3b14810f81f1000000")
 FANOUT_INLINE = sym("RenderJobWorkerInlineJobPath")
 FANOUT_TARGET = sym("RenderJobWorkerSubrenderFanoutPath")
 WINDOWS = (FANOUT, DISPATCH)
+# mov rax, fs:[0]  (ELF); the staged PE holds `jmp <TLS shim>; nop x4` instead.
+PROLOGUE = (sym("RenderJobWorkerContextPrologue"), "64488b042500000000")
+PROLOGUE_RESUME = PROLOGUE[0] + 9  # 08BD1FDA cmp [0A3E9D68],0
+SLOT_TABLE = sym("RenderJobWorkerContextSlotTable")  # rbx at 08BD23B0 (lea 08BD1FE2)
+# Converter TLS shim: lea rsp,[rsp-80h]; push rcx; mov ecx,[TLS index];
+# mov rax,gs:[58h]; mov rax,[rax+rcx*8]; lea rax,[rax+1340h]; pop rcx;
+# lea rsp,[rsp+80h]; jmp back.
+_SHIM_HEAD = bytes.fromhex("488d642480518b0d")
+_SHIM_BODY = bytes.fromhex("65488b042558000000488b04c8488d804013000059488da42480000000e9")
+_SHIM_SIZE = 46
 
 
 def check_static():
     """Receipts that tie the windows to each other (no image needed)."""
+    if not PROLOGUE[0] < DISPATCH[0] or DISPATCH[0] - PROLOGUE[0] != 0x3DF:
+        raise ValueError("prologue window does not open the 08BD1FD1..08BD23B0 span")
     elf, raw = DISPATCH
     if elf + len(raw) // 2 != DISPATCH_RESUME:
         raise ValueError("dispatch window does not end at the job-call return")
@@ -109,17 +134,74 @@ def emit_fanout(base, iats):
     return t.finish()
 
 
+def _guest_tls(t):
+    """RAX = guest fs base, exactly as the converter shim computes it (clobbers RCX)."""
+    t.emit("65488b042558000000")         # mov rax, gs:[58h]
+    t.rel("8b0d", ANYPS5_TLS_INDEX_RVA)  # mov ecx, [TLS index]
+    t.emit("488b04c8")                   # mov rax, [rax+rcx*8]
+    t.emit("488d8040130000")             # lea rax, [rax+1340h]
+
+
+def prologue_stock(read_instructions):
+    """Classify the 9-byte prologue window: ('elf', None) or ('shim', shim RVA)."""
+    elf, raw = PROLOGUE
+    site = _pe(elf)
+    got = read_instructions(site, 9)
+    if got == bytes.fromhex(raw):
+        return "elf", None
+    if got[0] != 0xE9 or got[5:] != b"\x90" * 4:
+        raise ValueError(f"Unexpected render-job prologue bytes at ELF {elf:#010x}: {got.hex()}")
+    shim = site + 5 + struct.unpack_from("<i", got, 1)[0]
+    body = read_instructions(shim, _SHIM_SIZE)
+    if body[:8] != _SHIM_HEAD or body[12:42] != _SHIM_BODY:
+        raise ValueError(f"render-job prologue jmp at ELF {elf:#010x} is not a converter TLS shim")
+    if shim + 12 + struct.unpack_from("<i", body, 8)[0] != ANYPS5_TLS_INDEX_RVA:
+        raise ValueError("render-job prologue TLS shim reads another TLS index")
+    if shim + _SHIM_SIZE + struct.unpack_from("<i", body, 42)[0] != _pe(PROLOGUE_RESUME):
+        raise ValueError("render-job prologue TLS shim does not return to 08BD1FDA")
+    return "shim", shim
+
+
+def emit_prologue(base, iats, original, shim):
+    elf, _ = PROLOGUE
+    t = _Thunk(base, _pe(elf), original, iats)
+    t.test_mask("enabled", 0x01)
+    t.rel("0f84", "stock")
+    t.image()                   # rdi = image base
+    t.call("prologue")
+    t.emit("83f801")
+    t.rel("0f87", "reject")     # 2: named stop
+    t.rel("0f82", "stock")      # 0: stock prologue
+    t.restore()                 # 1: game-visible stores replayed
+    _guest_tls(t)               # rax = fs base (stock 08BD239C); rcx dead at 08BD23B0
+    t.emit("4c8bb0d8ffffff")    # mov r14,[rax-28h]  (stock 08BD1FE9)
+    t.rel("488d1d", _pe(SLOT_TABLE))  # lea rbx,[0E3D1BE0] (stock 08BD1FE2)
+    t.resume(DISPATCH[0])       # existing dispatch cut 08BD23B0
+    t.at("stock")
+    t.restore()
+    if shim is None:
+        t.replay()              # mov rax,fs:[0]; jmp 08BD1FDA
+    else:
+        t.rel("e9", shim)       # converter shim returns to 08BD1FDA
+    return t.finish()
+
+
 def install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
-    """Append both thunks; every window is byte-checked against the stock image first."""
+    """Append the three thunks; every window is byte-checked against the stock image first."""
     check_static()
     for elf, original in WINDOWS:
         expected = bytes.fromhex(original)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected render-job consumer bytes at ELF {elf:#010x}")
+    _, shim = prologue_stock(read_instructions)
+    prologue_original = read_instructions(_pe(PROLOGUE[0]), 9).hex()
     iats = {key: export_iat_rva(name) for key, name in _NAMES.items()}
     for window, emit in ((FANOUT, emit_fanout), (DISPATCH, emit_dispatch)):
         elf, original = window
         base = scene_code_rva + len(scene_code)
         scene_code.extend(emit(base, iats))
         app_retarget(_pe(elf), original, base, b"\xe9")
-    return len(WINDOWS)
+    base = scene_code_rva + len(scene_code)
+    scene_code.extend(emit_prologue(base, iats, prologue_original, shim))
+    app_retarget(_pe(PROLOGUE[0]), prologue_original, base, b"\xe9")
+    return len(WINDOWS) + 1
