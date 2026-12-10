@@ -26,16 +26,19 @@ Two thunks, both gated on the exported byte `skylinevice_native_jobs_enabled`
 * FANOUT (08BD1BD3, 9 bytes): armed -> resume at 08BD1BDC (inline path, D4:
   single recording thread); disarmed -> replay `cmp` + `jno 08BD1CCD`.
 
-* PROLOGUE (08BD1FD1, 9 bytes; r403): the per-job context prologue
+* PROLOGUE (08BD1FE9, 7 bytes `mov r14,[rax-28h]`; r403): the per-job context prologue
   08BD1FD1..08BD23B0 loads the renderer context r14 = [fs:0]-0x28 (null
   natively) and resets it. Armed (bit 0) -> `skylinevice_render_job_prologue(image)`
   replays the game-visible stores (busy byte 0E63A7E0, slot table 0E3D1BE0,
   companion +0x20 bit 40, TLS -0x410/-0x40C/-0x408/-0x20) in stock order; status 1
   sets rax = fs base, r14 = [fs:0]-0x28, rbx = 0E3D1BE0 as stock leaves them and
   enters DISPATCH at 08BD23B0; 0 (disarmed, observe, or a live weak hook cell)
-  runs the stock prologue; else UD2. The staged PE already rewrote the window's
-  `mov rax,fs:[0]` into a jmp to the converter TLS shim (+4 NOP); the stock
-  replay jumps to that shim, which returns to 08BD1FDA itself.
+  runs the stock prologue; else UD2. The cut sits after the converter TLS shim
+  (08BD1FD1 holds its jmp in the staged PE; the stage audit wants stock ELF bytes
+  at every retarget): at 08BD1FE9 rax = fs base, rbx = 0E3D1BE0 and the flags of
+  the 08BD1FDA weak-hook compare are live. The stock arm restores them (flags
+  included) and replays `mov r14,[rax-28h]`, resuming at the je 08BD1FF0. The
+  native arm replicates that weak hook (08BD1FDA/1FF0/1FF2) before entering 08BD23B0.
 
 * TAIL (r403 follow-up, inside DISPATCH): status 1 no longer resumes at
   08BD23BF. The thunk replays the profiler weak hook 08BD23BF..08BD23C9
@@ -84,16 +87,16 @@ FANOUT = (sym("RenderJobWorkerSubrenderTypeTest"), "3b14810f81f1000000")
 FANOUT_INLINE = sym("RenderJobWorkerInlineJobPath")
 FANOUT_TARGET = sym("RenderJobWorkerSubrenderFanoutPath")
 WINDOWS = (FANOUT, DISPATCH)
-# mov rax, fs:[0]  (ELF); the staged PE holds `jmp <TLS shim>; nop x4` instead.
-PROLOGUE = (sym("RenderJobWorkerContextPrologue"), "64488b042500000000")
-PROLOGUE_RESUME = PROLOGUE[0] + 9  # 08BD1FDA cmp [0A3E9D68],0
+# The stage audit requires every retarget to start on stock ELF bytes; 08BD1FD1 holds the converter TLS
+# shim jump in the staged PE, so the cut sits on the first non-RIP-relative stock instruction after it:
+# 08BD1FE9 `mov r14,[rax-28h]` (RAX = guest fs base from the shim, RBX = 0E3D1BE0 from 08BD1FE2,
+# flags from the 08BD1FDA weak-hook compare, consumed by the je at 08BD1FF0).
+PROLOGUE = (sym("RenderJobWorkerContextPrologue") + 0x18, "4c8bb0d8ffffff")
+# Profiler weak hook skipped by the native arm: 08BD1FDA cmp [0A3E9D68],0 ... 08BD1FF0 je; 08BD1FF2 call <weak>.
+PROLOGUE_HOOK_CMP = (sym("RenderJobWorkerContextPrologue") + 9, "48833d867d810100")
+PROLOGUE_HOOK_CALL = (sym("RenderJobWorkerContextPrologue") + 0x1F, "7409e8")
+PROLOGUE_STOCK_RESUME = PROLOGUE[0] + 7  # 08BD1FF0 je (flags of the 08BD1FDA compare)
 SLOT_TABLE = sym("RenderJobWorkerContextSlotTable")  # rbx at 08BD23B0 (lea 08BD1FE2)
-# Converter TLS shim: lea rsp,[rsp-80h]; push rcx; mov ecx,[TLS index];
-# mov rax,gs:[58h]; mov rax,[rax+rcx*8]; lea rax,[rax+1340h]; pop rcx;
-# lea rsp,[rsp+80h]; jmp back.
-_SHIM_HEAD = bytes.fromhex("488d642480518b0d")
-_SHIM_BODY = bytes.fromhex("65488b042558000000488b04c8488d804013000059488da42480000000e9")
-_SHIM_SIZE = 46
 # Completion tail (r403 follow-up).
 TAIL_HOOK = (DISPATCH_RESUME, "48833da1798101007405e8")  # cmp [0A3E9D68],0; je +5; call <weak>
 TAIL_R15 = (sym("RenderJobWorkerTailR15Copy"), "4d89ef41c6866590040001")  # mov r15,r13; ctx+49065h=1
@@ -120,6 +123,21 @@ def tail_hook(read_instructions):
     return cell, target
 
 
+def prologue_hook(read_instructions):
+    """(weak cell RVA, weak call target RVA) of 08BD1FDA / 08BD1FF2, byte-checked."""
+    cmp_elf, cmp_raw = PROLOGUE_HOOK_CMP
+    call_elf, call_raw = PROLOGUE_HOOK_CALL
+    got = read_instructions(_pe(cmp_elf), 8)
+    if got != bytes.fromhex(cmp_raw):
+        raise ValueError(f"Unexpected prologue weak-hook compare at ELF {cmp_elf:#010x}: {got.hex()}")
+    call = read_instructions(_pe(call_elf), 7)
+    if call[:3] != bytes.fromhex(call_raw):
+        raise ValueError(f"Unexpected prologue weak-hook call at ELF {call_elf:#010x}: {call.hex()}")
+    cell = _pe(cmp_elf) + 8 + struct.unpack_from("<i", got, 3)[0]
+    target = _pe(call_elf) + 7 + struct.unpack_from("<i", call, 3)[0]
+    return cell, target
+
+
 def check_tail(read_instructions):
     for elf, raw in (TAIL_R15, TAIL_RESUME):
         if read_instructions(_pe(elf), len(raw) // 2) != bytes.fromhex(raw):
@@ -129,7 +147,7 @@ def check_tail(read_instructions):
 
 def check_static():
     """Receipts that tie the windows to each other (no image needed)."""
-    if not PROLOGUE[0] < DISPATCH[0] or DISPATCH[0] - PROLOGUE[0] != 0x3DF:
+    if not PROLOGUE[0] < DISPATCH[0] or DISPATCH[0] - PROLOGUE[0] != 0x3DF - 0x18:
         raise ValueError("prologue window does not open the 08BD1FD1..08BD23B0 span")
     for elf, raw, join in SKIPS:
         if elf + 6 + raw_i8(raw, 5) != join:
@@ -210,27 +228,8 @@ def _guest_tls(t):
     t.emit("488d8040130000")             # lea rax, [rax+1340h]
 
 
-def prologue_stock(read_instructions):
-    """Classify the 9-byte prologue window: ('elf', None) or ('shim', shim RVA)."""
-    elf, raw = PROLOGUE
-    site = _pe(elf)
-    got = read_instructions(site, 9)
-    if got == bytes.fromhex(raw):
-        return "elf", None
-    if got[0] != 0xE9 or got[5:] != b"\x90" * 4:
-        raise ValueError(f"Unexpected render-job prologue bytes at ELF {elf:#010x}: {got.hex()}")
-    shim = site + 5 + struct.unpack_from("<i", got, 1)[0]
-    body = read_instructions(shim, _SHIM_SIZE)
-    if body[:8] != _SHIM_HEAD or body[12:42] != _SHIM_BODY:
-        raise ValueError(f"render-job prologue jmp at ELF {elf:#010x} is not a converter TLS shim")
-    if shim + 12 + struct.unpack_from("<i", body, 8)[0] != ANYPS5_TLS_INDEX_RVA:
-        raise ValueError("render-job prologue TLS shim reads another TLS index")
-    if shim + _SHIM_SIZE + struct.unpack_from("<i", body, 42)[0] != _pe(PROLOGUE_RESUME):
-        raise ValueError("render-job prologue TLS shim does not return to 08BD1FDA")
-    return "shim", shim
-
-
-def emit_prologue(base, iats, original, shim):
+def emit_prologue(base, iats, original, hook):
+    cell, weak = hook
     elf, _ = PROLOGUE
     t = _Thunk(base, _pe(elf), original, iats)
     t.test_mask("enabled", 0x01)
@@ -241,16 +240,20 @@ def emit_prologue(base, iats, original, shim):
     t.rel("0f87", "reject")     # 2: named stop
     t.rel("0f82", "stock")      # 0: stock prologue
     t.restore()                 # 1: game-visible stores replayed
-    _guest_tls(t)               # rax = fs base (stock 08BD239C); rcx dead at 08BD23B0
+    # 08BD1FDA/08BD1FF0/08BD1FF2 profiler weak hook, as in the TAIL path. The export returns 0
+    # (stock arm, which takes the hook itself) when [0A3E9D68] != 0 before any store, so on this
+    # arm the call is not taken; it is kept so the native arm skips nothing game-visible.
+    t.rel("48833d", cell - 1)   # cmp qword [0A3E9D68],0  (imm8 after disp32)
+    t.emit("00")
+    t.emit("7405")              # je over the weak call
+    t.rel("e8", weak)           # call <weak hook> as 08BD1FF2
+    _guest_tls(t)               # rax = fs base (stock 08BD239C; the hook call may clobber rax)
     t.emit("4c8bb0d8ffffff")    # mov r14,[rax-28h]  (stock 08BD1FE9)
     t.rel("488d1d", _pe(SLOT_TABLE))  # lea rbx,[0E3D1BE0] (stock 08BD1FE2)
     t.resume(DISPATCH[0])       # existing dispatch cut 08BD23B0
     t.at("stock")
     t.restore()
-    if shim is None:
-        t.replay()              # mov rax,fs:[0]; jmp 08BD1FDA
-    else:
-        t.rel("e9", shim)       # converter shim returns to 08BD1FDA
+    t.replay()                  # mov r14,[rax-28h]; jmp 08BD1FF0 (flags preserved by restore)
     return t.finish()
 
 
@@ -265,8 +268,10 @@ def install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_ret
         if read_instructions(_pe(elf), 6) != bytes.fromhex(original):
             raise ValueError(f"Unexpected render-job context restart bytes at ELF {elf:#010x}")
     hook = check_tail(read_instructions)
-    _, shim = prologue_stock(read_instructions)
-    prologue_original = read_instructions(_pe(PROLOGUE[0]), 9).hex()
+    prologue_original = PROLOGUE[1]
+    prologue_weak = prologue_hook(read_instructions)
+    if read_instructions(_pe(PROLOGUE[0]), 7) != bytes.fromhex(prologue_original):
+        raise ValueError(f"Unexpected render-job prologue bytes at ELF {PROLOGUE[0]:#010x}")
     iats = {key: export_iat_rva(name) for key, name in _NAMES.items()}
     for window, emit in ((FANOUT, emit_fanout), (DISPATCH, lambda b, i: emit_dispatch(b, i, hook))):
         elf, original = window
@@ -274,7 +279,7 @@ def install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_ret
         scene_code.extend(emit(base, iats))
         app_retarget(_pe(elf), original, base, b"\xe9")
     base = scene_code_rva + len(scene_code)
-    scene_code.extend(emit_prologue(base, iats, prologue_original, shim))
+    scene_code.extend(emit_prologue(base, iats, prologue_original, prologue_weak))
     app_retarget(_pe(PROLOGUE[0]), prologue_original, base, b"\xe9")
     for window in SKIPS:
         base = scene_code_rva + len(scene_code)

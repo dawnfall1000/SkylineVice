@@ -5,7 +5,8 @@
 //! runs 08BD1FD1..08BD23B0 before the job call: it loads the renderer context
 //! `r14 = [fs:0]-0x28` (null natively, `docs/design/renderer-context.md`) and
 //! resets it, interleaved with a few game-visible stores. With native jobs armed
-//! (bit 0 of `skylinevice_native_jobs_enabled`) the thunk at 08BD1FD1 calls
+//! (bit 0 of `skylinevice_native_jobs_enabled`) the thunk at 08BD1FE9 (after the
+//! converter TLS shim and the weak-hook compare, which it replicates) calls
 //! [`skylinevice_render_job_prologue`], which replays only those stores in stock
 //! order, then sets `rax = fs base`, `rbx = 0E3D1BE0`, `r14 = [fs:0]-0x28` as
 //! stock leaves them and enters the existing dispatch cut at 08BD23B0.
@@ -232,7 +233,7 @@ pub unsafe extern "sysv64" fn skylinevice_render_job_prologue(image: *const u8) 
                 let ctx = live.tls_u64(0x28);
                 let companion = live.tls_u64(tls::COMPANION);
                 eprintln!(
-                    "SkylineVice frame graph: render-job prologue native (08BD1FD1 -> 08BD23B0), \
+                    "SkylineVice frame graph: render-job prologue native (08BD1FE9 -> 08BD23B0), \
                      context {ctx:#x} companion {companion:#x} ordinal {} mode {}",
                     live.tls_u8(tls::ORDINAL),
                     live.tls_u8(tls::MODE)
