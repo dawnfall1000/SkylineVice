@@ -2240,7 +2240,10 @@ pub fn lower(
     // ---- assemble
     let e = lw.e;
     let mut out: Vec<u32> = vec![0x0723_0203, 0x0001_0300, 0, e.next + 2, 0];
-    caps.push(4465); // DenormFlushToZero
+    let fp32_ftz = crate::builder::device_fp32_denorm_flush();
+    if fp32_ftz {
+        caps.push(4465); // DenormFlushToZero
+    }
     caps.push(4466); // SignedZeroInfNanPreserve
     caps.sort();
     caps.dedup();
@@ -2255,7 +2258,9 @@ pub fn lower(
     ep.extend([e.lid3, e.gid3]);
     put(&mut out, op::ENTRY_POINT, &ep);
     put(&mut out, op::EXEC_MODE, &[main_fn, 17, meta.workgroup[0], meta.workgroup[1], meta.workgroup[2]]);
-    put(&mut out, op::EXEC_MODE, &[main_fn, 4460, 32]); // DenormFlushToZero for fp32
+    if fp32_ftz {
+        put(&mut out, op::EXEC_MODE, &[main_fn, 4460, 32]); // DenormFlushToZero for fp32
+    }
     put(&mut out, op::EXEC_MODE, &[main_fn, 4461, 32]); // SignedZeroInfNanPreserve for fp32 (NaN compares as on the console)
     out.extend(&e.decor);
     out.extend(&e.types);
