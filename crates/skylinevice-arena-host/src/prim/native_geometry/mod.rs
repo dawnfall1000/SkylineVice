@@ -11,6 +11,7 @@
 //! * [`pipeline_key`]: S4 2.1 keys from technique/pass/variation + vertex declaration +
 //!   fixed-state ids, lazy data-selected cache (never built on the draw path);
 //! * [`vk_record`]: `GeomOp` -> Vulkan calls (dynamic rendering, synchronization2);
+//! * [`mesh_draw`]: meshlet geometry (`DirectIndexAuto`, prim 4) as `VK_EXT_mesh_shader` draws;
 //! * [`vis_mode`]: MP-2 visibility mode pinned to 0 (post-hook export at `0411BC0A`);
 //! * [`md5`]: MD-5 whole ports `00328B00` / `0031CDE0` / `00323740`;
 //! * [`model_items`]: MP-1 / MD-2 mode-0 item decisions;
@@ -28,6 +29,7 @@ pub(crate) mod draw_ops;
 pub(crate) mod gbuffer_fill_job;
 pub(crate) mod lift;
 pub(crate) mod md5;
+pub(crate) mod mesh_draw;
 pub(crate) mod model_items;
 pub(crate) mod pipeline_key;
 pub(crate) mod prim_table;
@@ -78,7 +80,7 @@ pub(crate) fn skipped(owner: Owner) -> u64 {
 /// once they are.
 pub(crate) fn submit(owner: Owner, op: &GeomOp, what: &str) {
     let kind = match op {
-        GeomOp::DirectIndexAuto { .. } => "meshlet group count (S4 Q4 open)",
+        GeomOp::DirectIndexAuto { .. } => "mesh pipeline (mesh_draw) + S3 bindings + meshlet header read + rendering scope not wired",
         GeomOp::Dispatch { .. } | GeomOp::DispatchIndirect { .. } => "compute pipeline + S3 compute-domain bindings not wired",
         _ => "graphics pipeline + S3 bindings + rendering scope not wired",
     };

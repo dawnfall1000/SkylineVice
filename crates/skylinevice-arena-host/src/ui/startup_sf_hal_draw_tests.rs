@@ -920,7 +920,7 @@ fn textured_plan_kinds_are_read_from_the_plan() {
     assert_eq!(textured_kind(&fake_plan(images(), vec![(F, 4)])).unwrap(), TexturedKind::SamplerLess);
     // set_ui_vertex_rows requires a fragment-only plan: one FRAGMENT stage, push_offset 0.
     let fragment_stage = binder::StagePlan {
-        flags: F, remap: vec![], push_offset: 0, push_dwords: 0, user: vec![], user_at: 0, strides: vec![],
+        flags: F, remap: vec![], push_offset: 0, push_dwords: 0, user: vec![], user_at: 0, strides: vec![], meshlet_base: None,
     };
     let mut b = binder::BindPlan::fixture(images(), vec![], vec![fragment_stage], vec![], vec![(F, 4)]);
     b.set_sampler_less_textured().expect("scalar dwords are plain values of a sampler-less plan");

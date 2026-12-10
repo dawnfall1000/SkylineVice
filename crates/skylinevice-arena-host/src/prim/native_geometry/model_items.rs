@@ -45,6 +45,26 @@ pub(crate) enum ItemDraw {
 
 pub(crate) const MESHLET_TIER_INDIRECT: u8 = 0xC;
 
+/// `ctx+75219` (`ctx+0x125D3`, byte): the meshlet tier both drivers read before choosing the path,
+/// `002E2040` (pseudo-C l.2746 `>= 0xC`, l.4326 `< 0xC`) and `002FBA00 DispatchMeshletGroupDrawByTier`
+/// (l.44 `>= 0xC`). Stock pass code writes it (0, 8 and computed values; e.g. `002FC2C0` l.651, `002D7A50`
+/// l.2154, `00316600` l.130); in the native lift it is not console state but [`NATIVE_MESHLET_TIER`].
+pub(crate) const CTX_MESHLET_TIER: usize = 75219;
+
+/// Option T: the native renderer's meshlet tier. Below [`MESHLET_TIER_INDIRECT`], so meshlet geometry takes
+/// the direct arm (`DrawRetailDirectIndexAuto`, one mesh workgroup per meshlet, no GPU culling list) and the
+/// tier >= 0xC path (`000115B0` + `002E0580 DrawMeshletIndirectLoop`, MP-3 culling producers) is never
+/// selected. Same rasterized result (the culled list only drops meshlets), more mesh groups.
+pub(crate) const NATIVE_MESHLET_TIER: u8 = 0;
+const _: () = assert!(NATIVE_MESHLET_TIER < MESHLET_TIER_INDIRECT);
+
+impl ItemInputs {
+    /// The native lift's mode-0 inputs: the tier is the native renderer constant, not a title cell.
+    pub(crate) fn native(meshlet: bool, pass_has_no_mesh_stage: bool, header_word8: u32, index_count: u32) -> Self {
+        ItemInputs { meshlet, meshlet_tier: NATIVE_MESHLET_TIER, pass_has_no_mesh_stage, header_word8, index_count }
+    }
+}
+
 /// `(n + 31) >> 5` over `header[+8] & 0x7FFF`.
 pub(crate) const fn meshlet_groups(header_word8: u32) -> u32 {
     ((header_word8 & 0x7FFF) + 31) >> 5
@@ -103,6 +123,19 @@ mod tests {
         assert_eq!(mode0_item(ItemInputs { meshlet_tier: 0xB, ..base }), ItemDraw::Op(GeomOp::DirectIndexAuto { count: 2 }));
         let plain = mode0_item(ItemInputs { meshlet: false, meshlet_tier: 0xF, ..base });
         assert_eq!(plain, ItemDraw::Op(GeomOp::DrawIndexed { index_count: 99, instance_count: 1, first_index: 0, vertex_offset: 0, index: IndexSource::Bound }));
+    }
+
+    #[test]
+    fn native_tier_pin_takes_the_direct_meshlet_path() {
+        assert!(NATIVE_MESHLET_TIER < MESHLET_TIER_INDIRECT);
+        assert_eq!(CTX_MESHLET_TIER, 0x125D3);
+        for word in [1u32, 32, 33, 0x7FFF] {
+            let item = mode0_item(ItemInputs::native(true, false, word, 0));
+            assert_eq!(item, ItemDraw::Op(GeomOp::DirectIndexAuto { count: meshlet_groups(word) }), "{word}");
+            assert_ne!(item, ItemDraw::MeshletTier);
+        }
+        assert_eq!(mode0_item(ItemInputs::native(true, true, 64, 0)), ItemDraw::MeshletFallback, "pass without a mesh stage");
+        assert!(matches!(mode0_item(ItemInputs::native(false, false, 0, 36)), ItemDraw::Op(GeomOp::DrawIndexed { index_count: 36, .. })));
     }
 
     #[test]
