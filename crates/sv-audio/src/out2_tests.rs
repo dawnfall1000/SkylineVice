@@ -532,6 +532,68 @@ fn a_port_at_another_rate_plays_on_its_own_stream() {
 }
 
 #[test]
+fn offrate_refused_put_is_counted_and_pause_is_not_a_failure() {
+    for (channels, format) in [(1, FLOAT_MONO), (2, FLOAT_STEREO)] {
+        let rig = rig(OutputType::Tv, false);
+        let context = rig.context();
+        let bed = rig.try_port(context, 1, format, 44_100).unwrap();
+        let own = rig.backend.main_sink();
+        own.set_refuse(true);
+        let pcm = vec![0.25_f32; GRAIN * channels];
+        assert_eq!(rig.set_pcm(bed, &pcm), OK);
+        rig.grain(context);
+        assert_eq!(
+            rig.stats.snapshot().put_failures,
+            1,
+            "off-rate rejection must not be hidden"
+        );
+        assert_eq!(own.total_frames(), 0);
+        own.set_refuse(false);
+        own.set_paused(true);
+        assert_eq!(rig.set_pcm(bed, &pcm), OK);
+        rig.grain(context);
+        assert_eq!(
+            rig.stats.snapshot().put_failures,
+            1,
+            "intentional pause is not a failed put"
+        );
+        own.set_paused(false);
+        assert_eq!(rig.set_pcm(bed, &pcm), OK);
+        rig.grain(context);
+        assert_eq!(own.total_frames(), GRAIN);
+    }
+}
+
+/// Reproduces audio-regression AR-01. The 48 kHz context feeds a full 256-frame
+/// grain per tick into its 44.1 kHz side stream without rate-aware backpressure.
+/// Keep explicit until that non-title path has a correctly bounded frame contract.
+#[test]
+#[ignore = "AR-01: off-rate AudioOut2 stream queue grows without a bound"]
+fn offrate_stream_queue_stays_bounded_over_one_minute() {
+    let rig = rig(OutputType::Tv, false);
+    let context = rig.context();
+    let bed = rig.try_port(context, 1, FLOAT_STEREO, 44_100).unwrap();
+    let own = rig.backend.main_sink();
+    let pcm = vec![0.01_f32; GRAIN * 2];
+    for _ in 0..11250 {
+        assert_eq!(rig.set_pcm(bed, &pcm), OK);
+        rig.grain(context);
+    }
+    let queued = own.queued_frames();
+    assert_eq!(own.clears(), 0, "clearing is not a rate-conversion fix");
+    assert_eq!(own.total_frames(), 11250 * GRAIN, "submitted PCM must not be silently dropped");
+    println!(
+        "offrate_queue_frames={queued} seconds={} context_seconds={}",
+        queued as f64 / 44_100.0,
+        rig.backend.clock.now_nanos() as f64 / 1e9
+    );
+    assert!(
+        queued <= 16 * GRAIN,
+        "AR-01: off-rate side stream has unbounded latency: {queued} frames"
+    );
+}
+
+#[test]
 fn latency_table_keeps_sixteen_entries() {
     let rig = rig(OutputType::Tv, false);
     assert_eq!(rig.audio.set_3d_latency(1, 3, 100), out2::INVALID_PARAM);

@@ -209,6 +209,7 @@ fn physical_device_formats_mixing_streaming_and_lifecycle() {
     let deadline = Duration::from_secs_f64(expected_seconds + 10.0);
     let start = Instant::now();
     let mut max_push = Duration::ZERO;
+    let mut push_times = Vec::with_capacity(grains as usize);
     for grain in 0..grains {
         assert!(start.elapsed() < deadline, "stream deadline exceeded");
         assert_eq!(stats.snapshot().stalls, 0, "device stopped consuming");
@@ -237,7 +238,9 @@ fn physical_device_formats_mixing_streaming_and_lifecycle() {
         }
         let push = Instant::now();
         assert_eq!(audio.context_push(context, 1), OK);
-        max_push = max_push.max(push.elapsed());
+        let push_time = push.elapsed();
+        max_push = max_push.max(push_time);
+        push_times.push(push_time.as_secs_f64() * 1000.0);
     }
     let elapsed = start.elapsed().as_secs_f64();
     assert!(
@@ -272,6 +275,14 @@ fn physical_device_formats_mixing_streaming_and_lifecycle() {
     println!(
         "stream_seconds={elapsed:.6} max_push_ms={:.3} before={before:?} after={after:?}",
         max_push.as_secs_f64() * 1000.0
+    );
+    push_times.sort_by(f64::total_cmp);
+    println!(
+        "push_ms_p50={:.3} p95={:.3} p99={:.3} samples={}; NOT_end_to_end_latency",
+        push_times[push_times.len() / 2],
+        push_times[(push_times.len() - 1) * 95 / 100],
+        push_times[(push_times.len() - 1) * 99 / 100],
+        push_times.len()
     );
     assert_eq!(audio.port_destroy(bed), OK);
     for port in objects {
