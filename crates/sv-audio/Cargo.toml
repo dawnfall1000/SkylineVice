@@ -9,3 +9,6 @@ publish = false
 [dependencies]
 # Same sdl3 feature set as sv-input: one sdl3-sys build-script unit for the whole workspace.
 sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static", "hidapi"] }
+# AJM (src/ajm.rs): pure-Rust Opus (same pin as sv-awc) and MPEG Layer III (minimp3 port).
+opus-pure = "=0.2.4"
+nanomp3-core = { version = "=0.2.0", default-features = false, features = ["wide"] }

@@ -11620,3 +11620,40 @@ Plt_sceAudioOut2ContextAdvance	site	0x08f66fe0	16	ff25c235480168af000000e9f0f4ff
 Plt_sceAudioOut2ContextPush	site	0x08f66ff0	16	ff25ba35480168b0000000e9e0f4ffff	PLT aII9h5nli9U sceAudioOut2ContextPush; native audio owner (av/attach_ps5_native_audio.py, not in the attach plan yet) -> skylinevice_native_audio_out2_context_push
 Plt_sceAudioOut2GetSpeakerInfo	site	0x08f67000	16	ff25b235480168b1000000e9d0f4ffff	PLT DImz2Ft9E2g sceAudioOut2GetSpeakerInfo; native audio owner (av/attach_ps5_native_audio.py, not in the attach plan yet) -> skylinevice_native_audio_out2_get_speaker_info
 Plt_sceAudioOut2PortDestroy	site	0x08f67030	16	ff259a35480168b4000000e9a0f4ffff	PLT cd+Rtw+D1x8 sceAudioOut2PortDestroy; native audio owner (av/attach_ps5_native_audio.py, not in the attach plan yet) -> skylinevice_native_audio_out2_port_destroy
+Plt_sceAjmModuleRegister	site	0x08f66d90	16	ff25ea364801688a000000e940f7ffff	PLT Q3dyFuwGn64 sceAjmModuleRegister; native audio owner -> skylinevice_native_ajm_module_register
+Plt_sceAjmModuleUnregister	site	0x08f66da0	16	ff25e2364801688b000000e930f7ffff	PLT Wi7DtlLV+KI sceAjmModuleUnregister; native audio owner -> skylinevice_native_ajm_module_unregister
+Plt_sceAjmInstanceCreate	site	0x08f66db0	16	ff25da364801688c000000e920f7ffff	PLT AxoDrINp4J8 sceAjmInstanceCreate; native audio owner -> skylinevice_native_ajm_instance_create
+Plt_sceAjmInstanceDestroy	site	0x08f66dc0	16	ff25d2364801688d000000e910f7ffff	PLT RbLbuKv8zho sceAjmInstanceDestroy; native audio owner -> skylinevice_native_ajm_instance_destroy
+Plt_sceAjmBatchJobDecode	site	0x08f66dd0	16	ff25ca364801688e000000e900f7ffff	PLT 39WxhR-ePew sceAjmBatchJobDecode; native audio owner -> skylinevice_native_ajm_batch_job_decode
+Plt_sceAjmBatchJobInitialize	site	0x08f66de0	16	ff25c2364801688f000000e9f0f6ffff	PLT ezM2OhNxzck sceAjmBatchJobInitialize; native audio owner -> skylinevice_native_ajm_batch_job_initialize
+Plt_sceAjmBatchJobClearContext	site	0x08f66df0	16	ff25ba3648016890000000e9e0f6ffff	PLT uJ3m8INuikg sceAjmBatchJobClearContext; native audio owner -> skylinevice_native_ajm_batch_job_clear_context
+Plt_sceAjmBatchJobDecodeSplit	site	0x08f66e00	16	ff25b23648016891000000e9d0f6ffff	PLT SJ3i0DXP8vg sceAjmBatchJobDecodeSplit; native audio owner -> skylinevice_native_ajm_batch_job_decode_split
+Plt_sceAjmBatchInitialize	site	0x08f66e50	16	ff258a3648016896000000e980f6ffff	PLT MmpF1XsQiHw sceAjmBatchInitialize; native audio owner -> skylinevice_native_ajm_batch_initialize
+Plt_sceAjmBatchStart	site	0x08f66e60	16	ff25823648016897000000e970f6ffff	PLT 5tOfnaClcqM sceAjmBatchStart; native audio owner -> skylinevice_native_ajm_batch_start
+Plt_sceAjmBatchWait	site	0x08f66e70	16	ff257a3648016898000000e960f6ffff	PLT -qLsfDAywIY sceAjmBatchWait; native audio owner -> skylinevice_native_ajm_batch_wait
+Plt_sceAjmInitialize	site	0x08f66e80	16	ff25723648016899000000e950f6ffff	PLT dl+4eHSzUu4 sceAjmInitialize; native audio owner -> skylinevice_native_ajm_initialize
+Plt_sceAjmFinalize	site	0x08f66e90	16	ff256a364801689a000000e940f6ffff	PLT MHur6qCsUus sceAjmFinalize; native audio owner -> skylinevice_native_ajm_finalize
+Plt_sceAcm_FFT	site	0x08f66e10	16	ff25aa3648016892000000e9c0f6ffff	PLT KovqaFbmtsM sceAcm_FFT; native audio owner -> skylinevice_native_acm_fft
+Plt_sceAcmContextCreate	site	0x08f66e20	16	ff25a23648016893000000e9b0f6ffff	PLT ZIXln2K3XMk sceAcmContextCreate; native audio owner -> skylinevice_native_acm_context_create
+Plt_sceAcmContextDestroy	site	0x08f66e30	16	ff259a3648016894000000e9a0f6ffff	PLT jBgBjAj02R8 sceAcmContextDestroy; native audio owner -> skylinevice_native_acm_context_destroy
+Plt_sceAcmBatchWait	site	0x08f66e40	16	ff25923648016895000000e990f6ffff	PLT RLN3gRlXJLE sceAcmBatchWait; native audio owner -> skylinevice_native_acm_batch_wait
+Plt_sceAcmBatchStartBuffers	site	0x08f67010	16	ff25aa35480168b2000000e9c0f4ffff	PLT 8fe55ktlNVo sceAcmBatchStartBuffers; native audio owner -> skylinevice_native_acm_batch_start_buffers
+Plt_sceAcm_ConvReverb_SharedInput	site	0x08f67020	16	ff25a235480168b3000000e9b0f4ffff	PLT u70oWo92SYQ sceAcm_ConvReverb_SharedInput; native audio owner -> skylinevice_native_acm_conv_reverb_shared_input
+Plt_sceAvPlayerInitEx	site	0x08f68640	16	ff25922a48016815020000e990deffff	PLT o9eWRkSL+M4 sceAvPlayerInitEx; native audio owner -> skylinevice_native_avplayer_init_ex
+Plt_sceAvPlayerPostInit	site	0x08f68650	16	ff258a2a48016816020000e980deffff	PLT HD1YKVU26-M sceAvPlayerPostInit; native audio owner -> skylinevice_native_avplayer_post_init
+Plt_sceAvPlayerStreamCount	site	0x08f68680	16	ff25722a48016819020000e950deffff	PLT hdTyRzCXQeQ sceAvPlayerStreamCount; native audio owner -> skylinevice_native_avplayer_stream_count
+Plt_sceAvPlayerGetStreamInfo	site	0x08f68690	16	ff256a2a4801681a020000e940deffff	PLT d8FcbzfAdQw sceAvPlayerGetStreamInfo; native audio owner -> skylinevice_native_avplayer_get_stream_info
+Plt_sceAvPlayerEnableStream	site	0x08f686a0	16	ff25622a4801681b020000e930deffff	PLT ODJK2sn9w4A sceAvPlayerEnableStream; native audio owner -> skylinevice_native_avplayer_enable_stream
+Plt_sceAvPlayerStart	site	0x08f686b0	16	ff255a2a4801681c020000e920deffff	PLT ET4Gr-Uu07s sceAvPlayerStart; native audio owner -> skylinevice_native_avplayer_start
+Plt_sceAvPlayerStop	site	0x08f686c0	16	ff25522a4801681d020000e910deffff	PLT ZC17w3vB5Lo sceAvPlayerStop; native audio owner -> skylinevice_native_avplayer_stop
+Plt_sceAvPlayerClose	site	0x08f686d0	16	ff254a2a4801681e020000e900deffff	PLT NkJwDzKmIlw sceAvPlayerClose; native audio owner -> skylinevice_native_avplayer_close
+Plt_sceAvPlayerGetAudioData	site	0x08f686e0	16	ff25422a4801681f020000e9f0ddffff	PLT Wnp1OVcrZgk sceAvPlayerGetAudioData; native audio owner -> skylinevice_native_avplayer_get_audio_data
+Plt_sceAvPlayerAddSource	site	0x08f686f0	16	ff253a2a48016820020000e9e0ddffff	PLT KMcEa+rHsIo sceAvPlayerAddSource; native audio owner -> skylinevice_native_avplayer_add_source
+Plt_sceAvPlayerIsActive	site	0x08f68700	16	ff25322a48016821020000e9d0ddffff	PLT UbQoYawOsfY sceAvPlayerIsActive; native audio owner -> skylinevice_native_avplayer_is_active
+Plt_sceAvPlayerJumpToTime	site	0x08f68710	16	ff252a2a48016822020000e9c0ddffff	PLT XC9wM+xULz8 sceAvPlayerJumpToTime; native audio owner -> skylinevice_native_avplayer_jump_to_time
+Plt_sceAvPlayerGetVideoDataEx	site	0x08f68720	16	ff25222a48016823020000e9b0ddffff	PLT JdksQu8pNdQ sceAvPlayerGetVideoDataEx; native audio owner -> skylinevice_native_avplayer_get_video_data_ex
+Plt_sceAvPlayerPause	site	0x08f68730	16	ff251a2a48016824020000e9a0ddffff	PLT 9y5v+fGN4Wk sceAvPlayerPause; native audio owner -> skylinevice_native_avplayer_pause
+Plt_sceAvPlayerResume	site	0x08f68740	16	ff25122a48016825020000e990ddffff	PLT w5moABNwnRY sceAvPlayerResume; native audio owner -> skylinevice_native_avplayer_resume
+Plt_sceVoiceDeletePort	site	0x08f666e0	16	ff25423a4801681f000000e9f0fdffff	PLT b7kJI+nx2hg sceVoiceDeletePort; native audio owner -> skylinevice_native_voice_delete_port
+Plt_sceVoiceStart	site	0x08f66760	16	ff25023a48016827000000e970fdffff	PLT 54phPH2LZls sceVoiceStart; native audio owner -> skylinevice_native_voice_start
+Plt_sceVoiceGetBitRate	site	0x08f66a90	16	ff256a384801685a000000e940faffff	PLT cJLufzou6bc sceVoiceGetBitRate; native audio owner -> skylinevice_native_voice_get_bit_rate

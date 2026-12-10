@@ -1,4 +1,8 @@
-//! sv-audio: native owner of the title's audio device layer.
+//! sv-audio: native owner of the title's audio output, codec, DSP and media boundary.
+//!
+//! [`ajm`] owns runtime Opus/MP3 decode; [`acm`] owns CPU DSP; [`voice`] owns voice
+//! bookkeeping. On Windows x86-64, `avplayer` owns FFmpeg media demux and decode.
+//! All 61 audited imports are installed together; the arena supplies exported facades.
 //!
 //! The title mixes and spatialises its own audio and hands the system one channel bed, a
 //! fifth-order ambisonic bus (36 mono object ports), a pad-speaker port and a vibration port
@@ -18,6 +22,11 @@
 //! and what it drops: `docs/engine/audio-native/native-audio-owner.md`.
 
 pub mod abi;
+pub mod acm;
+pub mod ajm;
+pub mod voice;
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub mod avplayer;
 pub mod ambisonic;
 pub mod backend;
 pub mod diag;

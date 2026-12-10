@@ -13,10 +13,12 @@
 //!
 //! Locks: `state` guards the tables and is never held across a device open, a put or a sleep. Each
 //! context has a `mixer` lock held for the whole push including its pacing wait; destroying
-//! a port or a context takes it once, so an in-flight push finishes first.
+//! a port or a context takes it once, so an in-flight push finishes first. [`AudioOut2::shutdown`]
+//! closes every context the same way and marks its mixer retired, so a push that looked the
+//! context up before the shutdown neither mixes nor reopens a stream afterwards.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::abi::{
     ATTR_AMBISONICS, ATTR_GAIN, ATTR_PCM, ATTR_POSITION, ATTR_SPREAD, ContextParam, OK, PortParam,
@@ -103,6 +105,8 @@ struct Mixer {
     decoder: Option<AmbiDecoder>,
     bus: Vec<f32>,
     scratch: Vec<f32>,
+    /// Set by [`AudioOut2::shutdown`]: the context is closed and its stream released.
+    retired: bool,
 }
 
 struct Shared {
@@ -261,6 +265,30 @@ impl AudioOut2 {
             drop(context.shared.mixer.lock());
         }
         OK
+    }
+
+    /// Close every context, port and user, as the host's clean shutdown does before SDL audio
+    /// is released. Each context's mixer lock is taken once, so a push in flight (including
+    /// its pacing wait) finishes first; its device stream and the ports' own streams are
+    /// dropped here. Handles stay unique across a shutdown and `sceAudioOut2Initialize`
+    /// succeeds again afterwards. Returns the number of contexts closed.
+    pub fn shutdown(&self) -> usize {
+        let contexts: Vec<Context> = {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.users.clear();
+            state.contexts.iter_mut().filter_map(Option::take).collect()
+        };
+        self.latencies.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.initialized.store(false, Ordering::Relaxed);
+        for context in &contexts {
+            let mut mixer = context.shared.mixer.lock().unwrap_or_else(PoisonError::into_inner);
+            mixer.retired = true;
+            mixer.decoder = None;
+            drop(context.shared.sink.lock().unwrap_or_else(PoisonError::into_inner).take());
+        }
+        let closed = contexts.len();
+        drop(contexts);
+        closed
     }
 
     /// `sceAudioOut2ContextSetAttributes`: accepted and not interpreted.
@@ -638,6 +666,10 @@ impl AudioOut2 {
         };
 
         let mut mixer = shared.mixer.lock().expect("context mixer");
+        if mixer.retired {
+            // Closed by a shutdown while this push waited for the mixer.
+            return out2::INVALID_PARAM;
+        }
         let route = self.backend.route();
         let devices = self.backend.device_generation();
         let have_sink = shared.sink.lock().expect("context sink").is_some();
@@ -790,3 +822,79 @@ fn pad_speaker_matrix(outs: usize) -> crate::layout::BedMatrix {
 #[cfg(test)]
 #[path = "out2_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod shutdown_tests {
+    use super::*;
+    use crate::layout::OutputType;
+    use crate::testkit::FakeBackend;
+
+    fn audio(backend: &Arc<FakeBackend>) -> AudioOut2 {
+        let settings = Arc::new(Settings::default());
+        let haptics = Arc::new(Haptics::new(settings.clone()));
+        AudioOut2::new(backend.clone(), settings, Arc::new(Stats::default()), haptics)
+    }
+
+    #[test]
+    fn shutdown_closes_contexts_releases_streams_and_allows_reinitialisation() {
+        let backend = FakeBackend::new(OutputType::Tv, false);
+        let audio = audio(&backend);
+        assert_eq!(audio.initialize(), OK);
+        let user = audio.user_create(1000);
+        let context = audio
+            .context_create(&ContextParam { max_ports: 2, queue_depth: 2, num_grains: 256, ..ContextParam::default() })
+            .unwrap();
+        let port_param = |rate| PortParam {
+            data_format: 0x0200,
+            sampling_freq: rate,
+            user_handle: user,
+            ..PortParam::default()
+        };
+        let bed = audio.port_create(context, &port_param(MIX_RATE)).unwrap();
+        // A 44.1 kHz channel port gets its own stream.
+        audio.port_create(context, &port_param(44_100)).unwrap();
+        assert_eq!(audio.context_advance(context), OK);
+        assert_eq!(audio.context_push(context, 0), OK);
+        assert_eq!(backend.sinks.lock().unwrap().len(), 2, "own stream and context stream");
+
+        assert_eq!(audio.shutdown(), 1);
+        // Only the fake backend's record of each stream is left.
+        assert!(backend.sinks.lock().unwrap().iter().all(|sink| Arc::strong_count(sink) == 1));
+        assert_eq!(audio.context_push(context, 0), out2::INVALID_PARAM);
+        assert_eq!(audio.context_advance(context), out2::INVALID_PARAM);
+        assert_eq!(audio.port_destroy(bed), OK, "an unknown port is fine");
+        assert_eq!(audio.user_destroy(user), out2::INVALID_PARAM);
+        assert_eq!(audio.shutdown(), 0, "a second shutdown has nothing to close");
+
+        // The title can start over; handles do not repeat.
+        assert_eq!(audio.initialize(), OK);
+        let again = audio.context_create(&AudioOut2::context_reset_param()).unwrap();
+        assert_ne!(again, context);
+        assert_eq!(audio.context_advance(again), OK);
+        assert_eq!(audio.context_push(again, 0), OK);
+        assert_eq!(audio.context_destroy(again), OK);
+    }
+
+    #[test]
+    fn a_push_waiting_on_the_mixer_during_shutdown_does_not_reopen_a_stream() {
+        let backend = FakeBackend::new(OutputType::Tv, false);
+        let audio = audio(&backend);
+        let context = audio.context_create(&AudioOut2::context_reset_param()).unwrap();
+        let shared = audio.state().contexts.iter().flatten().next().unwrap().shared.clone();
+        // Hold the mixer as an in-flight push does; shutdown waits for it, then retires.
+        let mixer = shared.mixer.lock().unwrap();
+        std::thread::scope(|scope| {
+            let closing = scope.spawn(|| audio.shutdown());
+            while audio.state().contexts.iter().flatten().next().is_some() {
+                std::thread::yield_now();
+            }
+            assert!(!closing.is_finished());
+            drop(mixer);
+            assert_eq!(closing.join().unwrap(), 1);
+        });
+        assert!(shared.mixer.lock().unwrap().retired);
+        assert!(shared.sink.lock().unwrap().is_none());
+        assert_eq!(audio.context_push(context, 0), out2::INVALID_PARAM);
+        assert!(backend.sinks.lock().unwrap().is_empty());
+    }
+}

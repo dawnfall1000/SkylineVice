@@ -76,10 +76,6 @@ namespace LibRtc {
 LIB_DEFINE(InitRtc_1);
 } // namespace LibRtc
 
-namespace LibVoice {
-LIB_DEFINE(InitVoice_1);
-} // namespace LibVoice
-
 namespace LibGen5 {
 LIB_DEFINE(InitVideoOut_1);
 namespace VrrStatus {
@@ -88,7 +84,6 @@ LIB_DEFINE(InitVideoOutVrrStatus_1);
 } // namespace LibGen5
 
 LIB_DEFINE(InitAppContent_1);
-LIB_DEFINE(InitAudio_1);
 LIB_DEFINE(InitBluetoothHid_1);
 LIB_DEFINE(InitConvertKeycode_1);
 LIB_DEFINE(InitDbgAddressSanitizer_1);
@@ -119,7 +114,7 @@ LIB_DEFINE(InitUserService_1);
 LIB_DEFINE(InitWebBrowserDialog_1);
 
 void InitAll(Loader::SymbolDatabase* s) {
-	InitAudio_1(s);
+	// Title audio is provided by the SkylineVice attach plan, with no Kyty HLE fallback.
 	InitConvertKeycode_1(s);
 	LibAmpr::InitAmpr_1(s);
 	InitAppContent_1(s);
@@ -167,7 +162,6 @@ void InitAll(Loader::SymbolDatabase* s) {
 	Vdecsw::InitVdecsw_1(s);
 	LibGen5::InitVideoOut_1(s);
 	LibGen5::VrrStatus::InitVideoOutVrrStatus_1(s);
-	LibVoice::InitVoice_1(s);
 	InitWebBrowserDialog_1(s);
 }
 

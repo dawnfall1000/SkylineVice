@@ -5,8 +5,9 @@
 //! and movie player call them with their original SysV arguments.
 //! Implementation: `sv_audio` (`guest` holds the entry points).
 //!
-//! The installer is not part of the attach plan yet: until it is, nothing
-//! calls these and the executing base keeps playing the title's audio.
+//! The installer is part of the attach plan. Codec, DSP and media service exports
+//! are forwarded separately by sv_audio_services; normal-host lifecycle hooks live
+//! in sv_audio_lifecycle.
 use std::sync::Once;
 
 use sv_audio::abi::{
