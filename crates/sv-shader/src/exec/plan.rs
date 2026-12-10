@@ -309,6 +309,8 @@ struct Walker<'p> {
     written: Vec<u128>,
     scc_written: Vec<bool>,
     slot_written: Vec<Bits>,
+    /// r388 follow-up 9: liveness id (129..) of every spill slot `(bank, lane)` (the `effects` mapping)
+    slot_id: HashMap<(u32, u32), usize>,
     /// Kill exits: branch -> (live mask at the branch, path predicate `reach` there).
     kills: BTreeMap<usize, (u32, u32)>,
     /// r49-p1: this invocation's path predicate (AND of the enclosing arm predicates; TRUE at top level).
@@ -518,6 +520,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
     }).collect();
     let mut slot_ids = HashMap::new();
     let eff: Vec<super::Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids, wave32)).collect();
+    let slot_id: HashMap<(u32, u32), usize> = slot_ids.iter().map(|(&k, &n)| (k, 129 + n)).collect();
     let live = liveness(prog, n, &eff);
     let mut bdd = Bdd::new();
     let e0 = if entry == 0 { bdd.fresh() } else { TRUE };
@@ -541,6 +544,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         written: vec![0; n],
         scc_written: vec![false; n],
         slot_written: vec![[0; 4]; n],
+        slot_id,
         kills: BTreeMap::new(),
         reach: TRUE,
         plan: ExecPlan { end, arm_of: vec![None; n], ..Default::default() },
@@ -1790,8 +1794,15 @@ impl Walker<'_> {
                 if hx.scc.is_some() && bit_get(&self.live[x], SCC_BIT) {
                     why = Some(format!("SCC written in the loop at {pc:#x} is read after it"));
                 }
-                if !hx.slots.is_empty() && (129..512usize).any(|id| bit_get(&self.live[x], id)) {
-                    why = Some(format!("a scalar spill slot written in the loop at {pc:#x} is read after it"));
+                // r388 follow-up 9: the same slot (its liveness id), not any slot written in the loop vs any slot live after
+                for &(bank, lane) in hx.slots.iter() {
+                    let Some(&id) = self.slot_id.get(&(bank, lane)) else { continue };
+                    if bit_get(&self.live[x], id) {
+                        let read = (x..self.ins.len().min(self.eff.len())).find(|&j| bit_get(&self.eff[j].reads, id));
+                        let at = read.map_or(String::new(), |j| format!(" (first read at {:#x})", self.ins[j].pc));
+                        why = Some(format!("scalar spill slot v{bank}[{lane}] written in the loop at {pc:#x} is read after it{at}"));
+                        break;
+                    }
                 }
                 if let Some(w) = why {
                     result = Err((x, w));
@@ -2941,6 +2952,40 @@ mod tests {
         let _model = PerInvocationScalars::enable(true);
         let e = plan32(&w).unwrap_err();
         assert!(e.1.contains("s106"), "{e:?}");
+    }
+
+    /// r388 follow-up 9: tl.bin light loop 0x215c..0x21e4 + latch 0x42e4..0x42fc + post-loop reloads 0x4300..0x4314
+    /// (`v_readlane_b32 s1/s34/s35, v26, 16/10/11`) verbatim, behind a whole-quad entry, the spill writes of slots
+    /// 17/16/10/11 made before the loop (as 0x2110/0x20a4/0x20dc do), and a per-lane arm writing s6
+    /// (`v_cmp_ne_u32 vcc, 0, v0; s_and_saveexec_b32 s101, vcc_lo; s_cbranch_execz; s_mov_b32 s6, 1; s_mov_b32 exec_lo, s101`)
+    /// so the loop's exit condition is per-invocation (a lane-local loop, as in tl.bin). The loop writes slot 6 at 0x2164
+    /// (here 0x3c) and reads it back at 0x42ec; the loop exit (0x2160) is retargeted to the post-loop reloads.
+    const TL_SLOTS: [u32; 64] = [
+        0xbee4037e, 0xbefe097e, 0xd761001a, 0x00012200, 0xd761001a, 0x00012000, 0xd761001a, 0x00011400, 0xd761001a,
+        0x00011600, 0x7d8a0080, 0xbee53c6a, 0xbf880001, 0xbe860381, 0xbefe0365, 0xbf070680, 0xbf840028, 0xd761001a,
+        0x00010c2d, 0xbeea1306, 0x8f076a81, 0x36007807, 0xd761001a, 0x0001387e, 0x7daa0080, 0xbf880018, 0xd7600000,
+        0x0001231a, 0x7e960323, 0x7e7c0331, 0x7e7a032f, 0xbe99037c, 0x812c006a, 0xb07c0000, 0x8f18892c, 0x8f6a832c,
+        0xf4300228, 0x30000040, 0xbf8cc07f, 0x7e00280b, 0xf4200026, 0xd4000000, 0x906b980b, 0xbf8cc07f, 0xd761001a,
+        0x00012400, 0xbf0b806b, 0x100000ff, 0x3b808081, 0x7e020500, 0xd7600000, 0x0001391a, 0xd760002d, 0x00010d1a,
+        0x89060706, 0xbefe0300, 0xbf82ffd6, 0xd7600001, 0x0001211a, 0xd7600022, 0x0001151a, 0xd7600023, 0x0001171a,
+        0xbf810000,
+    ];
+
+    #[test]
+    fn loop_slot_write_and_other_slot_reads_after_the_loop_are_independent() {
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_SLOTS).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(pl.loops.values().any(|l| l.lane_local), "the light loop is planned lane-local");
+    }
+
+    #[test]
+    fn loop_slot_read_after_the_loop_is_refused_by_slot() {
+        // + v_readlane_b32 s45, v26, 6 after the loop: slot 6 is written in the loop and read after it
+        let mut w = TL_SLOTS.to_vec();
+        w.splice(63..63, [0xd760_002d, 0x0001_0d1a]);
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&w).unwrap_err();
+        assert!(e.1.contains("scalar spill slot v26[6] written in the loop at 0x3c is read after it (first read at 0xfc)"), "{e:?}");
     }
 
     fn plan_prog(p: &Program) -> Result<ExecPlan, Why> {
