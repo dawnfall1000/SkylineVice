@@ -412,6 +412,26 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
             // so the live word at draw time names the view, not the word captured at publish.
             let live = unsafe { rd::<usize>(record + 0x18) };
             let token = if live != token && tex::resolve_token(live).is_some() { live } else { token };
+            if tex::resolve_token(token).is_none() {
+                // The record's descriptor slot was released (01BCBAB0 pushes it back to the pool and
+                // memsets the 32-byte T# to zero) while the prepared batch still names it. Stock then
+                // samples a zero T#, which returns 0 in every channel: the native equivalent is the
+                // engine's transparent-black 2D default.
+                sv_core::startup_guard_log::observe_once("Scaleform plane over a released slot", record as u64, || {
+                    format!(
+                        "record {record:#x} backing {backing:#x} word {token:#x}: descriptor slot released while the batch \
+                         names it; sampled as the zero T# (transparent black)"
+                    )
+                });
+                let default = sv_prim::startup_default_cells::resolve_default(image, sv_prim::startup_default_cells::DefaultKind::TransparentBlack2d)
+                    .context("Scaleform plane over a released slot: transparent-black default not native")?;
+                let binding = chokes::resolve_binding(image, default.record)?
+                    .context("transparent-black default has no reader binding")?;
+                let NativeBinding::Image { format, .. } = &binding else {
+                    anyhow::bail!("transparent-black default binding is not an image");
+                };
+                return Ok((*format, Arc::new(default.image) as Lease, binding));
+            }
             let (owner_image, owner_record, owner_backing, role, view, native, range) =
                 tex::resolve_token(token).with_context(|| {
                     format!(
