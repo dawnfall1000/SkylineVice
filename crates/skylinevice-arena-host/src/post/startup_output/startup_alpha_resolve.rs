@@ -250,15 +250,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
     }).unwrap_or(2)
 }
 
-pub(super) fn alpha_resolve_inputs(image: usize) -> Option<Arc<AlphaResolveOwner>> {
-    crate::startup_post_services::with_archive(|archive| {
-        let owner = archive.as_ref().and_then(|archive| archive.composition.alpha_resolve.as_ref());
-        Ok(owner.filter(|owner| owner.image == image).map(Arc::clone))
-    })
-    .ok()
-    .flatten()
-}
-
 /// Match the original renderer teardown preceding the adjacent depth release.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_startup_alpha_resolve(_image: usize) -> u32 {

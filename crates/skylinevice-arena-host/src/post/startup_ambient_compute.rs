@@ -1447,7 +1447,6 @@ pub(crate) unsafe fn classify_pipe(
     camera: ClassifyCameraOrigin,
     table: ClassifyTableWords,
 ) -> Result<Arc<ComputePipe>> {
-    use sv_vkcore::vk_buffers::OwnedBuffer;
     let index = match pass {
         7 => 1,
         8 => 2,
