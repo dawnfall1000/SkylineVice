@@ -516,7 +516,7 @@ pub(crate) mod tests {
         assert_eq!(pop(&mut ours, &c).unwrap(), (1, slot1), "LIFO like stock");
         assert_eq!(pop(&mut ours, &c).unwrap().0, 3);
         assert_eq!(ours.locks, 0, "every lock paired with its unlock");
-        assert_eq!(ours.lock_calls, 7);
+        assert_eq!(ours.lock_calls, 6, "one lock per pop (5) and push (1)");
     }
 
     #[test]
