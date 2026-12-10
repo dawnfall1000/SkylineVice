@@ -1631,16 +1631,19 @@ mod tests {
         let texel = unsafe { owner.typed_buffer_view(&gpu, 0x1000) }.unwrap();
         assert!(texel.is_some());
         assert_eq!(unsafe { owner.typed_buffer_view(&gpu, 0x1000) }.unwrap(), texel);
-        // A duplicate alias is refused, a leased alias cannot retire.
-        assert!(unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.is_err());
+        // A bind on a bound address re-creates the alias (the old one is retired, new generation).
+        let again = unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.unwrap();
+        assert!(again.generation > desc.generation);
+        // A leased alias cannot retire, and cannot be re-created.
         owner.retain(0x1000).unwrap();
         assert!(unsafe { owner.retire(Some(&gpu), 0x1000) }.is_err());
+        assert!(unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.is_err());
         owner.release(0x1000).unwrap();
         assert!(owner.release(0x1000).is_err());
         // Refresh keeps the same buffer and length.
         let changed: Vec<u8> = bytes.iter().map(|b| b ^ 0xFF).collect();
         unsafe { owner.refresh(0x2000, &changed) }.unwrap();
-        assert_eq!(d.read_back(desc.buffer.unwrap(), 0, 64), changed);
+        assert_eq!(d.read_back(again.buffer.unwrap(), 0, 64), changed);
         assert!(unsafe { owner.refresh(0x2000, &changed[..8]) }.is_err());
         // Alias retired before the root; unknown auxiliaries are not ours.
         assert!(!unsafe { owner.retire(Some(&gpu), 0xdead) }.unwrap());
