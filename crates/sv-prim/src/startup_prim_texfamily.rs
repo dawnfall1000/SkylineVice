@@ -5823,6 +5823,10 @@ mod w2_13_served {
 #[path = "startup_prim_texfamily_sf_tests.rs"]
 mod r78_scaleform_targets;
 
+#[cfg(all(test, feature = "fixture-support"))]
+#[path = "entity_assets_texture_tests.rs"]
+mod entity_assets_texture_tests;
+
 #[cfg(test)]
 mod aux_flag_tests {
     use super::*;

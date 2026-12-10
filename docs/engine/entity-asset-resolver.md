@@ -133,3 +133,118 @@ geometry preparation, materials from other registries not covered by texfamily, 
 fallbacks not provided upstream, and any claim of a navigable rendered world. These are not silently
 converted to fake resources. The helper is an asset-resolution component for existing engine
 records, not a complete entity-preparation or world renderer.
+
+## Independent validation (t_5de1296d)
+
+Validated on the exact parent `50d9197e` (which includes upstream renderer `91105b38`),
+in the private `wt/t_5de1296d` worktree. No production resolver behavior was changed by
+validation: the changes add test modules and these integration notes only.
+
+### Reproduction and executed results
+
+Run on Windows x86-64/MSVC, from the integrated repository root, with a private target:
+
+```bash
+export CARGO_TARGET_DIR="$PWD/target"
+export CARGO_BUILD_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1
+export VK_ADD_LAYER_PATH='D:/VulkanSDK/1.4.363.1/Bin' # use the installed SDK path
+cargo test --locked -p sv-prim --lib entity_assets -- --test-threads=1
+cargo test --locked -p sv-prim --lib --features fixture-support entity_assets -- --nocapture --test-threads=1
+cargo test --locked -p sv-prim --lib --features fixture-support placeholder_tests -- --nocapture --test-threads=1
+git diff --check
+```
+
+- CPU helper suite: **9 passed**, no failed/ignored tests.
+- Helper suite including the new real-device registry fixture: **10 passed** (includes
+  those same 9 CPU checks), no failed/ignored tests. Khronos validation active; **zero new
+  warnings/errors after device initialization**. Device initialization prints three existing
+  loader policy warnings about `GalaxyOverlayVkLayer*` layer names. This is not a claim that
+  the entire process output is warning-free; inherited Rust and linker warnings also remain.
+- Upstream placeholder regression suite: **3 passed**, no failed/ignored tests; it checks checkerboard bytes,
+  supported shape descriptions, real image/view creation and the existing served-cube view.
+- First default parallel SDL3 build failed at CMake `generate.stamp`/MSB8066. Re-running the
+  same private build with the serial build settings above succeeded; no source workaround,
+  shared boot DLL/cache overwrite, or fabricated test output was used.
+- Logs in this validation worktree: `target/entity-assets-cpu.log`,
+  `target/entity-assets-validation.log`, `target/entity-assets-placeholder-regression.log`.
+  They are local receipts, not source dependencies. The committed tests and commands reproduce
+  the checks without those files or the retail package.
+
+### What the checks prove
+
+`entity_assets_validation_tests.rs` uses the real public helper and existing
+`register_root_resolver` hook with an instrumented owner. Geometry-item `+8` and `+0x10`
+references are two independent registry roots, not mock mesh filenames. Repeated preparations
+reuse the exact owner Arcs, base/size and generation. The owner double creates its two leases
+only at explicit publication; identity assertions and inspection of the helper's lookup-only
+call path establish no helper-driven rebuild. The test follows missing -> available -> replaced -> retired
+states, and proves old caller leases survive owner replacement without a hidden helper lease.
+Other checks cover public missing-root/view paths, cross-kind/image identity separation,
+exact UTF-8 byte reasons at the 192-byte boundary, cleanup/reuse allocation bounds, counter
+saturation and the parent's oversized-reason/capacity tests.
+
+`entity_assets_texture_tests.rs` follows the existing texfamily child-module/test-device
+convention; it uses actual Vulkan images/views and synthetic registry records. It verifies:
+
+- 2D, array, cube and 3D placeholders return the **same upstream image Arc, view, format,
+  subresource range, placeholder flag and reason** as the legacy resolver. The array source
+  has five layers while its upstream placeholder is the documented one-layer array view;
+  placeholder image descriptions alone must not be used to infer the source record shape.
+- 1,000 repeated lookups per placeholder shape create no additional image views. A real
+  resident backing likewise keeps one cached view and the same image/generation/upload count;
+  changing the resident range creates only the expected new upstream view, not a buffer/image.
+- Ordinary sampled records resolve; non-sampled records report their distinct failure once.
+  Missing records and registered 1D/MSAA/cube-array shapes without upstream fallback return
+  `None`, rather than invented resources.
+- Invalidated content selects the existing checkerboard, recovery immediately selects the
+  real image, and repeating the original failure after recovery does not repeat its diagnostic.
+- 20 preparations of 1,024 distinct placeholder references deliver exactly **256 failures
+  and one suppression event** through the public helper. The ledger remains at 256 keys,
+  suppression stays latched, the legacy `placeholder_logged` set does not grow, the four
+  placeholder images and real image views remain unchanged, and an upload callback witness
+  records **zero upload requests** from lookup.
+- `reset`, `cleanup`, reuse and helper drop leave upstream registrations and returned leases
+  alive. Removing the fixture's owner bank leaves caller leases valid; the real image expires
+  only when its final caller lease is dropped. Test cleanup removes only its own bank.
+
+The texture fixture installs a process-lifetime upload witness via the existing `OnceLock`
+registration convention and asserts that it really owns that callback. Its test wrapper runs
+the exact GPU case in an isolated child test process, so the callback cannot contaminate other
+fixtures even in an unfiltered suite. The outer helper suite reports 10 tests; its output also
+contains the isolated child's one-test result (the same GPU case, not an additional distinct
+test). Neither process submits GPU work, creates a window, or runs the title.
+
+### Integration checklist and remaining limits
+
+1. Keep one mutable resolver per preparation owner/diagnostic epoch. Share it across entity
+   instances that use the same asset; do not create/reset one per frame or entity. This type
+   does not choose locking or thread scheduling for the caller.
+2. `image` means the same executable/registry namespace passed to upstream owners, not a
+   `VkImage`; `record` means the engine root/view object address, not a filename, model hash,
+   entity-instance id, material id, backing pointer in place of `backing+0x60`, or descriptor token.
+   These functions do not parse/validate arbitrary memory or discover assets from a world struct.
+3. Use `Ok(Some(...))` leases directly. `placeholder=true` is a usable upstream fallback;
+   `Ok(None)` is optional when input is zero, otherwise unresolved/unsupported; `Err` is an
+   upstream operational failure, not a missing-resource success. Decide draw admission at the
+   existing native consumer; a missing mesh does not authorize a fabricated cube or stock GPU path.
+4. Retain `RootBacking.lease` and `StreamedBinding.image` through GPU completion even across
+   helper cleanup. Only the loader/owner performs retirement. Do not separately destroy views,
+   free shared images/buffers, or cache a raw handle without its lease and current generation.
+5. Forward only emitted `Diagnostic` events to the logger. `suppressed` counts repeated failure
+   occurrences, not distinct assets; `remembered` is keys, not live resources. The dedup key is
+   exactly `(image, record, kind, reason bytes)`; the placeholder bool is not another key field.
+   The helper does **not** deduplicate propagated `Err`s or unrelated upstream logs; a caller
+   must not add per-frame error/placeholder logging and assume this ledger suppresses it.
+6. Address/generation reuse affects diagnostics conservatively, not resource lookup. Resource
+   resolution is fresh every call. Explicit new title/device diagnostic epochs may reset the
+   ledger; ordinary residency changes, successes and frames must not reset it.
+
+Limitations explicitly not checked: archive I/O/decode, actual uploaded texels or sampled pixels
+in the new lookup fixture (its residency state is synthetic), real vertex/index GPU-buffer
+contents (the owner double has null handles), allocation-error injection/poisoned registries,
+concurrent owner retirement races, GPU submission retention in the final consumer, a rendered
+retail entity/world, camera motion, transforms, save loading, shared-loop integration, or a soak.
+The upstream checkerboard byte test verifies the intended placeholder pattern; it is not a
+textured title draw. No unsupported mock-world schema was introduced to claim those results.
+These are component-level checks; normal-startup rendering still belongs to the integration
+worker and its boundary/boot gates.
