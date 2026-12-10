@@ -184,11 +184,12 @@ CPU_LOCK_ANCHORS = (
 )
 
 # S1 1.3.5: console storage branches of the release functions (named refusals, AGENTS rule b).
-# `ReleaseRetailBufferRoot 00C95770` at 00C957FA and `ReleaseTextureBackingReference 00C87990` at
-# 00C87A17 are entered only with `[obj+0x10] & 4` and `[obj+0x18] != 0` (00C957F8 jne / 00C87A15 je).
+# `ReleaseRetailBufferRoot 00C95770`, `ReleaseTextureBackingReference 00C87990` and
+# `DestroyRetailBufferWithOwnedVertexLayout 002F20C0` reach these cuts only with
+# `[obj+0x10] & 4` and `[obj+0x18] != 0`.
 # The window `mov rax,rsi; sub rax,[RendererLegacyStorageBaseInput]` (RIP-relative read relocated on
 # replay) leads to the command-segment arm (owner context release list `[[rec+64]+0x12180]`) or the
-# `RenderConfigurationBucketAllocator` vtable-slot-2 free. `which 6/7` of the existing `free` export
+# `RenderConfigurationBucketAllocator` vtable-slot-2 free. `which 6/7/8` of the existing `free` export
 # (no new IAT ordinal), RCX = RBX (the object): 0 replays the window, 1 rejoins after both console
 # arms (native object: its storage is the native owner's), 2 = focused UD2 (pool-range storage, or a
 # null bucket allocator cell). Rejoin targets: `mov rdi,rbx; call 2F2630` / `mov rax,[rbx]` (slot-1
@@ -198,6 +199,9 @@ CONSOLE_STORAGE_BRANCHES = (
      sym("ReleaseRetailBufferRootRegistrationRejoin")),
     (sym("ReleaseTextureBackingReferenceConsoleStorageBranch"), 7, "4889f0482b056f73730d", "4889d9", (6, 10),
      sym("ReleaseTextureBackingReferenceSlotDispatchRejoin")),
+    (sym("DestroyRetailBufferWithOwnedVertexLayoutConsoleStorageBranch"), 8,
+     "4889f0482b0522cc0c0e", "4889d9", (6, 10),
+     sym("DestroyRetailBufferWithOwnedVertexLayoutRegistrationRejoin")),
 )
 # Stock bytes the cut relies on: the branch conditions, both console arms, and the rejoin points.
 CONSOLE_STORAGE_ANCHORS = (
@@ -213,6 +217,13 @@ CONSOLE_STORAGE_ANCHORS = (
     (sym("ReleaseTextureBackingReferenceConsoleStorageBranch") + 0xA, "483b05807373 0d0f82e9010000".replace(" ", "")),
     (sym("ReleaseTextureBackingReferenceConsoleStorageBranch") + 0x2C, "488b07ff5010"),
     (sym("ReleaseTextureBackingReferenceSlotDispatchRejoin"), "488b03488d0d3daa66ff"),
+    (sym("DestroyRetailBufferWithOwnedVertexLayoutConsoleStorageBranch") - 0x12,
+     "488b73184885f6743b0fb74b10f6c1047432"),  # non-null storage, flags & 4
+    (sym("DestroyRetailBufferWithOwnedVertexLayoutConsoleStorageBranch") + 0xA,
+     "483b0533cc0c0e0f82b5020000"),  # command-segment branch to 002F2430
+    (sym("DestroyRetailBufferWithOwnedVertexLayoutConsoleStorageBranch") + 0x2C,
+     "488b07ff5010"),
+    (sym("DestroyRetailBufferWithOwnedVertexLayoutRegistrationRejoin"), "4889dfe892040000"),
 )
 
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
@@ -354,7 +365,7 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.restore()
         thunk.replay(*relocation)            # RIP-relative read, relocated
         fragment.extend(thunk.finish())
-    # S1 1.3.5: console storage branches of 00C95770 / 00C87990 (which 6 / 7 of `free`).
+    # S1 1.3.5: shared console-storage bridge (selectors 6..8 of `free`).
     for elf, which, window, ptr_move, relocation, rejoin in CONSOLE_STORAGE_BRANCHES:
         site, entry = _pe(elf), base + len(fragment)
         thunk = _Thunk(entry, site, window, iats)

@@ -6,8 +6,10 @@ converted stock PE. An edge is covered when
   * its call site bytes are patched (a call-site arm), or
   * the callee entry (first 5 bytes) is patched (an entry cut), or
   * the caller function entry is patched (the whole caller is native), or
-  * the caller is a render-job body the native dispatcher owns or skips (job table).
-Everything else runs stock into renderer code and reaches the null renderer context.
+  * the caller is a render-job body the installed, enabled native dispatcher owns or skips, or
+  * a reviewed in-body console-storage cut is installed, or the callee is a verified stock leaf.
+An uncovered edge is a static candidate, not an observation of reachability. Entry/site byte
+diffs are coarse indicators; in-body proofs are intentionally specific to reviewed windows.
 
   py -3.12 tools/census/boundary_coverage.py [baseline.exe] [staged.exe] > target/census/boundary-uncovered.tsv
 """
@@ -20,6 +22,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SHIFT = 0x10000
 
+# Reviewed S1 release family: callee -> (cut VA, exact stock window, CPU rejoin VA, anchor).
+# docs/engine/boundary-coverage/chunks/lifecycle-{bufferroot,texbacking,other}.md
+# Never infer safe storage ownership or successful stock teardown from this classification.
+CONSOLE_STORAGE_CUTS = {
+    0x00C95770: (0x00C957FA, "4889f0482b058c95720d", 0x00C9582C, "4889dfe8fccd65ff"),
+    0x00C87990: (0x00C87A17, "4889f0482b056f73730d", 0x00C87A49, "488b03488d0d3daa66ff"),
+    0x002F20C0: (0x002F2164, "4889f0482b0522cc0c0e", 0x002F2196, "4889dfe892040000"),
+}
+
 
 def sections(d):
     pe = struct.unpack_from("<I", d, 0x3C)[0]
@@ -29,7 +40,7 @@ def sections(d):
     for i in range(n):
         o = o0 + i * 40
         vs, va, rs, ro = struct.unpack_from("<IIII", d, o + 8)
-        out.append((va, max(vs, rs), ro, rs))
+        out.append((d[o:o + 8].rstrip(b"\0"), va, max(vs, rs), ro, rs))
     return out
 
 
@@ -37,22 +48,46 @@ def reader(d):
     secs = sections(d)
 
     def read(rva, n):
-        for va, size, ro, rs in secs:
-            if va <= rva < va + size:
+        for _, va, _, ro, rs in secs:
+            if va <= rva < va + rs and rva + n <= va + rs:
                 o = ro + rva - va
                 return d[o:o + n]
         return b""
     return read
 
 
+def svtext_jump(site, stock, rb, rs, section_at):
+    at = site + SHIFT
+    jump = rs(at, len(stock))
+    if rb(at, len(stock)) != stock or jump[:1] != b"\xe9" or jump[5:] != b"\x90" * (len(stock) - 5):
+        return False
+    if len(jump) != len(stock):
+        return False
+    target = at + 5 + struct.unpack_from("<i", jump, 1)[0]
+    return section_at(target) == b".svtext" and bool(rs(target, 1))
+
+
+def inside_console_storage_cut(callee, rb, rs, section_at):
+    if callee not in CONSOLE_STORAGE_CUTS:
+        return False
+    site, stock, rejoin, anchor = CONSOLE_STORAGE_CUTS[callee]
+    anchor = bytes.fromhex(anchor)
+    return (rb(rejoin + SHIFT, len(anchor)) == rs(rejoin + SHIFT, len(anchor)) == anchor
+            and svtext_jump(site, bytes.fromhex(stock), rb, rs, section_at))
+
+
 def main():
     base = Path(sys.argv[1] if len(sys.argv) > 1 else "D:/SkylineVice/target/ps5-boot-current/retail.exe").read_bytes()
     stage = Path(sys.argv[2] if len(sys.argv) > 2 else "D:/SkylineVice/target/stage/retail.exe").read_bytes()
     rb, rs = reader(base), reader(stage)
+    stage_sections = sections(stage)
+
+    def section_at(rva):
+        return next((name for name, va, size, _, _ in stage_sections if va <= rva < va + size), None)
 
     def patched(elf, n):
         a, b = rb(elf + SHIFT, n), rs(elf + SHIFT, n)
-        return a != b
+        return len(a) == len(b) == n and a != b
 
     # Render-job bodies: owned or skipped by the native dispatcher (never entered on the title side)
     # unless listed as stock in sv-frame STOCK_JOBS.
@@ -64,7 +99,14 @@ def main():
     stock_block = jobs_rs.split("pub static STOCK_JOBS")[1].split("];")[0]
     for tok in stock_block.split("0x")[1:]:
         stock_jobs.add(int(tok[:8], 16))
-    native_jobs = jobs - stock_jobs
+    # This census models the normal boot configuration, not observe/off mode. A job-table row
+    # by itself does not establish that the PE has either dispatcher cut.
+    dispatch_installed = all(svtext_jump(site, bytes.fromhex(stock), rb, rs, section_at)
+                             for site, stock in ((0x08BD1FE9, "4c8bb0d8ffffff"),
+                                                  (0x08BD23B0, "498b7c2410418b74241841ff542408")))
+    native_jobs = jobs - stock_jobs if dispatch_installed else set()
+    inside_cuts = {callee for callee in CONSOLE_STORAGE_CUTS
+                   if inside_console_storage_cut(callee, rb, rs, section_at)}
 
     edges = list(csv.DictReader(open(next(p for p in (ROOT / "docs/engine/renderer-boundary/boundary_edges.tsv", Path("D:/SkylineVice/docs/engine/renderer-boundary/boundary_edges.tsv")) if p.exists()), encoding="utf-8"), delimiter="\t"))
     w = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
@@ -81,6 +123,10 @@ def main():
             status = "site-arm"
         elif patched(callee, 5):
             status = "callee-entry-cut"
+        elif callee in inside_cuts:
+            status = "callee-console-storage-cut"
+        elif callee == 0x12D0 and rb(callee + SHIFT, 1) == rs(callee + SHIFT, 1) == b"\xc3":
+            status = "callee-stock-return"
         else:
             status = "UNCOVERED"
             uncovered_callees[(e["callee"], e["callee_name"], e["callee_subsystem"])] += 1

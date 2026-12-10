@@ -268,9 +268,25 @@ def emit_prologue(base, iats, original, hook):
     return t.finish()
 
 
+def check_mainview_queue_entry(read_instructions):
+    """The native owner is keyed by the exact entry stored at job record +8."""
+    enqueue = sym("StoreMainViewRenderJobQueueEntry")
+    entry = sym("MainViewRenderJobQueueEntry")
+    body = sym("Row180C08ReaderFunction5")  # MainViewRenderPhase_ExecuteJob 0369E590
+    store = read_instructions(_pe(enqueue), 14)
+    if (len(store) != 14 or store[:3] != bytes.fromhex("4c8d05")
+            or store[7:] != bytes.fromhex("4889024c894208")
+            or enqueue + 7 + struct.unpack_from("<i", store, 3)[0] != entry):
+        raise ValueError(f"Unexpected MainView job record producer at ELF {enqueue:#010x}")
+    jump = read_instructions(_pe(entry), 5)
+    if len(jump) != 5 or jump[0] != 0xE9 or entry + 5 + struct.unpack_from("<i", jump, 1)[0] != body:
+        raise ValueError(f"Unexpected MainView queue entry at ELF {entry:#010x}")
+
+
 def install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append the five thunks; every window is byte-checked against the stock image first."""
     check_static()
+    check_mainview_queue_entry(read_instructions)
     for elf, original in WINDOWS:
         expected = bytes.fromhex(original)
         if read_instructions(_pe(elf), len(expected)) != expected:

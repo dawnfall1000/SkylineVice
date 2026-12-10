@@ -11,12 +11,13 @@
 //!   recording that retained them completes; the tracker forgets a lease-owned
 //!   VkImage there, not here.
 //! * [`console_storage_bridge`]: the cut of the console storage branch of
-//!   `ReleaseRetailBufferRoot 00C95770` (at 00C957FA) and
-//!   `ReleaseTextureBackingReference 00C87990` (at 00C87A17), which free
+//!   `ReleaseRetailBufferRoot 00C95770` (at 00C957FA),
+//!   `ReleaseTextureBackingReference 00C87990` (at 00C87A17) and
+//!   `DestroyRetailBufferWithOwnedVertexLayout 002F20C0` (at 002F2164), which free
 //!   `+0x18` storage either into the command-segment owner release list
 //!   (`[[rec+64]+0x12180]`) or through `RenderConfigurationBucketAllocator`
 //!   vtable slot 2. Status: 0 replay stock, 1 skip both console arms (rejoin
-//!   00C9582C / 00C87A49), 2 named refusal (focused UD2).
+//!   00C9582C / 00C87A49 / 002F2196), 2 named refusal (focused UD2).
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -108,6 +109,8 @@ pub enum ConsoleSite {
     BufferRoot,
     /// 00C87A17 in `ReleaseTextureBackingReference`.
     TextureBackingReference,
+    /// 002F2164 in `DestroyRetailBufferWithOwnedVertexLayout`.
+    BufferWithOwnedVertexLayout,
 }
 
 pub const STOCK: u32 = 0;
@@ -161,7 +164,7 @@ pub fn console_storage_status(site: ConsoleSite, obj: usize, inputs: ConsoleStor
     }
 }
 
-/// `skylinevice_prim_texfamily_free` which 6 (00C957FA) / 7 (00C87A17).
+/// `skylinevice_prim_texfamily_free` which 6 (00C957FA) / 7 (00C87A17) / 8 (002F2164).
 ///
 /// # Safety
 /// As [`read_console_storage_inputs`].
@@ -185,6 +188,9 @@ mod tests {
         assert_eq!(console_storage_status(ConsoleSite::BufferRoot, 1, pool), REFUSE);
         assert_eq!(console_storage_status(ConsoleSite::TextureBackingReference, 1, ConsoleStorageInputs { native: true, ..pool }), SKIP);
         assert_eq!(console_storage_status(ConsoleSite::TextureBackingReference, 1, ConsoleStorageInputs { allocator: 0, ..base }), REFUSE);
+        assert_eq!(console_storage_status(ConsoleSite::BufferWithOwnedVertexLayout, 1, base), STOCK);
+        assert_eq!(console_storage_status(ConsoleSite::BufferWithOwnedVertexLayout, 1, pool), REFUSE);
+        assert_eq!(console_storage_status(ConsoleSite::BufferWithOwnedVertexLayout, 1, ConsoleStorageInputs { native: true, ..pool }), SKIP);
         assert_eq!(unsafe { console_storage_bridge(0, ConsoleSite::BufferRoot, 0) }, REFUSE);
     }
 
