@@ -425,7 +425,14 @@ impl ViewOwner {
         plan: Plan,
         backing: &[u8],
     ) -> Result<Descriptor> {
-        ensure!(!self.views.contains_key(&aux), "auxiliary view already has a native alias");
+        if let Some(old) = self.views.get(&aux) {
+            anyhow::bail!(
+                "auxiliary view {aux:#x} already has a native alias (bound gen {} obj {:#x} layout {:?} off {:#x} len {:#x} leases {}; \
+                 new obj {obj_addr:#x} layout {:?} off {:#x} len {:#x} count {} stride {} kind {:#x})",
+                old.generation, old.obj, old.plan.layout, old.plan.byte_offset, old.plan.byte_len, old.leases,
+                plan.layout, plan.byte_offset, plan.byte_len, obj.count, obj.stride, obj.kind_word
+            );
+        }
         let format = match plan.layout {
             Layout::Typed { code, .. } => {
                 Some(engine_format_to_vk(code).with_context(|| format!("unverified buffer-view format {code:#x}"))?)
