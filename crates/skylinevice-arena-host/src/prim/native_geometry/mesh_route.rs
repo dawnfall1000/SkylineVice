@@ -1,0 +1,400 @@
+//! Native job owner of DrawRetailDirectIndexAuto (0001F280). The caller's
+//! engine binds remain in the state block; only the command encoding is replaced.
+
+use std::collections::{HashMap, hash_map::DefaultHasher};
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, LazyLock, Mutex, atomic::{AtomicU64, Ordering}};
+
+use anyhow::{Context, Result, bail, ensure};
+use ash::{Device, vk};
+use sv_prim::startup_resource_access::{Sink, declare};
+
+use crate::native_mainview::services;
+use crate::startup_ctx_interface::Lane;
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_native_pass_slots::native_pass_link;
+use crate::startup_reader_chokes::{self as chokes, NativeBinding, Targets};
+use crate::startup_reader_draws::{self as draws, Classified, DrawCall, NativePipeline, PipelineRequest, SlotTarget, SlotView, Table};
+use crate::startup_reader_pipelines::{self as state, InternerState};
+use crate::startup_output::startup_row180_passtables::native_pass_identity;
+use crate::startup_sv_pixel_binding::binder::{self, BindPlan, FixedGraphics, PassUserData, SvPipeline};
+use crate::vk_device::{self, EnabledShaderFeatures};
+
+use super::draw_ops::GeomOp;
+use super::mesh_draw::{self, MeshPass, MeshletHeader};
+use super::title_mem::{ImageMemory, PE_BIAS, TitleMemory};
+use super::vk_record::{self, OpResources};
+
+const HANDLED: u32 = 1; // attach_ps5_menu_emitters: return to the original caller.
+const CTX_WORK: usize = 0x12124;
+const TABLE_A: usize = 0x40;
+const TECHNIQUE_TLS_OFFSET: usize = 2372; // E7: 002EBB00 selects effect+0xC68 with fs:-2372.
+static MESHLET_SEMANTIC: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("VisibilityBufferSemanticCell2"));
+static SKIPPED: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Default)]
+struct PassLabel {
+    handle: usize,
+    effect: Option<&'static str>,
+    technique: Option<usize>,
+    pass: Option<usize>,
+}
+
+fn skip(label: &PassLabel, reason: &str) {
+    SKIPPED.fetch_add(1, Ordering::Relaxed);
+    let mut key = DefaultHasher::new();
+    (label.handle, label.effect, label.technique, label.pass, reason).hash(&mut key);
+    sv_core::startup_guard_log::observe_once("native-mesh-direct-auto-skip", key.finish(), || {
+        format!("0001F280 mesh draw skipped: effect={} technique={:?} pass={:?} handle={:#x}: {reason}",
+            label.effect.unwrap_or("<unregistered>"), label.technique, label.pass, label.handle)
+    });
+}
+
+pub(crate) fn draw_direct_index_auto(image: usize, ctx: usize, count: u32) -> u32 {
+    let mut label = PassLabel::default();
+    // Fail closed on this arm even on panic: the stock command encoder cannot run on the block.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<()> {
+        ensure!(sv_frame::thread_render_state::current() == Some(ctx), "block is not installed on this thread");
+        // SAFETY: this is the current thread's live state block. Preserve only the stock work byte.
+        unsafe {
+            ((ctx + CTX_WORK) as *mut u8).write(1);
+            label.handle = rd(ctx + draws::CTX_PASS);
+        }
+        record(image, ctx, count, &mut label)
+    }));
+    match result {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => skip(&label, &format!("{err:#}")),
+        Err(_) => skip(&label, "native mesh route panicked"),
+    }
+    HANDLED
+}
+
+unsafe fn rd<T: Copy>(p: usize) -> T {
+    unsafe { (p as *const T).read_unaligned() }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PassKind { Unregistered, Classic, Mesh }
+
+fn pass_kind(fast_launch: Option<bool>) -> PassKind {
+    match fast_launch {
+        None => PassKind::Unregistered,
+        Some(false) => PassKind::Classic,
+        Some(true) => PassKind::Mesh,
+    }
+}
+
+impl PassKind {
+    fn admit(self) -> Result<()> {
+        match self {
+            Self::Mesh => Ok(()),
+            Self::Classic => bail!("classic vertex stage, not fast-launch NGG"),
+            Self::Unregistered => bail!("bound pass is not registered with native passtables"),
+        }
+    }
+}
+
+fn meshlet_slot(word: u16) -> Result<(u16, usize)> {
+    let slot = word >> 2;
+    ensure!(word != 0 && slot < 0x800, "invalid meshlet table-A semantic {word:#06x}");
+    Ok((slot, TABLE_A + 8 * usize::from(slot)))
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct Attachments {
+    colors: Vec<vk::Format>,
+    depth: vk::Format,
+    stencil: vk::Format,
+}
+
+fn attachment_info(targets: &Targets) -> Result<(Attachments, vk::Extent2D, Vec<vk::Image>)> {
+    let mut extent: Option<vk::Extent2D> = None;
+    let mut layers = None;
+    let mut images = Vec::new();
+    let mut read = |b: &NativeBinding| -> Result<_> {
+        let NativeBinding::Image { image, format, extent: e, range, .. } = b else { bail!("buffer attachment") };
+        let mip = range.base_mip_level;
+        ensure!(mip < 32, "invalid attachment mip {mip}");
+        ensure!(layers.is_none_or(|n| n == range.layer_count), "mixed rendering attachment layer counts");
+        layers = Some(range.layer_count);
+        let w = (e.width >> mip).max(1);
+        let h = (e.height >> mip).max(1);
+        extent = Some(extent.map_or(vk::Extent2D { width: w, height: h }, |old| {
+            vk::Extent2D { width: old.width.min(w), height: old.height.min(h) }
+        }));
+        images.push(*image);
+        Ok((*format, range.aspect_mask))
+    };
+    let mut colors = Vec::new();
+    for color in &targets.color {
+        colors.push(match color {
+            Some((_, b)) => read(b)?.0,
+            None => vk::Format::UNDEFINED,
+        });
+    }
+    while colors.last() == Some(&vk::Format::UNDEFINED) { colors.pop(); }
+    let mut depth = vk::Format::UNDEFINED;
+    let mut stencil = vk::Format::UNDEFINED;
+    if let Some((_, b)) = &targets.depth {
+        let (format, aspects) = read(b)?;
+        if aspects.contains(vk::ImageAspectFlags::DEPTH) { depth = format; }
+        if aspects.contains(vk::ImageAspectFlags::STENCIL) { stencil = format; }
+    }
+    Ok((Attachments { colors, depth, stencil }, extent.context("no bound native attachment")?, images))
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct ProgramKey {
+    image: usize,
+    device: vk::Device,
+    readiness: usize,
+    effect: usize,
+    technique: usize,
+    variation: usize,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct PipelineKey {
+    program: ProgramKey,
+    state: InternerState,
+    attach: Attachments,
+}
+
+struct Program {
+    // Keeps the readiness address in ProgramKey from being recycled.
+    _ready: Arc<EffectReadiness>,
+    pass: MeshPass,
+}
+
+#[derive(Default)]
+struct Cache {
+    programs: HashMap<ProgramKey, Result<Arc<Program>, String>>,
+    pipelines: HashMap<PipelineKey, (Arc<SvPipeline>, binder::Signature)>,
+}
+
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(|| Mutex::new(Cache::default()));
+
+pub(crate) fn retire_device() -> bool {
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let had_pipelines = !cache.pipelines.is_empty();
+    *cache = Cache::default();
+    had_pipelines
+}
+
+fn program(key: &ProgramKey, ready: &Arc<EffectReadiness>, stages: &PassStages, enabled: EnabledShaderFeatures) -> Result<Arc<Program>> {
+    let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
+    let program = cache.programs.entry(key.clone()).or_insert_with(|| {
+        mesh_draw::lower_pass_mesh(ready, stages, enabled)
+            .map(|pass| Arc::new(Program { _ready: ready.clone(), pass }))
+            .map_err(|why| format!("{why:#}"))
+    });
+    program.as_ref().map(Arc::clone).map_err(|why| anyhow::anyhow!("{why}"))
+}
+
+fn pipeline(device: &Device, enabled: EnabledShaderFeatures, key: PipelineKey, pass: &MeshPass, plan: &BindPlan) -> Result<Arc<SvPipeline>> {
+    let sig = binder::signature(plan);
+    {
+        let cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
+        if let Some((pipeline, known)) = cache.pipelines.get(&key) {
+            ensure!(*known == sig, "mesh bind layout changed for a cached pipeline");
+            return Ok(pipeline.clone());
+        }
+    }
+    let state = &key.state;
+    let attach = &key.attach;
+    let blends = attach.colors.iter().enumerate().map(|(i, format)| {
+        let slot = state.color_key[4 + 8 * i..12 + 8 * i].try_into().expect("eight-byte blend record");
+        let mask = if *format == vk::Format::UNDEFINED { 0 } else { ((state.write_mask >> (4 * i)) & 0xF) as u8 };
+        crate::startup_reader_pipelines::blend_state(slot, mask)
+    }).collect::<Result<Vec<_>>>()?;
+    let ds = crate::startup_reader_pipelines::depth_stencil_state(
+        state.depth_key, if attach.depth != vk::Format::UNDEFINED { attach.depth } else { attach.stencil }, state.stencil_reference,
+    )?;
+    ensure!(!(ds.depth_test_enable != 0 || ds.depth_write_enable != 0) || attach.depth != vk::Format::UNDEFINED,
+        "depth state without a depth aspect");
+    ensure!(ds.stencil_test_enable == 0 || attach.stencil != vk::Format::UNDEFINED, "stencil state without a stencil aspect");
+    let fixed = FixedGraphics {
+        vertex_bindings: &[], vertex_attributes: &[], topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+        cull: crate::startup_reader_pipelines::raster_cull(state.raster_key)?, front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+        blend: &blends, blend_constants: state.blend_constants.map(f32::from_bits), depth: &ds,
+        color_formats: &attach.colors, depth_format: attach.depth, stencil_format: attach.stencil,
+        samples: vk::SampleCountFlags::TYPE_1,
+    };
+    // Build without holding the route lock: the global sampler count can acquire the renderer pool.
+    let built = Arc::new(unsafe { mesh_draw::build_pipeline(device, plan, pass, &fixed, enabled) }?);
+    let mut cache = CACHE.lock().ok().context("native mesh cache poisoned")?;
+    let (built, known) = cache.pipelines.entry(key).or_insert((built, sig.clone()));
+    ensure!(*known == sig, "mesh bind layout changed for a cached pipeline");
+    Ok(built.clone())
+}
+
+struct MeshletBinding {
+    slot: u16,
+    record: usize,
+    root: usize,
+    header: MeshletHeader,
+}
+
+fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<MeshletBinding> {
+    let (mesh_slot, offset) = meshlet_slot(mem.u16_at(image + PE_BIAS + *MESHLET_SEMANTIC)?)?;
+    let record = mem.u64_at(ctx + offset)? as usize;
+    ensure!(record != 0, "meshlet table-A slot {mesh_slot} is null");
+    // The slot holds the aux view, not the root. The raw-view owner takes the
+    // CPU prefix at placement; class-6 staging need not remain live until draw.
+    let (root, bytes, range) = sv_prim::startup_rawview_pool::placed_view_prefix(image, record)?
+        .context("meshlet slot has no placed raw-view CPU header")?;
+    let header = MeshletHeader::decode(&bytes)?;
+    ensure!(header.data_base() <= range, "meshlet header's record array exceeds the view");
+    Ok(MeshletBinding { slot: mesh_slot, record, root, header })
+}
+
+fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result<()> {
+    let env = services::job_env()?;
+    ensure!(env.image == image && env.tls >= TECHNIQUE_TLS_OFFSET, "mesh draw without a matching job image and TLS");
+    let mem = ImageMemory::live()?;
+    let selector = usize::from(mem.u8_at(env.tls - TECHNIQUE_TLS_OFFSET)?);
+    label.technique = Some(selector);
+    let Some((name, ready, effect, ordinal)) = native_pass_identity(image, label.handle) else {
+        return pass_kind(None).admit();
+    };
+    label.effect = Some(name);
+    label.pass = Some(ordinal);
+    let entry = ready.effect(name).context("effect not found in mounted readiness")?;
+    ensure!(entry.ordinal == effect, "registered effect ordinal changed");
+    let technique = entry.techniques.get(selector).context("technique selector absent from readiness")?;
+    let variation = ordinal.checked_sub(technique.passes.start).context("bound pass precedes the selected technique")?;
+    let pass = entry.pass(selector, variation).context("bound pass outside the selected technique")?;
+    ensure!(pass.ordinal == ordinal, "selected variation differs from bound pass");
+    let PassStages::Graphics { vertex, .. } = &pass.stages else { bail!("bound pass is not graphics") };
+    let input = sv_shader::fxdb::pass_stage_input(&ready, &pass.stages, *vertex)?;
+    pass_kind(Some(sv_shader::ngg::is_fast_launch(&input))).admit()?;
+
+    let link = native_pass_link(image, label.handle)?.context("mesh pass has no FXDB link")?;
+    ensure!(link.misses.is_empty(), "mesh pass has unregistered semantics: {:?}", link.misses);
+    let user = PassUserData::from_link_bytes(link.user)?;
+    let MeshletBinding { slot: mesh_slot, record: mesh_record, root: mesh_root, header } = meshlet_binding(image, ctx, &mem)?;
+    let keys = link.keys();
+    let targets = unsafe { chokes::current_targets(image, ctx) }?;
+    let (attach, extent, attachments) = attachment_info(&targets)?;
+    let state = unsafe { state::interner_state(image, ctx) }?;
+    let (viewport, scissor) = unsafe { state::ctx_rectangles(ctx, extent) }?;
+    let mirror: [u32; 16] = unsafe { rd(ctx + Lane::Graphics.mirror()) };
+    let values = |_: vk::ShaderStageFlags, d: u16| mirror.get(usize::from(d)).copied();
+    let lane = u8::try_from(unsafe { rd::<u32>(ctx + sv_frame::thread_render_state::CONTEXT_ID) })?;
+
+    services::with_job_recording(&mut |rec| {
+        let (enabled, instance) = {
+            let guard = vk_device::lock_renderer_pool()?;
+            let pool = guard.as_ref().context("missing renderer for mesh draw")?;
+            ensure!(pool.device.handle() == rec.device.handle(), "job recording uses another device");
+            (pool.enabled_shader_features, pool.owner.instance.clone())
+        };
+        let caps = enabled.mesh_shader()?;
+        let loader = ash::ext::mesh_shader::Device::new(&instance, rec.device);
+        let program_key = ProgramKey { image, device: rec.device.handle(), readiness: Arc::as_ptr(&ready) as usize,
+            effect, technique: selector, variation };
+        let program = program(&program_key, &ready, &pass.stages, enabled)?;
+        let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
+        let plan = binder::plan(&user, &keys, &programs)?;
+        ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+
+        let mut read_keys = vec![mesh_root as u64];
+        let mut views = Vec::with_capacity(keys.len());
+        for key in &keys {
+            let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
+            let view = if used {
+                match unsafe { draws::classify_slot(image, ctx, *key) } {
+                    Classified::View(view) => view,
+                    Classified::Stock => bail!("{key:?}: stock console view"),
+                    Classified::Unresolved(why) => bail!("{key:?}: {why}"),
+                }
+            } else {
+                SlotView::Null
+            };
+            if used && matches!(&view, SlotView::Native(NativeBinding::Buffer { .. })) {
+                let record = unsafe { draws::block_slot_record(ctx, *key) };
+                if record != mesh_record { read_keys.push(record as u64); }
+            }
+            views.push((*key, view));
+        }
+        ensure!(views.iter().any(|(key, view)| key.table == Table::A && key.slot == mesh_slot
+            && matches!(view, SlotView::Native(NativeBinding::Buffer { .. }))
+            && plan.bindings.iter().any(|b| b.slot == Some(*key) && b.stages.contains(vk::ShaderStageFlags::MESH_EXT))),
+            "mesh stage is not bound to the meshlet buffer in table A slot {mesh_slot}");
+
+        let request = PipelineRequest { image, ctx, pass: label.handle, recipe: 0, primitive: 4,
+            call: DrawCall::Auto { vertex_count: count, first_vertex: 0, instances: 1 }, index_type: None,
+            color_formats: &attach.colors, depth_format: attach.depth, extent, slots: &views };
+        let plan = binder::bind_request_views(&request, &programs, plan)?;
+        let push = plan.push(values)?;
+        let bank = if plan.bindings.iter().any(|b| b.source == binder::Source::GlobalSamplers) {
+            let (_, sampler_caps) = binder::sampler_device(rec.device)?;
+            Some(crate::startup_state_registry::sampler_bank(rec.device, &sampler_caps, image)?)
+        } else { None };
+        let key = PipelineKey { program: program_key, state: state.clone(), attach: attach.clone() };
+        let pipeline = pipeline(rec.device, enabled, key, &program.pass, &plan)?;
+        let native = NativePipeline { pipeline: pipeline.pipeline, layout: pipeline.layouts.pipeline_layout,
+            set_layouts: pipeline.set_layouts(), immutable_samplers: u32::try_from(pipeline.layouts.samplers.len())?,
+            extra_descriptors: pipeline.sampler_writes(&plan, bank)?, slots: plan.slots.clone(), viewport, scissor,
+            push: vec![], lease: pipeline.clone(), call: None, extra_vertex: vec![] };
+        let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, |_| Ok(None)) }?;
+        let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }?;
+        ensure!(sets.len() <= 1, "mesh route only binds descriptor set 0");
+        let mesh = mesh_draw::draw_inputs(&plan, &pipeline, sets.first().copied(), &push, &program.pass, &header, &caps)?;
+        let calls = vk_record::plan(&GeomOp::DirectIndexAuto { count }, pipeline.pipeline, &OpResources { mesh: Some(mesh), ..Default::default() })?;
+
+        // The native S1 op carries the exact mesh access; declare_engine would decode it as a
+        // stock OrderOnly declaration. Texture layouts use the same tracker as reader draws.
+        for op in mesh_draw::read_declares(lane, &read_keys) {
+            declare(image, Sink::Record(rec), op)?;
+        }
+        unsafe {
+            draws::prepare_mesh_reads(rec, image, &draw)?;
+            let _extent = chokes::begin_mesh_rendering(rec, image, ctx)?;
+            rec.device.cmd_set_viewport(rec.command, 0, &[viewport]);
+            rec.device.cmd_set_scissor(rec.command, 0, &[scissor]);
+            let result = vk_record::execute(rec.device, Some(&loader), rec.command, &calls);
+            rec.device.cmd_end_rendering(rec.command);
+            result
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pass_kind_refuses_classic_and_unregistered() {
+        assert_eq!(pass_kind(None), PassKind::Unregistered);
+        assert_eq!(pass_kind(Some(false)), PassKind::Classic);
+        assert_eq!(pass_kind(Some(true)), PassKind::Mesh);
+    }
+
+    #[test]
+    fn slot_word_uses_table_a_and_drops_dirty_bits() {
+        for dirty in 0..4 {
+            assert_eq!(meshlet_slot(0x24 | dirty).unwrap(), (9, 0x88));
+        }
+        assert!(meshlet_slot(0).is_err());
+        assert!(meshlet_slot(0x2000).is_err());
+    }
+
+    #[test]
+    fn changed_state_key_selects_another_pipeline() {
+        let mut key = PipelineKey {
+            program: ProgramKey { image: 1, device: vk::Device::null(), readiness: 2, effect: 3, technique: 4, variation: 0 },
+            attach: Attachments { colors: vec![vk::Format::R8G8B8A8_UNORM], depth: vk::Format::UNDEFINED, stencil: vk::Format::UNDEFINED },
+            state: InternerState { color_key: [0; 0x44], depth_key: [0; 24], raster_key: [0; 16], write_mask: 15,
+                stencil_reference: 0, blend_constants: [0; 4] },
+        };
+        let mut cache = HashMap::from([(key.clone(), 1)]);
+        assert_eq!(cache.get(&key), Some(&1));
+        key.state.write_mask = 7;
+        assert_eq!(cache.get(&key), None);
+        assert_eq!(*cache.entry(key).or_insert(2), 2);
+        assert_eq!(cache.len(), 2);
+    }
+}

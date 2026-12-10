@@ -1,5 +1,6 @@
-//! Meshlet geometry on `VK_EXT_mesh_shader`: DW-1 `0001F280 DrawRetailDirectIndexAuto` with ctx primitive
-//! mode 4 (`ctx+0x1222D`), visibility mode 0, tier below 0xC, linked pass with a mesh stage (`header+32 != 0`).
+//! Meshlet geometry on `VK_EXT_mesh_shader`: DW-1 `0001F280 DrawRetailDirectIndexAuto` in visibility
+//! mode 0, tier below 0xC, linked pass with a mesh stage (`pass+0x20` or `+0x28` nonzero).
+//! The stock caller restores primitive byte 4 after the draw (E4); MeshEXT emits triangles directly.
 //!
 //! Evidence (static, `target/wk-r385-nggdiag/report.md` sections 1, 3, 5; pseudo-C `002E2040.c`):
 //! * The pass's vertex stage is a fast-launch NGG program (`VGT_SHADER_STAGES_EN 0x82030`; 78 programs incl.

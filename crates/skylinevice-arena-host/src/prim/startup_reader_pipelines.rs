@@ -511,6 +511,34 @@ unsafe fn engine_ids(ctx: usize) -> EngineIds {
     }
 }
 
+/// Fixed-state records selected by the same interner IDs as the reader draws.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct InternerState {
+    pub color_key: [u8; COLOR_RECORD],
+    pub depth_key: [u8; DEPTH_RECORD],
+    pub raster_key: [u8; RASTER_RECORD],
+    pub write_mask: u64,
+    pub stencil_reference: u32,
+    pub blend_constants: [u32; 4],
+}
+
+/// # Safety
+/// `image` and `ctx` describe the live title image and draw context.
+pub(crate) unsafe fn interner_state(image: usize, ctx: usize) -> Result<InternerState> {
+    let ids = unsafe { engine_ids(ctx) };
+    ensure!((ids.color as usize) < POOL_IDS && (ids.depth as usize) < POOL_IDS,
+        "state id outside the interner pools: color {}, depth {}", ids.color, ids.depth);
+    let at = |va: usize| image + PE_SHIFT + va;
+    Ok(unsafe { InternerState {
+        color_key: rd(at(*COLOR_TABLE) + ids.color as usize * COLOR_RECORD),
+        depth_key: rd(at(*DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD),
+        raster_key: rd(at(*RASTER_TABLE) + ids.raster as usize * RASTER_RECORD),
+        write_mask: rd(ctx + CTX_WRITE_MASK),
+        stencil_reference: rd(ctx + CTX_STENCIL_REF),
+        blend_constants: rd(ctx + CTX_BLEND_CONSTANTS),
+    } })
+}
+
 pub(crate) fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlendAttachmentState> {
     let [enable, src, dst, op, src_a, dst_a, op_a, mask] = slot;
     ensure!(enable <= 1 && (context_mask | mask) <= 15, "invalid blend enable or write mask");
@@ -643,7 +671,7 @@ pub(crate) fn rectangles(pending_viewport: [f32; 6], pending_scissor: [i32; 4], 
     ))
 }
 
-unsafe fn ctx_rectangles(ctx: usize, extent: vk::Extent2D) -> Result<(vk::Viewport, vk::Rect2D)> {
+pub(crate) unsafe fn ctx_rectangles(ctx: usize, extent: vk::Extent2D) -> Result<(vk::Viewport, vk::Rect2D)> {
     unsafe {
         let v: [f32; 6] = std::array::from_fn(|i| rd(ctx + CTX_VIEWPORT + 4 * i));
         let s: [i32; 4] = std::array::from_fn(|i| rd(ctx + CTX_SCISSOR + 4 * i));
