@@ -6,9 +6,11 @@
 //! `call [r12+8]`, and the fan-out test at 08BD1BD3 runs stock.
 //!
 //! Status protocol of `skylinevice_dispatch_render_job`: 0 replays the stock
-//! body, 1 = handled (native owner ran, or unowned body skipped) and the stock
-//! consumer tail completes the record, 2 stops at the focused UD2 after the
-//! named log line.
+//! body, 1 = handled (native owner ran, or unowned body skipped): the thunk
+//! replays the profiler weak hook 08BD23BF and `mov r15,r13`, skips the context
+//! span close 08BD23CE..08BD24E2 and resumes the stock bookkeeping at 08BD24E9
+//! (TLS clears, freelist return); 2 stops at the focused UD2 after the named
+//! log line. The context restarts at 08BD1F48 / 08BD270F are skipped while armed.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};

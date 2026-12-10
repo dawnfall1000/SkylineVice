@@ -37,6 +37,17 @@ Two thunks, both gated on the exported byte `skylinevice_native_jobs_enabled`
   `mov rax,fs:[0]` into a jmp to the converter TLS shim (+4 NOP); the stock
   replay jumps to that shim, which returns to 08BD1FDA itself.
 
+* TAIL (r403 follow-up, inside DISPATCH): status 1 no longer resumes at
+  08BD23BF. The thunk replays the profiler weak hook 08BD23BF..08BD23C9
+  (`cmp [0A3E9D68],0; je; call <weak>`, same target bytes as the image), the
+  register copy `mov r15,r13` (08BD24D7; 08BD2554 restores r13 from r15) and
+  resumes at 08BD24E9. Skipped: post-job renderer callbacks [0E758030]/[0E758038]
+  -> 06548E70 (context / companion) and the context span close 08BD2402..08BD24E2.
+* RESTART (08BD1F48, 6 bytes) and DRAIN (08BD270F, 6 bytes): `test byte
+  [rbp-60h],1; je` in front of the context restart through [rbp-58h]
+  (ctx+0x49065/66, 0219AC80, 0256D650). Armed (bit 0) -> straight to the je
+  target 08BD1F89 / 08BD274C; otherwise the test and a rel32 je are replayed.
+
 No other byte of the consumer changes. Windows are disjoint from every other
 installer (no existing symbol in 08BD1BD3..08BD1BDC, 08BD1FD1..08BD1FDA or
 08BD23B0..08BD23BF).
@@ -83,12 +94,48 @@ SLOT_TABLE = sym("RenderJobWorkerContextSlotTable")  # rbx at 08BD23B0 (lea 08BD
 _SHIM_HEAD = bytes.fromhex("488d642480518b0d")
 _SHIM_BODY = bytes.fromhex("65488b042558000000488b04c8488d804013000059488da42480000000e9")
 _SHIM_SIZE = 46
+# Completion tail (r403 follow-up).
+TAIL_HOOK = (DISPATCH_RESUME, "48833da1798101007405e8")  # cmp [0A3E9D68],0; je +5; call <weak>
+TAIL_R15 = (sym("RenderJobWorkerTailR15Copy"), "4d89ef41c6866590040001")  # mov r15,r13; ctx+49065h=1
+TAIL_RESUME = (sym("RenderJobWorkerTailResume"), "4d85ed7405e8")  # test r13,r13; je; call <r13 hook>
+# Next-iteration and drain-path context restart: test byte [rbp-60h],1 ; je rel8.
+RESTART = (sym("RenderJobWorkerContextRestart"), "f645a001743b", sym("RenderJobWorkerContextRestartSkip"))
+DRAIN = (sym("RenderJobWorkerDrainContextRestart"), "f645a0017437", sym("RenderJobWorkerDrainContextSkip"))
+SKIPS = (RESTART, DRAIN)
+
+
+def raw_i8(raw, at):
+    return struct.unpack_from("<b", bytes.fromhex(raw), at)[0]
+
+
+def tail_hook(read_instructions):
+    """(weak cell RVA, weak call target RVA) of 08BD23BF..08BD23CE, byte-checked."""
+    elf, raw = TAIL_HOOK
+    site = _pe(elf)
+    got = read_instructions(site, 15)
+    if got[:11] != bytes.fromhex(raw):
+        raise ValueError(f"Unexpected render-job tail hook bytes at ELF {elf:#010x}: {got.hex()}")
+    cell = site + 8 + struct.unpack_from("<i", got, 3)[0]
+    target = site + 15 + struct.unpack_from("<i", got, 11)[0]
+    return cell, target
+
+
+def check_tail(read_instructions):
+    for elf, raw in (TAIL_R15, TAIL_RESUME):
+        if read_instructions(_pe(elf), len(raw) // 2) != bytes.fromhex(raw):
+            raise ValueError(f"Unexpected render-job completion tail bytes at ELF {elf:#010x}")
+    return tail_hook(read_instructions)
 
 
 def check_static():
     """Receipts that tie the windows to each other (no image needed)."""
     if not PROLOGUE[0] < DISPATCH[0] or DISPATCH[0] - PROLOGUE[0] != 0x3DF:
         raise ValueError("prologue window does not open the 08BD1FD1..08BD23B0 span")
+    for elf, raw, join in SKIPS:
+        if elf + 6 + raw_i8(raw, 5) != join:
+            raise ValueError(f"context restart at {elf:#010x} does not branch to {join:#010x}")
+    if TAIL_R15[0] + 0x12 != TAIL_RESUME[0]:
+        raise ValueError("tail resume is not right after the ctx+0x49065/66 stores")
     elf, raw = DISPATCH
     if elf + len(raw) // 2 != DISPATCH_RESUME:
         raise ValueError("dispatch window does not end at the job-call return")
@@ -100,7 +147,8 @@ def check_static():
         raise ValueError("Subrender type test does not fall through to the inline path")
 
 
-def emit_dispatch(base, iats):
+def emit_dispatch(base, iats, hook):
+    cell, weak = hook
     elf, original = DISPATCH
     t = _Thunk(base, _pe(elf), original, iats)
     t.test_mask("enabled", 0x03)
@@ -111,8 +159,13 @@ def emit_dispatch(base, iats):
     t.emit("83f801")
     t.rel("0f87", "reject")     # 2: named stop
     t.rel("0f82", "stock")      # 0: stock body
-    t.restore()                 # 1: handled; stock completion tail
-    t.resume()
+    t.restore()                 # 1: handled (armed); context tail skipped
+    t.rel("48833d", cell - 1)   # cmp qword [0A3E9D68],0  (imm8 after disp32)
+    t.emit("00")
+    t.emit("7405")              # je over the weak call
+    t.rel("e8", weak)           # call <weak hook> as 08BD23C9
+    t.emit("4d89ef")            # mov r15,r13 (08BD24D7)
+    t.resume(TAIL_RESUME[0])    # 08BD24E9: r13 hook, TLS clears, freelist return
     t.at("stock")
     t.restore()
     t.replay()                  # original three instructions, then 08BD23BF
@@ -131,6 +184,21 @@ def emit_fanout(base, iats):
     t.at("inline")
     t.restore()
     t.resume()
+    return t.finish()
+
+
+def emit_skip(base, iats, window):
+    elf, original, join = window
+    t = _Thunk(base, _pe(elf), original, iats)
+    t.test_mask("enabled", 0x01)
+    t.rel("0f84", "stock")
+    t.restore()
+    t.resume(join)              # armed: no context restart
+    t.at("stock")
+    t.restore()
+    t.emit("f645a001")          # test byte [rbp-60h],1
+    t.rel("0f84", _pe(join))    # je join (rel8 widened)
+    t.resume()                  # site+6: stock context restart
     return t.finish()
 
 
@@ -187,16 +255,20 @@ def emit_prologue(base, iats, original, shim):
 
 
 def install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
-    """Append the three thunks; every window is byte-checked against the stock image first."""
+    """Append the five thunks; every window is byte-checked against the stock image first."""
     check_static()
     for elf, original in WINDOWS:
         expected = bytes.fromhex(original)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected render-job consumer bytes at ELF {elf:#010x}")
+    for elf, original, _ in SKIPS:
+        if read_instructions(_pe(elf), 6) != bytes.fromhex(original):
+            raise ValueError(f"Unexpected render-job context restart bytes at ELF {elf:#010x}")
+    hook = check_tail(read_instructions)
     _, shim = prologue_stock(read_instructions)
     prologue_original = read_instructions(_pe(PROLOGUE[0]), 9).hex()
     iats = {key: export_iat_rva(name) for key, name in _NAMES.items()}
-    for window, emit in ((FANOUT, emit_fanout), (DISPATCH, emit_dispatch)):
+    for window, emit in ((FANOUT, emit_fanout), (DISPATCH, lambda b, i: emit_dispatch(b, i, hook))):
         elf, original = window
         base = scene_code_rva + len(scene_code)
         scene_code.extend(emit(base, iats))
@@ -204,4 +276,8 @@ def install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_ret
     base = scene_code_rva + len(scene_code)
     scene_code.extend(emit_prologue(base, iats, prologue_original, shim))
     app_retarget(_pe(PROLOGUE[0]), prologue_original, base, b"\xe9")
-    return len(WINDOWS) + 1
+    for window in SKIPS:
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(emit_skip(base, iats, window))
+        app_retarget(_pe(window[0]), window[1], base, b"\xe9")
+    return len(WINDOWS) + 1 + len(SKIPS)

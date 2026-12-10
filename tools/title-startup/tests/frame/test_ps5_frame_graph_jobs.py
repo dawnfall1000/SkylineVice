@@ -85,9 +85,10 @@ def attached(baseline):
         assert stock_read(elf + PE, len(raw) // 2) == bytes.fromhex(raw), f"stock PE {elf:08X}"
     staged = bytes(attach(bytearray(stock)))
     read = pe_reader(staged)
-    for elf, raw in m.WINDOWS:
+    for elf, raw in m.WINDOWS + tuple(w[:2] for w in m.SKIPS):
         got = read(elf + PE, len(raw) // 2)
         assert got[0] == 0xE9 and got[5:] == b"\x90" * (len(raw) // 2 - 5), f"attached {elf:08X}: {got.hex()}"
+    assert m.tail_hook(stock_read)[0] == 0x0A3E9D68 + PE
     # Prologue: the stock PE holds the converter TLS shim jmp; the staged PE jumps to our thunk,
     # whose stock arm jumps to that same shim.
     kind, shim = m.prologue_stock(stock_read)
@@ -102,7 +103,7 @@ def attached(baseline):
     assert shim in targets and m.DISPATCH[0] + PE in targets, "prologue thunk: stock shim + dispatch"
     for name in m.EXPORTS:
         assert name + b"\0" in staged, name
-    print("attached PE: all three consumer windows retargeted; exports imported")
+    print("attached PE: all five consumer windows retargeted; exports imported")
 
 
 def main(path, baseline=None):
@@ -139,6 +140,31 @@ def main(path, baseline=None):
     assert rd(0x08BD2379, 10) == bytes.fromhex("c780f0fbffff00000000")
     assert rd(0x08BD23A5, 11) == bytes.fromhex("48c780e0ffffff00000000")  # TLS -0x20 = 0
     assert m.prologue_stock(lambda rva, n: rd(rva - PE, n)) == ("elf", None)
+
+    # 2c. Context-only spans skipped when armed (r403 follow-up); pin every call they contain.
+    def call_at(va):
+        b = rd(va, 5)
+        assert b[0] == 0xE8, hex(va)
+        return va + 5 + struct.unpack_from("<i", b, 1)[0]
+    # (A) completion tail 08BD23BF..08BD24E2
+    assert rd(0x08BD23BF, 10) == bytes.fromhex("48833da1798101007405")   # cmp [0A3E9D68],0; je
+    assert 0x08BD23C7 + 0x018179A1 == 0x0A3E9D68
+    assert rd(0x08BD23D7, 3) == bytes.fromhex("48833d") and rd(0x08BD23F0, 3) == bytes.fromhex("48833d")
+    assert call_at(0x08BD23EB) == 0x06548E70 and call_at(0x08BD23FD) == 0x06548E70  # renderer callbacks
+    assert rd(0x08BD2402, 4) == bytes.fromhex("418a5e0c")                # mov bl,[r14+0Ch]
+    assert call_at(0x08BD2412) == 0x085230F0                             # ClearRetailRendererContextCacheLines
+    assert call_at(0x08BD241F) == 0x002546E0                             # FinalizeRendererContextPendingWork
+    assert call_at(0x08BD24D2) == 0x000B44E0                             # SubmitRendererCommandSpan
+    assert rd(0x08BD24D7, 3) == bytes.fromhex("4d89ef")                  # mov r15,r13 (replayed)
+    assert rd(0x08BD2554, 3) == bytes.fromhex("4d89fd")                  # mov r13,r15 (consumer of r15)
+    assert m.TAIL_R15[0] == 0x08BD24D7 and m.TAIL_RESUME[0] == 0x08BD24E9
+    # (B) / (C) context restart through [rbp-58h]
+    for site, join, calls in ((0x08BD1F48, 0x08BD1F89, (0x08BD1F74, 0x08BD1F80)),
+                              (0x08BD270F, 0x08BD274C, (0x08BD273B, 0x08BD2747))):
+        assert rd(site + 6, 4) == bytes.fromhex("488b45a8")              # mov rax,[rbp-58h]
+        assert call_at(calls[0]) == 0x0219AC80 and call_at(calls[1]) == 0x0256D650
+        assert calls[1] + 5 == join or rd(calls[1] + 5, 4) == bytes.fromhex("c5c576ff")  # ymm7 reset only
+    assert [w[0] for w in m.SKIPS] == [0x08BD1F48, 0x08BD270F]
     # Completion tail after the call: span-active byte, worker flags, freelist return.
     assert rd(0x08BD2402, 4) == bytes.fromhex("418a5e0c")         # mov bl,[r14+0Ch]
     assert rd(0x08BD24DA, 8) == bytes.fromhex("41c6866590040001")  # mov byte [r14+49065h],1
@@ -169,7 +195,8 @@ def main(path, baseline=None):
 
     n = m.install_frame_graph_jobs(
         scene, SCENE, lambda name: iats.setdefault(name, IAT + 8 * len(iats)), patch, read_pe)
-    assert n == 3 and set(patches) == {m.DISPATCH[0] + PE, m.FANOUT[0] + PE, m.PROLOGUE[0] + PE}
+    assert n == 5 and set(patches) == {m.DISPATCH[0] + PE, m.FANOUT[0] + PE, m.PROLOGUE[0] + PE,
+                                        m.RESTART[0] + PE, m.DRAIN[0] + PE}
     assert set(iats) == set(m.EXPORTS)
 
     def span(site):
@@ -185,6 +212,15 @@ def main(path, baseline=None):
     assert m.DISPATCH_RESUME + PE in rel_targets(code, patches[site])
     assert code.count(bytes.fromhex("0f0b")) >= 1, "named stop"
     assert bytes.fromhex("4c89e6") in code, "record in rsi"
+    # Armed status 1: weak profiler hook as 08BD23BF, mov r15,r13, resume 08BD24E9.
+    targets = rel_targets(code, patches[site])
+    assert m.TAIL_RESUME[0] + PE in targets, "tail resumes after the context span close"
+    cell, weak = m.tail_hook(read_pe)
+    assert cell == 0x0A3E9D68 + PE and weak in targets
+    cmp = code.index(bytes.fromhex("48833d"))
+    assert patches[site] + cmp + 8 + struct.unpack_from("<i", code, cmp + 3)[0] == cell
+    assert code[cmp + 7:cmp + 10] == bytes.fromhex("007405") and code[cmp + 10] == 0xE8
+    assert code[cmp + 15:cmp + 18] == bytes.fromhex("4d89ef"), "mov r15,r13 after the hook"
     # Fan-out thunk: armed resumes inline, disarmed replays cmp + jno fan-out.
     site = m.FANOUT[0] + PE
     start = patches[site] - SCENE
@@ -193,6 +229,13 @@ def main(path, baseline=None):
     targets = rel_targets(code, patches[site])
     assert m.FANOUT_INLINE + PE in targets and m.FANOUT_TARGET + PE in targets
     assert bytes.fromhex("3b1481") in code
+    # Context-restart thunks: armed -> join; stock -> test + je join + resume site+6.
+    for window in m.SKIPS:
+        site = window[0] + PE
+        code = span(site)
+        targets = rel_targets(code, patches[site])
+        assert targets >= {window[2] + PE, site + 6}, hex(site)
+        assert bytes.fromhex("f60001") in code and bytes.fromhex("f645a0010f84") in code
     # Prologue thunk: bit-0 gate, native arm enters the dispatch cut with r14/rbx/rax as
     # stock, stock arm replays mov rax,fs:[0] and resumes at 08BD1FDA.
     site = m.PROLOGUE[0] + PE
@@ -241,7 +284,7 @@ def main(path, baseline=None):
                     if SCENE + at + 4 + struct.unpack_from("<i", scene, at)[0] == slot:
                         found = True
         assert found, name
-    print("ok: 3 windows match ELF; queue layout and producer receipts hold; thunks resolve;",
+    print("ok: 5 windows match ELF; queue layout and producer receipts hold; thunks resolve;",
           len(scene), "thunk bytes")
     if baseline is not None and Path(baseline).is_file():
         attached(Path(baseline))
