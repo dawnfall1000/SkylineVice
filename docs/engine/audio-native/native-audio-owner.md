@@ -1,5 +1,7 @@
 # Native audio owner (`crates/sv-audio`): what it closes
 
+> Implementation-phase snapshot. Current architecture: [native PCL / SDL3](README.md). Current executed results and outstanding gates: [QA verification](verification.md). Historical NOT RUN statements below describe that phase, not later QA.
+
 > Historical device-owner handoff for t_16a58e15. Migration t_69241f05 subsequently added the 37 codec/DSP/media/Voice imports, wired all 61 imports, and replaced process-lifetime SDL ownership with explicit initialize/shutdown. The current implementation, checks and unverified runtime risks are in [migration-status.md](migration-status.md). The device-only scope and dropped-service discussion below describe the earlier handoff, not the current provider set.
 
 Follow-up to [`kyty-audio-audit.md`](kyty-audio-audit.md) for task `t_16a58e15`. The audit listed what the native side lacked to take over the title's device-layer audio from the executing base (KytyPS5). This page says what now exists for each item, what was dropped and why, and how to check it.

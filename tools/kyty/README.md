@@ -150,7 +150,7 @@ the `.svsym` sidecar beside the selected `.svkp` before it binds the DLL.
 
 Environment read by the bridge (`sv_kyty_bridge.h`): `SKYLINEVICE_KYTY_PLAN` (enables it),
 `SKYLINEVICE_KYTY_ARENA`, `SKYLINEVICE_KYTY_DRY_RUN=1`, `SKYLINEVICE_KYTY_DUMP`,
-`SKYLINEVICE_KYTY_PRESENTER=kyty` (diagnostic). Without a plan Kyty is upstream behaviour.
+`SKYLINEVICE_KYTY_PRESENTER=kyty` (diagnostic). Without a plan the bridge is inactive, but this patched tree no longer contains the upstream title audio layer. See [native audio architecture and migration](../../docs/engine/audio-native/README.md).
 
 `pe_base = kyty base_vaddr - 0x10000`; `.svboot`/`.svtext` are copied to `pe_base + RVA`
 inside Kyty's program mapping, so every RIP-relative edge is the one the attachment verified.

@@ -1,5 +1,7 @@
 # AJM decode: PS5 retail Windows provider
 
+> **Historical AnyPS5-era implementation and trace evidence, not current integration instructions.** The current title imports route to `crates/sv-audio` (engine-native PCL over SDL3); Kyty's audio layer has been removed. Use [current architecture and migration](audio-native/README.md) and [QA verification](audio-native/verification.md). The old PRX build, fallback and debugger commands below apply only to that historical provider.
+
 The pinned AnyPS5 `libSceAjm.native.prx` already owns the guest AJM context, decoder handles, private batch records and result receipts. It decodes using FFmpeg (Opus and MP3); there is no second decoder registry or SDL endpoint. The companion `libSceAjm.prx` compiles the same AJM translation unit. Apply `ajm-opus-split-provider.cmake` to both targets when configuring AnyPS5 at `184c5100c16702818cf09639a47ff1b17024943a`. The title still calls the same guest NIDs and supplies the same batch, input, output and sideband storage. Neither the arena hook list nor its exports change.
 
 ## Retail evidence

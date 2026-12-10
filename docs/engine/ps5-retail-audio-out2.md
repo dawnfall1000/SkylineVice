@@ -1,5 +1,7 @@
 # PS5 retail AudioOut2 playback
 
+> **Historical AnyPS5-era implementation and trace evidence, not current integration instructions.** The current title imports route to `crates/sv-audio` (engine-native PCL over SDL3); Kyty's audio layer has been removed. Use [current architecture and migration](audio-native/README.md) and [QA verification](audio-native/verification.md). The old PRX build, fallback and debugger commands below apply only to that historical provider.
+
 The pinned AnyPS5 provider owns the title-facing audio ABI, graph, mixing and timing. The Rust host supplies the SDL3 endpoint for the provider's main PCM mix.
 
 The normal visible boot log records loading `libs/libSceAudioOut.prx`. The current retail import registry resolves both AudioOut2 and legacy AudioOut imports to that provider. The captured boot ends at the post-present guard and contains no AudioOut2 invocation or PCM trace. The following call targets were checked against the original retail ELF bytes. [Normal boot log](../../target/ps5-visible-boot.log) · [Retail import registry](../../target/ps5-boot-current/retail.registry.json)

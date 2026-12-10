@@ -1,7 +1,7 @@
 //! Device-free tests. The end-to-end test needs the FFmpeg 7.x DLLs (`SV_FFMPEG_DIR`) and a
 //! media file (`SV_AVPLAYER_TEST_MEDIA`, for example one made with
 //! `ffmpeg -f lavfi -i testsrc2=size=320x180:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000
-//!  -ac 2 -t 2 -c:v libx264 -pix_fmt yuv420p -c:a aac av.mp4`); it skips when either is absent.
+//!  -ac 2 -t 2 -c:v libx264 -pix_fmt yuv420p -c:a aac av.mp4`); it is ignored by default and requires both when run with `--ignored`.
 
 use core::ffi::c_void;
 use std::collections::HashMap;
@@ -323,14 +323,13 @@ fn init_requires_all_allocators_and_close_frees_handle() {
 }
 
 #[test]
+#[ignore = "requires FFmpeg 7.x DLLs and SV_AVPLAYER_TEST_MEDIA; run explicitly with --ignored"]
 fn ffmpeg_end_to_end() {
-    let (Some(_), Some(media)) = (
-        std::env::var_os("SV_FFMPEG_DIR"),
-        std::env::var("SV_AVPLAYER_TEST_MEDIA").ok(),
-    ) else {
-        eprintln!("skipped: set SV_FFMPEG_DIR and SV_AVPLAYER_TEST_MEDIA");
-        return;
-    };
+    assert!(
+        std::env::var_os("SV_FFMPEG_DIR").is_some(),
+        "set SV_FFMPEG_DIR"
+    );
+    let media = std::env::var("SV_AVPLAYER_TEST_MEDIA").expect("set SV_AVPLAYER_TEST_MEDIA");
     let side = TitleSide::default();
     let init = init_block(&side, true);
     let mut h: *mut c_void = core::ptr::null_mut();
@@ -360,6 +359,7 @@ fn ffmpeg_end_to_end() {
         }
         assert_eq!(skylinevice_native_avplayer_start(h), abi::OK);
         let (mut video, mut audio, mut last_v) = (0u32, 0u32, None::<u64>);
+        let mut paused_once = false;
         let deadline = Instant::now() + Duration::from_secs(20);
         while skylinevice_native_avplayer_is_active(h) == 1 && Instant::now() < deadline {
             let mut a = FrameInfo::zeroed();
@@ -381,18 +381,30 @@ fn ffmpeg_end_to_end() {
                 }
                 last_v = Some(v.time_stamp);
                 video += 1;
-                if video == 5 {
-                    assert_eq!(skylinevice_native_avplayer_pause(h), abi::OK);
-                    let mut held = FrameInfoEx::zeroed();
-                    assert_eq!(
-                        skylinevice_native_avplayer_get_video_data_ex(h, &mut held),
-                        0
-                    );
-                    assert_eq!(skylinevice_native_avplayer_resume(h), abi::OK);
-                }
+            }
+            // Audio-only sources never increment `video`; exercise pause/resume on either
+            // stream instead of falsely failing the pause-event assertion after decoding.
+            if !paused_once && (video >= 5 || audio >= 5) {
+                assert_eq!(skylinevice_native_avplayer_pause(h), abi::OK);
+                let mut held_video = FrameInfoEx::zeroed();
+                let mut held_audio = FrameInfo::zeroed();
+                assert_eq!(
+                    skylinevice_native_avplayer_get_video_data_ex(h, &mut held_video),
+                    0
+                );
+                assert_eq!(
+                    skylinevice_native_avplayer_get_audio_data(h, &mut held_audio),
+                    0
+                );
+                assert_eq!(skylinevice_native_avplayer_resume(h), abi::OK);
+                paused_once = true;
             }
             std::thread::sleep(Duration::from_millis(2));
         }
+        assert!(
+            paused_once,
+            "media must provide at least five audio or video frames for pause/resume"
+        );
         if kinds.contains(&abi::STREAM_VIDEO) {
             assert!(video > 0, "no video frames");
         }

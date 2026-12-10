@@ -37,7 +37,7 @@ Rules for docs: a new doc goes into one of the four folders and gets one line he
 - [ps5-bvh8-rayquery.md](engine/ps5-bvh8-rayquery.md): BVH8 ray-query contract (dormant ray tracing).
 - [ps5-instance-culling-contract.md](engine/ps5-instance-culling-contract.md), [ps5-instance-culling-bindless.md](engine/ps5-instance-culling-bindless.md): InstanceCulling producer contract and descriptor-array ABI.
 - [ps5-startup-sampler-default.md](engine/ps5-startup-sampler-default.md), [ps5-startup-slot-buffer.md](engine/ps5-startup-slot-buffer.md): default sampler and startup slot table.
-- [ps5-retail-audio-out2.md](engine/ps5-retail-audio-out2.md), [ps5-retail-awc-opus.md](engine/ps5-retail-awc-opus.md), [ps5-retail-ajm.md](engine/ps5-retail-ajm.md): audio output, AWC/Opus and AJM contracts (provider text is AnyPS5-era; Kyty HLE now owns the provider side).
+- [ps5-retail-audio-out2.md](engine/ps5-retail-audio-out2.md), [ps5-retail-awc-opus.md](engine/ps5-retail-awc-opus.md), [ps5-retail-ajm.md](engine/ps5-retail-ajm.md): historical audio output, AWC/Opus and AJM contracts. Current ownership, downstream migration and QA: [engine-native PCL / SDL3 audio](engine/audio-native/README.md); the Kyty audio layer has been removed.
 
 ## history/ (evidence, AnyPS5-era procedures)
 

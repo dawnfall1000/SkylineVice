@@ -1,5 +1,7 @@
 # Retired Kyty audio layer removal — t_f4f902a9
 
+> Implementation-phase snapshot. Current architecture: [native PCL / SDL3](README.md). Current executed results and outstanding gates: [QA verification](verification.md). Historical NOT RUN statements below describe that phase, not later QA.
+
 ## Implementation handoff
 
 The deletion branch includes migration commit `17617bd12ed46ddf79d8f2112f386dffee8db638`; all 61 title audio imports remain redirected to `sv-audio`. This is the **removal/build phase**, not certification of audible playback or cross-platform parity. The pre-created QA task `t_03397fcb` owns those gates.
