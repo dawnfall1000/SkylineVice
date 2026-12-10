@@ -134,6 +134,13 @@ fn uniform_sel(prog: &Program, start: usize, at: usize, reg: u32, depth: u32, se
     }
     let def = (start..at).rev().find(|&j| vgpr_writes(&prog.ins[j]).is_none_or(|w| covers(&w, reg)));
     let Some(j) = def else {
+        if start > 0 {
+            // r388 follow-up 5: the epoch floor stops at EXEC writes, branches and branch targets (a loop header)
+            return Err(format!(
+                "v{reg} has no definition in the read's EXEC epoch / loop iteration (reached across an EXEC write, branch or back edge before {:#x})",
+                prog.ins[start].pc
+            ));
+        }
         return Err(format!("v{reg} reaches the read from the stage entry (per-lane hardware input)"));
     };
     let d = &prog.ins[j];
