@@ -5,7 +5,7 @@ writes target/census/r35-gates-b1.tsv plus a JSON summary. Payload bytes are rea
 
 usage: python -I tools/census/r35_b1_wave_census.py [--report target/shader-cache/r34/lower-report.tsv]
 """
-import csv, json, os, re, struct, sys
+import csv, json, os, re, struct
 from collections import Counter, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

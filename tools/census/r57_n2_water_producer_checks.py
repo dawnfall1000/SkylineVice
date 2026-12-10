@@ -18,7 +18,6 @@ Run: PYTHONPATH=tools/title-startup py -3.12 -B tools/census/r57_n2_water_produc
 """
 
 import argparse
-import mmap
 import re
 import struct
 import sys

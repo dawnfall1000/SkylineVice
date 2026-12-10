@@ -1,4 +1,4 @@
-import sys,csv,collections,bisect
+import sys, csv, collections
 from pathlib import Path
 sys.path.insert(0,'D:/SkylineVice-wt/r39-f3/tools/title-startup')
 import census_join as cj

@@ -1,5 +1,5 @@
 """r51-s3: find instructions whose memory displacement equals a given disp32 (ELF text). Usage: r51_s3_disp.py DISP_HEX [maxprint]"""
-import sys, re
+import sys
 sys.path.insert(0, "D:/SkylineVice-wt/r51-s3/tools/census")
 from r51_s3_dis import *
 import struct

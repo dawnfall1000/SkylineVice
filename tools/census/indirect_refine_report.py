@@ -11,7 +11,6 @@ Reads indirect-candidates.tsv (with the refined_* columns), writes
 import argparse
 import csv
 import json
-import struct
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
