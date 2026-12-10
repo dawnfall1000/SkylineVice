@@ -177,6 +177,8 @@ mod startup_row180_ph_g5;
 mod startup_row180_g5_slices;
 #[path = "sched/startup_c25_frame.rs"]
 mod startup_c25_frame;
+#[path = "sched/startup_frame_compute_copies.rs"]
+mod startup_frame_compute_copies;
 #[path = "sched/startup_row180_tiled_buffers.rs"]
 mod startup_row180_tiled_buffers;
 #[path = "sched/startup_row180_tiled_raw_buffers.rs"]

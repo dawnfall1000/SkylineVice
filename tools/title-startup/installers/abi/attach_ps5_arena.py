@@ -65,6 +65,7 @@ from installers.sched.attach_ps5_row180_billboard_readers import EXPORTS as ROW1
 from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
 from installers.sched.attach_ps5_c25_frame import EXPORTS as C25_FRAME, install_c25_frame
+from installers.sched.attach_ps5_frame_compute_copies import EXPORTS as FRAME_COMPUTE_COPIES, install_frame_compute_copies
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from installers.sched.attach_ps5_regular_owner_retire import EXPORTS as REGULAR_OWNER_RETIRE, install_regular_owner_retire
 from installers.sched.attach_ps5_regular_mode1 import EXPORTS as REGULAR_MODE1, install_regular_mode1
@@ -674,6 +675,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (REFRESH_BACKING_EXPORT,)  # r199 startup slot table refresh mirror (05C74B2A); append only
         + FRAME_GRAPH_JOBS  # r362 S5 render-job consumer cut (08BD23B0, 08BD1BD3); append only
         + NATIVE_POST  # r375 S5 FD-POST 03837D00 entry cut (SKYLINEVICE_NATIVE_POST); append only
+        + FRAME_COMPUTE_COPIES  # r382 0318D693 queued frame compute copies (was stamp ArenaAttachAnchor1353); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4372,6 +4374,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r371: native C25 owner, entry cut at 000B55E0 for all three callers (spec S5 FD-C25).
     install_c25_frame(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r382: native owner of the queued frame compute-copy loop (0318D693), replaces the UD2 stamp ArenaAttachAnchor1353.
+    install_frame_compute_copies(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_triple(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4782,7 +4786,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         # r209: ArenaAttachAnchor1351 (084E5565, default-cell release in teardown) is stock again:
         # it releases the real texfamily records through 00C87990 (plain CPU, retire cuts).
         (pe_sym("GuardUnsupportedSecondaryExtentForAppSettings"), bytes.fromhex("488b05633a8407")),  # unported secondary extent branch
-        (pe_sym("ArenaAttachAnchor1353"), bytes.fromhex("e9b82c6a0c90909090")),  # queued frame compute
+        # r382: ArenaAttachAnchor1353 (0318D693, queued frame compute copies) is a native owner cut, no stamp.
         (pe_sym("ArenaAttachAnchor1354"), bytes.fromhex("e84029e7fc")),  # weak queue-selection callback
         (pe_sym("ArenaAttachAnchor1355"), bytes.fromhex("488b8d28ffffff")),  # unported marker completion
         (pe_sym("ArenaAttachAnchor1356"), bytes.fromhex("8b05a0de620b")),  # unported scheduler status arm
