@@ -63,10 +63,6 @@ pub(crate) struct TransientTexture {
     /// Image usage the owner created beyond what its published views prove (for
     /// example COLOR_ATTACHMENT on a 3D image that has only per-slice attachment views).
     pub(crate) image_usage: vk::ImageUsageFlags,
-    /// Format `image` was created with, when the owner declares it
-    /// (`declare_transient_image_format`). Without it row-252 placement derives the format
-    /// from the engine code, which is wrong for an owner that deviates from the shared mapping.
-    pub(crate) image_format: Option<vk::Format>,
     /// Rust call site of the publishing owner (`#[track_caller]` through every
     /// `publish_transient_texture*` wrapper), so refusals name their owner.
     pub(crate) origin: &'static std::panic::Location<'static>,
@@ -276,22 +272,10 @@ pub(crate) unsafe fn publish_transient_texture_native(
             storage_alias,
             image_flags,
             image_usage,
-            image_format: None,
             origin: std::panic::Location::caller(),
             lease,
         },
     );
-    Ok(())
-}
-
-/// Record the creation format of a published transient image. Call after each publication
-/// (a republication replaces the entry and clears the declaration).
-pub(crate) fn declare_transient_image_format(image: *const u8, backing: usize, format: vk::Format) -> Result<()> {
-    let mut textures = TEXTURES.lock().ok().context("transient texture owner lock poisoned")?;
-    let texture = textures
-        .get_mut(&(image.addr(), backing))
-        .with_context(|| format!("no published transient texture at backing {backing:#x}"))?;
-    texture.image_format = Some(format);
     Ok(())
 }
 
