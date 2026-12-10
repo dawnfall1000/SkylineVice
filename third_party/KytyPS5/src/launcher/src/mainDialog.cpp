@@ -204,7 +204,7 @@ void MainDialogPrivate::FindInterpreter() {
 		test.waitForFinished();
 
 		auto output = QString(test.readAllStandardOutput());
-		auto lines  = output.split(QRegularExpression("[\r\n]"), Qt::SkipEmptyParts);
+		auto lines  = output.split(QRegularExpression(R"([\x0D\x0A])"), Qt::SkipEmptyParts);
 
 		if (lines.count() >= 2) {
 			m_ui->label_Version->setText(
@@ -251,11 +251,6 @@ static QStringList CreateEmulatorArgs(const Configuration& info) {
 	args << "--screen-height" << r.at(1);
 	args << "--user-name" << info.user_name;
 	args << "--user-id" << QString::number(info.user_id);
-	if (!info.audio_input_device.isEmpty()) {
-		args << "--mic" << info.audio_input_device;
-	}
-	AddFlag(args, info.audio_3d_enabled, "--audio-3d");
-	args << "--audio-output" << EnumToText(info.audio_output);
 	if (!info.controller.color.isEmpty()) {
 		args << "--controller-color" << info.controller.color;
 	}

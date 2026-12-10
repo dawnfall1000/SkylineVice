@@ -55,7 +55,7 @@ def main():
     hits = []
     for scope in (vendor/'src', vendor/'tests'):
         for path in scope.rglob('*'):
-            if path.suffix not in {'.cpp','.h','.hpp','.c','.cc'} or path.is_relative_to(vendor/'src/libs'):
+            if path.suffix not in {'.cpp','.h','.hpp','.c','.cc'}:
                 continue
             for number, line in enumerate(path.read_text(encoding='utf8').splitlines(), 1):
                 if pattern.search(line):

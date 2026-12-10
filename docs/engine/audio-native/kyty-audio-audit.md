@@ -2,6 +2,8 @@
 
 Audit for task `t_6eeb75a5`, against `461e7a9d` (audio-relevant files are identical on `integ/r267` `b8e25a5d`). Static reading only: nothing was built, run or booted, and no code was changed.
 
+> **Historical pre-migration audit.** The inventory and comparisons below describe `461e7a9d`, not the current tree. The retired layer and its audio-only dependencies have since been deleted. Current ownership, deployment and verification limits: [migration status](migration-status.md) and [removal report](removal-status.md).
+
 ## Findings first
 
 - **"KyT" is KytyPS5**, the executing base vendored at `third_party/KytyPS5` (pinned `d3e3251`, patch stack `tools/kyty/patches/0001..0010`). Its audio code lives in namespace `Libs::Audio` under `third_party/KytyPS5/src/libs/`.

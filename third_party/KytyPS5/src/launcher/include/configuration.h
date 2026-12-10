@@ -87,8 +87,6 @@ public:
 	enum class PssrUpscaler { Linear, DLSS, FSR };
 	Q_ENUM(PssrUpscaler)
 
-	enum class AudioOutput { TV, AVReceiver, SoundBar, Headphones };
-	Q_ENUM(AudioOutput)
 
 	enum class GameStatus { Unknown, InGame, Logo, DoesntBoot, MainMenu };
 	Q_ENUM(GameStatus)
@@ -118,9 +116,6 @@ public:
 	QString                screen_resolution           = QStringLiteral("1280x720");
 	QString                user_name                   = "Kyty";
 	int                    user_id                     = Config::DEFAULT_USER_ID;
-	QString                audio_input_device;
-	AudioOutput            audio_output                = AudioOutput::TV;
-	bool                   audio_3d_enabled            = false;
 	PresentMode            present_mode                = PresentMode::Mailbox;
 	int                    gpu_index                   = -1;
 	bool                   fullscreen_enabled          = false;
@@ -172,9 +167,6 @@ public:
 		screen_resolution           = other.screen_resolution;
 		user_name                   = other.user_name;
 		user_id                     = other.user_id;
-		audio_input_device          = other.audio_input_device;
-		audio_output                = other.audio_output;
-		audio_3d_enabled            = other.audio_3d_enabled;
 		present_mode                = other.present_mode;
 		gpu_index                   = other.gpu_index;
 		fullscreen_enabled          = other.fullscreen_enabled;

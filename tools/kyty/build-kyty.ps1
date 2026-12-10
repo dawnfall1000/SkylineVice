@@ -19,7 +19,7 @@ Build the vendored KytyPS5 (third_party/KytyPS5) with the SkylineVice bridge on 
 Requirements: Visual Studio / Build Tools 2022+ with the x64 C++ tools and Windows SDK,
 LLVM clang-cl (VS "C++ Clang tools" or C:\Program Files\LLVM), CMake >= 3.22,
 glslang (glslang.exe or glslangValidator.exe; -Glslang, PATH or %VULKAN_SDK%\Bin), git,
-network access for the first configure (FetchContent: opus, OpenXR, xbyak, zydis, zstd,
+network access for the first configure (FetchContent: OpenXR, xbyak, zydis, zstd,
 ZArchive) unless -Deps already holds them.
 
 .EXAMPLE

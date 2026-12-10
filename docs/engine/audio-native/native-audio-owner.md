@@ -6,6 +6,8 @@ Follow-up to [`kyty-audio-audit.md`](kyty-audio-audit.md) for task `t_16a58e15`.
 
 "PCL" is read as in the audit: the title engine's own PCM output, played by a native SDL3 owner in the Rust host. That reading is still unconfirmed by the task owner.
 
+> **Historical output-owner implementation snapshot.** The complete native migration now also owns AJM, ACM, AvPlayer and Voice, with explicit shutdown/reinitialize. Use [migration status](migration-status.md) for the current lifecycle and verification limits.
+
 ## State
 
 - `crates/sv-audio` is new. It owns contexts, users, ports, queue state, mixing, ambisonic decode, gain, channel layouts, pacing, haptics routing, legacy ports, diagnostics and the SDL3 device layer. It has no dependency on Kyty code or on other workspace crates.

@@ -46,7 +46,6 @@ enum class Counter {
 	UnresolvedImportCalls,
 	GuestFileReadBytes,
 	GuestFileWriteBytes,
-	AudioUnderruns,
 	// Overlapping host elapsed timings, including waits.
 	GpuThreadBusyNs,
 	PresentNs, // Includes image acquire and overlay preparation.

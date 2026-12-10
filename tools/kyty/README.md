@@ -9,7 +9,7 @@ input replacements and owns the window, swapchain and pad input through SDL3.
 
 | Path | Role |
 |---|---|
-| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` (0001-0010) |
+| `third_party/KytyPS5/` | upstream `d3e3251` (`PINNED`) + `tools/kyty/patches/*.patch` (0001-0012) |
 | `tools/kyty/patches/` | every Kyty change, Kyty-root relative, applied in name order |
 | `tools/kyty/bridge/` | `sv_kyty_bridge.{h,cpp}`: plan loader/applier, dry-run, host exports for the DLL |
 | `tools/kyty/export_kyty_plan.py` | attached PE -> `.svkp` plan (checked writes, relinker spans, TLS lowerings, arena imports) |
@@ -83,12 +83,17 @@ export. Rebuild Kyty and restage the arena together; see the [input ABI](../../d
    address prefix, duplicates of an already printed 16-byte-aligned window skipped) and `page <reg> @<value & ~0x3FFF>:`
    (first 0x40 bytes of its 16 KiB page, where the title's slab allocator keeps its header).
 
+11. `0011-native-audio-consumers` — redirects all 61 title audio imports to the native Rust owner, provides explicit lifecycle/guest-worker hooks, migrates launcher preview to FFmpeg and removes base audio registrations.
+12. `0012-remove-retired-audio` — deletes the retired sources, internal tests/targets, audio-only dependencies, configuration and CI references. Keeps SDL3 and FFmpeg for live consumers; see [removal verification](../../docs/engine/audio-native/removal-status.md).
+
+Native audio uses the matching arena DLL and attach plan. A no-plan executable from this patched tree no longer provides title audio; preserve a separate pristine executable for historical comparison. Native AvPlayer requires staged FFmpeg 7.x shared DLLs; see [migration/deployment](../../docs/engine/audio-native/migration-status.md).
+
 ### Which patches are generic and which are SkylineVice
 
 | Class | Patches | Rule |
 |---|---|---|
 | Generic HLE/platform fixes (candidates to upstream; carry no SkylineVice names) | 0001 core HLE gaps, 0002 net/NP HLE gaps, 0004 libc.prx kernel imports, 0005 win32 stat/size follow symlinks | A missing or wrong console service is fixed here, as a normal Kyty HLE change. |
-| SkylineVice hooks and features (need the bridge, the plan, pkgfs or svtrace) | 0003 bridge hooks, 0006 `InvalidateMemory` no-op without a Kyty renderer, 0007 `/app0` from `.pkg`, 0008 svtrace, 0009 native input login, 0010 fatal exit (depends on 0008) | Guarded by `SKYLINEVICE_KYTY_BRIDGE` / `SKYLINEVICE_PKGFS` / `KYTY_SVTRACE` where possible, so Kyty without those defines is upstream behaviour. |
+| SkylineVice hooks and features (need the bridge, the plan, pkgfs or svtrace) | 0003 bridge hooks, 0006 `InvalidateMemory` no-op without a Kyty renderer, 0007 `/app0` from `.pkg`, 0008 svtrace, 0009 native input login, 0010 fatal exit (depends on 0008), 0011 native audio consumers, 0012 retired audio removal | Guarded by `SKYLINEVICE_KYTY_BRIDGE` / `SKYLINEVICE_PKGFS` / `KYTY_SVTRACE` where possible. Audio removal is intentionally unconditional; no-plan title audio is no longer an upstream-compatible path. |
 
 Patch rules: one concern per patch; a new patch gets the next number and a name that says what it does; never edit
 `third_party/KytyPS5` without the matching patch (`vendor_kyty.py check` must stay green, it is the only guard);
