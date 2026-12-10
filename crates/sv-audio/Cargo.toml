@@ -1,0 +1,11 @@
+[package]
+name = "sv-audio"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Native owner for the title's device-layer audio imports (libSceAudioOut, libSceAudioOut2).
+# No local dependencies: the arena cdylib wires rumble to sv-input and exports the guest ABI.
+[dependencies]
+# Same sdl3 feature set as sv-input: one sdl3-sys build-script unit for the whole workspace.
+sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static", "hidapi"] }

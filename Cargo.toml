@@ -24,6 +24,7 @@ members = [
     "crates/sv-frame",
     "crates/sv-prim",
     "crates/sv-av",
+    "crates/sv-audio",
     "crates/sv-quality",
     "crates/sv-input",
     "crates/sv-input-remap",
