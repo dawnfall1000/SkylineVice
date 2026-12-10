@@ -263,6 +263,10 @@ impl EntityAssetResolver {
 }
 
 #[cfg(test)]
+#[path = "entity_assets_validation_tests.rs"]
+mod validation_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
