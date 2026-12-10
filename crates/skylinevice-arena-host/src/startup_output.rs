@@ -4986,6 +4986,17 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_frame(
     timing_owner: usize,
     tick: SampleTitleTick,
 ) -> bool {
+    // Non-admitted RunInitialFrameSetup callers: the first frame (epoch 0) creates the native
+    // recording owner; afterwards (alternate-output 05308C64, scheduler-first 06F64C55, ...) the
+    // same per-frame begin as the regular callback runs, without the regular callback's
+    // admission word, which only the regular callback takes (0113C915).
+    let later = WORKER_CONTEXT.with_borrow(|context| context.first_frame.is_some());
+    if later {
+        return effect_bridge_result("non-admitted frame begin", || unsafe {
+            begin_owned_frame_with(image, timing_owner, tick, true, false)
+        })
+        .unwrap_or(false);
+    }
     effect_bridge("frame begin", || {
         ensure!(unsafe { begin_owned_frame(image, timing_owner, tick, false) }?,
             "initial recording bank is busy");
@@ -5080,12 +5091,22 @@ unsafe fn begin_owned_frame(
     tick: SampleTitleTick,
     regular: bool,
 ) -> Result<bool> {
+    unsafe { begin_owned_frame_with(image, timing_owner, tick, regular, regular) }
+}
+
+unsafe fn begin_owned_frame_with(
+    image: *mut u8,
+    timing_owner: usize,
+    tick: SampleTitleTick,
+    regular: bool,
+    admitted: bool,
+) -> Result<bool> {
     let byte = |rva| unsafe { image.add(rva).read() };
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
     let timing_owner = NonZeroUsize::new(timing_owner).context("missing title frame timing owner")?;
     ensure!(qword(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) == timing_owner.get(), "frame timing owner changed");
-    if regular {
+    if admitted {
         ensure!(unsafe { regular_frame_admitted(image) }, "regular callback has no title admission");
     }
     ensure!(
