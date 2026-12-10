@@ -449,7 +449,9 @@ impl Drop for BorrowedPlacement {
 pub struct NativeImage {
     dev: Device,
     pub image: vk::Image,
-    memory: vk::DeviceMemory,
+    /// Range of the shared device sub-allocator (r398); `None` for borrowed images.
+    /// Returned after the image is destroyed, i.e. after the last lease dropped.
+    memory: Option<sv_vkcore::vk_memory::MemoryAllocation>,
     pub format: vk::Format,
     pub extent: vk::Extent3D,
     pub mips: u32,
@@ -486,9 +488,9 @@ impl Drop for NativeImage {
             }
             if self.borrowed.is_none() {
                 self.dev.destroy_image(self.image, None);
-                self.dev.free_memory(self.memory, None);
             }
         }
+        drop(self.memory.take());
     }
 }
 
@@ -681,27 +683,22 @@ fn make_sampled_image_on_device(
             .usage(usage)
             .initial_layout(vk::ImageLayout::UNDEFINED);
         let image = dev.create_image(&ci, None)?;
-        let req = dev.get_image_memory_requirements(image);
-        let memory = match find_memory_type(inst, phys, req.memory_type_bits).and_then(|ty| {
-            dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty), None)
-                .map_err(Into::into)
-        }) {
+        let memory = match allocate_native_image_memory(inst, phys, dev, image) {
             Ok(m) => m,
-            Err(error) => {
+            Err(NativeImageMemoryError::Allocate { size, error }) => {
                 dev.destroy_image(image, None);
-                return Ok(Err(format!("device memory for {:#x} bytes: {error:#}", req.size)));
+                return Ok(Err(format!("device memory for {size:#x} bytes: {error:#}")));
+            }
+            Err(NativeImageMemoryError::Bind(error)) => {
+                dev.destroy_image(image, None);
+                return Err(error.context("bind streamed image memory"));
             }
         };
-        if let Err(error) = dev.bind_image_memory(image, memory, 0) {
-            dev.destroy_image(image, None);
-            dev.free_memory(memory, None);
-            return Err(anyhow::Error::new(error).context("bind streamed image memory"));
-        }
         crate::startup_reader_chokes::mark_lease_owned(image);
         Ok(Ok(NativeImage {
             dev: dev.clone(),
             image,
-            memory,
+            memory: Some(memory),
             format,
             extent: vk::Extent3D { width: w, height: h, depth: 1 },
             mips: u32::from(d.mips),
@@ -1349,11 +1346,42 @@ pub fn retire_device() -> bool {
     live
 }
 
-fn find_memory_type(inst: &Instance, phys: vk::PhysicalDevice, bits: u32) -> Result<u32> {
-    let p = unsafe { inst.get_physical_device_memory_properties(phys) };
+fn find_memory_type(p: &vk::PhysicalDeviceMemoryProperties, bits: u32) -> Result<u32> {
     (0..p.memory_type_count)
         .find(|&i| bits & (1 << i) != 0 && p.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
         .context("no device-local memory type")
+}
+
+enum NativeImageMemoryError {
+    /// No memory type or Vulkan memory exhaustion (`size` = the image's requirement).
+    Allocate { size: u64, error: anyhow::Error },
+    Bind(anyhow::Error),
+}
+
+/// Device-local memory for an optimal-tiling native image from the shared
+/// device sub-allocator (r398: one VkDeviceMemory per image made in-world
+/// retirement free thousands of allocations per frame).
+unsafe fn allocate_native_image_memory(
+    inst: &Instance,
+    phys: vk::PhysicalDevice,
+    dev: &Device,
+    image: vk::Image,
+) -> std::result::Result<sv_vkcore::vk_memory::MemoryAllocation, NativeImageMemoryError> {
+    use sv_vkcore::vk_memory as mem;
+    unsafe {
+        let props = inst.get_physical_device_memory_properties(phys);
+        let requirements = mem::image_requirements(dev, image);
+        let size = requirements.requirements.size;
+        let allocation = find_memory_type(&props, requirements.requirements.memory_type_bits)
+            .and_then(|ty| {
+                mem::allocate(dev, &props, &requirements, ty, mem::ResourceTiling::Optimal,
+                    mem::DedicatedTarget::Image(image), false)
+            })
+            .map_err(|error| NativeImageMemoryError::Allocate { size, error })?;
+        dev.bind_image_memory(image, allocation.memory(), allocation.offset())
+            .map_err(|error| NativeImageMemoryError::Bind(anyhow::Error::new(error)))?;
+        Ok(allocation)
+    }
 }
 
 /// Only the regular frame-texture producer has proven that it can select
@@ -1510,30 +1538,24 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             return Ok(None);
         }
         let image = dev.create_image(&ci, None)?;
-        let req = dev.get_image_memory_requirements(image);
-        let alloc = find_memory_type(inst, phys, req.memory_type_bits).and_then(|ty| {
-            dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty), None)
-                .map_err(Into::into)
-        });
-        let memory = match alloc {
+        let memory = match allocate_native_image_memory(inst, phys, dev, image) {
             Ok(m) => m,
-            Err(error) => {
+            Err(NativeImageMemoryError::Allocate { error, .. }) => {
                 dev.destroy_image(image, None);
                 // The exact standalone owner distinguishes Vulkan exhaustion
                 // (original null continuation) from an unsupported recipe.
                 return if standalone_color { Err(error) } else { Ok(None) };
             }
+            Err(NativeImageMemoryError::Bind(error)) => {
+                dev.destroy_image(image, None);
+                return Err(error.context("bind image memory"));
+            }
         };
-        if let Err(error) = dev.bind_image_memory(image, memory, 0) {
-            dev.destroy_image(image, None);
-            dev.free_memory(memory, None);
-            return Err(anyhow::Error::new(error).context("bind image memory"));
-        }
         crate::startup_reader_chokes::mark_lease_owned(image);
         Ok(Some(NativeImage {
             dev: dev.clone(),
             image,
-            memory,
+            memory: Some(memory),
             format,
             extent: vk::Extent3D { width: w, height: h, depth: z },
             mips: d.mips as u32,

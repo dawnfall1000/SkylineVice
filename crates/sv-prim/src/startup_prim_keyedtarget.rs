@@ -759,7 +759,8 @@ fn memory_type(
 pub struct NativeTexture {
     device: Device,
     image: vk::Image,
-    memory: vk::DeviceMemory,
+    /// Range of the shared device sub-allocator (r398), returned after the image is destroyed.
+    memory: Option<sv_vkcore::vk_memory::MemoryAllocation>,
     views: Vec<vk::ImageView>,
     handles: KeyedViews,
     /// See `VkRecipe::quantise_bits`; `[0; 4]` when the image has the engine's own grid.
@@ -794,10 +795,8 @@ impl Drop for NativeTexture {
             if self.image != vk::Image::null() {
                 self.device.destroy_image(self.image, None);
             }
-            if self.memory != vk::DeviceMemory::null() {
-                self.device.free_memory(self.memory, None);
-            }
         }
+        drop(self.memory.take());
     }
 }
 
@@ -925,7 +924,7 @@ pub unsafe fn create_texture(
             image: device
                 .create_image(&info, None)
                 .context("create keyed image")?,
-            memory: vk::DeviceMemory::null(),
+            memory: None,
             views: Vec::new(),
             handles: KeyedViews {
                 sampled: None,
@@ -942,25 +941,23 @@ pub unsafe fn create_texture(
             sampled_swizzle: vkr.sampled_swizzle,
             sampled_aspect: vkr.sampled_aspect,
         };
-        let requirements = device.get_image_memory_requirements(texture.image);
         let memory = instance.get_physical_device_memory_properties(physical);
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(texture.image);
-        texture.memory = device
-            .allocate_memory(
-                &vk::MemoryAllocateInfo::default()
-                    .allocation_size(requirements.size)
-                    .memory_type_index(memory_type(
+        texture.memory = Some(
+            sv_vkcore::vk_memory::allocate_image(
+                device,
+                &memory,
+                texture.image,
+                sv_vkcore::vk_memory::ResourceTiling::Optimal,
+                |requirements| {
+                    memory_type(
                         &memory,
                         requirements.memory_type_bits,
                         vk::MemoryPropertyFlags::DEVICE_LOCAL,
-                    )?)
-                    .push_next(&mut dedicated),
-                None,
+                    )
+                },
             )
-            .context("allocate keyed image memory")?;
-        device
-            .bind_image_memory(texture.image, texture.memory, 0)
-            .context("bind keyed image memory")?;
+            .context("allocate keyed image memory")?,
+        );
         let make = |texture: &mut NativeTexture,
                     format: vk::Format,
                     swizzle: vk::ComponentMapping,
@@ -1040,7 +1037,8 @@ const KEYED_BUFFER_USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
 pub struct NativeBuffer {
     device: Device,
     buffer: vk::Buffer,
-    memory: vk::DeviceMemory,
+    /// Range of the shared device sub-allocator (r398), returned after the buffer is destroyed.
+    memory: Option<sv_vkcore::vk_memory::MemoryAllocation>,
     size: vk::DeviceSize,
 }
 
@@ -1050,10 +1048,8 @@ impl Drop for NativeBuffer {
             if self.buffer != vk::Buffer::null() {
                 self.device.destroy_buffer(self.buffer, None);
             }
-            if self.memory != vk::DeviceMemory::null() {
-                self.device.free_memory(self.memory, None);
-            }
         }
+        drop(self.memory.take());
     }
 }
 
@@ -1086,28 +1082,20 @@ pub unsafe fn create_buffer(
                     None,
                 )
                 .context("create keyed buffer")?,
-            memory: vk::DeviceMemory::null(),
+            memory: None,
             size,
         };
-        let requirements = device.get_buffer_memory_requirements(native.buffer);
         let memory = instance.get_physical_device_memory_properties(physical);
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().buffer(native.buffer);
-        native.memory = device
-            .allocate_memory(
-                &vk::MemoryAllocateInfo::default()
-                    .allocation_size(requirements.size)
-                    .memory_type_index(memory_type(
-                        &memory,
-                        requirements.memory_type_bits,
-                        vk::MemoryPropertyFlags::DEVICE_LOCAL,
-                    )?)
-                    .push_next(&mut dedicated),
-                None,
-            )
-            .context("allocate keyed buffer memory")?;
-        device
-            .bind_buffer_memory(native.buffer, native.memory, 0)
-            .context("bind keyed buffer memory")?;
+        native.memory = Some(
+            sv_vkcore::vk_memory::allocate_buffer(device, &memory, native.buffer, |requirements| {
+                memory_type(
+                    &memory,
+                    requirements.memory_type_bits,
+                    vk::MemoryPropertyFlags::DEVICE_LOCAL,
+                )
+            })
+            .context("allocate keyed buffer memory")?,
+        );
         Ok(native)
     }
 }
