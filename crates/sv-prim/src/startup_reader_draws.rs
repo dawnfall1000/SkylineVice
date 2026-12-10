@@ -759,6 +759,9 @@ unsafe fn prepare_graphics_reads(
                     | vk::AccessFlags2::INDEX_READ
                     | vk::AccessFlags2::UNIFORM_READ
                     | vk::AccessFlags2::SHADER_STORAGE_READ
+                    // Storage descriptors may be written by either graphics stage.
+                    // Include WAW visibility as well as read-after-write visibility.
+                    | vk::AccessFlags2::SHADER_STORAGE_WRITE
                     | vk::AccessFlags2::SHADER_SAMPLED_READ,
             );
         unsafe {

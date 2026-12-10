@@ -8,6 +8,7 @@
 //! Modules:
 //! * [`prim_table`]: S4 2.2 primitive codes -> topology / expansion;
 //! * [`draw_ops`]: DW-1/2/3 + DS-1 entry ABIs -> [`draw_ops::GeomOp`] (pure);
+//! * [`submission`]: consume a decided draw with scoped Rust-owned raster state;
 //! * [`pipeline_key`]: S4 2.1 keys from technique/pass/variation + vertex declaration +
 //!   fixed-state ids, lazy data-selected cache (never built on the draw path);
 //! * [`vk_record`]: `GeomOp` -> Vulkan calls (dynamic rendering, synchronization2);
@@ -22,7 +23,7 @@
 //! * [`gbuffer_fill_job`]: job type 74.
 //!
 //! Policy (S5 D1 / AGENTS "Let the game's code run"): an op this tier cannot record yet is
-//! logged once per `(owner, reason)` and skipped; nothing traps.
+//! skipped and counted, with bounded log-once diagnostics; nothing traps.
 
 // Library surface for the lifted drivers and the recorder wiring of the next wave.
 #![allow(dead_code)]
@@ -43,6 +44,7 @@ pub(crate) mod pipeline_key;
 pub(crate) mod prim_table;
 pub(crate) mod range67;
 pub(crate) mod resource_access_entry;
+pub(crate) mod submission;
 pub(crate) mod title_mem;
 pub(crate) mod transient_publish;
 pub(crate) mod vis_mode;
@@ -54,7 +56,7 @@ use std::sync::{Arc, Mutex};
 
 use draw_ops::GeomOp;
 
-/// Owners that log and count skipped work.
+/// Owners that count recorded draws and skipped work separately.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) enum Owner {
     Mv05,
@@ -69,13 +71,41 @@ impl Owner {
 }
 
 static SKIPS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
-static LOGGED: Mutex<Option<HashSet<(Owner, String)>>> = Mutex::new(None);
+static SUBMITTED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+const MAX_SKIP_REASONS: usize = 256;
+const MAX_SKIP_REASON_BYTES: usize = 1024;
 
-/// Logs `reason` once per owner and counts the skip.
+#[derive(Default)]
+struct SkipLog {
+    seen: HashSet<(Owner, String)>,
+    full_reported: bool,
+    oversized_reported: bool,
+}
+
+static LOGGED: Mutex<Option<SkipLog>> = Mutex::new(None);
+
+/// Counts every skip. Deduplication retains at most 256 reasons of at most
+/// 1024 bytes each; oversized and over-capacity reasons are not retained.
 pub(crate) fn note_skip(owner: Owner, reason: &str) {
     SKIPS[owner.index()].fetch_add(1, Ordering::Relaxed);
     let mut guard = LOGGED.lock().unwrap_or_else(|p| p.into_inner());
-    if guard.get_or_insert_with(HashSet::new).insert((owner, reason.to_owned())) {
+    let log = guard.get_or_insert_with(SkipLog::default);
+    if reason.len() > MAX_SKIP_REASON_BYTES {
+        if !std::mem::replace(&mut log.oversized_reported, true) {
+            eprintln!("SkylineVice native geometry: oversized skip reasons suppressed (still counted)");
+        }
+        return;
+    }
+    if log.full_reported {
+        return;
+    }
+    let entry = (owner, reason.to_owned());
+    if log.seen.len() == MAX_SKIP_REASONS {
+        if !log.seen.contains(&entry) {
+            log.full_reported = true;
+            eprintln!("SkylineVice native geometry: further skip reasons suppressed (still counted)");
+        }
+    } else if log.seen.insert(entry) {
         eprintln!("SkylineVice native geometry: {owner:?}: {reason} (logged once, skipped and counted)");
     }
 }
@@ -84,17 +114,19 @@ pub(crate) fn skipped(owner: Owner) -> u64 {
     SKIPS[owner.index()].load(Ordering::Relaxed)
 }
 
-/// Hands one decided op to the recorder. The pipeline (lazy cache, sv-effects/sv-shader
-/// lowering) and the S3 descriptor binding of its snapshot are not wired in this wave,
-/// so the op is skipped with a named reason; [`vk_record::plan`] is the path it takes
-/// once they are.
+/// Draws successfully recorded on the active command buffer, not fence completions.
+pub(crate) fn submitted(owner: Owner) -> u64 {
+    SUBMITTED[owner.index()].load(Ordering::Relaxed)
+}
+
+/// Hand one decided op to the scoped native recorder. Callers without a
+/// typed producer still take the named skip path.
 pub(crate) fn submit(owner: Owner, op: &GeomOp, what: &str) {
-    let kind = match op {
-        GeomOp::DirectIndexAuto { .. } => "mesh pipeline (mesh_draw) + S3 bindings + meshlet header read + rendering scope not wired",
-        GeomOp::Dispatch { .. } | GeomOp::DispatchIndirect { .. } => "compute pipeline + S3 compute-domain bindings not wired",
-        _ => "graphics pipeline + S3 bindings + rendering scope not wired",
-    };
-    note_skip(owner, &format!("{what}: {kind}"));
+    match submission::try_submit(op) {
+        Ok(true) => { SUBMITTED[owner.index()].fetch_add(1, Ordering::Relaxed); }
+        Ok(false) => note_skip(owner, &format!("{what}: no scoped native submission state")),
+        Err(error) => note_skip(owner, &format!("{what}: {error:#}")),
+    }
 }
 
 /// MainView passes owned by this tier (S5 pass-list ids).
@@ -135,6 +167,6 @@ mod tests {
         note_skip(Owner::ModelPath, "test reason");
         assert_eq!(skipped(Owner::ModelPath), before + 2);
         let guard = LOGGED.lock().unwrap();
-        assert!(guard.as_ref().unwrap().contains(&(Owner::ModelPath, "test reason".to_owned())));
+        assert!(guard.as_ref().unwrap().seen.contains(&(Owner::ModelPath, "test reason".to_owned())));
     }
 }

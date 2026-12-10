@@ -6,6 +6,7 @@ mod device_service;
 mod test_device;
 pub mod host_services;
 pub mod bind_tables;
+pub mod native_raster;
 #[cfg(feature = "fixture-support")]
 pub use device_service::register_fixture_device;
 
