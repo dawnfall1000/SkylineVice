@@ -1,0 +1,20 @@
+va	name	kind	comment
+0643AC90	DispatchCascadeShadowClassifierWork	function	Preserve existing name; 0298FF80 prepares 0BE7EF20 data and publishes 0BE846A0 before branch-dependent dispatches (P :178–183,244–254,296–337).
+0643D350	DispatchShadowRevealTiles	function	Preserve existing name; 18 indirect dispatches with 32-byte slot stride; owner+85 selects contiguous FXDB pass records, not a decoded shader name (P :98–120,164–170).
+0644A5E0	DrawTintedCascadeShadowVariant	function	Preserve existing name; caller chooses DB8/DBA fallback by packed path (P 0644C9C0:1982–1992,2058–2075).
+0644AFF0	RunCascadeShadowTileClassification	function	Preserve existing name; branch-ordered min/max, tile processing and owner classifier work (P :443–505,1143–1156).
+0644C660	DispatchCascadeShadowMinMax	function	Preserve existing name; processing effect selector B80 and mip-adjusted width (P :55–114).
+0644C9C0	RenderCascadeShadowComposite	function	Preserve existing name; also invokes classification and conditional reveal; explicit BE8 color/root plus reconstruction depth (P :450–465,1662–1756).
+0644F760	RenderCascadeShadowPrepass	function	Preserve existing name; attachment prep and compute pass-list dispatch, not caster draw (P :153–217,577–604).
+0BE7EF20	CascadeShadowRevealCpuPayload	data	Proposed name for unnamed byte region: 0298FF80 copies 16-byte records, 0643D350 uploads 64*count with stride 16 (P 0298FF80:134–154; 0643D350:84–95).
+0BE846A0	CascadeShadowRevealPayloadQuadCount	data	Proposed name for unnamed dword: initialized from count of copied 16-byte records divided by four; also tile constant stride input (P 0298FF80:134–154; 0643D350:84–112).
+0BE846A8	CascadeShadowClassifierOwner	data	Preserve existing name; publication 02996430:54, +108 gates async ownership.
+0BE85B78	g_CascadeshadowsProcessingEffect	data	Preserve existing name; min/max and main processing record lookup, shader entry names not established (P 0644C660:55–114; 0644AFF0:744–746).
+0BE85BD0	PrimTexfamilyStandaloneCellA	data	Preserve existing name; alias cascade prepass color 0, raw format 0x56 (P 02F2DB00:359–381; 0644F760:161–172).
+0BE85BD8	PrimTexfamilyStandaloneCellB	data	Preserve existing name; alias cascade prepass color 1, raw format 0x38 (P 02F2DB00:381–385; 0644F760:161–172).
+0BE85BE0	CascadeShadowPrepassDepthView	data	Proposed name for unnamed depth attachment cell, creator format byte 0x37 (P 02F2DB00:386–404; 0644F760:166–173).
+0BE85BE8	CascadeShadowCompositeColorView	data	Proposed name for unnamed color 0 view; backing shared with BF0 companion (P 02F2DB00:1180–1213; 0644C9C0:1733–1756).
+0BE85BF0	CascadeShadowCompositeColorCompanionView	data	Proposed name for unnamed shared-backing companion; classifier lane-1 access (P 02F2DB00:1200–1213; 0644AFF0:314–324).
+0BE85DB0	g_CascadeshadowsRenderingEffect	data	Preserve existing name; tinted render variants, names inferred (P 0644C9C0:1949–1992).
+0BF1A470	g_retailSceneTileFormat10Primary	data	Preserve existing name; composite interface slot +664 argument, separate from explicit packed color slot (P 0644C9C0:1946–1948; 38c22329403a4bb743425815d5c5bee0ede1e1bf:_decomp-text/ps5-retail/comments.tsv:167661–167662).
+0BF1A4A0	g_retailSceneTailTextureA4A0	data	Preserve existing name; reveal sampled child via +8 then +40, selected by owner word +98 (P 0643D350:58–68).
