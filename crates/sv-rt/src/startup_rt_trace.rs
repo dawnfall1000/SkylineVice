@@ -415,6 +415,12 @@ pub struct DenoiseInputs {
 }
 
 /// Capabilities the tracer needs from the device the engine already owns.
+///
+/// Besides these extensions (with `accelerationStructure`, `rayQuery` and
+/// `bufferDeviceAddress`), `sr_trace_rayquery.spv` uses `OpExecutionModeId LocalSizeId`, which
+/// needs the Vulkan 1.3 `maintenance4` feature (VUID-RuntimeSpirv-LocalSizeId-06434). The
+/// renderer device does not enable it yet: enable it there, or recompile the kernel for a
+/// target without `LocalSizeId`, before `SrKernels` is created on that device.
 pub fn required_device_extensions() -> [&'static std::ffi::CStr; 3] {
     [
         ash::khr::acceleration_structure::NAME,
@@ -703,6 +709,23 @@ impl SrKernels {
     }
 }
 
+/// Destination access of [`record_compute_barrier`]: only the reads the destination stages
+/// support (VUID-vkCmdPipelineBarrier-dstAccessMask-02816). A stage mask naming neither the
+/// compute nor the transfer stage (`ALL_COMMANDS`) keeps both.
+pub fn compute_barrier_access(next: vk::PipelineStageFlags) -> vk::AccessFlags {
+    let mut access = vk::AccessFlags::empty();
+    if next.contains(vk::PipelineStageFlags::COMPUTE_SHADER) {
+        access |= vk::AccessFlags::SHADER_READ;
+    }
+    if next.contains(vk::PipelineStageFlags::TRANSFER) {
+        access |= vk::AccessFlags::TRANSFER_READ;
+    }
+    if access.is_empty() {
+        access = vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_READ;
+    }
+    access
+}
+
 /// Compute-to-compute / compute-to-transfer barrier for SR stage hand-off.
 ///
 /// # Safety
@@ -711,7 +734,7 @@ pub unsafe fn record_compute_barrier(device: &Device, cb: vk::CommandBuffer, nex
     unsafe {
         let b = [vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-            .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_READ)];
+            .dst_access_mask(compute_barrier_access(next))];
         device.cmd_pipeline_barrier(cb, vk::PipelineStageFlags::COMPUTE_SHADER, next, vk::DependencyFlags::empty(), &b, &[], &[]);
     }
 }
@@ -1090,6 +1113,15 @@ pub mod reference {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compute_barrier_reads_match_the_destination_stage() {
+        use vk::{AccessFlags as A, PipelineStageFlags as S};
+        assert_eq!(compute_barrier_access(S::COMPUTE_SHADER), A::SHADER_READ);
+        assert_eq!(compute_barrier_access(S::TRANSFER), A::TRANSFER_READ);
+        assert_eq!(compute_barrier_access(S::COMPUTE_SHADER | S::TRANSFER), A::SHADER_READ | A::TRANSFER_READ);
+        assert_eq!(compute_barrier_access(S::ALL_COMMANDS), A::SHADER_READ | A::TRANSFER_READ);
+    }
 
     #[test]
     fn table_shape() {

@@ -12,6 +12,10 @@ Inputs:
 Status of this document: sections 1-9 are the design (nothing was built or run when they were
 written); section 10 records the implementation of steps a1-a5 and its deviations, section 11
 that of steps b1-b2.
+How to use the feature, its limitations and the follow-up list are in [README.md](README.md);
+what was run on a GPU and what was found is in [validation.md](validation.md). As of 2026-12-10
+the registry, descriptor and trace code has run on the RTX 5080 under the validation layer in
+fixtures; nothing has run inside the title.
 Design-time note: statements about `crates/sv-rt`,
 `vk_device.rs`, `vk_memory.rs` and the frame graph were re-read in source for this design; engine
 facts are taken from the producer audit with its own tags. Vulkan rules quoted here are from memory
@@ -613,6 +617,7 @@ synchronized at the build stage.
 | Registry rules without a GPU | `cargo test -p sv-rt --lib startup_rt_scene::tests` |
 | Collector, lane table, receipts ledger | `cargo test -p sv-rt --lib startup_rt_scene_collect` |
 | Guest reads and the stage gate | `cargo test -p skylinevice-arena-host startup_rt_scene_read` and `cargo test -p skylinevice-arena-host native_rtupdate` |
+| Registry lifecycle, TLAS binding, kernel and debug trace on the GPU, with the validation layer | `SKYLINEVICE_RT_FIXTURE_VALIDATION=sync cargo test -p sv-rt --lib rtx_lifecycle -- --include-ignored --nocapture` with `VK_ADD_LAYER_PATH=D:\VulkanSDK\1.4.363.1\Bin` (validation.md section 3) |
 | BLAS and TLAS on the GPU (RTX 5080) | `SKYLINEVICE_RT_FIXTURE_SPV=<spv> cargo test -p sv-rt --lib rtx_scene -- --include-ignored --nocapture`, shader compiled as `tools/title-startup/tests/rt/test_ps5_rt_scene.py --vulkan` does; for validation set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` and `VK_ADD_LAYER_PATH=D:/VulkanSDK/1.4.363.1/Bin` (the fixture opens its own instance) |
 | Title, supported path | boot with `SKYLINEVICE_NATIVE_JOBS=1 SKYLINEVICE_RT_STAGE=force SKYLINEVICE_RT_LOG=1`; expect the capability line, "native owner created", "first RT scene recorded" and one "RT scene frame" line per frame |
 | Title, unsupported path | add `SKYLINEVICE_RT=0`; expect "ray tracing: refused (disabled by SKYLINEVICE_RT=0)" and "no native owner"; no registry, no memory |

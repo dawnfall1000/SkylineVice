@@ -20,6 +20,8 @@ pub mod startup_rt_scene;
 pub mod startup_rt_scene_collect;
 #[cfg(test)]
 mod startup_rt_scene_fixture;
+#[cfg(test)]
+mod startup_rt_lifecycle_fixture;
 pub mod startup_rt_debug_trace;
 pub mod startup_rt_scene_hooks;
 pub mod startup_rt_scene_publish;

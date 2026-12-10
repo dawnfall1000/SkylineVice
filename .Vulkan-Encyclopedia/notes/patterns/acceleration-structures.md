@@ -47,3 +47,23 @@ and `vk.xml`), read 2026-12-10. Project observations are marked as such.
   (VkMemoryBarrier2 dstAccessMask-03916); the read itself waits for the recording's receipt.
 - Registry buffers are sub-allocated from the `vk_memory` device-address pool family (`AddressMode::Device`). A
   fixture that opens its own device must call `vk_memory::retire_device` before `vkDestroyDevice`.
+
+## Observed under the validation layer (2026-12-10, SDK 1.4.363.1, RTX 5080 driver 621.47)
+
+Project observations from `docs/engine/vulkan-rt/validation.md`; VUID texts are the layer's own messages.
+
+- The registry's build, refit, compaction copy, per-frame TLAS rebuild on pooled storage and the per-dispatch TLAS
+  descriptor ran with core and synchronization validation and produced no message (`rtx_lifecycle`, `rtx_scene`).
+- Destroying an acceleration structure that a pending command buffer uses is
+  VUID-vkDestroyAccelerationStructureKHR-accelerationStructure-02442. The layer reports it reliably, so a fixture
+  that drops a frame lease early is a usable negative control for deferred destruction.
+- A SPIR-V module with `OpExecutionModeId LocalSizeId` (glslang, target `vulkan1.3`, specialization-constant local
+  size) needs the `maintenance4` feature enabled on the device (VUID-RuntimeSpirv-LocalSizeId-06434).
+  `sr_trace_rayquery.spv` is such a module; `bvh8_rayquery.spv` and `rt_debug_rays.spv` are not. The renderer device
+  does not enable `maintenance4`.
+- `vkCmdPipelineBarrier`: an access flag in `dstAccessMask` must be supported by a stage of `dstStageMask`
+  (VUID-vkCmdPipelineBarrier-dstAccessMask-02816); `SHADER_READ` with only the transfer stage is an error.
+- Fixtures without their own messenger: `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `VK_ADD_LAYER_PATH=<sdk>\Bin`,
+  `VK_KHRONOS_VALIDATION_DEBUG_ACTION=VK_DBG_LAYER_ACTION_LOG_MSG`, `VK_KHRONOS_VALIDATION_LOG_FILENAME=<file>`,
+  `VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true`. The file is created empty when the layer loads, so "empty" and
+  "missing" are different results. The layer stops repeating one VUID after 10 reports.
