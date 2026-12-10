@@ -17,6 +17,7 @@ Rules for docs: a new doc goes into one of the four folders and gets one line he
 
 - [boot-howto.md](howto/boot-howto.md): build, gate, plan export and unattended Kyty boot; reading a stop.
 - [discovery-boots.md](howto/discovery-boots.md): what discovery boots were, and their status on Kyty.
+- [debug-view.md](howto/debug-view.md): `SKYLINEVICE_DEBUG_VIEW`, show a scene target (G-buffer, motion) on the primary.
 - [kyty-trace.md](howto/kyty-trace.md): svtrace, the ground-truth tracer and probes.
 - [input-native-abi.md](howto/input-native-abi.md): native input ABI and Kyty user identities.
 - [title-symbols.md](howto/title-symbols.md): dump configuration and the hook symbol table.
