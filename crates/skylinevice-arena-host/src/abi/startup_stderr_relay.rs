@@ -75,64 +75,11 @@ extern "C" fn install() {
             // A thread that did start only waits on its pipe end or the empty queue.
             CloseHandle(write);
         } else {
-            READ_END.store(read, std::sync::atomic::Ordering::Release);
-            // Our named refusals end in UD2 (STATUS_ILLEGAL_INSTRUCTION) and the base's fatal
-            // path terminates the process right after: drain the relay first, or the refusal
-            // line is lost (r429b/r431b). First in the chain, UD2 only (the base takes access
-            // violations for memory tracking), and it always continues the search.
-            AddVectoredExceptionHandler(1, flush_on_ud2);
             ORIGINAL.store(original, std::sync::atomic::Ordering::Release);
             let _ = crate::startup_state_registry::DIRECT_LOG.set(write_now);
             let _ = sv_core::startup_guard_log::DIRECT_LOG.set(write_now);
         }
     }
-}
-
-static READ_END: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
-const STATUS_ILLEGAL_INSTRUCTION: u32 = 0xC000_001D;
-const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
-
-/// Waits (bounded, 3 s) until the pipe and the queue are empty, so everything logged before a
-/// UD2 refusal reaches the original stderr before the process is terminated.
-pub(crate) fn flush_blocking() {
-    let read = READ_END.load(std::sync::atomic::Ordering::Acquire);
-    if read == 0 {
-        return;
-    }
-    for _ in 0..300 {
-        let mut available = 0u32;
-        // SAFETY: peek only; `read` is this relay's pipe read end.
-        let peeked = unsafe {
-            PeekNamedPipe(read, std::ptr::null_mut(), 0, std::ptr::null_mut(), &mut available, std::ptr::null_mut())
-        };
-        let queued = QUEUE.lock().map(|q| q.bytes).unwrap_or(0);
-        if peeked == 0 || (available == 0 && queued == 0) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    // The writer pops a chunk before writing it: give the last write time to land.
-    std::thread::sleep(std::time::Duration::from_millis(200));
-}
-
-unsafe extern "system" fn flush_on_ud2(info: *mut ExceptionPointers) -> i32 {
-    // SAFETY: the OS passes a valid EXCEPTION_POINTERS for the duration of the handler.
-    let code = unsafe { info.as_ref().and_then(|p| p.record.as_ref()).map_or(0, |r| r.code) };
-    if code == STATUS_ILLEGAL_INSTRUCTION {
-        flush_blocking();
-    }
-    EXCEPTION_CONTINUE_SEARCH
-}
-
-#[repr(C)]
-struct ExceptionRecord {
-    code: u32,
-}
-
-#[repr(C)]
-struct ExceptionPointers {
-    record: *const ExceptionRecord,
-    context: *const core::ffi::c_void,
 }
 
 fn drain(read: Handle) {
@@ -198,18 +145,6 @@ unsafe extern "system" {
     fn ReadFile(handle: Handle, buffer: *mut u8, len: u32, read: *mut u32, overlapped: *mut core::ffi::c_void) -> i32;
     fn WriteFile(handle: Handle, buffer: *const u8, len: u32, wrote: *mut u32, overlapped: *mut core::ffi::c_void) -> i32;
     fn CloseHandle(handle: Handle) -> i32;
-    fn PeekNamedPipe(
-        pipe: Handle,
-        buffer: *mut u8,
-        size: u32,
-        read: *mut u32,
-        available: *mut u32,
-        left: *mut u32,
-    ) -> i32;
-    fn AddVectoredExceptionHandler(
-        first: u32,
-        handler: unsafe extern "system" fn(*mut ExceptionPointers) -> i32,
-    ) -> *mut core::ffi::c_void;
 }
 
 #[cfg(test)]
