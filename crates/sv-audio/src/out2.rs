@@ -722,6 +722,17 @@ impl AudioOut2 {
         OK
     }
 
+    /// Side streams bypass the context pacer; keep their refusals visible too.
+    /// A deliberately paused/deviceless sink is not a failed submission.
+    fn put_own_stream(&self, sink: &dyn Sink, pcm: &[f32]) {
+        if sink.has_device() && !sink.put(pcm) {
+            Stats::count(&self.stats.put_failures);
+            log_once("own-put", 0, || {
+                "the off-rate device stream refused PCM".into()
+            });
+        }
+    }
+
     /// Mix one grain of every fed port onto the bus.
     fn render(&self, mixer: &mut Mixer, feeds: Vec<Feed>, route: &Route, grain: usize) {
         let outs = route.bus_channels as usize;
@@ -784,7 +795,7 @@ impl AudioOut2 {
                     let master = self.settings.master_volume();
                     if outs == 1 {
                         apply_channel_gains(&mut pcm, 1, &[gains[0] * master]);
-                        sink.put(&pcm);
+                        self.put_own_stream(&*sink, &pcm);
                     } else {
                         scratch.clear();
                         scratch.resize(pcm.len() / channels * outs, 0.0);
@@ -793,7 +804,7 @@ impl AudioOut2 {
                             *gain *= master;
                         }
                         mix_bed(&pcm, &scaled, &bed_matrix(channels, std_order, outs), scratch);
-                        sink.put(scratch);
+                        self.put_own_stream(&*sink, scratch);
                     }
                 }
             }
