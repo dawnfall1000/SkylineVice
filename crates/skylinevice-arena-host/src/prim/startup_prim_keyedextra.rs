@@ -341,6 +341,11 @@ mod tests {
         for owned in [sv_core::sym!("PrimKeyedextraAddress03868845") as u32, sv_core::sym!("PrimKeyedextraAddress03864939") as u32, sv_core::sym!("PrimKeyedextraAddress03864A1A") as u32] {
             assert!((&*SAMPLED_RETURNS as &[u32]).binary_search(&owned).is_err());
         }
+        // r390: the ten colour chains of stock 0649AA30 (no dedicated cut at 0649ABB3 any
+        // more) reach the shared publication through these five call returns.
+        for ret in [0x0649_abffu32, 0x0649_ac45, 0x0649_ac8c, 0x0649_acce, 0x0649_ad15] {
+            assert!((&*SAMPLED_RETURNS as &[u32]).binary_search(&ret).is_ok(), "{ret:08X}");
+        }
     }
 
     fn record(image: usize, mem: &mut [u64; 0x40], hash: u64) -> usize {

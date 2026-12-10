@@ -8,7 +8,7 @@
 //! stock code interprets it as a console view.
 
 use sv_stream_bridge::stream_upload::{
-    EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip,
+    EagerDerivedView, EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip,
 };
 use std::sync::OnceLock;
 
@@ -53,7 +53,40 @@ pub struct TxdViewDescription {
     pub range: vk::ImageSubresourceRange,
 }
 
+/// Why a published view cannot back a `sampler2D`.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Sampled2dRefusal {
+    NotColor,
+    Volume,
+}
+
 impl TxdViewDescription {
+    /// True when the published view can be bound to a `sampler2D` as is.
+    pub fn is_2d(&self) -> bool {
+        self.view_type == vk::ImageViewType::TYPE_2D
+    }
+
+    /// The description of a `TYPE_2D` view over this view's image for a `sampler2D` reader.
+    /// A `TYPE_2D` view is returned unchanged (any mip range, any base layer). Array, cube
+    /// and cube-array views select `range.base_array_layer`, one layer, same mips and format.
+    /// A 3D image has no 2D view without VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE (the image is not
+    /// created with it); non-COLOR aspects are not sampled as colour.
+    pub fn sampled_2d(self) -> std::result::Result<Self, Sampled2dRefusal> {
+        if self.range.aspect_mask != vk::ImageAspectFlags::COLOR {
+            return Err(Sampled2dRefusal::NotColor);
+        }
+        if self.view_type == vk::ImageViewType::TYPE_3D || self.extent.depth != 1 {
+            return Err(Sampled2dRefusal::Volume);
+        }
+        if self.is_2d() {
+            return Ok(self);
+        }
+        let mut derived = self;
+        derived.view_type = vk::ImageViewType::TYPE_2D;
+        derived.range.layer_count = 1;
+        Ok(derived)
+    }
+
     fn validate(self) -> Result<()> {
         let extent = self.extent;
         let range = self.range;
@@ -109,7 +142,65 @@ impl TxdViewDescription {
 struct NativeView<V> {
     description: TxdViewDescription,
     view: vk::ImageView,
+    // Derived views die with the dictionary's view. Declared before `resource`
+    // so they drop (and destroy their Vulkan views) before the image's owner.
+    derived: Mutex<HashMap<DerivedKey, Arc<EagerDerivedView>>>,
     resource: V,
+}
+
+/// One cached derived view per (view type, mip range, layer range) of a native view; the
+/// registry entry already carries (identity, token).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct DerivedKey {
+    pub view_type: i32,
+    pub base_mip_level: u32,
+    pub level_count: u32,
+    pub base_array_layer: u32,
+    pub layer_count: u32,
+}
+
+impl DerivedKey {
+    fn of(description: &TxdViewDescription) -> Self {
+        Self {
+            view_type: description.view_type.as_raw(),
+            base_mip_level: description.range.base_mip_level,
+            level_count: description.range.level_count,
+            base_array_layer: description.range.base_array_layer,
+            layer_count: description.range.layer_count,
+        }
+    }
+}
+
+/// A `sampler2D`-compatible view of a mounted TXD texture. Holds the base lease (image and
+/// upload dependency) and any derived view alive.
+pub struct TxdSampledLease<V> {
+    base: TxdViewLease<V>,
+    derived: Option<Arc<EagerDerivedView>>,
+    description: TxdViewDescription,
+}
+
+impl<V> TxdSampledLease<V> {
+    pub fn view(&self) -> vk::ImageView {
+        self.derived.as_ref().map_or_else(|| self.base.view(), |derived| derived.view())
+    }
+
+    /// The description of the view returned by [`Self::view`].
+    pub fn description(&self) -> TxdViewDescription {
+        self.description
+    }
+
+    /// The description the title published (before any derivation).
+    pub fn published(&self) -> TxdViewDescription {
+        self.base.description()
+    }
+
+    pub fn is_derived(&self) -> bool {
+        self.derived.is_some()
+    }
+
+    pub fn resource(&self) -> &V {
+        self.base.resource()
+    }
 }
 
 /// Keep this lease through the last GPU submission that uses the view. The
@@ -203,6 +294,7 @@ impl<V> TxdViewRegistry<V> {
             Ok(Arc::new(NativeView {
                 description,
                 view,
+                derived: Mutex::new(HashMap::new()),
                 resource,
             }))
         });
@@ -265,6 +357,48 @@ impl<V> TxdViewRegistry<V> {
         Some((identity, TxdViewLease(Arc::clone(view))))
     }
 
+    /// Resolve a title-published tuple to a view usable by a `sampler2D`: the published view
+    /// when it is `TYPE_2D`, else a `TYPE_2D` view over the same image created once per
+    /// (identity, token, layer, mips) and retired with the dictionary entry.
+    pub fn acquire_published_sampled_2d(
+        &self,
+        texture: usize,
+        auxiliary: usize,
+        token: usize,
+        derive: impl FnOnce(&V, &TxdViewDescription) -> Result<EagerDerivedView>,
+    ) -> Result<Option<(TxdViewIdentity, TxdSampledLease<V>)>> {
+        let Some((identity, base)) = self.acquire_published(texture, auxiliary, token) else {
+            return Ok(None);
+        };
+        let published = base.description();
+        let wanted = published.sampled_2d().map_err(|why| match why {
+            Sampled2dRefusal::NotColor => {
+                anyhow::anyhow!("mounted TXD sampled plane is not a colour view: {published:?}")
+            }
+            Sampled2dRefusal::Volume => anyhow::anyhow!(
+                "mounted TXD sampled plane is a 3D image; a 3D image has no 2D view without \
+                 VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE: {published:?}"
+            ),
+        })?;
+        if published.is_2d() {
+            return Ok(Some((identity, TxdSampledLease { base, derived: None, description: wanted })));
+        }
+        wanted.validate()?;
+        let key = DerivedKey::of(&wanted);
+        let derived = {
+            let mut cache = base.0.derived.lock().map_err(|_| registry_poisoned())?;
+            match cache.get(&key) {
+                Some(derived) => Arc::clone(derived),
+                None => {
+                    let derived = Arc::new(derive(&base.0.resource, &wanted)?);
+                    cache.insert(key, Arc::clone(&derived));
+                    derived
+                }
+            }
+        };
+        Ok(Some((identity, TxdSampledLease { base, derived: Some(derived), description: wanted })))
+    }
+
     /// Call on the last title reference or a verified owner replacement.
     /// Existing recording/submission leases keep the old resource alive.
     pub fn retire(&self, identity: TxdViewIdentity, token: TxdViewToken) -> bool {
@@ -319,6 +453,30 @@ fn registry_poisoned() -> anyhow::Error {
 
 pub static STARTUP_TXD_VIEWS: LazyLock<TxdViewRegistry<EagerTexture>> =
     LazyLock::new(TxdViewRegistry::default);
+
+/// Create the `TYPE_2D` view `wanted` (from [`TxdViewDescription::sampled_2d`]) over a
+/// startup TXD texture's image.
+fn derive_startup_view(
+    texture: &EagerTexture,
+    wanted: &TxdViewDescription,
+) -> Result<EagerDerivedView> {
+    texture.create_derived_view(
+        vk::ImageViewCreateInfo::default()
+            .view_type(wanted.view_type)
+            .format(wanted.format)
+            .components(wanted.components)
+            .subresource_range(wanted.range),
+    )
+}
+
+/// [`TxdViewRegistry::acquire_published_sampled_2d`] on the startup registry.
+pub fn acquire_startup_sampled_2d(
+    texture: usize,
+    auxiliary: usize,
+    token: usize,
+) -> Result<Option<(TxdViewIdentity, TxdSampledLease<EagerTexture>)>> {
+    STARTUP_TXD_VIEWS.acquire_published_sampled_2d(texture, auxiliary, token, derive_startup_view)
+}
 
 /// Create the full default view selected by the stock range normalizer.
 /// The upload helper owns its staging and dependency once it submits.
@@ -425,6 +583,99 @@ impl<V> TxdViewRegistry<V> {
         drop(entries);
         drop(retired);
         1
+    }
+}
+
+#[cfg(test)]
+mod sampled_2d_tests {
+    use super::*;
+
+    fn desc(view_type: vk::ImageViewType, depth: u32, layers: u32, range: vk::ImageSubresourceRange)
+        -> TxdViewDescription
+    {
+        TxdViewDescription {
+            format: vk::Format::R8G8B8A8_UNORM,
+            components: vk::ComponentMapping::default(),
+            extent: vk::Extent3D { width: 64, height: 64, depth },
+            mip_levels: 7,
+            array_layers: layers,
+            view_type,
+            range,
+        }
+    }
+
+    fn range(mip: u32, levels: u32, layer: u32, count: u32) -> vk::ImageSubresourceRange {
+        vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR)
+            .base_mip_level(mip).level_count(levels).base_array_layer(layer).layer_count(count)
+    }
+
+    #[test]
+    fn a_2d_view_with_a_mip_sub_range_is_accepted_unchanged() {
+        let d = desc(vk::ImageViewType::TYPE_2D, 1, 1, range(2, 3, 0, 1));
+        let out = d.sampled_2d().unwrap();
+        assert!(out.is_2d());
+        assert_eq!((out.range.base_mip_level, out.range.level_count), (2, 3));
+        assert_eq!(DerivedKey::of(&out), DerivedKey::of(&d));
+    }
+
+    #[test]
+    fn a_2d_view_on_a_later_layer_is_accepted_unchanged() {
+        let d = desc(vk::ImageViewType::TYPE_2D, 1, 4, range(0, 7, 3, 1));
+        assert_eq!(d.sampled_2d().unwrap().range.base_array_layer, 3);
+    }
+
+    #[test]
+    fn array_and_cube_descriptions_derive_a_single_layer_2d_description() {
+        let array = desc(vk::ImageViewType::TYPE_2D_ARRAY, 1, 4, range(1, 5, 2, 2));
+        let out = array.sampled_2d().unwrap();
+        assert_eq!(out.view_type, vk::ImageViewType::TYPE_2D);
+        assert_eq!(
+            (out.range.base_mip_level, out.range.level_count, out.range.base_array_layer, out.range.layer_count),
+            (1, 5, 2, 1)
+        );
+        assert_eq!((out.format, out.extent.width, out.mip_levels), (array.format, 64, 7));
+        out.validate().unwrap();
+        assert_ne!(DerivedKey::of(&out), DerivedKey::of(&array));
+        let cube = desc(vk::ImageViewType::CUBE, 1, 6, range(0, 7, 0, 6));
+        let out = cube.sampled_2d().unwrap();
+        assert_eq!((out.view_type, out.range.layer_count), (vk::ImageViewType::TYPE_2D, 1));
+        out.validate().unwrap();
+        let cube_array = desc(vk::ImageViewType::CUBE_ARRAY, 1, 12, range(0, 7, 6, 6));
+        let out = cube_array.sampled_2d().unwrap();
+        assert_eq!(out.range.base_array_layer, 6);
+        out.validate().unwrap();
+    }
+
+    #[test]
+    fn volumes_and_non_colour_aspects_are_refused() {
+        let volume = desc(vk::ImageViewType::TYPE_3D, 8, 1, range(0, 7, 0, 1));
+        assert_eq!(volume.sampled_2d().unwrap_err(), Sampled2dRefusal::Volume);
+        let mut depth = desc(vk::ImageViewType::TYPE_2D, 1, 1, range(0, 7, 0, 1));
+        depth.range.aspect_mask = vk::ImageAspectFlags::DEPTH;
+        assert_eq!(depth.sampled_2d().unwrap_err(), Sampled2dRefusal::NotColor);
+    }
+
+    #[test]
+    fn a_published_2d_view_with_a_sub_range_is_leased_without_deriving() {
+        use ash::vk::Handle;
+        let d = desc(vk::ImageViewType::TYPE_2D, 1, 1, range(1, 4, 0, 1));
+        let nz = |value| NonZeroUsize::new(value).unwrap();
+        let identity = TxdViewIdentity {
+            dictionary: TxdDictionaryIdentity { object: nz(1), stream_id: 2, order: 3 },
+            texture: nz(4),
+            auxiliary: nz(5),
+        };
+        let registry = TxdViewRegistry::default();
+        let token = registry
+            .create_eager(identity, d, || Ok((vk::ImageView::from_raw(6), Arc::new(()))))
+            .unwrap();
+        let (_, lease) = registry
+            .acquire_published_sampled_2d(4, 5, token.0.get(), |_, _| panic!("no derivation for a 2D view"))
+            .unwrap()
+            .unwrap();
+        assert!(!lease.is_derived());
+        assert_eq!(lease.view(), vk::ImageView::from_raw(6));
+        assert_eq!(lease.description().range.base_mip_level, 1);
     }
 }
 

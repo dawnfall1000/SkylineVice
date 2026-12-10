@@ -188,6 +188,14 @@ pub unsafe extern "sysv64" fn skylinevice_deferred_cpu_selectors(
                 unsafe { write(receiver, 0x7ff4, LIGHTING_OBJECT.map(lighting)) };
             }
             5 => unsafe {
+                // 0252BD49..0252BD96 (skipped by this arm's rejoin at 0252BFC8): the six effect
+                // pointer cells 0B9AAA10..0B9AAA38 are copied from the published declarations
+                // 0B3EF9E0..0B3EFA08 (tiled_lighting .. shadowmask). Consumers (job 74 012059F0,
+                // MainView 0369E590, DeferredTiled_FrameLighting 062F6D30) read them.
+                for i in 0..6usize {
+                    let effect: u64 = global(image, 0x0B3E_F9E0 + 8 * i);
+                    write(image, 0x0B9A_AA10 + 8 * i + SHIFT, effect);
+                }
                 let selectors =
                     TILED_SELECTORS.map(|(kind, hash)| lookup(&declarations, kind, hash));
                 write(

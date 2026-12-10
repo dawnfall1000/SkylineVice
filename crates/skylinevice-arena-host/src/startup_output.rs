@@ -60,7 +60,7 @@ use crate::startup_output_state::{
 };
 use crate::startup_scene_registry::{
     PACKED_SCENE, PackedVtables, PublishedPackedScene, PublishedSceneAttachment, PublishedSceneColor,
-    PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES,
+    PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR,
     SCENE_DIMENSION_BYTES, SCENE_DIMENSIONS, SCENE_MIPS, SCENE_RW_MIPS, SCENE_STORAGE,
     SCENE_TARGETS, SceneColorPublication, scene_extent,
 };
@@ -94,8 +94,6 @@ use startup_regular_finish::frame_end_deferred::{
 mod startup_prim_agcdirect;
 #[path = "abi/startup_default_cells_host.rs"]
 pub(crate) mod default_cells;
-#[path = "abi/startup_regular_decoration_mode_facade.rs"]
-pub(crate) mod startup_regular_decoration_mode;
 #[path = "abi/startup_arena_regular_composition.rs"]
 mod startup_arena_regular_composition;
 #[path = "abi/startup_app_listeners.rs"]
@@ -104,6 +102,9 @@ pub(crate) mod startup_app_listeners;
 pub(crate) mod startup_legacy_descriptor_pools;
 #[path = "ui/startup_regular_ui.rs"]
 pub(crate) mod startup_regular_ui;
+// r436: alternate-output callback 05308C40 owner (S8 cuts K1..K9, selection probes).
+#[path = "ui/startup_alternate_output.rs"]
+pub(crate) mod startup_alternate_output;
 #[path = "sched/startup_regular_camera.rs"]
 pub(crate) mod startup_regular_camera;
 #[path = "abi/startup_regular_context_constants_facade.rs"]
@@ -263,8 +264,6 @@ pub(crate) mod startup_full_effect_mount;
 pub(crate) mod startup_effect_producers_slots;
 #[path = "abi/startup_row180_effect_hooks.rs"]
 pub(crate) mod startup_row180_effect_hooks;
-#[path = "sched/startup_row180_c08_lanes.rs"]
-mod startup_row180_c08_lanes;
 #[path = "post/startup_ptx_prerender.rs"]
 mod startup_ptx_prerender;
 #[path = "post/startup_taa_utilities.rs"]
@@ -1604,6 +1603,82 @@ fn begin_timed_recording(
 }
 
 
+/// r372: the regular begin adopts the recording a native render job began earlier in the same
+/// frame; the timer starts here, at the stock producer site, as for a fresh recording.
+fn adopt_timed_recording(
+    commands: &mut FrameCommands,
+    timer: &mut NoPairTimerState,
+    early: FrameGeneration,
+    sample_start: impl FnOnce() -> u64,
+) -> Result<Option<(RecordingFrame, u64)>> {
+    let recording = commands.active().filter(|active| active.key() == early)
+        .context("adopted render-job recording is no longer active")?;
+    let frame_start = sample_start();
+    if let Err(timing_error) = timer.begin_frame(frame_start) {
+        // The job segments are discarded with the recording (no prefix was submitted).
+        unsafe { commands.abort(early) }
+            .with_context(|| format!("abort adopted job recording after rejected timer start: {timing_error}"))?;
+        return Err(timing_error.into());
+    }
+    Ok(Some((recording, frame_start)))
+}
+
+/// r372 (S5 3.2): render jobs drain on the renderer worker before its scheduler callback runs
+/// `RunInitialFrameSetup` (08BD10E0: ring drained to the null marker, then `call [worker+0xC0]`
+/// at 08BD1925). The first native job of a frame therefore begins the regular recording here,
+/// with the predecessor checks of the regular begin, and parks its key for the regular begin to
+/// adopt. Returns the active recording (begun now or earlier), or `None` when the frame owner
+/// is busy or no regular frame exists yet (startup / handoff).
+///
+/// # Safety
+/// The live title image, called on the renderer worker that owns the frame.
+pub(crate) unsafe fn begin_job_frame_recording(image: *mut u8) -> Result<Option<RecordingFrame>> {
+    let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+    let epoch = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000);
+    let output_slot = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000);
+    let began = WORKER_CONTEXT.with_borrow_mut(|context| -> Result<Option<(RecordingFrame, bool)>> {
+        let Some((owner, _)) = context.binding else { return Ok(None) };
+        context.slot.cpu_state(owner)?;
+        let Some(frame) = context.first_frame.as_mut() else { return Ok(None) };
+        ensure!(frame.owner == owner, "render job on a worker whose frame owner changed");
+        if let Some(active) = frame.commands.active() {
+            ensure!(active.key().epoch() == epoch,
+                "render job found recording epoch {} while the title is at epoch {epoch}", active.key().epoch());
+            return Ok(Some((active, false)));
+        }
+        if frame.primary.is_some() || frame.submission.is_none() {
+            return Ok(None);
+        }
+        let Some(primary) = context.primary_output.as_ref() else { return Ok(None) };
+        if frame.poll_regular_predecessor(primary, (epoch, output_slot))?.is_some() {
+            return Ok(None);
+        }
+        if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?.poll_abandoned_primary()? {
+            return Ok(None);
+        }
+        let Some(recording) = frame.commands.begin(epoch)? else { return Ok(None) };
+        let key = recording.key();
+        frame.early_job_recording = Some(key);
+        let frame_image = image as usize;
+        let (tls, guest_ctx) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(frame_image) };
+        frame.deferred_identity = Some((frame_image, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity::new(frame_image, tls, guest_ctx, key)));
+        if trace_renderer_frame(epoch) {
+            eprintln!("SkylineVice began Vulkan frame {key:?} early for native render jobs (epoch {epoch}, output slot {output_slot})");
+        }
+        Ok(Some((recording, true)))
+    })?;
+    let Some((recording, fresh)) = began else { return Ok(None) };
+    if fresh {
+        // Same first-use clears as the regular begin, before any job opens a rendering scope.
+        crate::startup_reader_chokes::with_recording(image as usize, &mut |rec| {
+            crate::startup_reader_chokes::drain_pending_first_init(rec)?;
+            Ok(())
+        })
+        .context("pending native target first initialisation at early job frame begin")?;
+    }
+    Ok(Some(recording))
+}
+
 const POST_HANDOFF_TRACE_FRAMES: u32 = 4;
 
 impl StartupFirstFrame {
@@ -1704,7 +1779,6 @@ impl StartupFirstFrame {
         self.camera = None;
         self.worker_defaults = None;
         self.mode = None;
-        self.decoration_mode = None;
         self.sample_zero_pixels = 0xf;
     }
 
@@ -2235,6 +2309,32 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
 }
 
 
+/// r306: the packed scene image receives no initial data. Queue its first initialisation to the
+/// engine's creation clear (flags & 0x60, white for this producer) for the next frame begin, so a
+/// sampled read inside an open scope never finds it UNDEFINED.
+fn register_fresh_packed_scene(image: usize, published: &PublishedPackedScene) -> Result<()> {
+    let primary = published.target.primary();
+    let clear = match primary.clear {
+        StartupClear::Color(value) if published.inputs.1 & 0x60 != 0 => Some(value),
+        _ => None,
+    };
+    let lease: crate::startup_reader_chokes::Lease = published.target.clone();
+    crate::startup_reader_chokes::register_fresh_target(
+        crate::startup_reader_chokes::FreshTarget {
+            owner: "packed-scene",
+            image_base: image,
+            image: *primary.image,
+            image_type: vk::ImageType::TYPE_2D,
+            format: primary.format,
+            extent: vk::Extent3D { width: primary.extent.width, height: primary.extent.height, depth: 1 },
+            range: primary.range,
+            usage: published.target.image_usage(),
+            clear,
+        },
+        &lease,
+    )
+}
+
 /// Native owner for the engine's packed tinted-shadow target (site 0x04247561).
 /// Returns the address of `[primary record, writable companion]`, or 0 for the
 /// stock null route when the device cannot realize the engine's description.
@@ -2279,6 +2379,7 @@ fn publish_packed_scene(
         target,
         &PackedVtables::from_image(image),
     );
+    register_fresh_packed_scene(image, &published)?;
     let mut owner = PACKED_SCENE.lock().ok().context("packed scene owner lock poisoned")?;
     ensure!(owner.is_none(), "packed scene target raced a second publication");
     eprintln!(
@@ -2720,6 +2821,8 @@ fn scene_attachment_site(site: usize) -> Result<(usize, u8, u32, u8, u8)> {
 /// the keyed recipe of that backing. A repeat call whose backing was re-published
 /// (keyedtarget generation change) replaces the adopted image. A null record is
 /// the stock failure path; anything else is logged and traps.
+/// r290: index 5 (reconstruction depth, return cut `0423863B` after 01BCA250) is adopted from
+/// the texfamily record instead (`adopt_texfamily_scene_depth`).
 ///
 /// # Safety
 /// Called from the byte-checked return cut with RAX of the stock call, the
@@ -2733,12 +2836,16 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
 ) -> usize {
     let result = (|| -> Result<usize> {
         let (index, format, expected_usage, option, options) = scene_attachment_site(site)?;
-        ensure!(matches!(index, 3 | 7), "scene producer {site:#x} (index {index}) is not adopted from keyed records");
+        ensure!(matches!(index, 3 | 5 | 7), "scene producer {site:#x} (index {index}) is not adopted from engine records");
         if record == 0 {
-            eprintln!("SkylineVice scene attachment {site:#x}: stock keyed factory 0386A690 returned null (original failure path)");
+            let factory = if index == 5 { "BuildDepthTargetView 01BCA250 (04238636)" } else { "keyed factory 0386A690" };
+            eprintln!("SkylineVice scene attachment {site:#x}: stock {factory} returned null (original failure path)");
             return Ok(0);
         }
         ensure!(usage == expected_usage, "scene producer {site:#x} pushed usage {usage:#x}, expected {expected_usage:#x}");
+        if index == 5 {
+            return adopt_texfamily_scene_depth(site, record, usage, image, (format, option, options));
+        }
         let backing = unsafe { (record as *const usize).add(1).read_unaligned() };
         let texture = startup_transient_transition::TEXTURES
             .lock()
@@ -2784,6 +2891,75 @@ pub unsafe extern "sysv64" fn skylinevice_adopt_scene_attachment(
         sv_core::startup_guard_log::log_now(&format!("SkylineVice scene attachment adoption refused: {error:#}"));
         usize::MAX
     })
+}
+
+/// r290 (Option 1 for scene attachment 5, the reconstruction depth `[0BF1A428]`). Stock shape
+/// (ELF, static): `042385FF call 01BC7E10` CreateColorTargetBacking (desc `[rbp-0E6h]`: format
+/// 0x14, +0B = 1, +0D = 2; usage `r9d = 0x148` at 042385EF; existing = `[r15+8]` of the prior view)
+/// returns the 96(+32)-byte backing, `04238636 call 01BCA250` BuildDepthTargetView over it returns
+/// the 168-byte depth view record that `0423866A` publishes to `[0BF1A428]`. Both calls reach the
+/// texfamily owner by their arguments (native D32S8 image, embedded sampled record at
+/// backing+0x60 = `[backing+0x28]`, depth attachment record). This adopts the returned view record
+/// at the return cut `0423863B`: the record keys `SCENE_ATTACHMENTS[5]`; the attachment view is the
+/// record's texfamily view, the sample view the backing's embedded sampled record's view, and the
+/// lease is the texfamily native image. A record texfamily does not know (stock declined) is
+/// logged once and stock continues without a native owner.
+fn adopt_texfamily_scene_depth(
+    site: usize,
+    record: usize,
+    usage: u32,
+    image: *const u8,
+    (format, option, options): (u8, u8, u8),
+) -> Result<usize> {
+    use crate::startup_prim_texfamily::{Role, resolve_view};
+    let base = image.addr();
+    let Some((role, view, native, range)) = resolve_view(base, record) else {
+        sv_core::startup_guard_log::observe_once("scene depth attachment 5 record without texfamily view", record as u64, || format!(
+            "SkylineVice scene attachment {site:#x}: 01BCA250 record {record:#x} has no native texfamily view; stock continues without a native owner"));
+        return Ok(record);
+    };
+    ensure!(role == Role::DepthAttachment && range.aspect_mask.contains(vk::ImageAspectFlags::DEPTH),
+        "scene depth record {record:#x}: texfamily role {role:?} range {range:?} is not a depth attachment view");
+    // Engine record shape (01BCA250 / texfamily `target_view`): +8 = backing; the backing's
+    // embedded sampled record is `[backing+0x28]` (01BC7E10 usage bit 8, flags word 0x0014).
+    let backing = unsafe { (record as *const usize).add(1).read_unaligned() };
+    let sampled = if backing == 0 { 0 } else { unsafe { ((backing + 0x28) as *const usize).read_unaligned() } };
+    let (sample_role, sample_view, sample_image, sample_range) = resolve_view(base, sampled).with_context(|| format!(
+        "scene depth record {record:#x}: backing {backing:#x} embedded sampled record {sampled:#x} has no native texfamily view"))?;
+    ensure!(
+        sample_role == Role::Sampled && sample_image.image == native.image
+            && sample_range.aspect_mask == vk::ImageAspectFlags::DEPTH && identity_mapping(native.swizzle)
+            && sample_view != vk::ImageView::null(),
+        "scene depth record {record:#x}: sampled record {sampled:#x} role {sample_role:?} image {:?} range {sample_range:?} \
+         is not the plain depth-aspect identity view of image {:?}", sample_image.image, native.image
+    );
+    let desc = scene_keyed_desc(5, format, usage, option, options, native.extent)?;
+    let spec = scene_keyed_spec(desc, native.format, native.usage, native.layers, native.mips)?;
+    let generation = initial_scene_output_generation()?;
+    let fields = scene_keyed_fields(desc);
+    let handle = native.image;
+    let shape = (native.format, native.extent);
+    let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
+    if let Some(owner) = owners[5].as_ref() {
+        let adopted = owner.target.binding().title;
+        if adopted == record && owner.generation == generation && *owner.target.binding().image == handle {
+            return Ok(record);
+        }
+        if adopted != record {
+            // Stock replaced the view without the 064E70D1 release (which drops the native state
+            // by key); the native state follows the engine.
+            sv_core::startup_guard_log::observe_once("scene depth attachment 5 re-adopted", record as u64, || format!(
+                "SkylineVice scene attachment {site:#x}: engine record {record:#x} replaces adopted {adopted:#x}"));
+        }
+    }
+    let keep: Arc<dyn Send + Sync> = native;
+    let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {
+        record, image: handle, view, sample_view, spec, keep,
+    });
+    owners[5] = Some(PublishedSceneAttachment::new(generation, fields, target));
+    eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, texfamily engine record {record:#x} (backing {backing:#x}, sampled {sampled:#x}), image {handle:?} {:?}, view {view:?}, sample view {sample_view:?}",
+        shape.1.width, shape.1.height, shape.0);
+    Ok(record)
 }
 
 /// Every component IDENTITY (or the explicit R/G/B/A it denotes).
@@ -2859,6 +3035,74 @@ mod r85_scene_keyed_adoption {
         assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site, 0, 0x48, image) }, 0);
         // A pushed usage other than the recipe's is refused before any lookup.
         assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site, 0x1000, 0x28, image) }, usize::MAX);
+    }
+}
+
+#[cfg(test)]
+mod r290_scene_depth_record {
+    use super::*;
+
+    fn depth_site() -> usize {
+        sv_core::sym!("construct_scene_depth_backing") + 0x10000
+    }
+
+    /// ELF literals of the stock producer (042385D9..0423866A): `call 01BC7E10` at 042385FF with
+    /// `r9d = 0x148`, `call 01BCA250` at 04238636, return cut 0423863B, publication 0423866A.
+    #[test]
+    fn scene_depth_site_contract() {
+        assert_eq!(sv_core::sym!("construct_scene_depth_backing"), 0x0423_85FF);
+        assert_eq!(sv_core::sym!("publish_scene_depth_view"), 0x0423_866A);
+        assert_eq!(sv_core::sym!("TemporalReconstructionInputReference08"), 0x0BF1_A428);
+        assert_eq!(scene_attachment_site(depth_site()).unwrap(), (5, 0x14, 0x148, 2, 1));
+        let desc = scene_keyed_desc(5, 0x14, 0x148, 2, 1, vk::Extent3D { width: 1280, height: 720, depth: 1 }).unwrap();
+        assert_eq!(scene_keyed_fields(desc), [0x00, 5, 0xd0, 2, 1, 0, 1, 0x14, 0xff, 0, 1, 1, 0, 2]);
+        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC
+            | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+        let spec = scene_keyed_spec(desc, vk::Format::D32_SFLOAT_S8_UINT, usage, 1, 1).unwrap();
+        assert_eq!(spec.range.aspect_mask, vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+        assert_eq!(spec.extent, vk::Extent2D { width: 1280, height: 720 });
+    }
+
+    /// The return cut's edges, GPU-free: a null record is the stock failure path, a usage other
+    /// than the producer's is refused, and a record texfamily does not know is logged once and
+    /// handed back to stock without a native owner.
+    #[test]
+    fn adoption_edges() {
+        let image = 0x5_0000_0000usize as *const u8;
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site(), 0, 0x148, image) }, 0);
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site(), 0x7123_4560, 0x48, image) }, usize::MAX);
+        assert_eq!(unsafe { skylinevice_adopt_scene_attachment(depth_site(), 0x7123_4560, 0x148, image) }, 0x7123_4560);
+        assert_ne!(SCENE_ATTACHMENTS.lock().unwrap()[5].as_ref().map(|o| o.target.binding().title), Some(0x7123_4560));
+    }
+
+    /// Readers resolve attachment 5 by its engine record (title identity = record), never by a
+    /// pointer into Rust memory. Null Vulkan handles: no device is touched.
+    #[test]
+    fn readers_resolve_by_engine_record() {
+        let record = 0x7abc_0000usize;
+        let spec = crate::startup_targets::AttachmentSpec {
+            extent: vk::Extent2D { width: 1280, height: 720 },
+            format: vk::Format::D32_SFLOAT_S8_UINT,
+            usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+            samples: vk::SampleCountFlags::TYPE_1,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL)
+                .level_count(1)
+                .layer_count(1),
+            clear: StartupClear::Depth(0.0),
+        };
+        let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {
+            record, image: vk::Image::null(), view: vk::ImageView::null(),
+            sample_view: vk::ImageView::null(), spec, keep: Arc::new(()),
+        });
+        assert!(target.is_engine_record());
+        let previous = SCENE_ATTACHMENTS.lock().unwrap()[5].replace(PublishedSceneAttachment::new(1, [0; 14], target));
+        assert_eq!(regular_tail_scene_depth(5), Some(record));
+        let owner = regular_tail_depth_owner(record).unwrap().unwrap();
+        assert_eq!(owner.binding().title, record);
+        assert!(owner.is_engine_record());
+        assert!(regular_tail_depth_owner(record + 8).is_err());
+        SCENE_ATTACHMENTS.lock().unwrap()[5] = previous;
     }
 }
 
@@ -2973,36 +3217,9 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
     .unwrap_or(usize::MAX)
 }
 
-/// # Safety
-/// The pinned producer supplies the mapped title image and original backing identity.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_depth_aliases(
-    backing: usize,
-    image: *const u8,
-) -> usize {
-    effect_bridge_result("startup scene depth aliases", || {
-        let previous = [sv_core::sym!("g_retailSceneReconstructionDepthSampledAlias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth11Alias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth10Alias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth01Alias") + 0x10000]
-            .map(|rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() });
-        let generation = initial_scene_output_generation()?;
-        let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
-        let owner = owners[5].as_mut().context("missing reconstruction depth backing")?;
-        ensure!(generation == owner.generation && backing == owner.target.binding().title,
-            "scene depth alias backing changed");
-        let mut publication = SCENE_DEPTH_ALIASES.lock().ok().context("scene depth alias lock poisoned")?;
-        // r33-z1: the published image is shared (Arc) with regular selections; only the
-        // first alias creation needs exclusive access, a repeat validates the publication.
-        *publication = match owner.target.published_depth_aliases() {
-            Some(current) => {
-                ensure!(previous == current, "foreign scene depth alias publication");
-                current
-            }
-            None => owner.target_mut()?.depth_aliases(previous)?,
-        };
-        eprintln!("SkylineVice scene depth aliases share {:?}", owner.target.binding().image);
-        Ok(std::ptr::from_ref(&*publication).addr())
-    })
-    .unwrap_or(usize::MAX)
-}
+// r290: `skylinevice_create_startup_scene_depth_aliases` is gone. The four reconstruction depth
+// alias cells (0423900C / 04239036 / 0423905B / 04239081) hold the stock texfamily records of
+// 01BCA490 / 01BCA250 over the scene depth backing; no native token is published.
 
 
 /// Copies the six CPU-produced extent/reciprocal/dispatch records at
@@ -4093,7 +4310,14 @@ pub unsafe extern "sysv64" fn skylinevice_reserve_post_device_ranges(
         // completion is drained (the main loop starts after renderer init).
         let (pe_base, _) = sv_core::startup_core_win32::title_image().context("title image is not attached")?;
         let mut guest = startup_legacy_descriptor_pools::LiveGuest { pe_base };
-        startup_legacy_descriptor_pools::create_legacy_descriptor_pools(&mut guest)?;
+        let (texture_pool, _) = startup_legacy_descriptor_pools::create_legacy_descriptor_pools(&mut guest)?;
+        // r405: the texture pool is the console T32 heap; its global bindless sampled-image set
+        // (element i = native view of heap slot i). Named refusal if the device lacks the
+        // descriptor-indexing features or limits.
+        sv_prim::startup_bindless_heap::init_on_renderer_device(texture_pool.count)?;
+        // r261: the title packet-size cache (stock caller 08517CA0), once, before any frame code.
+        // SAFETY: image attached, AGC imports bound, on the renderer worker.
+        unsafe { startup_legacy_descriptor_pools::cache_dcb_event_packet_sizes(pe_base) };
         WORKER_CONTEXT.with_borrow_mut(|context| context.ranges_reserved = true);
         Ok(())
     })
@@ -4765,6 +4989,17 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_frame(
     timing_owner: usize,
     tick: SampleTitleTick,
 ) -> bool {
+    // Non-admitted RunInitialFrameSetup callers: the first frame (epoch 0) creates the native
+    // recording owner; afterwards (alternate-output 05308C64, scheduler-first 06F64C55, ...) the
+    // same per-frame begin as the regular callback runs, without the regular callback's
+    // admission word, which only the regular callback takes (0113C915).
+    let later = WORKER_CONTEXT.with_borrow(|context| context.first_frame.is_some());
+    if later {
+        return effect_bridge_result("non-admitted frame begin", || unsafe {
+            begin_owned_frame_with(image, timing_owner, tick, true, false)
+        })
+        .unwrap_or(false);
+    }
     effect_bridge("frame begin", || {
         ensure!(unsafe { begin_owned_frame(image, timing_owner, tick, false) }?,
             "initial recording bank is busy");
@@ -4859,12 +5094,24 @@ unsafe fn begin_owned_frame(
     tick: SampleTitleTick,
     regular: bool,
 ) -> Result<bool> {
+    unsafe { begin_owned_frame_with(image, timing_owner, tick, regular, regular) }
+}
+
+unsafe fn begin_owned_frame_with(
+    image: *mut u8,
+    timing_owner: usize,
+    tick: SampleTitleTick,
+    regular: bool,
+    admitted: bool,
+) -> Result<bool> {
     let byte = |rva| unsafe { image.add(rva).read() };
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
     let timing_owner = NonZeroUsize::new(timing_owner).context("missing title frame timing owner")?;
+    // r436: no frame is admitted on this thread until this begin produced its recording.
+    crate::startup_frame_admission::begin_attempt();
     ensure!(qword(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) == timing_owner.get(), "frame timing owner changed");
-    if regular {
+    if admitted {
         ensure!(unsafe { regular_frame_admitted(image) }, "regular callback has no title admission");
     }
     ensure!(
@@ -4922,7 +5169,7 @@ unsafe fn begin_owned_frame(
         offset: vk::Offset2D::default(),
         extent: vk::Extent2D { width: scissor[2], height: scissor[3] },
     };
-    WORKER_CONTEXT.with_borrow_mut(|context| {
+    let began = WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing native frame owner on callback thread")?;
         context.slot.cpu_state(owner)?;
         let output = context.app_output.context("missing applied app output")?;
@@ -4939,23 +5186,33 @@ unsafe fn begin_owned_frame(
 
         let mut initial = None;
         let mut capture_output = None;
+        let mut adopted: Option<FrameGeneration> = None;
         let frame = if regular {
             let frame = context.first_frame.as_mut().context("callback thread has no native recording owner")?;
             ensure!(frame.owner == owner && frame.timing_owner == timing_owner
                     && frame.output_count == output.title_target_count,
                 "regular frame/callback renderer ownership changed");
-            ensure!(frame.primary.is_none() && frame.commands.active().is_none(),
-                "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
             let primary = context.primary_output.as_ref().context("missing prior output owner")?;
-            if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot))? {
-                log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), Some(predecessor), "previous frame fence unsignalled");
-                return Ok(false);
-            }
-            if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?
-                .poll_abandoned_primary()?
-            {
-                log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "abandoned primary acquire still recycling");
-                return Ok(false);
+            // r372: a native render job of this frame already began the recording (the job
+            // queue drains before this callback); adopt it. The predecessor checks ran then.
+            adopted = frame.early_job_recording.take()
+                .filter(|early| frame.commands.active().is_some_and(|active| active.key() == *early));
+            if let Some(early) = adopted {
+                ensure!(frame.primary.is_none() && early.epoch() == epoch,
+                    "regular begin for {epoch}/{output_slot} cannot adopt job recording {early:?}");
+            } else {
+                ensure!(frame.primary.is_none() && frame.commands.active().is_none(),
+                    "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
+                if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot))? {
+                    log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), Some(predecessor), "previous frame fence unsignalled");
+                    return Ok(false);
+                }
+                if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?
+                    .poll_abandoned_primary()?
+                {
+                    log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "abandoned primary acquire still recycling");
+                    return Ok(false);
+                }
             }
             capture_output = Some(primary);
             frame
@@ -4984,9 +5241,9 @@ unsafe fn begin_owned_frame(
                 camera: None,
                 worker_defaults: None,
                 mode: None,
-                decoration_mode: None,
                 submission: None,
                 next_frame: None,
+                early_job_recording: None,
                 post_handoff_trace_start: None,
                 sample_zero_pixels: 0xf,
             })
@@ -4998,15 +5255,19 @@ unsafe fn begin_owned_frame(
         let [short, signed, archive] = frame.timing_indices;
         let signed = if signed == 3 { 0 } else { signed + 1 };
         let timing_indices = [(short + 1) & 3, signed, if signed < 0 { archive } else { signed }];
-        let Some((record, frame_start)) =
-            begin_timed_recording(&mut frame.commands, &mut timer.no_pair, epoch, || {
-                let reciprocal =
-                    [1.0 / output.extent.width as f32, 1.0 / output.extent.height as f32];
-                unsafe {
-                    image.add((sv_core::sym!("OutputBeginOwnedFrameImageOperand19") + 0x10000)).cast::<[f32; 2]>().write_unaligned(reciprocal);
-                    tick()
-                }
-            })?
+        let sample_start = || {
+            let reciprocal =
+                [1.0 / output.extent.width as f32, 1.0 / output.extent.height as f32];
+            unsafe {
+                image.add((sv_core::sym!("OutputBeginOwnedFrameImageOperand19") + 0x10000)).cast::<[f32; 2]>().write_unaligned(reciprocal);
+                tick()
+            }
+        };
+        let started = match adopted {
+            Some(early) => adopt_timed_recording(&mut frame.commands, &mut timer.no_pair, early, sample_start)?,
+            None => begin_timed_recording(&mut frame.commands, &mut timer.no_pair, epoch, sample_start)?,
+        };
+        let Some((record, frame_start)) = started
         else {
             log_begin_decline(epoch, frame.trace_post_handoff_frame(epoch), None, "recording bank still pending");
             return Ok(false);
@@ -5029,7 +5290,31 @@ unsafe fn begin_owned_frame(
             context.first_frame = Some(frame);
         }
         Ok(true)
-    })
+    })?;
+    if began {
+        // r306: native targets created without initial data since the last frame begin get their
+        // first-use clear now, on the frame's primary recording before any rendering scope is
+        // begun (the title records nothing until this returns), after the CPU-lock upload flush
+        // above (an uploaded image is tracked and its entry dropped untouched).
+        let mut report = None;
+        crate::startup_reader_chokes::with_recording(image as usize, &mut |rec| {
+            report = Some(crate::startup_reader_chokes::drain_pending_first_init(rec)?);
+            Ok(())
+        })
+        .context("pending native target first initialisation at frame begin")?;
+        if let Some(report) = report.filter(|r| !r.initialised.is_empty() && trace_renderer_frame(epoch)) {
+            eprintln!(
+                "SkylineVice frame {epoch} began with {} native target first-init clears ({} dropped, {} refused)",
+                report.initialised.len(), report.dropped.len(), report.failed.len()
+            );
+        }
+        // r436: the per-frame native admission marker of the frame begun here. The initial
+        // startup frame (`regular` false) carries none (owners keep the title word check).
+        if regular {
+            crate::startup_frame_admission::began(admitted);
+        }
+    }
+    Ok(began)
 }
 
 
@@ -5358,7 +5643,9 @@ pub unsafe extern "sysv64" fn skylinevice_set_regular_frame_mode(
     mode: u32,
 ) -> bool {
     effect_bridge("regular frame pass mode", || {
-        ensure!(legacy_context == 0 && mode == 0xbb && unsafe { regular_frame_admitted(image) },
+        // r436: per-frame native marker (regular admitted, or the non-admitted alternate
+        // output 05308CE4 K0 cut); the title word is still required for an admitted frame.
+        ensure!(legacy_context == 0 && mode == 0xbb && unsafe { crate::startup_frame_admission::output_frame_admitted(image) },
             "unexpected regular pass mode or context");
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("missing regular frame owner")?;
@@ -5367,11 +5654,9 @@ pub unsafe extern "sysv64" fn skylinevice_set_regular_frame_mode(
             ensure!(frame.owner == owner
                 && frame.next_frame_cursor() == Some((recording.key().epoch(), frame.output_slot))
                 && frame.mode.is_none() && frame.primary.is_none() && frame.roots.is_some()
-                && frame.constants.is_some()
-                && frame.decoration_mode.is_none_or(|mode| mode.completed(recording.key())),
+                && frame.constants.is_some(),
                 "regular mode transition has unaccounted recording work");
             frame.mode = Some(mode);
-            frame.decoration_mode = None;
             Ok(())
         })
     })
@@ -5387,6 +5672,27 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
     depth: usize,
 ) -> bool {
     effect_bridge("regular attachment recording", || {
+        // Stock 0113CCD4 clears slot 0 with the constant tuple at 09D11930 ((0,0,0,1)).
+        let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
+        unsafe { record_regular_attachments_with_clear(image, color, depth, clear) }
+    })
+}
+
+/// Shared owner of the selected-target bind + clear of both output callbacks: the regular
+/// tail cut 0113CB41 (clear tuple 09D11930) and the alternate-output K2 cut 05308F72 (clear
+/// `unpack_rgba8([AFAD5D8]) / 255`, stock 0530901F..0530908D). r436: the clear value is the
+/// caller's title value (any finite RGBA), no longer required to be (0,0,0,1).
+///
+/// # Safety
+/// `image` is the mapped title; called on the frame owner thread between begin and finish.
+pub(crate) unsafe fn record_regular_attachments_with_clear(
+    image: *const u8,
+    color: usize,
+    depth: usize,
+    clear: [f32; 4],
+) -> Result<()> {
+    {
+        ensure!(clear.iter().all(|value| value.is_finite()), "non-finite output clear {clear:?}");
         let byte = |rva| unsafe { image.add(rva).read() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
@@ -5394,7 +5700,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
         // temporary owners, the tail selects no color of its own and the fallback
         // `064AA3C0(0)` (native: `skylinevice_regular_primary_color_token`) returns the primary.
         if color == startup_arena_regular_composition::regular_primary_token() {
-            return unsafe { record_primary_regular_attachments(image, color, depth) };
+            return unsafe { record_primary_regular_attachments(image, color, depth, clear) };
         }
         // r40-g3: in transient mode 1 (secondary arm off) stock 0113CAE9..CAFF selects
         // `rbx = [0BF1A5C0]`, and `[0BF1A5C0]` is NOT null: 04238D43 compares `[E7BBAAC]` with the
@@ -5413,7 +5719,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             qword(sv_core::sym!("TemporalReconstructionInputReference08") + 0x10000),
             byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000)
         );
-        ensure!(unsafe { regular_frame_admitted(image) }
+        ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
             && byte(sv_core::sym!("ArenaAttachGlobal1232") + 0x10000) == 1
             && byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000) == 0
             && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
@@ -5458,9 +5764,6 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             "regular selection colour {color:#x} is not an engine view record: producer {}", producer(true));
         ensure!(depth_target.is_engine_record(),
             "regular selection depth {depth:#x} is not an engine view record: producer {}", producer(false));
-        let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
-        ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
-            "stock regular clear tuple changed");
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("missing regular callback renderer")?;
             let facts = context.app_output.context("missing committed regular output")?;
@@ -5518,7 +5821,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             }
             Ok(())
         })
-    })
+    }
 }
 
 /// Stock depth choice of the regular tail for the selected-primary arm.
@@ -5599,11 +5902,11 @@ fn regular_tail_depth_owner(depth: usize) -> Result<Option<crate::startup_regula
 /// CB59 finds the selection equal to the current primary, skips the preliminary
 /// primary clear (CB62..CC1F), binds primary plus the selected depth (CC76/CC88)
 /// and clears slot 0 with the tuple at 09D11930 (CCD4).
-unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, depth: usize) -> Result<()> {
+unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, depth: usize, clear: [f32; 4]) -> Result<()> {
     let byte = |rva| unsafe { image.add(rva).read() };
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-    ensure!(unsafe { regular_frame_admitted(image) }
+    ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
         && byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000) == 0
         && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
         && qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0
@@ -5615,9 +5918,6 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
         byte(sv_core::sym!("RetailTransientRendererMode") + 0x10000)
     );
     let depth_target = regular_tail_depth_owner(depth)?;
-    let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
-    ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
-        "stock regular clear tuple changed");
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular callback renderer")?;
         let facts = context.app_output.context("missing committed regular output")?;

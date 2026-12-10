@@ -1,7 +1,16 @@
-"""Preserve the stock regular decoration update and guard its resource producers.
+"""Entry cut: ProcessRetailDecorationSceneLists 02BB3BA0 -> native owner (S7 phase 1).
 
-The caller retains its real lock and all engine-owned record checks, writes,
-and cleanup. The mode-entry and mode-exit calls are installed separately.
+r393: the whole stock body is replaced at its entry by
+``skylinevice_decoration_scene_lists(image, manager)``
+(``crates/skylinevice-arena-host/src/post/startup_decoration_scene_lists.rs``), which performs
+every game-visible CPU decision and write of the pass and returns to the caller. The three
+callers keep their stock lock/gate and unlock: RenderRetailRegularCallback 0113C964,
+RenderPhaseType36_PreBuildDrawListJob 02BB3B8F and FinishRetailAlternateOutputRenderCallback
+05308CA5; none reads rax after the call (S7 section 4).
+
+The former frontier guards inside 02BB3BA0 (02BB3BCF, 02BB3BE7, 02BB3C82, 02BB3CB4, 02BB3EFA,
+02BB3F73, 02BB7901, 02BB793F, 02BB799C), the mode bridges (02BB3CD4, 02BB791B) and the other
+installers' sites inside the body cannot run behind this cut and are no longer installed.
 """
 
 from pathlib import Path as _SV_Path
@@ -21,92 +30,24 @@ from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 
 
+EXPORT = b"skylinevice_decoration_scene_lists"
+EXPORTS = (EXPORT,)
 _PE = 0x10000
-_REGULAR_RETURN = sym("UnlockRetailDecorationBlendManager")
-_FRONTIERS = (
-    # Conditional weak context hooks. Their stock rel32 slots target ELF zero.
-    (sym("RegularDecorationFrontiersAnchor4"), "e82cc444fd"),
-    # Active renderer marker, after its stock scope predicate.
-    (sym("RegularDecorationFrontiersAnchor5"), "e8b9523b06"),
-    (sym("RegularDecorationFrontiersAnchor6"), "e847c344fd"),
-    # A model dependency admits up to five texture residency inputs.
-    (sym("CheckRetailDecorationModelTextureResidency"), "e851ddadfd"),
-    # A live atlas update reached the one-per-call render-scope setup (0x38).
-    (sym("BeginRetailDecorationAtlasRenderScope"), "e8386d65fe"),
-    (sym("RegularDecorationFrontiersAnchor9"), "e8fa8644fd"),
-    # The pending terminal copy record passed its dependency/state predicate.
-    (sym("ReadRetailDecorationPairedCopySourceView"), "488b7b104489fe"),
-)
+# push rbp; mov rbp,rsp; push r15..r12; push rbx; sub rsp,0A08h (02BB3BA0..02BB3BB4).
+ENTRY_BYTES = "554889e54157415641554154534881ec080a0000"
 
 
-def install_regular_decoration_frontiers(scene_code, scene_code_rva, app_retarget):
-    """Append scoped, byte-checked continuation guards for ELF 02BB3BA0."""
-    def install(site, opcode, thunk):
-        app_retarget(site + _PE, opcode, thunk.base, b"\xe9")
-        scene_code.extend(thunk.code)
+def entry_site():
+    return sym("ProcessRetailDecorationSceneLists")
 
-    # The witnessed native frame has a real guest TLS block with an empty
-    # renderer-context slot. Replay the original load and keep its condition
-    # flags. Only a cold marker can use the native null-context continuation.
-    site = sym("SelectRetailDecorationMarkerContextRoute")
-    opcode = "4c8bb8d8ffffff7523"
+
+def install_decoration_scene_lists(scene_code, scene_code_rva, export_iat_rva, app_retarget):
+    """Byte-checked entry jump to a tail-call thunk: rsi = manager, rdi = image, jmp [iat]."""
+    site = entry_site()
     thunk = _Thunk(scene_code_rva + len(scene_code))
-    thunk.raw(opcode[:14])  # mov r15,[rax-28h]
-    thunk.raw("488d6424809c50")
-    thunk.rel("488d05", _REGULAR_RETURN + _PE)
-    thunk.raw("48394508")
-    stock = [thunk.branch("0f85")]
-    thunk.raw("4d85ff")
-    stock.append(thunk.branch("0f85"))
-    # RIP-relative compares have a trailing immediate byte.
-    thunk.rel("833d", sym("RetailFrameProgressMarkerMagic") + _PE - 1)
-    thunk.raw("00")
-    unsupported = [thunk.branch("0f85")]
-    thunk.rel("803d", sym("RegularDecorationRegularDecorationFrontiersGlobal16") + _PE - 1)
-    thunk.raw("00")
-    unsupported.append(thunk.branch("0f85"))
-    thunk.raw("589d488da42480000000")
-    thunk.rel("e9", sym("SaveRetailDecorationGuestThreadScope") + _PE)
-    thunk.bind(unsupported)
-    thunk.raw("589d488da424800000000f0b")
-    thunk.bind(stock)
-    thunk.raw("589d488da42480000000")
-    thunk.rel("0f85", sym("RegularDecorationRegularDecorationFrontiersSite12") + _PE)
-    thunk.rel("e9", sym("RegularDecorationRegularDecorationFrontiersSite13") + _PE)
-    install(site, opcode, thunk)
-
-    # Guard the original marker pop if the marker is enabled mid-call and
-    # the captured native context still has no legacy object to pop.
-    site = sym("RegularDecorationSite2")
-    opcode = "41fe8e91210100"
-    thunk = _Thunk(scene_code_rva + len(scene_code))
-    thunk.raw("488d6424809c50")
-    thunk.rel("488d05", _REGULAR_RETURN + _PE)
-    thunk.raw("48394508")
-    stock = [thunk.branch("0f85")]
-    thunk.raw("4d85f6")
-    stock.append(thunk.branch("0f85"))
-    thunk.raw("589d488da424800000000f0b")
-    thunk.bind(stock)
-    thunk.raw("589d488da42480000000")
-    thunk.raw(opcode)
-    thunk.rel("e9", sym("CheckRetailDecorationPairedCopyBank") + _PE)
-    install(site, opcode, thunk)
-
-    for site, opcode in _FRONTIERS:
-        original = bytes.fromhex(opcode)
-        thunk = _Thunk(scene_code_rva + len(scene_code))
-        thunk.raw("488d6424809c50")  # Preserve the title's red zone, flags and RAX.
-        thunk.rel("488d05", _REGULAR_RETURN + _PE)
-        thunk.raw("48394508")  # Only this regular-frame invocation.
-        stock = thunk.branch("0f85")
-        thunk.raw("589d488da42480000000")
-        thunk.raw("0f0b")
-        thunk.bind([stock])
-        thunk.raw("589d488da42480000000")
-        if original[0] == 0xE8:
-            thunk.stock_call(site, original)
-        else:
-            thunk.code.extend(original)
-            thunk.rel("e9", site + _PE + len(original))
-        install(site, opcode, thunk)
+    thunk.raw("4889fe")            # mov rsi, rdi (the caller's manager)
+    thunk.rel("488d3d", 0)         # lea rdi, [mapped PE base]
+    thunk.rel("ff25", export_iat_rva(EXPORT))  # jmp [iat]: the owner returns to the caller
+    app_retarget(site + _PE, ENTRY_BYTES, thunk.base, b"\xe9")
+    scene_code.extend(thunk.code)
+    return thunk.base

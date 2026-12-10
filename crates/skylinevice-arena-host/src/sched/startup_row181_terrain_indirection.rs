@@ -295,6 +295,28 @@ unsafe fn route(image: usize, batch: usize, count: u32, site: u32) -> Result<u32
     }
     let remap = site == (*REMAP_SITE as u32);
     ensure!(remap || site == (*UPDATE_SITE as u32), "unknown terrain indirection site {site:08x}");
+    let (_, ctx) = unsafe { guest_thread_context(image) };
+    ensure!(
+        ctx != 0 && unsafe { get::<u32>(ctx + 0x1e690) } == 0,
+        "terrain indirection has pending deferred work"
+    );
+    let recorded = unsafe { route_with(image, batch, count, remap, &mut |work| record(image, ctx, work)) }?;
+    ensure!(recorded, "terrain indirection has no owning recording");
+    // 0354D77A.. / 0354E656 mark pending GPU work exactly as the stock path does.
+    unsafe { put(ctx + WORK, 1u8) };
+    Ok(1)
+}
+
+/// One nonempty batch on the recording `run` supplies (the legacy arm's deferred recorder or the
+/// r425 I block cut). `Ok(false)` when `run` had no recording.
+pub(super) unsafe fn route_with(
+    image: usize,
+    batch: usize,
+    count: u32,
+    remap: bool,
+    run: &mut dyn FnMut(&mut dyn FnMut(&mut chokes::Recording<'_>) -> Result<()>) -> Result<bool>,
+) -> Result<bool> {
+    ensure!(count != 0, "empty terrain indirection batch");
     let page = terrain::terrain_paged_image(image)?
         .context("terrain indirection batch has no native paged image 0C36C2D0")?;
     let (side, mips) = unsafe { (cell::<u32>(image, SIDE), cell::<u32>(image, MIPS)) };
@@ -324,11 +346,6 @@ unsafe fn route(image: usize, batch: usize, count: u32, site: u32) -> Result<u32
             None
         });
     }
-    let (_, ctx) = unsafe { guest_thread_context(image) };
-    ensure!(
-        ctx != 0 && unsafe { get::<u32>(ctx + 0x1e690) } == 0,
-        "terrain indirection has pending deferred work"
-    );
     for s in &steps {
         let r = recipes[s.variation].as_ref().expect("recipe for a planned step");
         ensure!(
@@ -416,7 +433,7 @@ unsafe fn route(image: usize, batch: usize, count: u32, site: u32) -> Result<u32
         tracked.is_some(),
         "terrain indirection image has no tracked producer: native clear has not written 0C36C2D0 yet"
     );
-    let recorded = record(image, ctx, &mut |rec| {
+    run(&mut |rec| {
         ensure!(!rec.dynamic_rendering, "terrain indirection recorded inside rendering");
         for r in recipes.iter().flatten() {
             ensure!(rec.device.handle() == r.device.handle(), "terrain indirection device changed");
@@ -506,11 +523,7 @@ unsafe fn route(image: usize, batch: usize, count: u32, site: u32) -> Result<u32
             order(false);
         }
         Ok(())
-    })?;
-    ensure!(recorded, "terrain indirection has no owning recording");
-    // 0354D77A.. / 0354E656 mark pending GPU work exactly as the stock path does.
-    unsafe { put(ctx + WORK, 1u8) };
-    Ok(1)
+    })
 }
 
 /// Status: 0 stock (empty batch), 1 native (skip stock loop), 2 refusal.

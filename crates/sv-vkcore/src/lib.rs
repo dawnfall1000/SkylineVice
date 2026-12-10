@@ -12,6 +12,7 @@ pub mod startup_vk_map_state_keys;
 pub mod vk_buffers;
 pub mod vk_device;
 pub mod vk_formats;
+pub mod vk_memory;
 pub mod vk_targets;
 pub mod vk_upload;
 pub mod vk_upload_ring;

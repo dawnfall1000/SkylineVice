@@ -7,7 +7,8 @@ use crate::startup_frame_output::{OFFSCREEN_PRESENTED_LAYOUT, present_timing};
 use crate::vk_device::lock_renderer_pool;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, khr, vk};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 const PRESENT_SLOTS: usize = 3;
 const DEFAULT_INTERVAL_NS: u64 = 16_666_667;
@@ -129,6 +130,201 @@ fn window_pixels() -> Option<vk::Extent2D> {
     })
 }
 
+/// Window present mode choice. Spec (VkPresentModeKHR): FIFO is the only mode
+/// every surface must offer and it blocks on the vertical blank; FIFO_RELAXED
+/// may tear when late; MAILBOX replaces the pending image without blocking the
+/// producer; IMMEDIATE presents at once and may tear. The CPU pacer needs a
+/// mode that does not quantise to the refresh, so non-FIFO modes are preferred.
+pub(crate) fn choose_present_mode(
+    available: &[vk::PresentModeKHR],
+    forced: Option<vk::PresentModeKHR>,
+) -> vk::PresentModeKHR {
+    if let Some(mode) = forced {
+        if available.contains(&mode) {
+            return mode;
+        }
+    }
+    [
+        vk::PresentModeKHR::MAILBOX,
+        vk::PresentModeKHR::IMMEDIATE,
+        vk::PresentModeKHR::FIFO_RELAXED,
+    ]
+    .into_iter()
+    .find(|mode| available.contains(mode))
+    .unwrap_or(vk::PresentModeKHR::FIFO)
+}
+
+/// `SKYLINEVICE_PRESENT_MODE` value; `Err(())` for an unknown spelling.
+pub(crate) fn parse_present_mode(value: Option<&str>) -> std::result::Result<Option<vk::PresentModeKHR>, ()> {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("") | Some("auto") => Ok(None),
+        Some("fifo") => Ok(Some(vk::PresentModeKHR::FIFO)),
+        Some("fifo_relaxed") => Ok(Some(vk::PresentModeKHR::FIFO_RELAXED)),
+        Some("mailbox") => Ok(Some(vk::PresentModeKHR::MAILBOX)),
+        Some("immediate") => Ok(Some(vk::PresentModeKHR::IMMEDIATE)),
+        Some(_) => Err(()),
+    }
+}
+
+/// True when the display refresh period divides the flip interval within 1%
+/// (FIFO then lands every present on a vblank exactly interval apart).
+/// An unknown refresh rate keeps the relative-timing behaviour.
+pub(crate) fn refresh_divides_interval(refresh_hz: Option<f32>, interval_ns: u64) -> bool {
+    let Some(hz) = refresh_hz.filter(|hz| hz.is_finite() && *hz > 1.0) else {
+        return true;
+    };
+    let refresh_ns = 1e9 / f64::from(hz);
+    let ratio = interval_ns as f64 / refresh_ns;
+    ratio >= 0.99 && (ratio - ratio.round()).abs() <= 0.01 * ratio.round()
+}
+
+/// Absolute-deadline schedule on a caller-supplied nanosecond clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Schedule {
+    interval_ns: u64,
+    next_ns: Option<u64>,
+}
+
+impl Schedule {
+    pub(crate) fn new(interval_ns: u64) -> Self {
+        Self { interval_ns, next_ns: None }
+    }
+
+    /// Continue from now with a new interval.
+    pub(crate) fn reset(&mut self, interval_ns: u64) {
+        *self = Self::new(interval_ns);
+    }
+
+    /// Called right after a present returned at `now_ns`; returns the instant
+    /// to wait until. Deadlines accumulate from the previous deadline; a stall
+    /// of more than one interval past it resynchronises instead of bursting.
+    pub(crate) fn next_deadline(&mut self, now_ns: u64) -> u64 {
+        let target = match self.next_ns {
+            Some(deadline) if now_ns <= deadline.saturating_add(self.interval_ns) => deadline,
+            _ => now_ns.saturating_add(self.interval_ns),
+        };
+        self.next_ns = Some(target.saturating_add(self.interval_ns));
+        target
+    }
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn CreateWaitableTimerExW(
+        attributes: *const core::ffi::c_void,
+        name: *const u16,
+        flags: u32,
+        access: u32,
+    ) -> isize;
+    fn SetWaitableTimer(
+        timer: isize,
+        due: *const i64,
+        period: i32,
+        completion: *const core::ffi::c_void,
+        argument: *const core::ffi::c_void,
+        resume: i32,
+    ) -> i32;
+    fn WaitForSingleObject(handle: isize, milliseconds: u32) -> u32;
+    fn CloseHandle(handle: isize) -> i32;
+}
+
+const CREATE_WAITABLE_TIMER_HIGH_RESOLUTION: u32 = 0x2;
+const TIMER_ALL_ACCESS: u32 = 0x001F_0003;
+const SPIN_TAIL: Duration = Duration::from_millis(1);
+
+/// CPU frame pacer: absolute schedule, high-resolution timer then a spin tail.
+struct Pacer {
+    epoch: Instant,
+    schedule: Schedule,
+    timer: isize,
+}
+
+impl Pacer {
+    fn new() -> Self {
+        // SAFETY: plain kernel32 call; a zero handle means unavailable.
+        let timer = unsafe {
+            CreateWaitableTimerExW(
+                std::ptr::null(),
+                std::ptr::null(),
+                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                TIMER_ALL_ACCESS,
+            )
+        };
+        if timer == 0 {
+            eprintln!("SkylineVice window pacer: high-resolution timer unavailable, using thread sleep");
+        }
+        Self { epoch: Instant::now(), schedule: Schedule::new(DEFAULT_INTERVAL_NS), timer }
+    }
+
+    fn set_interval(&mut self, interval_ns: u64) {
+        self.schedule.reset(interval_ns);
+    }
+
+    /// Wait for the next frame deadline (call after the present returned).
+    fn wait(&mut self) {
+        let now = Instant::now();
+        let now_ns = now.saturating_duration_since(self.epoch).as_nanos() as u64;
+        let target = self.epoch + Duration::from_nanos(self.schedule.next_deadline(now_ns));
+        self.wait_until(target);
+    }
+
+    fn wait_until(&self, target: Instant) {
+        let coarse = target.checked_sub(SPIN_TAIL);
+        if let Some(coarse) = coarse {
+            let remaining = coarse.saturating_duration_since(Instant::now());
+            if !remaining.is_zero() {
+                self.sleep(remaining);
+            }
+        }
+        while Instant::now() < target {
+            std::hint::spin_loop();
+        }
+    }
+
+    fn sleep(&self, duration: Duration) {
+        if self.timer != 0 {
+            // Negative due time is relative, in 100 ns units.
+            let due = -((duration.as_nanos() / 100).max(1) as i64);
+            // SAFETY: owned timer handle; no completion routine.
+            let armed = unsafe {
+                SetWaitableTimer(self.timer, &due, 0, std::ptr::null(), std::ptr::null(), 0)
+            };
+            if armed != 0 {
+                unsafe { WaitForSingleObject(self.timer, 1000) };
+                return;
+            }
+        }
+        std::thread::sleep(duration);
+    }
+}
+
+impl Drop for Pacer {
+    fn drop(&mut self) {
+        if self.timer != 0 {
+            // SAFETY: handle created in `new` and owned here.
+            unsafe { CloseHandle(self.timer) };
+        }
+    }
+}
+
+static MODE_OVERRIDE_LOGGED: AtomicBool = AtomicBool::new(false);
+
+fn present_mode_override() -> Option<vk::PresentModeKHR> {
+    let value = std::env::var("SKYLINEVICE_PRESENT_MODE").ok();
+    match parse_present_mode(value.as_deref()) {
+        Ok(mode) => mode,
+        Err(()) => {
+            if !MODE_OVERRIDE_LOGGED.swap(true, Ordering::Relaxed) {
+                eprintln!(
+                    "SkylineVice SKYLINEVICE_PRESENT_MODE={:?} unknown (fifo|fifo_relaxed|mailbox|immediate); using automatic choice",
+                    value.unwrap_or_default()
+                );
+            }
+            None
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WindowPresent {
     Presented,
@@ -168,6 +364,12 @@ pub(crate) struct WindowPresenter {
     interval_ns: Option<u64>,
     clock: Option<present_timing::RelativeTiming>,
     logged_skips: u32,
+    /// SDL display refresh rate at creation (None when SDL could not tell).
+    refresh_hz: Option<f32>,
+    present_mode: vk::PresentModeKHR,
+    /// True: FIFO + relative present timing; false: CPU absolute-deadline pacer.
+    use_relative: bool,
+    pacer: Pacer,
 }
 
 impl WindowPresenter {
@@ -188,6 +390,7 @@ impl WindowPresenter {
         source_format: vk::Format,
         timing_stages: std::result::Result<vk::Flags, &'static str>,
         initial: vk::Extent2D,
+        refresh_hz: Option<f32>,
     ) -> Result<Self> {
         let formats = unsafe { surfaces.get_physical_device_surface_formats(physical, surface)? };
         // UNORM only: the title writes display-encoded bytes, a blit must not re-encode them.
@@ -252,6 +455,10 @@ impl WindowPresenter {
             interval_ns: None,
             clock: None,
             logged_skips: 0,
+            refresh_hz,
+            present_mode: vk::PresentModeKHR::FIFO,
+            use_relative: false,
+            pacer: Pacer::new(),
         };
         let built = (|| -> Result<()> {
             unsafe {
@@ -288,17 +495,38 @@ impl WindowPresenter {
         Ok(presenter)
     }
 
+    /// Whether the relative present-timing clock (FIFO) paces this swapchain
+    /// for `interval_ns`; otherwise the CPU absolute-deadline pacer does.
+    fn wants_relative(&self, interval_ns: u64) -> bool {
+        self.present_mode == vk::PresentModeKHR::FIFO
+            && self.timing_stages.is_ok()
+            && refresh_divides_interval(self.refresh_hz, interval_ns)
+    }
+
+    /// Log text for the active pacing method.
+    pub(crate) fn pacing_label(&self) -> String {
+        if self.use_relative {
+            "FIFO relative presentation timing".to_string()
+        } else {
+            format!("CPU absolute-deadline pacer on {:?}", self.present_mode)
+        }
+    }
+
     /// Retail flip pacing for the window swapchain; re-armed after every rebuild.
+    /// Continues from now with the new interval.
     pub(crate) fn set_flip_interval(&mut self, interval_ns: u64) -> Result<()> {
-        let stages = self
-            .timing_stages
-            .map_err(|reason| anyhow::anyhow!("native flip pacing unavailable: {reason}"))?;
-        if self.swapchain != vk::SwapchainKHR::null() {
+        self.interval_ns = Some(interval_ns);
+        self.pacer.set_interval(interval_ns);
+        self.clock = None;
+        self.use_relative = self.wants_relative(interval_ns);
+        if self.use_relative && self.swapchain != vk::SwapchainKHR::null() {
+            let stages = self
+                .timing_stages
+                .map_err(|reason| anyhow::anyhow!("native flip pacing unavailable: {reason}"))?;
             self.clock = Some(unsafe {
                 present_timing::relative_timing(&self.instance, &self.device, self.swapchain, stages)?
             });
         }
-        self.interval_ns = Some(interval_ns);
         Ok(())
     }
 
@@ -336,7 +564,19 @@ impl WindowPresenter {
             }
         }
         let max = if caps.max_image_count == 0 { u32::MAX } else { caps.max_image_count };
-        let count = (caps.min_image_count + 1).max(2).min(max);
+        let modes = unsafe {
+            self.surfaces
+                .get_physical_device_surface_present_modes(self.physical, self.surface)?
+        };
+        let mode = choose_present_mode(&modes, present_mode_override());
+        self.present_mode = mode;
+        // MAILBOX keeps a spare image so acquire does not wait on the compositor.
+        let wanted = if mode == vk::PresentModeKHR::MAILBOX { 3 } else { 2 };
+        let count = (caps.min_image_count + 1).max(wanted).min(max);
+        eprintln!(
+            "SkylineVice window present mode {mode:?} (available {modes:?}), display refresh {}",
+            self.refresh_hz.map_or("unknown".to_string(), |hz| format!("{hz} Hz"))
+        );
         let timing = self.timing_stages.is_ok();
         let info = vk::SwapchainCreateInfoKHR::default()
             .flags(if timing {
@@ -354,7 +594,7 @@ impl WindowPresenter {
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
             .pre_transform(caps.current_transform)
             .composite_alpha(self.alpha)
-            .present_mode(vk::PresentModeKHR::FIFO)
+            .present_mode(mode)
             .clipped(true)
             .old_swapchain(old);
         let created = unsafe { self.swapchains.create_swapchain(&info, None) };
@@ -380,7 +620,8 @@ impl WindowPresenter {
         self.built_for = pixels;
         self.stale = false;
         self.clock = None;
-        if let (Some(_), Ok(stages)) = (self.interval_ns, self.timing_stages) {
+        self.use_relative = self.interval_ns.is_some_and(|ns| self.wants_relative(ns));
+        if let (true, Ok(stages)) = (self.use_relative, self.timing_stages) {
             match unsafe {
                 present_timing::relative_timing(&self.instance, &self.device, self.swapchain, stages)
             } {
@@ -400,16 +641,21 @@ impl WindowPresenter {
         Ok(true)
     }
 
+    fn pace_after_present(&mut self) {
+        if !self.use_relative && self.interval_ns.is_some() {
+            self.pacer.wait();
+        }
+    }
+
     fn skip(&mut self, reason: &'static str, pace: bool) -> WindowPresent {
         if self.logged_skips < 8 {
             self.logged_skips += 1;
             eprintln!("SkylineVice window present skipped: {reason}");
         }
         if pace {
-            // Keep the title near its flip cadence while nothing is visible.
-            std::thread::sleep(std::time::Duration::from_nanos(
-                self.interval_ns.unwrap_or(DEFAULT_INTERVAL_NS),
-            ));
+            // Keep the title near its flip cadence while nothing is visible;
+            // same schedule as presented frames so it stays continuous.
+            self.pacer.wait();
         }
         WindowPresent::Skipped(reason)
     }
@@ -509,6 +755,7 @@ impl WindowPresenter {
                     .image_indices(&indices);
                 let timing = self
                     .clock
+                    .filter(|_| self.use_relative)
                     .zip(self.interval_ns)
                     .map(|(clock, ns)| present_timing::TimingInfo::relative(clock, ns));
                 let mut timings = timing.as_ref().map(present_timing::PresentTimings::single);
@@ -522,9 +769,13 @@ impl WindowPresenter {
         });
         self.next_slot = (index + 1) % self.slots.len();
         match submitted {
-            Ok(Ok(false)) => Ok(WindowPresent::Presented),
+            Ok(Ok(false)) => {
+                self.pace_after_present();
+                Ok(WindowPresent::Presented)
+            }
             Ok(Ok(true)) => {
                 self.stale = true;
+                self.pace_after_present();
                 Ok(WindowPresent::Presented)
             }
             Ok(Err(vk::Result::ERROR_OUT_OF_DATE_KHR)) => {
@@ -695,6 +946,76 @@ mod tests {
 
     fn extent(width: u32, height: u32) -> vk::Extent2D {
         vk::Extent2D { width, height }
+    }
+
+    #[test]
+    fn present_mode_choice_and_override() {
+        use vk::PresentModeKHR as M;
+        assert_eq!(choose_present_mode(&[M::FIFO, M::MAILBOX, M::IMMEDIATE], None), M::MAILBOX);
+        assert_eq!(choose_present_mode(&[M::FIFO, M::IMMEDIATE, M::FIFO_RELAXED], None), M::IMMEDIATE);
+        assert_eq!(choose_present_mode(&[M::FIFO, M::FIFO_RELAXED], None), M::FIFO_RELAXED);
+        assert_eq!(choose_present_mode(&[M::FIFO], None), M::FIFO);
+        assert_eq!(choose_present_mode(&[M::FIFO, M::MAILBOX], Some(M::FIFO)), M::FIFO);
+        assert_eq!(choose_present_mode(&[M::FIFO], Some(M::MAILBOX)), M::FIFO);
+        assert_eq!(parse_present_mode(Some("Mailbox")), Ok(Some(M::MAILBOX)));
+        assert_eq!(parse_present_mode(Some("fifo_relaxed")), Ok(Some(M::FIFO_RELAXED)));
+        assert_eq!(parse_present_mode(None), Ok(None));
+        assert_eq!(parse_present_mode(Some("auto")), Ok(None));
+        assert_eq!(parse_present_mode(Some("bogus")), Err(()));
+    }
+
+    #[test]
+    fn refresh_divides_interval_predicate() {
+        assert!(refresh_divides_interval(Some(60.0), 33_333_000));
+        assert!(!refresh_divides_interval(Some(164.0), 33_333_000));
+        assert!(refresh_divides_interval(Some(120.0), 33_333_000));
+        assert!(!refresh_divides_interval(Some(144.0), 33_333_000));
+        assert!(refresh_divides_interval(Some(59.94), 33_333_000));
+        assert!(refresh_divides_interval(None, 33_333_000));
+    }
+
+    #[test]
+    fn schedule_steady_state_is_exact_multiples() {
+        let i = 33_333_000;
+        let mut s = Schedule::new(i);
+        let first = s.next_deadline(1_000);
+        assert_eq!(first, 1_000 + i);
+        let mut now = first;
+        for k in 1..100u64 {
+            // present returns slightly after the previous deadline each frame
+            now += 2_000_000;
+            let d = s.next_deadline(now);
+            assert_eq!(d, first + k * i);
+            now = d;
+        }
+    }
+
+    #[test]
+    fn schedule_late_frame_does_not_shift_later_deadlines() {
+        let i = 33_333_000;
+        let mut s = Schedule::new(i);
+        let d0 = s.next_deadline(0);
+        let d1 = s.next_deadline(d0 + 10_000_000);
+        assert_eq!(d1, d0 + i);
+        // frame 2 returns 20 ms late (< one interval): no wait, no shift
+        let d2 = s.next_deadline(d1 + 20_000_000);
+        assert_eq!(d2, d0 + 2 * i);
+        let d3 = s.next_deadline(d2 + 1_000_000);
+        assert_eq!(d3, d0 + 3 * i);
+    }
+
+    #[test]
+    fn schedule_stall_resynchronises() {
+        let i = 33_333_000;
+        let mut s = Schedule::new(i);
+        let d0 = s.next_deadline(0);
+        let d1 = s.next_deadline(d0);
+        let stalled = d1 + 2 * i + 1; // more than one interval past the pending deadline (d1 + i)
+        assert_eq!(s.next_deadline(stalled), stalled + i);
+        let mut s = Schedule::new(i);
+        s.next_deadline(0);
+        s.reset(16_000_000);
+        assert_eq!(s.next_deadline(5), 5 + 16_000_000);
     }
 
     #[test]
