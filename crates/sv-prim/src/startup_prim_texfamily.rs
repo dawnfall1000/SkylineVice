@@ -478,6 +478,9 @@ pub struct NativeImage {
     placement: Option<BorrowedPlacement>,
     // Present only if both formats were named at VkImage creation.
     frame_formats: Option<FrameFormats>,
+    /// Created with VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: cube and cube-array views are valid
+    /// (VUID-VkImageViewCreateInfo-image-01003).
+    cube_compatible: bool,
     /// Externally owned image (r53-z1 engine default slots): the lease keeps the owner's image,
     /// memory and sampled view alive; this record only destroys views it created itself.
     borrowed: Option<Arc<dyn Send + Sync>>,
@@ -662,8 +665,14 @@ fn make_sampled_image_on_device(
                 return Ok(Err(format!("device lacks optimal-tiling {name} for {format:?} (features {features:?})")));
             }
         }
+        // Only where the device accepts the flag for this format and usage; otherwise as before.
+        let cube_compatible = cube_capable_2d(d.kind, d.samples, w, h, layers)
+            && inst.get_physical_device_image_format_properties(
+                phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::CUBE_COMPATIBLE,
+            ).is_ok();
+        let flags = if cube_compatible { vk::ImageCreateFlags::CUBE_COMPATIBLE } else { vk::ImageCreateFlags::empty() };
         let limits = match inst.get_physical_device_image_format_properties(
-            phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::empty(),
+            phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, flags,
         ) {
             Ok(limits) => limits,
             Err(e) => return Ok(Err(format!("image format properties for {format:?} rejected: {e:?}"))),
@@ -674,6 +683,7 @@ fn make_sampled_image_on_device(
             return Ok(Err(format!("{w}x{h}x{layers} mips {} exceeds the {format:?} limits {:?}", d.mips, limits)));
         }
         let ci = vk::ImageCreateInfo::default()
+            .flags(flags)
             .image_type(vk::ImageType::TYPE_2D)
             .format(format)
             .extent(vk::Extent3D { width: w, height: h, depth: 1 })
@@ -712,6 +722,7 @@ fn make_sampled_image_on_device(
             standalone_color_view: None,
             placement: None,
             frame_formats: None,
+            cube_compatible,
             borrowed: None,
         }))
     }
@@ -1686,7 +1697,15 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
                 return Ok(None);
             }
             flags |= vk::ImageCreateFlags::CUBE_COMPATIBLE;
+        } else if cube_capable_2d(d.kind, d.samples, w, h, layers)
+            && inst.get_physical_device_image_format_properties(
+                phys, format, image_type, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::CUBE_COMPATIBLE,
+            ).is_ok()
+        {
+            // Only where the device accepts the flag for this format and usage; otherwise as before.
+            flags |= vk::ImageCreateFlags::CUBE_COMPATIBLE;
         }
+        let cube_compatible = flags.contains(vk::ImageCreateFlags::CUBE_COMPATIBLE);
         let format_list = frame_formats.map_or([format; 2], |pair| pair.0);
         if frame_formats.is_some() {
             flags |= vk::ImageCreateFlags::MUTABLE_FORMAT;
@@ -1747,9 +1766,17 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             standalone_color_view: None,
             placement: None,
             frame_formats,
+            cube_compatible,
             borrowed: None,
         }))
     }
+}
+
+/// The engine also takes cube views of square 2D array textures with six or more layers, not
+/// only of kind-2 (cube) descriptors. Such an image may carry CUBE_COMPATIBLE (spec,
+/// VkImageCreateInfo: 2D, width == height, arrayLayers >= 6, one sample).
+pub fn cube_capable_2d(kind: u8, samples: u8, w: u32, h: u32, layers: u32) -> bool {
+    matches!(kind, 1 | 2) && samples == 0 && w == h && layers >= 6
 }
 
 fn vk_view_type(ty: u8) -> Option<vk::ImageViewType> {
@@ -1773,6 +1800,13 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
     // A non-identity lane route exists only as a sampled-view component mapping; attachment
     // views cannot carry one, so those keep the stock path.
     if !is_identity(img.swizzle) && role != Role::Sampled && img.attachment_route != AttachmentRoute::AlphaToRed {
+        return Ok(None);
+    }
+    if matches!(r.view_type, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) && !img.cube_compatible {
+        // A cube view of an image created without CUBE_COMPATIBLE is invalid; keep the stock path.
+        sv_core::startup_guard_log::observe_once("texfamily cube view of a non-cube image", ash::vk::Handle::as_raw(img.image), || {
+            format!("image {:?} {:?} {}x{} layers {}: no native cube view", img.image, img.format, img.extent.width, img.extent.height, img.layers)
+        });
         return Ok(None);
     }
     let sampled_depth = img.depth && role == Role::Sampled;
@@ -4017,6 +4051,17 @@ const USAGE_DEPTH_TARGET: u32 = 0x40;
 #[cfg(test)]
 mod r78_regular_depth_lane {
     use super::*;
+
+    #[test]
+    fn cube_capable_2d_needs_square_six_layers_single_sample() {
+        assert!(cube_capable_2d(1, 0, 256, 256, 6));
+        assert!(cube_capable_2d(1, 0, 256, 256, 12));
+        assert!(cube_capable_2d(2, 0, 64, 64, 6));
+        assert!(!cube_capable_2d(1, 0, 256, 128, 6));
+        assert!(!cube_capable_2d(1, 0, 256, 256, 5));
+        assert!(!cube_capable_2d(1, 1, 256, 256, 6));
+        assert!(!cube_capable_2d(3, 0, 256, 256, 6));
+    }
 
     #[test]
     fn depth_usage_classifies_only_depth_formats_inside_the_lane() {
