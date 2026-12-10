@@ -59,34 +59,10 @@ pub(crate) fn acquire(image: usize, shell: usize) -> Result<Option<Arc<SemanticF
     Ok(candidate.flatten())
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> *mut core::ffi::c_void;
-    fn ReadProcessMemory(
-        process: *mut core::ffi::c_void,
-        address: *const u8,
-        buffer: *mut u8,
-        size: usize,
-        read: *mut usize,
-    ) -> i32;
-}
-
 fn read<const N: usize>(address: usize) -> Result<[u8; N]> {
     let mut result = [0; N];
-    let mut length = 0;
-    // The title owns the pointer; use the OS readability check rather than
-    // forming a Rust reference to a foreign span.
-    let ok = unsafe {
-        ReadProcessMemory(
-            GetCurrentProcess(),
-            address as *const u8,
-            result.as_mut_ptr(),
-            N,
-            &mut length,
-        )
-    };
     ensure!(
-        ok != 0 && length == N,
+        sv_core::startup_title_memory::copy_title_span(address, &mut result),
         "unreadable title span {address:#x} ({N:#x} bytes)"
     );
     Ok(result)

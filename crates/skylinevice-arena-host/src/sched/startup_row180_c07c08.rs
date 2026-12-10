@@ -58,32 +58,11 @@ mod c09_bind {
 
     fn guest<const N: usize>(image: usize, elf: usize) -> anyhow::Result<[u8; N]> {
         use anyhow::{Context, ensure};
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn GetCurrentProcess() -> *mut std::ffi::c_void;
-            fn ReadProcessMemory(
-                process: *mut std::ffi::c_void,
-                address: *const u8,
-                buffer: *mut u8,
-                len: usize,
-                read: *mut usize,
-            ) -> i32;
-        }
         let address = image
             .checked_add(SHIFT + elf)
             .context("guest address overflow")?;
         let mut bytes = [0u8; N];
-        let mut read = 0;
-        let ok = unsafe {
-            ReadProcessMemory(
-                GetCurrentProcess(),
-                address as *const u8,
-                bytes.as_mut_ptr(),
-                N,
-                &mut read,
-            )
-        };
-        ensure!(ok != 0 && read == N, "unreadable guest memory {address:#x}");
+        ensure!(sv_core::startup_title_memory::copy_title_span(address, &mut bytes), "unreadable guest memory {address:#x}");
         Ok(bytes)
     }
 

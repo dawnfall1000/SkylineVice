@@ -51,31 +51,9 @@ pub(crate) static SET_TEXTURE_SITES: std::sync::LazyLock<[u32; 3]> = std::sync::
     [sv_core::sym!("Row180C26GuardsAnchor26") as u32, sv_core::sym!("Row180C26GuardsAnchor27") as u32, sv_core::sym!("Row180C26GuardsAnchor35") as u32]
 });
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> *mut std::ffi::c_void;
-    fn ReadProcessMemory(
-        process: *mut std::ffi::c_void,
-        address: *const u8,
-        buffer: *mut u8,
-        len: usize,
-        read: *mut usize,
-    ) -> i32;
-}
-
 fn read_u64(address: usize) -> Result<u64> {
     let mut bytes = [0u8; 8];
-    let mut read = 0;
-    let ok = unsafe {
-        ReadProcessMemory(
-            GetCurrentProcess(),
-            address as *const u8,
-            bytes.as_mut_ptr(),
-            8,
-            &mut read,
-        )
-    };
-    ensure!(ok != 0 && read == 8, "unreadable guest memory {address:#x}");
+    ensure!(sv_core::startup_title_memory::copy_title_span(address, &mut bytes), "unreadable guest memory {address:#x}");
     Ok(u64::from_le_bytes(bytes))
 }
 
