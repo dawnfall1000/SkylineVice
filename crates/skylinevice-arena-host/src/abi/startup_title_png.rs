@@ -183,7 +183,7 @@ impl Pending {
         receipt: &PrimarySubmission,
     ) {
         let submitted = receipt.submitted();
-        let result = (|| -> Result<()> {
+        let fenced = (|| -> Result<()> {
             ensure!(
                 self.lease == lease && submitted.key() == self.lease.frame(),
                 "title PNG receipt mismatch"
@@ -198,24 +198,41 @@ impl Pending {
                 commands.wait_complete(submitted, 5_000_000_000)?,
                 "title PNG frame fence timed out"
             );
-            let rgb = self.buffer.read_rgb(self.bgra)?;
-            self.write_png(&rgb)?;
             Ok(())
         })();
-        match result {
-            Ok(()) => eprintln!(
-                "SkylineVice saved title PNG: {} submission={submitted:?} output_generation={} image_index={} extent={}x{} format={:?} label={:?}",
-                self.request.path.display(),
-                lease.generation(),
-                lease.image_index(),
-                self.extent.width,
-                self.extent.height,
-                self.format,
-                self.label,
-            ),
-            Err(error) => {
-                eprintln!("SkylineVice title PNG capture failed for {lease:?}: {error:#}")
-            }
+        if let Err(error) = fenced {
+            eprintln!("SkylineVice title PNG capture failed for {lease:?}: {error:#}");
+            return;
+        }
+        // Reading the mapping, encoding and the file write stay off the frame thread: together
+        // they held the title's frame-end clock long enough to trip its 30 s watchdog. The
+        // readback buffer is written once by this fenced frame and kept alive by `self.buffer`.
+        let lease_text = format!("{lease:?}");
+        let submitted_text = format!("{submitted:?}");
+        let (generation, image_index) = (lease.generation(), lease.image_index());
+        let spawned = std::thread::Builder::new()
+            .name("sv-title-png".into())
+            .spawn(move || {
+                let result = self
+                    .buffer
+                    .read_rgb(self.bgra)
+                    .and_then(|rgb| self.write_png(&rgb));
+                match result {
+                    Ok(()) => eprintln!(
+                        "SkylineVice saved title PNG: {} submission={submitted_text} output_generation={generation} image_index={image_index} extent={}x{} format={:?} label={:?}",
+                        self.request.path.display(),
+                        self.extent.width,
+                        self.extent.height,
+                        self.format,
+                        self.label,
+                    ),
+                    Err(error) => eprintln!(
+                        "SkylineVice title PNG capture failed for {lease_text}: {error:#}"
+                    ),
+                }
+            });
+        if let Err(error) = spawned {
+            eprintln!("SkylineVice title PNG capture failed: writer thread: {error}");
         }
     }
 
@@ -284,11 +301,7 @@ impl Readback {
                             .property_flags
                             .contains(vk::MemoryPropertyFlags::HOST_VISIBLE)
                 })
-                .max_by_key(|(_, memory)| {
-                    memory
-                        .property_flags
-                        .contains(vk::MemoryPropertyFlags::HOST_COHERENT)
-                })
+                .max_by_key(|(_, memory)| readback_memory_rank(memory.property_flags))
                 .context("no host-visible title PNG readback memory")?;
             readback.coherent = memory
                 .property_flags
@@ -381,6 +394,9 @@ impl Readback {
     fn read_rgb(&self, bgra: bool) -> Result<Vec<u8>> {
         // Caller proved the submitted frame fence signalled. The dedicated
         // allocation is mapped in full for atom-aligned invalidation.
+        // One block copy out of the mapping first: the per-pixel loop below must not
+        // read the mapping itself (uncached or device-local pages make that very slow).
+        let mut raw = vec![0u8; self.byte_len];
         let mut rgb = Vec::with_capacity(self.byte_len / 4 * 3);
         unsafe {
             let ptr = self.device.map_memory(
@@ -398,19 +414,18 @@ impl Readback {
                         .size(vk::WHOLE_SIZE)])
             };
             if visible.is_ok() {
-                for pixel in
-                    std::slice::from_raw_parts(ptr.cast::<u8>(), self.byte_len).chunks_exact(4)
-                {
-                    let (r, b) = if bgra {
-                        (pixel[2], pixel[0])
-                    } else {
-                        (pixel[0], pixel[2])
-                    };
-                    rgb.extend_from_slice(&[r, pixel[1], b]);
-                }
+                std::ptr::copy_nonoverlapping(ptr.cast::<u8>(), raw.as_mut_ptr(), self.byte_len);
             }
             self.device.unmap_memory(self.memory);
             visible.context("invalidate title PNG readback")?;
+        }
+        for pixel in raw.chunks_exact(4) {
+            let (r, b) = if bgra {
+                (pixel[2], pixel[0])
+            } else {
+                (pixel[0], pixel[2])
+            };
+            rgb.extend_from_slice(&[r, pixel[1], b]);
         }
         Ok(rgb)
     }
@@ -423,6 +438,15 @@ impl Drop for Readback {
             self.device.free_memory(self.memory, None);
         }
     }
+}
+
+/// Readback memory preference: host-cached system memory first. A device-local host-visible
+/// type is mapped video memory, and an uncached type is write-combined; reading either back
+/// on the CPU is slow (seconds for a 3840x2160 frame).
+fn readback_memory_rank(flags: vk::MemoryPropertyFlags) -> u32 {
+    u32::from(flags.contains(vk::MemoryPropertyFlags::HOST_CACHED)) * 4
+        + u32::from(!flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)) * 2
+        + u32::from(flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT))
 }
 
 /// r91b: the label of a present trigger file. An operator `touch` leaves it
@@ -440,8 +464,19 @@ fn trigger_label(content: &str, trigger: &std::path::Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::trigger_label;
+    use super::{readback_memory_rank, trigger_label};
+    use ash::vk::MemoryPropertyFlags as F;
     use std::path::Path;
+
+    #[test]
+    fn readback_prefers_cached_system_memory() {
+        let cached = F::HOST_VISIBLE | F::HOST_COHERENT | F::HOST_CACHED;
+        let uncached = F::HOST_VISIBLE | F::HOST_COHERENT;
+        let device_local = F::DEVICE_LOCAL | F::HOST_VISIBLE | F::HOST_COHERENT;
+        assert!(readback_memory_rank(cached) > readback_memory_rank(uncached));
+        assert!(readback_memory_rank(uncached) > readback_memory_rank(device_local));
+        assert!(readback_memory_rank(cached) > readback_memory_rank(device_local | F::HOST_CACHED));
+    }
 
     #[test]
     fn touched_trigger_is_a_request() {

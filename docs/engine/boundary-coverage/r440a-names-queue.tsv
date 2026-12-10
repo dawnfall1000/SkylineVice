@@ -1,0 +1,5 @@
+va	name	kind	comment
+0369E580	MainViewRenderPhase_ExecuteJobThunk	function	Verified 1.002: 019122F0 materializes this entry and 019122FA stores it at render job record +8. Tail JMP 0369E590 preserves argument/flags; rw3 observed this exact type-1 queue VA. Native register uses the same MainView owner for both addresses.
+019122F0	StoreMainViewRenderJobQueueEntry	code	Verified 1.002: LEA r8,[0369E580]; 019122FA MOV [rdx+8],r8 publishes the MainView job thunk. Existing RunRetailWeatheringRecorderFamilyCandidate is not evidence of this site's role; preserve as historical alias if needed.
+002F2164	DestroyRetailBufferWithOwnedVertexLayoutConsoleStorageBranch	code	Verified 1.002: reached with nonzero [rbx+18h] and [rbx+10h]&4. Subtracts legacy storage base then selects command-segment release or bucket free. Native shared release bridge skips both arms for native-owned storage only.
+002F2196	DestroyRetailBufferWithOwnedVertexLayoutRegistrationRejoin	code	Verified 1.002: MOV rdi,rbx; CALL 002F2630. Both storage-null/flag-clear skips and the native storage bridge rejoin before registration/attached-view retirement and the stock allocator tail.

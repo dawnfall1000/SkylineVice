@@ -1,0 +1,6 @@
+# intro skip probe: advance landing with cross, then try every face/system button during the movie
+6000 repeat 2000 30 cross 150
+6400 repeat 2000 30 circle 150
+6800 repeat 2000 30 options 150
+7200 repeat 2000 30 triangle 150
+7600 repeat 2000 30 square 150

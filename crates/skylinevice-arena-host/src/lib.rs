@@ -6,8 +6,6 @@ mod startup_arena_composition;
 pub(crate) use sv_frame::startup_witness_trace;
 #[path = "abi/startup_quality_live.rs"]
 mod startup_quality_live;
-#[path = "sched/startup_row180_smh_bridge.rs"]
-mod startup_row180_smh_bridge;
 #[path = "sched/startup_row252_views.rs"]
 mod startup_row252_views;
 #[path = "sched/startup_row252_prim_roots.rs"]
@@ -63,6 +61,10 @@ mod startup_composition;
 mod startup_deadeye_targets;
 #[path = "post/startup_decoration_resources.rs"]
 mod startup_decoration_resources;
+// r393: native owner of ProcessRetailDecorationSceneLists 02BB3BA0 (S7 phase 1, CPU contract).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/startup_decoration_scene_lists.rs"]
+pub(crate) mod startup_decoration_scene_lists;
 use sv_effects::startup_default_tail;
 use sv_vkcore::startup_default_textures;
 #[path = "post/startup_texture_compression.rs"]
@@ -104,6 +106,9 @@ mod startup_stderr_relay;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_null_sink.rs"]
 mod startup_null_sink;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_render_state_imports.rs"]
+mod startup_render_state_imports;
 pub(crate) use sv_prim::startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
 mod startup_stream_entry;
@@ -113,6 +118,8 @@ mod startup_ampr_exports;
 pub(crate) mod startup_scene_retire;
 #[path = "abi/startup_archive_mount.rs"]
 mod startup_archive_mount;
+#[path = "abi/startup_fxdb_cbuffer_registry.rs"]
+mod startup_fxdb_cbuffer_registry;
 #[path = "abi/startup_ui_host_provider.rs"]
 mod startup_ui_host_provider;
 pub(crate) use sv_frame::startup_regular_blit_state;
@@ -127,6 +134,9 @@ pub(crate) use sv_frame::startup_scene_registry;
 mod startup_output_state;
 #[path = "abi/startup_worker_context.rs"]
 mod startup_worker_context;
+// r436: per-frame native admission marker (regular vs non-admitted frame begin).
+#[path = "abi/startup_frame_admission.rs"]
+mod startup_frame_admission;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_upscale.rs"]
 mod startup_upscale;
@@ -177,8 +187,10 @@ mod startup_row180_ph_g3;
 mod startup_row180_ph_g5;
 #[path = "sched/startup_row180_g5_slices.rs"]
 mod startup_row180_g5_slices;
-#[path = "sched/startup_c25_post_admission.rs"]
-mod startup_c25_post_admission;
+#[path = "sched/startup_c25_frame.rs"]
+mod startup_c25_frame;
+#[path = "sched/startup_frame_compute_copies.rs"]
+mod startup_frame_compute_copies;
 #[path = "sched/startup_row180_tiled_buffers.rs"]
 mod startup_row180_tiled_buffers;
 #[path = "sched/startup_row180_tiled_raw_buffers.rs"]
@@ -299,6 +311,9 @@ mod startup_terrain_raster;
 mod startup_native_pass_slots;
 #[path = "prim/startup_water_draws.rs"]
 mod startup_water_draws;
+// te3ff: generic pipeline provider for FXDB world passes inside a native job scope.
+#[path = "prim/world_pass_provider.rs"]
+mod world_pass_provider;
 #[path = "prim/startup_ctx_interface.rs"]
 mod startup_ctx_interface;
 #[path = "ui/startup_menu_variant_layout.rs"]
@@ -355,6 +370,48 @@ pub(crate) use sv_prim::startup_toolkit_ops;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_frame_completion_facade.rs"]
 pub(crate) mod startup_frame_completion;
+// r362: S5 render-job consumer cut (SKYLINEVICE_NATIVE_JOBS=1; default stock).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_frame_graph_jobs_facade.rs"]
+pub(crate) mod startup_frame_graph_jobs;
+// r403: per-job context prologue 08BD1FD1..08BD23B0 of the same consumer (native jobs only).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_frame_graph_jobs_prologue.rs"]
+pub(crate) mod startup_frame_graph_jobs_prologue;
+// r372 wave 2-B: native MainView owner (B1) and the pass modules it registers. The three pass
+// module lines are B1's stubs; B2/B3/B4 replace the module bodies, not these lines.
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_mainview/mod.rs"]
+pub(crate) mod native_mainview;
+#[path = "sched/native_render_phase.rs"]
+pub(crate) mod native_render_phase;
+// r415: SwitchRetailLegacyCommandRange 011F5120, ResetCameraAndDefaultConstantBinding 011E0630,
+// UpdateCameraConstantBinding 0196D630 (entry cuts + MainView shared functions).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_renderer_context.rs"]
+pub(crate) mod native_renderer_context;
+// r420: BindRegularFrameRotatingConstants 01140C00 entry cut (null renderer context).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_rotating_constants.rs"]
+pub(crate) mod native_rotating_constants;
+// r422: the rotating-frame-constant-row binding family (leaves 01207AB0/012094F0/01209740 and
+// wrappers 01208090/0120ACB0/0249F9E0), entry cuts for every caller (null renderer context).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_rotating_rows.rs"]
+pub(crate) mod native_rotating_rows;
+// r425: terrain virtual-texture owner, block cuts of UpdateTerrainVirtualTextureState 0354A0F0
+// (W / F / A / P+C / I+E; spec S7-terrain stages 0 and 1).
+#[path = "sched/native_terrain_vt.rs"]
+pub(crate) mod native_terrain_vt;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "prim/native_geometry/mod.rs"]
+pub(crate) mod native_geometry;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/native_lighting/mod.rs"]
+pub(crate) mod native_lighting;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/native_post/mod.rs"]
+pub(crate) mod native_post;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "abi/startup_cmd_recorders_facade.rs"]
 pub(crate) mod startup_cmd_recorders;
@@ -635,3 +692,4 @@ mod startup_deferred_tiled_cpu;
 #[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
 #[path = "post/startup_deferred_lighting_buffers.rs"]
 mod startup_deferred_lighting_buffers;
+

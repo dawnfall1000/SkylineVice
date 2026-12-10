@@ -1,0 +1,58 @@
+//! Wave 2-B1: the native main-view job owner (job type 1, `MainViewRenderPhase_ExecuteJob`
+//! 0369E590) as the frame-skeleton tier T0 (S6b section 4), and the pass registry the geometry
+//! (B2), lighting (B3) and post (B4) modules plug into.
+//!
+//! - `passlist` (generated): the 323 S5 pass-list rows with ranges, S5 pass ids, placement and
+//!   the stock branch gates recovered from the ELF.
+//! - `gates`: row gate evaluation over the `EngineGlobals` snapshot.
+//! - `plan`: pure step list (range selects, T0 rows, group anchors, unowned rows).
+//! - `camera`: S2b T/P/K blocks and their publisher (S3 bind tables + frame ring).
+//! - `services`: `JobServices` implementations and the frame-recording segment source.
+//! - `registry`: `PassId -> passes` from the four modules' `native_passes()`.
+//! - `job`: the `NativeJob` owner of 0369E590.
+//!
+//! Interface for pass modules: export `pub fn native_passes() -> Vec<Arc<dyn NativePass>>`;
+//! `PassId` = S5 id (`MV-01..MV-17`, `PO-01..PO-28`); a main-view group's passes run at the
+//! group's anchor row (`plan::anchor_seq`) inside the job's frame recording; inside `record`,
+//! use `ctx.segment()` (the frame's primary command buffer), `ctx.binds::<ArenaBindTables>()`,
+//! `ctx.constants::<ArenaConstantRing>()`, `services::job_env()` (image, guest TLS) and
+//! `services::with_job_recording()` (the reader-chokes `Recording` of the frame).
+
+// Part of the surface is for the B2/B3/B4 pass modules and the tests.
+#![allow(dead_code)]
+
+pub mod camera;
+pub mod gates;
+pub mod job;
+pub mod passlist;
+pub mod plan;
+pub mod registry;
+pub mod services;
+
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use sv_frame::frame_graph::JobRegistry;
+
+/// Registers the main-view owner (called once when the dispatcher is built). Pass-module
+/// registration errors are logged and the valid passes stay registered.
+pub fn install(registry: &mut JobRegistry) -> anyhow::Result<()> {
+    let (passes, errors) = registry::from_modules();
+    for error in errors {
+        eprintln!("SkylineVice frame graph: native pass registration refused: {error:#}");
+    }
+    let ids: Vec<&str> = passes.ids().map(|id| id.0).collect();
+    // The title enqueues the tail-jump entry, not the body. Register both to the same
+    // owner; dispatch stays keyed by exact function identity, never just job type 1.
+    let queued_entry = sv_core::sym!("MainViewRenderJobQueueEntry") as u32;
+    eprintln!(
+        "SkylineVice frame graph: native MainView owner for {:08X} registered (queue entry {queued_entry:08X}; T0 rows native; pass groups registered: [{}])",
+        job::MAIN_VIEW_JOB_FN,
+        ids.join(" ")
+    );
+    let owner = Arc::new(job::MainViewJob::new(passes));
+    registry.register(job::MAIN_VIEW_JOB_FN, owner.clone())?;
+    registry.register(queued_entry, owner)
+}

@@ -8,8 +8,21 @@ DISPATCH = sym("RecordScheduledItemComputeDispatch")
 DIRECT_AUTO = sym("DrawRetailDirectIndexAuto")
 INSTANCED_INDEX = sym("EmitRetailInstancedIndexedDraw")
 ENTRIES = (RECTANGLE, DISPATCH, DIRECT_AUTO, INSTANCED_INDEX)
+# te3ff: indirect draw/dispatch emitters cut for the native job scope only (thread render state
+# block): the bridge logs once and skips there (1) and replays the stock body otherwise (0).
+# Visibility mode is pinned to 0, so their mode-1/2 callers are not expected in that scope.
+BLOCK_ENTRIES = (
+    sym("EmitRetailDrawIndirectStateFlush_115B0"),
+    sym("EmitRetailDrawIndirectStateFlush_14620"),
+    sym("EmitRetailDrawIndexIndirectStateFlush_71980"),
+    sym("EmitRetailDrawIndexIndirectStateFlush_1279C0"),
+    sym("DcbIfDrawIndirectCount_Candidate"),
+    sym("DcbDispatchIndirectWithStateFlush"),
+    sym("RecordContextIndirectComputeDispatch"),
+)
+ALL_ENTRIES = ENTRIES + BLOCK_ENTRIES
 PROLOGUE = "554889e541574156"
-WINDOWS = tuple((va, PROLOGUE) for va in ENTRIES)
+WINDOWS = tuple((va, PROLOGUE) for va in ALL_ENTRIES)
 ANCHORS = (
     (sym("MenuEmittersAnchorsAnchor5"), "e80646ef08"),           # instance count
     (sym("GateImmediateGraphicsDraw"), "f7c1000000e0740f"),   # draw-enable gate
@@ -60,7 +73,7 @@ def install_menu_emitters(scene_code, scene_code_rva, export_iat_rva, app_retarg
             raise ValueError(f"unexpected menu emitter bytes at ELF {elf:#010x}")
     code, patches = bytearray(), []
     iat = export_iat_rva(EXPORTS[0])
-    for entry in ENTRIES:
+    for entry in ALL_ENTRIES:
         address = scene_code_rva + len(scene_code) + len(code)
         code.extend(entry_thunk(address, entry, iat))
         patches.append((_pe(entry), PROLOGUE, address, b"\xe9"))

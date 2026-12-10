@@ -1,0 +1,136 @@
+kind	key	va_or_offset	value	evidence	status
+fn	PlaceModelGeometryArray	01356D80	a1=array header {+0 ptr to geometry*[], +8 u16 count}, a2=&reloc-table ptr; per geometry: relocate, vtable, VB, IB root, decl, meshlet	01356D80.c:167-1153	R
+geom	+0x00 vtable	ModelGeometryVtable 0A398958	stored at 01356EF4/01357856 (c:263,376)	01356D80.c:263,376	R
+geom	+0x08 vertex buffer object ptr	relocated; vtbl chain RetailCountStrideBaseOwner 0A3DB2B0 -> RetailVertexBufferOwner 0A3DB270 -> RetailBufferOwnerWithVertexLayout 0A3DB230	c:376-698	R
+geom	+0x10 index buffer object ptr	relocated then PlaceModelIndexBufferRoot 084E59A0(root,fixups) (c:794)	01356D80.c:787-795	R
+geom	+0x18 relocated pointer (role unproven)	c:799-846 reloc then BuildVertexDeclarationRecordFromRenderInput(geom)	I: not read by the draw bind path seen
+geom	+0x20 vertex declaration record ptr	written by 01358C10 (c:1355 / c:148); bound to ctx+0x121D0 by 002E2040 c:3139-3140 (v9[4]=geom+0x20)	R
+geom	+0x30 u32 flags	(flags&0xC0)==0x40 skips draw; ==0x80 advances item; 003127D0.c	R
+geom	+0x38 meshlet header ptr	relocated (c:970-1100) then 084E3150 relocates +0 +0x10 +0x20 +0x30 and u16 count at +0x18 with 32-byte entries (entry+0 ptr)	R
+geom	+0x40 meshlet wrapper ptr / sentinel	0 or 0x544C454D ('MELT') => +0x38..+0x47 zeroed (c:853,1103-1107); else relocated, wrapper[0] relocated + 01357CF0 placed (c:1049-1087)	R
+vb_obj	+0x00 vtable	0A3DB2B0 -> 0A3DB270 -> 0A3DB230	c:587,612,660	R
+vb_obj	+0x08 u32 count (elements/vertices)	numrecords = (u16[+0xC]&0xFFF)*count	c:617-651	R
+vb_obj	+0x0C u16 stride (&0xFFF) + flag bits	c:616,649	R
+vb_obj	+0x0E u16 flags; (&0xE0)!=0 or specific bits => AllocateRendererResourceRegistryEntry(obj,1,1,..) 01BCB3A0 (c:588-601)	R
+vb_obj	+0x10 u16 kind bits	0x1F80 format field, 0x1600 structured (01357CF0)	R
+vb_obj	+0x12 u16 registry id	01BCB3A0.c:80 *(u16)(a1+18)	R
+vb_obj	+0x18 CPU data pointer (relocated)	c:442-476 (+0x18), fed to V# base	R
+vb_obj	+0x28 aux view record ptr (relocated)	aux: vtbl RetailTextureSampledAuxiliary 0A398DE0, +8=root, +0x10 byte 0x14, +0x12 u32 -1, +0x16 u16 -1, +0x18 -> 16-byte V# in legacy pool	c:478-486,606-610,648	R
+vb_obj	+0x30 relocated ptr (role unproven)	c:514-549 loop on tagged ptr chain (low 3 bits preserved)	I
+vb_obj	+0x40 vertex-layout object ptr (320-byte record)	relocated c:660-697; flag byte [+312]&1 selects authored layout; 01358C10.c:143-151	R
+vlayout	+0x04..+0xD0 dword[sem] start offsets per semantic (52)	01358C10.c:806-815 dword adds; 002E2040.c:3175 (u32)layout[sem]<<32	R
+vlayout	+0xD0+sem byte (208+sem)	002E2040.c:3175 low byte of the ctx stream word	R(low byte) I(meaning = stream stride bytes)
+vlayout	+0x104+sem byte (260+sem) = engine format selector per semantic (0 = absent)	01358C10.c:766; 002E2040.c:3142-3172,3606	R
+vlayout	+0x138 dword (312) flags: bit0 authored; &0x3FC running stride	01358C10.c:774-781, 147; 002E2040.c:3606-3640	R
+registration	VB V# encoding in 01356D80	slot popped from legacy pool 0E3BEC80 (AgcAggregateDescriptorTableBase); dw0=data lo, dw1=hi|0x10000, dw2=count*stride bytes, dw3=0x30000804 (805326852)	01356D80.c:628-656	R
+registration	VB descriptor call site VA	01356D80 block 0135712D..0135723B (cut), LegacyBufferDescriptorSlabLock; 01357CF0 block 01357E72..013582B5 for nested roots	attach_ps5_rawview_pool.py; symbols tsv RawviewPoolArray 0x0135712d RawviewPoolPlace 0x01357e72	R
+fn	084E59A0 IB root place	PlaceParticleGpuBufferResource(ib,..) then vtable RetailIndexBufferOwnerVtable; if ib+0x28: range {first=0,count} descriptor via EncodeRetailAlternateBufferViewDescriptor (01375960 per rawview doc); then vtable RetailResourceRecordBackingVariantVtable	084E59A0.c:20-45	R
+fn	084E3150 meshlet header relocation	relocates +0,+0x10,{+0x20+32*i for i<u16(+0x18)},+0x20(a1[4]),+0x30	084E3150.c	R
+fn	01357CF0 nested buffer root placement	rebases +0x18,+0x28,+0x30; aux publish; V# via 01364420 validate + 01342F90 format map; registry 01BCB3A0 at 013582FB	01357CF0.c; names	R
+fn	0252B590 InternRetailImBufferRecipeWords (vertex decl intern)	a1=u32 element words*, a2=count (or -1: scan until (word&0x1F80)==0), a3=allow-reserved-offset-bits, a4=remap flag	0252B590.c:115-130,278,331	R
+decl	hash/intern	CityHash-style mix of 135ACD0(words) + a4; table ImBufferRecipeKeySet 0E3B51C0, lock VertexDeclarationInternLock; hit increments refcount record+0x50	c:124-189	R
+decl	record alloc 0x20F0 bytes, vtbl VertexDeclarationRecordVtable 0A295D80	c:210-223	R
+decl_word	bits 0-2 usage group; bits 3-6 usage index; slot=idx+4*usage (>0x33 => alias masks)	c:280-308	R
+decl_word	bits 7-12 format selector (0 = terminator/none)	c:120,320-322 (0x1F80 mask)	R
+decl_word	bits 13-19 byte offset (bits 13-14 set (0x6000) rejected unless a3)	c:278-279,323	R
+decl_word	bits 20-23 stream index	c:310	R
+decl_word	bits 26-31 engine semantic = usage*4+index (draw bind reads w>>26)	002E2040.c:3153; fetch.rs from_engine_word	R
+decl_rec	+0x08 u64 semantic-present mask (<=0x33)	c:269,305	R
+decl_rec	+0x10 u64 high semantic mask	c:294-298	R
+decl_rec	+0x18+sem byte format selector per semantic (0..0x33)	c:303	R
+decl_rec	+0x50 u32 refcount (=1 at create, ++ on hit)	c:251,174	R
+decl_rec	+0x54 u8 element count	c:243	R
+decl_rec	+0x55 u8 = streams(maxStream+1) | (a4<<7); bit7 = remapped	c:331,353	R
+decl_rec	+0x58 u32 stream-present bitmask	c:330	R
+decl_rec	+0x60 u64 hash key	c:252	R
+decl_rec	+0x68+4*usage+idx byte = element index per semantic (0xFF init)	c:280	R
+decl_rec	+0x94+stream byte = max(offset+elemBytes) per stream (minimum stride)	c:322-325	R
+decl_rec	+0x118 u64 pointer to element words (inline tail at +0x20F0)	c:242 R13[35]=R13+1054*8; c:282 copies words	R
+decl_rec	+0x120 fetch cache (cleared at construct; filled by 00129BB0/0012A198)	01358C10 comment; startup_menu_vertex_decl.rs	R
+bind	002E2040 per-geometry stream bind	ctx = [fs:-0x28]; ctx+0x121D0 = geom+0x20 (74192), ctx+74674 |= 0x80	002E2040.c:3139-3141	R
+bind	per decl word: sem=w>>26; slot = running index (or dword_9E806C0[sem] if decl+0x55 bit7); if layout byte[sem+260]!=0: ctx+0x122B0+8*slot = geom+0x08 (VB object); ctx+0x123C8+8*slot = byte(layout[sem+208]) | u32(layout[sem])<<32; ctx+74675 |= 0x20; ctx+0x123C0 = slot+1	002E2040.c:3153-3206	R
+bind	empty slot: ctx+74416+8*slot = 0, ctx+74696+8*slot = 0	002E2040.c:3197-3201	R
+bind	index: ctx+74952 (0x124C8) = geom+0x10 (IB object); ctx+74675 |= 1	002E2040.c:905-913	R
+bind	non-meshlet draw: RendererDrawIndexed(ctx, u32(geom[+0x10]+8), 0, 0)	002E2040.c:3123-3125 (a1 v9[2]+8)	R
+bind	stream clear on geometry w/ flag (+62&0x10): ctx+0x121D0=0, clear 0x122B0.. 0x123C8.., ctx+0x123C0=0	002E2040.c:929-961	R
+bind	flush consumer of ctx stream tables	00129BB0 -> 0012A198 (decl +0x120 cache)	startup_menu_vertex_decl.rs hdr; S4.md:52	R(by doc)
+note	000FC310 ReserveRetailTransientVertexStream	NOT the model path: CPU bump allocator for immediate vertices (ctx+75048..75116), (ctx, count, stride, &first_vertex)	000FC310.c; S3.md CN-B	R
+note	0009B250 RunRetailPassDrawIndirectAndDispatch_9B250 (pass interpreter)	no pseudo-C; draws geometry after binds; unresolved Q6	0009B250.c	R
+ours	existing owner: rawview pool cuts	0135712D (VB root in 01356D80, stride-1 raw), 01357E72 (nested root), 00AC4841 (inlined copy in 00AC46D0), retire at 002F2734 (inside 002F2630), IB range 01375960	attach_ps5_rawview_pool.py; startup_rawview_pool.rs:1-60,440-500	R
+ours	alias buffer	OwnedBuffer HOST_VISIBLE copy of CPU data, usage STORAGE|TRANSFER_SRC|TRANSFER_DST only (NO VERTEX_BUFFER/INDEX_BUFFER)	sv-prim/src/startup_prim_misc.rs:476-478	R
+ours	only count/stride roots get VERTEX/INDEX usage	startup_prim_misc.rs:1005-1009 (02C1F370 family)	R
+ours	root lookup by engine object	startup_prim_rawview::resolve_root (pool_root, misc_root); chokes::resolve_binding(image, vb_obj)	startup_prim_rawview.rs:424-445	R
+ours	stream-table reader	reader pipelines read ctx+0x122B0/0x123C8/0x123C0 but ensure count==1 and only for registered menu/IM programs	startup_reader_pipelines.rs:1105-1130	R
+ours	decl -> VkVertexInput	only vertex_input()/vertex_inputs(): fixed semantic sets IM_POS_CPV, SF_POSITION; generic engine `sv_shader::fetch::authored_attributes` proves 13 selectors only	startup_reader_pipelines.rs:667-684; sv-shader/src/fetch.rs:115-125	R
+ours	GfxPipelineKey.vertex_decl: usize	declared; no producer (tests only 0/0xDEC1); `native_geometry` has no vertex binding reader	pipeline_key.rs:106, grep	R
+ours	native geometry tier	mesh_draw.rs reads geom+0x40 meshlet wrapper; model_items.rs DrawIndexed IndexSource::Bound; no ModelGeometry vertex stream owner	R
+missing	engine-vertex-decl -> Vulkan vertex input for world models	R
+missing	VB/IB root buffers usable as vkCmdBindVertexBuffers/IndexBuffer (usage flags)	R
+missing	multi-stream binding for world draws	R
+missing	cache keyed by interned decl record address (never freed [I])	I
+hook	proposed: create/retire per-root vk::Buffer	extend existing 0135712D/01357E72/084E59A0 (01375960) cuts in ViewOwner::bind: add VERTEX_BUFFER|INDEX_BUFFER usage to root (vb root flag from vtable 0A3DB270 chain, ib via RetailIndexBufferOwner); retire at 002F2734 (aux=[rbx+0x28])	I
+hook	proposed: bind-time resolver	at/instead of 002E2040 stream-bind block (c:3139-3206): per decl word read (stream,off,fmt) + geom+8 -> root buffer; index geom+0x10 -> root	I
+hook	proposed: decl cache	key = record address from 0252B590 (return rax) / geom+0x20 written at 01358C10 end (0135A3xx store [geom+0x20]); read words +0x118 count +0x54 once	I
+fmt_selector	0x01	09E8DC40+0x0	128 bits=16 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x02	09E8DC40+0x4	128 bits=16 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R32G32B32A32_SFLOAT (sv-shader fetch.rs proved)
+fmt_selector	0x03	09E8DC40+0x8	128 bits=16 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x04	09E8DC40+0xc	128 bits=16 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x05	09E8DC40+0x10	96 bits=12 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x06	09E8DC40+0x14	96 bits=12 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R32G32B32_SFLOAT (sv-shader fetch.rs proved)
+fmt_selector	0x07	09E8DC40+0x18	96 bits=12 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x08	09E8DC40+0x1c	96 bits=12 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x09	09E8DC40+0x20	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x0A	09E8DC40+0x24	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R16G16B16A16_SFLOAT (sv-shader fetch.rs proved)
+fmt_selector	0x0B	09E8DC40+0x28	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R16G16B16A16_UNORM (sv-shader fetch.rs proved)
+fmt_selector	0x0C	09E8DC40+0x2c	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x0D	09E8DC40+0x30	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R16G16B16A16_SNORM (sv-shader fetch.rs proved)
+fmt_selector	0x0E	09E8DC40+0x34	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x0F	09E8DC40+0x38	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x10	09E8DC40+0x3c	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R32G32_SFLOAT (sv-shader fetch.rs proved)
+fmt_selector	0x11	09E8DC40+0x40	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x12	09E8DC40+0x44	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x13	09E8DC40+0x48	0 bits=0 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x14	09E8DC40+0x4c	64 bits=8 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x15	09E8DC40+0x50	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x16	09E8DC40+0x54	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x17	09E8DC40+0x58	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x18	09E8DC40+0x5c	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x19	09E8DC40+0x60	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x1A	09E8DC40+0x64	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x1B	09E8DC40+0x68	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x1C	09E8DC40+0x6c	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R8G8B8A8_UNORM (sv-shader fetch.rs proved)
+fmt_selector	0x1D	09E8DC40+0x70	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x1E	09E8DC40+0x74	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x1F	09E8DC40+0x78	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x20	09E8DC40+0x7c	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x21	09E8DC40+0x80	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x22	09E8DC40+0x84	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R16G16_SFLOAT (sv-shader fetch.rs proved)
+fmt_selector	0x23	09E8DC40+0x88	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R16G16_UNORM (sv-shader fetch.rs proved)
+fmt_selector	0x24	09E8DC40+0x8c	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x25	09E8DC40+0x90	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R16G16_SNORM (sv-shader fetch.rs proved)
+fmt_selector	0x26	09E8DC40+0x94	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x27	09E8DC40+0x98	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x28	09E8DC40+0x9c	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x29	09E8DC40+0xa0	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R32_SFLOAT (sv-shader fetch.rs proved)
+fmt_selector	0x2A	09E8DC40+0xa4	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x2B	09E8DC40+0xa8	32 bits=4 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x2C	09E8DC40+0xac	0 bits=0 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x2D	09E8DC40+0xb0	0 bits=0 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x2E	09E8DC40+0xb4	0 bits=0 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x2F	09E8DC40+0xb8	0 bits=0 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x30	09E8DC40+0xbc	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x31	09E8DC40+0xc0	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R8G8_UNORM (sv-shader fetch.rs proved)
+fmt_selector	0x32	09E8DC40+0xc4	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x33	09E8DC40+0xc8	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	vk=R8G8_SNORM (sv-shader fetch.rs proved)
+fmt_selector	0x34	09E8DC40+0xcc	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x35	09E8DC40+0xd0	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x36	09E8DC40+0xd4	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x37	09E8DC40+0xd8	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x38	09E8DC40+0xdc	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x39	09E8DC40+0xe0	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x3A	09E8DC40+0xe4	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x3B	09E8DC40+0xe8	16 bits=2 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x3C	09E8DC40+0xec	8 bits=1 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x3D	09E8DC40+0xf0	8 bits=1 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x3E	09E8DC40+0xf4	8 bits=1 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved
+fmt_selector	0x3F	09E8DC40+0xf8	8 bits=1 bytes	0252B590:322 RetailEngineSelectorStrideBits[(sel-1)]>>3	no vertex mapping proved

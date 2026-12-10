@@ -1,0 +1,59 @@
+va	name	class	ctx_reads	callers	native_action
+011F5060	RunTerrainCallbackGatedByEnableByte	GAME-CORE	none (0 ctx reads; reads 0C373101)	data 01911C60 (job type 33 registration)	keep stock shell; BeginRenderPhaseJob/SwitchRange/EndRenderPhaseJob native (S5)
+011F6070	BeginRenderPhaseJob	RENDERER	ctx	011F5060 +others (S2)	S5 PHASE native
+011F5120	SwitchRetailLegacyCommandRange	RENDERER	ctx range	011F5060 (34,35)	S5 FD-RANGE
+011F61E0	EndRenderPhaseJob	RENDERER	ctx	011F5060	S5 PHASE native
+0354A0F0	UpdateTerrainVirtualTextureState	MIXED	90 fs:[0] reads in 0354A3BE..0354E676	011F5060@011F50A5	stock CPU; block-cut the inline renderer ranges (W,F1,F2,P,C,I,E in spec §5.1)
+03745390	RunTerrainWarmup	MIXED	21 ctx reads	0354A0F0@0354A300	replace whole function: native warm-up (3 BC1 atlases filled with BC1(1,0,1,1)) then 0C373100:=1; fixes r424b fault at 011EBD7A
+06445EB0	sub_6445EB0 (feedback image clear dispatch)	RENDERER	ctx	0354A0F0@0354A323 (jmp) and @0354B0D2	native: CS_ClearPageFeedback 31x17 groups on C36BA48[0] (FXDB 2687)
+03745CE0	RunTextureCompressionMipComputeJob	RENDERER	ctx	0354A0F0@0354CEE6 x3 (loop), RunTerrainWarmup, ProcessRetailDecorationSceneLists	native BC1 compute (CS_CompressBC1Mip0Fast 2698) ceil(W/32) x ceil(H/32) + copy to BC1; statics E7992F8/E799300 local only
+011EBD40	SelectRenderPhaseColorTargets	RENDERER	ctx	03745390@037453E1; 0354A0F0@0354BC66	S2 TGT: 3 colour attachments C36B9E8[2,4,6]
+01989580	PrepareSelectedRenderTargets	RENDERER	ctx	03745390	S2/S4 clear of selected RTs (warm-up only; clear colour (1,0,1,1))
+0026A900	RendererCopyRegion	RENDERER	ctx	03745390 x4 sites; 0354A0F0@0354D139; 03745CE0	S4 CP-1: image copy 66x66 blocks / whole-resource
+0023F890	RecordResourceAccessBookkeeping	RENDERER	ctx	many (39 in 0354A0F0)	native tracker transitions; no title-visible store
+0133CA50	LockRetailDynamicRingSlotForCpu	RENDERER	ring obj C36BA48[2]	0354A0F0@0354B085	native: return host copy of oldest completed 512xu32 feedback slot; title copies 2048 B into g_terrainFeedbackGridCpu
+000FC310	ReserveRetailTransientVertexStream	RENDERER	ctx	0354A0F0@0354C6ED	S4 CN-B: returns CPU write ptr, stride 24, 3n vertices; stores RetailRectangleDrawFirstVertex[slot]
+011ED3A0	DrawRetailRectangleAndReleaseTransientVertices	RENDERER	ctx	0354A0F0@0354C8BE	S4/S6 PB-D rect list draw into 3 MRT, tech 0x86023E32 (VS_TransformVT 6341 + PS_VirtualTextureWrite 6100)
+0197A7F0	BindRenderConfigurationToContext	RENDERER	ctx	0354A0F0@0354BD39	S6 PASS: Row181RestTerrainRecipeCell / byte_C36C298
+01208090	BindRetailRotatingFrameConstantRows_1208090	RENDERER	ctx	0354A0F0@0354BCC3,@0354BCFD,@0354D309 (row 54)	S3 CN-D
+01202760	FlushRenderPhaseFrameConstants	RENDERER	ctx	0354A0F0@0354CA82,@0354CC75,@0354E686	S3 CN-D
+0091F1A0	BindTerrainVirtualTexturePageBlocks	RENDERER	ctx (via 00933580 BN-C)	0354A0F0@0354C631	S3 BN-C structured buffer binds (tile rows P+3344 x128 B; page constants P+3336 372 B)
+00920CA0	sub_920CA0 (page-block lookup by key)	GAME-CORE	none	0354A0F0@0354B1D5,@0354C629	stock
+00920B80	RecordScheduledItemComputeDispatch	RENDERER	ctx	0354A0F0 x8, 03745CE0, 06445EB0	S4 DS-1
+001537B0	WriteComputeScalarArguments	RENDERER	ctx	0354A0F0 x6	S3 CN-C
+00090520	PublishTransientShaderConstantRecord	RENDERER	ctx	0354A0F0 x3, 03745CE0	S3 CN-A
+00090C10	UploadAndBindTransientBufferViewDcb	RENDERER	ctx	0354A0F0 x5	S3 CN-G (6 x u32 mip UAV indices; 8 B update entries)
+009308D0	ReplaceLegacyConstantSlotRefAndRelease	RENDERER	ctx	0354A0F0 x3	no-op natively
+0092E0D0	ReplaceLegacyTextureSlotRefAndRelease	RENDERER	ctx	0354A0F0 x5	no-op natively
+01969FC0	ActivateRetailCameraConstants	RENDERER	ctx	0354A0F0@0354C2CF	S6 CAM
+01959C50	ComputeDerivedCameraMatrices	RENDERER	ctx/camera obj	0354A0F0@0354C3AF	S6 CAM (local stack camera)
+0195A3D0	UpdateRendererForActiveCamera	RENDERER	ctx	0354A0F0@0354C3B7	S6 CAM
+036640F0	sub_36640F0 (camera derived rows)	RENDERER	camera obj	0354A0F0@0354C561	S6 CAM
+00136AE0	ActivateCameraForRendererWorker	RENDERER	ctx	0354A0F0@0354C56E,@0354C968	S6 CAM
+0354A781	RecordTerrainVirtualTextureDispatch (dispatch A)	RENDERER	ctx	inline in 0354A0F0	CS pass+24 (ClearFeedbackSetup 2688 [I])
+0354AB6F	dispatch B (ProcessFeedback stage)	RENDERER	ctx	inline in 0354A0F0	CS pass+48 (ProcessFeedbackBuffer 2689 [I]) 31x17
+0354AE19	dispatch C (BuildFeedbackList stage)	RENDERER	ctx	inline in 0354A0F0	CS pass+72 (ComputeFeedbackList 2690 [I])
+0354D615	DispatchTerrainIndirectionClear	RENDERER	ctx	inline in 0354A0F0 (gate 0354D30E, rejoin 0354D6C6)	CS_ClearIndirection 2691 on R16_UINT chain
+0354DB7B	DispatchTerrainIndirectionJobRange	RENDERER	ctx	inline in 0354A0F0	CS_RemapIndirectionMip 2693
+0354DE05	DispatchTerrainIndirectionMipZeroCandidate	RENDERER	ctx	inline in 0354A0F0	CS_RemapIndirectionMipZero 2694
+0354DFAD	DispatchTerrainIndirectionRetainedStage	RENDERER	ctx	inline in 0354A0F0	clear stage on retained mips (pass 0)
+0354E54F	DispatchTerrainIndirectionUpdateRecords	RENDERER	ctx	inline in 0354A0F0	CS_UpdateIndirection 2692 (count,1,1)
+0643D8A0	BuildRetailTerrainEffectAndTargets	GAME-CORE	none	terrain init (0643E041)	stock; creation requests go to native backing owners (S2): feedback img 240x135 R32_UINT, ring 512x4B, 3 RT 1320^2 RGBA8, compressor, sets 0C373101:=1
+0643E0C0	CreateRetailTerrainBcPageRoots	GAME-CORE	none	0643D8A0	stock; allocs 3 BC1 atlases ((w*264)x(h*264)), indirection, page-table buffer; publishes C36F560/C36F570 heap indices; zeroes 0C373100
+03DEB640	CreateTerrainIndirectionTargetAndMipSlots	GAME-CORE	none	0643E0C0	stock; R16_UINT keyed target, mip descriptor indices g_terrainIndirectionMipDescriptorIndices
+03DEB838	MarkTerrainIndirectionClearPending	GAME-CORE	none	terrain init	stock; sets g_terrainIndirectionClearPending
+0643EE70	Row181TerrainConsumersRestoreDefault	GAME-CORE	none	0643E740, 06445310	stock retire; resets C36F560/C36F348 defaults
+06445310	terrain gate retire/recreate	GAME-CORE	none (reads 0C373101)	scene lifecycle	stock
+041E98D0	sub_41E98D0 (terrain CPU container reset)	GAME-CORE	none	0643E0C0/lifecycle	stock
+02970F00	sub_2970F00 (request-set insert)	GAME-CORE	none	0354A0F0 cold blocks	stock
+029712A0	sub_29712A0	GAME-CORE	none	0354A0F0	stock
+06443D60	sub_6443D60	GAME-CORE	none	0354A0F0	stock
+06443FE0	sub_6443FE0	GAME-CORE	none	0354A0F0	stock
+06445350	sub_6445350	GAME-CORE	none	0354A0F0	stock
+06445CD0	sub_6445CD0	GAME-CORE	none	0354A0F0	stock
+0435EAA0	sub_435EAA0 (page-block cache lookup)	GAME-CORE	none	0354A0F0	stock
+02CDF0E0	sub_2CDF0E0 (job sort)	GAME-CORE	none	0354A0F0	stock
+0091CF40	consumer of C36F560 (28 B constants)	RENDERER	ctx	main view	S3/S6 consumer; reads native-published BC atlas/indirection indices
+0092EC40	consumer of C36F560	RENDERER	ctx	main view	same
+0149AF40	consumer of C36F560/C36F580	RENDERER	ctx	lighting/RT	same
+003ED480	PrepareLaserLightAcbBindsAndConstants (publishes C36F560 28 B via 003EDA30)	RENDERER	ctx	lighting	same

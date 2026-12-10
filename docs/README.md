@@ -17,18 +17,23 @@ Rules for docs: a new doc goes into one of the four folders and gets one line he
 
 - [boot-howto.md](howto/boot-howto.md): build, gate, plan export and unattended Kyty boot; reading a stop.
 - [discovery-boots.md](howto/discovery-boots.md): what discovery boots were, and their status on Kyty.
+- [debug-view.md](howto/debug-view.md): `SKYLINEVICE_DEBUG_VIEW`, show a scene target (G-buffer, motion) on the primary.
 - [kyty-trace.md](howto/kyty-trace.md): svtrace, the ground-truth tracer and probes.
 - [input-native-abi.md](howto/input-native-abi.md): native input ABI and Kyty user identities.
 - [title-symbols.md](howto/title-symbols.md): dump configuration and the hook symbol table.
 - [vulkan-capture-harness.md](howto/vulkan-capture-harness.md): frame capture and replay harness.
+- [Vulkan validation on a title boot](howto/vulkan-validation.md): switch, log format, symbolised call sites, open findings.
 - [native-stream-replay.md](howto/native-stream-replay.md): opt-in comparison of a sequential reader and the bounded IOCP reader over local archives (the `stream_replay` tool).
 - [ps5-pkg-format.md](howto/ps5-pkg-format.md): FIH v3 package layout read by `crates/sv-pkgfs`.
 
 ## engine/ (engine contracts that remain true)
 
+- [renderer-world-interface.md](engine/renderer-world-interface.md): real-title world lists, native material/item entry cuts and current limitations; not a rendered-world milestone.
+- [world-draw-path/implementation-status.md](engine/world-draw-path/implementation-status.md): te3ff implementation and verification receipts, open console-frontier gates.
 - [ps5-ampr-memory.md](engine/ps5-ampr-memory.md): AMPR memory producer; the current native libSceAmpr provider (r152) section.
 - [ps5-startup-apr-app-owner.md](engine/ps5-startup-apr-app-owner.md): APR command bank and streaming-memory owner contract.
 - [ps5-world-streaming-evidence.md](engine/ps5-world-streaming-evidence.md): observed world-streaming behaviour of the retail title.
+- [ps5-streamed-texture-assets.md](engine/ps5-streamed-texture-assets.md): streamed world textures: formats that load, reduced mip chains, consumer lookup, logged placeholder textures.
 - [ps5-main-menu-content.md](engine/ps5-main-menu-content.md): main-menu ordered UI layers and movie load.
 - [ps5-r94-ordered-content.md](engine/ps5-r94-ordered-content.md), [ps5-r94-scaleform-cpu-uploads.md](engine/ps5-r94-scaleform-cpu-uploads.md), [ps5-r94b-user-identity-and-prompt.md](engine/ps5-r94b-user-identity-and-prompt.md), [ps5-r99-scaleform-format-catalogue.md](engine/ps5-r99-scaleform-format-catalogue.md): Scaleform content, CPU texture updates, user identity, format catalogue.
 - [ps5-rage-script-engine.md](engine/ps5-rage-script-engine.md): RAGE scripting in the PS5 retail build.

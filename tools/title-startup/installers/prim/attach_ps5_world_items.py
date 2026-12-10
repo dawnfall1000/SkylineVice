@@ -1,0 +1,52 @@
+"""World item entry cuts for the native thread render state block (E4)."""
+
+from installers.frame.attach_ps5_frame_graph_jobs import _guest_tls
+from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.symbols import sym
+
+EXPORTS = (b"skylinevice_world_item",)
+# Verified against _decomp/ps5-retail/eboot.elf and ps5-boot-current/retail.exe.
+# End before the first RIP-relative load; the two stack sizes are distinct.
+WINDOWS = (
+    (sym("RunRetailPassDrawIndirectAndDispatch_2E2040"), "554889e54157415641554154534883e4e04881eca0020000"),
+    (sym("DrawVisibilityBufferScheduledPart"), "554889e54157415641554154534883e4e04881ec00020000"),
+)
+
+
+def entry_thunk(base, entry, original, iat):
+    t = _Thunk(base, _pe(entry), original, {"item": iat})
+    _guest_tls(t)               # rax = guest fs base (clobbers rcx)
+    t.emit("4989c0")          # r8 = guest fs base
+    t.emit("4c8b9c2400020000")  # r11 = _SAVE GPR spill block
+    t.emit("498b5320")        # rdx = original rdi (mesh group)
+    t.emit("418b4b28")        # ecx = original esi (zero-extended item index)
+    t.emit(b"\xbe" + entry.to_bytes(4, "little"))   # esi = ELF VA
+    t.image()                  # rdi = image base
+    t.call("item")
+    t.emit("83f801")
+    t.rel("0f84", "native")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.replay()
+    t.at("native")
+    t.restore()
+    t.emit("c3")               # void entry, return to its original caller
+    return t.finish()
+
+
+def install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    for elf, original in WINDOWS:
+        raw = bytes.fromhex(original)
+        if read_bytes(_pe(elf), len(raw)) != raw:
+            raise ValueError(f"unexpected world item entry bytes at ELF {elf:#010x}")
+    code, patches = bytearray(), []
+    iat = export_iat_rva(EXPORTS[0])
+    for elf, original in WINDOWS:
+        thunk = scene_code_rva + len(scene_code) + len(code)
+        code.extend(entry_thunk(thunk, elf, original, iat))
+        patches.append((_pe(elf), original, thunk, b"\xe9"))
+    for patch in patches:
+        app_retarget(*patch)
+    scene_code.extend(code)
+    return len(patches)

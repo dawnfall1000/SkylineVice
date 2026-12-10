@@ -137,7 +137,12 @@ pub(crate) unsafe fn compute_pending_state_ok(image: usize, ctx: usize) -> Resul
     Ok(unsafe { read::<u32>(ctx + COMPUTE_ENABLE) } & 1 != 0)
 }
 
+/// te3ff (a): inside a native job scope a dispatch no owner records is skipped, never replayed.
 unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
+    crate::startup_reader_draws::block_policy(image, dispatch_site, ctx, || unsafe { dispatch_owned(image, ctx, groups) })
+}
+
+unsafe fn dispatch_owned(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
     let pass = COMPUTE.with(|slot| {
         slot.borrow()
             .as_ref()
@@ -161,6 +166,85 @@ unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
     Ok(NATIVE)
 }
 
+/// te3ff (a): indirect draw/dispatch emitters cut only for the native job scope. With the
+/// visibility mode pinned to 0 the mode-1/2 arms that reach them are not expected there; on the
+/// thread render state block the stock body would encode through a null command cursor.
+/// (symbol, stock arguments after ctx)
+const BLOCK_ONLY: [(&str, &str); 7] = [
+    ("EmitRetailDrawIndirectStateFlush_115B0", "args object, byte offset"),
+    ("EmitRetailDrawIndirectStateFlush_14620", "args VA"),
+    ("EmitRetailDrawIndexIndirectStateFlush_71980", "args VA"),
+    ("EmitRetailDrawIndexIndirectStateFlush_1279C0", "args object, byte offset"),
+    ("DcbIfDrawIndirectCount_Candidate", "args VA"),
+    ("DcbDispatchIndirectWithStateFlush", "args object, byte offset"),
+    ("RecordContextIndirectComputeDispatch", "args VA, byte offset"),
+];
+
+fn block_only_vas() -> [u32; 7] {
+    static VAS: std::sync::LazyLock<[u32; 7]> = std::sync::LazyLock::new(|| {
+        [
+            sv_core::sym!("EmitRetailDrawIndirectStateFlush_115B0") as u32,
+            sv_core::sym!("EmitRetailDrawIndirectStateFlush_14620") as u32,
+            sv_core::sym!("EmitRetailDrawIndexIndirectStateFlush_71980") as u32,
+            sv_core::sym!("EmitRetailDrawIndexIndirectStateFlush_1279C0") as u32,
+            sv_core::sym!("DcbIfDrawIndirectCount_Candidate") as u32,
+            sv_core::sym!("DcbDispatchIndirectWithStateFlush") as u32,
+            sv_core::sym!("RecordContextIndirectComputeDispatch") as u32,
+        ]
+    });
+    *VAS
+}
+
+/// Index of `entry` in [`BLOCK_ONLY`].
+fn block_only_entry(entry: u32) -> Option<usize> {
+    block_only_vas().iter().position(|&va| va == entry)
+}
+
+/// Block scope: log once, count, skip (NATIVE). Any other context: replay stock unchanged.
+fn block_only(image: usize, entry: u32, ctx: usize, args: [u32; 3]) -> u32 {
+    block_only_with(crate::startup_reader_draws::in_block_scope(ctx), image, entry, ctx, args)
+}
+
+fn block_only_with(block: bool, image: usize, entry: u32, ctx: usize, args: [u32; 3]) -> u32 {
+    if !block {
+        return STOCK;
+    }
+    let (name, shape) = block_only_entry(entry).map_or(("unknown", "?"), |i| BLOCK_ONLY[i]);
+    crate::startup_reader_draws::skip_in_block(
+        image,
+        entry,
+        ctx,
+        &format!(
+            "{name} ({shape}; low dwords {:#x} {:#x} {:#x}) reached in a native job scope; visibility mode is pinned \
+             to 0, so this indirect arm has no native owner",
+            args[0], args[1], args[2]
+        ),
+    );
+    NATIVE
+}
+
+/// Only the block owns the native world mesh route; the existing reader still owns menu draws.
+unsafe fn direct_auto_entry(image: usize, ctx: usize, count: u32) -> Result<u32> {
+    direct_auto_for_context(ctx, || Ok(crate::native_geometry::mesh_route::draw_direct_index_auto(image, ctx, count)), || {
+        unsafe { crate::startup_reader_draws::direct_auto_entry(image, ctx, count) }
+    })
+}
+
+fn direct_auto_for_context<T>(ctx: usize, block: impl FnOnce() -> T, reader: impl FnOnce() -> T) -> T {
+    if sv_frame::thread_render_state::is_state_block(ctx) { block() } else { reader() }
+}
+
+#[cfg(test)]
+#[test]
+fn direct_auto_delegates_only_for_the_state_block() {
+    let mut tls_area = [0usize; 16];
+    let tls = tls_area.as_mut_ptr() as usize + 8 * size_of::<usize>();
+    assert_eq!(direct_auto_for_context(0, || panic!("null ctx is not a block"), || 7), 7);
+    let scope = sv_frame::thread_render_state::enter(0x1_0000, tls, 0).unwrap();
+    assert_eq!(direct_auto_for_context(scope.ctx(), || NATIVE, || panic!("block cannot replay")), NATIVE);
+    assert_eq!(direct_auto_for_context(tls, || panic!("unowned ctx is not a block"), || 7), 7);
+}
+
 /// Shared SysV marshalling: (image, ELF entry, ctx, RSI, RDX, RCX, R8).
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_menu_emit(
@@ -176,11 +260,12 @@ pub unsafe extern "sysv64" fn skylinevice_menu_emit(
         candidate if candidate == *DRAW_RECTANGLE => unsafe {
             crate::startup_reader_draws::rectangle_entry(image, ctx, a, b, c)
         },
-        candidate if candidate == *DRAW_DIRECT_AUTO => unsafe { crate::startup_reader_draws::direct_auto_entry(image, ctx, a) },
+        candidate if candidate == *DRAW_DIRECT_AUTO => unsafe { direct_auto_entry(image, ctx, a) },
         candidate if candidate == *DRAW_INSTANCED_INDEX => unsafe {
             crate::startup_reader_draws::instanced_index_entry(image, ctx, a, b, c, d)
         },
         candidate if candidate == dispatch_site() => unsafe { dispatch(image, ctx, [a, b, c]) },
+        candidate if block_only_entry(candidate).is_some() => Ok(block_only(image, candidate, ctx, [a, b, c])),
         _ => anyhow::bail!("unknown emitter entry {entry:#x}"),
     }) {
         Ok(Ok(status)) => status,
@@ -192,5 +277,31 @@ pub unsafe extern "sysv64" fn skylinevice_menu_emit(
             eprintln!("SkylineVice menu emitter {entry:#010x} panicked");
             STOP
         }
+    }
+}
+
+#[cfg(test)]
+mod te3ff_block_scope_tests {
+    use super::*;
+
+    /// te3ff (a): the seven indirect entry cuts are known by symbol, skip (NATIVE) inside a native
+    /// job scope and replay stock (STOCK) for any other context.
+    #[test]
+    fn block_only_entries_skip_in_scope_and_replay_outside() {
+        let vas = block_only_vas();
+        assert_eq!(
+            vas,
+            [0x0001_15B0, 0x0001_4620, 0x0007_1980, 0x0012_79C0, 0x002C_73E0, 0x0092_3CB0, 0x0853_5A00],
+            "E14 entry VAs"
+        );
+        for (i, &va) in vas.iter().enumerate() {
+            assert_eq!(block_only_entry(va), Some(i));
+            assert_eq!(block_only_with(false, 0, va, 0x1234_0000, [1, 2, 3]), STOCK, "{va:#x} outside the scope");
+            assert_eq!(block_only_with(true, 0, va, 0, [1, 2, 3]), NATIVE, "{va:#x} inside the scope");
+        }
+        assert_eq!(block_only_entry(dispatch_site()), None, "00920B80 keeps its own owner");
+        assert_eq!(block_only_entry(0x0001_F280), None, "0001F280 is not a block-only cut");
+        // A non-block context reaching the real entry replays stock.
+        assert_eq!(block_only(0, vas[0], 0x1234_0000, [0; 3]), STOCK);
     }
 }

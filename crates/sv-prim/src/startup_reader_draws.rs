@@ -41,6 +41,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex};
 
+use crate::bind_tables;
 use crate::startup_reader_chokes as chokes;
 use chokes::{ImageRole, ImageUse, Lease, NativeBinding, Recording};
 
@@ -84,6 +85,11 @@ const SLOT_COUNT: usize = 0x800; // 11-bit slot index
 /// choke. Only the CPU slot identity is published, never a descriptor or
 /// Vulkan handle. An ordinary engine rebinding of the same slot supersedes it.
 /// `token` must be admitted by the shared early resolver, even after retirement.
+///
+/// S3 §3 adapter: the native form is [`bind_graphics_storage_native`] (no `ctx`). While stock
+/// binds still write the title context, this keeps writing the title slot exactly as before and
+/// mirrors the bind into the context's native tables (`bind_tables::context`, keyed by the
+/// title context identity) so S5's native dispatcher finds the same state.
 pub unsafe fn bind_graphics_storage(ctx: usize, semantic: u16, token: usize) -> Result<()> {
     if semantic == 0 {
         return Ok(());
@@ -100,8 +106,21 @@ pub unsafe fn bind_graphics_storage(ctx: usize, semantic: u16, token: usize) -> 
             dirty.write_unaligned(dirty.read_unaligned() | (1 << (semantic & 3)));
         }
     }
+    if slot < bind_tables::table::C0_SLOTS {
+        if let Some(key) = bind_tables::ContextKey::title(ctx) {
+            bind_tables::context::with_tables(key, false, |tables| bind_graphics_storage_native(tables, semantic, token))?;
+        }
+    }
     Ok(())
 }
+
+/// S3 §3: `bind(gfx, c0, semantic, NativeToken(token))`, no title memory. The token is
+/// resolved at draw time through the registered owner resolvers and the early resolver.
+pub fn bind_graphics_storage_native(tables: &mut bind_tables::BindTables, semantic: u16, token: usize) -> Result<bool> {
+    let token = std::num::NonZeroUsize::new(token).context("null graphics storage token")?;
+    tables.gfx.bind_token(semantic, token)
+}
+
 /// Linked pass and colour recipe installed by 011DE090.
 #[doc(hidden)]
 pub const CTX_PASS: usize = 0x121D8;
@@ -180,7 +199,7 @@ pub enum SlotView {
     Cpu { ptr: usize, len: usize },
 }
 
-enum Classified {
+pub enum Classified {
     Stock,
     Unresolved(String),
     View(SlotView),
@@ -230,7 +249,106 @@ unsafe fn classify_record(image: usize, record: usize) -> Classified {
     }
 }
 
-unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
+/// S3 §3: the reader choke over the native bind tables. The slot entry comes from the
+/// context's native [`bind_tables::BindTables`] when S5 marked that context authoritative, and
+/// otherwise from the title context words through the transitional [`title_entry`] adapter (to be
+/// deleted with the title-memory reads); the resolution rules are one function,
+/// [`bind_tables::resolve`], in the stock order (TXD hook, pending-len, owner resolvers, null F
+/// default address, record / inline / transient).
+pub unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
+    unsafe { classify_slot_in(image, ctx, key, true) }
+}
+
+/// [`classify_slot`] with the job overlay made explicit. te3ff (c): inside a native job scope
+/// (`ctx` is the thread render state block) a draw's key first consults the running job's S3
+/// graphics domain ([`register_job_graphics_entry`]): natively published camera T/P/K blocks and
+/// frame-constant rows live only there. Compute dispatches (`graphics_overlay = false`) and every
+/// other `ctx` keep the previous lookup byte for byte.
+unsafe fn classify_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool) -> Classified {
+    let block = in_block_scope(ctx);
+    let job = if graphics_overlay && block { job_graphics_entry(key) } else { None };
+    let native = if job.as_ref().is_some_and(entry_is_set) {
+        None
+    } else {
+        bind_tables::ContextKey::title(ctx).and_then(|k| bind_tables::context::authoritative_entry(k, key, false))
+    };
+    let (entry, title) = select_entry(block, job, native, || unsafe { title_entry(ctx, key) });
+    let resolver = ReaderResolver { image, ctx, title };
+    classified(bind_tables::resolve(&resolver, key, entry.as_ref()))
+}
+
+/// Slot source precedence: a set entry of the running job's S3 graphics domain, then an
+/// authoritative native context entry, then the context words. The bool is "the entry came from
+/// the context words" (inline records are then context addresses).
+///
+/// In the thread render state block (`block`) a nonempty entry the title's own block holds for
+/// the slot (written by the engine's bind helpers for this very draw) beats a job overlay entry,
+/// which may be stale from an earlier draw; outside the block the order above is unchanged.
+fn select_entry(
+    block: bool,
+    job: Option<bind_tables::SlotEntry>,
+    authoritative: Option<Option<bind_tables::SlotEntry>>,
+    title: impl FnOnce() -> bind_tables::SlotEntry,
+) -> (Option<bind_tables::SlotEntry>, bool) {
+    let mut held = None;
+    let mut title = Some(title);
+    if block {
+        let entry = (title.take().expect("title closure"))();
+        if entry_is_set(&entry) {
+            return (Some(entry), true);
+        }
+        held = Some(entry);
+    }
+    if let Some(entry) = job.filter(entry_is_set) {
+        return (Some(entry), false);
+    }
+    match authoritative {
+        Some(entry) => (entry, false),
+        None => (Some(held.unwrap_or_else(|| (title.take().expect("title closure"))())), true),
+    }
+}
+
+/// An S3 entry that holds something (a bound view/token/transient or pending CPU constants).
+fn entry_is_set(entry: &bind_tables::SlotEntry) -> bool {
+    !entry.bound.is_null() || entry.pending != 0
+}
+
+/// The running native job's S3 graphics-domain entry for `key` on this thread (`None` when no
+/// job runs or the key is outside the table). Registered by the job services owner.
+pub type JobGraphicsEntry = fn(SlotKey) -> Option<bind_tables::SlotEntry>;
+static JOB_GRAPHICS_ENTRY: Mutex<Option<JobGraphicsEntry>> = Mutex::new(None);
+
+pub fn register_job_graphics_entry(source: JobGraphicsEntry) {
+    if let Ok(mut slot) = JOB_GRAPHICS_ENTRY.lock() {
+        *slot = Some(source);
+    }
+}
+
+fn job_graphics_entry(key: SlotKey) -> Option<bind_tables::SlotEntry> {
+    let source = (*JOB_GRAPHICS_ENTRY.lock().ok()?)?;
+    source(key)
+}
+
+fn classified(r: bind_tables::Resolution) -> Classified {
+    use bind_tables::Resolution as R;
+    match r {
+        R::Null => Classified::View(SlotView::Null),
+        // 0008EB28: a null F slot binds the stock global default address.
+        R::DefaultAddress | R::Stock => Classified::Stock,
+        R::Native(b) => Classified::View(SlotView::Native(b)),
+        R::Cpu { ptr, len } => Classified::View(SlotView::Cpu { ptr, len }),
+        R::Unresolved(why) => Classified::Unresolved(why),
+    }
+}
+
+/// Transitional adapter: the entry the title context holds for `key` (slot word and, for tables
+/// A and F, the pending CPU-constant cell `0008E4E4` / `0008EB66`). The word is kept as a record
+/// identity; the context-inline record of `00936560` / `01342DE0` is recognised by
+/// [`ReaderResolver::record`] (it needs the context address).
+///
+/// # Safety
+/// `ctx` is the live title renderer context.
+unsafe fn title_entry(ctx: usize, key: SlotKey) -> bind_tables::SlotEntry {
     let slot = key.slot as usize;
     let (table, pending) = match key.table {
         Table::A => (CTX_SLOTS_AB, Some(CTX_PENDING_A)),
@@ -239,36 +357,57 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
         Table::F => (CTX_SLOTS_F, Some(CTX_PENDING_F)),
     };
     let word = unsafe { rd::<usize>(ctx + table + 8 * slot) };
-    #[cfg(not(reader_chokes_fixture))]
-    if key.table == Table::B {
-        let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
-        match unsafe { crate::host_services::take_txd_sample(image, ctx, pass, key, word) } {
-            Ok(Some(binding)) => return Classified::View(SlotView::Native(binding)),
-            Ok(None) => (),
-            Err(error) => return Classified::Unresolved(format!("{error:#}")),
+    let pending = pending.map_or(0, |cells| unsafe { rd::<u16>(ctx + cells + 2 * slot) });
+    bind_tables::SlotEntry { bound: bind_tables::Bound::record(word), pending, sampler: bind_tables::table::NO_SAMPLER }
+}
+
+/// The engine identity of the block's slot record, for native access declarations.
+/// # Safety
+/// `ctx` is the currently installed block; `key` came from the linked pass.
+pub unsafe fn block_slot_record(ctx: usize, key: SlotKey) -> usize {
+    match unsafe { title_entry(ctx, key) }.bound {
+        bind_tables::Bound::Record(record) => record.get(),
+        _ => 0,
+    }
+}
+
+/// The owners `classify_slot` consults.
+struct ReaderResolver {
+    image: usize,
+    ctx: usize,
+    /// The entry came from the title context (inline records are context addresses).
+    title: bool,
+}
+
+impl bind_tables::SlotResolver for ReaderResolver {
+    fn sampled_hook(&self, key: SlotKey, word: usize) -> Result<Option<NativeBinding>> {
+        #[cfg(not(reader_chokes_fixture))]
+        {
+            let pass = unsafe { rd::<usize>(self.ctx + CTX_PASS) };
+            unsafe { crate::host_services::take_txd_sample(self.image, self.ctx, pass, key, word) }
+        }
+        #[cfg(reader_chokes_fixture)]
+        {
+            let _ = (key, word);
+            Ok(None)
         }
     }
-    if let Some(sizes) = pending {
-        // 0008E4E4/0008EB66: a nonzero pending size means the slot holds the
-        // CPU source of constants the stock copies into the ring. It is not
-        // a view record and must not be resolved as one.
-        let len = unsafe { rd::<u16>(ctx + sizes + 2 * slot) } as usize;
-        if len != 0 {
-            return if word == 0 {
-                Classified::Unresolved("pending constants without a source".into())
-            } else {
-                Classified::View(SlotView::Cpu { ptr: word, len })
-            };
+
+    fn owner_view(&self, key: SlotKey, word: usize) -> Option<SlotView> {
+        owner_slot_view(self.image, self.ctx, key, word)
+    }
+
+    fn record(&self, key: SlotKey, record: usize) -> Result<Option<NativeBinding>> {
+        if self.title && key.table == Table::A {
+            // r311: the context-inline buffer record of 00936560 / 01342DE0 needs the context.
+            return unsafe { chokes::resolve_slot_binding(self.image, self.ctx, key.slot, record) };
         }
+        chokes::resolve_binding(self.image, record)
     }
-    if let Some(view) = owner_slot_view(image, ctx, key, word) {
-        return Classified::View(view);
+
+    fn inline(&self, _key: SlotKey, buffer: &crate::startup_ctx_inline_buffer::InlineBuffer) -> Result<Option<NativeBinding>> {
+        chokes::resolve_inline(self.image, buffer).map(Some)
     }
-    if key.table == Table::F && word == 0 {
-        // 0008EB28: a null F slot binds the stock global default address.
-        return Classified::Stock;
-    }
-    unsafe { classify_record(image, word) }
 }
 
 /// Owner resolver for an engine slot record the generic classifier cannot name: the owner that
@@ -405,6 +544,18 @@ static PROVIDERS: Mutex<Vec<PipelineProvider>> = Mutex::new(Vec::new());
 
 pub fn register_pipeline_provider(provider: PipelineProvider) -> Result<()> {
     let mut all = PROVIDERS.lock().ok().context("reader draw provider lock poisoned")?;
+    if !all.iter().any(|known| *known as usize == provider as usize) {
+        all.push(provider);
+    }
+    Ok(())
+}
+
+/// Generic providers (te3ff: FXDB world passes) asked only after every dedicated provider
+/// declined, whatever the registration order: a dedicated owner of a pass keeps precedence.
+static FALLBACK_PROVIDERS: Mutex<Vec<PipelineProvider>> = Mutex::new(Vec::new());
+
+pub fn register_fallback_pipeline_provider(provider: PipelineProvider) -> Result<()> {
+    let mut all = FALLBACK_PROVIDERS.lock().ok().context("reader draw fallback provider lock poisoned")?;
     if !all.iter().any(|known| *known as usize == provider as usize) {
         all.push(provider);
     }
@@ -548,6 +699,17 @@ impl Drop for PoolLease {
 /// scope: image layouts through the reader_chokes tracker, and one memory
 /// dependency from earlier GPU writes to vertex/index/shader buffer reads.
 pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
+    unsafe { prepare_graphics_reads(rec, image, draw, vk::PipelineStageFlags2::VERTEX_SHADER) }
+}
+
+/// Like `prepare_reads`, but the pre-raster shader is MeshEXT, not vertex.
+pub unsafe fn prepare_mesh_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
+    unsafe { prepare_graphics_reads(rec, image, draw, vk::PipelineStageFlags2::MESH_SHADER_EXT) }
+}
+
+unsafe fn prepare_graphics_reads(
+    rec: &mut Recording<'_>, image: usize, draw: &NativeDraw, pre_raster: vk::PipelineStageFlags2,
+) -> Result<()> {
     let prepare = |rec: &mut Recording<'_>, binding: &NativeBinding, layout_use: ImageUse| -> Result<()> {
         #[cfg(not(reader_chokes_fixture))]
         if let NativeBinding::Image { owner, role, usage, lease, .. } = binding {
@@ -564,7 +726,7 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
                 return Ok(());
             }
         }
-        chokes::use_image(rec, image, binding, layout_use)
+        chokes::use_graphics_image(rec, image, binding, layout_use, pre_raster)
     };
     for write in &draw.descriptors {
         match &write.resource {
@@ -589,7 +751,7 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
             .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
             .dst_stage_mask(
                 vk::PipelineStageFlags2::VERTEX_INPUT
-                    | vk::PipelineStageFlags2::VERTEX_SHADER
+                    | pre_raster
                     | vk::PipelineStageFlags2::FRAGMENT_SHADER,
             )
             .dst_access_mask(
@@ -613,11 +775,9 @@ pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Res
     unsafe { record_in_scope_inner(rec, draw, None) }
 }
 
-unsafe fn record_in_scope_inner(
-    rec: &mut Recording<'_>,
-    draw: &NativeDraw,
-    indirect: Option<(vk::Buffer, vk::DeviceSize)>,
-) -> Result<()> {
+/// Prepare descriptor sets and retain the draw's resources on its recording.
+/// The caller binds the returned sets using the pipeline layout they were built for.
+pub unsafe fn prepare_draw_sets(rec: &mut Recording<'_>, draw: &NativeDraw) -> Result<Vec<vk::DescriptorSet>> {
     let device = rec.device;
     for lease in &draw.leases {
         (rec.retain)(lease.clone())?;
@@ -764,6 +924,16 @@ unsafe fn record_in_scope_inner(
         }
         unsafe { device.update_descriptor_sets(&writes, &[]) };
     }
+    Ok(sets)
+}
+
+unsafe fn record_in_scope_inner(
+    rec: &mut Recording<'_>,
+    draw: &NativeDraw,
+    indirect: Option<(vk::Buffer, vk::DeviceSize)>,
+) -> Result<()> {
+    let sets = unsafe { prepare_draw_sets(rec, draw) }?;
+    let device = rec.device;
     unsafe {
         let cb = rec.command;
         device.cmd_bind_pipeline(cb, vk::PipelineBindPoint::GRAPHICS, draw.pipeline);
@@ -908,8 +1078,11 @@ pub unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
 
 /// Shared draw owner for 00074A50 (count, instance count, offset).
 /// Keep the offset's unresolved UC register semantics out of the Native path.
+/// te3ff: inside a native job scope the [`block_policy`] never replays stock.
 pub unsafe fn rectangle_entry(image: usize, ctx: usize, count: u32, instances: u32, offset: u32) -> Result<u32> {
-    unsafe { draw_primitive(image, OP_DRAW_AUTO, ctx, count, 0, 0, instances, true, true, offset) }
+    block_policy(image, || sv_core::sym!("ApplyRetailRectanglePassAndDrawState") as u32, ctx, || unsafe {
+        draw_primitive(image, OP_DRAW_AUTO, ctx, count, 0, 0, instances, true, true, offset)
+    })
 }
 
 /// Retail direct auto (`0001F280`): no quad conversion or explicit UC write.
@@ -919,8 +1092,11 @@ pub unsafe fn direct_auto_entry(image: usize, ctx: usize, count: u32) -> Result<
 
 /// Retail instanced indexed (`00300190`): count, instances, first index, UC.
 /// The final draw receives an index address, not a vertex-base adjustment.
+/// te3ff: inside a native job scope the [`block_policy`] never replays stock.
 pub unsafe fn instanced_index_entry(image: usize, ctx: usize, count: u32, instances: u32, first_index: u32, uc: u32) -> Result<u32> {
-    unsafe { draw_primitive(image, OP_DRAW_INDEXED, ctx, count, first_index, 0, instances, true, false, uc) }
+    block_policy(image, || sv_core::sym!("EmitRetailInstancedIndexedDraw") as u32, ctx, || unsafe {
+        draw_primitive(image, OP_DRAW_INDEXED, ctx, count, first_index, 0, instances, true, false, uc)
+    })
 }
 
 unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, scoped: bool, rectangle: bool, uc: u32) -> Result<u32> {
@@ -937,6 +1113,9 @@ pub type IndirectRecorder<'a> = &'a mut dyn FnMut(&mut Recording<'_>, &NativeDra
 pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, scoped: bool, rectangle: bool, uc: u32, mut indirect: Option<IndirectRecorder<'_>>) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     let indexed = op == OP_DRAW_INDEXED;
+    // te3ff: the thread render state block holds engine state only; its console caches
+    // (ctx+0x49064 index shift) are never written, so engine-derived values replace them below.
+    let block = in_block_scope(ctx);
     let primitive = unsafe { rd::<u8>(ctx + CTX_PRIMITIVE) };
     // ---- classification (pointer identity only)
     let mut native_needed = false;
@@ -1023,7 +1202,24 @@ pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: 
     };
     let mut index_binding = None;
     if let Some(object) = index_object {
-        match unsafe { classify_record(image, object) } {
+        // Block scope: the index root is resolved through the raw-view root front first, as an
+        // exact-bounds buffer with its lease; the descriptor resolver is only the fallback.
+        let root = if block && object != 0 {
+            match crate::startup_prim_rawview::resolve_root(image, object) {
+                Ok(root) => root,
+                Err(error) => {
+                    problems.push(format!("index root: {error:#}"));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let classified = match root {
+            Some(root) => Classified::View(SlotView::Native(root_buffer(root))),
+            None => unsafe { classify_record(image, object) },
+        };
+        match classified {
             Classified::View(SlotView::Native(binding)) => {
                 native_needed = true;
                 index_binding = Some(binding);
@@ -1060,7 +1256,26 @@ pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: 
         "direct nonindexed quad topology is not lowered");
     #[cfg(not(reader_chokes_fixture))]
     let _scope = if scoped { crate::host_services::enter_native_emitter(ctx) } else { None };
-    let enabled = unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } & DRAW_ENABLE != 0;
+    // Block scope: ctx+0x49068 is never initialised there (pseudoc 00129BB0:1305/1335 derives it
+    // from linked pass +0x188, which a native 16-byte PassHandle does not have), so the host
+    // decides from the owned pass; the pass is never dereferenced. Outside: the stock gate bits.
+    let enabled = decide_draw_enable(
+        block,
+        if block { 0 } else { unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } },
+        if block { draw_enable_hook(image, pass) } else { None },
+    )?;
+    if block && !enabled {
+        // The gate is kept as the existing path has it (te3ff (e)). In the block it reads the
+        // console hardware-state cache ctx+0x49068 the block never initialises: make that visible.
+        let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
+        sv_core::startup_guard_log::observe_once("thread render state draw-enable gate", u64::from(op), || {
+            format!(
+                "entry {op:08X}: ctx+0x49068 & 0xE0000000 == 0 in the thread render state block (pass {pass:#x}, \
+                 {}); draw counted as recorded without Vulkan work, as the stock gate does",
+                describe_pass(image, pass)
+            )
+        });
+    }
     if !enabled || empty_terrain {
         // No visible draw work; leave 011ED3A0's stock CPU cleanup in place.
         unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
@@ -1070,9 +1285,10 @@ pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: 
     let index_type = if indexed || quads {
         Some(match if quads {
             1
-        } else if scoped {
+        } else if scoped || block {
             // FlushRetailPendingDrawState would derive 49064 from the engine
-            // index object when dirty. This native entry never writes that cache.
+            // index object when dirty. This native entry never writes that cache
+            // (and the thread render state block never holds it).
             let object = index_object.context("missing index object")?;
             ensure!(object != 0, "null index object");
             match unsafe { rd::<u16>(object + 0x0c) } & 0x0fff {
@@ -1100,7 +1316,7 @@ pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: 
     } else {
         DrawCall::Auto { vertex_count: a, first_vertex: if terrain_rectangle { uc } else { b }, instances }
     };
-    if scoped {
+    if scoped || block {
         if let (DrawCall::Indexed { first_index, index_count, .. }, Some(binding), Some(ty)) =
             (call, index_binding.as_ref(), index_type)
         {
@@ -1215,7 +1431,8 @@ unsafe fn any_native_target(image: usize, ctx: usize) -> bool {
 }
 
 fn select_pipeline(request: &PipelineRequest<'_>, device: &Device) -> Result<NativePipeline> {
-    let providers = PROVIDERS.lock().ok().context("reader draw provider lock poisoned")?.clone();
+    let mut providers = PROVIDERS.lock().ok().context("reader draw provider lock poisoned")?.clone();
+    providers.extend(FALLBACK_PROVIDERS.lock().ok().context("reader draw fallback provider lock poisoned")?.iter().copied());
     for provider in providers {
         if let Some(pipeline) = provider(request, device)? {
             return Ok(pipeline);
@@ -1229,7 +1446,7 @@ fn select_pipeline(request: &PipelineRequest<'_>, device: &Device) -> Result<Nat
     )
 }
 
-unsafe fn build_draw(
+pub unsafe fn build_draw(
     image: usize,
     request: &PipelineRequest<'_>,
     pipeline: NativePipeline,
@@ -1374,7 +1591,7 @@ pub unsafe fn compute_descriptors(
         if target == SlotTarget::Unused {
             continue;
         }
-        let view = match unsafe { classify_slot(image, ctx, key) } {
+        let view = match unsafe { classify_slot_in(image, ctx, key, false) } {
             Classified::View(view) => view,
             Classified::Stock => bail!("{key:?} is a stock console view"),
             Classified::Unresolved(why) => bail!("{key:?}: {why}"),
@@ -1667,6 +1884,167 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
     Ok(NATIVE)
 }
 
+// ------------------------------------------- thread render state block (te3ff)
+
+/// A resolved raw-view root as a native buffer binding with exactly the root's bytes.
+fn root_buffer(root: crate::startup_prim_rawview::RootBacking) -> NativeBinding {
+    NativeBinding::Buffer {
+        owner: "root",
+        buffer: root.buffer,
+        offset: root.base,
+        range: root.size,
+        shader_offset: 0,
+        format: None,
+        lease: root.lease,
+    }
+}
+
+/// Host decision whether a draw with this bound pass is enabled in the thread render state block:
+/// `Some(true)` an owned Graphics pass, `Some(false)` an owned Compute/Unlowered pass, `None`
+/// unknown (named refusal). Registered by the arena; never reads the pass memory.
+pub type DrawEnable = fn(usize, usize) -> Option<bool>;
+static DRAW_ENABLE_HOOK: Mutex<Option<DrawEnable>> = Mutex::new(None);
+
+pub fn register_draw_enable(hook: DrawEnable) {
+    if let Ok(mut slot) = DRAW_ENABLE_HOOK.lock() {
+        *slot = Some(hook);
+    }
+}
+
+/// The registered hook's answer for `(image, pass)`; `None` when unregistered or unknown.
+pub fn draw_enable_hook(image: usize, pass: usize) -> Option<bool> {
+    let hook = (*DRAW_ENABLE_HOOK.lock().ok()?)?;
+    hook(image, pass)
+}
+
+/// The shared enable gate of classic and mesh draws. Outside the block the stock bits
+/// (`ctx+0x49068 & 0xE0000000`) decide, exactly as before; in the block the host decision does.
+pub fn decide_draw_enable(block: bool, stock_bits: u64, host: Option<bool>) -> Result<bool> {
+    if !block {
+        return Ok(stock_bits & DRAW_ENABLE != 0);
+    }
+    host.context("draw-enable: bound pass is unknown to the host (not an owned native pass); refusing")
+}
+
+/// [`decide_draw_enable`] for the block, with the registered hook: the mesh route's entry.
+pub fn block_draw_enabled(image: usize, pass: usize) -> Result<bool> {
+    decide_draw_enable(true, 0, draw_enable_hook(image, pass))
+}
+
+/// `ctx` is the native thread render state block (`sv_frame::thread_render_state`): the entry
+/// runs inside a native job scope. Any other value (title context, null) keeps every previous path.
+pub fn in_block_scope(ctx: usize) -> bool {
+    sv_frame::thread_render_state::is_state_block(ctx)
+}
+
+/// Skips of draw/dispatch operations inside a native job scope (all entries, all reasons).
+static BLOCK_SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn block_skips() -> u64 {
+    BLOCK_SKIPS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Names the effect/technique/pass of a linked pass handle for skip lines (the FXDB owner
+/// registers it). `None` = not a pass it owns.
+pub type PassDescriber = fn(image: usize, pass: usize) -> Option<String>;
+static PASS_DESCRIBER: Mutex<Option<PassDescriber>> = Mutex::new(None);
+
+pub fn register_pass_describer(describer: PassDescriber) {
+    if let Ok(mut slot) = PASS_DESCRIBER.lock() {
+        *slot = Some(describer);
+    }
+}
+
+pub fn describe_pass(image: usize, pass: usize) -> String {
+    let describer = PASS_DESCRIBER.lock().ok().and_then(|slot| *slot);
+    describer
+        .and_then(|describe| describe(image, pass))
+        .unwrap_or_else(|| format!("effect unknown, linked pass {pass:#x}"))
+}
+
+/// Reason text with its numbers removed: one log line per reason *kind*, not per draw value.
+fn reason_class(reason: &str) -> String {
+    let mut out = String::with_capacity(reason.len());
+    let mut in_number = false;
+    let mut chars = reason.chars().peekable();
+    while let Some(ch) = chars.next() {
+        let starts_hex = ch == '0' && matches!(chars.peek(), Some('x' | 'X'));
+        if ch.is_ascii_digit() || (in_number && ch.is_ascii_hexdigit()) || starts_hex {
+            if starts_hex {
+                chars.next();
+            }
+            if !in_number {
+                out.push('#');
+            }
+            in_number = true;
+        } else {
+            in_number = false;
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn skip_key(entry: u32, pass: usize, reason: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (entry, pass, reason_class(reason)).hash(&mut h);
+    h.finish()
+}
+
+/// Logs (once per entry VA, linked pass identity and reason kind) and counts one skipped
+/// operation of a native job scope. The pass handle names the effect, technique and pass.
+pub fn skip_in_block(image: usize, entry: u32, ctx: usize, reason: &str) {
+    static SEEN: Mutex<Option<std::collections::HashSet<u64>>> = Mutex::new(None);
+    const MAX_LINES: usize = 4096;
+    let total = BLOCK_SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    // SAFETY: `ctx` is the live state block of this thread (checked by the caller).
+    let pass = if ctx != 0 { unsafe { rd::<usize>(ctx + CTX_PASS) } } else { 0 };
+    let key = skip_key(entry, pass, reason);
+    let first = SEEN.lock().is_ok_and(|mut seen| {
+        let seen = seen.get_or_insert_with(Default::default);
+        seen.len() < MAX_LINES && seen.insert(key)
+    });
+    if first {
+        sv_core::startup_guard_log::log_now(&format!(
+            "SkylineVice thread render state: entry {entry:08X} skipped (logged once per entry/pass/reason; \
+             {total} skipped so far): {}: {reason}",
+            describe_pass(image, pass)
+        ));
+    }
+}
+
+/// te3ff (a): the skip policy of every draw/dispatch entry cut inside a native job scope.
+/// Outside the scope `work` runs and its result is returned unchanged. Inside it the entry never
+/// returns STOCK (the stock body would encode console packets through the block's null command
+/// cursor): an operation no provider claims, whose pipeline/bindings cannot be resolved, that
+/// stops or panics, is logged once, counted, and answered NATIVE so the thunk returns to the
+/// caller with its saved registers (the stock emitters return no value).
+pub fn block_policy(image: usize, entry: impl FnOnce() -> u32, ctx: usize, work: impl FnOnce() -> Result<u32>) -> Result<u32> {
+    block_policy_with(in_block_scope(ctx), image, entry, ctx, work)
+}
+
+fn block_policy_with(
+    block: bool,
+    image: usize,
+    entry: impl FnOnce() -> u32,
+    ctx: usize,
+    work: impl FnOnce() -> Result<u32>,
+) -> Result<u32> {
+    if !block {
+        return work();
+    }
+    let reason = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+        Ok(Ok(NATIVE)) => return Ok(NATIVE),
+        Ok(Ok(STOCK)) => "no native owner claimed the operation (stock body would encode console packets)".to_owned(),
+        Ok(Ok(status)) => format!("native owner answered status {status}"),
+        Ok(Err(error)) => format!("{error:#}"),
+        Err(_) => "native owner panicked".to_owned(),
+    };
+    skip_in_block(image, entry(), ctx, &reason);
+    Ok(NATIVE)
+}
+
 // ---------------------------------------------------------------- exports
 
 fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
@@ -1687,8 +2065,13 @@ fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
 /// Draws: (ctx, a, b, c) = stock (rdi, esi, edx, ecx). Copy: (ctx, dst, src).
 pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx: usize, a: usize, b: usize, c: usize) -> u32 {
     match op {
-        OP_DRAW_INDEXED => bridge("DRAW-INDEXED 0008DF30", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
-        OP_DRAW_AUTO => bridge("DRAW-AUTO 0006E830", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
+        // te3ff: inside a native job scope the block policy never replays stock.
+        OP_DRAW_INDEXED => bridge("DRAW-INDEXED 0008DF30", || {
+            block_policy(image, || op, ctx, || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) })
+        }),
+        OP_DRAW_AUTO => bridge("DRAW-AUTO 0006E830", || {
+            block_policy(image, || op, ctx, || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) })
+        }),
         OP_COPY => bridge("COPY 0026A900", || unsafe { copy_entry(image, ctx, a, b, c) }),
         // ctx = wrapper (stock rdi), a = first source mip (stock esi).
         #[cfg(not(reader_chokes_fixture))]
@@ -1765,6 +2148,85 @@ mod tests {
             if *k1 == key(1) && *k2 == key(2) && *k4 == key(4)));
         let (_, closed, problems) = close_unread(vec![(key(1), Classified::Stock)], &[]);
         assert!(closed.is_empty() && problems.len() == 1, "no proof closes nothing");
+    }
+
+    /// te3ff (a): outside a native job scope the entry result is untouched (STOCK replays stock,
+    /// errors stay focused stops); inside it no outcome is STOCK and nothing is an error.
+    #[test]
+    fn block_policy_never_replays_stock_in_block_scope() {
+        let entry = || 0x0008_DF30;
+        // Outside: byte-for-byte the previous results.
+        assert_eq!(block_policy_with(false, 0, entry, 0, || Ok(STOCK)).unwrap(), STOCK);
+        assert_eq!(block_policy_with(false, 0, entry, 0, || Ok(NATIVE)).unwrap(), NATIVE);
+        assert_eq!(block_policy_with(false, 0, entry, 0, || Ok(STOP)).unwrap(), STOP);
+        assert!(block_policy_with(false, 0, entry, 0, || Err(anyhow::anyhow!("unresolved slot"))).is_err());
+        // Inside: unclaimed, stopped, failed and panicking operations are skipped as NATIVE.
+        let before = block_skips();
+        assert_eq!(block_policy_with(true, 0, entry, 0, || Ok(NATIVE)).unwrap(), NATIVE);
+        assert_eq!(block_skips(), before, "a recorded draw is not a skip");
+        for outcome in [Ok(STOCK), Ok(STOP), Err(anyhow::anyhow!("no lowered pipeline for linked pass 0x1234"))] {
+            assert_eq!(block_policy_with(true, 0, entry, 0, || outcome).unwrap(), NATIVE);
+        }
+        assert_eq!(block_policy_with(true, 0, entry, 0, || -> Result<u32> { panic!("owner bug") }).unwrap(), NATIVE);
+        assert!(block_skips() >= before + 4);
+        // A non-block context never takes the policy (the real scope test).
+        assert!(!in_block_scope(0) && !in_block_scope(0x1000));
+    }
+
+    /// One skip line per reason kind: numbers do not split the log key.
+    #[test]
+    fn skip_reasons_are_classed_without_numbers() {
+        assert_eq!(reason_class("view 0x1F2e: 12 vertices"), reason_class("view 0xABC0: 7 vertices"));
+        assert_ne!(reason_class("stock console index object"), reason_class("null index object"));
+        assert_eq!(skip_key(1, 2, "draw reads 10 vertices"), skip_key(1, 2, "draw reads 99 vertices"));
+        assert_ne!(skip_key(1, 2, "x"), skip_key(1, 3, "x"), "the pass identity splits the key");
+    }
+
+    /// te3ff (c): a set job S3 graphics entry wins over the authoritative context entry and the
+    /// context words; an unset (null, no pending) job entry falls through; without a job entry the
+    /// previous precedence is unchanged.
+    #[test]
+    fn job_graphics_overlay_precedence() {
+        use bind_tables::{Bound, SlotEntry};
+        let record = |p: usize| SlotEntry { bound: Bound::record(p), pending: 0, sampler: bind_tables::table::NO_SAMPLER };
+        let word = |e: &Option<SlotEntry>| e.as_ref().map(|e| e.bound.word());
+        let (e, title) = select_entry(false, Some(record(0x10)), Some(Some(record(0x20))), || record(0x30));
+        assert_eq!((word(&e), title), (Some(0x10), false));
+        let (e, title) = select_entry(false, Some(SlotEntry::null()), Some(Some(record(0x20))), || record(0x30));
+        assert_eq!((word(&e), title), (Some(0x20), false), "a null job entry is not an overlay");
+        let pending = SlotEntry { bound: Bound::Null, pending: 4, sampler: bind_tables::table::NO_SAMPLER };
+        let (e, _) = select_entry(false, Some(pending), None, || record(0x30));
+        assert_eq!(e.map(|e| e.pending), Some(4), "pending constants are a set entry");
+        let (e, title) = select_entry(false, None, Some(None), || record(0x30));
+        assert!(e.is_none() && !title, "authoritative slot outside the table stays a refusal");
+        let (e, title) = select_entry(false, None, None, || record(0x30));
+        assert_eq!((word(&e), title), (Some(0x30), true), "context words, as before");
+        // Block scope: a nonempty title block entry beats a (stale) job overlay and the
+        // authoritative entry; an empty one falls back to the previous order.
+        let (e, title) = select_entry(true, Some(record(0x10)), Some(Some(record(0x20))), || record(0x30));
+        assert_eq!((word(&e), title), (Some(0x30), true));
+        let (e, title) = select_entry(true, Some(record(0x10)), None, || SlotEntry::null());
+        assert_eq!((word(&e), title), (Some(0x10), false), "empty block entry: job overlay still serves");
+        let (e, title) = select_entry(true, None, Some(Some(record(0x20))), || SlotEntry::null());
+        assert_eq!((word(&e), title), (Some(0x20), false));
+        let pending = SlotEntry { bound: Bound::Null, pending: 4, sampler: bind_tables::table::NO_SAMPLER };
+        let (e, title) = select_entry(true, Some(record(0x10)), None, || pending);
+        assert_eq!((e.map(|e| e.pending), title), (Some(4), true));
+        // Outside the block the title closure is never consulted for precedence.
+        let (e, _) = select_entry(false, Some(record(0x10)), None, || panic!("not consulted"));
+        assert_eq!(word(&e), Some(0x10));
+    }
+
+    /// Draw-enable decision: outside the block the stock gate bits decide (hook ignored); in the
+    /// block the host hook decides and an unknown pass is a named refusal.
+    #[test]
+    fn draw_enable_decisions() {
+        assert!(decide_draw_enable(false, 0xE000_0000, Some(false)).unwrap());
+        assert!(!decide_draw_enable(false, 0, Some(true)).unwrap());
+        assert!(decide_draw_enable(true, 0, Some(true)).unwrap(), "owned graphics pass draws without the console cache");
+        assert!(!decide_draw_enable(true, 0xE000_0000, Some(false)).unwrap(), "compute/unlowered never draws");
+        let why = decide_draw_enable(true, 0, None).unwrap_err().to_string();
+        assert!(why.contains("draw-enable") && why.contains("unknown"), "{why}");
     }
 }
 

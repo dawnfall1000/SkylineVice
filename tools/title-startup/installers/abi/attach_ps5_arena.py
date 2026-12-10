@@ -64,7 +64,8 @@ from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEA
 from installers.sched.attach_ps5_row180_billboard_readers import EXPORTS as ROW180_BB_READERS, install_row180_billboard_readers
 from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
-from installers.sched.attach_ps5_c25_post_admission import EXPORTS as C25_POST_ADMISSION, install_c25_post_admission
+from installers.sched.attach_ps5_c25_frame import EXPORTS as C25_FRAME, install_c25_frame
+from installers.sched.attach_ps5_frame_compute_copies import EXPORTS as FRAME_COMPUTE_COPIES, install_frame_compute_copies
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from installers.sched.attach_ps5_regular_owner_retire import EXPORTS as REGULAR_OWNER_RETIRE, install_regular_owner_retire
 from installers.sched.attach_ps5_regular_mode1 import EXPORTS as REGULAR_MODE1, install_regular_mode1
@@ -134,8 +135,6 @@ from installers.sched.attach_ps5_row180_hair_recipes import EXPORTS as ROW180_HA
 from installers.sched.attach_ps5_row180_semantic_fallback import EXPORTS as ROW180_SEMANTIC_FALLBACK, install_row180_semantic_fallback
 from installers.sched.attach_ps5_row180_uint16_three_lane import EXPORTS as ROW180_UINT16_THREE_LANE, install_row180_uint16_three_lane
 from installers.sched.attach_ps5_row180_named_scopes import EXPORTS as ROW180_NAMED_SCOPES, install_row180_named_scopes
-from installers.sched.attach_ps5_row180_smh import EXPORTS as ROW180_SMH, install_row180_smh
-from installers.sched.attach_ps5_row180_smh_draw_entry import EXPORTS as ROW180_SMH_DRAW, install_row180_smh_draw_entry
 from installers.sched.attach_ps5_row180_hair_extent_bank import EXPORTS as ROW180_HAIR_EXTENT, install_row180_hair_extent_bank
 from installers.effects.attach_ps5_row181_effects import EXPORTS as ROW181_EFFECTS, install_row181_effects
 from installers.frame.attach_ps5_row181_frame_record import EXPORTS as ROW181_RECORDS, install_row181_frame_records
@@ -161,8 +160,16 @@ from installers.post.attach_ps5_row179_taa import EXPORTS as ROW179_TAA, install
 from installers.sched.attach_ps5_row188_189 import EXPORTS as ROW188_189, _Thunk, install_row188_189
 from installers.sched import attach_ps5_scheduler_mode as scheduler_mode
 from installers.effects.attach_ps5_trail_geometry import EXPORTS as TRAIL_GEOMETRY, install_trail_intersect_geometry
-from installers.post.attach_ps5_regular_decoration import install_regular_decoration_frontiers
-from installers.frame.attach_ps5_regular_decoration_mode import EXPORTS as DECORATION_MODE, install_regular_decoration_mode
+from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_SCENE_LISTS, install_decoration_scene_lists
+from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHASE_CUTS, install_render_phase_cuts
+from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
+from installers.prim.attach_ps5_render_state_publish import EXPORTS as RENDER_STATE_PUBLISH, install_render_state_publish
+from installers.prim.attach_ps5_world_material import EXPORTS as WORLD_MATERIAL, install_world_material
+from installers.prim.attach_ps5_world_items import EXPORTS as WORLD_ITEMS, install_world_items
+from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
+from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
+from installers.sched.attach_ps5_terrain_vt_cut import EXPORTS as TERRAIN_VT_CUT, install_terrain_vt_cuts
+from installers.ui.attach_ps5_alternate_output import EXPORTS as ALTERNATE_OUTPUT, install_alternate_output
 from installers.post.attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
 from installers.post.attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
 # Primitive owners (target/integ-prim-report.md). Install order matters; see below.
@@ -186,6 +193,7 @@ from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, i
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
+from installers.frame.attach_ps5_render_state_imports import EXPORTS as RENDER_STATE_IMPORTS, install_render_state_imports
 from installers.frame.attach_ps5_third_finish import install_third_finish
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
 from installers.rt.attach_ps5_scene_retire import EXPORTS as SCENE_RETIRE, install_scene_retire
@@ -203,7 +211,6 @@ from installers.sched.attach_ps5_row180_c06c09_readers import install_row180_c06
 from installers.sched.attach_ps5_row180_c08_readers import install_row180_c08_readers
 from installers.sched.attach_ps5_row180_c08_triple import EXPORTS as ROW180_C08_TRIPLE, install_row180_c08_triple
 from installers.sched.attach_ps5_row180_c08_post import EXPORTS as ROW180_C08_POST, install_row180_c08_post
-from installers.sched.attach_ps5_row180_c08_lanes import EXPORTS as ROW180_C08_LANES, install_row180_c08_lanes
 from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
 from installers.prim.attach_ps5_prim_misc import (
     COUNT_STORE_EXPORT, ROW189_SHELL_WRITE_EXPORT, REFRESH_BACKING_EXPORT, EXPORTS as PRIM_MISC,
@@ -223,10 +230,12 @@ from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT,
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
 from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion
 from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders
+from installers.frame.attach_ps5_frame_graph_jobs import EXPORTS as FRAME_GRAPH_JOBS, install_frame_graph_jobs
+from installers.post.attach_ps5_native_post import EXPORTS as NATIVE_POST, install_native_post
 # Available to fixtures; not added to names or run in the retail attach.
 from installers.frame.attach_ps5_lane_tickets import install_lane_tickets
 from installers.ui.attach_ps5_prim_menugaps import install_ordered_viewport_guard
-from installers.ui.attach_ps5_ui_context import BASE_EXPORTS as UI_CONTEXT, CHILD_BEGIN, CHILD_VIEWPORT, END_DRAW, install_ui_context
+from installers.ui.attach_ps5_ui_context import BASE_EXPORTS as UI_CONTEXT, CHILD_BEGIN, CHILD_VIEWPORT, install_ui_context
 from installers.ui.attach_ps5_ui_batches import verify_ui_batch_windows
 from installers.ui.attach_ps5_sf_publish import install_sf_publish
 from installers.abi.attach_ps5_regular_pixel_arm import install_regular_pixel_arm
@@ -447,7 +456,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_create_startup_scene_dimensions",
         b"skylinevice_create_startup_scene_rw_mips",
         b"skylinevice_create_startup_scene_storage",
-        b"skylinevice_create_startup_scene_depth_aliases",
         b"skylinevice_prepare_regular_target",
         b"skylinevice_bind_regular_anim_img_filter",
         b"skylinevice_bind_regular_footage",
@@ -581,8 +589,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         b"skylinevice_decoration_deferred_providers",
         b"skylinevice_retire_startup_decoration_configs",
         b"skylinevice_prepare_decoration_constants",
-        b"skylinevice_prepare_decoration_colors",
-        b"skylinevice_prepare_decoration_depth",
+        b"skylinevice_publish_decoration_resources",
         b"skylinevice_decoration_resources_owner",
         b"skylinevice_retire_decoration_resources",
         b"skylinevice_startup_resource_staging",
@@ -618,14 +625,16 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5 + ROW180_PH_G2 + ROW180_TAILB + ROW180_BB_READERS
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
-        + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_SMH_DRAW + ROW180_HAIR_EXTENT
+        + ROW180_NAMED_SCOPES + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189
-        + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
+        + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX
+        # r393: replaces the retired decoration mode bridge at the same IAT ordinal.
+        + DECORATION_SCENE_LISTS
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + PRIM_KEYEDROOT + POSTGROUP
         + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_POOLVIEWS + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + CRENDERER_INIT
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
-        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + WEATHERING_TILED_DRAW + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
+        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + WEATHERING_TILED_DRAW + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + MENU_EMITTERS
         + REGULAR_ALIAS_CAMERA  # r54-q1; append; keep existing IAT ordinals
         + (ROW180_C26_READERS3 if arm_c26 else ())
@@ -643,7 +652,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (quality_live.EXPORT,)
         + GRID_ROOTS
         + (HEAP_SLAB if arm_heap_slab else ())  # append; keep existing IAT ordinals
-        + C25_POST_ADMISSION  # append; keep existing IAT ordinals
+        + C25_FRAME  # r371: replaces C25_POST_ADMISSION in place (one export); keep existing IAT ordinals
         + REGULAR_OWNER_RETIRE  # r32-y4; append; keep existing IAT ordinals
         + REGULAR_MODE1  # r33-z1; append; keep existing IAT ordinals
         + (HEAP_SLAB_RETIRE if arm_heap_slab else ())  # r52-u12; append; keep existing IAT ordinals
@@ -654,7 +663,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + WATER_PRODUCER + CTX_INTERFACE + TILED_MASK_PORTAL + (CHILD_VIEWPORT,)
         + TERRAIN_CPU_BINDS  # r57 terrain; append; keep existing IAT ordinals
         + (MASK_RANGE_EXPORTS if arm_tiled_bounds else ())  # r59; append only
-        + (CHILD_BEGIN, END_DRAW)
+        + (CHILD_BEGIN,)  # r320: END_DRAW (005128DD end-flush route) removed
         + (SF_CHILD_MATERIAL,)  # r60 material owner; append only
         + (COUNT_STORE_EXPORT,)  # s686 shared count/stride backing; append only
         + (ROW189_SHELL_WRITE_EXPORT,)
@@ -669,11 +678,25 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (SF_HAL_INIT_EXPORT,)  # r78 Scaleform HAL init + ring frontier log; append only
         + SF_HAL_DRAW_EXPORTS  # r78 Scaleform prepared-batch draw (null console context); append only
         + (b"skylinevice_adopt_regular_target",)  # r78 stock 0386A690 records adopted as regular targets; append only
-        + (b"skylinevice_adopt_scene_attachment",)  # r84 stock 0386A690 records adopted as scene attachments 3/7; append only
+        + (b"skylinevice_adopt_scene_attachment",)  # r84 stock records adopted as scene attachments 3/7 (0386A690), r290 5 (01BCA250); append only
         + (b"skylinevice_sf_texture_plane",)  # r124 null-context Scaleform texture plane (01A22D20 guards B/C); append only
         + NATIVE_AMPR  # r152 native libSceAmpr provider (PLT entries); append only
         + (STREAMED_TEXTURE_VIEW,)  # r167 0133FEE0 streamed-texture view entry; append only
         + (REFRESH_BACKING_EXPORT,)  # r199 startup slot table refresh mirror (05C74B2A); append only
+        + FRAME_GRAPH_JOBS  # r362 S5 render-job consumer cut (08BD23B0, 08BD1BD3); append only
+        + NATIVE_POST  # r375 S5 FD-POST 03837D00 entry cut (SKYLINEVICE_NATIVE_POST); append only
+        + FRAME_COMPUTE_COPIES  # r382 0318D693 queued frame compute copies (was stamp ArenaAttachAnchor1353); append only
+        + RENDER_PHASE_CUTS  # r409 Begin/EndRenderPhaseJob 011F6070/011F61E0 entry cuts; append only
+        + RENDERER_CONTEXT_CUTS  # r415 011F5120/011E0630/0196D630 renderer-context entry cuts; append only
+        + (b"skylinevice_publish_fxdb_cbuffer_registry",)  # r418 FxdbCbRecordRegistry E3F5100 stock replay; append only
+        + ROTATING_CONSTANTS_CUT  # r420 BindRegularFrameRotatingConstants 01140C00 entry cut; append only
+        + ROTATING_ROWS_CUT  # r422 rotating-row family 01207AB0/012094F0/01209740/01208090/0120ACB0/0249F9E0 entry cuts; append only
+        + TERRAIN_VT_CUT  # r425 UpdateTerrainVirtualTextureState 0354A0F0 block cuts (W/F/A/P+C/I+E); append only
+        + ALTERNATE_OUTPUT  # r436 S8 FinishRetailAlternateOutputRenderCallback 05308C40 cuts K0..K9 + selection probes; append only
+        + RENDER_STATE_IMPORTS  # te3ff AGC PLT entries on the native thread render state (bounds, SetShRegisterRangeDirect, guard); append only
+        + RENDER_STATE_PUBLISH  # te3ff 00090520/00090C10/08535B30 publishers + 0023F890/0023CC20 bookkeeping on the thread render state block; append only
+        + WORLD_MATERIAL  # te3ff native material binding; append only
+        + WORLD_ITEMS  # te3ff native geometry item readers; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1213,6 +1236,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     jump(full_effect, pe_sym("ArenaAttachSite232"), b"\xe8")  # both results close the original stream exactly once
     code.extend(bytes.fromhex("84db"))
     jump(full_effect, pe_sym("reference___stack_chk_guard_8548045"), b"\x0f\x84")
+    # r418: replay the stock FxdbCbRecordRegistry (E3F5100) record loops of this
+    # mount on this loader thread (title allocator [fs:-0x140]) before
+    # 0654D070 reaches PrepareRetailFullReadyRotatingConstantBuffer. A refusal
+    # is the stock INT 41 of the conflicting-duplicate/unresolved paths.
+    emit_rip(full_effect, b"\x48\x8d\x3d", 0)
+    code.extend(bytes.fromhex("be01000000"))
+    emit_rip(full_effect, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_fxdb_cbuffer_registry"))
+    code.extend(bytes.fromhex("84c07504cd410f0b"))
     code.extend(bytes.fromhex("31ffbe64000000"))
     emit_rip(full_effect, b"\xff\x15", pe_sym("EffectDatabaseLoadProgressCallback"))  # original terminal progress callback
     jump(full_effect, pe_sym("reference___stack_chk_guard_8548045"))
@@ -1246,6 +1277,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_decode_startup_effect_stream"))
     code.extend(b"\x84\xc0")
     jump(fxdb_read_thunk, pe_sym("ArenaAttachSite240"), b"\x0f\x84")  # original buffer cleanup/false return
+    # r418: init-FXDB records of FxdbCbRecordRegistry (E3F5100), stock order, on
+    # this loader thread. Before the semantic publication: the full FXDB load
+    # (mode 1, possibly on another thread) refuses without that init owner, so
+    # every init record is inserted before any full record (stock order).
+    emit_rip(fxdb_read_thunk, b"\x48\x8d\x3d", 0)
+    code.extend(bytes.fromhex("31f6"))
+    emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_fxdb_cbuffer_registry"))
+    code.extend(bytes.fromhex("84c07504cd410f0b"))
     emit_rip(fxdb_read_thunk, b"\x48\x8d\x3d", 0)  # relocated image base for the original seeds
     emit_rip(fxdb_read_thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_effect_semantics"))
     code.extend(b"\x84\xc0")
@@ -1580,8 +1619,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("4c8b5d00"))
     app_parent(inner_dispatch, pe_sym("CheckAdmittedRetailRegularFrameBeginResult"), indirect=True)
     jump(inner_dispatch, regular_begin, b"\x0f\x84")
-    app_parent(inner_dispatch, pe_sym("test_frame_setup_result_before_primary_target_preparation"), indirect=True)
-    reject_if(0x75)
+    # Every other RunInitialFrameSetup caller (scheduler-first 06F64C55, alternate output
+    # 05308C64, hair key-bank transfer 06F684EF, startup 05309A9D) begins a non-admitted frame:
+    # the stock body does the same work for all of them, so no caller-identity refusal here
+    # (AGENTS.md "Let the game's code run"; r431b trapped on the alternate-output caller).
     code.extend(bytes.fromhex("4889de"))
     emit_rip(inner_dispatch, b"\x48\x8d\x3d", 0)
     emit_rip(inner_dispatch, b"\x48\x8d\x15", pe_sym("ThirdFinishTickRva"))
@@ -2075,19 +2116,28 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "8b5fafb7e323952f38932a8e7963b59ca38ed4a95ba6e2f61aaa7875ef185d22", b"\x0f\x0b",
     )
 
-    # Create the reconstruction depth view from the title extent and
-    # attachment recipe. Validate the old slot before any legacy reuse.
-    site = pe_sym("SelectRetailSceneReconstructionDepthBacking")
-    code = bytearray(b"\xbf" + struct.pack("<I", pe_sym("construct_scene_depth_backing")))
-    code.extend(bytes.fromhex("488db51affffff4c89fa488d4d9041b848010000"))
-    emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_attachment"))
-    code.extend(bytes.fromhex("4883f8ff75020f0b4885c0"))
-    jump(site, pe_sym("ArenaAttachSite349"), b"\x0f\x84")
-    code.extend(bytes.fromhex("4989c7"))
-    jump(site, pe_sym("ArenaAttachSite350"))
-    replace_instructions(
-        site, pe_sym("ArenaAttachSite350"), "d55bc2f5950f6aa894f2e02a424050a30b8c4869d311a174924028e5b0927131", code,
-    )
+    # r290 (Option 1, scene attachment 5): 042385FF `call 01BC7E10` and 04238636 `call 01BCA250`
+    # run stock (texfamily owns the backing and the depth view by their arguments) and
+    # 0423866A publishes the engine view record to [0BF1A428]. The return cut after 01BCA250
+    # (0423863B) adopts that record as SCENE_ATTACHMENTS[5]: (site, record = RAX, usage 0x148
+    # from 042385EF, image), then replays `mov r15,rax; cmp r14,rbx` and rejoins the stock `je`
+    # at 04238641. Only RAX is live after the stock call (SysV), RSP is 16-byte aligned.
+    site = pe_sym("construct_scene_depth_backing")
+    ret = pe_sym("PrimTexfamilySite0423863B")
+    if read_instructions(site, 5) != bytes.fromhex("e80cf898fd") or read_instructions(pe_sym("ArenaAttachSite350") - 0x15, 5) != bytes.fromhex("e8151c99fd"):
+        raise ValueError("scene reconstruction depth producer no longer calls 01BC7E10 / 01BCA250")
+    if read_instructions(pe_sym("SelectRetailSceneReconstructionDepthBacking") + 0x1F, 6) != bytes.fromhex("41b948010000"):
+        raise ValueError("scene reconstruction depth usage is no longer 0x148")
+    thunk = scene_code_rva + len(scene_code)
+    code = bytearray(b"\xbf" + struct.pack("<I", site))  # mov edi, producer site
+    code.extend(bytes.fromhex("4889c6ba48010000"))      # mov rsi,rax; mov edx,148h
+    emit_rip(thunk, b"\x48\x8d\x0d", 0)                  # lea rcx,[image]
+    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_adopt_scene_attachment"))
+    code.extend(bytes.fromhex("4883f8ff75020f0b"))       # refusal: trap after the log
+    code.extend(bytes.fromhex("4989c74939de"))           # mov r15,rax; cmp r14,rbx (original)
+    jump(thunk, ret + 6)                                 # stock je at 04238641
+    scene_code.extend(code)
+    app_retarget(ret, "4989c74939de", thunk, b"\xe9")
 
     site = pe_sym("CreateRetailSceneFirstWritableFloatTarget")
     code = bytearray(b"\xbf" + struct.pack("<I", site))
@@ -2192,21 +2242,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         site, pe_sym("ArenaAttachSite365"), "3dd5163f945d9c0a124540c252081015f259204380949dcbfb9b9168ececa527", code,
     )
 
-    # Guard the original null branch and lower the four views of the
-    # positively identified depth image as one alias publication.
-    site = pe_sym("ReadRetailSceneReconstructionDepthBackingForLaterViews")
-    code = bytearray.fromhex("4889c7")
-    emit_rip(site, b"\x48\x8d\x35", 0)
-    emit_rip(site, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_create_startup_scene_depth_aliases"))
-    code.extend(bytes.fromhex("4883f8ff75020f0b"))
-    for offset, slot in enumerate((pe_sym("g_retailSceneReconstructionDepthSampledAlias"), pe_sym("g_retailSceneReconstructionDepth11Alias"), pe_sym("g_retailSceneReconstructionDepth10Alias"), pe_sym("g_retailSceneReconstructionDepth01Alias"))):
-        code.extend(bytes.fromhex("488b50") + bytes([offset * 8]))
-        emit_rip(site, b"\x48\x89\x15", slot)
-    code.extend(bytes.fromhex("4c8d7da0"))  # retain the stock clear-tuple temporary
-    jump(site, pe_sym("ArenaAttachSite367"))
-    replace_instructions(
-        site, pe_sym("ArenaAttachSite367"), "f168891154541784bb3b67b287f449ba3204d4a1745898b50596411db6145848", code,
-    )
+    # r290: 04238FE2..0423907A run stock: 01BCA490 / 01BCA250 x3 build the four alias records
+    # over the scene depth backing through texfamily and 0423900C / 04239036 / 0423905B /
+    # 04239081 publish them. The null [0BF1A428] branch keeps its stock INT 41 (0423A035).
 
     # Bound untranslated producers before the stock factory can run.
     for start, end, digest in (
@@ -2567,15 +2605,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         if data[at:at + len(expected)] != expected:
             raise ValueError(f"Unexpected full FXDB rotating buffer continuation at {rva:#x}")
 
-    for site, original in ((pe_sym("CallRetailRotatingConstantUploadBranchOne"), "e8d16c0c00"), (pe_sym("CallRetailRotatingConstantUploadBranchTwo"), "e8946c0c00")):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray.fromhex("9c41534885d2740e")
-        emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_full_rotating_buffer_shell"))
-        code.extend(bytes.fromhex("493b1375020f0b"))
-        code.extend(bytes.fromhex("415b9d"))
-        jump(thunk, pe_sym("UploadRetailRotatingFrameConstantRows"))
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe8")
+    # r422: CallRetailRotatingConstantUploadBranchOne/Two (01140DDA / 01140E17) keep their stock
+    # calls: UploadRetailRotatingFrameConstantRows 01207AB0 is itself the native owner
+    # (attach_ps5_rotating_rows_cut.py) and serves the native shell; both sites sit behind the
+    # r420 entry cut of 01140C00.
     site = pe_sym("ReleaseRetailFullReadyRotatingBufferArm")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889df")
@@ -2848,52 +2881,27 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    # Guard the real draw and hierarchical-depth readers for this owner.
-    for site, original, compare, root in (
-        (pe_sym("ProcessRetailDecorationSceneLists"), "554889e54157", "493b3b", None),
-        (pe_sym("ArenaAttachAnchor912"), "4c8b054714ad05", "4d3b03", pe_sym("RetailDecorationBlendManager")),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray()
-        if root is not None:
-            emit_rip(thunk, b"\x4c\x8b\x05", root)
-        code.extend(bytes.fromhex("9c4153"))
-        regular_return = None
-        if site == pe_sym("ProcessRetailDecorationSceneLists"):
-            emit_rip(thunk, b"\x4c\x8d\x1d", pe_sym("UnlockRetailDecorationBlendManager"))
-            code.extend(bytes.fromhex("4c395c24107400"))
-            regular_return = len(code) - 1
-        emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_decoration_resources_owner"))
-        code.extend(bytes.fromhex("49833b007407" + compare + "75020f0b"))
-        if regular_return is not None:
-            code[regular_return] = len(code) - regular_return - 1
-        code.extend(bytes.fromhex("415b9d"))
-        if root is None:
-            code.extend(bytes.fromhex(original))
-        jump(thunk, site + len(bytes.fromhex(original)))
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
+    # r393: ProcessRetailDecorationSceneLists 02BB3BA0 is cut at its entry to the native owner
+    # (install_decoration_scene_lists below); its former draw guard is gone with the body.
 
-    # Both instruction-site hooks retain the prepared stock constructor
-    # inputs and original vector state for the legacy arm.
-    for site, original, rejoin, symbol in (
-        (pe_sym("CreateRetailDecorationColorMipFamilies"), "8a93d0000000", pe_sym("CreateRetailDecorationDepthHiZFamilies"), b"skylinevice_prepare_decoration_colors"),
-        (pe_sym("CreateRetailDecorationDepthHiZFamilies"), "41beb0050000", pe_sym("ArenaAttachSite918"), b"skylinevice_prepare_decoration_depth"),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
-        emit_ymm_stack_moves(0x7f, 0x200)
-        code.extend(bytes.fromhex("4889de"))
-        emit_rip(thunk, b"\x48\x8d\x3d", 0)
-        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(symbol))
-        code.extend(bytes.fromhex("83f801760983f8037502cd410f0b"))
-        emit_ymm_stack_moves(0x6f, 0x200)
-        code.extend(bytes.fromhex("480fae0c244881c40004000085c0415b415a41594158595a5e5f5874069d"))
-        jump(thunk, rejoin)
-        code.extend(bytes.fromhex("9d" + original))
-        jump(thunk, site + 6)
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
+    # r390: stock 0649AA30 creates the decoration colour chains, depth targets and
+    # HiZ pyramids through the shared factories (no cut at 0649ABB3 / 0649AD32).
+    # After its depth loop (only exit: jmp at 0649AEDF, manager in RBX) publish
+    # the owner for the draw guard above, then replay the stock guard load.
+    site = pe_sym("ArenaAttachSite918")
+    original = "488b05b9f0f403"
+    thunk = scene_code_rva + len(scene_code)
+    code = bytearray.fromhex("9c505756525141504151415241534881ec00040000480fae0424")
+    emit_ymm_stack_moves(0x7f, 0x200)
+    code.extend(bytes.fromhex("4889de"))
+    emit_rip(thunk, b"\x48\x8d\x3d", 0)
+    emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_publish_decoration_resources"))
+    emit_ymm_stack_moves(0x6f, 0x200)
+    code.extend(bytes.fromhex("480fae0c244881c400040000415b415a41594158595a5e5f589d"))
+    emit_rip(thunk, b"\x48\x8b\x05", site + 7 + struct.unpack("<i", bytes.fromhex(original)[3:])[0])
+    jump(thunk, site + 7)
+    scene_code.extend(code)
+    app_retarget(site, original, thunk, b"\xe9")
 
     # Replace the three console mapping calls as one owned CPU reservation.
     # The title still publishes the base and builds its page tables and slices.
@@ -3700,9 +3708,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, owner in (
+        # r393: anchors 998/999 (02BB6032 / 02BB7083) sat inside 02BB3BA0, behind its entry cut.
         (pe_sym("ArenaAttachAnchor997"), "488b8350060000", "4889df"),
-        (pe_sym("ArenaAttachAnchor998"), "488b9650060000", "4889f7"),
-        (pe_sym("ArenaAttachAnchor999"), "488b8150060000", "4889cf"),
     ):
         thunk = scene_code_rva + len(scene_code)
         # R12 retains the pre-alignment stack through the SysV call.
@@ -4255,8 +4262,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_third_finish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_smh_draw_entry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r362 S5: render-job body call + Subrender type test in FrameMarkerWorkerThreadEntry;
+    # both thunks replay stock unless SKYLINEVICE_NATIVE_JOBS=1 armed the exported flag.
+    install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # 03837D00 entry: stock unless SKYLINEVICE_NATIVE_POST=1 claims the regular main view.
+    install_native_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions)
@@ -4371,19 +4381,34 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    # Regular post-admission owner at 000B561C (replaces the generic guard there).
-    install_c25_post_admission(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r371: native C25 owner, entry cut at 000B55E0 for all three callers (spec S5 FD-C25).
+    install_c25_frame(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r382: native owner of the queued frame compute-copy loop (0318D693), replaces the UD2 stamp ArenaAttachAnchor1353.
+    install_frame_compute_copies(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_triple(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_c08_lanes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # typed grid: after ph_g5, which byte-checks the 025D58D0/014CCAA0 prologues.
     install_prim_typedgrid(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, row181_grid=True)
     install_row180_tailB(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_billboard_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_regular_decoration_frontiers(scene_code, scene_code_rva, app_retarget)
-    install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_decoration_scene_lists(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    # r409: entry cuts of BeginRenderPhaseJob/EndRenderPhaseJob for every caller (null renderer context).
+    install_render_phase_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    # r415: entry cuts of SwitchRetailLegacyCommandRange / ResetCameraAndDefaultConstantBinding /
+    # UpdateCameraConstantBinding for every caller no other installer retargets (null renderer context).
+    install_renderer_context_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    # r420: entry cut of BindRegularFrameRotatingConstants 01140C00 (both callers; null renderer context).
+    install_rotating_constants_cut(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r422: entry cuts of the rotating-frame-constant-row family (leaves and three wrappers, every caller).
+    install_rotating_rows_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r436: S8 alternate-output callback 05308C40 (cuts K0..K9 in its body, entry and queue-site
+    # selection probes). Windows are disjoint from every other installer (attach_ps5_alternate_output.py).
+    install_alternate_output(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # te3ff: entry cuts of the console-frontier publishers and bookkeeping (native state block only; stock replay otherwise).
+    install_render_state_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_world_material(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4581,12 +4606,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_postgroup_map(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_postgroup_p6_rows(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r63-toolkit: PrepareSelectedRenderTargets depth/stencil clear arm (01989CBF), before the
     # lazy Toolkit bank call 01989CDA. Independent window; no other installer byte-checks it.
     install_reader_depth_arm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_deferred(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p9 sync call sites: after reader_deferred (it byte-checks 00023127) and frame_completion.
     install_sync_primitives(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # te3ff: every other libSceAgc/libSceAgcDriver PLT entry (disjoint from sync_primitives' three; checked).
+    install_render_state_imports(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_toolkit_ops(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_bindreaders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4626,6 +4654,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Terrain feedback setup and pending indirection clear share a recorder.
     install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r425: block cuts of UpdateTerrainVirtualTextureState 0354A0F0 (after every row-181 arm
+    # inside it; those arms become unreachable and the I block calls their recorders).
+    install_terrain_vt_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # ColorPicker native owner: console halves of the CS_Reduction / CS_SetPickedColors blocks.
     # The pass-table guard at 02F31FDF asks the same owner (see attach_ps5_row180_passtables).
     install_color_picker(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4775,19 +4806,16 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("SizeRetailMipmapParameterScratchFromParent"), bytes.fromhex("8b0d3119e905")),  # legacy mipmap parameter owner
         (pe_sym("BindRetailMipmapEffectAndSemanticSources"), bytes.fromhex("488b3d5d17e905")),  # legacy mipmap pass bind
         (pe_sym("BindRetailImTransientRectangleLayout"), bytes.fromhex("488b05c572b305")),  # legacy im rectangle recipe
-        (pe_sym("ArenaAttachAnchor1342"), bytes.fromhex("8b0d1589280e")),  # legacy 2D array descriptor index
-        (pe_sym("ArenaAttachAnchor1343"), bytes.fromhex("8b0d0a89280e")),
-        (pe_sym("ArenaAttachAnchor1344"), bytes.fromhex("8b0dff88280e")),
-        (pe_sym("ArenaAttachAnchor1345"), bytes.fromhex("8b0d4db9070e")),  # legacy sampled descriptor indices
-        (pe_sym("ArenaAttachAnchor1346"), bytes.fromhex("8b0d89b7070e")),
-        (pe_sym("ArenaAttachAnchor1347"), bytes.fromhex("8b0d72b7070e")),
+        # r331: ArenaAttachAnchor1342..1347 (ELF 001493AD/B8/C3, 00356365, 0035653D, 00356548) are stock again:
+        # plain loads of the default view-index globals whose value is stored into CPU material/record fields
+        # ([rsp+..] spills copied to _R14[9..11], [r13+0x30/0xc/0x10]); the cells are written by the native default tail.
         (pe_sym("ArenaAttachAnchor1348"), bytes.fromhex("488d0d866fe805")),  # legacy borrowed 1D view
         (pe_sym("ArenaAttachAnchor1349"), bytes.fromhex("488b352482aa0d")),  # legacy volume/default binds
         (pe_sym("ArenaAttachAnchor1350"), bytes.fromhex("488b35c33ee40d")),  # original white default bind
         # r209: ArenaAttachAnchor1351 (084E5565, default-cell release in teardown) is stock again:
         # it releases the real texfamily records through 00C87990 (plain CPU, retire cuts).
         (pe_sym("GuardUnsupportedSecondaryExtentForAppSettings"), bytes.fromhex("488b05633a8407")),  # unported secondary extent branch
-        (pe_sym("ArenaAttachAnchor1353"), bytes.fromhex("e9b82c6a0c90909090")),  # queued frame compute
+        # r382: ArenaAttachAnchor1353 (0318D693, queued frame compute copies) is a native owner cut, no stamp.
         (pe_sym("ArenaAttachAnchor1354"), bytes.fromhex("e84029e7fc")),  # weak queue-selection callback
         (pe_sym("ArenaAttachAnchor1355"), bytes.fromhex("488b8d28ffffff")),  # unported marker completion
         (pe_sym("ArenaAttachAnchor1356"), bytes.fromhex("8b05a0de620b")),  # unported scheduler status arm
@@ -4833,8 +4861,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("load_startup_font_for_teardown"), bytes.fromhex("488b1df2c6ee05")),  # legacy font teardown
         (pe_sym("load_camera_trailing_record_for_context_constants"), bytes.fromhex("488d0d072da60c")),  # zero camera-mask constant binding
         (pe_sym("select_zero_camera_constant_record_for_reset"), bytes.fromhex("488d0d6af71e0d")),  # reset default camera binding
-        (pe_sym("UpdateCameraConstantBinding"), bytes.fromhex("554889e5")),  # camera context update entry
-        (pe_sym("ResetCameraAndDefaultConstantBinding"), bytes.fromhex("554889e5")),  # renderer context reset entry
+        # r415: UpdateCameraConstantBinding 0196D630 and ResetCameraAndDefaultConstantBinding 011E0630 are
+        # native entry cuts (attach_ps5_renderer_context_cuts.py), no stamp.
         (pe_sym("release_camera_trailing_record_on_teardown"), bytes.fromhex("e82d6de2fa")),  # legacy constant teardown
         (pe_sym("ArenaAttachAnchor1404"), bytes.fromhex("e928fdffff")),  # resumed legacy allocation failure
         (pe_sym("call_camera_owner_from_separate_site"), bytes.fromhex("e8cc21e103")),  # other camera initializer caller

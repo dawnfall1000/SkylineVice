@@ -1,0 +1,515 @@
+func	va	len	kind	cls	target	name	callee_class	detail	action
+06344070	06344132	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea rdi, [rip - 0x4a2fb19] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+06344070	06344139	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea r8, [rip - 0x4a2fb20] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+06344070	063441C5	7	GLOB	G-global	0x00011550	ReturnRetailOrderedUiRingSentinelMethod	game-core global	lea rdi, [rip - 0x6332c7c] ReturnRetailOrderedUiRingSentinelMethod	stays stock read
+06344070	06344283	7	GLOB	G-global	0x09E1F310		game-core global	lea r13, [rip + 0x3adb086] 	stays stock read
+06344070	06344290	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5bca0f1], 1 RetailTaaEnabled	stays stock read
+06344070	06344299	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5bca2b9] 	stays stock read
+06344070	063442C2	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06344070	063442DA	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rax, [rip + 0x8372caf] g_retailBootstrapSchedulerThreadRecord	stays stock read
+06344070	063442E5	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rcx, [rip + 0x5bc9fe4] g_TemporalAAEffect	stays stock read
+06344070	06344366	5	CALL	P4	sub_0 (weak cell 0x0A3E9CC0)	ThirdFinishWeakCell	weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	06344391	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06344070	063443A7	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	movzx eax, word ptr [rax + 0x1221e]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063443D9	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+06344070	063443F0	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+06344070	06344403	5	CALL	P5	0x260c120	260C120(self[283]) depth-stencil/stencil-ref publisher for type 60; writes ctx+0x1221E,+0x1221C?,+0x12218,+0x12228	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref via fs:-40	no owner
+06344070	0634442C	6	CALL		qword ptr [rax + 0x148]	vslot +0x148 (328) per-object setup hook	virtual call (game-core object vtable)		stays stock (indirect call through the proxy vtable; not a renderer ctx access)
+06344070	0634445B	5	CALL	P5	0x62f4fa0	62F4FA0(flag, 1, params) bit-0 frame-constant / depth-stencil state selector (ctx +0x1221E,+0x1221C dirty bits)	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref	no owner
+06344070	06344466	5	CALL	P5-mixed	0x31e420	31E420 DrawSceneCarriedModelCandidates(self, params) MD-4	MIXED game-core driver (reaches renderer)	DrawSceneCarriedModelCandidates | MIXED driver	S4 MD-4 thunk; no owner
+06344070	06344470	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06344070	0634449F	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a982e] 	stays stock read
+06344070	063444A6	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06344070	063444B7	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a9812] 	stays stock read
+06344070	063444E7	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rbx, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06344070	063444FD	7	GLOB	G-global	0x0A90E137		game-core global	lea rcx, [rip + 0x45c9c33] 	stays stock read
+06344070	06344504	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06344070	0634450E	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [rbx + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	0634451A	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [rbx + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344520	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov rax, qword ptr [rbx + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344527	6	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [rbx + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344535	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rbx + 0x123b0], rax	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344562	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06344070	0634458E	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	063445B3	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+06344070	063445C0	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	063445E5	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06344070	063445F0	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	063445FE	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a96cf] 	stays stock read
+06344070	06344609	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06344070	0634461A	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	06344628	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a96a1] 	stays stock read
+06344070	06344633	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06344070	06344644	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	06344656	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx ecx, byte ptr [rax - 0x144]	stays title-memory TLS access
+06344070	0634465D	7	GLOB	G-global	0x0BE85980	CascadeShadowSceneState	game-core global	lea rax, [rip + 0x5b4131c] CascadeShadowSceneState	stays stock read
+06344070	0634469E	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06344070	063446A5	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	cmp word ptr [rax + 0x1221e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063446B5	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [rax + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063446BD	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [rax + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063446C5	6	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [rax + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063446D5	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063446E2	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063446EC	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	cmp word ptr [rax + 0x12228], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344708	5	CALL	P4	sub_0 (weak cell 0x0A3E9CC0)	ThirdFinishWeakCell	weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	0634471A	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06344070	06344721	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	cmp word ptr [rax + 0x1221e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344730	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	mov word ptr [rax + 0x1221e], dx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344737	7	CTX	P8	ctx+0x1228E	u16 depth-stencil id shadow	ctx	cmp word ptr [rax + 0x1228e], dx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344748	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rdx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344755	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rcx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	06344760	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+06344070	0634476B	5	CALL	P5-mixed	0x31cde0	31CDE0 UpdateDrawableRenderThreadState(flagA, flagB)	MIXED game-core driver (reaches renderer)	UpdateDrawableRenderThreadState | 13 fs:-40 derefs; md5.rs library port exists but is not hooked	library port only (native_geometry/md5.rs), no ELF hook
+06344070	06344783	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06344070	06344797	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	mov word ptr [rax + 0x12228], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	0634479E	7	CTX	P8	ctx+0x123B2	byte 2 of dirty word (bit 21 = colour mask dirty)	ctx	or byte ptr [rax + 0x123b2], 0x20	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063447AA	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	mov word ptr [rax + 0x1221e], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063447B3	7	CTX	P8	ctx+0x1228E	u16 depth-stencil id shadow	ctx	cmp word ptr [rax + 0x1228e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063447C4	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063447D1	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06344070	063447DD	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	063447EB	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06344070	063447F9	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345080	06345094	7	GLOB	G-global	0x0A3E9FA8	slot___stack_chk_guard_a3e9fa8	game-core global	mov r10, qword ptr [rip + 0x40a4f0d] slot___stack_chk_guard_a3e9fa8	stays stock read
+06345080	06345111	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC8)	weak A3E9DC8	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345080	06345130	7	TLS	P6	fs:0-4868	TLS dword: branch input, 0 => treated as direct	tls	cmp dword ptr [rax - 0x1304], 0	stays title-memory TLS access
+06345080	0634516A	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea rdx, [rip - 0x4a30b51] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+06345080	0634517C	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea rsi, [rip - 0x4a30b63] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+06345080	0634523E	7	GLOB	G-global	0x00011550	ReturnRetailOrderedUiRingSentinelMethod	game-core global	lea rdx, [rip - 0x6333cf5] ReturnRetailOrderedUiRingSentinelMethod	stays stock read
+06345080	06345350	7	GLOB	G-global	0x09E1F310		game-core global	lea r15, [rip + 0x3ad9fb9] 	stays stock read
+06345080	06345364	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5bc901d], 1 RetailTaaEnabled	stays stock read
+06345080	0634536D	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5bc91e5] 	stays stock read
+06345080	06345396	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345080	063453AE	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rax, [rip + 0x8371bdb] g_retailBootstrapSchedulerThreadRecord	stays stock read
+06345080	063453B5	7	GLOB	G-global	0x0A3E9FA8	slot___stack_chk_guard_a3e9fa8	game-core global	mov r10, qword ptr [rip + 0x40a4bec] slot___stack_chk_guard_a3e9fa8	stays stock read
+06345080	063453C0	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rcx, [rip + 0x5bc8f09] g_TemporalAAEffect	stays stock read
+06345080	0634545B	8	GLOB	G-global	0x09C7CBC8		game-core global	vmulss xmm0, xmm0, dword ptr [rip + 0x3937765] 	stays stock read
+06345080	06345465	8	GLOB	G-global	0x0B3F55C4		game-core global	vmovss xmm0, dword ptr [rip + 0x50b0157] 	stays stock read
+06345080	06345484	5	CALL	G	0x31dc30	31DC30 EvaluateSceneVirtualRenderCandidate(self, self[299]&0xF, lod, self[291]bit8, xmm0 float) -> byte: nonzero = skip draw	game-core callee stays stock	EvaluateSceneVirtualRenderCandidate | 0 ctx; vslot+0xC8	stock
+06345080	06345535	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+06345080	0634554E	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+06345080	06345560	5	CALL	P5	0x260c120	260C120(self[283]) depth-stencil/stencil-ref publisher for type 60; writes ctx+0x1221E,+0x1221C?,+0x12218,+0x12228	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref via fs:-40	no owner
+06345080	063455A5	6	CALL		qword ptr [rax + 0x148]	vslot +0x148 (328) per-object setup hook	virtual call (game-core object vtable)		stays stock (indirect call through the proxy vtable; not a renderer ctx access)
+06345080	063455B2	9	GLOB	G-global	0x09C7A2DC	InitialAuxiliaryClearOne	game-core global	vbroadcastss xmm3, dword ptr [rip + 0x3934d21] InitialAuxiliaryClearOne	stays stock read
+06345080	0634561F	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345080	06345646	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rdi, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345080	06345662	5	CALL	P5	0x25fe830	25FE830 sub_25FE830(ctx=[fs:-40], a2=draw-constants source record, a3=float* matrix source) pushes a 56-byte record onto the ctx pending-record list (ctx+74112 cursor, ctx+74120 count) or tail-calls B6ABD0 if hook E639FB8 is replaced; NOT P3 UpdateCameraConstantBinding (that is 0196D630)	renderer entry (ctx/TLS deref) - native owner needed	 | 6 fs:-40 derefs; a3 chosen by caller as (a2+16 if (a2+16).ptr!=0 && u32@(a2+24)!=0 && u32@(a2+28)!=-1 else a2)	native owner needed (per-draw constants record into ctx list); no installer/crate owner
+06345080	06345697	5	CALL	P5-mixed	0x2d7a50	2D7A50 DrawDrawableModelPartsByLod(model, xform, params32, lod, ...,1) when flags==64	MIXED game-core driver (reaches renderer)	DrawDrawableModelPartsByLod | MIXED driver: 4612 lines, 12 ctx derefs, AGC callers	S4 MD lift family; no ELF owner
+06345080	063456BE	5	CALL	P5-mixed	0x2e88c0	2E88C0 ProcessDrawableModelVirtualOperation(model, xform, params, lod, lod2, 2) when flags==32	MIXED game-core driver (reaches renderer)	ProcessDrawableModelVirtualOperation | MIXED driver MD-1	S4 MD-1 entry thunk logs and skips; no owner
+06345080	063456E0	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC0)	weak A3E9DC0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345080	063456FC	7	TLS	P6	fs:0-3399	TLS byte: batched-submit flag (011D89B0 sets 1)	tls	cmp byte ptr [rax - 0xd47], 0	stays title-memory TLS access
+06345080	0634570F	5	CALL	P4	sub_0 (weak cell 0x0A3E9DB0)	weak A3E9DB0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345080	0634572B	7	TLS	P6	fs:0-3444	TLS dword: scope mode (2601860 writes 2*x+1; 03256CB0 writes 5; 40094A0 writes 0)	tls	cmp dword ptr [rax - 0xd74], 5	stays title-memory TLS access
+06345080	06345749	7	GLOB	G-global	0x0A398A78		game-core global	lea rax, [rip + 0x4053328] 	stays stock read
+06345080	06345762	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345080	06345784	5	CALL	G	0x329180	329180(model, &list, 1, &unk_A398A78 {1}, lod, lodidx, record) batched submit	game-core callee stays stock	 | 0 ctx directly; ->DrawModelGeometryWithShaderGroup	stock, renderer one hop down
+06345080	063457FF	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345080	0634581C	5	CALL	G	0x3235f0	3235F0 DrawDrawableLodWithRangeSetup(model, &{xform}[+matrix], lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableLodWithRangeSetup | 0 ctx directly; ->328120 DrawDrawableModelRange	stock, renderer one hop down
+06345080	0634583A	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345080	0634584B	5	CALL	P5	0x65524c0	65524C0(a1) writes ctx+0x1221E (word_A921C62) + stencil ref from C036A60[lane+thread]	renderer entry (ctx/TLS deref) - native owner needed	 | 2 ctx derefs	no owner
+06345080	06345854	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+06345080	0634585E	5	CALL	P5-mixed	0x31cde0	31CDE0 UpdateDrawableRenderThreadState(flagA, flagB)	MIXED game-core driver (reaches renderer)	UpdateDrawableRenderThreadState | 13 fs:-40 derefs; md5.rs library port exists but is not hooked	library port only (native_geometry/md5.rs), no ELF hook
+06345080	0634586B	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345080	063458DA	5	CALL	P5-mixed	0x65429d0	65429D0(model+32, model[+16], xform, matrix, lod, lodidx) alternate of 38B0000	MIXED game-core driver (reaches renderer)	 | calls 38B07D0	no owner
+06345080	063458E1	5	CALL	P5	0x38b01d0	38B01D0(0) frame-constant-source writer; ctx[+0x20]|=1<<40 only	renderer entry (ctx/TLS deref) - native owner needed	 | 6 ctx reads, 30 weak calls	docs list as cpu-replay candidate; no installer in tree
+06345080	0634591A	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345080	0634593B	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345080	06345962	5	CALL	P5-mixed	0x65429d0	65429D0(model+32, model[+16], xform, matrix, lod, lodidx) alternate of 38B0000	MIXED game-core driver (reaches renderer)	 | calls 38B07D0	no owner
+06345080	06345969	5	CALL	P5	0x38b01d0	38B01D0(0) frame-constant-source writer; ctx[+0x20]|=1<<40 only	renderer entry (ctx/TLS deref) - native owner needed	 | 6 ctx reads, 30 weak calls	docs list as cpu-replay candidate; no installer in tree
+06345080	06345983	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345080	0634598D	5	CALL	G	0x8f68a00	__stack_chk_fail (PLT)	game-core callee stays stock	plt___stack_chk_fail_8f68a00 | 	stock
+06345080	063459AA	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345080	063459D5	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+06345080	063459E2	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345080	06345A0D	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	06345A34	7	GLOB	G-global	0x0A3E9FA8	slot___stack_chk_guard_a3e9fa8	game-core global	mov rax, qword ptr [rip + 0x40a456d] slot___stack_chk_guard_a3e9fa8	stays stock read
+06345A20	06345BEC	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+06345A20	06345C1B	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea rdx, [rip - 0x4a31602] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+06345A20	06345C22	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea rsi, [rip - 0x4a31609] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+06345A20	06345CBB	7	GLOB	G-global	0x00011550	ReturnRetailOrderedUiRingSentinelMethod	game-core global	lea rdx, [rip - 0x6334772] ReturnRetailOrderedUiRingSentinelMethod	stays stock read
+06345A20	06345D0B	8	GLOB	G-global	0x09C7CBC8		game-core global	vmulss xmm0, xmm0, dword ptr [rip + 0x3936eb5] 	stays stock read
+06345A20	06345D15	8	GLOB	G-global	0x0B3F55C4		game-core global	vmovss xmm0, dword ptr [rip + 0x50af8a7] 	stays stock read
+06345A20	06345D2D	5	CALL	G	0x31dc30	31DC30 EvaluateSceneVirtualRenderCandidate(self, self[299]&0xF, lod, self[291]bit8, xmm0 float) -> byte: nonzero = skip draw	game-core callee stays stock	EvaluateSceneVirtualRenderCandidate | 0 ctx; vslot+0xC8	stock
+06345A20	06345D80	7	TLS	P6	fs:0-4808	TLS qword: camera-record callback cell (set to sub_6347B00 while scoped)	tls	mov rcx, qword ptr [rax - 0x12c8]	stays title-memory TLS access
+06345A20	06345D97	7	GLOB	G-global	0x06347B00		game-core global	lea rcx, [rip + 0x1d62] 	stays stock read
+06345A20	06345DA3	9	GLOB	G-global	0x09AAAED0	CameraProjectionOriginHalfwordShuffle	game-core global	vpshufb xmm1, xmm0, xmmword ptr [rip + 0x3765124] CameraProjectionOriginHalfwordShuffle	stays stock read
+06345A20	06345DBA	9	GLOB	G-global	0x09AABB80	CameraProjectionOriginScaleVector	game-core global	vfmadd132ps xmm1, xmm0, xmmword ptr [rip + 0x3765dbd] CameraProjectionOriginScaleVector	stays stock read
+06345A20	06345DD0	8	TLS	P6	fs:0-4560	TLS camera copy (ymm)	tls	vmovups ymmword ptr [rax - 0x11d0], ymm2	stays title-memory TLS access
+06345A20	06345DD8	7	TLS	P6	fs:0-4808	TLS qword: camera-record callback cell (set to sub_6347B00 while scoped)	tls	mov qword ptr [rax - 0x12c8], rcx	stays title-memory TLS access
+06345A20	06345DDF	8	TLS	P6	fs:0-4576	TLS camera copy (ymm)	tls	vmovups ymmword ptr [rax - 0x11e0], ymm0	stays title-memory TLS access
+06345A20	06345DE7	8	TLS	P6	fs:0-4528	TLS camera copy (xmm)	tls	vmovups xmmword ptr [rax - 0x11b0], xmm1	stays title-memory TLS access
+06345A20	06345E11	5	CALL	P4	sub_0 (weak cell 0x0A3E9CC0)	ThirdFinishWeakCell	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06345E2F	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	06345E36	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	movzx eax, word ptr [rax + 0x1221e]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06345E78	7	GLOB	G-global	0x0E758078		game-core global	mov rcx, qword ptr [rip + 0x84121f9] 	stays stock read
+06345A20	06345E94	7	GLOB	G-global	0x0E758058		game-core global	mov rcx, qword ptr [rip + 0x84121bd] 	stays stock read
+06345A20	06345EA0	7	GLOB	G-global	0x0E758060		game-core global	imul eax, dword ptr [rip + 0x84121b9] 	stays stock read
+06345A20	06345EB6	5	CALL	G	0x1f1e950	1F1E950(obj from handle table E758058 by (self+256 &0x3FFFFF), a5=params, &flag) -> state code (default 3), flag bit0 => skip draw	game-core callee stays stock	 | 0 ctx	stock
+06345A20	06345F18	5	CALL	P4	sub_0 (weak cell 0x0A3E9E38)	weak A3E9E38	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06345F39	8	TLS	P6	fs:0-232	TLS qword (scope saved cell)	tls	cmp qword ptr [rax - 0xe8], 0	stays title-memory TLS access
+06345A20	06345F62	7	GLOB	G-global	0x09E1F310		game-core global	lea r14, [rip + 0x3ad93a7] 	stays stock read
+06345A20	06345F6F	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5bc8412], 1 RetailTaaEnabled	stays stock read
+06345A20	06345F78	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5bc85da] 	stays stock read
+06345A20	06345FA1	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	06345FB9	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rax, [rip + 0x8370fd0] g_retailBootstrapSchedulerThreadRecord	stays stock read
+06345A20	06345FC4	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rcx, [rip + 0x5bc8305] g_TemporalAAEffect	stays stock read
+06345A20	06346072	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+06345A20	0634608B	5	CALL	P5	0x260c120	260C120(self[283]) depth-stencil/stencil-ref publisher for type 60; writes ctx+0x1221E,+0x1221C?,+0x12218,+0x12228	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref via fs:-40	no owner
+06345A20	063460C5	5	CALL	P5-mixed	0x2e0f30	2E0F30 DrawDrawableModelPassGeometries(drawable, rec=a5, rec2=a6, lod, lodidx)	MIXED game-core driver (reaches renderer)	DrawDrawableModelPassGeometries_2E0F30 | not-inlined sibling of 2E88C0; 32 flag-ish ctx matches	no owner (lift_table G)
+06345A20	063460E5	7	TLS	P6	fs:0-4808	TLS qword: camera-record callback cell (set to sub_6347B00 while scoped)	tls	mov qword ptr [rax - 0x12c8], rcx	stays title-memory TLS access
+06345A20	06346103	11	TLS	P6	fs:0-2744	TLS qword cleared at scope exit	tls	mov qword ptr [rax - 0xab8], 0	stays title-memory TLS access
+06345A20	0634610E	6	TLS	P6	fs:0-4816	TLS dword: scheduler list-select (000AF2A0 loop variant)	tls	mov dword ptr [rax - 0x12d0], edx	stays title-memory TLS access
+06345A20	06346127	5	CALL	P4	sub_0 (weak cell 0x0A3E9CC0)	ThirdFinishWeakCell	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	0634613F	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	06346146	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	cmp word ptr [rax + 0x1221e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06346158	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	mov word ptr [rax + 0x1221e], dx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634615F	7	CTX	P8	ctx+0x1228E	u16 depth-stencil id shadow	ctx	cmp word ptr [rax + 0x1228e], dx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06346170	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rdx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634617D	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rcx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634618E	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+06345A20	063461A6	5	CALL	P5-mixed	0x31cde0	31CDE0 UpdateDrawableRenderThreadState(flagA, flagB)	MIXED game-core driver (reaches renderer)	UpdateDrawableRenderThreadState | 13 fs:-40 derefs; md5.rs library port exists but is not hooked	library port only (native_geometry/md5.rs), no ELF hook
+06345A20	063461AB	7	GLOB	G-global	0x0A3E9FA8	slot___stack_chk_guard_a3e9fa8	game-core global	mov rax, qword ptr [rip + 0x40a3df6] slot___stack_chk_guard_a3e9fa8	stays stock read
+06345A20	06346249	7	GLOB	G-global	0x09E1F310		game-core global	lea r14, [rip + 0x3ad90c0] 	stays stock read
+06345A20	0634625C	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5bc8125], 1 RetailTaaEnabled	stays stock read
+06345A20	06346269	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5bc82e9] 	stays stock read
+06345A20	0634628B	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	063462A3	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rax, [rip + 0x8370ce6] g_retailBootstrapSchedulerThreadRecord	stays stock read
+06345A20	063462B5	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rcx, [rip + 0x5bc8014] g_TemporalAAEffect	stays stock read
+06345A20	06346322	7	GLOB	G-global	0x09E1F310		game-core global	lea r15, [rip + 0x3ad8fe7] 	stays stock read
+06345A20	06346333	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5bc804e], 1 RetailTaaEnabled	stays stock read
+06345A20	06346340	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5bc8212] 	stays stock read
+06345A20	06346362	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	0634637A	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rax, [rip + 0x8370c0f] g_retailBootstrapSchedulerThreadRecord	stays stock read
+06345A20	06346385	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rcx, [rip + 0x5bc7f44] g_TemporalAAEffect	stays stock read
+06345A20	063463BA	7	GLOB	G-global	0x0BED0A50		game-core global	movsxd rcx, dword ptr [rip + 0x5b8a68f] 	stays stock read
+06345A20	063463C1	7	GLOB	G-global	0x0BE85980	CascadeShadowSceneState	game-core global	lea rax, [rip + 0x5b3f5b8] CascadeShadowSceneState	stays stock read
+06345A20	06346408	7	GLOB	G-global	0x09E1F310		game-core global	lea r14, [rip + 0x3ad8f01] 	stays stock read
+06345A20	06346415	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5bc7f6c], 1 RetailTaaEnabled	stays stock read
+06345A20	0634641E	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5bc8134] 	stays stock read
+06345A20	06346447	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	0634645F	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rax, [rip + 0x8370b2a] g_retailBootstrapSchedulerThreadRecord	stays stock read
+06345A20	0634646A	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rcx, [rip + 0x5bc7e5f] g_TemporalAAEffect	stays stock read
+06345A20	063464D5	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+06345A20	063464EE	5	CALL	P5	0x260c120	260C120(self[283]) depth-stencil/stencil-ref publisher for type 60; writes ctx+0x1221E,+0x1221C?,+0x12218,+0x12228	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref via fs:-40	no owner
+06345A20	06346528	5	CALL	P5	0x62f4fa0	62F4FA0(flag, 1, params) bit-0 frame-constant / depth-stencil state selector (ctx +0x1221E,+0x1221C dirty bits)	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref	no owner
+06345A20	0634654D	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	0634655A	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea r14, [rip + 0x50a7773] 	stays stock read
+06345A20	06346574	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06346586	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a7743] 	stays stock read
+06345A20	063465B6	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov r14, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	063465CC	7	GLOB	G-global	0x0A90E137		game-core global	lea rcx, [rip + 0x45c7b64] 	stays stock read
+06345A20	063465D3	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	063465DD	7	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [r14 + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063465EA	7	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [r14 + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063465F1	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov rax, qword ptr [r14 + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063465F8	7	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [r14 + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634660B	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [r14 + 0x123b0], rax	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06346621	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC0)	weak A3E9DC0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346633	7	TLS	P6	fs:0-3399	TLS byte: batched-submit flag (011D89B0 sets 1)	tls	cmp byte ptr [rax - 0xd47], 0	stays title-memory TLS access
+06345A20	06346646	5	CALL	P4	sub_0 (weak cell 0x0A3E9DB0)	weak A3E9DB0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346658	7	TLS	P6	fs:0-3444	TLS dword: scope mode (2601860 writes 2*x+1; 03256CB0 writes 5; 40094A0 writes 0)	tls	cmp dword ptr [rax - 0xd74], 5	stays title-memory TLS access
+06345A20	06346674	7	GLOB	G-global	0x0A398A78		game-core global	lea rcx, [rip + 0x40523fd] 	stays stock read
+06345A20	06346691	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	063466B4	5	CALL	G	0x329690	329690(model, &{xform,matrix}, &unk_A398A78, lod, lodidx, record)	game-core callee stays stock	 | 0 ctx directly; ->2EB080,84E2CB0	stock, renderer one hop down
+06345A20	063466FD	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+06345A20	06346730	5	CALL	P5	0x62f4fa0	62F4FA0(flag, 1, params) bit-0 frame-constant / depth-stencil state selector (ctx +0x1221E,+0x1221C dirty bits)	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref	no owner
+06345A20	06346755	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	06346771	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a755c] 	stays stock read
+06345A20	06346778	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06346789	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a7540] 	stays stock read
+06345A20	063467B9	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rbx, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	063467CF	7	GLOB	G-global	0x0A90E137		game-core global	lea rcx, [rip + 0x45c7961] 	stays stock read
+06345A20	063467D6	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	063467E0	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [rbx + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063467EC	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [rbx + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063467F2	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov rax, qword ptr [rbx + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063467F9	6	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [rbx + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634680B	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rbx + 0x123b0], rax	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06346850	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+06345A20	06346869	5	CALL	P5	0x260c120	260C120(self[283]) depth-stencil/stencil-ref publisher for type 60; writes ctx+0x1221E,+0x1221C?,+0x12218,+0x12228	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref via fs:-40	no owner
+06345A20	063468B4	5	CALL	P5	0x62f4fa0	62F4FA0(flag, 1, params) bit-0 frame-constant / depth-stencil state selector (ctx +0x1221E,+0x1221C dirty bits)	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref	no owner
+06345A20	063468D9	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	063468F5	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a73d8] 	stays stock read
+06345A20	063468FC	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	0634690D	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a73bc] 	stays stock read
+06345A20	0634693D	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov r14, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	06346953	7	GLOB	G-global	0x0A90E137		game-core global	lea rcx, [rip + 0x45c77dd] 	stays stock read
+06345A20	0634695A	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06346964	7	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [r14 + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06346971	7	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [r14 + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06346978	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov rax, qword ptr [r14 + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634697F	7	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [r14 + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06346992	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [r14 + 0x123b0], rax	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063469B7	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC0)	weak A3E9DC0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063469C9	7	TLS	P6	fs:0-3399	TLS byte: batched-submit flag (011D89B0 sets 1)	tls	cmp byte ptr [rax - 0xd47], 0	stays title-memory TLS access
+06345A20	063469DC	5	CALL	P4	sub_0 (weak cell 0x0A3E9DB0)	weak A3E9DB0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063469EE	7	TLS	P6	fs:0-3444	TLS dword: scope mode (2601860 writes 2*x+1; 03256CB0 writes 5; 40094A0 writes 0)	tls	cmp dword ptr [rax - 0xd74], 5	stays title-memory TLS access
+06345A20	06346A0A	7	GLOB	G-global	0x0A398A78		game-core global	lea rcx, [rip + 0x4052067] 	stays stock read
+06345A20	06346A27	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	06346A43	5	CALL	G	0x329690	329690(model, &{xform,matrix}, &unk_A398A78, lod, lodidx, record)	game-core callee stays stock	 | 0 ctx directly; ->2EB080,84E2CB0	stock, renderer one hop down
+06345A20	06346A57	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC0)	weak A3E9DC0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346A69	7	TLS	P6	fs:0-3399	TLS byte: batched-submit flag (011D89B0 sets 1)	tls	cmp byte ptr [rax - 0xd47], 0	stays title-memory TLS access
+06345A20	06346A7C	5	CALL	P4	sub_0 (weak cell 0x0A3E9DB0)	weak A3E9DB0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346A8E	7	TLS	P6	fs:0-3444	TLS dword: scope mode (2601860 writes 2*x+1; 03256CB0 writes 5; 40094A0 writes 0)	tls	cmp dword ptr [rax - 0xd74], 5	stays title-memory TLS access
+06345A20	06346AAA	7	GLOB	G-global	0x0A398A78		game-core global	lea rcx, [rip + 0x4051fc7] 	stays stock read
+06345A20	06346AC7	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	06346AE3	5	CALL	G	0x329690	329690(model, &{xform,matrix}, &unk_A398A78, lod, lodidx, record)	game-core callee stays stock	 | 0 ctx directly; ->2EB080,84E2CB0	stock, renderer one hop down
+06345A20	06346B32	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	06346B57	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	06346BAA	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	06346BCF	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	06346C1B	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	06346C40	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	06346C56	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06346C76	5	CALL	P5-mixed	0x2e0f30	2E0F30 DrawDrawableModelPassGeometries(drawable, rec=a5, rec2=a6, lod, lodidx)	MIXED game-core driver (reaches renderer)	DrawDrawableModelPassGeometries_2E0F30 | not-inlined sibling of 2E88C0; 32 flag-ish ctx matches	no owner (lift_table G)
+06345A20	06346C83	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06346CCC	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06346D15	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06346D5E	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06346D93	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06346DE3	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06346E03	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06346E13	5	CALL	G	0x8f68a00	__stack_chk_fail (PLT)	game-core callee stays stock	plt___stack_chk_fail_8f68a00 | 	stock
+06345A20	06346E49	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06346E6F	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06346E87	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06346EA0	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06346EC5	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06346ED2	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06346EEB	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06346F11	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06346F1F	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06346F29	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346F43	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346F61	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+06345A20	06346F6E	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346F8C	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	06346F97	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346FA9	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+06345A20	06346FB6	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346FC8	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	06346FD3	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06346FE5	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06346FF7	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347005	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a6cc4] 	stays stock read
+06345A20	06347010	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06347021	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347033	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx ecx, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	0634703A	7	GLOB	G-global	0x0BE85980	CascadeShadowSceneState	game-core global	lea rax, [rip + 0x5b3e93f] CascadeShadowSceneState	stays stock read
+06345A20	0634707C	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	06347083	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	cmp word ptr [rax + 0x1221e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347094	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [rax + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634709C	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [rax + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063470A4	6	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [rax + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063470B4	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063470C1	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063470CC	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	cmp word ptr [rax + 0x12228], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063470DE	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06347128	8	GLOB	G-global	0x09C7CBC8		game-core global	vmulss xmm0, xmm0, dword ptr [rip + 0x3935a98] 	stays stock read
+06345A20	06347132	8	GLOB	G-global	0x0B3F55C4		game-core global	vmovss xmm0, dword ptr [rip + 0x50ae48a] 	stays stock read
+06345A20	0634714A	5	CALL	G	0x31dc30	31DC30 EvaluateSceneVirtualRenderCandidate(self, self[299]&0xF, lod, self[291]bit8, xmm0 float) -> byte: nonzero = skip draw	game-core callee stays stock	EvaluateSceneVirtualRenderCandidate | 0 ctx; vslot+0xC8	stock
+06345A20	06347167	7	GLOB	G-global	0x09E1F310		game-core global	lea r15, [rip + 0x3ad81a2] 	stays stock read
+06345A20	06347178	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5bc7209], 1 RetailTaaEnabled	stays stock read
+06345A20	06347185	6	GLOB	G-global	0x0BF0E558		game-core global	mov edx, dword ptr [rip + 0x5bc73cd] 	stays stock read
+06345A20	063471A7	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov ecx, dword ptr [rcx - 0xf0]	stays title-memory TLS access
+06345A20	063471C1	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rcx, [rip + 0x836fdc8] g_retailBootstrapSchedulerThreadRecord	stays stock read
+06345A20	063471D3	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rdx, [rip + 0x5bc70f6] g_TemporalAAEffect	stays stock read
+06345A20	06347230	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+06345A20	06347249	5	CALL	P5	0x260c120	260C120(self[283]) depth-stencil/stencil-ref publisher for type 60; writes ctx+0x1221E,+0x1221C?,+0x12218,+0x12228	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref via fs:-40	no owner
+06345A20	06347286	5	CALL	P5	0x62f4fa0	62F4FA0(flag, 1, params) bit-0 frame-constant / depth-stencil state selector (ctx +0x1221E,+0x1221C dirty bits)	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref	no owner
+06345A20	063472AB	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	063472C7	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a6a06] 	stays stock read
+06345A20	063472CE	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	063472DF	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a69ea] 	stays stock read
+06345A20	0634730F	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov r14, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	06347325	7	GLOB	G-global	0x0A90E137		game-core global	lea rcx, [rip + 0x45c6e0b] 	stays stock read
+06345A20	0634732C	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06347336	7	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [r14 + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347343	7	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [r14 + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634734A	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov rax, qword ptr [r14 + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347351	7	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [r14 + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347364	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [r14 + 0x123b0], rax	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634737A	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC0)	weak A3E9DC0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	0634738C	7	TLS	P6	fs:0-3399	TLS byte: batched-submit flag (011D89B0 sets 1)	tls	cmp byte ptr [rax - 0xd47], 0	stays title-memory TLS access
+06345A20	0634739F	5	CALL	P4	sub_0 (weak cell 0x0A3E9DB0)	weak A3E9DB0	weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063473B1	7	TLS	P6	fs:0-3444	TLS dword: scope mode (2601860 writes 2*x+1; 03256CB0 writes 5; 40094A0 writes 0)	tls	cmp dword ptr [rax - 0xd74], 5	stays title-memory TLS access
+06345A20	063473C9	7	GLOB	G-global	0x0A398A78		game-core global	lea rcx, [rip + 0x40516a8] 	stays stock read
+06345A20	063473E6	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	06347402	5	CALL	G	0x329690	329690(model, &{xform,matrix}, &unk_A398A78, lod, lodidx, record)	game-core callee stays stock	 | 0 ctx directly; ->2EB080,84E2CB0	stock, renderer one hop down
+06345A20	06347443	5	CALL	G	0x31e100	31E100 LookupSceneObjectRenderRecord() -> record ptr (arg to draw helper)	game-core callee stays stock	LookupSceneObjectRenderRecord | 0 ctx	stock
+06345A20	06347468	5	CALL	G	0x322d80	322D80 DrawDrawableModelLod(model, xform, params32 rec2, lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableModelLod | 0 ctx directly; reaches 2EB080/DrawModelGeometryByMaterialSelection	stock but reaches renderer one hop down
+06345A20	063474AD	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06347528	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06347552	5	CALL	P5	0x2601860	"2601860(self, params, bit23(self[291]), 0) scope BEGIN: returns bool ""scope opened""; sets TLS -3444/-3440/-3428/-232 and ctx state; pairs with 40094A0"	renderer entry (ctx/TLS deref) - native owner needed	 | TLS+ctx; vslot +248 of self	no owner (S4 lift would own it)
+06345A20	06347578	5	CALL	P5-mixed	0x38b0000	38B0000(model, model[+16], xform, matrix, lod, lodidx) scene draw (lod0 type S branch)	MIXED game-core driver (reaches renderer)	 | ctx-free itself; calls 38B07D0 (ctx deref unguarded) and 38B01D0	S6/docs: skipped today; no owner
+06345A20	06347586	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06347593	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063475A4	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rcx - 0xf0], 6	stays title-memory TLS access
+06345A20	063475B1	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063475C2	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov ecx, dword ptr [rcx - 0xf0]	stays title-memory TLS access
+06345A20	063475CD	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063475DB	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a66f2] 	stays stock read
+06345A20	063475E2	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	063475F3	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347601	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a66c8] 	stays stock read
+06345A20	06347608	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06347619	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347627	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx ecx, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	0634762E	7	GLOB	G-global	0x0BE85980	CascadeShadowSceneState	game-core global	lea rax, [rip + 0x5b3e34b] CascadeShadowSceneState	stays stock read
+06345A20	06347670	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	06347677	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	cmp word ptr [rax + 0x1221e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347684	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [rax + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634768C	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [rax + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347694	6	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [rax + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063476A4	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063476B1	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063476BC	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	cmp word ptr [rax + 0x12228], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063476C9	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	063476DC	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	mov word ptr [rax + 0x12228], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063476E3	7	CTX	P8	ctx+0x123B2	byte 2 of dirty word (bit 21 = colour mask dirty)	ctx	or byte ptr [rax + 0x123b2], 0x20	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063476EC	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	mov word ptr [rax + 0x1221e], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063476F5	7	CTX	P8	ctx+0x1228E	u16 depth-stencil id shadow	ctx	cmp word ptr [rax + 0x1228e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347706	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347713	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634772C	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	0634774A	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+06345A20	06347757	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347775	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	06347789	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063477A7	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+06345A20	063477B4	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063477D2	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+06345A20	063477DD	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063477EB	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063477F9	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347803	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	0634780D	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	0634781B	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a64b2] 	stays stock read
+06345A20	06347822	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06347833	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347841	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a6488] 	stays stock read
+06345A20	06347848	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	06347859	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347867	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx ecx, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	0634786E	7	GLOB	G-global	0x0BE85980	CascadeShadowSceneState	game-core global	lea rax, [rip + 0x5b3e10b] CascadeShadowSceneState	stays stock read
+06345A20	063478AB	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	063478B2	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	cmp word ptr [rax + 0x1221e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063478BE	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [rax + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063478C6	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [rax + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063478CE	6	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [rax + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063478DE	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063478EB	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	063478F5	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	cmp word ptr [rax + 0x12228], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347903	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06347913	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	mov word ptr [rax + 0x12228], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634791A	7	CTX	P8	ctx+0x123B2	byte 2 of dirty word (bit 21 = colour mask dirty)	ctx	or byte ptr [rax + 0x123b2], 0x20	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347923	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	mov word ptr [rax + 0x1221e], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634792C	7	CTX	P8	ctx+0x1228E	u16 depth-stencil id shadow	ctx	cmp word ptr [rax + 0x1228e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634793D	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	0634794A	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347956	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347964	7	GLOB	G-global	0x0B3EDCD4		game-core global	lea rcx, [rip + 0x50a6369] 	stays stock read
+06345A20	0634796B	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	0634797C	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	0634798A	7	GLOB	G-global	0x0B3EDCD0		game-core global	lea rcx, [rip + 0x50a633f] 	stays stock read
+06345A20	06347991	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx eax, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	063479A2	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	063479B0	7	TLS	P6	fs:0-324	thread/lane index byte	tls	movzx ecx, byte ptr [rax - 0x144]	stays title-memory TLS access
+06345A20	063479B7	7	GLOB	G-global	0x0BE85980	CascadeShadowSceneState	game-core global	lea rax, [rip + 0x5b3dfc2] CascadeShadowSceneState	stays stock read
+06345A20	063479F9	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rax, qword ptr [rax - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+06345A20	06347A00	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	cmp word ptr [rax + 0x1221e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A0D	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	cmp byte ptr [rax + 0x1221c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A15	6	CTX	P8	ctx+0x1221C	u8 raster state id	ctx	mov byte ptr [rax + 0x1221c], cl	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A1D	6	CTX	P8	ctx+0x1228C	u8 raster id shadow (last submitted)	ctx	cmp byte ptr [rax + 0x1228c], cl	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A2D	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A3A	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A45	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	cmp word ptr [rax + 0x12228], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A52	5	CALL	P5	0x40094a0	40094A0() scope END (conditional on 2601860 return); restores TLS cells and ctx state ids	renderer entry (ctx/TLS deref) - native owner needed	 | TLS shim at entry (9 bytes) - do not entry-cut	no owner
+06345A20	06347A62	7	CTX	P8	ctx+0x12228	u16 colour-write mask id	ctx	mov word ptr [rax + 0x12228], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A69	7	CTX	P8	ctx+0x123B2	byte 2 of dirty word (bit 21 = colour mask dirty)	ctx	or byte ptr [rax + 0x123b2], 0x20	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A72	7	CTX	P8	ctx+0x1221E	u16 depth-stencil state id	ctx	mov word ptr [rax + 0x1221e], cx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A7B	7	CTX	P8	ctx+0x1228E	u16 depth-stencil id shadow	ctx	cmp word ptr [rax + 0x1228e], cx	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A8C	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	and rcx, qword ptr [rax + 0x123b0]	read/compare - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347A99	7	CTX	P8	ctx+0x123B0	u64 ctx dirty word	ctx	mov qword ptr [rax + 0x123b0], rdx	write - native: forward value to lane state setter (raster/DS/colour mask); dirty bits not needed
+06345A20	06347AA5	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347AB3	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347ABD	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347AC7	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347AD1	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347ADB	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347AE5	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+06345A20	06347AEF	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A7984	7	GLOB	G-global	0x0A3E9FA8	slot___stack_chk_guard_a3e9fa8	game-core global	mov r12, qword ptr [rip + 0x404261d] slot___stack_chk_guard_a3e9fa8	stays stock read
+063A7970	063A7A08	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC8)	weak A3E9DC8	weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A7A19	7	TLS	P6	fs:0-4868	TLS dword: branch input, 0 => treated as direct	tls	cmp dword ptr [rax - 0x1304], 0	stays title-memory TLS access
+063A7970	063A7A64	6	CALL		qword ptr [rax + 0x80]	vslot +0x80 (pre-draw, self vslot16)	virtual call (game-core object vtable)		stays stock (indirect call through the proxy vtable; not a renderer ctx access)
+063A7970	063A7AE5	7	GLOB	G-global	0x0E799688		game-core global	mov rdi, qword ptr [rip + 0x83f1b9c] 	stays stock read
+063A7970	063A7B06	7	GLOB	G-global	0x0E799668		game-core global	mov rsi, qword ptr [rip + 0x83f1b5b] 	stays stock read
+063A7970	063A7B16	6	GLOB	G-global	0x0E799670		game-core global	mov edi, dword ptr [rip + 0x83f1b54] 	stays stock read
+063A7970	063A7C16	7	GLOB	G-global	0x0E7925F0		game-core global	mov rdi, qword ptr [rip + 0x83ea9d3] 	stays stock read
+063A7970	063A7C33	7	GLOB	G-global	0x0E7925D0		game-core global	mov rsi, qword ptr [rip + 0x83ea996] 	stays stock read
+063A7970	063A7C3F	6	GLOB	G-global	0x0E7925D8		game-core global	mov edi, dword ptr [rip + 0x83ea993] 	stays stock read
+063A7970	063A7CA6	5	CALL	P5	0x6343260	6343260(count=[a1+1696]+28, array=[a1+1696]+32, index) publishes transient shader-constant records via PublishTransientShaderConstantRecord(ctx,...)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref; interlocked-or on RendererFrameEpoch tables D796508/B9AD750	no owner
+063A7970	063A7CFD	7	GLOB	G-global	0x0A3E9FA8	slot___stack_chk_guard_a3e9fa8	game-core global	mov rcx, qword ptr [rip + 0x40422a4] slot___stack_chk_guard_a3e9fa8	stays stock read
+063A7970	063A7D33	2	CALL		rax				
+063A7970	063A7D54	7	GLOB	G-global	0x09E1F310		game-core global	lea r14, [rip + 0x3a775b5] 	stays stock read
+063A7970	063A7D5E	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5b66623], 1 RetailTaaEnabled	stays stock read
+063A7970	063A7D67	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5b667eb] 	stays stock read
+063A7970	063A7D94	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+063A7970	063A7DAC	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rax, [rip + 0x830f1dd] g_retailBootstrapSchedulerThreadRecord	stays stock read
+063A7970	063A7DB7	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rcx, [rip + 0x5b66512] g_TemporalAAEffect	stays stock read
+063A7970	063A7EEB	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC8)	weak A3E9DC8	weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A7F07	7	TLS	P6	fs:0-4868	TLS dword: branch input, 0 => treated as direct	tls	cmp dword ptr [rax - 0x1304], 0	stays title-memory TLS access
+063A7970	063A7F7D	8	GLOB	G-global	0x09C7D1A4		game-core global	vmulss xmm0, xmm0, dword ptr [rip + 0x38d521f] 	stays stock read
+063A7970	063A7F8B	5	CALL	G	0x8f68980	sincosf (PLT)	game-core callee stays stock	plt_sincosf_8f68980 | 	stock libc
+063A7970	063A7F90	8	GLOB	G-global	0x09C7CE10		game-core global	vmovss xmm0, dword ptr [rip + 0x38d4e78] 	stays stock read
+063A7970	063A8087	7	GLOB	G-global	0x09E1F310		game-core global	lea rcx, [rip + 0x3a77282] 	stays stock read
+063A7970	063A8094	7	GLOB	G-global	0x0BF0E388	RetailTaaEnabled	game-core global	cmp byte ptr [rip + 0x5b662ed], 1 RetailTaaEnabled	stays stock read
+063A7970	063A809D	6	GLOB	G-global	0x0BF0E558		game-core global	mov ecx, dword ptr [rip + 0x5b664b5] 	stays stock read
+063A7970	063A80BF	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+063A7970	063A80D7	7	GLOB	G-global	0x0E6B6F90	g_retailBootstrapSchedulerThreadRecord	game-core global	lea rdx, [rip + 0x830eeb2] g_retailBootstrapSchedulerThreadRecord	stays stock read
+063A7970	063A80E5	7	GLOB	G-global	0x0BF0E2D0	g_TemporalAAEffect	game-core global	lea rdx, [rip + 0x5b661e4] g_TemporalAAEffect	stays stock read
+063A7970	063A80FA	7	GLOB	G-global	0x09E1F310		game-core global	lea rdx, [rip + 0x3a7720f] 	stays stock read
+063A7970	063A8166	7	GLOB	G-global	0x0E799688		game-core global	mov r8, qword ptr [rip + 0x83f151b] 	stays stock read
+063A7970	063A818D	7	GLOB	G-global	0x0E799668		game-core global	mov rdi, qword ptr [rip + 0x83f14d4] 	stays stock read
+063A7970	063A819D	7	GLOB	G-global	0x0E799670		game-core global	mov r8d, dword ptr [rip + 0x83f14cc] 	stays stock read
+063A7970	063A81C7	7	GLOB	G-global	0x0E7925F0		game-core global	mov r8, qword ptr [rip + 0x83ea422] 	stays stock read
+063A7970	063A81EE	7	GLOB	G-global	0x0E7925D0		game-core global	mov rdi, qword ptr [rip + 0x83ea3db] 	stays stock read
+063A7970	063A81FE	7	GLOB	G-global	0x0E7925D8		game-core global	mov r8d, dword ptr [rip + 0x83ea3d3] 	stays stock read
+063A7970	063A8240	5	CALL	P5	0x6343260	6343260(count=[a1+1696]+28, array=[a1+1696]+32, index) publishes transient shader-constant records via PublishTransientShaderConstantRecord(ctx,...)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref; interlocked-or on RendererFrameEpoch tables D796508/B9AD750	no owner
+063A7970	063A829E	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea rdx, [rip - 0x4a93c85] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+063A7970	063A82A5	7	GLOB	G-global	0x01914620	CompleteRetailMetadataStoreStreamingRecord	game-core global	lea rsi, [rip - 0x4a93c8c] CompleteRetailMetadataStoreStreamingRecord	stays stock read
+063A7970	063A8327	7	GLOB	G-global	0x00011550	ReturnRetailOrderedUiRingSentinelMethod	game-core global	lea rdx, [rip - 0x6396dde] ReturnRetailOrderedUiRingSentinelMethod	stays stock read
+063A7970	063A8358	5	CALL	G	0x31dc30	31DC30 EvaluateSceneVirtualRenderCandidate(self, self[299]&0xF, lod, self[291]bit8, xmm0 float) -> byte: nonzero = skip draw	game-core callee stays stock	EvaluateSceneVirtualRenderCandidate | 0 ctx; vslot+0xC8	stock
+063A7970	063A83B9	5	CALL	P5	0x2606350	2606350 pass/phase state publisher(a1=isNotQ&&(flags&0x1C)==0, a2=row, a3=isQ, a4=invert, a5=row^invert, a6=compact, a7=(type==60&&self[291]&0x8000), a8=halfword-sel)	renderer entry (ctx/TLS deref) - native owner needed	 | 2462-line TLS/ctx phase-constant publisher (18 fs:-40 derefs)	"native owner needed (S6 phase boundary constants, ""proposed only""); none in tree"
+063A7970	063A83D2	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+063A7970	063A83EF	5	CALL	P5	0x260c740	260C740(bit2 of self[291], 0x1FFF) camera-basis producer	renderer entry (ctx/TLS deref) - native owner needed	 | ctx derefs (12)	no owner (S6 proposed only)
+063A7970	063A83F7	5	CALL	P5	0x6556540	6556540(index=lane i, xmm0) per-index constant publisher	renderer entry (ctx/TLS deref) - native owner needed	 | 6 ctx derefs	no owner
+063A7970	063A83FC	5	CALL	P5	0x2603d00	2603D00() bit-zero SIMD payload publication	renderer entry (ctx/TLS deref) - native owner needed	 | 6 ctx derefs	no owner (S6 proposed only)
+063A7970	063A8418	5	CALL	P5	0x260c120	260C120(self[283]) depth-stencil/stencil-ref publisher for type 60; writes ctx+0x1221E,+0x1221C?,+0x12218,+0x12228	renderer entry (ctx/TLS deref) - native owner needed	 | ctx deref via fs:-40	no owner
+063A7970	063A8490	5	CALL	P4	sub_0 (weak cell 0x0A3E9CC0)	ThirdFinishWeakCell	weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A84B3	7	TLS	ctx-load	fs:0-40	renderer ctx pointer (fs:0-0x28)	tls	mov rdi, qword ptr [rcx - 0x28]	ctx pointer load: native has ctx=NULL; only deref sites below matter
+063A7970	063A84D7	5	CALL	P5	0x25fe830	25FE830 sub_25FE830(ctx=[fs:-40], a2=draw-constants source record, a3=float* matrix source) pushes a 56-byte record onto the ctx pending-record list (ctx+74112 cursor, ctx+74120 count) or tail-calls B6ABD0 if hook E639FB8 is replaced; NOT P3 UpdateCameraConstantBinding (that is 0196D630)	renderer entry (ctx/TLS deref) - native owner needed	 | 6 fs:-40 derefs; a3 chosen by caller as (a2+16 if (a2+16).ptr!=0 && u32@(a2+24)!=0 && u32@(a2+28)!=-1 else a2)	native owner needed (per-draw constants record into ctx list); no installer/crate owner
+063A7970	063A8502	5	CALL	P5-mixed	0x323740	323740 PrepareDrawableRelatedRenderThreadState(...)	MIXED game-core driver (reaches renderer)	PrepareDrawableRelatedRenderThreadState | 10 ctx derefs; md5.rs library port	library port only
+063A7970	063A8538	5	CALL	P5-mixed	0x2d7a50	2D7A50 DrawDrawableModelPartsByLod(model, xform, params32, lod, ...,1) when flags==64	MIXED game-core driver (reaches renderer)	DrawDrawableModelPartsByLod | MIXED driver: 4612 lines, 12 ctx derefs, AGC callers	S4 MD lift family; no ELF owner
+063A7970	063A8563	5	CALL	P5-mixed	0x2e88c0	2E88C0 ProcessDrawableModelVirtualOperation(model, xform, params, lod, lod2, 2) when flags==32	MIXED game-core driver (reaches renderer)	ProcessDrawableModelVirtualOperation | MIXED driver MD-1	S4 MD-1 entry thunk logs and skips; no owner
+063A7970	063A8577	5	CALL	P4	sub_0 (weak cell 0x0A3E9DC0)	weak A3E9DC0	weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A858C	7	TLS	P6	fs:0-3399	TLS byte: batched-submit flag (011D89B0 sets 1)	tls	cmp byte ptr [rax - 0xd47], 0	stays title-memory TLS access
+063A7970	063A85A3	5	CALL	P4	sub_0 (weak cell 0x0A3E9DB0)	weak A3E9DB0	weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A85B8	7	TLS	P6	fs:0-3444	TLS dword: scope mode (2601860 writes 2*x+1; 03256CB0 writes 5; 40094A0 writes 0)	tls	cmp dword ptr [rax - 0xd74], 5	stays title-memory TLS access
+063A7970	063A8608	5	CALL	G	0x3235f0	3235F0 DrawDrawableLodWithRangeSetup(model, &{xform}[+matrix], lod, lodidx, 0, record)	game-core callee stays stock	DrawDrawableLodWithRangeSetup | 0 ctx directly; ->328120 DrawDrawableModelRange	stock, renderer one hop down
+063A7970	063A8624	5	CALL	P5-mixed	0x31cde0	31CDE0 UpdateDrawableRenderThreadState(flagA, flagB)	MIXED game-core driver (reaches renderer)	UpdateDrawableRenderThreadState | 13 fs:-40 derefs; md5.rs library port exists but is not hooked	library port only (native_geometry/md5.rs), no ELF hook
+063A7970	063A8632	5	CALL	P5	0x65524c0	65524C0(a1) writes ctx+0x1221E (word_A921C62) + stencil ref from C036A60[lane+thread]	renderer entry (ctx/TLS deref) - native owner needed	 | 2 ctx derefs	no owner
+063A7970	063A8641	5	CALL	P5	0x2c7050	2C7050(mask=self[288]|0, flag) phase-mask mirror; writes ctx+0x12218 stencil ref + dirty bit 25 (ctx+0x123B0)	renderer entry (ctx/TLS deref) - native owner needed	 | 1 ctx deref	no owner (S6 proposed only)
+063A7970	063A864E	5	CALL	P5-mixed	0x31cde0	31CDE0 UpdateDrawableRenderThreadState(flagA, flagB)	MIXED game-core driver (reaches renderer)	UpdateDrawableRenderThreadState | 13 fs:-40 derefs; md5.rs library port exists but is not hooked	library port only (native_geometry/md5.rs), no ELF hook
+063A7970	063A86A4	7	GLOB	G-global	0x0A398A78		game-core global	lea rcx, [rip + 0x3ff03cd] 	stays stock read
+063A7970	063A86DF	5	CALL	G	0x329180	329180(model, &list, 1, &unk_A398A78 {1}, lod, lodidx, record) batched submit	game-core callee stays stock	 | 0 ctx directly; ->DrawModelGeometryWithShaderGroup	stock, renderer one hop down
+063A7970	063A86E9	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A8705	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+063A7970	063A8712	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A872E	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access
+063A7970	063A8752	5	CALL	G	0x8f68a00	__stack_chk_fail (PLT)	game-core callee stays stock	plt___stack_chk_fail_8f68a00 | 	stock
+063A7970	063A8759	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A8775	7	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	test byte ptr [rax - 0xf0], 6	stays title-memory TLS access
+063A7970	063A8782	5	CALL	P4	sub_0 (weak cell: cold out-of-line stub, hook not locally recoverable)		weak-cell sub_0 no-op		nothing (cell null in retail)
+063A7970	063A879E	6	TLS	P6	fs:0-240	TLS dword: bits 1|2 and 0x20 select TAA column (88 or 92 into scheduler thread record)	tls	mov eax, dword ptr [rax - 0xf0]	stays title-memory TLS access

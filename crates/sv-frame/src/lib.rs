@@ -1,10 +1,14 @@
 //! Native frame recording, synchronization and render-pass bookkeeping.
 #![cfg(all(windows, target_arch = "x86_64"))]
 
+pub mod frame_graph;
 pub mod frame_primary;
+pub mod lifetime;
+pub mod resource_access;
 pub mod output_receipt;
 pub mod renderer_context;
 pub mod startup_archive_facts;
+pub mod thread_render_state;
 pub mod startup_callback_render;
 pub mod startup_clear;
 pub mod startup_cmd_recorders;
@@ -39,7 +43,6 @@ pub use renderer_context::Viewport;
 pub use startup_frame_commands::{FrameCommands, FrameGeneration, GenerationStatus, RecordingFrame};
 pub mod worker_recording;
 pub mod startup_regular_context_constants;
-pub mod startup_regular_decoration_mode;
 pub mod startup_standard_rdp;
 pub mod startup_regular_finish;
 pub mod worker_defaults;

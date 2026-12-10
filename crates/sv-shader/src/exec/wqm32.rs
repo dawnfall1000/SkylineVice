@@ -118,7 +118,52 @@ pub(crate) fn lower(cx: &mut Ctx<'_>, i: &Inst) -> bool {
 /// Adapt the shared register model (which defaults to Wave64) only where
 /// the Wave32 ISA writes a mask word. In particular implicit compare/carry
 /// destinations write VCC_LO, not an unrelated scalar in VCC_HI.
-pub(super) fn access(i: &Inst, a: &mut crate::regs::Access) {
+pub(super) fn access(i: &Inst, a: &mut crate::regs::Access, per_half: bool) {
+    // r388 follow-up 6 (per-invocation model only): a Wave32 lane-mask operand is ONE SGPR. The shared model reads
+    // the pair (implicit VCC of VOP2 v_cndmask / carry-in / VOPC sources, the VOP3 mask src2, EXEC) on vector
+    // instructions; the high word is not read unless it is also an explicit operand. Liveness (and so the class
+    // check at loop headers / joins) then sees s106 and s107 separately.
+    if per_half && super::is_vector(i.enc) {
+        let mut explicit: Vec<u32> = vec![];
+        let mut mask_src2 = None;
+        match i.enc {
+            Enc::VOP3 | Enc::VOP3P => {
+                for k in 0..3 {
+                    explicit.push(i.vop3_src_raw(k));
+                }
+                let mask_reader = ["v_cndmask", "v_addc", "v_subb", "v_add_co_ci", "v_sub_co_ci", "v_subrev_co_ci", "v_div_fmas"]
+                    .iter()
+                    .any(|p| i.name.starts_with(p));
+                if mask_reader && i.enc == Enc::VOP3 {
+                    // the mask operand itself is read (its low word); only its high neighbour is dropped
+                    mask_src2 = Some(i.vop3_src_raw(2));
+                }
+            }
+            Enc::VOP1 | Enc::VOP2 | Enc::VOPC => match i.dpp_sdwa() {
+                Some((249, w1)) => {
+                    if (w1 >> 23) & 1 == 1 {
+                        explicit.push(w1 & 0xff);
+                    }
+                    if (w1 >> 31) & 1 == 1 {
+                        explicit.push((i.w[0] >> 9) & 0xff);
+                    }
+                }
+                Some(_) => {}
+                None => explicit.push(i.w[0] & 0x1ff),
+            },
+            _ => {}
+        }
+        let mut highs = vec![crate::ctx::VCC + 1, EXEC + 1];
+        if let Some(m) = mask_src2.filter(|&m| m < crate::ctx::VCC) {
+            highs.push(m + 1);
+        }
+        for hi in highs {
+            // an explicit operand (the VOP3 mask src2 included) naming this register itself keeps the read
+            if !explicit.contains(&hi) {
+                a.sread &= !(1u128 << hi);
+            }
+        }
+    }
     if i.enc == Enc::SOP1 && i.name.ends_with("saveexec_b32") {
         a.sread &= !(1u128 << (EXEC + 1));
         a.swrite = 1u128 << EXEC | 1u128 << i.sdst7();
@@ -165,7 +210,7 @@ impl Walker<'_> {
             }
             self.plan.whole_quad_at.insert(idx);
         }
-        if derivative {
+        if derivative && !self.plan.arm_grads.contains_key(&idx) {
             if st.exec != TRUE || arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty() {
                 return Err((
                     idx,
@@ -327,6 +372,11 @@ impl Walker<'_> {
             self.scc_written[idx] = true;
         }
         self.plan.word_masks.insert(idx);
+        if self.per_inv {
+            // r388 follow-up 8: the walk claimed this mask algebra from its own state; the lowering's `Ctx::mask_bit`
+            // trusts that claim (`mask_ops`) where a joined arm made an operand a number in other invocations
+            self.plan.mask_ops.insert(idx);
+        }
         Ok(true)
     }
 

@@ -196,6 +196,10 @@ pub(crate) fn check_enabled_features(lowered: &Lowered, enabled: EnabledShaderFe
         }
         match words[1] {
             5302 => ensure!(enabled.runtime_descriptor_array(), "{} needs enabled runtimeDescriptorArray", lowered.key),
+            // MeshShadingEXT: the fast-launch NGG mesh stage (`sv_shader::ngg::lower_mesh_stage`).
+            5283 => {
+                enabled.mesh_shader().with_context(|| format!("{} is a MeshEXT module", lowered.key))?;
+            }
             5307 => ensure!(enabled.sampled_image_array_non_uniform_indexing(),
                 "{} needs enabled shaderSampledImageArrayNonUniformIndexing", lowered.key),
             _ => {}

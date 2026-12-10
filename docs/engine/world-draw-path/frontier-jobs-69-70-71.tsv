@@ -1,0 +1,22 @@
+va	name	side	bytes	console_access | imports	called_through
+000227E0	ProcessDeferredRendererOperations	-	184866	 | AcquireMemSetEngine*1,CbDispatch*3,CbSetShRegistersDirect*1,CondExecPatchSetEnd*1,CreateInterpolantMapping_10000*3,CreatePrimState*3,DcbAcquireMem*5,DcbCondExec*1,DcbContextStateOp_0100*6,DcbDmaData*2,DcbDrawIndexAuto*3,DcbEventWrite*6,DcbSetCxRegistersIndirect*18,DcbSetNumInstances*6,DcbSetShRegistersIndirect*6,DcbSetUcRegistersIndirect*9,DcbStallCommandBufferParser*1,DcbWaitRegMem*2,DcbWaitUntilSafeForRendering*1,SetCxRegIndirectPatchAddRegisters*12,SetCxRegIndirectPatchSetAddress*12,SetNop*1,SetUcRegIndirectPatchAddRegisters*9,SetUcRegIndirectPatchSetAddress*9	011E1150>011FC350
+00090520	PublishTransientShaderConstantRecord	RENDERER	1769	r12620,r12628,r12640,r12650,r12658,r12660,r12668,r12670,r12678,w12178,w12610,w12618,w12620,w12628,w12630,w12638,w12640,w12650,w12660,w12668,w12678 | CbNopGetSize*1,CondExecPatchSetEnd*1,DcbCondExec*1,DcbJump*1,JumpPatchSetTarget_0300*1,SetNop*1	0196D630>011E6BB0>011E1150>011FC350
+000AF000	AcquireDcbCommandSegment	-	328	 | CbNopGetSize*1	000AF2A0>011FC350
+000AF150	AcquireAcbCommandSegment	-	328	 | CbNopGetSize*1	000AF2A0>011FC350
+000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	through	21046	r12120,r12130,r12144,r12150,r12158,r12192,r121b0,r12620,r12628,r12630,r12638,r12640,r12650,r12658,r12660,r12668,r12670,r12678,r12690,r126a8,r1e230,r1e2c8,r1e690,r1e7f8,r1e818,r1e840,r20000,r490c8,r490d8,r490e0,w12120,w1213c,w12140,w12144,w12178,w121b0,w121b8,w12610,w12618,w12620,w12628,w12630,w12638,w12640,w12650,w12658,w12660,w12668,w12678,w1e230,w1e238,w1e2e8,w1e690,w1e698,w49040,w49050,w49058,w49060,w49064,w49067 | AcbCondExec*1,CbDispatch*1,CbNop*1,CbNopGetSize*5,CondExecPatchSetEnd*3,DcbCondExec*4,DcbJump*5,DcbRewind*1,DcbSetShRegistersIndirect*1,GetDataPacketPayloadAddress_0090*1,JumpPatchSetTarget_0300*5,SetNop*3	011FC350
+000B44E0	SubmitRendererCommandSpan	RENDERER	2262	r12130,r12144,w1213c,w12140,w12144,w49065,w49066 | DriverSubmitDcb*1,JumpPatchSetTarget_0300*1,QueueEndOfPipeActionPatchAddress*1,QueueEndOfPipeActionPatchData*1,RewindPatchSetRewindState*1	000AF2A0>011FC350
+0023F890	RecordResourceAccessBookkeeping	RENDERER	5045	r12130,r12150,r12158,r1218c,r121b0,w12140 | 	011E1150>011FC350
+00253390	FlushScheduledComputeDeferredRecords_Acb	-	2200	 | AcbAcquireMem*1,AcbEventWrite*1	0249FFB0>000AF2A0>011FC350
+002546C0	CommandBufferOverflowDefaultCallback	-	20	 | DebugRaiseException*1	000AF2A0>011FC350
+00265D70	sub_265D70	RENDERER	5843	r121b0,r1e230,r1e238,w1e230,w1e238 | 	011E2EE0>011E1150>011FC350
+011E1150	sub_11E1150	through	7405	r12130,r12150,r12158,r12620,r12628,r12630,r12638,r12640,r12650,r12658,r12660,r12668,r12670,r12690,r126a8,r1e690,r49040,w12140,w12178,w12610,w12618,w12620,w12628,w12630,w12638,w12640,w12650,w12658,w12660,w12668,w12678,w1e690,w1e698,w49050,w49058,w49060,w49064,w49067 | CbNop*1,DcbCondExec*2,DcbJump*1,DcbRewind*1,JumpPatchSetTarget_0300*1	011FC350
+011F3230	DcbWaitFrameEpochAndTicket	RENDERER	537	 | DcbWaitRegMem*1	011E2EE0>011E1150>011FC350
+011F7180	RolloverRendererCommandContext	RENDERER	2726	r12120,r12130,r12144,r12150,r12158,r12192,r121b0,r12620,r12628,r12630,r12638,r12650,r12658,r12660,r12668,r12670,r12690,r126a8,r1e690,r490c8,r490d8,r490e0,w12120,w1213c,w12140,w12144,w12178,w12610,w12618,w12620,w12628,w12630,w12638,w12640,w12650,w12658,w12660,w12668,w12678,w1e690,w1e698,w49040,w49050,w49058,w49060,w49064,w49067 | CbNop*1,DcbCondExec*1,DcbJump*2,DcbRewind*1,JumpPatchSetTarget_0300*1	0092E0D0>011E1150>011FC350
+011FC350	sub_11FC350	through	1616	r1218d,r12191,r1e838,w1218d,w12191 | 	
+011FD3C0	sub_11FD3C0	through	1611	r1218d,r12191,r1e838,w1218d,w12191 | 	
+01200FF0	sub_1200FF0	through	1611	r1218d,r12191,r1e838,w1218d,w12191 | 	
+01202760	FlushRenderPhaseFrameConstants	RENDERER	2614	w1e7f8,w1e818 | 	011FC350
+01208090	BindRetailRotatingFrameConstantRows_1208090	RENDERER	5212	w1218c,w1e7f8,w1e818 | 	011FC350
+01989580	PrepareSelectedRenderTargets	RENDERER	13378	r12130,r12150,r12158,r12192,r121b0,r12690,r126a8,r1e690,w12140,w12690,w12698,w126a0,w1e690,w1e698 | DcbDmaData*2	011E1150>011FC350
+03DA6050	sub_3DA6050	RENDERER	534	w12178 | 	011E1150>011FC350
+08524CC0	SubmitAggregateAcbWithEndOfPipeAction	-	720	 | CbNopGetSize*1,DriverSubmitAcb*1,QueueEndOfPipeActionPatchAddress*1,QueueEndOfPipeActionPatchData*1	08524B60>00CC5050>012DADD0>000AF2A0>011FC350

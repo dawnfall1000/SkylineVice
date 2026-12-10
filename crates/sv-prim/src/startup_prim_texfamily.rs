@@ -11,8 +11,12 @@
 //! subresource range bits and whose console part (T#/RT descriptor words, `0E3BEC30` pool slot,
 //! `RendererResourceRegistry` entry) is what this owner replaces by a native Vulkan image/view and a
 //! tagged native token. Transient (tag-2) arms are guest bookkeeping consumed by row 252 and are
-//! replayed stock. Nothing is written into console pools, and no guest slot is fabricated: a record's
-//! descriptor pointer is a token owned by this registry (`TOKEN_MAGIC`).
+//! replayed stock. r405: a record's descriptor word (sampled `+0x18`, target body `+0x20`) is a real
+//! slot of the title's texture alias pool (the console T32 descriptor heap `[0E7911F8]`), popped and
+//! pushed with the stock pool semantics (`startup_descriptor_heap`); the slot holds a 32-byte token
+//! header (`TOKEN_MAGIC`), the native objects stay in this registry keyed by the slot and record, and
+//! stock heap indices `(slot - [0E7911F8]) >> 5` are dense. Sampled views are mirrored into the global
+//! bindless set (`startup_bindless_heap`) at their heap index.
 //!
 //! Admission (cut rework phase 1, r205; docs/design/renderer-cut-rework.md): one native owner serves every
 //! caller, decided by the primitive's arguments (description, usage flags, cfg/seed shape, existing
@@ -67,7 +71,10 @@ static STATE_TABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStateTable")); // dword per resource state kind
 static REGISTRY_FREELIST: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR51S11ProbesG85")); // qword; null until unported device init runs
-pub const TOKEN_MAGIC: u32 = 0x3146_5854; // "TXF1"
+pub use crate::startup_descriptor_heap::TOKEN_MAGIC; // "TXF1", the slot token header
+use crate::startup_bindless_heap as bindless;
+use crate::startup_descriptor_heap as heap;
+static POOL_CELLS: std::sync::LazyLock<heap::PoolCells> = std::sync::LazyLock::new(heap::PoolCells::texture);
 
 // Saved-register frame written by the shared thunk prologue (`_SAVE`), qword indices.
 const F_R9: usize = 2;
@@ -449,7 +456,9 @@ impl Drop for BorrowedPlacement {
 pub struct NativeImage {
     dev: Device,
     pub image: vk::Image,
-    memory: vk::DeviceMemory,
+    /// Range of the shared device sub-allocator (r398); `None` for borrowed images.
+    /// Returned after the image is destroyed, i.e. after the last lease dropped.
+    memory: Option<sv_vkcore::vk_memory::MemoryAllocation>,
     pub format: vk::Format,
     pub extent: vk::Extent3D,
     pub mips: u32,
@@ -469,21 +478,29 @@ pub struct NativeImage {
     placement: Option<BorrowedPlacement>,
     // Present only if both formats were named at VkImage creation.
     frame_formats: Option<FrameFormats>,
+    /// Created with VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: cube and cube-array views are valid
+    /// (VUID-VkImageViewCreateInfo-image-01003).
+    cube_compatible: bool,
     /// Externally owned image (r53-z1 engine default slots): the lease keeps the owner's image,
     /// memory and sampled view alive; this record only destroys views it created itself.
     borrowed: Option<Arc<dyn Send + Sync>>,
 }
 impl Drop for NativeImage {
     fn drop(&mut self) {
+        if self.borrowed.is_none() {
+            // S1 LP: the last lease is gone (every recording that retained it completed):
+            // the tracker forgets this handle now, before Vulkan may reuse it.
+            crate::startup_reader_chokes::release_lease_image(self.image);
+        }
         unsafe {
             for v in self.views.lock().unwrap().drain(..) {
                 self.dev.destroy_image_view(v, None);
             }
             if self.borrowed.is_none() {
                 self.dev.destroy_image(self.image, None);
-                self.dev.free_memory(self.memory, None);
             }
         }
+        drop(self.memory.take());
     }
 }
 
@@ -504,6 +521,7 @@ pub enum Role {
     ColorAttachment,
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct ViewRange {
     pub view_type: vk::ImageViewType,
     pub first_mip: u32,
@@ -526,28 +544,6 @@ pub struct StateBlock {
     pub generation: u64,
 }
 
-static RETIRED: Mutex<Option<std::collections::HashSet<usize>>> = Mutex::new(None);
-
-impl Drop for Token {
-    fn drop(&mut self) {
-        if let Ok(mut g) = RETIRED.lock() {
-            g.get_or_insert_with(Default::default).insert(self as *const Token as usize);
-        }
-    }
-}
-
-#[repr(C, align(16))]
-pub struct Token {
-    pub magic: u32,
-    pub role: u32,
-    pub generation: u64,
-    pub backing: u64,
-    pub record: u64,
-    pub view: u64,
-    pub id: u64,
-    pub pad: u64,
-}
-
 pub struct Record {
     pub role: Role,
     pub backing: usize,
@@ -555,7 +551,20 @@ pub struct Record {
     pub format: vk::Format,
     pub image: Arc<NativeImage>,
     pub range: ViewRange,
-    token: Box<Token>,
+    /// The texture alias pool slot published in the record's descriptor word (r405).
+    slot: usize,
+    /// Dense heap index of `slot` (`(slot - [0E7911F8]) >> 5`).
+    index: u32,
+    generation: u64,
+    /// Element `index` of the bindless set names this view.
+    bindless: bool,
+}
+
+impl Record {
+    fn new(role: Role, backing: usize, view: vk::ImageView, format: vk::Format, image: Arc<NativeImage>, range: ViewRange,
+        (slot, owner): (usize, heap::SlotOwner)) -> Self {
+        Record { role, backing, view, format, image, range, slot, index: owner.index, generation: owner.generation, bindless: false }
+    }
 }
 
 #[derive(Default)]
@@ -566,6 +575,17 @@ struct Bank {
     bink_planes: HashMap<usize, BinkPlaneStaging>,
     /// r167: streamed world textures (stock CPU record, native image keyed by the record).
     streamed: HashMap<usize, StreamedState>,
+    /// Embedded sampled view record (backing + 0x60) of every streamed backing seen at
+    /// 0133FEE0 -> its backing, description and, when the texels cannot be served, why.
+    streamed_views: HashMap<usize, StreamedView>,
+    /// Backing -> its registered embedded view record (key of `streamed_views`).
+    streamed_view_of: HashMap<usize, usize>,
+    /// Placeholder images by view shape (created at 0133FEE0, never at bind time).
+    placeholders: HashMap<PlaceholderShape, Placeholder>,
+    /// Backings whose placeholder use was already logged.
+    placeholder_logged: std::collections::HashSet<usize>,
+    /// r405: texture alias pool slots held by this owner's view records.
+    slots: heap::SlotRegistry,
 }
 
 /// r167/r172: native state of a streamed texture backing (`startup_streamed_texture`).
@@ -638,11 +658,18 @@ pub(crate) fn streamed_backing_for(
 fn make_sampled_image_on_device(
     inst: &Instance, phys: vk::PhysicalDevice, dev: &Device, d: &Desc, format: vk::Format, swizzle: vk::ComponentMapping,
 ) -> Result<std::result::Result<NativeImage, String>> {
-    if d.kind != 1 || d.samples != 0 {
-        return Ok(Err(format!("kind {} samples {} is not a single-sample 2D (array) texture", d.kind, d.samples)));
+    if !matches!(d.kind, 1..=3) || d.samples != 0 {
+        return Ok(Err(format!("kind {} samples {} is not a single-sample 2D (array), cube or 3D texture", d.kind, d.samples)));
     }
-    let (w, h, layers) = (u32::from(d.w), u32::from(d.h), u32::from(d.cnt.max(1)));
-    let chain = mip_chain(w, h, 1);
+    // Kind 3: `cnt` is the depth of a one-layer 3D image; kinds 1 and 2: `cnt` layers / faces.
+    let volume = d.kind == 3;
+    let (w, h) = (u32::from(d.w), u32::from(d.h));
+    let (depth, layers) = if volume { (u32::from(d.cnt.max(1)), 1) } else { (1, u32::from(d.cnt.max(1))) };
+    let image_type = if volume { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D };
+    if d.kind == 2 && (w != h || layers % 6 != 0) {
+        return Ok(Err(format!("cube description {w}x{h} with {layers} faces")));
+    }
+    let chain = mip_chain(w, h, depth);
     if d.mips == 0 || u32::from(d.mips) > chain {
         return Ok(Err(format!("mip count {} outside 1..={chain} for {w}x{h}", d.mips)));
     }
@@ -654,21 +681,31 @@ fn make_sampled_image_on_device(
                 return Ok(Err(format!("device lacks optimal-tiling {name} for {format:?} (features {features:?})")));
             }
         }
+        // Only where the device accepts the flag for this format and usage; otherwise as before.
+        let cube_compatible = !volume && cube_capable_2d(d.kind, d.samples, w, h, layers)
+            && inst.get_physical_device_image_format_properties(
+                phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::CUBE_COMPATIBLE,
+            ).is_ok();
+        if d.kind == 2 && !cube_compatible {
+            return Ok(Err(format!("device rejects a cube-compatible {format:?} image {w}x{h}x{layers}")));
+        }
+        let flags = if cube_compatible { vk::ImageCreateFlags::CUBE_COMPATIBLE } else { vk::ImageCreateFlags::empty() };
         let limits = match inst.get_physical_device_image_format_properties(
-            phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::empty(),
+            phys, format, image_type, vk::ImageTiling::OPTIMAL, usage, flags,
         ) {
             Ok(limits) => limits,
             Err(e) => return Ok(Err(format!("image format properties for {format:?} rejected: {e:?}"))),
         };
-        if w > limits.max_extent.width || h > limits.max_extent.height
+        if w > limits.max_extent.width || h > limits.max_extent.height || depth > limits.max_extent.depth
             || u32::from(d.mips) > limits.max_mip_levels || layers > limits.max_array_layers
         {
-            return Ok(Err(format!("{w}x{h}x{layers} mips {} exceeds the {format:?} limits {:?}", d.mips, limits)));
+            return Ok(Err(format!("{w}x{h}x{depth} layers {layers} mips {} exceeds the {format:?} limits {:?}", d.mips, limits)));
         }
         let ci = vk::ImageCreateInfo::default()
-            .image_type(vk::ImageType::TYPE_2D)
+            .flags(flags)
+            .image_type(image_type)
             .format(format)
-            .extent(vk::Extent3D { width: w, height: h, depth: 1 })
+            .extent(vk::Extent3D { width: w, height: h, depth })
             .mip_levels(u32::from(d.mips))
             .array_layers(layers)
             .samples(vk::SampleCountFlags::TYPE_1)
@@ -676,28 +713,24 @@ fn make_sampled_image_on_device(
             .usage(usage)
             .initial_layout(vk::ImageLayout::UNDEFINED);
         let image = dev.create_image(&ci, None)?;
-        let req = dev.get_image_memory_requirements(image);
-        let memory = match find_memory_type(inst, phys, req.memory_type_bits).and_then(|ty| {
-            dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty), None)
-                .map_err(Into::into)
-        }) {
+        let memory = match allocate_native_image_memory(inst, phys, dev, image) {
             Ok(m) => m,
-            Err(error) => {
+            Err(NativeImageMemoryError::Allocate { size, error }) => {
                 dev.destroy_image(image, None);
-                return Ok(Err(format!("device memory for {:#x} bytes: {error:#}", req.size)));
+                return Ok(Err(format!("device memory for {size:#x} bytes: {error:#}")));
+            }
+            Err(NativeImageMemoryError::Bind(error)) => {
+                dev.destroy_image(image, None);
+                return Err(error.context("bind streamed image memory"));
             }
         };
-        if let Err(error) = dev.bind_image_memory(image, memory, 0) {
-            dev.destroy_image(image, None);
-            dev.free_memory(memory, None);
-            return Err(anyhow::Error::new(error).context("bind streamed image memory"));
-        }
+        crate::startup_reader_chokes::mark_lease_owned(image);
         Ok(Ok(NativeImage {
             dev: dev.clone(),
             image,
-            memory,
+            memory: Some(memory),
             format,
-            extent: vk::Extent3D { width: w, height: h, depth: 1 },
+            extent: vk::Extent3D { width: w, height: h, depth },
             mips: u32::from(d.mips),
             layers,
             depth: false,
@@ -708,6 +741,7 @@ fn make_sampled_image_on_device(
             standalone_color_view: None,
             placement: None,
             frame_formats: None,
+            cube_compatible,
             borrowed: None,
         }))
     }
@@ -745,8 +779,8 @@ pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk:
     if state.view != vk::ImageView::null() {
         return Ok(Some((state.view, img.format, range)));
     }
-    let view_type = if img.layers > 1 { vk::ImageViewType::TYPE_2D_ARRAY } else { vk::ImageViewType::TYPE_2D };
-    let r = ViewRange { view_type, first_mip: range.base_mip_level, mips: range.level_count, first_layer: 0, layers: img.layers };
+    let Some(shape) = PlaceholderShape::of(&native.desc) else { return Ok(None) };
+    let r = ViewRange { view_type: shape.view_type(), first_mip: range.base_mip_level, mips: range.level_count, first_layer: 0, layers: img.layers };
     let Some((view, _)) = make_view(img, r, Role::Sampled, None)? else { return Ok(None) };
     streamed_update(image, backing, |s| {
         if s.sampled_levels(img.mips) == levels {
@@ -754,6 +788,225 @@ pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk:
         }
     });
     Ok(Some((view, img.format, range)))
+}
+
+// ------------------------------------------------ streamed texture consumers and placeholders
+
+/// View shape a sampled slot expects of a texture description (the stock sampled view takes its
+/// dimension from the backing's kind and layer count, `CreateSampledTextureView` 01BCA490).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PlaceholderShape {
+    D2,
+    D2Array,
+    Cube,
+    D3,
+}
+
+impl PlaceholderShape {
+    /// `None`: a shape no native streamed view serves (1D, multisampled, cube arrays).
+    pub fn of(d: &Desc) -> Option<Self> {
+        if d.samples != 0 {
+            return None;
+        }
+        match (d.kind, d.cnt.max(1)) {
+            (1, 1) => Some(Self::D2),
+            (1, _) => Some(Self::D2Array),
+            (2, 6) => Some(Self::Cube),
+            (3, _) => Some(Self::D3),
+            _ => None,
+        }
+    }
+
+    pub fn view_type(self) -> vk::ImageViewType {
+        match self {
+            Self::D2 => vk::ImageViewType::TYPE_2D,
+            Self::D2Array => vk::ImageViewType::TYPE_2D_ARRAY,
+            Self::Cube => vk::ImageViewType::CUBE,
+            Self::D3 => vk::ImageViewType::TYPE_3D,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::D2 => "2D",
+            Self::D2Array => "2D array",
+            Self::Cube => "cube",
+            Self::D3 => "3D",
+        }
+    }
+
+    /// Description of the placeholder image of this shape (RGBA8, one level).
+    fn desc(self) -> Desc {
+        let edge = PLACEHOLDER_EDGE as u16;
+        let (kind, cnt) = match self {
+            Self::D2 | Self::D2Array => (1, 1),
+            Self::Cube => (2, 6),
+            Self::D3 => (3, edge),
+        };
+        Desc { w: edge, h: edge, cnt, kind, fmt: 0x1c, tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 }
+    }
+}
+
+/// Edge of the placeholder images and of one checker cell, in texels.
+pub const PLACEHOLDER_EDGE: u32 = 16;
+pub const PLACEHOLDER_CELL: u32 = 4;
+/// Owner tags of streamed bindings (`NativeBinding::Image::owner`).
+pub const STREAMED_OWNER: &str = "streamed-texture";
+pub const PLACEHOLDER_OWNER: &str = "placeholder-texture";
+/// Placeholder log lines per run; later assets are counted only (`placeholder_counts`).
+const PLACEHOLDER_LOG_LINES: u64 = 256;
+
+/// Tight RGBA8 texels of the placeholder: magenta / black checkerboard, `slices` slices (array
+/// layers, cube faces or depth) of `edge` x `edge`, cells of `cell` texels in all three axes.
+pub fn placeholder_checkerboard(edge: u32, cell: u32, slices: u32) -> Vec<u8> {
+    let cell = cell.max(1);
+    let mut out = Vec::with_capacity((edge * edge * slices * 4) as usize);
+    for z in 0..slices {
+        for y in 0..edge {
+            for x in 0..edge {
+                let magenta = (x / cell + y / cell + z / cell) % 2 == 0;
+                out.extend_from_slice(if magenta { &[0xFF, 0x00, 0xFF, 0xFF] } else { &[0x00, 0x00, 0x00, 0xFF] });
+            }
+        }
+    }
+    out
+}
+
+struct Placeholder {
+    image: Arc<NativeImage>,
+    view: vk::ImageView,
+}
+
+/// A streamed backing's embedded sampled view record, as registered at 0133FEE0.
+#[derive(Clone, Debug)]
+struct StreamedView {
+    backing: usize,
+    desc: Desc,
+    /// Why the native owner holds no texels for this texture (`None`: served).
+    unserved: Option<Arc<str>>,
+}
+
+static PLACEHOLDER_ASSETS: AtomicU64 = AtomicU64::new(0);
+static PLACEHOLDER_BINDS: AtomicU64 = AtomicU64::new(0);
+static STREAMED_BINDS: AtomicU64 = AtomicU64::new(0);
+
+/// (distinct textures that were given a placeholder, placeholder binds, real streamed binds).
+pub fn placeholder_counts() -> (u64, u64, u64) {
+    (PLACEHOLDER_ASSETS.load(Ordering::Relaxed), PLACEHOLDER_BINDS.load(Ordering::Relaxed), STREAMED_BINDS.load(Ordering::Relaxed))
+}
+
+/// Register (or refresh) the embedded sampled view `view` of streamed backing `backing`.
+/// `unserved` names why its texels are not in a native image; `None` after a served call.
+pub(crate) fn streamed_register_view(image: usize, backing: usize, view: usize, desc: &Desc, unserved: Option<String>) {
+    if view == 0 {
+        return;
+    }
+    with_bank(image, |b| {
+        if let Some(old) = b.streamed_view_of.insert(backing, view) {
+            if old != view {
+                b.streamed_views.remove(&old);
+            }
+        }
+        b.streamed_views.insert(view, StreamedView { backing, desc: *desc, unserved: unserved.map(Arc::from) });
+    });
+}
+
+/// Create the placeholder image of `shape` once per title image (called from the 0133FEE0
+/// hook, where streamed uploads are already made; never from a bind inside a recording).
+/// `Ok(false)`: the device or the uploader cannot provide it (logged once per shape).
+pub(crate) fn ensure_placeholder(image: usize, shape: PlaceholderShape) -> Result<bool> {
+    if with_bank(image, |b| b.placeholders.contains_key(&shape)) {
+        return Ok(true);
+    }
+    let Some(upload) = streamed_upload() else { return Ok(false) };
+    let desc = shape.desc();
+    let created = with_startup_device(|inst, phys, dev| {
+        make_sampled_image_on_device(inst, phys, dev, &desc, vk::Format::R8G8B8A8_UNORM, vk::ComponentMapping::default())
+    })?;
+    let native = match created {
+        Ok(native) => Arc::new(native),
+        Err(reason) => {
+            sv_core::startup_guard_log::observe_once("placeholder texture unavailable", shape as u64, || format!("{} placeholder: {reason}", shape.name()));
+            return Ok(false);
+        }
+    };
+    let slices = native.layers * native.extent.depth;
+    upload(image, &native, 0, &[placeholder_checkerboard(PLACEHOLDER_EDGE, PLACEHOLDER_CELL, slices)], true)
+        .with_context(|| format!("{} placeholder texture upload", shape.name()))?;
+    let range = ViewRange { view_type: shape.view_type(), first_mip: 0, mips: 1, first_layer: 0, layers: native.layers };
+    let Some((view, _)) = make_view(&native, range, Role::Sampled, None)? else { return Ok(false) };
+    let fresh = with_bank(image, |b| {
+        if b.placeholders.contains_key(&shape) {
+            return false;
+        }
+        b.placeholders.insert(shape, Placeholder { image: native.clone(), view });
+        true
+    });
+    if fresh {
+        sv_core::startup_guard_log::log_now(&format!(
+            "SkylineVice placeholder texture ready: {} {PLACEHOLDER_EDGE}x{PLACEHOLDER_EDGE} magenta/black checkerboard",
+            shape.name()
+        ));
+    }
+    Ok(true)
+}
+
+/// Native image behind the embedded sampled view record of a streamed backing.
+pub struct StreamedBinding {
+    pub view: vk::ImageView,
+    pub format: vk::Format,
+    pub image: Arc<NativeImage>,
+    pub range: vk::ImageSubresourceRange,
+    /// The checkerboard stands in for texels the native owner does not hold.
+    pub placeholder: bool,
+}
+
+/// Consumer lookup by engine object identity: `record` is the embedded sampled view record of
+/// a streamed backing (registered at 0133FEE0). Served texture: its native image over the
+/// resident uploaded levels. Texture whose texels are not held natively (format, kind or layout
+/// not served, levels not resident, pages released): the placeholder of the same view shape,
+/// with one log line per texture. `None`: not a streamed view record, or no placeholder exists
+/// for the shape (the record stays a stock view for the caller).
+pub fn streamed_binding(image: usize, record: usize) -> Result<Option<StreamedBinding>> {
+    let Some(entry) = with_bank(image, |b| b.streamed_views.get(&record).cloned()) else { return Ok(None) };
+    if entry.unserved.is_none() {
+        if let Some((view, format, range)) = streamed_sampled_view(image, entry.backing)? {
+            if let Some(native) = resolve_backing(image, entry.backing) {
+                STREAMED_BINDS.fetch_add(1, Ordering::Relaxed);
+                return Ok(Some(StreamedBinding { view, format, image: native.image.clone(), range, placeholder: false }));
+            }
+        }
+    }
+    let Some(shape) = PlaceholderShape::of(&entry.desc) else { return Ok(None) };
+    let (placeholder, first) = with_bank(image, |b| {
+        let p = b.placeholders.get(&shape).map(|p| (p.image.clone(), p.view));
+        let first = p.is_some() && b.placeholder_logged.insert(entry.backing);
+        (p, first)
+    });
+    let Some((native, view)) = placeholder else { return Ok(None) };
+    PLACEHOLDER_BINDS.fetch_add(1, Ordering::Relaxed);
+    if first {
+        let n = PLACEHOLDER_ASSETS.fetch_add(1, Ordering::Relaxed) + 1;
+        if n <= PLACEHOLDER_LOG_LINES {
+            let d = &entry.desc;
+            let why = entry.unserved.as_deref().unwrap_or("no resident uploaded level");
+            sv_core::startup_guard_log::log_now(&format!(
+                "SkylineVice PLACEHOLDER: texture {:#x} (fmt {:#x} kind {} {}x{}x{} mips {}) not loaded: {why}; using the {} checkerboard",
+                entry.backing, d.fmt, d.kind, d.w, d.h, d.cnt, d.mips, shape.name()
+            ));
+        }
+        if n == PLACEHOLDER_LOG_LINES {
+            sv_core::startup_guard_log::log_now("SkylineVice PLACEHOLDER: further textures are counted, not logged");
+        }
+    }
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: 0,
+        level_count: 1,
+        base_array_layer: 0,
+        layer_count: native.layers,
+    };
+    Ok(Some(StreamedBinding { view, format: native.format, image: native, range, placeholder: true }))
 }
 
 /// Test-only: a streamed state without a native image (registry lifecycle tests are GPU-free).
@@ -823,20 +1076,59 @@ pub fn resolve_token_with_format(token: usize) -> Option<(usize, usize, usize, R
     let (role, view, format, img, range) = resolve_view_with_format(image, record)?;
     Some((image, record, backing, role, view, format, img, range))
 }
-/// (image base, record address, backing address) owning a live native token, else None.
-pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
-    if token == 0 || token & 15 != 0 {
-        return None;
+/// Registry state of a texture alias pool slot (never dereferenced).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SlotState {
+    /// (image base, record, backing): the record's live native view.
+    Live(usize, usize, usize),
+    /// (image base, record): the native view was retired; the engine record still holds the slot.
+    Orphan(usize, usize),
+    None,
+}
+
+fn slot_state(token: usize) -> SlotState {
+    if token == 0 || token % heap::SLOT_BYTES != 0 {
+        return SlotState::None;
     }
     let g = BANKS.lock().unwrap_or_else(|e| e.into_inner());
-    for (&image, bank) in g.as_ref()?.iter() {
-        for (&rec, r) in bank.records.iter() {
-            if &*r.token as *const Token as usize == token {
-                return Some((image, rec, r.backing));
+    let Some(banks) = g.as_ref() else { return SlotState::None };
+    for (&image, bank) in banks.iter() {
+        if let Some(o) = bank.slots.live(token) {
+            if let Some(r) = bank.records.get(&o.record).filter(|r| r.slot == token) {
+                return SlotState::Live(image, o.record, r.backing);
             }
         }
+        if let Some(o) = bank.slots.orphan(token) {
+            return SlotState::Orphan(image, o.record);
+        }
     }
-    None
+    SlotState::None
+}
+
+/// (image base, record address, backing address) owning a live native slot, else None. O(1) per
+/// title image: the registry is keyed by slot address.
+pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
+    match slot_state(token) {
+        SlotState::Live(image, rec, backing) => Some((image, rec, backing)),
+        _ => None,
+    }
+}
+
+/// The slot record `rec` publishes and its heap index, if `rec` has a live native view.
+pub fn slot_of_record(image: usize, rec: usize) -> Option<(usize, u32)> {
+    with_bank(image, |b| b.records.get(&rec).map(|r| (r.slot, r.index)))
+}
+
+/// Dense stock heap index (`(view+0x18 - [0E7911F8]) >> 5`) of a native view record, for binders
+/// that index the bindless set (`startup_bindless_heap::bindless_set`).
+pub fn heap_index_of(view_record: usize) -> Option<u32> {
+    let g = BANKS.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()?.values().find_map(|b| b.records.get(&view_record).map(|r| r.index))
+}
+
+/// The Vulkan view type of a native record's view.
+pub fn view_type_of(image: usize, rec: usize) -> Option<vk::ImageViewType> {
+    with_bank(image, |b| b.records.get(&rec).map(|r| r.range.view_type))
 }
 /// Guard contract for `skylinevice_txd_view_edge`: None = not a texfamily token (txd/stock rules
 /// apply); Some(1) = live native token matching (backing, record) (op 1 retires record + backing);
@@ -844,22 +1136,32 @@ pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
 /// turns into the focused UD2 until a native binder is wired through `resolve_token`.
 pub fn txd_guard(texture: usize, auxiliary: usize, token: usize, operation: u32) -> Option<i32> {
     let token_only = texture == 0 && auxiliary == 0;
-    match owner_of_token(token) {
-        Some((image, rec, backing)) => {
+    match slot_state(token) {
+        SlotState::Live(image, rec, backing) => {
             if !token_only && (texture != backing || auxiliary != rec) {
                 return Some(-1);
             }
             if operation == 1 {
-                retire_record(image, rec);
+                // Answer 1 makes the thunk skip the stock pool release: the slot goes back to the
+                // pool here, through the stock push, exactly once.
+                with_bank(image, |b| detach(b, image, rec, Detach::Release));
                 retire_backing(image, backing);
             }
             Some(1)
         }
-        // Retired native tokens stay recognised (address set, never dereferenced) so a stale
-        // reader traps instead of reading freed host memory as a console T#.
-        // At the destructor (op 1) the cut at 002F2490 may already have retired the backing, so a
-        // retired token only asks the stock body to skip its pool release (answer 1).
-        None => RETIRED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&token)).then_some(if operation == 1 { 1 } else { -1 }),
+        // Retired native views keep their slot until the record word is released, so a stale
+        // reader traps instead of reading a token header as a console T#. At the destructor (op 1)
+        // the cut at 002F2490 may already have retired the backing: the slot is released here
+        // (the thunk skips the stock pool release on answer 1).
+        SlotState::Orphan(image, rec) => Some(if operation == 1 {
+            if token_only || auxiliary == rec {
+                with_bank(image, |b| detach(b, image, rec, Detach::Release));
+            }
+            1
+        } else {
+            -1
+        }),
+        SlotState::None => None,
     }
 }
 pub fn resolve_state(image: usize, backing: usize) -> Option<Vec<u32>> {
@@ -1213,6 +1515,34 @@ mod seed_contract_tests {
 /// block; the builder records the alias set itself in tag-2 entries after creation.
 static PLACED_TARGET_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyPlacedTargetReturn"));
+/// S1 1.3.5 / Q1: native backing shells never set `u16 +0x10` bit 2 (console-owned storage),
+/// so neither console storage arm of 00C95770 / 00C87990 runs for them.
+#[cfg(test)]
+mod console_storage_flag_tests {
+    use super::*;
+
+    #[test]
+    fn native_shell_flags_never_carry_bit_2() {
+        let desc = [0u8; 16];
+        for a3 in 0..=255u8 {
+            for init_a5 in 0..=255u8 {
+                for prior in [0u16, 0xFFFF, 0x0004, 0x8040] {
+                    let mut shell = [0u8; 96];
+                    shell[16..18].copy_from_slice(&prior.to_le_bytes());
+                    let a = BackingArgs {
+                        tag: 0, desc: desc.as_ptr() as usize, a3, flags: 0x48, init_a5, plus76: 0, clear: 0,
+                        cfg: 0, ptr32: 0, existing: 0, storage_borrowed: false,
+                    };
+                    unsafe { write_entry_fields(shell.as_mut_ptr() as usize, &a, 1, 4) };
+                    let flags = u16::from_le_bytes([shell[16], shell[17]]);
+                    assert_eq!(flags & 4, 0, "a3 {a3} init_a5 {init_a5} prior {prior:#x}: flags {flags:#x}");
+                    assert_eq!(flags & 0x1F80, 0x980, "typed texture record");
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod placed_target_cfg_tests {
     use super::*;
@@ -1258,10 +1588,19 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
     // r225: the host staging span of a CPU-locked lane (and the +0x18 that publishes it).
     unsafe { cpu_lock::retire(image, backing, true) };
     let removed = with_bank(image, |b| {
-        b.records.retain(|_, r| r.backing != backing);
+        // r405: the engine records keep their slot words; the stock or native release of each
+        // word frees the slot later (orphan).
+        let records: Vec<usize> = b.records.iter().filter(|(_, r)| r.backing == backing).map(|(&rec, _)| rec).collect();
+        for rec in records {
+            detach(b, image, rec, Detach::Orphan);
+        }
         b.states.remove(&backing);
         b.bink_planes.remove(&backing);
         b.streamed.remove(&backing);
+        if let Some(view) = b.streamed_view_of.remove(&backing) {
+            b.streamed_views.remove(&view);
+        }
+        b.placeholder_logged.remove(&backing);
         b.backings.remove(&backing)
     });
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
@@ -1269,9 +1608,128 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
     }
     removed.is_some()
 }
+/// The native view of `record` is withdrawn while its engine word stays (orphan slot).
 pub fn retire_record(image: usize, record: usize) -> bool {
-    with_bank(image, |b| b.records.remove(&record).is_some())
+    with_bank(image, |b| detach(b, image, record, Detach::Orphan))
 }
+
+/// What happens to a record's slot when its native view leaves the registry (r405).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Detach {
+    /// The engine record keeps its word: a later stock or native release of the word frees it.
+    Orphan,
+    /// The word is cleared (or its record re-described) by a path that bypasses the stock push:
+    /// the slot goes back to the pool here with the stock push, exactly once.
+    Release,
+    /// The stock release (`01BCBAB0` body after the `+0xA` guard) pushes the slot right after:
+    /// forget it only.
+    Stock,
+    /// The record memory is freed (sized-free entries): a `+0x18` word follows stock (no release
+    /// is made for it there; the slot stays allocated as stock leaves it), a `+0x20` body word,
+    /// which no stock path releases, is released here.
+    Freed,
+}
+
+/// The slot still carries the header this registry wrote for `owner` (no stock push or re-pop
+/// happened since). Guards every native push of an orphan against a double free.
+fn header_intact(slot: usize, owner: &heap::SlotOwner) -> bool {
+    let bytes = unsafe { rd::<[u8; heap::SLOT_BYTES]>(slot) };
+    let h = heap::TokenHeader::from_bytes(&bytes);
+    h.magic == TOKEN_MAGIC && h.record == owner.record as u64 && h.id == owner.id
+}
+
+/// Remove `rec`'s native view (bindless element released) and dispose of its slot.
+fn detach(b: &mut Bank, image: usize, rec: usize, how: Detach) -> bool {
+    let removed = b.records.remove(&rec);
+    if let Some(r) = removed.as_ref().filter(|r| r.bindless) {
+        if let Err(e) = bindless::release(r.index) {
+            sv_core::startup_guard_log::observe_once("texfamily bindless release", r.index as u64, || format!("{e:#}"));
+        }
+    }
+    let Some((slot, owner, live)) = b.slots.of_record(rec) else { return removed.is_some() };
+    let push = match how {
+        Detach::Orphan => {
+            if live {
+                b.slots.orphan_live(slot, rec);
+            }
+            false
+        }
+        Detach::Stock => false,
+        Detach::Release => true,
+        Detach::Freed => owner.body,
+    };
+    if !push || !header_intact(slot, &owner) {
+        if how != Detach::Orphan {
+            if how == Detach::Freed && header_intact(slot, &owner) {
+                // The dying `+0x18` word keeps its slot as stock would; it is no token any more.
+                unsafe { std::ptr::write_bytes(slot as *mut u8, 0, heap::SLOT_BYTES) };
+            }
+            b.slots.take(slot, rec);
+        }
+        return true;
+    }
+    if let Err(e) = heap::release(&mut heap::LivePool { image }, &POOL_CELLS, &mut b.slots, slot, rec) {
+        sv_core::startup_guard_log::observe_once("texfamily slot release", slot as u64, || format!("record {rec:#x}: {e:#}"));
+    }
+    true
+}
+
+/// Pop a texture alias pool slot for `rec` (stock pop, token header written, registered live).
+/// `Ok(None)`: named refusal (pool exhausted, stock `int 41` at 01BCB387, or a pool double free),
+/// logged; the caller returns REJECT.
+fn mint(b: &mut Bank, image: usize, role: Role, rec: usize, generation: u64, body: bool) -> Result<Option<(usize, heap::SlotOwner)>> {
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    match heap::mint(&mut heap::LivePool { image }, &POOL_CELLS, &mut b.slots, rec, role as u32, id, generation, body) {
+        Ok(minted) => Ok(Some(minted)),
+        Err(e) if e.downcast_ref::<heap::HeapRefusal>().is_some() => {
+            eprintln!("SkylineVice texfamily record {rec:#x}: {e:#}");
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn mint_for(image: usize, role: Role, rec: usize, generation: u64, body: bool) -> Result<Option<(usize, heap::SlotOwner)>> {
+    with_bank(image, |b| mint(b, image, role, rec, generation, body))
+}
+
+/// Mirror a sampled record into the bindless set at its heap index: binding 0 gets a 2D view
+/// (the record's own 2D view, or a 2D view of the first layer of a 2D-array view), binding 1 a
+/// cube view (the record's own, or the first cube of a cube-array view). Other view types leave
+/// both elements to the defaults. Failures are logged once (the stock path is unaffected).
+fn publish_bindless(image: usize, rec: usize) {
+    if !bindless::is_active() {
+        return;
+    }
+    let Some((slot, img, view, format, r)) = with_bank(image, |b| {
+        b.records.get(&rec).filter(|r| r.role == Role::Sampled && !r.bindless).map(|r| (r.slot, r.image.clone(), r.view, r.format, r.range))
+    }) else { return };
+    let fmt = (format != img.format).then_some(format);
+    let derived = |view_type, layers| {
+        make_view(&img, ViewRange { view_type, layers, ..r }, Role::Sampled, fmt).map(|v| v.map(|(v, _)| v))
+    };
+    let views = match r.view_type {
+        vk::ImageViewType::TYPE_2D => Ok([Some(view), None]),
+        vk::ImageViewType::TYPE_2D_ARRAY => derived(vk::ImageViewType::TYPE_2D, 1).map(|v| [v, None]),
+        vk::ImageViewType::CUBE => Ok([None, Some(view)]),
+        vk::ImageViewType::CUBE_ARRAY => derived(vk::ImageViewType::CUBE, 6).map(|v| [None, v]),
+        _ => Ok([None, None]),
+    };
+    let result = views.and_then(|views| {
+        let lease: bindless::Lease = img.clone();
+        with_bank(image, |b| match b.records.get_mut(&rec).filter(|r| r.slot == slot && !r.bindless) {
+            Some(r) => {
+                r.bindless = true;
+                bindless::write(r.index, views, lease)
+            }
+            None => Ok(()),
+        })
+    });
+    if let Err(e) = result {
+        sv_core::startup_guard_log::observe_once("texfamily bindless write", rec as u64, || format!("record {rec:#x}: {e:#}"));
+    }
+}
+
 pub fn retire_all(image: usize) {
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         retire(image);
@@ -1280,10 +1738,18 @@ pub fn retire_all(image: usize) {
     let mut g = BANKS.lock().unwrap();
     if let Some(m) = g.as_mut() {
         if let Some(b) = m.get_mut(&image) {
+            for r in b.records.values().filter(|r| r.bindless) {
+                let _ = bindless::release(r.index);
+            }
+            b.slots.clear();
             b.records.clear();
             b.states.clear();
             b.bink_planes.clear();
             b.streamed.clear();
+            b.streamed_views.clear();
+            b.streamed_view_of.clear();
+            b.placeholders.clear();
+            b.placeholder_logged.clear();
             b.backings.clear();
         }
         m.remove(&image);
@@ -1293,6 +1759,7 @@ pub fn retire_all(image: usize) {
 /// Device teardown: every image, records before state blocks before backings.
 pub fn retire_device() -> bool {
     cpu_lock::retire_device();
+    bindless::retire_device();
     let Some(mut m) = BANKS.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         for &image in m.keys() {
@@ -1309,17 +1776,52 @@ pub fn retire_device() -> bool {
     for b in m.values_mut() {
         b.bink_planes.clear();
         b.streamed.clear();
+        b.streamed_views.clear();
+        b.streamed_view_of.clear();
+        b.placeholders.clear();
+        b.placeholder_logged.clear();
         b.backings.clear();
     }
     m.clear();
     live
 }
 
-fn find_memory_type(inst: &Instance, phys: vk::PhysicalDevice, bits: u32) -> Result<u32> {
-    let p = unsafe { inst.get_physical_device_memory_properties(phys) };
+fn find_memory_type(p: &vk::PhysicalDeviceMemoryProperties, bits: u32) -> Result<u32> {
     (0..p.memory_type_count)
         .find(|&i| bits & (1 << i) != 0 && p.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
         .context("no device-local memory type")
+}
+
+enum NativeImageMemoryError {
+    /// No memory type or Vulkan memory exhaustion (`size` = the image's requirement).
+    Allocate { size: u64, error: anyhow::Error },
+    Bind(anyhow::Error),
+}
+
+/// Device-local memory for an optimal-tiling native image from the shared
+/// device sub-allocator (r398: one VkDeviceMemory per image made in-world
+/// retirement free thousands of allocations per frame).
+unsafe fn allocate_native_image_memory(
+    inst: &Instance,
+    phys: vk::PhysicalDevice,
+    dev: &Device,
+    image: vk::Image,
+) -> std::result::Result<sv_vkcore::vk_memory::MemoryAllocation, NativeImageMemoryError> {
+    use sv_vkcore::vk_memory as mem;
+    unsafe {
+        let props = inst.get_physical_device_memory_properties(phys);
+        let requirements = mem::image_requirements(dev, image);
+        let size = requirements.requirements.size;
+        let allocation = find_memory_type(&props, requirements.requirements.memory_type_bits)
+            .and_then(|ty| {
+                mem::allocate(dev, &props, &requirements, ty, mem::ResourceTiling::Optimal,
+                    mem::DedicatedTarget::Image(image), false)
+            })
+            .map_err(|error| NativeImageMemoryError::Allocate { size, error })?;
+        dev.bind_image_memory(image, allocation.memory(), allocation.offset())
+            .map_err(|error| NativeImageMemoryError::Bind(anyhow::Error::new(error)))?;
+        Ok(allocation)
+    }
 }
 
 /// Only the regular frame-texture producer has proven that it can select
@@ -1445,7 +1947,15 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
                 return Ok(None);
             }
             flags |= vk::ImageCreateFlags::CUBE_COMPATIBLE;
+        } else if cube_capable_2d(d.kind, d.samples, w, h, layers)
+            && inst.get_physical_device_image_format_properties(
+                phys, format, image_type, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::CUBE_COMPATIBLE,
+            ).is_ok()
+        {
+            // Only where the device accepts the flag for this format and usage; otherwise as before.
+            flags |= vk::ImageCreateFlags::CUBE_COMPATIBLE;
         }
+        let cube_compatible = flags.contains(vk::ImageCreateFlags::CUBE_COMPATIBLE);
         let format_list = frame_formats.map_or([format; 2], |pair| pair.0);
         if frame_formats.is_some() {
             flags |= vk::ImageCreateFlags::MUTABLE_FORMAT;
@@ -1476,29 +1986,24 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             return Ok(None);
         }
         let image = dev.create_image(&ci, None)?;
-        let req = dev.get_image_memory_requirements(image);
-        let alloc = find_memory_type(inst, phys, req.memory_type_bits).and_then(|ty| {
-            dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty), None)
-                .map_err(Into::into)
-        });
-        let memory = match alloc {
+        let memory = match allocate_native_image_memory(inst, phys, dev, image) {
             Ok(m) => m,
-            Err(error) => {
+            Err(NativeImageMemoryError::Allocate { error, .. }) => {
                 dev.destroy_image(image, None);
                 // The exact standalone owner distinguishes Vulkan exhaustion
                 // (original null continuation) from an unsupported recipe.
                 return if standalone_color { Err(error) } else { Ok(None) };
             }
+            Err(NativeImageMemoryError::Bind(error)) => {
+                dev.destroy_image(image, None);
+                return Err(error.context("bind image memory"));
+            }
         };
-        if let Err(error) = dev.bind_image_memory(image, memory, 0) {
-            dev.destroy_image(image, None);
-            dev.free_memory(memory, None);
-            return Err(anyhow::Error::new(error).context("bind image memory"));
-        }
+        crate::startup_reader_chokes::mark_lease_owned(image);
         Ok(Some(NativeImage {
             dev: dev.clone(),
             image,
-            memory,
+            memory: Some(memory),
             format,
             extent: vk::Extent3D { width: w, height: h, depth: z },
             mips: d.mips as u32,
@@ -1511,9 +2016,17 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             standalone_color_view: None,
             placement: None,
             frame_formats,
+            cube_compatible,
             borrowed: None,
         }))
     }
+}
+
+/// The engine also takes cube views of square 2D array textures with six or more layers, not
+/// only of kind-2 (cube) descriptors. Such an image may carry CUBE_COMPATIBLE (spec,
+/// VkImageCreateInfo: 2D, width == height, arrayLayers >= 6, one sample).
+pub fn cube_capable_2d(kind: u8, samples: u8, w: u32, h: u32, layers: u32) -> bool {
+    matches!(kind, 1 | 2) && samples == 0 && w == h && layers >= 6
 }
 
 fn vk_view_type(ty: u8) -> Option<vk::ImageViewType> {
@@ -1537,6 +2050,13 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
     // A non-identity lane route exists only as a sampled-view component mapping; attachment
     // views cannot carry one, so those keep the stock path.
     if !is_identity(img.swizzle) && role != Role::Sampled && img.attachment_route != AttachmentRoute::AlphaToRed {
+        return Ok(None);
+    }
+    if matches!(r.view_type, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) && !img.cube_compatible {
+        // A cube view of an image created without CUBE_COMPATIBLE is invalid; keep the stock path.
+        sv_core::startup_guard_log::observe_once("texfamily cube view of a non-cube image", ash::vk::Handle::as_raw(img.image), || {
+            format!("image {:?} {:?} {}x{} layers {}: no native cube view", img.image, img.format, img.extent.width, img.extent.height, img.layers)
+        });
         return Ok(None);
     }
     let sampled_depth = img.depth && role == Role::Sampled;
@@ -1630,26 +2150,6 @@ pub unsafe fn is_deferred(backing: usize) -> bool {
             None => false,
         }
     }
-}
-
-fn new_token(role: Role, backing: usize, record: usize, view: vk::ImageView, generation: u64) -> Box<Token> {
-    use ash::vk::Handle;
-    let t = Box::new(Token {
-        magic: TOKEN_MAGIC,
-        role: role as u32,
-        generation,
-        backing: backing as u64,
-        record: record as u64,
-        view: view.as_raw(),
-        id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-        pad: 0,
-    });
-    if let Ok(mut g) = RETIRED.lock() {
-        if let Some(set) = g.as_mut() {
-            set.remove(&(&*t as *const Token as usize));
-        }
-    }
-    t
 }
 
 // ---------------------------------------------------------------- backing construction
@@ -1783,6 +2283,14 @@ unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> 
     unsafe { build_backing(image, a, None) }
 }
 
+/// Flag word of the auxiliary view record EMBEDDED at backing+96 (01BC7E10/01BCBCD0 `+112 = 20`).
+const EMBEDDED_AUX_FLAGS: u16 = 0x0014;
+
+/// Seed of a separately allocated (engine_alloc(32)) view record: 0x0314 / 0x0214 (bit 1 of +0x11 set).
+fn separate_view_flags(write_type: bool) -> u16 {
+    if write_type { 0x0314 } else { 0x0214 }
+}
+
 unsafe fn build_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<(u32, usize)> {
     unsafe {
         if a.existing != 0 {
@@ -1838,19 +2346,25 @@ unsafe fn build_fresh_backing_with_formats(
         let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         let backing = Arc::new(NativeBacking { image: native.clone(), desc: d, generation, clear });
         let states = initial_states(image, a, &d);
-        let aux_record = aux.map(|(role, view, range, tk)| {
+        let mut aux_record = None;
+        if let Some((role, view, range, tk)) = aux {
             let rec = p + 96;
             wr::<u64>(rec, g(image, (*VT_VIEW)) as u64);
             wr::<u64>(rec + 8, p as u64);
-            wr::<u16>(rec + 16, 532);
+            // Embedded record: stock 01BC7E10/01BCBCD0 write `+112 = 20` (0x0014), so byte +0x11 is 0.
+            // 002F2630 tests `[+17] & 2` to decide the record is a separate 32-byte heap block
+            // (003A4C90 frees it); an embedded record must therefore never carry bit 1 there.
+            wr::<u16>(rec + 16, EMBEDDED_AUX_FLAGS);
             wr::<u8>(rec + 16, tk);
             wr::<u32>(rec + 18, u32::MAX);
             wr::<u16>(rec + 22, u16::MAX);
-            let tok = new_token(role, p, rec, view, generation);
-            wr::<u64>(rec + 24, &*tok as *const Token as u64);
+            // Stock pops the inline view's slot in 01BCADB0 at this point (int 41 when exhausted).
+            let Some(minted) = mint_for(image, role, rec, generation, false)? else { return Ok((REJECT, 0)) };
+            wr::<u64>(rec + 24, minted.0 as u64);
             wr::<u64>(p + 40, rec as u64);
-            (rec, Record { role, backing: p, view, format: native.format, image: native.clone(), range, token: tok })
-        });
+            aux_record = Some((rec, Record::new(role, p, view, native.format, native.clone(), range, minted)));
+        }
+        let aux_rec = aux_record.as_ref().map(|(rec, _)| *rec);
         with_bank(image, |b| {
             b.backings.insert(p, backing);
             b.states.insert(p, StateBlock { states, generation });
@@ -1858,6 +2372,12 @@ unsafe fn build_fresh_backing_with_formats(
                 b.records.insert(rec, r);
             }
         });
+        if let Some(rec) = aux_rec {
+            publish_bindless(image, rec);
+        }
+        if pixels.is_none() {
+            register_fresh_target_backing(image, a, &d, &native);
+        }
         remember_cpu_seed(image, p, generation, pixels);
         Ok((DONE, p))
     }
@@ -1876,13 +2396,83 @@ fn remember_cpu_seed(image: usize, backing: usize, generation: u64, pixels: Opti
     }
 }
 
+// r306: a render-target class backing without initial data (render-target root and colour
+// target backing arms incl. the standalone and placed-target wrappers, the Scaleform target
+// lane, depth planes) is queued for its first initialisation at the next frame begin
+// (`startup_reader_chokes::register_fresh_target`), so it has defined contents (its creation
+// clear, zero without one) before any rendering scope can read it. CPU-seeded backings and
+// generic empty textures (CPU-lock lanes, streamed textures) have their own producer.
+thread_local! {
+    static TARGET_ARM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct TargetArm(bool);
+impl TargetArm {
+    fn enter() -> Self {
+        TargetArm(TARGET_ARM.with(|c| c.replace(true)))
+    }
+}
+impl Drop for TargetArm {
+    fn drop(&mut self) {
+        let prior = self.0;
+        TARGET_ARM.with(|c| c.set(prior));
+    }
+}
+
+fn fresh_target_class(d: &Desc) -> bool {
+    TARGET_ARM.with(|c| c.get()) || SCALEFORM_TARGET_LANE.with(|c| c.get()) || is_depth_class(d) || depth_usage_lane(d)
+}
+
+fn register_fresh_target_backing(image: usize, a: &BackingArgs, d: &Desc, native: &Arc<NativeImage>) {
+    if !fresh_target_class(d) || native.borrowed.is_some() {
+        return;
+    }
+    let clear = (a.flags & 0x60 != 0 && a.clear != 0).then(|| unsafe { rd::<[f32; 4]>(a.clear) });
+    let aspect = if native.depth {
+        if has_stencil(native.format) {
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+        } else {
+            vk::ImageAspectFlags::DEPTH
+        }
+    } else {
+        vk::ImageAspectFlags::COLOR
+    };
+    let target = crate::startup_reader_chokes::FreshTarget {
+        owner: "texfamily",
+        image_base: image,
+        image: native.image,
+        image_type: match d.kind {
+            0 => vk::ImageType::TYPE_1D,
+            3 => vk::ImageType::TYPE_3D,
+            _ => vk::ImageType::TYPE_2D,
+        },
+        format: native.format,
+        extent: native.extent,
+        range: vk::ImageSubresourceRange {
+            aspect_mask: aspect,
+            base_mip_level: 0,
+            level_count: native.mips,
+            base_array_layer: 0,
+            layer_count: native.layers,
+        },
+        usage: native.usage,
+        clear,
+    };
+    let lease: crate::startup_reader_chokes::Lease = native.clone();
+    if let Err(error) = crate::startup_reader_chokes::register_fresh_target(target, &lease) {
+        sv_core::startup_guard_log::observe_once("texfamily fresh target registration", vk::Handle::as_raw(native.image), || {
+            format!("texfamily image {:?} {:?}: first-init registration failed: {error:#}", native.image, native.format)
+        });
+    }
+}
+
 /// Live records of `image` whose token satisfies `pred` (the token is never dereferenced here).
 /// Used by heap-index readers that only hold `(token - [0E7911F8]) >> 5`.
 pub fn records_with_token(image: usize, mut pred: impl FnMut(usize) -> bool) -> Vec<(usize, usize)> {
     with_bank(image, |b| {
         b.records
             .iter()
-            .map(|(&rec, r)| (rec, &*r.token as *const Token as usize))
+            .map(|(&rec, r)| (rec, r.slot))
             .filter(|&(_, token)| pred(token))
             .collect()
     })
@@ -1930,37 +2520,40 @@ unsafe fn rebuild_backing(
         let states = initial_states(image, a, &d);
         let mut new_record = None;
         if inline != 0 {
-            // 01BCBAB0(+40): the old descriptor is released and `[view+0x18]` zeroed.
+            // 01BCBAB0(+40): the old descriptor is released (stock push of its slot) and
+            // `[view+0x18]` zeroed.
+            with_bank(image, |b| detach(b, image, inline, Detach::Release));
             wr::<u64>(inline + 24, 0);
             if let Some((role, view, range, tk)) = aux {
                 wr::<u64>(inline + 8, p as u64);
                 wr::<u8>(inline + 16, tk);
                 wr::<u32>(inline + 18, u32::MAX);
                 wr::<u16>(inline + 22, u16::MAX);
-                let tok = new_token(role, p, inline, view, generation);
-                wr::<u64>(inline + 24, &*tok as *const Token as u64);
-                new_record = Some(Record { role, backing: p, view, format: native.format, image: native.clone(), range, token: tok });
+                let Some(minted) = mint_for(image, role, inline, generation, false)? else { return Ok((REJECT, 0)) };
+                wr::<u64>(inline + 24, minted.0 as u64);
+                new_record = Some(Record::new(role, p, view, native.format, native.clone(), range, minted));
             }
         }
+        let republish = new_record.is_some();
         with_bank(image, |b| {
             b.backings.insert(p, backing);
             b.states.insert(p, StateBlock { states, generation });
-            match new_record {
-                Some(r) => {
-                    b.records.insert(inline, r);
-                }
-                None if inline != 0 => {
-                    b.records.remove(&inline);
-                }
-                None => {}
+            if let Some(r) = new_record {
+                b.records.insert(inline, r);
             }
         });
+        if republish {
+            publish_bindless(image, inline);
+        }
         if let Some((retire, _)) = RETIREMENT_OBSERVERS.get() {
             retire(image, p, old.image.image);
         }
         // r225: a re-described lane drops its staging (new description, new image); the next
         // CPU lock stages the new one from the new seed.
         cpu_lock::retire(image, p, true);
+        if pixels.is_none() {
+            register_fresh_target_backing(image, a, &d, &native);
+        }
         remember_cpu_seed(image, p, generation, pixels);
         Ok((DONE, p))
     }
@@ -2041,7 +2634,7 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
                 return Ok((STOCK, 0));
             }
             let old: usize = rd(existing + 24);
-            if old != 0 && !(is_token(old) && with_bank(image, |b| b.records.contains_key(&existing))) {
+            if old != 0 && !with_bank(image, |b| b.records.get(&existing).is_some_and(|r| r.slot == old)) {
                 return Ok((STOCK, 0));
             }
         }
@@ -2080,7 +2673,8 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
                     | vk::Result::ERROR_TOO_MANY_OBJECTS)) => {
                 write_normalized_request();
                 if existing != 0 {
-                    retire_record(image, existing);
+                    // The stock free branch releases the record's slot (01BCBAB0) before the free.
+                    with_bank(image, |b| detach(b, image, existing, Detach::Release));
                     wr::<usize>(existing + 8, backing);
                     wr::<u64>(existing + 24, 0);
                     if write_type {
@@ -2113,7 +2707,7 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
             };
             wr::<u64>(rec, g(image, vt_elf) as u64);
             wr::<u64>(rec + 8, 0);
-            wr::<u16>(rec + 16, if write_type { 788 } else { 532 }); // stock seeds 0x0314 / 0x0214
+            wr::<u16>(rec + 16, separate_view_flags(write_type)); // stock seeds 0x0314 / 0x0214
             wr::<u32>(rec + 18, u32::MAX);
             wr::<u16>(rec + 22, u16::MAX);
             wr::<u64>(rec + 24, 0);
@@ -2125,9 +2719,16 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
         wr::<u32>(rec + 18, lo);
         wr::<u16>(rec + 22, hi);
         let generation = bk.generation;
-        let token = new_token(Role::Sampled, backing, rec, view, generation);
-        wr::<u64>(rec + 24, &*token as *const Token as u64);
-        with_bank(image, |b| b.records.insert(rec, Record { role: Role::Sampled, backing, view, format: fmt_override.unwrap_or(bk.image.format), image: bk.image.clone(), range, token }));
+        // Stock re-describes an existing record by releasing its slot (01BCBAB0) and popping a
+        // new one in 01BCADB0.
+        if existing != 0 {
+            with_bank(image, |b| detach(b, image, existing, Detach::Release));
+            wr::<u64>(rec + 24, 0);
+        }
+        let Some(minted) = mint_for(image, Role::Sampled, rec, generation, false)? else { return Ok((REJECT, 0)) };
+        wr::<u64>(rec + 24, minted.0 as u64);
+        with_bank(image, |b| b.records.insert(rec, Record::new(Role::Sampled, backing, view, fmt_override.unwrap_or(bk.image.format), bk.image.clone(), range, minted)));
+        publish_bindless(image, rec);
         Ok((DONE, rec))
     }
 }
@@ -2251,10 +2852,14 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
             wr::<u8>(rec + 18, ((2 * mip) as u8 & 0x1E) | (b & 0xE1));
             wr::<u8>(rec + 19, fmt);
         }
+        if existing != 0 {
+            // The re-described record's body word: its slot goes back to the pool.
+            with_bank(image, |b| detach(b, image, existing, Detach::Release));
+        }
         std::ptr::write_bytes((rec + 32) as *mut u8, 0, size - 32);
-        let token = new_token(role, backing, rec, view, bk.generation);
-        wr::<u64>(rec + 32, &*token as *const Token as u64);
-        with_bank(image, |b| b.records.insert(rec, Record { role, backing, view, format: fmt_override.unwrap_or(bk.image.format), image: bk.image.clone(), range, token }));
+        let Some(minted) = mint_for(image, role, rec, bk.generation, true)? else { return Ok((REJECT, 0)) };
+        wr::<u64>(rec + 32, minted.0 as u64);
+        with_bank(image, |b| b.records.insert(rec, Record::new(role, backing, view, fmt_override.unwrap_or(bk.image.format), bk.image.clone(), range, minted)));
         Ok((DONE, rec))
     }
 }
@@ -2287,8 +2892,8 @@ unsafe fn normalized_inline_view(
     }
     let token = unsafe { rd::<usize>(rec + 24) };
     let current = with_bank(image, |bank| bank.records.get(&rec).map(|r|
-        r.backing == backing && r.role == Role::Sampled && r.token.generation == bk.generation &&
-        (&*r.token as *const Token as usize) == token && r.range.first_mip == 0 &&
+        r.backing == backing && r.role == Role::Sampled && r.generation == bk.generation &&
+        r.slot == token && r.range.first_mip == 0 &&
         r.range.mips == req.mips && r.range.first_layer == 0 && r.range.layers == req.layers));
     match (current, token) {
         (Some(true), _) => return Ok((DONE, token)), // idempotent on a prepared inline view
@@ -2300,24 +2905,26 @@ unsafe fn normalized_inline_view(
     let Some((view, range)) = make_view(&bk.image, range, Role::Sampled, None)? else {
         return Ok((REJECT, 0));
     };
-    let token = new_token(Role::Sampled, backing, rec, view, bk.generation);
-    let value = &*token as *const Token as usize;
-    let mut pending = Some(Record { role: Role::Sampled, backing, view, format: bk.image.format, image: bk.image.clone(), range, token });
-    let published = with_bank(image, |bank| {
+    let format = bk.image.format;
+    let image_lease = bk.image.clone();
+    let published = with_bank(image, |bank| -> Result<Option<usize>> {
         if !bank.backings.get(&backing).is_some_and(|b| Arc::ptr_eq(b, &bk)) ||
             bank.records.contains_key(&rec) {
-            return false;
+            return Ok(None);
         }
-        if let Some(record) = pending.take() {
-            bank.records.insert(rec, record);
-            true
-        } else {
-            false
+        // The slot 01BCADB0 would pop for this view (stock int 41 when exhausted -> REJECT).
+        let Some(minted) = mint(bank, image, Role::Sampled, rec, bk.generation, false)? else { return Ok(None) };
+        bank.records.insert(rec, Record::new(Role::Sampled, backing, view, format, image_lease, range, minted));
+        Ok(Some(minted.0))
+    })?;
+    // The guest continuation, not this bridge, stores the returned slot at +0x18.
+    Ok(match published {
+        Some(slot) => {
+            publish_bindless(image, rec);
+            (DONE, slot)
         }
-    });
-    // Any rejected record is dropped after releasing BANKS.
-    // The guest continuation, not this bridge, stores the returned token at +0x18.
-    Ok(if published { (DONE, value) } else { (REJECT, 0) })
+        None => (REJECT, 0),
+    })
 }
 
 fn hi_nibble(lo: u32, hi: u16) -> u32 {
@@ -2497,13 +3104,21 @@ unsafe fn standalone_color_body(image: usize, frame: *mut u64) -> u32 {
                     if req == 0 { 0 } else { rd::<u8>(req + 12) })
             });
         }
-        let token = new_token(Role::ColorAttachment, backing, rec, view, bk.generation);
+        // A wrapper re-filled in place gives its previous body slot back first.
+        with_bank(image, |b| detach(b, image, rec, Detach::Release));
         std::ptr::write_bytes((rec + 32) as *mut u8, 0, 1056 - 32);
-        wr::<usize>(rec + 32, &*token as *const Token as usize);
-        with_bank(image, |b| b.records.insert(rec, Record {
-            role: Role::ColorAttachment, backing, view, format: bk.image.format, image: bk.image.clone(),
-            range: standalone_color_range(), token,
-        }));
+        let minted = match mint_for(image, Role::ColorAttachment, rec, bk.generation, true) {
+            Ok(Some(minted)) => minted,
+            Ok(None) => return REJECT,
+            Err(e) => {
+                eprintln!("texfamily standalone colour body {rec:#x}: {e:#}");
+                return REJECT;
+            }
+        };
+        wr::<usize>(rec + 32, minted.0);
+        with_bank(image, |b| b.records.insert(rec, Record::new(
+            Role::ColorAttachment, backing, view, bk.image.format, bk.image.clone(), standalone_color_range(), minted,
+        )));
         DONE // 01BC7318 returns the stock wrapper in R14, not the helper's RAX
     }
 }
@@ -2524,13 +3139,16 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
 /// r209: the 21 engine-default returns of 01BC4120 (01BC4466..01BC4D95) are
 /// removed: those stock calls now reach this owner by their arguments. The
 /// auxiliary colour/depth pair (01BC489C, 01BC48DB) keeps its arm.
+/// r290: the scene reconstruction depth returns (04238604 01BC7E10, 0423863B 01BCA250,
+/// 04238FF2 01BCA490, 0423902F / 04239054 / 0423907A 01BCA250) are removed: their
+/// producer arms are gone and the stock calls reach this owner by their arguments.
 static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
     std::sync::LazyLock::new(|| { let mut v = vec![
     (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
     (sv_core::sym!("Row180ScaledTargetsAnchorsSite23") as u32), (sv_core::sym!("PrimTexfamilySite04236D08") as u32), (sv_core::sym!("PrimTexfamilySite04236D39") as u32), (sv_core::sym!("PrimTexfamilySite04236F8A") as u32), (sv_core::sym!("PrimTexfamilySite04237047") as u32), (sv_core::sym!("PrimTexfamilySite042371DC") as u32),
-    (sv_core::sym!("PrimTexfamilySite04237299") as u32), (sv_core::sym!("PrimTexfamilySite04237438") as u32), (sv_core::sym!("PrimTexfamilySite042374F2") as u32), (sv_core::sym!("PrimTexfamilySite04237DF8") as u32), (sv_core::sym!("PrimTexfamilySite04237E29") as u32), (sv_core::sym!("PrimTexfamilySite04238604") as u32),
-    (sv_core::sym!("PrimTexfamilySite0423863B") as u32), (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
-    (sv_core::sym!("PrimTexfamilySite04238FF2") as u32), (sv_core::sym!("PrimTexfamilySite0423902F") as u32), (sv_core::sym!("PrimTexfamilySite04239054") as u32), (sv_core::sym!("ArenaAttachSite367") as u32), (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
+    (sv_core::sym!("PrimTexfamilySite04237299") as u32), (sv_core::sym!("PrimTexfamilySite04237438") as u32), (sv_core::sym!("PrimTexfamilySite042374F2") as u32), (sv_core::sym!("PrimTexfamilySite04237DF8") as u32), (sv_core::sym!("PrimTexfamilySite04237E29") as u32), 
+    (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
+    (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
     (sv_core::sym!("PrimTexfamilySite042395B4") as u32), (sv_core::sym!("PrimTexfamilySite042397B4") as u32), (sv_core::sym!("PrimTexfamilySite0423999D") as u32), (sv_core::sym!("PrimTexfamilySite04239B6C") as u32), (sv_core::sym!("PrimTexfamilySite04239C2E") as u32), (sv_core::sym!("PrimTexfamilySite04239E0F") as u32),
         sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32,
         sv_core::sym!("PrimTexfamilySite01BC6013") as u32,
@@ -2625,6 +3243,20 @@ pub fn return_admitted(image: usize, ret: usize) -> bool {
 #[cfg(test)]
 mod r205_admission_by_arguments {
     use super::*;
+
+    /// r290: the scene reconstruction depth producer (04238636 BuildSceneRenderTargets) and its
+    /// four alias views reach the owner by their arguments. ELF return words, independent
+    /// literals from the stock disassembly (call site + 5).
+    #[test]
+    fn scene_reconstruction_depth_returns_are_admitted() {
+        let image = 0x4000_0000usize;
+        for elf in [0x0423_8604usize, 0x0423_863B, 0x0423_8FF2, 0x0423_902F, 0x0423_9054, 0x0423_907A] {
+            assert!(EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_err(), "{elf:08X}");
+            assert!(return_admitted(image, image + PE + elf), "{elf:08X}");
+        }
+        assert_eq!(sv_core::sym!("PrimTexfamilySite0423863B"), 0x0423_863B);
+        assert_eq!(sv_core::sym!("ArenaAttachSite367"), 0x0423_907A);
+    }
 
     #[test]
     fn only_existing_arm_replays_take_stock_by_return_word() {
@@ -2832,6 +3464,62 @@ mod s62amb_tests {
 //   native backing (mips clamp to 1). Release `063D7AF0`: view via `01BCBAB0`/`08521AA0`, backing via
 //   `00C87990`. Neither return is in `EXISTING_ARM_RETURNS`.
 // ---- end r62-s5ba ----
+
+/// Return word of the `01BCBCD0` call inside `08D4E930` (`08D4E9F5`). `08D4E930` reaches it only
+/// when its stack arg `a9` is 0, which only the five `sub_64A02C0` per-owner decoration texture
+/// layers pass (`064A0893/064A09F0/064A0B57/064A0CBE/064A0E1D`, return words site+5); the other
+/// caller `0643DD8F` stores 1 there and skips the backing call. The return word therefore names
+/// exactly those five producers.
+static DECORATION_OWNER_TEXTURE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilySite08D4E9FD"));
+
+/// `08D4E930` engine formats for class 0..3 (BC1, BC3, BC5, BC7) and the sRGB-ish bit.
+#[cfg(test)]
+fn decoration_class_format(class: u8, bit: u8) -> Option<u8> {
+    match class {
+        0 => Some(0x47 + bit),
+        1 => Some(0x4D + bit),
+        2 => Some(0x53),
+        3 => Some(0x62 | bit),
+        _ => None,
+    }
+}
+
+/// The record description `08D4E930` writes (`+0 W, +2 H, +4 depth 1, +6 kind 1, +7 format,
+/// +10 mips`) is one square 2D block-compressed image; anything else is not a decoration layer.
+fn decoration_owner_texture_desc(d: &Desc) -> bool {
+    matches!(d.fmt, 0x47 | 0x48 | 0x4D | 0x4E | 0x53 | 0x62 | 0x63)
+        && d.kind == 1 && d.cnt == 1 && d.samples == 0
+        && d.w == d.h && d.w.is_power_of_two() && d.mips >= 1
+}
+
+/// Native image of one per-owner decoration texture layer, keyed by its record (the `08D4E930`
+/// description, which is also what the texfamily registry keys the returned backing by). The
+/// stock backing aliases the manager's transient pyramid through `cfg` (`a10`); the native image
+/// owns its own memory and ignores `cfg`, which stock still stores into the record at +32..+64.
+/// The content (decoration blend + compression, stock writes `record+48`) stays zero until a
+/// native pass writes the image.
+unsafe fn admit_decoration_owner_texture(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe {
+        let d = read_desc(a.desc);
+        if a.existing != 0 || a.tag != 0 || !decoration_owner_texture_desc(&d) {
+            return Ok((STOCK, 0));
+        }
+        let mut b = *a;
+        b.cfg = 0; // borrowed transient pyramid: not storage of this image
+        b.storage_borrowed = false;
+        let result = build_fresh_backing(image, &b, None, None, false)?;
+        if result.0 == DONE {
+            static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                sv_core::startup_guard_log::log_now(&format!(
+                    "SkylineVice decoration owner texture: record {:#x} fmt {:#x} {}x{} mips {}",
+                    a.desc, d.fmt, d.w, d.h, d.mips));
+            }
+        }
+        Ok(result)
+    }
+}
 
 /// These producers pass a borrowing contract to ConfigureRetailTextureBackingAndLayout
 /// (`01BCC4E0`, cfg+0x10), not a CPU upload (cfg+0). The contract belongs to the
@@ -3615,6 +4303,17 @@ mod r78_regular_depth_lane {
     use super::*;
 
     #[test]
+    fn cube_capable_2d_needs_square_six_layers_single_sample() {
+        assert!(cube_capable_2d(1, 0, 256, 256, 6));
+        assert!(cube_capable_2d(1, 0, 256, 256, 12));
+        assert!(cube_capable_2d(2, 0, 64, 64, 6));
+        assert!(!cube_capable_2d(1, 0, 256, 128, 6));
+        assert!(!cube_capable_2d(1, 0, 256, 256, 5));
+        assert!(!cube_capable_2d(1, 1, 256, 256, 6));
+        assert!(!cube_capable_2d(3, 0, 256, 256, 6));
+    }
+
+    #[test]
     fn depth_usage_classifies_only_depth_formats_inside_the_lane() {
         // 05307E9E: w,h, cnt 1, kind 1, fmt 0x14, tile 0xFF, samples 0, mips 1, +0B = 1, +0D = 0.
         let depth = Desc { w: 1920, h: 1080, cnt: 1, kind: 1, fmt: 0x14, tile: 0xff, samples: 0, mips: 1, f11: 1, f13: 0 };
@@ -3719,6 +4418,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if a.desc == 0 {
                     return Ok(STOCK);
                 }
+                let _target = TargetArm::enter();
                 let _depth = (key == 0 && a.flags & USAGE_DEPTH_TARGET != 0).then(DepthUsageLane::enter);
                 match root_record(image, &a, key) {
                     Ok((DONE, rec)) => { rax(rec); Ok(DONE) }
@@ -3738,6 +4438,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 }
             }
             WHICH_COLOR_BACKING => {
+                let _target = TargetArm::enter();
                 let mut a = BackingArgs {
                     tag: arg(frame, F_RDI) as usize,
                     desc: arg(frame, F_RSI) as usize,
@@ -3830,6 +4531,18 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 // Separate owners (behaviour unchanged in r205): borrowed-storage producers whose
                 // contract belongs to the producer (frame-texture placement, streamed textures
                 // 0133FEE0, the remaining borrowed callers).
+                if ret == (*DECORATION_OWNER_TEXTURE_RETURN) {
+                    // Per-owner decoration texture layer (sub_64A02C0 -> 08D4E930): native image.
+                    let (st, p) = admit_decoration_owner_texture(image, &a)?;
+                    if st == DONE {
+                        rax(p);
+                        return Ok(DONE);
+                    }
+                    if st == REJECT {
+                        return Ok(REJECT);
+                    }
+                    // not lowerable: the borrowed-caller path below keeps its stock behaviour
+                }
                 if is_borrowed_texture_caller(ret) {
                     let native_shell = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if ret == (*FRAME_TEXTURE_RETURN) && a.existing == 0 {
@@ -4070,7 +4783,8 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *m
         }
         Ok(Err(e)) => {
             eprintln!("texfamily({which}): {e:#}");
-            STOCK
+            // r405: a texture alias pool refusal is stock's own int 41 at the same pop.
+            if e.downcast_ref::<heap::HeapRefusal>().is_some() { REJECT } else { STOCK }
         }
         Err(_) => REJECT,
     }
@@ -4089,19 +4803,31 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_retire(image: usize, ba
     }
 }
 
-/// 01BCBAB0 (descriptor release of a record that is being re-initialised): true when the record's
-/// `+0x18` word is a native token (live and owned by `record`, or retired). A live token retires its
-/// record; either way the stock pool release (bounds test -> INT41 on a non-pool word) must be
-/// skipped and the stock tail `[record+0x18] = 0` run instead. Never dereferences the token.
+/// 01BCBAB0 (descriptor release of a view record): r405, the record's `+0x18` word is a real
+/// texture alias pool slot, so the stock release runs (answer false): its range test passes and it
+/// pushes the slot (memset, free list) and zeroes `+0x18`. This guard only withdraws the native
+/// view (live or orphan slot of `record`) from the registry and the bindless set first. A slot this
+/// registry holds for a *different* record is never pushed (answer true: the stock tail only
+/// zeroes the word), so a slot cannot reach the free list twice.
 pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
-    if token == 0 || token & 15 != 0 {
+    if token == 0 || token % heap::SLOT_BYTES != 0 {
         return false;
     }
-    let live = with_bank(image, |b| b.records.get(&record).is_some_and(|r| &*r.token as *const Token as usize == token));
-    if live {
-        return retire_record(image, record);
-    }
-    RETIRED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&token))
+    with_bank(image, |b| {
+        let owner = b.slots.live(token).or_else(|| b.slots.orphan(token));
+        match owner {
+            Some(o) if o.record == record => {
+                detach(b, image, record, Detach::Stock);
+                false
+            }
+            Some(o) => {
+                sv_core::startup_guard_log::observe_once("texfamily release of a foreign slot", token as u64, || format!(
+                    "01BCBAB0 record {record:#x} releases slot {token:#x} held for record {:#x}; stock push skipped", o.record));
+                true
+            }
+            None => false,
+        }
+    })
 }
 
 /// Destructor retire cuts (EXISTING stock bodies replayed afterwards, which free the memory).
@@ -4111,7 +4837,10 @@ pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
 /// sequences) and the five inlined copies of that body (2EF1A0 x2, C8C3A0, C94A80, 626C080), `ptr` =
 /// the backing; its records, state block and backing are retired. which 2: 01BCBAB0+0xA, `ptr` = the
 /// record whose `+0x18` descriptor word is released; returns 1 when that word is a native token and
-/// the stock pool release must be skipped (DONE jumps to 01BCBB6B), else 0. which 3 (w2-10):
+/// the stock pool release must be skipped (DONE jumps to 01BCBB6B), else 0. which 6 / 7 (S1 1.3.5):
+/// the console storage branch of `ReleaseRetailBufferRoot` (00C957FA) / `ReleaseTextureBackingReference`
+/// (00C87A17), `ptr` = the object (RBX); 0 replays the stock branch, 1 skips both console arms
+/// (native object), 2 is the named refusal (see `startup_lifetime`). which 3 (w2-10):
 /// 04167006 in `04166FA0`, `ptr` = the backing whose state block 01BCB3A0 just produced; see
 /// `promote_states` (0 stock read, 1 native fill + epilogue, 2 UD2). All others return 0
 /// (replay the stock window).
@@ -4121,7 +4850,7 @@ pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _frame: *mut u64, which: u32, ptr: usize) -> u32 {
     std::panic::catch_unwind(|| match which {
         0 => {
-            retire_record(image, ptr);
+            with_bank(image, |b| detach(b, image, ptr, Detach::Freed));
             // 003A4C90 is also slot 1 of the raw-view vtable 0A295F50 (pool-view aliases, r41-h1).
             if let Err(error) = crate::startup_prim_poolviews::retire(image, ptr) {
                 eprintln!("SkylineVice pool view retire at 003A4C90: {error:#}");
@@ -4129,12 +4858,18 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
             0
         }
         1 => {
-            crate::startup_prim_misc::retire_count_store(image, ptr); // s686: stock count/stride shell
-            crate::host_services::grid_root_retire_post_shell(image, ptr);
-            crate::startup_prim_typedgrid::retire_ambient_shell(image, ptr);
-            retire_backing(image, ptr);
+            // S1 LP retire fan-out (count/stride shell, grid root, ambient shell, backing,
+            // first-init queue), same owners and order as before.
+            crate::startup_lifetime::retire_object(image, ptr, crate::startup_lifetime::RetireKind::Registration);
             0
         }
+        6 => unsafe { crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::BufferRoot, ptr) },
+        7 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::TextureBackingReference, ptr)
+        },
+        8 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::BufferWithOwnedVertexLayout, ptr)
+        },
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
         3 if ptr != 0 => promote_states(image, ptr),
         4 if ptr != 0 => unsafe { promote_native_backing(image, ptr) },
@@ -5075,3 +5810,177 @@ mod w2_13_served {
 #[cfg(all(test, feature = "fixture-support"))]
 #[path = "startup_prim_texfamily_sf_tests.rs"]
 mod r78_scaleform_targets;
+
+#[cfg(test)]
+mod aux_flag_tests {
+    use super::*;
+
+    #[test]
+    fn embedded_aux_record_has_no_separate_block_bit() {
+        // Mirrors build_backing's embedded-record write at backing+96: +0x10 = flags, then low byte = tk.
+        let mut backing = [0u8; 128];
+        let p = backing.as_mut_ptr() as usize;
+        let rec = p + 96;
+        unsafe {
+            wr::<u16>(rec + 16, EMBEDDED_AUX_FLAGS);
+            wr::<u8>(rec + 16, 0x11);
+            assert_eq!(rd::<u8>(rec + 0x11) & 2, 0);
+            assert_eq!(rd::<u8>(rec + 0x11), 0);
+            assert_eq!(rd::<u8>(rec + 0x10), 0x11);
+        }
+        assert_eq!(EMBEDDED_AUX_FLAGS, 20);
+    }
+
+    #[test]
+    fn separately_allocated_view_record_keeps_stock_seed() {
+        assert_eq!(separate_view_flags(false), 0x0214);
+        assert_eq!(separate_view_flags(true), 0x0314);
+        assert_eq!(separate_view_flags(false) >> 8 & 2, 2);
+        assert_eq!(separate_view_flags(true) >> 8 & 2, 2);
+    }
+}
+
+#[cfg(test)]
+mod decoration_owner_texture_tests {
+    use super::*;
+
+    /// `sub_64A02C0` call sites of `08D4E930` (+5 = return words into the caller).
+    const CALL_SITES: [usize; 5] = [0x064A_0893, 0x064A_09F0, 0x064A_0B57, 0x064A_0CBE, 0x064A_0E1D];
+
+    fn desc(fmt: u8, size: u16) -> Desc {
+        Desc { w: size, h: size, cnt: 1, kind: 1, fmt, tile: 0xFF, samples: 0,
+            mips: size.trailing_zeros() as u8 + 1, f11: 0, f13: 0 }
+    }
+
+    #[test]
+    fn class_and_bit_lower_to_bc_vulkan_formats() {
+        use vk::Format as F;
+        let cases = [
+            (0, 0, 0x47, F::BC1_RGBA_UNORM_BLOCK), (0, 1, 0x48, F::BC1_RGBA_SRGB_BLOCK),
+            (1, 0, 0x4D, F::BC3_UNORM_BLOCK), (1, 1, 0x4E, F::BC3_SRGB_BLOCK),
+            (2, 0, 0x53, F::BC5_UNORM_BLOCK), (3, 0, 0x62, F::BC7_UNORM_BLOCK),
+            (3, 1, 0x63, F::BC7_SRGB_BLOCK),
+        ];
+        for (class, bit, fmt, vkf) in cases {
+            assert_eq!(decoration_class_format(class, bit), Some(fmt));
+            assert!(decoration_owner_texture_desc(&desc(fmt, 256)), "{fmt:#x}");
+            assert_eq!(sv_vkcore::vk_formats::engine_format_to_vk(fmt, 0).unwrap().format, vkf);
+        }
+        assert_eq!(decoration_class_format(4, 0), None);
+    }
+
+    #[test]
+    fn mips_follow_the_size_and_shape_is_square_2d_bc() {
+        assert_eq!(desc(0x47, 256).mips, 9);
+        assert_eq!(desc(0x62, 4).mips, 3);
+        assert!(decoration_owner_texture_desc(&desc(0x47, 1024)));
+        assert!(!decoration_owner_texture_desc(&Desc { h: 128, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { cnt: 6, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { kind: 2, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { samples: 1, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&Desc { mips: 0, ..desc(0x47, 256) }));
+        assert!(!decoration_owner_texture_desc(&desc(0x1c, 256)), "not a BC layer format");
+        assert!(!decoration_owner_texture_desc(&desc(0x47, 100)), "not a power of two");
+    }
+
+    #[test]
+    fn only_the_backing_call_inside_08d4e930_is_admitted() {
+        let ret = *DECORATION_OWNER_TEXTURE_RETURN;
+        assert_eq!(ret, 0x08D4_E9FD);
+        assert!(ret != 0 && ret != sv_core::sym!("PrimTexfamilyFrameTextureReturn"));
+        // The five producers are 5-byte calls of 08D4E930 whose return words are not this word.
+        for site in CALL_SITES {
+            assert_ne!(site + 5, ret);
+        }
+        let anchors = [sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor33"), sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor34"),
+            sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor35"), sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor36"),
+            sv_core::sym!("PrimTexfamilyBorrowedCfgAnchorsAnchor37")];
+        assert_eq!(anchors.map(|a| a as usize), CALL_SITES);
+        // The hook sees 08D4E9FD; the shared-owner fallbacks stay on their original predicate.
+        assert!(is_borrowed_texture_caller(ret));
+        assert!(!is_borrowed_texture_caller(ret + 5));
+    }
+}
+
+#[cfg(test)]
+mod placeholder_tests {
+    use super::*;
+
+    #[test]
+    fn checkerboard_is_opaque_magenta_and_black_in_cells() {
+        let (edge, cell) = (PLACEHOLDER_EDGE, PLACEHOLDER_CELL);
+        let texels = placeholder_checkerboard(edge, cell, 1);
+        assert_eq!(texels.len() as u32, edge * edge * 4);
+        let at = |x: u32, y: u32| -> [u8; 4] { texels[((y * edge + x) * 4) as usize..][..4].try_into().unwrap() };
+        assert_eq!(at(0, 0), [0xFF, 0, 0xFF, 0xFF]);
+        assert_eq!(at(cell - 1, cell - 1), [0xFF, 0, 0xFF, 0xFF]);
+        assert_eq!(at(cell, 0), [0, 0, 0, 0xFF]);
+        assert_eq!(at(0, cell), [0, 0, 0, 0xFF]);
+        assert_eq!(at(cell, cell), [0xFF, 0, 0xFF, 0xFF]);
+        assert!(texels.chunks_exact(4).all(|t| t[3] == 0xFF && t[1] == 0 && t[0] == t[2]));
+        // Slices (faces, layers, depth) alternate per cell as well.
+        let volume = placeholder_checkerboard(edge, cell, edge);
+        assert_eq!(volume.len() as u32, edge * edge * edge * 4);
+        assert_eq!(&volume[(cell * edge * edge * 4) as usize..][..4], &[0, 0, 0, 0xFF]);
+    }
+
+    #[test]
+    fn placeholder_descriptions_match_their_view_shape() {
+        use PlaceholderShape as S;
+        for shape in [S::D2, S::D2Array, S::Cube, S::D3] {
+            let d = shape.desc();
+            assert!(desc_valid(&d), "{shape:?}");
+            assert_eq!((d.w as u32, d.h as u32, d.mips, d.fmt), (PLACEHOLDER_EDGE, PLACEHOLDER_EDGE, 1, 0x1c));
+        }
+        assert_eq!(S::of(&S::Cube.desc()), Some(S::Cube));
+        assert_eq!(S::of(&S::D3.desc()), Some(S::D3));
+        assert_eq!(S::of(&S::D2.desc()), Some(S::D2));
+        assert_eq!(S::Cube.view_type(), vk::ImageViewType::CUBE);
+        assert_eq!(S::D2Array.view_type(), vk::ImageViewType::TYPE_2D_ARRAY);
+        // Multisampled and 1D descriptions have no streamed view shape.
+        assert_eq!(S::of(&Desc { samples: 2, ..S::D2.desc() }), None);
+        assert_eq!(S::of(&Desc { kind: 0, ..S::D2.desc() }), None);
+    }
+
+    /// The three placeholder images and their sampled views on a real device, under the
+    /// validation layer when installed: 2D (with 2D and 2D-array views), cube, 3D.
+    #[cfg(feature = "fixture-support")]
+    #[test]
+    fn placeholder_images_and_views_create_without_validation_messages() {
+        use crate::test_device;
+        use std::sync::atomic::Ordering as O;
+        let gpu = test_device::dev();
+        let before = test_device::MESSAGES.load(O::SeqCst);
+        for shape in [PlaceholderShape::D2, PlaceholderShape::D2Array, PlaceholderShape::Cube, PlaceholderShape::D3] {
+            let native = make_sampled_image_on_device(
+                &gpu.instance, gpu.physical, &gpu.device, &shape.desc(), vk::Format::R8G8B8A8_UNORM, vk::ComponentMapping::default(),
+            )
+            .unwrap()
+            .unwrap_or_else(|why| panic!("{shape:?}: {why}"));
+            let expect = match shape {
+                PlaceholderShape::Cube => (6, 1, true),
+                PlaceholderShape::D3 => (1, PLACEHOLDER_EDGE, false),
+                _ => (1, 1, false),
+            };
+            assert_eq!((native.layers, native.extent.depth, native.cube_compatible), expect, "{shape:?}");
+            let range = ViewRange { view_type: shape.view_type(), first_mip: 0, mips: 1, first_layer: 0, layers: native.layers };
+            let (view, _) = make_view(&native, range, Role::Sampled, None).unwrap().expect("view");
+            assert_ne!(view, vk::ImageView::null());
+            let slices = native.layers * native.extent.depth;
+            assert_eq!(placeholder_checkerboard(PLACEHOLDER_EDGE, PLACEHOLDER_CELL, slices).len() as u32, PLACEHOLDER_EDGE * PLACEHOLDER_EDGE * slices * 4);
+            drop(native); // views, image and memory are released with the last lease
+        }
+        // A served cube (t1333i 64x64x6 BC7, 7 levels) and its cube view.
+        let cube = Desc { w: 64, h: 64, cnt: 6, kind: 2, fmt: 0x62, tile: 5, samples: 0, mips: 7, f11: 0, f13: 0 };
+        let native = make_sampled_image_on_device(&gpu.instance, gpu.physical, &gpu.device, &cube, vk::Format::BC7_UNORM_BLOCK, vk::ComponentMapping::default())
+            .unwrap()
+            .unwrap();
+        let range = ViewRange { view_type: vk::ImageViewType::CUBE, first_mip: 2, mips: 5, first_layer: 0, layers: 6 };
+        assert!(make_view(&native, range, Role::Sampled, None).unwrap().is_some());
+        drop(native);
+        eprintln!("placeholder fixture: validation layer active = {}", gpu.validation);
+        if gpu.validation {
+            assert_eq!(test_device::MESSAGES.load(O::SeqCst), before, "validation messages");
+        }
+    }
+}

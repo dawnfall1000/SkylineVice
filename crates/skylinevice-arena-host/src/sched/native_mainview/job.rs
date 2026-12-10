@@ -1,0 +1,426 @@
+//! Native owner of `MainViewRenderPhase_ExecuteJob` 0369E590 (job type 1, S5 section 5).
+//!
+//! Prologue = native `BeginRenderPhaseJob(phase, 1, 1)` 011F6070 (shared with the entry cuts,
+//! `sched/native_render_phase.rs`): the phase object's vtable slot +0x48 (game core) runs stock;
+//! the title-visible cells it writes are written as stock (`E6B4650[tid] = phase+12`,
+//! `[fs:0]-4796 = (vtbl[-17] & 4) != 0`, the `011F9BC0` TLS words); the default texture slot
+//! rebind becomes a native C0 bind; TLS `[fs:0]-0xA3C = 1` is saved and restored around the
+//! body (0369E5xx / 036BF0C6..036BF0D6). Then the pass-list rows run in code order (`plan.rs`):
+//! range selects, T0 rows natively, registered group passes at their anchor rows, everything
+//! else logged once and skipped. Epilogue = native `EndRenderPhaseJob` (range close) and the
+//! A3C restore. No title renderer function runs.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use anyhow::{Context as _, Result, bail, ensure};
+use sv_frame::frame_graph::{Gate, JobCtx, NativeJob, PassId};
+use sv_prim::bind_tables::{Bound, Route, SlotClass};
+
+use super::camera::{self, CameraIds, CameraSnapshot, KBlock};
+use super::passlist::MV_ROWS;
+use super::plan::{Step, T0Op, plan};
+use super::registry::PassRegistry;
+use super::services::{ArenaBindTables, ArenaConstantRing, JobEnv, job_env};
+use crate::native_render_phase::{PhaseCells, begin_render_phase_job, end_render_phase_job};
+use crate::native_renderer_context::{CameraCells, reset_camera_and_default_constant_binding, update_camera_constant_binding};
+
+pub const MAIN_VIEW_JOB_FN: u32 = 0x0369_E590;
+const PE_BIAS: usize = sv_frame::frame_graph::gates::PE_BIAS;
+
+// Title cells [R ELF / pseudo-C, cited per use].
+/// `[0BED0AC8]`: cascade scene object; camera at +0x7A0 (0369F954..0369F959).
+const CASCADE_OBJECT_VA: usize = 0x0BED_0AC8;
+const CASCADE_CAMERA_OFFSET: usize = 0x7A0;
+/// Cascade enable: `byte [0BE85980 + 0x3360*((i32)[0BED0A50] ^ 1) + 0x61B0] & 1` (0369F916..37).
+const CASCADE_STATE_VA: usize = 0x0BE8_5980;
+const CASCADE_PARITY_VA: usize = 0x0BED_0A50;
+const CASCADE_STRIDE: i64 = 0x3360;
+const CASCADE_ENABLE_OFFSET: i64 = 0x61B0;
+/// Row 289 plane source: `[[0BED1C68] + 0x91F0]` (036BC007, 036BC01B).
+const SCENE_PLANE_OBJECT_VA: usize = 0x0BED_1C68;
+const SCENE_PLANE_OFFSET: usize = 0x91F0;
+
+// TLS (`fs:0` = guest TLS base).
+const TLS_ACTIVE_CAMERA: usize = 0x20;
+const TLS_AXIS: usize = 0xA40;
+const TLS_MAIN_VIEW: usize = 0xA3C;
+
+fn title<T: Copy>(image: usize, va: usize) -> T {
+    // SAFETY: callers pass ELF VAs of title data cells of the mapped image.
+    unsafe { ((image + va + PE_BIAS) as *const T).read_unaligned() }
+}
+
+fn tls_read<T: Copy>(env: JobEnv, offset: usize) -> T {
+    // SAFETY: `env.tls` is this thread's guest TLS base (`guest_thread_context`).
+    unsafe { ((env.tls - offset) as *const T).read_unaligned() }
+}
+
+fn tls_write<T: Copy>(env: JobEnv, offset: usize, value: T) {
+    // SAFETY: as `tls_read`; these cells are the stock TLS markers (S5 section 7).
+    unsafe { ((env.tls - offset) as *mut T).write_unaligned(value) }
+}
+
+static LOGGED: Mutex<BTreeMap<String, ()>> = Mutex::new(BTreeMap::new());
+
+/// Logs a line once per key for the process.
+pub fn log_once(key: impl Into<String>, line: impl FnOnce() -> String) {
+    let key = key.into();
+    let mut seen = LOGGED.lock().unwrap_or_else(|p| p.into_inner());
+    if seen.insert(key, ()).is_none() {
+        eprintln!("SkylineVice frame graph mainview: {}", line());
+    }
+}
+
+/// Resolves the S2b camera semantic ids from the mounted FXDB (startup registration order).
+pub(crate) fn resolve_camera_ids() -> Result<CameraIds> {
+    crate::startup_output::with_effect_owner(|archive, _| {
+        let effects = archive.composition.effects.as_ref().context("missing camera semantic registry")?;
+        let id = |class, key| -> Result<u16> {
+            Ok(effects.semantics.lookup(class, key).with_context(|| format!("FXDB has no class-{class} semantic {key:08X}"))?.value())
+        };
+        Ok(CameraIds { t: id(0, camera::T_KEY)?, p: id(3, camera::P_KEY)?, k: id(3, camera::K_KEY)? })
+    })
+}
+
+pub struct MainViewJob {
+    passes: PassRegistry,
+}
+
+impl MainViewJob {
+    pub fn new(passes: PassRegistry) -> Self {
+        Self { passes }
+    }
+
+    /// Shared with the r415 entry cuts (`native_renderer_context::camera_ids`).
+    fn camera_ids(&self) -> Result<CameraIds> {
+        crate::native_renderer_context::camera_ids()
+    }
+}
+
+/// The job context's S3 services (disjoint borrows of `ctx.services`).
+fn services<'c>(ctx: &'c mut JobCtx<'_>) -> Option<(&'c mut ArenaBindTables, &'c mut ArenaConstantRing)> {
+    // Publications queued by title functions the job's stock calls reached come first.
+    ctx.sync_deferred();
+    let sv_frame::frame_graph::JobServices { binds, constants, .. } = &mut ctx.services;
+    let binds = binds.as_deref_mut()?.as_any_mut().downcast_mut::<ArenaBindTables>()?;
+    let ring = constants.as_deref_mut()?.as_any_mut().downcast_mut::<ArenaConstantRing>()?;
+    Some((binds, ring))
+}
+
+/// State of one main-view run.
+struct Run {
+    env: JobEnv,
+    phase: usize,
+    ids: CameraIds,
+    /// `false`: no frame recording could be begun (busy) or no S3 services; GPU-side publishes
+    /// are skipped, the title-visible CPU writes still happen.
+    publish: bool,
+    saved_camera: usize,
+}
+
+impl Run {
+    /// Camera activation (011E6BB0 head / 00136AE0): TLS active camera and axis byte, then the
+    /// T/P blocks and the K binding of `C`.
+    fn activate_camera(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<()> {
+        ensure!(camera != 0, "camera activation with a null camera");
+        tls_write::<usize>(self.env, TLS_ACTIVE_CAMERA, camera);
+        // SAFETY: live title camera object.
+        let snapshot = unsafe { CameraSnapshot::read(camera as *const u8) };
+        tls_write::<u8>(self.env, TLS_AXIS, snapshot.axis());
+        if self.publish {
+            if let Some((binds, ring)) = services(ctx) {
+                let (t, p) = camera::transform_and_projection(&snapshot);
+                binds.camera.publish_tp(&mut binds.tables, &mut ring.ring, self.ids, &t, &p)?;
+            }
+        }
+        self.update_k(ctx, camera)
+    }
+
+    /// `UpdateCameraConstantBinding(C)` 0196D630 (S2b K steps 1-5): the shared native function
+    /// (CPU stores: the `C+0x6C0/0x6C4` mirror) and the K publication on this job's ring.
+    fn update_k(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<()> {
+        ensure!(camera != 0, "K update with a null camera");
+        let cells = CameraCells::from_image(self.env.image);
+        // SAFETY: live title camera object.
+        let block = unsafe { update_camera_constant_binding(&cells, camera) }?;
+        self.publish_k(ctx, &block)
+    }
+
+    fn publish_k(&mut self, ctx: &mut JobCtx<'_>, block: &KBlock) -> Result<()> {
+        match services(ctx).filter(|_| self.publish) {
+            Some((binds, ring)) => {
+                binds.camera.publish_k(&mut binds.tables, &mut ring.ring, self.ids.k, block)?;
+            }
+            None if *block != KBlock::Unchanged => {
+                log_once("k-without-recording", || "K camera block computed without a frame recording; not published".into());
+            }
+            None => {}
+        }
+        Ok(())
+    }
+
+    /// `ResetCameraAndDefaultConstantBinding()` 011E0630: the shared native function (frame
+    /// dirty masks, frame-bit-zero floats, active camera K state), then the context half
+    /// natively: every slot re-applied and the zero K record bound.
+    fn reset_defaults(&mut self, ctx: &mut JobCtx<'_>) -> Result<()> {
+        let cells = CameraCells::from_image(self.env.image);
+        // SAFETY: this thread's guest TLS and the mapped title image.
+        let outcome = unsafe { reset_camera_and_default_constant_binding(&cells, self.env.tls) };
+        self.frame_dirty(ctx);
+        if outcome.bind_zero_k {
+            self.publish_k(ctx, &KBlock::Zero)?;
+        }
+        Ok(())
+    }
+
+    fn frame_dirty(&self, ctx: &mut JobCtx<'_>) {
+        if let Some((binds, _)) = services(ctx).filter(|_| self.publish) {
+            // FlushRenderPhaseFrameConstants-style: the binder re-applies every slot.
+            binds.tables.mark_frame_dirty();
+        }
+    }
+
+    fn default_state(&mut self, ctx: &mut JobCtx<'_>, camera: usize, seq: u16) -> Result<()> {
+        self.activate_camera(ctx, camera)?;
+        self.frame_dirty(ctx);
+        log_once(format!("default-state-partial-{seq}"), || {
+            format!(
+                "row {seq} BindRenderPhaseDefaultState: native camera activation + T/P/K + frame dirty; the rest of 011E6BB0 \
+                 (RetailFrameDirtyPhaseMasks |= 0x800 per thread slot, per-context camera generation cells) is not reproduced"
+            )
+        });
+        Ok(())
+    }
+}
+
+fn cascade_enabled(image: usize) -> bool {
+    let parity: i32 = title(image, CASCADE_PARITY_VA);
+    let offset = CASCADE_STRIDE * i64::from(parity ^ 1) + CASCADE_ENABLE_OFFSET;
+    let Ok(offset) = usize::try_from(offset) else { return false };
+    title::<u8>(image, CASCADE_STATE_VA + offset) & 1 != 0
+}
+
+impl NativeJob for MainViewJob {
+    fn name(&self) -> &'static str {
+        "native MainViewRenderPhase_ExecuteJob (T0)"
+    }
+
+    fn run(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
+        let env = job_env()?;
+        let phase = ctx.job.argument as usize;
+        ensure!(phase != 0, "main-view job without a phase object");
+        ensure!(env.tls != 0, "main-view job without guest TLS");
+        let ids = self.camera_ids()?;
+
+        // Native-only: the frame recording the job's segments go into (begun early if needed),
+        // before any title-visible marker is written so an error leaves no marker set.
+        let recording = unsafe { crate::startup_output::begin_job_frame_recording(env.image as *mut u8) }?;
+
+        // ---- prologue: BeginRenderPhaseJob(phase, 1, 1) 011F6070
+        // SAFETY: the phase object is the live title object the producer enqueued (rec+16).
+        let vtable = unsafe { (phase as *const usize).read_unaligned() };
+        ensure!(vtable != 0, "phase object {phase:#x} has no vtable");
+        // Shared native BeginRenderPhaseJob (game-core virtual +0x48 stock, S5 finding 4).
+        let cells = PhaseCells::from_image(env.image);
+        let begin = unsafe { begin_render_phase_job(&cells, env.tls, phase, 1, true) };
+        let saved_main_view: u32 = tls_read(env, TLS_MAIN_VIEW);
+        tls_write::<u32>(env, TLS_MAIN_VIEW, 1);
+
+        if recording.is_none() {
+            log_once("mv-no-recording", || {
+                "main-view job: the regular frame owner has no recording available (busy or before the first regular frame); \
+                 GPU work of this job is skipped, CPU mirrors still run"
+                    .into()
+            });
+        }
+        let frame = recording.map(|r| r.key());
+        let mut run = Run { env, phase, ids, publish: frame.is_some(), saved_camera: 0 };
+        let result = (|| -> Result<()> {
+            match services(ctx) {
+                Some((binds, ring)) => {
+                    if let Some(key) = frame {
+                        ring.enter_frame(key);
+                        binds.camera.begin_frame(((key.slot() as u64) << 56) | key.generation());
+                    }
+                }
+                None => {
+                    log_once("mv-no-services", || "main-view job without S3 bind tables or constant ring: camera blocks are not published".into());
+                    run.publish = false;
+                }
+            }
+            // Default texture slot rebind (011F6070): native C0 bind of `[E383EA8]+40`.
+            if let (Some(default), true) = (begin.default_bind, run.publish) {
+                if let (Some((binds, _)), Some(record)) = (services(ctx), std::num::NonZeroUsize::new(default.record)) {
+                    binds.tables.bind(Route::GraphicsOnly, SlotClass::C0, default.id, Bound::Record(record))?;
+                }
+            }
+            log_once("begin-render-phase-job-drops", || {
+                "BeginRenderPhaseJob: sub_11E2EE0 camera ticket wait (single serial recording) and \
+                 RegisterShadowWorkResourceAccesses 011F9BC0 (S1 bookkeeping) have no native effect"
+                    .into()
+            });
+            self.walk(frame.is_some(), &mut run, ctx)
+        })();
+
+        // ---- epilogue: EndRenderPhaseJob 011F61E0 (shared native: TLS words + range close) + A3C restore
+        // (036BF0C6..036BF0D6)
+        ctx.end_job();
+        let ended = unsafe { end_render_phase_job(&cells, env.tls) };
+        tls_write::<u32>(env, TLS_MAIN_VIEW, saved_main_view);
+        if let Some((_, ring)) = services(ctx) {
+            ring.flush()?;
+        }
+        ended?;
+        result
+    }
+}
+
+impl MainViewJob {
+    fn walk(&self, select: bool, run: &mut Run, ctx: &mut JobCtx<'_>) -> Result<()> {
+        let registered = |id: PassId| !self.passes.lookup(id).is_empty();
+        let steps = plan(ctx.gates, &registered)?;
+        let mut unowned: BTreeMap<PassId, Vec<u16>> = BTreeMap::new();
+        for step in steps {
+            match step {
+                Step::SelectRange(range) => {
+                    if select {
+                        // Re-borrow: the services are disjoint from the range recorder.
+                        ctx.select_range(range)?;
+                    }
+                }
+                Step::T0 { seq, op } => self.t0(seq, op, run, ctx)?,
+                Step::Group { id, seq } => {
+                    if !select {
+                        log_once(format!("group-no-recording-{}", id.0), || {
+                            format!("{} passes skipped: no frame recording for this job", id.0)
+                        });
+                        continue;
+                    }
+                    for registered in self.passes.lookup(id) {
+                        let pass = &registered.pass;
+                        if pass.gate(ctx.gates) == Gate::Skip {
+                            continue;
+                        }
+                        ctx.select_range(pass.range())?;
+                        pass.record(ctx).with_context(|| format!("native pass {} ({:?}) at row {seq}", id.0, registered.source))?;
+                    }
+                }
+                Step::Unowned { seq } => {
+                    let row = &MV_ROWS[usize::from(seq) - 1];
+                    unowned.entry(row.pass).or_default().push(seq);
+                }
+                Step::Gated { .. } | Step::NotMainLine { .. } => {}
+            }
+        }
+        for (id, seqs) in unowned {
+            log_once(format!("unowned-{}", id.0), || {
+                let names: Vec<String> = seqs.iter().map(|s| format!("{s}:{}", MV_ROWS[usize::from(*s) - 1].callee)).collect();
+                format!("{}: {} rows without a native owner skipped (logged once): {}", id.0, seqs.len(), names.join(" "))
+            });
+        }
+        Ok(())
+    }
+
+    fn t0(&self, seq: u16, op: T0Op, run: &mut Run, ctx: &mut JobCtx<'_>) -> Result<()> {
+        let env = run.env;
+        match op {
+            T0Op::Begin | T0Op::End => {}
+            T0Op::DefaultStatePhaseCamera => {
+                // Row 3 sits right after the prologue; rbx = phase object (0369E61A).
+                run.default_state(ctx, run.phase + 0x770, seq)?;
+            }
+            T0Op::DefaultStateCascadeCamera | T0Op::ResetDefaults | T0Op::RestoreSavedCamera => {
+                let cascade: usize = title(env.image, CASCADE_OBJECT_VA);
+                let runs = cascade != 0 && cascade_enabled(env.image) && !self.passes.lookup(PassId("MV-07")).is_empty();
+                if !runs {
+                    log_once(format!("cascade-camera-{seq}"), || {
+                        format!(
+                            "row {seq} ({op:?}): cascade camera swap skipped (cascade object {cascade:#x}, enable bit {}, MV-07 pass registered {}); \
+                             the RT-path flags of 0369F8D2 (r12b|bl) are not decoded",
+                            cascade != 0 && cascade_enabled(env.image),
+                            !self.passes.lookup(PassId("MV-07")).is_empty()
+                        )
+                    });
+                    return Ok(());
+                }
+                match op {
+                    T0Op::DefaultStateCascadeCamera => {
+                        run.saved_camera = tls_read(env, TLS_ACTIVE_CAMERA);
+                        run.default_state(ctx, cascade + CASCADE_CAMERA_OFFSET, seq)?;
+                    }
+                    T0Op::ResetDefaults => {
+                        // 011E0630 (shared with the entry cut): title stores as stock; the
+                        // context state-id resets become frame dirty (binder defaults).
+                        run.reset_defaults(ctx)?;
+                    }
+                    _ => {
+                        // `test rbx,rbx; je` (0369F97D): no saved camera, no activation.
+                        if run.saved_camera != 0 {
+                            run.activate_camera(ctx, run.saved_camera)?;
+                        }
+                    }
+                }
+            }
+            T0Op::UpdateKPlaneFromScene => {
+                let camera: usize = tls_read(env, TLS_ACTIVE_CAMERA);
+                let source: usize = title(env.image, SCENE_PLANE_OBJECT_VA);
+                if camera == 0 || source == 0 {
+                    log_once("row289-null", || format!("row 289: active camera {camera:#x} or plane source {source:#x} is null; skipped"));
+                    return Ok(());
+                }
+                // SAFETY: live title objects (036BC01B load, 036BC07D/085 stores).
+                unsafe {
+                    let plane = ((source + SCENE_PLANE_OFFSET) as *const [u8; 16]).read_unaligned();
+                    ((camera + camera::PLANES) as *mut [u8; 16]).write_unaligned(plane);
+                    let dirty = (camera + camera::MASK_DIRTY) as *mut u8;
+                    dirty.write(dirty.read() | 1);
+                }
+                run.update_k(ctx, camera)?;
+            }
+            T0Op::UpdateKEnable | T0Op::UpdateKDisable => {
+                let camera: usize = tls_read(env, TLS_ACTIVE_CAMERA);
+                if camera == 0 {
+                    log_once(format!("row{seq}-null"), || format!("row {seq}: no active camera; skipped"));
+                    return Ok(());
+                }
+                // SAFETY: live title camera object.
+                let enabled = unsafe {
+                    let dirty = (camera + camera::MASK_DIRTY) as *mut u32;
+                    let mask = (camera + camera::MASK_ENABLED) as *mut u32;
+                    let (e, new_mask) = if op == T0Op::UpdateKEnable {
+                        ((mask.read_unaligned() ^ 1) | dirty.read_unaligned(), 1)
+                    } else {
+                        (dirty.read_unaligned() | mask.read_unaligned(), 0)
+                    };
+                    dirty.write_unaligned(e);
+                    mask.write_unaligned(new_mask);
+                    e
+                };
+                if enabled != 0 {
+                    run.update_k(ctx, camera)?;
+                }
+            }
+            T0Op::DefaultStateStackCamera | T0Op::ViewportCameraConstants | T0Op::UpdateKUnresolved => {
+                log_once(format!("t0-unresolved-{seq}"), || {
+                    format!("row {seq} ({op:?}): call arguments are computed inside 0369E590 and not recovered; skipped")
+                });
+            }
+            T0Op::TargetSubpasses | T0Op::ActivateViewport => {
+                let row = &MV_ROWS[usize::from(seq) - 1];
+                if self.passes.has_main_view_after(row.pass) {
+                    bail!(
+                        "row {seq} {} has no native owner, and later main-view passes are registered ({:?}) that would render into \
+                         unselected/uncleared scene targets or with an unactivated viewport camera",
+                        row.callee,
+                        self.passes.ids().filter(|id| id.0.starts_with("MV-") && id.0 > row.pass.0).map(|id| id.0).collect::<Vec<_>>()
+                    );
+                }
+                log_once(format!("t0-missing-{seq}"), || {
+                    format!("row {seq} {} ({op:?}) has no native owner yet; skipped (no later main-view pass is registered)", row.callee)
+                });
+            }
+        }
+        Ok(())
+    }
+}

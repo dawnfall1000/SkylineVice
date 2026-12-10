@@ -1,9 +1,11 @@
-"""Run the G5 owner tests and the G5 installer preflight.
+"""G5 installer test: the eight C25 producer call windows are stock bytes after attach.
 
-Run the locked release tests in the real arena crate, including its workspace
-allocator and owner dependencies. With --pe, also verify the installer against
-one or more PEs without writing an output PE, reject a corrupted window, and
-check the Rust cut table against the installer's cut table.
+GPU-free. Applies `install_row180_ph_g5` to an in-memory copy of the baseline retail PE (patches
+written into the copy), then compares each producer call of `064D2A90` against independent ELF
+literals (address, bytes, callee) and checks the callee. Also rejects a corrupted window and
+checks that no detour overlaps a producer call.
+
+    py -3.12 tools/title-startup/tests/sched/test_ps5_row180_ph_g5.py --pe <retail.exe>
 """
 
 from pathlib import Path as _SV_Path
@@ -20,24 +22,28 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 import argparse
+import os
 from pathlib import Path
-import re
-import subprocess
+import struct
 import sys
 
-
-def run_rust(args):
-    command = ["cargo", "test", "--locked", "--release", "-p",
-               "skylinevice-arena-host", "--lib", "startup_row180_ph_g5",
-               "--", "--test-threads=1"]
-    if args.vulkan:
-        command.append("--include-ignored")
-    subprocess.run(command, cwd=_SV_ROOT, check=True)
+# Independent literals from the retail ELF (pseudo-C 064D2A90.c:5333-5706, c25-sites.tsv):
+# (call site ELF VA, `call rel32` bytes, callee ELF VA).
+C25_PRODUCER_CALLS = (
+    (0x064D864B, "e880d20ffc", 0x025D58D0),  # typed grid root, 0x1ADC0 x 100 B
+    (0x064D8683, "e848d20ffc", 0x025D58D0),  # typed grid root, 3 * [0C62B9E0] x 76 B
+    (0x064D86B7, "e8d412fffa", 0x014C9990),  # structured 0xFFFF x 64 B
+    (0x064D86F0, "e84b54e8fa", 0x0135DB40),  # raw view of root 0
+    (0x064D8718, "e82354e8fa", 0x0135DB40),  # raw view of root 1
+    (0x064D876A, "e82112fffa", 0x014C9990),  # loop: structured 260 x 4 B
+    (0x064D87A3, "e8e811fffa", 0x014C9990),  # loop: structured 256 x 16 B
+    (0x064D880E, "e87d11fffa", 0x014C9990),  # structured 1 x 68 B, seeded
+)
+RETIRED_EXPORTS = (b"skylinevice_row180_ph_g5_cut", b"skylinevice_row180_ph_g5_retire")
 
 
 def load_pe(pe_path):
-    import struct
-    data = pe_path.read_bytes()
+    data = bytearray(pe_path.read_bytes())
     pe = struct.unpack_from("<I", data, 0x3C)[0]
     count = struct.unpack_from("<H", data, pe + 6)[0]
     optional = struct.unpack_from("<H", data, pe + 20)[0]
@@ -46,101 +52,94 @@ def load_pe(pe_path):
     return data, sections
 
 
-def reader(image, sections):
+def file_offset(sections, rva, size):
+    for _, va, raw_size, raw in sections:
+        if va <= rva and rva + size <= va + raw_size:
+            return raw + rva - va
+    raise ValueError(f"No file-backed section for {rva:#x}")
+
+
+def attach(module, data, sections):
+    """Install on `data` in place; returns (detour count, patched ELF ranges, fragment)."""
+    names = list(module.EXPORTS)
+    patched, code = [], bytearray()
+
     def read_bytes(rva, size):
-        for _, va, raw_size, raw in sections:
-            if va <= rva and rva + size <= va + raw_size:
-                return bytes(image[raw + rva - va:raw + rva - va + size])
-        raise ValueError(f"No file-backed section for {rva:#x}")
-    return read_bytes
+        at = file_offset(sections, rva, size)
+        return bytes(data[at:at + size])
+
+    def app_retarget(site, original, target, opcode):
+        expected = bytes.fromhex(original)
+        at = file_offset(sections, site, len(expected))
+        assert data[at:at + len(expected)] == expected, f"unexpected bytes at {site:#x}"
+        data[at:at + len(expected)] = (opcode + struct.pack("<i", target - site - 5)).ljust(
+            len(expected), b"\x90")
+        patched.append((site - 0x10000, len(expected)))
+
+    detours = module.install_row180_ph_g5(
+        code, 0x20000000, lambda name: 0x30000000 + 8 * names.index(name),
+        app_retarget, read_bytes)
+    return detours, patched, code
 
 
-def rust_cut_sites(arena):
-    """Cut addresses of the Rust ROWS table: the first `elf32!` symbol of every
-    root/view row and every explicit `va:` field, resolved through the symbols."""
-    from installers.symbols import sym
-    text = (arena / "sched/startup_row180_ph_g5.rs").read_text(encoding="utf-8")
-    table = text[text.index("static ROWS"):text.index("/// ELF call sites cut")]
-    found = set()
-    for pattern in (r'(?:root|view)\(\s*elf32!\("(\w+)"\)', r'va:\s*elf32!\("(\w+)"\)'):
-        found.update(sym(name) for name in re.findall(pattern, table))
-    return sorted(found)
-
-
-def run_preflight(pe_paths, report_dir):
-    sys.path.insert(0, str(_SV_START))
+def run_preflight(pe_paths):
     import installers.sched.attach_ps5_row180_ph_g5 as module
 
-    arena = _SV_ROOT / "crates/skylinevice-arena-host" / "src"
-    expected = rust_cut_sites(arena)
-    # p2/phg45: only the eight C25 producer cuts remain.
-    assert len(expected) == 8, expected
-    assert expected == sorted(module.CUT_SITES), (
-        "Rust cut table and installer differ: "
-        f"{sorted(set(expected) ^ set(module.CUT_SITES))}")
+    assert not hasattr(module, "_CUTS") and not hasattr(module, "CUT_SITES"), "producer cuts remain"
+    assert not hasattr(module, "_TEARDOWN"), "teardown loads of the retired cells remain"
+    for name in RETIRED_EXPORTS:
+        assert name not in module.EXPORTS, name
+    # The installer's own check-only table equals the independent literals.
+    assert [(s, o) for s, o in module.C25_PRODUCER_CALLS] == [(s, o) for s, o, _ in C25_PRODUCER_CALLS]
     for pe_path in pe_paths:
         data, sections = load_pe(pe_path)
-
-        def install(image):
-            names = list(module.EXPORTS)
-            patches, code = [], bytearray()
-            detours = module.install_row180_ph_g5(
-                code, 0x20000000, lambda name: 0x30000000 + 8 * names.index(name),
-                lambda *patch: patches.append(patch), reader(image, sections))
-            return detours, patches, code
-
-        detours, patches, code = install(data)
-        assert detours == len(patches) == module.detour_count(), detours
-        assert all(opcode == b"\xe9" and len(bytes.fromhex(original)) >= 5
-                   for _, original, _, opcode in patches)
-        # Patches are applied only after every check: a corrupt window refuses all.
-        for site in (module.CUT_SITES[0], module.CUT_SITES[-1], *module.sample_windows()):
+        baseline = bytes(data)
+        detours, patched, code = attach(module, data, sections)
+        assert detours == len(patched) == module.detour_count(), detours
+        for site, original, callee in C25_PRODUCER_CALLS:
             rva = site + 0x10000
-            corrupt = bytearray(data)
-            for _, va, raw_size, raw in sections:
-                if va <= rva < va + raw_size:
-                    corrupt[raw + rva - va] ^= 0xFF
+            at = file_offset(sections, rva, 5)
+            stock = bytes.fromhex(original)
+            # Independent of the installer: bytes before and after attach are the stock call.
+            assert baseline[at:at + 5] == stock, f"baseline {site:#x} is not the expected call"
+            assert bytes(data[at:at + 5]) == stock, f"{site:#x} patched by an installer"
+            target = (site + 5 + struct.unpack("<i", stock[1:])[0]) & 0xFFFFFFFF
+            assert target == callee, f"{site:#x} calls {target:#x}, expected {callee:#x}"
+            assert not any(a < site + 5 and site < a + n for a, n in patched), (
+                f"a detour overlaps the producer call at {site:#x}")
+        # A corrupt producer window refuses the whole attach (it is byte-checked, not patched).
+        for site, _, _ in (C25_PRODUCER_CALLS[0], C25_PRODUCER_CALLS[-1]):
+            corrupt = bytearray(baseline)
+            corrupt[file_offset(sections, site + 0x10000, 1)] ^= 0xFF
             try:
-                install(corrupt)
+                attach(module, corrupt, sections)
+            except ValueError:
+                continue
+            raise AssertionError(f"corrupted producer window {site:#x} was accepted")
+        # Every other detour still refuses a corrupt window.
+        for site in module.sample_windows():
+            corrupt = bytearray(baseline)
+            corrupt[file_offset(sections, site + 0x10000, 1)] ^= 0xFF
+            try:
+                attach(module, corrupt, sections)
             except ValueError:
                 continue
             raise AssertionError(f"corrupted ELF {site:#x} was accepted")
-        print(f"preflight {pe_path}: {detours} detours, fragment {len(code)} bytes, corruption refused")
-        run_chain_check(module, pe_path, data, sections)
-
-
-def run_chain_check(module, pe_path, data, sections):
-    """p2/phg45: G5 no longer cuts the three shared 025D3360 inner sites. Phase 2 (banks)
-    removed the row 189 template installer, so there is no chain left to check."""
-    try:
-        import installers.sched.attach_ps5_row189_resources as row189
-    except ImportError:
-        print(f"chain check skipped for {pe_path.name}: no row 189 template installer")
-        return
-    from installers.symbols import sym
-
-    shared = {sym("Row189ResourcesRoot"), sym("Row189ResourcesRoot2"), sym("Row189ResourcesRoot3")}
-    assert not shared & set(module.CUT_SITES), "G5 still cuts a 025D3360 inner root"
-    patched = []
-    names = list(module.EXPORTS)
-    module.install_row180_ph_g5(bytearray(), 0x20000000, lambda n: 0x30000000 + 8 * names.index(n),
-                                lambda site, *_: patched.append(site - 0x10000), reader(data, sections))
-    assert not shared & set(patched) and module.install_row180_ph_g5.chained == []
-    assert row189.EXPORTS, "row 189 installer still importable"
-    print(f"chain check {pe_path.name}: the shared 025D3360 roots stay with row 189")
+        print(f"{pe_path}: {detours} detours, 8 C25 producer calls are stock bytes after attach, "
+              f"fragment {len(code)} bytes")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--vulkan", action="store_true", help="also run the real-device tests")
     parser.add_argument("--pe", type=Path, action="append", default=[],
-                        help="retail.exe for the installer preflight (repeatable)")
-    parser.add_argument("--skip-rust", action="store_true")
+                        help="baseline retail.exe (default: $SKYLINEVICE_BASELINE_PE)")
     args = parser.parse_args()
-    if not args.skip_rust:
-        run_rust(args)
-    if args.pe:
-        run_preflight(args.pe, None)
+    pes = args.pe or ([Path(os.environ["SKYLINEVICE_BASELINE_PE"])]
+                      if os.environ.get("SKYLINEVICE_BASELINE_PE") else [])
+    if not pes:
+        sys.exit("pass --pe or set SKYLINEVICE_BASELINE_PE")
+    run_preflight(pes)
+    print("ok")
 
 
 if __name__ == "__main__":

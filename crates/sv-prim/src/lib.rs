@@ -5,10 +5,14 @@ mod device_service;
 #[cfg(all(test, feature = "fixture-support"))]
 mod test_device;
 pub mod host_services;
+pub mod bind_tables;
 #[cfg(feature = "fixture-support")]
 pub use device_service::register_fixture_device;
 
+pub mod startup_bindless_heap;
+pub mod startup_ctx_inline_buffer;
 pub mod startup_default_cells;
+pub mod startup_descriptor_heap;
 pub mod startup_direct_compute;
 pub mod startup_prim_agcdirect;
 pub mod startup_prim_bindreaders;
@@ -24,6 +28,8 @@ pub mod startup_rawview_pool;
 pub mod startup_streamed_texture;
 pub mod startup_reader_chokes;
 pub mod startup_reader_draws;
+pub mod startup_lifetime;
+pub mod startup_resource_access;
 pub mod startup_state_registry;
 pub mod startup_toolkit_ops;
 pub mod startup_txd_ingress;

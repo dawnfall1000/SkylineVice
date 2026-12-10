@@ -249,7 +249,7 @@ SyncPrimitivesSitesAnchor37	site	0x000b4759	16	e80247eb084c89ff4c89eee80747eb08	
 SyncPrimitivesSitesAnchor39	site	0x000b4764	16	e80747eb084c8b7b18488d3dfca5300e	tools/title-startup/installers/frame/attach_ps5_sync_primitives.py:64 (0x000B4764 ELF VA)
 Row180DrainWindowsSite29	site	0x000b48fa	16	3d0100f0ff7215488d7dc0488955c044	tools/title-startup/installers/sched/attach_ps5_row180_drain.py:40 (0x000B48FA ELF VA)
 WitnessR25WitnessGenLegacyDescriptorTableRead141	site	0x000b493c	16	488b0d1573700e4889458848898d70ff	tools/boot/r25_witness_gen.py:713 (legacy_descriptor_table_read)
-RunRetailRegularPostAdmissionOwner	site	0x000b55e0	16	554889e54157415641554154534881ec	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:49 (0x000B55E0 ELF VA); IDA-Names-PS5-Retail.md
+RunRetailRegularPostAdmissionOwner	site	0x000b55e0	16	554889e54157415641554154534881ec	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
 C25PostAdmissionAnchorsAnchor4	site	0x000b55f4	16	4c8b35ad49330a498b06488945d0803d	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:50 (0x000B55F4 ELF VA)
 C25PostAdmissionAnchorsAnchor5	site	0x000b5602	16	803de563570c010f85992d0000803dca	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:51 (0x000B5602 ELF VA)
 C25PostAdmissionAnchorsAnchor6	site	0x000b560f	16	803dcaa74e0c010f858c2d0000486305	tools/title-startup/installers/sched/attach_ps5_c25_post_admission.py:52 (0x000B560F ELF VA)
@@ -597,8 +597,6 @@ Row180PostDepthMode7ChildrenAnchor20	site	0x0032fa5d	16	488b04d04c8b70284489cfe8
 Row180SemanticFallbackIngressAnchor6	site	0x0032ff08	16	488b0d4161340e4189c641c1ee024a39	tools/title-startup/installers/sched/attach_ps5_row180_semantic_fallback.py:30 (0x0032FF08 ELF VA)
 Row180SemanticFallbackIngressAnchor7	site	0x0032ffed	16	488b0d5c60340e89c6c1ee0248398cf2	tools/title-startup/installers/sched/attach_ps5_row180_semantic_fallback.py:31 (0x0032FFED ELF VA)
 BvhStreamStockSite3	site	0x00351970	16	554889e54157415641554154534881ec	tools/title-startup/installers/rt/attach_ps5_bvh_stream.py:17 (0x00351970 ELF VA)
-Row180PhG5ReadsAnchor111	site	0x0035563d	16	488b15b4a7240c488b14ca488b522848	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:138 (0x0035563D ELF VA)
-Row180PhG5ReadsAnchor113	site	0x0035565b	16	488b159ea7240c488b0cca488b492848	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:139 (0x0035565B ELF VA)
 ArenaAttachAnchor1345	site	0x00356365	16	8b0d4db9070e41894d304d85c00f84c5	tools/title-startup/installers/abi/attach_ps5_arena.py:5297 (0x00366365 PE RVA)
 TxdViewsReadsAnchor14	site	0x00356378	16	498b4828488b4918482b0d71ae430e48	tools/title-startup/installers/prim/attach_ps5_txd_views.py:33 (0x00356378 ELF VA)
 TxdViewsReadsAnchor15	site	0x00356398	16	498b4928488b4918482b0d51ae430e48	tools/title-startup/installers/prim/attach_ps5_txd_views.py:34 (0x00356398 ELF VA)
@@ -823,9 +821,6 @@ Row189RestReadersAnchor22	site	0x0092c2f3	16	488d0d26f5be0c4a398cf34055000074	to
 Row180TiledBuffersReadsAnchor28	site	0x0092c38a	16	488b05872fdd0c488b7828e8861e0000	tools/title-startup/installers/sched/attach_ps5_row180_tiled_buffers.py:77 (0x0092C38A ELF VA)
 Row180Mode2BuffersReadsAnchor76	site	0x0092c39a	16	488b056f2fdd0c488b0d602fdd0c488b	tools/title-startup/installers/sched/attach_ps5_row180_mode2_buffers.py:109 (0x0092C39A ELF VA)
 Row180Mode2BuffersReadsAnchor43	site	0x0092c3a1	16	488b0d602fdd0c488b7828488b7128e8	tools/title-startup/installers/sched/attach_ps5_row180_mode2_buffers.py:76 (0x0092C3A1 ELF VA)
-Row180PhG5ReadsAnchor119	site	0x0092c79e	16	46488b0d6236c70b4189c641c1ee0248	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:142 (0x0092C79E ELF VA)
-Row180PhG5ReadsAnchor121	site	0x0092c7f0	16	46488b0d1836c70b4189c641c1ee0248	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:143 (0x0092C7F0 ELF VA)
-Row180PhG5ReadsAnchor123	site	0x0092c842	16	46488b0dce35c70b4189c641c1ee0248	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:144 (0x0092C842 ELF VA)
 IndirectLightingRootReadsSite54	site	0x0092d777	16	488d0dea6eac0a41c1ec024b398ce740	tools/title-startup/installers/post/attach_ps5_indirect_lighting.py:61 (0x0092D777 ELF VA)
 IndirectLightingRootReadsSite60	site	0x0092daee	16	488b0d5b52ac0a4885c90f846d050000	tools/title-startup/installers/post/attach_ps5_indirect_lighting.py:63 (0x0092DAEE ELF VA)
 Row180C06c09ReadersWindowsSite1	site	0x0092e0d0	16	554889e541574156415541545350488b	tools/title-startup/installers/sched/attach_ps5_row180_c06c09_readers.py:26 (0x0092E0D0 ELF VA)
@@ -1013,10 +1008,8 @@ WitnessR51S11ProbesG1StockDrainB27	site	0x0113e135	16	e8d69aca0141ffce75efc5fa10
 CallRetailRotatingConstantUploadBranchOne	site	0x01140dda	16	e8d16c0c00e81cf2ebfeeb36644c8b3c	tools/title-startup/installers/abi/attach_ps5_arena.py:2741 (0x01150DDA PE RVA); IDA-Names-PS5-Retail.md
 CallRetailRotatingConstantUploadBranchTwo	site	0x01140e17	16	e8946c0c00e88f980c00c605983fdc0a	tools/title-startup/installers/abi/attach_ps5_arena.py:2741 (0x01150E17 PE RVA); IDA-Names-PS5-Retail.md
 WitnessR53W1NewProbesWaterSamplerFirstRead18	site	0x01158ee0	16	554889e54157415641554154534881ec	tools/boot/r53_w1_new_probes.py:142 (water_sampler_first_read)
-Row180SmhGuardsAnchor7	site	0x011abfc8	16	488b35b9a34c0d4c2b3e8b4e084c89f8	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:96 (0x011ABFC8 ELF VA)
 WitnessR25WitnessGenMode8ParserFrontier71	site	0x011b34ce	16	41ff164885c00f84a70100004989c649	tools/boot/r25_witness_gen.py:466 (mode8_parser_frontier)
 WitnessR25WitnessGenMode8ParserFrontier72	site	0x011b6024	16	41ff5560488b7db0f64318010f85c704	tools/boot/r25_witness_gen.py:467 (mode8_parser_frontier)
-Row180SmhGuardsAnchor8	site	0x011bbef7	16	488b358aa44b0d482b1e8b4e084889d8	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:97 (0x011BBEF7 ELF VA)
 PostgroupSitesSitesBySinkSite34	site	0x011c2fc3	16	e8c86930004883c420488b4b208b535c	tools/title-startup/installers/sched/attach_ps5_postgroup_sites.py:31 (0x011C2FC3 ELF VA)
 Row180DrainWindowsSite14	site	0x011c43f5	16	e9166be00041f6c7010f85400100004c	tools/title-startup/installers/sched/attach_ps5_row180_drain.py:23 (0x011C43F5 ELF VA)
 Row180DrainWindowsSite11	site	0x011c4f59	16	80be89690100000f8445810000b001b1	tools/title-startup/installers/sched/attach_ps5_row180_drain.py:20 (0x011C4F59 ELF VA)
@@ -1905,13 +1898,6 @@ Row180BillboardReadersAnchorsAnchor21	site	0x02524178	16	41554154534883ec184c8b2
 Row180BillboardReadersAnchorsAnchor22	site	0x0252417d	16	4883ec184c8b2d205eec074c8d65c04d	tools/title-startup/installers/sched/attach_ps5_row180_billboard_readers.py:69 (0x0252417D ELF VA)
 Row180BillboardReadersAnchorsAnchor20	site	0x025241b4	16	e897cf0106498b5c2408418b7424044c	tools/title-startup/installers/sched/attach_ps5_row180_billboard_readers.py:67 (0x025241B4 ELF VA)
 Row180BillboardReadersAnchorsAnchor23	site	0x025241b9	16	498b5c2408418b7424044c89fa4c89f1	tools/title-startup/installers/sched/attach_ps5_row180_billboard_readers.py:70 (0x025241B9 ELF VA)
-Row180SmhDrawEntryAnchorsAnchor4	site	0x02524439	16	8b3d7922150c488b357a22150c89dae8	tools/title-startup/installers/sched/attach_ps5_row180_smh_draw_entry.py:40 (0x02524439 ELF VA)
-Row180SmhDrawEntryAnchorsAnchor5	site	0x0252443f	16	488b357a22150c89dae8a3000000488b	tools/title-startup/installers/sched/attach_ps5_row180_smh_draw_entry.py:41 (0x0252443F ELF VA)
-Row180SmhDrawEntrySitesAnchor2	site	0x02524448	16	e8a3000000488b384885ff741f8a400c	tools/title-startup/installers/sched/attach_ps5_row180_smh_draw_entry.py:36 (0x02524448 ELF VA)
-Row180SmhDrawEntryAnchorsAnchor6	site	0x02524491	16	8b3d2122150c488b352222150c83cb01	tools/title-startup/installers/sched/attach_ps5_row180_smh_draw_entry.py:42 (0x02524491 ELF VA)
-Row180SmhDrawEntryAnchorsAnchor7	site	0x02524497	16	488b352222150c83cb0189dae8480000	tools/title-startup/installers/sched/attach_ps5_row180_smh_draw_entry.py:43 (0x02524497 ELF VA)
-Row180SmhDrawEntrySitesAnchor3	site	0x025244a3	16	e848000000488b384885ff0f84f3feff	tools/title-startup/installers/sched/attach_ps5_row180_smh_draw_entry.py:37 (0x025244A3 ELF VA)
-Row180SmhDrawEntryLookup	site	0x025244f0	16	85ff0f84a9000000ffc2ffcf69c26bca	tools/title-startup/installers/sched/attach_ps5_row180_smh_draw_entry.py:34 (0x025244F0 ELF VA)
 ArenaAttachSite945	site	0x025245b0	16	554889e541574156534883ec384c8b3d	tools/title-startup/installers/abi/attach_ps5_arena.py:3628 (0x025345B0 PE RVA)
 Row179LensRecipesRow179LensRecipesSite4	site	0x0252470c	16	0fb705dd4c240c4c8bb7000100004889	tools/title-startup/installers/sched/attach_ps5_row179_lens_recipes.py:42 (0x0252470C ELF VA)
 Row179LensRecipesRow179LensRecipesSite3	site	0x02524713	16	4c8bb7000100004889fb668945ac0fb7	tools/title-startup/installers/sched/attach_ps5_row179_lens_recipes.py:41 (0x02524713 ELF VA)
@@ -4067,7 +4053,6 @@ WarmRetailTurbulentDisplaceGraphicsConfigurations	site	0x03945cfb	16	e8e02abefe4
 DeclareRetailTurbulentDisplaceEffect	site	0x03945d96	16	488d3d3e2f320631f6e81c3200004889	tools/title-startup/installers/abi/attach_ps5_arena.py:3612 (0x03955D96 PE RVA); IDA-Names-PS5-Retail.md
 ArenaAttachSite490	site	0x03946201	16	488b03483b45f00f85f80000004883c4	tools/title-startup/installers/abi/attach_ps5_arena.py:3623 (0x03956201 PE RVA)
 ArenaAttachAnchor1361	site	0x03946310	16	554889e5415653488d3d45ce300631f6	tools/title-startup/installers/abi/attach_ps5_arena.py:5313 (0x03956310 PE RVA)
-Row180SmhRegisterSite2	site	0x03947e20	16	554889e54157415641554154534883e4	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:43 (0x03947E20 ELF VA)
 SurveyR141bWindowsAnchor4	site	0x03948ecd	16	4c89f74889de31d2e8460400004c89f0	tools/title-startup/installers/survey/attach_ps5_survey_r14_1b.py:29 (0x03948ECD ELF VA)
 SurveyR141bSite	site	0x03948ed5	16	e8460400004c89f04883c4085b415e41	tools/title-startup/installers/survey/attach_ps5_survey_r14_1b.py:24 (0x03948ED5 ELF VA)
 Row180P3Row180P3Site2	site	0x03948eda	16	4c89f04883c4085b415e415f5dc34180	tools/title-startup/installers/sched/attach_ps5_row180_p3.py:40 (0x03948EDA ELF VA)
@@ -4578,8 +4563,6 @@ ArenaAttachSite342	site	0x0423a01b	16	cd41e9e0e3ffff498b5f08e9aee5ffff	tools/tit
 ArenaAttachSite347	site	0x0423a01d	16	e9e0e3ffff498b5f08e9aee5ffffcd41	tools/title-startup/installers/abi/attach_ps5_arena.py:2137 (0x0424A01D PE RVA)
 ArenaAttachSite348	site	0x0423a022	16	498b5f08e9aee5ffffcd414531ffe916	tools/title-startup/installers/abi/attach_ps5_arena.py:2137 (0x0424A022 PE RVA)
 ArenaAttachSite349	site	0x0423a02b	16	cd414531ffe916e6ffffcd41e9a6efff	tools/title-startup/installers/abi/attach_ps5_arena.py:2148 (0x0424A02B PE RVA)
-Row180SmhGuardsAnchor5	site	0x0423ab27	16	488b155ab8430a48b900000000ffffff	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:94 (0x0423AB27 ELF VA)
-Row180SmhGuardsAnchor6	site	0x0423b6ef	16	8b15dbae430a8d72ff8b0dd6ae430a48	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:95 (0x0423B6EF ELF VA)
 Row180PhG3BankAnchor31	site	0x04249083	16	e848c838fe4883c4204b8904f74c8d3d	tools/title-startup/installers/sched/attach_ps5_row180_ph_g3.py:42 (0x04249083 ELF VA)
 Row180PhG3BankAnchor32	site	0x042490b2	16	e8894a11fd4b8904f7488d05de931a07	tools/title-startup/installers/sched/attach_ps5_row180_ph_g3.py:43 (0x042490B2 ELF VA)
 Row180C06c09CallsSite8	site	0x0424912c	16	e80fd497fd4883c4104989c74885c074	tools/title-startup/installers/sched/attach_ps5_row180_c06c09.py:35 (0x0424912C ELF VA)
@@ -4831,12 +4814,6 @@ Row180PostDepthMode7MapsSite8	site	0x0622154f	16	eb4bc64110010fb748084885c974274
 Row180PostDepthMode7AnchorsAnchor35	site	0x0622159c	16	800d9d4a450801e98afcffffba040000	tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:73 (0x0622159C ELF VA)
 SelectRetailModeTwoImWritableResources	site	0x0625a464	16	488d05edd87605488d7590c5f857c0c5	tools/title-startup/installers/abi/attach_ps5_arena.py:2569 (0x0626A464 PE RVA); IDA-Names-PS5-Retail.md
 PrimTexfamilyRetiresSite46	site	0x0626d2b1	16	4c8b73284c89ada8fbffff48899db0fb	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py:128 (0x0626D2B1 ELF VA)
-Row180SmhSpecsAnchor17	site	0x0626e3f7	16	f68010ffffff067409488b05c16f5508	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:110 (0x0626E3F7 ELF VA)
-Row180SmhRow180SmhAnchor20	site	0x0626e69b	16	31c08905117f40088905eb7e40088905	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:117 (0x0626E69B ELF VA)
-Row180SmhSpecsAnchor18	site	0x0626e6c1	16	488b05c07c4008c5f857c0c5f811052c	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:111 (0x0626E6C1 ELF VA)
-Row180SmhRow180SmhAnchor21	site	0x0626e6c8	16	c5f857c0c5f811052c7f4008c5f81105	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:118 (0x0626E6C8 ELF VA)
-Row180SmhRow180SmhAnchor22	site	0x0626e6f4	16	3d002000000f42c8c5a22ac1c5fa5905	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:119 (0x0626E6F4 ELF VA)
-Row180SmhRow180SmhAnchor23	site	0x0626e71e	16	e8fd9d23fb8b0daf7d4008448b35b47d	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:120 (0x0626E71E ELF VA)
 Row180HairKeyBanksWitnessesAnchor25	site	0x0626e7da	16	c605f37c400802e84aea0cfb84c07407	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:48 (0x0626E7DA ELF VA)
 Row180HairKeyBanksMapSite4	site	0x0626e7e1	16	e84aea0cfb84c07407448935f37c4008	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:26 (0x0626E7E1 ELF VA)
 Row180HairKeyBanksWitnessesAnchor26	site	0x0626e7e6	16	84c07407448935f37c40088b0d797c40	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:48 (0x0626E7E6 ELF VA)
@@ -4846,8 +4823,6 @@ Row180HairKeyBanksWitnessesAnchor28	site	0x0626e8b1	16	84c07407448935c07b40088b0
 Row180HairKeyBanksWitnessesAnchor29	site	0x0626e970	16	c605c57b400802e8b4e80cfb84c07407	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:50 (0x0626E970 ELF VA)
 Row180HairKeyBanksMapSite6	site	0x0626e977	16	e8b4e80cfb84c07407448935c57b4008	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:26 (0x0626E977 ELF VA)
 Row180HairKeyBanksWitnessesAnchor30	site	0x0626e97c	16	84c07407448935c57b4008c5fa10059d	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:50 (0x0626E97C ELF VA)
-Row180SmhGuardsAnchor10	site	0x0626ec20	16	488b1561774008c1e910034a103b4a0c	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:99 (0x0626EC20 ELF VA)
-Row180SmhGuardsAnchor11	site	0x0626ef80	16	8b05ca75400889c1f7d0c1e91ca9ffff	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:100 (0x0626EF80 ELF VA)
 ArenaAttachAnchor994	site	0x06272dfc	16	e8ffb70cfb84c0741b488b05cc177305	tools/title-startup/installers/abi/attach_ps5_arena.py:3845 (0x06282DFC PE RVA)
 MenuWitnessR56MenuN5Operand06279C53	site	0x06279c53	16	4885c0741d49c1e704488d0d6d113705	tools/boot/r56-menu-n5.json: MASM PE RVA 0x6289c53
 MenuWitnessR56MenuN5Operand06279F7E	site	0x06279f7e	16	4885c0740d4889c74c89f689dae8f043	tools/boot/r56-menu-n5.json: MASM PE RVA 0x6289f7e
@@ -4861,7 +4836,6 @@ Row180HairGlobalBuffersReadsAnchor58	site	0x06288bed	16	488b054cda3e086bc92c890d
 Row180HairGlobalBuffersReadsAnchor59	site	0x06288fa9	16	488b0590d63e08488b15f10f16040fb7	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:115 (0x06288FA9 ELF VA)
 Row180HairGlobalBuffersReadsAnchor60	site	0x06289654	16	4c8b3de5cf3e088b85b4fdffff4401a5	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:116 (0x06289654 ELF VA)
 Row180NamedScopesRow180NamedScopesAnchor86	site	0x0628a6c2	16	8b05ccbe3e084885c00f841f0200004c	tools/title-startup/installers/sched/attach_ps5_row180_named_scopes.py:278 (0x0628A6C2 ELF VA)
-Row180SmhGuardsAnchor4	site	0x0628a6d1	16	4c8b25c0be3e084531f631db498d0444	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:93 (0x0628A6D1 ELF VA)
 Row180NamedScopesRow180NamedScopesAnchor87	site	0x0628a8f0	16	31db4531f64c893504bd3e0848891d05	tools/title-startup/installers/sched/attach_ps5_row180_named_scopes.py:279 (0x0628A8F0 ELF VA)
 Row180PostDepthMode7ChildrenAnchor24	site	0x0628a9b2	16	488b04d3488b40284889050f89c7058b	tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:58 (0x0628A9B2 ELF VA)
 Row180PhG1ReadersBuildC01ReadersSite101	site	0x0628a9d7	16	488b44c168488b4028c6051089c70500	tools/title-startup/installers/sched/attach_ps5_row180_ph_g1_readers.py:146 (0x0628A9D7 ELF VA)
@@ -6073,8 +6047,6 @@ Row180HairRecipesSpecsAnchor4	site	0x0647d328	16	488bb1680c0000488b89780c0000c4e
 Row180HairRecipesRow180HairRecipesAnchor7	site	0x0647dea8	16	488d3d26587e0331f6e80ab14cfd4889	tools/title-startup/installers/sched/attach_ps5_row180_hair_recipes.py:82 (0x0647DEA8 ELF VA)
 Row180HairRecipesSpecsAnchor5	site	0x0647deb1	16	e80ab14cfd4889052b54a8054889c34c	tools/title-startup/installers/sched/attach_ps5_row180_hair_recipes.py:75 (0x0647DEB1 ELF VA)
 Row180HairRecipesRow180HairRecipesAnchor8	site	0x0647e175	16	bff98b2283be03000000c6050453a805	tools/title-startup/installers/sched/attach_ps5_row180_hair_recipes.py:83 (0x0647E175 ELF VA)
-Row180SmhSpecsAnchor16	site	0x0647e19c	16	e87f9c4cfd8b1de95dc9043b1d5f2da8	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:109 (0x0647E19C ELF VA)
-Row180SmhRow180SmhAnchor19	site	0x0647e1a1	16	8b1de95dc9043b1d5f2da805760c3b1d	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:116 (0x0647E1A1 ELF VA)
 Row180HairExtentBankAnchorsSite15	site	0x0647e350	16	488d3d911ca805b92000000041b82c00	tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py:55 (0x0647E350 ELF VA)
 Row180HairExtentBankSite4	site	0x0647e376	16	e875b5c3fd4889dfe85db27002498b04	tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py:34 (0x0647E376 ELF VA)
 Row180HairExtentBankAnchorsSite17	site	0x0647e37b	16	4889dfe85db27002498b0424483b45d0	tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py:57 (0x0647E37B ELF VA)
@@ -6082,7 +6054,6 @@ Row180HairGlobalBuffersAnchorsAnchor78	site	0x0647e37e	16	e85db27002498b0424483b
 Row180HairGlobalBuffersCallerReturnsSite1	site	0x0647e383	16	498b0424483b45d00f85f50000004881	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:57 (0x0647E383 ELF VA)
 Row180HairExtentBankAnchorsSite23	site	0x0647e4a0	16	554889e54156534c8b77084889fb4d85	tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py:63 (0x0647E4A0 ELF VA)
 PrimBindreadersHair	site	0x0647e4a7	16	4c8b77084889fb4d85f67447498b4608	tools/title-startup/installers/prim/attach_ps5_prim_bindreaders.py:19 (0x0647E4A7 ELF VA)
-Row180SmhGuardsAnchor12	site	0x0647e7c0	16	554889e5415741564154534883ec204c	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:101 (0x0647E7C0 ELF VA)
 Row180HairExtentBankAnchorsSite16	site	0x0647e944	16	488d3d9d16a805b92000000041b82c00	tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py:56 (0x0647E944 ELF VA)
 Row180HairExtentBankSite5	site	0x0647e963	16	e888afc3fd498b07483b45d8753c4881	tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py:34 (0x0647E963 ELF VA)
 Row180HairExtentBankAnchorsSite18	site	0x0647e968	16	498b07483b45d8753c4881c310040000	tools/title-startup/installers/sched/attach_ps5_row180_hair_extent_bank.py:58 (0x0647E968 ELF VA)
@@ -6143,14 +6114,12 @@ GuardRetailFirstJobFootageDrawReceiver	site	0x06494fee	16	48833dca4cf50300498b1f
 UiCompositeSitesSite21	site	0x064956cb	16	4c8ba8d8ffffff4c89efe86666d5fa4c	tools/title-startup/installers/ui/attach_ps5_ui_composite.py:90 (0x064956CB ELF VA)
 ArenaSite86	site	0x06499ca0	16	554889e54157415641554154534883ec	tools/title-startup/installers/abi/attach_ps5_arena.py:3904 (0x064A9CA0 PE RVA)
 ArenaSite87	site	0x0649a3a6	16	4d8bb7780600004d85f674154c89f7e8	tools/title-startup/installers/abi/attach_ps5_arena.py:3936 (0x064AA3A6 PE RVA)
-CreateRetailDecorationColorMipFamilies	site	0x0649abb3	16	8a93d0000000b10cc5f9efc0c5fa7f45	tools/title-startup/installers/abi/attach_ps5_arena.py:3057 (0x064AABB3 PE RVA); IDA-Names-PS5-Retail.md
 PrimKeyedextraAnchorsAnchor3	site	0x0649abfa	16	e861dc3cfdc5fa6f0509f161034a8984	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:33 (0x0649ABFA ELF VA)
 PrimKeyedextraAnchorsAnchor4	site	0x0649ac40	16	e81bdc3cfd4a8984ebf0000000b10cc5	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:33 (0x0649AC40 ELF VA)
 PrimKeyedextraAnchorsAnchor5	site	0x0649ac87	16	e8d4db3cfd4a8984ebf8000000c5f9ef	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:33 (0x0649AC87 ELF VA)
 PrimKeyedextraAnchorsAnchor6	site	0x0649acc9	16	e892db3cfd4a8984eb00010000b10cc5	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:34 (0x0649ACC9 ELF VA)
 PrimKeyedextraAnchorsAnchor7	site	0x0649ad10	16	e84bdb3cfdf64588014a8984eb080100	tools/title-startup/installers/prim/attach_ps5_prim_keyedextra.py:34 (0x0649AD10 ELF VA)
-CreateRetailDecorationDepthHiZFamilies	site	0x0649ad32	16	41beb0050000be6005000041bf9c0000	tools/title-startup/installers/abi/attach_ps5_arena.py:3058 (0x064AAD32 PE RVA); IDA-Names-PS5-Retail.md
-ArenaAttachSite918	site	0x0649aee8	16	488b05b9f0f403488b00483b45d07536	tools/title-startup/installers/abi/attach_ps5_arena.py:3058 (0x064AAEE8 PE RVA)
+ArenaAttachSite918	site	0x0649aee8	16	488b05b9f0f403488b00483b45d07536	tools/title-startup/installers/abi/attach_ps5_arena.py (0x064AAEE8 PE RVA): r390 decoration resources publish after the stock depth/HiZ loop of 0649AA30
 ArenaAttachAnchor912	site	0x064a0782	16	4c8b054714ad054c6bd078c5f9efc048	tools/title-startup/installers/abi/attach_ps5_arena.py:3031 (0x064B0782 PE RVA)
 PrimTexfamilyBorrowedCfgAnchorsAnchor33	site	0x064a0893	16	e898e08a020fb6b31702000031c083fe	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py:92 (0x064A0893 ELF VA)
 PrimTexfamilyBorrowedCfgAnchorsAnchor34	site	0x064a09f0	16	e83bdf8a020fb6b31802000031c083fe	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py:93 (0x064A09F0 ELF VA)
@@ -6454,7 +6423,6 @@ Row180SynthesizedBuffersRetirementAnchor7	site	0x064dc446	16	488b3dabf6ba054885f
 Row180SynthesizedBuffersRetirementAnchor8	site	0x064dc462	16	488b3d9ff6ba054885ff7410e8ed1a6f	tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py:39 (0x064DC462 ELF VA)
 Row180SynthesizedBuffersRetirementAnchor9	site	0x064dc47e	16	488b3d6bf6ba054885ff7410e85147e1	tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py:40 (0x064DC47E ELF VA)
 Row180SynthesizedBuffersRetirementAnchor10	site	0x064dc49a	16	488b3d5ff6ba054885ff7410e83547e1	tools/title-startup/installers/sched/attach_ps5_row180_synthesized_buffers.py:41 (0x064DC49A ELF VA)
-Row180PhG5TeardownAnchor285	site	0x064dc651	16	488b3da0370c0685c90f84dd4c000031	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:231 (0x064DC651 ELF VA)
 Row180PhG5TeardownAnchor287	site	0x064dcc0a	16	4c8b35dfa29006c6054045f204004d85	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:232 (0x064DCC0A ELF VA)
 Row180PhG5TeardownAnchor289	site	0x064dcc6f	16	4c8b3582a290064d85f67452498b4608	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:233 (0x064DCC6F ELF VA)
 Row180PhG5TeardownAnchor291	site	0x064dcccd	16	4c8b352ca290064d85f67452498b4608	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:234 (0x064DCCCD ELF VA)
@@ -6501,7 +6469,6 @@ Row180PostDepthMode7AnchorsAnchor42	site	0x064de806	16	4c8b35bb07160848c70538781
 Row180SemanticFallbackAnchorsAnchor16	site	0x064de80d	16	48c70538781908000000004d85f67455	tools/title-startup/installers/sched/attach_ps5_row180_semantic_fallback.py:42 (0x064DE80D ELF VA)
 Row180PostDepthMode7RetireAnchor5	site	0x064de81d	16	498b3e4885ff740ce8466f7bfa49c706	tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:29 (0x064DE81D ELF VA)
 Row180PostDepthMode7AnchorsAnchor43	site	0x064de85d	16	4c89f7e85b350602be400000004c89f7	tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:81 (0x064DE85D ELF VA)
-Row180SmhGuardsAnchor13	site	0x064de872	16	8b1d7c7d190849bb00000000ffffffff	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:102 (0x064DE872 ELF VA)
 Row180PostDepthMode7AnchorsAnchor44	site	0x064de882	16	48c7053b071608000000004885db0f84	tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:82 (0x064DE882 ELF VA)
 Row180HairKeyBanksReleaseSite10	site	0x064debbc	16	e8cf8d7afa48c7055478190800000000	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:28 (0x064DEBBC ELF VA)
 Row180HairKeyBanksReleaseSite11	site	0x064debd8	16	e8b38d7afa48c7053078190800000000	tools/title-startup/installers/sched/attach_ps5_row180_hair_key_banks.py:28 (0x064DEBD8 ELF VA)
@@ -6557,13 +6524,6 @@ Row180PostWeatherAnchorsSite21	site	0x064e05ed	16	4c8b35e4f4a3054c8b3d1df5a30531
 Row180PostWeatherRetiresSite12	site	0x064e05f4	16	4c8b3d1df5a30531c04889050cf5a305	tools/title-startup/installers/sched/attach_ps5_row180_post_weather.py:38 (0x064E05F4 ELF VA)
 Row180P2C11ContAliasRefsSite24	site	0x064e066b	16	4c8b3daef4a30531c04889059df4a305	tools/title-startup/installers/sched/attach_ps5_row180_p2_c11_cont.py:63 (0x064E066B ELF VA)
 Row180P2C11ContAliasRefsSite25	site	0x064e06eb	16	4889052ef4a305488905e7f3a3054d85	tools/title-startup/installers/sched/attach_ps5_row180_p2_c11_cont.py:63 (0x064E06EB ELF VA)
-Row180PhG5TeardownAnchor303	site	0x064e134f	16	488b3daaea0b0685c9742a31db488b04	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:240 (0x064E134F ELF VA)
-Row180PhG5TeardownAnchor305	site	0x064e13d3	16	488b1d46ea0b064885db7452488b4308	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:241 (0x064E13D3 ELF VA)
-Row180PhG5TeardownAnchor307	site	0x064e1431	16	488b1df0e90b064885db7452488b4308	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:242 (0x064E1431 ELF VA)
-Row180PhG5TeardownAnchor309	site	0x064e148f	16	488b3d72e90b064885ff7410e8d0427b	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:243 (0x064E148F ELF VA)
-Row180PhG5TeardownAnchor311	site	0x064e14ab	16	488b3d5ee90b064885ff7410e8b4427b	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:244 (0x064E14AB ELF VA)
-Row180PhG5TeardownAnchor313	site	0x064e14c7	16	488b3d4ae90b064885ff7410e898427b	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:245 (0x064E14C7 ELF VA)
-Row180PhG5TeardownAnchor315	site	0x064e14e3	16	488b3d46e90b064885ff7410e87c427b	tools/title-startup/installers/sched/attach_ps5_row180_ph_g5.py:246 (0x064E14E3 ELF VA)
 Row180Next4Retire	site	0x064e15d3	16	488b1dbea414064885db0f8519470000	tools/title-startup/installers/sched/attach_ps5_row180_next4.py:21 (0x064E15D3 ELF VA)
 Row180PhG4NestedFencesAnchor89	site	0x064e1a7b	16	4c8b351ee1a3054d85f674204c89f7e8	tools/title-startup/installers/sched/attach_ps5_row180_ph_g4.py:104 (0x064E1A7B ELF VA)
 Row180PhG2Retire	site	0x064e1ad2	16	e8b9aae2fc488b3d12e1a305488d05cb	tools/title-startup/installers/sched/attach_ps5_row180_ph_g2.py:126 (0x064E1AD2 ELF VA)
@@ -7294,7 +7254,6 @@ Row180HairGlobalBuffersPairsSite23	site	0x08b89723	16	e818447df848890509cfae0564
 Row180HairGlobalBuffersAnchorsAnchor69	site	0x08b89728	16	48890509cfae0564488b042500000000	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:167 (0x08B89728 ELF VA)
 Row180HairGlobalBuffersAnchorsAnchor70	site	0x08b89755	16	4883f8ff745248833d35058601007405	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:168 (0x08B89755 ELF VA)
 Row180HairGlobalBuffersAnchorsAnchor71	site	0x08b89773	16	8b8010ffffffa8067409488b0544bcc3	tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:169 (0x08B89773 ELF VA)
-Row180SmhGuardsAnchor9	site	0x08b89a35	16	f00fc10debcbae05488b05dccbae0541	tools/title-startup/installers/sched/attach_ps5_row180_smh.py:98 (0x08B89A35 ELF VA)
 RawviewPoolAnchorsAnchor70	site	0x08bb9c39	16	e8b2e079f8498b86a00000004885c074	tools/title-startup/installers/prim/attach_ps5_rawview_pool.py:109 (0x08BB9C39 ELF VA)
 ReadRetailModeZeroPrimaryForRetirement	site	0x08bbca23	16	498b5e284c8d25029baf054c8d2dbb82	tools/title-startup/installers/abi/attach_ps5_arena.py:5245 (0x08BCCA23 PE RVA); IDA-Names-PS5-Retail.md
 AttachRetailModeZeroWorkerChild	site	0x08bbcfb3	16	418a47383c010f855871000048bb0000	tools/title-startup/installers/abi/attach_ps5_arena.py:2346 (0x08BCCFB3 PE RVA); IDA-Names-PS5-Retail.md
@@ -7536,7 +7495,6 @@ Row180BvhRow180BvhTable6	table	0x09c70b87	0		tools/title-startup/installers/rt/a
 RegularUiSkylinevicePrepareRegularUiOutputImageOperand2	table	0x09c7a2dc	0		crates/skylinevice-arena-host/src/ui/startup_regular_ui.rs:312 (skylinevice_prepare_regular_ui_output explicit image operand)
 TerrainRasterTileStepCell	table	0x09c7af7c	0		crates/skylinevice-arena-host/src/prim/startup_terrain_raster.rs:97 (TILE_STEP_CELL)
 StateRegistryTablesAnchor36	table	0x09c7b30c	0		tools/title-startup/installers/prim/attach_ps5_state_registry.py:96 (0x09C7B30C ELF VA)
-Row180SmhRow180SmhAnchor24	table	0x09c7b784	0		tools/title-startup/installers/sched/attach_ps5_row180_smh.py:121 (0x09C7B784 ELF VA)
 CommandSpanInvalidateRolloverCpuImageOperand1	table	0x09c7b790	0		crates/skylinevice-arena-host/src/abi/startup_command_span.rs:46 (invalidate_rollover_cpu explicit image operand)
 ReaderDeferredAnchorsAnchor28	table	0x09c7d4f4	0		tools/title-startup/installers/prim/attach_ps5_reader_deferred.py:51 (0x09C7D4F4 ELF VA)
 OutputSkylineviceAppRatioAxisImageOperand13	table	0x09c7d8a0	0		crates/skylinevice-arena-host/src/startup_output.rs:3758 (skylinevice_app_ratio_axis explicit image operand)
@@ -8085,12 +8043,7 @@ RetailModeTwoGeometryClassCapacities	global	0x0e639d90	0		crates/skylinevice-are
 RetailModeTwoGeometryClassAlignmentBiases	global	0x0e639dd0	0		crates/skylinevice-arena-host/src/sched/startup_mode2_geometry.rs:16 (BIAS_TABLE); IDA-Names-PS5-Retail.md
 Row180PostDepthMode7Owner	global	0x0e63efc8	0		tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:25 (0x0E63EFC8 ELF VA)
 Row180PostDepthMode7Mapped	global	0x0e63efd0	0		tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:26 (0x0E63EFD0 ELF VA)
-Row180SmhBridgeImageGlobalsUsePeRvasWithoutTouchingElfOffsetDecoysImageOperand1	global	0x0e666594	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:228 (image_globals_use_pe_rvas_without_touching_elf_offset_decoys explicit image operand)
-Row180SmhBridgeImageGlobalsUsePeRvasWithoutTouchingElfOffsetDecoysImageOperand2	global	0x0e66d848	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:229 (image_globals_use_pe_rvas_without_touching_elf_offset_decoys explicit image operand)
 Row180SemanticFallbackOwner	global	0x0e676050	0		tools/title-startup/installers/sched/attach_ps5_row180_semantic_fallback.py:22 (0x0E676050 ELF VA)
-Row180SmhBridgeImageGlobalsUsePeRvasWithoutTouchingElfOffsetDecoysImageOperand3	global	0x0e676594	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:231 (image_globals_use_pe_rvas_without_touching_elf_offset_decoys explicit image operand)
-Row180SmhPoolReadGlobal14	global	0x0e676600	0		tools/title-startup/installers/sched/attach_ps5_row180_smh.py:74 (0x0E676600 ELF VA)
-Row180SmhPoolReadGlobal15	global	0x0e67660c	0		tools/title-startup/installers/sched/attach_ps5_row180_smh.py:75 (0x0E67660C ELF VA)
 Row180HairGlobalBuffersPairsGlobal24	global	0x0e676638	0		tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:62 (0x0E676638 ELF VA)
 Row180HairGlobalBuffersPairsGlobal21	global	0x0e676648	0		tools/title-startup/installers/sched/attach_ps5_row180_hair_global_buffers.py:61 (0x0E676648 ELF VA)
 OutputSkylineviceReserveRegularContextImageOperand8	global	0x0e6b6530	0		crates/skylinevice-arena-host/src/startup_output.rs:2923 (skylinevice_reserve_regular_context explicit image operand)
@@ -9454,7 +9407,6 @@ Row180PhG5C20WrapperReturnWord	site	0x0386abea	16	488b35179d6108488d5594488d4db0
 Row180PhG5C20DirectReturnWord	site	0x02523ce6	16	488d9dd0efffffba0010000031f64889	crates/skylinevice-arena-host/src/sched/startup_row180_ph_g5.rs (C20DirectReturnWord; r74-rust-3)
 Row180PhG5C29FirstReturnWord	site	0x04090e38	16	488905e14cbd0831c9c5fa104320c5fa	crates/skylinevice-arena-host/src/sched/startup_row180_ph_g5.rs (C29FirstReturnWord; r74-rust-3)
 Row180PhG5C29SecondReturnWord	site	0x04090e9b	16	4889058e4cbd0831c98b53584c8b6b60	crates/skylinevice-arena-host/src/sched/startup_row180_ph_g5.rs (C29SecondReturnWord; r74-rust-3)
-Row180PhG5C25ConfigCountDword	global	0x0c62b9e0	0		crates/skylinevice-arena-host/src/sched/startup_row180_ph_g5.rs (Cut0c62b9e0; r74-rust-3)
 ArenaRegularCompositionCell_0E7BBBB4	global	0x0e7bbbb4	0		crates/skylinevice-arena-host/src/abi/startup_arena_regular_composition.rs:47 (Cell; PE RVA minus 0x10000)
 ArenaRegularCompositionCell_0A3E9CD0	global	0x0a3e9cd0	0		crates/skylinevice-arena-host/src/abi/startup_arena_regular_composition.rs:112 (Cell; PE RVA minus 0x10000)
 ArenaRegularCompositionCell_0A3E9CD8	global	0x0a3e9cd8	0		crates/skylinevice-arena-host/src/abi/startup_arena_regular_composition.rs:112 (Cell; PE RVA minus 0x10000)
@@ -10859,26 +10811,6 @@ Row180RotatingBanksGlobal0BDB7EA8	global	0x0bdb7ea8	0		crates/skylinevice-arena-
 Row180RotatingBanksGlobal0BDB0630	global	0x0bdb0630	0		crates/skylinevice-arena-host/src/sched/startup_row180_rotating_banks.rs:14 (r74 rust-11 literal)
 Row180RotatingBanksGlobal0BDB7EB0	global	0x0bdb7eb0	0		crates/skylinevice-arena-host/src/sched/startup_row180_rotating_banks.rs:14 (r74 rust-11 literal)
 Row180RotatingBanksGlobal0E6C70D8	global	0x0e6c70d8	0		crates/skylinevice-arena-host/src/sched/startup_row180_rotating_banks.rs:144 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E799608	global	0x0e799608	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:23 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676388	global	0x0e676388	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:25 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E6765F8	global	0x0e6765f8	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:26 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E6765F4	global	0x0e6765f4	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:27 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E67D849	global	0x0e67d849	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:28 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676558	global	0x0e676558	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:29 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676560	global	0x0e676560	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:30 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676568	global	0x0e676568	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:31 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E6765B4	global	0x0e6765b4	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:32 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E6765A4	global	0x0e6765a4	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:32 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E6765B0	global	0x0e6765b0	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:106 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E67D848	global	0x0e67d848	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:127 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676730	global	0x0e676730	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:128 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676729	global	0x0e676729	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:131 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E67672B	global	0x0e67672b	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:132 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676650	global	0x0e676650	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:133 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676718	global	0x0e676718	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:135 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E67671C	global	0x0e67671c	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:135 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E676720	global	0x0e676720	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:135 (r74 rust-11 literal)
-Row180SmhBridgeGlobal0E67672A	global	0x0e67672a	0		crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs:138 (r74 rust-11 literal)
 Row181IndicesGlobal0B3EFA88	global	0x0b3efa88	0		crates/skylinevice-arena-host/src/sched/startup_row181_indices.rs:150 (r74 rust-11 literal)
 Row181IndicesGlobal0B3EFA90	global	0x0b3efa90	0		crates/skylinevice-arena-host/src/sched/startup_row181_indices.rs:151 (r74 rust-11 literal)
 Row189RestGlobal0D51BD88	global	0x0d51bd88	0		crates/skylinevice-arena-host/src/sched/startup_row189_rest.rs:26 (r74 rust-11 literal)
@@ -11432,10 +11364,9 @@ StreamedTextureViewCallCreateBackingB	site	0x030053c0	5	e81bab33fe	r167 03004DA0
 RetailFrameComputeCopyRecordTable	global	0x0c376c20	0		r176: per-render-buffer records at +0x20 + index*0x1F48 (0318D66B..0318D680), per-buffer qwords at +0x3EB0 + index*8 (0318D812); qword +0 is Row180PhG5ReadsGlobal130
 RetailUpdateThreadBufferIndex	global	0x0e6b6fe8	0		r176: update-thread buffer index, flipped [0E6B6FE8] = 1 - [0E6B6FE8] per frame by the frame kick 08BD3A50
 RetailRenderThreadBufferIndex	global	0x0e6b6fec	0		r176: render-thread buffer index (0/1), movsxd + imul stride by renderer readers, e.g. 0318D66B; alias DeferredTiledCpuPortalIndex
+RetailFrameComputeCopyRootLimit	global	0x0e7bbc50	0		r382: u16 bound; stock declares the copy root only if u16 [root+0x12] - 1 < this (0318D7B8..0318D7C5)
 ApplyRetailScaleformCaptureViewportReturn	site	0x0050742b	16	41c64650004d8d6e384d8b66404d39ec	r181 00507400 ApplyRetailScaleformCapturedChangesToHal: return of call [rax+0x30] at 00507428 (HAL slot +0x30 = 00512B40, packet = capture item + 0x18); next stock clears item +0x50
 ApplyRetailScaleformCapturedChangesToHal	function	0x00507400	16	554889e5415741564155415453504989	r181 applies a queued movie capture item to the HAL (called from ScaleformMovieDisplayHandleNextCapture 004F9600, return 004F9755)
-WarmRetailSmhDrawRecipeTechniques	site	0x025242c0	6	554889e54157	r192 entry of the smh_draw recipe warm (callers InitCableEffect 03FBD751 ...): returns when the stock smh_draw effect map is empty (native SMH registry owns it)
-RetailSmhDrawEffectMapCount	global	0x0e6766b8	0		r192 g_retailSmhDrawEffectMap+0x10: bucket count, 0 on the native build (InitializeRetailSmhRegistry 03947E20 is native/cold)
 PrimKeyedtargetArmReturn029A052B	site	0x029a052b	16	4883c4204889c34885c07416488b352a	crates/sv-prim/src/startup_prim_keyedtarget.rs (ELF VA): existing-arm return word of a 0386A690 caller
 PrimKeyedtargetArmReturn029A058C	site	0x029a058c	16	4883c4204889c34885c07416488b35d9	crates/sv-prim/src/startup_prim_keyedtarget.rs (ELF VA): existing-arm return word of a 0386A690 caller
 PrimKeyedtargetArmReturn029A0679	site	0x029a0679	16	4883c420488b35042ba3084889c74889	crates/sv-prim/src/startup_prim_keyedtarget.rs (ELF VA): existing-arm return word of a 0386A690 caller
@@ -11596,3 +11527,84 @@ AllocRetailAccelerationBucketStorageCall	site	0x014a2c83	5	e8f8fe7701	r234 call 
 AllocRetailRenderBucketAligned256Entry	function	0x02c22b80	5	554889e541	r234 aligned-256 render bucket allocator (INT 41 on size 0 at 02C22BB5)
 BindRetailScaleformSecondaryTexturePlanes	site	0x01a21919	16	e802140000410fb6cd498b46288d0c49	tools/title-startup/installers/ui/attach_ps5_sf_publish.py (ELF VA): r249 second call of 01A22D20 in DrawRetailUiPreparedPrimitiveBatches 01A1FFA0 (block 01A21896..01A21961): RDI = [HAL+9B98] secondary texture, ESI = movsx [[[HAL+2570]+10]+0E6]; op 13
 CaptureScaleformCompletedSecondaryTextureBind_inline	site	0x01a2191e	16	410fb6cd498b46288d0c494400f90fb6	tools/title-startup/installers/ui/attach_ps5_sf_publish.py (ELF VA): r249 return of the secondary 01A22D20 bind (sampler dword to [HAL+9B50] at 01A2194D); op 14
+CacheDcbEventPacketSizes	function	0x03e47c10	16	554889e5e847000000bf07000000e83d	r261 title packet-size cache (no args): calls CacheDcbPacketSizes 03E47C60 then four size getters; sole writer of the nine packet-size words; native device stage calls it once
+DcbEventWriteSizeType7	global	0x0e3becf0	2		r261 AGC packet size, u16 event-write size type 7; written only by CacheDcbEventPacketSizes 03E47C10
+DcbEventWriteSizeType15	global	0x0e3bece8	2		r261 AGC packet size, u16 event-write size type 15; written only by CacheDcbEventPacketSizes 03E47C10
+DcbEventWriteSizeType16	global	0x0e3becea	2		r261 AGC packet size, u16 event-write size type 16; written only by CacheDcbEventPacketSizes 03E47C10
+DcbStallCommandBufferParserSize	global	0x0e3becec	2		r261 AGC packet size, u16 stall-parser packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbAcquireMemPacketSize	global	0x0e3f57e2	2		r261 AGC packet size, u16 acquire-mem packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbCondExecPacketSize	global	0x0e3f5810	2		r261 AGC packet size, u16 cond-exec packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbJumpPacketSize	global	0x0e3f5812	2		r261 AGC packet size, u16 jump packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbQueueEndOfPipeActionSize	global	0x0e3f5808	2		r261 AGC packet size, u16 end-of-pipe action size; written only by CacheDcbEventPacketSizes 03E47C10
+DcbRewindPacketSize	global	0x0e3f5814	2		r261 AGC packet size, u16 rewind packet size; written only by CacheDcbEventPacketSizes 03E47C10
+ReleaseRetailBufferRootConsoleStorageBranch	site	0x00c957fa	16	4889f0482b058c95720d483b059d9572	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): S1 1.3.5 console storage branch of ReleaseRetailBufferRoot 00C95770 (flags&4, +0x18 != 0)
+ReleaseRetailBufferRootRegistrationRejoin	site	0x00c9582c	16	4889dfe8fccd65ff64488b0425000000	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): 00C95770 join after both console storage arms (mov rdi,rbx; call 002F2630)
+ReleaseTextureBackingReferenceConsoleStorageBranch	site	0x00c87a17	16	4889f0482b056f73730d483b05807373	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): S1 1.3.5 console storage branch of ReleaseTextureBackingReference 00C87990
+ReleaseTextureBackingReferenceSlotDispatchRejoin	site	0x00c87a49	16	488b03488d0d3daa66ff488b40084839	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): 00C87990 join after both console storage arms (slot-1 dispatch)
+DestroyRetailBufferWithOwnedVertexLayoutConsoleStorageBranch	site	0x002f2164	16	4889f0482b0522cc0c0e483b0533cc0c	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): 002F20C0 console storage branch (flags&4, +0x18 != 0)
+DestroyRetailBufferWithOwnedVertexLayoutRegistrationRejoin	site	0x002f2196	16	4889dfe89204000064488b0425000000	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): 002F20C0 rejoin before registration and attached-view retirement
+RenderJobWorkerCallJobBody	site	0x08bd23b0	16	498b7c2410418b74241841ff54240848	r362 FrameMarkerWorkerThreadEntry 08BD10E0 inline job call: mov rdi,[r12+10h] (arg); mov esi,[r12+18h] (flags); call [r12+8] (job fn); r12 = popped 48-byte record; native dispatcher cut (attach_ps5_frame_graph_jobs.py)
+MainViewRenderJobQueueEntry	site	0x0369e580	16	e90b000000cccccccccccccccccccccc	MainView render-job record function pointer; tail JMP to MainViewRenderPhase_ExecuteJob at 0369E590
+StoreMainViewRenderJobQueueEntry	site	0x019122f0	16	4c8d0589c2d8014889024c8942084889	MainView enqueue LEA r8,0369E580; then MOV [rdx+8],r8 into the job record
+RenderJobWorkerJobBodyReturn	site	0x08bd23bf	16	48833da1798101007405e832dc42f764	r362 return of the inline job call; stock completion tail follows (ctx+0xC span close 08BD2402, ctx+0x49065/66, freelist return)
+RenderJobWorkerSubrenderTypeTest	site	0x08bd1bd3	16	3b14810f81f10000004585ff0f846303	r362 cmp edx(0),[typeTable+4*type]; jno 08BD1CCD: per-type cell != INT_MIN -> Subrender fan-out (pending array E6B4D20); typeTable = [queue+0x530]
+RenderJobWorkerInlineJobPath	site	0x08bd1bdc	16	4585ff0f8463030000833d704aae0500	r362 fall-through of the Subrender type test: inline job path (cell == INT_MIN)
+RenderJobWorkerSubrenderFanoutPath	site	0x08bd1ccd	16	64488b0425000000004589fd488d3d50	r362 jno target of the Subrender type test: append to pending array E6B4D20 (48-byte entries) for the 4 Subrender workers
+RenderJobConsumerPop	site	0x08bd1b58	16	ff89580400008b8154040000ffc03d80	r362 consumer pop: dec [queue+0x458]; read=([queue+0x454]+1)%128; r12=[queue+0x50+8*read]
+EnqueueRenderJobHelper	function	0x08bbcea0	16	4883bf80040000007502cd414883bf88	r362 EnqueueRenderJob(queue,type,fn,arg,dep,flags): int41 if [q+0x480]==0; refuse if [q+0x488]<=0x2F; pop freelist [q+0x490]; record {dep,fn,arg,flags,type,serial=[q+0x10]++,0}; drop if count>127 else ring[(w+1)%128]
+RenderJobQueue	global	0x0e6b70a0	8		r362 pointer to the render-job queue object (ring +0x50, write +0x450, read +0x454, count +0x458, free +0x480, pool +0x488, freelist +0x490, lock +0x4A0, semaphore +0x4C0, type table +0x530); S5 3.4
+g_RetailC25ConstantUploadPending	global	0x0c62b9ec	0		crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs (flags byte pair EC/ED; alias WitnessR25WitnessGenG183/G184); IDA-Names-PS5
+g_RetailC25TypeTable	global	0x0c62b998	0		crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs (qword -> 48-B C25 type rows; u16 +0 = pool row; 000B7B45)
+g_RetailC25PoolTable	global	0x0c62b9c8	0		crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs (qword -> 20-B C25 pool rows; +8 pool base, +16/+17 frame flags; 000B7B6A, 000B81xx)
+CallRetailRegularPostAdmissionOwnerFromDecalHitJob	site	0x03185218	16	e8c303f3fc48833d33684a0900741780	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
+CallRetailRegularPostAdmissionOwnerFromAlternateOutput	site	0x05308c71	16	e86ac9dafa488b1d538fc6064885db74	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
+RenderJobWorkerContextPrologue	site	0x08bd1fd1	16	64488b04250000000048833d867d8101	r403 FrameMarkerWorkerThreadEntry per-job context prologue start: mov rax,fs:[0] (staged PE: converter TLS shim jmp + 4 nop); r14=[fs:0]-0x28 at 08BD1FE9; native-jobs cut to 08BD23B0 (attach_ps5_frame_graph_jobs.py PROLOGUE)
+RenderJobWorkerContextSlotTable	global	0x0e3d1be0	8		r403 per-context slot table (0x18-byte entries, count dword 0E3D1C28, inner count +0x14); FrameMarkerWorkerThreadEntry keeps rbx=&table (lea 08BD1FE2) and resets slots to -1 per job (08BD2052/08BD2584)
+RenderJobWorkerContextRestart	site	0x08bd1f48	16	f645a001743b488b45a8c68065900400	r403 next-iteration context restart: test byte [rbp-60h],1; je 08BD1F89; then ctx+0x49065/66 via [rbp-58h], 0219AC80, 0256D650 (context-only); native jobs jump to 08BD1F89
+RenderJobWorkerContextRestartSkip	site	0x08bd1f89	16	41bf000000004d85ed7409e867e042f7	r403 join after the context restart: mov r15d,0; test r13,r13
+RenderJobWorkerDrainContextRestart	site	0x08bd270f	16	f645a0017437488b45a8c68065900400	r403 drain-path twin of the context restart (08BD2715..08BD2747); native jobs jump to 08BD274C
+RenderJobWorkerDrainContextSkip	site	0x08bd274c	16	4d85ed7405e8aad842f764488b042500	r403 join after the drain-path context restart: test r13,r13 (profiler hook)
+RenderJobWorkerTailR15Copy	site	0x08bd24d7	16	4d89ef41c686659004000141889e6690	r403 completion tail: mov r15,r13 (r13 restored from r15 at 08BD2554) then ctx+0x49065/66 stores
+RenderJobWorkerTailResume	site	0x08bd24e9	16	4d85ed7405e80ddb42f74c8bad70ffff	r403 completion tail after the context span close: r13 profiler hook, TLS -0x28/-0x418 clears, freelist return; native jobs resume here
+ConsoleDescriptorHeapBase_T32	global	0x0e7911f8	0		r405 console T32 descriptor heap base (qword) = texture alias pool base; stock InitializeAgcDeviceState 0851A4F1/0851A516; published by the native device stage (startup_legacy_descriptor_pools); readers compute (view+0x18 - [0E7911F8]) >> 5
+ConsoleDescriptorHeapCount_T32	global	0x0e3840f8	0		r405 console T32 descriptor heap count (dword) = [0E7BBAF4]; stock 0851A4F8/0851A51D; range-checked readers 00DC746B / 0148C140
+TextureAliasSlabLock	global	0x0e3bec60	0		r405 texture alias pool lock object; stock pop 01BCAE9F / push 01BCBAF3 lock it through 00001050 and unlock through 00001000
+FxdbCbRecordRegistry	global	0x0e3f5100	0		r418 FXDB constant-buffer record registry xmmword_E3F5100 {u32 cap, u32 count, u64 table of {u32 key, u32 offset}}; stock producers 08548EC8 (SGD side records) and 0851F2E2 (DeserializeFxdbEffect inline items); native publication crates/skylinevice-arena-host/src/abi/startup_fxdb_cbuffer_registry.rs
+InsertFxdbCbRecordRegistryKey	function	0x040407a0	16	554889e541574156535089f0c1e81031	r418 stock insert/grow sub_40407A0(out, key) of FxdbCbRecordRegistry (grows via 040408C0); callers 08548F82 / 0851F2E2 write table[out.idx].offset afterwards
+EffectRegistryRelativeBase	global	0x0e67dac0	0		r418 qword base (title arena base - 16, stored at 041C662D); registry offsets are (u32)ptr - (u32)base (08548F87)
+RetailFxdbEffectPublicationLock	global	0x0e3f2010	0		r418 lock around the FXDB effect loop (08548C0D lock via 00001050, 08548E94 unlock via 00001000)
+RetailFullRotatingFrameConstantRowKeys	table	0x09e1c6e0	16	6db01fb2815b5ed7815b5ed7815b5ed7	r418 dword_9E1C6E0: 62 u32 registry keys (32 distinct) looked up by PrepareRetailFullReadyRotatingConstantBuffer 0394F6A0 into rows 0BF049B0
+FinishRetailAlternateOutputRenderCallback	function	0x05308c40	6	554889e54157	r436 S8 UI-only output frame callback (scheduler record fn, queued by 0411735B/04117591/06AAC405); entry probe
+g_retailRegularRendererLifecycleMode	global	0x0afad5f0	0		r436 S8 lifecycle mode read by 041170F0 / 06AAC210 (alternate-output selection probe)
+RetailAlternateOutputRetireRequest	global	0x0afad5dc	0		r436 S8 byte set to 1 in RetireRetailStartupRendererOwners 04498930; 06AAC3FC queues the alternate record when set
+RetailAlternateOutputSelectByteC353121	global	0x0c353121	0		r436 S8 byte gate of the 06AAC210 alternate-record selection
+RetailUiPassEndFlagC353120	global	0x0c353120	0		r436 S8 byte stored 0 by 011EE4D0 at 011EE4EB (replayed by the K5 owner)
+RetailUiPassEndFlagA96CC44	global	0x0a96cc44	0		r436 S8 byte stored 1 by 011EE4D0 at 011EE4F2 (replayed by the K5 owner)
+RetailRendererComponentTable	global	0x0e76f518	0		r436 S8 component table read by 06AAC210 (entries 0x1C46AD2/0xBAAB6434)
+RetailAlternateOutputClearRgba8	global	0x0afad5d8	0		r436 S8 packed RGBA8 output clear colour read at 0530901F/0530920A (default 0xFF000000)
+g_retailImBlitOptionalTextureSemantic	global	0x0bf1b132	0		r436 S8 u16 optional IM blit texture semantic read at 053093F1 / 011EE971
+RetailDeferredUiQuadBanks	global	0x0c342ee0	0		r436 S8 two 0x7D08-byte banks of 80-byte deferred quads (count +0x7D00), walked by 011EE70C
+RetailOrderedUiBankWalkEnable	global	0x0af08888	0		r436 S8 byte gate of the ordered-UI bank walk 053092CE
+ReturnRetailOrderedRecordBaseStride	function	0x045751e0	0		r436 S8 base-class record stride virtual compared at 05309330
+StartupRasterPreset1StateId	global	0x0e7691c2	0		r436 S8 u8 raster preset 1 id read at 05308D82 / 011EE775
+RetailDepthLessStateId	global	0x0e6b6664	0		r436 S8 u16 depth-less state id read at 05308DE2 / 011EE7CE
+AltOutputProbeQueueSite1	site	0x0411735b	7	4c8d25de181f01	r436 S8 lea r12, 05308C40 (041170F0 lifecycle mode 3/4 queue); probe window
+AltOutputProbeQueueSite2	site	0x04117591	7	4c8d25a8161f01	r436 S8 lea r12, 05308C40 (041170F0 lifecycle mode 5 queue); probe window
+AltOutputProbeQueueSite3	site	0x06aac405	7	4c8d3534c885fe	r436 S8 lea r14, 05308C40 (06AAC210 mode 0 alt queue); probe window
+AltOutputCutK0FrameMode	site	0x05308ce4	5	e837c4eefb	r436 S8 K0 call 011F5120(ctx, 0xBB) -> skylinevice_set_regular_frame_mode
+AltOutputCutK1Presets	site	0x05308d82	6	8a0d3a044609	r436 S8 K1 state presets (rejoin 05308E5D)
+AltOutputCutK2aColorSelect	site	0x05308f15	17	8b054d2a4b0948c1e003480305322c4b09	r436 S8 K2a inlined 064AA3C0 SDR arm (E7BBB58 table, null natively) -> skylinevice_regular_primary_color_token (rejoin 05308F26)
+AltOutputCutK2Attachments	site	0x05308f72	8	488d55c04c897dc0	r436 S8 K2 bind + clear (rejoin 05309092)
+AltOutputCutK3SecondTarget	site	0x053090bc	7	4c8bb0d8ffffff	r436 S8 K3 HDR/secondary second target (skip to 0530927D)
+AltOutputCutK5EndOfPass	site	0x053092ae	5	e81d52eefb	r436 S8 K5 call 011EE4D0(0, 8) (rejoin 053092B3)
+AltOutputCutK7CloseUi	site	0x053093be	23	488b80d8ffffff80b82c220100017507c6802c22010000	r436 S8 K7 bound-flag clear (rejoin 053093D5)
+AltOutputCutK9ImSlot	site	0x053093f1	12	0fb7053a1dc1064885c07456	r436 S8 K9 optional IM blit slot (rejoin 05309453)
+AltOutputCutK8aHdrBlend	site	0x05309677	5	e8445ac5fd	r436 S8 K8a call 02F5F0C0 BlendSeparateUiIntoHdrScene (rejoin 0530967C)
+AltOutputCutK8bHdrToPrimary	site	0x05309686	5	e8b5431f01	r436 S8 K8b call 064FDA40 TransformCompositedHdrSceneToPrimary (rejoin 0530968B)
+RetailUiPassEndFrameFloat	global	0x09c7a2dc	0		r436 S8 f32 passed in xmm0 by 011EE4D0 to 011FF620 / 0260E610 (RetailFrameBitZeroConstantSource +0x0/+0xC)
+DcbIfDrawIndirectCount_Candidate	site	0x002c73e0	16	554889e541574156415453c4e2795947	te3ff attach_ps5_menu_emitters.py block-scope entry cut (002C73E0 ELF VA); _decomp-text/ps5-retail/names.tsv
+DcbDispatchIndirectWithStateFlush	site	0x00923cb0	16	554889e541574156415541545350c4e2	te3ff attach_ps5_menu_emitters.py block-scope entry cut (00923CB0 ELF VA); _decomp-text/ps5-retail/names.tsv
+RecordContextIndirectComputeDispatch	site	0x08535a00	16	554889e541574156415541545350c4e2	te3ff attach_ps5_menu_emitters.py block-scope entry cut (08535A00 ELF VA); _decomp-text/ps5-retail/names.tsv
+DrawVisibilityBufferScheduledPart	site	0x002dd270	24	554889e54157415641554154534883e4e04881ec00020000	E4; canonical IDA name; ELF and stock PE entry
+RetailMeshletSetLookupEnabled	global	0x0e383c98	0		E4: byte gate compared to 1 at ELF 002E20C8 / 002DD2F7
+RetailDummyVertexLayoutBuffer	global	0x0e383ed0	0		E4: cached dummy buffer read at ELF 002E3848
