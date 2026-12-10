@@ -764,11 +764,6 @@ fn record_image_barriers(rec: &mut Recording<'_>, image: vk::Image, aspect: vk::
     }
 }
 
-/// Whole-image layout when every subresource agrees.
-fn uniform_layout(s: &State, key: &(usize, u64)) -> Option<vk::ImageLayout> {
-    s.images.get(key).and_then(|t| t.uniform()).map(|t| t.layout)
-}
-
 fn attachment_state(role: ImageRole) -> Tracked {
     match role {
         ImageRole::Depth => Tracked {
@@ -784,15 +779,14 @@ fn attachment_state(role: ImageRole) -> Tracked {
     }
 }
 
-/// First use of a native attachment on the active recording: creation clear
-/// (or discard) of the whole image, then the attachment layout. Later
-/// selections only re-establish the attachment layout.
 /// Prepare a directly owned color attachment for a dynamic-rendering scope.
 pub fn begin_color_image_attachment(rec: &mut Recording<'_>, image: usize, color: &NativeBinding) -> Result<()> {
     ensure!(matches!(color, NativeBinding::Image { role: ImageRole::Color, .. }), "not a color attachment");
     prepare_attachment(rec, image, color)
 }
 
+/// Initialize a native attachment on first use; synchronize later uses even
+/// when the whole image is already in its attachment layout.
 fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding) -> Result<()> {
     let NativeBinding::Image { role, image, format, usage, clear, lease, .. } = binding else {
         bail!("buffer bound as attachment");
@@ -842,13 +836,10 @@ fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &Nati
         }
         return transition(rec, key, *image, aspect, true, attachment_state(*role));
     }
-    let want = attachment_state(*role);
-    let current = with_state(|s| s.images.contains_key(&key).then(|| uniform_layout(s, &key)))?
-        .context("tracked image vanished")?;
-    if current != Some(want.layout) {
-        transition(rec, key, *image, aspect, false, want)?;
-    }
-    Ok(())
+    ensure!(with_state(|s| s.images.contains_key(&key))?, "tracked image vanished");
+    // Separate rendering scopes need a STORE -> LOAD/write dependency even
+    // without a layout change. The tracker emits a barrier for write states.
+    transition(rec, key, *image, aspect, false, attachment_state(*role))
 }
 
 // ------------------------------------------------------------- operations
@@ -1628,6 +1619,96 @@ pub use first_init::{
 };
 use first_init::{drain_one, pending_contains};
 
+
+#[cfg(test)]
+mod attachment_sync_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static BARRIERS: RefCell<Vec<(Tracked, Tracked)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    unsafe extern "system" fn capture_barriers(_: vk::CommandBuffer, dependency: *const vk::DependencyInfo<'_>) {
+        // The recorder keeps the dependency and its barrier slice alive for this call.
+        let dependency = unsafe { &*dependency };
+        for i in 0..dependency.image_memory_barrier_count as usize {
+            let barrier = unsafe { &*dependency.p_image_memory_barriers.add(i) };
+            BARRIERS.with(|out| {
+                out.borrow_mut().push((
+                    Tracked { layout: barrier.old_layout, stage: barrier.src_stage_mask, access: barrier.src_access_mask },
+                    Tracked { layout: barrier.new_layout, stage: barrier.dst_stage_mask, access: barrier.dst_access_mask },
+                ));
+            });
+        }
+    }
+
+    #[test]
+    fn same_layout_attachment_reuse_records_store_to_load_dependency() {
+        // No driver or Vulkan objects: capture the barrier the production path records.
+        let device = unsafe {
+            Device::load_with(
+                |name| match name.to_bytes() {
+                    b"vkCmdPipelineBarrier2" => capture_barriers as *const std::ffi::c_void,
+                    _ => std::ptr::null(),
+                },
+                vk::Device::null(),
+            )
+        };
+        let mut retain = |_: Lease| Ok(());
+        let mut rec = Recording {
+            device: &device,
+            command: vk::CommandBuffer::null(),
+            frame: 0,
+            key: None,
+            dynamic_rendering: true,
+            retain: &mut retain,
+        };
+        const BASE: usize = 0x7_7700_3000;
+        let image: vk::Image = vk::Handle::from_raw(0x9_0005);
+        for (role, format, usage, layout, stage, access) in [
+            (
+                ImageRole::Color,
+                vk::Format::R8G8B8A8_UNORM,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                vk::AccessFlags2::COLOR_ATTACHMENT_READ | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+            ),
+            (
+                ImageRole::Depth,
+                vk::Format::D32_SFLOAT_S8_UINT,
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
+                vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
+            ),
+        ] {
+            let binding = NativeBinding::Image {
+                owner: "test",
+                role,
+                image,
+                view: vk::ImageView::null(),
+                format,
+                extent: vk::Extent3D { width: 1, height: 1, depth: 1 },
+                usage,
+                range: vk::ImageSubresourceRange::default()
+                    .aspect_mask(aspect_of(format))
+                    .level_count(1)
+                    .layer_count(1),
+                clear: None,
+                lease: Arc::new(()),
+            };
+            prepare_attachment(&mut rec, BASE, &binding).unwrap();
+            BARRIERS.with(|out| out.borrow_mut().clear());
+            prepare_attachment(&mut rec, BASE, &binding).unwrap();
+            let actual = BARRIERS.with(|out| out.take());
+            retire_image(BASE).unwrap();
+            let expected = Tracked { layout, stage, access };
+            assert_eq!(actual.as_slice(), &[(expected, expected)], "{role:?}");
+        }
+    }
+}
 
 #[cfg(test)]
 mod lease_tracker_tests {

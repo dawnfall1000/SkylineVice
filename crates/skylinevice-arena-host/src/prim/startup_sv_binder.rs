@@ -200,6 +200,29 @@ impl PassUserData {
         (0..4u8).rev().find(|&s| self.tables[s as usize].map(u16::from) == Some(dword))
     }
 
+    /// Inline range and element for a complete qword with no overlapping producer.
+    pub(crate) fn inline_element(&self, dword: u16) -> Option<(usize, u16)> {
+        if dword >= USER_DWORDS - 1
+            || [dword, dword + 1].into_iter().any(|d| self.pointer_source(d) != Some("inline pointer range"))
+        {
+            return None;
+        }
+        let mut found = None;
+        for (range, span) in self.inline.iter().copied().enumerate() {
+            let Some((first, count)) = span else { continue };
+            let first = u16::from(first);
+            let end = first + 2 * u16::from(count);
+            if count == 0 || first > dword + 1 || end <= dword {
+                continue;
+            }
+            if found.is_some() || first > dword || end <= dword + 1 || (dword - first) % 2 != 0 {
+                return None;
+            }
+            found = Some((range, (dword - first) / 2));
+        }
+        found
+    }
+
     /// Whether user dword `d` carries an engine pointer of this pass, and which.
     pub(crate) fn pointer_source(&self, d: u16) -> Option<&'static str> {
         let qword = d & !1;
@@ -246,6 +269,8 @@ impl Class {
 pub(crate) enum Source {
     /// Field `field` of the block whose pointer is in user dword `dword`.
     Block { dword: u16, field: u16, class: Class },
+    /// Raw inline buffer identified by the first user dword of the linked qword, not a SlotKey.
+    InlineBuffer { dword: u16 },
     /// Shader-constant sampler words: immutable sampler.
     StaticSampler([u32; 4]),
     /// The one proved global bank: `pass[+54]` -> V# at +0 -> engine sampler slots.
@@ -300,16 +325,13 @@ pub(crate) fn classify(d: &Descriptor) -> std::result::Result<Source, String> {
     if path.chain.first().is_some_and(|&(b, _)| b == DIRECT_MARK) {
         return Err(format!("{key}: descriptor words directly in user dwords (no engine table writes them)"));
     }
-    // r63-desc: the stock emitter writes `(address >> 4) | (16-byte units << 44)` of inline buffer `i` into the
-    // pass's inline pointer range (`0008F590..0008F5DB`: ctx+D9C0/+D9E0; `0008F6C0..0008F70B`: ctx+DA00/+DA20);
-    // the shader rebuilds a raw stride-1 V# from it. No pass-table slot carries it: the producer of the
-    // ctx+D9C0.. entry must bind the native range [address & !15, +16 * units) for this binding.
+    // r63-desc: shader reflection proved the stock packed-qword decode. A native
+    // provider joins its dword to the linked range, never to console descriptor bits.
     if path.chain.as_slice() == [(INLINE_MARK, false)] && path.byte == 0 {
         return match d.kind {
-            DescKind::StorageBuffer | DescKind::UniformBuffer if !path.dynamic => Ok(Source::Owner(format!(
-                "{key}: inline buffer qword in user dwords {}..{} (pass +0x58/+0x5A range, ctx+D9C0/+DA00 producer)",
-                path.user_sgpr, path.user_sgpr + 1
-            ))),
+            DescKind::StorageBuffer | DescKind::UniformBuffer if d.detail == BindingDetail::Single => {
+                Ok(Source::InlineBuffer { dword: path.user_sgpr })
+            }
             ref other => Err(format!("{key}: inline buffer used as {other:?}")),
         };
     }
@@ -359,7 +381,7 @@ pub(crate) struct PlannedBinding {
     pub binding: u32,
     pub ty: vk::DescriptorType,
     pub stages: vk::ShaderStageFlags,
-    /// The engine slot serving it, `None` for immutable samplers and owner claims.
+    /// The engine slot serving it, `None` for inline buffers, samplers and owner claims.
     pub slot: Option<SlotKey>,
     pub immutable: Option<[u32; 4]>,
     pub source: Source,
@@ -413,6 +435,8 @@ pub(crate) struct BindPlan {
     sampler_less_textured: bool,
     /// Scaleform's existing vertex lowerer takes two clip and two UV rows.
     ui_vertex_rows: Option<[u8; 64]>,
+    /// Set only after the native provider supplied every typed inline descriptor for this draw.
+    inline_bound: bool,
 }
 
 fn is_global_sampler_path(user: &PassUserData, d: &Descriptor) -> bool {
@@ -457,6 +481,15 @@ fn global_sampler_bindings(user: &PassUserData, stage: &Lowered) -> Result<BTree
 
 /// Join the reflected stages of one linked pass with its decoded slots (`startup_reader_draws::pass_slots`).
 pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]) -> Result<BindPlan> {
+    plan_impl(user, slots, stages, false)
+}
+
+/// Native world/mesh providers opt in; they must supply the typed writes before layout/use.
+pub(crate) fn plan_with_inline(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>]) -> Result<BindPlan> {
+    plan_impl(user, slots, stages, true)
+}
+
+fn plan_impl(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgram<'_>], allow_inline: bool) -> Result<BindPlan> {
     user.validate()?;
     // Tables sharing one user dword must be identical, else the stock block depends on dirty order.
     for dword in user.tables.iter().flatten().copied() {
@@ -477,7 +510,7 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
             }
         }
     }
-    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None };
+    let mut out = BindPlan { bindings: vec![], slots: vec![], stages: vec![], owner_claims: vec![], value_dwords: vec![], title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false };
     let mut by_slot: BTreeMap<(u8, u8, u16, u16), usize> = BTreeMap::new();
     let mut push_offset = 0u32;
     for stage in stages {
@@ -503,22 +536,28 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
                         bail!("{}: {} is rooted at user dword {dword}, which no pass table, global bank or inline range of this pass feeds ({user:?})", lowered.key, d.source.key());
                     };
                 }
-            } else if let Source::Owner(_) = source {
-                roots.insert(d.source.user_sgpr);
-                // r63-desc: an inline buffer qword must sit inside one of this pass's inline pointer ranges.
-                if d.source.chain.as_slice() == [(INLINE_MARK, false)] {
-                    let k = d.source.user_sgpr;
-                    ensure!(
-                        user.pointer_source(k) == Some("inline pointer range")
-                            && user.pointer_source(k + 1) == Some("inline pointer range")
-                            && user.inline.iter().flatten().any(|&(first, count)| {
-                                let first = u16::from(first);
-                                k >= first && (k - first) % 2 == 0 && k < first + 2 * u16::from(count)
-                            }),
-                        "{}: {} reads an inline buffer qword at user dwords {k}..{} outside the pass inline ranges ({user:?})",
-                        lowered.key, d.source.key(), k + 1
-                    );
+            }
+            // Preserve the old refusal for non-native callers (including owner-only
+            // variants of the inline path). Never disguise it as a pass-table slot.
+            if matches!(source, Source::InlineBuffer { .. } | Source::Owner(_))
+                && d.source.chain.as_slice() == [(INLINE_MARK, false)]
+            {
+                let k = d.source.user_sgpr;
+                ensure!(user.inline_element(k).is_some(),
+                    "{}: {} reads an inline buffer qword at user dwords {k}..{} outside or ambiguous in the pass inline ranges ({user:?})",
+                    lowered.key, d.source.key(), u32::from(k) + 1);
+                if matches!(source, Source::InlineBuffer { .. }) {
+                    if allow_inline {
+                        ensure!(!d.writable, "{}: writable inline vertex buffer at user dword {k} is unserved", lowered.key);
+                    } else {
+                        source = Source::Owner(format!(
+                            "{}: inline buffer qword in user dwords {k}..{} (pass +0x58/+0x5A range, ctx+D9C0/+DA00 producer)",
+                            d.source.key(), k + 1));
+                    }
                 }
+            }
+            if matches!(source, Source::Owner(_)) {
+                roots.insert(d.source.user_sgpr);
             }
             let binding = match &source {
                 Source::Block { dword, field, class } => {
@@ -550,7 +589,7 @@ pub(crate) fn plan(user: &PassUserData, slots: &[SlotKey], stages: &[StageProgra
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: Some(*words), source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
                 }
-                Source::GlobalSamplers | Source::GlobalSamplerCount => {
+                Source::GlobalSamplers | Source::GlobalSamplerCount | Source::InlineBuffer { .. } => {
                     let binding = out.bindings.len() as u32;
                     out.bindings.push(PlannedBinding { binding, ty, stages: stage.flags, slot: None, immutable: None, source: source.clone(), detail: d.detail, kind: d.kind.clone() });
                     binding
@@ -659,11 +698,36 @@ impl BindPlan {
         owner_claims: Vec<(vk::ShaderStageFlags, String)>,
         value_dwords: Vec<(vk::ShaderStageFlags, u16)>,
     ) -> Self {
-        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None }
+        Self { bindings, slots, stages, owner_claims, value_dwords, title_image: None, uniform_sampler: None, bank_samplers: vec![], sampler_less_textured: false, ui_vertex_rows: None, inline_bound: false }
     }
 }
 
 impl BindPlan {
+    pub(crate) fn has_inline_buffers(&self) -> bool {
+        self.bindings.iter().any(|b| matches!(b.source, Source::InlineBuffer { .. }))
+    }
+
+    /// The native provider supplies one actual buffer per planned inline binding.
+    pub(crate) fn bind_inline_buffers(
+        &mut self, mut resolve: impl FnMut(&PlannedBinding, u16) -> Result<BufferSlice>,
+    ) -> Result<Vec<DescriptorWrite>> {
+        ensure!(!self.inline_bound, "inline buffers already supplied for this draw");
+        let mut writes = Vec::new();
+        for binding in &self.bindings {
+            let Source::InlineBuffer { dword } = binding.source else { continue };
+            let slice = resolve(binding, dword)?;
+            writes.push(DescriptorWrite { set: 0, binding: binding.binding, ty: binding.ty,
+                sampler: vk::Sampler::null(), resource: DescriptorResource::Buffer(slice) });
+        }
+        self.inline_bound = !writes.is_empty();
+        Ok(writes)
+    }
+
+    fn require_inline_bound(&self) -> Result<()> {
+        ensure!(!self.has_inline_buffers() || self.inline_bound, "sv-shader binder: inline buffer bindings need a native item provider");
+        Ok(())
+    }
+
     /// r124: an owner that planned a linked pass itself (no reader request) names
     /// the live title image whose sampler registry the global bank reads.
     pub(crate) fn set_title_image(&mut self, image: usize) -> Result<()> {
@@ -735,6 +799,7 @@ impl BindPlan {
 
     /// Refuse while any binding or push field needs an owner, or a user dword has no producer.
     pub(crate) fn require_complete(&self) -> Result<()> {
+        ensure!(!self.has_inline_buffers(), "sv-shader binder: inline buffers need a native item provider");
         ensure!(
             self.owner_claims.is_empty() && self.value_dwords.is_empty(),
             "sv-shader binder: unserved {:?}; user value dwords without producer {:?}",
@@ -804,6 +869,18 @@ impl BindPlan {
 pub(crate) unsafe fn plan_request(request: &crate::startup_reader_draws::PipelineRequest<'_>, stages: &[LoweredStage]) -> Result<BindPlan> {
     let user = unsafe { request_user_data(request)? };
     bind_request(request, stages, &user)
+}
+
+/// World provider: return the same linked user layout the native inline join used.
+///
+/// # Safety
+/// `request.pass` must be the live linked pass of `request.ctx`.
+pub(crate) unsafe fn plan_request_with_inline(request: &crate::startup_reader_draws::PipelineRequest<'_>, stages: &[LoweredStage]) -> Result<(PassUserData, BindPlan)> {
+    let user = unsafe { request_user_data(request)? };
+    let keys: Vec<_> = request.slots.iter().map(|(key, _)| *key).collect();
+    let programs: Vec<_> = stages.iter().map(LoweredStage::program).collect();
+    let plan = plan_with_inline(&user, &keys, &programs).with_context(|| format!("sv-shader binder for pass {:#x}", request.pass))?;
+    Ok((user, bind_request_views(request, &programs, plan)?))
 }
 
 /// Native handles are 16-byte identities, not linked objects. Use the same
@@ -1050,6 +1127,7 @@ pub(crate) unsafe fn create_layouts(device: &Device, plan: &BindPlan) -> Result<
 
 unsafe fn create_layouts_with_limit(device: &Device, plan: &BindPlan, enabled_limit: Option<f32>) -> Result<Layouts> {
     ensure!(plan.owner_claims.is_empty(), "sv-shader layout has unserved {:?}", plan.owner_claims);
+    plan.require_inline_bound()?;
     let mut out = Layouts { device: device.clone(), set_layout: vk::DescriptorSetLayout::null(), pipeline_layout: vk::PipelineLayout::null(), samplers: vec![] };
     let mut immutable: Vec<(u32, usize)> = vec![];
     for b in &plan.bindings {
@@ -1575,6 +1653,7 @@ impl<K: std::hash::Hash + Eq + Clone> SvRoute<K> {
         // r56-a6: refuse a draw whose claimed pass is not the one these modules were lowered for.
         crate::startup_menu_sv_routes::admit(self.pipelines.identity(), requested)?;
         ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+        plan.require_inline_bound()?;
         let push = plan.push(&values)?;
         let (enabled, anisotropy, bank) = if plan.bindings.iter().any(|b| b.source == Source::GlobalSamplers) {
             let image = plan.title_image.context("global sampler bank requires a bound title pass")?;
@@ -1872,12 +1951,52 @@ mod tests {
     }
 
     #[test]
-    fn inline_buffer_paths_are_owner_claims_never_table_fields() {
+    fn only_exact_static_buffer_paths_are_inline_bindings() {
         let inline = desc(0, DescKind::StorageBuffer, 8, vec![(INLINE_MARK, false)], 0);
-        assert!(matches!(classify(&inline), Ok(Source::Owner(why)) if why.contains("user dwords 8..9")));
+        assert_eq!(classify(&inline), Ok(Source::InlineBuffer { dword: 8 }));
+        let uniform = Descriptor { kind: DescKind::UniformBuffer, ..inline.clone() };
+        assert_eq!(classify(&uniform), Ok(Source::InlineBuffer { dword: 8 }));
+        let mut other = inline.clone();
+        other.source.dynamic = true;
+        assert!(matches!(classify(&other), Ok(Source::Owner(_))));
+        other.source.dynamic = false;
+        other.source.byte = 4;
+        assert!(matches!(classify(&other), Ok(Source::Owner(_))));
         let image = desc(0, DescKind::SampledImage { dim: sv_shader::ImageDim::D2, arrayed: false, ms: false, comp: sv_shader::Comp::Float }, 8, vec![(INLINE_MARK, false)], 0);
         assert!(classify(&image).is_err());
         assert_eq!(INLINE_MARK, sv_shader::reflect::INLINE_MARK);
+    }
+
+    #[test]
+    fn inline_plan_needs_a_whole_linked_qword_and_never_uses_a_slot() -> Result<()> {
+        let mut lowered = sampler_bank_stage();
+        lowered.descriptors = vec![desc(17, DescKind::StorageBuffer, 8, vec![(INLINE_MARK, false)], 0)];
+        let program = StageProgram { flags: vk::ShaderStageFlags::VERTEX, lowered: &lowered, vertex_tables: vec![], user_end: 16 };
+        let plan_for = |user: &PassUserData| plan_with_inline(user, &[], std::slice::from_ref(&program));
+        let user = PassUserData { inline: [Some((6, 2)), None], ..Default::default() };
+        let mut joined = plan_for(&user)?;
+        assert!(joined.owner_claims.is_empty());
+        assert!(joined.slots.is_empty());
+        assert_eq!(joined.bindings[0].source, Source::InlineBuffer { dword: 8 });
+        assert_eq!(joined.stages[0].remap, [(17, 0)]);
+        assert!(joined.require_complete().is_err());
+        assert!(joined.require_inline_bound().is_err());
+        let writes = joined.bind_inline_buffers(|b, dword| {
+            assert_eq!((b.binding, dword), (0, 8));
+            Ok(BufferSlice { buffer: vk::Buffer::null(), offset: 256, range: 32, lease: Arc::new(()) })
+        })?;
+        assert_eq!((writes[0].set, writes[0].binding, writes[0].ty), (0, 0, vk::DescriptorType::STORAGE_BUFFER));
+        joined.require_inline_bound()?;
+        assert!(joined.require_complete().is_err(), "generic callers cannot assume the provider's writes");
+        let legacy = plan(&user, &[], std::slice::from_ref(&program))?;
+        assert!(legacy.require_complete().is_err());
+        assert!(legacy.owner_claims[0].1.contains("inline buffer qword in user dwords 8..9"));
+        for missing in [None, Some((6, 1)), Some((7, 2))] {
+            assert!(plan_for(&PassUserData { inline: [missing, None], ..Default::default() }).is_err());
+        }
+        let global = PassUserData { global: Some(8), ..user };
+        assert!(plan_for(&global).is_err());
+        Ok(())
     }
 
     #[test]

@@ -1,0 +1,1262 @@
+//! Native material pass binder: entry cut of `ApplyEffectTechniqueBindingsToContext`
+//! (`002EBB00`, E7 1.1, `002EBB00.c:28-635`) for the native thread render state block.
+//!
+//! # Why
+//!
+//! Effects served by the native registry (`startup_row180_passtables`) publish `+C78` entries that
+//! are 16-byte [`PassHandle`](crate::startup_output::startup_row180_passtables)s. Stock `002EBB00`
+//! compares the old and new pass's sub-objects `[pass+0x30..+0x48]` and bytes `[pass+0x50..+0x53]`
+//! (`002EBB00.c:156-205`) before it binds anything, which reads past the end of a native handle.
+//! This owner serves the whole function on the block: the pass is identified by address
+//! (`native_pass_identity`, `native_pass_link`), never dereferenced. Outside the block the thunk
+//! replays the stock prologue (`attach_ps5_world_material.py`).
+//!
+//! # Contract (ELF-verified offsets; `a1` = binding set, `a2` = ctx, `a3` = pass index)
+//!
+//! * `a1+0` effect `E`, `a1+8` constant sources (`u64[k3]`), `a1+16` texture handles (`u64[k0]`),
+//!   `a1+48` prebuilt constant records (16 bytes `{ptr, epoch}`, `k3 + 1` entries) or 0.
+//! * `ordinal = a3 + ((E+C68)[fs:-0x944 byte] >> 15 & 0x1FF)`; `pass = (E+C78)[ordinal]`
+//!   (`002EBB3A..002EBB65`).
+//! * Pass link: `ctx+121D8 != pass` -> `ctx+121D8 = pass`, `ctx+123B0 |= 0x700001F0FF` (the stock
+//!   mask for a null old pass and the union of every per-stage mask; a handle has no stage
+//!   sub-objects to compare).
+//! * Fixed state (`002EBB79..002EBBE4`, `002EC0ED..002EC1C2`, `002EC218..`): `ctx+125D8 =
+//!   E+C70 + 24*ordinal`; record byte `+10` = `f`; bit 0: `+6` -> `ctx+1221C` (u8, dirty bit 19 vs
+//!   `ctx+1228C`), old -> `ctx+125E0`; bit 1: `+7 + 4*(f&0x40)` -> `ctx+1221E` (u16, bit 20 vs
+//!   `ctx+1228E`), old -> `ctx+125E2`; bit 3: `+9` -> `ctx+12218` (u32, bit 25 vs `ctx+12288`),
+//!   old -> `ctx+125E8`; bit 2: `+8 + 2*(f&0x80)` -> `ctx+12228` (u16, `ctx+123B2 |= 0x20`), old ->
+//!   `ctx+125E4`. Order 0, 1, 3, 2 as in the ELF.
+//! * Bind list: `L = *E` (parameter layout, `sv_effects::startup_effect_params`):
+//!   `p = [L+0x60] + u16[[L+0x58] + 2*ordinal]` = `{id, flag, nA, A[nA], nD, D[nD]}`.
+//!   Texture slot of `A[i]` = `u16[[L+0x30] + 2*A[i]]`; constant slot/size of `D[i]` =
+//!   `u16[[L+0x28] + 2*D[i]]` / `u16[[L+0x18] + 2*D[i]]`. `L+0` = k3 count, `L+1` = k0 count.
+//! * Path A (`a1+48 == 0`, `002EBB00.c:287-373`, `002EC5A0.c`): `flag != 0` and `n = E+CFD != 0`
+//!   and `slot = word_E3F5362 != 0` -> publish `4n` zero bytes to `slot`; textures; constants from
+//!   `a1[1][D[i]]`.
+//! * Path B (`a1+48 != 0`, `002EBB00.c:375-626`): `id != 0xFF` is the SH scalar (refused, below);
+//!   `id == 0xFF && flag != 0`: trailing record `prebuilt[k3].ptr` (`4n` bytes) into
+//!   `word_E3F5362` when `n` and the slot are nonzero, then the epoch stamp
+//!   `prebuilt[k3].epoch = RendererFrameEpoch`; `flag == 0`: neither. Textures. Constants from
+//!   `prebuilt[D[i]].ptr` with `sz` bytes; every `D[i]` gets its epoch stamp (also for a null slot).
+//! * Texture handle: plain pointer, or tagged (bit 63, 15-bit index at `[h & ~bit63] + 6` into
+//!   `qword_E76F230` 16-byte entries; `min(low byte of +12, +14)` nonzero -> `[[entry]+40]`, else 0).
+//!   Stores: `ctx+0x40+8g = h` when changed, `ctx+0x20 |= 1 << (slot&3)`, release cell
+//!   `ctx+0xE780+8g = 0`, pending size `ctx+0x6200+2g = 0`.
+//! * Constants route to the native publisher (`transient_publish`, arena copy, stock record stores);
+//!   release cell `ctx+0xDAC0+8g = 0`, pending `ctx+0x7080+2g = 0`. No console segment refcount,
+//!   rollover or release runs on the block.
+//!
+//! # Explicit limitations (named, counted refusals; stock is never replayed on the block)
+//!
+//! * Path B `id != 0xFF`: stock writes `(u32)prebuilt[k3].ptr - RendererLegacyStorageBaseInput` (an
+//!   offset into the console legacy storage) as an SH user-data dword through
+//!   `WriteComputeScalarArguments` / `CbSetShRegisterRangeDirect`. That value has no native meaning
+//!   and the native pass has no SH register layout: [`Refusal::PrebuiltScalarStorageRelative`].
+//! * Every input outside the shapes above (non-native effect or pass, selector or ordinal out of
+//!   range, null parameter layout, bind list outside the layout's list array, index outside the
+//!   k0/k3 counts, slot group outside the context tables, null constant source or prebuilt record,
+//!   tagged handle with a null index or entry object) is refused before any store is made: the call
+//!   is answered (`handled = 1`) with nothing applied, logged once per reason and counted.
+//! * Apply errors and unwinding panics restore the saved CPU state before refusal. The export
+//!   invalidates the pass and pending recipe on refusal; arena uploads live until frame retirement.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use anyhow::{Result, ensure};
+
+use super::title_mem::TitleMemory;
+use super::transient_publish::{self, DECLINED, Handled, RawMemory};
+
+/// ELF VA of the cut entry.
+pub(crate) const ENTRY_VA: u32 = 0x002E_BB00;
+
+// ------------------------------------------------------------------------- title layout
+
+/// `fs:-0x944` (2372): technique selector byte.
+const TLS_TECHNIQUE: usize = 0x944;
+
+const E_LAYOUT: usize = 0x0;
+const E_WORDS: usize = 0xC68;
+const E_ROWS: usize = 0xC70;
+const E_PASSES: usize = 0xC78;
+/// `u16` technique count, `u16` pass count (`+CF8`, `+CFA`).
+const E_TECHNIQUES: usize = 0xCF8;
+const E_PASS_COUNT: usize = 0xCFA;
+/// `+CFD` constant param-block size in dwords (the FXDB side-record flag byte).
+const E_PARAM_DWORDS: usize = 0xCFD;
+const ROW_BYTES: usize = 24;
+
+const L_K3: usize = 0x00;
+const L_K0: usize = 0x01;
+const L_CONST_SIZES: usize = 0x18;
+const L_CONST_SLOTS: usize = 0x28;
+const L_TEXTURE_SLOTS: usize = 0x30;
+const L_PASS_STARTS: usize = 0x58;
+const L_LISTS: usize = 0x60;
+const L_PASS_COUNT: usize = 0x68;
+const L_LISTS_LEN: usize = 0x6A;
+
+const SET_EFFECT: usize = 0;
+const SET_CONSTANTS: usize = 8;
+const SET_TEXTURES: usize = 16;
+const SET_PREBUILT: usize = 48;
+const PREBUILT_BYTES: usize = 16;
+const PREBUILT_EPOCH: usize = 8;
+
+const CTX_DIRTY: usize = 0x20;
+const CTX_SLOTS_A: usize = 0x40;
+const SLOT_A_GROUPS: usize = 1840;
+const CTX_SLOTS_F: usize = 0x5540;
+const CTX_PENDING_A: usize = 0x6200;
+const CTX_PENDING_F: usize = 0x7080;
+const CTX_CONST_RECORDS: usize = 0x73C0;
+const CONST_RECORD_BYTES: usize = 0x40;
+const CONST_GROUPS: usize = 408;
+const CTX_RELEASE_CONST: usize = 0xDAC0;
+const CTX_RELEASE_TEXTURE: usize = 0xE780;
+const CTX_PASS: usize = 0x121D8;
+const CTX_STATE_DIRTY: usize = 0x123B0;
+const CTX_STATE_DIRTY_B2: usize = 0x123B2;
+const CTX_PENDING_RECORD: usize = 0x125D8;
+const PASS_CHANGED: u64 = 0x70_0001_F0FF;
+
+const CTX_RASTER: usize = 0x1221C;
+const CTX_RASTER_SHADOW: usize = 0x1228C;
+const CTX_RASTER_OLD: usize = 0x125E0;
+const CTX_DEPTH: usize = 0x1221E;
+const CTX_DEPTH_SHADOW: usize = 0x1228E;
+const CTX_DEPTH_OLD: usize = 0x125E2;
+const CTX_STENCIL: usize = 0x12218;
+const CTX_STENCIL_SHADOW: usize = 0x12288;
+const CTX_STENCIL_OLD: usize = 0x125E8;
+const CTX_MASK: usize = 0x12228;
+const CTX_MASK_OLD: usize = 0x125E4;
+
+/// `word_E3F5362`: trailing / zero-default constant slot id (`002EC064`, `002EC5A0`).
+const TRAILING_SLOT_VA: u32 = 0x0E3F_5362;
+/// `qword_E76F230`: tagged texture entry table (`002EC414`, `002EC4E1`).
+const TAG_TABLE_VA: u32 = 0x0E76_F230;
+/// `RendererFrameEpoch` (`002EBD64`, `002EBE96`).
+const FRAME_EPOCH_VA: u32 = 0x0E7B_B964;
+
+const TAG_BIT: u64 = 1 << 63;
+const TAG_VIEW: usize = 40;
+
+/// Zero source of the path-A default block (`002EC5A0` memsets a stack buffer of `4n` bytes).
+static ZEROS: [u8; 4 * 256] = [0; 4 * 256];
+
+// ---------------------------------------------------------------------------- refusals
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(crate) enum Refusal {
+    NoTls,
+    UnreadableInput,
+    EffectNotNative,
+    SelectorOutOfRange,
+    PassOutsideTechnique,
+    OrdinalOutOfRange,
+    NullPass,
+    PassNotNative,
+    NoPassLink,
+    NoParameterLayout,
+    BindListOutOfRange,
+    TextureIndexOutOfRange,
+    TextureSlotOutOfRange,
+    TaggedTextureNullHandle,
+    TaggedTextureNoTable,
+    TaggedTextureNullEntry,
+    ConstantIndexOutOfRange,
+    ConstantSlotOutOfRange,
+    NullConstantSource,
+    NullPrebuiltRecord,
+    /// Path B pass id byte `!= 0xFF`: a console legacy-storage offset written as an SH scalar.
+    PrebuiltScalarStorageRelative,
+    ApplyFailed,
+    Panicked,
+}
+
+impl Refusal {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::NoTls => "no-title-tls",
+            Self::UnreadableInput => "unreadable-input",
+            Self::EffectNotNative => "effect-not-native",
+            Self::SelectorOutOfRange => "technique-selector-out-of-range",
+            Self::PassOutsideTechnique => "pass-index-outside-technique",
+            Self::OrdinalOutOfRange => "pass-ordinal-out-of-range",
+            Self::NullPass => "null-pass-entry",
+            Self::PassNotNative => "pass-not-native-handle",
+            Self::NoPassLink => "no-native-pass-link",
+            Self::NoParameterLayout => "no-parameter-layout",
+            Self::BindListOutOfRange => "bind-list-out-of-range",
+            Self::TextureIndexOutOfRange => "texture-index-out-of-range",
+            Self::TextureSlotOutOfRange => "texture-slot-out-of-range",
+            Self::TaggedTextureNullHandle => "tagged-texture-null-handle",
+            Self::TaggedTextureNoTable => "tagged-texture-no-table",
+            Self::TaggedTextureNullEntry => "tagged-texture-null-entry",
+            Self::ConstantIndexOutOfRange => "constant-index-out-of-range",
+            Self::ConstantSlotOutOfRange => "constant-slot-out-of-range",
+            Self::NullConstantSource => "null-constant-source",
+            Self::NullPrebuiltRecord => "null-prebuilt-record",
+            Self::PrebuiltScalarStorageRelative => "prebuilt-scalar-storage-relative",
+            Self::ApplyFailed => "apply-failed",
+            Self::Panicked => "panicked",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Skip {
+    pub reason: Refusal,
+    pub detail: String,
+}
+
+fn skip<T>(reason: Refusal, detail: impl Into<String>) -> std::result::Result<T, Skip> {
+    Err(Skip { reason, detail: detail.into() })
+}
+
+trait Read {
+    fn or_skip(self, what: &str) -> std::result::Result<u64, Skip>;
+}
+
+impl<T: Into<u64>> Read for Result<T> {
+    fn or_skip(self, what: &str) -> std::result::Result<u64, Skip> {
+        self.map(Into::into).map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{what}: {error:#}") })
+    }
+}
+
+static SERVED: AtomicU64 = AtomicU64::new(0);
+static COUNTS: Mutex<Option<HashMap<&'static str, u64>>> = Mutex::new(None);
+
+fn note(skip: &Skip) {
+    let reason = skip.reason.name();
+    {
+        let mut guard = COUNTS.lock().unwrap_or_else(|p| p.into_inner());
+        *guard.get_or_insert_with(HashMap::new).entry(reason).or_default() += 1;
+    }
+    sv_core::startup_guard_log::observe_once("native-material-bind-skip", skip.reason as u64, || {
+        format!("SkylineVice 002EBB00 native material bind: {reason}: {} (logged once, counted)", skip.detail)
+    });
+}
+
+/// Served calls and refusals by name (witness for the boot report).
+pub(crate) fn counts() -> (u64, Vec<(&'static str, u64)>) {
+    let guard = COUNTS.lock().unwrap_or_else(|p| p.into_inner());
+    let mut all: Vec<_> = guard.as_ref().map(|m| m.iter().map(|(k, v)| (*k, *v)).collect()).unwrap_or_default();
+    all.sort();
+    (SERVED.load(Ordering::Relaxed), all)
+}
+
+// ---------------------------------------------------------------------------- seams
+
+/// Identity of native effects and passes (address matching only; nothing is dereferenced).
+pub(crate) trait PassRegistry {
+    fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str>;
+    /// `(effect name, pass ordinal)` of a published `+C78` handle.
+    fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)>;
+    /// The FXDB link owner can link the handle.
+    fn pass_link(&self, image: usize, pass: usize) -> std::result::Result<(), String>;
+}
+
+/// The native constant publisher (`PublishTransientShaderConstantRecord` on the block).
+pub(crate) trait ConstantPublisher {
+    fn publish(&mut self, mem: &mut dyn TitleMemory, ctx: usize, slot: u16, src: usize, bytes: u64) -> Result<()>;
+}
+
+// ---------------------------------------------------------------------------- the plan
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Op {
+    /// Native publish of `bytes` from `src` into constant slot `slot`, then the release/pending cells.
+    Constant { slot: u16, src: usize, bytes: u64 },
+    /// Table-A store of `view` into texture slot `slot` (only when it differs).
+    Texture { slot: u16, view: u64 },
+    /// `RendererFrameEpoch` into the prebuilt record's epoch cell.
+    Stamp { address: usize },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Plan {
+    pub pass: usize,
+    pub ordinal: usize,
+    /// `E+C70 + 24*ordinal`.
+    pub record: usize,
+    pub ops: Vec<Op>,
+}
+
+struct Layout {
+    k3: usize,
+    k0: usize,
+    sizes: usize,
+    const_slots: usize,
+    texture_slots: usize,
+}
+
+/// Reads and validates every input of one call; no store is made.
+pub(crate) fn plan<M: TitleMemory>(
+    mem: &M,
+    registry: &dyn PassRegistry,
+    image: usize,
+    tls: usize,
+    set: usize,
+    pass_index: u32,
+) -> std::result::Result<Plan, Skip> {
+    if tls < 0x10000 + TLS_TECHNIQUE {
+        return skip(Refusal::NoTls, format!("tls {tls:#x}"));
+    }
+    let effect = mem.u64_at(set + SET_EFFECT).or_skip("binding set +0")? as usize;
+    let Some(name) = registry.effect_name(image, effect) else {
+        return skip(Refusal::EffectNotNative, format!("effect {effect:#x} is not a passtables object"));
+    };
+    let selector = mem.u8_at(tls - TLS_TECHNIQUE).or_skip("fs:-0x944")? as usize;
+    let techniques = mem.u16_at(effect + E_TECHNIQUES).or_skip("E+CF8")? as usize;
+    if selector >= techniques {
+        return skip(Refusal::SelectorOutOfRange, format!("{name}: selector {selector} of {techniques} techniques"));
+    }
+    let words = mem.u64_at(effect + E_WORDS).or_skip("E+C68")? as usize;
+    let word = mem.u32_at(words + 4 * selector).or_skip("technique word")?;
+    let (base, count) = (((word >> 15) & 0x1FF) as usize, (word >> 24) as usize);
+    let pass_index = pass_index as usize;
+    if pass_index >= count {
+        return skip(Refusal::PassOutsideTechnique, format!("{name}: pass {pass_index} of {count} in technique {selector}"));
+    }
+    let ordinal = base + pass_index;
+    let passes = mem.u16_at(effect + E_PASS_COUNT).or_skip("E+CFA")? as usize;
+    if ordinal >= passes {
+        return skip(Refusal::OrdinalOutOfRange, format!("{name}: ordinal {ordinal} of {passes} passes"));
+    }
+    let pairs = mem.u64_at(effect + E_PASSES).or_skip("E+C78")? as usize;
+    let pass = mem.u64_at(pairs + 8 * ordinal).or_skip("E+C78 entry")? as usize;
+    if pass == 0 {
+        return skip(Refusal::NullPass, format!("{name}: +C78[{ordinal}] is null (compute or unlowered pass)"));
+    }
+    match registry.pass_identity(image, pass) {
+        Some((owner, o)) if owner == name && o == ordinal => {}
+        other => {
+            return skip(Refusal::PassNotNative, format!("{name}: +C78[{ordinal}] = {pass:#x} identifies as {other:?}"));
+        }
+    }
+    if let Err(why) = registry.pass_link(image, pass) {
+        return skip(Refusal::NoPassLink, format!("{name} pass {ordinal}: {why}"));
+    }
+    let rows = mem.u64_at(effect + E_ROWS).or_skip("E+C70")? as usize;
+    let record = rows + ROW_BYTES * ordinal;
+
+    let layout_at = mem.u64_at(effect + E_LAYOUT).or_skip("E+0")? as usize;
+    if layout_at == 0 {
+        return skip(Refusal::NoParameterLayout, format!("{name}: effect+0 is null (layout refused at registration)"));
+    }
+    let layout = Layout {
+        k3: mem.u8_at(layout_at + L_K3).or_skip("L+0")? as usize,
+        k0: mem.u8_at(layout_at + L_K0).or_skip("L+1")? as usize,
+        sizes: mem.u64_at(layout_at + L_CONST_SIZES).or_skip("L+18")? as usize,
+        const_slots: mem.u64_at(layout_at + L_CONST_SLOTS).or_skip("L+28")? as usize,
+        texture_slots: mem.u64_at(layout_at + L_TEXTURE_SLOTS).or_skip("L+30")? as usize,
+    };
+    let layout_passes = mem.u16_at(layout_at + L_PASS_COUNT).or_skip("L+68")? as usize;
+    if ordinal >= layout_passes {
+        return skip(Refusal::BindListOutOfRange, format!("{name}: ordinal {ordinal} of {layout_passes} layout passes"));
+    }
+    let lists = mem.u64_at(layout_at + L_LISTS).or_skip("L+60")? as usize;
+    let lists_len = mem.u16_at(layout_at + L_LISTS_LEN).or_skip("L+6A")? as usize;
+    let starts = mem.u64_at(layout_at + L_PASS_STARTS).or_skip("L+58")? as usize;
+    let start = mem.u16_at(starts + 2 * ordinal).or_skip("L+58 entry")? as usize;
+    let mut cursor = Cursor { mem, lists, len: lists_len, at: start, name };
+
+    let id = cursor.byte()?;
+    let flag = cursor.byte()?;
+    let prebuilt = mem.u64_at(set + SET_PREBUILT).or_skip("binding set +48")? as usize;
+    let mut ops = Vec::new();
+    let param_bytes = 4 * u64::from(mem.u8_at(effect + E_PARAM_DWORDS).or_skip("E+CFD")? as u8);
+    let trailing = mem.u16_at(mem.global(TRAILING_SLOT_VA)).or_skip("word_E3F5362")? as u16;
+
+    if prebuilt == 0 {
+        // Path A: 002EC5A0 zero default.
+        if flag != 0 && param_bytes != 0 && trailing != 0 {
+            check_constant_slot(name, trailing)?;
+            ops.push(Op::Constant { slot: trailing, src: ZEROS.as_ptr() as usize, bytes: param_bytes });
+        }
+    } else {
+        if id != 0xFF {
+            return skip(
+                Refusal::PrebuiltScalarStorageRelative,
+                format!(
+                    "{name} pass {ordinal}: id {id:#04x} writes a RendererLegacyStorageBaseInput-relative SH scalar \
+                     (prebuilt[{}]); no native encoding",
+                    layout.k3
+                ),
+            );
+        }
+        if flag != 0 {
+            let entry = prebuilt + PREBUILT_BYTES * layout.k3;
+            if param_bytes != 0 && trailing != 0 {
+                check_constant_slot(name, trailing)?;
+                let src = mem.u64_at(entry).or_skip("prebuilt trailing record")? as usize;
+                if src == 0 {
+                    return skip(Refusal::NullPrebuiltRecord, format!("{name} pass {ordinal}: prebuilt[{}] (trailing) is null", layout.k3));
+                }
+                ops.push(Op::Constant { slot: trailing, src, bytes: param_bytes });
+            }
+            ops.push(Op::Stamp { address: entry + PREBUILT_EPOCH });
+        }
+    }
+
+    // Textures (identical in both paths).
+    let textures = mem.u64_at(set + SET_TEXTURES).or_skip("binding set +16")? as usize;
+    let n = cursor.byte()?;
+    for _ in 0..n {
+        let index = cursor.byte()? as usize;
+        if index >= layout.k0 {
+            return skip(Refusal::TextureIndexOutOfRange, format!("{name} pass {ordinal}: texture {index} of {}", layout.k0));
+        }
+        let slot = mem.u16_at(layout.texture_slots + 2 * index).or_skip("L+30 entry")? as u16;
+        if slot == 0 {
+            continue;
+        }
+        if usize::from(slot >> 2) >= SLOT_A_GROUPS {
+            return skip(Refusal::TextureSlotOutOfRange, format!("{name}: texture slot {slot:#x}"));
+        }
+        let handle = mem.u64_at(textures + 8 * index).or_skip("texture handle")?;
+        let view = resolve_texture(mem, name, handle)?;
+        ops.push(Op::Texture { slot, view });
+    }
+
+    // Constants.
+    let sources = mem.u64_at(set + SET_CONSTANTS).or_skip("binding set +8")? as usize;
+    let n = cursor.byte()?;
+    for _ in 0..n {
+        let index = cursor.byte()? as usize;
+        if index >= layout.k3 {
+            return skip(Refusal::ConstantIndexOutOfRange, format!("{name} pass {ordinal}: constant {index} of {}", layout.k3));
+        }
+        let slot = mem.u16_at(layout.const_slots + 2 * index).or_skip("L+28 entry")? as u16;
+        let bytes = if slot != 0 { mem.u16_at(layout.sizes + 2 * index).or_skip("L+18 entry")? } else { 0 };
+        if prebuilt == 0 {
+            if slot == 0 || bytes == 0 {
+                continue;
+            }
+            check_constant_slot(name, slot)?;
+            let src = mem.u64_at(sources + 8 * index).or_skip("constant source")? as usize;
+            if src == 0 {
+                return skip(Refusal::NullConstantSource, format!("{name} pass {ordinal}: constant {index} slot {slot:#x} has a null source"));
+            }
+            ops.push(Op::Constant { slot, src, bytes });
+        } else {
+            let entry = prebuilt + PREBUILT_BYTES * index;
+            if slot != 0 && bytes != 0 {
+                check_constant_slot(name, slot)?;
+                let src = mem.u64_at(entry).or_skip("prebuilt record")? as usize;
+                if src == 0 {
+                    return skip(Refusal::NullPrebuiltRecord, format!("{name} pass {ordinal}: prebuilt[{index}] is null"));
+                }
+                ops.push(Op::Constant { slot, src, bytes });
+            }
+            ops.push(Op::Stamp { address: entry + PREBUILT_EPOCH });
+        }
+    }
+    Ok(Plan { pass, ordinal, record, ops })
+}
+
+fn check_constant_slot(name: &str, slot: u16) -> std::result::Result<(), Skip> {
+    if usize::from(slot >> 2) >= CONST_GROUPS {
+        return skip(Refusal::ConstantSlotOutOfRange, format!("{name}: constant slot {slot:#x}"));
+    }
+    Ok(())
+}
+
+struct Cursor<'a, M: TitleMemory> {
+    mem: &'a M,
+    lists: usize,
+    len: usize,
+    at: usize,
+    name: &'static str,
+}
+
+impl<M: TitleMemory> Cursor<'_, M> {
+    fn byte(&mut self) -> std::result::Result<u8, Skip> {
+        if self.at >= self.len {
+            return skip(Refusal::BindListOutOfRange, format!("{}: bind list byte {} of {}", self.name, self.at, self.len));
+        }
+        let value = self.mem.u8_at(self.lists + self.at).or_skip("bind list")? as u8;
+        self.at += 1;
+        Ok(value)
+    }
+}
+
+/// Stock tag resolution (`002EBB00.c:300-315`, `498-512`).
+fn resolve_texture<M: TitleMemory>(mem: &M, name: &str, handle: u64) -> std::result::Result<u64, Skip> {
+    if handle & TAG_BIT == 0 {
+        return Ok(handle);
+    }
+    let object = handle & !TAG_BIT;
+    if object == 0 {
+        return skip(Refusal::TaggedTextureNullHandle, format!("{name}: tagged texture handle {handle:#x} has no index object"));
+    }
+    let index = mem.u16_at(object as usize + 6).or_skip("tag index")? as usize;
+    let table = mem.u64_at(mem.global(TAG_TABLE_VA)).or_skip("qword_E76F230")? as usize;
+    if table == 0 {
+        return skip(Refusal::TaggedTextureNoTable, format!("{name}: qword_E76F230 is null (tag {index})"));
+    }
+    let entry = table + 16 * index;
+    let live = (mem.u8_at(entry + 12).or_skip("tag entry +12")? as u8).min(mem.u8_at(entry + 14).or_skip("tag entry +14")? as u8);
+    if live == 0 {
+        return Ok(0);
+    }
+    let owner = mem.u64_at(entry).or_skip("tag entry +0")? as usize;
+    if owner == 0 {
+        return skip(Refusal::TaggedTextureNullEntry, format!("{name}: tag entry {index} counts {live} but has no object"));
+    }
+    mem.u64_at(owner + TAG_VIEW).or_skip("tag object +40")
+}
+
+// ---------------------------------------------------------------------------- apply
+
+fn put_u16<M: TitleMemory>(mem: &mut M, address: usize, value: u16) -> Result<()> {
+    mem.write(address, &value.to_le_bytes())
+}
+
+/// `ReplaceLegacy*SlotRefAndRelease(ctx, g, 0)` on the block: the release tables hold 0 (see
+/// `transient_publish`), so the store of 0 is the only effect.
+fn clear_release<M: TitleMemory>(mem: &mut M, cell: usize) -> Result<()> {
+    if mem.u64_at(cell)? != 0 {
+        transient_publish::log_once("material-bind-release-cell-nonzero", || {
+            format!("002EBB00 native bind: release cell {cell:#x} was not zero; segment release skipped, cell cleared")
+        });
+    }
+    mem.put_u64(cell, 0)
+}
+
+/// Pass link + fixed-state staging (E7 1.1 steps 1-2).
+pub(crate) fn apply_pass<M: TitleMemory>(mem: &mut M, ctx: usize, pass: usize, record: usize) -> Result<()> {
+    if mem.u64_at(ctx + CTX_PASS)? as usize != pass {
+        mem.put_u64(ctx + CTX_PASS, pass as u64)?;
+        mem.or_u64(ctx + CTX_STATE_DIRTY, PASS_CHANGED)?;
+    }
+    mem.put_u64(ctx + CTX_PENDING_RECORD, record as u64)?;
+    let flags = mem.u8_at(record + 10)?;
+    if flags & 0xF == 0 {
+        return Ok(());
+    }
+    let set_bit = |mem: &mut M, bit: u32, on: bool| -> Result<()> {
+        let dirty = mem.u64_at(ctx + CTX_STATE_DIRTY)?;
+        mem.put_u64(ctx + CTX_STATE_DIRTY, (dirty & !(1u64 << bit)) | (u64::from(on) << bit))
+    };
+    if flags & 1 != 0 {
+        let value = mem.u8_at(record + 6)?;
+        let old = mem.u8_at(ctx + CTX_RASTER)?;
+        if old != value {
+            mem.put_u8(ctx + CTX_RASTER, value)?;
+            let on = mem.u8_at(ctx + CTX_RASTER_SHADOW)? != value;
+            set_bit(mem, 19, on)?;
+        }
+        mem.put_u8(ctx + CTX_RASTER_OLD, old)?;
+    }
+    if flags & 2 != 0 {
+        let value = u16::from(mem.u8_at(record + 7)?) + 4 * u16::from(flags & 0x40);
+        let old = mem.u16_at(ctx + CTX_DEPTH)?;
+        if old != value {
+            put_u16(mem, ctx + CTX_DEPTH, value)?;
+            let on = mem.u16_at(ctx + CTX_DEPTH_SHADOW)? != value;
+            set_bit(mem, 20, on)?;
+        }
+        put_u16(mem, ctx + CTX_DEPTH_OLD, old)?;
+    }
+    if flags & 8 != 0 {
+        let value = u32::from(mem.u8_at(record + 9)?);
+        let old = mem.u32_at(ctx + CTX_STENCIL)?;
+        if old != value {
+            mem.put_u32(ctx + CTX_STENCIL, value)?;
+            let on = mem.u32_at(ctx + CTX_STENCIL_SHADOW)? != value;
+            set_bit(mem, 25, on)?;
+        }
+        mem.put_u32(ctx + CTX_STENCIL_OLD, old)?;
+    }
+    if flags & 4 != 0 {
+        let value = u16::from(mem.u8_at(record + 8)?) + 2 * u16::from(flags & 0x80);
+        let old = mem.u16_at(ctx + CTX_MASK)?;
+        if old != value {
+            put_u16(mem, ctx + CTX_MASK, value)?;
+            mem.or_u8(ctx + CTX_STATE_DIRTY_B2, 0x20)?;
+        }
+        put_u16(mem, ctx + CTX_MASK_OLD, old)?;
+    }
+    Ok(())
+}
+
+/// Applies a validated plan in stock order.
+pub(crate) fn apply<M: TitleMemory>(mem: &mut M, publisher: &mut dyn ConstantPublisher, ctx: usize, plan: &Plan) -> Result<()> {
+    apply_pass(mem, ctx, plan.pass, plan.record)?;
+    let epoch = mem.u32_at(mem.global(FRAME_EPOCH_VA))?;
+    for op in &plan.ops {
+        match *op {
+            Op::Constant { slot, src, bytes } => {
+                let group = usize::from(slot >> 2);
+                ensure!(group < CONST_GROUPS, "constant slot {slot:#x}");
+                publisher.publish(mem, ctx, slot, src, bytes)?;
+                clear_release(mem, ctx + CTX_RELEASE_CONST + 8 * group)?;
+                put_u16(mem, ctx + CTX_PENDING_F + 2 * group, 0)?;
+            }
+            Op::Texture { slot, view } => {
+                let group = usize::from(slot >> 2);
+                ensure!(group < SLOT_A_GROUPS, "texture slot {slot:#x}");
+                let cell = ctx + CTX_SLOTS_A + 8 * group;
+                if mem.u64_at(cell)? != view {
+                    mem.put_u64(cell, view)?;
+                    mem.or_u64(ctx + CTX_DIRTY, 1u64 << (slot & 3))?;
+                    clear_release(mem, ctx + CTX_RELEASE_TEXTURE + 8 * group)?;
+                    put_u16(mem, ctx + CTX_PENDING_A + 2 * group, 0)?;
+                }
+            }
+            Op::Stamp { address } => mem.put_u64(address, u64::from(epoch))?,
+        }
+    }
+    Ok(())
+}
+
+/// Pre-apply CPU bytes, addressed in title memory even when the publisher writes via its own
+/// `RawMemory`. Arena allocations and upload bytes are frame-owned and are not rolled back.
+#[derive(Default)]
+struct BindSnapshot {
+    spans: Vec<(usize, Range<usize>)>,
+    bytes: Vec<u8>,
+}
+
+impl BindSnapshot {
+    fn capture(mem: &impl TitleMemory, ctx: usize, plan: &Plan) -> Result<Self> {
+        let mut snapshot = Self::default();
+        let mut save = |address, len| snapshot.save(mem, address, len);
+        save(ctx + 0x121C0, 0x122B0 - 0x121C0)?;
+        // Pass/fixed-state dirty bits are outside the current/shadow fixed-state span.
+        save(ctx + CTX_STATE_DIRTY, 8)?;
+        save(ctx + CTX_DIRTY, 8)?;
+        save(ctx + CTX_PENDING_RECORD, 0x125EC - CTX_PENDING_RECORD)?;
+        for op in &plan.ops {
+            match *op {
+                Op::Constant { slot, .. } => {
+                    let group = usize::from(slot >> 2);
+                    save(ctx + CTX_SLOTS_F + 8 * group, 8)?;
+                    save(ctx + CTX_CONST_RECORDS + CONST_RECORD_BYTES * group, CONST_RECORD_BYTES)?;
+                    save(ctx + CTX_PENDING_F + 2 * group, 2)?;
+                    save(ctx + CTX_RELEASE_CONST + 8 * group, 8)?;
+                }
+                Op::Texture { slot, .. } => {
+                    let group = usize::from(slot >> 2);
+                    save(ctx + CTX_SLOTS_A + 8 * group, 8)?;
+                    save(ctx + CTX_PENDING_A + 2 * group, 2)?;
+                    save(ctx + CTX_RELEASE_TEXTURE + 8 * group, 8)?;
+                }
+                Op::Stamp { address } => save(address, 8)?,
+            }
+        }
+        Ok(snapshot)
+    }
+
+    fn save(&mut self, mem: &impl TitleMemory, address: usize, len: usize) -> Result<()> {
+        let range = self.bytes.len()..self.bytes.len() + len;
+        self.bytes.resize(range.end, 0);
+        mem.read(address, &mut self.bytes[range.clone()])
+            .map_err(|error| error.context(format!("snapshot {len:#x} bytes at {address:#x}")))?;
+        self.spans.push((address, range));
+        Ok(())
+    }
+
+    fn restore(self, mem: &mut impl TitleMemory) -> Result<()> {
+        let mut first_error = None;
+        for (address, range) in self.spans.into_iter().rev() {
+            if let Err(error) = mem.write(address, &self.bytes[range]) {
+                if first_error.is_none() {
+                    first_error = Some(error.context(format!("restore at {address:#x}")));
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+}
+
+/// One call on the block: plan, snapshot, then apply. An apply refusal restores the CPU bytes;
+/// the export separately invalidates the previous pass and pending recipe before a draw can run.
+pub(crate) fn serve<M: TitleMemory>(
+    mem: &mut M,
+    registry: &dyn PassRegistry,
+    publisher: &mut dyn ConstantPublisher,
+    image: usize,
+    tls: usize,
+    set: usize,
+    ctx: usize,
+    pass_index: u32,
+) -> std::result::Result<Plan, Skip> {
+    let plan = plan(mem, registry, image, tls, set, pass_index)?;
+    let snapshot = BindSnapshot::capture(mem, ctx, &plan)
+        .map_err(|error| Skip { reason: Refusal::UnreadableInput, detail: format!("{error:#}") })?;
+    let result = catch_unwind(AssertUnwindSafe(|| apply(mem, publisher, ctx, &plan)));
+    if matches!(&result, Ok(Ok(()))) {
+        return Ok(plan);
+    }
+    let restored = snapshot.restore(mem);
+    let (reason, mut detail) = match result {
+        Ok(Err(error)) => (Refusal::ApplyFailed, format!("{error:#}")),
+        Err(_) => (Refusal::Panicked, "native material bind apply panicked".into()),
+        Ok(Ok(())) => unreachable!(),
+    };
+    if let Err(error) = restored {
+        detail.push_str(&format!("; CPU rollback failed: {error:#}"));
+    }
+    skip(reason, detail)
+}
+
+// ---------------------------------------------------------------------------- live export
+
+struct LiveRegistry;
+
+impl PassRegistry for LiveRegistry {
+    fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
+        crate::startup_output::startup_row180_passtables::owned_effect_name(image, effect)
+    }
+    fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)> {
+        crate::startup_output::startup_row180_passtables::native_pass_identity(image, pass).map(|(name, _, _, ordinal)| (name, ordinal))
+    }
+    fn pass_link(&self, image: usize, pass: usize) -> std::result::Result<(), String> {
+        match crate::startup_native_pass_slots::native_pass_link(image, pass) {
+            Ok(Some(_)) => Ok(()),
+            Ok(None) => Err("passtables did not publish the handle".into()),
+            Err(error) => Err(format!("{error:#}")),
+        }
+    }
+}
+
+/// Routes to the existing block publisher export (`transient_publish`, live per-thread arena).
+struct LivePublisher;
+
+impl ConstantPublisher for LivePublisher {
+    fn publish(&mut self, _mem: &mut dyn TitleMemory, ctx: usize, slot: u16, src: usize, bytes: u64) -> Result<()> {
+        // Path B stock can publish a borrowed pointer without reading it here. The native
+        // owner copies now: make an unreadable/short span a transactional refusal, not an AV.
+        let mut payload = vec![0u8; usize::try_from(bytes)?];
+        if !payload.is_empty() {
+            sv_core::startup_title_memory::read_title_memory(src as *const u8, &mut payload)?;
+        }
+        // SAFETY: the source is our owned snapshot; the arena copies it synchronously.
+        let served = unsafe { transient_publish::skylinevice_render_state_publish_constant(ctx, u32::from(slot), payload.as_ptr().addr(), bytes) };
+        ensure!(served.handled == 1, "native constant publisher declined ctx {ctx:#x}");
+        ensure!(bytes == 0 || served.value != 0, "native constant publisher refused slot {slot:#x} ({bytes} bytes)");
+        Ok(())
+    }
+}
+
+/// Entry cut of `ApplyEffectTechniqueBindingsToContext` (`002EBB00`): `rdi` binding set, `rsi` ctx,
+/// `edx` pass index; the thunk adds `rcx` = PE image base and `r8` = title TLS (`fs:0`). A ctx that
+/// is not a native state block returns `handled = 0` and the thunk replays stock. On the block every
+/// call is answered (`handled = 1`): served, or refused by name with the pass and recipe invalidated.
+///
+/// # Safety
+/// The arguments are the caller's live engine objects (as for the stock body); `tls` is the calling
+/// title thread's `fs:0`.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_apply_effect_technique_bindings(
+    set: usize,
+    ctx: usize,
+    pass_index: u32,
+    image: usize,
+    tls: usize,
+) -> Handled {
+    if !transient_publish::is_block(ctx) {
+        return DECLINED;
+    }
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        serve(&mut RawMemory(image), &LiveRegistry, &mut LivePublisher, image, tls, set, ctx, pass_index)
+    }));
+    match result {
+        Ok(Ok(_)) => {
+            SERVED.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(Err(why)) => {
+            // A void bind is followed by a draw. Never let a refused bind draw the previous
+            // material, and never let the stock post-item commit replay its previous state row.
+            let _ = invalidate_pass(&mut RawMemory(image), ctx);
+            note(&why);
+        }
+        Err(_) => {
+            let _ = invalidate_pass(&mut RawMemory(image), ctx);
+            note(&Skip { reason: Refusal::Panicked, detail: "native material bind panicked".into() });
+        }
+    }
+    Handled { value: 0, handled: 1 }
+}
+
+fn invalidate_pass(mem: &mut dyn TitleMemory, ctx: usize) -> Result<()> {
+    mem.put_u64(ctx + CTX_PASS, 0)?;
+    mem.put_u64(ctx + CTX_PENDING_RECORD, 0)
+}
+
+// ---------------------------------------------------------------------------- tests
+
+#[cfg(test)]
+mod tests {
+    use super::super::title_mem::FakeMemory;
+    use super::super::transient_publish::{Arena, publish_constant};
+    use super::*;
+
+    #[test]
+    fn refused_bind_invalidates_previous_pass_and_state_row() {
+        let mut mem = FakeMemory::default();
+        mem.put_u64(0x200000 + 0x121D8, 0x1234).unwrap();
+        mem.put_u64(0x200000 + 0x125D8, 0x5678).unwrap();
+        invalidate_pass(&mut mem, 0x200000).unwrap();
+        assert_eq!(mem.u64_at(0x200000 + 0x121D8).unwrap(), 0);
+        assert_eq!(mem.u64_at(0x200000 + 0x125D8).unwrap(), 0);
+    }
+
+    const IMAGE: usize = 0x7000_0000;
+    const TLS: usize = 0x4000_0000;
+    const SET: usize = 0x1100_0000;
+    const CTX: usize = 0x2000_0000;
+    const E: usize = 0x3000_0000;
+    const LAYOUT: usize = 0x3100_0000;
+    const WORDS: usize = 0x3200_0000;
+    const ROWS: usize = 0x3300_0000;
+    const PAIRS: usize = 0x3400_0000;
+    const STARTS: usize = 0x3500_0000;
+    const LISTS: usize = 0x3600_0000;
+    const SIZES: usize = 0x3700_0000;
+    const CSLOTS: usize = 0x3800_0000;
+    const TSLOTS: usize = 0x3900_0000;
+    const SOURCES: usize = 0x3A00_0000;
+    const TEXTURES: usize = 0x3B00_0000;
+    const PREBUILT: usize = 0x3C00_0000;
+    const DATA: usize = 0x3D00_0000;
+    const PASS0: usize = 0x5000_0000;
+    const PASS1: usize = 0x5000_0010;
+
+    struct Registry {
+        linked: bool,
+    }
+
+    impl PassRegistry for Registry {
+        fn effect_name(&self, image: usize, effect: usize) -> Option<&'static str> {
+            (image == IMAGE && effect == E).then_some("fx")
+        }
+        fn pass_identity(&self, image: usize, pass: usize) -> Option<(&'static str, usize)> {
+            if image != IMAGE {
+                return None;
+            }
+            match pass {
+                PASS0 => Some(("fx", 0)),
+                PASS1 => Some(("fx", 1)),
+                _ => None,
+            }
+        }
+        fn pass_link(&self, _: usize, _: usize) -> std::result::Result<(), String> {
+            if self.linked { Ok(()) } else { Err("unlinked".into()) }
+        }
+    }
+
+    struct Publisher(Arena<u64>, Vec<(u16, usize, u64)>);
+
+    impl ConstantPublisher for Publisher {
+        fn publish(&mut self, mem: &mut dyn TitleMemory, ctx: usize, slot: u16, src: usize, bytes: u64) -> Result<()> {
+            self.1.push((slot, src, bytes));
+            publish_constant(mem, &mut self.0, ctx, slot, src, bytes).map(|_| ())
+        }
+    }
+
+    fn publisher() -> Publisher {
+        Publisher(Arena::new(64 << 10), Vec::new())
+    }
+
+    fn put16(mem: &mut FakeMemory, a: usize, v: u16) {
+        mem.write(a, &v.to_le_bytes()).unwrap();
+    }
+
+    /// One effect, technique 0 = passes 0..2 (base 0), technique 1 = pass 1 (base 1).
+    /// k0 = 3 textures (slots 0x14, 0, 0x22), k3 = 2 constants (slots 0x2B/48 B, 0x31/32 B).
+    fn world(lists: &[u8], side_dwords: u8) -> FakeMemory {
+        let mut m = FakeMemory::default();
+        m.put_u64(SET, E as u64).unwrap();
+        m.put_u64(SET + 8, SOURCES as u64).unwrap();
+        m.put_u64(SET + 16, TEXTURES as u64).unwrap();
+        m.put_u64(E, LAYOUT as u64).unwrap();
+        m.put_u64(E + 0xC68, WORDS as u64).unwrap();
+        m.put_u64(E + 0xC70, ROWS as u64).unwrap();
+        m.put_u64(E + 0xC78, PAIRS as u64).unwrap();
+        m.put_u64(E + 0xCF8, 2 | (2 << 16)).unwrap();
+        m.put_u8(E + 0xCFD, side_dwords).unwrap();
+        m.put_u32(WORDS, 2 << 24).unwrap(); // base 0, two passes
+        m.put_u32(WORDS + 4, (1 << 24) | (1 << 15)).unwrap();
+        m.put_u64(PAIRS, PASS0 as u64).unwrap();
+        m.put_u64(PAIRS + 8, PASS1 as u64).unwrap();
+        m.put_u8(LAYOUT, 2).unwrap();
+        m.put_u8(LAYOUT + 1, 3).unwrap();
+        m.put_u64(LAYOUT + 0x18, SIZES as u64).unwrap();
+        m.put_u64(LAYOUT + 0x28, CSLOTS as u64).unwrap();
+        m.put_u64(LAYOUT + 0x30, TSLOTS as u64).unwrap();
+        m.put_u64(LAYOUT + 0x58, STARTS as u64).unwrap();
+        m.put_u64(LAYOUT + 0x60, LISTS as u64).unwrap();
+        put16(&mut m, LAYOUT + 0x68, 2);
+        put16(&mut m, LAYOUT + 0x6A, lists.len() as u16);
+        // Pass 0 starts at 0, pass 1 at 0 too (same list) unless a test rewrites it.
+        put16(&mut m, STARTS, 0);
+        put16(&mut m, STARTS + 2, 0);
+        m.write(LISTS, lists).unwrap();
+        for (i, (slot, size)) in [(0x2Bu16, 48u16), (0x31, 32)].into_iter().enumerate() {
+            put16(&mut m, CSLOTS + 2 * i, slot);
+            put16(&mut m, SIZES + 2 * i, size);
+        }
+        for (i, slot) in [0x14u16, 0, 0x22].into_iter().enumerate() {
+            put16(&mut m, TSLOTS + 2 * i, slot);
+        }
+        // Constant sources.
+        for i in 0..2 {
+            let src = DATA + 0x100 * i;
+            m.put_u64(SOURCES + 8 * i, src as u64).unwrap();
+            m.write(src, &vec![0x10 + i as u8; 64]).unwrap();
+        }
+        // Plain texture handles.
+        m.put_u64(TEXTURES, 0xAAAA_0000).unwrap();
+        m.put_u64(TEXTURES + 8, 0xBBBB_0000).unwrap();
+        m.put_u64(TEXTURES + 16, 0xCCCC_0000).unwrap();
+        // Selector byte 0; epoch; trailing slot 0x3C (group 15).
+        m.put_u8(TLS - 0x944, 0).unwrap();
+        let (epoch, trailing) = (m.g(FRAME_EPOCH_VA), m.g(TRAILING_SLOT_VA));
+        m.put_u32(epoch, 0x55).unwrap();
+        put16(&mut m, trailing, 0x3C);
+        m
+    }
+
+    fn run(m: &mut FakeMemory, p: &mut Publisher, linked: bool, pass: u32) -> std::result::Result<Plan, Skip> {
+        serve(m, &Registry { linked }, p, IMAGE, TLS, SET, CTX, pass)
+    }
+
+    struct FailingPublisher {
+        arena: Arena<u64>,
+        uploads: Vec<usize>,
+        before_second: Option<(u64, u64, u64)>,
+        panic: bool,
+    }
+
+    impl ConstantPublisher for FailingPublisher {
+        fn publish(&mut self, mem: &mut dyn TitleMemory, ctx: usize, slot: u16, src: usize, bytes: u64) -> Result<()> {
+            if self.uploads.len() == 1 {
+                self.before_second = Some((
+                    mem.u64_at(ctx + 0x40 + 8 * 5)?,
+                    mem.u64_at(ctx + 0x5540 + 8 * 10)?,
+                    mem.u64_at(PREBUILT + 8)?,
+                ));
+            }
+            publish_constant(mem, &mut self.arena, ctx, slot, src, bytes)?;
+            let group = usize::from(slot >> 2);
+            self.uploads.push(mem.u64_at(ctx + 0x73C0 + 64 * group + 0x18)? as usize);
+            if self.uploads.len() == 2 {
+                // Fail after CPU publication, so the partly completed operation needs undo too.
+                if self.panic {
+                    panic!("injected publisher panic");
+                }
+                anyhow::bail!("injected publisher error");
+            }
+            Ok(())
+        }
+    }
+
+    fn check_publish_rollback(panic: bool, reason: Refusal) {
+        // Texture, first constant, its stamp, then the failing second constant.
+        let mut m = world(&[0xFF, 0, 1, 0, 2, 0, 1], 0);
+        m.put_u64(SET + 48, PREBUILT as u64).unwrap();
+        m.put_u64(PREBUILT, DATA as u64).unwrap();
+        m.put_u64(PREBUILT + 16, (DATA + 0x100) as u64).unwrap();
+        m.write(ROWS + 6, &[7, 3, 5, 9, 0xCF]).unwrap();
+
+        // Seed all CPU spans, including the previous pass, recipe, and touched records.
+        for (address, len) in [
+            (CTX + 0x121C0, 0xF0),
+            (CTX + 0x123B0, 8),
+            (CTX + 0x20, 8),
+            (CTX + 0x125D8, 0x14),
+            (CTX + 0x40 + 8 * 5, 8),
+            (CTX + 0x6200 + 2 * 5, 2),
+            (CTX + 0xE780 + 8 * 5, 8),
+            (PREBUILT + 8, 8),
+            (PREBUILT + 24, 8),
+        ] {
+            m.write(address, &vec![0xA6; len]).unwrap();
+        }
+        for group in [10, 12] {
+            m.write(CTX + 0x5540 + 8 * group, &[0xB1; 8]).unwrap();
+            m.write(CTX + 0x73C0 + 64 * group, &[0xB2; 64]).unwrap();
+            m.write(CTX + 0x7080 + 2 * group, &[0xB3; 2]).unwrap();
+            m.write(CTX + 0xDAC0 + 8 * group, &[0xB4; 8]).unwrap();
+        }
+        m.put_u64(CTX + CTX_PASS, PASS1 as u64).unwrap();
+        m.put_u64(CTX + CTX_DIRTY, 1 << 40).unwrap();
+        m.put_u64(CTX + CTX_PENDING_RECORD, (ROWS + ROW_BYTES) as u64).unwrap();
+        let mut expected = FakeMemory { bytes: m.bytes.clone() };
+        let mut p = FailingPublisher { arena: Arena::new(64 << 10), uploads: Vec::new(), before_second: None, panic };
+        let err = serve(&mut m, &Registry { linked: true }, &mut p, IMAGE, TLS, SET, CTX, 0).unwrap_err();
+        assert_eq!(err.reason, reason, "{}", err.detail);
+        assert_eq!(p.before_second, Some((0xAAAA_0000, (CTX + 0x73C0 + 64 * 10) as u64, 0x55)));
+        assert_eq!(p.uploads.len(), 2);
+
+        // CPU memory returns to the previous bind; the two frame-owned uploads survive.
+        expected.write(p.uploads[0], &[0x10; 48]).unwrap();
+        expected.write(p.uploads[1], &[0x11; 32]).unwrap();
+        assert_eq!(m.bytes, expected.bytes);
+    }
+
+    #[test]
+    fn publisher_error_rolls_back_cpu_bind() {
+        check_publish_rollback(false, Refusal::ApplyFailed);
+    }
+
+    #[test]
+    fn publisher_panic_rolls_back_cpu_bind() {
+        check_publish_rollback(true, Refusal::Panicked);
+    }
+
+    #[test]
+    fn path_a_zero_default_textures_and_constants() {
+        // {id, flag=1, nA=3 [0,1,2], nD=2 [1,0]}
+        let mut m = world(&[0xFF, 1, 3, 0, 1, 2, 2, 1, 0], 8);
+        let mut p = publisher();
+        m.put_u64(CTX + 0x40 + 8 * 8, 0xCCCC_0000).unwrap(); // slot 0x22 already bound: no store
+        m.put_u64(CTX + 0xE780 + 8 * 5, 0).unwrap();
+        m.write(CTX + 0x6200 + 10, &[9, 9]).unwrap();
+        let plan = run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(plan.pass, PASS0);
+        assert_eq!(plan.record, ROWS);
+        // Zero default first (32 bytes into 0x3C), then constants in list order 1, 0.
+        assert_eq!(p.1[0], (0x3C, ZEROS.as_ptr() as usize, 32));
+        assert_eq!(p.1[1], (0x31, DATA + 0x100, 32));
+        assert_eq!(p.1[2], (0x2B, DATA, 48));
+        // Constant record of 0x2B (group 10) holds a copy of the engine bytes.
+        let rec = CTX + 0x73C0 + 0x40 * 10;
+        assert_eq!(m.u64_at(CTX + 0x5540 + 8 * 10).unwrap(), rec as u64);
+        let dst = m.u64_at(rec + 0x18).unwrap() as usize;
+        let mut b = [0u8; 48];
+        m.read(dst, &mut b).unwrap();
+        assert_eq!(b, [0x10; 48]);
+        assert_eq!(m.u32_at(rec + 8).unwrap(), 3);
+        // Textures: slot 0x14 (group 5) stored, slot 0 skipped, 0x22 unchanged.
+        assert_eq!(m.u64_at(CTX + 0x40 + 8 * 5).unwrap(), 0xAAAA_0000);
+        assert_eq!(m.u16_at(CTX + 0x6200 + 10).unwrap(), 0);
+        let dirty = m.u64_at(CTX + 0x20).unwrap();
+        assert_eq!(dirty & 0xF, 1, "only slot 0x14 (bit 0) changed");
+        assert_eq!(dirty & (0x1000 << 3), 0x1000 << 3);
+        // Release tables stay zero.
+        for g in 0..0x40 {
+            assert_eq!(m.u64_at(CTX + 0xDAC0 + 8 * g).unwrap(), 0);
+            assert_eq!(m.u64_at(CTX + 0xE780 + 8 * g).unwrap(), 0);
+        }
+        // Path A writes no epoch.
+        assert_eq!(m.u64_at(PREBUILT + 8).unwrap(), 0);
+    }
+
+    #[test]
+    fn path_a_no_zero_default_without_flag_size_or_slot() {
+        for (flag, side, slot) in [(0u8, 8u8, 0x3Cu16), (1, 0, 0x3C), (1, 8, 0)] {
+            let mut m = world(&[0xFF, flag, 0, 0], side);
+            let g = m.g(TRAILING_SLOT_VA);
+            put16(&mut m, g, slot);
+            let mut p = publisher();
+            run(&mut m, &mut p, true, 0).unwrap();
+            assert!(p.1.is_empty(), "flag {flag} side {side} slot {slot}");
+        }
+    }
+
+    #[test]
+    fn pass_link_sets_dirty_only_on_change() {
+        let mut m = world(&[0xFF, 0, 0, 0], 0);
+        let mut p = publisher();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(m.u64_at(CTX + 0x121D8).unwrap(), PASS0 as u64);
+        assert_eq!(m.u64_at(CTX + 0x123B0).unwrap(), 0x70_0001_F0FF);
+        assert_eq!(m.u64_at(CTX + 0x125D8).unwrap(), ROWS as u64);
+        m.put_u64(CTX + 0x123B0, 0).unwrap();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(m.u64_at(CTX + 0x123B0).unwrap(), 0, "same pass: no dirty bits");
+        run(&mut m, &mut p, true, 1).unwrap();
+        assert_eq!(m.u64_at(CTX + 0x121D8).unwrap(), PASS1 as u64);
+        assert_eq!(m.u64_at(CTX + 0x125D8).unwrap(), (ROWS + 24) as u64);
+        // Technique 1 selects base 1: pass index 0 is ordinal 1.
+        m.put_u8(TLS - 0x944, 1).unwrap();
+        let plan = run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!((plan.ordinal, plan.pass), (1, PASS1));
+    }
+
+    #[test]
+    fn fixed_state_record_follows_flag_byte() {
+        let mut m = world(&[0xFF, 0, 0, 0], 0);
+        let mut p = publisher();
+        // flags: all four + 0x40 + 0x80.
+        m.write(ROWS + 6, &[7, 3, 5, 9, 0xCF]).unwrap();
+        m.put_u8(CTX + 0x1221C, 1).unwrap();
+        m.put_u8(CTX + 0x1228C, 7).unwrap(); // shadow equals new: bit 19 cleared
+        put16(&mut m, CTX + 0x1221E, 2);
+        put16(&mut m, CTX + 0x1228E, 0); // differs: bit 20 set
+        m.put_u32(CTX + 0x12218, 9).unwrap(); // unchanged: no store, old staged
+        put16(&mut m, CTX + 0x12228, 4);
+        m.put_u64(CTX + 0x121D8, PASS0 as u64).unwrap();
+        m.put_u64(CTX + 0x123B0, 1 << 19).unwrap();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(m.u8_at(CTX + 0x1221C).unwrap(), 7);
+        assert_eq!(m.u8_at(CTX + 0x125E0).unwrap(), 1);
+        assert_eq!(m.u16_at(CTX + 0x1221E).unwrap(), 3 + 0x100);
+        assert_eq!(m.u16_at(CTX + 0x125E2).unwrap(), 2);
+        assert_eq!(m.u32_at(CTX + 0x12218).unwrap(), 9);
+        assert_eq!(m.u32_at(CTX + 0x125E8).unwrap(), 9);
+        assert_eq!(m.u16_at(CTX + 0x12228).unwrap(), 5 + 0x100);
+        assert_eq!(m.u16_at(CTX + 0x125E4).unwrap(), 4);
+        assert_eq!(m.u64_at(CTX + 0x123B0).unwrap(), (1 << 20) | (0x20 << 16));
+        // Flags with an empty low nibble touch nothing but the pending record.
+        let mut m = world(&[0xFF, 0, 0, 0], 0);
+        m.write(ROWS + 6, &[7, 3, 5, 9, 0xC0]).unwrap();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(m.u8_at(CTX + 0x1221C).unwrap(), 0);
+        assert_eq!(m.u16_at(CTX + 0x1221E).unwrap(), 0);
+    }
+
+    #[test]
+    fn tagged_texture_resolves_through_the_entry_table() {
+        let mut m = world(&[0xFF, 0, 1, 2, 0], 0);
+        let mut p = publisher();
+        let tag_object = 0x6100_0000usize;
+        let table = 0x6200_0000usize;
+        let owner = 0x6300_0000usize;
+        m.put_u64(TEXTURES + 16, TAG_BIT | tag_object as u64).unwrap();
+        put16(&mut m, tag_object + 6, 3);
+        let g = m.g(TAG_TABLE_VA);
+        m.put_u64(g, table as u64).unwrap();
+        m.put_u64(table + 48, owner as u64).unwrap();
+        m.put_u32(table + 48 + 12, 0x0102).unwrap(); // low byte 2
+        m.put_u8(table + 48 + 14, 5).unwrap();
+        m.put_u64(owner + 40, 0xDEAD_0000).unwrap();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(m.u64_at(CTX + 0x40 + 8 * 8).unwrap(), 0xDEAD_0000);
+        // A zero count resolves to 0 (unbind).
+        m.put_u8(table + 48 + 14, 0).unwrap();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(m.u64_at(CTX + 0x40 + 8 * 8).unwrap(), 0);
+        // Tag bit with no object is refused.
+        m.put_u64(TEXTURES + 16, TAG_BIT).unwrap();
+        let err = run(&mut m, &mut p, true, 0).unwrap_err();
+        assert_eq!(err.reason, Refusal::TaggedTextureNullHandle);
+    }
+
+    #[test]
+    fn path_b_trailing_record_textures_prebuilt_constants_and_stamps() {
+        // {id 0xFF, flag 1, nA 1 [0], nD 2 [0, 1]}; constant 1's slot is null -> stamp only.
+        let mut m = world(&[0xFF, 1, 1, 0, 2, 0, 1], 8);
+        put16(&mut m, CSLOTS + 2, 0);
+        let mut p = publisher();
+        m.put_u64(SET + 48, PREBUILT as u64).unwrap();
+        let (r0, trailing) = (DATA + 0x400, DATA + 0x800);
+        m.write(r0, &[0x77; 48]).unwrap();
+        m.write(trailing, &[0x66; 32]).unwrap();
+        m.put_u64(PREBUILT, r0 as u64).unwrap();
+        m.put_u64(PREBUILT + 32, trailing as u64).unwrap(); // index k3 = 2
+        let plan = run(&mut m, &mut p, true, 0).unwrap();
+        assert_eq!(p.1, vec![(0x3C, trailing, 32), (0x2B, r0, 48)]);
+        assert_eq!(
+            plan.ops.iter().filter(|op| matches!(op, Op::Stamp { .. })).count(),
+            3,
+            "trailing + both listed constants"
+        );
+        assert_eq!(m.u64_at(PREBUILT + 32 + 8).unwrap(), 0x55);
+        assert_eq!(m.u64_at(PREBUILT + 8).unwrap(), 0x55);
+        assert_eq!(m.u64_at(PREBUILT + 16 + 8).unwrap(), 0x55);
+        let rec = CTX + 0x73C0 + 0x40 * 15;
+        let dst = m.u64_at(rec + 0x18).unwrap() as usize;
+        let mut b = [0u8; 32];
+        m.read(dst, &mut b).unwrap();
+        assert_eq!(b, [0x66; 32]);
+        assert_eq!(m.u32_at(rec + 8).unwrap(), 2, "4n bytes -> n>>2 vec4");
+        assert_eq!(m.u64_at(CTX + 0x40 + 8 * 5).unwrap(), 0xAAAA_0000);
+    }
+
+    #[test]
+    fn path_b_without_flag_neither_publishes_nor_stamps_the_trailing_record() {
+        let mut m = world(&[0xFF, 0, 0, 0], 8);
+        let mut p = publisher();
+        m.put_u64(SET + 48, PREBUILT as u64).unwrap();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert!(p.1.is_empty());
+        assert_eq!(m.u64_at(PREBUILT + 32 + 8).unwrap(), 0);
+        // flag set, zero param block: stamp, no publish.
+        let mut m = world(&[0xFF, 1, 0, 0], 0);
+        m.put_u64(SET + 48, PREBUILT as u64).unwrap();
+        run(&mut m, &mut p, true, 0).unwrap();
+        assert!(p.1.is_empty());
+        assert_eq!(m.u64_at(PREBUILT + 32 + 8).unwrap(), 0x55);
+    }
+
+    #[test]
+    fn path_b_scalar_is_refused_before_any_store() {
+        let mut m = world(&[0x83, 1, 1, 0, 1, 0], 8);
+        let mut p = publisher();
+        m.put_u64(SET + 48, PREBUILT as u64).unwrap();
+        m.put_u64(PREBUILT + 32, DATA as u64).unwrap();
+        let before = m.bytes.clone();
+        let err = run(&mut m, &mut p, true, 0).unwrap_err();
+        assert_eq!(err.reason, Refusal::PrebuiltScalarStorageRelative);
+        assert!(p.1.is_empty());
+        assert_eq!(m.bytes, before, "nothing applied");
+    }
+
+    #[test]
+    fn out_of_shape_inputs_are_refused_by_name() {
+        let cases: Vec<(Refusal, Box<dyn Fn(&mut FakeMemory)>)> = vec![
+            (Refusal::EffectNotNative, Box::new(|m: &mut FakeMemory| m.put_u64(SET, 0x1234_0000).unwrap())),
+            (Refusal::SelectorOutOfRange, Box::new(|m: &mut FakeMemory| m.put_u8(TLS - 0x944, 2).unwrap())),
+            (Refusal::NullPass, Box::new(|m: &mut FakeMemory| m.put_u64(PAIRS, 0).unwrap())),
+            (Refusal::PassNotNative, Box::new(|m: &mut FakeMemory| m.put_u64(PAIRS, PASS1 as u64).unwrap())),
+            (Refusal::NoParameterLayout, Box::new(|m: &mut FakeMemory| m.put_u64(E, 0).unwrap())),
+            (Refusal::BindListOutOfRange, Box::new(|m: &mut FakeMemory| put16(m, LAYOUT + 0x6A, 3))),
+            (Refusal::TextureIndexOutOfRange, Box::new(|m: &mut FakeMemory| m.put_u8(LISTS + 3, 3).unwrap())),
+            (Refusal::ConstantIndexOutOfRange, Box::new(|m: &mut FakeMemory| m.put_u8(LISTS + 5, 2).unwrap())),
+            (Refusal::NullConstantSource, Box::new(|m: &mut FakeMemory| m.put_u64(SOURCES, 0).unwrap())),
+            (Refusal::ConstantSlotOutOfRange, Box::new(|m: &mut FakeMemory| put16(m, CSLOTS, 0x7000))),
+            (Refusal::TextureSlotOutOfRange, Box::new(|m: &mut FakeMemory| put16(m, TSLOTS, 0x2000))),
+        ];
+        for (reason, mutate) in cases {
+            let mut m = world(&[0xFF, 0, 1, 0, 1, 0], 0);
+            mutate(&mut m);
+            let before = m.bytes.clone();
+            let mut p = publisher();
+            let err = run(&mut m, &mut p, true, 0).unwrap_err();
+            assert_eq!(err.reason, reason, "{}", err.detail);
+            assert_eq!(m.bytes, before, "{reason:?}: nothing applied");
+        }
+        let mut m = world(&[0xFF, 0, 0, 0], 0);
+        assert_eq!(run(&mut m, &mut publisher(), false, 0).unwrap_err().reason, Refusal::NoPassLink);
+        let mut m = world(&[0xFF, 0, 0, 0], 0);
+        assert_eq!(run(&mut m, &mut publisher(), true, 2).unwrap_err().reason, Refusal::PassOutsideTechnique);
+        let mut m = world(&[0xFF, 0, 0, 0], 0);
+        let err = serve(&mut m, &Registry { linked: true }, &mut publisher(), IMAGE, 0, SET, CTX, 0).unwrap_err();
+        assert_eq!(err.reason, Refusal::NoTls);
+    }
+
+    #[test]
+    fn refusal_names_are_distinct() {
+        use std::collections::HashSet;
+        let all = [
+            Refusal::NoTls, Refusal::UnreadableInput, Refusal::EffectNotNative, Refusal::SelectorOutOfRange,
+            Refusal::PassOutsideTechnique, Refusal::OrdinalOutOfRange, Refusal::NullPass, Refusal::PassNotNative,
+            Refusal::NoPassLink, Refusal::NoParameterLayout, Refusal::BindListOutOfRange, Refusal::TextureIndexOutOfRange,
+            Refusal::TextureSlotOutOfRange, Refusal::TaggedTextureNullHandle, Refusal::TaggedTextureNoTable,
+            Refusal::TaggedTextureNullEntry, Refusal::ConstantIndexOutOfRange, Refusal::ConstantSlotOutOfRange,
+            Refusal::NullConstantSource, Refusal::NullPrebuiltRecord, Refusal::PrebuiltScalarStorageRelative,
+            Refusal::ApplyFailed, Refusal::Panicked,
+        ];
+        assert_eq!(all.iter().map(|r| r.name()).collect::<HashSet<_>>().len(), all.len());
+    }
+
+    #[test]
+    fn non_block_context_is_declined() {
+        // SAFETY: the export returns before touching the arguments for a non-block ctx.
+        unsafe {
+            assert_eq!(skylinevice_apply_effect_technique_bindings(SET, 0, 0, IMAGE, TLS), DECLINED);
+            assert_eq!(skylinevice_apply_effect_technique_bindings(SET, 0x1234_5000, 0, IMAGE, TLS), DECLINED);
+        }
+    }
+}

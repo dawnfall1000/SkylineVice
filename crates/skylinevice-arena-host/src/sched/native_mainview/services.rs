@@ -37,12 +37,38 @@ thread_local! {
     static ENV: Cell<Option<JobEnv>> = const { Cell::new(None) };
 }
 
-/// Sets the job environment for the duration of `work` (the dispatcher's job call).
+/// Restores `ENV` and `JOB_TABLES` when a `with_job_env` scope ends (also on unwind).
+///
+/// The tables pointer names a `HashMap` value owned by the consumer's services map, which may
+/// rehash on insertion between jobs. It is therefore valid only until the enclosing env exits:
+/// it is cleared on entry and exit, and restored only for a nested live outer env.
+struct JobScope {
+    previous_env: Option<JobEnv>,
+    previous_tables: *const BindTables,
+}
+
+impl JobScope {
+    fn enter(env: JobEnv) -> Self {
+        let previous_env = ENV.replace(Some(env));
+        let previous_tables = JOB_TABLES.replace(std::ptr::null());
+        Self { previous_env, previous_tables }
+    }
+}
+
+impl Drop for JobScope {
+    fn drop(&mut self) {
+        ENV.set(self.previous_env);
+        // Only an outer scope that is still live keeps its tables; otherwise clear.
+        let tables = if self.previous_env.is_some() { self.previous_tables } else { std::ptr::null() };
+        JOB_TABLES.set(tables);
+    }
+}
+
+/// Sets the job environment for the duration of `work` (the dispatcher's job call). The job
+/// tables are cleared on entry (a job without `reset_for_job` sees none) and on exit.
 pub fn with_job_env<R>(env: JobEnv, work: impl FnOnce() -> R) -> R {
-    let previous = ENV.replace(Some(env));
-    let result = work();
-    ENV.set(previous);
-    result
+    let _scope = JobScope::enter(env);
+    work()
 }
 
 /// The environment of the job running on this thread (for B2/B3/B4 passes).
@@ -134,7 +160,8 @@ impl BindTablesHandle for ArenaBindTables {
 }
 
 thread_local! {
-    /// Tables of the job context whose `reset_for_job` ran last on this thread.
+    /// Tables of the job whose `reset_for_job` ran inside the enclosing `with_job_env`. The
+    /// pointer borrows a services-map value: valid only until that enclosing env exits.
     static JOB_TABLES: Cell<*const BindTables> = const { Cell::new(std::ptr::null()) };
 }
 
@@ -253,5 +280,56 @@ pub struct ContextServices {
 impl ContextServices {
     pub fn create(companion: bool) -> Result<Self> {
         Ok(Self { binds: ArenaBindTables::new(companion), ring: ArenaConstantRing::create()? })
+    }
+}
+
+#[cfg(test)]
+mod job_scope_tests {
+    use super::*;
+
+    const A: JobEnv = JobEnv { image: 1, tls: 2 };
+    const B: JobEnv = JobEnv { image: 3, tls: 4 };
+
+    #[test]
+    fn tables_cleared_on_entry_and_exit() {
+        let tables = BindTables::new(false);
+        let p = &tables as *const BindTables;
+        with_job_env(A, || {
+            assert!(JOB_TABLES.get().is_null());
+            JOB_TABLES.set(p);
+        });
+        assert!(JOB_TABLES.get().is_null());
+        assert!(ENV.get().is_none());
+    }
+
+    #[test]
+    fn nested_scope_restores_outer_only() {
+        let tables = BindTables::new(false);
+        let p = &tables as *const BindTables;
+        with_job_env(A, || {
+            JOB_TABLES.set(p);
+            with_job_env(B, || {
+                assert!(JOB_TABLES.get().is_null());
+                assert_eq!(ENV.get(), Some(B));
+            });
+            assert_eq!(ENV.get(), Some(A));
+            assert_eq!(JOB_TABLES.get(), p);
+        });
+        assert!(JOB_TABLES.get().is_null());
+    }
+
+    #[test]
+    fn panic_restores_state() {
+        let tables = BindTables::new(false);
+        let p = &tables as *const BindTables;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            with_job_env(A, || {
+                JOB_TABLES.set(p);
+                panic!("job failed");
+            })
+        }));
+        assert!(result.is_err());
+        assert!(ENV.get().is_none());
+        assert!(JOB_TABLES.get().is_null());
     }
 }

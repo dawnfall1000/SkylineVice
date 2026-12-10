@@ -289,6 +289,8 @@ fn bind_default_state(live: Live, job: OpaqueListJob, jc: &mut JobCtx<'_>, camer
             "011E6BB0: native camera publication failed: {error:#}"
         ));
     }
+    // 011E6BB0 LABEL_99: copy the six camera words and compare against the state shadow.
+    live.set_state(0x121E8, 0x12258, 27, rd::<[u32; 6]>(camera + 0x718));
 }
 
 fn begin_effect(
@@ -600,7 +602,7 @@ impl NativeJob for OpaqueListJob {
         jc.sync_deferred();
         if let Err(error) = run_list(live, *self, phase) {
             self.note(&format!(
-                "AF2A0: list memory unavailable: {error:#}; running the job tail"
+                "AF2A0: list run failed: {error:#}; running the job tail"
             ));
         }
         finish_effect(live, *self, jc, &cells);

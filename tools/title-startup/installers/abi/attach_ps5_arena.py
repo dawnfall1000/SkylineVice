@@ -164,6 +164,8 @@ from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_
 from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHASE_CUTS, install_render_phase_cuts
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.prim.attach_ps5_render_state_publish import EXPORTS as RENDER_STATE_PUBLISH, install_render_state_publish
+from installers.prim.attach_ps5_world_material import EXPORTS as WORLD_MATERIAL, install_world_material
+from installers.prim.attach_ps5_world_items import EXPORTS as WORLD_ITEMS, install_world_items
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
 from installers.sched.attach_ps5_terrain_vt_cut import EXPORTS as TERRAIN_VT_CUT, install_terrain_vt_cuts
@@ -693,6 +695,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ALTERNATE_OUTPUT  # r436 S8 FinishRetailAlternateOutputRenderCallback 05308C40 cuts K0..K9 + selection probes; append only
         + RENDER_STATE_IMPORTS  # te3ff AGC PLT entries on the native thread render state (bounds, SetShRegisterRangeDirect, guard); append only
         + RENDER_STATE_PUBLISH  # te3ff 00090520/00090C10/08535B30 publishers + 0023F890/0023CC20 bookkeeping on the thread render state block; append only
+        + WORLD_MATERIAL  # te3ff native material binding; append only
+        + WORLD_ITEMS  # te3ff native geometry item readers; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4404,6 +4408,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_alternate_output(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # te3ff: entry cuts of the console-frontier publishers and bookkeeping (native state block only; stock replay otherwise).
     install_render_state_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_world_material(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4601,6 +4606,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_postgroup_map(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_postgroup_p6_rows(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r63-toolkit: PrepareSelectedRenderTargets depth/stencil clear arm (01989CBF), before the
     # lazy Toolkit bank call 01989CDA. Independent window; no other installer byte-checks it.
     install_reader_depth_arm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

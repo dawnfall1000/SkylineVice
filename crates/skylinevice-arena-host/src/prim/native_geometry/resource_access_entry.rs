@@ -185,7 +185,7 @@ mod tests {
         mem.put_u64(mem.global(CURRENT_ROOTS), ROOT_A as u64).unwrap();
         mem.put_u64(mem.global(CURRENT_ROOTS) + 8, ROOT_B as u64).unwrap();
         mem.write(ROOT_A + RECORD_ID, &7u16.to_le_bytes()).unwrap();
-        mem.write(ROOT_B + RECORD_ID, &100u16.to_le_bytes()).unwrap();
+        mem.write(ROOT_B + RECORD_ID, &101u16.to_le_bytes()).unwrap();
         mem.put_u8(CTX + CTX_BOOKKEEPING_ENABLE, 1).unwrap();
         mem
     }
@@ -224,6 +224,15 @@ mod tests {
         mem.put_u8(CTX + CTX_BOOKKEEPING_ENABLE, 0).unwrap();
         assert!(current_declarations(&mut mem, CTX).unwrap().is_empty());
         assert_eq!(mem.u8_at(CTX + CTX_WORK_FLAG).unwrap(), 1);
+    }
+
+    #[test]
+    fn last_one_based_resource_id_is_inside_capacity() {
+        let mut mem = world();
+        mem.write(ROOT_A + RECORD_ID, &0u16.to_le_bytes()).unwrap();
+        mem.write(ROOT_B + RECORD_ID, &100u16.to_le_bytes()).unwrap();
+        assert_eq!(current_declarations(&mut mem, CTX).unwrap(),
+            vec![Declaration { lane: 0, a2: 0, record: ROOT_B, packed: WHOLE, kind: KIND_CURRENT }]);
     }
 
     #[test]

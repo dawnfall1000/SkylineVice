@@ -625,6 +625,26 @@ pub fn placed_view_prefix(image: usize, aux: usize) -> Result<Option<(usize, [u8
     })?.flatten())
 }
 
+/// Prefix, range and allocation acquired under one owner lock. Its binding lease pins
+/// the placement while the mesh recorder consumes the CPU header and native buffer.
+pub struct PlacedViewSnapshot {
+    pub root: usize,
+    pub bytes: [u8; 8],
+    pub range: u64,
+    pub generation: u64,
+    pub binding: crate::startup_reader_chokes::NativeBinding,
+}
+
+pub fn placed_view_snapshot(image: usize, aux: usize) -> Result<Option<PlacedViewSnapshot>> {
+    Ok(with_pool(image, |pool| {
+        let Some(prefix) = pool.prefixes.get(&aux) else { return Ok(None) };
+        let Some(bytes) = prefix.bytes else { return Ok(None) };
+        let (root, range) = (prefix.root, prefix.plan.byte_len);
+        let Some((generation, binding)) = acquire_binding(pool, image, aux)? else { return Ok(None) };
+        Ok(Some(PlacedViewSnapshot { root, bytes, range, generation, binding }))
+    })?.flatten())
+}
+
 /// Whole native root placed by this owner for the engine root object `object`
 /// (raw-view root front, `startup_prim_rawview::resolve_root`).
 pub fn copy_root(
@@ -784,14 +804,23 @@ pub fn reader_resolver(
     image: usize,
     record: usize,
 ) -> Option<crate::startup_reader_chokes::NativeBinding> {
-    let descriptor = live_descriptor(image, record).ok()??;
-    let buffer = descriptor.buffer?;
-    let (alignment, max_range) = with_pool(image, |pool| Ok(pool.limits)).ok()??;
-    let window = storage_range(descriptor.offset, descriptor.range, alignment, max_range)?;
-    with_owner(image, |owner| owner.retain(record)).ok()??;
+    with_pool(image, |pool| Ok(acquire_binding(pool, image, record)?.map(|(_, binding)| binding)))
+        .ok()??
+}
+
+fn acquire_binding(pool: &mut Pool, image: usize, record: usize)
+    -> Result<Option<(u64, crate::startup_reader_chokes::NativeBinding)>>
+{
+    let Ok(descriptor) = pool.owner.descriptor(record) else { return Ok(None) };
+    let Some(buffer) = descriptor.buffer else { return Ok(None) };
+    let (alignment, max_range) = pool.limits;
+    let Some(window) = storage_range(descriptor.offset, descriptor.range, alignment, max_range) else { return Ok(None) };
+    // Snapshot and retain are one critical section, so an old descriptor can never
+    // be paired with a lease of a newly reused auxiliary address.
+    pool.owner.retain(record)?;
     let lease: crate::startup_reader_chokes::Lease =
         std::sync::Arc::new(PoolLease { image, aux: record });
-    Some(crate::startup_reader_chokes::NativeBinding::Buffer {
+    Ok(Some((descriptor.generation, crate::startup_reader_chokes::NativeBinding::Buffer {
         owner: "rawview_pool",
         buffer,
         offset: window.offset,
@@ -799,7 +828,7 @@ pub fn reader_resolver(
         shader_offset: window.shader_offset,
         format: descriptor.format,
         lease,
-    })
+    })))
 }
 
 #[cfg(test)]

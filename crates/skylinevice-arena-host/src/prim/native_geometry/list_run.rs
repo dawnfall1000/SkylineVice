@@ -1,4 +1,4 @@
-//! Single-pass (path N) render-list runner `000AF2A0` for opaque world jobs (E1 §§1–4).
+//! Native render-list runner `000AF2A0` for opaque world jobs (E1 §§1–4).
 
 use anyhow::Result;
 
@@ -6,7 +6,13 @@ use super::title_mem::{TitleMemory, tls};
 
 const TLS_FLAGS: usize = 4496;
 const TLS_INIT: usize = 4289;
-const TLS_JOB: usize = 1048;
+const TLS_SELECTOR: usize = 4816;
+const TLS_ACCESS_COUNT: usize = 4312;
+const TLS_FLUSH_LATCH: usize = 4308;
+const TLS_CAPTURE: usize = 4307;
+const TLS_DEFERRED: usize = 4304;
+const TLS_DEFERRED_ACTIVE: usize = 4296;
+const REQUIRED_PASS: usize = 0x48;
 pub(super) const RECORD_BYTES: usize = 0x50;
 
 #[derive(Clone, Copy)]
@@ -104,7 +110,7 @@ impl Entry {
 
 fn accepts(mem: &dyn TitleMemory, rec: usize, required_class: u32, entry: Entry) -> Result<bool> {
     let forbidden_class = mem.u32_at(rec + 0x44)?;
-    let required_pass = mem.u16_at(rec + 0x48)?;
+    let required_pass = mem.u16_at(rec + REQUIRED_PASS)?;
     let forbidden_pass = mem.u16_at(rec + 0x4A)?;
     Ok(
         (!entry.class & required_class) | (entry.class & forbidden_class) == 0
@@ -116,7 +122,13 @@ fn accepts(mem: &dyn TitleMemory, rec: usize, required_class: u32, entry: Entry)
 trait Calls {
     fn predicate(&mut self, func: usize, args: Args, entry: Entry) -> bool;
     fn batch(&mut self, func: usize, args: Args, previous: u16, next: u16);
-    fn draw(&mut self, func: usize, object: usize, params: usize);
+    fn draw(
+        &mut self,
+        mem: &mut dyn TitleMemory,
+        func: usize,
+        object: usize,
+        params: usize,
+    ) -> Result<()>;
     fn note(&mut self, reason: &'static str);
 }
 
@@ -149,12 +161,13 @@ impl<F: FnMut(&'static str)> Calls for StockCalls<F> {
         }
     }
 
-    fn draw(&mut self, func: usize, object: usize, params: usize) {
+    fn draw(&mut self, _: &mut dyn TitleMemory, func: usize, object: usize, params: usize) -> Result<()> {
         // SAFETY: E1 §3.3 / E2; live title proxy and title-owned record, scoped state installed.
         unsafe {
             let cb: extern "sysv64" fn(usize, usize) = std::mem::transmute(func);
             cb(object, params);
         }
+        Ok(())
     }
 
     fn note(&mut self, reason: &'static str) {
@@ -212,7 +225,7 @@ fn run_entries(
             calls.note("AF2A0: missing proxy slot-6 callback");
             // The batch already changed; still pair it with the terminal reset.
         } else {
-            calls.draw(draw, entry.obj, rec + 0x10);
+            calls.draw(mem, draw, entry.obj, rec + 0x10)?;
             first = false;
         }
         previous = key;
@@ -240,7 +253,7 @@ fn batch(
     Ok(())
 }
 
-/// Run only path N, leaving out the console flush. Missing content never prevents the job tail.
+/// Run the opaque list, refusing S1's console flush if its latch is set.
 pub(super) fn run_opaque(
     mem: &mut dyn TitleMemory,
     tls_base: usize,
@@ -250,45 +263,111 @@ pub(super) fn run_opaque(
     view_index: u32,
     note: impl FnMut(&'static str),
 ) -> Result<()> {
-    let mut calls = StockCalls(note);
+    run_opaque_with(
+        mem,
+        tls_base,
+        list,
+        record,
+        job_type,
+        view_index,
+        &mut StockCalls(note),
+    )
+}
+
+fn run_opaque_with(
+    mem: &mut dyn TitleMemory,
+    tls_base: usize,
+    list: usize,
+    record: usize,
+    job_type: u32,
+    view_index: u32,
+    calls: &mut impl Calls,
+) -> Result<()> {
     let flags = tls_base - TLS_FLAGS;
+    let selector = mem.u32_at(tls_base - TLS_SELECTOR)?;
+    let inside = mem.u8_at(flags)? & 2;
     if mem.u8_at(tls_base - TLS_INIT)? == 0 {
         mem.put_u8(flags, mem.u8_at(flags)? & !1)?;
         mem.put_u8(tls_base - TLS_INIT, 1)?;
     }
-    mem.or_u8(flags, 2)?;
+    let a = Args::opaque(view_index);
     let gate = tls_base - tls::MAIN_VIEW;
-    let saved = mem.u32_at(gate)?;
-    mem.put_u32(gate, 1)?;
-    let result = (|| {
-        let job = mem.u64_at(tls_base - TLS_JOB)? as usize;
-        let ty = if job == 0 {
-            calls.note("AF2A0: missing current TLS job record; using the registered job type");
-            job_type
+    let mut pass = |mem: &mut dyn TitleMemory| -> Result<()> {
+        mem.or_u8(flags, 2)?;
+        let saved = mem.u32_at(gate)?;
+        let result = (|| {
+            mem.put_u32(gate, 1)?;
+            mem.put_u32(record + 0x10, job_type)?;
+            mem.put_u32(record + 0x14, a.slice)?;
+            mem.put_u8(record + 0x18, 255)?;
+            mem.put_u32(record + 0x1C, a.pass)?;
+            mem.put_u32(record + 0x20, a.kind)?;
+            mem.put_u32(record + 0x24, a.view)?;
+            mem.put_u32(record + 0x2C, a.index)?;
+            let count = mem.u32_at(list + 28)? as i32;
+            let entries = mem.u64_at(list + 32)? as usize;
+            if count <= 0 || entries == 0 {
+                calls.note("AF2A0: empty list or missing entry storage");
+                return Ok(());
+            }
+            run_entries(mem, record, entries, count, a, calls)
+        })();
+        if saved != 1 || result.is_err() {
+            result.and(mem.put_u32(gate, saved))
         } else {
-            mem.u32_at(job + 0x1C)?
-        };
-        let a = Args::opaque(view_index);
-        mem.put_u32(record + 0x10, ty)?;
-        mem.put_u32(record + 0x14, a.slice)?;
-        mem.put_u8(record + 0x18, 255)?;
-        mem.put_u32(record + 0x1C, a.pass)?;
-        mem.put_u32(record + 0x20, a.kind)?;
-        mem.put_u32(record + 0x24, a.view)?;
-        mem.put_u32(record + 0x2C, a.index)?;
-        let count = mem.u32_at(list + 28)? as i32;
-        let entries = mem.u64_at(list + 32)? as usize;
-        if count <= 0 || entries == 0 {
-            calls.note("AF2A0: empty list or missing entry storage");
-            return Ok(());
+            result
         }
-        run_entries(mem, record, entries, count, a, &mut calls)
+    };
+    let result = if matches!(selector, 2 | 3 | 6) {
+        run_split(mem, tls_base, record, pass)
+    } else {
+        pass(mem)
+    };
+    // Stock clears the inside bit on success; a Rust error restores the caller's bit.
+    let restore_inside = if result.is_err() { inside } else { 0 };
+    let cleanup = mem
+        .u8_at(flags)
+        .and_then(|current| mem.put_u8(flags, (current & !2) | restore_inside));
+    result.and(cleanup)
+}
+
+fn run_split(
+    mem: &mut dyn TitleMemory,
+    tls_base: usize,
+    record: usize,
+    mut pass: impl FnMut(&mut dyn TitleMemory) -> Result<()>,
+) -> Result<()> {
+    let required = record + REQUIRED_PASS;
+    let original = mem.u16_at(required)?;
+    let latch = tls_base - TLS_FLUSH_LATCH;
+    let capture = tls_base - TLS_CAPTURE;
+    mem.put_u32(tls_base - TLS_ACCESS_COUNT, 0)?;
+    mem.put_u8(latch, 0)?;
+    let first = (|| {
+        mem.put_u8(capture, 1)?;
+        mem.write(required, &(original | 8).to_le_bytes())?;
+        pass(mem)
     })();
-    if saved != 1 {
-        mem.put_u32(gate, saved)?;
+    let first = first.and(mem.write(required, &original.to_le_bytes()));
+    let flush = first.and_then(|()| mem.u8_at(latch));
+    // Leave capture mode even when S1 fails or asks for the unimplemented console flush.
+    let capture_off = mem.put_u8(capture, 0);
+    let latch_set = flush? == 1;
+    capture_off?;
+    if latch_set {
+        anyhow::bail!("AF2A0: path S console flush requested by TLS latch; refusing console encoding");
     }
-    mem.put_u8(flags, mem.u8_at(flags)? & !2)?;
-    result
+
+    let deferred = tls_base - TLS_DEFERRED;
+    let active = tls_base - TLS_DEFERRED_ACTIVE;
+    mem.put_u64(deferred, 0)?;
+    let second = (|| {
+        mem.put_u8(active, 1)?;
+        pass(mem)?;
+        let sum = mem.u32_at(deferred)?.wrapping_add(mem.u32_at(deferred + 4)?);
+        mem.put_u32(deferred, sum)
+    })();
+    second.and(mem.put_u8(active, 0))
 }
 
 #[cfg(test)]
@@ -298,6 +377,8 @@ mod tests {
 
     const R: usize = 0x100;
     const E: usize = 0x200;
+    const T: usize = 0x4000;
+    const L: usize = 0x1000;
 
     #[test]
     fn filter_truth_table() {
@@ -355,9 +436,10 @@ mod tests {
             );
             self.0.push(Event::Batch(from, to));
         }
-        fn draw(&mut self, f: usize, obj: usize, params: usize) {
+        fn draw(&mut self, _: &mut dyn TitleMemory, f: usize, obj: usize, params: usize) -> Result<()> {
             assert_eq!((f, obj, params), (9, 0x600, R + 0x10));
             self.0.push(Event::Draw);
+            Ok(())
         }
         fn note(&mut self, reason: &'static str) {
             panic!("unexpected note: {reason}");
@@ -408,15 +490,13 @@ mod tests {
 
     #[test]
     fn path_n_empty_list_preserves_tls_and_initializes_record() {
-        const T: usize = 0x4000;
-        const L: usize = 0x1000;
         const J: usize = 0x2000;
         let mut m = FakeMemory::default();
         let flags = T - TLS_FLAGS;
         let gate = T - tls::MAIN_VIEW;
         m.put_u8(flags, 0x91).unwrap();
         m.put_u32(gate, 7).unwrap();
-        m.put_u64(T - TLS_JOB, J as u64).unwrap();
+        m.put_u64(T - 1048, J as u64).unwrap(); // Stale stock TLS job must not win.
         m.put_u32(J + 0x1C, 71).unwrap();
         init_record(&mut m, R, 7, [0xA5; 16]).unwrap();
         let mut notes = Vec::new();
@@ -425,7 +505,7 @@ mod tests {
         assert_eq!(m.u8_at(flags).unwrap(), 0x90);
         assert_eq!(m.u8_at(T - TLS_INIT).unwrap(), 1);
         assert_eq!(m.u32_at(gate).unwrap(), 7);
-        assert_eq!(m.u32_at(R + 0x10).unwrap(), 71);
+        assert_eq!(m.u32_at(R + 0x10).unwrap(), 69);
         assert_eq!(m.u32_at(R + 0x14).unwrap(), u32::MAX);
         assert_eq!(m.u8_at(R + 0x18).unwrap(), 0xFF);
         assert_eq!(m.u32_at(R + 0x1C).unwrap(), 1);
@@ -433,6 +513,133 @@ mod tests {
         assert_eq!(m.u32_at(R + 0x24).unwrap(), 1);
         assert_eq!(m.u32_at(R + 0x28).unwrap(), 0xA5A5A5A5);
         assert_eq!(m.u32_at(R + 0x2C).unwrap(), 42);
+    }
+
+    fn split_fixture(selector: u32) -> FakeMemory {
+        let mut m = FakeMemory::default();
+        init_record(&mut m, R, 0, [0; 16]).unwrap();
+        m.write(R + REQUIRED_PASS, &0x104u16.to_le_bytes()).unwrap();
+        m.put_u32(L + 28, 3).unwrap();
+        m.put_u64(L + 32, E as u64).unwrap();
+        // The middle entry satisfies both filters; the last lacks the original mask.
+        for (i, pass) in [0x104u16, 0x10C, 8].into_iter().enumerate() {
+            let e = E + 32 * i;
+            let obj = 0x600 + 8 * i;
+            m.put_u64(e + 8, obj as u64).unwrap();
+            m.write(e + 18, &pass.to_le_bytes()).unwrap();
+            m.put_u32(e + 20, 4).unwrap();
+            m.put_u64(obj, 0x700).unwrap();
+        }
+        m.put_u64(0x730, 9).unwrap();
+        m.put_u32(T - TLS_SELECTOR, selector).unwrap();
+        m.put_u32(T - tls::MAIN_VIEW, 7).unwrap();
+        m.put_u8(T - TLS_INIT, 1).unwrap();
+        m.put_u8(T - TLS_FLAGS, 0x90).unwrap();
+        m.put_u32(T - TLS_ACCESS_COUNT, 7).unwrap();
+        m.put_u8(T - TLS_FLUSH_LATCH, 1).unwrap();
+        m.put_u64(T - TLS_DEFERRED, u64::MAX).unwrap();
+        m
+    }
+
+    #[derive(Default)]
+    struct Probe {
+        draws: Vec<(usize, u8, u8)>,
+        fail_at: Option<usize>,
+        latch_s1: bool,
+    }
+
+    impl Calls for Probe {
+        fn predicate(&mut self, _: usize, _: Args, _: Entry) -> bool {
+            unreachable!()
+        }
+        fn batch(&mut self, _: usize, _: Args, _: u16, _: u16) {
+            unreachable!()
+        }
+        fn draw(&mut self, m: &mut dyn TitleMemory, f: usize, obj: usize, params: usize) -> Result<()> {
+            assert_eq!((f, params), (9, R + 0x10));
+            assert_eq!(m.u32_at(params)?, 69);
+            assert_eq!(m.u32_at(T - tls::MAIN_VIEW)?, 1);
+            assert_ne!(m.u8_at(T - TLS_FLAGS)? & 2, 0);
+            let capture = m.u8_at(T - TLS_CAPTURE)?;
+            let active = m.u8_at(T - TLS_DEFERRED_ACTIVE)?;
+            let required = if capture == 1 { 0x10C } else { 0x104 };
+            assert_eq!(m.u16_at(R + REQUIRED_PASS)?, required);
+            if capture == 1 {
+                assert_eq!(m.u32_at(T - TLS_ACCESS_COUNT)?, 0);
+                assert_eq!(m.u8_at(T - TLS_FLUSH_LATCH)?, 0);
+                if self.latch_s1 {
+                    m.put_u8(T - TLS_FLUSH_LATCH, 1)?;
+                }
+            }
+            if active == 1 && obj == 0x600 {
+                assert_eq!(m.u64_at(T - TLS_DEFERRED)?, 0);
+                m.put_u32(T - TLS_DEFERRED, u32::MAX)?;
+                m.put_u32(T - TLS_DEFERRED + 4, 3)?;
+            }
+            self.draws.push((obj, capture, active));
+            anyhow::ensure!(self.fail_at != Some(self.draws.len()), "injected list error");
+            Ok(())
+        }
+        fn note(&mut self, reason: &'static str) {
+            panic!("unexpected note: {reason}");
+        }
+    }
+
+    fn assert_restored(m: &FakeMemory, flags: u8) {
+        assert_eq!(m.u16_at(R + REQUIRED_PASS).unwrap(), 0x104);
+        assert_eq!(m.u32_at(T - tls::MAIN_VIEW).unwrap(), 7);
+        assert_eq!(m.u8_at(T - TLS_FLAGS).unwrap(), flags);
+        assert_eq!(m.u8_at(T - TLS_CAPTURE).unwrap(), 0);
+        assert_eq!(m.u8_at(T - TLS_DEFERRED_ACTIVE).unwrap(), 0);
+    }
+
+    #[test]
+    fn only_selectors_2_3_6_run_both_passes_with_their_own_filter() {
+        for selector in (0..=7).chain([0x102, u32::MAX]) {
+            let mut m = split_fixture(selector);
+            let mut probe = Probe::default();
+            run_opaque_with(&mut m, T, L, R, 69, 0, &mut probe).unwrap();
+            if matches!(selector, 2 | 3 | 6) {
+                assert_eq!(probe.draws, [(0x608, 1, 0), (0x600, 0, 1), (0x608, 0, 1)]);
+                assert_eq!(m.u64_at(T - TLS_DEFERRED).unwrap(), 0x0000_0003_0000_0002);
+            } else {
+                assert_eq!(probe.draws, [(0x600, 0, 0), (0x608, 0, 0)]);
+                assert_eq!(m.u32_at(T - TLS_ACCESS_COUNT).unwrap(), 7);
+                assert_eq!(m.u8_at(T - TLS_FLUSH_LATCH).unwrap(), 1);
+                assert_eq!(m.u64_at(T - TLS_DEFERRED).unwrap(), u64::MAX);
+            }
+            assert_restored(&m, 0x90);
+        }
+    }
+
+    #[test]
+    fn list_errors_restore_pass_gate_and_inside_bits() {
+        for (selector, fail_at, flags) in [(4, 1, 0x90), (2, 1, 0x92), (6, 2, 0x90)] {
+            let mut m = split_fixture(selector);
+            m.put_u8(T - TLS_FLAGS, flags).unwrap();
+            let mut probe = Probe {
+                fail_at: Some(fail_at),
+                ..Probe::default()
+            };
+            let err = run_opaque_with(&mut m, T, L, R, 69, 0, &mut probe).unwrap_err();
+            assert_eq!(err.to_string(), "injected list error");
+            assert_eq!(probe.draws.len(), fail_at);
+            assert_restored(&m, flags);
+        }
+    }
+
+    #[test]
+    fn s1_flush_latch_refuses_before_s2() {
+        let mut m = split_fixture(3);
+        let mut probe = Probe {
+            latch_s1: true,
+            ..Probe::default()
+        };
+        let err = run_opaque_with(&mut m, T, L, R, 69, 0, &mut probe).unwrap_err();
+        assert!(err.to_string().contains("console flush requested"));
+        assert_eq!(probe.draws, [(0x608, 1, 0)]);
+        assert_eq!(m.u64_at(T - TLS_DEFERRED).unwrap(), u64::MAX);
+        assert_restored(&m, 0x90);
     }
 
     #[test]

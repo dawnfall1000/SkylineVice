@@ -265,13 +265,14 @@ pub unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classifie
 /// frame-constant rows live only there. Compute dispatches (`graphics_overlay = false`) and every
 /// other `ctx` keep the previous lookup byte for byte.
 unsafe fn classify_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool) -> Classified {
-    let job = if graphics_overlay && in_block_scope(ctx) { job_graphics_entry(key) } else { None };
-    let native = if job.is_some() {
+    let block = in_block_scope(ctx);
+    let job = if graphics_overlay && block { job_graphics_entry(key) } else { None };
+    let native = if job.as_ref().is_some_and(entry_is_set) {
         None
     } else {
         bind_tables::ContextKey::title(ctx).and_then(|k| bind_tables::context::authoritative_entry(k, key, false))
     };
-    let (entry, title) = select_entry(job, native, || unsafe { title_entry(ctx, key) });
+    let (entry, title) = select_entry(block, job, native, || unsafe { title_entry(ctx, key) });
     let resolver = ReaderResolver { image, ctx, title };
     classified(bind_tables::resolve(&resolver, key, entry.as_ref()))
 }
@@ -279,17 +280,31 @@ unsafe fn classify_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_over
 /// Slot source precedence: a set entry of the running job's S3 graphics domain, then an
 /// authoritative native context entry, then the context words. The bool is "the entry came from
 /// the context words" (inline records are then context addresses).
+///
+/// In the thread render state block (`block`) a nonempty entry the title's own block holds for
+/// the slot (written by the engine's bind helpers for this very draw) beats a job overlay entry,
+/// which may be stale from an earlier draw; outside the block the order above is unchanged.
 fn select_entry(
+    block: bool,
     job: Option<bind_tables::SlotEntry>,
     authoritative: Option<Option<bind_tables::SlotEntry>>,
     title: impl FnOnce() -> bind_tables::SlotEntry,
 ) -> (Option<bind_tables::SlotEntry>, bool) {
+    let mut held = None;
+    let mut title = Some(title);
+    if block {
+        let entry = (title.take().expect("title closure"))();
+        if entry_is_set(&entry) {
+            return (Some(entry), true);
+        }
+        held = Some(entry);
+    }
     if let Some(entry) = job.filter(entry_is_set) {
         return (Some(entry), false);
     }
     match authoritative {
         Some(entry) => (entry, false),
-        None => (Some(title()), true),
+        None => (Some(held.unwrap_or_else(|| (title.take().expect("title closure"))())), true),
     }
 }
 
@@ -1187,7 +1202,24 @@ pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: 
     };
     let mut index_binding = None;
     if let Some(object) = index_object {
-        match unsafe { classify_record(image, object) } {
+        // Block scope: the index root is resolved through the raw-view root front first, as an
+        // exact-bounds buffer with its lease; the descriptor resolver is only the fallback.
+        let root = if block && object != 0 {
+            match crate::startup_prim_rawview::resolve_root(image, object) {
+                Ok(root) => root,
+                Err(error) => {
+                    problems.push(format!("index root: {error:#}"));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let classified = match root {
+            Some(root) => Classified::View(SlotView::Native(root_buffer(root))),
+            None => unsafe { classify_record(image, object) },
+        };
+        match classified {
             Classified::View(SlotView::Native(binding)) => {
                 native_needed = true;
                 index_binding = Some(binding);
@@ -1224,7 +1256,14 @@ pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: 
         "direct nonindexed quad topology is not lowered");
     #[cfg(not(reader_chokes_fixture))]
     let _scope = if scoped { crate::host_services::enter_native_emitter(ctx) } else { None };
-    let enabled = unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } & DRAW_ENABLE != 0;
+    // Block scope: ctx+0x49068 is never initialised there (pseudoc 00129BB0:1305/1335 derives it
+    // from linked pass +0x188, which a native 16-byte PassHandle does not have), so the host
+    // decides from the owned pass; the pass is never dereferenced. Outside: the stock gate bits.
+    let enabled = decide_draw_enable(
+        block,
+        if block { 0 } else { unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } },
+        if block { draw_enable_hook(image, pass) } else { None },
+    )?;
     if block && !enabled {
         // The gate is kept as the existing path has it (te3ff (e)). In the block it reads the
         // console hardware-state cache ctx+0x49068 the block never initialises: make that visible.
@@ -1847,6 +1886,51 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
 
 // ------------------------------------------- thread render state block (te3ff)
 
+/// A resolved raw-view root as a native buffer binding with exactly the root's bytes.
+fn root_buffer(root: crate::startup_prim_rawview::RootBacking) -> NativeBinding {
+    NativeBinding::Buffer {
+        owner: "root",
+        buffer: root.buffer,
+        offset: root.base,
+        range: root.size,
+        shader_offset: 0,
+        format: None,
+        lease: root.lease,
+    }
+}
+
+/// Host decision whether a draw with this bound pass is enabled in the thread render state block:
+/// `Some(true)` an owned Graphics pass, `Some(false)` an owned Compute/Unlowered pass, `None`
+/// unknown (named refusal). Registered by the arena; never reads the pass memory.
+pub type DrawEnable = fn(usize, usize) -> Option<bool>;
+static DRAW_ENABLE_HOOK: Mutex<Option<DrawEnable>> = Mutex::new(None);
+
+pub fn register_draw_enable(hook: DrawEnable) {
+    if let Ok(mut slot) = DRAW_ENABLE_HOOK.lock() {
+        *slot = Some(hook);
+    }
+}
+
+/// The registered hook's answer for `(image, pass)`; `None` when unregistered or unknown.
+pub fn draw_enable_hook(image: usize, pass: usize) -> Option<bool> {
+    let hook = (*DRAW_ENABLE_HOOK.lock().ok()?)?;
+    hook(image, pass)
+}
+
+/// The shared enable gate of classic and mesh draws. Outside the block the stock bits
+/// (`ctx+0x49068 & 0xE0000000`) decide, exactly as before; in the block the host decision does.
+pub fn decide_draw_enable(block: bool, stock_bits: u64, host: Option<bool>) -> Result<bool> {
+    if !block {
+        return Ok(stock_bits & DRAW_ENABLE != 0);
+    }
+    host.context("draw-enable: bound pass is unknown to the host (not an owned native pass); refusing")
+}
+
+/// [`decide_draw_enable`] for the block, with the registered hook: the mesh route's entry.
+pub fn block_draw_enabled(image: usize, pass: usize) -> Result<bool> {
+    decide_draw_enable(true, 0, draw_enable_hook(image, pass))
+}
+
 /// `ctx` is the native thread render state block (`sv_frame::thread_render_state`): the entry
 /// runs inside a native job scope. Any other value (title context, null) keeps every previous path.
 pub fn in_block_scope(ctx: usize) -> bool {
@@ -2106,17 +2190,43 @@ mod tests {
         use bind_tables::{Bound, SlotEntry};
         let record = |p: usize| SlotEntry { bound: Bound::record(p), pending: 0, sampler: bind_tables::table::NO_SAMPLER };
         let word = |e: &Option<SlotEntry>| e.as_ref().map(|e| e.bound.word());
-        let (e, title) = select_entry(Some(record(0x10)), Some(Some(record(0x20))), || record(0x30));
+        let (e, title) = select_entry(false, Some(record(0x10)), Some(Some(record(0x20))), || record(0x30));
         assert_eq!((word(&e), title), (Some(0x10), false));
-        let (e, title) = select_entry(Some(SlotEntry::null()), Some(Some(record(0x20))), || record(0x30));
+        let (e, title) = select_entry(false, Some(SlotEntry::null()), Some(Some(record(0x20))), || record(0x30));
         assert_eq!((word(&e), title), (Some(0x20), false), "a null job entry is not an overlay");
         let pending = SlotEntry { bound: Bound::Null, pending: 4, sampler: bind_tables::table::NO_SAMPLER };
-        let (e, _) = select_entry(Some(pending), None, || record(0x30));
+        let (e, _) = select_entry(false, Some(pending), None, || record(0x30));
         assert_eq!(e.map(|e| e.pending), Some(4), "pending constants are a set entry");
-        let (e, title) = select_entry(None, Some(None), || record(0x30));
+        let (e, title) = select_entry(false, None, Some(None), || record(0x30));
         assert!(e.is_none() && !title, "authoritative slot outside the table stays a refusal");
-        let (e, title) = select_entry(None, None, || record(0x30));
+        let (e, title) = select_entry(false, None, None, || record(0x30));
         assert_eq!((word(&e), title), (Some(0x30), true), "context words, as before");
+        // Block scope: a nonempty title block entry beats a (stale) job overlay and the
+        // authoritative entry; an empty one falls back to the previous order.
+        let (e, title) = select_entry(true, Some(record(0x10)), Some(Some(record(0x20))), || record(0x30));
+        assert_eq!((word(&e), title), (Some(0x30), true));
+        let (e, title) = select_entry(true, Some(record(0x10)), None, || SlotEntry::null());
+        assert_eq!((word(&e), title), (Some(0x10), false), "empty block entry: job overlay still serves");
+        let (e, title) = select_entry(true, None, Some(Some(record(0x20))), || SlotEntry::null());
+        assert_eq!((word(&e), title), (Some(0x20), false));
+        let pending = SlotEntry { bound: Bound::Null, pending: 4, sampler: bind_tables::table::NO_SAMPLER };
+        let (e, title) = select_entry(true, Some(record(0x10)), None, || pending);
+        assert_eq!((e.map(|e| e.pending), title), (Some(4), true));
+        // Outside the block the title closure is never consulted for precedence.
+        let (e, _) = select_entry(false, Some(record(0x10)), None, || panic!("not consulted"));
+        assert_eq!(word(&e), Some(0x10));
+    }
+
+    /// Draw-enable decision: outside the block the stock gate bits decide (hook ignored); in the
+    /// block the host hook decides and an unknown pass is a named refusal.
+    #[test]
+    fn draw_enable_decisions() {
+        assert!(decide_draw_enable(false, 0xE000_0000, Some(false)).unwrap());
+        assert!(!decide_draw_enable(false, 0, Some(true)).unwrap());
+        assert!(decide_draw_enable(true, 0, Some(true)).unwrap(), "owned graphics pass draws without the console cache");
+        assert!(!decide_draw_enable(true, 0xE000_0000, Some(false)).unwrap(), "compute/unlowered never draws");
+        let why = decide_draw_enable(true, 0, None).unwrap_err().to_string();
+        assert!(why.contains("draw-enable") && why.contains("unknown"), "{why}");
     }
 }
 

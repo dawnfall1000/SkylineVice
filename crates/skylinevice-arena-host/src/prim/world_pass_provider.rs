@@ -35,6 +35,7 @@ use ash::{Device, vk};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use crate::native_geometry::inline_vertex;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_output::startup_row180_passtables::native_pass_identity;
 use crate::startup_reader_chokes::{self as chokes, NativeBinding};
@@ -64,11 +65,8 @@ const CTX_USER_MIRROR: usize = 0x1E6A8;
 const USER_DWORDS: u16 = 16;
 /// `ctx+0x122B0[32]` / `ctx+0x123C8[32]` (E4 section 4).
 const MAX_STREAMS: usize = 32;
-const MAX_STREAM_BYTES: usize = 64 << 20;
 // ---- engine buffer object (E4 section 2)
-const OBJECT_COUNT: usize = 0x08;
 const OBJECT_STRIDE: usize = 0x0C;
-const OBJECT_DATA: usize = 0x18;
 // ---- interner tables (same symbols as startup_water_draws / startup_reader_pipelines)
 fn color_table() -> usize {
     sv_core::sym!("WaterDrawsColorTable_0E389002")
@@ -83,8 +81,6 @@ fn raster_table() -> usize {
 }
 const RASTER_RECORD: usize = 0x10;
 const POOL_IDS: usize = 0x200;
-/// Pipeline creation attempts per (pass, state key) before the key is skipped without retrying.
-const MAX_FAILURES: u32 = 3;
 
 unsafe fn rd<T: Copy>(p: usize) -> T {
     unsafe { (p as *const T).read_unaligned() }
@@ -182,7 +178,6 @@ struct Route {
 #[derive(Default)]
 struct State {
     routes: HashMap<RouteKey, Route>,
-    failures: HashMap<(RouteKey, (u64, StateKey)), u32>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -190,7 +185,6 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 pub(crate) fn retire_device() -> bool {
     let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(state) = guard.as_mut() else { return false };
-    state.failures.clear();
     let mut had = false;
     for route in state.routes.values_mut() {
         if let Some(Ok(route)) = route.route.as_mut() {
@@ -238,9 +232,15 @@ unsafe fn object_stride(object: usize) -> u32 {
     u32::from(unsafe { rd::<u16>(object + OBJECT_STRIDE) } & 0x0FFF)
 }
 
-/// Vertex stream: native buffer by owner identity, else the engine CPU data (uploaded).
-unsafe fn stream_slice(image: usize, object: usize, offset: u64, stride: u32, vertices: u64) -> Result<BufferSlice> {
+/// Vertex stream: the exact leased native buffer of the engine buffer object. Guest static
+/// vertex bytes are never copied or uploaded at draw time; an unowned root is a named error
+/// (the native loader owns placement). Offset range lease preserved.
+unsafe fn stream_slice(image: usize, object: usize, offset: u64, _stride: u32, _vertices: u64) -> Result<BufferSlice> {
     ensure!(object != 0, "vertex stream has no engine buffer object");
+    if let Some(root) = crate::startup_prim_rawview::resolve_root(image, object)? {
+        ensure!(offset < root.size, "native vertex stream offset {offset} outside root of {} bytes", root.size);
+        return Ok(BufferSlice { buffer: root.buffer, offset: root.base + offset, range: root.size - offset, lease: root.lease });
+    }
     if let Some(binding) = chokes::resolve_binding(image, object)? {
         let NativeBinding::Buffer { buffer, offset: base, range, shader_offset, lease, .. } = binding else {
             bail!("vertex stream object resolves to a native image");
@@ -248,17 +248,7 @@ unsafe fn stream_slice(image: usize, object: usize, offset: u64, stride: u32, ve
         ensure!(shader_offset == 0 && offset < range, "native vertex stream with a shader offset or out-of-range offset");
         return Ok(BufferSlice { buffer, offset: base + offset, range: range - offset, lease });
     }
-    unsafe {
-        let address = rd::<usize>(object + OBJECT_DATA);
-        let records = u64::from(rd::<u32>(object + OBJECT_COUNT));
-        ensure!(vertices <= records, "draw reads {vertices} vertices, the stream holds {records}");
-        let bytes = records * u64::from(stride);
-        ensure!(offset < bytes, "stream offset {offset} outside {bytes} bytes");
-        let bytes = (bytes - offset) as usize;
-        ensure!(address != 0 && bytes <= MAX_STREAM_BYTES, "invalid CPU vertex stream {address:#x} x {bytes}");
-        let data = std::slice::from_raw_parts((address + offset as usize) as *const u8, bytes).to_vec();
-        draws::upload(image, &data, vk::BufferUsageFlags::VERTEX_BUFFER)
-    }
+    bail!("vertex stream root {object:#x} has no native owner (static vertex data is not copied per draw)")
 }
 
 // ---------------------------------------------------------------- provider
@@ -290,7 +280,7 @@ fn world_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Opti
         return Ok(None);
     }
     let label = format!("{} technique {} variation {} (pass row {ordinal})", route.name, route.technique, route.variation);
-    provide(request, device, key, route, &mut state.failures).with_context(|| label).map(Some)
+    provide(request, device, key, route).with_context(|| label).map(Some)
 }
 
 fn provide(
@@ -298,7 +288,6 @@ fn provide(
     device: &Device,
     key: RouteKey,
     route: &mut Route,
-    failures: &mut HashMap<(RouteKey, (u64, StateKey)), u32>,
 ) -> Result<NativePipeline> {
     let (image, ctx) = (request.image, request.ctx);
     let ready = route.ready.clone();
@@ -315,8 +304,9 @@ fn provide(
         );
     }
     let sv = route.route.as_mut().expect("route lowered above").as_mut().map_err(|e| anyhow::anyhow!("lowering: {e}"))?;
-    let plan = unsafe { binder::plan_request(request, &sv.stages)? };
+    let (user, mut plan) = unsafe { binder::plan_request_with_inline(request, &sv.stages)? };
     ensure!(plan.owner_claims.is_empty(), "world pass has unserved {:?}", plan.owner_claims);
+    let inline = inline_vertex::prepare(device, inline_vertex::Draw { image, ctx, pass: request.pass }, &user, &mut plan)?;
     // User values: the 16-dword mirror the title writes into the block (pointer dwords are zeroed
     // by the plan; only `plan.value_dwords` are read).
     let mirror: [u32; USER_DWORDS as usize] = std::array::from_fn(|k| unsafe { rd::<u32>(ctx + CTX_USER_MIRROR + 4 * k) });
@@ -440,18 +430,10 @@ fn provide(
         stencil_format: state.stencil,
         samples: vk::SampleCountFlags::TYPE_1,
     };
-    let failure = (key, cache_key.clone());
-    if failures.get(&failure).is_some_and(|&n| n >= MAX_FAILURES) {
-        bail!("pipeline creation for this pass and state key failed {MAX_FAILURES} times; skipped without retrying");
-    }
     let requested = sv.identity().clone();
-    match sv.finish_pipeline(device, &requested, &cache_key, &fixed, viewport, scissor, extra_vertex, plan, values) {
-        Ok(pipeline) => Ok(pipeline),
-        Err(error) => {
-            *failures.entry(failure).or_default() += 1;
-            Err(error)
-        }
-    }
+    let mut native = sv.finish_pipeline(device, &requested, &cache_key, &fixed, viewport, scissor, extra_vertex, plan, values)?;
+    inline_vertex::attach(&mut native, inline);
+    Ok(native)
 }
 
 /// `effect name technique t variation v (pass row o)` of an owned pass handle, for skip lines.
@@ -469,6 +451,7 @@ fn describe(image: usize, pass: usize) -> Option<String> {
 /// Register the world provider behind every dedicated provider, and the pass describer of the
 /// block-scope skip lines.
 pub(crate) fn register() -> Result<()> {
+    crate::native_geometry::mesh_route::register_draw_enable();
     draws::register_pass_describer(describe);
     draws::register_fallback_pipeline_provider(world_provider)
 }
