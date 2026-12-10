@@ -160,8 +160,7 @@ from installers.post.attach_ps5_row179_taa import EXPORTS as ROW179_TAA, install
 from installers.sched.attach_ps5_row188_189 import EXPORTS as ROW188_189, _Thunk, install_row188_189
 from installers.sched import attach_ps5_scheduler_mode as scheduler_mode
 from installers.effects.attach_ps5_trail_geometry import EXPORTS as TRAIL_GEOMETRY, install_trail_intersect_geometry
-from installers.post.attach_ps5_regular_decoration import install_regular_decoration_frontiers
-from installers.frame.attach_ps5_regular_decoration_mode import EXPORTS as DECORATION_MODE, install_regular_decoration_mode
+from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_SCENE_LISTS, install_decoration_scene_lists
 from installers.post.attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
 from installers.post.attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
 # Primitive owners (target/integ-prim-report.md). Install order matters; see below.
@@ -618,7 +617,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
         + ROW180_NAMED_SCOPES + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189
-        + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
+        + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX
+        # r393: replaces the retired decoration mode bridge at the same IAT ordinal.
+        + DECORATION_SCENE_LISTS
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + PRIM_KEYEDROOT + POSTGROUP
         + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_POOLVIEWS + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + CRENDERER_INIT
@@ -2846,30 +2847,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
-    # Guard the real draw and hierarchical-depth readers for this owner.
-    for site, original, compare, root in (
-        (pe_sym("ProcessRetailDecorationSceneLists"), "554889e54157", "493b3b", None),
-    ):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray()
-        if root is not None:
-            emit_rip(thunk, b"\x4c\x8b\x05", root)
-        code.extend(bytes.fromhex("9c4153"))
-        regular_return = None
-        if site == pe_sym("ProcessRetailDecorationSceneLists"):
-            emit_rip(thunk, b"\x4c\x8d\x1d", pe_sym("UnlockRetailDecorationBlendManager"))
-            code.extend(bytes.fromhex("4c395c24107400"))
-            regular_return = len(code) - 1
-        emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_decoration_resources_owner"))
-        code.extend(bytes.fromhex("49833b007407" + compare + "75020f0b"))
-        if regular_return is not None:
-            code[regular_return] = len(code) - regular_return - 1
-        code.extend(bytes.fromhex("415b9d"))
-        if root is None:
-            code.extend(bytes.fromhex(original))
-        jump(thunk, site + len(bytes.fromhex(original)))
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe9")
+    # r393: ProcessRetailDecorationSceneLists 02BB3BA0 is cut at its entry to the native owner
+    # (install_decoration_scene_lists below); its former draw guard is gone with the body.
 
     # r390: stock 0649AA30 creates the decoration colour chains, depth targets and
     # HiZ pyramids through the shared factories (no cut at 0649ABB3 / 0649AD32).
@@ -3695,9 +3674,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     app_retarget(site, original, thunk, b"\xe9")
 
     for site, original, owner in (
+        # r393: anchors 998/999 (02BB6032 / 02BB7083) sat inside 02BB3BA0, behind its entry cut.
         (pe_sym("ArenaAttachAnchor997"), "488b8350060000", "4889df"),
-        (pe_sym("ArenaAttachAnchor998"), "488b9650060000", "4889f7"),
-        (pe_sym("ArenaAttachAnchor999"), "488b8150060000", "4889cf"),
     ):
         thunk = scene_code_rva + len(scene_code)
         # R12 retains the pre-alignment stack through the SysV call.
@@ -4381,8 +4359,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, row181_grid=True)
     install_row180_tailB(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_billboard_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_regular_decoration_frontiers(scene_code, scene_code_rva, app_retarget)
-    install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_decoration_scene_lists(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

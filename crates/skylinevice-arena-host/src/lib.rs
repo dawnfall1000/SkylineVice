@@ -61,6 +61,10 @@ mod startup_composition;
 mod startup_deadeye_targets;
 #[path = "post/startup_decoration_resources.rs"]
 mod startup_decoration_resources;
+// r393: native owner of ProcessRetailDecorationSceneLists 02BB3BA0 (S7 phase 1, CPU contract).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "post/startup_decoration_scene_lists.rs"]
+pub(crate) mod startup_decoration_scene_lists;
 use sv_effects::startup_default_tail;
 use sv_vkcore::startup_default_textures;
 #[path = "post/startup_texture_compression.rs"]
