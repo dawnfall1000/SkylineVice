@@ -545,7 +545,8 @@ pub fn register_texel_provider(provider: TexelProvider) -> Result<()> {
     Ok(())
 }
 
-fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
+/// Resolve through the existing leased texel-view owner without a guest context.
+pub fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
     let provider = TEXEL_PROVIDER
         .lock()
         .ok()
