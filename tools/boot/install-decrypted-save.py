@@ -10,7 +10,7 @@ ASAV container. The title reads the container, so that is what gets installed wh
 is present. Memory saves (sce_sdmemory*) go to <TITLE>/<DIRNAME>/<user>/ with param.bin beside
 the file. usage: install-decrypted-save.py <decrypted dir> <kyty run dir> <TITLE_ID> <DIRNAME>
 """
-import shutil, struct, sys, time
+import os, shutil, struct, sys, time
 from pathlib import Path
 
 src, run, title, dirname = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
@@ -50,4 +50,18 @@ if memory:
 else:
     (dst / "sce_sys" / "param.bin").write_bytes(param)
     (dst / "sce_sys" / "blocks.bin").write_bytes(struct.pack("<Q", blocks))
+# The title sorts its save list by the time Kyty reports, and Kyty reports the newest host file
+# time of the directory (libSaveData newest_save_time). Give the files the save's own time
+# (ASAV header +0x20), or every installed slot looks as new as the install.
+container = dst / ("memory.dat" if memory else dirname.removeprefix("SAVEDATA"))
+if container.is_file():
+    with container.open("rb") as handle:
+        head = handle.read(0x28)
+    if len(head) == 0x28 and head[:4] == b"ASAV":
+        stamp = struct.unpack_from("<Q", head, 0x20)[0]
+        if 0 < stamp < 1 << 33:
+            for p in dst.rglob("*"):
+                if p.is_file():
+                    os.utime(p, (stamp, stamp))
+            print("file times set to", stamp)
 print("installed", dst, "blocks", blocks, [p.name for p in dst.rglob("*") if p.is_file()])
