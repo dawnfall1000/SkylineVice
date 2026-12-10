@@ -1,5 +1,13 @@
 # Gameplay integration — partial, not gameplay accepted
 
+## Current resume — source7cefa165
+
+See **[gameplay-integration-resume.md](gameplay-integration-resume.md)** and `gameplay-integration-resume-verification.json` for the current source, exact executed tests/stage hashes and four linked implementation prerequisites. All three earlier prerequisite handoffs are integrated. Native list/profile/scissor services and the title-pass raster bridge compile;114 combined world-service tests,6 pass-link tests and30 effects tests pass. No concrete live scene sink, title boot or gameplay acceptance is claimed. Fresh coverage remains2,414 candidates/274 entries, including inside-cut false positives; the milestone gate is not closed. RT-only cherry-pick was aborted because its inherited base APIs are absent; selective native-base uplift is assigned.
+
+## Historical first attempt — source984c0e8f
+
+The results below are preserved historical evidence, not a claim that the latest source was used for its earlier GPU fixture or save preparation.
+
 Task `t_f72de62d`, 2026-12-10. Runtime/code verified at **984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2**, branch `wt/t_f72de62d`. Exact source, executable, DLL, fixture readback and log hashes are in `gameplay-integration-verification.json`.
 
 **The requested gameplay scene has not been reached or rendered. No title boot was performed.** This is a staged, compiled integration plus tested context-independent material/item services, not an installed world producer chain. The boot coverage gate is still open; do not turn an offscreen fixture, successful hook return, prepared save or skipped pass into a gameplay claim.
