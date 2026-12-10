@@ -639,6 +639,9 @@ mod startup_deferred_tiled_bounds;
 mod startup_deferred_tiled_masks;
 #[path = "post/startup_deferred_tiled_laser_fallback.rs"]
 mod startup_deferred_tiled_laser_fallback;
+#[allow(dead_code)] // Entry points are wired by the MainView registry (wave 2-B1).
+#[path = "post/native_lighting/mod.rs"]
+pub(crate) mod native_lighting;
 #[path = "sched/startup_row180_completion.rs"]
 mod startup_row180_completion;
 
