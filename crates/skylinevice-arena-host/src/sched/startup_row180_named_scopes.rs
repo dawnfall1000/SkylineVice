@@ -390,7 +390,6 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_named_scope(
 /// Return values of the generic claim, read by the thunk.
 pub(crate) const GENERIC_STOCK: u32 = 0;
 pub(crate) const GENERIC_NATIVE: u32 = 1;
-pub(crate) const GENERIC_STOP: u32 = 2;
 pub(crate) const GENERIC_EXHAUSTED: u32 = 3;
 
 /// Observed constructor argument pairs over all 35 call sites of ELF
