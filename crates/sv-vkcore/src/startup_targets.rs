@@ -339,6 +339,11 @@ impl SceneAttachment {
 
     /// Two stock B2–B5 factory outputs. The clear is pass metadata and
     /// creating the image records no GPU work.
+    /// Format of the B2–B5 depth target. The engine code of that target is 0x14, whose shared
+    /// mapping is D32_SFLOAT_S8_UINT; this owner still creates a depth-only image, so it must
+    /// declare the real format to consumers that would otherwise derive it from the code.
+    pub const B2_B5_DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT;
+
     pub unsafe fn create_b2_b5_transient(
         instance: &Instance,
         physical: vk::PhysicalDevice,
@@ -348,7 +353,7 @@ impl SceneAttachment {
     ) -> Result<Self> {
         let (format, aspect, attachment_use, clear) = if depth {
             (
-                vk::Format::D32_SFLOAT,
+                Self::B2_B5_DEPTH_FORMAT,
                 vk::ImageAspectFlags::DEPTH,
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
                 StartupClear::Depth(0.0),

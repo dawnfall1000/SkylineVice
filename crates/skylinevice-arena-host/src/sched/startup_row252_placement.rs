@@ -1939,6 +1939,9 @@ unsafe fn build(
                                         && info.layers == layers && info.mips == u32::from(shape.mips),
                                 "{key:?}: native image owner geometry disagrees with placement row");
                             info.format
+                        } else if let Some(declared) = prebound.get(&row.backing).and_then(|texture| texture.image_format) {
+                            // The owner's own creation format wins over the engine-code mapping.
+                            declared
                         } else if packed_rgba8.contains(&row.backing) {
                             vk::Format::R8G8B8A8_UNORM
                         } else if mapped.format == vk::Format::D16_UNORM_S8_UINT
@@ -1970,7 +1973,9 @@ unsafe fn build(
                                 ensure!(row.usage & 0x80 != 0 && u32::from(shape.mips) == bank.count,
                                     "prebound C16 G4 mip bank disagrees with its planner row");
                             }
-                            if !keyed.contains_key(&row.backing) && image_aspects(format).contains(vk::ImageAspectFlags::DEPTH) {
+                            if !keyed.contains_key(&row.backing) && texture.image_format.is_none()
+                                && image_aspects(format).contains(vk::ImageAspectFlags::DEPTH)
+                            {
                                 // The lease carries no image format: the engine code decides it here.
                                 sv_core::startup_guard_log::observe_once("row252_prebound_depth_format_from_code", u64::from(row.id), || {
                                     format!("ID {:04x} engine code {:#04x} assumed {format:?}; {}", row.id, shape.format, texture.describe_owner())

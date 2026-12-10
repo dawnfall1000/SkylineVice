@@ -385,6 +385,7 @@ pub(crate) unsafe fn publish_record(
         ),
         _ => unreachable!("record table has nine ordinals"),
     }
+    let depth = owner.engine_format == 0x14;
     unsafe {
         publish_transient_texture(
             image,
@@ -395,7 +396,16 @@ pub(crate) unsafe fn publish_record(
             owner.views,
             owner.lease,
         )
+    }?;
+    if depth {
+        // The image is depth-only although its engine code maps to a depth/stencil format.
+        crate::startup_output::startup_transient_transition::declare_transient_image_format(
+            image,
+            backing.addr(),
+            SceneAttachment::B2_B5_DEPTH_FORMAT,
+        )?;
     }
+    Ok(())
 }
 
 unsafe fn check_publication(
