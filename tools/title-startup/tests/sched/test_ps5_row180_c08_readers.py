@@ -140,21 +140,25 @@ def rip_hits(elf, cells):
     """(disp field VA) of every `modrm mod=00 rm=101` instruction whose rip-relative target is in `cells`."""
     hits = {c: [] for c in cells}
     arr = np.frombuffer(elf, dtype=np.uint8)
+    trailing = (0, 1, 4)  # trailing immediate bytes
+    # One pass per segment and phase: compute where each disp32 would point with no trailing immediate,
+    # then look every (cell - trailing) value up at once instead of rescanning the image per cell.
+    wanted = np.array(sorted({c - k for c in cells for k in trailing}), dtype=np.int64)
     for va, off, size in text_segments(elf):
         seg = arr[off:off + size]
         modrm = (seg[:-4] & 0xC7) == 0x05  # modrm byte precedes the disp32
-        for c in cells:
-            for k in (0, 1, 4):  # trailing immediate bytes
-                # disp32 at p+1 (modrm at p); instruction end = va + p + 5 + k
-                for phase in range(4):
-                    view = np.frombuffer(elf, dtype="<i4", offset=off + 1 + phase, count=(size - 1 - phase) // 4)
-                    # positions p = phase + 4*j (relative to seg start), the disp starts at p + 1
-                    p = phase + 4 * np.arange(view.size)
-                    ok = view == (c - (va + p + 5 + k)).astype(np.int64)
-                    idx = np.nonzero(ok)[0]
-                    for j in idx:
-                        pos = int(p[j])
-                        if pos < modrm.size and modrm[pos]:
+        for phase in range(4):
+            view = np.frombuffer(elf, dtype="<i4", offset=off + 1 + phase, count=(size - 1 - phase) // 4)
+            # positions p = phase + 4*j (relative to seg start), the disp starts at p + 1;
+            # instruction end = va + p + 5 + k, so target + k = disp + va + p + 5
+            end = va + phase + 5
+            target = view + np.arange(end, end + 4 * view.size, 4, dtype=np.int64)
+            for j in np.nonzero(np.isin(target, wanted))[0]:
+                pos = phase + 4 * int(j)
+                if pos < modrm.size and modrm[pos]:
+                    t = int(target[j])
+                    for c in cells:
+                        if c - t in trailing:
                             hits[c].append(va + pos + 1)
     return {c: sorted(set(v)) for c, v in hits.items()}
 
