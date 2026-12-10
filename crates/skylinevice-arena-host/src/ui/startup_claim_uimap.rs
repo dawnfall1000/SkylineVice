@@ -3,7 +3,6 @@
 use crate::startup_effect_db::{EffectCatalog, name_hash};
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
-use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering};

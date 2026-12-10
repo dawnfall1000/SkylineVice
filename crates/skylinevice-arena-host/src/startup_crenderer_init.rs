@@ -215,7 +215,6 @@ mod owner {
     use crate::stream_upload::{AccessScope, BufferTarget, DestinationOwner, UploadCopy, UploadPoint, UploadQueue};
     use ash::vk;
     use std::sync::Arc;
-    use std::time::{Duration, Instant};
 
     pub(crate) type Point = UploadPoint;
 
