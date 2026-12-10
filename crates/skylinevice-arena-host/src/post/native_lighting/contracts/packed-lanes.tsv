@@ -1,0 +1,5 @@
+output_offset	resource_low24	high_numeric_source	float_branch_evidence	store_evidence	selected_use
+0x30	arg+0x0C & 0xFFFFFF	L.f32+0x324	00C9108E/92;00C9109C/A0;00C932E8/F2	00C91135;00C928E5	CS124 1B60/1D70/2290/22A8/2330..235C
+0x34	none: numeric packing	numeric half/slot/scalar	00C910DC..00C91102	00C91138;00C928EC	CS124 v41 numerical use23E0
+0x4C	arg+0x10 & 0xFFFFFF	original computed xmm0, independent clamp	00C912CA..00C9130B	00C9131E	no load in bounded three actual record consumers
+0x60	selected resource from T32 or16-byte heap	original xmm3, independent clamp	00C914DE..00C91544	see original packer region	no load in bounded three actual record consumers

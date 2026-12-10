@@ -1,0 +1,7 @@
+va	name	kind	comment
+00C91135	StoreLightRecordResource0MixedWord	instruction	Original ELF: resource0 low24 is stored at out+0x30, NOT+0x34; high byte is independently float-clamped/quantized. P00C90510 out[12]; CS124 load1B60/mask1D70/query+sample.
+00C91138	StoreLightRecordNumericWord34	instruction	Original ELF out+0x34 is numeric half/previous-slot/scalar packing, NOT a resource index. Preserve meaningful existing label; this is a role alias.
+00C9108E	CompareLightRecordScalar30UpperBound	instruction	Original vucomiss scalar L+0x324 vs1 then ja; not descriptor-presence gate. Quantize high byte independently of resource0 existence.
+062FBA30	BuildDeferredTiledCpuWorkLists	function	Preserve existing name; role correction: CPU-only 32-byte-row introsort, not gather. Ordering z-r; comparison-visit fold z+r; ties/NaNs follow original15 ja/jbe branches, not total_cmp.
+029964A1	AllocateCascadeClassifierIndirectArguments	instruction	Owner+0x10 receives200x4=800-byte allocation; +0x18 raw alias hashD539CE53;25slots32B, clearCS121/122, XupdateCS127, reveal18slot consumers.
+036BA9B9	FinalizeDirectionalShadowAsyncOther	instruction	Static distinct non-reveal arm: auxC167830 effect+240, selector+308 hash565E4934 RTDistantShadow, base+4/+5, CS1143/1144; outputBE85BF0; selected source or E769EE8 optional-context fallback.
