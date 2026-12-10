@@ -17,7 +17,7 @@ class Elf:
         for p in s.ph:
             if p[0]==1 and p[3]<=va<p[3]+p[5]: return va-p[3]+p[2]
         raise KeyError(hex(va))
-    def rd(s,va,n): 
+    def rd(s, va, n):
         o=s.off(va); return s.d[o:o+n]
     def q(s,va): return s.rel.get(va, struct.unpack('<Q',s.rd(va,8))[0])
     def u32(s,va): return struct.unpack('<I',s.rd(va,4))[0]

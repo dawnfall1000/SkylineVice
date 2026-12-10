@@ -4,12 +4,12 @@ How SDL3 is attached to the retail engine's input module, what each SDL input be
 side, and what has and has not been verified. Addresses are ELF VAs of the 1.0 eboot (PE RVA = VA +
 0x10000); hooks are bound by name through `tools/title-startup/installers/retail-1.0-symbols.tsv`.
 
-Based on two static reports (neither is on this branch yet):
+Based on two static reports:
 
-- `docs/engine/ps5-input-module.md`, branch `wt/t_3f77fc11` (`dfbf74d9`): module map, pad object
+- [Engine input module](ps5-input-module.md): module map, pad object
   layout, attachment points A to E.
-- `docs/engine/ps5-pc-input-presence.md`, branch `wt/t_c678e289` (`4676f7c5`): the PC
-  keyboard-and-mouse layer is compiled in; keyboard live, mouse a constant-zero skeleton.
+- [PC input presence](ps5-pc-input-presence.md): the engine's keyboard-and-mouse layer is compiled
+  in; keyboard is live and mouse is a constant-zero skeleton.
 
 ## Decision
 
@@ -169,8 +169,8 @@ the executing base's keyboard service opens successfully and never delivers a ke
 - **No text input.** The event's character field is left zero; the handler only counts characters
   and no reader of that count was found.
 - **Scripted input** (`SV_INPUT_SCRIPT`) drives the pad only.
-- **Addresses are 1.0.** The eight new symbols (three import stubs, four call sites, the handler)
-  are in the carrier table and need resolving through `sv-elfmap` for 1.002 like every other hook.
+- **Version binding.** The eight new symbols (three import stubs, four call sites, the handler)
+  are in the carrier table. All eight resolve at the same VAs on 1.002; later builds need a rescan.
 - Gamepad limits are those of cut A: four ports, the console sample layout (8-bit axes, two touch
   contacts), no Guide/Share/paddle buttons.
 
@@ -195,7 +195,9 @@ Not done:
   code; the keyboard lane has never run against the title.
 - The other `sv-input` tests (they create SDL virtual joysticks) and the arena-host tests were not
   run.
-- Nothing was checked on the 1.002 eboot.
+- No 1.002 PE/plan or runtime was checked. On the 1.002 ELF, `sv-elfmap` resolved all eight
+  keyboard symbols at their original VAs. The input fixture (`test_ps5_input.py --elf <1.002 ELF>`)
+  confirmed all 32 call sites and ran all 18 redirect stubs against the recorder, just as on 1.0.
 
 First boot check: the log line `SkylineVice sv-input engine keyboard opened: … handler=…` proves
 the open site was reached; with `SV_INPUT_TRACE=1`, `SV_INPUT_TRACE sceImeUpdate key_events=N`

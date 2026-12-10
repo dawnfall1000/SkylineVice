@@ -13,8 +13,9 @@ Companion files:
 - `ps5-input-module-names.tsv`: name queue for the next canonical IDA batch (not yet applied).
 - `tools/census/input_module/check_tables.py`: re-derives the vtables, the key table and the constants
   quoted below from the ELF.
-- `docs/engine/ps5-pc-input-presence.md` on branch `wt/t_c678e289` (commit `4676f7c5`): the sibling
+- [PC input presence](ps5-pc-input-presence.md): the sibling
   report on the keyboard-and-mouse layer and the 204-entry source enum with recovered names.
+- [SDL3 attachment](ps5-input-sdl3-attachment.md): the implementation and verification.
 
 ## 1. Summary
 
@@ -35,8 +36,8 @@ section 2.
 
 The tree already replaces the platform backend: `tools/title-startup/installers/input/attach_ps5_input.py`
 retargets the 28 `scePad*`/`sceUserService*` call sites to `crates/sv-input` (SDL3). The keyboard
-imports are still served by the executing base. Section 8 compares that cut with the deeper ones
-this map makes possible.
+implementation also retargets the four `sceIme*` calls to that owner while preserving the original
+engine handler. Section 8 compares these cuts with deeper ones this map makes possible.
 
 ## 2. Platform backend (V)
 
