@@ -533,6 +533,30 @@ fn plan_linear(
 }
 
 impl TxdLayout {
+    /// Conservative readable spans needed by a complete mip, covering every array layer
+    /// or every occupied depth slab. Uses the SAME addressing as `visit_mip`: a 3D mip
+    /// shrinks its depth while the original allocation's per-slab chain stride stays fixed.
+    /// Tail mips may share a span; callers may read that block more than once.
+    pub fn source_mip_spans(&self, level: u32) -> Result<Vec<(usize, usize)>, &'static str> {
+        let mip = self.mips.get(level as usize).ok_or("startup TXD mip index out of range")?;
+        let slabs = (mip.extent[2] as usize).div_ceil(self.tile[2]);
+        let mut spans = Vec::new();
+        spans.try_reserve_exact(self.array_layers as usize * slabs)
+            .map_err(|_| "startup TXD source span allocation failed")?;
+        for layer in 0..self.array_layers as usize {
+            for slab in 0..slabs {
+                let offset = (layer + slab).checked_mul(self.source_layer_or_slab_stride)
+                    .and_then(|base| base.checked_add(mip.source_offset))
+                    .ok_or("startup TXD mip span offset overflow")?;
+                if offset.checked_add(mip.source_bytes).is_none_or(|end| end > self.source_bytes) {
+                    return Err("startup TXD mip span exceeds its allocation");
+                }
+                spans.push((offset, mip.source_bytes));
+            }
+        }
+        Ok(spans)
+    }
+
     /// Copy the selected mip into a tight ImageTarget payload. The caller
     /// provides the verified texture range beginning at its original relative
     /// source offset. 3D mips use layer range (0, 1) and pack the whole volume.

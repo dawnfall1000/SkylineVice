@@ -473,6 +473,11 @@ pub struct NativeImage {
     /// carry the identity swizzle: VUID-VkRenderingInfo-colorAttachmentCount-09479).
     pub attachment_route: AttachmentRoute,
     views: Mutex<Vec<vk::ImageView>>,
+    /// Streamed sampled views keyed by `first_mip`. A streamed view is always the suffix
+    /// `[first_mip, mips)` over all layers of an image whose format, layers and shape are
+    /// immutable, so `first_mip` identifies it. At most `mips` entries. Handles are owned by
+    /// `views` (created with `make_view`) and die with the image; this map only memoizes them.
+    streamed_sampled_views: Mutex<HashMap<u32, vk::ImageView>>,
     // Created before replacing the old generation. `views` owns the handle.
     standalone_color_view: Option<vk::ImageView>,
     placement: Option<BorrowedPlacement>,
@@ -632,6 +637,34 @@ pub fn streamed_state(image: usize, backing: usize) -> Option<StreamedState> {
     with_bank(image, |b| b.streamed.get(&backing).copied())
 }
 
+/// Registry-owned resources only; retired images held by upload/frame completion leases are
+/// deliberately not counted here. Pair with `sv_vkcore::vk_memory::stats(device)` after
+/// collecting every consuming lane to distinguish live resources from pooled free memory.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StreamedRegistryStats {
+    pub states: usize,
+    pub view_records: usize,
+    pub native_images: usize,
+    pub native_bytes: u64,
+    pub cached_suffix_views: usize,
+    pub placeholder_images: usize,
+}
+
+pub fn streamed_registry_stats(image: usize) -> StreamedRegistryStats {
+    let (mut stats, natives) = with_bank(image, |b| {
+        let natives: Vec<_> = b.streamed.keys().filter_map(|key| b.backings.get(key).cloned()).collect();
+        (StreamedRegistryStats { states: b.streamed.len(), view_records: b.streamed_views.len(),
+            native_images: natives.len(), placeholder_images: b.placeholders.len(), ..Default::default() }, natives)
+    });
+    // Never nest the registry and image-cache locks (lookup creates a view before updating
+    // its advisory state cache). This diagnostic snapshot need not be globally atomic.
+    for native in &natives {
+        stats.native_bytes = stats.native_bytes.saturating_add(native.image.memory.as_ref().map_or(0, |m| m.size()));
+        stats.cached_suffix_views += native.image.streamed_sampled_views.lock().unwrap().len();
+    }
+    stats
+}
+
 /// r167: the native backing of a streamed record for `desc`: the registered one when its
 /// description matches, else a fresh sampled-only image in `format` with the sampled `swizzle`
 /// (the TXD sampled mapping, `resolve_txd_sampled_view`); a description change in place retires
@@ -639,8 +672,14 @@ pub fn streamed_state(image: usize, backing: usize) -> Option<StreamedState> {
 pub(crate) fn streamed_backing_for(
     image: usize, backing: usize, desc: &Desc, format: vk::Format, swizzle: vk::ComponentMapping,
 ) -> Result<std::result::Result<(Arc<NativeBacking>, bool), String>> {
-    if let Some(native) = resolve_backing(image, backing) {
-        if native.desc == *desc && native.image.format == format && with_bank(image, |b| b.streamed.contains_key(&backing)) {
+    // One registry read: backing and state are judged together. Only a VALID streamed state
+    // may be reused; an invalid one (content withdrawn) retires and recreates the image so a
+    // new producer never overwrites an image an in-flight recording may still read.
+    let existing = with_bank(image, |b| {
+        b.backings.get(&backing).cloned().map(|n| (n, b.streamed.get(&backing).is_some_and(|s| s.valid)))
+    });
+    if let Some((native, valid)) = existing {
+        if valid && native.desc == *desc && native.image.format == format {
             return Ok(Ok((native, false)));
         }
         retire_backing(image, backing);
@@ -738,6 +777,7 @@ fn make_sampled_image_on_device(
             swizzle,
             attachment_route: AttachmentRoute::Identity,
             views: Mutex::new(Vec::new()),
+            streamed_sampled_views: Mutex::new(HashMap::new()),
             standalone_color_view: None,
             placement: None,
             frame_formats: None,
@@ -749,21 +789,58 @@ fn make_sampled_image_on_device(
 
 /// Publish (or update) a streamed backing and its state.
 pub(crate) fn streamed_publish(image: usize, backing: usize, native: Arc<NativeBacking>, state: StreamedState) {
-    with_bank(image, |b| {
-        b.backings.insert(backing, native);
+    let removed = with_bank(image, |b| {
+        let removed = b.backings.insert(backing, native);
         b.streamed.insert(backing, state);
+        removed
     });
+    // NativeImage::drop calls the reader tracker. Never destroy the last old lease while
+    // holding this registry lock (the same rule as retirement and the completion ledger).
+    drop(removed);
 }
 
-/// r172: the sampled view of a streamed backing over its resident, uploaded levels
-/// (`VkImageSubresourceRange` base = max(D, first uploaded level), count = mips - base, all
-/// layers). The never-written levels below it stay in VK_IMAGE_LAYOUT_UNDEFINED and are not
-/// reachable through this view (layout is per subresource; a descriptor's layout covers only
-/// the subresources accessible from its view). `None`: no native image, content invalid, or
-/// no resident uploaded level.
-pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk::ImageView, vk::Format, vk::ImageSubresourceRange)>> {
-    let Some(native) = resolve_backing(image, backing) else { return Ok(None) };
-    let Some(state) = streamed_state(image, backing) else { return Ok(None) };
+/// Atomically withdraw the content of a streamed backing: its `StreamedState` and native
+/// backing leave the registry together, but only when `backing` is a streamed backing (has
+/// a `StreamedState`); other backings are untouched. The `streamed_views` / `streamed_view_of`
+/// fallback registration is preserved so lookups keep resolving to the placeholder. In-flight
+/// recordings keep the old image through their `Arc` leases; the next producer
+/// (`streamed_backing_for`) allocates a fresh image instead of overwriting it. Never waits on
+/// the GPU. The removed `Arc` is dropped after the registry lock and the existing retirement
+/// observer is notified, as in `retire_backing`. Returns true when streamed content was removed.
+pub fn invalidate_streamed_content(image: usize, backing: usize) -> bool {
+    let (had_state, removed) = with_bank(image, |b| {
+        if b.streamed.remove(&backing).is_none() {
+            return (false, None);
+        }
+        // Withdraw every ordinary record aliasing this backing first, so ordinary lookups
+        // cannot keep resolving the old image. The backing stays in `b.backings` until all
+        // detaches are done: record drops then never release the last image under the lock.
+        let aliases: Vec<usize> = b.records.iter().filter(|(_, r)| r.backing == backing).map(|(&k, _)| k).collect();
+        for rec in aliases {
+            detach(b, image, rec, Detach::Orphan);
+        }
+        (true, b.backings.remove(&backing))
+    });
+    if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
+        retire(image, backing, native.image.image);
+    }
+    drop(removed);
+    had_state
+}
+
+/// Registry-coherent snapshot: the native backing and its state read in ONE registry closure.
+fn streamed_snapshot(image: usize, backing: usize) -> Option<(Arc<NativeBacking>, StreamedState)> {
+    with_bank(image, |b| Some((b.backings.get(&backing)?.clone(), *b.streamed.get(&backing)?)))
+}
+
+/// The sampled view of `native` over the levels `state` makes resident and uploaded, memoized
+/// per `first_mip` on the image (at most `mips` views per image, however often the resident
+/// range oscillates). Uses only the given snapshot and never re-resolves the registry for
+/// the lease; `state.view` is ignored as possibly stale and is refreshed afterwards only
+/// if the registered backing is still this one and its levels still match.
+fn streamed_view_for_snapshot(
+    image: usize, backing: usize, native: &Arc<NativeBacking>, state: &StreamedState,
+) -> Result<Option<(vk::ImageView, vk::ImageSubresourceRange)>> {
     let img = &native.image;
     let levels = state.sampled_levels(img.mips);
     if !state.valid || levels.is_empty() {
@@ -776,18 +853,46 @@ pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk:
         base_array_layer: 0,
         layer_count: img.layers,
     };
-    if state.view != vk::ImageView::null() {
-        return Ok(Some((state.view, img.format, range)));
-    }
     let Some(shape) = PlaceholderShape::of(&native.desc) else { return Ok(None) };
-    let r = ViewRange { view_type: shape.view_type(), first_mip: range.base_mip_level, mips: range.level_count, first_layer: 0, layers: img.layers };
-    let Some((view, _)) = make_view(img, r, Role::Sampled, None)? else { return Ok(None) };
-    streamed_update(image, backing, |s| {
-        if s.sampled_levels(img.mips) == levels {
-            s.view = view;
+    let view = {
+        // Create and cache under one lock: concurrent callers of the same suffix share a view.
+        let mut cache = img.streamed_sampled_views.lock().unwrap();
+        match cache.get(&levels.start) {
+            Some(&view) => view,
+            None => {
+                let r = ViewRange { view_type: shape.view_type(), first_mip: levels.start, mips: levels.end - levels.start, first_layer: 0, layers: img.layers };
+                let Some((view, _)) = make_view(img, r, Role::Sampled, None)? else { return Ok(None) };
+                cache.insert(levels.start, view);
+                view
+            }
+        }
+    };
+    with_bank(image, |b| {
+        if b.backings.get(&backing).is_some_and(|n| Arc::ptr_eq(n, native)) {
+            if let Some(s) = b.streamed.get_mut(&backing) {
+                if s.valid && s.sampled_levels(img.mips) == levels {
+                    s.view = view;
+                }
+            }
         }
     });
-    Ok(Some((view, img.format, range)))
+    Ok(Some((view, range)))
+}
+
+/// r172: the sampled view of a streamed backing over its resident, uploaded levels
+/// (`VkImageSubresourceRange` base = max(D, first uploaded level), count = mips - base, all
+/// layers). The never-written levels below it stay in VK_IMAGE_LAYOUT_UNDEFINED and are not
+/// reachable through this view (layout is per subresource; a descriptor's layout covers only
+/// the subresources accessible from its view). `None`: no native image, content invalid, or
+/// no resident uploaded level.
+///
+/// The result is a coherent snapshot of the native backing and its state taken in one registry
+/// read, but the raw handles carry NO ownership: nothing keeps the image alive after the call.
+/// A concurrent retirement may destroy it once the last lease drops. A consumer that records
+/// the view must hold the image lease, which only `streamed_binding` returns.
+pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk::ImageView, vk::Format, vk::ImageSubresourceRange)>> {
+    let Some((native, state)) = streamed_snapshot(image, backing) else { return Ok(None) };
+    Ok(streamed_view_for_snapshot(image, backing, &native, &state)?.map(|(view, range)| (view, native.image.format, range)))
 }
 
 // ------------------------------------------------ streamed texture consumers and placeholders
@@ -979,13 +1084,31 @@ pub(crate) fn streamed_binding_quiet(image: usize, record: usize) -> Result<Opti
     streamed_binding_impl(image, record, false)
 }
 
+/// Atomic lookup half: the view record entry plus the backing and state, all read in ONE
+/// registry closure (one generation).
+fn streamed_binding_snapshot(image: usize, record: usize) -> Option<(StreamedView, Option<(Arc<NativeBacking>, StreamedState)>)> {
+    with_bank(image, |b| {
+        let entry = b.streamed_views.get(&record).cloned()?;
+        let snapshot = b.backings.get(&entry.backing).cloned().zip(b.streamed.get(&entry.backing).copied());
+        Some((entry, snapshot))
+    })
+}
+
 fn streamed_binding_impl(image: usize, record: usize, log_placeholder: bool) -> Result<Option<StreamedBinding>> {
-    let Some(entry) = with_bank(image, |b| b.streamed_views.get(&record).cloned()) else { return Ok(None) };
+    let Some((entry, snapshot)) = streamed_binding_snapshot(image, record) else { return Ok(None) };
+    streamed_binding_finish(image, entry, snapshot, log_placeholder)
+}
+
+/// Finalization half: builds view, range and lease from exactly the given snapshot, with no
+/// further registry read for the real binding.
+fn streamed_binding_finish(
+    image: usize, entry: StreamedView, snapshot: Option<(Arc<NativeBacking>, StreamedState)>, log_placeholder: bool,
+) -> Result<Option<StreamedBinding>> {
     if entry.unserved.is_none() {
-        if let Some((view, format, range)) = streamed_sampled_view(image, entry.backing)? {
-            if let Some(native) = resolve_backing(image, entry.backing) {
+        if let Some((native, state)) = &snapshot {
+            if let Some((view, range)) = streamed_view_for_snapshot(image, entry.backing, native, state)? {
                 STREAMED_BINDS.fetch_add(1, Ordering::Relaxed);
-                return Ok(Some(StreamedBinding { view, format, image: native.image.clone(), range, placeholder: false, placeholder_reason: None }));
+                return Ok(Some(StreamedBinding { view, format: native.image.format, image: native.image.clone(), range, placeholder: false, placeholder_reason: None }));
             }
         }
     }
@@ -2028,6 +2151,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             swizzle,
             attachment_route: route,
             views: Mutex::new(Vec::new()),
+            streamed_sampled_views: Mutex::new(HashMap::new()),
             standalone_color_view: None,
             placement: None,
             frame_formats,
@@ -5826,6 +5950,10 @@ mod r78_scaleform_targets;
 #[cfg(all(test, feature = "fixture-support"))]
 #[path = "entity_assets_texture_tests.rs"]
 mod entity_assets_texture_tests;
+
+#[cfg(test)]
+#[path = "streamed_resource_tests.rs"]
+mod streamed_resource_tests;
 
 #[cfg(test)]
 mod aux_flag_tests {

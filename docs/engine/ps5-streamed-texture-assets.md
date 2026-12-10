@@ -1,5 +1,11 @@
 # Streamed world textures: native images, consumer lookup, placeholders
 
+> Historical upload coverage below describes the t7431 baseline. The resource-lifecycle
+> follow-up is [gameplay-resource-interface.md](gameplay-resource-interface.md): coherent leased
+> lookup, bounded suffix views, withdrawal of ordinary aliases, fresh image generations on
+> content publication, and full-allocation D=0 3D uploads. Streamed cubes, D>0 volumes and
+> format 0x0B remain unproved. New fixtures are compiled, not yet executed by integration/QA.
+
 How a world texture gets from the title's streaming pages into a Vulkan image, how a draw finds
 it, and what a draw gets when the texels cannot be served. Code: `crates/sv-prim/src/
 startup_streamed_texture.rs` (hook body), `startup_prim_texfamily.rs` (registry, placeholder
