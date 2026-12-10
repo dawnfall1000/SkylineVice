@@ -959,6 +959,8 @@ pub struct StreamedBinding {
     pub range: vk::ImageSubresourceRange,
     /// The checkerboard stands in for texels the native owner does not hold.
     pub placeholder: bool,
+    /// Loader-owned failure explanation; absent for a real resident binding.
+    pub placeholder_reason: Option<Arc<str>>,
 }
 
 /// Consumer lookup by engine object identity: `record` is the embedded sampled view record of
@@ -968,19 +970,29 @@ pub struct StreamedBinding {
 /// with one log line per texture. `None`: not a streamed view record, or no placeholder exists
 /// for the shape (the record stays a stock view for the caller).
 pub fn streamed_binding(image: usize, record: usize) -> Result<Option<StreamedBinding>> {
+    streamed_binding_impl(image, record, true)
+}
+
+/// The entity helper owns a bounded diagnostic budget. Do not also grow the
+/// legacy per-backing log set or emit a second line for its lookups.
+pub(crate) fn streamed_binding_quiet(image: usize, record: usize) -> Result<Option<StreamedBinding>> {
+    streamed_binding_impl(image, record, false)
+}
+
+fn streamed_binding_impl(image: usize, record: usize, log_placeholder: bool) -> Result<Option<StreamedBinding>> {
     let Some(entry) = with_bank(image, |b| b.streamed_views.get(&record).cloned()) else { return Ok(None) };
     if entry.unserved.is_none() {
         if let Some((view, format, range)) = streamed_sampled_view(image, entry.backing)? {
             if let Some(native) = resolve_backing(image, entry.backing) {
                 STREAMED_BINDS.fetch_add(1, Ordering::Relaxed);
-                return Ok(Some(StreamedBinding { view, format, image: native.image.clone(), range, placeholder: false }));
+                return Ok(Some(StreamedBinding { view, format, image: native.image.clone(), range, placeholder: false, placeholder_reason: None }));
             }
         }
     }
     let Some(shape) = PlaceholderShape::of(&entry.desc) else { return Ok(None) };
     let (placeholder, first) = with_bank(image, |b| {
         let p = b.placeholders.get(&shape).map(|p| (p.image.clone(), p.view));
-        let first = p.is_some() && b.placeholder_logged.insert(entry.backing);
+        let first = log_placeholder && p.is_some() && b.placeholder_logged.insert(entry.backing);
         (p, first)
     });
     let Some((native, view)) = placeholder else { return Ok(None) };
@@ -1006,7 +1018,10 @@ pub fn streamed_binding(image: usize, record: usize) -> Result<Option<StreamedBi
         base_array_layer: 0,
         layer_count: native.layers,
     };
-    Ok(Some(StreamedBinding { view, format: native.format, image: native, range, placeholder: true }))
+    Ok(Some(StreamedBinding {
+        view, format: native.format, image: native, range, placeholder: true,
+        placeholder_reason: Some(entry.unserved.unwrap_or_else(|| Arc::from("no resident uploaded level"))),
+    }))
 }
 
 /// Test-only: a streamed state without a native image (registry lifecycle tests are GPU-free).
