@@ -385,6 +385,9 @@ pub(crate) mod native_render_phase;
 #[path = "rt/startup_rt_scene_owner.rs"]
 pub(crate) mod startup_rt_scene_owner;
 #[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "rt/startup_rt_debug_view.rs"]
+pub(crate) mod startup_rt_debug_view;
+#[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "rt/startup_rt_scene_read.rs"]
 pub(crate) mod startup_rt_scene_read;
 #[cfg(all(windows, target_arch = "x86_64"))]

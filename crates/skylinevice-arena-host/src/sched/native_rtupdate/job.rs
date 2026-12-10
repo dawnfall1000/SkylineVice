@@ -23,7 +23,12 @@
 //! Not reproduced (logged once): `BindRenderPhaseDefaultState`, the weak hook, and every non-RT
 //! part of 032325E0. None of it runs today either: before this owner the dispatcher skipped the
 //! whole body as an unowned job. Instances (063F6350, prerequisite B1) and scene geometry
-//! (064060F0 inputs, B2) are not decoded, so the TLAS has no instances yet.
+//! (064060F0 inputs, B2) are not decoded, so the TLAS has no engine instances yet.
+//!
+//! - **RU-03 publish** (E7): the recorded TLAS and its tables become the frame's `RtSceneView`
+//!   for trace consumers; a frame whose stage does not record has no view. With
+//!   `SKYLINEVICE_RT_DEBUG_TRACE=1` the diagnostic `RT-DBG` trace is the first consumer
+//!   (`startup_rt_debug_view`), recorded right after the TLAS build.
 //!
 //! No title renderer function runs, `PsrProgramsReady` is never set, and nothing is written to
 //! the engine's lane slots. An RT-stage problem never fails the job: it is logged and the frame
@@ -83,7 +88,8 @@ fn forced() -> bool {
         if forced {
             eprintln!("SkylineVice RT scene: SKYLINEVICE_RT_STAGE=force, the RT stage runs for any scene record (RT knob and queue gates ignored)");
         }
-        forced
+        // The debug view needs a recorded scene to look at (it logs its own line).
+        forced || crate::startup_rt_debug_view::armed()
     })
 }
 
@@ -192,6 +198,7 @@ impl NativeJob for RtUpdateJob {
         let selected = match recording {
             Some(recording) => ctx.select_range(RT_UPDATE_RANGE).map(|()| Some(recording.key())),
             None => {
+                crate::startup_rt_scene_owner::unpublish();
                 log_once("no-recording", || {
                     "job 37/78: the regular frame owner has no recording available; the RT stage is skipped for such frames".into()
                 });
@@ -206,9 +213,12 @@ impl NativeJob for RtUpdateJob {
                         stats.blas_built, stats.blas_reused, stats.tlas_bytes, stats.instances
                     )
                 }),
-                Ok(Some(Recorded::AlreadyRecorded)) | Ok(None) => {}
+                Ok(Some(Recorded::AlreadyRecorded)) => {}
+                // Gated off or no ray tracing: consumers of this frame see no scene.
+                Ok(None) => crate::startup_rt_scene_owner::unpublish(),
                 // Never a job failure: the frame goes on without RT work.
                 Err(error) => {
+                    crate::startup_rt_scene_owner::unpublish();
                     let text = format!("{error:#}");
                     let key = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3));
                     sv_core::startup_guard_log::observe_once("rt scene stage", key, || {

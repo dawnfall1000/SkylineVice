@@ -1,0 +1,6 @@
+# shader	target-env	source fnv1a64 (CR stripped)	spirv fnv1a64 -- written by tools/shaders/rt_shaders.py
+bvh8_rayquery.comp	vulkan1.2	4e8a82a9e1a59e4c	e21a5c6b21bf8c50
+rt_debug_rays.comp	vulkan1.2	ce5d9ec83718c446	c1b0ada647bac609
+sr_denoise_bilateral.comp	vulkan1.3	6151301631c083e0	bff2f7455eb2d22b
+sr_node_test_oracle.comp	vulkan1.3	85eafa0905ee96c0	124bae78dde0124f
+sr_trace_rayquery.comp	vulkan1.3	badb59e5758769e2	2e387961b23cb72e

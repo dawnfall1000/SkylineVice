@@ -157,6 +157,11 @@ impl SceneCollector {
         Ok(id)
     }
 
+    /// Instances pushed in the frame being collected.
+    pub fn instance_count(&self) -> usize {
+        self.instances.len()
+    }
+
     pub fn count_skip(&mut self, why: Skip) {
         *self.skipped.entry(why).or_default() += 1;
         *self.frame_skipped.entry(why).or_default() += 1;
