@@ -22,11 +22,7 @@ import sys
 from pathlib import Path
 
 import installers.frame.attach_ps5_frame_graph_jobs as m
-from installers.symbols import ANYPS5_TLS_INDEX_RVA, sym
-
-
-def symbols_tls():
-    return ANYPS5_TLS_INDEX_RVA
+from installers.symbols import sym
 
 SCENE, IAT = 0x10010000, 0x10020000
 PE = 0x10000
@@ -89,18 +85,15 @@ def attached(baseline):
         got = read(elf + PE, len(raw) // 2)
         assert got[0] == 0xE9 and got[5:] == b"\x90" * (len(raw) // 2 - 5), f"attached {elf:08X}: {got.hex()}"
     assert m.tail_hook(stock_read)[0] == 0x0A3E9D68 + PE
-    # Prologue: the stock PE holds the converter TLS shim jmp; the staged PE jumps to our thunk,
-    # whose stock arm jumps to that same shim.
-    kind, shim = m.prologue_stock(stock_read)
-    assert kind == "shim", kind
+    # Prologue: the stage audit wants stock ELF bytes at every retarget; 08BD1FE9 is stock in the
+    # stock PE (08BD1FD1 holds the converter TLS shim jmp) and retargeted in the staged PE.
     site = m.PROLOGUE[0] + PE
-    got = read(site, 9)
-    assert got[0] == 0xE9 and got[5:] == b"\x90" * 4, got.hex()
-    thunk = site + 5 + struct.unpack_from("<i", got, 1)[0]
-    assert thunk != shim
-    code = read(thunk, 0x400)
-    targets = rel_targets(code, thunk)
-    assert shim in targets and m.DISPATCH[0] + PE in targets, "prologue thunk: stock shim + dispatch"
+    assert stock_read(site, 7) == bytes.fromhex(m.PROLOGUE[1])
+    assert stock_read(m.PROLOGUE[0] - 0x18 + PE, 1) == b"\xe9", "08BD1FD1 converter shim jmp (untouched)"
+    got = read(site, 7)
+    assert got[0] == 0xE9 and got[5:] == b"\x90" * 2, got.hex()
+    assert read(m.PROLOGUE[0] - 0x18 + PE, 9) == stock_read(m.PROLOGUE[0] - 0x18 + PE, 9)
+    assert m.prologue_hook(stock_read)[0] == 0x0A3E9D68 + PE
     for name in m.EXPORTS:
         assert name + b"\0" in staged, name
     print("attached PE: all five consumer windows retargeted; exports imported")
@@ -126,20 +119,24 @@ def main(path, baseline=None):
     assert rd(0x08BD1BC7, 5) == bytes.fromhex("418b44241c")      # mov eax,[r12+1Ch] (type)
     assert rd(0x08BD1BCC, 7) == bytes.fromhex("488b8930050000")  # mov rcx,[rcx+530h] (type table)
     assert m.FANOUT[0] == 0x08BD1BD3 and m.DISPATCH[0] == 0x08BD23B0
-    # 2b. Per-job context prologue (r403): 08BD1FD1 window, context load, null test and the
-    #     first context store the native path must skip; rbx/r14/rax as 08BD23B0 sees them.
-    assert m.PROLOGUE[0] == 0x08BD1FD1 and m.PROLOGUE_RESUME == 0x08BD1FDA
-    assert rd(m.PROLOGUE[0], 9) == bytes.fromhex(m.PROLOGUE[1])        # mov rax,fs:[0]
-    assert rd(0x08BD1FDA, 8) == bytes.fromhex("48833d867d810100")      # cmp [0A3E9D68],0
-    assert rd(0x08BD1FE2, 7) == bytes.fromhex("488d1df7fb7f05")         # lea rbx,[0E3D1BE0]
+    # 2b. Per-job context prologue (r403): cut at 08BD1FE9 after the converter TLS shim; context
+    #     load, null test and the first context store the native path must skip.
+    assert m.PROLOGUE[0] == 0x08BD1FE9 and sym("RenderJobWorkerContextPrologue") == 0x08BD1FD1
+    assert rd(0x08BD1FD1, 9) == bytes.fromhex("64488b042500000000")      # mov rax,fs:[0] (shim in PE)
+    assert rd(0x08BD1FDA, 8) == bytes.fromhex(m.PROLOGUE_HOOK_CMP[1])    # cmp [0A3E9D68],0
+    assert m.PROLOGUE_HOOK_CMP[0] == 0x08BD1FDA and 0x08BD1FE2 + 0x01817D86 == 0x0A3E9D68
+    assert rd(0x08BD1FE2, 7) == bytes.fromhex("488d1df7fb7f05")         # lea rbx,[0E3D1BE0] (flags kept)
     assert 0x08BD1FE9 + struct.unpack("<i", bytes.fromhex("f7fb7f05"))[0] == m.SLOT_TABLE
-    assert rd(0x08BD1FE9, 7) == bytes.fromhex("4c8bb0d8ffffff")         # mov r14,[rax-28h]
+    assert rd(m.PROLOGUE[0], 7) == bytes.fromhex(m.PROLOGUE[1])         # mov r14,[rax-28h]
+    assert rd(0x08BD1FF0, 7) == bytes.fromhex("7409e809e042f7")         # je 1FFB; call <weak>
+    assert m.PROLOGUE_HOOK_CALL[0] == 0x08BD1FF0
     assert rd(0x08BD200B, 3) == bytes.fromhex("4d85f6")                 # test r14,r14
     assert rd(0x08BD2177, 7) == bytes.fromhex("4588be67900400")         # mov [r14+49067h],r15b (r396b fault)
     assert rd(0x08BD2370, 9) == bytes.fromhex("64488b042500000000")     # TLS -0x410/-0x40C/-0x408
     assert rd(0x08BD2379, 10) == bytes.fromhex("c780f0fbffff00000000")
     assert rd(0x08BD23A5, 11) == bytes.fromhex("48c780e0ffffff00000000")  # TLS -0x20 = 0
-    assert m.prologue_stock(lambda rva, n: rd(rva - PE, n)) == ("elf", None)
+    cell, weak = m.prologue_hook(lambda rva, n: rd(rva - PE, n))
+    assert cell == 0x0A3E9D68 + PE and weak == 0x08BD1FF7 + 0xF742E009 - (1 << 32) + PE
 
     # 2c. Context-only spans skipped when armed (r403 follow-up); pin every call they contain.
     def call_at(va):
@@ -236,44 +233,29 @@ def main(path, baseline=None):
         targets = rel_targets(code, patches[site])
         assert targets >= {window[2] + PE, site + 6}, hex(site)
         assert bytes.fromhex("f60001") in code and bytes.fromhex("f645a0010f84") in code
-    # Prologue thunk: bit-0 gate, native arm enters the dispatch cut with r14/rbx/rax as
-    # stock, stock arm replays mov rax,fs:[0] and resumes at 08BD1FDA.
+    # Prologue thunk (08BD1FE9): bit-0 gate; native arm replicates the 08BD1FDA/1FF2 weak hook,
+    # then enters the dispatch cut with r14/rbx/rax as stock; stock arm replays mov r14,[rax-28h]
+    # and resumes at the je 08BD1FF0 (flags of the weak-hook compare restored by _RESTORE).
     site = m.PROLOGUE[0] + PE
     code = span(site)
     targets = rel_targets(code, patches[site])
-    assert m.DISPATCH[0] + PE in targets and m.PROLOGUE_RESUME + PE in targets
+    assert m.DISPATCH[0] + PE in targets and m.PROLOGUE_STOCK_RESUME + PE in targets
+    assert m.PROLOGUE_STOCK_RESUME == 0x08BD1FF0
     assert m.FANOUT_INLINE + PE not in targets and m.DISPATCH_RESUME + PE not in targets
     assert bytes.fromhex("f60001") in code, "armed test is bit 0 only (observe runs stock)"
-    assert bytes.fromhex(m.PROLOGUE[1]) in code, "stock replay"
-    assert bytes.fromhex("4c8bb0d8ffffff") in code, "r14 = [fs:0]-0x28"
-    assert bytes.fromhex("65488b042558000000") in code, "guest fs base as the shim computes it"
+    stock = code.rindex(bytes.fromhex(m.PROLOGUE[1]) + b"\xe9")
+    assert patches[site] + stock + 12 + struct.unpack_from("<i", code, stock + 8)[0] == m.PROLOGUE_STOCK_RESUME + PE
+    assert code.count(bytes.fromhex("4c8bb0d8ffffff")) == 2, "native r14 load + stock replay"
+    assert bytes.fromhex("65488b042558000000") in code, "guest fs base recomputed after the hook call"
     lea = code.index(bytes.fromhex("488d1d"))
     assert patches[site] + lea + 7 + struct.unpack_from("<i", code, lea + 3)[0] == m.SLOT_TABLE + PE
     assert code.count(bytes.fromhex("0f0b")) >= 1, "named stop"
-    # Shim classification on a synthetic staged image.
-    shim_rva = 0x0FAFB65C
-    stub = bytearray(m._SHIM_HEAD + b"\0" * 4 + m._SHIM_BODY + b"\0" * 4)
-    struct.pack_into("<i", stub, 8, symbols_tls() - (shim_rva + 12))
-    struct.pack_into("<i", stub, 42, m.PROLOGUE_RESUME + PE - (shim_rva + 46))
-    jmp = b"\xe9" + struct.pack("<i", shim_rva - (site + 5)) + b"\x90" * 4
-
-    def staged(rva, n):
-        if rva == site:
-            return jmp[:n]
-        if rva == shim_rva:
-            return bytes(stub[:n])
-        return read_pe(rva, n)
-    assert m.prologue_stock(staged) == ("shim", shim_rva)
-    bad = bytearray(stub)
-    struct.pack_into("<i", bad, 42, 0)
-    try:
-        m.prologue_stock(lambda rva, n: bytes(bad[:n]) if rva == shim_rva else staged(rva, n))
-        raise AssertionError("shim returning elsewhere accepted")
-    except ValueError:
-        pass
-    code2 = m.emit_prologue(SCENE, {k: IAT + 8 * i for i, k in enumerate(("enabled", "dispatch", "prologue"))},
-                            jmp.hex(), shim_rva)
-    assert shim_rva in rel_targets(code2, SCENE), "stock arm jumps to the converter shim"
+    cell, weak = m.prologue_hook(read_pe)
+    assert cell == 0x0A3E9D68 + PE and weak in targets
+    cmp = code.index(bytes.fromhex("48833d"))
+    assert patches[site] + cmp + 8 + struct.unpack_from("<i", code, cmp + 3)[0] == cell
+    assert code[cmp + 7:cmp + 10] == bytes.fromhex("007405") and code[cmp + 10] == 0xE8
+    assert cmp < code.index(bytes.fromhex("65488b042558000000")) < lea, "hook, then fs base, r14, rbx"
     # All IAT slots are referenced RIP-relative from the thunks.
     for name, slot in iats.items():
         found = False
