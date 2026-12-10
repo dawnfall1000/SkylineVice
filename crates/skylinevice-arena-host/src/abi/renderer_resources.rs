@@ -43,7 +43,6 @@ impl PoolResources for ArenaResources {
             eprintln!("SkylineVice release engine completion timelines: {error:#}");
         }
         crate::startup_arena_composition::retire_prim_owners(device);
-        crate::startup_row180_ph_g5::retire_device();
         self.scheduler.row180_g5_slices.retire();
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.scheduler.row180_compute_graph.clear();

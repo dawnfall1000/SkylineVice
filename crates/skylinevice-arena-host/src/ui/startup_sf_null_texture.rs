@@ -1,130 +1,105 @@
-//! r124: the texture inputs of a Scaleform draw on the null-context route.
+//! r124 / r295 / r321: the texture inputs of a Scaleform draw on the null-context route.
 //!
 //! With `[HAL+9BA0] == 0` the live-context capture (`capture_selection`) records
 //! nothing and stock's publication of the sampled plane into the legacy context
 //! slot table (`01A22D20` block B) is skipped by the r122 guard. The same engine
-//! inputs are recorded here, where stock produces them:
+//! inputs are recorded where stock produces them, at the primitive itself:
 //!
-//! * op 4 (`01A204F2`, the call of `PrepareRetailUiTextureBinding 01A22D20`,
-//!   RDI = wrapper, RSI = first slot): the fill (`[frame-0xF8]`, wrapper at
-//!   `+0x20`, sampler control u16 at `+0x18`), the plane count byte
-//!   `[wrapper+0x45]` and the authored slot words `u16 [wrapper+0x98+2*(first+p)]`
-//!   for `first + p <= 3` (`01A204E5` stores the word just before the call; stock
-//!   zeroes the qword at `01A22FCD` before returning, so they are read here).
-//! * guard B / C of `01A22D20` (null-context path, `skylinevice_sf_texture_plane`):
-//!   the value stock would publish into `[ctx+0x40+slot*8]`: R12 = the plane's
-//!   sampled view record (direct `[[rec]+0x28]` or the lazily resolved
-//!   `01A22F5C..01A22FC8` result, which stock never stores back in the wrapper),
-//!   RBX = slot word, R14 = plane index; C records a cleared slot.
-//! * op 9 (`01A204F7`, the completed bind): closes the fill bind.
+//! * op 15, the entry of `BindRetailScaleformTexturePlanes 01A22D20` (RDI =
+//!   wrapper, ESI = first slot), for **every** caller: the fill bind `01A204F2`,
+//!   the secondary bind `01A21919`, the fill object's vslot 3 (`01A217AD` ->
+//!   `BindRetailScaleformTextureFill 01A1F850` -> `01A1F8F3` / `01A1F99A`) and the
+//!   other direct callers. Recorded: the plane count byte `[wrapper+0x45]` and the
+//!   authored slot words `u16 [wrapper+0x98+2*(first+p)]` for `first + p <= 3`.
+//!   Since r321 this bind window only drives logging.
+//! * guard B / C of `01A22D20` (null legacy context, `skylinevice_sf_texture_plane`):
+//!   R12 = the plane's sampled view record stock would publish into
+//!   `[ctx+0x40+slot*8]`, whichever way stock found it: a static plane
+//!   (`[[entry]+0x28]`, `01A22E17`) or a dynamic one, the first nonzero result of
+//!   the manager's providers (`01A22F5C..01A22FC8`, e.g. `0523EB20` for the scene
+//!   depth). RBX = slot word, R14 = plane index; C reports a cleared slot.
 //!
-//! r249: the HAL's secondary texture, the second `01A22D20` call of `01A1FFA0`:
+//! r321 (G2): stock's context slot `ctx+0x40+8*(word>>2)` is per thread (the
+//! context is `fs:[0]-0x28`) and persists across draws until a later bind stores
+//! another record into it (01A22D20.c:331-335) or clears it (:346-350); a word of 0
+//! touches nothing (:329, :344). [`SlotTable`] mirrors that table per thread from
+//! every guard B / C report and is never discarded at a submit. A draw resolves
+//! each table-B slot of its pass from it: a published record goes to its native
+//! owner (generation-checked at use; a retired owner stays a named refusal), a
+//! slot stock cleared and a slot never published both bind the shared zero image
+//! (stock reads a null T#, i.e. zeros) and are logged once.
 //!
-//! * op 13 (`01A21919`, block `01A21896..01A21961`): RDI = wrapper
-//!   `[HAL+9B98]` (the block is skipped when it is null, `01A218A1`), RSI = first
-//!   slot `movsx [[[HAL+2570]+10]+0E6]` (bounds-checked at `01A218C4`), slot word
-//!   stored at `01A2190C`; sampler control u16 `[[[frame-0x128]+0x18]+0x18]`.
-//! * op 14 (`01A2191E`, the completed secondary bind).
-//!
-//! Order inside one batch of `01A1FFA0` (ELF): the per-batch flags R13D are
-//! reloaded from `[HAL+214]` at `01A2008F`; for technique R15D == 6 with
-//! `[fill+0x38]` bit 0 (`01A202EE..01A202F8`) and `(R13D & 0x93) | R11D == 0`
-//! (`01A2186A..01A2187E`) bit 8 is set; the material call (`01A2043B`) and the
-//! fill bind (`01A204F2`, only when `[fill+0x20] != 0`, `01A2047B`) run first; the
-//! secondary bind runs later from `01A20C99 bt r13d,8 -> 01A21896` and returns to
-//! `01A20CA4`, before the constants (op 0 `01A20D6F`) and the submit (op 5). Both
-//! binds store the derived sampler dword into the same `[HAL+9B50]`
-//! (`01A20549` / `01A2194D`, count 2 at `[HAL+9B60]`): the secondary's overwrites
-//! the fill's, so the draw-uniform sampler index the PS receives is the last
-//! bind's. The record of one batch is the fill bind, optionally followed by the
-//! secondary bind; op 5 consumes it.
-//!
-//! Pairing: plane events go to the open (begun, not completed) bind and must
-//! carry its wrapper and the begin-time word of that plane. The draw (op 5)
-//! takes the record of its own 01A1FFA0 frame and HAL.
+//! The draw-uniform user words are not a bind input: every bind route stores its
+//! bank sampler id into `[HAL+9B50+4*i]` and the count into `[HAL+9B60]`
+//! (`01A20549`, `01A2194D`, `08CF5660`), and the draw copies them to the pass value
+//! base (01A1FFA0.c:1562-1637). Plans that index the sampler bank resolve the bank
+//! of `[[HAL+2560]+9E80]` ([`SamplerBank`]); no other plan touches it (G4).
 
-use std::cell::RefCell;
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
 
+use crate::startup_reader_chokes::{ImageRole, Lease, NativeBinding};
 use crate::startup_reader_draws::{SlotKey, Table};
+use sv_prim::bind_tables::{Domain, entries::bind_ui_plane};
 
 /// Plane words the stock loop can read (`first + p <= 3`, `01A22E22`).
 const WORDS: usize = 4;
-/// `[HAL+9B98]`: the HAL's secondary texture wrapper (`01A21896`).
-pub(crate) const HAL_SECONDARY: usize = 0x9B98;
-
-/// Which `01A22D20` call of `01A1FFA0` opened a bind.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Site {
-    /// `01A204F2` (op 4 / op 9): the fill's texture.
-    #[default]
-    Fill,
-    /// `01A21919` (op 13 / op 14): the HAL's `[HAL+9B98]` texture.
-    Secondary,
-}
-
-impl Site {
-    fn ops(self) -> &'static str {
-        match self {
-            Site::Fill => "op 4 at 01A204F2",
-            Site::Secondary => "op 13 at 01A21919",
-        }
-    }
-}
+/// Binds kept on one thread between two submits (oldest dropped first; logging only).
+const MAX_BINDS: usize = 64;
+/// `[HAL+9B50]`: the first user word the binds store (a bank sampler id).
+pub(crate) const HAL_SAMPLER_WORD: usize = 0x9B50;
+/// `[HAL+9B60]`: how many words from `[HAL+9B50]` the draw publishes.
+pub(crate) const HAL_WORD_COUNT: usize = 0x9B60;
+/// The 16-dword user-data mirror bounds what a draw can publish.
+const MAX_USER_WORDS: u32 = 16;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct NullBind {
-    pub site: Site,
-    pub hal: usize,
-    pub frame: usize,
     pub wrapper: usize,
     pub first: u32,
     pub planes: u8,
     /// Slot word of plane p (0 when `first + p > 3`).
     pub words: [u16; WORDS],
-    /// Where the engine holds this bind's wrapper (`fill+0x20` / `HAL+9B98`).
-    pub owner_at: usize,
-    /// Where the engine holds this bind's sampler control u16.
-    pub control_at: usize,
-    pub control: u16,
     /// Guard B: (plane index, sampled view record, slot word).
     pub published: Vec<(u32, usize, u16)>,
-    /// Guard C: (plane index, slot word) cleared (null plane).
+    /// Guard C: (plane index, slot word) cleared (no record).
     pub cleared: Vec<(u32, u16)>,
-    pub completed: bool,
-    /// A named refusal detected while recording (kept for the draw).
+    /// A recording inconsistency (logged once at the next submit).
     pub fault: Option<String>,
 }
 
-/// The texture binds of one batch: the fill bind, optionally followed by the
-/// secondary bind (ELF order, see the module doc).
+/// The binds recorded on this thread since the previous submit, in stock order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct NullDraw {
-    pub hal: usize,
-    pub frame: usize,
     pub binds: Vec<NullBind>,
-    pub fault: Option<String>,
+    /// Oldest binds dropped because no submit consumed them (`MAX_BINDS`).
+    pub dropped: usize,
+    /// Plane reports whose wrapper has no recorded bind.
+    pub orphans: Vec<String>,
 }
 
 thread_local! {
-    static PENDING: RefCell<Option<NullDraw>> = const { RefCell::new(None) };
+    static PENDING: RefCell<NullDraw> = RefCell::new(NullDraw::default());
+    /// r321: this thread's mirror of the console slot table `ctx+0x40+8*slot`.
+    static SLOTS: RefCell<SlotTable<Option<super::SampledPlane>>> = RefCell::new(SlotTable::default());
 }
 
 /// Guest reads (tests use a map).
 pub(crate) trait Mem {
-    fn u64(&self, at: usize) -> usize;
     fn u16(&self, at: usize) -> u16;
     fn u8(&self, at: usize) -> u8;
 }
 
 pub(crate) struct Raw;
 impl Mem for Raw {
-    fn u64(&self, at: usize) -> usize {
-        // SAFETY: addresses from the live synchronous 01A1FFA0 frame.
-        unsafe { (at as *const usize).read_unaligned() }
-    }
     fn u16(&self, at: usize) -> u16 {
+        // SAFETY: addresses from the live synchronous 01A22D20 call.
         unsafe { (at as *const u16).read_unaligned() }
     }
     fn u8(&self, at: usize) -> u8 {
@@ -132,68 +107,34 @@ impl Mem for Raw {
     }
 }
 
-fn read_words(mem: &impl Mem, bind: &mut NullBind) {
-    bind.planes = mem.u8(bind.wrapper + 0x45);
+/// Op 15 at the entry of 01A22D20: the wrapper's planes and authored words.
+pub(crate) fn begin(mem: &impl Mem, wrapper: usize, first: u32) -> NullBind {
+    let mut bind = NullBind { wrapper, first, ..Default::default() };
+    if wrapper == 0 {
+        bind.fault = Some("01A22D20 entered with a null texture wrapper".into());
+        return bind;
+    }
+    bind.planes = mem.u8(wrapper + 0x45);
     for p in 0..usize::from(bind.planes).min(WORDS) {
-        let slot = bind.first as usize + p;
+        let slot = first as usize + p;
         if slot < WORDS {
-            bind.words[p] = mem.u16(bind.wrapper + 0x98 + 2 * slot);
+            bind.words[p] = mem.u16(wrapper + 0x98 + 2 * slot);
         }
     }
-}
-
-/// Op 4 at entry: start a fill bind for the null-context HAL of `frame`.
-pub(crate) fn begin(mem: &impl Mem, hal: usize, frame: usize, wrapper: usize, first: u32) -> NullBind {
-    let fill = mem.u64(frame - 0xF8);
-    let mut bind = NullBind { site: Site::Fill, hal, frame, wrapper, first, ..Default::default() };
-    if wrapper == 0 || fill == 0 || mem.u64(fill + 0x20) != wrapper {
-        bind.fault = Some(format!("texture wrapper {wrapper:#x} is not the fill's (fill {fill:#x})"));
-        return bind;
-    }
-    bind.owner_at = fill + 0x20;
-    bind.control_at = fill + 0x18;
-    bind.control = mem.u16(bind.control_at);
-    read_words(mem, &mut bind);
-    bind
-}
-
-/// Op 13 at entry (`01A21919`): start the secondary bind of `[HAL+9B98]`.
-/// Sampler control: `R15W = word [[[frame-0x128]+0x18]+0x18]` (`01A218D2..01A218F0`).
-pub(crate) fn begin_secondary(mem: &impl Mem, hal: usize, frame: usize, wrapper: usize, first: u32) -> NullBind {
-    let mut bind = NullBind { site: Site::Secondary, hal, frame, wrapper, first, ..Default::default() };
-    let owner = mem.u64(hal + HAL_SECONDARY);
-    if wrapper == 0 || owner != wrapper {
-        bind.fault = Some(format!("secondary texture wrapper {wrapper:#x} is not [HAL+9B98] ({owner:#x})"));
-        return bind;
-    }
-    let material = mem.u64(frame - 0x128);
-    let record = if material == 0 { 0 } else { mem.u64(material + 0x18) };
-    if record == 0 {
-        bind.fault = Some(format!("secondary bind without its sampler-control record ([frame-0x128] {material:#x})"));
-        return bind;
-    }
-    bind.owner_at = hal + HAL_SECONDARY;
-    bind.control_at = record + 0x18;
-    bind.control = mem.u16(bind.control_at);
-    read_words(mem, &mut bind);
     bind
 }
 
 impl NullBind {
     /// Guard B (`kind` 1, plane record) or C (`kind` 2, cleared) of 01A22D20.
-    pub(crate) fn plane(&mut self, kind: u32, wrapper: usize, record: usize, word: u16, index: u32) {
+    pub(crate) fn plane(&mut self, kind: u32, record: usize, word: u16, index: u32) {
         if self.fault.is_some() {
             return;
         }
         let expected = self.words.get(index as usize).copied();
-        if wrapper != self.wrapper || self.completed || expected != Some(word) {
+        if expected != Some(word) {
             self.fault = Some(format!(
-                "01A22D20 plane {index} (wrapper {wrapper:#x}, word {word:#x}) does not pair with the {} bind \
-                 (wrapper {:#x}, words {:#x?}, completed {})",
-                self.site.ops(),
-                self.wrapper,
-                self.words,
-                self.completed
+                "01A22D20 plane {index} word {word:#x} does not pair with the entry words {:#x?} of wrapper {:#x}",
+                self.words, self.wrapper
             ));
             return;
         }
@@ -204,278 +145,466 @@ impl NullBind {
         }
     }
 
-    /// Op 9 / op 14: the bind of `wrapper` completed.
-    pub(crate) fn complete(&mut self, wrapper: usize) {
-        if self.fault.is_none() && wrapper != self.wrapper {
-            self.fault = Some(format!("completed bind of {wrapper:#x} is not the recorded {:#x}", self.wrapper));
-        }
-        self.completed = true;
-    }
-
     fn describe(&self) -> String {
-        format!(
-            "{} wrapper {:#x} first {} planes {} words {:#x?} control {:#x}",
-            self.site.ops(),
-            self.wrapper,
-            self.first,
-            self.planes,
-            self.words,
-            self.control
-        )
+        format!("wrapper {:#x} first {} planes {} words {:#x?}", self.wrapper, self.first, self.planes, self.words)
     }
 
-    /// This bind's single published plane: (record, word).
-    fn plane_of(&self) -> Result<(usize, u16)> {
-        let at = || self.describe();
-        if let Some(fault) = &self.fault {
-            bail!("Scaleform null-context texture bind refused: {fault} ({})", at());
-        }
-        ensure!(self.completed, "Scaleform null-context texture bind did not complete ({})", at());
-        let nonzero: Vec<u16> = self.words.iter().copied().filter(|&w| w != 0).collect();
-        ensure!(
-            nonzero.len() == 1,
-            "Scaleform null-context texture bind has {} planes with slot words {nonzero:#x?} (single plane only; multi-plane is the video path) ({})",
-            nonzero.len(),
-            at()
-        );
-        let word = nonzero[0];
-        let [(index, record, published_word)] = self.published.as_slice() else {
-            bail!("Scaleform null-context texture bind published {:x?} (cleared {:x?}); one plane record expected ({})", self.published, self.cleared, at());
-        };
-        ensure!(*published_word == word && *record != 0, "Scaleform plane {index} record {record:#x} word {published_word:#x} ({})", at());
-        Ok((*record, word))
+    fn names_any(&self, slots: &[u16]) -> bool {
+        self.words.iter().take(usize::from(self.planes).min(WORDS)).any(|&w| w != 0 && slots.contains(&(w >> 2)))
     }
-
-    /// The single published plane for the pass's one table-B slot: (key, record, word).
-    pub(crate) fn select(&self, slots: &[SlotKey]) -> Result<(SlotKey, usize, u16)> {
-        let (record, word) = self.plane_of()?;
-        let b: Vec<SlotKey> = slots.iter().filter(|k| k.table == Table::B).copied().collect();
-        let [key] = b.as_slice() else {
-            bail!("Scaleform pass table-B slots {b:?} for word {word:#x}: exactly one expected ({})", self.describe());
-        };
-        slot_of(word, key, record, &self.describe())?;
-        Ok((*key, record, word))
-    }
-}
-
-/// The slot word names the table-B slot `word >> 2` (the mapping of the single path).
-fn slot_of(word: u16, key: &SlotKey, record: usize, at: &str) -> Result<()> {
-    ensure!(
-        key.slot == word >> 2,
-        "Scaleform slot mismatch: word {word:#x} names slot {:#x}, the pass samples {key:?} (record {record:#x}) ({at})",
-        word >> 2
-    );
-    Ok(())
 }
 
 impl NullDraw {
-    fn of(bind: NullBind) -> Self {
-        Self { hal: bind.hal, frame: bind.frame, binds: vec![bind], fault: None }
-    }
-
-    fn open(&mut self) -> Option<&mut NullBind> {
-        self.binds.last_mut().filter(|b| !b.completed)
-    }
-
-    /// Guard B/C: the open bind takes the event; its wrapper must match.
-    pub(crate) fn plane(&mut self, kind: u32, wrapper: usize, record: usize, word: u16, index: u32) {
-        if self.fault.is_some() {
-            return;
-        }
-        match self.open() {
-            Some(bind) => bind.plane(kind, wrapper, record, word, index),
-            None => {
-                self.fault = Some(format!(
-                    "01A22D20 plane {index} (wrapper {wrapper:#x}, word {word:#x}) outside an open bind (binds {:?})",
-                    self.binds.iter().map(|b| (b.site, b.wrapper)).collect::<Vec<_>>()
-                ))
-            }
-        }
-    }
-
-    /// Op 13: the secondary bind follows the completed fill bind of this batch.
-    pub(crate) fn secondary(&mut self, bind: NullBind) {
-        let order_ok = matches!(self.binds.as_slice(), [fill] if fill.site == Site::Fill && fill.completed);
-        if self.fault.is_none() && !order_ok {
-            self.fault = Some(format!(
-                "secondary bind at 01A21919 (wrapper {:#x}) does not follow one completed fill bind (binds {:?})",
-                bind.wrapper,
-                self.binds.iter().map(|b| (b.site, b.wrapper, b.completed)).collect::<Vec<_>>()
-            ));
+    /// Op 15: one more bind in stock order.
+    pub(crate) fn push(&mut self, bind: NullBind) {
+        if self.binds.len() >= MAX_BINDS {
+            self.binds.remove(0);
+            self.dropped += 1;
         }
         self.binds.push(bind);
     }
 
-    /// Op 9 (`Site::Fill`) / op 14 (`Site::Secondary`).
-    pub(crate) fn complete(&mut self, site: Site, wrapper: usize) {
-        match self.binds.last_mut().filter(|b| b.site == site && !b.completed) {
-            Some(bind) => bind.complete(wrapper),
-            None if self.fault.is_none() => {
-                self.fault = Some(format!("{site:?} bind of {wrapper:#x} completed without being open"));
-            }
-            None => {}
+    /// Guard B/C: the latest bind of `wrapper` takes the event (logging window).
+    pub(crate) fn plane(&mut self, kind: u32, wrapper: usize, record: usize, word: u16, index: u32) {
+        match self.binds.iter_mut().rev().find(|b| b.wrapper == wrapper) {
+            Some(bind) => bind.plane(kind, record, word, index),
+            None => self.orphans.push(format!("plane {index} of wrapper {wrapper:#x} word {word:#x} record {record:#x}")),
         }
     }
 
-    /// One (bind index, table-B key, record, word) per table-B slot of the pass.
-    pub(crate) fn select(&self, slots: &[SlotKey]) -> Result<Vec<(usize, SlotKey, usize, u16)>> {
-        let sites: Vec<_> = self.binds.iter().map(|b| (b.site, b.wrapper)).collect();
-        if let Some(fault) = &self.fault {
-            bail!("Scaleform null-context texture bind refused: {fault}");
-        }
-        let b: Vec<SlotKey> = slots.iter().filter(|k| k.table == Table::B).copied().collect();
-        match (b.len(), self.binds.as_slice()) {
-            (_, []) => bail!("Scaleform pass table-B slots {b:?} without a recorded texture bind"),
-            (1, [fill]) if fill.site == Site::Fill => {
-                let (key, record, word) = fill.select(slots)?;
-                Ok(vec![(0, key, record, word)])
-            }
-            (1, _) => bail!("Scaleform pass samples one table-B slot {b:?} but the batch recorded binds {sites:x?}"),
-            (2, [fill, second]) if fill.site == Site::Fill && second.site == Site::Secondary => {
-                let mut out = Vec::new();
-                for (i, bind) in [fill, second].into_iter().enumerate() {
-                    let (record, word) = bind.plane_of()?;
-                    let key = b.iter().find(|k| k.slot == word >> 2).with_context(|| {
-                        format!("Scaleform slot mismatch: word {word:#x} names slot {:#x}, the pass samples {b:?} ({})", word >> 2, bind.describe())
-                    })?;
-                    out.push((i, *key, record, word));
-                }
-                ensure!(out[0].1 != out[1].1, "Scaleform fill and secondary binds both name {:?} ({sites:x?})", out[0].1);
-                Ok(out)
-            }
-            (2, _) => bail!(
-                "Scaleform pass samples two table-B slots {b:?} but the batch recorded binds {sites:x?} (fill at 01A204F2 then secondary at 01A21919 expected)"
-            ),
-            (n, _) => bail!("Scaleform pass table-B slots {b:?}: {n} slots, one or two expected ({sites:x?})"),
-        }
+    /// Binds of the window no table-B slot of the pass names (logged once).
+    pub(crate) fn unpaired(&self, slots: &[SlotKey]) -> Vec<String> {
+        let b: Vec<u16> = slots.iter().filter(|k| k.table == Table::B).map(|k| k.slot).collect();
+        self.binds.iter().filter(|bind| !bind.names_any(&b)).map(NullBind::describe).collect()
     }
 }
 
-/// Tap entry (ops 4, 9, 13, 14) for the null-context HAL of `frame` (`[frame-0xB0]`).
-pub(crate) fn tap(mem: &impl Mem, op: u32, frame: usize, rdi: usize, rsi: u32) {
-    let hal = mem.u64(frame - 0xB0);
-    if hal == 0 || mem.u64(hal + 0x9BA0) != 0 {
+// ------------------------------------------------------------------ G2: persistent slot table
+
+/// What stock left in `ctx+0x40+8*slot` after the last 01A22D20 that touched it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SlotEntry<O> {
+    /// Guard B: the record stock stored, with the native owner resolved at the store.
+    Published { record: usize, wrapper: usize, word: u16, plane: u32, owner: O },
+    /// Guard C: stock zeroed the slot (every provider returned 0).
+    Cleared { wrapper: usize, word: u16, plane: u32 },
+}
+
+/// Per-thread mirror of the console slot table (`slot = word >> 2`).
+///
+/// S3 BN-D: the ordered-UI context's native bind domain. `domain` is its class-0 table (record
+/// identity per slot, dirty bits, the F1 change filter) as the native readers see it
+/// (`bind_tables::Domain::entry` / `snapshot`); `slots` keeps the per-slot report payload the
+/// Scaleform draw joins (wrapper, word, plane, resolved owner) and the cleared/never-published
+/// distinction the zero-image log names. Both are written by every report, never at a submit.
+pub(crate) struct SlotTable<O> {
+    slots: HashMap<u16, SlotEntry<O>>,
+    domain: Box<Domain>,
+}
+
+impl<O> Default for SlotTable<O> {
+    fn default() -> Self {
+        Self { slots: HashMap::new(), domain: Box::new(Domain::new()) }
+    }
+}
+
+impl<O> std::fmt::Debug for SlotTable<O>
+where
+    O: std::fmt::Debug,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SlotTable").field("slots", &self.slots).field("dirty", &self.domain.dirty).finish()
+    }
+}
+
+/// Why a table-B slot of a draw binds the shared zero image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ZeroSlot {
+    /// Stock cleared the slot (guard C); the T# it leaves is null.
+    Cleared { wrapper: usize, word: u16 },
+    /// No 01A22D20 on this thread has published the slot yet.
+    NeverPublished,
+}
+
+/// The table's answer for one table-B slot of a draw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Resolved<O> {
+    Bound { key: SlotKey, record: usize, wrapper: usize, word: u16, plane: u32, owner: O },
+    Zero { key: SlotKey, why: ZeroSlot },
+}
+
+impl<O: Clone> SlotTable<O> {
+    /// Guard B (`kind` 1) / C (`kind` 2): the store (01A22D20.c:331-335) or clear
+    /// (:346-350) of `ctx+0x40+8*(word>>2)`; last report wins. Word 0 touches no
+    /// slot (:329 / :344). `owner` runs only for a store. Returns whether a slot changed.
+    pub(crate) fn report(&mut self, kind: u32, wrapper: usize, record: usize, word: u16, plane: u32, owner: impl FnOnce() -> O) -> bool {
+        if word == 0 {
+            return false;
+        }
+        let entry = match kind {
+            1 if record != 0 => SlotEntry::Published { record, wrapper, word, plane, owner: owner() },
+            1 | 2 => SlotEntry::Cleared { wrapper, word, plane },
+            _ => return false,
+        };
+        let bound = match entry {
+            SlotEntry::Published { record, .. } => record,
+            SlotEntry::Cleared { .. } => 0,
+        };
+        // The UI domain's class-0 slot (graphics only, F1 change filter). A word past the native
+        // table keeps the payload only (logged once; stock would have written a neighbouring table).
+        if let Err(error) = bind_ui_plane(&mut self.domain, word, bound, None) {
+            sv_core::startup_guard_log::observe_once("Scaleform 01A22D20 slot outside the native table", u64::from(word), || {
+                format!("SkylineVice sf texture: word {word:#x}: {error:#}; the slot payload is kept, the native UI domain is not updated; continues")
+            });
+        }
+        self.slots.insert(word >> 2, entry);
+        true
+    }
+
+    /// The ordered-UI context's native bind domain (class-0 = this table).
+    #[allow(dead_code)] // read by the native UI draw once S5's dispatcher owns it
+    pub(crate) fn domain(&self) -> &Domain {
+        &self.domain
+    }
+
+    #[cfg(test)]
+    pub(crate) fn get(&self, slot: u16) -> Option<&SlotEntry<O>> {
+        self.slots.get(&slot)
+    }
+
+    /// Every table-B slot of the pass, in pass order, from the persistent table.
+    pub(crate) fn resolve(&self, slots: &[SlotKey]) -> Vec<Resolved<O>> {
+        slots
+            .iter()
+            .filter(|k| k.table == Table::B)
+            .map(|&key| match self.slots.get(&key.slot) {
+                Some(SlotEntry::Published { record, wrapper, word, plane, owner }) => Resolved::Bound {
+                    key,
+                    record: *record,
+                    wrapper: *wrapper,
+                    word: *word,
+                    plane: *plane,
+                    owner: owner.clone(),
+                },
+                Some(SlotEntry::Cleared { wrapper, word, .. }) => Resolved::Zero { key, why: ZeroSlot::Cleared { wrapper: *wrapper, word: *word } },
+                None => Resolved::Zero { key, why: ZeroSlot::NeverPublished },
+            })
+            .collect()
+    }
+}
+
+/// Op 15 tap: record one bind on this thread.
+pub(crate) fn tap_entry(mem: &impl Mem, wrapper: usize, first: u32) {
+    let bind = begin(mem, wrapper, first);
+    PENDING.with_borrow_mut(|pending| pending.push(bind));
+}
+
+/// Guard B/C event: the logging window and this thread's slot table.
+///
+/// # Safety
+/// `record` is the live sampled view record of the synchronous 01A22D20 call.
+pub(crate) unsafe fn plane_event(image: usize, kind: u32, wrapper: usize, record: usize, word: u16, index: u32) {
+    PENDING.with_borrow_mut(|pending| pending.plane(kind, wrapper, record, word, index));
+    if !matches!(kind, 1 | 2) {
+        sv_core::startup_guard_log::observe_once("Scaleform 01A22D20 unknown plane event", u64::from(kind), || {
+            format!("SkylineVice sf texture: plane event {kind} (wrapper {wrapper:#x} word {word:#x}) leaves the slot table unchanged; continues")
+        });
         return;
     }
-    PENDING.with_borrow_mut(|pending| apply(pending, mem, op, hal, frame, rdi, rsi));
+    // The owner is resolved outside the table borrow (it reads registries).
+    let owner = if kind == 1 && record != 0 && word != 0 { unsafe { super::plane_owner_of_record(image, record) } } else { None };
+    SLOTS.with_borrow_mut(|table| table.report(kind, wrapper, record, word, index, || owner));
 }
 
-/// The record transitions of `tap` (separate for tests).
-pub(crate) fn apply(pending: &mut Option<NullDraw>, mem: &impl Mem, op: u32, hal: usize, frame: usize, rdi: usize, rsi: u32) {
-    let ours = |d: &&mut NullDraw| d.hal == hal && d.frame == frame;
-    match op {
-        4 => *pending = Some(NullDraw::of(begin(mem, hal, frame, rdi, rsi))),
-        9 => {
-            if let Some(draw) = pending.as_mut().filter(ours) {
-                let wrapper = draw.binds.last().map_or(0, |b| b.wrapper);
-                draw.complete(Site::Fill, wrapper);
-            }
-        }
-        13 => {
-            let bind = begin_secondary(mem, hal, frame, rdi, rsi);
-            match pending.as_mut().filter(ours) {
-                Some(draw) => draw.secondary(bind),
-                None => {
-                    let wrapper = bind.wrapper;
-                    let mut draw = NullDraw::of(bind);
-                    draw.fault = Some(format!("secondary bind at 01A21919 (wrapper {wrapper:#x}) without the fill bind (op 4 at 01A204F2)"));
-                    *pending = Some(draw);
-                }
-            }
-        }
-        14 => {
-            if let Some(draw) = pending.as_mut().filter(ours) {
-                let wrapper = draw.binds.last().map_or(0, |b| b.wrapper);
-                draw.complete(Site::Secondary, wrapper);
-            }
-        }
-        _ => {}
+/// The submit: every bind recorded on this thread since the previous submit, consumed.
+/// The persistent slot table is not touched.
+pub(crate) fn take() -> NullDraw {
+    PENDING.with_borrow_mut(std::mem::take)
+}
+
+/// A live-context submit: binds it published into the console context are not ours.
+pub(crate) fn discard() {
+    let draw = take();
+    log_dropped("live-context submit", &draw, draw.binds.iter().map(NullBind::describe));
+}
+
+/// Log once what a submit drops unconsumed (binds of other callers, overflow, orphans, faults).
+pub(crate) fn log_dropped(at: &str, draw: &NullDraw, unpaired: impl Iterator<Item = String>) {
+    for bind in unpaired {
+        sv_core::startup_guard_log::observe_once("Scaleform 01A22D20 bind dropped unconsumed", hash(&bind), || {
+            format!("SkylineVice sf texture bind not named by the pass at the {at}: {bind}; its slots stay in the thread's slot table; continues")
+        });
     }
-}
-
-/// Guard B/C event; recorded on the pending draw of this thread.
-pub(crate) fn plane_event(kind: u32, wrapper: usize, record: usize, word: u16, index: u32) {
-    PENDING.with_borrow_mut(|pending| record_plane(pending, kind, wrapper, record, word, index));
-}
-
-pub(crate) fn record_plane(pending: &mut Option<NullDraw>, kind: u32, wrapper: usize, record: usize, word: u16, index: u32) {
-    match pending.as_mut() {
-        Some(draw) => draw.plane(kind, wrapper, record, word, index),
-        None => {
-            // A guard event with no bind: keep it for the draw's refusal.
-            *pending = Some(NullDraw {
-                fault: Some(format!("01A22D20 plane event for {wrapper:#x} without an op-4 bind")),
-                ..Default::default()
+    if draw.dropped != 0 {
+        sv_core::startup_guard_log::observe_once("Scaleform 01A22D20 bind window overflow", 0, || {
+            format!("SkylineVice sf texture binds: {} oldest dropped before the {at} (window {MAX_BINDS}); continues", draw.dropped)
+        });
+    }
+    for orphan in &draw.orphans {
+        sv_core::startup_guard_log::observe_once("Scaleform 01A22D20 plane report without its bind", hash(orphan), || {
+            format!("SkylineVice sf texture {orphan} reported without a recorded bind (dropped at the {at}); continues")
+        });
+    }
+    for bind in &draw.binds {
+        if let Some(fault) = &bind.fault {
+            sv_core::startup_guard_log::observe_once("Scaleform 01A22D20 bind window fault", hash(fault), || {
+                format!("SkylineVice sf texture bind window: {fault} ({}); the slot table follows the reported word; continues", bind.describe())
             });
         }
     }
 }
 
-/// Op 5: the pending binds of this draw (same HAL and 01A1FFA0 frame), consumed.
-pub(crate) fn take(hal: usize, frame: usize) -> Option<NullDraw> {
-    PENDING.with_borrow_mut(|pending| {
-        let draw = pending.take()?;
-        (draw.hal == hal && draw.frame == frame).then_some(draw)
-    })
+/// Log keys by the wrapper's described words, not its address (bounded).
+fn hash(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let words = text.split("words").nth(1).unwrap_or(text);
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    words.hash(&mut h);
+    h.finish()
 }
 
 /// The native inputs of one sampled table-B slot of a null-context draw.
 pub(crate) struct NullTextureArm {
-    pub site: Site,
     pub key: SlotKey,
     pub wrapper: usize,
     pub record: usize,
     pub word: u16,
-    pub control: u16,
-    pub manager: usize,
-    pub binding: crate::startup_reader_chokes::NativeBinding,
-    pub lease: crate::startup_reader_chokes::Lease,
-    pub sampler_id: u32,
-    pub spec: crate::startup_state_registry::SamplerSpec,
+    pub binding: NativeBinding,
+    pub lease: Lease,
 }
 
-/// Resolve the recorded binds of this draw to their native sampled images
-/// (same identity checks as the live route's `textured`) and the authored
-/// sampler of each wrapper's six-entry bank, in bind order (fill, secondary).
-///
-/// # Safety
-/// `hal` and the recorded addresses are live title objects of the current draw.
-pub(crate) unsafe fn arm(image: usize, hal: usize, draw: &NullDraw, slots: &[SlotKey]) -> Result<Vec<NullTextureArm>> {
-    use super::{plane_owner, rd, resolve_plane_native, sampler_manager, sampler_spec};
-    let mut arms = Vec::new();
-    for (index, key, record, word) in draw.select(slots)? {
-        let bind = &draw.binds[index];
-        let at = format!("{:?} wrapper {:#x} record {record:#x} word {word:#x} slot {key:?} control {:#x}", bind.site, bind.wrapper, bind.control);
-        unsafe {
-            ensure!(
-                rd::<usize>(bind.owner_at) == bind.wrapper && rd::<u16>(bind.control_at) == bind.control,
-                "Scaleform texture owner {:#x} or sampler control changed before the draw ({at})",
-                bind.owner_at
-            );
-            // The sampled view record references its backing at +8 (as the UI video
-            // quad's 081A8A40 view does); the token at +0x18 names the native alias.
-            let backing: usize = rd(record + 8);
-            ensure!(backing != 0, "Scaleform plane record has no backing at +8 ({at})");
-            let published = plane_owner(image, backing, record)
-                .with_context(|| format!("Scaleform plane backing {backing:#x} has no native sampled owner ({at})"))?;
-            let (_, lease, binding) = resolve_plane_native(image, published).with_context(|| at.clone())?;
-            let manager = sampler_manager(image, hal, bind.wrapper).with_context(|| at.clone())?;
-            let (selector, spec) = sampler_spec(bind.control);
-            let sampler_id = rd::<u32>(manager + 0x1E8 + 4 * usize::from(selector));
-            ensure!(
-                sampler_id < crate::startup_state_registry::SAMPLER_SLOTS,
-                "Scaleform manager {manager:#x} selector {selector} holds sampler id {sampler_id} outside the bank ({at})"
-            );
-            arms.push(NullTextureArm { site: bind.site, key, wrapper: bind.wrapper, record, word, control: bind.control, manager, binding, lease, sampler_id, spec });
+/// The table-B slots of one draw: native planes and slots that bind the zero image.
+pub(crate) struct Arms {
+    pub arms: Vec<NullTextureArm>,
+    pub zero: Vec<(SlotKey, ZeroSlot)>,
+}
+
+/// Log key and text of a slot bound to the zero image (observe_once dedupes by key).
+pub(crate) fn zero_log(key: SlotKey, technique: &str, why: ZeroSlot) -> (u64, String) {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (key.slot, key.dword, technique, matches!(why, ZeroSlot::NeverPublished)).hash(&mut h);
+    let text = match why {
+        ZeroSlot::Cleared { wrapper, word } => format!(
+            "SkylineVice sf texture: slot {key:?} of {technique} was cleared by stock 01A22D20 (wrapper {wrapper:#x} word {word:#x}, no record); binds the shared zero image (stock reads a null T#); continues"
+        ),
+        ZeroSlot::NeverPublished => format!(
+            "SkylineVice sf texture: slot {key:?} of {technique} was never published on this thread; binds the shared zero image (stock reads a null T#); continues"
+        ),
+    };
+    (h.finish(), text)
+}
+
+/// Split the table's answer into native arms (through `native`) and zero slots.
+/// A bound record whose owner cannot be served (retired, unknown) is `native`'s
+/// named refusal: binding a dead image would be wrong.
+pub(crate) fn arms_from<O>(
+    resolved: Vec<Resolved<O>>,
+    technique: &str,
+    mut native: impl FnMut(&O, usize, &str) -> Result<(Lease, NativeBinding)>,
+    mut log: impl FnMut(u64, String),
+) -> Result<Arms> {
+    let mut out = Arms { arms: vec![], zero: vec![] };
+    for r in resolved {
+        match r {
+            Resolved::Bound { key, record, wrapper, word, plane, owner } => {
+                let at = format!("wrapper {wrapper:#x} plane {plane} word {word:#x} slot {key:?}");
+                let (lease, binding) = native(&owner, record, &at).with_context(|| at.clone())?;
+                out.arms.push(NullTextureArm { key, wrapper, record, word, binding, lease });
+            }
+            Resolved::Zero { key, why } => {
+                let (k, text) = zero_log(key, technique, why);
+                log(k, text);
+                out.zero.push((key, why));
+            }
         }
     }
-    Ok(arms)
+    Ok(out)
+}
+
+/// Resolve the table-B slots of this draw from the thread's slot table.
+///
+/// # Safety
+/// The recorded records are title objects of the current thread's binds.
+pub(crate) unsafe fn arm(image: usize, draw: &NullDraw, slots: &[SlotKey], technique: &str) -> Result<Arms> {
+    use super::{plane_owner_of_record, rd, resolve_plane_native};
+    log_dropped("null-context submit", draw, draw.unpaired(slots).into_iter());
+    let resolved = SLOTS.with_borrow(|table| table.resolve(slots));
+    arms_from(
+        resolved,
+        technique,
+        |owner, record, at| unsafe {
+            // Resolved at the store; a record stock stored before its native owner
+            // existed is resolved now.
+            let published = match owner {
+                Some(published) => *published,
+                None => plane_owner_of_record(image, record).with_context(|| {
+                    let backing_field: usize = rd(record + 8);
+                    let dump = super::keyed_plane::backing_dump(backing_field);
+                    format!("{} ({at})", super::keyed_plane::unknown_owner_message(record, backing_field, &dump))
+                })?,
+            };
+            // Generation-checked: a retired owner is a named refusal.
+            let (_, lease, binding) = resolve_plane_native(image, published)?;
+            Ok((lease, binding))
+        },
+        |key, text| sv_core::startup_guard_log::observe_once("Scaleform pass slot bound to the zero image", key, || text),
+    )
+}
+
+// ------------------------------------------------------------------ G3/G4: user words and the sampler bank
+
+/// The words stock copies into the pass's user dwords: `[HAL+9B60]` words from `[HAL+9B50]`.
+///
+/// # Safety
+/// `hal` is the live HAL of the current draw.
+pub(crate) unsafe fn hal_user_words(hal: usize) -> Vec<u32> {
+    unsafe {
+        let count = (hal as *const u8).add(HAL_WORD_COUNT).cast::<u32>().read_unaligned();
+        if count > MAX_USER_WORDS {
+            sv_core::startup_guard_log::observe_once("Scaleform HAL user word count", u64::from(count), || {
+                format!("SkylineVice sf-hal: [HAL+9B60] = {count} exceeds the {MAX_USER_WORDS}-dword user mirror; the first {MAX_USER_WORDS} are published; continues")
+            });
+        }
+        (0..count.min(MAX_USER_WORDS) as usize)
+            .map(|i| (hal as *const u8).add(HAL_SAMPLER_WORD + 4 * i).cast::<u32>().read_unaligned())
+            .collect()
+    }
+}
+
+/// The six-entry sampler bank (`[manager+1E8+4*s]`) the HAL words index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SamplerBank {
+    pub manager: usize,
+    pub ids: [u32; 6],
+}
+
+impl SamplerBank {
+    /// Selector and registry spec of bank sampler `id`, if the bank holds it.
+    pub(crate) fn spec_of(&self, id: u32) -> Option<(u8, crate::startup_state_registry::SamplerSpec)> {
+        if id >= crate::startup_state_registry::SAMPLER_SLOTS {
+            return None;
+        }
+        let selector = selector_of(self.ids, id)?;
+        Some((selector, super::sampler_spec(u16::from(selector)).1))
+    }
+}
+
+/// The bank of the HAL renderer's manager (G4: only for plans that index the bank).
+///
+/// # Safety
+/// `hal` is the live HAL of the current draw.
+pub(crate) unsafe fn hal_sampler_bank(image: usize, hal: usize) -> Result<SamplerBank> {
+    unsafe {
+        let manager = super::hal_sampler_manager(image, hal)?;
+        let ids: [u32; 6] = std::array::from_fn(|s| super::rd::<u32>(manager + 0x1E8 + 4 * s));
+        Ok(SamplerBank { manager, ids })
+    }
+}
+
+/// The sampler-bank selector holding `id` (`[manager+1E8+4*s]`, six entries).
+pub(crate) fn selector_of(bank: [u32; 6], id: u32) -> Option<u8> {
+    bank.iter().position(|&v| v == id).map(|s| s as u8)
+}
+
+// ------------------------------------------------------------------ the shared zero image
+
+/// Native image key: (dimension, arrayed, component type) of the reflected sampled image.
+type ZeroKey = (u8, bool, u8);
+static ZERO_IMAGES: Mutex<Option<HashMap<ZeroKey, Arc<crate::startup_default_textures::DefaultTexture>>>> = Mutex::new(None);
+pub(crate) const ZERO_IMAGE_OWNER: &str = "sf.zero_image";
+
+/// Shape and format of the 1x1 zero image a reflected sampled image accepts:
+/// the view type must match the OpTypeImage dimension/arrayed-ness and the format's
+/// numeric type its sampled type (VUID-vkCmdDrawIndexed-viewType-07752, -format-07753);
+/// the descriptor itself must be valid because the shader accesses it (-None-08114).
+pub(crate) fn zero_shape(kind: &sv_shader::DescKind) -> Result<(ZeroKey, crate::startup_default_textures::SampledDefaultTextureShape, vk::Format, u32)> {
+    use crate::startup_default_textures::SampledDefaultTextureShape as S;
+    use sv_shader::{Comp, DescKind, ImageDim};
+    let DescKind::SampledImage { dim, arrayed, ms, comp } = kind else {
+        bail!("Scaleform zero slot reflected as {kind:?}, not a sampled image");
+    };
+    ensure!(!ms, "Scaleform zero slot is a multisampled image (no shared zero image is served)");
+    let (shape, d) = match (dim, arrayed) {
+        (ImageDim::D1, false) => (S::D1, 0),
+        (ImageDim::D2, false) => (S::D2, 1),
+        (ImageDim::D2, true) => (S::D2Array(1), 1),
+        (ImageDim::D3, false) => (S::D3, 2),
+        (ImageDim::Cube, false) => (S::Cube, 3),
+        (ImageDim::Cube, true) => (S::CubeArray(1), 3),
+        (dim, arrayed) => bail!("Scaleform zero slot {dim:?} arrayed {arrayed} has no shared zero image shape"),
+    };
+    let (format, c) = match comp {
+        Comp::Float => (vk::Format::R8G8B8A8_UNORM, 0),
+        Comp::Uint => (vk::Format::R8G8B8A8_UINT, 1),
+        Comp::Sint => bail!("Scaleform zero slot samples a signed-integer image (no shared zero image format)"),
+    };
+    let layers = match shape {
+        S::Cube | S::CubeArray(_) => 6,
+        _ => 1,
+    };
+    Ok(((d, *arrayed, c), shape, format, layers))
+}
+
+/// The shared 1x1 zero image for a reflected sampled image, created once per shape
+/// (zero texels, uploaded and fence-completed in SHADER_READ_ONLY_OPTIMAL) and
+/// adopted into the image-layout tracker of `image` at every use.
+pub(crate) fn zero_binding(image: usize, kind: &sv_shader::DescKind) -> Result<NativeBinding> {
+    use crate::startup_default_textures::SampledDefaultTextureInput;
+    let (key, shape, format, layers) = zero_shape(kind)?;
+    let texture = {
+        let mut images = ZERO_IMAGES.lock().map_err(|_| anyhow::anyhow!("Scaleform zero image lock poisoned"))?;
+        let images = images.get_or_insert_with(HashMap::new);
+        match images.get(&key) {
+            Some(t) => t.clone(),
+            None => {
+                let pixels = vec![0u8; 4 * layers as usize];
+                let mut done = crate::renderer_resources::upload_startup_default_texture(SampledDefaultTextureInput {
+                    format,
+                    extent: vk::Extent3D { width: 1, height: 1, depth: 1 },
+                    shape,
+                    pixels: &pixels,
+                })
+                .context("upload the Scaleform zero image")?
+                .wait()?;
+                let t = Arc::new(done.pop().context("missing uploaded Scaleform zero image")?);
+                images.insert(key, t.clone());
+                t
+            }
+        }
+    };
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: 0,
+        level_count: 1,
+        base_array_layer: 0,
+        layer_count: layers,
+    };
+    // The upload's last barrier left SHADER_READ_ONLY_OPTIMAL and its fence completed.
+    crate::startup_reader_chokes::adopt_layout(
+        image,
+        texture.image(),
+        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+        vk::AccessFlags2::SHADER_SAMPLED_READ,
+    )?;
+    Ok(NativeBinding::Image {
+        owner: ZERO_IMAGE_OWNER,
+        role: ImageRole::Sampled,
+        image: texture.image(),
+        view: texture.sampled_view(),
+        format,
+        extent: vk::Extent3D { width: 1, height: 1, depth: 1 },
+        usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+        range,
+        clear: None,
+        lease: texture as Lease,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
 
     #[derive(Default)]
     struct Map(HashMap<usize, u8>);
@@ -485,11 +614,14 @@ mod tests {
                 self.0.insert(at + i, *b);
             }
         }
+        fn wrapper(&mut self, wrapper: usize, planes: u8, words: &[(usize, u16)]) {
+            self.put(wrapper + 0x45, &[planes]);
+            for &(i, w) in words {
+                self.put(wrapper + 0x98 + 2 * i, &w.to_le_bytes());
+            }
+        }
     }
     impl Mem for Map {
-        fn u64(&self, at: usize) -> usize {
-            usize::from_le_bytes(std::array::from_fn(|i| *self.0.get(&(at + i)).unwrap_or(&0)))
-        }
         fn u16(&self, at: usize) -> u16 {
             u16::from_le_bytes(std::array::from_fn(|i| *self.0.get(&(at + i)).unwrap_or(&0)))
         }
@@ -498,211 +630,215 @@ mod tests {
         }
     }
 
-    const FRAME: usize = 0x7_0000_1000;
-    const HAL: usize = 0x11_15b7_3350;
-    const FILL: usize = 0x10_2000_0000;
-    const WRAPPER: usize = 0x11_15b8_0f20;
-    const RECORD: usize = 0x10_2351_5460;
-    // r123a: slot word 0x4FD -> slot 0x13F, fragment.
-    const WORD: u16 = 0x04FD;
-
-    fn world(planes: u8, words: &[u16]) -> Map {
-        let mut m = Map::default();
-        m.put(FRAME - 0xF8, &FILL.to_le_bytes());
-        m.put(FILL + 0x20, &WRAPPER.to_le_bytes());
-        m.put(FILL + 0x18, &0x0103u16.to_le_bytes());
-        m.put(WRAPPER + 0x45, &[planes]);
-        for (i, w) in words.iter().enumerate() {
-            m.put(WRAPPER + 0x98 + 2 * i, &w.to_le_bytes());
-        }
-        m
-    }
-
-    fn key(slot: u16) -> SlotKey {
-        SlotKey { stage: 1, table: Table::B, slot, dword: 0 }
-    }
-
-    #[test]
-    fn op4_guard_op9_pair_a_direct_or_lazily_resolved_plane() {
-        // The guard reports R12 whichever way stock found it (direct [[rec]+0x28]
-        // or the lazy 01A22F5C resolver): the pairing is the same.
-        for record in [RECORD, 0x10_2351_9990] {
-            let mut bind = begin(&world(1, &[WORD]), HAL, FRAME, WRAPPER, 0);
-            assert_eq!((bind.planes, bind.words, bind.control), (1, [WORD, 0, 0, 0], 0x0103));
-            bind.plane(1, WRAPPER, record, WORD, 0);
-            bind.complete(WRAPPER);
-            let f = SlotKey { table: Table::F, ..key(3) };
-            assert_eq!(bind.select(&[f, key(0x13F)]).unwrap(), (key(0x13F), record, WORD));
-        }
-        // first slot 2: the word of plane 0 is wrapper+0x98+4.
-        let mut bind = begin(&world(1, &[0, 0, WORD]), HAL, FRAME, WRAPPER, 2);
-        assert_eq!(bind.words[0], WORD);
-        bind.plane(1, WRAPPER, RECORD, WORD, 0);
-        bind.complete(WRAPPER);
-        bind.select(&[key(0x13F)]).unwrap();
-    }
-
-    #[test]
-    fn null_texture_refusals_are_named() {
-        let refuse = |bind: &NullBind, slots: &[SlotKey], needle: &str| {
-            let e = format!("{:#}", bind.select(slots).unwrap_err());
-            assert!(e.contains(needle), "{needle}: {e}");
-        };
-        let done = |planes, words: &[u16], published: &[(u32, usize, u16)]| {
-            let mut bind = begin(&world(planes, words), HAL, FRAME, WRAPPER, 0);
-            for &(i, r, w) in published {
-                bind.plane(1, WRAPPER, r, w, i);
-            }
-            bind.complete(WRAPPER);
-            bind
-        };
-        // slot mismatch
-        refuse(&done(1, &[WORD], &[(0, RECORD, WORD)]), &[key(0x12)], "slot mismatch");
-        // two planes with slot words (video path)
-        refuse(&done(2, &[WORD, 0x0501], &[(0, RECORD, WORD), (1, RECORD + 8, 0x0501)]), &[key(0x13F)], "2 planes");
-        // no op 9
-        let mut bind = begin(&world(1, &[WORD]), HAL, FRAME, WRAPPER, 0);
-        bind.plane(1, WRAPPER, RECORD, WORD, 0);
-        refuse(&bind, &[key(0x13F)], "did not complete");
-        // guard word does not pair with the op-4 word
-        refuse(&done(1, &[WORD], &[(0, RECORD, 0x0501)]), &[key(0x13F)], "does not pair");
-        // cleared plane only (null plane)
-        let mut bind = begin(&world(1, &[WORD]), HAL, FRAME, WRAPPER, 0);
-        bind.plane(2, WRAPPER, 0, WORD, 0);
-        bind.complete(WRAPPER);
-        refuse(&bind, &[key(0x13F)], "one plane record expected");
-        // foreign fill wrapper
-        let mut m = world(1, &[WORD]);
-        m.put(FILL + 0x20, &0x1234usize.to_le_bytes());
-        let mut bind = begin(&m, HAL, FRAME, WRAPPER, 0);
-        bind.complete(WRAPPER);
-        refuse(&bind, &[key(0x13F)], "is not the fill's");
-        // a pass with two table-B slots
-        refuse(&done(1, &[WORD], &[(0, RECORD, WORD)]), &[key(0x13F), key(0x140)], "exactly one expected");
-    }
-
-    // r249: technique 6 (r242a): pass slots B 318 dword 2 / B 319 dword 6. The
-    // secondary word 0x4F9 names slot 0x13E (318), the fill word 0x4FD 0x13F (319).
+    const FILL_WRAPPER: usize = 0x11_15b8_0f20;
     const SECONDARY: usize = 0x11_15b7_ed10;
-    const SEC_WORD: u16 = 0x04F9;
+    const DEPTH_WRAPPER: usize = 0x11_15b9_1000;
+    const TYPED: usize = 0x11_15ba_2000;
+    const RECORD: usize = 0x10_2351_5460;
     const SEC_RECORD: usize = 0x10_2351_7000;
-    const MATERIAL: usize = 0x10_3000_0000;
-    const MAT_RECORD: usize = 0x10_3000_1000;
-
-    fn two_world() -> Map {
-        let mut m = world(1, &[WORD]);
-        m.put(HAL + HAL_SECONDARY, &SECONDARY.to_le_bytes());
-        m.put(FRAME - 0x128, &MATERIAL.to_le_bytes());
-        m.put(MATERIAL + 0x18, &MAT_RECORD.to_le_bytes());
-        m.put(MAT_RECORD + 0x18, &0x0201u16.to_le_bytes());
-        m.put(SECONDARY + 0x45, &[1]);
-        // first slot 1: plane 0 word at +0x98+2.
-        m.put(SECONDARY + 0x98 + 2, &SEC_WORD.to_le_bytes());
-        m
-    }
+    // r290/r291a: the scene depth sampled record a provider (0523EB20) returns.
+    const DEPTH_RECORD: usize = 0x10_055d_8860;
 
     fn b(slot: u16, dword: u16) -> SlotKey {
         SlotKey { stage: 1, table: Table::B, slot, dword }
     }
-
-    fn technique6() -> Vec<SlotKey> {
-        let f = |slot, dword| SlotKey { stage: 1, table: Table::F, slot, dword };
-        vec![b(318, 2), b(319, 6), f(25, 0), f(26, 1)]
+    fn f(slot: u16, dword: u16) -> SlotKey {
+        SlotKey { stage: 1, table: Table::F, slot, dword }
+    }
+    fn word(slot: u16) -> u16 {
+        (slot << 2) | 1
     }
 
-    /// Replay one batch: (op, wrapper, first) taps and (wrapper, record, word, index) plane events.
-    enum Ev {
-        Op(u32, usize, u32),
-        Plane(usize, usize, u16, u32),
+    /// Owner stand-in: the record's generation at the store.
+    type Owner = (usize, u32);
+
+    /// A guard report with owner generation `generation`.
+    fn report(t: &mut SlotTable<Owner>, wrapper: usize, record: usize, slot: u16, generation: u32) -> bool {
+        t.report(if record == 0 { 2 } else { 1 }, wrapper, record, word(slot), 0, || (record, generation))
     }
 
-    fn run(m: &Map, events: &[Ev]) -> Option<NullDraw> {
-        let mut pending = None;
-        for e in events {
-            match *e {
-                Ev::Op(op, rdi, rsi) => apply(&mut pending, m, op, HAL, FRAME, rdi, rsi),
-                Ev::Plane(w, r, word, i) => record_plane(&mut pending, 1, w, r, word, i),
-            }
+    fn bound(r: &Resolved<Owner>) -> Option<usize> {
+        match r {
+            Resolved::Bound { record, .. } => Some(*record),
+            Resolved::Zero { .. } => None,
         }
-        pending
     }
 
-    fn fill_events() -> Vec<Ev> {
-        vec![Ev::Op(4, WRAPPER, 0), Ev::Plane(WRAPPER, RECORD, WORD, 0), Ev::Op(9, 0, 0)]
-    }
-
-    fn secondary_events() -> Vec<Ev> {
-        vec![Ev::Op(13, SECONDARY, 1), Ev::Plane(SECONDARY, SEC_RECORD, SEC_WORD, 0), Ev::Op(14, 0, 0)]
-    }
-
-    fn refuse_draw(draw: &NullDraw, slots: &[SlotKey], needle: &str) {
-        let e = format!("{:#}", draw.select(slots).unwrap_err());
-        assert!(e.contains(needle), "{needle}: {e}");
-    }
-
-    #[test]
-    fn fill_only_keeps_the_single_slot_path() {
-        let draw = run(&two_world(), &fill_events()).unwrap();
-        assert_eq!(draw.binds.len(), 1);
-        assert_eq!(draw.select(&[key(0x13F)]).unwrap(), vec![(0, key(0x13F), RECORD, WORD)]);
-        // a technique-6 pass with only the fill bind is a named refusal
-        refuse_draw(&draw, &technique6(), "two table-B slots");
+    /// A fake native owner: live generations per record.
+    fn native(live: &HashMap<usize, u32>) -> impl FnMut(&Owner, usize, &str) -> Result<(Lease, NativeBinding)> + '_ {
+        move |&(record, generation), _, at| {
+            ensure!(live.get(&record) == Some(&generation), "Scaleform backing generation is no longer live ({at})");
+            let lease: Lease = Arc::new(());
+            Ok((lease.clone(), NativeBinding::Image {
+                owner: "test", role: ImageRole::Sampled, image: vk::Image::null(), view: vk::ImageView::null(),
+                format: vk::Format::R8G8B8A8_UNORM, extent: vk::Extent3D { width: 1, height: 1, depth: 1 },
+                usage: vk::ImageUsageFlags::SAMPLED,
+                range: vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 },
+                clear: None, lease,
+            }))
+        }
     }
 
     #[test]
-    fn fill_then_secondary_serves_both_table_b_slots() {
-        let events: Vec<Ev> = fill_events().into_iter().chain(secondary_events()).collect();
-        let draw = run(&two_world(), &events).unwrap();
-        let [fill, second] = draw.binds.as_slice() else { panic!("{draw:?}") };
-        assert_eq!((fill.site, fill.control, fill.owner_at), (Site::Fill, 0x0103, FILL + 0x20));
-        assert_eq!((second.site, second.control, second.owner_at, second.control_at), (Site::Secondary, 0x0201, HAL + HAL_SECONDARY, MAT_RECORD + 0x18));
-        assert_eq!(second.words, [SEC_WORD, 0, 0, 0]);
-        assert_eq!(
-            draw.select(&technique6()).unwrap(),
-            vec![(0, b(319, 6), RECORD, WORD), (1, b(318, 2), SEC_RECORD, SEC_WORD)]
-        );
-        // a one-slot pass with both binds recorded is refused
-        refuse_draw(&draw, &[key(0x13F)], "one table-B slot");
-        // the secondary bind not completed (no op 14)
-        let events: Vec<Ev> = fill_events().into_iter().chain(secondary_events().into_iter().take(2)).collect();
-        refuse_draw(&run(&two_world(), &events).unwrap(), &technique6(), "did not complete");
+    fn slot_persists_across_two_submits() {
+        // The depth-based pass (B 342 dword 2 / B 343 dword 6): the scene depth slot is bound once.
+        let mut t = SlotTable::<Owner>::default();
+        assert!(report(&mut t, FILL_WRAPPER, RECORD, 342, 1));
+        assert!(report(&mut t, DEPTH_WRAPPER, DEPTH_RECORD, 343, 1));
+        let first = t.resolve(&[b(342, 2), b(343, 6), f(25, 0)]);
+        assert_eq!(first.iter().map(bound).collect::<Vec<_>>(), vec![Some(RECORD), Some(DEPTH_RECORD)]);
+        // The submit takes the bind window; the table is untouched by it.
+        let mut window = NullDraw::default();
+        window.push(NullBind { wrapper: FILL_WRAPPER, ..Default::default() });
+        PENDING.with_borrow_mut(|p| *p = window);
+        let _ = take();
+        // Second draw: only the fill slot is rebound; 343 still holds the depth record.
+        assert!(report(&mut t, FILL_WRAPPER, RECORD, 342, 1));
+        let second = t.resolve(&[b(342, 2), b(343, 6)]);
+        assert_eq!(second, first);
     }
 
     #[test]
-    fn secondary_without_fill_is_refused() {
-        let draw = run(&two_world(), &secondary_events()).unwrap();
-        refuse_draw(&draw, &technique6(), "without the fill bind");
-        // fill begun but not completed when the secondary begins
-        let events = [Ev::Op(4, WRAPPER, 0), Ev::Plane(WRAPPER, RECORD, WORD, 0), Ev::Op(13, SECONDARY, 1)];
-        refuse_draw(&run(&two_world(), &events).unwrap(), &technique6(), "does not follow one completed fill bind");
-        // a secondary wrapper that is not [HAL+9B98]
-        let events: Vec<Ev> = fill_events().into_iter().chain([Ev::Op(13, WRAPPER, 1), Ev::Op(14, 0, 0)]).collect();
-        refuse_draw(&run(&two_world(), &events).unwrap(), &technique6(), "is not [HAL+9B98]");
+    fn a_later_bind_overwrites_the_slot() {
+        // A typed-surface caller binds 342 first; the fill later stores another record (last wins).
+        let mut t = SlotTable::<Owner>::default();
+        report(&mut t, TYPED, 0x10_0000_1000, 342, 1);
+        report(&mut t, FILL_WRAPPER, RECORD, 342, 1);
+        assert_eq!(t.resolve(&[b(342, 2)]).iter().map(bound).collect::<Vec<_>>(), vec![Some(RECORD)]);
+        match t.get(342) {
+            Some(SlotEntry::Published { wrapper, .. }) => assert_eq!(*wrapper, FILL_WRAPPER),
+            other => panic!("{other:?}"),
+        }
+        // A word of 0 touches no slot (01A22D20.c:329 / :344).
+        assert!(!t.report(1, SECONDARY, SEC_RECORD, 0, 0, || (SEC_RECORD, 1)));
+        assert_eq!(t.resolve(&[b(342, 2)]).iter().map(bound).collect::<Vec<_>>(), vec![Some(RECORD)]);
     }
 
     #[test]
-    fn plane_for_an_unknown_wrapper_is_refused() {
-        // inside the fill bind
-        let events = [Ev::Op(4, WRAPPER, 0), Ev::Plane(SECONDARY, SEC_RECORD, SEC_WORD, 0), Ev::Op(9, 0, 0)];
-        refuse_draw(&run(&two_world(), &events).unwrap(), &[key(0x13F)], "does not pair");
-        // inside the secondary bind
-        let mut events: Vec<Ev> = fill_events();
-        events.extend([Ev::Op(13, SECONDARY, 1), Ev::Plane(0x1234, SEC_RECORD, SEC_WORD, 0), Ev::Op(14, 0, 0)]);
-        refuse_draw(&run(&two_world(), &events).unwrap(), &technique6(), "does not pair");
-        // between the binds (r242a: no bind is open)
-        let mut events: Vec<Ev> = fill_events();
-        events.push(Ev::Plane(SECONDARY, SEC_RECORD, SEC_WORD, 0));
-        refuse_draw(&run(&two_world(), &events).unwrap(), &technique6(), "outside an open bind");
-        // with no bind at all
-        refuse_draw(&run(&two_world(), &[Ev::Plane(SECONDARY, SEC_RECORD, SEC_WORD, 0)]).unwrap(), &technique6(), "without an op-4 bind");
+    fn a_stock_clear_binds_the_zero_image() {
+        let mut t = SlotTable::<Owner>::default();
+        report(&mut t, FILL_WRAPPER, RECORD, 342, 1);
+        report(&mut t, DEPTH_WRAPPER, DEPTH_RECORD, 343, 1);
+        // Every provider returned 0: guard C clears 343 (the earlier record is gone, as in stock).
+        report(&mut t, DEPTH_WRAPPER, 0, 343, 0);
+        let live = HashMap::from([(RECORD, 1), (DEPTH_RECORD, 1)]);
+        let mut logs = vec![];
+        let arms = arms_from(t.resolve(&[b(342, 2), b(343, 6)]), "depth_based technique 6.0", native(&live), |k, s| logs.push((k, s))).unwrap();
+        assert_eq!(arms.arms.iter().map(|a| (a.key, a.record)).collect::<Vec<_>>(), vec![(b(342, 2), RECORD)]);
+        assert_eq!(arms.zero, vec![(b(343, 6), ZeroSlot::Cleared { wrapper: DEPTH_WRAPPER, word: word(343) })]);
+        assert_eq!(logs.len(), 1);
+        assert!(logs[0].1.contains("cleared by stock 01A22D20") && logs[0].1.contains("zero image"), "{}", logs[0].1);
+        // Every B slot cleared: still a draw (no refusal), all zero.
+        report(&mut t, FILL_WRAPPER, 0, 342, 0);
+        let arms = arms_from(t.resolve(&[b(342, 2), b(343, 6)]), "t", native(&live), |_, _| {}).unwrap();
+        assert!(arms.arms.is_empty() && arms.zero.len() == 2);
     }
 
     #[test]
-    fn two_binds_naming_the_same_slot_are_refused() {
-        let mut m = two_world();
-        m.put(SECONDARY + 0x98 + 2, &WORD.to_le_bytes());
-        let mut events: Vec<Ev> = fill_events();
-        events.extend([Ev::Op(13, SECONDARY, 1), Ev::Plane(SECONDARY, SEC_RECORD, WORD, 0), Ev::Op(14, 0, 0)]);
-        refuse_draw(&run(&m, &events).unwrap(), &technique6(), "both name");
+    fn a_never_published_slot_binds_the_zero_image_and_logs_once() {
+        let t = SlotTable::<Owner>::default();
+        let live = HashMap::new();
+        let mut logs = vec![];
+        for _ in 0..2 {
+            let arms = arms_from(t.resolve(&[b(318, 2)]), "base technique 6.0", native(&live), |k, s| logs.push((k, s))).unwrap();
+            assert_eq!(arms.zero, vec![(b(318, 2), ZeroSlot::NeverPublished)]);
+        }
+        // One key per (slot, technique): observe_once logs it once.
+        assert_eq!(logs.len(), 2);
+        assert_eq!(logs[0].0, logs[1].0);
+        assert!(logs[0].1.contains("never published") && logs[0].1.contains("base technique 6.0"), "{}", logs[0].1);
+        let (other, _) = zero_log(b(319, 6), "base technique 6.0", ZeroSlot::NeverPublished);
+        assert_ne!(other, logs[0].0);
+    }
+
+    #[test]
+    fn an_owner_retired_between_bind_and_draw_stays_a_named_refusal() {
+        let mut t = SlotTable::<Owner>::default();
+        report(&mut t, FILL_WRAPPER, RECORD, 319, 7);
+        // The native owner of RECORD was retired and its generation moved on.
+        let live = HashMap::from([(RECORD, 8)]);
+        let e = arms_from(t.resolve(&[b(319, 6)]), "t", native(&live), |_, _| {}).err().expect("a retired owner must refuse");
+        let e = format!("{e:#}");
+        assert!(e.contains("no longer live") && e.contains("slot"), "{e}");
+    }
+
+    /// S3 §7 group 10 (sf_journal): the reports drive the UI domain's class-0 table: last wins,
+    /// a clear dirties only a bound slot, a repeated identical report is filtered.
+    #[test]
+    fn reports_drive_the_ui_domain_class_zero_table() {
+        use sv_prim::bind_tables::{Bound, SlotClass};
+        let mut t = SlotTable::<Owner>::default();
+        report(&mut t, TYPED, 0x10_0000_1000, 342, 1);
+        report(&mut t, FILL_WRAPPER, RECORD, 342, 1);
+        assert!(matches!(t.domain().get(SlotClass::C0, 342), Some(Bound::Record(r)) if r.get() == RECORD));
+        // word(slot) = slot << 2 | 1: lane 1 -> dirty bit 1 << 1.
+        assert_eq!(t.domain().dirty, 0b10);
+        let mut d = std::mem::take(&mut t);
+        d.domain.take_dirty();
+        report(&mut d, FILL_WRAPPER, RECORD, 342, 1);
+        assert_eq!(d.domain().dirty, 0, "same record: the change filter keeps the slot clean");
+        report(&mut d, DEPTH_WRAPPER, 0, 343, 0);
+        assert_eq!(d.domain().dirty, 0, "clearing a never-bound slot is not a change");
+        report(&mut d, FILL_WRAPPER, 0, 342, 0);
+        assert!(d.domain().get(SlotClass::C0, 342).is_some_and(Bound::is_null));
+        assert_eq!(d.domain().dirty, 0b10);
+    }
+
+    #[test]
+    fn the_bind_window_only_logs() {
+        let mut m = Map::default();
+        m.wrapper(FILL_WRAPPER, 1, &[(0, word(319))]);
+        m.wrapper(TYPED, 1, &[(0, word(12))]);
+        let mut draw = NullDraw::default();
+        draw.push(begin(&m, TYPED, 0));
+        draw.plane(1, TYPED, 0x10_0000_1000, word(12), 0);
+        draw.push(begin(&m, FILL_WRAPPER, 0));
+        draw.plane(1, FILL_WRAPPER, RECORD, word(319), 0);
+        assert_eq!(draw.unpaired(&[b(319, 6)]), vec![draw.binds[0].describe()]);
+        // a report whose word is not the entry word faults the window entry only
+        draw.push(begin(&m, FILL_WRAPPER, 0));
+        draw.plane(1, FILL_WRAPPER, RECORD, word(5), 0);
+        assert!(draw.binds[2].fault.as_deref().is_some_and(|f| f.contains("does not pair")));
+        // a report for an unrecorded wrapper is kept as an orphan
+        draw.plane(1, SECONDARY, SEC_RECORD, word(318), 0);
+        assert_eq!(draw.orphans.len(), 1);
+    }
+
+    #[test]
+    fn entry_reads_words_from_the_first_slot_and_the_window_is_bounded() {
+        let mut m = Map::default();
+        // first slot 2: plane 0 is word 2, plane 1 word 3, plane 2 is past the four words
+        m.wrapper(FILL_WRAPPER, 3, &[(2, word(40)), (3, word(41))]);
+        let bind = begin(&m, FILL_WRAPPER, 2);
+        assert_eq!((bind.planes, bind.words), (3, [word(40), word(41), 0, 0]));
+        assert!(begin(&m, 0, 0).fault.is_some());
+        let mut draw = NullDraw::default();
+        for _ in 0..MAX_BINDS + 3 {
+            draw.push(begin(&m, FILL_WRAPPER, 2));
+        }
+        assert_eq!((draw.binds.len(), draw.dropped), (MAX_BINDS, 3));
+    }
+
+    #[test]
+    fn bank_specs_come_from_the_bank() {
+        assert_eq!(selector_of([7, 8, 9, 10, 11, 12], 10), Some(3));
+        assert_eq!(selector_of([7, 8, 9, 10, 11, 12], 13), None);
+        let bank = SamplerBank { manager: 1, ids: [7, 8, 9, 10, 11, 12] };
+        assert_eq!(bank.spec_of(10).map(|(s, _)| s), Some(3));
+        assert!(bank.spec_of(13).is_none());
+        assert!(bank.spec_of(crate::startup_state_registry::SAMPLER_SLOTS).is_none());
+    }
+
+    #[test]
+    fn zero_image_shape_follows_the_reflected_image() {
+        use sv_shader::{Comp, DescKind, ImageDim};
+        let img = |dim, arrayed, ms, comp| DescKind::SampledImage { dim, arrayed, ms, comp };
+        let (_, _, format, layers) = zero_shape(&img(ImageDim::D2, false, false, Comp::Float)).unwrap();
+        assert_eq!((format, layers), (vk::Format::R8G8B8A8_UNORM, 1));
+        let (_, _, format, layers) = zero_shape(&img(ImageDim::Cube, false, false, Comp::Uint)).unwrap();
+        assert_eq!((format, layers), (vk::Format::R8G8B8A8_UINT, 6));
+        assert!(zero_shape(&img(ImageDim::D2, false, true, Comp::Float)).is_err());
+        assert!(zero_shape(&img(ImageDim::D2, false, false, Comp::Sint)).is_err());
+        assert!(zero_shape(&DescKind::StorageBuffer).is_err());
     }
 }

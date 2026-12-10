@@ -8,6 +8,7 @@
 
 pub mod lower;
 pub(crate) mod bindless;
+pub(crate) mod arm_grad;
 pub mod model;
 mod spirv;
 

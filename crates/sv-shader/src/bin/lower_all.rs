@@ -7,8 +7,12 @@
 //! ```text
 //! lower_all [--manifest <tsv>] [--out <dir>] [--report <tsv>] [--jobs N] [--filter <substr>] [--limit N]
 //!           [--interp] [--spirv-val <path>] [--target-env vulkan1.3] [--fragment-quad-control]
-//!           [--retail-terrain-r16]
+//!           [--retail-terrain-r16] [--mesh]
 //! ```
+//! `--mesh` adds a `mesh_lower` column (before `archive_offset`): family-0 fast-launch NGG stages
+//! (`VGT_SHADER_STAGES_EN 0x82030`) go through `ngg::lower_mesh_stage` (MeshEXT, workgroup 128) and the result
+//! is reported there (`pass ...` / `FAIL ...`; `-` for every other stage). The `lower` column keeps the vertex
+//! path verdict, which refuses these stages on purpose. Mesh modules are written as `<stem>-mesh.spv`.
 //! Per program: decode (strict RDNA2 decoder + reachability), static opcode gaps against the interpreter tables,
 //! lowering through `harness::adapter::lower`, built-in SPIR-V structural check, external `spirv-val` (when
 //! present), optional interpreter smoke run. Writes `<out>/spv/*.spv`, `<report>` and `<out>/gaps.tsv`.
@@ -38,6 +42,7 @@ struct Args {
     single_sample_adjust: bool,
     fragment_quad_control: bool,
     retail_terrain_r16: bool,
+    mesh: bool,
 }
 
 fn parse_args() -> Result<Args> {
@@ -54,6 +59,7 @@ fn parse_args() -> Result<Args> {
         single_sample_adjust: false,
         fragment_quad_control: false,
         retail_terrain_r16: false,
+        mesh: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -68,6 +74,7 @@ fn parse_args() -> Result<Args> {
             "--interp" => a.interp = true,
             "--single-sample-adjust" => a.single_sample_adjust = true,
             "--retail-terrain-r16" => a.retail_terrain_r16 = true,
+            "--mesh" => a.mesh = true,
             "--fragment-quad-control" | "--quad-control" => a.fragment_quad_control = true,
             "--spirv-val" => a.spirv_val = Some(val()?.into()),
             "--target-env" => a.target_env = val()?,
@@ -182,7 +189,7 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         Ok(b) => b,
         Err(x) => {
             c.extend(["-".into(), "-".into(), format!("FAIL blob: {x}")]);
-            c.extend(std::iter::repeat_n("-".to_string(), 9));
+            c.extend(std::iter::repeat_n("-".to_string(), 9 + usize::from(a.mesh)));
             r.cols = c;
             return r;
         }
@@ -191,7 +198,7 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         Ok(s) => s,
         Err(x) => {
             c.extend(["-".into(), "-".into(), format!("FAIL sga: {x}")]);
-            c.extend(std::iter::repeat_n("-".to_string(), 9));
+            c.extend(std::iter::repeat_n("-".to_string(), 9 + usize::from(a.mesh)));
             r.cols = c;
             return r;
         }
@@ -317,8 +324,42 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         }
     }
     c.extend([interp, retired, first_gap, workgroup, reflection]);
+    if a.mesh {
+        c.push(mesh_column(e, &sga, a, ext));
+    }
     r.cols = c;
     r
+}
+
+/// `--mesh`: the MeshEXT verdict of a family-0 fast-launch NGG stage, `-` for any other stage.
+fn mesh_column(e: &Entry, sga: &Sga<'_>, a: &Args, ext: Option<&Path>) -> String {
+    if e.family != 0 {
+        return "-".into();
+    }
+    let key = StageKey { family: e.family, ordinal: e.ordinal };
+    let input = match sv_shader::fxdb::extracted_stage_input(key, sga.header, sga.code, None) {
+        Ok(input) => input,
+        Err(x) => return format!("FAIL input: {}", clean(format!("{x:#}"))),
+    };
+    if !sv_shader::ngg::is_fast_launch(&input) {
+        return "-".into();
+    }
+    match sv_shader::ngg::lower_mesh_stage(&input, &sv_shader::Options::default()) {
+        Ok(m) => {
+            let l = &m.lowered;
+            let stem = format!("{}-{}-{}-{}-mesh", e.member, Stage::from_family(e.family).tag(), e.ordinal, e.key);
+            let (_, check, val) = write_validate(l, &a.out.join("spv").join(format!("{stem}.spv")), a, ext);
+            let verdict = if check.starts_with("FAIL") || val.starts_with("FAIL") { "FAIL" } else { "pass" };
+            let [x, y, z] = l.workgroup.unwrap_or_default();
+            format!(
+                "{verdict} stage={:?}; wg={x}x{y}x{z}; v={} p={}; push={}d {:?}; zero_bits={:x?}; descriptors={}; out={}; spv_check={check}; spirv_val={val}",
+                l.stage, m.max_vertices, m.max_primitives, l.push.dwords,
+                l.push.fields.iter().map(|f| (f.name.as_str(), f.at, f.dwords)).collect::<Vec<_>>(),
+                m.required_zero_user_bits, l.descriptors.len(), l.outputs.len()
+            )
+        }
+        Err(x) => format!("FAIL {}", clean(format!("{x:#}"))),
+    }
 }
 
 fn main() -> Result<()> {
@@ -353,7 +394,7 @@ fn main() -> Result<()> {
                             .unwrap_or_else(|_| {
                                 let mut c = vec![entries[k].key.clone(), Stage::from_family(entries[k].family).tag(), entries[k].ordinal.to_string(), clean(&entries[k].program), clean(&entries[k].effect)];
                                 c.extend(["-".into(), "-".into(), "FAIL panic".into()]);
-                                c.extend(std::iter::repeat_n("-".to_string(), 9));
+                                c.extend(std::iter::repeat_n("-".to_string(), 9 + usize::from(a.mesh)));
                                 Row { cols: c, gaps: vec![] }
                             });
                         *slots[k].lock().unwrap() = Some(r);
@@ -364,8 +405,9 @@ fn main() -> Result<()> {
         slots.into_iter().map(|m| m.into_inner().unwrap().unwrap_or_default()).collect()
     };
     let mut tsv = String::from(
-        "key\tstage\tordinal\tprogram\teffect\tcode_len\tn_ins\tdecode\tlower\tspv_bytes\tspv_check\tspirv_val\tinterp\tinterp_retired\tfirst_gap\tworkgroup\treflection\tarchive_offset\n",
+        "key\tstage\tordinal\tprogram\teffect\tcode_len\tn_ins\tdecode\tlower\tspv_bytes\tspv_check\tspirv_val\tinterp\tinterp_retired\tfirst_gap\tworkgroup\treflection",
     );
+    tsv.push_str(if a.mesh { "\tmesh_lower\tarchive_offset\n" } else { "\tarchive_offset\n" });
     let mut gap_programs: BTreeMap<String, usize> = BTreeMap::new();
     let mut tally: BTreeMap<&str, [usize; 3]> = BTreeMap::new(); // pass, fail, other per column
     for (r, entry) in rows.iter().zip(&entries) {
@@ -376,10 +418,13 @@ fn main() -> Result<()> {
         for g in &r.gaps {
             *gap_programs.entry(g.clone()).or_default() += 1;
         }
-        for (name, idx) in [("decode", 7), ("lower", 8), ("spv_check", 10), ("spirv_val", 11), ("interp", 12)] {
+        let mesh_col = [("mesh_lower", 17)];
+        let columns = [("decode", 7), ("lower", 8), ("spv_check", 10), ("spirv_val", 11), ("interp", 12)];
+        for (name, idx) in columns.iter().chain(if a.mesh { &mesh_col[..] } else { &[] }).copied() {
             let v = r.cols.get(idx).map_or("-", |s| s.as_str());
             let t = tally.entry(name).or_default();
-            if v == "pass" { t[0] += 1 } else if v.starts_with("FAIL") { t[1] += 1 } else { t[2] += 1 }
+            // `mesh_lower` carries its reflection after the verdict word.
+            if v == "pass" || (name == "mesh_lower" && v.starts_with("pass ")) { t[0] += 1 } else if v.starts_with("FAIL") { t[1] += 1 } else { t[2] += 1 }
         }
     }
     if let Some(p) = a.report.parent() {

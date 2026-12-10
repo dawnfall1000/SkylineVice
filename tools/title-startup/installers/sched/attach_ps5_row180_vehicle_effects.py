@@ -83,7 +83,7 @@ def install_row180_vehicle_effects(scene_code, scene_code_rva, export_iat_rva,
     # Original selected count branches precede all three guards.
     guard(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor5"), "48833d6ea4470300", 1)
     guard(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor6"), "48833dd39e470300", 1)
-    guard(sym("EnterRetailRegularWorkWithActiveRowFlag"), "48833d7946330a00", 2)
+    # r371: the tint guard at 000B563F died with the 000B55E0 entry cut (attach_ps5_c25_frame.py).
     install(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor8"), "488905c3571106", reset)
 
     for patch in patches:

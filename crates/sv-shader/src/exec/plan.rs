@@ -49,6 +49,32 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[path = "wqm32.rs"]
 pub(crate) mod wqm32;
 
+thread_local! {
+    /// r388 per-invocation scalar model (orchestrator decision, follow-up 3): set only by the lowering's retry after
+    /// the existing model refused (`driver::lower_linked`), so programs that lower today are untouched.
+    static PER_INVOCATION_SCALARS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the per-invocation scalar model is enabled on this thread.
+pub(crate) fn per_invocation_scalars() -> bool {
+    PER_INVOCATION_SCALARS.with(|c| c.get())
+}
+
+/// Enable the per-invocation scalar model on this thread until the guard drops.
+pub(crate) struct PerInvocationScalars(bool);
+
+impl PerInvocationScalars {
+    pub(crate) fn enable(on: bool) -> Self {
+        Self(PER_INVOCATION_SCALARS.with(|c| c.replace(on)))
+    }
+}
+
+impl Drop for PerInvocationScalars {
+    fn drop(&mut self) {
+        PER_INVOCATION_SCALARS.with(|c| c.set(self.0));
+    }
+}
+
 /// What a predicated branch tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CondSrc {
@@ -133,6 +159,10 @@ pub(crate) struct ExecPlan {
     /// (`numeric_spills`), by the walk's flow-sensitive word identities.
     pub mask_spills: BTreeSet<usize>,
     pub numeric_spills: BTreeSet<usize>,
+    /// r388 follow-up 4 (per-invocation model only): implicit-LOD sample inside a per-lane arm -> the EXEC-narrowing
+    /// instruction at the arm entry, still in the converged whole-quad region. The lowering takes fine screen
+    /// derivatives of the sample's coordinate VGPRs there (`mem::arm_grad`) and samples with explicit gradients.
+    pub arm_grads: BTreeMap<usize, usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -268,6 +298,8 @@ struct Walker<'p> {
     live: Vec<Bits>,
     wqm: Option<WqmSpan>,
     allow_quad_loops: bool,
+    /// r388: per-invocation scalar model (`per_invocation_scalars`)
+    per_inv: bool,
     wave32: bool,
     bdd: Bdd,
     e0: u32,
@@ -277,6 +309,8 @@ struct Walker<'p> {
     written: Vec<u128>,
     scc_written: Vec<bool>,
     slot_written: Vec<Bits>,
+    /// r388 follow-up 9: liveness id (129..) of every spill slot `(bank, lane)` (the `effects` mapping)
+    slot_id: HashMap<(u32, u32), usize>,
     /// Kill exits: branch -> (live mask at the branch, path predicate `reach` there).
     kills: BTreeMap<usize, (u32, u32)>,
     /// r49-p1: this invocation's path predicate (AND of the enclosing arm predicates; TRUE at top level).
@@ -477,13 +511,16 @@ pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry
 fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize, allow_quad_loops: bool) -> Result<Walker<'p>, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
+    // r388 follow-up 6: per-half (Wave32 single-SGPR) mask operand reads only in the per-invocation model's retry
+    let per_half = per_invocation_scalars();
     let acc: Vec<Option<Access>> = ins.iter().map(|i| {
         let mut a = planner_access(i)?;
-        if wave32 { wqm32::access(i, &mut a); }
+        if wave32 { wqm32::access(i, &mut a, per_half); }
         Some(a)
     }).collect();
     let mut slot_ids = HashMap::new();
     let eff: Vec<super::Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids, wave32)).collect();
+    let slot_id: HashMap<(u32, u32), usize> = slot_ids.iter().map(|(&k, &n)| (k, 129 + n)).collect();
     let live = liveness(prog, n, &eff);
     let mut bdd = Bdd::new();
     let e0 = if entry == 0 { bdd.fresh() } else { TRUE };
@@ -497,6 +534,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         live,
         wqm,
         allow_quad_loops,
+        per_inv: per_invocation_scalars(),
         wave32,
         bdd,
         e0,
@@ -506,6 +544,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         written: vec![0; n],
         scc_written: vec![false; n],
         slot_written: vec![[0; 4]; n],
+        slot_id,
         kills: BTreeMap::new(),
         reach: TRUE,
         plan: ExecPlan { end, arm_of: vec![None; n], ..Default::default() },
@@ -663,6 +702,12 @@ fn numeric_sgpr_operands(i: &Inst) -> Vec<u32> {
 /// r52-v6: `r` is the low word of a pair operand of the 64-bit lane-mask op `i`.
 fn mask_operand(i: &Inst, r: u32) -> bool {
     decode_op(i).is_some_and(|(_, _, x, y)| [x, y].contains(&Some(Opnd::Pair(r))))
+}
+
+/// r388 follow-up 8: Wave32 word-mask algebra operand (SSRC0/SSRC1 of `wqm32::decode` forms, `*_saveexec_b32` SSRC0
+/// included). The saveexec forms read EXEC implicitly too; only explicit operands count here.
+fn mask_operand32(i: &Inst, r: u32) -> bool {
+    wqm32::decode(i).is_some_and(|(_, _, x, y)| [x, y].contains(&Some(Opnd::Pair(r))))
 }
 
 /// r52-v6: instruction `i` reads SGPR `r` only as a number: an explicit numeric operand of a vector instruction that
@@ -1404,6 +1449,63 @@ impl Walker<'_> {
             && self.loop_stack.iter().all(|l| l.linear && l.once.is_none() && l.quad.is_none())
     }
 
+    /// r388 follow-up 4: an implicit-LOD `image_sample*` at `idx` inside a per-lane arm takes its quad derivatives
+    /// from the quad lanes' coordinate VGPRs even where they are inactive (EXEC gates writes only), i.e. from the
+    /// values at the arm entry when no instruction on the way writes them. Returns the arm-entry EXEC narrowing
+    /// instruction (in the converged whole-quad region) or the named refusal.
+    fn arm_grad_entry(&self, idx: usize, arm: Arm) -> Result<usize, String> {
+        use crate::mem::{Deriv, ImageKind, MemInst};
+        let i = &self.ins[idx];
+        if !i.name.starts_with("image_sample") {
+            return Err(format!("{} is not an image_sample (gather / LOD query)", i.name));
+        }
+        let img = match MemInst::decode_at(&i.w[..usize::from(i.nw)], 0) {
+            Some(Ok((MemInst::Image(img), _))) => img,
+            _ => return Err("MIMG layout not decoded".into()),
+        };
+        let ImageKind::Sample(m) = img.kind else { return Err("not a sample".into()) };
+        if m.bias {
+            return Err("bias variant (explicit gradients cannot carry the LOD bias)".into());
+        }
+        if m.clamp || m.lod || m.lz || m.deriv != Deriv::None || m.g16 {
+            return Err("not a plain implicit-LOD sample".into());
+        }
+        if img.a16 {
+            return Err("16-bit packed address".into());
+        }
+        let Some(g) = img.dim.grads() else {
+            return Err(format!("{:?} sampling needs the face-projected derivative", img.dim));
+        };
+        if arm.id.is_none() || !arm.per_lane || !self.loop_stack.is_empty() {
+            return Err("not a per-lane arm outside loops".into());
+        }
+        let layout = img.addr_layout().map_err(|e| format!("{e:?}"))?;
+        let coords: Vec<u32> = layout.iter().enumerate()
+            .filter(|(_, c)| matches!(c, crate::mem::AddrComp::Coord(n) if *n < g))
+            .map(|(k, _)| img.addr_vgpr(k))
+            .collect();
+        let Some(e) = (0..idx).rev().find(|&j| self.acc[j].is_none_or(|a| a.writes_s(EXEC))) else {
+            return Err("no EXEC narrowing before the sample".into());
+        };
+        if self.plan.arm_of[e].is_some() || self.exec_at[e] != TRUE {
+            return Err(format!("arm not entered from a converged whole-quad region (EXEC narrowing at {:#x})", self.ins[e].pc));
+        }
+        if self.loop_back.iter().any(|(&h, backs)| h <= e && backs.iter().any(|&b| b >= e)) {
+            return Err("arm entry inside a loop".into());
+        }
+        for j in e..idx {
+            let x = &self.ins[j];
+            if (x.name.starts_with("s_cbranch") && x.name != "s_cbranch_execz") || x.name == "s_branch" {
+                return Err(format!("{} at {:#x} between the arm entry and the sample", x.name, x.pc));
+            }
+            let Some(a) = self.acc[j] else { return Err(format!("{} at {:#x}: register access not modelled", x.name, x.pc)) };
+            if let Some(r) = coords.iter().find(|&&r| a.writes_v(r)) {
+                return Err(format!("address VGPR v{r} written inside the arm at {:#x}", x.pc));
+            }
+        }
+        Ok(e)
+    }
+
     fn linear_derivatives(&self, idx: usize) -> bool {
         if self.wave32 || self.loop_stack.iter().any(|l| !l.linear) {
             return false;
@@ -1692,8 +1794,15 @@ impl Walker<'_> {
                 if hx.scc.is_some() && bit_get(&self.live[x], SCC_BIT) {
                     why = Some(format!("SCC written in the loop at {pc:#x} is read after it"));
                 }
-                if !hx.slots.is_empty() && (129..512usize).any(|id| bit_get(&self.live[x], id)) {
-                    why = Some(format!("a scalar spill slot written in the loop at {pc:#x} is read after it"));
+                // r388 follow-up 9: the same slot (its liveness id), not any slot written in the loop vs any slot live after
+                for &(bank, lane) in hx.slots.iter() {
+                    let Some(&id) = self.slot_id.get(&(bank, lane)) else { continue };
+                    if bit_get(&self.live[x], id) {
+                        let read = (x..self.ins.len().min(self.eff.len())).find(|&j| bit_get(&self.eff[j].reads, id));
+                        let at = read.map_or(String::new(), |j| format!(" (first read at {:#x})", self.ins[j].pc));
+                        why = Some(format!("scalar spill slot v{bank}[{lane}] written in the loop at {pc:#x} is read after it{at}"));
+                        break;
+                    }
                 }
                 if let Some(w) = why {
                     result = Err((x, w));
@@ -1898,6 +2007,16 @@ impl Walker<'_> {
                 // `Ctx::mask_bit`, which trusts that claim, and THEN's predicated numeric write kept the mask bit in
                 // every ELSE invocation
                 if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r).is_some() && class(t, r).is_none() && self.plan.mask_ops.contains(&j) && (mask_operand(&self.ins[j], r) || (r % 2 == 1 && mask_operand(&self.ins[j], r - 1))) {
+                    continue;
+                }
+                // r388 follow-up 8 (per-invocation model): the same converse for Wave32 word-mask algebra (`wqm32::decode`:
+                // `s_and/or/andn2/orn2/nand/nor_b32`, the `*_saveexec_b32` family reading SSRC0, `s_mov/s_not/s_cselect`)
+                // claimed by the ELSE walk (`word_masks` + `mask_ops`, from the ELSE entry state). The THEN arm's scalar
+                // writes are predicated per invocation, so every ELSE invocation still holds its entry mask bit; on hardware
+                // such scalar-condition arms are mutually exclusive per wave, and the ELSE wave reads the same entry mask.
+                if self.per_inv && self.wave32 && a.reads_s(r) && wr >> r & 1 == 0 && class(b, r).is_some() && class(t, r).is_none()
+                    && self.plan.word_masks.contains(&j) && self.plan.mask_ops.contains(&j) && mask_operand32(&self.ins[j], r)
+                {
                     continue;
                 }
                 if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r) != class(t, r) {
@@ -2164,14 +2283,45 @@ impl Walker<'_> {
         let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
         // r47-n1: a read of a VGPR every invocation holds alike (the walk's uniform set) is that value in every lane
         let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && (uv_has(&st.uv, (i.w[0] & 0x1ff) - 256) || (uv_has(&st.ua, (i.w[0] & 0x1ff) - 256) && st.exec == st.ua_exec));
-        let uniform_head = i.name == "v_readfirstlane_b32" && if self.wave32 {
+        // r388: same-EXEC-epoch scalar-only slice (`wave::uniform::prove_same_epoch`); every invocation active at the
+        // read (EXEC proven all-ones, outside arms and per-lane loops), so no invocation keeps a stale source VGPR
+        // Per-invocation scalar model (r388 follow-up 3): inside a predicated arm, every invocation that reaches the
+        // read (`reach`: the arm's own invocations) must be active at it; the SGPR copy of the others is untouched
+        // (arm-gated write), and the slice may select on a same-epoch compare of scalars.
+        let all_reaching_active = if self.per_inv {
+            let off = self.bdd.not(st.exec);
+            self.bdd.and(self.reach, off) == FALSE
+        } else {
+            st.exec == TRUE && arm.id.is_none()
+        };
+        // r388 follow-up 5: under the per-invocation model the read may sit in a per-lane loop body. The proof is per
+        // iteration: the epoch floor of `prove_same_epoch_sel` stops at the loop header (a branch target) and at
+        // every EXEC write / branch, so no slice definition is reached through the back edge or across an EXEC write.
+        // Quad-convergent and single-trip waterfall loops keep the refusal.
+        let loop_ok = self.loop_stack.is_empty()
+            || (self.per_inv && self.loop_stack.iter().all(|l| l.quad.is_none() && l.once.is_none()));
+        let epoch_proof = (i.name == "v_readfirstlane_b32" && !waterfall_head && all_reaching_active && loop_ok)
+            .then(|| crate::wave::uniform_same_epoch_sel(self.prog, idx, self.per_inv));
+        let epoch_uniform = matches!(epoch_proof, Some(Ok(())));
+        let uniform_head = i.name == "v_readfirstlane_b32" && (epoch_uniform || if self.wave32 {
             self.uniform_read32(idx, st, arm)
         } else {
             walk_uniform || crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx)
-        };
+        });
         let in_once = self.loop_stack.iter().any(|l| l.once.is_some());
         let wqm_identity = i.name == "s_wqm_b64" && self.wqm_identity(&i, st);
-        if (arm.per_lane || in_once) && !waterfall_head && !uniform_head && !wqm_identity {
+        // r388 follow-up 4: explicit-gradient sample inside a per-lane arm (per-invocation model only)
+        let mut arm_grad_why = None;
+        if self.per_inv && arm.per_lane && implicit_derivative(&i) {
+            match self.arm_grad_entry(idx, arm) {
+                Ok(e) => {
+                    self.plan.arm_grads.insert(idx, e);
+                }
+                Err(why) => arm_grad_why = Some(why),
+            }
+        }
+        let arm_grad = self.plan.arm_grads.contains_key(&idx);
+        if (arm.per_lane || in_once) && !waterfall_head && !uniform_head && !wqm_identity && !arm_grad {
             if let Some(what) = cross_lane(&i, self.wave32) {
                 // r49-p1: implicit derivatives of linear predicated code are the title's (`linear_derivatives`).
                 // Parent decision (r49 integration, ACCEPTED): in the linear SPIR-V every quad invocation executes the
@@ -2184,7 +2334,17 @@ impl Walker<'_> {
                     } else {
                         "inside a single-trip waterfall loop (body effects must be lane-local)"
                     };
-                    return Err((idx, format!("{}: {what} {place}", i.name)));
+                    let mut grad = arm_grad_why.as_ref().map_or(String::new(), |w| format!(" (arm-entry gradients refused: {w})"));
+                    if self.per_inv && i.name == "v_readfirstlane_b32" {
+                        let why = match &epoch_proof {
+                            Some(Err(e)) => e.clone(),
+                            Some(Ok(())) => String::new(),
+                            None if !all_reaching_active => "an invocation reaching the read is inactive at it".into(),
+                            None => "quad-convergent or single-trip waterfall loop".into(),
+                        };
+                        grad = format!(" (same-epoch read refused: {why})");
+                    }
+                    return Err((idx, format!("{}: {what} {place}{grad}", i.name)));
                 }
             }
         }
@@ -2194,7 +2354,10 @@ impl Walker<'_> {
                 // r49-p1: inside a single-trip waterfall every wave-uniform consumer of a waterfall value (descriptor
                 // fetch offset, resource words) runs, for each active lane, with that lane's own value
                 let waterfall_index = (i.name.starts_with("v_movrel") || in_once) && st.wf.contains(&r);
-                if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) && !waterfall_index {
+                // r388 per-invocation scalar model: a per-invocation operand makes a per-invocation access (runtime
+                // descriptor arrays are already NonUniform-decorated, `mem::bindless`); mask words stay refused
+                // (`st.words`, below)
+                if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) && !waterfall_index && !self.per_inv {
                     return Err((idx, format!("{}: wave-uniform operand s{r} differs between invocations (a per-lane predicated arm wrote it)", i.name)));
                 }
             }
@@ -2288,7 +2451,7 @@ impl Walker<'_> {
             // scalar every invocation holds
             if self.wave32 {
                 self.plan.word_uniform_reads.insert(idx);
-            } else if walk_uniform {
+            } else if walk_uniform || epoch_uniform {
                 self.plan.uniform_reads.insert(idx);
             }
             let d = a.swrite.trailing_zeros();
@@ -2309,6 +2472,20 @@ impl Walker<'_> {
             st.varying.insert(d);
             st.wf.insert(d);
             self.plan.waterfall_reads.insert(idx);
+            self.effectful[idx] = false;
+            return Ok(());
+        }
+        if i.name == crate::wave::reduce::NAME {
+            // r388: the synthetic wave reduction (`wave::reduce`) writes a numeric SGPR, the same value in every
+            // invocation of the native subgroup; inside a per-lane arm only the arm's invocations write it.
+            let d = a.swrite.trailing_zeros();
+            self.written[idx] |= a.swrite;
+            self.clobber(st, d);
+            if arm.per_lane {
+                st.varying.insert(d);
+            } else {
+                st.varying.remove(&d);
+            }
             self.effectful[idx] = false;
             return Ok(());
         }
@@ -2601,6 +2778,243 @@ mod tests {
         let p = prog(words);
         let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
         build(&p, end, None, false, false)
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x3f4..0x458 verbatim, the execz skip at 0x3fc retargeted
+    /// to the appended `s_endpgm`: arm opened by `v_cmpx_ne_u32 exec, 0, v4`; 0x438 SDWA `v_cmp_neq_f32 vcc, -1, s7`;
+    /// 0x440 `v_mov_b32 v6, s7`; 0x454 `v_cndmask_b32 v6, s107, v6`; 0x458 `v_readfirstlane_b32 s7, v6`.
+    const TL_ARM: [u32; 27] = [
+        0x7daa0880, 0xbefc0306, 0xbf880017, 0x7e0002ff, 0xc47a0000, 0xf40c0201, 0xfa000780, 0xf40c0401, 0xfa0011a0,
+        0xbf8cc07f, 0xf0000108, 0x00020414, 0xf0000108, 0x00040514, 0xf40001de, 0xfa000930, 0xbf8cc07f, 0x7c1a0ef9,
+        0x868600f3, 0x7e0c0207, 0xf4001ade, 0xfa00074c, 0xbe86037e, 0xbf8cc07f, 0x020c0c6b, 0x7e0e0506, 0xbf810000,
+    ];
+
+    /// PS_TexturedLit_5c439494 (dis/PS_TexturedLit_5c439494.bin) 0x7a8..0x8f8 verbatim, the branches leaving the
+    /// window (0x7b0, 0x80c, 0x8c4, 0x8dc) retargeted to the appended `s_endpgm`; contains the 0x854 Or reduction
+    /// idiom and the 0x8f8 `s_buffer_load_dwordx4 s48, s[40], off 0x40 soff vcc_lo` whose offset the arm wrote.
+    const TLIT_ARM: [u32; 87] = [
+        0x7daa0080, 0xbefc0304, 0xbf880053, 0x7c0238f9, 0x0686c280, 0x81ea4d32, 0xf4080501, 0xfa0000f0, 0x814e816a,
+        0xf4080a01, 0xfa0003c0, 0xf4080b01, 0xfa0003f0, 0x904f8532, 0x9050854d, 0x8f6a5081, 0xbe84037c, 0xb07c0000,
+        0xbf0b4f50, 0xdac40200, 0x00000000, 0xbefc0304, 0xbf8cc07f, 0x3600006a, 0x7d8a0080, 0xbf84003c, 0x7e020280,
+        0xbeea246a, 0xbf880009, 0xb07c0000, 0xdac40100, 0x00000000, 0xbefc0304, 0xbf8cc07f, 0xd76d0000, 0x01420081,
+        0xe0002000, 0x80040100, 0x8f518550, 0xbefe046a, 0x81ea514d, 0xbe8603c1, 0x83079f6a, 0xbeea287e, 0xbf8c3f70,
+        0x02380280, 0x383838fa, 0xff01111c, 0x383838fa, 0xff01121c, 0x383838fa, 0xff01141c, 0x383838fa, 0xff01181c,
+        0xd7781000, 0x0305831c, 0x3838011c, 0xbefe046a, 0x846b8007, 0x81ea6ba0, 0xd7600004, 0x00013f1c, 0xd7600005,
+        0x00017f1c, 0x836a6a4e, 0x88080504, 0xbf076aa0, 0xbf840001, 0x92066b6a, 0x87520608, 0xbf075280, 0xbf84000e,
+        0xbeea1352, 0xbec4047e, 0x8f536a81, 0x36000253, 0x7daa0080, 0xbf880008, 0x8154516a, 0xbe84037c, 0xb07c0000,
+        0x8f6a8954, 0xdac40000, 0x00000000, 0xf4280c14, 0xd4000040, 0xbf810000,
+    ];
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x1d74..0x1db8 verbatim behind a whole-quad entry
+    /// (`s_mov_b32 s6, exec_lo; s_wqm_b32 exec_lo, exec_lo`, standing in for 0x1d70 `s_mov_b32 exec_lo, vcc_hi`):
+    /// 0x1da0 `v_cmpx_lt_f32 exec, vcc_lo, v0`; 0x1da4 `s_cbranch_execz`; 0x1db4 `image_sample_a` 2D, vaddr v24/v25.
+    const TL_GRAD: [u32; 21] = [
+        0xbe86037e, 0xbefe097e, 0xf4201aa0, 0xfa00068c, 0x10005329, 0x7e2c02f2, 0xbf8cc07f, 0xbea30380, 0xb0200092,
+        0x92218c8c, 0x3e005128, 0x8f229885, 0x3e004d26, 0x7c22006a, 0xbf880005, 0xf40c0202, 0xfa0000a0, 0xbf8cc07f,
+        0xf0800109, 0x01021618, 0xbf810000,
+    ];
+
+    fn plan32(words: &[u32]) -> Result<ExecPlan, Why> {
+        let p = prog(words);
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        let span = wqm32::span(&p.ins[..=end]).expect("whole-quad entry");
+        plan_wave32(&p, end, span, &BTreeSet::new())
+    }
+
+    #[test]
+    fn arm_sample_takes_gradients_at_the_converged_arm_entry() {
+        let p = prog(&TL_GRAD);
+        let (sample, cmpx) = (p.index_of(0x48).unwrap(), p.index_of(0x34).unwrap());
+        assert_eq!((p.ins[sample].name, p.ins[cmpx].name), ("image_sample_a", "v_cmpx_lt_f32"));
+        let e = plan32(&TL_GRAD).unwrap_err();
+        assert!(e.1.contains("implicit-derivative sample inside a per-lane predicated arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_GRAD).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(pl.arm_grads.get(&sample), Some(&cmpx));
+    }
+
+    #[test]
+    fn arm_sample_gradients_refuse_written_address_bias_and_cube() {
+        let _model = PerInvocationScalars::enable(true);
+        // v_mov_b32 v24, 0 inside the arm (branch offset +1)
+        let mut w = TL_GRAD.to_vec();
+        w[14] = 0xbf88_0006;
+        w.insert(15, 0x7e30_0280);
+        assert!(plan32(&w).unwrap_err().1.contains("address VGPR v24 written inside the arm"));
+        // image_sample_b_a (opcode 0xa5)
+        let mut w = TL_GRAD.to_vec();
+        w[18] = 0xf094_0109;
+        assert!(plan32(&w).unwrap_err().1.contains("bias variant"));
+        // cube dimension
+        let mut w = TL_GRAD.to_vec();
+        w[18] = 0xf080_0119;
+        assert!(plan32(&w).unwrap_err().1.contains("face-projected derivative"));
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) light loop: header..read 0x215c..0x21e4 and latch
+    /// 0x42e4..0x42fc verbatim, behind `s_mov_b32 s100, exec_lo; s_wqm_b32 exec_lo, exec_lo; v_writelane_b32 v26, s0, 17`
+    /// (the spill slot the body reloads); the loop exit (0x2160 scc0) retargeted to the appended `s_endpgm`, the arm
+    /// skip (0x2184 execz) to the latch, the back edge (0x42fc) to the header. Read: 0x21bc `v_cvt_f32_ubyte3 v0, s11`,
+    /// 0x21dc `v_mul_f32 v0, 0x3b808081, v0`, 0x21e4 `v_readfirstlane_b32 s1, v0` (here at 0x98).
+    const TL_LOOP: [u32; 47] = [
+        0xbee4037e, 0xbefe097e, 0xd761001a, 0x00012200, 0xbf070680, 0xbf840028, 0xd761001a, 0x00010c2d, 0xbeea1306,
+        0x8f076a81, 0x36007807, 0xd761001a, 0x0001387e, 0x7daa0080, 0xbf880018, 0xd7600000, 0x0001231a, 0x7e960323,
+        0x7e7c0331, 0x7e7a032f, 0xbe99037c, 0x812c006a, 0xb07c0000, 0x8f18892c, 0x8f6a832c, 0xf4300228, 0x30000040,
+        0xbf8cc07f, 0x7e00280b, 0xf4200026, 0xd4000000, 0x906b980b, 0xbf8cc07f, 0xd761001a, 0x00012400, 0xbf0b806b,
+        0x100000ff, 0x3b808081, 0x7e020500, 0xd7600000, 0x0001391a, 0xd760002d, 0x00010d1a, 0x89060706, 0xbefe0300,
+        0xbf82ffd6, 0xbf810000,
+    ];
+
+    #[test]
+    fn loop_arm_readfirstlane_is_uniform_per_iteration() {
+        let p = prog(&TL_LOOP);
+        let read = p.index_of(0x98).unwrap();
+        assert_eq!(p.ins[read].name, "v_readfirstlane_b32");
+        let e = plan32(&TL_LOOP).unwrap_err();
+        assert!(e.1.contains("inside a per-lane predicated arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_LOOP).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(pl.word_uniform_reads.contains(&read));
+    }
+
+    #[test]
+    fn loop_arm_readfirstlane_across_the_epoch_is_refused() {
+        // drop the in-iteration definitions of v0 (0x21bc cvt, 0x21dc mul -> v_mov_b32 v40, 0): v0 would come from
+        // before the arm's v_cmpx / across the back edge
+        let mut w = TL_LOOP.to_vec();
+        for k in [28, 36, 37] {
+            w[k] = 0x7e50_0280;
+        }
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&w).unwrap_err();
+        assert!(e.1.contains("same-epoch read refused: v0 has no definition in the read's EXEC epoch"), "{e:?}");
+    }
+
+    /// TL_PS_PBR_MATERIAL_STANDARD_01f53428 (dis/tl.bin) 0x23e0..0x2484 verbatim behind `s_mov_b32 s100, exec_lo;
+    /// s_wqm_b32 exec_lo, exec_lo; s_mov_b32 vcc_hi, exec_lo` (vcc_hi a projected mask on entry, as the WQM exec it held
+    /// since 0x1d70) and `v_writelane_b32 v26, s0, 21` (the slot 0x246c reloads); 0x2418 exit retargeted to the appended
+    /// `s_endpgm`. Inner loop 0x2424..0x2468 uses vcc_lo/vcc_hi as numbers; 0x2484 `v_cndmask_b32` reads VCC as a
+    /// Wave32 mask (vcc_lo only).
+    const TL_VCC: [u32; 48] = [
+        0xbee4037e, 0xbefe097e, 0xbeeb037e, 0xd761001a, 0x00012a00, 0xbf0d8400, 0xbf800000, 0x856a807e, 0x10026500,
+        0xbf0d8500, 0x02000300, 0x856a807e, 0xd5410001, 0x24020132, 0x02180300, 0x876aff00, 0x00000100, 0x90009827,
+        0xbf076a80, 0xbf84001b, 0x7e0002f2, 0xbead0380, 0xbf0a002d, 0xbf840010, 0x8f6a852d, 0x8f6b892c, 0xb7ea00a0,
+        0x812d812d, 0x816a6b6a, 0xf4280a28, 0xd4000000, 0xbf8cc07f, 0x10028e28, 0x3e028c29, 0x3e028a2a, 0x080202f9,
+        0x0686262b, 0x10020301, 0x10000101, 0xbf82ffee, 0xd7600000, 0x00012b1a, 0x080200f2, 0xbf0d8b00, 0xbf800000,
+        0x856a807e, 0x02000300, 0xbf810000,
+    ];
+    /// The same with `v_cndmask_b32 v2, 0, 1, vcc_hi` (VOP3, mask s107) inserted at the loop header: s107 is live there.
+    const TL_VCC_HDR_READ: [u32; 50] = [
+        0xbee4037e, 0xbefe097e, 0xbeeb037e, 0xd761001a, 0x00012a00, 0xbf0d8400, 0xbf800000, 0x856a807e, 0x10026500,
+        0xbf0d8500, 0x02000300, 0x856a807e, 0xd5410001, 0x24020132, 0x02180300, 0x876aff00, 0x00000100, 0x90009827,
+        0xbf076a80, 0xbf84001d, 0x7e0002f2, 0xbead0380, 0xd5010002, 0x01ad0280, 0xbf0a002d, 0xbf840010, 0x8f6a852d,
+        0x8f6b892c, 0xb7ea00a0, 0x812d812d, 0x816a6b6a, 0xf4280a28, 0xd4000000, 0xbf8cc07f, 0x10028e28, 0x3e028c29,
+        0x3e028a2a, 0x080202f9, 0x0686262b, 0x10020301, 0x10000101, 0xbf82ffec, 0xd7600000, 0x00012b1a, 0x080200f2,
+        0xbf0d8b00, 0xbf800000, 0x856a807e, 0x02000300, 0xbf810000,
+    ];
+
+    #[test]
+    fn dead_vcc_half_may_change_class_through_the_loop() {
+        let e = plan32(&TL_VCC).unwrap_err();
+        assert!(e.1.contains("lane-mask pair s107 is projected on one path through the loop"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        plan32(&TL_VCC).unwrap_or_else(|e| panic!("{e:?}"));
+    }
+
+    #[test]
+    fn live_vcc_half_with_conflicting_classes_is_refused() {
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&TL_VCC_HDR_READ).unwrap_err();
+        assert!(e.1.contains("lane-mask pair s107 is projected on one path through the loop and not on another"), "{e:?}");
+    }
+
+    /// r388 follow-up 8: the tl.bin shape (TL_PS_PBR_MATERIAL_STANDARD 0x309c..0x38c0) reduced to its diamond, with the
+    /// verbatim tl.bin words of the THEN number write 0x37cc `s_lshl_b32 vcc_lo, s36, 5`, the ELSE mask read 0x30f0
+    /// `s_and_saveexec_b32 vcc_hi, vcc_lo` and its restore 0x38b8 `s_mov_b32 exec_lo, vcc_hi`, behind a whole-quad entry
+    /// and `s_mov_b32 vcc_lo, exec_lo` (vcc_lo a lane mask at the diamond); scalar condition `s_cmp_eq_u32 s0, 0`.
+    const TL_DIAMOND: [u32; 10] =
+        [0xbee4037e, 0xbefe097e, 0xbeea037e, 0xbf068000, 0xbf840002, 0x8f6a8524, 0xbf820002, 0xbeeb3c6a, 0xbefe036b, 0xbf810000];
+
+    #[test]
+    fn else_saveexec_reads_its_entry_mask_after_a_then_number() {
+        let e = plan32(&TL_DIAMOND).unwrap_err();
+        assert!(e.1.contains("s106 changes between lane mask and number in the THEN arm and is read in the ELSE arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_DIAMOND).unwrap_or_else(|e| panic!("{e:?}"));
+        let save = prog(&TL_DIAMOND).index_of(0x1c).unwrap();
+        assert!(pl.word_masks.contains(&save) && pl.mask_ops.contains(&save));
+    }
+
+    #[test]
+    fn else_numeric_read_of_the_entry_mask_stays_refused() {
+        // ELSE: s_add_u32 s5, vcc_lo, 1 (a numeric read of the mask the ELSE entry holds)
+        let w = [0xbee4037e, 0xbefe097e, 0xbeea037e, 0xbf068000, 0xbf840002, 0x8f6a8524, 0xbf820001, 0x8005816a, 0xbf810000];
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&w).unwrap_err();
+        assert!(e.1.contains("s106"), "{e:?}");
+    }
+
+    /// r388 follow-up 9: tl.bin light loop 0x215c..0x21e4 + latch 0x42e4..0x42fc + post-loop reloads 0x4300..0x4314
+    /// (`v_readlane_b32 s1/s34/s35, v26, 16/10/11`) verbatim, behind a whole-quad entry, the spill writes of slots
+    /// 17/16/10/11 made before the loop (as 0x2110/0x20a4/0x20dc do), and a per-lane arm writing s6
+    /// (`v_cmp_ne_u32 vcc, 0, v0; s_and_saveexec_b32 s101, vcc_lo; s_cbranch_execz; s_mov_b32 s6, 1; s_mov_b32 exec_lo, s101`)
+    /// so the loop's exit condition is per-invocation (a lane-local loop, as in tl.bin). The loop writes slot 6 at 0x2164
+    /// (here 0x3c) and reads it back at 0x42ec; the loop exit (0x2160) is retargeted to the post-loop reloads.
+    const TL_SLOTS: [u32; 64] = [
+        0xbee4037e, 0xbefe097e, 0xd761001a, 0x00012200, 0xd761001a, 0x00012000, 0xd761001a, 0x00011400, 0xd761001a,
+        0x00011600, 0x7d8a0080, 0xbee53c6a, 0xbf880001, 0xbe860381, 0xbefe0365, 0xbf070680, 0xbf840028, 0xd761001a,
+        0x00010c2d, 0xbeea1306, 0x8f076a81, 0x36007807, 0xd761001a, 0x0001387e, 0x7daa0080, 0xbf880018, 0xd7600000,
+        0x0001231a, 0x7e960323, 0x7e7c0331, 0x7e7a032f, 0xbe99037c, 0x812c006a, 0xb07c0000, 0x8f18892c, 0x8f6a832c,
+        0xf4300228, 0x30000040, 0xbf8cc07f, 0x7e00280b, 0xf4200026, 0xd4000000, 0x906b980b, 0xbf8cc07f, 0xd761001a,
+        0x00012400, 0xbf0b806b, 0x100000ff, 0x3b808081, 0x7e020500, 0xd7600000, 0x0001391a, 0xd760002d, 0x00010d1a,
+        0x89060706, 0xbefe0300, 0xbf82ffd6, 0xd7600001, 0x0001211a, 0xd7600022, 0x0001151a, 0xd7600023, 0x0001171a,
+        0xbf810000,
+    ];
+
+    #[test]
+    fn loop_slot_write_and_other_slot_reads_after_the_loop_are_independent() {
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan32(&TL_SLOTS).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(pl.loops.values().any(|l| l.lane_local), "the light loop is planned lane-local");
+    }
+
+    #[test]
+    fn loop_slot_read_after_the_loop_is_refused_by_slot() {
+        // + v_readlane_b32 s45, v26, 6 after the loop: slot 6 is written in the loop and read after it
+        let mut w = TL_SLOTS.to_vec();
+        w.splice(63..63, [0xd760_002d, 0x0001_0d1a]);
+        let _model = PerInvocationScalars::enable(true);
+        let e = plan32(&w).unwrap_err();
+        assert!(e.1.contains("scalar spill slot v26[6] written in the loop at 0x3c is read after it (first read at 0xfc)"), "{e:?}");
+    }
+
+    fn plan_prog(p: &Program) -> Result<ExecPlan, Why> {
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        build(p, end, None, false, false)
+    }
+
+    #[test]
+    fn tiled_lighting_readfirstlane_in_arm_needs_the_per_invocation_model() {
+        let p = prog(&TL_ARM);
+        let at = p.index_of(0x64).unwrap();
+        assert_eq!(p.ins[at].name, "v_readfirstlane_b32");
+        let e = plan_prog(&p).unwrap_err();
+        assert!(e.1.contains("inside a per-lane predicated arm"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        let pl = plan_prog(&p).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(pl.uniform_reads.contains(&at));
+    }
+
+    #[test]
+    fn texturedlit_arm_written_load_offset_needs_the_per_invocation_model() {
+        let mut p = prog(&TLIT_ARM);
+        assert_eq!(crate::wave::reduce_rewrite(&mut p).unwrap().len(), 1);
+        let e = plan_prog(&p).unwrap_err();
+        assert!(e.1.contains("differs between invocations"), "{e:?}");
+        let _model = PerInvocationScalars::enable(true);
+        plan_prog(&p).unwrap_or_else(|e| panic!("{e:?}"));
+        drop(_model);
+        assert!(!per_invocation_scalars(), "the guard restores the default model");
     }
 
     const CMP_VCC: [u32; 2] = [0x7c02_00ff, 0x3f80_0000]; // v_cmp_lt_f32 vcc, 1.0, v0

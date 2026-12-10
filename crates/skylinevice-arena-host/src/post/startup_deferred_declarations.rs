@@ -281,6 +281,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_declarations(image: *
         let Some(owner) = prepare(image.addr(), generation, names)? else {
             return Ok(0);
         };
+        // Stock 03949A20 stores RequireRetailRegisteredShaderEffect(name) into these roots
+        // (0B3EF9D0.., read by 0252BD20 -> 0B9AAA10.., job 74, MainView, tiled lighting). The
+        // registry's CPU effect object for the name is that value natively.
+        for (i, name) in names.iter().enumerate() {
+            let object = crate::startup_output::startup_row180_effect_hooks::serve_literal(image.addr(), name, 0x0394_9AF9)?;
+            ensure!(object != 0, "deferred declaration {name}: the effect registry has no object");
+            unsafe { image.add((*STOCK_ROOTS) + i * 8).cast_mut().cast::<usize>().write_unaligned(object) };
+        }
         eprintln!(
             "SkylineVice published {} mounted deferred declarations, selected {}",
             names.len(),

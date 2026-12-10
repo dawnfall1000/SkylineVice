@@ -1,0 +1,4 @@
+# Landing-screen check: stay on the landing screen, press Square at 34 s (screen narration toggle,
+# when the prompt offers it), then advance with Cross from 42 s. Times are ms after input start.
+34000 square 150
+42000 repeat 2000 20 cross 150

@@ -1,13 +1,20 @@
 //! Device-backed resources from the decoration_blend startup owner.
+//!
+//! r390: the manager's colour mip chains, depth targets and HiZ pyramids are no
+//! longer created here. Stock `0649AA30` runs its colour loop (`03868860`, admitted
+//! by `startup_prim_keyedextra`), its depth loop (`0386A690` key 0x20001 flags
+//! 0x148, keyedtarget argument rule; `01BCA490` sampled view, texfamily) and its
+//! `08D4E480` pyramids (transient nodes materialised by the row-252 placement), so
+//! the manager's records at +0xE8.. / +0x138.. / +0x470.. are real engine records
+//! whose native images live in the shared registries keyed by those records.
+//! This module keeps the 0x90-byte constants and publishes the owner identity
+//! for the draw guard once the stock creation has completed.
 
 use sv_vkcore::vk_device::with_startup_device;
-use sv_vkcore::startup_default_textures::DefaultTexture;
 use sv_vkcore::vk_buffers::OwnedBuffer;
 use sv_core::startup_guard_log::effect_bridge_result;
-use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
-use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
-use ash::{Device, Instance, vk};
+use ash::vk;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -15,40 +22,21 @@ const CONSTANT_BYTES: usize = 9 * 16;
 const CONSTANT_ROOT: usize = 0x678;
 static TITLE_ROOT_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailDecorationBlendManager") + 0x10000);
-const COLOR_COUNT: usize = 10;
-const COLOR_MIPS: u32 = 12;
-
-pub(crate) struct DecorationColor {
-    texture: DefaultTexture,
-    pub(crate) format: vk::Format,
-    pub(crate) storage_format: vk::Format,
-    pub(crate) clear: [f32; 4],
-}
-
-impl DecorationColor {
-    pub(crate) fn image(&self) -> vk::Image {
-        self.texture.image()
-    }
-
-    pub(crate) fn sampled_view(&self) -> vk::ImageView {
-        self.texture.sampled_view()
-    }
-}
 
 struct DecorationConstants {
     image: usize,
     title: usize,
     shell: usize,
     buffer: Option<Arc<OwnedBuffer>>,
-    colors: Option<[Option<Arc<DecorationColor>>; COLOR_COUNT]>,
-    pending_colors: Option<[Option<Arc<DecorationColor>>; COLOR_COUNT]>,
-    depths: Option<Arc<Vec<DecorationDepth>>>,
 }
 
 // The replacement owner can exist before the old title owner is retired.
 static CONSTANTS: Mutex<Vec<DecorationConstants>> = Mutex::new(Vec::new());
 
-/// Guard the draw before it reads the empty stock image slots of this owner.
+/// Owner identity, published after stock `0649AA30` created the manager's images
+/// (`skylinevice_publish_decoration_resources`). r393: its former readers (the
+/// `ProcessRetailDecorationSceneLists` draw guard and the decoration mode bridge) are gone with the
+/// entry cut to `startup_decoration_scene_lists`; the export stays in the arena IAT.
 #[unsafe(no_mangle)]
 pub static skylinevice_decoration_resources_owner: AtomicUsize = AtomicUsize::new(0);
 
@@ -145,194 +133,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_constants(
             title: owner.addr(),
             shell: shell.addr(),
             buffer,
-            colors: None,
-            pending_colors: None,
-            depths: None,
         });
         eprintln!("SkylineVice decoration 0x90-byte constants backing present {ready}");
         Ok(u32::from(ready))
     })
     .unwrap_or(2)
-}
-
-/// 0 replays the legacy loop, 1 resumes at ELF 0649AD32 with all ten
-/// constructor attempts retained, and 2 diagnoses invalid input.
-///
-/// # Safety
-/// Called at ELF 0649ABB3 with the live published decoration owner in RBX,
-/// after the original sizing scalars and before the original image loop.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_colors(
-    image: *const u8,
-    title: *const u8,
-) -> u32 {
-    effect_bridge_result("startup decoration color mip chains", || {
-        ensure!(!image.is_null() && !title.is_null(), "missing decoration color owner");
-        let root = unsafe { image.add((*TITLE_ROOT_RVA)).cast::<*const u8>().read_unaligned() };
-        if root != title {
-            sv_core::startup_guard_log::observe_once("decoration colors title root", root as u64, || {
-                format!("decoration colors for {title:p}, published root is {root:p}; the native registry is keyed by the live owner")
-            });
-        }
-        let mut published = CONSTANTS
-            .lock()
-            .ok()
-            .context("decoration resources lock poisoned")?;
-        let Some(owner) = published
-            .iter_mut()
-            .find(|entry| entry.title == title.addr())
-        else {
-            return Ok(0);
-        };
-        // The native chains below are created as R8G8B8A8 SRGB/UNORM: engine formats 1D/1C.
-        ensure!(
-            unsafe { title.add(0xd0).cast::<[u8; 5]>().read_unaligned() } == [0x1d, 0x1c, 0x1c, 0x1c, 0x1c],
-            "decoration color formats differ from the native RGBA8 chains"
-        );
-        let stock_colors = unsafe { title.add(0xe8).cast::<[usize; COLOR_COUNT]>().read_unaligned() };
-        if stock_colors != [0; COLOR_COUNT] {
-            sv_core::startup_guard_log::observe_once("decoration color slots occupied", stock_colors[0] as u64, || {
-                format!("decoration color slots already hold {stock_colors:#x?}; native chains published")
-            });
-        }
-        let colors = with_startup_device(|instance, physical, device| {
-            let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-            let mut colors = std::array::from_fn(|_| None);
-            for (slot, target) in colors.iter_mut().enumerate() {
-                let part = slot % 5;
-                let linear = vk::Format::R8G8B8A8_UNORM;
-                let format = if part == 0 {
-                    vk::Format::R8G8B8A8_SRGB
-                } else {
-                    linear
-                };
-                let clear = if part == 1 {
-                    [0.5, 0.5, 1.0, 1.0]
-                } else {
-                    [0.0; 4]
-                };
-                let sampled_usage =
-                    vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT;
-                let usage = sampled_usage | vk::ImageUsageFlags::STORAGE;
-                let formats = [format, linear];
-                let flags = if format != linear {
-                    vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE
-                } else {
-                    vk::ImageCreateFlags::empty()
-                };
-                let mut format_list =
-                    vk::ImageFormatListCreateInfo::default().view_formats(&formats);
-                let mut query = vk::PhysicalDeviceImageFormatInfo2::default()
-                    .format(format)
-                    .ty(vk::ImageType::TYPE_2D)
-                    .tiling(vk::ImageTiling::OPTIMAL)
-                    .usage(usage)
-                    .flags(flags);
-                if format != linear {
-                    query = query.push_next(&mut format_list);
-                }
-                let mut properties = vk::ImageFormatProperties2::default();
-                unsafe {
-                    instance.get_physical_device_image_format_properties2(
-                        physical,
-                        &query,
-                        &mut properties,
-                    )
-                }
-                .context("query decoration color mip image support")?;
-                let limits = properties.image_format_properties;
-                ensure!(
-                    limits.max_extent.width >= 2048
-                        && limits.max_extent.height >= 2048
-                        && limits.max_mip_levels >= COLOR_MIPS
-                        && limits.sample_counts.contains(vk::SampleCountFlags::TYPE_1),
-                    "decoration color image exceeds device limits"
-                );
-                let mut image_formats =
-                    vk::ImageFormatListCreateInfo::default().view_formats(&formats);
-                let mut info = vk::ImageCreateInfo::default()
-                    .flags(flags)
-                    .image_type(vk::ImageType::TYPE_2D)
-                    .format(format)
-                    .extent(vk::Extent3D {
-                        width: 2048,
-                        height: 2048,
-                        depth: 1,
-                    })
-                    .mip_levels(COLOR_MIPS)
-                    .array_layers(1)
-                    .samples(vk::SampleCountFlags::TYPE_1)
-                    .tiling(vk::ImageTiling::OPTIMAL)
-                    .usage(usage)
-                    .sharing_mode(vk::SharingMode::EXCLUSIVE)
-                    .initial_layout(vk::ImageLayout::UNDEFINED);
-                if format != linear {
-                    info = info.push_next(&mut image_formats);
-                }
-                let mut view_usage =
-                    vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::SAMPLED);
-                let view = vk::ImageViewCreateInfo::default()
-                    .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(format)
-                    .subresource_range(
-                        vk::ImageSubresourceRange::default()
-                            .aspect_mask(vk::ImageAspectFlags::COLOR)
-                            .level_count(COLOR_MIPS)
-                            .layer_count(1),
-                    )
-                    .push_next(&mut view_usage);
-                match unsafe { DefaultTexture::create_sampled(device, &memory, &info, view) } {
-                    Ok(texture) => {
-                        *target = Some(Arc::new(DecorationColor {
-                            texture,
-                            format,
-                            storage_format: linear,
-                            clear,
-                        }))
-                    }
-                    Err(err) if allocation_refused(&err) => {
-                        eprintln!("SkylineVice decoration color slot {slot} refused: {err:#}");
-                    }
-                    Err(err) => return Err(err),
-                }
-            }
-            Ok(colors)
-        })?;
-        eprintln!(
-            "SkylineVice decoration color mip chain results {:?}",
-            colors.each_ref().map(Option::is_some)
-        );
-        owner.pending_colors = Some(colors);
-        Ok(1)
-    })
-    .unwrap_or(2)
-}
-
-pub(crate) fn decoration_color(
-    image: usize,
-    title: usize,
-    slot: usize,
-) -> Result<Option<Arc<DecorationColor>>> {
-    let published = CONSTANTS
-        .lock()
-        .ok()
-        .context("decoration resources lock poisoned")?;
-    let owner = published
-        .iter()
-        .find(|entry| entry.title == title)
-        .context("missing decoration resources owner")?;
-    ensure!(
-        owner.image == image,
-        "decoration color bind generation changed"
-    );
-    let colors = owner
-        .colors
-        .as_ref()
-        .context("decoration colors have not been prepared")?;
-    Ok(colors
-        .get(slot)
-        .context("invalid decoration color slot")?
-        .clone())
 }
 
 /// The consuming recording must keep the returned lease until GPU retirement.
@@ -397,265 +202,44 @@ pub unsafe extern "sysv64" fn skylinevice_retire_decoration_resources(
     .is_some()
 }
 
-struct MipView {
-    device: Device,
-    view: vk::ImageView,
-    backing: usize,
-    mip: u32,
-}
-
-impl Drop for MipView {
-    fn drop(&mut self) {
-        unsafe { self.device.destroy_image_view(self.view, None) };
-    }
-}
-
-pub(crate) struct HiZFamily {
-    // All per-level aliases drop before any backing image.
-    levels: Vec<MipView>,
-    backings: [DefaultTexture; 3],
-    pub(crate) format: vk::Format,
-}
-
-impl HiZFamily {
-    pub(crate) fn level(&self, logical_level: usize) -> Option<(vk::Image, vk::ImageView, u32)> {
-        let level = self.levels.get(logical_level)?;
-        Some((self.backings[level.backing].image(), level.view, level.mip))
-    }
-
-    fn create(
-        instance: &Instance,
-        physical: vk::PhysicalDevice,
-        device: &Device,
-        edge: u32,
-        logical_mips: u32,
-        format: vk::Format,
-    ) -> Result<Self> {
-        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE;
-        let properties = unsafe {
-            instance.get_physical_device_image_format_properties(
-                physical,
-                format,
-                vk::ImageType::TYPE_2D,
-                vk::ImageTiling::OPTIMAL,
-                usage,
-                vk::ImageCreateFlags::empty(),
-            )
-        }
-        .context("query decoration HiZ image support")?;
-        let base_mips = (edge / 4).trailing_zeros() + 1;
-        ensure!(
-            base_mips + 2 == logical_mips
-                && properties.max_extent.width >= edge / 4
-                && properties.max_extent.height >= edge / 4
-                && properties.max_mip_levels >= base_mips,
-            "decoration HiZ extent or mip chain exceeds device limits"
-        );
-        let range = |mip: u32, count: u32| {
-            vk::ImageSubresourceRange::default()
-                .aspect_mask(vk::ImageAspectFlags::COLOR)
-                .base_mip_level(mip)
-                .level_count(count)
-                .layer_count(1)
-        };
-        let create = |edge, mips| unsafe {
-            DefaultTexture::create_sampled(
-                device,
-                &memory,
-                &vk::ImageCreateInfo::default()
-                    .image_type(vk::ImageType::TYPE_2D)
-                    .format(format)
-                    .extent(vk::Extent3D {
-                        width: edge,
-                        height: edge,
-                        depth: 1,
-                    })
-                    .mip_levels(mips)
-                    .array_layers(1)
-                    .samples(vk::SampleCountFlags::TYPE_1)
-                    .tiling(vk::ImageTiling::OPTIMAL)
-                    .usage(usage)
-                    .sharing_mode(vk::SharingMode::EXCLUSIVE)
-                    .initial_layout(vk::ImageLayout::UNDEFINED),
-                vk::ImageViewCreateInfo::default()
-                    .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(format)
-                    .subresource_range(range(0, mips)),
-            )
-        };
-        // 08D4E530 creates the quarter-size mip chain. The logical 2×2
-        // and 1×1 levels use independent packed 1×1 backing textures.
-        let backings = [create(edge / 4, base_mips)?, create(1, 1)?, create(1, 1)?];
-        let mut levels = Vec::new();
-        levels
-            .try_reserve_exact(logical_mips as usize)
-            .context("allocate decoration HiZ view list")?;
-        for logical in 0..logical_mips {
-            let (backing, mip) = if logical < base_mips {
-                (0, logical)
-            } else {
-                (1 + (logical - base_mips) as usize, 0)
-            };
-            let view = unsafe {
-                device.create_image_view(
-                    &vk::ImageViewCreateInfo::default()
-                        .image(backings[backing].image())
-                        .view_type(vk::ImageViewType::TYPE_2D)
-                        .format(format)
-                        .subresource_range(range(mip, 1)),
-                    None,
-                )
-            }
-            .context("create decoration HiZ level view")?;
-            levels.push(MipView {
-                device: device.clone(),
-                view,
-                backing,
-                mip,
-            });
-        }
-        Ok(Self {
-            levels,
-            backings,
-            format,
-        })
-    }
-}
-
-pub(crate) struct DecorationDepth {
-    pub(crate) attachment: SceneAttachment,
-    pub(crate) hiz: [HiZFamily; 2],
-}
-
-/// 0 replays the legacy loop. 1 resumes at ELF 0649AEE8 after the five depth
-/// groups. 2 diagnoses invalid input. 3 reports the original allocator
-/// assertion path for missing required depth/HiZ backing.
+/// 0 leaves the owner unpublished (no constants entry for this manager), 1 publishes
+/// it, 2 diagnoses invalid input. The thunk ignores the result and always replays the
+/// stock instruction.
 ///
 /// # Safety
-/// Called at ELF 0649AD32 with the live, checked title owner in RBX. The
-/// color prefix must have completed on this generation.
+/// Called at ELF 0649AEE8, the only exit of the stock depth/HiZ loop of `0649AA30`
+/// (`jmp` at 0649AEDF), with the live manager in RBX (`mov rbx, rdi` at 0649AA48, never
+/// written again in the function). Every colour, depth and pyramid record has been
+/// created by the stock factories at this point.
 #[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prepare_decoration_depth(
+pub unsafe extern "sysv64" fn skylinevice_publish_decoration_resources(
     image: *const u8,
     title: *const u8,
 ) -> u32 {
-    effect_bridge_result("startup decoration depth and HiZ", || {
-        ensure!(!image.is_null() && !title.is_null(), "missing decoration depth owner");
-        let root = unsafe { image.add((*TITLE_ROOT_RVA)).cast::<*const u8>().read_unaligned() };
+    effect_bridge_result("startup decoration resources publish", || {
+        ensure!(!image.is_null() && !title.is_null(), "missing decoration resources owner");
+        let root = unsafe { image.add(*TITLE_ROOT_RVA).cast::<*const u8>().read_unaligned() };
         if root != title {
-            sv_core::startup_guard_log::observe_once("decoration depth title root", root as u64, || {
-                format!("decoration depth for {title:p}, published root is {root:p}; the native registry is keyed by the live owner")
+            sv_core::startup_guard_log::observe_once("decoration resources title root", root as u64, || {
+                format!("decoration resources for {title:p}, published root is {root:p}; the owner is keyed by the live manager")
             });
         }
-        let mut published = CONSTANTS
+        let published = CONSTANTS
             .lock()
             .ok()
             .context("decoration resources lock poisoned")?;
-        let Some(owner) = published
-            .iter_mut()
-            .find(|entry| entry.title == title.addr())
-        else {
+        if !published.iter().any(|entry| entry.title == title.addr()) {
             return Ok(0);
-        };
-        // The depth groups complete the native color set and are created as engine format 0x14.
-        ensure!(
-            owner.pending_colors.is_some() && unsafe { title.add(0xe1).read() } == 0x14,
-            "decoration depth needs the native color prefix and engine depth format 0x14"
-        );
-        let stock_depths = unsafe { title.add(0x138).cast::<[usize; 10]>().read_unaligned() };
-        if stock_depths != [0; 10] {
-            sv_core::startup_guard_log::observe_once("decoration depth slots occupied", stock_depths[0] as u64, || {
-                format!("decoration depth slots already hold {stock_depths:#x?}; native depth groups published")
-            });
         }
-        let depths = with_startup_device(|instance, physical, device| {
-            let mut depths = Vec::new();
-            depths
-                .try_reserve_exact(5)
-                .context("allocate decoration depth groups")?;
-            for index in 0..5 {
-                let edge = 2048 >> index;
-                let logical_mips = 12 - index;
-                let attachment = unsafe {
-                    SceneAttachment::create(
-                        instance,
-                        physical,
-                        device,
-                        TitleAttachmentDesc {
-                            extent: vk::Extent2D {
-                                width: edge,
-                                height: edge,
-                            },
-                            layers: 1,
-                            kind: 1,
-                            format: 0x14,
-                            layout_request: 0xff,
-                            sample_mode: 0,
-                            mip_levels: 1,
-                            options: 0x0101,
-                            option_byte: 2,
-                            usage_flags: 0x148,
-                            clear: StartupClear::Depth(0.0),
-                        },
-                    )
-                }?;
-                // Requests 08D4E480 with kind 0 and kind 1 in that order.
-                // Engine format 0x11 -> hardware 0x3E, 0x03 -> 0x4B.
-                let hiz = [
-                    HiZFamily::create(
-                        instance,
-                        physical,
-                        device,
-                        edge,
-                        logical_mips,
-                        vk::Format::R32G32_UINT,
-                    )?,
-                    HiZFamily::create(
-                        instance,
-                        physical,
-                        device,
-                        edge,
-                        logical_mips,
-                        vk::Format::R32G32B32A32_UINT,
-                    )?,
-                ];
-                depths.push(DecorationDepth { attachment, hiz });
-            }
-            Ok(depths)
-        });
-        let depths = match depths {
-            Err(err) if allocation_refused(&err) => {
-                eprintln!("SkylineVice decoration depth backing allocation refused: {err:#}");
-                return Ok(3);
-            }
-            result => result?,
-        };
-        owner.depths = Some(Arc::new(depths));
-        owner.colors = owner.pending_colors.take();
+        let colors = unsafe { title.add(0xe8).cast::<[usize; 10]>().read_unaligned() };
+        let depths = unsafe { title.add(0x138).cast::<[usize; 10]>().read_unaligned() };
         skylinevice_decoration_resources_owner.store(title.addr(), Ordering::Release);
-        eprintln!("SkylineVice initialized five decoration depth groups and ten HiZ families");
+        eprintln!(
+            "SkylineVice decoration manager {title:p} images created by the stock factories (colour records {}/10, depth target/view records {}/10); resources owner published",
+            colors.iter().filter(|&&record| record != 0).count(),
+            depths.iter().filter(|&&record| record != 0).count(),
+        );
         Ok(1)
     })
     .unwrap_or(2)
-}
-
-pub(crate) fn decoration_depths(image: usize, title: usize) -> Result<Arc<Vec<DecorationDepth>>> {
-    let published = CONSTANTS
-        .lock()
-        .ok()
-        .context("decoration resources lock poisoned")?;
-    let owner = published
-        .iter()
-        .find(|entry| entry.title == title)
-        .context("missing decoration resources owner")?;
-    ensure!(
-        owner.image == image,
-        "decoration depth bind generation changed"
-    );
-    owner
-        .depths
-        .as_ref()
-        .cloned()
-        .context("decoration depths are not prepared")
 }

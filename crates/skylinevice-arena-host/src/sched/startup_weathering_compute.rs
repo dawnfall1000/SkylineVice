@@ -313,7 +313,13 @@ fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, bin
     // The shared resolver may dereference a view record's identity word. Check that the
     // context really holds a readable record, rather than a GPU address or stale slot value.
     let _ = guest_u64(record.checked_add(0x18).context("view record address overflow")?)?;
-    chokes::resolve_binding(image, record)?
+    let resolved = if key.table == Table::A {
+        // r311: a context-inline buffer record (00936560 / 01342DE0) resolves with the context.
+        unsafe { chokes::resolve_slot_binding(image, ctx, key.slot, record) }?
+    } else {
+        chokes::resolve_binding(image, record)?
+    };
+    resolved
         .with_context(|| format!("{key:?}: view record {record:#x} has no native owner"))
 }
 

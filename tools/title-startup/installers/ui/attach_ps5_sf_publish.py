@@ -26,22 +26,23 @@ SITES = (
     (sym("SfPublishSitesAnchor3"), "e877d4ffff", sym("SfPublishSitesSite16")),  # normalized solid colour (RCX)
     (sym("StageRetailScaleformClipRows2D"), "488b0f488b5118", None),    # 2D clip rows in the parent scratch
     (sym("SfPublishSitesAnchor6"), "488b0f488b5118", None),    # generated UV rows in the same scratch
-    (sym("PrepareRetailUiTextureBinding"), "e829280000", sym("SfPublishSitesSite8")),  # texture wrapper (RDI)
     # r78: ops 5 (01A21276, publish just for this draw) and 6 (01A2127B, clear the
     # unconsumed receipt) moved to the single submit owner attach_ps5_sf_hal_draw
     # (PUBLISH_TAPS), which also owns the null-context native draw at 01A21269.
-    (sym("CaptureScaleformCompletedTextureBind_inline"), "410fb6cf498b4628", None),  # completed B slot (op 9)
     (sym("SfPublishSitesAnchor13"), "c5f96ec3498d948ea8e60100", None),  # both scalar-copy tails (op 10)
     (sym("SfPublishSitesAnchor14"), "c4e3310ca0e001000008", None), # selected CPU clip and four live XMM inputs
     (sym("SfPublishSitesAnchor15"), "e8ffd4ffff", sym("SfPublishSitesSite16")), # projective constant id 0x16, 16 floats
-    # r249: the second 01A22D20 call of 01A1FFA0 (block 01A21896..01A21961, run for
-    # technique 6 after the fill bind 01A204F2): RDI = [HAL+9B98] (the secondary
-    # texture), ESI = first slot movsx [[[HAL+2570]+10]+0E6]. Op 13 records the bind,
-    # op 14 (01A2191E) its completion; both only for the null-context route.
-    (sym("BindRetailScaleformSecondaryTexturePlanes"), "e802140000", sym("SfPublishSitesSite8")),  # secondary wrapper (RDI)
-    (sym("CaptureScaleformCompletedSecondaryTextureBind_inline"), "410fb6cd498b4628", None),  # completed secondary (op 14)
+    # r295: the texture bind is recorded at the primitive, for every caller. Op 15 at
+    # the entry of BindRetailScaleformTexturePlanes 01A22D20 (RDI = wrapper, ESI =
+    # first slot; 24 direct callers plus the fill vslot-3 route 01A217AD -> 01A1F850
+    # -> 01A1F8F3 / 01A1F99A). The window is the prologue `push rbp; mov rbp,rsp;
+    # push r15`, replayed after the bridge. It replaces the per-call-site rows of
+    # r124 / r249 (op 4 at 01A204F2 + op 9 at 01A204F7, op 13 at 01A21919 + op 14
+    # at 01A2191E): those four windows are stock again. A bind is closed by the next
+    # bind or the draw; the guard B / C plane reports below pair with it by wrapper.
+    (sym("SfPublishSitesSite8"), "554889e54157", None),  # 01A22D20 entry (op 15)
 )
-OP_IDS = (0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 14)
+OP_IDS = (0, 1, 2, 3, 10, 11, 12, 15)
 WINDOWS = tuple((va, raw) for va, raw, _ in SITES)
 ANCHORS = (
     (sym("DrawPreparedViewportRingBatchCall"), "e8bed65001"),           # viewport parent / return 005128E2
