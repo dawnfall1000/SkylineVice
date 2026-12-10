@@ -155,8 +155,8 @@ and `target/world-check-gated.log`. Test execution is reserved for the parent:
 ```text
 cargo test -p skylinevice-arena-host --lib native_geometry::world_proxy::tests -- --nocapture
 cargo test -p skylinevice-arena-host --lib native_geometry::world_select::tests -- --nocapture
-cargo test -p skylinevice-arena-host --lib startup_row180_passtables::tests::world_profile_admission_is_frozen_at_owner_publication -- --exact --nocapture
-cargo test -p skylinevice-arena-host --lib startup_row180_passtables::tests::profile_capture_failure_does_not_block_existing_effect_publication_or_retry -- --exact --nocapture
+cargo test -p skylinevice-arena-host --lib startup_output::startup_row180_passtables::tests::world_profile_admission_is_frozen_at_owner_publication -- --exact --nocapture
+cargo test -p skylinevice-arena-host --lib startup_output::startup_row180_passtables::tests::profile_capture_failure_does_not_block_existing_effect_publication_or_retry -- --exact --nocapture
 cargo test -p skylinevice-arena-host --lib native_geometry::world_material::tests -- --nocapture
 cargo test -p skylinevice-arena-host --lib native_geometry::world_raster::tests -- --nocapture
 ```
