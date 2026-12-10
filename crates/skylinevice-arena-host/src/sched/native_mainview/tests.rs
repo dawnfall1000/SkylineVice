@@ -307,6 +307,28 @@ fn camera_k_block_rules() {
 }
 
 #[test]
+fn camera_spatial_origin_preserves_packed_cells_and_world_offsets() {
+    // Synthetic ABI vectors, not decoded save positions or a substitute scene. The title's
+    // origin uses signed 32-unit XY cells plus local XYZ. Do not transpose Y/Z, scale to cm,
+    // apply a second handedness flip, or discard the signed cell words at the renderer boundary.
+    for (local, cells) in [([3.25, -7.5, 37.5], [-3i16, 5i16]), ([-0.5, 0.25, -12.0], [i16::MIN, i16::MAX])] {
+        let mut bytes = camera_bytes();
+        f32s(&mut bytes, 0x400, &local);
+        bytes[0x40C..0x40E].copy_from_slice(&cells[0].to_le_bytes());
+        bytes[0x40E..0x410].copy_from_slice(&cells[1].to_le_bytes());
+        let snapshot = CameraSnapshot::from_bytes(&bytes).unwrap();
+        let (_, p) = camera::transform_and_projection(&snapshot);
+        let expected = [32.0 * f32::from(cells[0]) + local[0], 32.0 * f32::from(cells[1]) + local[1], local[2]];
+        let shader_origin = [0xC0, 0xC4, 0xC8].map(|o| read_f32(&p, o));
+        assert_eq!(shader_origin, expected.map(|v| -v));
+        let relative = [16.0, -8.0, 2.0];
+        let entity_world: [f32; 3] = std::array::from_fn(|i| expected[i] + relative[i]);
+        assert_eq!(std::array::from_fn::<_, 3, _>(|i| entity_world[i] + shader_origin[i]), relative);
+        assert_eq!(&p[0xD0..0xE0], &bytes[0x400..0x410], "packed origin must also survive verbatim");
+    }
+}
+
+#[test]
 fn camera_inverse_round_trips() {
     let m = [[2.0, 0.5, 0.0, 1.0], [0.0, 1.0, 3.0, 0.0], [1.0, 0.0, 1.0, 0.0], [0.0, 2.0, 0.0, 1.0]];
     let inv = camera::invert(&m).unwrap();
@@ -345,6 +367,29 @@ fn heap_ring() -> FrameRing {
         non_coherent_atom_size: 64,
     };
     FrameRing::new(Box::new(Heap), limits, 1 << 16)
+}
+
+#[test]
+fn camera_clean_k_survives_retirement_without_changing_activation_semantics() {
+    let ids = CameraIds { t: 0x0469, p: 0x0045, k: 0x0049 };
+    let mut tables = BindTables::new(false);
+    let mut ring = heap_ring();
+    let mut publisher = CameraPublisher::default();
+    publisher.begin_frame(1);
+    publisher.publish_k(&mut tables, &mut ring, ids.k, &KBlock::Publish(vec![0x37; 16])).unwrap();
+    // MainView can bind a zero K for a cascade and then restore a clean main camera. Stock
+    // leaves that zero record in the worker's slot; it does not force the main camera's planes.
+    publisher.publish_k(&mut tables, &mut ring, ids.k, &KBlock::Zero).unwrap();
+    ring.end_frame(1);
+    ring.retire(1);
+    publisher.begin_frame(2);
+    assert!(!publisher.publish_k(&mut tables, &mut ring, ids.k, &KBlock::Unchanged).unwrap());
+    let fill = vec![0xCD; 1 << 16];
+    let _next_frame = ring.write(&fill, fill.len() as u64).unwrap();
+    let Some(Bound::Transient(bound)) = tables.gfx.get(SlotClass::C3, usize::from(ids.k >> 2)) else { panic!("K missing") };
+    assert_eq!(bound.bytes, 0x80);
+    // SAFETY: the live slot holds the page lease beyond the original recording.
+    assert_eq!(unsafe { bound.slice.bytes() }, [0; 0x80]);
 }
 
 #[test]
