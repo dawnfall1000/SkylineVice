@@ -3951,30 +3951,7 @@ pub(crate) fn lower_program(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
     use sv_effects::startup_effect_readiness::EffectReadiness;
-    use std::io::{Read, Seek, SeekFrom};
-
-    fn mounted() -> Option<Arc<EffectReadiness>> {
-        let mut file = sv_core::dump::open_shaders_rpf_for_test()?;
-        file.seek(SeekFrom::Start(0x40000)).ok()?;
-        let mut bytes = vec![0; 0x0E90_0DBF];
-        file.read_exact(&mut bytes).ok()?;
-        let p = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
-        let catalog = decode_mode_one(
-            MountedMember {
-                expected_path: p,
-                opened_path: p,
-                logical_len: bytes.len(),
-                extended_stages: false,
-            },
-            bytes,
-        )
-        .ok()?;
-        EffectReadiness::build_for_effect(Arc::new(catalog), false, "ambient_map")
-            .ok()
-            .map(Arc::new)
-    }
 
     fn lcg(state: &mut u32) -> u32 {
         *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -4042,7 +4019,7 @@ mod tests {
     const SENTINEL: [u16; 4] = [0xdead; 4];
 
     fn programs() -> Option<(Arc<EffectReadiness>, [Vec<u8>; 4])> {
-        let r = mounted()?;
+        let r = crate::startup_ambient_compute::mounted_ambient_map_for_test()?;
         let code = resolve_sky(&r)
             .expect("mounted SkyClassified programs")
             .code
@@ -4268,7 +4245,7 @@ mod tests {
         if sv_core::dump::open_shaders_rpf_for_test().is_none() {
             return Ok(());
         }
-        let readiness = mounted().context("missing mounted FXDB")?;
+        let readiness = crate::startup_ambient_compute::mounted_ambient_map_for_test().context("missing mounted FXDB")?;
         let programs = resolve_sky(&readiness)?;
         let g = unsafe { Gpu::new()? };
         let exe = unsafe {

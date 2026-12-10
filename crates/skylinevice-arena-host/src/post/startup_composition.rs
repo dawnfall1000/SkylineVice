@@ -1053,10 +1053,7 @@ mod r94_fixture {
     const BOTTOM: [u8; 4] = [0x00, 0x00, 0x40, 0x80]; // premultiplied half-transparent blue
 
     fn readiness() -> Option<Result<EffectReadiness>> {
-        let path = std::env::var_os("SKYLINEVICE_UI_FIXTURE_FXDB")
-            .map(std::path::PathBuf::from)
-            .or_else(|| Some(std::path::PathBuf::from("D:/SkylineVice/target/ps5-fxdb-mounted-input.bin")))
-            .filter(|p| p.exists())?;
+        let path = Some(sv_core::dump::ui_fixture_fxdb_path()).filter(|p| p.exists())?;
         Some((|| {
             let bytes = std::fs::read(&path)?;
             let name = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";

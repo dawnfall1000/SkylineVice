@@ -78,33 +78,10 @@ pub const STATUS_LATE: u32 = 4;
 
 // ------------------------------------------------------------ guest reads
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> isize;
-    fn ReadProcessMemory(
-        process: isize,
-        address: *const u8,
-        buffer: *mut u8,
-        len: usize,
-        read: *mut usize,
-    ) -> i32;
-}
-
 fn read_guest<const N: usize>(address: usize) -> Result<[u8; N]> {
     ensure!(address != 0, "null guest pointer");
     let mut out = [0u8; N];
-    let mut read = 0;
-    // SAFETY: ReadProcessMemory validates readability; `out` is writable.
-    let ok = unsafe {
-        ReadProcessMemory(
-            GetCurrentProcess(),
-            address as *const u8,
-            out.as_mut_ptr(),
-            N,
-            &mut read,
-        )
-    };
-    ensure!(ok != 0 && read == N, "unreadable guest span {address:#x}");
+    ensure!(sv_core::startup_title_memory::copy_title_span(address, &mut out), "unreadable guest span {address:#x}");
     Ok(out)
 }
 

@@ -1037,8 +1037,7 @@ mod tests {
     #[test]
     fn passtables_init_fxdb_im_object() -> Result<()> {
         use crate::startup_effect_db::decode_mode_zero;
-        let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
-            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let file = sv_core::dump::ui_fixture_fxdb_path();
         let Ok(bytes) = std::fs::read(file) else { return Ok(()) };
         let member = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
         let db = Arc::new(decode_mode_zero(

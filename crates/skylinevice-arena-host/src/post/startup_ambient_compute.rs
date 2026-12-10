@@ -2639,38 +2639,40 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_grid_arm(
     }
 }
 
+/// Local retail fixture shared by the ambient tests: the `ambient_map` effect of the mounted full FXDB
+/// (`None` when no shader archive is configured).
+#[cfg(test)]
+pub(crate) fn mounted_ambient_map_for_test() -> Option<Arc<EffectReadiness>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = sv_core::dump::open_shaders_rpf_for_test()?;
+    file.seek(SeekFrom::Start(0x40000)).ok()?;
+    let mut bytes = vec![0; 0x0E90_0DBF];
+    file.read_exact(&mut bytes).ok()?;
+    let p = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+    let catalog = sv_effects::startup_effect_db::decode_mode_one(
+        sv_effects::startup_effect_db::MountedMember {
+            expected_path: p,
+            opened_path: p,
+            logical_len: bytes.len(),
+            extended_stages: false,
+        },
+        bytes,
+    )
+    .ok()?;
+    EffectReadiness::build_for_effect(Arc::new(catalog), false, "ambient_map")
+        .ok()
+        .map(Arc::new)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
     use sv_vkcore::vk_buffers::OwnedBuffer;
     use crate::startup_prim_typedgrid::{Bank, Geometry, Recipe, ViewKind};
-    use std::io::{Read, Seek, SeekFrom};
-
-    fn mounted() -> Option<Arc<EffectReadiness>> {
-        let mut file = sv_core::dump::open_shaders_rpf_for_test()?;
-        file.seek(SeekFrom::Start(0x40000)).ok()?;
-        let mut bytes = vec![0; 0x0E90_0DBF];
-        file.read_exact(&mut bytes).ok()?;
-        let p = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
-        let catalog = decode_mode_one(
-            MountedMember {
-                expected_path: p,
-                opened_path: p,
-                logical_len: bytes.len(),
-                extended_stages: false,
-            },
-            bytes,
-        )
-        .ok()?;
-        EffectReadiness::build_for_effect(Arc::new(catalog), false, "ambient_map")
-            .ok()
-            .map(Arc::new)
-    }
 
     #[test]
     fn mounted_programs_and_classify_clear_semantics() {
-        let Some(readiness) = mounted() else {
+        let Some(readiness) = mounted_ambient_map_for_test() else {
             eprintln!("local shaders.rpf not present; skipped");
             return;
         };
@@ -2701,7 +2703,7 @@ mod tests {
         if sv_core::dump::open_shaders_rpf_for_test().is_none() {
             return Ok(());
         }
-        let readiness = mounted().context("local shaders.rpf required")?;
+        let readiness = mounted_ambient_map_for_test().context("local shaders.rpf required")?;
         let programs = resolve(&readiness)?;
         for (index, pass) in [(1, 7), (2, 8)] {
             let code = programs.code[index];
@@ -3657,7 +3659,7 @@ mod tests {
         if sv_core::dump::open_shaders_rpf_for_test().is_none() {
             return Ok(());
         }
-        let readiness = mounted().context("local shaders.rpf required")?;
+        let readiness = mounted_ambient_map_for_test().context("local shaders.rpf required")?;
         let programs = resolve(&readiness)?;
         let sky_programs = sky::resolve_sky(&readiness)?;
         unsafe {
@@ -3721,7 +3723,7 @@ mod tests {
         if sv_core::dump::open_shaders_rpf_for_test().is_none() {
             return Ok(());
         }
-        let readiness = mounted().context("local shaders.rpf required")?;
+        let readiness = mounted_ambient_map_for_test().context("local shaders.rpf required")?;
         let programs = resolve(&readiness)?;
         unsafe {
             let entry = ash::Entry::load()?;

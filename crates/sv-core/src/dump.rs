@@ -74,6 +74,23 @@ pub fn shaders_rpf_for_test() -> Option<PathBuf> {
     }
 }
 
+pub const UI_FIXTURE_FXDB_ENV: &str = "SKYLINEVICE_UI_FIXTURE_FXDB";
+const UI_FIXTURE_FXDB_DEFAULT: &str = "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin";
+
+/// Mounted `sga_ps5_final_init.fxdb` capture read by the local UI fixtures:
+/// `SKYLINEVICE_UI_FIXTURE_FXDB`, else the default capture location (not checked for existence).
+pub fn ui_fixture_fxdb_path() -> PathBuf {
+    env::var_os(UI_FIXTURE_FXDB_ENV).map_or_else(|| PathBuf::from(UI_FIXTURE_FXDB_DEFAULT), PathBuf::from)
+}
+
+/// Opt-in form of [`ui_fixture_fxdb_path`]: the variable when set, else the default capture only when it exists.
+pub fn ui_fixture_fxdb_for_test() -> Option<PathBuf> {
+    env::var_os(UI_FIXTURE_FXDB_ENV).map(PathBuf::from).or_else(|| {
+        let default = PathBuf::from(UI_FIXTURE_FXDB_DEFAULT);
+        default.exists().then_some(default)
+    })
+}
+
 /// Where `SKYLINEVICE_DUMP` points.
 #[derive(Clone)]
 pub enum Source {
