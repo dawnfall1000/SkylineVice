@@ -176,8 +176,19 @@ def emit_dispatch(base, iats, hook):
     t.call("dispatch")
     t.emit("83f801")
     t.rel("0f87", "reject")     # 2: named stop
-    t.rel("0f82", "stock")      # 0: stock body
+    t.rel("0f82", "stock_body")  # 0: stock body, native tail
     t.restore()                 # 1: handled (armed); context tail skipped
+    t.rel("e9", "tail")
+    # Status 0 while armed: the job body runs stock, but the stock completion tail
+    # 08BD23CE..08BD24E2 closes the span on r14 = [fs:0]-0x28 (null natively: the r426b
+    # fault at 08BD2402 `mov bl,[r14+0Ch]` after the stock terrain job returned). The body
+    # runs as stock calls it, then the same native tail as status 1.
+    t.at("stock_body")
+    t.restore()
+    t.emit("498b7c2410")        # mov rdi,[r12+10h]
+    t.emit("418b742418")        # mov esi,[r12+18h]
+    t.emit("41ff542408")        # call [r12+8]
+    t.at("tail")
     t.rel("48833d", cell - 1)   # cmp qword [0A3E9D68],0  (imm8 after disp32)
     t.emit("00")
     t.emit("7405")              # je over the weak call
