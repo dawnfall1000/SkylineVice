@@ -284,6 +284,9 @@ impl Drop for RendererPool {
         if let Some(mut resources) = self.resources.take() {
             resources.retire(&self.device);
         }
+        // Every pooled resource is retired above; release the sub-allocator's
+        // blocks before the device goes away.
+        crate::vk_memory::retire_device(&self.device);
         unsafe {
             self.device.destroy_semaphore(self.timeline, None);
             self.device.free_memory(self.memory, None);
@@ -915,6 +918,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let device = instance
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
+        // Device API version is 1.3 (checked above): the sub-allocator may query
+        // VkMemoryDedicatedRequirements and uses this device's nonCoherentAtomSize.
+        crate::vk_memory::register_device(&device, &properties.limits, vk::API_VERSION_1_3);
         let mut address_flags =
             vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
         let mut info = vk::MemoryAllocateInfo::default()
@@ -934,6 +940,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     Ok(timeline) => timeline,
                     Err(error) => {
                         device.free_memory(memory, None);
+                        crate::vk_memory::retire_device(&device);
                         device.destroy_device(None);
                         return Err(error).context("create renderer timeline");
                     }
@@ -941,6 +948,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 if let Err(error) = install(&device) {
                     device.destroy_semaphore(timeline, None);
                     device.free_memory(memory, None);
+                    crate::vk_memory::retire_device(&device);
                     device.destroy_device(None);
                     return Err(error).context("install engine completion timelines");
                 }
@@ -984,6 +992,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 ))
             }
             Err(error) => {
+                crate::vk_memory::retire_device(&device);
                 device.destroy_device(None);
                 Err(error)
                     .with_context(|| format!("{name} could not allocate renderer pool memory"))
