@@ -164,6 +164,7 @@ from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_
 from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHASE_CUTS, install_render_phase_cuts
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
+from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
 from installers.post.attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
 from installers.post.attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
 # Primitive owners (target/integ-prim-report.md). Install order matters; see below.
@@ -683,6 +684,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + RENDERER_CONTEXT_CUTS  # r415 011F5120/011E0630/0196D630 renderer-context entry cuts; append only
         + (b"skylinevice_publish_fxdb_cbuffer_registry",)  # r418 FxdbCbRecordRegistry E3F5100 stock replay; append only
         + ROTATING_CONSTANTS_CUT  # r420 BindRegularFrameRotatingConstants 01140C00 entry cut; append only
+        + ROTATING_ROWS_CUT  # r422 rotating-row family 01207AB0/012094F0/01209740/01208090/0120ACB0/0249F9E0 entry cuts; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -2589,15 +2591,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         if data[at:at + len(expected)] != expected:
             raise ValueError(f"Unexpected full FXDB rotating buffer continuation at {rva:#x}")
 
-    for site, original in ((pe_sym("CallRetailRotatingConstantUploadBranchOne"), "e8d16c0c00"), (pe_sym("CallRetailRotatingConstantUploadBranchTwo"), "e8946c0c00")):
-        thunk = scene_code_rva + len(scene_code)
-        code = bytearray.fromhex("9c41534885d2740e")
-        emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_full_rotating_buffer_shell"))
-        code.extend(bytes.fromhex("493b1375020f0b"))
-        code.extend(bytes.fromhex("415b9d"))
-        jump(thunk, pe_sym("UploadRetailRotatingFrameConstantRows"))
-        scene_code.extend(code)
-        app_retarget(site, original, thunk, b"\xe8")
+    # r422: CallRetailRotatingConstantUploadBranchOne/Two (01140DDA / 01140E17) keep their stock
+    # calls: UploadRetailRotatingFrameConstantRows 01207AB0 is itself the native owner
+    # (attach_ps5_rotating_rows_cut.py) and serves the native shell; both sites sit behind the
+    # r420 entry cut of 01140C00.
     site = pe_sym("ReleaseRetailFullReadyRotatingBufferArm")
     thunk = scene_code_rva + len(scene_code)
     code = bytearray.fromhex("4889df")
@@ -4390,6 +4387,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_renderer_context_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     # r420: entry cut of BindRegularFrameRotatingConstants 01140C00 (both callers; null renderer context).
     install_rotating_constants_cut(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r422: entry cuts of the rotating-frame-constant-row family (leaves and three wrappers, every caller).
+    install_rotating_rows_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

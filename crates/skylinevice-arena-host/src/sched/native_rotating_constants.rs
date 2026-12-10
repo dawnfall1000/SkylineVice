@@ -36,12 +36,14 @@
 //! | full path: `UploadRetailRotatingFrameConstantRows(ctx, row, RetailFullReadyRotatingBufferShell)` 01207AB0: memcpy `g_ambientCameraConstantPool + 0x7FC*(tid+sel)` into the selected shell child, context bookkeeping, child descriptor into the row entry of `RetailEarlyImSemanticThirdId` | the same pool range (`RetailFrameEarlySemanticConstants` 0C032C40, 0x7FC) is the native frame constant binding of that semantic; its lane is re-marked dirty; no descriptor bytes |
 //! | full path: `sub_120A6B0` | title function, via the stock tail (code 2) |
 //! | `byte_BF04DC0 = 1` | stock tail |
+//!
+//! r422: the three leaf semantics (root phase clears, small bind, upload path) and the native
+//! lane marking are the shared functions of [`crate::native_rotating_rows`], which also owns the
+//! leaves' own entry cuts and the row-binding wrappers.
 
-use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::startup_post_default_roots::PostDefaultRoot;
-use crate::startup_worker_context::WORKER_CONTEXT;
+use crate::native_rotating_rows::{self as rows, LaneRequest, UploadMatch, UploadPath};
 
 pub const PE_BIAS: usize = 0x10000;
 
@@ -59,16 +61,11 @@ const DIRTY_MASKS_VA: usize = 0x0C03_6A00; // RetailFrameDirtyPhaseMasks
 const POOL_VA: usize = 0x0C03_2C40; // g_ambientCameraConstantPool = RetailFrameEarlySemanticConstants
 const THIRD_SEMANTIC_VA: usize = 0x0C03_6A96; // RetailEarlyImSemanticThirdId (word, 01207BEA)
 
-/// Row bytes of one pool entry (01207B84 memcpy length).
-pub const POOL_STRIDE: usize = 0x7FC;
-
 // TLS (`[fs:0] - N`).
+#[cfg(test)]
 const TLS_THREAD_INDEX: usize = 0x144;
+#[cfg(test)]
 const TLS_FRAME_SELECT: usize = 0x3F8;
-
-/// Root phases of `SelectRetailFrameRotatingRootBindings` in stock test order.
-pub const ROOT_PHASES: [(u32, PostDefaultRoot); 3] =
-    [(1 << 4, PostDefaultRoot::First), (1 << 9, PostDefaultRoot::Third), (1 << 10, PostDefaultRoot::Second)];
 
 /// Addresses of every title cell the function touches (image + VA + bias, or synthetic).
 #[derive(Clone, Copy, Debug)]
@@ -163,11 +160,24 @@ pub struct Replay {
     pub skipped: SkippedCallees,
     /// `RetailFullReadyRotatingBufferShell` passed to the stock upload.
     pub shell: usize,
+    /// Full path: which path the (shared) upload took.
+    pub upload: Option<UploadPath>,
 }
 
 impl Replay {
     fn exit(tail: Tail) -> Self {
-        Self { tail, row: 0, lane: 0, full: false, root_phases: 0, frame_index: None, skipped: SkippedCallees::default(), shell: 0 }
+        Self { tail, row: 0, lane: 0, full: false, root_phases: 0, frame_index: None, skipped: SkippedCallees::default(), shell: 0, upload: None }
+    }
+
+    /// What this replay asks of the native frame constants (the small bind runs whenever the
+    /// row exists).
+    pub fn lane_request(&self) -> LaneRequest {
+        LaneRequest {
+            root_phases: self.root_phases,
+            small: self.row != 0,
+            upload: self.upload.is_some_and(UploadPath::uploads),
+            frame_index: self.frame_index,
+        }
     }
 }
 
@@ -203,20 +213,14 @@ pub unsafe fn replay(cells: &RotatingCells, tls: Option<usize>) -> Replay {
         } else {
             rd::<u8>(flags + 2) & 1 != 0
         };
-        let frame_index = tls.map(|tls| u32::from(rd::<u8>(tls - TLS_THREAD_INDEX)) + u32::from(rd::<u8>(tls - TLS_FRAME_SELECT)));
-        // SelectRetailFrameRotatingRootBindings 01209740: test, (context bind), clear, per phase.
-        let mut root_phases = 0;
-        if let Some(index) = frame_index {
-            let mask = cells.dirty_masks + 4 * index as usize;
-            for (bit, _) in ROOT_PHASES {
-                let word: u32 = rd(mask);
-                if word & bit != 0 {
-                    root_phases |= bit;
-                    wr::<u32>(mask, word & !bit);
-                }
-            }
-        }
+        let frame_index = rows::frame_index(tls);
+        // SelectRetailFrameRotatingRootBindings 01209740 (shared): test, (context bind), clear.
+        let root_phases = rows::select_roots(cells.dirty_masks, frame_index);
         let slot_word = if full { Some(rd::<u16>(cells.slot_word)).filter(|w| *w != 0) } else { None };
+        // UploadRetailRotatingFrameConstantRows 01207AB0 (shared), full path only. A non-null row
+        // takes no title-visible store there; a refusal (null record) cannot happen before the
+        // small bind would have read the same record, so it is reported as no upload.
+        let upload = if full { Some(rows::upload_rows(cells.dirty_masks, row, shell, frame_index).unwrap_or(UploadPath::NoFrameIndex)) } else { None };
         Replay {
             tail: if full { Tail::Full } else { Tail::Done },
             row,
@@ -226,117 +230,24 @@ pub unsafe fn replay(cells: &RotatingCells, tls: Option<usize>) -> Replay {
             frame_index,
             skipped: SkippedCallees { temporal_binds: skipped_temporal, black_default_bind: true, resource_bind, slot_word_clear: slot_word },
             shell,
+            upload,
         }
     }
 }
 
 // ------------------------------------------------------------------ native frame constants
 
-/// How the stock upload's data maps onto the native frame constant bindings.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum UploadMatch {
-    /// Small path: no upload.
-    NotRun,
-    /// The pool row is the binding of `RetailEarlyImSemanticThirdId`; lane re-marked dirty.
-    Bound { semantic: u16 },
-    /// No native binding for the semantic.
-    Missing { semantic: u16 },
-    /// The binding exists but covers another range than `pool + 0x7FC*(tid+sel)`.
-    Mismatch { semantic: u16, bound: Range<usize>, wanted: Range<usize> },
-    /// No guest TLS: the pool row is unknown.
-    NoFrameIndex,
-}
-
-/// Lanes `BindRegularFrameRotatingConstants` re-marks on the native frame constants.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LaneUpdate {
-    pub lanes: u64,
-    /// Root phase bits with no native root semantic (should not happen: logged).
-    pub unbound_roots: u32,
-    pub upload: UploadMatch,
-}
-
-/// Pure decision: `roots` are the native rotating-root semantics published by
-/// `skylinevice_bind_startup_frame_roots`, `bindings` the frame constant ranges published by
-/// `skylinevice_publish_frame_constants` (semantic value, title byte range).
-pub fn native_lanes(replay: &Replay, roots: &[(PostDefaultRoot, u16)], bindings: &[(u16, Range<usize>)], third_semantic: u16, pool: usize) -> LaneUpdate {
-    let lane = |semantic: u16| 1u64 << (semantic & 3);
-    let mut lanes = 0;
-    let mut unbound_roots = 0;
-    // 01209740: one root bind per set phase.
-    for (bit, root) in ROOT_PHASES {
-        if replay.root_phases & bit == 0 {
-            continue;
-        }
-        match roots.iter().find(|(r, _)| *r == root) {
-            Some((_, semantic)) => lanes |= lane(*semantic),
-            None => unbound_roots |= bit,
-        }
-    }
-    // 012094F0: the row's constant slots, as `skylinevice_publish_frame_constants` marks them.
-    for (semantic, _) in bindings {
-        lanes |= lane(*semantic);
-    }
-    // 01207AB0: the pool row of this frame index.
-    let upload = if !replay.full {
-        UploadMatch::NotRun
-    } else if let Some(index) = replay.frame_index {
-        let start = pool + POOL_STRIDE * index as usize;
-        let wanted = start..start + POOL_STRIDE;
-        match bindings.iter().find(|(s, _)| *s == third_semantic) {
-            None => UploadMatch::Missing { semantic: third_semantic },
-            Some((_, bound)) if *bound != wanted => UploadMatch::Mismatch { semantic: third_semantic, bound: bound.clone(), wanted },
-            Some(_) => {
-                lanes |= lane(third_semantic);
-                UploadMatch::Bound { semantic: third_semantic }
-            }
-        }
-    } else {
-        UploadMatch::NoFrameIndex
-    };
-    LaneUpdate { lanes, unbound_roots, upload }
-}
-
-/// Applies [`native_lanes`] to this worker's live frame (roots and constants of this frame's
-/// `RunInitialFrameSetup`; nothing is re-published).
+/// Applies the shared lane decision to this worker's live frame (nothing is re-published).
 fn mark_native_frame(replay: &Replay, cells: &RotatingCells) {
-    let third: u16 = unsafe { rd(cells.third_semantic) };
-    let applied = WORKER_CONTEXT.with_borrow_mut(|context| {
-        let frame = context.first_frame.as_mut()?;
-        let generation = frame.commands.active().map(|active| active.key());
-        let roots: Vec<(PostDefaultRoot, u16)> = match frame.roots.as_ref() {
-            Some(roots) if Some(roots.generation) == generation => roots.semantics.iter().map(|(r, s)| (*r, s.value())).collect(),
-            Some(_) => {
-                note("roots-generation", || "BindRegularFrameRotatingConstants: native rotating roots belong to another recording; root lanes not marked".into());
-                Vec::new()
-            }
-            None => Vec::new(),
-        };
-        let constants = frame.constants.as_mut()?;
-        let bindings: Vec<(u16, Range<usize>)> = constants.bindings.iter().map(|(s, r)| (s.value(), r.clone())).collect();
-        let update = native_lanes(replay, &roots, &bindings, third, cells.pool);
-        constants.dirty_lanes |= update.lanes;
-        Some(update)
-    });
-    match applied {
-        None => note("no-frame", || {
-            "BindRegularFrameRotatingConstants: no native frame constants on this worker (RunInitialFrameSetup bridges did not run); CPU stores only".into()
-        }),
-        Some(update) => {
-            if update.unbound_roots != 0 {
-                note("unbound-roots", || format!("BindRegularFrameRotatingConstants: root phases {:#x} set with no native root of this frame", update.unbound_roots));
-            }
-            match &update.upload {
-                UploadMatch::NotRun | UploadMatch::Bound { .. } => {}
-                other => note("upload", || format!("BindRegularFrameRotatingConstants: rotating upload not mapped to a native binding: {other:?}")),
-            }
-            note("first", || {
-                format!(
-                    "BindRegularFrameRotatingConstants native: row {:#x} (lane {}), {} path, root phases {:#x}, dirty lanes {:#x}, upload {:?}, shell {:#x}",
-                    replay.row, replay.lane, if replay.full { "full" } else { "small" }, replay.root_phases, update.lanes, update.upload, replay.shell
-                )
-            });
-        }
+    const WHO: &str = "BindRegularFrameRotatingConstants";
+    if let Some(update) = rows::mark_native_frame(&replay.lane_request(), cells.pool, cells.third_semantic, WHO) {
+        let upload = if replay.full { update.upload.clone() } else { UploadMatch::NotRun };
+        note("first", || {
+            format!(
+                "BindRegularFrameRotatingConstants native: row {:#x} (lane {}), {} path, root phases {:#x}, dirty lanes {:#x}, upload {:?} ({:?}), shell {:#x}",
+                replay.row, replay.lane, if replay.full { "full" } else { "small" }, replay.root_phases, update.lanes, upload, replay.upload, replay.shell
+            )
+        });
     }
 }
 
@@ -539,32 +450,38 @@ mod tests {
         assert!(r.skipped.temporal_binds && r.skipped.resource_bind);
     }
 
-    fn replay_with(full: bool, root_phases: u32, frame_index: Option<u32>) -> Replay {
-        Replay { tail: if full { Tail::Full } else { Tail::Done }, row: 0x5000, lane: 0, full, root_phases, frame_index, skipped: SkippedCallees::default(), shell: 0 }
-    }
-
     #[test]
-    fn lanes_follow_root_phases_bindings_and_the_pool_row() {
-        let roots = [(PostDefaultRoot::First, 0x10u16), (PostDefaultRoot::Third, 0x21), (PostDefaultRoot::Second, 0x32)];
-        let pool = 0x9000;
-        let bindings = [(0x45u16, pool..pool + POOL_STRIDE)];
-        // Small path, phase 9 only (Third root, lane 1) + the binding lane (1).
-        let u = native_lanes(&replay_with(false, 1 << 9, Some(0)), &roots, &bindings, 0x45, pool);
-        assert_eq!(u.lanes, 1 << 1);
-        assert_eq!(u.upload, UploadMatch::NotRun);
-        // Full path at frame index 0: the third semantic's binding is the pool row.
-        let u = native_lanes(&replay_with(true, (1 << 4) | (1 << 10), Some(0)), &roots, &bindings, 0x45, pool);
-        assert_eq!(u.lanes, (1 << 0) | (1 << 2) | (1 << 1));
-        assert_eq!(u.upload, UploadMatch::Bound { semantic: 0x45 });
-        // Frame index 1 reads pool row 1: the native binding (row 0) does not match.
-        let u = native_lanes(&replay_with(true, 0, Some(1)), &roots, &bindings, 0x45, pool);
-        assert!(matches!(u.upload, UploadMatch::Mismatch { .. }), "{u:?}");
-        // Unknown semantic / no TLS.
-        assert_eq!(native_lanes(&replay_with(true, 0, Some(0)), &roots, &bindings, 0x99, pool).upload, UploadMatch::Missing { semantic: 0x99 });
-        assert_eq!(native_lanes(&replay_with(true, 0, None), &roots, &bindings, 0x45, pool).upload, UploadMatch::NoFrameIndex);
-        // A set phase without its native root is reported.
-        let u = native_lanes(&replay_with(false, 1 << 4, Some(0)), &roots[1..], &[], 0x45, pool);
-        assert_eq!((u.lanes, u.unbound_roots), (0, 1 << 4));
+    fn lane_request_follows_the_shared_upload_path() {
+        const ROW_OBJ: usize = 0x3000;
+        const RECORD: usize = 0x3100;
+        let mut rig = Rig::new();
+        let b = rig.base();
+        rig.put(ROWS + 0x100, b + ROW_OBJ); // row 32 (lane 0 after the toggle from 1)
+        rig.put(ROWS + 0x108, b + ROW_OBJ);
+        rig.put(ROW_OBJ + 8, (b + RECORD) | 1);
+        rig.put(FLAGS, 0x1_0000u32);
+        let tls = rig.tls(0, 0);
+        // Full path, shell set: the stock upload copies into the shell child every call.
+        rig.put(SHELL, 0x7777usize);
+        let r = rig.run(Some(tls));
+        assert_eq!(r.upload, Some(UploadPath::Shell));
+        assert_eq!(r.lane_request(), LaneRequest { root_phases: 0, small: true, upload: true, frame_index: Some(0) });
+        // Full path, no shell, phase 3 clear: the ring path does nothing.
+        rig.put(SHELL, 0usize);
+        let r = rig.run(Some(tls));
+        assert_eq!(r.upload, Some(UploadPath::RingClean));
+        assert!(!r.lane_request().upload);
+        // Phase 3 set: ring upload (no title store; the stock tail sub_120A6B0 clears the bit).
+        rig.put(MASKS, (1u32 << 3) | (1 << 9));
+        let r = rig.run(Some(tls));
+        assert_eq!(r.upload, Some(UploadPath::Ring));
+        assert_eq!(r.lane_request(), LaneRequest { root_phases: 1 << 9, small: true, upload: true, frame_index: Some(0) });
+        assert_eq!(rig.get::<u32>(MASKS), 1 << 3, "the upload leaves bit 3; Select cleared bit 9");
+        // Small path: no upload.
+        rig.put(FLAGS, 0u32);
+        let r = rig.run(Some(tls));
+        assert_eq!(r.upload, None);
+        assert!(r.lane_request().small && !r.lane_request().upload);
     }
 
     #[test]

@@ -385,6 +385,11 @@ pub(crate) mod native_renderer_context;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "sched/native_rotating_constants.rs"]
 pub(crate) mod native_rotating_constants;
+// r422: the rotating-frame-constant-row binding family (leaves 01207AB0/012094F0/01209740 and
+// wrappers 01208090/0120ACB0/0249F9E0), entry cuts for every caller (null renderer context).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_rotating_rows.rs"]
+pub(crate) mod native_rotating_rows;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "prim/native_geometry/mod.rs"]
 pub(crate) mod native_geometry;

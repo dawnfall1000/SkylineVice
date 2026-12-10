@@ -8,8 +8,8 @@ Checks on the combined attach of the baseline PE (independent ELF literals):
    the staged PE (they reach the entry cut).
 3. The entry holds ``jmp thunk`` + two nops. The thunk is the stock prologue, ``lea rdi,[PE base]``,
    ``call [IAT]`` of the export, ``cmp eax,1``, ``jb 01140E28``, ``je 01140E21``, ``jmp 01140E1C``.
-4. Every other byte of the body 01140C07..01140E31 equals the baseline PE except the two pinned
-   in-body upload retargets (01140DDA, 01140E17; now unreachable).
+4. Every other byte of the body 01140C07..01140E31 equals the baseline PE (r422: the in-body
+   upload calls 01140DDA / 01140E17 are stock again and reach the native 01207AB0 cut).
 5. The staged thunk and the stock tail run under unicorn for export codes 0/1/2 with stub export
    and stub ``sub_120A6B0``: ``rdi`` = image base and rsp 16-aligned at both calls; code 0 leaves
    byte_BF04DC0 untouched and skips sub_120A6B0, code 1 sets byte_BF04DC0 only, code 2 calls
@@ -42,7 +42,8 @@ TAIL_AT = 0x01140E1C
 TAIL = bytes.fromhex("e88f980c00" "c605983fdc0a01" "5b415c415e415f5dc3")
 CALLERS = {0x0113C99C, 0x05308C6C}
 # In-body call sites another installer retargets (unreachable once the entry is cut): VA -> length.
-BODY_RETARGETS = {0x01140DDA: 5, 0x01140E17: 5}
+# r422: none. The old 01140DDA / 01140E17 upload trap thunks are gone (01207AB0 is itself native).
+BODY_RETARGETS = {}
 PROLOGUE = bytes.fromhex("554889e541574156415453")
 SUB_120A6B0 = 0x0120A6B0
 FLAG_VA = 0x0BF04DC0
