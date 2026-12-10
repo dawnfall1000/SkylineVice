@@ -39,6 +39,8 @@ pub(crate) mod submission;
 pub(crate) mod title_mem;
 pub(crate) mod vis_mode;
 pub(crate) mod vk_record;
+pub(crate) mod world_item;
+pub(crate) mod world_material;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
