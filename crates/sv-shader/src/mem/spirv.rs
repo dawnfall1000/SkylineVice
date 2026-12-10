@@ -63,6 +63,11 @@ enum AddTid {
 /// `A - B = 4 (j - i)`, which needs `|A - B| < 256` unless the bases are equal). The slot of a base is then
 /// `base >> 8` and the lane's slot is private. Limit: the hardware drops accesses past the wave's LDS allocation
 /// (not in the stage header here); the shader's own spill layout is assumed in range.
+/// log2 of one lane-private addtid slot in bytes (wave lanes * 4).
+pub(crate) fn addtid_slot_shift(wave32: bool) -> u32 {
+    if wave32 { 7 } else { 8 }
+}
+
 fn plan_addtid(cx: &Ctx<'_>, prog: &Program, refl: &Reflection) -> (AddTid, u32) {
     let mut bases = vec![];
     for i in prog.ins.iter().filter(|i| i.enc == Enc::DS) {
@@ -81,12 +86,14 @@ fn plan_addtid(cx: &Ctx<'_>, prog: &Program, refl: &Reflection) -> (AddTid, u32)
         }
         bases.push(base);
     }
-    let _ = cx;
+    // One slot spans the wave's lanes * 4 bytes: 256 for Wave64, 128 for Wave32 (tiled_lighting PS).
+    let shift = addtid_slot_shift(cx.wave32);
+    let span = 1u32 << shift;
     let Some(&first) = bases.first() else { return (AddTid::Generic, 0) };
-    if bases.iter().any(|b| b % 256 != first % 256) {
-        return (AddTid::Refused("ds_*_addtid bases are not congruent modulo 256: lanes of different slots could alias".into()), 0);
+    if bases.iter().any(|b| b % span != first % span) {
+        return (AddTid::Refused(format!("ds_*_addtid bases are not congruent modulo {span}: lanes of different slots could alias")), 0);
     }
-    let slots = bases.iter().map(|b| b >> 8).max().unwrap_or(0) + 1;
+    let slots = bases.iter().map(|b| b >> shift).max().unwrap_or(0) + 1;
     if slots > 4096 {
         return (AddTid::Refused(format!("ds_*_addtid needs {slots} lane slots")), 0);
     }
@@ -871,6 +878,9 @@ impl Emit for Emitter<'_, '_> {
     }
     fn addtid_private(&mut self) -> bool {
         matches!(self.state.addtid, AddTid::Private)
+    }
+    fn addtid_slot_shift(&mut self) -> u32 {
+        addtid_slot_shift(self.cx.wave32)
     }
     fn lds_words(&mut self) -> u32 {
         self.lds_bound()
