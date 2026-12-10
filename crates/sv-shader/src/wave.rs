@@ -7,6 +7,7 @@ use crate::sem::{self, Be};
 use anyhow::Result;
 
 mod projection;
+pub(crate) mod reduce;
 mod spill;
 mod uniform;
 mod waterfall;
@@ -21,6 +22,12 @@ pub(crate) use uniform::lane_function;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
 pub(crate) use spill::{ExecEffect, bank_access, exec_effect, vgpr_writes};
+
+/// Dev-tool entry (`exec_probe`, r388): rewrite the Wave64 reduction idioms of `prog` as the lowering's retry does
+/// (`reduce`), returning its notes or the refused candidate.
+pub fn reduce_rewrite(prog: &mut Program) -> Result<Vec<String>> {
+    reduce::rewrite(prog)
+}
 
 /// Dev-tool entry (`exec_probe`, r38-e1): spill banks the CFG proof refuses, as `bank@pc: reason`.
 pub fn spill_refusals(stage: crate::api::Stage, prog: &Program) -> Vec<String> {
@@ -239,6 +246,7 @@ impl InstLower for Wave {
                 | "v_permlanex16_b32"
                 | "ds_swizzle_b32"
                 | "s_wqm_b32"
+                | reduce::NAME
         )
     }
 
@@ -271,7 +279,8 @@ impl InstLower for Wave {
         }
         if !cx.input.wave32 {
             for (idx, i) in prog.ins.iter().enumerate() {
-                if proven_spill(cx, idx).is_some() {
+                if proven_spill(cx, idx).is_some() || i.name == reduce::NAME {
+                    // r388: the synthetic wave reduction is lowered natively in every non-Workgroup model
                     continue;
                 }
                 // Compare/carry operations ballot their lane bits as well.
@@ -311,6 +320,7 @@ impl InstLower for Wave {
             return lower_spill(cx, idx, i, bank, slot);
         }
         match i.name {
+            reduce::NAME => return reduce::lower(cx, idx, i),
             "v_readfirstlane_b32" if i.enc == Enc::VOP1 && i.nw == 1 => {
                 let value = read_vgpr(cx, idx, i.w[0] & 511)?;
                 let first = if cx.projects_wave() {

@@ -12,7 +12,14 @@ fn main() -> anyhow::Result<()> {
         let bytes = std::fs::read(&f)?;
         // r47-n1: extracted `*.sga` blobs (lower_all inputs) carry the code after their header
         let code = if f.ends_with(".sga") { sv_shader::harness::sga::Sga::parse(&bytes)?.code.to_vec() } else { bytes };
-        let p = decode_program_general(&code)?;
+        let mut p = decode_program_general(&code)?;
+        // r388: WAVE_REDUCE=1 probes the program after the Wave64 reduction idiom rewrite (the lowering's retry)
+        if std::env::var_os("WAVE_REDUCE").is_some() {
+            match sv_shader::wave::reduce_rewrite(&mut p) {
+                Ok(notes) => notes.iter().for_each(|n| println!("{f}\tREDUCE\t{n}")),
+                Err(e) => println!("{f}\tREDUCE-REFUSED\t{e:#}"),
+            }
+        }
         match sv_shader::wave::prove_why(stage, false, &p) {
             Ok(()) => println!("{f}\tPROVEN"),
             Err(e) => println!("{f}\tREFUSED\t{e}"),

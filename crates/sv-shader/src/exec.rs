@@ -781,6 +781,10 @@ pub(crate) fn prove(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<
                 written[idx] |= 3u128 << pair_key(dst);
             }
             slot_written[idx] = eff[idx].writes;
+        } else if i.name == crate::wave::reduce::NAME {
+            // r388: the synthetic wave reduction writes a numeric SGPR (`wave::reduce`), not a lane mask
+            clobber(&mut st, &mut bdd, i.w[0] & 0xff);
+            written[idx] |= a.swrite;
         } else if is_vector(i.enc) {
             if a.swrite != 0 {
                 if matches!(i.name, "v_readlane_b32" | "v_readfirstlane_b32") {
