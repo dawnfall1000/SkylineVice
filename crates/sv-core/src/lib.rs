@@ -11,6 +11,7 @@ pub mod startup_resource_arena;
 pub mod startup_symbols;
 pub mod startup_title_memory;
 pub mod svtrace;
+pub mod terrain_conversion;
 
 /// Title page granule (64 KiB) of the fixed resource arena.
 pub const PAGE_BYTES: u64 = 0x10000;
