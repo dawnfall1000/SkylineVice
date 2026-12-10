@@ -97,15 +97,37 @@ unsafe extern "system" fn callback(
 }
 
 /// Our own frames of the calling thread's stack (the callback runs inside the Vulkan call).
+/// Function names need the DLL's PDB with private symbols (a release build with
+/// `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`); without it only export names resolve.
 fn call_site() -> String {
     let trace = std::backtrace::Backtrace::force_capture().to_string();
-    let frames: Vec<&str> = trace
-        .lines()
-        .map(str::trim)
-        .filter(|line| own_frame(line))
-        .take(12)
-        .collect();
+    let frames = own_frames(&trace, 12);
     if frames.is_empty() { "  (no symbols: the DLL's PDB was not found)".to_string() } else { frames.join("\n") }
+}
+
+/// `N: function` lines of this workspace's crates, each with its `at file:line` when present.
+pub fn own_frames(trace: &str, limit: usize) -> Vec<String> {
+    let mut frames: Vec<String> = Vec::new();
+    let mut open = false;
+    for line in trace.lines().map(str::trim) {
+        if own_frame(line) {
+            if frames.len() == limit {
+                break;
+            }
+            frames.push(format!("  {line}"));
+            open = true;
+        } else if let (true, Some(location)) = (open, line.strip_prefix("at ")) {
+            // Keep the path from the crate directory on.
+            let short = location.rfind("crates").map_or(location, |at| &location[at..]);
+            if let Some(last) = frames.last_mut() {
+                last.push_str(&format!(" ({short})"));
+            }
+            open = false;
+        } else {
+            open = false;
+        }
+    }
+    frames
 }
 
 /// Keeps `N: path::function` lines of this workspace's crates, drops this module and std.
@@ -220,6 +242,12 @@ mod tests {
         assert!(!own_frame("1: sv_vkcore::vk_debug::callback"));
         assert!(!own_frame("7: ash::device::Device::create_image_view"));
         assert!(!own_frame("at D:\\SkylineVice\\crates\\sv-prim\\src\\lib.rs:10"));
+        let trace = "0: std::backtrace::Backtrace::force_capture\n   at /rustc/x/lib.rs:1\n1: sv_vkcore::vk_debug::callback\n   at D:\\w\\crates\\sv-vkcore\\src\\vk_debug.rs:80\n2: ash::device::Device::create_image_view\n   at C:\\cargo\\ash\\device.rs:9\n3: sv_prim::views::make\n   at D:\\w\\crates\\sv-prim\\src\\views.rs:42\n4: skylinevice_place_transient_slot\n";
+        assert_eq!(
+            own_frames(trace, 12),
+            ["  3: sv_prim::views::make (crates\\sv-prim\\src\\views.rs:42)", "  4: skylinevice_place_transient_slot"]
+        );
+        assert_eq!(own_frames(trace, 1).len(), 1);
     }
 
     #[test]
