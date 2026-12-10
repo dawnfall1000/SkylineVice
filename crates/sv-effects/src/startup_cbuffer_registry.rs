@@ -533,11 +533,15 @@ mod tests {
     fn conflicting_duplicates_are_named_refusals() {
         let a = record(0x10, 0xB21F_B06D, 64);
         let other = record(0x11, 0xB21F_B06D, 64);
-        let catalog = decode(&fixture(&[a.clone(), other.clone()], &[]));
-        assert_eq!(
-            publish(&catalog, &mut Model::default()),
-            Err(Refusal::ConflictingSideRecord { index: 1, key: 0xB21F_B06D })
-        );
+        // A conflicting side duplicate is already refused by the catalog decoder (the
+        // stock INT 41 at the same record), before publication is reached.
+        let side = fixture(&[a.clone(), other.clone()], &[]);
+        let err = decode_mode_zero(
+            MountedMember { expected_path: PATH, opened_path: PATH, logical_len: side.len(), extended_stages: false },
+            Arc::from(&side[..]),
+        )
+        .err().expect("decoder refuses the conflicting duplicate");
+        assert_eq!(err.reason, "conflicting duplicate side record");
         let catalog = decode(&fixture(&[a], &[Item::Inline(other)]));
         let mut model = Model::default();
         assert_eq!(
