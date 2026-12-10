@@ -413,7 +413,18 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
             let live = unsafe { rd::<usize>(record + 0x18) };
             let token = if live != token && tex::resolve_token(live).is_some() { live } else { token };
             let (owner_image, owner_record, owner_backing, role, view, native, range) =
-                tex::resolve_token(token).context("Scaleform sampled record is retired")?;
+                tex::resolve_token(token).with_context(|| {
+                    format!(
+                        "Scaleform sampled record is retired (record {record:#x} backing {backing:#x} published word {token:#x} \
+                         live word {live:#x} owner(published) {:?} owner(live) {:?} backing records {:?})",
+                        tex::owner_of_token(token),
+                        tex::owner_of_token(live),
+                        tex::records_with_token(image, |_| true)
+                            .into_iter()
+                            .filter(|(r, _)| unsafe { rd::<usize>(*r + 8) } == backing)
+                            .collect::<Vec<_>>()
+                    )
+                })?;
             // r295: a sampled view of a depth image names exactly its DEPTH aspect
             // (texfamily make_view; VUID-VkDescriptorImageInfo-imageView-01976): the
             // depth-based UI shader samples the scene depth as a float texture through
