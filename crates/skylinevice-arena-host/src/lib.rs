@@ -381,6 +381,10 @@ pub(crate) mod native_render_phase;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "sched/native_renderer_context.rs"]
 pub(crate) mod native_renderer_context;
+// r420: BindRegularFrameRotatingConstants 01140C00 entry cut (null renderer context).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_rotating_constants.rs"]
+pub(crate) mod native_rotating_constants;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "prim/native_geometry/mod.rs"]
 pub(crate) mod native_geometry;
