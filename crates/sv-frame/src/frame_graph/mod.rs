@@ -23,7 +23,10 @@ pub mod pass;
 pub mod ranges;
 pub mod scope;
 
-pub use ctx::{BindTablesHandle, ConstantRing, JobCtx, JobServices, ResourceDeclare, SegmentSource};
+pub use ctx::{
+    BindTablesHandle, ConstantRing, DeferredJobOp, JobCtx, JobServices, ResourceDeclare, SegmentSource,
+    defer_to_running_job, job_running_on_thread,
+};
 pub use frame::{FrameEndPlan, FrameGraph, FrameSource, QueueObservation, label_bank};
 pub use gates::{EngineGlobals, Gate};
 pub use jobs::{

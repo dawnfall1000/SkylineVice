@@ -11,18 +11,19 @@
 //! A3C restore. No title renderer function runs.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use sv_frame::frame_graph::{Gate, JobCtx, NativeJob, PassId};
 use sv_prim::bind_tables::{Bound, Route, SlotClass};
 
-use super::camera::{self, CameraIds, CameraSnapshot, KBlock, VECTOR_COUNT_VA};
+use super::camera::{self, CameraIds, CameraSnapshot, KBlock};
 use super::passlist::MV_ROWS;
 use super::plan::{Step, T0Op, plan};
 use super::registry::PassRegistry;
 use super::services::{ArenaBindTables, ArenaConstantRing, JobEnv, job_env};
 use crate::native_render_phase::{PhaseCells, begin_render_phase_job, end_render_phase_job};
+use crate::native_renderer_context::{CameraCells, reset_camera_and_default_constant_binding, update_camera_constant_binding};
 
 pub const MAIN_VIEW_JOB_FN: u32 = 0x0369_E590;
 const PE_BIAS: usize = sv_frame::frame_graph::gates::PE_BIAS;
@@ -72,7 +73,7 @@ pub fn log_once(key: impl Into<String>, line: impl FnOnce() -> String) {
 }
 
 /// Resolves the S2b camera semantic ids from the mounted FXDB (startup registration order).
-fn resolve_camera_ids() -> Result<CameraIds> {
+pub(crate) fn resolve_camera_ids() -> Result<CameraIds> {
     crate::startup_output::with_effect_owner(|archive, _| {
         let effects = archive.composition.effects.as_ref().context("missing camera semantic registry")?;
         let id = |class, key| -> Result<u16> {
@@ -84,25 +85,23 @@ fn resolve_camera_ids() -> Result<CameraIds> {
 
 pub struct MainViewJob {
     passes: PassRegistry,
-    camera_ids: OnceLock<CameraIds>,
 }
 
 impl MainViewJob {
     pub fn new(passes: PassRegistry) -> Self {
-        Self { passes, camera_ids: OnceLock::new() }
+        Self { passes }
     }
 
+    /// Shared with the r415 entry cuts (`native_renderer_context::camera_ids`).
     fn camera_ids(&self) -> Result<CameraIds> {
-        if let Some(ids) = self.camera_ids.get() {
-            return Ok(*ids);
-        }
-        let ids = resolve_camera_ids()?;
-        Ok(*self.camera_ids.get_or_init(|| ids))
+        crate::native_renderer_context::camera_ids()
     }
 }
 
 /// The job context's S3 services (disjoint borrows of `ctx.services`).
 fn services<'c>(ctx: &'c mut JobCtx<'_>) -> Option<(&'c mut ArenaBindTables, &'c mut ArenaConstantRing)> {
+    // Publications queued by title functions the job's stock calls reached come first.
+    ctx.sync_deferred();
     let sv_frame::frame_graph::JobServices { binds, constants, .. } = &mut ctx.services;
     let binds = binds.as_deref_mut()?.as_any_mut().downcast_mut::<ArenaBindTables>()?;
     let ring = constants.as_deref_mut()?.as_any_mut().downcast_mut::<ArenaConstantRing>()?;
@@ -138,24 +137,40 @@ impl Run {
         self.update_k(ctx, camera)
     }
 
-    /// `UpdateCameraConstantBinding(C)` 0196D630 (S2b K steps 1-5).
+    /// `UpdateCameraConstantBinding(C)` 0196D630 (S2b K steps 1-5): the shared native function
+    /// (CPU stores: the `C+0x6C0/0x6C4` mirror) and the K publication on this job's ring.
     fn update_k(&mut self, ctx: &mut JobCtx<'_>, camera: usize) -> Result<()> {
         ensure!(camera != 0, "K update with a null camera");
+        let cells = CameraCells::from_image(self.env.image);
         // SAFETY: live title camera object.
-        let snapshot = unsafe { CameraSnapshot::read(camera as *const u8) };
-        let vectors: u32 = title(self.env.image, VECTOR_COUNT_VA as usize);
-        let block = camera::k_block(&snapshot, vectors)?;
+        let block = unsafe { update_camera_constant_binding(&cells, camera) }?;
+        self.publish_k(ctx, &block)
+    }
+
+    fn publish_k(&mut self, ctx: &mut JobCtx<'_>, block: &KBlock) -> Result<()> {
         match services(ctx).filter(|_| self.publish) {
             Some((binds, ring)) => {
-                binds.camera.publish_k(&mut binds.tables, &mut ring.ring, self.ids.k, &block)?;
+                binds.camera.publish_k(&mut binds.tables, &mut ring.ring, self.ids.k, block)?;
             }
-            None if block != KBlock::Unchanged => {
+            None if *block != KBlock::Unchanged => {
                 log_once("k-without-recording", || "K camera block computed without a frame recording; not published".into());
             }
             None => {}
         }
-        // SAFETY: same live camera object.
-        unsafe { camera::write_k_mirror(camera as *mut u8, &snapshot) };
+        Ok(())
+    }
+
+    /// `ResetCameraAndDefaultConstantBinding()` 011E0630: the shared native function (frame
+    /// dirty masks, frame-bit-zero floats, active camera K state), then the context half
+    /// natively: every slot re-applied and the zero K record bound.
+    fn reset_defaults(&mut self, ctx: &mut JobCtx<'_>) -> Result<()> {
+        let cells = CameraCells::from_image(self.env.image);
+        // SAFETY: this thread's guest TLS and the mapped title image.
+        let outcome = unsafe { reset_camera_and_default_constant_binding(&cells, self.env.tls) };
+        self.frame_dirty(ctx);
+        if outcome.bind_zero_k {
+            self.publish_k(ctx, &KBlock::Zero)?;
+        }
         Ok(())
     }
 
@@ -335,9 +350,9 @@ impl MainViewJob {
                         run.default_state(ctx, cascade + CASCADE_CAMERA_OFFSET, seq)?;
                     }
                     T0Op::ResetDefaults => {
-                        // 011E0630: state-id resets of the renderer context; natively the binder
-                        // applies its defaults when every slot is dirty.
-                        run.frame_dirty(ctx);
+                        // 011E0630 (shared with the entry cut): title stores as stock; the
+                        // context state-id resets become frame dirty (binder defaults).
+                        run.reset_defaults(ctx)?;
                     }
                     _ => {
                         // `test rbx,rbx; je` (0369F97D): no saved camera, no activation.

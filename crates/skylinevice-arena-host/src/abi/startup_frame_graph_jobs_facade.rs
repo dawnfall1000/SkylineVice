@@ -180,8 +180,12 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
         ctx.reset_for_job();
         let outcome = consumer.dispatcher.dispatch(&mut ctx);
         ctx.end_job();
-        (outcome, ctx.take_violations())
+        (outcome, (ctx.take_violations(), ctx.take_deferred_errors()))
     });
+    let (violations, deferred_errors) = violations;
+    for error in deferred_errors {
+        eprintln!("SkylineVice frame graph: deferred job op of a title function (r415 entry cut) failed: {error}");
+    }
     for violation in violations {
         eprintln!(
             "SkylineVice frame graph: command range order violation: type {} range {} after range {}",

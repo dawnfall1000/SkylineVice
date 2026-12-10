@@ -162,6 +162,7 @@ from installers.sched import attach_ps5_scheduler_mode as scheduler_mode
 from installers.effects.attach_ps5_trail_geometry import EXPORTS as TRAIL_GEOMETRY, install_trail_intersect_geometry
 from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_SCENE_LISTS, install_decoration_scene_lists
 from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHASE_CUTS, install_render_phase_cuts
+from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.post.attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
 from installers.post.attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
 # Primitive owners (target/integ-prim-report.md). Install order matters; see below.
@@ -678,6 +679,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + NATIVE_POST  # r375 S5 FD-POST 03837D00 entry cut (SKYLINEVICE_NATIVE_POST); append only
         + FRAME_COMPUTE_COPIES  # r382 0318D693 queued frame compute copies (was stamp ArenaAttachAnchor1353); append only
         + RENDER_PHASE_CUTS  # r409 Begin/EndRenderPhaseJob 011F6070/011F61E0 entry cuts; append only
+        + RENDERER_CONTEXT_CUTS  # r415 011F5120/011E0630/0196D630 renderer-context entry cuts; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4364,6 +4366,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_decoration_scene_lists(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     # r409: entry cuts of BeginRenderPhaseJob/EndRenderPhaseJob for every caller (null renderer context).
     install_render_phase_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    # r415: entry cuts of SwitchRetailLegacyCommandRange / ResetCameraAndDefaultConstantBinding /
+    # UpdateCameraConstantBinding for every caller no other installer retargets (null renderer context).
+    install_renderer_context_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4810,8 +4815,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("load_startup_font_for_teardown"), bytes.fromhex("488b1df2c6ee05")),  # legacy font teardown
         (pe_sym("load_camera_trailing_record_for_context_constants"), bytes.fromhex("488d0d072da60c")),  # zero camera-mask constant binding
         (pe_sym("select_zero_camera_constant_record_for_reset"), bytes.fromhex("488d0d6af71e0d")),  # reset default camera binding
-        (pe_sym("UpdateCameraConstantBinding"), bytes.fromhex("554889e5")),  # camera context update entry
-        (pe_sym("ResetCameraAndDefaultConstantBinding"), bytes.fromhex("554889e5")),  # renderer context reset entry
+        # r415: UpdateCameraConstantBinding 0196D630 and ResetCameraAndDefaultConstantBinding 011E0630 are
+        # native entry cuts (attach_ps5_renderer_context_cuts.py), no stamp.
         (pe_sym("release_camera_trailing_record_on_teardown"), bytes.fromhex("e82d6de2fa")),  # legacy constant teardown
         (pe_sym("ArenaAttachAnchor1404"), bytes.fromhex("e928fdffff")),  # resumed legacy allocation failure
         (pe_sym("call_camera_owner_from_separate_site"), bytes.fromhex("e8cc21e103")),  # other camera initializer caller

@@ -374,6 +374,11 @@ pub(crate) mod startup_frame_graph_jobs_prologue;
 pub(crate) mod native_mainview;
 #[path = "sched/native_render_phase.rs"]
 pub(crate) mod native_render_phase;
+// r415: SwitchRetailLegacyCommandRange 011F5120, ResetCameraAndDefaultConstantBinding 011E0630,
+// UpdateCameraConstantBinding 0196D630 (entry cuts + MainView shared functions).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/native_renderer_context.rs"]
+pub(crate) mod native_renderer_context;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "prim/native_geometry/mod.rs"]
 pub(crate) mod native_geometry;
