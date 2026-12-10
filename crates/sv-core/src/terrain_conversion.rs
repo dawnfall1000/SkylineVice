@@ -298,6 +298,8 @@ mod tests {
         assert_eq!(offset_of!(TerrainVertex, normal), 12);
         assert_eq!(offset_of!(TerrainVertex, uv), 24);
         assert_eq!(size_of::<TerrainBounds>(), 24);
+        assert_eq!(align_of::<TerrainBounds>(), 4);
+        assert_eq!(offset_of!(TerrainBounds, min), 0);
         assert_eq!(offset_of!(TerrainBounds, max), 12);
         assert_eq!(size_of::<u32>(), 4);
     }
@@ -434,6 +436,155 @@ mod tests {
             convert_terrain(&g),
             Err(TerrainError::RoundedOrientationLost { triangle: 0 })
         );
+    }
+
+    // Independent validation cases: do not use the converter's cross/dot helpers
+    // to derive expectations, so a shared axis/order mistake cannot self-validate.
+    #[test]
+    fn all_smoke_samples_and_triangle_faces_match_explicit_world_coordinates() {
+        let mesh = convert_terrain(&smoke_fixture::terrain()).unwrap();
+        let positions = [
+            [10.0, -6.0, 5.0],
+            [12.0, -6.0, 6.0],
+            [14.0, -6.0, 7.0],
+            [10.0, -3.0, 7.0],
+            [12.0, -3.0, 8.0],
+            [14.0, -3.0, 9.0],
+        ];
+        let uvs = [
+            [0.0, 0.0],
+            [0.5, 0.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [0.5, 1.0],
+            [1.0, 1.0],
+        ];
+        let _: &[u32] = &mesh.indices; // Compile-time index element contract.
+        for (i, vertex) in mesh.vertices.iter().enumerate() {
+            assert_eq!(vertex.position, positions[i]);
+            assert_eq!(vertex.uv, uvs[i]);
+        }
+        for tri in mesh.indices.chunks_exact(3) {
+            let [a, b, c] = [
+                positions[tri[0] as usize],
+                positions[tri[1] as usize],
+                positions[tri[2] as usize],
+            ];
+            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            assert_eq!(
+                [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0]
+                ],
+                [-3.0, -4.0, 6.0],
+            );
+        }
+    }
+
+    #[test]
+    fn nonplanar_normals_are_area_weighted_not_flat_or_face_normal_averages() {
+        let heights = [0.0, 0.0, 0.0, 2.0];
+        let mut g = smoke_fixture::terrain();
+        g.columns = 2;
+        g.rows = 2;
+        g.heights = &heights;
+        g.origin = [0.0; 3];
+        g.column_step = [1.0, 0.0, 0.0];
+        g.row_step = [0.0, 1.0, 0.0];
+        let m = convert_terrain(&g).unwrap();
+        assert_eq!(m.indices, [0, 1, 2, 1, 3, 2]);
+        assert_eq!(
+            m.bounds,
+            TerrainBounds {
+                min: [0.0; 3],
+                max: [1.0, 1.0, 2.0]
+            }
+        );
+        // Face crosses are (0,0,1) and (-2,-2,1), of unequal area.
+        let shared = [-1.0_f32, -1.0, 1.0].map(|x| x / 3.0_f32.sqrt());
+        let expected = [
+            [0.0, 0.0, 1.0],
+            shared,
+            shared,
+            [-2.0 / 3.0, -2.0 / 3.0, 1.0 / 3.0],
+        ];
+        for (vertex, normal) in m.vertices.iter().zip(expected) {
+            for i in 0..3 {
+                close(vertex.normal[i], normal[i]);
+            }
+        }
+        assert_eq!(heights, [0.0, 0.0, 0.0, 2.0]); // Borrowed input remains unchanged.
+    }
+
+    #[test]
+    fn rectangular_topology_has_one_surface_no_holes_or_duplicate_triangles() {
+        use std::collections::{BTreeMap, BTreeSet};
+        for rows in 2..=6 {
+            for columns in 2..=7 {
+                let heights: Vec<_> = (0..rows * columns).map(|i| (i % 5) as f32 - 2.0).collect();
+                for winding in [Winding::ColumnCrossRow, Winding::RowCrossColumn] {
+                    let mut g = smoke_fixture::terrain();
+                    g.rows = rows;
+                    g.columns = columns;
+                    g.heights = &heights;
+                    g.winding = winding;
+                    let mesh = convert_terrain(&g).unwrap();
+                    assert_eq!(mesh.vertices.len(), (rows * columns) as usize);
+                    assert_eq!(
+                        mesh.indices.len(),
+                        (6 * (rows - 1) * (columns - 1)) as usize
+                    );
+                    let mut triangles = BTreeSet::new();
+                    let mut edges = BTreeMap::<(u32, u32), (usize, i32)>::new();
+                    for tri in mesh.indices.chunks_exact(3) {
+                        assert!(tri.iter().all(|&i| (i as usize) < mesh.vertices.len()));
+                        let mut key = [tri[0], tri[1], tri[2]];
+                        key.sort_unstable();
+                        assert!(triangles.insert(key), "duplicate triangle");
+                        let p = |i: u32| mesh.vertices[i as usize].position;
+                        let (a, b, c) = (p(tri[0]), p(tri[1]), p(tri[2]));
+                        let z_cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                        assert_eq!(
+                            z_cross,
+                            if winding == Winding::ColumnCrossRow {
+                                6.0
+                            } else {
+                                -6.0
+                            }
+                        );
+                        for (a, b) in [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
+                            let entry = edges.entry((a.min(b), a.max(b))).or_default();
+                            entry.0 += 1;
+                            entry.1 += if a < b { 1 } else { -1 };
+                        }
+                    }
+                    let mut boundary = 0;
+                    for (uses, direction) in edges.values() {
+                        match uses {
+                            1 => boundary += 1,
+                            2 => assert_eq!(
+                                *direction, 0,
+                                "shared edge must have opposite directions"
+                            ),
+                            _ => panic!("non-manifold edge used {uses} times"),
+                        }
+                    }
+                    assert_eq!(boundary, 2 * (rows + columns - 2));
+                    for v in &mesh.vertices {
+                        close(v.normal.iter().map(|n| n * n).sum(), 1.0);
+                        assert_eq!(v.normal[2] > 0.0, winding == Winding::ColumnCrossRow);
+                        for axis in 0..3 {
+                            assert!(
+                                v.position[axis] >= mesh.bounds.min[axis]
+                                    && v.position[axis] <= mesh.bounds.max[axis]
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
