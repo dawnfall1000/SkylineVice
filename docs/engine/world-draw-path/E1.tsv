@@ -1,0 +1,180 @@
+caller_va	caller_name	call_site_va	list_expr_hexrays	list_expr_asm	a2_kind	a3	a4	a5	a6	a8_runrec_ptr	a9	rec0_cb0	rec1_cb1	evidence
+011E5B70	RenderPhaseType22_ExecuteJobAlt	11E611F	v103[2 * v104 + 2] + 40 * (v188 + 1)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13 + rbx*8 + 8]	0	2	v102	1	v29	rax	0 (push rax)	sub_6452720	not seen (0 [I])	asm sites2/scan + hx_calls
+011E5B70	RenderPhaseType22_ExecuteJobAlt	11E6156	v105	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13 + rbx*8 + 8]	0	2	v102	1	v29	rax	0 (hexrays)	sub_6452720	not seen (0 [I])	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EF7F3	v317[6 * v315 + 2] + 920 * a2	lea rdi, [r13 + r13*4] ; shl rdi, 3 ; add rdi, qword ptr [r14 + r15*8 + 8]	0	2	v311	32	a2	r12	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EF828	v317[6 * v315 + 2] + 40 * (23 * a2 + 1)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14 + r15*8 + 8]	0	2	v311	32	a2	r12	0 (push rax)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EF864	v124	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14 + r15*8 + 8]	0	2	v311	32	a2	r12	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EF9EF	*v318 + 40 * (v316 + 3)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	64	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFA1F	*v318 + 40 * (v316 + 4)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	64	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFA4F	v136	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	64	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFBE8	*v318 + 40 * (v316 + 6)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFC18	*v318 + 40 * (v316 + 7)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFC48	v153	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFD75	*v318 + 40 * (v316 + 9)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFDA5	*v318 + 40 * (v316 + 10)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFDD5	v165	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFF16	*v318 + 40 * (v316 + 13)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFF46	*v318 + 40 * (v316 + 12)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFF76	*v318 + 40 * (v316 + 14)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11EFFAC	v176	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	0	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11F01C9	*v318 + 40 * (v316 + 16)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	3	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11F0200	*v318 + 40 * (v316 + 17)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	3	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11F0253	*v318 + 40 * (v316 + 18)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	3	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011EEE70	RenderPhaseType22_ExecuteJob	11F028C	v192	lea rdi, [rbx + rbx*4] ; shl rdi, 3 ; add rdi, qword ptr [r12]	3	2	v311	1	v319	r15	0 (hexrays)	0 [I: rec zeroed by vector store]	0 [I]	asm sites2/scan + hx_calls
+011F3EE0	RenderPhaseType42_ExecuteJob	11F4347	v43	mov rdi, qword ptr [r13 + r12*8 + 8]	0	1	v32	1	-1	r14	0 (hexrays)	rec[0] = v11 / qword_BE84908 (pointer chosen by state; fn 064494D0 on one branch)	0 [I]	asm sites2/scan + hx_calls
+011F3EE0	RenderPhaseType42_ExecuteJob	11F44AC	v52	mov rdi, qword ptr [r12] ; add rdi, 0x28	0	1	v32	1	-1	r14	0 (hexrays)	rec[0] = v11 / qword_BE84908 (pointer chosen by state; fn 064494D0 on one branch)	0 [I]	asm sites2/scan + hx_calls
+011F3EE0	RenderPhaseType42_ExecuteJob	11F4641	*(_QWORD *)v50	mov rdi, qword ptr [r12]	2	1	v32	1	-1	r14	0 (hexrays)	rec[0] = v11 / qword_BE84908 (pointer chosen by state; fn 064494D0 on one branch)	0 [I]	asm sites2/scan + hx_calls
+011F9F10	RunVisibilityComputePhaseA_Job	11FA2C8	v34	mov rdi, qword ptr [r15 + r13*8 + 8]	0	1	v190	1	-1	r12	0 (hexrays)	0	sub_3E81B0	asm sites2/scan + hx_calls
+011F9F10	RunVisibilityComputePhaseA_Job	11FA3D5	v41	mov rdi, qword ptr [r13] ; add rdi, 0x28	0	1	v190	1	-1	r12	0 (hexrays)	0	sub_3E81B0	asm sites2/scan + hx_calls
+011F9F10	RunVisibilityComputePhaseA_Job	11FA47E	v46	mov rdi, qword ptr [r13] ; add rdi, 0x50	0	1	v190	1	-1	r12	0 (hexrays)	0	sub_3E81B0	asm sites2/scan + hx_calls
+011F9F10	RunVisibilityComputePhaseA_Job	11FA518	v50	mov rdi, qword ptr [r13] ; add rdi, 0x78	0	1	v190	1	-1	r12	0 (hexrays)	0	sub_3E81B0	asm sites2/scan + hx_calls
+011F9F10	RunVisibilityComputePhaseA_Job	11FA5C2	(_DWORD)v55	mov edi, 0xa0 ; add rdi, qword ptr [r13]	0	1	v190	1	-1	r12	0 (hexrays)	0	sub_3E81B0	asm sites2/scan + hx_calls
+011FBAB0		11FC011	v41	mov edi, 0x528 ; add rdi, qword ptr [rcx + rax*8 + 8]	1u	1	v34	1u	0xFFFFFFFF	rax	0 (hexrays)	sub_648E6A0	not seen	asm sites2/scan + hx_calls
+011FC350	RunVisibilityComputePhaseJob_71	11FC589	v17	mov edi, 0x168 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL)	1	-1	rax	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+011FCAF0	RunVisibilityPhaseTwoComputeB_Job	11FCEBF	v52	movabs rdi, 0xffffffff00000000 ; mov edi, 0x348 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	0	1	v48	1	-1	r13	0 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+011FCAF0	RunVisibilityPhaseTwoComputeB_Job	11FCF63	v63	mov edi, 0x348 ; add rdi, qword ptr [rbx]	3	1	v48	1	-1	r13	0 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+011FD3C0	RunVisibilityComputePhaseJob_69	11FD5F4	v18	mov edi, 0x118 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL)	1	-1	rax	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+011FDA10	RunVisibilityComputePhaseJob_76	11FDC5C	v9[6 * v8 + 132] + 1040	lea rdi, [rip + 0x5290ba2] ; mov rdi, qword ptr [r12 + r13*8 + 0x210] ; add rdi, rbx	0	1	v7	1	-1	r15	0 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+011FDA10	RunVisibilityComputePhaseJob_76	11FDCB2	v12	mov rdi, rbx	3	1	v7	1	-1	r15	32 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+011FDA10	RunVisibilityComputePhaseJob_76	11FDCF0	v13	mov edi, 0x438 ; add rdi, qword ptr [r12 + r13*8 + 0x210]	3	1	v7	1	-1	r15	32 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+011FDA10	RunVisibilityComputePhaseJob_76	11FDD22	v14	mov edi, 0x460 ; add rdi, qword ptr [r12 + r13*8 + 0x210]	3	1	v7	1	-1	r15	32 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+011FE4A0	RunVisibilityComputePhaseJob_77	11FE6F9	*(_QWORD *)&v9[6 * v8 + 132] + 1160LL	lea rdi, [rip + 0x5290105] ; mov rdi, qword ptr [r12 + r13*8 + 0x210] ; add rdi, rbx	0	1	v7	1u	0xFFFFFFFF	r15	r10 (push r10)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+011FE4A0	RunVisibilityComputePhaseJob_77	11FE74B	v12	mov rdi, rbx	3u	1	v7	1u	0xFFFFFFFF	r15	0x20u (hexrays)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+011FEE30		11FF131	v30	mov edi, 0x348 ; add rdi, qword ptr [rbx + r13*8 + 8]	1	1	v67	1	-1	rax	0 (hexrays)	0 (sub_197D3B0 at the 3rd site 11FF456 per asm)	sub_648E750	asm sites2/scan + hx_calls
+011FEE30		11FF2BA	v43	mov edi, 0x348 ; add rdi, qword ptr [rbx]	0	1	v67	1	-1	r12	0 (hexrays)	0 (sub_197D3B0 at the 3rd site 11FF456 per asm)	sub_648E750	asm sites2/scan + hx_calls
+011FEE30		11FF456	v54	mov edi, 0x398 ; add rdi, qword ptr [rbx]	1	1	v67	1	-1	r12	0 (hexrays)	0 (sub_197D3B0 at the 3rd site 11FF456 per asm)	sub_648E750	asm sites2/scan + hx_calls
+01200460		1200551	v7	mov edi, 0x4d8 ; add rdi, qword ptr [r13 + r15*8 + 0x210]	0	1	v4	1	-1	r12	0 (hexrays)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+01200460		12005F4	(_DWORD)v15	mov edi, 0x500 ; add rdi, qword ptr [r13]	3	1	v4	1	-1	r12	0 (hexrays)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+01200460		12009FC	v44	mov edi, 0x550 ; add rdi, qword ptr [r13]	2	1	v4	1	-1	r12	0 (hexrays)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+01200FF0	RunVisibilityComputePhaseJob_70	1201224	v20	mov edi, 0x140 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 140LL)	1	-1	rax	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+01201E90	RunVisibilityComputePhaseJob_73	1202163	v34[6 * v33 + 132] + 440	lea rdi, [rip + 0x528c698] ; mov edi, 0x1b8 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	3	1	v32	1	-1	r15	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+01201E90	RunVisibilityComputePhaseJob_73	1202196	v34[2 * v35 + 132] + 480	mov edi, 0x1e0 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	3	1	v32	1	-1	r15	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+01201E90	RunVisibilityComputePhaseJob_73	12021C9	v34[2 * v35 + 132] + 520	mov edi, 0x208 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	3	1	v32	1	-1	r15	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+01201E90	RunVisibilityComputePhaseJob_73	12021FC	v34[2 * v35 + 132] + 560	mov edi, 0x230 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	3	1	v32	1	-1	r15	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+01201E90	RunVisibilityComputePhaseJob_73	120222F	v34[2 * v35 + 132] + 600	mov edi, 0x258 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	3	1	v32	1	-1	r15	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+01201E90	RunVisibilityComputePhaseJob_73	1202262	v34[2 * v35 + 132] + 640	mov edi, 0x280 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	3	1	v32	1	-1	r15	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+01201E90	RunVisibilityComputePhaseJob_73	1202295	v36	mov edi, 0x2a8 ; add rdi, qword ptr [rbx + r12*8 + 0x210]	3	1	v32	1	-1	r15	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+012031A0	BillboardDepthRenderPhase_Job68	1203365	v20	mov edi, 0xf0 ; add rdi, qword ptr [r12 + rax*8 + 8]	0	1	v16	1	-1	rax	0 (hexrays)	0	sub_1203830	asm sites2/scan + hx_calls
+012059F0	RunDeferredGbufferFillComputeJob_74	12064CE	*(_DWORD *)(v117 + 8) + 1040	mov edi, 0x410 ; add rdi, qword ptr [r14 + 8]	3	1	v319	1	-1	r12	0 (hexrays)	sub_6456150 at 12064CE/1206513 (&v333); 0 at list sites	0 / sub_648E750 (v322)	asm sites2/scan + hx_calls
+012059F0	RunDeferredGbufferFillComputeJob_74	1206513	(_DWORD)v40	mov edi, 0x488 ; add rdi, qword ptr [r14 + 8]	3	1	v319	1	-1	r12	0 (hexrays)	sub_6456150 at 12064CE/1206513 (&v333); 0 at list sites	0 / sub_648E750 (v322)	asm sites2/scan + hx_calls
+012059F0	RunDeferredGbufferFillComputeJob_74	1206A82	*(_DWORD *)(v117 + 8) + 720	mov edi, 0x2d0 ; add rdi, qword ptr [r14 + 8]	2	1	v319	1	-1	r15	0 (hexrays)	sub_6456150 at 12064CE/1206513 (&v333); 0 at list sites	0 / sub_648E750 (v322)	asm sites2/scan + hx_calls
+012059F0	RunDeferredGbufferFillComputeJob_74	1206AB1	*(_DWORD *)(v117 + 8) + 760	mov edi, 0x2f8 ; add rdi, qword ptr [r14 + 8]	2	1	v319	1	-1	r15	0 (hexrays)	sub_6456150 at 12064CE/1206513 (&v333); 0 at list sites	0 / sub_648E750 (v322)	asm sites2/scan + hx_calls
+012059F0	RunDeferredGbufferFillComputeJob_74	1206AE0	v153	mov edi, 0x320 ; add rdi, qword ptr [r14 + 8]	2	1	v319	1	-1	r15	0 (hexrays)	sub_6456150 at 12064CE/1206513 (&v333); 0 at list sites	0 / sub_648E750 (v322)	asm sites2/scan + hx_calls
+012059F0	RunDeferredGbufferFillComputeJob_74	1206B84	v160	mov edi, 0x348 ; add rdi, qword ptr [r14 + 8]	2	1	v319	1	-1	r15	0 (hexrays)	sub_6456150 at 12064CE/1206513 (&v333); 0 at list sites	0 / sub_648E750 (v322)	asm sites2/scan + hx_calls
+012059F0	RunDeferredGbufferFillComputeJob_74	1206C28	(_DWORD)v167	mov edi, 0x410 ; add rdi, qword ptr [r14 + 8]	2	1	v319	1	-1	r15	0 (hexrays)	sub_6456150 at 12064CE/1206513 (&v333); 0 at list sites	0 / sub_648E750 (v322)	asm sites2/scan + hx_calls
+0120B340	RenderPhaseType14_ExecuteJob	120CC16	v230	mov edi, 0x398 ; add rdi, qword ptr [rcx + rax*8 + 8]	7	1	v225	1	-1	rax	0 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+01361760	RenderPhaseType44_ExecuteJob	1362027	*((_QWORD *)v357 + 1) + 80LL	mov rdi, qword ptr [r15 + 8] ; add rdi, 0x28	0	1	v358	0x20u	0xFFFFFFFF	r14	0 (push rax)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01361760	RenderPhaseType44_ExecuteJob	136205B	*((_QWORD *)v357 + 1) + 120LL	mov rdi, qword ptr [r15 + 8]	0	1	v358	0x40u	0xFFFFFFFF	r14	0 (push rax)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01361760	RenderPhaseType44_ExecuteJob	13631E6	v256	mov rdi, qword ptr [rax + 8] ; add rdi, 0x50	0	1	v358	1u	0xFFFFFFFF	rax	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01361760	RenderPhaseType44_ExecuteJob	1363314	*((_QWORD *)v357 + 1) + 40LL	mov rdi, qword ptr [rax + 8] ; add rdi, 0x78	0	1	v358	0x20u	0xFFFFFFFF	rax	0 (push 0)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01361760	RenderPhaseType44_ExecuteJob	1363438	_RDI	mov edi, 0xa0 ; add rdi, qword ptr [rax + 8]	0	1	v358	0x20u	0xFFFFFFFF	rax	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01361760	RenderPhaseType44_ExecuteJob	1363A2A	*((_QWORD *)v357 + 1) + 40LL	mov rdi, qword ptr [r15 + 8] ; add rdi, 0x28	0	1	v358	0x20u	0xFFFFFFFF	r14	0 (push rax)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01361760	RenderPhaseType44_ExecuteJob	1363A5E	_RDI	mov rdi, qword ptr [r15 + 8]	0	1	v358	0x20u	0xFFFFFFFF	r14	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01367FE0		136FB5F	v1500	mov rdi, rbx	0	1	v1470	32	-1	r12	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01367FE0		136FB88	v1500	mov rdi, rbx	2	1	v1470	32	-1	r12	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01367FE0		136FE81	v1525	mov rdi, rbx	0	1	v1470	64	-1	rax	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01367FE0		137017B	v1552	mov rdi, r12	0	1	v1470	1	-1	rbx	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+01367FE0		13701A3	v1552	mov rdi, r12	3	1	v1470	1	-1	rbx	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198DB12	*(_QWORD *)&v44[2 * v46 + 2]	mov rdi, qword ptr [r13 + r15*8 + 8]	0	64	v203	32	-1	r12	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198DB3D	v44[2 * v46 + 2] + 40	mov rdi, qword ptr [r13 + r15*8 + 8] ; add rdi, 0x28	0	64	v203	32	-1	r12	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198DB68	v47	mov rdi, qword ptr [r13 + r15*8 + 8] ; add rdi, 0x78	0	64	v203	32	-1	r12	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198DBFD	v50	mov rdi, qword ptr [r15] ; add rdi, 0x50	0	64	v203	32	-1	rax	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198DE92	*v48 + 160	mov edi, 0xa0 ; add rdi, qword ptr [r15]	0	64	v203	64	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198DEBC	*v48 + 200	mov edi, 0xc8 ; add rdi, qword ptr [r15]	0	64	v203	64	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198DEE6	v66	mov edi, 0xf0 ; add rdi, qword ptr [r15]	0	64	v203	64	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E135	*v48 + 280	mov edi, 0x118 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E15F	*v48 + 320	mov edi, 0x140 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E189	v85	mov edi, 0x190 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E210	v87	mov edi, 0x168 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E44C	*v48 + 440	mov edi, 0x1b8 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E476	*v48 + 480	mov edi, 0x1e0 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E4A0	v102	mov edi, 0x208 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E697	*v48 + 560	mov edi, 0x230 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E6C1	*v48 + 640	mov edi, 0x280 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E6EB	v117	mov edi, 0x2a8 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E772	v119	mov edi, 0x258 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E7FD	v121	mov edi, 0x2d0 ; add rdi, qword ptr [r15]	0	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198E9EF	v135	mov edi, 0x2f8 ; add rdi, qword ptr [r15]	3	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198EA79	v137	mov edi, 0x348 ; add rdi, qword ptr [r15]	3	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198EB08	*v48 + 800	mov edi, 0x320 ; add rdi, qword ptr [r15]	3	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198EB4B	v141	mov edi, 0x370 ; add rdi, qword ptr [r15]	3	64	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198EDD6	v157	mov edi, 0x438 ; add rdi, qword ptr [r15]	1	1	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	198EE60	v141	mov edi, 0x460 ; add rdi, qword ptr [r15]	1	1	v203	1	-1	r13	0 (hexrays)	0 [I]	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6363	v50[2 * v52 + 2] + 40 * v362	lea rdi, [rcx + rcx*4] ; shl rdi, 3 ; add rdi, qword ptr [r13 + r12*8 + 8]	0	2	v356	32	-1	r10	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E639C	v53[2 * v52 + 2] + 40 * (v54 + v55 + 1)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r15 + r12*8 + 8]	0	2	v356	32	-1	rax	0 (push rax)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E63EA	v56	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r15 + r12*8 + 8]	0	2	v356	32	-1	rax	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E668A	*v95 + 40 * (v63 + 3)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	0	2	v356	64	-1	r15	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E66BC	*v95 + 40 * (v63 + 4)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	0	2	v356	64	-1	r15	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E66EE	v98	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	0	2	v356	64	-1	r15	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E69DA	*v95 + 40 * (v63 + 6)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14]	0	2	v356	1	-1	r12	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6A0B	*v95 + 40 * (v63 + 7)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14]	0	2	v356	1	-1	r12	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6A3C	v139	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14]	0	2	v356	1	-1	r12	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6BCD	*v358 + 40 * (v149 + 9)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14]	0	2	v356	1	-1	r12	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6BFE	*v358 + 40 * (v149 + 10)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14]	0	2	v356	1	-1	r12	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6C2F	v158	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14]	0	2	v356	1	-1	r12	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6EC9	*v167 + 40 * (v168 + 12)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	0	2	v356	1	-1	r15	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6EFB	*v167 + 40 * (v168 + 13)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	0	2	v356	1	-1	r15	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E6F2D	v201	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	0	2	v356	1	-1	r15	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E7064	v227	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	3	2	v356	1	-1	rax	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E7166	v227	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	3	2	v356	1	-1	rax	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+021E5EE0		21E7331	v227	lea rdi, [r14 + r14*4] ; shl rdi, 3 ; add rdi, qword ptr [r13]	1	2	v356	1	-1	rax	0 (hexrays)	sub_646E4B0	0 [I]	asm sites2/scan + hx_calls
+02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	2E366D9	v420	mov edi, 0x168 ; add rdi, qword ptr [r15 + 8]	0	1	v421	1	-1	rax	0 (hexrays)	sub_6456BA0	0 [I]	asm sites2/scan + hx_calls
+02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	2E367E9	v420	mov edi, 0x140 ; add rdi, qword ptr [r15 + 8]	0	1	v421	1	-1	rax	0 (hexrays)	sub_6456BA0	0 [I]	asm sites2/scan + hx_calls
+02E33470	RenderJobPhase65_EndOfPhaseMeshletCullingAndCompositeJob	2E368F9	v420	mov edi, 0x190 ; add rdi, qword ptr [r15 + 8]	0	1	v421	1	-1	rax	0 (hexrays)	sub_6456BA0	0 [I]	asm sites2/scan + hx_calls
+02E51B10	RenderPhaseType13_ParticleJob	2E54918	v496	mov edi, 0x4b0 ; add rdi, qword ptr [rbx]	1	1	v492	1	-1	rax	0 (hexrays)	0	sub_648E750	asm sites2/scan + hx_calls
+03256CB0	FirstPersonWeaponRedDotRenderPhase_ExecuteJob	325FF53	v1027	mov rdi, r14	0	1	v1023	1	-1	rax	0 (hexrays)	0 [I]	not seen	asm sites2/scan + hx_calls
+0369E590	MainViewRenderPhase_ExecuteJob	36B3D80	?	mov rdi, r14	0	1	dword ptr [rax + 0x8c]	1	-1	r15	0 (push 0)	not resolved	not resolved	asm sites2/scan + hx_calls
+0369E590	MainViewRenderPhase_ExecuteJob	36B9459	?	mov edi, 0x370 ; add rdi, qword ptr [rsi + rax*8 + 0x210]	1	1	dword ptr [rax + 4]	1	-1	rax	r12 (push r12)	not resolved	not resolved	asm sites2/scan + hx_calls
+0369E590	MainViewRenderPhase_ExecuteJob	36BC204	?	mov edi, 0xa0 ; add rdi, qword ptr [rbx]	1	8	r14d	1	0	r12	0 (push 0)	not resolved	not resolved	asm sites2/scan + hx_calls
+0369E590	MainViewRenderPhase_ExecuteJob	36BC27F	?	mov edi, 0xa0 ; add rdi, qword ptr [rbx]	0	8	r14d	1	0	r12	0 (push 0)	not resolved	not resolved	asm sites2/scan + hx_calls
+0369E590	MainViewRenderPhase_ExecuteJob	36BC30A	?	mov edi, 0xc8 ; add rdi, qword ptr [rbx]	1	8	r14d	1	0	r12	0 (push 0)	not resolved	not resolved	asm sites2/scan + hx_calls
+0644F760	RenderCascadeShadowPrepass	6450010	v119	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [rbx + 8]	1u	2	v113	1u	(unsigned int)v28	rax	0 (hexrays)	sub_6452660 (asm)	not seen	asm sites2/scan + hx_calls
+0644F760	RenderCascadeShadowPrepass	645006C	*((_QWORD *)v118 + 1) + 40LL * v514	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [rbx + 8]	1u	2	v113	1u	(unsigned int)v28	rax	0 (push 0)	sub_6452660 (asm)	not seen	asm sites2/scan + hx_calls
+06454CF0	RenderPhaseType66_ThinJob	6454EE9	?	lea rdi, [rip + 0x7061344] ; add rdi, rsi ; mov rdi, qword ptr [rdi + rdx*8 + 0x210]	0	1	dword ptr [rcx + 0x8c]	1	-1	rax	r12 (push r12)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+06454F20		6455005	v7	lea rdi, [rip + 0x7061225] ; add rdi, rsi ; mov rdi, qword ptr [rdi + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(v6 + 1312) + 140LL)	1u	0xFFFFFFFF	rax	r15 (push r15)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+06455070		645515E	dword_D4B61A8[338 * SHIDWORD(qword_E6B6FE8) + 132 + 6 * *(unsigned int *)(a1 + 12)] + 240	mov edi, 0xf0 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(v7 + 1312) + 140LL)	1	-1	rax	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+06455190		645527A	v5	mov edi, 0xf0 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(v4 + 1312) + 140LL)	1	-1	rax	r15 (push r15)	0	sub_648E750	asm sites2/scan + hx_calls
+064552E0		64553CE	?	mov edi, 0x140 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	dword ptr [rcx + 0x8c]	1	-1	rax	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+064552E0		64554EA	?	mov edi, 0x140 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	dword ptr [rcx + 0x8c]	1	-1	rax	r15 (push r15)	0	sub_648E750	asm sites2/scan + hx_calls
+064552E0		6455646	?	mov edi, 0x1b8 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	3	1	dword ptr [rcx + 0x8c]	1	-1	r10	0 (push rax)	0	sub_648E750	asm sites2/scan + hx_calls
+06455680		645576D	v7	mov edi, 0x1b8 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	3	1	*(_DWORD *)(*(_QWORD *)(v6 + 1312) + 140LL)	1u	0xFFFFFFFF	rax	r15 (push r15)	0 [I]	sub_648E750 [I]	asm sites2/scan + hx_calls
+064557D0		64558BE	dword_D4B61A8[338 * SHIDWORD(qword_E6B6FE8) + 132 + 6 * *(unsigned int *)(a1 + 12)] + 360	mov edi, 0x168 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(v7 + 1312) + 140LL)	1	-1	rax	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+064558F0		64559DA	v5	mov edi, 0x168 ; add rdi, qword ptr [r8 + rdx*8 + 0x210]	0	1	*(_DWORD *)(*(_QWORD *)(v4 + 1312) + 140LL)	1	-1	rax	r15 (push r15)	0	sub_648E750	asm sites2/scan + hx_calls
+06455A40		6455B46	?	mov rdi, qword ptr [r15] ; add rdi, r14	0	1	ebx	1	-1	r13	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+06455A40		6455B97	?	mov rdi, r14	3	1	ebx	1	-1	r13	r12 (push r12)	0	sub_648E750	asm sites2/scan + hx_calls
+06455A40		6455CEC	?	lea rdi, [rip + 0x38b13] ; mov rdi, qword ptr [r13 + r12*8 + 0x210] ; add rdi, rbx	0	1	r14d	1	-1	r15	r10 (push r10)	0	sub_648E750	asm sites2/scan + hx_calls
+06455A40		6455D29	?	mov rdi, rbx	3	1	r14d	1	-1	r15	0 (push rax)	0	sub_648E750	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645A3DE	v192	mov rdi, r15	0	1	v189	1	-1	rax	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645A9CD	(unsigned int)*v661	mov rdi, qword ptr [rax]	0	8	v663	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645AAF9	(_DWORD)v277	mov edi, 0xf0 ; add rdi, qword ptr [rax]	0	8	v284	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645AC24	(_DWORD)v277	mov rdi, qword ptr [rax] ; add rdi, 0x28	0	8	v284	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645AD52	(_DWORD)v277	mov rdi, qword ptr [rax] ; add rdi, 0x50	3	8	v284	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645AE77	v364	mov edi, 0xa0 ; add rdi, qword ptr [rax]	0	8	v284	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645AFA4	(_DWORD)v277	mov edi, 0xa0 ; add rdi, qword ptr [rax]	3	8	v284	1	-1	r10	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645B2FE	(_DWORD)v277	mov rdi, qword ptr [rax] ; add rdi, 0x78	2	8	v663	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645B34D	(_DWORD)v277	mov edi, 0xa0 ; add rdi, qword ptr [rax]	2	8	v663	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+06459850	RenderPhaseType43_ExecuteJob	645B39C	(_DWORD)v277	mov edi, 0xf0 ; add rdi, qword ptr [rax]	2	8	v663	1	-1	r15	0 (hexrays)	sub_6334F50 (asm, most sites); SelectRetailSrPassView at 1280	not seen	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645E1D0	v67	mov rdi, qword ptr [r15 + r14*8 + 8]	0	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645E32E	v75	mov edi, 0xf0 ; add rdi, qword ptr [r13]	0	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645E48A	v82	mov edi, 0xf0 ; add rdi, qword ptr [r13]	3	1	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645E5E2	v89	mov rdi, qword ptr [r13] ; add rdi, 0x28	0	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645E73D	v96	mov rdi, qword ptr [r13] ; add rdi, 0x50	3	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645E896	v103	mov edi, 0xa0 ; add rdi, qword ptr [r13]	0	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645EA2A	v111	mov edi, 0x118 ; add rdi, qword ptr [r13]	0	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645EB94	v119	mov edi, 0xa0 ; add rdi, qword ptr [r13]	3	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645ECEF	v126	mov rdi, qword ptr [r13] ; add rdi, 0x78	2	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645EE52	v133	mov edi, 0xa0 ; add rdi, qword ptr [r13]	2	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645EFB5	v140	mov edi, 0xf0 ; add rdi, qword ptr [r13]	2	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645F145	v148	mov edi, 0x118 ; add rdi, qword ptr [r13]	2	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645F334	v156	mov edi, 0xc8 ; add rdi, qword ptr [r13]	1	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0645D930	RenderPhaseType60_ExecuteJob	645F7AE	v175	mov edi, 0xc8 ; add rdi, qword ptr [r13]	1	16	v55	1	-1	r12	0 (hexrays)	0 or sub_6462220/sub_6462230 (asm)	sub_648E750	asm sites2/scan + hx_calls
+0646DC80		646E07F	v46[2 * v48 + 2] + 40 * (22 * v93 + 15)	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13 + r15*8 + 8]	0	2	v96	1	-1	rax	0 (hexrays)	sub_6452720	0	asm sites2/scan + hx_calls
+0646DC80		646E0B8	v49	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r13 + r15*8 + 8]	0	2	v96	1	-1	rax	0 (hexrays)	sub_6452720	0	asm sites2/scan + hx_calls
+064729A0		6473868	v159	movabs rdi, 0xffffffff00000000 ; lea rdi, [rip + 0x3712] ; mov rdi, qword ptr [rsp + 8] ; lea rdi, [rsi + rsi*4] ; shl rdi, 5 ; add rdi, qword ptr [rbx + r14*8 + 8]	0	4	v152	16	v597 + v572	rax	0 (hexrays)	not resolved	not resolved	asm sites2/scan + hx_calls
+064729A0		647398F	v168	lea rdi, [rax + rax*4] ; shl rdi, 3 ; add rdi, qword ptr [r14]	3	4	v152	16	v157	rax	0 (hexrays)	not resolved	not resolved	asm sites2/scan + hx_calls
+064729A0		6473AA4	v176	mov rdi, qword ptr [r14] ; add rdi, rbx	0	4	v152	16	v157	rax	0 (hexrays)	not resolved	not resolved	asm sites2/scan + hx_calls
+064729A0		6473C58	v196	mov rdi, rbx	3	4	v152	16	v157	rax	0 (hexrays)	not resolved	not resolved	asm sites2/scan + hx_calls
+064729A0		647536B	v596	mov rdi, qword ptr [rsp + 0xc8]	6	1	*(_DWORD *)(*(_QWORD *)(RenderJobQueue + 1312) + 72LL)	1	-1	rax	0 (push 0)	not resolved	not resolved	asm sites2/scan + hx_calls
+06479FE0	RecordPostFxPhaseComputePass	647A617	v49	mov edi, 0x528 ; add rdi, qword ptr [rbx + r13*8 + 8]	1	1	v77	1	-1	r12	0 (hexrays)	sub_6479FC0	sub_648E750	asm sites2/scan + hx_calls
+06479FE0	RecordPostFxPhaseComputePass	647A77F	v57	mov edi, 0x528 ; add rdi, qword ptr [rbx]	1	1	v77	1	-1	r12	0 (hexrays)	sub_6479FC0	sub_648E750	asm sites2/scan + hx_calls
+06479FE0	RecordPostFxPhaseComputePass	647AA63	v57	mov edi, 0x528 ; add rdi, qword ptr [rbx]	1	1	v77	1	-1	r12	0 (hexrays)	sub_6479FC0	sub_648E750	asm sites2/scan + hx_calls

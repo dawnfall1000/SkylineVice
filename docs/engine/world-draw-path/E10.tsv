@@ -1,0 +1,20 @@
+va_or_api	name	confidence	inputs	outputs_or_state	coverage_or_gap	evidence
+011EBD40	SelectRenderPhaseColorTargets	R	RDI ctx; ESI count; RDX qword view array; CL derive viewport	ctx+0x124D0 colors; +0x1251C count; +0x122A0 formats; trim trailing nulls; retain interior holes	UI caller cuts only found	011EBD40.c:80-228; attach_ps5_ui_composite.py:69-71
+011EB9D0	SelectRenderPhaseDepthTarget	R	RDI ctx; RSI depth or null; DL derive viewport; CL mode	ctx+0x12510 depth; +0x12518 mode; +0x122A8 format; +0x1222B enable state	No global entry cut found	011EB9D0.c:72-185; attach_ps5_shadow_blit_readers.py:106
+0648E6C0	PushRendererStateStack	R	RDI ctx	BF18A50 lane stride 648; record stride 80; SP +640; saves color depth count flag mode	UI sites only found	0648E6C0.c:19-41; attach_ps5_ui_composite.py:62-78
+011DA9C0	PopRendererStateStack	R	RDI ctx	restores previous attachments and derived state; decrements SP	UI caller windows only found	011DA9C0.c:89-365; attach_ps5_ui_composite.py:59-78
+01989580	PrepareSelectedRenderTargets	R	RDI ctx; ESI color mask; DL depth; CL stencil	bookkeeping 157/158; console metadata and pending clear work	Entry preflight still reads ctx and replays stock; stencil not forwarded	01989580.c:416-665; attach_ps5_reader_chokes.py:199-210; startup_reader_chokes.rs:858-896
+022EDB90	ClearRetailBoundRenderTargets	R	RDI ctx; ESI mask; RDX color payload; CL depth; R8B stencil; R9D stencil ref; XMM0.low depth	filters selection; temporary clear state; calls 022EDE80 then restores	known toolkit arms not proof of ctx-free general clear	022EDB90.c:78-218; attach_ps5_toolkit_ops.py
+064245E0	SetScissor	R	RDI ctx; RSI 16-byte rect	ctx+0x12200; compare cached +0x12270; dirty bit 28	Phase-native state unproven	064245E0.c:8-36
+0648E750	ListScissorCallback	R	old/new bit 3; global crop and dimensions	select transformed rect or {0,0,0x3FFF,0x3FFF}; dispatch 064245E0	SIMD constant and flag ABI closure pending	0648E750.c:53-112
+0195B800	ActivateViewportForRender	R	camera/viewport bank	ctx+0x121E8 24-byte viewport	Type 74 has inline equivalents	0195B800.c:398-425,546-573; 012073A5; 01207554
+0BF03180	GBufferViewArray	R	0386AD90 keyed roots and aliases	four qwords; Job74 compute bindings	Exact inherited opaque MRT identities remain unresolved	0386AD90.c:74-137; gbuffer_fill_job.rs:81-101
+0BF1A428	TemporalReconstructionInputReference08	R	04236B30 CreateColorTargetBacking and BuildDepthTargetView	depth view and backing for subsequent aliases	Verify actual phase-selected variant	04236B30.c:1456-1487
+0D6FABF8	SceneReconstructionDepthSampledAlias	R	backing from 0BF1A428	sampled alias; not depth attachment	Use only as sampled role	04236B30.c:1870-1891
+0BF69278	WaterGridTarget	R	0386E390 keyed target	publishes root and BF69280 companion	Not established opaque MRT	0386E390.c:80-115
+0BF63DB8	WaterReflectionDepth	R	0386D560 keyed target	water reflection depth selected by 065153B0	Not default scene depth	0386D560.c:133-135; 065153B0.c:962,1112
+resolve_attachment	Native attachment lookup	R	title image base and actual view record	NativeBinding::Image incl image view format extent range lease	No backing-only substitution	startup_reader_chokes.rs:231-244,479-503,1508-1514
+resolve_transient_view	Row252 exact placed view	R	title image pointer; record; pass	PlacedTransientView with generation	Pass range checked; separate resolver	startup_row252_placement.rs:774-795
+begin_rendering	Reader LOAD/STORE scope	R	Recording; title image base; live ctx	Vulkan scope plus extent; caller commands end	No public NULL-ctx equivalent; depth only not stencil	startup_reader_chokes.rs:920-1014
+cmd_set_viewport / cmd_set_scissor	Vulkan dynamic state	R	Recording command buffer; slot 0; viewport/rect arrays	state for subsequent draws	Caller must derive phase crop	startup_reader_draws.rs:835-836; native_geometry/vk_record.rs:1-8
+phase-snapshot	Ctx-free geometry handoff	I	ordered view identities; depth mode; viewport/scissor; resolved bindings	phase-owned LOAD/STORE scope	Needs explicit attachment preparation helper and exact upstream inheritance proof	E10.md Part B; startup_ui_composite.rs:156-174,224-225
