@@ -400,6 +400,15 @@ fn is_exhaustion(error: &anyhow::Error) -> bool {
     ) || format!("{error:#}").contains("ERROR_OUT_OF")
 }
 
+fn alias_root_usage() -> vk::BufferUsageFlags {
+    // Rawview placement uses this same root for storage aliases and classic geometry.
+    vk::BufferUsageFlags::STORAGE_BUFFER
+        | vk::BufferUsageFlags::TRANSFER_SRC
+        | vk::BufferUsageFlags::TRANSFER_DST
+        | vk::BufferUsageFlags::VERTEX_BUFFER
+        | vk::BufferUsageFlags::INDEX_BUFFER
+}
+
 impl ViewOwner {
     pub fn new(image: usize) -> Self {
         Self { image, next_generation: 1, roots: BTreeMap::new(), views: BTreeMap::new() }
@@ -473,9 +482,7 @@ impl ViewOwner {
                     logical <= u64::from(limits.max_storage_buffer_range),
                     "object exceeds maxStorageBufferRange"
                 );
-                let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER
-                    | vk::BufferUsageFlags::TRANSFER_SRC
-                    | vk::BufferUsageFlags::TRANSFER_DST;
+                let mut usage = alias_root_usage();
                 if let Some(format) = format {
                     let features =
                         unsafe { gpu.instance.get_physical_device_format_properties(gpu.physical, format) }
@@ -1310,6 +1317,14 @@ pub extern "sysv64" fn skylinevice_prim_misc_is_native(image: *const u8, aux: *c
 mod tests {
     use super::*;
     use ash::Entry;
+
+    #[test]
+    fn model_geometry_alias_root_has_vertex_and_index_usage() {
+        let usage = alias_root_usage();
+        use vk::BufferUsageFlags as U;
+        assert!(usage.contains(U::VERTEX_BUFFER | U::INDEX_BUFFER));
+        assert!(usage.contains(U::STORAGE_BUFFER | U::TRANSFER_SRC | U::TRANSFER_DST));
+    }
 
     #[test]
     fn w2_14_water_surface_detail_uses_the_seeded_vertex_lane() {
