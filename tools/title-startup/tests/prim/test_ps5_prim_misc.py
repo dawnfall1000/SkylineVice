@@ -28,7 +28,6 @@ import argparse
 import ctypes as C
 import hashlib
 import struct
-import subprocess
 import sys
 from pathlib import Path
 

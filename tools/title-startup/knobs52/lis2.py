@@ -1,4 +1,4 @@
-import sys,csv,json
+import sys, csv
 sys.path.insert(0,'.')
 from elf import *
 rows=list(csv.DictReader(open('D:/SkylineVice/target/census/quality-knobs-overlay.tsv'),delimiter='\t'))

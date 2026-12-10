@@ -15,13 +15,11 @@ if str(_SV_START) not in _SV_sys.path:
 
 import argparse
 import ctypes as C
-import json
 import mmap
 import os
 from pathlib import Path
 import struct
 import subprocess
-import tempfile
 
 import installers.prim.attach_ps5_prim_rawview as mod
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes

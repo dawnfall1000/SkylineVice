@@ -22,7 +22,6 @@ import ctypes as C
 import mmap
 from pathlib import Path
 import struct
-import subprocess
 import sys
 
 import capstone

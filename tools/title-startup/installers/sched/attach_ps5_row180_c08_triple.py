@@ -34,7 +34,6 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 from installers.symbols import sym
-import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
