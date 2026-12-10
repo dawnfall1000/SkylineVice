@@ -230,7 +230,10 @@ pub enum BindingDetail {
     RuntimeUniformTexelCount { array_binding: u32 },
     /// A sampled-image descriptor array backed by engine image views, ordered by T# slot.
     /// Requires runtimeDescriptorArray and shaderSampledImageArrayNonUniformIndexing.
-    RuntimeSampledImageArray { entry_bytes: u32 },
+    /// r388: `dim` is the view type of every element (`D2`: `VK_IMAGE_VIEW_TYPE_2D`; `Cube`: `VK_IMAGE_VIEW_TYPE_CUBE`,
+    /// element `i` = the engine view of table slot `i` as a cube). A table sampled with two dimensions in one program
+    /// has one binding (and one count binding) per dimension over the same table.
+    RuntimeSampledImageArray { entry_bytes: u32, dim: ImageDim },
     /// A read-only SSBO containing one u32: the number of live views in `array_binding`.
     /// Element zero of the descriptor array must be valid even when this count is zero.
     RuntimeSampledImageCount { array_binding: u32 },
