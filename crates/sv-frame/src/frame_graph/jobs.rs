@@ -132,13 +132,11 @@ pub static STOCK_JOBS: [(u32, &str); 2] = [
     ),
 ];
 
-/// Job bodies with CPU-visible effects: named refusal until an owner exists (S5 D1).
-pub static REFUSED_JOBS: [(u32, &str); 4] = [
-    (0x02E33470, "type 65 sub_2E33470: meshlet culling + composite (S5 D1)"),
-    (0x03256CB0, "type 11 sub_3256CB0 first-person weapon: reader guards (S5 D1)"),
-    (0x02E51B10, "type 13 sub_2E51B10 first-person weapon: reader guards (S5 D1)"),
-    (0x0120B340, "type 14 sub_120B340 first-person weapon: reader guards (S5 D1)"),
-];
+/// Job bodies refused by name. Empty: S5 spec line 26 (renderer-context rule 3) skips an unowned
+/// job body and completes its record instead of trapping. The former entries (type 65 meshlet
+/// cull/composite 02E33470, first-person weapon 11/13/14) are RENDERER jobs without an owner
+/// (no proven CPU-visible output), so they are skipped like the rest.
+pub static REFUSED_JOBS: [(u32, &str); 0] = [];
 
 fn listed(table: &[(u32, &'static str)], fn_va: u32) -> Option<&'static str> {
     table.iter().find(|(va, _)| *va == fn_va).map(|(_, why)| *why)
