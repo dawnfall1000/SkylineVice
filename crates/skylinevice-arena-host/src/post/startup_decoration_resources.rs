@@ -33,9 +33,10 @@ struct DecorationConstants {
 // The replacement owner can exist before the old title owner is retired.
 static CONSTANTS: Mutex<Vec<DecorationConstants>> = Mutex::new(Vec::new());
 
-/// Owner identity read by the `ProcessRetailDecorationSceneLists` draw guard and
-/// `startup_regular_decoration_mode`; published after stock `0649AA30` created the
-/// manager's images (`skylinevice_publish_decoration_resources`).
+/// Owner identity, published after stock `0649AA30` created the manager's images
+/// (`skylinevice_publish_decoration_resources`). r393: its former readers (the
+/// `ProcessRetailDecorationSceneLists` draw guard and the decoration mode bridge) are gone with the
+/// entry cut to `startup_decoration_scene_lists`; the export stays in the arena IAT.
 #[unsafe(no_mangle)]
 pub static skylinevice_decoration_resources_owner: AtomicUsize = AtomicUsize::new(0);
 

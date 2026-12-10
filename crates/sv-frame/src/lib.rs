@@ -42,7 +42,6 @@ pub use renderer_context::Viewport;
 pub use startup_frame_commands::{FrameCommands, FrameGeneration, GenerationStatus, RecordingFrame};
 pub mod worker_recording;
 pub mod startup_regular_context_constants;
-pub mod startup_regular_decoration_mode;
 pub mod startup_standard_rdp;
 pub mod startup_regular_finish;
 pub mod worker_defaults;

@@ -65,6 +65,11 @@ static CONSUMER: LazyLock<Mutex<Consumer>> = LazyLock::new(|| {
     if let Err(error) = crate::native_mainview::install(&mut registry) {
         eprintln!("SkylineVice frame graph: native MainView owner not registered: {error:#}");
     }
+    // r393: job 36 (RenderPhaseType36_PreBuildDrawListJob 02BB3B70) -> native decoration owner.
+    let (fn_va, owner) = crate::startup_decoration_scene_lists::job::owner();
+    if let Err(error) = registry.register(fn_va, owner) {
+        eprintln!("SkylineVice frame graph: decoration job owner {fn_va:#010x} not registered: {error:#}");
+    }
     for (fn_va, owner) in crate::native_geometry::native_jobs() {
         if let Err(error) = registry.register(fn_va, owner) {
             eprintln!("SkylineVice frame graph: geometry job owner {fn_va:#010x} not registered: {error:#}");

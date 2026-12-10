@@ -12,8 +12,7 @@ use crate::startup_font_atlas::{FontAtlas, PendingFontAtlas};
 use crate::startup_frame_commands::FrameCommands;
 use crate::startup_frame_end_timing::NoPairTimerState;
 use crate::startup_output::{
-    startup_regular_camera, startup_regular_context_constants, startup_regular_decoration_mode,
-    startup_regular_ui,
+    startup_regular_camera, startup_regular_context_constants, startup_regular_ui,
 };
 use crate::startup_output_state::{AppOutputFacts, SharedOutput};
 use crate::startup_post_default_roots::{PostDefaultRoot, PostDefaultRoots};
@@ -87,7 +86,6 @@ pub(crate) struct StartupFirstFrame {
     pub(crate) camera: Option<StartupCameraBindings>,
     pub(crate) worker_defaults: Option<StartupWorkerDefaults>,
     pub(crate) mode: Option<u32>,
-    pub(crate) decoration_mode: Option<startup_regular_decoration_mode::DecorationMode>,
     // Keep the output and per-frame backing alive through queue completion.
     pub(crate) submission: Option<(SharedOutput, PrimarySubmission)>,
     pub(crate) next_frame: Option<NextFrame>,

@@ -94,8 +94,6 @@ use startup_regular_finish::frame_end_deferred::{
 mod startup_prim_agcdirect;
 #[path = "abi/startup_default_cells_host.rs"]
 pub(crate) mod default_cells;
-#[path = "abi/startup_regular_decoration_mode_facade.rs"]
-pub(crate) mod startup_regular_decoration_mode;
 #[path = "abi/startup_arena_regular_composition.rs"]
 mod startup_arena_regular_composition;
 #[path = "abi/startup_app_listeners.rs"]
@@ -1778,7 +1776,6 @@ impl StartupFirstFrame {
         self.camera = None;
         self.worker_defaults = None;
         self.mode = None;
-        self.decoration_mode = None;
         self.sample_zero_pixels = 0xf;
     }
 
@@ -5214,7 +5211,6 @@ unsafe fn begin_owned_frame(
                 camera: None,
                 worker_defaults: None,
                 mode: None,
-                decoration_mode: None,
                 submission: None,
                 next_frame: None,
                 early_job_recording: None,
@@ -5621,11 +5617,9 @@ pub unsafe extern "sysv64" fn skylinevice_set_regular_frame_mode(
             ensure!(frame.owner == owner
                 && frame.next_frame_cursor() == Some((recording.key().epoch(), frame.output_slot))
                 && frame.mode.is_none() && frame.primary.is_none() && frame.roots.is_some()
-                && frame.constants.is_some()
-                && frame.decoration_mode.is_none_or(|mode| mode.completed(recording.key())),
+                && frame.constants.is_some(),
                 "regular mode transition has unaccounted recording work");
             frame.mode = Some(mode);
-            frame.decoration_mode = None;
             Ok(())
         })
     })
