@@ -11554,3 +11554,6 @@ g_RetailC25TypeTable	global	0x0c62b998	0		crates/skylinevice-arena-host/src/sche
 g_RetailC25PoolTable	global	0x0c62b9c8	0		crates/skylinevice-arena-host/src/sched/startup_c25_frame.rs (qword -> 20-B C25 pool rows; +8 pool base, +16/+17 frame flags; 000B7B6A, 000B81xx)
 CallRetailRegularPostAdmissionOwnerFromDecalHitJob	site	0x03185218	16	e8c303f3fc48833d33684a0900741780	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
 CallRetailRegularPostAdmissionOwnerFromAlternateOutput	site	0x05308c71	16	e86ac9dafa488b1d538fc6064885db74	tools/title-startup/installers/sched/attach_ps5_c25_frame.py (r371 C25 entry cut)
+ConsoleDescriptorHeapBase_T32	global	0x0e7911f8	0		r405 console T32 descriptor heap base (qword) = texture alias pool base; stock InitializeAgcDeviceState 0851A4F1/0851A516; published by the native device stage (startup_legacy_descriptor_pools); readers compute (view+0x18 - [0E7911F8]) >> 5
+ConsoleDescriptorHeapCount_T32	global	0x0e3840f8	0		r405 console T32 descriptor heap count (dword) = [0E7BBAF4]; stock 0851A4F8/0851A51D; range-checked readers 00DC746B / 0148C140
+TextureAliasSlabLock	global	0x0e3bec60	0		r405 texture alias pool lock object; stock pop 01BCAE9F / push 01BCBAF3 lock it through 00001050 and unlock through 00001000

@@ -4307,7 +4307,11 @@ pub unsafe extern "sysv64" fn skylinevice_reserve_post_device_ranges(
         // completion is drained (the main loop starts after renderer init).
         let (pe_base, _) = sv_core::startup_core_win32::title_image().context("title image is not attached")?;
         let mut guest = startup_legacy_descriptor_pools::LiveGuest { pe_base };
-        startup_legacy_descriptor_pools::create_legacy_descriptor_pools(&mut guest)?;
+        let (texture_pool, _) = startup_legacy_descriptor_pools::create_legacy_descriptor_pools(&mut guest)?;
+        // r405: the texture pool is the console T32 heap; its global bindless sampled-image set
+        // (element i = native view of heap slot i). Named refusal if the device lacks the
+        // descriptor-indexing features or limits.
+        sv_prim::startup_bindless_heap::init_on_renderer_device(texture_pool.count)?;
         // r261: the title packet-size cache (stock caller 08517CA0), once, before any frame code.
         // SAFETY: image attached, AGC imports bound, on the renderer worker.
         unsafe { startup_legacy_descriptor_pools::cache_dcb_event_packet_sizes(pe_base) };
