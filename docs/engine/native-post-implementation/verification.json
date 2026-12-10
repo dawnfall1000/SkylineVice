@@ -1,0 +1,36 @@
+{
+  "sources": {
+    "crates/skylinevice-arena-host/src/post/native_post/compute.rs": "01abb2853cacf597902c76cc1fa376d83c3f759497a45e7b1a0ef02fe84b8f40",
+    "crates/skylinevice-arena-host/src/post/native_post/history.rs": "d092ec66b50b7381f6b068b20e469500a9849b48ebfcc3f5425afce67d0cd013",
+    "crates/skylinevice-arena-host/src/post/native_post/tuple.rs": "06a4f705bb67b26e4d413ae773182294edc44ce2e5365a3d9ef04102abbadb99",
+    "crates/skylinevice-arena-host/src/post/native_post/mod.rs": "02c89cb35cf71b71176b82c3e6547a37d98d59862a233c27fabdb31b5b8b751f"
+  },
+  "authored_tests": {
+    "compute": 24,
+    "history": 10,
+    "tuple": 13
+  },
+  "compile_log_sha256": "9808f5f5999ed5aa475c6296cf7c0b4b023dad54d7fe05aea1e275735a59477e",
+  "compile_log_finished": true,
+  "task": "t_5586e7e1",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "status": "blocked-incomplete",
+  "cargo_check_exit": 0,
+  "tests_executed": false,
+  "gpu_executed": false,
+  "title_boot": false,
+  "gameplay_accepted": false,
+  "recorders_registered": false,
+  "postframe_extended": false,
+  "canonical_ida_modified": false,
+  "independent_review_passed": false,
+  "review": "Two independent Codex review passes; preceding versions rejected, final targeted P1 corrections compiled but no post-correction approval. Conservative SPIR-V scan has known false-positive reads.",
+  "remaining": [
+    "Actual selected 176-byte temporal input and two distinct208-byte constant producers",
+    "Selected reflected resource/access/first-use proof and owner-attestation producers",
+    "Exposure feedback full lifecycle under avgLuminanceCompute",
+    "Complete branch-specific PO16/20/25/27 raster/compute/image-output recorders including secondary/HDR",
+    "Leased PostFrame resources and parent-owned installer/lifecycle/completion wiring"
+  ],
+  "authored_tests_total": 47
+}

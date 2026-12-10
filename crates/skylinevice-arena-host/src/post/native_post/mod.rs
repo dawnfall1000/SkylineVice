@@ -15,7 +15,10 @@
 //! `PassId`.
 
 pub(crate) mod chain;
+pub(crate) mod compute;
 pub(crate) mod entry;
+pub(crate) mod history;
+pub(crate) mod tuple;
 pub(crate) mod table;
 pub(crate) mod temporal;
 
