@@ -152,7 +152,7 @@ def main():
     again = install(read)
     assert out[0] == again[0] and out[2] == again[2]
     assert len(out[1]) == len(edge.STUBS) == len(edge.EXPORTS)
-    assert len(out[2]) == len(edge.SITES) == 28
+    assert len(out[2]) == len(edge.SITES) == 32
     stubs = native_run(*out)
     print(f"{len(edge.PATCHES)} call sites match the retail ELF and target their import stub; "
           f"{len(out[0])} stub bytes; {stubs} stubs executed against the recording sv_input stub; "
