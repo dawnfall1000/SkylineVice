@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "task_id": "t_de95c756",
+  "implementation_commit": "71a4409662f2763d006eb526715bbe37041047a4",
+  "upstream_rt_base": "2a62b4f8957dc09d3c870502c7ee6b6a5f2f913d",
+  "branch": "wt/t_de95c756",
+  "recorded_at": "2026-12-10T20:54:53+01:00",
+  "acceptance_scope": "Implementation phase handoff to existing integration/QA children. Static BVH4 reference adapter and explicit static engine-geometry reconstruction compiled; no CPU Rust tests, GPU fixture, title, representative-scene conversion or runtime raster fallback executed in this worker.",
+  "integration_instruction": "Cherry-pick the task implementation and receipt commits onto a coherent runtime with the existing RT owner. Do not wholesale merge inherited context-mirror geometry or enable the unresolved 1.0 scene reader on the 1.002 dump.",
+  "verification": {
+    "private_target": "D:/SkylineVice/.worktrees/t_de95c756/target",
+    "clean_tree_at_code_verification": true,
+    "cargo_check_sv_rt_tests_exit": 0,
+    "cargo_check_arena_host_exit": 0,
+    "compile_only_runner_exit": 0,
+    "runner_receipt": "target/native-rt-baked/receipt.json",
+    "shader_manifest": { "exit": 0, "pinned_shaders": 5, "problems": 0 },
+    "spirv_val": {
+      "validator": "Vulkan SDK 1.4.363.1 spirv-val",
+      "target": "vulkan1.2",
+      "bvh8_rayquery_exit": 0,
+      "rt_debug_rays_exit": 0
+    },
+    "git_diff_check_exit": 0,
+    "rust_cpu_tests_authored": 8,
+    "rust_cpu_tests_executed": false,
+    "gpu_test_authored": "startup_rt_lifecycle_fixture::rtx_baked_reconstruction",
+    "gpu_executed": false,
+    "title_boot": false,
+    "warnings": "Compile gates passed with existing warnings, including host warnings and DrivePool hard-link cache fallback. No warning-free claim.",
+    "analytic_fixture_coverage_check": {
+      "scope": "Independent CPU calculation of first-view sample coverage, not GPU results or Rust test execution",
+      "expected_hit_samples": 198,
+      "expected_miss_samples": 14202
+    }
+  },
+  "sha256": {
+    "target/native-rt-baked/compile_rt_tests.log": "cde99423e6a4f24869608fd08c3f6e8374875ef9c929c9f5acfa6c119f87d974",
+    "target/native-rt-baked/compile_host.log": "674377bf75001ba80e77610673fb1cc3cc75176d30fc01538b567217fb4ab3fc",
+    "crates/sv-rt/shaders/rt/bvh8_rayquery.spv": "0234726bbb2d78c1eb95bd3e396983c68c776eb22de828df7c695f2d232eb0f3",
+    "crates/sv-rt/shaders/rt/rt_debug_rays.spv": "6d7ef83b9c088cc8f3f9e809e87d98f10230415655338d31a0ebda82cb60678d"
+  },
+  "implemented": [
+    "Reuse sampled bvh4_prims semantic decoder, not diagnostic tail guesses or opaque console nodes",
+    "Explicit baked-geometry to raster-geometry permutation and primitive-to-index mapping",
+    "Static source geometry/primitive remaps, per-triangle opacity, sparse holes and consistent spatial-alias deduplication",
+    "Independent source winding and local/slot transforms over existing Float32/Half/Snorm and U8/U16/U32 seam",
+    "Named native conversion failures with object/generation/revision and bounded output/reference allocations",
+    "Explicit geometry reconstruction with raster-ordinal ID namespace; no automatic malformed-pack success",
+    "Production Registry/ray-query offscreen analytic fixture authored for transforms, raw segment/local IDs, masks, camera, winding and eviction",
+    "Validation-feature discovery, creation-time callback, serialized fixture counters and teardown error accounting",
+    "Runner rejects zero-test Cargo success and never labels compile-only output as test or GPU acceptance"
+  ],
+  "review": {
+    "independent_family": "Reviewer-Claude",
+    "passes": 2,
+    "corrections": [
+      "Made geometry mapping an explicit permutation and preserved original baked geometry IDs",
+      "Refused deformed reconstruction rather than silently losing opacity/multi-geometry remaps",
+      "Kept inactive holes opaque and bounded by header capacity rather than unrelated lease padding",
+      "Corrected GPU fixture claims: source-ID table is not read back",
+      "Added registry population assertion so an empty TLAS alone cannot pass eviction verification"
+    ],
+    "limits": "Second pass found no introduced high/medium adapter bugs and two fixture verification problems, then fixed. No independent third pass after those fixes or independent review of the later runner is claimed. Referenced invalid/nonfinite data deliberately fail conversion rather than silently dropping content."
+  },
+  "remaining": [
+    "QA must execute all eight CPU tests and opt-in GPU oracle with sync validation; compilation is not test execution",
+    "Actual title producer/resource generation/material/winding/primitive/instance/transform join and selected-save scene witness",
+    "BVH4 full hierarchy topology and live semantic material join are not decoded by the sampled primitive-list decoder",
+    "BVH8 primitive/node/instance payload remains opaque; explicit engine-geometry reconstruction is a distinct mode, not packed conversion",
+    "GPU source-ID remap table consumer/readback and AlphaTested material policy remain unvalidated",
+    "Deformed reconstruction requires shared skinning output plus stable per-geometry hit remaps",
+    "Baseline deferred-rebuild attribute mismatch, receipt handling/source pruning/release hooks and unresolved title job symbols",
+    "Actual no-RT title raster fallback and repeated load/unload/resize/shutdown completion/steady-memory witness"
+  ],
+  "runtime_acceptance_owners": ["t_f72de62d", "t_5d9de319"],
+  "new_followup_cards_created": []
+}
