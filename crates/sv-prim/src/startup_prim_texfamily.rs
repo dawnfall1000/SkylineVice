@@ -575,6 +575,15 @@ struct Bank {
     bink_planes: HashMap<usize, BinkPlaneStaging>,
     /// r167: streamed world textures (stock CPU record, native image keyed by the record).
     streamed: HashMap<usize, StreamedState>,
+    /// Embedded sampled view record (backing + 0x60) of every streamed backing seen at
+    /// 0133FEE0 -> its backing, description and, when the texels cannot be served, why.
+    streamed_views: HashMap<usize, StreamedView>,
+    /// Backing -> its registered embedded view record (key of `streamed_views`).
+    streamed_view_of: HashMap<usize, usize>,
+    /// Placeholder images by view shape (created at 0133FEE0, never at bind time).
+    placeholders: HashMap<PlaceholderShape, Placeholder>,
+    /// Backings whose placeholder use was already logged.
+    placeholder_logged: std::collections::HashSet<usize>,
     /// r405: texture alias pool slots held by this owner's view records.
     slots: heap::SlotRegistry,
 }
@@ -649,11 +658,18 @@ pub(crate) fn streamed_backing_for(
 fn make_sampled_image_on_device(
     inst: &Instance, phys: vk::PhysicalDevice, dev: &Device, d: &Desc, format: vk::Format, swizzle: vk::ComponentMapping,
 ) -> Result<std::result::Result<NativeImage, String>> {
-    if d.kind != 1 || d.samples != 0 {
-        return Ok(Err(format!("kind {} samples {} is not a single-sample 2D (array) texture", d.kind, d.samples)));
+    if !matches!(d.kind, 1..=3) || d.samples != 0 {
+        return Ok(Err(format!("kind {} samples {} is not a single-sample 2D (array), cube or 3D texture", d.kind, d.samples)));
     }
-    let (w, h, layers) = (u32::from(d.w), u32::from(d.h), u32::from(d.cnt.max(1)));
-    let chain = mip_chain(w, h, 1);
+    // Kind 3: `cnt` is the depth of a one-layer 3D image; kinds 1 and 2: `cnt` layers / faces.
+    let volume = d.kind == 3;
+    let (w, h) = (u32::from(d.w), u32::from(d.h));
+    let (depth, layers) = if volume { (u32::from(d.cnt.max(1)), 1) } else { (1, u32::from(d.cnt.max(1))) };
+    let image_type = if volume { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D };
+    if d.kind == 2 && (w != h || layers % 6 != 0) {
+        return Ok(Err(format!("cube description {w}x{h} with {layers} faces")));
+    }
+    let chain = mip_chain(w, h, depth);
     if d.mips == 0 || u32::from(d.mips) > chain {
         return Ok(Err(format!("mip count {} outside 1..={chain} for {w}x{h}", d.mips)));
     }
@@ -666,27 +682,30 @@ fn make_sampled_image_on_device(
             }
         }
         // Only where the device accepts the flag for this format and usage; otherwise as before.
-        let cube_compatible = cube_capable_2d(d.kind, d.samples, w, h, layers)
+        let cube_compatible = !volume && cube_capable_2d(d.kind, d.samples, w, h, layers)
             && inst.get_physical_device_image_format_properties(
                 phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, vk::ImageCreateFlags::CUBE_COMPATIBLE,
             ).is_ok();
+        if d.kind == 2 && !cube_compatible {
+            return Ok(Err(format!("device rejects a cube-compatible {format:?} image {w}x{h}x{layers}")));
+        }
         let flags = if cube_compatible { vk::ImageCreateFlags::CUBE_COMPATIBLE } else { vk::ImageCreateFlags::empty() };
         let limits = match inst.get_physical_device_image_format_properties(
-            phys, format, vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, usage, flags,
+            phys, format, image_type, vk::ImageTiling::OPTIMAL, usage, flags,
         ) {
             Ok(limits) => limits,
             Err(e) => return Ok(Err(format!("image format properties for {format:?} rejected: {e:?}"))),
         };
-        if w > limits.max_extent.width || h > limits.max_extent.height
+        if w > limits.max_extent.width || h > limits.max_extent.height || depth > limits.max_extent.depth
             || u32::from(d.mips) > limits.max_mip_levels || layers > limits.max_array_layers
         {
-            return Ok(Err(format!("{w}x{h}x{layers} mips {} exceeds the {format:?} limits {:?}", d.mips, limits)));
+            return Ok(Err(format!("{w}x{h}x{depth} layers {layers} mips {} exceeds the {format:?} limits {:?}", d.mips, limits)));
         }
         let ci = vk::ImageCreateInfo::default()
             .flags(flags)
-            .image_type(vk::ImageType::TYPE_2D)
+            .image_type(image_type)
             .format(format)
-            .extent(vk::Extent3D { width: w, height: h, depth: 1 })
+            .extent(vk::Extent3D { width: w, height: h, depth })
             .mip_levels(u32::from(d.mips))
             .array_layers(layers)
             .samples(vk::SampleCountFlags::TYPE_1)
@@ -711,7 +730,7 @@ fn make_sampled_image_on_device(
             image,
             memory: Some(memory),
             format,
-            extent: vk::Extent3D { width: w, height: h, depth: 1 },
+            extent: vk::Extent3D { width: w, height: h, depth },
             mips: u32::from(d.mips),
             layers,
             depth: false,
@@ -760,8 +779,8 @@ pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk:
     if state.view != vk::ImageView::null() {
         return Ok(Some((state.view, img.format, range)));
     }
-    let view_type = if img.layers > 1 { vk::ImageViewType::TYPE_2D_ARRAY } else { vk::ImageViewType::TYPE_2D };
-    let r = ViewRange { view_type, first_mip: range.base_mip_level, mips: range.level_count, first_layer: 0, layers: img.layers };
+    let Some(shape) = PlaceholderShape::of(&native.desc) else { return Ok(None) };
+    let r = ViewRange { view_type: shape.view_type(), first_mip: range.base_mip_level, mips: range.level_count, first_layer: 0, layers: img.layers };
     let Some((view, _)) = make_view(img, r, Role::Sampled, None)? else { return Ok(None) };
     streamed_update(image, backing, |s| {
         if s.sampled_levels(img.mips) == levels {
@@ -769,6 +788,225 @@ pub fn streamed_sampled_view(image: usize, backing: usize) -> Result<Option<(vk:
         }
     });
     Ok(Some((view, img.format, range)))
+}
+
+// ------------------------------------------------ streamed texture consumers and placeholders
+
+/// View shape a sampled slot expects of a texture description (the stock sampled view takes its
+/// dimension from the backing's kind and layer count, `CreateSampledTextureView` 01BCA490).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PlaceholderShape {
+    D2,
+    D2Array,
+    Cube,
+    D3,
+}
+
+impl PlaceholderShape {
+    /// `None`: a shape no native streamed view serves (1D, multisampled, cube arrays).
+    pub fn of(d: &Desc) -> Option<Self> {
+        if d.samples != 0 {
+            return None;
+        }
+        match (d.kind, d.cnt.max(1)) {
+            (1, 1) => Some(Self::D2),
+            (1, _) => Some(Self::D2Array),
+            (2, 6) => Some(Self::Cube),
+            (3, _) => Some(Self::D3),
+            _ => None,
+        }
+    }
+
+    pub fn view_type(self) -> vk::ImageViewType {
+        match self {
+            Self::D2 => vk::ImageViewType::TYPE_2D,
+            Self::D2Array => vk::ImageViewType::TYPE_2D_ARRAY,
+            Self::Cube => vk::ImageViewType::CUBE,
+            Self::D3 => vk::ImageViewType::TYPE_3D,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::D2 => "2D",
+            Self::D2Array => "2D array",
+            Self::Cube => "cube",
+            Self::D3 => "3D",
+        }
+    }
+
+    /// Description of the placeholder image of this shape (RGBA8, one level).
+    fn desc(self) -> Desc {
+        let edge = PLACEHOLDER_EDGE as u16;
+        let (kind, cnt) = match self {
+            Self::D2 | Self::D2Array => (1, 1),
+            Self::Cube => (2, 6),
+            Self::D3 => (3, edge),
+        };
+        Desc { w: edge, h: edge, cnt, kind, fmt: 0x1c, tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 }
+    }
+}
+
+/// Edge of the placeholder images and of one checker cell, in texels.
+pub const PLACEHOLDER_EDGE: u32 = 16;
+pub const PLACEHOLDER_CELL: u32 = 4;
+/// Owner tags of streamed bindings (`NativeBinding::Image::owner`).
+pub const STREAMED_OWNER: &str = "streamed-texture";
+pub const PLACEHOLDER_OWNER: &str = "placeholder-texture";
+/// Placeholder log lines per run; later assets are counted only (`placeholder_counts`).
+const PLACEHOLDER_LOG_LINES: u64 = 256;
+
+/// Tight RGBA8 texels of the placeholder: magenta / black checkerboard, `slices` slices (array
+/// layers, cube faces or depth) of `edge` x `edge`, cells of `cell` texels in all three axes.
+pub fn placeholder_checkerboard(edge: u32, cell: u32, slices: u32) -> Vec<u8> {
+    let cell = cell.max(1);
+    let mut out = Vec::with_capacity((edge * edge * slices * 4) as usize);
+    for z in 0..slices {
+        for y in 0..edge {
+            for x in 0..edge {
+                let magenta = (x / cell + y / cell + z / cell) % 2 == 0;
+                out.extend_from_slice(if magenta { &[0xFF, 0x00, 0xFF, 0xFF] } else { &[0x00, 0x00, 0x00, 0xFF] });
+            }
+        }
+    }
+    out
+}
+
+struct Placeholder {
+    image: Arc<NativeImage>,
+    view: vk::ImageView,
+}
+
+/// A streamed backing's embedded sampled view record, as registered at 0133FEE0.
+#[derive(Clone, Debug)]
+struct StreamedView {
+    backing: usize,
+    desc: Desc,
+    /// Why the native owner holds no texels for this texture (`None`: served).
+    unserved: Option<Arc<str>>,
+}
+
+static PLACEHOLDER_ASSETS: AtomicU64 = AtomicU64::new(0);
+static PLACEHOLDER_BINDS: AtomicU64 = AtomicU64::new(0);
+static STREAMED_BINDS: AtomicU64 = AtomicU64::new(0);
+
+/// (distinct textures that were given a placeholder, placeholder binds, real streamed binds).
+pub fn placeholder_counts() -> (u64, u64, u64) {
+    (PLACEHOLDER_ASSETS.load(Ordering::Relaxed), PLACEHOLDER_BINDS.load(Ordering::Relaxed), STREAMED_BINDS.load(Ordering::Relaxed))
+}
+
+/// Register (or refresh) the embedded sampled view `view` of streamed backing `backing`.
+/// `unserved` names why its texels are not in a native image; `None` after a served call.
+pub(crate) fn streamed_register_view(image: usize, backing: usize, view: usize, desc: &Desc, unserved: Option<String>) {
+    if view == 0 {
+        return;
+    }
+    with_bank(image, |b| {
+        if let Some(old) = b.streamed_view_of.insert(backing, view) {
+            if old != view {
+                b.streamed_views.remove(&old);
+            }
+        }
+        b.streamed_views.insert(view, StreamedView { backing, desc: *desc, unserved: unserved.map(Arc::from) });
+    });
+}
+
+/// Create the placeholder image of `shape` once per title image (called from the 0133FEE0
+/// hook, where streamed uploads are already made; never from a bind inside a recording).
+/// `Ok(false)`: the device or the uploader cannot provide it (logged once per shape).
+pub(crate) fn ensure_placeholder(image: usize, shape: PlaceholderShape) -> Result<bool> {
+    if with_bank(image, |b| b.placeholders.contains_key(&shape)) {
+        return Ok(true);
+    }
+    let Some(upload) = streamed_upload() else { return Ok(false) };
+    let desc = shape.desc();
+    let created = with_startup_device(|inst, phys, dev| {
+        make_sampled_image_on_device(inst, phys, dev, &desc, vk::Format::R8G8B8A8_UNORM, vk::ComponentMapping::default())
+    })?;
+    let native = match created {
+        Ok(native) => Arc::new(native),
+        Err(reason) => {
+            sv_core::startup_guard_log::observe_once("placeholder texture unavailable", shape as u64, || format!("{} placeholder: {reason}", shape.name()));
+            return Ok(false);
+        }
+    };
+    let slices = native.layers * native.extent.depth;
+    upload(image, &native, 0, &[placeholder_checkerboard(PLACEHOLDER_EDGE, PLACEHOLDER_CELL, slices)], true)
+        .with_context(|| format!("{} placeholder texture upload", shape.name()))?;
+    let range = ViewRange { view_type: shape.view_type(), first_mip: 0, mips: 1, first_layer: 0, layers: native.layers };
+    let Some((view, _)) = make_view(&native, range, Role::Sampled, None)? else { return Ok(false) };
+    let fresh = with_bank(image, |b| {
+        if b.placeholders.contains_key(&shape) {
+            return false;
+        }
+        b.placeholders.insert(shape, Placeholder { image: native.clone(), view });
+        true
+    });
+    if fresh {
+        sv_core::startup_guard_log::log_now(&format!(
+            "SkylineVice placeholder texture ready: {} {PLACEHOLDER_EDGE}x{PLACEHOLDER_EDGE} magenta/black checkerboard",
+            shape.name()
+        ));
+    }
+    Ok(true)
+}
+
+/// Native image behind the embedded sampled view record of a streamed backing.
+pub struct StreamedBinding {
+    pub view: vk::ImageView,
+    pub format: vk::Format,
+    pub image: Arc<NativeImage>,
+    pub range: vk::ImageSubresourceRange,
+    /// The checkerboard stands in for texels the native owner does not hold.
+    pub placeholder: bool,
+}
+
+/// Consumer lookup by engine object identity: `record` is the embedded sampled view record of
+/// a streamed backing (registered at 0133FEE0). Served texture: its native image over the
+/// resident uploaded levels. Texture whose texels are not held natively (format, kind or layout
+/// not served, levels not resident, pages released): the placeholder of the same view shape,
+/// with one log line per texture. `None`: not a streamed view record, or no placeholder exists
+/// for the shape (the record stays a stock view for the caller).
+pub fn streamed_binding(image: usize, record: usize) -> Result<Option<StreamedBinding>> {
+    let Some(entry) = with_bank(image, |b| b.streamed_views.get(&record).cloned()) else { return Ok(None) };
+    if entry.unserved.is_none() {
+        if let Some((view, format, range)) = streamed_sampled_view(image, entry.backing)? {
+            if let Some(native) = resolve_backing(image, entry.backing) {
+                STREAMED_BINDS.fetch_add(1, Ordering::Relaxed);
+                return Ok(Some(StreamedBinding { view, format, image: native.image.clone(), range, placeholder: false }));
+            }
+        }
+    }
+    let Some(shape) = PlaceholderShape::of(&entry.desc) else { return Ok(None) };
+    let (placeholder, first) = with_bank(image, |b| {
+        let p = b.placeholders.get(&shape).map(|p| (p.image.clone(), p.view));
+        let first = p.is_some() && b.placeholder_logged.insert(entry.backing);
+        (p, first)
+    });
+    let Some((native, view)) = placeholder else { return Ok(None) };
+    PLACEHOLDER_BINDS.fetch_add(1, Ordering::Relaxed);
+    if first {
+        let n = PLACEHOLDER_ASSETS.fetch_add(1, Ordering::Relaxed) + 1;
+        if n <= PLACEHOLDER_LOG_LINES {
+            let d = &entry.desc;
+            let why = entry.unserved.as_deref().unwrap_or("no resident uploaded level");
+            sv_core::startup_guard_log::log_now(&format!(
+                "SkylineVice PLACEHOLDER: texture {:#x} (fmt {:#x} kind {} {}x{}x{} mips {}) not loaded: {why}; using the {} checkerboard",
+                entry.backing, d.fmt, d.kind, d.w, d.h, d.cnt, d.mips, shape.name()
+            ));
+        }
+        if n == PLACEHOLDER_LOG_LINES {
+            sv_core::startup_guard_log::log_now("SkylineVice PLACEHOLDER: further textures are counted, not logged");
+        }
+    }
+    let range = vk::ImageSubresourceRange {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        base_mip_level: 0,
+        level_count: 1,
+        base_array_layer: 0,
+        layer_count: native.layers,
+    };
+    Ok(Some(StreamedBinding { view, format: native.format, image: native, range, placeholder: true }))
 }
 
 /// Test-only: a streamed state without a native image (registry lifecycle tests are GPU-free).
@@ -1359,6 +1597,10 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
         b.states.remove(&backing);
         b.bink_planes.remove(&backing);
         b.streamed.remove(&backing);
+        if let Some(view) = b.streamed_view_of.remove(&backing) {
+            b.streamed_views.remove(&view);
+        }
+        b.placeholder_logged.remove(&backing);
         b.backings.remove(&backing)
     });
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
@@ -1504,6 +1746,10 @@ pub fn retire_all(image: usize) {
             b.states.clear();
             b.bink_planes.clear();
             b.streamed.clear();
+            b.streamed_views.clear();
+            b.streamed_view_of.clear();
+            b.placeholders.clear();
+            b.placeholder_logged.clear();
             b.backings.clear();
         }
         m.remove(&image);
@@ -1530,6 +1776,10 @@ pub fn retire_device() -> bool {
     for b in m.values_mut() {
         b.bink_planes.clear();
         b.streamed.clear();
+        b.streamed_views.clear();
+        b.streamed_view_of.clear();
+        b.placeholders.clear();
+        b.placeholder_logged.clear();
         b.backings.clear();
     }
     m.clear();
@@ -5646,5 +5896,88 @@ mod decoration_owner_texture_tests {
         // The hook sees 08D4E9FD; the shared-owner fallbacks stay on their original predicate.
         assert!(is_borrowed_texture_caller(ret));
         assert!(!is_borrowed_texture_caller(ret + 5));
+    }
+}
+
+#[cfg(test)]
+mod placeholder_tests {
+    use super::*;
+
+    #[test]
+    fn checkerboard_is_opaque_magenta_and_black_in_cells() {
+        let (edge, cell) = (PLACEHOLDER_EDGE, PLACEHOLDER_CELL);
+        let texels = placeholder_checkerboard(edge, cell, 1);
+        assert_eq!(texels.len() as u32, edge * edge * 4);
+        let at = |x: u32, y: u32| -> [u8; 4] { texels[((y * edge + x) * 4) as usize..][..4].try_into().unwrap() };
+        assert_eq!(at(0, 0), [0xFF, 0, 0xFF, 0xFF]);
+        assert_eq!(at(cell - 1, cell - 1), [0xFF, 0, 0xFF, 0xFF]);
+        assert_eq!(at(cell, 0), [0, 0, 0, 0xFF]);
+        assert_eq!(at(0, cell), [0, 0, 0, 0xFF]);
+        assert_eq!(at(cell, cell), [0xFF, 0, 0xFF, 0xFF]);
+        assert!(texels.chunks_exact(4).all(|t| t[3] == 0xFF && t[1] == 0 && t[0] == t[2]));
+        // Slices (faces, layers, depth) alternate per cell as well.
+        let volume = placeholder_checkerboard(edge, cell, edge);
+        assert_eq!(volume.len() as u32, edge * edge * edge * 4);
+        assert_eq!(&volume[(cell * edge * edge * 4) as usize..][..4], &[0, 0, 0, 0xFF]);
+    }
+
+    #[test]
+    fn placeholder_descriptions_match_their_view_shape() {
+        use PlaceholderShape as S;
+        for shape in [S::D2, S::D2Array, S::Cube, S::D3] {
+            let d = shape.desc();
+            assert!(desc_valid(&d), "{shape:?}");
+            assert_eq!((d.w as u32, d.h as u32, d.mips, d.fmt), (PLACEHOLDER_EDGE, PLACEHOLDER_EDGE, 1, 0x1c));
+        }
+        assert_eq!(S::of(&S::Cube.desc()), Some(S::Cube));
+        assert_eq!(S::of(&S::D3.desc()), Some(S::D3));
+        assert_eq!(S::of(&S::D2.desc()), Some(S::D2));
+        assert_eq!(S::Cube.view_type(), vk::ImageViewType::CUBE);
+        assert_eq!(S::D2Array.view_type(), vk::ImageViewType::TYPE_2D_ARRAY);
+        // Multisampled and 1D descriptions have no streamed view shape.
+        assert_eq!(S::of(&Desc { samples: 2, ..S::D2.desc() }), None);
+        assert_eq!(S::of(&Desc { kind: 0, ..S::D2.desc() }), None);
+    }
+
+    /// The three placeholder images and their sampled views on a real device, under the
+    /// validation layer when installed: 2D (with 2D and 2D-array views), cube, 3D.
+    #[cfg(feature = "fixture-support")]
+    #[test]
+    fn placeholder_images_and_views_create_without_validation_messages() {
+        use crate::test_device;
+        use std::sync::atomic::Ordering as O;
+        let gpu = test_device::dev();
+        let before = test_device::MESSAGES.load(O::SeqCst);
+        for shape in [PlaceholderShape::D2, PlaceholderShape::D2Array, PlaceholderShape::Cube, PlaceholderShape::D3] {
+            let native = make_sampled_image_on_device(
+                &gpu.instance, gpu.physical, &gpu.device, &shape.desc(), vk::Format::R8G8B8A8_UNORM, vk::ComponentMapping::default(),
+            )
+            .unwrap()
+            .unwrap_or_else(|why| panic!("{shape:?}: {why}"));
+            let expect = match shape {
+                PlaceholderShape::Cube => (6, 1, true),
+                PlaceholderShape::D3 => (1, PLACEHOLDER_EDGE, false),
+                _ => (1, 1, false),
+            };
+            assert_eq!((native.layers, native.extent.depth, native.cube_compatible), expect, "{shape:?}");
+            let range = ViewRange { view_type: shape.view_type(), first_mip: 0, mips: 1, first_layer: 0, layers: native.layers };
+            let (view, _) = make_view(&native, range, Role::Sampled, None).unwrap().expect("view");
+            assert_ne!(view, vk::ImageView::null());
+            let slices = native.layers * native.extent.depth;
+            assert_eq!(placeholder_checkerboard(PLACEHOLDER_EDGE, PLACEHOLDER_CELL, slices).len() as u32, PLACEHOLDER_EDGE * PLACEHOLDER_EDGE * slices * 4);
+            drop(native); // views, image and memory are released with the last lease
+        }
+        // A served cube (t1333i 64x64x6 BC7, 7 levels) and its cube view.
+        let cube = Desc { w: 64, h: 64, cnt: 6, kind: 2, fmt: 0x62, tile: 5, samples: 0, mips: 7, f11: 0, f13: 0 };
+        let native = make_sampled_image_on_device(&gpu.instance, gpu.physical, &gpu.device, &cube, vk::Format::BC7_UNORM_BLOCK, vk::ComponentMapping::default())
+            .unwrap()
+            .unwrap();
+        let range = ViewRange { view_type: vk::ImageViewType::CUBE, first_mip: 2, mips: 5, first_layer: 0, layers: 6 };
+        assert!(make_view(&native, range, Role::Sampled, None).unwrap().is_some());
+        drop(native);
+        eprintln!("placeholder fixture: validation layer active = {}", gpu.validation);
+        if gpu.validation {
+            assert_eq!(test_device::MESSAGES.load(O::SeqCst), before, "validation messages");
+        }
     }
 }

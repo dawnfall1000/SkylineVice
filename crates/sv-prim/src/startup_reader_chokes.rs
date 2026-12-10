@@ -391,6 +391,25 @@ mod owners {
                 lease: img.clone(),
             }));
         }
+        // Streamed world textures: the embedded sampled view record of a backing seen at
+        // 0133FEE0, matched by address only. Its native image over the resident levels, or the
+        // logged placeholder of the same view shape when the texels are not held natively.
+        if field == Field::Descriptor {
+            if let Some(streamed) = texfamily::streamed_binding(image, record)? {
+                return Ok(Some(NativeBinding::Image {
+                    owner: if streamed.placeholder { texfamily::PLACEHOLDER_OWNER } else { texfamily::STREAMED_OWNER },
+                    role: ImageRole::Sampled,
+                    image: streamed.image.image,
+                    view: streamed.view,
+                    format: streamed.format,
+                    extent: streamed.image.extent,
+                    usage: streamed.image.usage,
+                    range: streamed.range,
+                    clear: None,
+                    lease: streamed.image.clone(),
+                }));
+            }
+        }
         if let Some(raw) = rawview::acquire(image, record)? {
             let format = match raw.shape.class {
                 rawview::ViewClass::Typed { format, .. } => Some(format),
