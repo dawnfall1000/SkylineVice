@@ -13,6 +13,7 @@
 
 pub mod startup_bvh_stream;
 pub mod startup_reconstruction_depth;
+pub mod startup_rt_baked;
 pub mod startup_rt_bind;
 pub mod startup_rt_build_seam;
 pub mod startup_rt_bvh8;

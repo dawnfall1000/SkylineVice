@@ -1,5 +1,10 @@
 # Vulkan ray tracing: use, limits and follow-up work
 
+For the later **context-independent BVH4 reference conversion / explicit geometry
+reconstruction extension**, see [baked-scene-conversion.md](baked-scene-conversion.md).
+Its implementation is compile-checked, with CPU/GPU fixtures authored for downstream QA;
+this is not a claim that the live job below now contains scene geometry or a decoded BVH8.
+
 State 2026-12-10, branch `wt/t_5e158745` (on `wt/t_3731e523` `adb5f5a9`, base `integ/r267` `b8e25a5d`).
 
 - [design.md](design.md): the design (sections 1-9) and what slices (a) and (b) built (sections 10, 11).
