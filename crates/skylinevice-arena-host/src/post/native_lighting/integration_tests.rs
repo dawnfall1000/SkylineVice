@@ -296,3 +296,99 @@ fn integrated_snapshot_cannot_omit_cascade_context_or_select_fake_shadow_off() {
     s.tiled = false;
     assert!(validate_plan(&s, &sites).is_err());
 }
+
+// Deliberately opt-in regressions for independently reviewed defects in3521dd4e.
+// These assert the REQUIRED behavior, not the current erroneous behavior. They
+// were compiled, never executed by the review worker. See cross-family-review.md.
+#[test]
+#[ignore = "R1: existing group anchors do not preserve source hook placement"]
+fn review_hooks_must_run_at_actual_mainview_source_sites() {
+    use crate::native_mainview::plan::anchor_seq;
+    use sv_frame::frame_graph::PassId;
+    for (hook, source_sequence) in [
+        (Hook::Tiled, 86),
+        (Hook::Classification, 87),
+        (Hook::Composite, 147),
+        (Hook::Reveal, 275),
+    ] {
+        let actual = anchor_seq(PassId(hook.pass().0));
+        assert_eq!(actual, Some(source_sequence), "misplaced {hook:?}");
+    }
+}
+
+#[test]
+#[ignore = "R1: registering MV-08 currently swallows unrelated GI/probe rows"]
+fn review_lighting_registration_must_not_own_unrelated_gi_rows() {
+    use crate::native_mainview::plan::{Step, plan};
+    use sv_frame::frame_graph::PassId;
+    let steps = plan(&Default::default(), &|id| id == PassId("MV-08")).unwrap();
+    // Source row54 is RecordIndirectLightProbeComputeSequence. The lighting
+    // hook claims only the tiled/classification call sites, not that producer.
+    assert!(
+        steps.iter().any(|s| matches!(s, Step::Unowned { seq: 54 })),
+        "unrelated probe producer was silently swallowed by lighting registration"
+    );
+}
+
+#[test]
+#[ignore = "R2: snapshot omits legacy settings body gate at+120 decimal"]
+fn review_legacy_body_gate_must_not_be_replaced_by_intensity() {
+    use super::super::title::{Addr, LightingSnapshot, fake::FakeTitle};
+    let mut title = FakeTitle::default();
+    let settings = 0x10000;
+    title.put_u64(Addr::Global(0x0D7000F0), settings);
+    title.put_f32(Addr::Ptr(settings + 0x60), 1.0);
+    title.put_u8(Addr::Ptr(settings + 120), 0);
+    let captured = LightingSnapshot::capture(&title).unwrap();
+    assert!(
+        matches!(
+            super::super::select::legacy_lighting(&captured),
+            super::super::select::LegacyLighting::Off { .. }
+        ),
+        "019850A0:325 skips the child draw path when byte+120 !=1"
+    );
+}
+
+#[test]
+#[ignore = "R3: source-off prepass/composite currently admit Processing"]
+fn review_source_off_ranges_must_reject_manufactured_processing() {
+    for extra in [site(69, 34), site(71, 147)] {
+        let mut actual = selected_sites();
+        actual.push((extra, Kind::Processing));
+        actual.sort_by_key(|(site, _)| *site);
+        let selected = selection(actual.clone());
+        assert!(
+            validate_plan(&selected, &actual).is_err(),
+            "source-off range{} admitted real processing work",
+            extra.range
+        );
+    }
+}
+
+#[test]
+#[ignore = "R3: range71 classifier admits then fails after earlier recording"]
+fn review_classifier_wrong_hook_must_fail_whole_plan_admission() {
+    let mut actual = selected_sites();
+    actual[2].0 = site(71, 147);
+    let selected = selection(actual.clone());
+    assert!(
+        validate_plan(&selected, &actual).is_err(),
+        "classification belongs to source row87/range70, not source-off composite"
+    );
+}
+
+#[test]
+#[ignore = "R3: AsyncOther lacks initialization-before-classification preflight"]
+fn review_directional_plan_must_admit_argument_production_order() {
+    let mut actual = selected_sites();
+    actual[1].1 = Kind::Classify;
+    actual[2].1 = Kind::Initialize;
+    actual[3].1 = Kind::Directional;
+    let mut selected = selection(actual.clone());
+    selected.shadow = ShadowPath::AsyncOther;
+    selected.title.scene_flags = 1;
+    assert!(
+        validate_plan(&selected, &actual).is_err(),
+        "directional branch admitted classifier before its real initialization"
+    );
+}
