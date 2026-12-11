@@ -1,0 +1,23 @@
+# AD6537CB source-selection correction (bounded parent follow-up)
+
+This closes parent comment on t_10700cc2 asking whether effective history reset changes mainUSER2+110 / sharpenUSER2+20 or copied input176+30. The comment was first exposed to this worker by final completed-task read-back; this addendum is diagnostic-only, after the scalar closure checkpoint. It does not change the required scalar pair or its adapter task.
+
+## Exact answer
+
+**Both shader paths use the same raw input176+30 registry source. The normal recorder does not replace that field with black on its effective-history-reset branch.** The supplied registry can already be the existing opaque-black default, but its source selection is the independent outer prior-frame predicate below, not normal effective input3D/A64.
+
+1. Outer input base is stack `rsp+D90`. Original0384212D loads `[BF0E718]`,0384213B adds8 to form its registry-field address;0384213F tests bit0 of the prior captured byte at`rsp+1A0` (priorBF0DE50 provenance, already recovered in0764a16e nested/input176.tsv).0384214F forms address`E769EF0`;03842156 CMOVNE selects the first registry-field address only when that prior bit is set.03842161 dereferences the selected address, and03842169 stores the resulting registry at`rsp+DC0`, i.e. **input176+30**. Thus true selects `[[BF0E718]+8]`, false selects `[E769EF0]`. This supplies an actual existing registry/default owner, not a dummy asset.
+2. Normal062EAE60 copies exactly176 bytes at062EAEC0 to`rbp-190`; copied+30 is`rbp-160`.062EBCC7 loads that registry intoRBX. Optional resource-declaration code does not changeRBX.062EBD08 reads semantic word`owner+368`,062EBD15 fetches registry sampled view`[RBX+28]`,062EBD27 publishes it to primary class0. `semantic-routes.tsv` at0764a16e maps AD6537CB to main2640/2646 USER2+110 and sharpen2645 USER2+20. Missing/zero semantic preserves stock skipped publication semantics; there is no native permission to invent a view.
+3.062EBDAD saves the sameRBX to`rbp-1E0` before later main dispatch. No direct store in the full decoded normal body changes copiedinput+30. Setup helper062C5200 is a binding helper, not a writer of input30. Main uses the already-bound AD6537CB slot; no effective reset branch rewrites it.
+4. Sharpen062EC822 reloads **the saved raw registry** from`rbp-1E0`.062EC863 reads the same semantic`owner+368`,062EC870 fetches`[RBX+28]`,062EC882 publishes that view again. The same outer selected registry therefore reaches sharpenUSER2+20, not a newly inferred black fallback.
+5. The parent's suggested062EC044 is a different semantic.062EC00E tests owner+15C optional history;062EC02A tests the local effective reset byte;062EC033 reads owner+34C.062EC044 loads `[E769EF0]`,062EC04B gets its+28 sampled view and joins062EC0C4. The live arm selects owner+258+8*read. This is optional sampled-history USER2+50, **not AD6537CB** and not copiedinput30. It can reuse the same actual existing opaque-black registry as the outer input30 false arm, but its source predicate/binding is different.
+
+## Recorder obligation / authority correction
+
+Carry an explicit source-role receipt for the actual outer selection of input30, separate from effective copiedinput3D/A64 and separate from packed/optional history reset. Preserve that registry's native sampled view owner, content initialization, generation, range, dependency and GPU lease at main110 and sharpen20. A Float format match is not source identity. A prior-bit false arm is a genuine existing black default source, not a command to allocate or clear a fake substitute. Do not mutate input176+30 in the normal CPU producer.
+
+`docs/engine/native-firstframe-lightpost-contracts/temporal-detail.md:23` says effective history reset replaces a `v167` registry input with opaque black. This claim is **superseded for AD6537CB** by the exact original outer/normal/sharpen joins above. The pseudo-C variable name is not an identity proof; the current canonical dump uses v167 for unrelated command-stream state. No authoritative external document or runtime source was edited in this restricted-scope task. Parent must apply this source-role correction to its actual recorder and review contract.
+
+## Reproduction
+
+`collect_reset_selection.py` checks the same original ELF SHA, decodes the outer source-selection bytes starting from the original enclosing function entry03837D00 (emits only the selected complete instructions), derives each RIP target, copies the canonical0764a16e normal ASM, and checks every normal ASM encoded instruction byte against the actual ELF PT_LOAD mapping. `reset-selection-receipt.json` records exact digests and source targets. No tests/build/GPU/title/canonical writes and no implementation or live-state acceptance.

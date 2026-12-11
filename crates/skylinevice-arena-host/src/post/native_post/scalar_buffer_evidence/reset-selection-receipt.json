@@ -1,0 +1,19 @@
+{
+  "status": "pass",
+  "elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "normal_source_commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+  "normal_source_path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/cpu/normal.asm",
+  "normal_git_blob_sha256": "c8d5d7b3bec91f0a054ed2211906907d56360eee1b5a5bbfdb68f5653a6b2374",
+  "normal_instructions_checked_against_original_elf": 1762,
+  "outer_decode_entry": "03837D00",
+  "outer_selected_start": "03842125",
+  "outer_selected_end": "03842171",
+  "outer_sha256": "84021f281c143a1d3aefe5c7c4e60e4daf340e5b94952a63788acdbe6ef34ee1",
+  "rip_targets": {
+    "0384212D": "0BF0E718",
+    "03842134": "0D6FABE0",
+    "0384214F": "0E769EF0",
+    "0384215A": "0BF6DF28"
+  },
+  "tests_builds_gpu_title_executed": false
+}
