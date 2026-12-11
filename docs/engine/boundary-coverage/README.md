@@ -39,13 +39,13 @@ cpu-replay 227, stock-ok 75, new-owner 61, existing-owner 57, skip-logonce 15, n
 
 ### Key findings (per chunk `.md` for evidence)
 
-- **Census false positives (covered inside the body):** ReleaseRetailBufferRoot 00C95770 (847
+- **Census candidates (not blanket exemptions):** ReleaseRetailBufferRoot 00C95770 (847
   edges, console arm cut at 00C957FA), ReleaseTextureBackingReference 00C87990 (337, cut at
-  00C87A17), CreateRetailTextureBacking 01BCBCD0 (44, cut at entry+8), BindWeatheringVariantRenderConfig
-  0633D990 (64, readers + console callees cut), NullVirtual_ret 000012D0 (29, `xor eax,eax; ret`),
-  0323F010 / 059AB4B0 (allocator TLS, not the renderer context), and 25 phase-job callees whose
-  context accesses are all under `if (ctx)` (phase-job-2 Groups A/B). About 1,300 of the 2,414
-  UNCOVERED edges are in this class: teach `boundary_coverage.py` an allowlist + inside-cut rule.
+  00C87A17), NullVirtual_ret 000012D0 (29, `ret`), and 0323F010 / 059AB4B0
+  (allocator TLS, not renderer context) have conservative rules below. CreateRetailTextureBacking
+  01BCBCD0 needs its residual existing-object arm cut as well as entry+8. The earlier claimed
+  coverage of 0633D990 is rejected: its stock tail still needs the absent context. The 25
+  phase-job-2 CPU candidates need exact guard spans before they can be exempted.
 - **Real gaps reached in world today** (stock-run code with no cut): the fade overlay 0113EB20,
   RenderRetailStartupCallback 05309A50 (0 patched bytes), RunHairKeyBankTransferCallback 06F684C0,
   the stock terrain job (06445EB0 feedback clear, 036640F0), the stock decal job (010D8140,
@@ -64,13 +64,55 @@ cpu-replay 227, stock-ok 75, new-owner 61, existing-owner 57, skip-logonce 15, n
 - Each chunk `.md` lists disjoint worker tasks and open questions with the static fact that
   closes them.
 
-## Next step (not started)
+## Conservative census rules (t_caed1e2e)
 
-1. Fold `covered_inside` and `stock-ok` back into `boundary_coverage.py` (so the census stops
-   reporting them) and rerun it on the next staged PE.
-2. Group the `cpu-replay`, `existing-owner` and `new-owner` rows by `files_to_touch` into disjoint
-   worker tasks (one per entry-point family), dispatch them in one wide batch, integrate, rerun the
-   census, then boot once.
+`covered.tsv` is the reviewed allowlist, not a list of claimed successes. Columns:
+`callee`, `class`, `reason`, `evidence_site`, `patched_sites`, `stock_spans`.
+
+- `covered-inside`: **every** semicolon-separated ELF VA in `patched_sites` must have a
+  new staged E9 cut, differing from the full five-byte baseline window. Existing converter
+  E9 shims, retargeted baseline E9s, short/missing windows and traps do not qualify. Only
+  reviewed console-arm sites belong here; a random changed reader is not isolation evidence.
+- `stock-ok`: source-proved non-renderer CPU function. Optional `stock_spans` fingerprints
+  must match both images. 000012D0 is actually `c3` at entry in both PEs; the census row's
+  `31 c0 c3` begins at +1, so no return-zero behavior is claimed for 000012D0.
+- `stock-guard`: requires exact reviewed guard spans in `stock_spans`, encoded as
+  `ELFVA:hexbytes` separated by semicolons. Every span must match baseline and stage.
+  This is evidence preservation, not automatic CFG proof; the reviewer must establish that
+  the complete inline console half is guarded. Renderer callees remain separate edges.
+- `pending`: grants no coverage. 011DE090 and 0633D990 retain their context-dependent stock
+  bodies. The 25 phase-job-2 CPU candidates also remain pending: the supplied rows name
+  only generic `if(ctx)` conditions and pseudo-C files, not exact guard instruction spans.
+  The director authorized promotion only with exact per-callee guards; none were invented.
+
+The 01BCBCD0 predicate requires **both** 01BCBCD8 and residual 01BCBD6D. 040D4180 requires
+040D425A plus the registry owner. 002F20C0 requires 002F2164 plus 002F2630. They will flip
+once the t_310ebed0 changes are integrated **and staged**, not merely committed.
+Coverage means console/context isolation, not successful resource lifetime or rendered output.
+The original caller/job/site/entry statuses keep precedence. Indirect edges remain outside this tool.
+
+GPU-free rerun on the existing shared `target/stage/retail.exe` (not rebuilt here):
+**1,198 UNCOVERED edges / 269 callees**, down from 2,414 / 274. The new rules account for
+1,184 inside-cut edges (847 buffer-root + 337 texture-ref) and 32 stock-ok edges.
+All 5,116 input edges reconcile. `uncovered.tsv` is the committed remaining list;
+`census-summary.txt` contains exact input SHA-256s, rejected rules and status counts.
+No title boot, GPU fixture, staging write or runtime modification was performed.
+
+Reproduce from the integrated branch:
+
+```sh
+unset PYTHONPATH PYTHONHOME
+py -3.12 -B tools/census/test_boundary_coverage.py
+py -3.12 -B tools/census/boundary_coverage.py D:/SkylineVice/target/ps5-boot-current/retail.exe D:/SkylineVice/target/stage/retail.exe > docs/engine/boundary-coverage/uncovered.tsv 2> docs/engine/boundary-coverage/census-summary.txt
+```
+
+## Next step
+
+1. Supply reviewed exact guard instruction spans before promoting phase-job-2 candidates;
+   keep them UNCOVERED until then. Integrate and stage all diagnosed owner cards, then rerun.
+2. Group the remaining `cpu-replay`, `existing-owner` and `new-owner` rows by `files_to_touch`
+   into disjoint worker tasks (one per entry-point family). The director reviews and boots the
+   integrated batch; this census change alone does not clear the boot gate.
 
 ## Related branch state
 

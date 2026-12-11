@@ -1,0 +1,94 @@
+baseline_sha256=f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4
+staged_sha256=fc5af48d2deda930102f0b501949b6f50883b2b2f2f111543508f78c4c51f41a
+allowlist not satisfied: 002F20C0 (covered-inside): Require BOTH inline storage arm and registration/attached-view retirement
+allowlist not satisfied: 011DE090 (pending): Stock body still requires absent renderer context; never allowlist as stock-ok
+allowlist not satisfied: 01BCBCD0 (covered-inside): Entry+8 owner is insufficient without existing-object residual arm cut
+allowlist not satisfied: 0260EEA0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 02611150 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 02611960 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 02F67D50 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 02F98FD0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 03519030 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 035A8B10 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 035E2600 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 036DD1C0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 036DD280 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 03954E50 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 0395AD50 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 040D4180 (covered-inside): CPU constructor only safe with existing-object storage arm and registry owner installed
+allowlist not satisfied: 0468DF30 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 05E78140 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 0633D990 (pending): Stock tail still dereferences context despite five installed inner cuts
+allowlist not satisfied: 0642FBE0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 064325E0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 064337A0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 06527AB0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 06554720 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 065597C0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 0671D290 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 06720450 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 069966C0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 06ABC670 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+allowlist not satisfied: 0853E3E0 (pending): No exact guard-site byte manifest in supplied diagnosis; generic if(ctx) claim does not grant coverage
+{'UNCOVERED': 1198, 'caller-native-job': 1133, 'callee-entry-cut': 478, 'callee-covered-inside': 1184, 'caller-entry-cut': 1018, 'site-arm': 73, 'callee-stock-ok': 32}
+269 uncovered renderer entry points; top by game-side sites:
+    194  0023F890 RecordResourceAccessBookkeeping [resource-access]
+     64  0633D990 BindWeatheringVariantRenderConfig [technique-pass]
+     63  002CDFE0 sub_2CDFE0 [phase-job]
+     44  01BCBCD0 CreateRetailTextureBacking [resource-lifecycle]
+     38  00312A10 PrepareGeometryMeshletDispatch [draw-dispatch]
+     35  0092E0D0 sub_92E0D0 [command-plumbing]
+     28  002F20C0 DestroyRetailBufferWithOwnedVertexLayout [resource-lifecycle]
+     25  003C10B0 sub_3C10B0 [command-plumbing]
+     23  002EB080 sub_2EB080 [command-plumbing]
+     21  0009B250 RunRetailPassDrawIndirectAndDispatch_9B250 [draw-dispatch]
+     19  00301320 RunRetailPassDrawIndirectAndDispatch_301320 [draw-dispatch]
+     18  011EBD40 SelectRenderPhaseColorTargets [state-targets]
+     17  009308D0 sub_9308D0 [command-plumbing]
+     17  001537B0 WriteComputeScalarArguments [constants]
+     17  011EB9D0 SelectRenderPhaseDepthTarget [state-targets]
+     17  00136AE0 ActivateCameraForRendererWorker [state-targets]
+     14  00313920 DrawModelGeometryRanges [draw-dispatch]
+     11  01202760 FlushRenderPhaseFrameConstants [constants]
+     10  040D4180 InitTransientTextureBackingNode [resource-lifecycle]
+      9  000AF2A0 EmitRetailComputeDispatchStateFlush_AF2A0 [draw-dispatch]
+      9  06455FF0 sub_6455FF0 [phase-job]
+      9  085425C0 sub_85425C0 [binds]
+      8  00090520 PublishTransientShaderConstantRecord [constants]
+      8  03636900 sub_3636900 [unknown]
+      8  0092A540 sub_92A540 [command-plumbing]
+      7  001FDB60 sub_1FDB60 [command-plumbing]
+      7  01316EF0 SubmitAcbSpanAndReserveTicket [command-plumbing]
+      7  02BDBEB0 sub_2BDBEB0 [unknown]
+      6  0021C160 sub_21C160 [unknown]
+      6  00220730 sub_220730 [command-plumbing]
+      6  00240C50 ProjectRetailRegistryAccessIntoContext [resource-access]
+      6  002C7050 sub_2C7050 [phase-job]
+      6  01A1FFA0 DrawRetailUiPreparedPrimitiveBatches [draw-dispatch]
+      6  00931B10 sub_931B10 [binds]
+      6  00090C10 UploadAndBindTransientBufferViewDcb [constants]
+      5  038B01D0 sub_38B01D0 [binds]
+      5  00330780 sub_330780 [command-plumbing]
+      5  0164BE20 sub_164BE20 [phase-job]
+      5  000FC310 ReserveRetailTransientVertexStream [constants]
+      5  053084E0 BindRetailRegularCallbackTargets [state-targets]
+      5  011DE310 sub_11DE310 [command-plumbing]
+      5  036DD280 sub_36DD280 [phase-job]
+      5  00929C60 sub_929C60 [binds]
+      5  011DE090 ResolveRetailTechniquePassAndRecipe [technique-pass]
+      5  011FE0F0 BeginRetailVisibilityPhaseTwo [binds]
+      5  08542770 sub_8542770 [command-plumbing]
+      4  002D7A50 sub_2D7A50 [draw-dispatch]
+      4  002E0F30 sub_2E0F30 [command-plumbing]
+      4  02601860 sub_2601860 [state-targets]
+      4  02080EC0 sub_2080EC0 [binds]
+      4  0164B890 sub_164B890 [phase-job]
+      4  040A7040 sub_40A7040 [command-plumbing]
+      4  023FD850 sub_23FD850 [binds]
+      4  034EC500 sub_34EC500 [unknown]
+      4  04B74A10 sub_4B74A10 [unknown]
+      4  06339580 BeginRetailVisibilityPhaseOne [command-plumbing]
+      4  02499A20 sub_2499A20 [command-plumbing]
+      3  002FBA00 sub_2FBA00 [phase-job]
+      3  084E2CB0 sub_84E2CB0 [state-targets]
+      3  00331EB0 sub_331EB0 [phase-job]

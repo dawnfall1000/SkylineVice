@@ -6,14 +6,20 @@ converted stock PE. An edge is covered when
   * its call site bytes are patched (a call-site arm), or
   * the callee entry (first 5 bytes) is patched (an entry cut), or
   * the caller function entry is patched (the whole caller is native), or
-  * the caller is a render-job body the native dispatcher owns or skips (job table).
-Everything else runs stock into renderer code and reaches the null renderer context.
+  * the caller is a render-job body the native dispatcher owns or skips (job table), or
+  * a reviewed covered.tsv rule proves every named inside-cut is installed, or
+  * a reviewed stock-ok/stock-guard rule allows stock CPU work.
+Rules with missing arm cuts or guard evidence remain UNCOVERED. This is a context-isolation
+census, not proof of successful rendering or lifetime replay. Indirect edges are not enumerated.
 
   py -3.12 tools/census/boundary_coverage.py [baseline.exe] [staged.exe] > target/census/boundary-uncovered.tsv
 """
 import csv
+import hashlib
+import re
 import struct
 import sys
+from dataclasses import dataclass
 from collections import defaultdict
 from pathlib import Path
 
@@ -38,21 +44,94 @@ def reader(d):
 
     def read(rva, n):
         for va, size, ro, rs in secs:
-            if va <= rva < va + size:
+            if va <= rva and rva + n <= va + rs:
                 o = ro + rva - va
                 return d[o:o + n]
         return b""
     return read
 
 
+@dataclass(frozen=True)
+class CoverageRule:
+    classification: str
+    reason: str
+    evidence_site: str
+    patched_sites: tuple[int, ...]
+    stock_spans: tuple[tuple[int, bytes], ...]
+
+
+def load_rules(path):
+    """Explicit reviewed evidence, never addresses scraped from narrative prose.
+
+    covered-inside requires ALL named console arms to be installed E9 cuts.
+    stock-guard requires exact guard spans (VA:hex, separated by semicolons)
+    unchanged in both images. pending rows deliberately grant no coverage.
+    """
+    rules = {}
+    with path.open(encoding="utf-8", newline="") as source:
+        for line, row in enumerate(csv.DictReader(source, delimiter="\t"), 2):
+            def address(value):
+                if not re.fullmatch(r"[0-9A-Fa-f]{8}", value):
+                    raise ValueError(f"{path}:{line}: invalid ELF VA {value!r}")
+                return int(value, 16)
+
+            callee = address(row["callee"])
+            if callee in rules:
+                raise ValueError(f"{path}:{line}: duplicate callee")
+            classification = row["class"]
+            if classification not in {"covered-inside", "stock-ok", "stock-guard", "pending"}:
+                raise ValueError(f"{path}:{line}: unknown class {classification!r}")
+            sites = tuple(address(s) for s in row["patched_sites"].split(";") if s)
+            spans = []
+            for span in filter(None, row["stock_spans"].split(";")):
+                site, expected = span.split(":", 1)
+                if not re.fullmatch(r"(?:[0-9A-Fa-f]{2})+", expected):
+                    raise ValueError(f"{path}:{line}: invalid stock bytes")
+                spans.append((address(site), bytes.fromhex(expected)))
+            if not row["reason"].strip() or not row["evidence_site"].strip():
+                raise ValueError(f"{path}:{line}: missing reason/evidence")
+            if classification == "covered-inside" and not sites:
+                raise ValueError(f"{path}:{line}: inside-cut has no console arms")
+            if classification == "stock-guard" and not spans:
+                raise ValueError(f"{path}:{line}: guarded stock needs exact guard spans")
+            rules[callee] = CoverageRule(classification, row["reason"], row["evidence_site"], sites, tuple(spans))
+    return rules
+
+
+def rule_status(rule, rb, rs):
+    """Coverage is context isolation, not successful rendering/lifetime replay."""
+    if rule.classification == "pending":
+        return None
+    for site in rule.patched_sites:
+        original, staged = rb(site + SHIFT, 5), rs(site + SHIFT, 5)
+        # Only reviewed console-arm sites may appear here. Never count an existing
+        # converter E9 shim (even retargeted) or a staged trap as an inside-cut.
+        if (len(original) != 5 or len(staged) != 5 or original == staged
+                or original[0] == 0xE9 or staged[0] != 0xE9):
+            return None
+    for site, expected in rule.stock_spans:
+        if rb(site + SHIFT, len(expected)) != expected or rs(site + SHIFT, len(expected)) != expected:
+            return None
+    return {"covered-inside": "callee-covered-inside", "stock-ok": "callee-stock-ok",
+            "stock-guard": "callee-stock-guard"}[rule.classification]
+
+
 def main():
     base = Path(sys.argv[1] if len(sys.argv) > 1 else "D:/SkylineVice/target/ps5-boot-current/retail.exe").read_bytes()
     stage = Path(sys.argv[2] if len(sys.argv) > 2 else "D:/SkylineVice/target/stage/retail.exe").read_bytes()
     rb, rs = reader(base), reader(stage)
+    print(f"baseline_sha256={hashlib.sha256(base).hexdigest()}", file=sys.stderr)
+    print(f"staged_sha256={hashlib.sha256(stage).hexdigest()}", file=sys.stderr)
 
     def patched(elf, n):
         a, b = rb(elf + SHIFT, n), rs(elf + SHIFT, n)
-        return a != b
+        return len(a) == n and len(b) == n and a != b
+
+    rules = load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
+    coverage = {callee: rule_status(rule, rb, rs) for callee, rule in rules.items()}
+    for callee, rule in rules.items():
+        if coverage[callee] is None:
+            print(f"allowlist not satisfied: {callee:08X} ({rule.classification}): {rule.reason}", file=sys.stderr)
 
     # Render-job bodies: owned or skipped by the native dispatcher (never entered on the title side)
     # unless listed as stock in sv-frame STOCK_JOBS.
@@ -81,6 +160,8 @@ def main():
             status = "site-arm"
         elif patched(callee, 5):
             status = "callee-entry-cut"
+        elif coverage.get(callee):
+            status = coverage[callee]
         else:
             status = "UNCOVERED"
             uncovered_callees[(e["callee"], e["callee_name"], e["callee_subsystem"])] += 1
