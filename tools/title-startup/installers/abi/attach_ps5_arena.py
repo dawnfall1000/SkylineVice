@@ -902,8 +902,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "488985e4fdffff"              # mov [rbp-0x21c], rax
         "48b80000000000004041"        # mov rax, 0x4140000000000000
         "488985ecfdffff"              # mov [rbp-0x214], rax
-        "4c89f7"                      # mov rdi, r14
     )
+    # Stock loads r14 = &lock 0E392A20 at 08543BDE, inside the replaced interval;
+    # the continuation at CPU_DEFAULTS keeps using it, so set it here (r442a: r14=0
+    # faulted in the lock at 0105E).
+    at = POST_DEVICE_SAMPLER_DEFAULT + len(code)
+    code += b"\x4c\x8d\x35" + struct.pack("<i", (0x0e392a20 + 0x10000) - (at + 7))  # lea r14, [0E392A20]
+    code += bytes.fromhex("4c89f7")                # mov rdi, r14
     def _rel_call(target):
         at = POST_DEVICE_SAMPLER_DEFAULT + len(code)
         return b"\xe8" + struct.pack("<i", target - (at + 5))
