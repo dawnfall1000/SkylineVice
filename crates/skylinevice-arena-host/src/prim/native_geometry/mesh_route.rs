@@ -21,6 +21,7 @@ use crate::startup_sv_pixel_binding::binder::{self, BindPlan, FixedGraphics, Pas
 use crate::vk_device::{self, EnabledShaderFeatures};
 
 use super::draw_ops::GeomOp;
+use super::inline_vertex;
 use super::mesh_draw::{self, MeshPass, MeshletHeader};
 use super::title_mem::{ImageMemory, PE_BIAS, TitleMemory};
 use super::vk_record::{self, OpResources};
@@ -49,6 +50,30 @@ fn skip(label: &PassLabel, reason: &str) {
         format!("0001F280 mesh draw skipped: effect={} technique={:?} pass={:?} handle={:#x}: {reason}",
             label.effect.unwrap_or("<unregistered>"), label.technique, label.pass, label.handle)
     });
+}
+
+/// Host draw-enable decision for the thread render state block (registered with
+/// `startup_reader_draws::register_draw_enable`; the arena calls [`register_draw_enable`] once).
+/// Pure identity: the pass is matched by address in the passtables owner and never dereferenced
+/// (a native `PassHandle` is 16 bytes; `+0x188` does not exist).
+fn pass_draw_enabled(image: usize, pass: usize) -> Option<bool> {
+    let (name, ready, effect, ordinal) = native_pass_identity(image, pass)?;
+    let entry = ready.effect(name)?;
+    if entry.ordinal != effect {
+        return None;
+    }
+    let found = entry.passes.iter().find(|p| p.ordinal == ordinal)?;
+    Some(stages_draw(&found.stages))
+}
+
+fn stages_draw(stages: &PassStages) -> bool {
+    matches!(stages, PassStages::Graphics { .. })
+}
+
+/// Registers [`pass_draw_enabled`] as the block-scope draw-enable decision of classic draws.
+/// Idempotent; to be called from the arena's registration (outside this file's ownership).
+pub(crate) fn register_draw_enable() {
+    draws::register_draw_enable(pass_draw_enabled);
 }
 
 pub(crate) fn draw_direct_index_auto(image: usize, ctx: usize, count: u32) -> u32 {
@@ -235,6 +260,7 @@ struct MeshletBinding {
     record: usize,
     root: usize,
     header: MeshletHeader,
+    binding: NativeBinding,
 }
 
 fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<MeshletBinding> {
@@ -243,11 +269,11 @@ fn meshlet_binding(image: usize, ctx: usize, mem: &ImageMemory) -> Result<Meshle
     ensure!(record != 0, "meshlet table-A slot {mesh_slot} is null");
     // The slot holds the aux view, not the root. The raw-view owner takes the
     // CPU prefix at placement; class-6 staging need not remain live until draw.
-    let (root, bytes, range) = sv_prim::startup_rawview_pool::placed_view_prefix(image, record)?
+    let snapshot = sv_prim::startup_rawview_pool::placed_view_snapshot(image, record)?
         .context("meshlet slot has no placed raw-view CPU header")?;
-    let header = MeshletHeader::decode(&bytes)?;
-    ensure!(header.data_base() <= range, "meshlet header's record array exceeds the view");
-    Ok(MeshletBinding { slot: mesh_slot, record, root, header })
+    let header = MeshletHeader::decode(&snapshot.bytes)?;
+    ensure!(header.data_base() <= snapshot.range, "meshlet header's record array exceeds the view");
+    Ok(MeshletBinding { slot: mesh_slot, record, root: snapshot.root, header, binding: snapshot.binding })
 }
 
 fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result<()> {
@@ -261,6 +287,11 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
     };
     label.effect = Some(name);
     label.pass = Some(ordinal);
+    // The same shared gate as the classic draws: a disabled pass records no Vulkan work.
+    register_draw_enable();
+    if !draws::block_draw_enabled(image, label.handle)? {
+        return Ok(());
+    }
     let entry = ready.effect(name).context("effect not found in mounted readiness")?;
     ensure!(entry.ordinal == effect, "registered effect ordinal changed");
     let technique = entry.techniques.get(selector).context("technique selector absent from readiness")?;
@@ -274,7 +305,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
     let link = native_pass_link(image, label.handle)?.context("mesh pass has no FXDB link")?;
     ensure!(link.misses.is_empty(), "mesh pass has unregistered semantics: {:?}", link.misses);
     let user = PassUserData::from_link_bytes(link.user)?;
-    let MeshletBinding { slot: mesh_slot, record: mesh_record, root: mesh_root, header } = meshlet_binding(image, ctx, &mem)?;
+    let MeshletBinding { slot: mesh_slot, record: mesh_record, root: mesh_root, header, binding: mesh_binding } = meshlet_binding(image, ctx, &mem)?;
     let keys = link.keys();
     let targets = unsafe { chokes::current_targets(image, ctx) }?;
     let (attach, extent, attachments) = attachment_info(&targets)?;
@@ -297,7 +328,7 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
             effect, technique: selector, variation };
         let program = program(&program_key, &ready, &pass.stages, enabled)?;
         let programs: Vec<_> = program.pass.stages.iter().map(|stage| stage.program()).collect();
-        let plan = binder::plan(&user, &keys, &programs)?;
+        let plan = binder::plan_with_inline(&user, &keys, &programs)?;
         ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
 
         let mut read_keys = vec![mesh_root as u64];
@@ -305,7 +336,11 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
         for key in &keys {
             let used = plan.slots.iter().any(|(slot, target)| slot == key && *target != SlotTarget::Unused);
             let view = if used {
-                match unsafe { draws::classify_slot(image, ctx, *key) } {
+                match if key.table == Table::A && key.slot == mesh_slot {
+                    Classified::View(SlotView::Native(mesh_binding.clone()))
+                } else {
+                    unsafe { draws::classify_slot(image, ctx, *key) }
+                } {
                     Classified::View(view) => view,
                     Classified::Stock => bail!("{key:?}: stock console view"),
                     Classified::Unresolved(why) => bail!("{key:?}: {why}"),
@@ -327,7 +362,8 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
         let request = PipelineRequest { image, ctx, pass: label.handle, recipe: 0, primitive: 4,
             call: DrawCall::Auto { vertex_count: count, first_vertex: 0, instances: 1 }, index_type: None,
             color_formats: &attach.colors, depth_format: attach.depth, extent, slots: &views };
-        let plan = binder::bind_request_views(&request, &programs, plan)?;
+        let mut plan = binder::bind_request_views(&request, &programs, plan)?;
+        let inline = inline_vertex::prepare(rec.device, inline_vertex::Draw { image, ctx, pass: request.pass }, &user, &mut plan)?;
         let push = plan.push(values)?;
         let bank = if plan.bindings.iter().any(|b| b.source == binder::Source::GlobalSamplers) {
             let (_, sampler_caps) = binder::sampler_device(rec.device)?;
@@ -335,10 +371,11 @@ fn record(image: usize, ctx: usize, count: u32, label: &mut PassLabel) -> Result
         } else { None };
         let key = PipelineKey { program: program_key, state: state.clone(), attach: attach.clone() };
         let pipeline = pipeline(rec.device, enabled, key, &program.pass, &plan)?;
-        let native = NativePipeline { pipeline: pipeline.pipeline, layout: pipeline.layouts.pipeline_layout,
+        let mut native = NativePipeline { pipeline: pipeline.pipeline, layout: pipeline.layouts.pipeline_layout,
             set_layouts: pipeline.set_layouts(), immutable_samplers: u32::try_from(pipeline.layouts.samplers.len())?,
             extra_descriptors: pipeline.sampler_writes(&plan, bank)?, slots: plan.slots.clone(), viewport, scissor,
             push: vec![], lease: pipeline.clone(), call: None, extra_vertex: vec![] };
+        inline_vertex::attach(&mut native, inline);
         let draw = unsafe { draws::build_draw(image, &request, native, None, &attachments, |_| Ok(None)) }?;
         let sets = unsafe { draws::prepare_draw_sets(rec, &draw) }?;
         ensure!(sets.len() <= 1, "mesh route only binds descriptor set 0");
@@ -371,6 +408,15 @@ mod tests {
         assert_eq!(pass_kind(None), PassKind::Unregistered);
         assert_eq!(pass_kind(Some(false)), PassKind::Classic);
         assert_eq!(pass_kind(Some(true)), PassKind::Mesh);
+    }
+
+    #[test]
+    fn draw_enable_follows_stage_kind() {
+        let id = crate::startup_effect_readiness::StageId { family: 0, ordinal: 0 };
+        assert!(stages_draw(&PassStages::Graphics { vertex: id, fragment: None, interpolants: vec![] }));
+        assert!(!stages_draw(&PassStages::Compute(id)));
+        assert!(!stages_draw(&PassStages::Unlowered("middle family")));
+        assert_eq!(pass_draw_enabled(1, 0x1000), None, "unowned pass is unknown");
     }
 
     #[test]

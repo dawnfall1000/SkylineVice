@@ -168,6 +168,8 @@ from installers.sched.attach_ps5_hair_compute_items import EXPORTS as HAIR_COMPU
 from installers.sched.attach_ps5_hair_region_cuts import EXPORTS as HAIR_REGION_CUTS, install_hair_region_cuts, install_hair_cpu_array_bind
 from installers.ui.attach_ps5_frame_callback_cuts import install_frame_callback_cuts
 from installers.prim.attach_ps5_render_state_publish import EXPORTS as RENDER_STATE_PUBLISH, install_render_state_publish
+from installers.prim.attach_ps5_world_material import EXPORTS as WORLD_MATERIAL, install_world_material
+from installers.prim.attach_ps5_world_items import EXPORTS as WORLD_ITEMS, install_world_items
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
 from installers.prim.attach_ps5_boundary_constant_upload import EXPORTS as BOUNDARY_CONSTANT_UPLOAD, install_boundary_constant_upload
@@ -725,6 +727,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + HAIR_REGION_CUTS  # t_4d7717fa hair 06F684C0 / decal 03180380 null-context regions, 08542A00 and 00933580 entries; append only
         + RENDER_STATE_PUBLISH  # te3ff 00090520/00090C10/08535B30 publishers + 0023F890/0023CC20 bookkeeping on the thread render state block; append only
         + RENDER_STATE_IMPORTS  # te3ff AGC PLT entries on the native thread render state (bounds, SetShRegisterRangeDirect, guard); append only
+        + WORLD_MATERIAL  # te3ff native material binding; append only
+        + WORLD_ITEMS  # te3ff native geometry item readers; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4478,6 +4482,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # r436: S8 alternate-output callback 05308C40 (cuts K0..K9 in its body, entry and queue-site
     # selection probes). Windows are disjoint from every other installer (attach_ps5_alternate_output.py).
     install_alternate_output(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # te3ff: native material binding owner (wt/t_e3ff938e).
+    install_world_material(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4675,6 +4681,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_postgroup_map(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_postgroup_p6_rows(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_world_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r63-toolkit: PrepareSelectedRenderTargets depth/stencil clear arm (01989CBF), before the
     # lazy Toolkit bank call 01989CDA. Independent window; no other installer byte-checks it.
     install_reader_depth_arm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

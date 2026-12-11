@@ -38,6 +38,8 @@ Canonical knowledge synchronization: [2026-12-11 reconciliation matrix, source s
 
 ## engine/ (engine contracts that remain true)
 
+- [renderer-world-interface.md](engine/renderer-world-interface.md): real-title world lists, native material/item entry cuts and current limitations; not a rendered-world milestone.
+- [world-draw-path/implementation-status.md](engine/world-draw-path/implementation-status.md): te3ff implementation and verification receipts, open console-frontier gates.
 - [ps5-ampr-memory.md](engine/ps5-ampr-memory.md): AMPR memory producer; the current native libSceAmpr provider (r152) section.
 - [ps5-startup-apr-app-owner.md](engine/ps5-startup-apr-app-owner.md): APR command bank and streaming-memory owner contract.
 - [ps5-world-streaming-evidence.md](engine/ps5-world-streaming-evidence.md): observed world-streaming behaviour of the retail title.

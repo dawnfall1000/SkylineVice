@@ -158,7 +158,8 @@ struct Consumer {
     ranges: RangeRecorder<ash::vk::CommandBuffer>,
     seq: u32,
     /// S3 bind tables + constant ring per job context key (`thread_context_id`).
-    services: HashMap<u32, ContextServices>,
+    // Keep borrowed bind-table addresses stable across insertion/rehashing of other contexts.
+    services: HashMap<u32, Box<ContextServices>>,
 }
 
 /// Live registry: the r372 MainView owner (0369E590) with the pass modules' passes.
@@ -255,7 +256,7 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
         let companion = gates.byte(0x0E7B_BB11).is_ok_and(|flag| flag == 1);
         match ContextServices::create(companion) {
             Ok(created) => {
-                consumer.services.insert(context_key, created);
+                consumer.services.insert(context_key, Box::new(created));
             }
             Err(error) => eprintln!("SkylineVice frame graph: job context {context_key} has no S3 services: {error:#}"),
         }

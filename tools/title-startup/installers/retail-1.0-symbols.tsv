@@ -11716,3 +11716,6 @@ Plt_sceAudioOut2PortDestroy	site	0x08f67030	16	ff259a35480168b4000000e9a0f4ffff	
 DcbIfDrawIndirectCount_Candidate	site	0x002c73e0	16	554889e541574156415453c4e2795947	te3ff attach_ps5_menu_emitters.py block-scope entry cut (002C73E0 ELF VA); _decomp-text/ps5-retail/names.tsv
 DcbDispatchIndirectWithStateFlush	site	0x00923cb0	16	554889e541574156415541545350c4e2	te3ff attach_ps5_menu_emitters.py block-scope entry cut (00923CB0 ELF VA); _decomp-text/ps5-retail/names.tsv
 RecordContextIndirectComputeDispatch	site	0x08535a00	16	554889e541574156415541545350c4e2	te3ff attach_ps5_menu_emitters.py block-scope entry cut (08535A00 ELF VA); _decomp-text/ps5-retail/names.tsv
+DrawVisibilityBufferScheduledPart	site	0x002dd270	24	554889e54157415641554154534883e4e04881ec00020000	E4; canonical IDA name; ELF and stock PE entry
+RetailMeshletSetLookupEnabled	global	0x0e383c98	0		E4: byte gate compared to 1 at ELF 002E20C8 / 002DD2F7
+RetailDummyVertexLayoutBuffer	global	0x0e383ed0	0		E4: cached dummy buffer read at ELF 002E3848
