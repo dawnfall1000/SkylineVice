@@ -1,0 +1,211 @@
+{
+  "kind": "static-source-receipt-not-runtime-proof",
+  "elf": {
+    "path": "D:\\SkylineVice\\_decomp\\ps5-retail\\eboot.elf",
+    "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a"
+  },
+  "functions": [
+    {
+      "name": "outer",
+      "start": "03837D00",
+      "end_exclusive": "03859A8F",
+      "sha256": "cee5f7a795106d87bbc442fc3cf4269215a8726ceb1eccb1d4b7c0a7f98cf7d0",
+      "instructions": 26199
+    },
+    {
+      "name": "blur",
+      "start": "062A1300",
+      "end_exclusive": "062A372E",
+      "sha256": "1401771855dff7ed3e2235ab57f79624aadfe462c20a730f56de507732466db1",
+      "instructions": 1928
+    },
+    {
+      "name": "blur_draw",
+      "start": "062A0980",
+      "end_exclusive": "062A0E34",
+      "sha256": "26d83f0235fb2ff11cac7531f9f01b3c44420855b8e77a813728c293589ca4b2",
+      "instructions": 242
+    },
+    {
+      "name": "blur_layers",
+      "start": "062B3420",
+      "end_exclusive": "062B3D3B",
+      "sha256": "b90dea95d7ea151fc6c6c3f6cf14e36541e7b255e07e4446d8d602582b758621",
+      "instructions": 502
+    },
+    {
+      "name": "blur_prepare",
+      "start": "062B3070",
+      "end_exclusive": "062B341C",
+      "sha256": "27155fc3e4c7cae096f0ddfd664f613c1f1acbf7bbe5225112f132ad8890eb5e",
+      "instructions": 205
+    },
+    {
+      "name": "post_targets",
+      "start": "03FCFED0",
+      "end_exclusive": "03FD193A",
+      "sha256": "3911321480effc07b5c73515c81d479c02bbdd4c306af00a24cb11b7aa0799b8",
+      "instructions": 1578
+    },
+    {
+      "name": "scene_targets",
+      "start": "04236B30",
+      "end_exclusive": "0423A144",
+      "sha256": "fedf5b95e5754df4d4067b4969f813f703a64aaec19946ab3d7421293c8ec455",
+      "instructions": 2956
+    },
+    {
+      "name": "working_lifecycle",
+      "start": "03864D90",
+      "end_exclusive": "03865228",
+      "sha256": "f6a6f4b218ccad7c94c0bd9bc3ccc27911b6d2cd4d757734db6d153d44174d4a",
+      "instructions": 209
+    },
+    {
+      "name": "working_pipeline",
+      "start": "03868C30",
+      "end_exclusive": "03868D03",
+      "sha256": "691e08399c6a306a5a150bfb08ca285b795c33a7944a02575ef426f14328b869",
+      "instructions": 66
+    },
+    {
+      "name": "working_target",
+      "start": "03868D10",
+      "end_exclusive": "03868DB5",
+      "sha256": "b73f4a9b8a05fe2eeb0c9ba9566c01a930ae1f80f65659da7732cfeaf23fab90",
+      "instructions": 48
+    },
+    {
+      "name": "keyed",
+      "start": "0386A690",
+      "end_exclusive": "0386A9F1",
+      "sha256": "804c397c97ddc8c9a64397d56ea19da81f7ad69ef2485b5fb880ed476359188d",
+      "instructions": 236
+    },
+    {
+      "name": "backing",
+      "start": "01BC7E10",
+      "end_exclusive": "01BC849A",
+      "sha256": "cc78f2337f46c873cd7c4c2739857312ba7a317b7f949890735b9a681a935bef",
+      "instructions": 400
+    },
+    {
+      "name": "transient",
+      "start": "040D4180",
+      "end_exclusive": "040D494E",
+      "sha256": "441ba5924e69140e103b22a9695e6dea359d3b0378989e812ff4e125608f6c79",
+      "instructions": 468
+    },
+    {
+      "name": "normalize",
+      "start": "01BCABF0",
+      "end_exclusive": "01BCADAF",
+      "sha256": "d333380531381190012ef00c36e9520a958c8a3bcac155085bac219e6f9ae797",
+      "instructions": 124
+    },
+    {
+      "name": "sampled",
+      "start": "01BCADB0",
+      "end_exclusive": "01BCB399",
+      "sha256": "75b89a6954fff32b44cdf0397bb4d5b1561e1c51fad2606f03fe9bfe7235ea21",
+      "instructions": 362
+    },
+    {
+      "name": "initialize",
+      "start": "01BCC370",
+      "end_exclusive": "01BCC4DB",
+      "sha256": "993d38ba46543126cc9630af0a87259105633ef054db2457022a9cb7630db092",
+      "instructions": 103
+    },
+    {
+      "name": "output_banks",
+      "start": "0851DEB0",
+      "end_exclusive": "0851E1E7",
+      "sha256": "925df6a90c6c15bd9c90ff2dc0f288e1fb3e9031f8c991c1336ff8fc3047186b",
+      "instructions": 196
+    },
+    {
+      "name": "output_slot",
+      "start": "085218E0",
+      "end_exclusive": "08521A91",
+      "sha256": "024e670d18847a65fd457f95e14fb7eefa7599dd8b0fd071a37fe978d4da4897",
+      "instructions": 116
+    },
+    {
+      "name": "format_description",
+      "start": "00219770",
+      "end_exclusive": "00219989",
+      "sha256": "16f28b9b41706a1d0b601622f191ed2f2f29335214572f207df0b0cb2beccd8d",
+      "instructions": 143
+    },
+    {
+      "name": "sample_description",
+      "start": "08516CB0",
+      "end_exclusive": "08516EBF",
+      "sha256": "807548fcfe3a2f8a151444371a742bef53f026858aa6e2aea97ce4b19775b1b2",
+      "instructions": 130
+    },
+    {
+      "name": "footage_blur",
+      "start": "062BC6C0",
+      "end_exclusive": "062BC914",
+      "sha256": "8370a266580b13038d565a85d93bb3872665b591b7f82fa798488cd72a608124",
+      "instructions": 135
+    },
+    {
+      "name": "ui_blur",
+      "start": "018E4F80",
+      "end_exclusive": "018E61E3",
+      "sha256": "0db19f1fb78c855d517e41a4fe21993199e99dc83f1c952dd1eadbcf7f4a6550",
+      "instructions": 870
+    }
+  ],
+  "shader": {
+    "archive": "F:\\GTAVIPS5\\shaders.rpf",
+    "archive_sha256": "c580dff0b45d139e147196f571cb6c103cc824c9320b5f154a774d14e7f0e788",
+    "member_base": "0x40000",
+    "stage": "PS27",
+    "key": "734c34ed9656097d",
+    "sga_sha256": "c7b447ee7fea1cd58913b28411364cc12d4a1400398b2afbd8fe2dda8c104e91",
+    "header_offset_in_sga": 16,
+    "header_length": 352,
+    "header_sha256": "99db6f837a0d06090917e056fc63981c9d6ec538eb2fbeaeb9cd741bfa167d36",
+    "code_offset_in_sga": 368,
+    "code_length": 880,
+    "code_sha256": "ee7d61823a0780a126fb44f085dac11a54ab73cd3a8ffdfe5c8eb3c2e667a34c"
+  },
+  "numeric_literals": {
+    "09AB89A0": {
+      "u32": [
+        0,
+        15,
+        0,
+        4095
+      ],
+      "sha256": "e004bcd077a94b26f5b590711a20c1de7ed6a33b4660e3d7b5101ee65c8fe7bb"
+    },
+    "09AB0C60": {
+      "u32": [
+        2,
+        0,
+        15,
+        0
+      ],
+      "sha256": "c32b8296a074817a075461eea7f2f9e4b5c809c15fe649691660a5c4c0e899be"
+    }
+  },
+  "generated": {
+    "cpu-excerpts.txt": {
+      "sha256": "a299028b0ae427a052df217387203d0bc65eaa354f1aed8ee3b92f43a0960e33",
+      "rows": 1272
+    },
+    "root-references.tsv": {
+      "sha256": "d672d0a334c9a37690c8a04c05185ca5524f56265f42cc89aaa9061bff5c73af",
+      "rows": 69
+    },
+    "blur-producer-calls.tsv": {
+      "sha256": "0dad5a4a1f6708048bc61a457a5c4defb21d3e9071e9df3d519fe902396bcb90",
+      "rows": 32
+    }
+  }
+}
