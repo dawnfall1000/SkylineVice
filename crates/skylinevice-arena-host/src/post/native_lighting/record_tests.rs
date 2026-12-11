@@ -124,6 +124,7 @@ fn selected_incomplete_plan_is_not_successful_skip() {
         tiled_selected: true,
         ray_path: RayPath::OffByTitle,
         gi_selected: false,
+        rt_laser_selected: false,
         selected_kernels: vec![Kernel::DepthPrefix(0), Kernel::TileMaskReset],
         sequence: vec![Operation::Compute(0), Operation::Compute(1)],
         light_count: 0,

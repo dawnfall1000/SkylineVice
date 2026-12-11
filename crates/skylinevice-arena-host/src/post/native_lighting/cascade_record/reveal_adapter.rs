@@ -141,7 +141,9 @@ pub struct RevealSamplingInput {
 impl RevealSamplingInput {
     /// `dependency` must describe the actual selected CS280 content producer (or
     /// source-selected retained earlier content). Its unsafe constructor's write
-    /// contract applies; the tracker and exact command completion are rechecked
+    /// contract applies. The integrated scene13 reservation may be prepared here,
+    /// but is not a write receipt: require() refuses it until exact CS280 records.
+    /// The tracker and exact command completion are rechecked
     /// before recording. `frame` is the parent snapshot, not an output generation.
     pub fn from_source(
         frame: super::super::interface::FrameIdentity,

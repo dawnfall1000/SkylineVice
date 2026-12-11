@@ -356,7 +356,24 @@ impl LightHistory {
 
     /// Publish: install pending bank, flip parity, set count. Stale prepared
     /// values are rejected and leave history untouched.
+    pub fn validate_pending(&self, prepared: &PreparedWorklist) -> Result<(), WorklistError> {
+        if !Arc::ptr_eq(&self.identity, &prepared.history_identity) {
+            return Err(WorklistError::ForeignHistory);
+        }
+        if prepared.base_version != self.version {
+            return Err(WorklistError::StalePrepared {
+                expected: prepared.base_version,
+                found: self.version,
+            });
+        }
+        self.version
+            .checked_add(1)
+            .ok_or(WorklistError::HistoryVersionExhausted)?;
+        Ok(())
+    }
+
     pub fn commit(&mut self, prepared: PreparedWorklist) -> Result<WorklistOutputs, WorklistError> {
+        self.validate_pending(&prepared)?;
         if !Arc::ptr_eq(&self.identity, &prepared.history_identity) {
             return Err(WorklistError::ForeignHistory);
         }

@@ -7,6 +7,7 @@ use sv_prim::bind_tables::{FrameRing, RingSlice};
 
 pub(crate) struct ClassifierN1 {
     pub frame: FrameIdentity,
+    pub(crate) identity: Arc<()>,
     numeric: RingSlice,
     pub remap: RingSlice,
     pub count: RingSlice,
@@ -106,6 +107,7 @@ impl ClassifierN1 {
         Ok(Self {
             frame,
             numeric: numeric.clone(),
+            identity: Arc::new(()),
             remap,
             count,
             textures,

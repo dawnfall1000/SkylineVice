@@ -20,6 +20,22 @@
 //! through B2 by [`shadow_draws::ShadowDepthDraws`]. [`bind_title_image`]
 //! must be called with the mapped title image before the first job.
 
+pub mod cascade_record;
+#[path = "contracts/interface.rs"]
+pub mod interface;
+pub(crate) mod legacy;
+pub mod light_numeric;
+pub mod light_resources;
+pub(crate) mod record;
+pub mod shadow_arguments;
+pub mod shadow_quads;
+pub(crate) mod stage_transform;
+pub mod worklists;
+
+pub(crate) mod integration;
+pub(crate) mod integration_cpu;
+pub(crate) use integration::{SelectedFrameHooks, native_passes_for};
+
 pub mod decl;
 pub mod passes;
 pub mod select;
@@ -37,7 +53,9 @@ use sv_frame::frame_graph::{NativeJob, NativePass};
 
 /// B2 implements and registers these (`prim/native_geometry`).
 #[allow(unused_imports)]
-pub use shadow_draws::{DepthDrawOutcome, ShadowDepthDraws, ShadowPhase, register_shadow_depth_draws};
+pub use shadow_draws::{
+    DepthDrawOutcome, ShadowDepthDraws, ShadowPhase, register_shadow_depth_draws,
+};
 
 /// Wave 2-B registry entry point (B1 `sched/native_mainview`).
 pub fn native_passes() -> Vec<Arc<dyn NativePass>> {

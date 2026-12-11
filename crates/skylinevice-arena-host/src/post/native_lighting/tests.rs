@@ -38,7 +38,13 @@ fn globals(cells: &[(u32, u32)]) -> EngineGlobals {
 /// The r350a probe read 0 for every range-68/81 cell in all 8 samples
 /// (S6b gates_runtime_r350a.json).
 fn r350a() -> EngineGlobals {
-    globals(&[(0x0BDA_F814, 0), (0x0BF0_BFC0, 0), (0x0B42_3424, 0), (0x0BF5_F4DC, 0), (0x0BF5_F4DE, 0)])
+    globals(&[
+        (0x0BDA_F814, 0),
+        (0x0BF0_BFC0, 0),
+        (0x0B42_3424, 0),
+        (0x0BF5_F4DC, 0),
+        (0x0BF5_F4DE, 0),
+    ])
 }
 
 /// A lit world frame: legacy lighting on, 4 cascades requested, classifier
@@ -73,10 +79,18 @@ fn world_title() -> FakeTitle {
 fn passes_carry_s5_ids_ranges_and_pass_list_order() {
     let passes = super::native_passes();
     let ids: Vec<_> = passes.iter().map(|p| p.id().0).collect();
-    assert_eq!(ids, ["MV-06", "MV-07", "MV-08", "MV-08", "MV-09", "MV-15", "MV-16"]);
+    assert_eq!(
+        ids,
+        [
+            "MV-06", "MV-07", "MV-08", "MV-08", "MV-09", "MV-15", "MV-16"
+        ]
+    );
     let ranges: Vec<_> = passes.iter().map(|p| p.range()).collect();
     assert_eq!(ranges, [68, 69, 70, 70, 71, 81, 82]);
-    assert!(ranges.windows(2).all(|w| w[0] <= w[1]), "range order must be non-decreasing");
+    assert!(
+        ranges.windows(2).all(|w| w[0] <= w[1]),
+        "range order must be non-decreasing"
+    );
     // Cross-check with the S5 pass table rows that carry gate cells.
     let row = |callee: &str| {
         PASS_GATE_ROWS
@@ -84,7 +98,13 @@ fn passes_carry_s5_ids_ranges_and_pass_list_order() {
             .find(|r| r.list == PassList::MainView && r.callee == callee)
             .unwrap_or_else(|| panic!("{callee}"))
     };
-    assert_eq!((row("RunDeferredLightingFramePass").seq, row("RunDeferredLightingFramePass").range), (20, 68));
+    assert_eq!(
+        (
+            row("RunDeferredLightingFramePass").seq,
+            row("RunDeferredLightingFramePass").range
+        ),
+        (20, 68)
+    );
     assert_eq!(row("PrepareDeferredLightingContextWork").range, 81);
 }
 
@@ -99,10 +119,20 @@ fn context_block_gate_from_engine_globals() {
     assert_eq!(context_block(&lit, &s), ContextBlock::On { records: 3 });
     // Diversion needs all three of BF0BFC0 != 1, [B423420] != 0, B423424 != 0.
     let diverted = globals(&[(CONTEXT_RECORD_COUNT, 3), (CONTEXT_DIVERSION_FLAG, 1)]);
-    let s = LightingSnapshot { context_diversion_count: 1, ..Default::default() };
+    let s = LightingSnapshot {
+        context_diversion_count: 1,
+        ..Default::default()
+    };
     assert_eq!(context_block(&diverted, &s), ContextBlock::Diverted);
-    let mode_one = globals(&[(CONTEXT_RECORD_COUNT, 3), (CONTEXT_DIVERSION_FLAG, 1), (CONTEXT_MODE, 1)]);
-    assert_eq!(context_block(&mode_one, &s), ContextBlock::On { records: 3 });
+    let mode_one = globals(&[
+        (CONTEXT_RECORD_COUNT, 3),
+        (CONTEXT_DIVERSION_FLAG, 1),
+        (CONTEXT_MODE, 1),
+    ]);
+    assert_eq!(
+        context_block(&mode_one, &s),
+        ContextBlock::On { records: 3 }
+    );
     // The other passes are ungated at the pass-table level (internal arms).
     for pass in super::native_passes() {
         if pass.id().0 != "MV-15" {
@@ -115,11 +145,22 @@ fn context_block_gate_from_engine_globals() {
 fn snapshot_reads_the_title_cells() {
     let s = LightingSnapshot::capture(&world_title()).unwrap();
     assert_eq!(s.legacy_intensity, Some(1.5));
-    assert_eq!((s.cascade_view, s.cascade_enable, s.cascade_counts), (VIEW, 1, [4, 5]));
+    assert_eq!(
+        (s.cascade_view, s.cascade_enable, s.cascade_counts),
+        (VIEW, 1, [4, 5])
+    );
     assert_eq!(s.scene_flags, 0b101);
     assert!(s.aux_record_ready);
     assert_eq!((s.classifier_owner, s.classifier_async), (OWNER, 0));
-    assert_eq!(s.laser, LaserManager { present: true, scene: true, rt_bits: 0, secondary: false });
+    assert_eq!(
+        s.laser,
+        LaserManager {
+            present: true,
+            scene: true,
+            rt_bits: 0,
+            secondary: false
+        }
+    );
     // Null roots are values that select stock arms.
     let empty = LightingSnapshot::capture(&FakeTitle::default()).unwrap();
     assert_eq!(empty.legacy_intensity, None);
@@ -139,11 +180,19 @@ fn scene_state_slot_follows_stock_parity_xor() {
 
 #[test]
 fn legacy_lighting_follows_the_jbe_arm() {
-    let with = |v: Option<f32>| legacy_lighting(&LightingSnapshot { legacy_intensity: v, ..Default::default() });
+    let with = |v: Option<f32>| {
+        legacy_lighting(&LightingSnapshot {
+            legacy_intensity: v,
+            ..Default::default()
+        })
+    };
     assert_eq!(with(Some(0.25)), LegacyLighting::Run { intensity: 0.25 });
     assert!(matches!(with(Some(0.0)), LegacyLighting::Off { .. }));
     assert!(matches!(with(Some(-1.0)), LegacyLighting::Off { .. }));
-    assert!(matches!(with(Some(f32::NAN)), LegacyLighting::Off { .. }), "unordered takes jbe");
+    assert!(
+        matches!(with(Some(f32::NAN)), LegacyLighting::Off { .. }),
+        "unordered takes jbe"
+    );
     assert_eq!(with(None), LegacyLighting::NoSettings);
 }
 
@@ -156,15 +205,40 @@ fn cascade_selection() {
         cascade_counts: counts,
         ..Default::default()
     };
-    assert_eq!(cascade_prepass(&LightingSnapshot::default()), CascadePrepass::NoView);
-    assert_eq!(cascade_prepass(&view(0, 0, [4, 4])), CascadePrepass::Disabled);
-    assert_eq!(cascade_prepass(&view(0, 2, [4, 4])), CascadePrepass::Disabled);
-    assert_eq!(cascade_prepass(&view(0, 1, [4, 4])), CascadePrepass::Enabled { cascades: 0 });
-    assert_eq!(cascade_prepass(&view(1, 0, [4, 5])), CascadePrepass::Enabled { cascades: 3 });
-    assert_eq!(cascade_prepass(&view(1, 0, [2, 5])), CascadePrepass::Enabled { cascades: 2 });
-    assert_eq!(cascade_prepass(&view(2, 0, [2, 5])), CascadePrepass::Enabled { cascades: 0 });
+    assert_eq!(
+        cascade_prepass(&LightingSnapshot::default()),
+        CascadePrepass::NoView
+    );
+    assert_eq!(
+        cascade_prepass(&view(0, 0, [4, 4])),
+        CascadePrepass::Disabled
+    );
+    assert_eq!(
+        cascade_prepass(&view(0, 2, [4, 4])),
+        CascadePrepass::Disabled
+    );
+    assert_eq!(
+        cascade_prepass(&view(0, 1, [4, 4])),
+        CascadePrepass::Enabled { cascades: 0 }
+    );
+    assert_eq!(
+        cascade_prepass(&view(1, 0, [4, 5])),
+        CascadePrepass::Enabled { cascades: 3 }
+    );
+    assert_eq!(
+        cascade_prepass(&view(1, 0, [2, 5])),
+        CascadePrepass::Enabled { cascades: 2 }
+    );
+    assert_eq!(
+        cascade_prepass(&view(2, 0, [2, 5])),
+        CascadePrepass::Enabled { cascades: 0 }
+    );
     // Tile classification needs the MV-local aux flag and state bit 0.
-    let s = |aux, flags| LightingSnapshot { aux_record_ready: aux, scene_flags: flags, ..Default::default() };
+    let s = |aux, flags| LightingSnapshot {
+        aux_record_ready: aux,
+        scene_flags: flags,
+        ..Default::default()
+    };
     assert!(tile_classification(&s(true, 1)));
     assert!(!tile_classification(&s(false, 1)));
     assert!(!tile_classification(&s(true, 6)));
@@ -189,14 +263,22 @@ fn tiled_technique_and_laser_variant_selection() {
     assert_eq!(TiledVariation::ResetScreenBounds.pass_offset(), 0x48);
     assert_eq!(TiledVariation::LaserFallback.pass_offset(), 0xA8);
     let l = |present, scene, rt_bits, secondary| LightingSnapshot {
-        laser: LaserManager { present, scene, rt_bits, secondary },
+        laser: LaserManager {
+            present,
+            scene,
+            rt_bits,
+            secondary,
+        },
         ..Default::default()
     };
     assert_eq!(laser_arm(0, &l(true, true, 1, true)), LaserArm::NoLights);
     assert_eq!(laser_arm(5, &l(false, false, 0, false)), LaserArm::Fallback);
     assert_eq!(laser_arm(5, &l(true, false, 1, true)), LaserArm::Fallback);
     assert_eq!(laser_arm(5, &l(true, true, 0, false)), LaserArm::Fallback);
-    assert_eq!(laser_arm(5, &l(true, true, 0x100, false)), LaserArm::RtLaser);
+    assert_eq!(
+        laser_arm(5, &l(true, true, 0x100, false)),
+        LaserArm::RtLaser
+    );
     assert_eq!(laser_arm(5, &l(true, true, 0, true)), LaserArm::RtLaser);
 }
 
@@ -205,7 +287,7 @@ fn actions(plan: &[StepPlan]) -> Vec<(&'static str, char)> {
         .map(|s| {
             let kind = match s.action {
                 Action::Native(_) => 'N',
-                Action::Skip(_) => 'S',
+                Action::Required(_) => 'R',
                 Action::Off(_) => 'O',
             };
             (s.step, kind)
@@ -217,10 +299,13 @@ fn actions(plan: &[StepPlan]) -> Vec<(&'static str, char)> {
 fn pass_plans_follow_stock_order() {
     let g = r350a();
     let s = LightingSnapshot::capture(&world_title()).unwrap();
-    assert_eq!(actions(&LegacyDeferredLighting.plan(&g, &s)), [("composition", 'S')]);
+    assert_eq!(
+        actions(&LegacyDeferredLighting.plan(&g, &s)),
+        [("composition", 'R')]
+    );
     assert_eq!(
         actions(&CascadeShadowPrepass.plan(&g, &s)),
-        [("targets", 'S'), ("per-cascade passes", 'S')]
+        [("targets", 'R'), ("per-cascade passes", 'R')]
     );
     let tiled = DeferredTiledFrameLighting.plan(&g, &s);
     assert_eq!(
@@ -237,29 +322,52 @@ fn pass_plans_follow_stock_order() {
             "proxy draws"
         ]
     );
-    let natives: Vec<_> = tiled.iter().filter(|s| matches!(s.action, Action::Native(_))).collect();
+    let natives: Vec<_> = tiled
+        .iter()
+        .filter(|s| matches!(s.action, Action::Native(_)))
+        .collect();
     assert_eq!(natives.len(), 1);
     assert_eq!(natives[0].action, Action::Native(NativeStep::TileMaskReset));
-    assert_eq!(actions(&CascadeShadowTileClassification.plan(&g, &s)), [("classify/minmax/dilate", 'S')]);
-    assert_eq!(actions(&CascadeShadowComposite.plan(&g, &s)), [("composite", 'S')]);
+    assert_eq!(
+        actions(&CascadeShadowTileClassification.plan(&g, &s)),
+        [("classify/minmax/dilate", 'R')]
+    );
+    assert_eq!(
+        actions(&CascadeShadowComposite.plan(&g, &s)),
+        [("composite", 'R')]
+    );
     assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'O')]);
-    assert_eq!(actions(&DeferredLightingContextBlock.plan(&g, &s)), [("block", 'O')]);
+    assert_eq!(
+        actions(&DeferredLightingContextBlock.plan(&g, &s)),
+        [("block", 'O')]
+    );
     let lit = globals(&[(CONTEXT_RECORD_COUNT, 2), (CONTEXT_MODE, 1)]);
     assert_eq!(
         actions(&DeferredLightingContextBlock.plan(&lit, &s)),
-        [("timer begin", 'N'), ("im records", 'S'), ("timer begin 2", 'N'), ("fullscreen helpers", 'S')]
+        [
+            ("timer begin", 'N'),
+            ("im records", 'R'),
+            ("timer begin 2", 'N'),
+            ("fullscreen helpers", 'R')
+        ]
     );
     // Async classifier: composite off in 71, reveal in 82.
     let mut async_title = world_title();
     async_title.put_u8(Addr::Ptr(OWNER + CLASSIFIER_ASYNC), 1);
     let s = LightingSnapshot::capture(&async_title).unwrap();
-    assert_eq!(actions(&CascadeShadowComposite.plan(&g, &s)), [("composite", 'O')]);
-    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'S')]);
+    assert_eq!(
+        actions(&CascadeShadowComposite.plan(&g, &s)),
+        [("composite", 'O')]
+    );
+    assert_eq!(actions(&ShadowRevealTiles.plan(&g, &s)), [("reveal", 'R')]);
     // Legacy lighting off.
     let mut dark = world_title();
     dark.put_f32(Addr::Ptr(SETTINGS + LEGACY_INTENSITY), 0.0);
     let s = LightingSnapshot::capture(&dark).unwrap();
-    assert_eq!(actions(&LegacyDeferredLighting.plan(&g, &s)), [("composition", 'O')]);
+    assert_eq!(
+        actions(&LegacyDeferredLighting.plan(&g, &s)),
+        [("composition", 'O')]
+    );
 }
 
 struct FakeBackend {
@@ -274,11 +382,59 @@ impl LightingBackend for FakeBackend {
     }
 }
 
+#[test]
+fn required_owner_preflight_prevents_partial_native_prefix() {
+    let g = r350a();
+    let title = world_title();
+    let plan = vec![
+        StepPlan {
+            step: "reset",
+            action: Action::Native(NativeStep::TileMaskReset),
+        },
+        StepPlan {
+            step: "required",
+            action: Action::Required("missing selected owner".into()),
+        },
+    ];
+    let mut ranges = RangeRecorder::<vk::CommandBuffer>::new();
+    let mut ctx = JobCtx::new(
+        job(),
+        JobKey {
+            seq: 0,
+            job_type: 1,
+        },
+        &g,
+        &mut ranges,
+    );
+    let mut backend = FakeBackend {
+        resets: 0,
+        answer: NativeMaskReset::Recorded { groups: 1 },
+    };
+    assert!(
+        execute(
+            &DeferredTiledFrameLighting,
+            &plan,
+            &mut ctx,
+            &title,
+            1,
+            &mut backend
+        )
+        .is_err()
+    );
+    assert_eq!(backend.resets, 0);
+}
+
 #[derive(Default)]
 struct FakeDeclare(Vec<(u32, u64, u64, u32)>);
 
 impl ResourceDeclare for FakeDeclare {
-    fn declare_title(&mut self, lane: u32, key: u64, range_word: u64, kind_word: u32) -> Result<()> {
+    fn declare_title(
+        &mut self,
+        lane: u32,
+        key: u64,
+        range_word: u64,
+        kind_word: u32,
+    ) -> Result<()> {
         self.0.push((lane, key, range_word, kind_word));
         Ok(())
     }
@@ -288,7 +444,13 @@ impl ResourceDeclare for FakeDeclare {
 }
 
 fn job() -> JobRef {
-    JobRef { fn_va: 0x0369_E590, job_type: 1, argument: 0x9000, flags: 1, serial: 0 }
+    JobRef {
+        fn_va: 0x0369_E590,
+        job_type: 1,
+        argument: 0x9000,
+        flags: 1,
+        serial: 0,
+    }
 }
 
 #[test]
@@ -296,48 +458,128 @@ fn execute_records_native_steps_and_declares_title_objects() {
     let g = r350a();
     let mut title = world_title();
     let s = LightingSnapshot::capture(&title).unwrap();
-    let plan = DeferredTiledFrameLighting.plan(&g, &s);
+    let plan: Vec<_> = DeferredTiledFrameLighting
+        .plan(&g, &s)
+        .into_iter()
+        .filter(|s| matches!(s.action, Action::Native(_)))
+        .collect();
 
     // Native owners: alias cells null -> nothing to declare, no S1 needed.
     let mut ranges = RangeRecorder::<vk::CommandBuffer>::new();
-    let mut ctx = JobCtx::new(job(), JobKey { seq: 0, job_type: 1 }, &g, &mut ranges);
-    let mut backend = FakeBackend { resets: 0, answer: NativeMaskReset::Recorded { groups: 4 } };
-    let recorded = execute(&DeferredTiledFrameLighting, &plan, &mut ctx, &title, 0x1_4000_0000, &mut backend).unwrap();
+    let mut ctx = JobCtx::new(
+        job(),
+        JobKey {
+            seq: 0,
+            job_type: 1,
+        },
+        &g,
+        &mut ranges,
+    );
+    let mut backend = FakeBackend {
+        resets: 0,
+        answer: NativeMaskReset::Recorded { groups: 4 },
+    };
+    let recorded = execute(
+        &DeferredTiledFrameLighting,
+        &plan,
+        &mut ctx,
+        &title,
+        0x1_4000_0000,
+        &mut backend,
+    )
+    .unwrap();
     assert_eq!((recorded, backend.resets), (1, 1));
     ctx.end_job();
 
     // Title-owned aliases: three whole-range 0x85 graphics declarations.
-    for (i, cell) in [0x0B9A_AB00u32, 0x0B9A_AB08, 0x0B9A_AB10].into_iter().enumerate() {
+    for (i, cell) in [0x0B9A_AB00u32, 0x0B9A_AB08, 0x0B9A_AB10]
+        .into_iter()
+        .enumerate()
+    {
         title.put_u64(Addr::Global(cell), 0x7000 + i as u64);
     }
     let mut declare = FakeDeclare::default();
     let mut ranges = RangeRecorder::<vk::CommandBuffer>::new();
     {
-        let services = JobServices { declare: Some(&mut declare), binds: None, constants: None };
-        let mut ctx = JobCtx::new(job(), JobKey { seq: 0, job_type: 1 }, &g, &mut ranges).with_services(services);
-        execute(&DeferredTiledFrameLighting, &plan, &mut ctx, &title, 0x1_4000_0000, &mut backend).unwrap();
+        let services = JobServices {
+            declare: Some(&mut declare),
+            binds: None,
+            constants: None,
+        };
+        let mut ctx = JobCtx::new(
+            job(),
+            JobKey {
+                seq: 0,
+                job_type: 1,
+            },
+            &g,
+            &mut ranges,
+        )
+        .with_services(services);
+        execute(
+            &DeferredTiledFrameLighting,
+            &plan,
+            &mut ctx,
+            &title,
+            0x1_4000_0000,
+            &mut backend,
+        )
+        .unwrap();
         ctx.end_job();
     }
     assert_eq!(
         declare.0,
-        [(0, 0x7000, decl::WHOLE, 0x85), (0, 0x7001, decl::WHOLE, 0x85), (0, 0x7002, decl::WHOLE, 0x85)]
+        [
+            (0, 0x7000, decl::WHOLE, 0x85),
+            (0, 0x7001, decl::WHOLE, 0x85),
+            (0, 0x7002, decl::WHOLE, 0x85)
+        ]
     );
 
-    // A reset the owner could not record is logged, not counted.
+    // A required owner returning no recording is an error, never a successful zero.
     let mut ranges = RangeRecorder::<vk::CommandBuffer>::new();
-    let mut ctx = JobCtx::new(job(), JobKey { seq: 1, job_type: 1 }, &g, &mut ranges);
-    let mut backend = FakeBackend { resets: 0, answer: NativeMaskReset::NoRecording };
-    assert_eq!(execute(&DeferredTiledFrameLighting, &plan, &mut ctx, &title, 1, &mut backend).unwrap(), 0);
+    let mut ctx = JobCtx::new(
+        job(),
+        JobKey {
+            seq: 1,
+            job_type: 1,
+        },
+        &g,
+        &mut ranges,
+    );
+    let mut backend = FakeBackend {
+        resets: 0,
+        answer: NativeMaskReset::NoRecording,
+    };
+    assert!(
+        execute(
+            &DeferredTiledFrameLighting,
+            &plan,
+            &mut ctx,
+            &title,
+            1,
+            &mut backend
+        )
+        .is_err()
+    );
     ctx.end_job();
 }
 
 #[test]
 fn declaration_tables_decode_and_resolve() {
-    for rows in [&decl::TILED[..], &decl::PREPASS[..], &decl::COMPOSITE[..], &decl::REVEAL[..]] {
+    for rows in [
+        &decl::TILED[..],
+        &decl::PREPASS[..],
+        &decl::COMPOSITE[..],
+        &decl::REVEAL[..],
+    ] {
         decl::check(rows).unwrap();
     }
     let title = FakeTitle::default();
-    let record = decl::TILED.iter().find(|d| matches!(d.key, Key::Record(_))).unwrap();
+    let record = decl::TILED
+        .iter()
+        .find(|d| matches!(d.key, Key::Record(_)))
+        .unwrap();
     assert_eq!(
         decl::resolve(&title, 0x1_4000_0000, record).unwrap(),
         Some(0x1_4000_0000 + PE_BIAS as u64 + 0x0B9A_AE60)
@@ -346,13 +588,23 @@ fn declaration_tables_decode_and_resolve() {
     assert_eq!(decl::resolve(&title, 1, &decl::PREPASS[0]).unwrap(), None);
     // The reveal dispatch is the only compute-lane row.
     assert!(decl::REVEAL.iter().all(|d| d.lane == 1));
-    assert!(decl::TILED.iter().chain(&decl::PREPASS).chain(&decl::COMPOSITE).all(|d| d.lane == 0));
+    assert!(
+        decl::TILED
+            .iter()
+            .chain(&decl::PREPASS)
+            .chain(&decl::COMPOSITE)
+            .all(|d| d.lane == 0)
+    );
 }
 
 struct FakeDraws(Mutex<Vec<ShadowPhase>>);
 
 impl ShadowDepthDraws for FakeDraws {
-    fn record_shadow_depth(&self, _ctx: &mut JobCtx<'_>, phase: &ShadowPhase) -> Result<DepthDrawOutcome> {
+    fn record_shadow_depth(
+        &self,
+        _ctx: &mut JobCtx<'_>,
+        phase: &ShadowPhase,
+    ) -> Result<DepthDrawOutcome> {
         self.0.lock().unwrap().push(*phase);
         Ok(DepthDrawOutcome::Recorded { draws: 12 })
     }
@@ -368,14 +620,33 @@ fn shadow_map_job_hands_depth_draws_to_b2() {
     let g = EngineGlobals::default();
     let mut ranges = RangeRecorder::<vk::CommandBuffer>::new();
     {
-        let shadow = JobRef { fn_va: SHADOW_MAP_JOB_FN, job_type: 21, argument: 0x5150, flags: 0, serial: 3 };
-        let mut ctx = JobCtx::new(shadow, JobKey { seq: 0, job_type: 21 }, &g, &mut ranges);
+        let shadow = JobRef {
+            fn_va: SHADOW_MAP_JOB_FN,
+            job_type: 21,
+            argument: 0x5150,
+            flags: 0,
+            serial: 3,
+        };
+        let mut ctx = JobCtx::new(
+            shadow,
+            JobKey {
+                seq: 0,
+                job_type: 21,
+            },
+            &g,
+            &mut ranges,
+        );
         jobs[0].1.run(&mut ctx).unwrap();
     }
     assert_eq!(ranges.touched().collect::<Vec<_>>(), [SHADOW_MAP_RANGE]);
     let seen = draws.0.lock().unwrap();
     assert_eq!(
         *seen,
-        [ShadowPhase { job_type: 21, job_fn: SHADOW_MAP_JOB_FN, phase_object: 0x5150, range: SHADOW_MAP_RANGE }]
+        [ShadowPhase {
+            job_type: 21,
+            job_fn: SHADOW_MAP_JOB_FN,
+            phase_object: 0x5150,
+            range: SHADOW_MAP_RANGE
+        }]
     );
 }

@@ -1,0 +1,119 @@
+{
+  "task": "t_733921fd",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "branch": "wt/t_733921fd",
+  "utc": "2026-12-11T08:33:47.352495+00:00",
+  "workspace": "D:/SkylineVice/.worktrees/t_733921fd",
+  "prerequisite_heads": {
+    "cpu": "87f3fea6baf8b5abd6b46859b6df2661b43b6600",
+    "gpu": "52b9303656eb5e574832fc35eb213b86e7c16d47",
+    "shadow": "c304c231e2c0a1f27aec7965c8b57969036b091e",
+    "scene13_service": "11c1175e7d90efe5da05dfb281b978f96aa38a19"
+  },
+  "implementation": {
+    "supported_callable_integration": true,
+    "modules_registered_once": true,
+    "parent_hook_factory": "native_lighting::native_passes_for(Arc<dyn SelectedFrameHooks>)",
+    "parent_handoff": "INTEGRATION.md",
+    "runtime_parent_bridge_installed": false,
+    "overall_T2_or_world_complete": false,
+    "duplicate_resource_registry": false,
+    "dummy_context_or_image": false
+  },
+  "actual_verification": {
+    "cargo_check_lib_tests_exit": 0,
+    "cargo_build_library_link_exit": 0,
+    "cargo_test_lib_no_run_link_exit": 0,
+    "test_compiler_artifact_fresh": false,
+    "build_finished_success": true,
+    "git_diff_check_exit": 0,
+    "new_fixture_definition_filter_audit": "pass",
+    "prerequisite_ancestry_checks": "pass",
+    "source_shader_lowering_rerun": false
+  },
+  "logs": {
+    "check": "D:/SkylineVice/.worktrees/t_733921fd/target/private-host/verified-check.log",
+    "build": "D:/SkylineVice/.worktrees/t_733921fd/target/private-host/verified-build.log",
+    "no_run_json": "D:/SkylineVice/.worktrees/t_733921fd/target/private-host/verified-no-run.jsonl",
+    "no_run_stderr": "D:/SkylineVice/.worktrees/t_733921fd/target/private-host/verified-no-run.log"
+  },
+  "linked_artifacts": [
+    {
+      "path": "D:/SkylineVice/.worktrees/t_733921fd/target/private-host/debug/skylinevice_arena.dll",
+      "bytes": 72637952,
+      "sha256": "57aa3bdc7c0c1076db2643bc29b553d59723caa686db3d51db5c0e88167eebc1"
+    },
+    {
+      "path": "D:/SkylineVice/.worktrees/t_733921fd/target/private-host\\debug\\deps\\skylinevice_arena-73ebbfd6fd09c367.exe",
+      "bytes": 228655104,
+      "sha256": "54046a6aeb8a449f2c1ed8a8b649fac0c1e2732e330467f8592dca3c5cdda987"
+    }
+  ],
+  "parent_fixture_manifest": {
+    "file": "parent-fixtures.json",
+    "cpu": 140,
+    "source_shader_ignored": 2,
+    "gpu_ignored": 1,
+    "unique_filters": 143,
+    "new_cross_component_CPU": 18,
+    "fallback_CPU": 2,
+    "upstream_CPU_producer": 66,
+    "all_workers_tests_executed": false
+  },
+  "execution": {
+    "tests": false,
+    "test_binary_even_list": false,
+    "original_sort_or_helpers": false,
+    "numeric_kernel": false,
+    "GPU": false,
+    "window": false,
+    "audio": false,
+    "title_or_boot_discovery": false
+  },
+  "supported_implemented": [
+    "real CPU producer to immutable N1/bin/flag/proxy uploads",
+    "exact CS273/PS344 buffer ranges and512 strides; native UINT bins view; classifier numerical/remap identity",
+    "retained resource0/1/resource2 native acquisitions and actual enabled AS/GI service completions",
+    "original independent legacy/tiled selections; scene RT versus laser-manager gate separation",
+    "original source-ordered frame hooks with nonzero real command receipts and qualified source-off",
+    "mandatory init/classifier/800-byte argument/18-way reveal joins",
+    "actual CS280 USER2+130 writer to source13 unfulfilled reservation, exact revealed source Arc, real writer segment fulfillment",
+    "retry-safe shadow retirement and accepted-prefix-aware history commit/abort",
+    "same-recording scoped pending consumers versus accepted escaped outputs"
+  ],
+  "explicit_unadmitted": [
+    "source-selected cascade prepass target/raster/setup owner",
+    "synchronous cascade raster composite",
+    "range81 selected im/fullscreen/diverted owner",
+    "selected nonempty RT laser",
+    "legacy selected tail fullscreen",
+    "zero-light CS124 without actual existing numerical-owner binding",
+    "zero-quad classification without actual existing plane-owner binding",
+    "foreign-family transfer and unsupported source shader/device representations"
+  ],
+  "review": {
+    "targeted_independent_family": "Claude",
+    "targeted_findings_corrected": [
+      "frozen source gate mismatch",
+      "reveal source reservation identity",
+      "external dependency publication/completion/lease/path join",
+      "aborted/pending output exposure"
+    ],
+    "secondary_findings_corrected": [
+      "actual writer segment capture",
+      "non-consuming retirement retry",
+      "consumption-time external completion query",
+      "no classifier-only history advancement"
+    ],
+    "second_full_postfix_approval_claimed": false,
+    "final_graph_review_task": "t_049e452f"
+  },
+  "scope": {
+    "own_source_only": "post/native_lighting/**",
+    "main_tree_modified": false,
+    "legacy_mirror_used": false,
+    "wk_r57_used": false,
+    "own_native_post_geometry_RT_or_installer_changes": false,
+    "inherited_shared_extensions": "Original prerequisite commits only; scene13 service and deferred-tiled backend remain their original ownership."
+  }
+}

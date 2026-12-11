@@ -514,14 +514,57 @@ impl OutputPublication {
 }
 
 pub struct WrittenDependency {
-    key: sv_frame::FrameGeneration,
-    command: vk::CommandBuffer,
+    segment: std::sync::OnceLock<(sv_frame::FrameGeneration, vk::CommandBuffer)>,
     publication: NonZeroU64,
-    retired: bool,
+    retired: std::sync::atomic::AtomicBool,
     queue_family: u32,
     resource: WrittenResource,
+    produced: std::sync::atomic::AtomicBool,
 }
 impl WrittenDependency {
+    /// A reservation is an admission-time dependency, NOT a produced receipt.
+    /// Only the integrated real CS280 recorder can fulfill it. require() and
+    /// prove_retired() refuse it until that exact writer actually records.
+    pub(super) fn reserve_scene13(
+        rec: &Recording<'_>,
+        publication: NonZeroU64,
+        queue_family: u32,
+        resource: WrittenResource,
+    ) -> Result<Self> {
+        ensure!(
+            rec.key.is_some(),
+            "scene13 plan needs real completion owner"
+        );
+        Ok(Self {
+            segment: std::sync::OnceLock::new(),
+            publication,
+            retired: std::sync::atomic::AtomicBool::new(false),
+            queue_family,
+            resource,
+            produced: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+    pub(super) fn preflight_scene13_family(&self, family: u32) -> Result<()> {
+        ensure!(
+            self.queue_family == family,
+            "scene13 writer device family changed"
+        );
+        Ok(())
+    }
+    pub(super) fn fulfill_scene13(&self, rec: &Recording<'_>, queue_family: u32) -> Result<()> {
+        ensure!(
+            queue_family == self.queue_family,
+            "scene13 writer changed device family"
+        );
+        let key = rec
+            .key
+            .context("scene13 writer lacks real completion owner")?;
+        self.segment
+            .set((key, rec.command))
+            .map_err(|_| anyhow::anyhow!("scene13 writer already fulfilled"))?;
+        self.produced.store(true, Ordering::Release);
+        Ok(())
+    }
     /// # Safety
     /// The named resource publication was actually written on this exact command
     /// segment, all native producer leases retained, and any queue-family release
@@ -533,37 +576,58 @@ impl WrittenDependency {
         resource: WrittenResource,
     ) -> Result<Self> {
         Ok(Self {
-            key: rec
-                .key
-                .context("shadow dependency needs real frame owner")?,
-            command: rec.command,
+            segment: std::sync::OnceLock::from((
+                rec.key
+                    .context("shadow dependency needs real frame owner")?,
+                rec.command,
+            )),
             publication,
-            retired: false,
+            retired: std::sync::atomic::AtomicBool::new(false),
             queue_family,
             resource,
+            produced: std::sync::atomic::AtomicBool::new(true),
         })
     }
     /// Query the executing frame owner; Pending/Recording/Aborted/unknown are
     /// NOT completion. Cross-queue callers must also finish ownership transfer.
     pub fn prove_retired(
-        mut self,
+        self,
         owner: &mut sv_frame::startup_frame_commands::FrameCommands,
     ) -> Result<Self> {
+        self.mark_retired(owner)?;
+        Ok(self)
+    }
+    pub(crate) fn is_produced(&self) -> bool {
+        self.produced.load(Ordering::Acquire)
+    }
+    pub(crate) fn mark_retired(
+        &self,
+        owner: &mut sv_frame::startup_frame_commands::FrameCommands,
+    ) -> Result<()> {
+        ensure!(self.is_produced(), "planned source write has not recorded");
+        let (key, _) = self
+            .segment
+            .get()
+            .context("missing actual writer segment")?;
         ensure!(
-            owner.generation_status(self.key)?
+            owner.generation_status(*key)?
                 == sv_frame::startup_frame_commands::GenerationStatus::Retired,
             "shadow producer has not retired"
         );
-        self.retired = true;
-        Ok(self)
+        self.retired.store(true, Ordering::Release);
+        Ok(())
     }
-    fn require(
+    pub(super) fn require(
         &self,
         rec: &Recording<'_>,
         publication: u64,
         queue_family: u32,
         resource: WrittenResource,
     ) -> Result<()> {
+        ensure!(
+            self.produced.load(Ordering::Acquire),
+            "planned source write has not recorded"
+        );
         ensure!(
             self.resource == resource,
             "shadow completion belongs to another native resource/backing"
@@ -577,7 +641,11 @@ impl WrittenDependency {
             "stale shadow producer publication"
         );
         ensure!(
-            self.retired || (rec.key == Some(self.key) && rec.command == self.command),
+            self.retired.load(Ordering::Acquire)
+                || self
+                    .segment
+                    .get()
+                    .is_some_and(|(key, command)| rec.key == Some(*key) && rec.command == *command),
             "shadow input needs real cross-recording completion/ownership dependency"
         );
         Ok(())
@@ -804,6 +872,7 @@ pub struct PreparedCompute {
     groups: [u32; 3],
     mounted_publication: NonZeroU64,
     indirect_limits: [u32; 3],
+    balance: Option<(Arc<super::interface::SelectedPass>, Arc<()>)>,
     frame: Option<super::interface::FrameIdentity>,
     reveal: Option<(
         reveal_adapter::PipelineIdentity,
@@ -1010,6 +1079,7 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             indirect_limits,
+            balance: None,
             frame: source.as_ref().map(|s| s.frame()),
             reveal: transformed.map(|(_, key)| (key, source.expect("checked source"))),
         })
@@ -1123,6 +1193,7 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             indirect_limits,
+            balance: Some((selected.selection.clone(), classifier.identity.clone())),
             frame: Some(frame),
             reveal: None,
         })
@@ -1441,6 +1512,12 @@ pub struct ArgumentsInitialized {
     dependency: WrittenDependency,
 }
 impl ArgumentsInitialized {
+    pub(crate) fn try_retire(
+        &mut self,
+        owner: &mut sv_frame::startup_frame_commands::FrameCommands,
+    ) -> Result<()> {
+        self.dependency.mark_retired(owner)
+    }
     pub fn prove_retired(
         mut self,
         owner: &mut sv_frame::startup_frame_commands::FrameCommands,
@@ -1450,6 +1527,9 @@ impl ArgumentsInitialized {
     }
 }
 impl PreparedInitialization {
+    pub(crate) fn owner(&self) -> &Arc<ClassifierOwner> {
+        &self.owner
+    }
     pub fn prepare(owner: Arc<ClassifierOwner>, pass: PreparedCompute) -> Result<Self> {
         let ShadowProgram::Classifier(
             k @ (ClassifierKernel::UnifiedClearRaster | ClassifierKernel::UnifiedClearRay),
@@ -1611,6 +1691,48 @@ impl PreparedClassification {
             quads,
         })
     }
+    pub(crate) fn join_cpu(&self, cpu: &super::integration_cpu::CpuPayload) -> Result<()> {
+        ensure!(
+            self.frame == cpu.batch.frame,
+            "classification and CPU frame differ"
+        );
+        let balance = &self.passes[1];
+        super::integration_cpu::require_buffer(
+            &balance.bindings,
+            &ResourcePath::user(2, 0xb0),
+            cpu.uploads
+                .numeric
+                .as_ref()
+                .context("selected CS124 requires real existing/nonempty numerical publication")?,
+        )?;
+        let classifier = cpu
+            .classifier
+            .as_ref()
+            .context("CPU payload did not prepare mandatory CS124")?;
+        ensure!(
+            classifier.frame == self.frame
+                && balance
+                    .balance
+                    .as_ref()
+                    .is_some_and(|(_, token)| Arc::ptr_eq(token, &classifier.identity)),
+            "classifier sidecar is not this CPU resource/remap publication"
+        );
+        Ok(())
+    }
+    pub(crate) fn frame(&self) -> super::interface::FrameIdentity {
+        self.frame
+    }
+    pub(crate) fn numeric_selection(&self) -> &super::interface::SelectedPass {
+        &self.passes[1]
+            .balance
+            .as_ref()
+            .expect("prepare_balance checked")
+            .0
+    }
+    pub(crate) fn owner(&self) -> &Arc<ClassifierOwner> {
+        &self.owner
+    }
+
     /// # Safety
     /// Same queue family, active outside-scope recording. A real clear receipt
     /// from range70 is consumed; failed suffixes are not completed or retried.
@@ -1681,6 +1803,12 @@ pub struct ArgumentsProduced {
     pub commands: NonZeroU32,
 }
 impl ArgumentsProduced {
+    pub(crate) fn try_retire(
+        &mut self,
+        owner: &mut sv_frame::startup_frame_commands::FrameCommands,
+    ) -> Result<()> {
+        self.dependency.mark_retired(owner)
+    }
     pub fn prove_retired(
         mut self,
         owner: &mut sv_frame::startup_frame_commands::FrameCommands,
@@ -1738,6 +1866,31 @@ pub struct PreparedReveal {
     plane_upload: Option<Arc<QuadUpload>>,
 }
 impl PreparedReveal {
+    pub(crate) fn source(&self) -> &Arc<reveal_adapter::RevealSamplingInput> {
+        &self.passes[0]
+            .reveal
+            .as_ref()
+            .expect("all18 source identities checked")
+            .1
+    }
+    pub(crate) fn join_classification(
+        &self,
+        classification: &PreparedClassification,
+    ) -> Result<()> {
+        ensure!(
+            self.frame == classification.frame
+                && Arc::ptr_eq(&self.owner, &classification.owner)
+                && self.quad_count == classification.quads.count(),
+            "reveal uses another frame/argument/quad producer"
+        );
+        if let Some(planes) = &self.plane_upload {
+            ensure!(
+                Arc::ptr_eq(planes, &classification.quads),
+                "reveal PPPC upload differs from classifier"
+            );
+        }
+        Ok(())
+    }
     pub fn prepare(
         frame: super::interface::FrameIdentity,
         owner: Arc<ClassifierOwner>,

@@ -302,6 +302,10 @@ pub(crate) struct PreparedLegacy {
     dependencies: Vec<LegacyProducer>,
 }
 impl PreparedLegacy {
+    pub(crate) fn frame(&self) -> FrameIdentity {
+        self.selection.frame
+    }
+
     pub(crate) fn prepare(
         selection: LegacySelection,
         targets: Vec<LegacyTarget>,
