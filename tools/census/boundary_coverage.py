@@ -4,8 +4,8 @@ Static map, not a boot: joins docs/engine/renderer-boundary/boundary_edges.tsv (
 from game-side code into renderer entry points) with the byte diff of the staged PE against the
 converted stock PE. An edge is covered when
   * its call site bytes are patched (a call-site arm), or
-  * the callee entry (first 5 bytes) is patched (an entry cut), or
-  * the caller function entry is patched (the whole caller is native), or
+  * a reviewed whole-body callee entry cut is installed, or
+  * a reviewed whole-body caller entry cut is installed, or
   * the caller is a render-job body the native dispatcher owns or skips (job table), or
   * a reviewed covered.tsv rule proves every named inside-cut is installed, or
   * a reviewed stock-ok/stock-guard rule allows stock CPU work.
@@ -116,6 +116,55 @@ def rule_status(rule, rb, rs):
             "stock-guard": "callee-stock-guard"}[rule.classification]
 
 
+@dataclass(frozen=True)
+class EntryCut:
+    scope: str
+    stock_prefix: bytes
+
+
+def load_entry_cuts(path):
+    """Unknown entries fail closed. E9 alone proves no stock-body exclusion."""
+    cuts = {}
+    with path.open(encoding="utf-8", newline="") as source:
+        for line, row in enumerate(csv.DictReader(source, delimiter="\t"), 2):
+            if not re.fullmatch(r"[0-9A-Fa-f]{8}", row["entry"]):
+                raise ValueError(f"{path}:{line}: invalid entry")
+            entry = int(row["entry"], 16)
+            if entry in cuts or row["scope"] not in {"whole", "partial", "observer"}:
+                raise ValueError(f"{path}:{line}: duplicate entry or invalid scope")
+            prefix = row["stock_prefix"]
+            if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}){5,}", prefix):
+                raise ValueError(f"{path}:{line}: missing exact stock prefix")
+            if not row["reason"].strip() or not row["evidence"].strip():
+                raise ValueError(f"{path}:{line}: missing reason/evidence")
+            cuts[entry] = EntryCut(row["scope"], bytes.fromhex(prefix))
+    return cuts
+
+
+def whole_entry_installed(entry, cuts, rb, rs):
+    cut = cuts.get(entry)
+    if cut is None or cut.scope != "whole":
+        return False
+    n = len(cut.stock_prefix)
+    original, staged = rb(entry + SHIFT, n), rs(entry + SHIFT, n)
+    return (original == cut.stock_prefix and len(staged) == n and staged != original
+            and original[0] != 0xE9 and staged[0] == 0xE9)
+
+
+def edge_status(caller, site, callee, rb, rs, cuts, coverage, native_jobs):
+    if caller in native_jobs:
+        return "caller-native-job"
+    if whole_entry_installed(caller, cuts, rb, rs):
+        return "caller-entry-cut"
+    # Entry observers/partial cuts cannot masquerade as site arms either.
+    a, b = rb(site + SHIFT, 5), rs(site + SHIFT, 5)
+    if site not in {caller, callee} and len(a) == len(b) == 5 and a != b:
+        return "site-arm"
+    if whole_entry_installed(callee, cuts, rb, rs):
+        return "callee-entry-cut"
+    return coverage.get(callee) or "UNCOVERED"
+
+
 def main():
     base = Path(sys.argv[1] if len(sys.argv) > 1 else "D:/SkylineVice/target/ps5-boot-current/retail.exe").read_bytes()
     stage = Path(sys.argv[2] if len(sys.argv) > 2 else "D:/SkylineVice/target/stage/retail.exe").read_bytes()
@@ -123,9 +172,7 @@ def main():
     print(f"baseline_sha256={hashlib.sha256(base).hexdigest()}", file=sys.stderr)
     print(f"staged_sha256={hashlib.sha256(stage).hexdigest()}", file=sys.stderr)
 
-    def patched(elf, n):
-        a, b = rb(elf + SHIFT, n), rs(elf + SHIFT, n)
-        return len(a) == n and len(b) == n and a != b
+    cuts = load_entry_cuts(ROOT / "docs/engine/boundary-coverage/entry-cuts.tsv")
 
     rules = load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
     coverage = {callee: rule_status(rule, rb, rs) for callee, rule in rules.items()}
@@ -152,18 +199,8 @@ def main():
     uncovered_callees = defaultdict(int)
     for e in edges:
         caller, site, callee = (int(e[k], 16) for k in ("caller", "call_site", "callee"))
-        if caller in native_jobs:
-            status = "caller-native-job"
-        elif patched(caller, 5):
-            status = "caller-entry-cut"
-        elif patched(site, 5):
-            status = "site-arm"
-        elif patched(callee, 5):
-            status = "callee-entry-cut"
-        elif coverage.get(callee):
-            status = coverage[callee]
-        else:
-            status = "UNCOVERED"
+        status = edge_status(caller, site, callee, rb, rs, cuts, coverage, native_jobs)
+        if status == "UNCOVERED":
             uncovered_callees[(e["callee"], e["callee_name"], e["callee_subsystem"])] += 1
         by_status[status] += 1
         if status == "UNCOVERED":

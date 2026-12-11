@@ -343,6 +343,14 @@ def align_up(value, alignment):
     return (value + alignment - 1) & -alignment
 
 
+# (reader of stock prologue, installer that subsequently replaces it).
+# stage_audit traces actual execution and enforces these checked-byte dependencies.
+CHECKED_PROLOGUE_DEPENDENCIES = (
+    ("install_row180_ph_g5", "install_prim_typedgrid"),
+    ("install_sf_publish", "install_ui_context"),
+)
+
+
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
            arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=True,
            arm_heap_slab=True, arm_startup_arena=False, arm_tiled_bounds=True, stock_pe_sha256=EXPECTED_PE):
@@ -4412,7 +4420,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # r415: entry cuts of SwitchRetailLegacyCommandRange / ResetCameraAndDefaultConstantBinding /
     # UpdateCameraConstantBinding for every caller no other installer retargets (null renderer context).
     install_renderer_context_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
-    # After UI composite byte checks; its per-site arms retain precedence.
+    # Before install_ui_context: its four per-site composite arms retain precedence.
+    # Those checks target call windows, not the shared entries replaced here;
+    # there is deliberately no checked-prologue dependency on UI context.
     install_target_state_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     # bc-hair: 03CF16F0 null-ctx guards (receipt wait stays the native frame-completion reader).
     install_hair_transfer_cuts(scene_code, scene_code_rva, app_retarget, read_instructions)
