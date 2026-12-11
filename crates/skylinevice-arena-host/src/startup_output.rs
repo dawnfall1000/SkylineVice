@@ -6174,6 +6174,11 @@ pub unsafe extern "sysv64" fn skylinevice_select_post_primary_camera(
     selected
 }
 
+/// Stock 01959330 camera index: byte tls[-0x3F8] + (active camera published) + byte tls[-0x144].
+fn stock_camera_index(sel_3f8: u8, active: usize, sel_144: u8) -> usize {
+    usize::from(sel_3f8) + usize::from(active != 0) + usize::from(sel_144)
+}
+
 /// # Safety
 /// The byte-guarded worker call passes the same original camera selected from
 /// the title slot table and the pinned TLS region of the current thread.
@@ -6194,6 +6199,62 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
             _ => anyhow::bail!("unknown camera operation"),
         };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+        // No native composite consumes camera bindings this frame: each
+        // operation does what the retargeted stock instruction did.
+        let has_primary = WORKER_CONTEXT.with_borrow(|context| {
+            context.first_frame.as_ref().is_some_and(|frame| frame.primary.is_some())
+        });
+        if !has_primary {
+            let activate = unsafe {
+                std::mem::transmute::<*const u8, unsafe extern "sysv64" fn(*mut u8, u32) -> usize>(
+                    image.add(sv_core::sym!("ActivateCameraForRendererWorker") + 0x10000),
+                )
+            };
+            let result = match operation {
+                1 => {
+                    let (sel_3f8, active, sel_144) = unsafe {
+                        (
+                            tls.sub(0x3f8).read(),
+                            tls.sub(0x20).cast::<usize>().read_unaligned(),
+                            tls.sub(0x144).read(),
+                        )
+                    };
+                    let index = stock_camera_index(sel_3f8, active, sel_144);
+                    let camera =
+                        qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8);
+                    sv_core::startup_guard_log::observe_once(
+                        "camera activation without native primary",
+                        index as u64,
+                        || format!("index {index}, camera {camera:#x}, previous {active:#x}"),
+                    );
+                    unsafe { activate(camera as *mut u8, 1) }
+                }
+                0 | 3 => {
+                    let result = unsafe { activate(original_camera, mode) };
+                    sv_core::startup_guard_log::observe_once(
+                        "camera op without native primary",
+                        u64::from(operation),
+                        || format!("op {operation}, camera {:#x}, result {result:#x}", original_camera.addr()),
+                    );
+                    result
+                }
+                _ => {
+                    let update = unsafe {
+                        std::mem::transmute::<*const u8, unsafe extern "sysv64" fn(*mut u8)>(
+                            image.add(sv_core::sym!("UpdateRendererForActiveCamera") + 0x10000),
+                        )
+                    };
+                    unsafe { update(original_camera) };
+                    sv_core::startup_guard_log::observe_once(
+                        "camera op without native primary",
+                        u64::from(operation),
+                        || format!("op {operation}, camera {:#x}, result 0", original_camera.addr()),
+                    );
+                    0
+                }
+            };
+            return Ok(result);
+        }
         let camera_callback =
             qword(sv_core::sym!("RetailCameraProjectionCallbackPublication") + 0x10000);
         ensure!(
@@ -6750,6 +6811,14 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_frame_timer(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stock_camera_index_formula() {
+        assert_eq!(super::stock_camera_index(0, 0, 0), 0);
+        assert_eq!(super::stock_camera_index(0, 0x1000, 0), 1);
+        assert_eq!(super::stock_camera_index(1, 0x1000, 1), 3);
+        assert_eq!(super::stock_camera_index(1, 0, 0), 1);
+    }
+
     use super::*;
 
     #[test]
