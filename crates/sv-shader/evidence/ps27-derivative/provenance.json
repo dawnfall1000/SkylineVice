@@ -1,0 +1,332 @@
+{
+  "status": "INCOMPLETE_PRIMARY_PS5_TEXTURE_CONTRACT_REFUSAL_REQUIRED",
+  "checkpoint": "55a2471e85b2b4bf23342563a48fa7cd4be1e754",
+  "archive": {
+    "path": "F:\\GTAVIPS5\\shaders.rpf",
+    "size": 246563760,
+    "sha256": "c580dff0b45d139e147196f571cb6c103cc824c9320b5f154a774d14e7f0e788",
+    "member": "0x40000"
+  },
+  "stages": [
+    {
+      "family": 1,
+      "ordinal": 27,
+      "name": "PS_DirectionalWithMask_9f84baa0_Wrapped",
+      "key": "734c34ed9656097d",
+      "archive_start": "0x315cd29",
+      "archive_end": "0x315d209",
+      "blob_length": 1248,
+      "header_length": 352,
+      "code_length": 880,
+      "blob_sha256": "c7b447ee7fea1cd58913b28411364cc12d4a1400398b2afbd8fe2dda8c104e91",
+      "header_sha256": "99db6f837a0d06090917e056fc63981c9d6ec538eb2fbeaeb9cd741bfa167d36",
+      "code_sha256": "ee7d61823a0780a126fb44f085dac11a54ab73cd3a8ffdfe5c8eb3c2e667a34c",
+      "context_registers": [
+        {
+          "register": "0x1c4",
+          "value": "0x0"
+        },
+        {
+          "register": "0x1c5",
+          "value": "0x4"
+        },
+        {
+          "register": "0x1b3",
+          "value": "0x2"
+        },
+        {
+          "register": "0x1b4",
+          "value": "0x2"
+        },
+        {
+          "register": "0x1b6",
+          "value": "0x1"
+        },
+        {
+          "register": "0x1b8",
+          "value": "0x1000000"
+        },
+        {
+          "register": "0x203",
+          "value": "0x10"
+        },
+        {
+          "register": "0x8f",
+          "value": "0xf"
+        },
+        {
+          "register": "0x310",
+          "value": "0x0"
+        }
+      ]
+    },
+    {
+      "family": 0,
+      "ordinal": 3,
+      "name": "VS_Passthrough_36bd806c_Wrapped",
+      "key": "f15d9b9502a7bc2a",
+      "archive_start": "0x48c11",
+      "archive_end": "0x48ed9",
+      "blob_length": 712,
+      "header_length": 360,
+      "code_length": 336,
+      "blob_sha256": "04be04c88f23b7ffdffaaa0b6a1975ace1cedee4afdf444eb1ca18940562c84f",
+      "header_sha256": "b202bad3d7fcb9c7f6be96f5193427e385acba4d62c90186fb474aa1cd1aca10",
+      "code_sha256": "73847f6567f3b346d1625b72138c553c45779b7fed6f70f74a0eb761eb75ff33",
+      "context_registers": [
+        {
+          "register": "0x1b1",
+          "value": "0x0"
+        },
+        {
+          "register": "0x1c3",
+          "value": "0x4"
+        },
+        {
+          "register": "0x1c2",
+          "value": "0x1"
+        },
+        {
+          "register": "0x207",
+          "value": "0x0"
+        },
+        {
+          "register": "0x2d3",
+          "value": "0x1"
+        },
+        {
+          "register": "0x2e4",
+          "value": "0x0"
+        },
+        {
+          "register": "0x291",
+          "value": "0x10020040"
+        },
+        {
+          "register": "0x1ff",
+          "value": "0x40"
+        },
+        {
+          "register": "0x2ab",
+          "value": "0x4"
+        },
+        {
+          "register": "0x2ce",
+          "value": "0x0"
+        }
+      ]
+    }
+  ],
+  "pass_links": [
+    {
+      "effect": "BlurFilters",
+      "selector": 2,
+      "variation": 0,
+      "pass_ordinal": 2,
+      "family": 0,
+      "ordinal": 3,
+      "program": "VS_Passthrough_36bd806c_Wrapped",
+      "key": "f15d9b9502a7bc2a"
+    },
+    {
+      "effect": "BlurFilters",
+      "selector": 2,
+      "variation": 0,
+      "pass_ordinal": 2,
+      "family": 1,
+      "ordinal": 27,
+      "program": "PS_DirectionalWithMask_9f84baa0_Wrapped",
+      "key": "734c34ed9656097d"
+    }
+  ],
+  "references": [
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\rdna2.pdf",
+      "sha256": "22aec03f2706dba2e148ffde1f3a25d5cdd42c71a96f95240aeb48d995d44795",
+      "spans": [
+        "printed pp13-14 (EXEC)",
+        "pp22-25 (launch state)",
+        "pp69-78 (MIMG, sampler)",
+        "pp111-112 (WQM)",
+        "pp219-221 (opcode list omits0xa0)"
+      ],
+      "url": "https://gpuopen.com/download/rdna2-shader-instruction-set-architecture.pdf"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\gfx10_sq_ko_reg.h",
+      "sha256": "a7c82aa24c458c45c47a249bd176bf4f18205da3f48d4ffae3b9e349c08e9129",
+      "spans": [
+        "497-563"
+      ],
+      "url": "https://github.com/GPUOpen-Drivers/pal/blob/c5e800072a32f68b6ccc4422936d96167c6e0728/src/core/hw/gfxip/gfx9/chip/gfx10_sq_ko_reg.h#L497-L563"
+    },
+    {
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Extracted\\2026.10-GDKX-MarkdownDocsOnly\\tools\\tools-console\\shadercompiler\\dxc-xbox-intrinsics.md",
+      "sha256": "58187b58e3e7c635e66bff8376d185166c409d6ff7134e29c175255699596a80",
+      "spans": [
+        "1048-1056",
+        "1662-1688"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Extracted\\2026.10-GDKX-MarkdownDocsOnly\\tools\\tools-console\\shadercompiler\\dxc-xbox-extensions.md",
+      "sha256": "e230e1b832657209b0235f703f9194004eb97af7dd0e0f6e484a07eabd0ff004",
+      "spans": [
+        "153-158"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Extracted\\2026.10-GDKX-ExtractedforBuildSystems\\Microsoft GDK\\261000\\xbox\\include\\gen9\\d3d12_xs.h",
+      "sha256": "48571f6a8e71386331c51c9afb19fc25bd272c0fd902edf47b9ecc01297f725a",
+      "spans": [
+        "16184-16293 (sampler API; not a PS5 opcode definition)"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\shaders.adoc",
+      "sha256": "fa3d193ac196640eb4772fd2274a385c9de55b3cd64772730a7fe23ed80b9b84",
+      "spans": [
+        "3839-3913"
+      ],
+      "url": "https://github.com/KhronosGroup/Vulkan-Docs/blob/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/shaders.adoc#L3839-L3913"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\textures.adoc",
+      "sha256": "c2e835cae37aeccf75bb688ba73351a6ef453c6fcb974065eea0187c8a8c5aec",
+      "spans": [
+        "1347-1402"
+      ],
+      "url": "https://github.com/KhronosGroup/Vulkan-Docs/blob/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/textures.adoc#L1347-L1402"
+    }
+  ],
+  "implementation_sources": [
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-shader\\src\\mem\\model.rs",
+      "sha256": "5afe0ae0a5cb3ae3eaf8a99b3e6c3671db8c7ab230419f6e03634aabbeebd703",
+      "spans": [
+        "659-661: explicitly UNVERIFIED for gfx1013"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-shader\\src\\mem\\compute_lod.rs",
+      "sha256": "43540859a0ceada93bd302ac5614e043e72d7da7e1c184edf300f6129612feb9",
+      "spans": [
+        "1-30: internal coarse-pair claim, not primary evidence"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-shader\\src\\exec\\plan.rs",
+      "sha256": "0734d73bf745409856882ba16df3a6cce224151ddae7d2b6eaf6f6822c836eca",
+      "spans": [
+        "1519-1580: quad loop proof"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-shader\\src\\ctx.rs",
+      "sha256": "aa7c7fbc1d5b43eb1b667d195c18026011c1eccfbd8cc7754ef9b8984d777faa",
+      "spans": [
+        "475-527: parked lane scheduling"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-shader\\src\\mem\\spirv.rs",
+      "sha256": "3b5619c40314f336ff4ed16590a20519c2d6eeb7c781e0528f3005fbdabd55ac",
+      "spans": [
+        "1270-1364: quad samples"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-effects\\src\\startup_effect_readiness.rs",
+      "sha256": "e0bb2b92698085fa3702bc37b53c5e986c53ab2710ad766191737794e4dd864a",
+      "spans": [
+        "479-481: context table parser"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-shader\\src\\io.rs",
+      "sha256": "6f0bb0173fabd2f50d8eccb2c450bf9d7304a732a2b9d97d05d5279fbc54c40d",
+      "spans": [
+        "153-164",
+        "489-497: PS input layout"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\skylinevice-arena-host\\src\\post\\native_post\\diagnosis\\extract_stages.py",
+      "sha256": "13f4308ad00b1d454463018dc3dc786ac566b523ca5911032de5563aeb7a5afa",
+      "spans": [
+        "1-20"
+      ],
+      "url": null
+    }
+  ],
+  "disassembly": {
+    "path": "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\isa\\BlurFilters-1-27.txt",
+    "sha256": "e85b43cf78b0248d31f3c27ab58efcdbdac2907b1b77f80e477cc7a7f3a87c2a",
+    "spans": [
+      "1-108: inherited parent disassembly; not re-decoded by collector"
+    ],
+    "url": null,
+    "producer_source": {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\crates\\sv-shader\\src\\bin\\disasm.rs",
+      "sha256": "4529cff654d0a82340b98742f3eb961730811a7295fa94c908b04677aff8c298",
+      "spans": [
+        "whole file: formatter, including misleading dpp249 label"
+      ],
+      "url": null
+    },
+    "pc_ledger_independently_decoded_by_collector": false,
+    "opcode_0xa0_layout": "base-op decoder interpretation; primary PS5 operand-count/layout proof missing"
+  },
+  "research_material": [
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\rdna2.txt",
+      "sha256": "8e0892ee784a4da4d99d904a54366f85a56622777d2c64af862170e5cea5c3a3",
+      "spans": [
+        "pypdf7.3.1 extraction; V_MIN_F32 lines5160-5178; SDWA11139-11181"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\gfx9Device.cpp",
+      "sha256": "577e618c48b3266183247d1f07c534033bdccf36dd23d65a1004364c229409f2",
+      "spans": [
+        "5069 onward: inspected sampler builder, not PS5 opcode evidence"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\pal-tree.json",
+      "sha256": "b00a7737033b2c2205028775c6857ac057c14786e4236748f29daabd8e778299",
+      "spans": [
+        "download discovery only; dev-tree identity not used to pin source"
+      ],
+      "url": null
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\VK_KHR_shader_quad_control.adoc",
+      "sha256": "1973215a776028759ff79e2baaa6019a8bd18422d25bb0a3de62bd94baf90b02",
+      "spans": [
+        "whole extension history; source semantics not established"
+      ],
+      "url": null
+    }
+  ],
+  "collector_checks": "archive, stage header/code and cited primary-reference pins checked; source files/research extras hashed only",
+  "conditional_table": "symbolic enumeration, not derived from source bytes; candidate PS5 address layout/pairing/lane order unproved",
+  "native_implementation_changed": false,
+  "gpu_executed": false,
+  "tests_executed": false,
+  "source_pairing_proven": false,
+  "ps5_adjust_semantics_proven": false,
+  "prerequisite": "t_0570989b"
+}

@@ -1,0 +1,854 @@
+{
+  "schema_version": 1,
+  "task": "t_e41483b0",
+  "status": "INCOMPLETE_PS5_CONTRACT_SL00_STRUCTURE_JOINED_SEMANTICS_PENDING",
+  "shader_acceptance": false,
+  "source_pairing_proven": false,
+  "ps5_adjust_semantics_proven": false,
+  "source_only_independence_proven": false,
+  "integration_manifest_sha256": "749130d3c1c5265c1a3ea495fefe84ece2c25d0c5ba772b7211b92de3da226b1",
+  "inputs": [
+    {
+      "role": "public",
+      "commit": "e7e88fdeb44ebb69a052645da58618ceb4622b00",
+      "verified_blobs": 8,
+      "contract_document": "contract.json",
+      "contract_sha256": "03faa004405fe16eceb598644beb2b994bffac4a94630ba0aab9a05546291853"
+    },
+    {
+      "role": "local",
+      "commit": "ecff1b541f4d98407b428a1be17be716118fe311",
+      "verified_blobs": 10,
+      "contract_document": "contract.json",
+      "contract_sha256": "66c4c28ed284410b6cf62d7ca06e176069cd7f43af2535d19215db472b200111"
+    },
+    {
+      "role": "mechanism",
+      "commit": "51a953848fea98680bcf7cf6b1f06ab7a9a885b3",
+      "verified_blobs": 8,
+      "contract_document": "contract.json",
+      "contract_sha256": "103e49c07eefc943d5efdfa5a4938612f0fc9623de6782f7b1a2a34f0dd52bfe"
+    },
+    {
+      "role": "source",
+      "commit": "676dc2f4e9cc359a54f6fe8b18eb61ace13251d8",
+      "verified_blobs": 9,
+      "contract_document": "contract.json",
+      "contract_sha256": "c6998f0e21a8e991e49a300597bb38c8fef4eb4fe6972dbe1efc4b80b440e090"
+    },
+    {
+      "role": "mask",
+      "commit": "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35",
+      "verified_blobs": 5,
+      "contract_document": "contract.json",
+      "contract_sha256": "4d9d5651841a09f93beee5f1147c099e60d23fade5389e44b733581b6a759408"
+    },
+    {
+      "role": "origin",
+      "commit": "ff59c7bb952d9fc5b1df2ed124e3ed07008fab9b",
+      "verified_blobs": 4,
+      "contract_document": "metadata-receipt.json",
+      "contract_sha256": "b2dc9a4450b8ff2f9a229dda26b072a1a0cc44c6af01b76ea28439193b50cc8c"
+    },
+    {
+      "role": "decoder",
+      "commit": "dc4c4ea2ad27fa610a5bdb1053b99bbd05a25a72",
+      "verified_blobs": 12,
+      "contract_document": "contract.json",
+      "contract_sha256": "8f2f64f1a2e208624dd6843b5f3b55e45fc1244df374b0acf567003fdc29a35a"
+    }
+  ],
+  "verifier_code_sha256": {
+    "integrate.py": "1e95b5e4162380c26867a264b57685ebce7635f8c2bc0c3d7d5059089949ea60",
+    "sl00_join.py": "54242f12a3e6da45377bed2c4494591f9ef81d105d843f83d1ebf7461ce4fbdf"
+  },
+  "verified_git_blobs": 56,
+  "internal_reference_hashes": {
+    "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+    "local:inventory.json": "1fec3118c7502fe20e766b6cba789952982a0b6c46e7aea15a1aec0a11da11f2",
+    "local:binary/static-receipt.json": "9cd929bd9e0baba5a37272088b58821e9ab7d52436377b31d30712a268b0d3f8",
+    "local:binary/README.md": "2b45943822525397ccd37fbd203771fb580bebde4d2bef04e183a052f372cc4a",
+    "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/provenance.json": "24d2ced18074f407aa944717ef6b6817a55a9879cb51cfff2ecab5329f08131a",
+    "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/README.md": "4582986e1afacb0007c1b1c2319a9039d285c2ec1a8c2a9d5285ad97fa9b396b"
+  },
+  "evidence_reference_counts": {
+    "internal_reference_occurrences_verified": 26,
+    "url_reference_occurrences_not_replayed": 62,
+    "local_artifact_reference_occurrences_verified": 5
+  },
+  "fact_status_counts": {
+    "public": [
+      {
+        "status": "inferred",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": false,
+        "count": 15
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "unknown",
+        "applies_to_ps5": true,
+        "count": 3
+      }
+    ],
+    "local": [
+      {
+        "status": "inferred",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": false,
+        "count": 6
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "unknown",
+        "applies_to_ps5": true,
+        "count": 1
+      }
+    ],
+    "mechanism": [
+      {
+        "status": "inferred",
+        "applies_to_ps5": false,
+        "count": 1
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": false,
+        "count": 10
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": true,
+        "count": 3
+      },
+      {
+        "status": "unknown",
+        "applies_to_ps5": false,
+        "count": 8
+      }
+    ],
+    "source": {
+      "scope": "No fact ledger in this schema; source content pinned by blob hash only."
+    },
+    "mask": {
+      "scope": "No fact ledger in this schema; source content pinned by blob hash only."
+    },
+    "decoder": {
+      "scope": "No fact ledger in this schema; source content pinned by blob hash only."
+    }
+  },
+  "conditional_components": {
+    "rows": 512,
+    "models": {
+      "coarse-comparison": 256,
+      "fine-comparison": 256
+    },
+    "zero_trip_excluded": 296,
+    "not_excluded": 216,
+    "parked_snapshot_rows_verified": 233,
+    "table_sha256": "df22556acb82ea3fe58d4a1f606f10f7ee6fd373756b22f498a541af9edcc342",
+    "source_pairing_not_proved": true,
+    "not_excluded_is_not_reachability": true
+  },
+  "current_local_artifacts": [
+    {
+      "relative_to_GXDK": "bin/Scarlett/dxcompiler_xs.dll",
+      "sha256": "61fffff7b69a28dd152c876681c8f2afc426af596569494f5c954544537dd899",
+      "bytes": 18594616
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/dxcompiler_xs.dll",
+      "sha256": "740ce0a689c9622c74c178b40f657a0d96803638627fcd03c2f23aabd344f260",
+      "bytes": 18597176
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/dxcompiler_xs.pdb",
+      "sha256": "1fee9f9a46b72ba5068fd83e48e55858c7cf7a2bd40a06dfddd27c39a289949d",
+      "bytes": 211619840
+    },
+    {
+      "relative_to_GXDK": "toolKit/symbols/Scarlett/dxcompiler_xs.pdb",
+      "sha256": "332a3196bcac41732bb2b89432a9138d1edd0dfc60662567d7faec2a1ff6b06d",
+      "bytes": 211349504
+    },
+    {
+      "relative_to_GXDK": "bin/Scarlett/xbsc_xs.dll",
+      "sha256": "c89bacb11863b38267a527093037dec39a125ec88c67fd37ada7c3a0adfd3585",
+      "bytes": 16802144
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/xbsc_xs.dll",
+      "sha256": "c9bda76bf7aa3fdc967b9f4a3bb02ef3469838cacad173d4d1822a5e0b8fc4b7",
+      "bytes": 4000536
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/xbsc_xs.pdb",
+      "sha256": "1bd813bfb6e45629fc8ff281fb48e75257848f1250ab6031103c40208866f240",
+      "bytes": 47501312
+    },
+    {
+      "relative_to_GXDK": "toolKit/symbols/Scarlett/xbsc_xs.pdb",
+      "sha256": "b7f73b3b31f4788a26ae5a37a6c4d066f07ce82b09558053a2ebc96baee77f73",
+      "bytes": 51294208
+    },
+    {
+      "relative_to_GXDK": "bin/Scarlett/newbe_xs.dll",
+      "sha256": "fd286945bca84385303b47115e89f4e754443da45c876bd464061fa3b813be84",
+      "bytes": 26851168
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/newbe_xs.dll",
+      "sha256": "bfea77e52b386c884cfe390044e14bdbd431b2cde48df670a00654ba3a89a2f6",
+      "bytes": 26853216
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/newbe_xs.pdb",
+      "sha256": "39c3730e8dd2ad79f3802d1acc9fac0333edd342ef5f30e284f69c06d474afc4",
+      "bytes": 262893568
+    },
+    {
+      "relative_to_GXDK": "toolKit/symbols/Scarlett/newbe_xs.pdb",
+      "sha256": "9effe3088a48ebe982ac1138eebc2d2c26ca6ed1b5deb838311504bf1e79c65f",
+      "bytes": 262582272
+    }
+  ],
+  "current_source_archive": {
+    "path": "F:/GTAVIPS5/shaders.rpf",
+    "bytes": 246563760,
+    "sha256": "c580dff0b45d139e147196f571cb6c103cc824c9320b5f154a774d14e7f0e788"
+  },
+  "remaining_gap_routes": {
+    "PS27-A0-OPERAND-CONTRACT": [
+      {
+        "role": "public",
+        "status": "listed_unresolved_without_status_field"
+      }
+    ],
+    "PS27-PARTIAL-EXEC-LANE-PAIRING": [
+      {
+        "role": "public",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "mechanism",
+        "status": "open"
+      },
+      {
+        "role": "source",
+        "status": "open_blocking"
+      }
+    ],
+    "PS27-A-DISABLED-UNDEFINED-GRADIENT": [
+      {
+        "role": "public",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "mechanism",
+        "status": "open"
+      },
+      {
+        "role": "source",
+        "status": "open_blocking"
+      }
+    ],
+    "PS5-A0-AUTHORITY-BRIDGE": [
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      }
+    ],
+    "ENABLE-MATRIX-PACKING": [
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      }
+    ],
+    "PS5-APPLICATION": [
+      {
+        "role": "mechanism",
+        "status": "open"
+      }
+    ],
+    "CONFIG8-ALL-SOURCE-RANGES": [
+      {
+        "role": "source",
+        "status": "partial_not_acceptance"
+      }
+    ],
+    "CONFIG8-QUAD-UNIFORM-MASK": [
+      {
+        "role": "source",
+        "status": "not_established"
+      }
+    ]
+  },
+  "mask_delivery": {
+    "quad_uniformity": "unknown",
+    "counterexample": "OPEN",
+    "routes": [
+      {
+        "mode": 0,
+        "excluded_kinds": [
+          2,
+          3,
+          5
+        ],
+        "conditional_kinds": [
+          4
+        ],
+        "unknown_generation_kinds": [
+          4
+        ]
+      },
+      {
+        "mode": 1,
+        "excluded_kinds": [
+          3
+        ],
+        "conditional_kinds": [
+          2,
+          4,
+          5
+        ],
+        "unknown_generation_kinds": [
+          2,
+          4,
+          5
+        ]
+      },
+      {
+        "mode": 2,
+        "excluded_kinds": [
+          4
+        ],
+        "conditional_kinds": [
+          2,
+          3,
+          5
+        ],
+        "unknown_generation_kinds": [
+          2,
+          3,
+          5
+        ]
+      },
+      {
+        "mode": 4,
+        "excluded_kinds": [
+          3,
+          4,
+          5
+        ],
+        "conditional_kinds": [
+          2
+        ],
+        "unknown_generation_kinds": [
+          2
+        ]
+      },
+      {
+        "mode": 6,
+        "excluded_kinds": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "conditional_kinds": [],
+        "unknown_generation_kinds": []
+      }
+    ],
+    "writers": [
+      "composite",
+      "copy-entity-mask",
+      "forwarded-input-unknown",
+      "later-entity-pair",
+      "noise",
+      "ordered-ui-alias",
+      "prior-generation-unknown",
+      "scene-phase60"
+    ],
+    "source_receipt_sha256": "03d4d558041afa935f43681cddb1e6f271d593a19b991ae5dc35d9e4fbdee554",
+    "replay_scope": "Committed source receipt identities and status/route aggregation only; no new CPU decode, coverage, last-generation or shader simulation proof"
+  },
+  "compilation_origin_delivery": {
+    "statuses": {
+      "compiler_origin": "footer_tag_and_revision_candidate_observed_executable_and_release_unknown",
+      "derivative_adjust_bypass": "open",
+      "derivative_adjust_matrix_packing": "open",
+      "derivative_pairing": "open",
+      "elf_embedded_shader_cohort": "not_examined",
+      "evidence_delivery": "bounded_structural_parse_with_opaque_spans",
+      "full_quad_refusal": "unchanged",
+      "shader_acceptance": false,
+      "sl00_body_schema": "open_bounded_opaque",
+      "source_debug_ir": "not_established_and_not_proven_stripped",
+      "source_operation_sample_0x1d0": "machine_encoding_pinned_source_operation_unknown",
+      "target_compiler_bridge": "open",
+      "undef_refinement_preserving_defined_parked_components": "open_defined_parked_components_must_be_retained"
+    },
+    "selected_stage_spans_rehashed": {
+      "PS27": {
+        "agc_header": {
+          "range": [
+            "0x315cd39",
+            "0x315ce99"
+          ],
+          "bytes": 352,
+          "sha256": "99db6f837a0d06090917e056fc63981c9d6ec538eb2fbeaeb9cd741bfa167d36"
+        },
+        "code_field": {
+          "range": [
+            "0x315ce99",
+            "0x315d209"
+          ],
+          "bytes": 880,
+          "sha256": "ee7d61823a0780a126fb44f085dac11a54ab73cd3a8ffdfe5c8eb3c2e667a34c"
+        },
+        "isa": {
+          "range": [
+            "0x315ce99",
+            "0x315d0e9"
+          ],
+          "bytes": 592,
+          "sha256": "35e9218be4c911486bcfd0519c16a55e15a541d5e3cce235680fce1cfa2c4425"
+        },
+        "sl00": {
+          "bytes": 229,
+          "range": [
+            "0x315d0e9",
+            "0x315d1ce"
+          ],
+          "sha256": "9a00d26aa985490bb92c6bc6e3fe2ceac951ea06cde348647cea3d34dc453941",
+          "word4_unassigned": 201,
+          "word8_physical_length": 229,
+          "wordc_unassigned": "0x0",
+          "decoded_schema": null
+        }
+      },
+      "VS3": {
+        "agc_header": {
+          "range": [
+            "0x48c21",
+            "0x48d89"
+          ],
+          "bytes": 360,
+          "sha256": "b202bad3d7fcb9c7f6be96f5193427e385acba4d62c90186fb474aa1cd1aca10"
+        },
+        "code_field": {
+          "range": [
+            "0x48d89",
+            "0x48ed9"
+          ],
+          "bytes": 336,
+          "sha256": "73847f6567f3b346d1625b72138c553c45779b7fed6f70f74a0eb761eb75ff33"
+        },
+        "isa": {
+          "range": [
+            "0x48d89",
+            "0x48e39"
+          ],
+          "bytes": 176,
+          "sha256": "fb45f0a942d748b48893f22b4303890485e91d41f5f53737161267b8c309db3d"
+        },
+        "sl00": {
+          "bytes": 106,
+          "range": [
+            "0x48e39",
+            "0x48ea3"
+          ],
+          "sha256": "a5d5865b5354e450ae2418dfbb3fd6d717d6e5e13530e4dc9dec9cf69dcdaf65",
+          "word4_unassigned": 80,
+          "word8_physical_length": 106,
+          "wordc_unassigned": "0x0",
+          "decoded_schema": null
+        }
+      }
+    },
+    "transitive_git_pins_verified": {
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/skylinevice-bvh-convert/src/container_rpf9.rs": {
+        "bytes": 9661,
+        "sha256": "68d2a5f90295663572193fb06848d7aeb22649ea76f3e73ae35a11e1016a8d00"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-effects/src/startup_effect_db.rs": {
+        "bytes": 26700,
+        "sha256": "2df39de5f645900678c53f5e0645b3706bfb4081276fb2a459ffcc44c6772667"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-effects/src/startup_effect_readiness.rs": {
+        "bytes": 30169,
+        "sha256": "f758dbcad3ec99240e4b9eb045fa009fe66a0a9af31cd4da0ee943b8e8a44001"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-shader/src/io.rs": {
+        "bytes": 30733,
+        "sha256": "6f0bb0173fabd2f50d8eccb2c450bf9d7304a732a2b9d97d05d5279fbc54c40d"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-shader/src/mem/model.rs": {
+        "bytes": 58914,
+        "sha256": "5afe0ae0a5cb3ae3eaf8a99b3e6c3671db8c7ab230419f6e03634aabbeebd703"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/engine/ps5-shaders.md": {
+        "bytes": 8447,
+        "sha256": "e33259ad9896a6a2271b09f61fde9567d273bc48a179ff358215793d0757153a"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-full-fxdb-catalog.md": {
+        "bytes": 6688,
+        "sha256": "484921474097113699e1ca7981aa83d008b96d8f63357ffcdf92d7d16752cb08"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-full-fxdb-mounted-io.md": {
+        "bytes": 3186,
+        "sha256": "1b9af3e67eb933f296b8ede9798dd79bf59fde47f91ded5be04f4231e9380a19"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-native-effect-db.md": {
+        "bytes": 11008,
+        "sha256": "d65844581602ee9154ed12b33609a4b8760f1ba50b98a52d7c78c2bb6049a56a"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-native-streaming-fxdb.md": {
+        "bytes": 3933,
+        "sha256": "0b2d86eadc8e72e25d3c67ad755181ddc5b4c966fc6522a10a79f0e8ed1855c6"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:third_party/KytyPS5/src/graphics/shader/shader.cpp": {
+        "bytes": 38686,
+        "sha256": "22e22e3056699a6b10f6e8139d981602acd370657fe4b627906995870feda693"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:tools/census/r30_w4_programs.py": {
+        "bytes": 7221,
+        "sha256": "b0530f6c49dc1a41e29f6fcf72962aa8c6519f4e8610e9c0d884babb07578e84"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:tools/shader/extract_inventory.py": {
+        "bytes": 5738,
+        "sha256": "a457449439596fc5082f21019573265fe2010b96332e503781f5f1351c32ed0f"
+      },
+      "aead884f90889aa066709efbd8a4b988aec0ea83:crates/sv-shader/evidence/ps27-derivative/INTEGRATION.md": {
+        "bytes": 10870,
+        "sha256": "6d2211e959f57cbba15bd27b396f7f71b776c624f347be439f430635053b27b4"
+      },
+      "aead884f90889aa066709efbd8a4b988aec0ea83:crates/sv-shader/evidence/ps27-derivative/README.md": {
+        "bytes": 22086,
+        "sha256": "78a6e8c6f51194a5d5ff32ac3b47b0f3a55970ede856698518c2f70fd162746b"
+      },
+      "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35:crates/sv-shader/evidence/ps27-mask-producers/README.md": {
+        "bytes": 18768,
+        "sha256": "f7284e6d2e8c0ba02ffbaa05ae686fa529e43b9d5e3300f750e25d26ce89820e"
+      },
+      "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35:crates/sv-shader/evidence/ps27-mask-producers/contract.json": {
+        "bytes": 13544,
+        "sha256": "4d9d5651841a09f93beee5f1147c099e60d23fade5389e44b733581b6a759408"
+      },
+      "ecff1b541f4d98407b428a1be17be716118fe311:crates/sv-shader/evidence/ps27-local-toolchain/README.md": {
+        "bytes": 9182,
+        "sha256": "9a07348a0b5942cb2c732a02b5247b18f3a93bcd7b068156b53549669a3b7189"
+      }
+    },
+    "catalog_findings_not_reparsed_here": {
+      "stages": 18272,
+      "effects": 934,
+      "banks": [
+        {
+          "filename": "sga_ps5_final.fxdb",
+          "stages": 17331,
+          "effects": 912
+        },
+        {
+          "filename": "sga_ps5_final_init.fxdb",
+          "stages": 941,
+          "effects": 22
+        }
+      ]
+    },
+    "not_replayed": [
+      "AGC decoded field values and relative tables",
+      "ELF loader anchor spans",
+      "local pseudocode export hashes",
+      "complete catalog parse",
+      "source semantics"
+    ],
+    "original_elf_new_decoder_lead": {
+      "path": "D:/SkylineVice/_decomp/ps5-retail/eboot.elf",
+      "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+      "bytes": 195233998,
+      "raw_hit_counts": {
+        "sl00": 725,
+        "barefoot": 725
+      },
+      "first_raw_file_offsets": {
+        "sl00": [
+          "0xa4200c0",
+          "0xa420230",
+          "0xa420400",
+          "0xa420540",
+          "0xa420650",
+          "0xa420820",
+          "0xa420920",
+          "0xa420a30"
+        ],
+        "barefoot": [
+          "0xa420160",
+          "0xa4202c0",
+          "0xa4204a0",
+          "0xa4205d0",
+          "0xa420710",
+          "0xa4208d0",
+          "0xa4209d0",
+          "0xa420ae0"
+        ]
+      },
+      "interpretation": "Unframed marker hits only; not a source/IR or reader identification"
+    },
+    "replay_scope": "New immutable blobs/transitive Git pins, original ELF identity and raw marker hits, actual selected archive spans only; no new metadata schema or source-intrinsic proof"
+  },
+  "sl00_decoder_delivery": {
+    "status": "STRUCTURAL_JOIN_ONLY_SEMANTIC_CONTRACT_OPEN",
+    "shader_acceptance": false,
+    "manifest_sha256": "c6d08ffb632644eb4a135d1516fdad8376ef8a912ba8e0c1023b7bd3d3705c88",
+    "manifest_driven_records_verified": 18909,
+    "counts": {
+      "elf_toolkit_direct_create": 62,
+      "elf_toolkit_relocated_pair": 515,
+      "elf_embedded_sgaProg": 148,
+      "archive_sgd5_stage": 18184
+    },
+    "cohorts": [
+      {
+        "family": 11000,
+        "build": 493,
+        "records": 56
+      },
+      {
+        "family": 12000,
+        "build": 376,
+        "records": 62
+      },
+      {
+        "family": 12000,
+        "build": 397,
+        "records": 18662
+      },
+      {
+        "family": 13000,
+        "build": 260,
+        "records": 129
+      }
+    ],
+    "selected_reparsed_regions": {
+      "VS3": {
+        "regions": {
+          "schema_table": {
+            "range": [
+              "0x48e49",
+              "0x48e71"
+            ],
+            "bytes": 40,
+            "sha256": "fbd86637594fc537847373c6af5b674298dac72583dbba13737c5899951d0196"
+          },
+          "packed_candidate": {
+            "range": [
+              "0x48e71",
+              "0x48e85"
+            ],
+            "bytes": 20,
+            "sha256": "92af03c53845e4c624ddfc981020fca82df66d38070c86a45885abca77f083b6"
+          },
+          "opaque_middle": {
+            "range": [
+              "0x48e85",
+              "0x48e89"
+            ],
+            "bytes": 4,
+            "sha256": "16cf6233f334e69126501216674cf828983b7d2601e04c49a3eaa56959d73db5"
+          },
+          "root": {
+            "range": [
+              "0x48e89",
+              "0x48ea3"
+            ],
+            "bytes": 26,
+            "sha256": "b17d649b4ce997eb70cae730e592130a2a6f16b26304dbb85bc0d74d702ca394"
+          }
+        },
+        "root_values": [
+          16,
+          78,
+          0,
+          0,
+          76,
+          1,
+          14,
+          12000,
+          397,
+          2,
+          56,
+          20,
+          134217728,
+          32,
+          378895742,
+          1,
+          1
+        ],
+        "semantic_interpretation": "unassigned_not_source_or_PC_proof"
+      },
+      "PS27": {
+        "regions": {
+          "schema_table": {
+            "range": [
+              "0x315d0f9",
+              "0x315d14c"
+            ],
+            "bytes": 83,
+            "sha256": "b36f755438d500f1c706090bbf3878643653d7e2511c566fd1df2c054b4b3bc4"
+          },
+          "packed_candidate": {
+            "range": [
+              "0x315d14c",
+              "0x315d16e"
+            ],
+            "bytes": 34,
+            "sha256": "44fa5e94c12ad91e2975fd24e052d9155bf741206f22c492e3af92534f7319a5"
+          },
+          "opaque_middle": {
+            "range": [
+              "0x315d16e",
+              "0x315d1b2"
+            ],
+            "bytes": 68,
+            "sha256": "06cd09742fa3031b3fcb7ff2536577b9d0de5161b00c6715c3bdfff5f210cd3f"
+          },
+          "root": {
+            "range": [
+              "0x315d1b2",
+              "0x315d1ce"
+            ],
+            "bytes": 28,
+            "sha256": "729365746c78739edc7e78de18ae0a4e42e09a928b04b44a41ff57e0f2d53e16"
+          }
+        },
+        "root_values": [
+          35,
+          198,
+          1,
+          192,
+          1,
+          14,
+          12000,
+          397,
+          1,
+          99,
+          34,
+          2281702784,
+          32,
+          378895742,
+          1,
+          1
+        ],
+        "semantic_interpretation": "unassigned_not_source_or_PC_proof"
+      }
+    },
+    "preserved_proof_status": {
+      "declared_elf_program_framing": "proved_on_pinned_input",
+      "toolkit_direct_call_pairs": "62_unique_headers_observed",
+      "toolkit_other_pairs": "515_unique_DT_RELA_adjacent_pointer_pairs_not_reader_xrefs",
+      "sl00_numeric_suffix_header_footer_correlations": "observed_on_18909_records",
+      "field_list_grammar": "inferred_cross_cohort_not_unique_semantic_schema",
+      "field_list_numeric_ids_and_forms": "unknown",
+      "packed_region_bit_grammar": "unknown",
+      "middle_record_grammar": "unknown",
+      "actual_metadata_reader_writer": "not_identified",
+      "metadata_scope_resource_link_liveness": "unknown_not_proved_exclusive",
+      "PC_mapping": "unknown",
+      "liveness_mapping": "unknown",
+      "register_mapping": "unknown",
+      "source_location_mapping": "unknown",
+      "retained_source_or_IR": "not_established_and_not_proved_stripped",
+      "original_sample_0x1d0_intrinsic": "unknown",
+      "initial_v6_v7_domain": "unknown",
+      "never_written_value_consistency": "unknown",
+      "PS5_A0_authority_bridge": "unknown",
+      "derivative_partner_order": "unknown",
+      "adjust_disabled_path": "unknown",
+      "adjust_matrix_packing": "unknown",
+      "adjust_nonfinite_behavior": "unknown",
+      "source_pair_ordering": "independent_unclosed_obligation"
+    },
+    "next_parser_lead": {
+      "PS27_middle_archive_range": [
+        "0x315d16e",
+        "0x315d1b2"
+      ],
+      "VS3_middle_archive_range": [
+        "0x48e85",
+        "0x48e89"
+      ],
+      "PS27_packed_archive_range": [
+        "0x315d14c",
+        "0x315d16e"
+      ],
+      "VS3_packed_archive_range": [
+        "0x48e71",
+        "0x48e85"
+      ],
+      "method": "Recover middle row/reference grammar against decoded numeric field-list dictionaries; preserve padded base128 tokens. Check whether numeric matches133/138/145 are actual field references and whether root-prefix198/192 or78/76 are offsets; do not assume so. Validate across all four observed family/build cohorts before semantic names.",
+      "new_source_required_to_name_meaning": "real reader/writer or uniquely constrained record/reference semantics; no available loose reader positive in the completed stored-content census"
+    },
+    "not_replayed": [
+      "Complete SGD5 loader walk or independent discovery of manifest records",
+      "45.5GB binary content scan or compressed-container marker assignment",
+      "Unique or authoritative metadata semantic schema",
+      "Texture execution, source/IR retention or absence, shader acceptance"
+    ],
+    "direct_call_name": "62 exact argument/call spans target0x8f68ee0; sceAgcCreateShader name inherited, import/NID name not resolved here",
+    "elf_raw_marker_accounting": "All raw sl00 markers equal manifest-framed ELF record starts; not a new program catalog",
+    "bounded_grammar": "Base128 roots and tag/u8-pair dictionaries remain empirical/nonunique"
+  },
+  "next_prerequisite": {
+    "task": "t_2a9ca32b",
+    "route": "Recover actual sl00 middle-record/packed-reference grammar and source meanings from framed dictionary/record cohorts",
+    "mask_semantic": "0E3738BB",
+    "stage_path": "USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0",
+    "sample_contract": "PS27 key734c34ed9656097d sample_a@0x1d0; initial domain, exact pairing and adjustment semantics remain open",
+    "distinction": "Actual middle/dictionary/packed semantics, not repeated framing, marker/content inventory, codec-negative, colour-mip or mask census",
+    "gate": "Must source-pin recovered field semantics and PS5 applicability; opaque metadata is not proof of source absence or shader acceptance"
+  },
+  "parent_policy_declared_not_replayed": {
+    "existing_fullquad_refusal": true,
+    "parked_coordinates": "last source-written bits",
+    "outer_never_written": "No source-authorized initialization model recovered",
+    "no_fixed_lod": true,
+    "no_zero_seed": true,
+    "no_config8_skip": true
+  },
+  "replay_scope": "Immutable evidence integrity, conditional table arithmetic and local artifact identities only; exact citation spans are pinned, not independently reinterpreted here. URL content, current shader code/refusal behavior and texture execution semantics not replayed or newly established.",
+  "not_executed": [
+    "tests",
+    "builds",
+    "compiler targets",
+    "GPU",
+    "window",
+    "title",
+    "downloaded code"
+  ],
+  "runtime_changed": false
+}
