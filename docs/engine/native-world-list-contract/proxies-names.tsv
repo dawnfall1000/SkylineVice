@@ -33,3 +33,11 @@ va	name	kind	comment
 0634FAB0	ProxyRestorePostDrawState	func	Mixed post-draw reset; fn 0634FAB0..0634FD02 from pooled IDA and ELF.
 07D0F0E0	GeometryEffectMatchesLaneSelection	func	Effect pointer equality against C62C178 lane slot.
 07D0EF30	GeometryIndexInLaneLodMask	func	LOD slot/mask predicate from TLS model/part list and C62C150.
+0673A640	GetProxyResourceExtensionTypeId	func	Leaf mov eax,[C1501D4];ret; RELA 0A1C60F0, constructor06733030 publishes vptr0A1C60E0. Startup0672F852/5C writes ID30. No proxy slot6 identity implied.
+06738BD0	PublishProxyResourceExtensionIdentity	func	Copies full qword source+10 to payload+8; ELF06738BD0..D8. Zero is a real override; lookup028ACFD0 takes first matching type.
+06733030	CreateProxyResourceIdentityExtension	func	Constructs16-byte payload/vptr0A1C60E0 and prepends payload+oldhead node at record+10; sets type presence bit. Preserve existing meaningful name as alias.
+0617AFC0	GetRopeConfigVariantRow	func	Leaf returns1+u8[self+70]; 03820BE0 constructs vptr0A34CE98, RELA+50 selects this getter; consumed0637D224. Constructor zero is not a permanent value.
+07D12110	IsPrimaryDeferredProxyChildEligible	func	Factory063E0F90 publishes0A2603C8; +D8 predicate requires child+18 nonnull,+3C!=2 and !(child+29C&8); consumed0638B2B9. 00D53660 comparison is a different address point.
+07D151E0	HasDeferredProxyChildTypeTwoRecord	func	Factory-joined +D8 eligibility for alternate children; child+18 nonnull,+3C!=2 and matching+70 list record with(+8C&7)==2. Not proof of a draw.
+00CFAB70	CollectDeferredProxyChildRows18C	func	Feeds00CFABB0 with child count/vector+18C/+190; factory063E13A0 publishes0A38AF20; +108 collection operation, not a GPU draw.
+00CFAB30	CollectDeferredProxyChildRows124	func	Feeds00CFABB0 with child count/vector+124/+128; factories063E14E0/063E15F0 publish0A38B6A0/0A38B820; ordered deferred nodes must remain live through replay003E77F0.

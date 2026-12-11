@@ -421,6 +421,16 @@ fn require_mounted_identity(
     image: usize,
     material: &MaterialPlan<Arc<EffectReadiness>>,
 ) -> Result<()> {
+    let (effect_name, effect_ready) =
+        crate::startup_output::startup_row180_passtables::owned_effect_readiness(
+            image,
+            material.effect,
+        )
+        .context("world raster: material effect publication withdrawn")?;
+    ensure!(
+        effect_name == material.name && Arc::ptr_eq(&effect_ready, &material.readiness),
+        "world raster: material effect address/readiness mismatch"
+    );
     let (name, ready, effect, ordinal) =
         crate::startup_output::startup_row180_passtables::native_pass_identity(
             image,
@@ -428,7 +438,8 @@ fn require_mounted_identity(
         )
         .context("world raster: pass publication withdrawn")?;
     ensure!(
-        name == material.name
+        image == material.image
+            && name == material.name
             && Arc::ptr_eq(&ready, &material.readiness)
             && effect == material.effect_ordinal
             && ordinal == material.pass_ordinal,

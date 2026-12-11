@@ -226,14 +226,15 @@ impl OwnedEffect {
         self.entry().ordinal
     }
 
-    /// Join the material plan to this effect's publication. The plan carries the
-    /// effect name, not the image or object address; plan it using this identity's
-    /// image/address before checking the captured readiness and effect row here.
+    /// Join both exact source address and mounted readiness. Two addresses with
+    /// the same name/catalogue do not establish the same binding publication.
     pub(crate) fn validate_material_plan(
         &self,
         plan: &MaterialPlan<Arc<EffectReadiness>>,
     ) -> SelectionResult<()> {
-        if !Arc::ptr_eq(self.readiness(), &plan.readiness)
+        if self.image != plan.image
+            || self.address != plan.effect
+            || !Arc::ptr_eq(self.readiness(), &plan.readiness)
             || self.effect_ordinal() != plan.effect_ordinal
             || !self
                 .readiness
@@ -283,6 +284,12 @@ pub(crate) struct AdmittedProfileKeys {
 }
 
 impl AdmittedProfileKeys {
+    /// The exact effect lease captured with these keys. A caller acquiring the
+    /// row-180 snapshot need not perform an independent address lookup.
+    pub(crate) fn effect(&self) -> &OwnedEffect {
+        &self.effect
+    }
+
     pub(crate) fn admit_at_load(
         effect: OwnedEffect,
         keys: Arc<ProfileKeys>,
@@ -292,7 +299,6 @@ impl AdmittedProfileKeys {
         for (ordinal, technique) in effect.entry().techniques.iter().enumerate() {
             let name = bytes
                 .get(technique.name.clone())
-                .filter(|name| !name.is_empty())
                 .ok_or(SelectorError::InvalidTechniqueName(ordinal))?;
             first_by_hash.entry(name_hash(name)).or_insert(ordinal);
         }
@@ -364,7 +370,15 @@ fn lookup(
     if usize::from(kind) >= PROFILE_COLUMNS {
         return Err(SelectorError::InvalidKind(kind));
     }
-    let key = keys.row(profile)?[usize::from(kind)];
+    // 0851FD64..0851FD8D fills every unregistered load-time row through
+    // 154 with FF. Later registration does not backfill this snapshot: it
+    // remains a legitimate miss and may take the caller's fallback row.
+    let row = match keys.row(profile) {
+        Ok(row) => row,
+        Err(SelectorError::ProfileNotAdmitted { .. }) => return Ok(MISS),
+        Err(error) => return Err(error),
+    };
+    let key = row[usize::from(kind)];
     match first_by_hash.get(&key).copied() {
         None => Ok(MISS),
         Some(i) if i < usize::from(MISS) => Ok(i as u8),

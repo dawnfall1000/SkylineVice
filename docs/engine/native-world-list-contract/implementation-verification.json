@@ -1,0 +1,96 @@
+{
+  "task": "t_ecf3cb67",
+  "status": "blocked-incomplete",
+  "source_revision": "0a9cc928175f8927119e07ea97cce3da80933185",
+  "base_revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "private_target": "D:\\SkylineVice\\.worktrees\\t_ecf3cb67\\target",
+  "compile": {
+    "command": "cargo check -p skylinevice-arena-host --lib --tests",
+    "exit_code": 0,
+    "finished_line": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.36s",
+    "warnings": "Existing repository warnings remain; not warning-free"
+  },
+  "tests": {
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_proxy.rs": {
+      "baseline": 0,
+      "authored_current": 7,
+      "added": 7,
+      "executed": false
+    },
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_select/tests.rs": {
+      "baseline": 16,
+      "authored_current": 17,
+      "added": 1,
+      "executed": false
+    },
+    "crates/skylinevice-arena-host/src/sched/startup_row180_passtables.rs": {
+      "baseline": 6,
+      "authored_current": 8,
+      "added": 2,
+      "executed": false
+    }
+  },
+  "test_attributes_added": 10,
+  "static_audit": {
+    "exit_code": 0,
+    "counts": {
+      "lists.tsv": 10,
+      "proxies.tsv": 26,
+      "techniques.tsv": 20,
+      "names-queue.tsv": 84,
+      "indirects.tsv": 81,
+      "profile-writers.tsv": 737
+    },
+    "e2_address_points": 33,
+    "e2_unique_targets": 26,
+    "elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a"
+  },
+  "installed_live_world_job_sink": false,
+  "mode2_patha_gpu_owner_installed": false,
+  "nonempty_title_preparedworld_submission_verified": false,
+  "profile_admission_timing_proved": false,
+  "tests_executed": false,
+  "gpu_executed": false,
+  "title_boot": false,
+  "gameplay_accepted": false,
+  "canonical_ida_modified": false,
+  "frontiers": [
+    "Original world-effect materialization profile snapshot event vs lazy native retain timing",
+    "Deferred child/outer lifetime and selected outer+188 native replay contract",
+    "Queued job67 and real visibility-mode2/active-PathA output producer-consumer spans/lifetimes"
+  ],
+  "review": "Focused independent Reviewer-Claude; high defect corrected by nonfatal and explicitly sourced admission; FF-tail/empty-name/pointer-check corrections compiled. No second independent post-fix review.",
+  "hotspots": [
+    "crates/skylinevice-arena-host/src/sched/startup_row180_passtables.rs"
+  ],
+  "evidence": {
+    "target\\world-check-gated.log": {
+      "bytes": 286314,
+      "sha256": "2810961b59fccd969a5acd836a9e64584cd4552d0d5a0e6891c622d5873b0a55"
+    },
+    "target\\world-source-audit.json": {
+      "bytes": 1025,
+      "sha256": "079da43993b03df80a54cfa99431c4fd034dd1cca7b78aba568a17d9d2ae340f"
+    },
+    "target\\world-child-factories.txt": {
+      "bytes": 12634,
+      "sha256": "f548799d6861063077df993fb174e674a28e0cc27b8bca22b9d0b57d813fe469"
+    },
+    "target\\world-child-joins.txt": {
+      "bytes": 4728,
+      "sha256": "6ac66ca8f200c5512662a1c277d6ea08e15e3cd9f4c000fd3bdd583e683a927e"
+    },
+    "target\\world-child-publication.txt": {
+      "bytes": 88764,
+      "sha256": "27c56434deecce50bfd51b339e90c6f403ab5e837ec70019efc9b8dd89c8bbe8"
+    },
+    "target\\world-child-constructors.txt": {
+      "bytes": 10389,
+      "sha256": "90da52606726c923d63644850da026671c61fd6371e2bc005ce09da864af82b9"
+    },
+    "target\\world-lifetime-frontier.txt": {
+      "bytes": 2301,
+      "sha256": "3279548d18a0971bc6e8f25ce93496418ade96f81c81fa141bd96983c1b07820"
+    }
+  }
+}

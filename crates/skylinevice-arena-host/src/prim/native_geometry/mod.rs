@@ -53,6 +53,7 @@ pub(crate) mod vk_record;
 pub(crate) mod world_item;
 pub(crate) mod world_list;
 pub(crate) mod world_material;
+pub(crate) mod world_proxy;
 pub(crate) mod world_raster;
 pub(crate) mod world_scissor;
 pub(crate) mod world_select;
