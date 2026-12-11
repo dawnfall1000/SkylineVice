@@ -1,0 +1,41 @@
+{
+  "cpu": [
+    "native_lighting::record::tests::cross_kind_sequence_keeps_compute_after_proxy_and_refuses_omissions",
+    "native_lighting::record::tests::upload_ranges_are_distinct_and_empty_bins_still_publish",
+    "native_lighting::record::tests::reset_count_domains_and_padding_are_not_conflated",
+    "native_lighting::record::tests::resource_span_overflow_foreign_generation_and_usage_refuse",
+    "native_lighting::record::tests::proxy_bucket_selection_keeps_original_order_and_index_roots",
+    "native_lighting::record::tests::selected_incomplete_plan_is_not_successful_skip",
+    "native_lighting::legacy::tests::legacy_chunks_six_vertices_never_one_triangle_per_item",
+    "native_lighting::legacy::tests::three_actual_targets_have_two_distinct_mip_producers",
+    "native_lighting::legacy::tests::required_tail_cannot_be_ignored",
+    "native_lighting::stage_transform::tests::n1_selected_complete_reader_manifest_refuses_unknown_and_admits_native_cs124",
+    "native_lighting::stage_transform::tests::n1_pipeline_identity_is_not_stride_identity",
+    "native_lighting::stage_transform::tests::native_remap_uses_full_range_and_publication_not_heap_index",
+    "native_lighting::stage_transform::tests::selected_stage_digest_sha256_known_answers",
+    "native_lighting::record::uploads::tests::serialize_n1_keeps_numeric34_and_independent_scalar30",
+    "native_lighting::record::tests::infinite_shade_and_transition_clear_are_exclusive_source_branches",
+    "native_lighting::stage_transform::tests::shared_footer_only_admits_checked_uint_x_readers",
+    "native_lighting::stage_transform::cs124_n1::tests::cs124_n1_refuses_unpinned_program_and_preserves_absence_domain",
+    "startup_deferred_tiled_vk::tests::tiled_descriptor_counts_associate_arrays_and_scalars",
+    "startup_deferred_tiled_vk::tests::tiled_descriptor_counts_reject_missing_zero_and_unknown_capacity",
+    "startup_deferred_tiled_vk::tests::tiled_dynamic_source_requires_native_array_detail",
+    "startup_deferred_tiled_vk::tests::tiled_array_count_shape_and_overflow",
+    "startup_deferred_tiled_vk::tests::tiled_static_sampler_params_admit_only_nearest_linear_ranges",
+    "startup_deferred_tiled_vk::tests::tiled_indirect_span_usage_alignment_and_overflow"
+  ],
+  "gpu": [
+    "native_lighting::record::gpu_fixture::selected_laser_prepared_gpu"
+  ],
+  "requires_module_declarations": [
+    "#[path=\"contracts/interface.rs\"] pub mod interface;",
+    "pub(crate) mod stage_transform;",
+    "pub(crate) mod record;",
+    "pub(crate) mod legacy;"
+  ],
+  "worker_tests_run": false,
+  "worker_gpu_run": false,
+  "shader": [
+    "native_lighting::stage_transform::cs124_n1::tests::cs124_original_selected_shader_variants"
+  ]
+}
