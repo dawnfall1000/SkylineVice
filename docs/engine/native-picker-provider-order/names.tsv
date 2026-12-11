@@ -1,0 +1,7 @@
+va	name	kind	comment
+0E639FD0	SharedClassArenaExhaustionDiagnosticLock	global	Role alias only;014A8520 and explicit RIP users lock before INT41,unlock only on resumption. Preserve existing meaningful name;not a picker-only lock.
+0E639FF0	SharedClassArenaDiagnosticLockInitGuard	global	Original libc cxa guard protects initialization of E639FD0. Release precedes diagnostic recursive lock acquisition.
+0E0EF978	PooledCountingSemaphoreInitGuard	global	00E8C1F0 initializes semaphore pool under guest libc guard,release before actual null-timeout wait.
+005D0149	TlsSelectedAllocatorAllocateCall	site	Current fs:-140 selection;fallback E7911A8 only if null. Do not equate every snapshot current with main heap.
+005D01B4	TlsAllocatorFatalPolicyDiagnosticCall	site	Under E0EDBF0 selected allocator+30 then wrapper INT41;mainheap+30 itself INT41 RET.
+0A3D90F8	MainHeapDiagnosticSlotInt41	data	Original RELATIVE cell resolves044960C0;slot+30 of constructor-publishedA3D90C8,not allocation recovery.
