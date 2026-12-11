@@ -163,7 +163,7 @@ fn shadow_plane_existing_binding_retains_external_view_and_ring_bytes() {
     let weak_page = Arc::downgrade(&slice.lease);
     let upload = unsafe { QuadUpload::acquire_existing(slice, 0, 64, view) }.unwrap();
     drop(owner);
-    let binding = upload.binding(ResourcePath::user_data(2, 0x10), 0, &texel()).unwrap();
+    let binding = upload.binding(ResourcePath::user(2, 0x10), 0, &texel()).unwrap();
     drop(upload);
     ring.end_frame(1);
     ring.retire(1);
@@ -180,7 +180,7 @@ fn shadow_plane_fresh_upload_copies_exact_prefix_without_tail_fill_or_empty_allo
     let (mut ring, allocations) = ring();
     assert!(upload_plane_prefix(&mut ring, &[]).is_err());
     assert_eq!(allocations.load(Ordering::SeqCst), 0);
-    let quad = ShadowQuad { planes: [[1.25, -2.5, 3.75, -4.0]; 4] };
+    let quad = ShadowQuad { planes: [[1.25f32.to_bits(), (-2.5f32).to_bits(), 3.75f32.to_bits(), (-4.0f32).to_bits()]; 4] };
     let source = [quad];
     let uploaded = upload_plane_prefix(&mut ring, &source).unwrap();
     assert_eq!(uploaded.range, 64);
