@@ -15,9 +15,17 @@
 //! `PassId`.
 
 pub(crate) mod chain;
+pub(crate) mod compute;
 pub(crate) mod entry;
+pub(crate) mod exposure_owner;
+pub(crate) mod exposure_record;
+pub(crate) mod frame_contract;
+pub(crate) mod producer_state;
 pub(crate) mod table;
 pub(crate) mod temporal;
+
+#[cfg(test)]
+mod producer_regressions;
 
 #[cfg(test)]
 mod tests;
