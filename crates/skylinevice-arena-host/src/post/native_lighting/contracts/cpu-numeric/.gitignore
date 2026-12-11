@@ -1,0 +1,3 @@
+*.obj
+*.rlib
+__pycache__/

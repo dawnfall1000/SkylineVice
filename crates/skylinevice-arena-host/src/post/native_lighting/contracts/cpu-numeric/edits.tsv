@@ -1,0 +1,31 @@
+va	original_bytes	original	replacement
+00C9051D	4881ec98010000	sub rsp, 0x198	sub rsp, 0x1b8 ; mov qword ptr [rbp - 0x1d0], rcx ; vmovups xmm0, xmmword ptr [rcx]
+00C90601	48833d8f96750900	cmp qword ptr [rip + 0x975968f], 0	removed
+00C90609	7431	je 0xc9063c	jmp L_00C9063C
+00C9063C	64488b042500000000	mov rax, qword ptr fs:[0]	removed
+00C906AD	48833de395750900	cmp qword ptr [rip + 0x97595e3], 0	removed
+00C906B9	7431	je 0xc906ec	jmp L_00C906EC
+00C906EC	64488b042500000000	mov rax, qword ptr fs:[0]	removed
+00C90D0A	48833d868f750900	cmp qword ptr [rip + 0x9758f86], 0	removed
+00C90D1F	0f851c1e0000	jne 0xc92b41	jmp L_00C90D25
+00C90D25	64488b042500000000	mov rax, qword ptr fs:[0]	removed
+00C90E92	f20f78f21010	insertq xmm6, xmm2, 0x10, 0x10	push rax ; vmovd eax, xmm2 ; vpinsrw xmm6, xmm6, eax, 1 ; pop rax
+00C9105D	beffffff00	mov esi, 0xffffff	removed
+00C91062	4123730c	and esi, dword ptr [r11 + 0xc]	removed
+00C910D7	09f1	or ecx, esi	removed
+00C91135	894b30	mov dword ptr [rbx + 0x30], ecx	shr ecx, 24 ; mov dword ptr [rbx + 0x30], ecx
+00C912C1	b9ffffff00	mov ecx, 0xffffff	removed
+00C912C6	41234b10	and ecx, dword ptr [r11 + 0x10]	removed
+00C91314	09cf	or edi, ecx	removed
+00C9131E	897b4c	mov dword ptr [rbx + 0x4c], edi	shr edi, 24 ; mov dword ptr [rbx + 0x4c], edi
+00C913F8	488b0df9651e0b	mov rcx, qword ptr [rip + 0xb1e65f9]	vmovshdup xmm3, xmm1 ; vmovaps xmmword ptr [rbp - 0xb0], xmm11 ; jmp L_00C914DE
+00C9158B	09c1	or ecx, eax	removed
+00C915C4	894b60	mov dword ptr [rbx + 0x60], ecx	shr ecx, 24 ; mov dword ptr [rbx + 0x60], ecx
+00C91BE1	48833daf80750900	cmp qword ptr [rip + 0x97580af], 0	removed
+00C91BE9	7427	je 0xc91c12	jmp L_00C91C12
+00C91C12	64488b042500000000	mov rax, qword ptr fs:[0]	removed
+00C91FD8	48833db87c750900	cmp qword ptr [rip + 0x9757cb8], 0	removed
+00C91FE7	0f854c110000	jne 0xc93139	jmp L_00C91FED
+00C91FED	64488b042500000000	mov rax, qword ptr fs:[0]	removed
+00C92274	4881c498010000	add rsp, 0x198	add rsp, 0x1b8
+00C928E5	894f30	mov dword ptr [rdi + 0x30], ecx	rorx ecx, ecx, 24 ; mov dword ptr [rdi + 0x30], ecx
