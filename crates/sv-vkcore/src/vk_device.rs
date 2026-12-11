@@ -82,6 +82,7 @@ pub struct EnabledShaderFeatures {
     descriptor_indexing: DescriptorIndexing,
     mesh_shader: MeshShaderSupport,
     ray_tracing: RayTracingSupport,
+    clip_distance: bool,
 }
 
 /// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
@@ -318,6 +319,27 @@ impl EnabledShaderFeatures {
 
     pub fn mesh_shader_support(self) -> MeshShaderSupport {
         self.mesh_shader
+    }
+
+    /// Whether shaderClipDistance was enabled on this logical device. This is
+    /// captured from the final VkDeviceCreateInfo core mask, not support alone.
+    pub fn shader_clip_distance(self) -> bool {
+        self.clip_distance
+    }
+
+    /// Call for every lowered stage declaring SPIR-V capability 32 (ClipDistance),
+    /// before creating its shader module/pipeline. Stages without that capability
+    /// must not be required to pass this check. Keep existing device-epoch checks:
+    /// an enabled-feature snapshot is valid only for its owning logical device.
+    pub fn check_clip_distance(self) -> Result<()> {
+        ensure!(self.clip_distance,
+            "SPIR-V ClipDistance capability (32) requires enabled shaderClipDistance on this logical device");
+        Ok(())
+    }
+
+    fn with_enabled_core_features(mut self, enabled: &vk::PhysicalDeviceFeatures) -> Self {
+        self.clip_distance = enabled.shader_clip_distance == vk::TRUE;
+        self
     }
 
     pub fn check_explicit_gather_lod(self) -> Result<()> {
@@ -688,7 +710,8 @@ pub fn with_startup_device<T>(
 mod tests {
     use super::{
         EnabledShaderFeatures, MESH_MAX_PARAMS, MeshShaderCaps, MeshShaderSupport, RAY_TRACING_DISABLED_BY_ENV,
-        RayTracingCaps, RayTracingProbe, RayTracingSupport, TITLE_PAGE_BYTES, startup_ranges, vk,
+        RayTracingCaps, RayTracingProbe, RayTracingSupport, TITLE_PAGE_BYTES, negotiate_core_features, startup_ranges,
+        vk,
     };
 
     /// Spec minimum `VkPhysicalDeviceAccelerationStructurePropertiesKHR` values (required limits table).
@@ -766,6 +789,62 @@ mod tests {
     }
 
     #[test]
+    fn clip_distance_negotiation_and_admission_follow_core_support() {
+        for supported in [false, true] {
+            let available = vk::PhysicalDeviceFeatures::default().shader_clip_distance(supported);
+            let core = negotiate_core_features(&available);
+            assert_eq!(core.shader_clip_distance == vk::TRUE, supported);
+            let enabled = EnabledShaderFeatures::default().with_enabled_core_features(&core);
+            assert_eq!(enabled.shader_clip_distance(), supported);
+            assert_eq!(enabled.check_clip_distance().is_ok(), supported);
+            if !supported {
+                let error = enabled.check_clip_distance().unwrap_err().to_string();
+                assert!(error.contains("ClipDistance capability (32)"));
+                assert!(error.contains("enabled shaderClipDistance"));
+            }
+            // Enabling ClipDistance must not accidentally request CullDistance.
+            assert_eq!(core.shader_cull_distance, vk::FALSE);
+        }
+    }
+
+    #[test]
+    fn clip_distance_admission_uses_final_mask_not_reported_support() {
+        let available = vk::PhysicalDeviceFeatures::default().shader_clip_distance(true);
+        let mut core = negotiate_core_features(&available);
+        assert_eq!(core.shader_clip_distance, vk::TRUE);
+        // Model DeviceExtras disabling a supported feature before vkCreateDevice.
+        core.shader_clip_distance = vk::FALSE;
+        let disabled = EnabledShaderFeatures::default().with_enabled_core_features(&core);
+        assert!(!disabled.shader_clip_distance());
+        assert!(disabled.check_clip_distance().is_err());
+        // Replacing an old snapshot with a new device mask must not latch `true`.
+        let old = disabled.with_enabled_core_features(&negotiate_core_features(&available));
+        assert!(old.check_clip_distance().is_ok());
+        assert!(old.with_enabled_core_features(&core).check_clip_distance().is_err());
+        assert!(EnabledShaderFeatures::default().check_clip_distance().is_err());
+    }
+
+    #[test]
+    fn clip_distance_absence_preserves_unrelated_feature_negotiation() {
+        let available = vk::PhysicalDeviceFeatures::default()
+            .depth_clamp(true)
+            .sampler_anisotropy(true)
+            .shader_storage_image_read_without_format(true);
+        let core = negotiate_core_features(&available);
+        assert_eq!(core.shader_clip_distance, vk::FALSE);
+        assert_eq!(core.depth_clamp, vk::TRUE);
+        assert_eq!(core.sampler_anisotropy, vk::TRUE);
+        assert_eq!(core.shader_storage_image_read_without_format, vk::TRUE);
+        // An optional missing ClipDistance feature must not reject device creation
+        // or alter admission of unrelated quad/reconvergence shader stages.
+        let enabled = EnabledShaderFeatures::negotiate(true, vk::TRUE, true, vk::TRUE)
+            .with_enabled_core_features(&core);
+        assert!(enabled.fragment_quad_control());
+        assert!(enabled.maximal_reconvergence());
+        assert!(!enabled.shader_clip_distance());
+    }
+
+    #[test]
     fn rounds_both_banks_and_rejects_overflow_or_overcommit() {
         let page = TITLE_PAGE_BYTES;
         assert_eq!(
@@ -818,6 +897,32 @@ mod tests {
         let features = EnabledShaderFeatures::default();
         assert!(format!("{:#}", features.mesh_shader().unwrap_err()).contains("VK_EXT_mesh_shader"));
     }
+}
+
+/// Opportunistically enable core shader features reported by the physical device.
+/// ClipDistance is not a device-wide requirement: only stages declaring that
+/// capability need it (Vulkan features-shaderClipDistance).
+fn negotiate_core_features(available: &vk::PhysicalDeviceFeatures) -> vk::PhysicalDeviceFeatures {
+    vk::PhysicalDeviceFeatures::default()
+        .depth_clamp(available.depth_clamp != 0)
+        .shader_clip_distance(available.shader_clip_distance == vk::TRUE)
+        .image_cube_array(available.image_cube_array != 0)
+        .texture_compression_bc(available.texture_compression_bc != 0)
+        .shader_storage_image_extended_formats(
+            available.shader_storage_image_extended_formats == vk::TRUE,
+        )
+        .fragment_stores_and_atomics(available.fragment_stores_and_atomics == vk::TRUE)
+        .shader_storage_image_read_without_format(
+            available.shader_storage_image_read_without_format == vk::TRUE,
+        )
+        .shader_storage_image_write_without_format(
+            available.shader_storage_image_write_without_format == vk::TRUE,
+        )
+        .sampler_anisotropy(available.sampler_anisotropy == vk::TRUE)
+        // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
+        .shader_storage_image_array_dynamic_indexing(
+            available.shader_storage_image_array_dynamic_indexing == vk::TRUE,
+        )
 }
 
 unsafe fn try_open_pool<P, F: PresentTimingFeature>(
@@ -989,26 +1094,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             features = features.push_next(&mut mesh);
         }
         instance.get_physical_device_features2(physical, &mut features);
-        let depth_clamp = features.features.depth_clamp != 0;
-        let mut core_features = vk::PhysicalDeviceFeatures::default()
-            .depth_clamp(depth_clamp)
-            .image_cube_array(features.features.image_cube_array != 0)
-            .texture_compression_bc(features.features.texture_compression_bc != 0)
-            .shader_storage_image_extended_formats(
-                features.features.shader_storage_image_extended_formats == vk::TRUE,
-            )
-            .fragment_stores_and_atomics(features.features.fragment_stores_and_atomics == vk::TRUE)
-            .shader_storage_image_read_without_format(
-                features.features.shader_storage_image_read_without_format == vk::TRUE,
-            )
-            .shader_storage_image_write_without_format(
-                features.features.shader_storage_image_write_without_format == vk::TRUE,
-            )
-            .sampler_anisotropy(features.features.sampler_anisotropy == vk::TRUE)
-            // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
-            .shader_storage_image_array_dynamic_indexing(
-                features.features.shader_storage_image_array_dynamic_indexing == vk::TRUE,
-            );
+        let mut core_features = negotiate_core_features(&features.features);
         if relative_present_timing.is_ok() && timing.relative_time() == vk::FALSE {
             relative_present_timing = Err("Vulkan device does not support presentAtRelativeTime");
         }
@@ -1113,7 +1199,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let mut extras = probe(instance, physical, family)?;
         device_extensions.extend(extras.extensions.iter().map(|name| name.as_ptr()));
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
-        let enabled_shader_features = enabled_shader_features.with_enabled_vulkan12(&enabled12);
+        let enabled_shader_features = enabled_shader_features
+            .with_enabled_core_features(&core_features)
+            .with_enabled_vulkan12(&enabled12);
         if ray_enabled {
             device_extensions.extend(accel_extensions.iter().map(|name| name.as_ptr()));
             device_extensions.push(khr::ray_query::NAME.as_ptr());
@@ -1207,12 +1295,13 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     properties.limits.max_sampler_anisotropy,
                 );
                 eprintln!(
-                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}",
+                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}, shaderClipDistance {}",
                     enabled_shader_features.fragment_quad_control(),
                     enabled_shader_features.maximal_reconvergence(),
                     core_features.fragment_stores_and_atomics == vk::TRUE,
                     core_features.shader_storage_image_read_without_format == vk::TRUE,
                     core_features.shader_storage_image_write_without_format == vk::TRUE,
+                    enabled_shader_features.shader_clip_distance(),
                 );
                 match enabled_shader_features.ray_tracing {
                     RayTracingSupport::Enabled(caps) => eprintln!(
