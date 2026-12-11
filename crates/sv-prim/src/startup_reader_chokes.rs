@@ -1336,7 +1336,9 @@ pub(crate) fn use_compute_image(
     let NativeBinding::Image { image, format, dimensions, range, usage, clear, lease, role, .. } = binding else {
         bail!("native buffer used as a compute image");
     };
-    ensure!(!rec.dynamic_rendering, "compute image preparation inside rendering");
+    // `Recording::dynamic_rendering` is the capability flag (every frame recorder sets it);
+    // native passes begin and end their own rendering scope inside one call, so no
+    // scope is open here. Refusing on the flag stopped every compute bind (r443a 0287118D).
     let range = image_access::resolve_range(*range, *dimensions)?;
     ensure!(aspect_of(*format).contains(range.aspect_mask), "compute view has invalid format aspect");
     let selected = image_access::rect(range)?;
