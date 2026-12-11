@@ -656,6 +656,7 @@ impl Image {
             extent: self.extent,
             usage: self.usage,
             range: self.range,
+            dimensions: (1, 1),
             clear: None,
             lease: self.clone(),
         }

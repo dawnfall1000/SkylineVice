@@ -68,6 +68,7 @@ impl TargetRef {
             extent: f.extent,
             usage: f.view_usage,
             range: f.view_range,
+            dimensions: (f.mips, f.layers),
             clear: None,
             lease: self.lease.clone(),
         }

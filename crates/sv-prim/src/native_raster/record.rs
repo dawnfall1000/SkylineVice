@@ -489,6 +489,7 @@ mod tests {
                 layer_count: 1,
                 ..Default::default()
             },
+            dimensions: (1, 1),
             clear: Some([1.0; 4]),
             lease: Arc::new(()),
         }

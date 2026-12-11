@@ -305,6 +305,7 @@ mod tests {
             },
             usage: vk::ImageUsageFlags::COLOR_ATTACHMENT,
             range: vk::ImageSubresourceRange::default(),
+            dimensions: (1, 1),
             clear: None,
             lease: Arc::new(()),
         };

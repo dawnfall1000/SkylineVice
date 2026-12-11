@@ -203,6 +203,7 @@ fn image(usage: vk::ImageUsageFlags) -> NativeBinding {
         },
         usage,
         range: vk::ImageSubresourceRange::default(),
+        dimensions: (1, 1),
         clear: None,
         lease: lease(),
     }
@@ -893,6 +894,7 @@ fn image_at(raw: u64, usage: vk::ImageUsageFlags) -> NativeBinding {
             extent,
             usage,
             range,
+            dimensions,
             clear,
             lease,
             ..
@@ -905,6 +907,7 @@ fn image_at(raw: u64, usage: vk::ImageUsageFlags) -> NativeBinding {
             extent,
             usage,
             range,
+            dimensions,
             clear,
             lease,
         },

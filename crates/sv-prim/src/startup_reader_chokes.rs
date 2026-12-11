@@ -410,6 +410,7 @@ mod owners {
                     extent: streamed.image.extent,
                     usage: streamed.image.usage,
                     range: streamed.range,
+                    dimensions: (streamed.image.mips, streamed.image.layers),
                     clear: None,
                     lease: streamed.image.clone(),
                 }));
@@ -1838,6 +1839,7 @@ mod stencil_attachment_tests {
             extent: vk::Extent3D { width: 8, height: 8, depth: 1 },
             usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
             range: vk::ImageSubresourceRange { aspect_mask: aspect, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 },
+            dimensions: (1, 1),
             clear: None,
             lease: Arc::new(()),
         }

@@ -8,7 +8,7 @@ use entity_transform::EntityTransform;
 use std::collections::HashSet;
 use sv_rt::{
     startup_rt_build_seam::{
-        BakedDecoder, IndexTriple, Input, Primitive, Raster, Row, Xyz, join_batch,
+        BakedDecoder, IndexTriple, Input, Primitive, Raster, Row, Winding, Xyz, join_batch,
     },
     startup_rt_scene::GeometryKey,
 };
@@ -58,6 +58,7 @@ fn helper_rows_match_actual_rt_geometry_point_application() -> anyhow::Result<()
             primitive_count: 1,
             index: IndexTriple::U32,
             opaque: true,
+            winding: Winding::AsStored,
             transform: transform.affine_rows(),
         }];
         let row = Row {

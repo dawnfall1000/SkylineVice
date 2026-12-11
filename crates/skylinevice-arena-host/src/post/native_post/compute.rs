@@ -3882,6 +3882,7 @@ mod tests {
             },
             usage: IMAGE_USAGE,
             range: view_range(mip, mips),
+            dimensions: (mip + mips, 1),
             clear: None,
             lease: lease(),
         }
