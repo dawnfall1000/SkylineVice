@@ -557,25 +557,22 @@ def build_child_viewport(base, op, iat):
 # r78: 00515217 `mov rax,[rdi+9BA0]` in UpdateRetailViewportMatrices 00514F10:
 # the console viewport compare/store (ctx+121E8..). The CPU part above it
 # computed the integer viewport [rbp-0x30] (x, y, w, h as f32) and the depth
-# lanes [rbp-0x20]. With a null context the bridge (op 2) checks them against
-# the native child publication and the thunk resumes at the cookie epilogue
-# 00515247. Only the op-1 edge (return 00514B57) is admitted.
+# lanes [rbp-0x20]. Every null-context caller publishes to the current native
+# target; the stock caller and CPU matrix prefix are not changed.
 CHILD_VIEWPORT_TAIL = (sym("SfHalViewportMatricesContextLoad"), "488b87a09b0000",
-                       sym("SfHalViewportMatricesEpilogue"), sym("UiContextChildViewportAnchorsAnchor78"))
+                       sym("SfHalViewportMatricesEpilogue"))
 
 
 def build_child_viewport_tail(base, iat):
-    va, original, epilogue, op1_return = CHILD_VIEWPORT_TAIL
+    va, original, epilogue = CHILD_VIEWPORT_TAIL
     t = _Thunk(base, va + SHIFT, original, {"viewport": iat})
     t.emit("4883bfa09b000000")              # live console context: stock
     t.rel("0f85", "stock")
-    t.rel("488d05", op1_return + SHIFT)
-    t.emit("48394508")                      # [rbp+8]: the 00514B52 call only
-    t.rel("0f85", "reject")
-    # (image, HAL = RDI, child record = [[rbp]-0x70], producer RBP = [rbp], op 2, tail RBP in R9)
+    # (image, HAL = RDI, unused child, caller RBP, op 2, tail RBP in R9).
+    # Do not dereference child-only locals on this shared tail.
     t.emit("4889fe")                        # mov rsi,rdi
     t.emit("488b4d00")                      # mov rcx,[rbp]
-    t.emit("488b5190")                      # mov rdx,[rcx-0x70]
+    t.emit("31d2")                          # xor edx,edx
     t.emit(b"\x41\xb8" + struct.pack("<I", 2))
     t.emit(_move("r9", "rbp"))
     t.image()
