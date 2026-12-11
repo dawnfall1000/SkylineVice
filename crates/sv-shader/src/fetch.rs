@@ -108,19 +108,23 @@ pub fn attributes(
         let mut matches = elements.iter().filter(|e| e.semantic == semantic);
         let elem = matches.next().with_context(|| format!("missing vertex semantic {semantic} for Location {}", fetch.location))?;
         ensure!(matches.next().is_none(), "duplicate vertex semantic {semantic}");
-        // 09E8DC40 widths and 01342F90(mode 2) format/route. These types
-        // give float inputs and RGBA ordering, with xy(z)0/1 completion
-        // exactly like Vulkan when fewer channels are stored. No BGR,
-        // packed integer reinterpretation, or fallback VkFormat.
+        // Widths from RetailEngineSelectorStrideBits (09E8DC40; E13.tsv).
+        // The shared VkFormat must deliver float32 inputs in channel order:
+        // no integer-typed inputs, sRGB conversion, or image-view swizzles.
+        // Packed formats align to the whole word; the recorder must still
+        // check live VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT support.
         let (bytes, align) = match elem.engine_format {
             0x02 => (16, 4), // 32_32_32_32 FLOAT
             0x06 => (12, 4), // 32_32_32 FLOAT
             0x0a | 0x0b | 0x0d => (8, 2), // 16_16_16_16 FLOAT/UNORM/SNORM
             0x10 => (8, 4), // 32_32 FLOAT
-            0x1c => (4, 1), // 8_8_8_8 UNORM
+            0x16 | 0x18 | 0x1a => (4, 4), // 10:10:10:2 SNORM/UNORM or 11:11:10 UFLOAT
+            0x1c | 0x1f => (4, 1), // 8_8_8_8 UNORM/SNORM
             0x22 | 0x23 | 0x25 => (4, 2), // 16_16 FLOAT/UNORM/SNORM
-            0x29 => (4, 4), // 32 FLOAT
+            0x28 | 0x29 => (4, 4), // 32 FLOAT
             0x31 | 0x33 => (2, 1), // 8_8 UNORM/SNORM
+            0x36 | 0x37 | 0x38 | 0x3a => (2, 2), // 16 FLOAT/UNORM/SNORM
+            0x3d | 0x3f => (1, 1), // 8 UNORM/SNORM
             code => anyhow::bail!("vertex semantic {semantic}: unproved format selector {code:#x}"),
         };
         let stride = *strides.get(usize::from(elem.stream)).with_context(|| format!("vertex semantic {semantic} has no bound stream {}", elem.stream))?;
@@ -520,6 +524,20 @@ pub(crate) fn prepare(input: &StageInput<'_>, mut prog: Program) -> Result<(Prog
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn world_fetch_refuses_unproved_selectors() {
+        let fetches = [Fetch {
+            location: 0,
+            source: FetchSource::EngineSemantic(0),
+            components: 4,
+        }];
+        for selector in [0x17, 0x14, 0x15, 0x19, 0x1d, 0x1e] {
+            // Missing mapping, size mismatch, B/R swizzle, integer and sRGB inputs.
+            let error = authored_attributes(&fetches, 0, &[selector << 7], &[8]).unwrap_err();
+            assert_eq!(error.to_string(), format!("vertex semantic 0: unproved format selector {selector:#x}"));
+        }
+    }
 
     #[test]
     fn slot_is_resolved_by_the_mounted_extension_not_location() {
