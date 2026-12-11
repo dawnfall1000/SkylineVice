@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import json
 import struct
+import subprocess
 from typing import Any
 
 BASE = '0eacbddec779c5933e3b7c9185d2f4f566b892d7'
@@ -49,8 +50,13 @@ CONTRACTS = [
 ('proxy-release-ingresses','011BCBE0','self+E4; base/direct or inherited release','exchange+E4;byte refdrop;lastreset;fullhandle recycle','before entry first write/refdrop; parent full releases earlier','base tail CPU/resource completion','011BC160/7B0/033CAC80/03962800 outer scopes before bank lock','release_proxy_source','011BC169 011BC7C1 011BCC53 033CAC87 03962807','shared reset census all16 direct sites retained; not reset-only'),
 ('source-tagged-retire','00C87C80','RDI16byte tag record; tag4 vs tag8 distinct','tag4 undoSMH/source arrays;tag8 finalS; other tags own recipes','outer dispatcher/drain before tag4 first exchange','each exact tag CPU teardown/ack','source admission outside queue locks; never tag8-only entry override','retire_tagged_source_cohort','00C8843A 00C885B4 00C885C5','shared entry fingerprint dispatches every tag, not hardcoded8'),
 ('source-frame-snapshot','0625AA20','no new semantic arg; all500 source rows','reclaim/remap;clearR+50;reserve;publishpointer;copy80bytes','before reclaim/map or firstR+50clear','last raw source read and frame publication','same source domain; stream drain/waits separately proved','publish_source_frame_snapshot','0625AA82 0625ABEF','snapshot ptr not allocation lease; copies0..4F not reset footprint'),
+('registry-map-writers','00CCDFC0','registry record and full extension factories','publish record then initialize; clears/splices before destruction','before00CCE9C9 publication or firstunlink','complete factory/assign/clear work','same source domain; inherit nested writer','publish_or_retire_registry','ecda5f54:resource-contract README5','already solved sibling source; do not duplicate catalogue/owner'),
+('parameter-map-writers','03828380','D6FF2D8/default/semantic','whole default+semantic+insert/rehash and shutdown','before any source/publication/decrement','whole CPU map operation','world then short misc acquire; no owner callback/wait','capture_structured_read','ecda5f54:resource-contract README3/5;064D9FF0/0699D430','existing owner service dfef2785 independently pinned, not merged here'),
+('image-map-writers','064D9620','CC65B38/default/semantic; sibling separate','materialize;insert/rehash;publishroot;stage1retire','before occupancy/defaultdrop/semantic writes','complete caller store after nested insertion','world then short texfamily acquire;no owner->world','capture_sampled_read','ecda5f54:resource-contract README4/5;04090E10/064D9830/064E8860','key0/nullhit/default/disabled remain distinct; no secondmap alias'),
+('resource-map-bootstrap','06486730','both maps/defaults/semantics','clear CPU headers/defaults/semantics','before admitted reads or under writer','all CPU reset publications','inherit world domain; no GPUwait','reset_resource_map_publications','ecda5f54:resource-contract README5','scalarCC65B28=20.0f; bootstrap does not clear allocatedgroups'),
 ]
-SOURCES = '''011BC160 011BC7B0 011BCBE0 033CAC80 03962800 0625AA20 06AAD150
+SOURCES = '''00CCDFC0 03828380 064D9620 06486730
+011BC160 011BC7B0 011BCBE0 033CAC80 03962800 0625AA20 06AAD150
 07D14F80 07D19E50 07D1AFC0 07D16730 00C7D030
 032E6050 006A75B0 05075550 058EA8A0 058EF040 05965720 06047E50
 00D58750 00D598C0 011BB690 01CAC1F0 0423A150 08B9CE30 066F9400 08051110
@@ -228,6 +234,12 @@ def main():
         raise ValueError('Source reset census changed; inspect every new ingress')
     result['independent_rebind_calls']=[dict(site=f'{s:08X}',kind='call' if call else 'tail')
         for s,call in elf.calls_to(0x032E6050)]
+    related_path='docs/engine/native-world-resource-contract/README.md'
+    related_revision='ecda5f54487479ff33ba51c188281cc2fa7e8438'
+    related_bytes=subprocess.check_output(['git','-C',str(repo),'show',related_revision+':'+related_path])
+    result['related_resource_contract']=dict(revision=related_revision,path=related_path,
+        canonical_git_bytes_sha256=hashlib.sha256(related_bytes).hexdigest(),
+        scope='sibling solved source contract; not runtime imported; primitive implementation dfef2785 independent')
     result['review'] = dict(
         route='Reviewer-Claude, independent read-only original-ELF/source review',
         verified=['six rebind calls and reset stores', '26 constructor/slot cells',
@@ -239,7 +251,7 @@ def main():
             'materials before effects plus owner callback and packed dependency tail',
             'nondeleting child slot0 entries', 'same-class owned00C7D030 producer',
             'shared four-pool08740000 scope', 'FDE source-start assertion and aligned citations'],
-        limit='original202 function bytes locally regenerated after corrections; no second full independent review')
+        limit='all selected original function bytes locally regenerated after corrections; no second full independent review')
     result['limits']=[
         'No observed race or universal stock exclusion established.',
         'Complete decoded binary footprint does not mean every numerical/material algorithm has been translated.',
