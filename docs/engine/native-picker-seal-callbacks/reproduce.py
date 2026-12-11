@@ -33,7 +33,8 @@ CORE = '''01EB3210 01EB2ED0 0036E3F0 014A8520 0385A1C0 005D0100
 016E9A90 016E9B20 046F5890 00011550 000012D0 044960C0 0197CD80
 000DB310 014563B0 014A8CF0 003DBED0 01625D30 06342050
 00011450 003975A0 02D50780 03238940 00001050 00001000
-0847E1B0 00E8C1F0 00C0CED0 00FE6760 00FE65A0'''.split()
+0847E1B0 00E8C1F0 00C0CED0 00FE6760 00FE65A0
+06457910 064579D0 01914620 01963020 06221690 06239980 0645C4D0'''.split()
 CONSTRUCTORS = '''0117B9F0 01180F50 01494B80 01493920 00AA6790 00AA7C90
 00AA07E0 03FB9710 0198FEC0 04688780 036DB4F0 00879890
 00CFAA60 027BC2E0 00CD7EC0 00CDA560 00CDB5F0 05708BA0
@@ -50,7 +51,9 @@ SITES = '''01EB3235 01EB338C 01EB3589 01EB35A4 01EB35C9
 0820A2FD 01494B98 01494E02 0117D5EA 0117D64E
 00AA2FE3 00AA80D3 0036E56D 0036E577 0036E57D 0036E6B8
 01180DBA 011812CD 02C27F72 02C27F93 036E071F 036E072B
-01EB3289 0472C85A 00E8C5E9 00E8C6CC'''.split()
+01EB3289 0472C85A 00E8C5E9 00E8C6CC
+01EB33A3 01EB384D 01EB3861 01EB3867 06457944 064579BF
+062217FE 0623AAA4 0645C6DC 0196336C 042AC8CE 042C2E69'''.split()
 
 
 def main():
@@ -171,6 +174,9 @@ def main():
                   reset_and_bounds_scopes_separable=True,
                   phase_query_slots_for_published_constructor_closed=True,
                   phase_queue_owner_all_lifecycle_identity_closed=False,
+                  request_queue_linearization_specified=True,
+                  completed_ingress_linearization_specified=False,
+                  picker_camera_epoch_closed=False,
                   guard_virtual_choices_in_01EB2ED0_closed=True,
                   normalized_lf_extractor_sha256=hashlib.sha256(Path(__file__).read_bytes().replace(b'\r\n', b'\n')).hexdigest(),
                   rela_tables=rela_tables, tables=tables, guard_cells=guard_cells,
@@ -178,9 +184,38 @@ def main():
                                          rela=relocations.get(0xA3E9C98, [])),
                   spans=[span(x) for x in all_sites], functions=[], sources=[], missing_sources=[],
                   constructor_references=[], unresolved=[])
+    camera: dict[str, Any] = dict(
+        value=dict(va='0A91990C', original_bytes=e.read(0xA91990C, 4).hex()),
+        phase_slots=[cell(0xA1BAE00+x) for x in [0x50, 0x58, 0xB0, 0xB8]],
+        phase_metadata=dict(start='0A1BADE7', bytes=e.read(0xA1BAE00-0x19, 0x19).hex()),
+        lower_bound=dict(va='09C7B794', bytes=e.read(0x9C7B794, 4).hex()),
+        reset=dict(site='064579BF', exact_bits='41F00000'),
+        activation_incoming=[], direct_camera_hook_edges=[],
+        callback_registration_references=[span(0x42AC8CE, 5, 24), span(0x42C2E69, 5, 24)],
+        limit='request count resets do not consume camera max; callback task-order/issuer exclusion remains unproved')
+    result['picker_camera_epoch'] = camera
+    assert e.q(0xA1BAEB8) == 0x6457910
+    assert e.q(0xA1BAEB0) == 0x11550
+    for label, target in [('activation_incoming', 0x1963020), ('direct_camera_hook_edges', 0x6457910)]:
+        for site, call in e.calls_to(target):
+            x = exact(site)
+            assert x.mnemonic == ('call' if call else 'jmp') and x.operands[0].imm == target
+            camera[label].append(dict(site=f'{site:08X}', call=call,
+                bytes=bytes(x.bytes).hex(), owner=f'{containing(site):08X}'))
+    assert [r['site'] for r in camera['activation_incoming']] == ['062217FE', '0623AAA4']
+    assert camera['direct_camera_hook_edges'] == []
+    assert struct.unpack('<f', e.read(0x9C7B794, 4))[0] == 30.0
+    assert exact(0x196336C).op_str == 'qword ptr [rax + 0xb8]'
+    assert exact(0x64579BF).op_str.endswith(', 0x41f00000')
+    assert exact(0x62217CB).mnemonic == 'je' and exact(0x62217CB).operands[0].imm == 0x62219D0
+    assert exact(0x623AA7C).mnemonic == 'jne' and exact(0x623AA7C).operands[0].imm == 0x623AC71
     vptr_set = {int(x, 16) for x in DRAWABLE_VPTRS+PROXY_VPTRS+ENTITY_VPTRS}
     vptr_set.update([0xA1BAE00, 0xA60CFD0, 0xA60CFD8])
     from capstone.x86_const import X86_OP_MEM, X86_REG_RIP, X86_OP_IMM
+    _, snapshot_ins = decoded(0x36E3F0)
+    assert not any(op.type == X86_OP_MEM and op.mem.base == X86_REG_RIP
+                   and x.address+x.size+op.mem.disp == 0xA91990C
+                   for x in snapshot_ins for op in x.operands)
     for a in sorted(functions):
         _, ins = decoded(a)
         assert containing(a) == a
@@ -236,7 +271,9 @@ def main():
         dict(id='U3', frontier='all same-thread ingress/snapshot recursion and cross-thread source admission order',
              reason='U1/U2 prevent global non-reentry/nonblocking certificate; recursive mutex alone invalid'),
         dict(id='U4', frontier='D03D868 secondary publication/reset0472C85A versus BED1A50 constructor publication',
-             reason='normal constructor aliases are proved, not all-lifecycle identity or reset exclusion')]
+             reason='normal constructor aliases are proved, not all-lifecycle identity or reset exclusion'),
+        dict(id='U5', frontier='A91990C ingress CAS versus phase+B8 camera read/reset, activation task registration ordering',
+             reason='snapshot+90 copies/reset request queues only; no full ingress or camera epoch issuer is certified')]
     result['documents'] = []
     for name in ['README.md', 'contracts.tsv', 'names.tsv']:
         data = (HERE/name).read_bytes().replace(b'\r\n', b'\n')
