@@ -305,7 +305,7 @@ fn pass_plans_follow_stock_order() {
     );
     assert_eq!(
         actions(&CascadeShadowPrepass.plan(&g, &s)),
-        [("targets", 'S'), ("per-cascade passes", 'S')]
+        [("targets", 'R'), ("per-cascade passes", 'R')]
     );
     let tiled = DeferredTiledFrameLighting.plan(&g, &s);
     assert_eq!(
@@ -380,6 +380,48 @@ impl LightingBackend for FakeBackend {
         self.resets += 1;
         Ok(self.answer)
     }
+}
+
+#[test]
+fn required_owner_preflight_prevents_partial_native_prefix() {
+    let g = r350a();
+    let title = world_title();
+    let plan = vec![
+        StepPlan {
+            step: "reset",
+            action: Action::Native(NativeStep::TileMaskReset),
+        },
+        StepPlan {
+            step: "required",
+            action: Action::Skip("missing selected owner".into()),
+        },
+    ];
+    let mut ranges = RangeRecorder::<vk::CommandBuffer>::new();
+    let mut ctx = JobCtx::new(
+        job(),
+        JobKey {
+            seq: 0,
+            job_type: 1,
+        },
+        &g,
+        &mut ranges,
+    );
+    let mut backend = FakeBackend {
+        resets: 0,
+        answer: NativeMaskReset::Recorded { groups: 1 },
+    };
+    assert!(
+        execute(
+            &DeferredTiledFrameLighting,
+            &plan,
+            &mut ctx,
+            &title,
+            1,
+            &mut backend
+        )
+        .is_err()
+    );
+    assert_eq!(backend.resets, 0);
 }
 
 #[derive(Default)]

@@ -692,6 +692,14 @@ impl PreparedCompute {
         accesses: Vec<Access>,
     ) -> Result<Self> {
         kernel.check(&pipeline.selection)?;
+        if kernel == Kernel::InfiniteShade {
+            require_numeric_stride(
+                &pipeline,
+                0,
+                stage,
+                &sv_shader::ResourcePath::user(2, 0x1b0),
+            )?;
+        }
         let count_constant = if let Some(constant) = &light_count {
             ensure!(
                 constant.slice.range == 32,
@@ -765,6 +773,29 @@ impl PreparedCompute {
     }
 }
 
+fn require_numeric_stride(
+    pipeline: &SelectedPipeline,
+    stage: usize,
+    bindings: &StageBindings<'_>,
+    path: &sv_shader::ResourcePath,
+) -> Result<()> {
+    let d = pipeline
+        .descriptors(stage)
+        .iter()
+        .find(|d| &d.source == path)
+        .context("selected N1 resource reflection missing")?;
+    let name = format!("buffer_stride_{}", d.binding);
+    let field = pipeline
+        .push_layout(stage)
+        .field(&name)
+        .context("selected N1 stride push field missing")?;
+    ensure!(
+        field.dwords == 1 && bindings.push.get(field.at as usize) == Some(&512),
+        "selected N1 numerical stride is not512"
+    );
+    Ok(())
+}
+
 /// Source selection remains independent for legacy and tiled. Enabled GI/RT
 /// dependencies must be joined to real producers before preparing this batch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -818,6 +849,8 @@ pub(crate) struct FrameRequirements {
     pub tiled_selected: bool,
     pub ray_path: RayPath,
     pub gi_selected: bool,
+    /// Independent original laser-manager selection, not global scene RT enable.
+    pub rt_laser_selected: bool,
     /// All original selected dispatches in original order, including repeated mips.
     pub selected_kernels: Vec<Kernel>,
     /// Original cross-kind order. Compute after a proxy is not moved earlier.
@@ -956,7 +989,11 @@ impl PreparedLighting {
                 "enabled Base/Trinity scene completion is missing"
             );
         }
-        if requirements.ray_path != RayPath::OffByTitle {
+        if requirements.rt_laser_selected {
+            ensure!(
+                requirements.ray_path != RayPath::OffByTitle,
+                "RT laser lacks selected native scene path"
+            );
             ensure!(
                 !kernels.contains(&Kernel::LaserFallback),
                 "RT selection cannot use non-RT fallback"
@@ -977,7 +1014,7 @@ impl PreparedLighting {
         );
         if requirements.tiled_selected
             && requirements.light_count > 0
-            && requirements.ray_path == RayPath::OffByTitle
+            && !requirements.rt_laser_selected
         {
             ensure!(
                 kernels.contains(&Kernel::LaserFallback),
@@ -1048,6 +1085,164 @@ impl PreparedLighting {
             dependencies,
             rasters,
         })
+    }
+
+    /// The final CPU/GPU join is performed before any shared publication or commands.
+    pub(crate) fn join_cpu(&self, cpu: &super::integration_cpu::CpuPayload) -> Result<()> {
+        use super::integration_cpu::{require_buffer, require_texel};
+        let n = cpu.batch.numeric.len() as u32;
+        ensure!(
+            self.requirements.frame == cpu.batch.frame
+                && self.requirements.light_count == n
+                && self.requirements.proxy_counts
+                    == cpu.batch.proxies.each_ref().map(|p| p.len() as u32),
+            "selected GPU counts/frame disagree with actual CPU producer"
+        );
+        for step in &self.steps {
+            if step.kernel == Kernel::InfiniteShade {
+                require_buffer(
+                    step.bindings.resources(0),
+                    &sv_shader::ResourcePath::user(2, 0x1b0),
+                    cpu.uploads
+                        .numeric
+                        .as_ref()
+                        .context("missing nonempty N1 upload")?,
+                )?;
+            }
+        }
+        for raster in &self.rasters {
+            if let ProxyKind::Bucket(bucket) = raster.kind {
+                require_buffer(
+                    raster.bindings.resources(1),
+                    &sv_shader::ResourcePath::user(0, 0x50),
+                    cpu.uploads
+                        .numeric
+                        .as_ref()
+                        .context("missing proxy N1 upload")?,
+                )?;
+                require_texel(
+                    raster.bindings.resources(1),
+                    &raster.accesses,
+                    &sv_shader::ResourcePath::user(0, 0x20),
+                    &cpu.uploads.bins,
+                )?;
+                let upload = cpu
+                    .uploads
+                    .proxies
+                    .get(usize::from(bucket))
+                    .and_then(Option::as_ref)
+                    .context("missing actual proxy bucket upload")?;
+                ensure!(
+                    raster
+                        .streams
+                        .iter()
+                        .any(|(_, stream)| stream.buffer == upload.buffer
+                            && stream.offset == upload.offset
+                            && stream.range == upload.range
+                            && Arc::ptr_eq(&stream.lease, &upload.lease))
+                        || (0..2).any(|stage| raster
+                            .bindings
+                            .resources(stage)
+                            .iter()
+                            .any(|b| super::integration_cpu::buffer_is_slice(b, upload))),
+                    "proxy instance stream does not use actual CPU136-byte records"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn scene13_write(
+        &self,
+        source: &sv_frame::startup_scene_registry::Scene13SourceLease,
+        content: std::num::NonZeroU64,
+    ) -> Result<()> {
+        let expected = source.storage();
+        let lease: Lease = source.lease();
+        let path = sv_shader::ResourcePath::user(2, 0x130); // CEB1404A, pinned CS280 stores F18..10B4
+        let mut producers = self
+            .steps
+            .iter()
+            .filter(|p| p.kernel == Kernel::DepthPrefix(5));
+        let producer = producers.next().context("missing actual CS280 writer")?;
+        ensure!(
+            producers.next().is_none(),
+            "ambiguous repeated CS280 scene13 publication"
+        );
+        let mut after_producer = false;
+        let producer_index = self
+            .steps
+            .iter()
+            .position(|p| std::ptr::eq(p, producer))
+            .expect("member of steps");
+        for operation in &self.requirements.sequence {
+            let accesses = match *operation {
+                Operation::Compute(i) if i == producer_index => {
+                    after_producer = true;
+                    continue;
+                }
+                Operation::Compute(i) => &self.steps[i].accesses,
+                Operation::Raster(i) => &self.rasters[i].accesses,
+            };
+            if after_producer {
+                ensure!(
+                    !accesses.iter().any(|a| matches!(a,Access::Image {
+                binding:NativeBinding::Image {image,..},access,..
+            } if *image==expected.image&&access.contains(vk::AccessFlags2::SHADER_STORAGE_WRITE))),
+                    "later tiled operation overwrites reserved CS280 scene13 content"
+                );
+            }
+        }
+        let descriptor = producer
+            .pipeline
+            .descriptors(0)
+            .iter()
+            .find(|d| {
+                d.source == path
+                    && d.writable
+                    && matches!(d.kind, sv_shader::DescKind::StorageImage { .. })
+            })
+            .context("CS280 scene13 output reflection missing")?;
+        let mut bindings = producer
+            .bindings
+            .resources(0)
+            .iter()
+            .filter(|b| b.source == path && b.binding == descriptor.binding);
+        let binding = bindings
+            .next()
+            .context("CS280 actual scene13 storage binding missing")?;
+        ensure!(bindings.next().is_none(), "duplicate CS280 output binding");
+        let mut writes=producer.accesses.iter().filter(|a|a.covers(binding,descriptor,vk::PipelineStageFlags2::COMPUTE_SHADER)
+            && matches!(a,Access::Image {
+                publication, binding:NativeBinding::Image { image,view,range,lease:actual,.. },access,..
+            } if *image==expected.image && *view==expected.view
+                && publication.generation==content.get() && access.contains(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                && range.aspect_mask==expected.range.aspect_mask && range.base_mip_level==expected.range.base_mip_level
+                && range.level_count==expected.range.level_count && range.base_array_layer==expected.range.base_array_layer
+                && range.layer_count==expected.range.layer_count && Arc::ptr_eq(actual,&lease)));
+        ensure!(
+            writes.next().is_some() && writes.next().is_none(),
+            "actual selected CS280 does not uniquely write this scene13 backing/view/range/content/lease"
+        );
+        Ok(())
+    }
+    pub(crate) fn requirements(&self) -> &FrameRequirements {
+        &self.requirements
+    }
+    pub(crate) fn dependencies(&self) -> &[ProducerDependency] {
+        &self.dependencies
+    }
+    pub(crate) fn numeric_readers(&self) -> Vec<&SelectedPass> {
+        self.steps
+            .iter()
+            .map(|p| p.pipeline.selection.as_ref())
+            .chain(self.rasters.iter().map(|p| p.pipeline.selection.as_ref()))
+            .filter(|p| {
+                p.stages
+                    .iter()
+                    .any(|s| matches!((s.family, s.ordinal), (1, 344) | (5, 273)))
+            })
+            .collect()
     }
 
     /// # Safety
@@ -1283,6 +1478,14 @@ impl PreparedProxy {
                 && pipeline.selection.variation == kind.variation()?,
             "proxy kind differs from selected mounted pass"
         );
+        if matches!(kind, ProxyKind::Bucket(_)) {
+            require_numeric_stride(
+                &pipeline,
+                1,
+                &stages[1],
+                &sv_shader::ResourcePath::user(0, 0x50),
+            )?;
+        }
         validate_accesses(frame, &accesses)?;
         ensure!(
             accesses.iter().any(|a| match a {
