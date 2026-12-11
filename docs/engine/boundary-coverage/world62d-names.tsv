@@ -1,0 +1,20 @@
+va	name	kind	comment
+01345249	PublishFrameIndexCount	code	world62c probe passed 01345197. Count 516 R12 null RBX 90BF63F28 R14 7EE5972B8 before count store.
+0134524D	StorePublishedFrameIndexCount	code	Store EAX to RBX+4 after count load. Probe at 01345249 precedes the store.
+04236D34	ConstructPrimarySceneColorView	code	Call 01BC71C0 on backing from 04236D03. Mip zero and whole range. Published at 04236D58.
+04236D58	PublishPrimarySceneColorView	code	Store R14 at RetailSceneColorAttachment. Must publish CPU texture view with shared backing for 01325CA2.
+04236DA2	LoadSceneBackingForWritableCompanion	code	Primary view +8 passes the same backing to 01BC9780.
+01325C95	LoadSceneColorForFrameWidth	code	Load RetailSceneColorAttachment 0BF1A3A0 before CPU scale calculations.
+01325CA2	LoadSceneColorBackingForFrameWidth	code	View +8 is a CPU backing pointer. world62c RCX was null because the native publication exposed a VkImageView address.
+01325CA6	ReadSceneColorMipFlags	code	Read view byte +12h before shifting and masking. This changes AL so the fault RAX no longer identifies the original view.
+01325CA9	ReadSceneColorBackingWidth	code	world62c fault address 38h. Stock reads unsigned width from backing +38h. Native target log 1280x720. Saved caller 06F6853D.
+01325CB1	ComputeSelectedSceneMipWidth	code	Shift base width by (view[12h] >> 1) & 15 then clamp to at least one.
+01325D12	CallFrameWidthConsumer	code	Pass selected width in ESI after four scaled conversions. No world62c witness.
+0BF1FED0	g_FrameSceneWidthScale0	data	Float factor multiplied by selected scene mip width at 01325CC8. Semantic role beyond scale unknown.
+0A91ECB8	g_ScaledFrameSceneWidth0	data	Low dword of truncated product of scene mip width and scale 0 before 01325D12.
+0BF1FED4	g_FrameSceneWidthScale1	data	Float factor multiplied by selected scene mip width at 01325CC0. Semantic role beyond scale unknown.
+0A91ECBC	g_ScaledFrameSceneWidth1	data	Low dword of truncated product of scene mip width and scale 1 before 01325D12.
+0BF1FED8	g_FrameSceneWidthScale2	data	Float factor multiplied by selected scene mip width at 01325CD0. Semantic role beyond scale unknown.
+0A91ECC0	g_ScaledFrameSceneWidth2	data	Low dword of truncated product of scene mip width and scale 2 before 01325D12.
+0BF1FEDC	g_FrameSceneWidthScale3	data	Float factor multiplied by selected scene mip width at 01325CD8. Semantic role beyond scale unknown.
+0A91ECC4	g_ScaledFrameSceneWidth3	data	Low dword of truncated product of scene mip width and scale 3 before 01325D12.

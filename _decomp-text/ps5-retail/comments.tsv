@@ -60915,6 +60915,12 @@ va	kind	text
 0132579A	line_rpt	ConvertFrameClassifySecondZBound. Static: second constituent of the frame-classify Z bounds calculation. Source: target/handoff-ambient-classify.md.
 01325883	line_rpt	WriteFrameClassifyZBound0. Candidate role (inference). Candidate role. Source: target/handoff-ambient-classify.md.
 01325962	line_rpt	WriteFrameClassifyZBound1. Candidate role (inference). Candidate role. Source: target/handoff-ambient-classify.md.
+01325C95	line_rpt	world62d [f9a4ab50f2ea:7] | Load RetailSceneColorAttachment 0BF1A3A0 before CPU scale calculations.
+01325CA2	line_rpt	world62d [f9a4ab50f2ea:8] | View +8 is a CPU backing pointer. world62c RCX was null because the native publication exposed a VkImageView address.
+01325CA6	line_rpt	world62d [f9a4ab50f2ea:9] | Read view byte +12h before shifting and masking. This changes AL so the fault RAX no longer identifies the original view.
+01325CA9	line_rpt	world62d [f9a4ab50f2ea:10] | world62c fault address 38h. Stock reads unsigned width from backing +38h. Native target log 1280x720. Saved caller 06F6853D.
+01325CB1	line_rpt	world62d [f9a4ab50f2ea:11] | Shift base width by (view[12h] >> 1) & 15 then clamp to at least one.
+01325D12	line_rpt	world62d [f9a4ab50f2ea:12] | Pass selected width in ESI after four scaled conversions. No world62c witness.
 013261BF	line_rpt	close_20261211 [614bf83a0292:5; 614bf83a0292:5] | Original mapped rotating frame buffer[C036978]+5F0 = EBX. Gate[BF0E388]==1 selects [BF0E3F0+4C*s], s=scheduler[58 or5C] selected by guestTLS[-F0]&26; false gate zeroesEBX at01326B70 and still writes. CS2641 commonUSER0+60 hash6E8725E4 reads4B at5F0. Preserve existing meaningful name.
 01326885	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 013268CB	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
@@ -61205,7 +61211,8 @@ va	kind	text
 013451BA	line_rpt	world62b [4afa4dc7e1ba:6] | Pending byte before building kind 0 buffer destination and kind 1 CPU source. Preserve stock packet preparation.
 01345209	line_rpt	world62b [4afa4dc7e1ba:7] | 0026A900 destination [RBX+8] offset zero, CPU [R14+8] length 4*[R14+10h]. Static successor to world62a failure, not observed.
 0134523B	line_rpt	world62b [4afa4dc7e1ba:8] | Pending byte before 0023F890 kind 83h after upload, only when registered.
-01345249	line_rpt	world62b [4afa4dc7e1ba:9] | Publish count to RBX+4 including the zero-count arm which skips the copy.
+01345249	line_rpt	world62b [4afa4dc7e1ba:9] | Publish count to RBX+4 including the zero-count arm which skips the copy.\nworld62d [f9a4ab50f2ea:2] | world62c probe passed 01345197. Count 516 R12 null RBX 90BF63F28 R14 7EE5972B8 before count store.
+0134524D	line_rpt	world62d [f9a4ab50f2ea:3] | Store EAX to RBX+4 after count load. Probe at 01345249 precedes the store.
 0134526A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0134547D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01345624	line_rpt	world62b [4afa4dc7e1ba:11] | TLS context R12 pending before 0023F890, return to 013450DE.
@@ -167918,6 +167925,9 @@ va	kind	text
 04236C3C	line_rpt	PublishSceneTransientHalfPairSlot0. Observed in boot. Survey stop 1 (staged PE 100BE3AA) is the reject UD2 of the install_transient_transition thunk here: replays vmovups [r15],xmm0 (zero clear). Half-pair ordinal 0, store of the 0386A690 wrapper into 0BF1A4F0. Refusal was a registry-ID assumption (ID is a 01BCB3A0 free-list index), fixed in the Rust owner. Source: target/handoff-survey-stop1.md.
 04236C7B	line_rpt	PublishSceneTransientHalfPairSlot1. Observed in boot. Survey stop 2 (staged PE 100BE614), same installer and thunk family as 04236C3C, ordinal 1 (store into 0BF1A4F8). Stop 2 on its own is fall-through fallout of skipping stop 1, not independent evidence. Source: target/handoff-survey-stop1.md.
 04236D03	line_rpt	CreateRetailStartupTextureBacking. Normal startup format-pair replay advanced to this engine texture backing call with usage 0x1A8. It reached the legacy constructor assertion at ELF 0x01BCB387 before callback installation.\nCreateRetailStartupTextureBacking. The format-pair stage reached the legacy constructor assertion at ELF 0x01BCB387. The later scene-color live stage lowered this engine producer with 2560x1440 and usage 0x1A8 to a device-local RGBA16F Vulkan image.
+04236D34	line_rpt	world62d [f9a4ab50f2ea:4] | Call 01BC71C0 on backing from 04236D03. Mip zero and whole range. Published at 04236D58.
+04236D58	line_rpt	world62d [f9a4ab50f2ea:5] | Store R14 at RetailSceneColorAttachment. Must publish CPU texture view with shared backing for 01325CA2.
+04236DA2	line_rpt	world62d [f9a4ab50f2ea:6] | Primary view +8 passes the same backing to 01BC9780.
 04236DAA	line_rpt	CreateRetailStartupSceneColorCompanion. Normal scene-color replay published the attachment and writable storage companion as distinct native views of one backing. Guest publication sites are ELF 0x0BF1A3A0 and 0x0BF1A3A8. Live binding remains unobserved by this replay.
 04236DEC	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 04236F85	line_rpt	CreateRetailStartupHalfResolutionSceneTarget. The scene-color live replay stopped here after publishing both full-size views. Captured producer inputs are 1280x720, engine format 0x2A, and usage 0x88. The original constructor target is ELF 0x01BC6540.\nCreateRetailStartupHalfResolutionSceneTarget. The scene-group live replay created the first 1280x720 R32_UINT image and published its three native views. Engine format 0x2A, usage 0x88. The original constructor target is ELF 0x01BC6540.
@@ -357894,6 +357904,10 @@ va	kind	text
 0A918C28	line_rpt	r21-r24: g_shadowSmartBlitComputeTechniqueSelector: byte; read at 02ADF122 and 06438938 (inference: computeDepthCopy selector); r23-p1 [ida-queue-r23-p1.json]\nr30: Role alias g_shadowSmartBlitComputeSelector: r30-w1: technique index of computeDepthCopy (029A0EBE, search for word 30A61A68) or FF. [ida-queue-r30-w1.json] [kept existing name g_shadowSmartBlitComputeTechniqueSelector]\nrmap r63: rmap[sweep-90|inferred] render.shadow: Shadow Smart Blit Compute Technique Selector (existing analyst label) (evidence: IDA analyst label g_shadowSmartBlitComputeTechniqueSelector; PT_LOAD 0A3F0000 file-backed; original bytes ff00000000000040; IDA refs 029A0EBE (InitShadowSmartBlitEffect), 02ADEA88 (CopyShadowCacheTargetDepth), 02ADF122 ()
 0A91990C	line_rpt	close_20261211 [13d320d922b4:12] | Role alias: ingress reads01EB33A3/updatesCAS01EB384D with request+74 float; separatephase+B8 reads06457944 thenplainresets064579BF tobits41F00000. Queue snapshot+90 never consumes/resets it.
 0A919914	line_rpt	RetailBvhQuality: Static settings mirror; quality number does not select specific backend. [ps5-knobs-a/b; trinity-tier]
+0A91ECB8	line_rpt	world62d [f9a4ab50f2ea:14] | Low dword of truncated product of scene mip width and scale 0 before 01325D12.
+0A91ECBC	line_rpt	world62d [f9a4ab50f2ea:16] | Low dword of truncated product of scene mip width and scale 1 before 01325D12.
+0A91ECC0	line_rpt	world62d [f9a4ab50f2ea:18] | Low dword of truncated product of scene mip width and scale 2 before 01325D12.
+0A91ECC4	line_rpt	world62d [f9a4ab50f2ea:20] | Low dword of truncated product of scene mip width and scale 3 before 01325D12.
 0A921EB8	line_rpt	RetailStartupImRecipeSentinel. Static suffix resets this value to minus one after mode-two calls return. The trailing immediate is included in the RIP anchor.\nrmap r63: rmap[sweep-90|verified] render.drawlist: Static suffix resets this value to minus one after mode-two calls return. The trailing immediate is included in the RIP anchor. (evidence: ELF RIP xref 06597A07; IDA refs 04B1C397, 06597A07 (InitializeRetailStartupImRecipes), 06B89BD4)
 0AAA23C2	line_rpt	reconcile_20261211 [5e593613cdf5] Role/alias: DeferredLightingSingleGroupSelector_Candidate. | INFERRED: selector byte indexing deferred_lighting 0CC56958 at 062F6D30:1680,1785 for two (1,1,1) dispatches\nreconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERRED: selector byte indexing deferred_lighting 0CC56958 at 062F6D30:1680,1785 for two (1,1,1) dispatches
 0AAABD28	line_rpt	g_retailBinkScriptTechniqueSelector. Stock u8 technique selector. Native observed selector 0.\nrmap r63: rmap[sweep-90|verified] render.post: Stock u8 technique selector. Native observed selector 0. (evidence: ELF RIP xref 0253040A; IDA refs 0253040A (PrepareStockRetailBinkScriptEffect), 025304AC (RegisterRetailBinkScriptPassRecipes), 025304E4 (RegisterRetailBinkScriptPassRecipes), 0253051D (RegisterRetailBinkScriptPassRecipes)\nr108 [ida-queue-r77-binkui.json] u8 bink_script_im technique selector read at 081A8BB5 and 02530430.
@@ -358424,6 +358438,10 @@ va	kind	text
 0BF1FE50	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row180_subsurface_half_target.py:29 (0x0BF1FE50 ELF VA)
 0BF1FE58	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_subsurface_half_target.rs:26 (ALIAS_SLOT)
 0BF1FEA0	line_rpt	world62c [26a19512864b:14] | Destination loaded three times in 0406A280. Native table owner retains storage when console slot is null.
+0BF1FED0	line_rpt	world62d [f9a4ab50f2ea:13] | Float factor multiplied by selected scene mip width at 01325CC8. Semantic role beyond scale unknown.
+0BF1FED4	line_rpt	world62d [f9a4ab50f2ea:15] | Float factor multiplied by selected scene mip width at 01325CC0. Semantic role beyond scale unknown.
+0BF1FED8	line_rpt	world62d [f9a4ab50f2ea:17] | Float factor multiplied by selected scene mip width at 01325CD0. Semantic role beyond scale unknown.
+0BF1FEDC	line_rpt	world62d [f9a4ab50f2ea:19] | Float factor multiplied by selected scene mip width at 01325CD8. Semantic role beyond scale unknown.
 0BF1FEE0	line_rpt	world62c [26a19512864b:15] | Byte tested by 0406A280 and reset at 0406A505.
 0BF20EA8	line_rpt	rmap r63: rmap[effects|verified] render.scene: Effect object pointer for "billboard_nobump" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03508417; 27 code readers)
 0BF20EB0	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_billboard_readers.rs:44 (BLOCK_CELL)

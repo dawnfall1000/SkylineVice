@@ -32705,6 +32705,12 @@ va	name	kind
 0132579A	ConvertFrameClassifySecondZBound	code
 01325883	WriteFrameClassifyZBound0	code
 01325962	WriteFrameClassifyZBound1	code
+01325C95	LoadSceneColorForFrameWidth	code
+01325CA2	LoadSceneColorBackingForFrameWidth	code
+01325CA6	ReadSceneColorMipFlags	code
+01325CA9	ReadSceneColorBackingWidth	code
+01325CB1	ComputeSelectedSceneMipWidth	code
+01325D12	CallFrameWidthConsumer	code
 013261BF	WriteTemporalCommonEntityMaskScalar	code
 01326885	call_modff_1326885	code
 013268CB	call_modff_13268cb	code
@@ -32819,6 +32825,7 @@ va	name	kind
 01345209	UploadFrameIndexDwords	code
 0134523B	MarkFrameIndexReadPending	code
 01345249	PublishFrameIndexCount	code
+0134524D	StorePublishedFrameIndexCount	code
 0134526A	reference___stack_chk_guard_134526a	code
 0134547D	call___stack_chk_fail_134547d	code
 01345624	MarkFirstRotatingRowReadPending	code
@@ -114176,6 +114183,9 @@ va	name	kind
 04236C3C	PublishSceneTransientHalfPairSlot0	code
 04236C7B	PublishSceneTransientHalfPairSlot1	code
 04236D03	CreateRetailStartupTextureBacking	code
+04236D34	ConstructPrimarySceneColorView	code
+04236D58	PublishPrimarySceneColorView	code
+04236DA2	LoadSceneBackingForWritableCompanion	code
 04236DAA	CreateRetailStartupSceneColorCompanion	code
 04236F85	CreateRetailStartupHalfResolutionSceneTarget	code
 042371D7	CreateRetailStartupSecondHalfResolutionSceneTarget	code
@@ -267330,6 +267340,10 @@ va	name	kind
 0A918C28	g_shadowSmartBlitComputeTechniqueSelector	data
 0A91990C	PickerCameraRequestFloatMax	data
 0A919914	RetailBvhQuality	data
+0A91ECB8	g_ScaledFrameSceneWidth0	data
+0A91ECBC	g_ScaledFrameSceneWidth1	data
+0A91ECC0	g_ScaledFrameSceneWidth2	data
+0A91ECC4	g_ScaledFrameSceneWidth3	data
 0A921EB8	RetailStartupImRecipeSentinel	data
 0AAABD28	g_retailBinkScriptTechniqueSelector	data
 0AAE244C	Row189VehicleDepthStateStateGlobal	data
@@ -267934,6 +267948,10 @@ va	name	kind
 0BF1FE50	Row180SubsurfaceHalfTargetRootSlot	data
 0BF1FE58	Row180SubsurfaceHalfTargetAliasSlot	data
 0BF1FEA0	g_SubSurfaceRecordTableBuffer	data
+0BF1FED0	g_FrameSceneWidthScale0	data
+0BF1FED4	g_FrameSceneWidthScale1	data
+0BF1FED8	g_FrameSceneWidthScale2	data
+0BF1FEDC	g_FrameSceneWidthScale3	data
 0BF1FEE0	g_SubSurfaceRecordTableDirty	data
 0BF20EA8	g_BillboardNobumpEffect	data
 0BF20EB0	Row180BillboardReadersBlockCell	data
