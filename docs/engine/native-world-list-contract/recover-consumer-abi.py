@@ -130,7 +130,7 @@ def main():
       ('HandOffLiveMountedFxdbReadResult','existing-hook',0x085480CB,16,'','existing hook spans prefix; do not independently replay'),
       ('WorldCompositeProxySlot6','abi-evidence',0x003E85D0,16,'ProxyDrawCompositeScopedResources','void(self,DrawParams); not stock-safe'),
       ('WorldTypedResourceTypeId','abi-evidence',0x0673A640,7,'','u32(payload), type30; not resource readiness'),
-      ('WorldTypedResourceAssign','abi-evidence',0x06738BD0,9,'','payload+8=qword[source+10]; writer caller unresolved'),
+      ('WorldTypedResourceAssign','abi-evidence',0x06738BD0,9,'','payload+8=qword[source+10]; writer00CCB2C0 via00CCDFC0 joined; CPU exclusion still open'),
       ('WorldPhaseRecordTable','global',0x0D4B61A8,0,'','indexed by render bank and phase slot'),
       ('RetailRenderThreadBufferIndex','global',0x0E6B6FEC,0,'RetailUpdateThreadBufferIndex+4','signed render bank; not update bank at+0'),
       ('RenderJobQueue','global',0x0E6B70A0,0,'','queue pointer cell'),
