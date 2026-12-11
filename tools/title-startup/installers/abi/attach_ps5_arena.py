@@ -166,6 +166,7 @@ from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERE
 from installers.sched.attach_ps5_target_state_cuts import EXPORTS as TARGET_STATE_CUTS, install_target_state_cuts
 from installers.sched.attach_ps5_hair_transfer_cuts import install_hair_transfer_cuts
 from installers.sched.attach_ps5_hair_compute_items import EXPORTS as HAIR_COMPUTE_ITEMS, install_hair_compute_items
+from installers.ui.attach_ps5_frame_callback_cuts import install_frame_callback_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
 from installers.sched.attach_ps5_terrain_vt_cut import EXPORTS as TERRAIN_VT_CUT, install_terrain_vt_cuts
@@ -4629,6 +4630,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_regular_pixel_arm(scene_code, scene_code_rva, app_retarget, read_instructions)
     install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                        live_ring=True, read_bytes=read_instructions, frontier_log=SF_HAL_INIT_EXPORT)
+    # bc-callbacks: W1 target state and the existing 08C10070 fade draw are installed.
+    install_frame_callback_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r78: InitHAL step 6 (02C16B29) and mesh re-configuration (08CF8E0C); no other installer
     # byte-checks either window.
     install_sf_hal_init(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4772,7 +4775,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         # are native thunks in attach_ps5_regular_mode1.py.
         (pe_sym("ArenaAttachAnchor1306"), bytes.fromhex("488b050e66ca05")),
         (pe_sym("ArenaAttachAnchor1307"), bytes.fromhex("488b059565ca05")),
-        (pe_sym("ArenaAttachAnchor1308"), bytes.fromhex("488b05ea61ca05")),
+        # 05308C07 loads the stock CPU owner before the interlocked frame stamp.
         (pe_sym("ArenaAttachAnchor1309"), bytes.fromhex("488b052f5fca05")),
         (pe_sym("ReadRetailSceneFormat10TargetForRetirement"), bytes.fromhex("4c8b350635a205")),  # legacy retirement of the tail group
         (pe_sym("ArenaAttachAnchor1311"), bytes.fromhex("4c8b35ae32a205")),  # legacy scene mip retirement
@@ -4876,6 +4879,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("select_config_pair_Clear"), bytes.fromhex("488d0d707fe80b")),
         (pe_sym("ArenaAttachAnchor1408"), bytes.fromhex("488b3d7cb9120b")),
         (pe_sym("ArenaAttachAnchor1409"), bytes.fromhex("488b3d45b8120b")),
+        # bc-callbacks W4: only these calls; 053084E0 remains a stock replay target.
+        (pe_sym("RefuseRegularHdrSecondaryBindA"), bytes.fromhex("e88dad1c04")),
+        (pe_sym("RefuseRegularHdrSecondaryBindB"), bytes.fromhex("e823ac1c04")),
+        (pe_sym("RefuseRegularHdrSecondaryBindC"), bytes.fromhex("e8caab1c04")),
+        (pe_sym("RefuseRegularHdrSecondaryBindD"), bytes.fromhex("e888ab1c04")),
+        (pe_sym("RefuseRegularHdrSecondaryBindE"), bytes.fromhex("e8d5a91c04")),
+        # W7: only the armed, unpublished lifecycle-state-4 draw edge.
+        (pe_sym("RefuseMenuCapturedFrameImEffectState4"), bytes.fromhex("e81b000000")),
     ):
         at = file_offset(rva, len(expected))
         if data[at:at + len(expected)] != expected:

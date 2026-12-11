@@ -115,6 +115,12 @@ pub(crate) mod op {
     /// Absent-context frontiers of the shared post passes: p0 = TLS pointer,
     /// p1 = the gate's ELF VA (see `absent_frontier`). Always refuses.
     pub const ABSENT_CONTEXT: u32 = 11;
+    /// Regular fade callback: inspect the scope flag; the stock caller owns the push.
+    pub const FADE_PEEK_DIRTY: u32 = 12;
+    /// Regular fade callback: mark the already selected attachment's scope dirty.
+    pub const FADE_MARK_DIRTY: u32 = 13;
+    /// Diagnostic only: replay the stock startup callback after this observation.
+    pub const OBSERVE_STARTUP_CALLBACK: u32 = 14;
 }
 
 use sv_frame::renderer_context::{Bound, ThreadRenderState, with_thread_render_state};
@@ -215,6 +221,17 @@ pub(super) unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -
             Ok(0)
         }),
         op::TAKE_DIRTY => with_state(|state| Ok(u32::from(state.take_dirty()))),
+        op::FADE_PEEK_DIRTY => with_state(|state| Ok(u32::from(state.dirty))),
+        op::FADE_MARK_DIRTY => with_state(|state| {
+            state.dirty = true;
+            Ok(0)
+        }),
+        op::OBSERVE_STARTUP_CALLBACK => {
+            sv_core::startup_guard_log::observe_once("startup callback 05309A50", 0, || {
+                "entered RenderRetailStartupCallback; replaying stock body".into()
+            });
+            Ok(0)
+        }
         op::PEEK_PUSH => with_state(|state| {
             let dirty = state.dirty;
             if dirty {

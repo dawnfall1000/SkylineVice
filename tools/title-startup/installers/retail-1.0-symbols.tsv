@@ -11620,3 +11620,14 @@ HairComputeScalarArgsEntry	site	0x001537b0	6	554889e54157	bc-hair CN-C WriteComp
 HairComputeAcbScalarArgsEntry	site	0x00855100	6	554889e54157	bc-hair CN-C SetAcbShUserDataRangeShadowed entry, no TLS shim
 HairMipItemRegion	site	0x0249a05d	8	4b8b04f4488b5008	bc-hair 02499A20 per-mip loop: mov rax,[r12+8*r14]; mov rdx,[rax+8] (start of the context half; resume 0249A434)
 HairMipItemRegionEnd	site	0x0249a434	8	488b7b38448b4318	bc-hair 02499A20 loop tail after the dispatch/rollover block: rdi=[rbx+0x38]; r8d=[rbx+0x18]
+ReadRegularFadeWeakScopeFlag	site	0x0113eba8	7	80b82c22010001	bc-callbacks fade: native peek, then original JNE
+ReadRegularFadeDirectScopeFlag	site	0x0113ebef	7	80bf2c22010000	bc-callbacks fade: native peek, then original JE
+MarkRegularFadePushedScopeDirty	site	0x0113ec41	21	b00188832c220100808bb223010040888324210100	bc-callbacks fade: native mark before original 052523A0 wrapper
+MarkRegularFadeUnpushedScopeDirty	site	0x0113ecd4	21	b00188832c220100808bb223010040888324210100	bc-callbacks fade: native mark without push or pop
+ObserveRetailStartupCallbackEntry	site	0x05309a50	6	554889e54157	bc-callbacks W2/W3 diagnostic only; replay stock; not a native owner
+RefuseRegularHdrSecondaryBindA	site	0x0113d74e	5	e88dad1c04	bc-callbacks W4: regular HDR/secondary route
+RefuseRegularHdrSecondaryBindB	site	0x0113d8b8	5	e823ac1c04	bc-callbacks W4: regular HDR/secondary route
+RefuseRegularHdrSecondaryBindC	site	0x0113d911	5	e8caab1c04	bc-callbacks W4: regular HDR/secondary route
+RefuseRegularHdrSecondaryBindD	site	0x0113d953	5	e888ab1c04	bc-callbacks W4: regular HDR/secondary route
+RefuseRegularHdrSecondaryBindE	site	0x0113db06	5	e8d5a91c04	bc-callbacks W4: regular HDR/secondary route
+RefuseMenuCapturedFrameImEffectState4	site	0x08d55610	5	e81b000000	bc-callbacks W7: menu captured-frame ImEffect (native pass unavailable), lifecycle state 4, before cache publication
