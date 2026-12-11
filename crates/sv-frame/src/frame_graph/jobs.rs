@@ -127,7 +127,11 @@ pub trait NativeJob: Send + Sync {
 /// body already runs on native primitive owners (it ran that way with native jobs off, and the native
 /// prologue/tail now keep the null console context out of the worker loop). A native owner replaces
 /// the second group by moving the row to an owner registration.
-pub static STOCK_JOBS: [(u32, &str); 3] = [
+pub static STOCK_JOBS: [(u32, &str); 4] = [
+    (
+        0x06F684C0,
+        "type 62 RunHairKeyBankTransferCallback (queued by 0627DFA0, arg 0): Mixed; the FIRST job of every world frame: its RunInitialFrameSetup call 06F684EA begins the world frame (the shared 0318C870 body cut serves it as a non-admitted begin, skylinevice_begin_startup_frame) and type 64 06F705E0 ends it. CPU transfer/key-bank work runs stock; its renderer-context sites are lowered by attach_ps5_hair_region_cuts.py (null-ctx declaration arms before 0023F890, stage selection into the scope shadow, dispatch tail 06F6EDC6, ctx+125D8 clears) and the item entries of attach_ps5_hair_compute_items.py (t_4d7717fa)",
+    ),
     (
         0x06F705E0,
         "type 64 RunRetailSchedulerFrameCallbackThird: Mixed; its CPU work must run every frame: the Row189 template rotation head (epoch/serial stores, 0133CA50 ring lock + memcpy), the tail 01203FF0, SelectAndActivateIndexedCamera 01959330, RunSchedulerFrameCleanupTarget 01A1E5E0 x2 and ProcessRetailDeferredStreamingReleases 002EDA50. Its renderer-context sites have native owners: head ctx bytes and 08534EA0 calls (attach_ps5_third_head.py), 0023F890 (context-free S1 declare), RendererCopyRegion 06F70870 (0026A900 null-context copy on the active recording), 06F70AF5/06F70B41 (attach_ps5_third_finish.py). Skipping the body (r445 HLE trace) stopped the frame end after ~1,300-1,600 frames",
@@ -666,6 +670,24 @@ mod tests {
         registry.register(0x02BB3B70, Arc::new(NoopJob::new())).unwrap();
         assert!(matches!(registry.route(0x02BB3B70), Route::Owned(_)));
         assert!(matches!(registry.route(0x03180380), Route::Stock(_)));
+    }
+
+    #[test]
+    fn hair_world_frame_begin_job_62_runs_stock() {
+        // t_4d7717fa: type 62 (06F684C0) begins every world frame; skipping it left the type-64
+        // finish without a begun frame. It is a table row (Mixed) routed to the stock body.
+        let row = job_row(0x06F684C0).expect("type 62 is in the job table");
+        assert_eq!((row.job_type, row.enqueue_fn, row.side), (62, 0x0627DFA0, BoundarySide::Mixed));
+        let mut dispatcher = JobDispatcher::new(JobRegistry::new());
+        let outcome = run(&mut dispatcher, job(0x06F684C0, 62));
+        assert_eq!(outcome, Outcome::RunStock);
+        assert_eq!(outcome.status(), 0);
+        let log = dispatcher.take_log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(log[0].starts_with("stock render job: type 62 fn 06F684C0") && !log[0].contains("not in the S5 job table"), "{log:?}");
+        assert!(matches!(dispatcher.registry_mut().route(0x06F684C0), Route::Stock(why) if why.starts_with("type 62 ")));
+        assert!(dispatcher.registry_mut().register(0x06F684C0, Arc::new(NoopJob::new())).is_err(), "stock job takes no owner");
+        assert_eq!(dispatcher.stats().stock, 1);
     }
 
     #[test]

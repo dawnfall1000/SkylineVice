@@ -1,4 +1,4 @@
-//! The 51 render-job enqueue rows of spec S5 (`docs/engine/native-renderer-spec/S5/job_table.tsv`).
+//! The 51 render-job enqueue rows of spec S5 plus the scheduler-registered hair callback (type 62, t_4d7717fa) (`docs/engine/native-renderer-spec/S5/job_table.tsv`).
 //! Generated from that TSV; `ranges` is the scan's upper bound of `SwitchRetailLegacyCommandRange`
 //! immediates in the body (S5 section 10 item 12: bodies > 0x30000 bytes are candidates only).
 
@@ -24,7 +24,7 @@ pub struct JobRow {
 }
 
 #[rustfmt::skip]
-pub static JOB_TABLE: [JobRow; 51] = [
+pub static JOB_TABLE: [JobRow; 52] = [
     JobRow { job_type: 1, enqueue_fn: 0x01912260, job_fn: 0x0369E590, name: "MainViewRenderPhase_ExecuteJob", side: BoundarySide::Mixed, agc_imports: 31, ranges: &[62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 78, 79, 80, 81, 82, 83], body_bytes: 196608, family: "MAINVIEW", contract: "FG-MV" },
     JobRow { job_type: 6, enqueue_fn: 0x01911910, job_fn: 0x011F7C30, name: "RenderPhaseType6_ExecuteJob", side: BoundarySide::Renderer, agc_imports: 0, ranges: &[], body_bytes: 2768, family: "SMALL", contract: "FG-JOBS-SPEC-ELSEWHERE" },
     JobRow { job_type: 7, enqueue_fn: 0x01911630, job_fn: 0x011ED730, name: "RenderPhaseType7_ExecuteJob", side: BoundarySide::Renderer, agc_imports: 0, ranges: &[18], body_bytes: 4784, family: "SMALL(range18)", contract: "FG-JOBS-SPEC-ELSEWHERE" },
@@ -57,6 +57,7 @@ pub static JOB_TABLE: [JobRow; 51] = [
     JobRow { job_type: 48, enqueue_fn: 0x01915DA0, job_fn: 0x011E5B70, name: "RenderPhaseType22_ExecuteJobAlt", side: BoundarySide::Renderer, agc_imports: 0, ranges: &[54], body_bytes: 4032, family: "SHADOW(alt)", contract: "FG-JOBS-SPEC-ELSEWHERE" },
     JobRow { job_type: 58, enqueue_fn: 0x01916750, job_fn: 0x001236D0, name: "EmitRetailComputeDispatchStateFlush_1236D0", side: BoundarySide::Renderer, agc_imports: 22, ranges: &[32, 33], body_bytes: 16288, family: "COMPUTE-FLUSH", contract: "FG-JOBS-SPEC-ELSEWHERE" },
     JobRow { job_type: 60, enqueue_fn: 0x06469A90, job_fn: 0x0645D930, name: "RenderPhaseType60_ExecuteJob", side: BoundarySide::Renderer, agc_imports: 0, ranges: &[131], body_bytes: 24624, family: "SCENE-D(range131)", contract: "FG-JOBS-SPEC-ELSEWHERE" },
+    JobRow { job_type: 62, enqueue_fn: 0x0627DFA0, job_fn: 0x06F684C0, name: "RunHairKeyBankTransferCallback", side: BoundarySide::Mixed, agc_imports: 0, ranges: &[0], body_bytes: 33056, family: "SCHEDULER-HAIR", contract: "FG-SCHED" },
     JobRow { job_type: 64, enqueue_fn: 0x064FE420, job_fn: 0x06F705E0, name: "RunRetailSchedulerFrameCallbackThird", side: BoundarySide::Mixed, agc_imports: 0, ranges: &[192], body_bytes: 7232, family: "SCHEDULER-THIRD", contract: "FG-SCHED" },
     JobRow { job_type: 65, enqueue_fn: 0x064564B0, job_fn: 0x02E33470, name: "sub_2E33470", side: BoundarySide::Renderer, agc_imports: 23, ranges: &[], body_bytes: 124560, family: "MESHLET-CULL/COMPOSITE", contract: "FG-JOBS-SPEC-ELSEWHERE" },
     JobRow { job_type: 66, enqueue_fn: 0x019174A0, job_fn: 0x0134EF90, name: "RenderBillboardBatchesFrameJob", side: BoundarySide::Renderer, agc_imports: 0, ranges: &[], body_bytes: 10544, family: "BILLBOARDS/THIN", contract: "FG-JOBS-SPEC-ELSEWHERE" },

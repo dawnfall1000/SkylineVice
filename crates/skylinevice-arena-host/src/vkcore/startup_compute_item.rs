@@ -352,6 +352,13 @@ impl ItemCx {
         self.with_record(|rec| rec.select(program));
     }
 
+    /// Drop the selection (stock rebind to a null or non-native stage): a later dispatch refuses
+    /// by name instead of reusing the previous program.
+    pub fn deselect(&self) {
+        self.note_mutation();
+        self.with_record(|rec| rec.deselect());
+    }
+
     /// The owner's current (sticky) selection.
     pub fn selected(&self) -> Option<SelectedProgram> {
         self.with_record(|rec| rec.selected().cloned())
