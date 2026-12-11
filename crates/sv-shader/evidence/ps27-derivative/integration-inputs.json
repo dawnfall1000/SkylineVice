@@ -205,6 +205,38 @@
           "bytes": 6371
         }
       ]
+    },
+    {
+      "role": "mask",
+      "commit": "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35",
+      "directory": "crates/sv-shader/evidence/ps27-mask-producers/",
+      "files": [
+        {
+          "path": "crates/sv-shader/evidence/ps27-mask-producers/.gitattributes",
+          "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
+          "bytes": 14
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-mask-producers/README.md",
+          "sha256": "f7284e6d2e8c0ba02ffbaa05ae686fa529e43b9d5e3300f750e25d26ce89820e",
+          "bytes": 18768
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-mask-producers/collect.py",
+          "sha256": "e4262a04f1f42d669fda7377402ad1289fbca9fe9b935f5c1543363853e21029",
+          "bytes": 17752
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-mask-producers/contract.json",
+          "sha256": "4d9d5651841a09f93beee5f1147c099e60d23fade5389e44b733581b6a759408",
+          "bytes": 13544
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-mask-producers/source-receipt.json",
+          "sha256": "03d4d558041afa935f43681cddb1e6f271d593a19b991ae5dc35d9e4fbdee554",
+          "bytes": 43777
+        }
+      ]
     }
   ]
 }

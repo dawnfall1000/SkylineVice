@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "task": "t_e41483b0",
-  "status": "INCOMPLETE_PS5_SOURCE_CONTRACT_MASK_PRODUCER_PREREQUISITE_ACTIVE",
+  "status": "INCOMPLETE_PS5_CONTRACT_MASK_DELIVERY_JOINED_COMPILATION_ORIGIN_PENDING",
   "shader_acceptance": false,
   "source_pairing_proven": false,
   "ps5_adjust_semantics_proven": false,
   "source_only_independence_proven": false,
-  "integration_manifest_sha256": "6a3ddef3aab86b2add18cb36e9ae504a761c934f10b7437b09440704e2f49df6",
+  "integration_manifest_sha256": "56b639e132d172c248f29e8f589b5aebbabfed2746d7e992bfa705116f70f3d6",
   "inputs": [
     {
       "role": "public",
@@ -31,9 +31,15 @@
       "commit": "676dc2f4e9cc359a54f6fe8b18eb61ace13251d8",
       "verified_blobs": 9,
       "contract_sha256": "c6998f0e21a8e991e49a300597bb38c8fef4eb4fe6972dbe1efc4b80b440e090"
+    },
+    {
+      "role": "mask",
+      "commit": "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35",
+      "verified_blobs": 5,
+      "contract_sha256": "4d9d5651841a09f93beee5f1147c099e60d23fade5389e44b733581b6a759408"
     }
   ],
-  "verified_git_blobs": 35,
+  "verified_git_blobs": 40,
   "internal_reference_hashes": {
     "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
     "local:inventory.json": "1fec3118c7502fe20e766b6cba789952982a0b6c46e7aea15a1aec0a11da11f2",
@@ -115,6 +121,9 @@
       }
     ],
     "source": {
+      "scope": "No fact ledger in this schema; source content pinned by blob hash only."
+    },
+    "mask": {
       "scope": "No fact ledger in this schema; source content pinned by blob hash only."
     }
   },
@@ -272,12 +281,101 @@
       }
     ]
   },
+  "mask_delivery": {
+    "quad_uniformity": "unknown",
+    "counterexample": "OPEN",
+    "routes": [
+      {
+        "mode": 0,
+        "excluded_kinds": [
+          2,
+          3,
+          5
+        ],
+        "conditional_kinds": [
+          4
+        ],
+        "unknown_generation_kinds": [
+          4
+        ]
+      },
+      {
+        "mode": 1,
+        "excluded_kinds": [
+          3
+        ],
+        "conditional_kinds": [
+          2,
+          4,
+          5
+        ],
+        "unknown_generation_kinds": [
+          2,
+          4,
+          5
+        ]
+      },
+      {
+        "mode": 2,
+        "excluded_kinds": [
+          4
+        ],
+        "conditional_kinds": [
+          2,
+          3,
+          5
+        ],
+        "unknown_generation_kinds": [
+          2,
+          3,
+          5
+        ]
+      },
+      {
+        "mode": 4,
+        "excluded_kinds": [
+          3,
+          4,
+          5
+        ],
+        "conditional_kinds": [
+          2
+        ],
+        "unknown_generation_kinds": [
+          2
+        ]
+      },
+      {
+        "mode": 6,
+        "excluded_kinds": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "conditional_kinds": [],
+        "unknown_generation_kinds": []
+      }
+    ],
+    "writers": [
+      "composite",
+      "copy-entity-mask",
+      "forwarded-input-unknown",
+      "later-entity-pair",
+      "noise",
+      "ordered-ui-alias",
+      "prior-generation-unknown",
+      "scene-phase60"
+    ],
+    "source_receipt_sha256": "03d4d558041afa935f43681cddb1e6f271d593a19b991ae5dc35d9e4fbdee554",
+    "replay_scope": "Committed source receipt identities and status/route aggregation only; no new CPU decode, coverage, last-generation or shader simulation proof"
+  },
   "next_prerequisite": {
-    "task": "t_40e45da7",
-    "route": "Original spatial-mask writers/content and sampled-quad participation",
+    "task": "t_7701d38a",
+    "route": "Original SGA/SGD5 compilation-origin metadata and retained source/IR contract",
     "mask_semantic": "0E3738BB",
     "stage_path": "USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0",
-    "distinction": "Not CA9160AC colour-range/mip search and not another emulator alias",
+    "distinction": "Container/loader-derived metadata boundaries, not another mask-writer or colour-mip census",
     "gate": "Must prove every selected admitted route or remain unknown; a negative result is not shader acceptance"
   },
   "parent_policy_declared_not_replayed": {

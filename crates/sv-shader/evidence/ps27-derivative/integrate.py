@@ -67,7 +67,7 @@ def main():
         receipts.append(dict(role=role, commit=source['commit'], verified_blobs=len(source['files']),
                              contract_sha256=digest(data[role]['contract.json'])))
 
-    require(set(data) == {'public', 'local', 'mechanism', 'source'}, 'roles changed')
+    require(set(data) == {'public', 'local', 'mechanism', 'source', 'mask'}, 'roles changed')
     require(contracts['public']['complete_ps5_contract'] is False, 'public completeness changed')
     require(contracts['mechanism']['source_pairing_proven'] is False, 'pairing changed')
     require(contracts['mechanism']['ps5_adjust_semantics_proven'] is False, 'adjust changed')
@@ -99,7 +99,7 @@ def main():
     fact_counts = {}
     for role, contract in contracts.items():
         facts = contract.get('facts', [])
-        if role == 'source':
+        if role in {'source', 'mask'}:
             fact_counts[role] = dict(scope='No fact ledger in this schema; source content pinned by blob hash only.')
         else:
             counts = collections.Counter((f['status'], f['applies_to_ps5']) for f in facts)
@@ -173,14 +173,26 @@ def main():
     # card, corpus absence or comparison-target match cannot close any one.
     gaps = {}
     for role, contract in contracts.items():
-        for gap in contract['remaining_gaps']:
+        for gap in contract.get('remaining_gaps', []):
             status = gap.get('status', 'listed_unresolved_without_status_field')
             require(status in {'open', 'open_blocking', 'partial_not_acceptance', 'not_established',
                                'listed_unresolved_without_status_field'}, 'gap status changed')
             gaps.setdefault(gap['id'], []).append(dict(role=role, status=status))
+    mask = contracts['mask']
+    require(mask['schema'] == 'skylinevice.ps27-mask-producers', 'mask schema')
+    require(mask['quad_uniformity'] == 'unknown' and mask['counterexample'] == 'OPEN', 'mask closure changed')
+    require(mask['stage']['ps_key'] == '734c34ed9656097d', 'mask stage identity')
+    mask_receipt = json.loads(data['mask']['source-receipt.json'])
+    require(mask_receipt['archive_sha256'] == ARCHIVE_SHA, 'mask source archive pin')
+    route_summary = []
+    for route in mask['routes']:
+        route_summary.append(dict(mode=route['mode'],
+            excluded_kinds=[x['kind'] for x in route['kinds'] if x['admission'] == 'excluded'],
+            conditional_kinds=[x['kind'] for x in route['kinds'] if x['admission'] == 'conditional'],
+            unknown_generation_kinds=[x['kind'] for x in route['kinds'] if x.get('last_writer_generation') == 'unknown']))
     output = dict(
         schema_version=1, task='t_e41483b0',
-        status='INCOMPLETE_PS5_SOURCE_CONTRACT_MASK_PRODUCER_PREREQUISITE_ACTIVE',
+        status='INCOMPLETE_PS5_CONTRACT_MASK_DELIVERY_JOINED_COMPILATION_ORIGIN_PENDING',
         shader_acceptance=False, source_pairing_proven=False,
         ps5_adjust_semantics_proven=False, source_only_independence_proven=False,
         integration_manifest_sha256=digest(manifest_bytes), inputs=receipts,
@@ -195,11 +207,15 @@ def main():
         current_local_artifacts=artifacts,
         current_source_archive=dict(path=ARCHIVE.as_posix(), bytes=ARCHIVE.stat().st_size, sha256=ARCHIVE_SHA),
         remaining_gap_routes=gaps,
-        next_prerequisite=dict(task='t_40e45da7',
-            route='Original spatial-mask writers/content and sampled-quad participation',
+        mask_delivery=dict(quad_uniformity=mask['quad_uniformity'], counterexample=mask['counterexample'],
+            routes=route_summary, writers=sorted(mask['writers']),
+            source_receipt_sha256=digest(data['mask']['source-receipt.json']),
+            replay_scope='Committed source receipt identities and status/route aggregation only; no new CPU decode, coverage, last-generation or shader simulation proof'),
+        next_prerequisite=dict(task='t_7701d38a',
+            route='Original SGA/SGD5 compilation-origin metadata and retained source/IR contract',
             mask_semantic='0E3738BB',
             stage_path='USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0',
-            distinction='Not CA9160AC colour-range/mip search and not another emulator alias',
+            distinction='Container/loader-derived metadata boundaries, not another mask-writer or colour-mip census',
             gate='Must prove every selected admitted route or remain unknown; a negative result is not shader acceptance'),
         parent_policy_declared_not_replayed=dict(existing_fullquad_refusal=True, parked_coordinates='last source-written bits',
             outer_never_written='No source-authorized initialization model recovered',

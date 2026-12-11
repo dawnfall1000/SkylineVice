@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "DELIVERIES_JOINED_ORIGINAL_MASK_SOURCE_PREREQUISITE_ACTIVE",
+  "status": "MASK_DELIVERY_JOINED_COMPILATION_ORIGIN_PENDING",
   "integration_receipt": "integration-receipt.json",
   "integration_report": "INTEGRATION.md",
   "shader_acceptance": false,
@@ -47,9 +47,18 @@
       "directory": "crates/sv-shader/evidence/ps27-mask-producers",
       "mask_semantic": "0E3738BB",
       "stage_path": "USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0",
-      "evidence_status": "running_at_integration_checkpoint",
+      "evidence_status": "delivered_uniformity_unknown_counterexample_open",
       "shader_acceptance": false,
-      "scope_exclusion": "Not the completed CA9160AC colour-range/mip proof, not another public emulator or patent search. Must cover original pixel writers and every selected mode/kind route."
+      "scope_exclusion": "Not the completed CA9160AC colour-range/mip proof, not another public emulator or patent search. Must cover original pixel writers and every selected mode/kind route.",
+      "commit": "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35"
+    },
+    {
+      "task_id": "t_7701d38a",
+      "route": "Original SGA/SGD5 compilation-origin and retained source/IR metadata",
+      "directory": "crates/sv-shader/evidence/ps27-compilation-origin",
+      "evidence_status": "dispatched_pending_delivery",
+      "shader_acceptance": false,
+      "scope_exclusion": "No repeat colour-mip, mask-writer or external compiler-extension census. Metadata/source-derived undef needs target and consistency proof; not authority by resemblance."
     }
   ],
   "common_evidence_schema": {
