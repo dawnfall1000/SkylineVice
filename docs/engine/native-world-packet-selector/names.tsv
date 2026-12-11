@@ -1,0 +1,27 @@
+va	name	kind	comment
+000012D0	NullVirtual_ret	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+00147360	BindWorldDrawRows	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+0047CBA0	CopyWorldSourceCallable32	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+00933580	BindRetailCpuStructuredBuffer	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+00936560	EncodeCpuStructuredBufferPointer	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+01180F50	ConstructWorldProxyVariants	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+011AC310	DestroyWorldProxyRows	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+01493920	InitializeCompositeWorldProxyBase	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+01493B30	InitializeWorldDrawRowHeader	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+014A8070	CopyFourReserveFramePackets	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+014BEC20	CopyWorldDrawRowsAndMetadata	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+014BF6F0	RefreshCompositeSelectedAlias	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+014C1510	PrepareWorldSourceRowsForDraw	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+02A61D80	ResetAndInitializeWorldDrawRows128	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+05C3ED70	RefreshSelectedCompositeDefinition	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+05C6A210	BuildSourceCpuRowsAndStartupSlot	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+05C71CA0	MutateCompositeSourceRecord	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+0636D2A0	UpdateWorldDrawRowMaterialMetadata	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+06371200	RefreshPedWorldFramePackets	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+06374D10	PublishPedWorldSourceRecord	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+06375440	InvokePedWorldDrawRowBuild	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+06375450	BuildPedWorldDrawRowCategories	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+063763D0	UpdateWorldDrawRowResourceMetadata	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+06377AC0	UpdateWorldDrawRowNumericMetadata	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+0637B150	RefreshCompositeSourceAndDrawRowCategories	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
+0653C670	BindReservePacketOrIndependentDefault	function	Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.
