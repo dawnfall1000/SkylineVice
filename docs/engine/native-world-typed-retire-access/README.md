@@ -197,7 +197,9 @@ Reviewer-Claude checked original ELF identity, constructor/vtable relocation cel
 
 ## 8. Remaining gates and reproducibility
 
-This card must not release its parent as if all requested access/ownership closure exists. New concrete prerequisites, rather than user decisions:
+This card must not release its parent as if all requested access/ownership closure exists. The committed checkpoint `27f4553c48efb88a016e628b2f5c6a00c44f68a7` is the independent input for two source-only prerequisite cards, linked **into this card** for automatic resumption: `t_84fcd299` (selected stage ISA/access) and `t_fd81588e` (ordinary packet-category source/domain). They have no dependency on this unfinished card or its parent. The existing native receipt implementation/scheduling stays parent-owned; neither prerequisite is a runtime fix-stop brief.
+
+New concrete prerequisites, rather than user decisions:
 
 1. **Selected shader access:** decode the pinned candidate stage identities above, establish semantic descriptor and data-read/predicate/index footprints, distinguish common/pass tables and original/lowered access. If native admission deliberately uses a conservative descriptor footprint, prove initialized content and coherent leases over **that** complete footprint (especially type6 cross-indexed records), not merely common binding or finite counts.
 2. **Selector source and producer lifetime:** close original draw-row `+60` category publication/domain through the128-byte row source (the `014BEC20` copy itself only preserves it). The `+750/+908` constructor-matched consumers above are source-joined; native transient upload/completion ownership remains mandatory, not supplied by that vtable proof.
