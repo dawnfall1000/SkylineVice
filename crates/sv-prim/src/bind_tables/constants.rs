@@ -108,18 +108,32 @@ pub fn typed_view(fmt: u8, stride: u32) -> Result<TexelView> {
     Ok(TexelView { stride, format: Some(native.format) })
 }
 
-/// CN-G `00090C10(ctx, id, src, bytes, stride, fmt)`: copy now, bind at class 0 as a transient
-/// slice with its view. An unexpressible format is the entry's named refusal (the stock
-/// continuation would reach the console descriptor packer). Empty `src` binds Null [I].
+/// The view `00090C10` builds, in stock order (pseudo-C 398-413): `fmt == 0x27` is raw (stride
+/// ignored beyond the element size), **otherwise `stride != 0` is a structured view
+/// `{num_records = bytes / stride, stride}` and the format is ignored**; only `stride == 0` reaches
+/// the format switch.
+pub fn publish_view(fmt: u8, stride: u32) -> Result<TexelView> {
+    if fmt != ENGINE_FORMAT_RAW && stride != 0 {
+        return Ok(TexelView { stride, format: None });
+    }
+    typed_view(fmt, stride)
+}
+
+/// CN-G `00090C10(ctx, id, src, bytes, stride, fmt)` (six arguments, no seventh): copy now, bind
+/// at class 0 as a transient slice with its view. Empty `src` is the stock `bytes == 0` path
+/// (clears the slot, never reads the format). A `stride == 0` format without a texel-buffer
+/// route is the entry's named refusal (the stock continuation would reach the console
+/// descriptor packer). The stock return value (a ring-block address, or 0) is not minted: the
+/// entry returns 0 and the companion `0092E0D0` release treats 0 as "no ref".
 pub fn publish_typed_view(tables: &mut BindTables, route: Route, ring: &mut FrameRing, id: u16, src: &[u8], stride: u32, fmt: u8) -> Result<()> {
     if id == 0 {
         return Ok(());
     }
-    let view = typed_view(fmt, stride)?;
     if src.is_empty() {
         tables.bind_null(route, SlotClass::C0, id)?;
         return Ok(());
     }
+    let view = publish_view(fmt, stride)?;
     let bytes = u32::try_from(src.len()).context("typed view publish larger than 4 GiB")?;
     let slice = ring.write(src, u64::from(bytes).div_ceil(16) * 16)?;
     let generation = slice.generation;

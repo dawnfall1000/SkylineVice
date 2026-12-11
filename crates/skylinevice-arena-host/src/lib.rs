@@ -404,6 +404,17 @@ pub(crate) mod native_rotating_rows;
 // (W / F / A / P+C / I+E; spec S7-terrain stages 0 and 1).
 #[path = "sched/native_terrain_vt.rs"]
 pub(crate) mod native_terrain_vt;
+// bc-constants: CN-G 00090C10 typed-view upload, CN-D 01202760 frame-dirty flush, CN-E 009210C0 UI
+// stage publication (shared helper; entry cut not installed yet).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "prim/startup_boundary_constant_upload.rs"]
+pub(crate) mod startup_boundary_constant_upload;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "sched/startup_boundary_frame_flush.rs"]
+pub(crate) mod startup_boundary_frame_flush;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "ui/startup_boundary_ui_constants.rs"]
+pub(crate) mod startup_boundary_ui_constants;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "prim/native_geometry/mod.rs"]
 pub(crate) mod native_geometry;
