@@ -315,6 +315,7 @@ fn entity_assets_texture_shared_owners_residency_pressure_and_cleanup() {
                 slot: 0,
                 index: 0,
                 generation: 7,
+                read_generation: 7,
                 bindless: false,
             },
         );

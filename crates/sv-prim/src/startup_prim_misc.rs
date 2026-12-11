@@ -28,6 +28,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
@@ -346,6 +347,9 @@ struct Root {
     generation: u64,
     buffer: Arc<OwnedBuffer>,
     size: u64,
+    /// Prefix actually written before publication, not allocation capacity.
+    initialized_bytes: u64,
+    content_revision: u64,
     aliases: usize,
     // s686: a mapped count/stride root belongs to the engine shell, not its first alias.
     count_store: Option<CountStore>,
@@ -373,14 +377,44 @@ pub struct Descriptor {
     pub generation: u64,
 }
 
+/// Exact storage allocation lease. Logical alias removal never requires a later
+/// address-keyed `release`: dropping this value releases the captured allocation.
+#[derive(Clone)]
+pub struct OwnedStructuredRead {
+    buffer: Arc<OwnedBuffer>,
+    root_generation: u64,
+    alias_generation: u64,
+    content_revision: u64,
+    bytes: u64,
+    sinks: StructuredReadSinks,
+}
+
+impl OwnedStructuredRead {
+    pub fn buffer(&self) -> &Arc<OwnedBuffer> { &self.buffer }
+    pub fn root_generation(&self) -> u64 { self.root_generation }
+    pub fn alias_generation(&self) -> u64 { self.alias_generation }
+    pub fn content_revision(&self) -> u64 { self.content_revision }
+    pub fn offset(&self) -> u64 { 0 }
+    pub fn bytes(&self) -> u64 { self.bytes }
+    pub fn stride(&self) -> u32 { 80 }
+    pub fn sinks(&self) -> StructuredReadSinks { self.sinks }
+}
+
+/// The producer supplies the real native secondary-recording selection; this
+/// enum neither reads nor manufactures the title's console TLS context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StructuredReadSinks { Primary, PrimaryAndSecondary }
+
 pub struct ViewOwner {
     image: usize,
-    next_generation: u64,
     roots: BTreeMap<usize, Root>,
     views: BTreeMap<usize, View>,
 }
 
 static OWNER: Mutex<Option<ViewOwner>> = Mutex::new(None);
+// The owner can be dropped when its last alias leaves while Arc snapshots live.
+// Publication identities therefore must not reset with the owner.
+static READ_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 /// Extra owners of auxiliary views retire with the shared destructor cut (`002F272C`).
 static AUX_RETIRE_HOOK: std::sync::OnceLock<fn(usize, usize)> = std::sync::OnceLock::new();
@@ -411,7 +445,7 @@ fn alias_root_usage() -> vk::BufferUsageFlags {
 
 impl ViewOwner {
     pub fn new(image: usize) -> Self {
-        Self { image, next_generation: 1, roots: BTreeMap::new(), views: BTreeMap::new() }
+        Self { image, roots: BTreeMap::new(), views: BTreeMap::new() }
     }
 
     pub fn live_views(&self) -> usize {
@@ -456,6 +490,40 @@ impl ViewOwner {
                 if let Some(root) = self.roots.get_mut(&obj_addr) {
                     if let Some(buffer) = Arc::get_mut(&mut root.buffer) {
                         unsafe { buffer.write_prefix(backing) }?;
+                        root.initialized_bytes = backing.len() as u64;
+                        root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
+                    } else if root.count_store.is_none() && root.rotating_prefix.is_none() {
+                        // Mapped roots keep their persistent mapping and the prior no-rewrite
+                        // policy; they are never admitted by acquire_structured_read.
+                        // Existing recordings keep the old allocation; publish a fresh
+                        // allocation rather than overwriting leased bytes or stopping stock.
+                        let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER
+                            | vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST;
+                        for view in self.views.values().filter(|v| v.obj == obj_addr) {
+                            ensure!(view.buffer_view.is_none() && view.leases == 0,
+                                "retained root has a live texel view or legacy counter-only alias lease");
+                            if let Some(format) = view.format {
+                                let features = unsafe { gpu.instance.get_physical_device_format_properties(gpu.physical, format) }.buffer_features;
+                                if features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER) {
+                                    usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
+                                }
+                            }
+                        }
+                        if let Layout::Typed { code, .. } = plan.layout {
+                            let format = engine_format_to_vk(code).context("unverified replacement buffer format")?;
+                            let features = unsafe { gpu.instance.get_physical_device_format_properties(gpu.physical, format) }.buffer_features;
+                            if features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER) {
+                                usage |= vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
+                            }
+                        }
+                        let memory = unsafe { gpu.instance.get_physical_device_memory_properties(gpu.physical) };
+                        let mut buffer = unsafe { OwnedBuffer::allocate(gpu.device, &memory, root.size.max(4), usage,
+                            vk::MemoryPropertyFlags::HOST_VISIBLE) }?;
+                        unsafe { buffer.write_prefix(backing) }?;
+                        root.buffer = Arc::new(buffer);
+                        root.generation = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
+                        root.initialized_bytes = backing.len() as u64;
+                        root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
                     }
                 }
             }
@@ -471,8 +539,7 @@ impl ViewOwner {
             plan.unbacked || plan.byte_offset.checked_add(plan.byte_len).is_some_and(|end| end <= logical),
             "view range exceeds the object"
         );
-        let generation = self.next_generation;
-        self.next_generation += 1;
+        let generation = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
         if !plan.unbacked {
             ensure!(backing.len() as u64 <= logical, "initialized prefix exceeds the object");
             if !self.roots.contains_key(&obj_addr) {
@@ -505,13 +572,29 @@ impl ViewOwner {
                 }
                 self.roots.insert(
                     obj_addr,
-                    Root { generation, buffer: Arc::new(buffer), size: logical, aliases: 0, count_store: None, rotating_prefix: None },
+                    Root { generation, buffer: Arc::new(buffer), size: logical, initialized_bytes: backing.len() as u64, content_revision: generation, aliases: 0, count_store: None, rotating_prefix: None },
                 );
             }
             self.roots.get_mut(&obj_addr).context("root")?.aliases += 1;
         }
         self.views.insert(aux, View { generation, obj: obj_addr, plan, format, buffer_view: None, leases: 0 });
         Ok(self.descriptor(aux)?)
+    }
+
+    fn acquire_structured_read(&self, aux: usize, expected_root: usize, initialized_bytes: u64, sinks: StructuredReadSinks) -> Result<OwnedStructuredRead> {
+        let view = self.views.get(&aux).context("structured read: no native alias")?;
+        ensure!(view.obj == expected_root, "structured read: auxiliary/root mismatch");
+        let root = self.roots.get(&expected_root).context("structured read: no native root")?;
+        ensure!(view.plan.layout == Layout::Structured && view.plan.stride == 80
+            && !view.plan.unbacked && view.plan.byte_offset == 0
+            && initialized_bytes > 0 && initialized_bytes % 80 == 0
+            && view.plan.byte_len == initialized_bytes && root.size == initialized_bytes
+            && root.initialized_bytes == initialized_bytes,
+            "structured read: layout/stride/initialized range mismatch");
+        ensure!(root.count_store.is_none() && root.rotating_prefix.is_none(),
+            "structured read: mutable root requires its own access contract");
+        Ok(OwnedStructuredRead { buffer: root.buffer.clone(), root_generation: root.generation,
+            alias_generation: view.generation, content_revision: root.content_revision, bytes: initialized_bytes, sinks })
     }
 
     /// Whole native root of an engine object (not a possibly clipped alias):
@@ -542,7 +625,10 @@ impl ViewOwner {
     pub unsafe fn refresh(&mut self, obj_addr: usize, backing: &[u8]) -> Result<()> {
         let root = self.roots.get_mut(&obj_addr).context("no native root for this object")?;
         ensure!(backing.len() as u64 == root.size, "backing length changed");
-        unsafe { Arc::get_mut(&mut root.buffer).context("buffer retained by an active copy")?.write_prefix(backing) }
+        unsafe { Arc::get_mut(&mut root.buffer).context("buffer retained by an active copy")?.write_prefix(backing) }?;
+        root.initialized_bytes = backing.len() as u64;
+        root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
+        Ok(())
     }
 
     /// Lazily create the texel view of a typed alias (VkBufferView, UNIFORM
@@ -1025,10 +1111,9 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_count_store(image: usize, fr
             let mut state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
             let owner = state.get_or_insert_with(|| ViewOwner::new(image));
             ensure!(owner.image == image && !owner.roots.contains_key(&object), "count/stride root already owned");
-            let generation = owner.next_generation;
-            owner.next_generation += 1;
+            let generation = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
             owner.roots.insert(object, Root {
-                generation, buffer: Arc::new(buffer), size: bytes, aliases: 0,
+                generation, buffer: Arc::new(buffer), size: bytes, initialized_bytes: bytes, content_revision: generation, aliases: 0,
                 count_store: Some(CountStore { host, index }), rotating_prefix: None,
             });
             Ok(host)
@@ -1289,7 +1374,15 @@ pub fn retire_device(device: &ash::Device) -> bool {
     true
 }
 
-/// Run `work` on the owner (e.g. retain/release a lease, refresh a root).
+/// Capture while the caller owns the real world CPU publication borrow. This
+/// function reads only the native registry; it never defers guest pointers.
+/// The result is a storage-buffer lease, not an alias-counter retain and not a
+/// shader-access/barrier receipt. Clone it into each enabled recording sink.
+pub fn acquire_structured_read(image: usize, aux: usize, expected_root: usize, initialized_bytes: u64, sinks: StructuredReadSinks) -> Result<OwnedStructuredRead> {
+    with_owner(image, |owner| owner.acquire_structured_read(aux, expected_root, initialized_bytes, sinks))?
+        .context("structured read: native owner unavailable")
+}
+
 pub fn with_owner<T>(image: usize, work: impl FnOnce(&mut ViewOwner) -> Result<T>) -> Result<Option<T>> {
     let mut state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
     match state.as_mut() {
@@ -1621,6 +1714,83 @@ mod tests {
                 self.instance.destroy_instance(None);
             }
         }
+    }
+
+    #[test]
+    #[ignore = "offscreen Vulkan allocation/readback; integration owner runs explicitly"]
+    fn world_structured_read_coherence_retirement_reuse_and_rollback() {
+        let d = Device0::new();
+        let gpu = d.gpu();
+        let bytes = vec![0x31; 160];
+        let obj = object(2, 80, 0, bytes.as_ptr() as usize);
+        let plan = Plan { layout: Layout::Structured, stride: 80, byte_offset: 0, byte_len: 160, unbacked: false };
+        let mut owner = ViewOwner::new(1);
+        unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.unwrap();
+        assert!(owner.acquire_structured_read(0x1000, 0x3000, 160, StructuredReadSinks::PrimaryAndSecondary).is_err());
+        assert!(owner.acquire_structured_read(0x1000, 0x2000, 80, StructuredReadSinks::PrimaryAndSecondary).is_err());
+        let old = owner.acquire_structured_read(0x1000, 0x2000, 160, StructuredReadSinks::PrimaryAndSecondary).unwrap();
+        let weak = Arc::downgrade(old.buffer());
+        let before = Arc::strong_count(old.buffer());
+        // Transaction abort after the first resource succeeds: no alias retain
+        // counters, state edits or half-binding survive the failed second acquire.
+        let aborted: Result<OwnedStructuredRead> = (|| {
+            let first = owner.acquire_structured_read(0x1000, 0x2000, 160, StructuredReadSinks::PrimaryAndSecondary)?;
+            ensure!(false, "second resource unavailable");
+            Ok(first)
+        })();
+        assert!(aborted.is_err());
+        assert_eq!(Arc::strong_count(old.buffer()), before);
+        assert!(unsafe { owner.retire(Some(&gpu), 0x1000) }.unwrap());
+        assert!(owner.acquire_structured_read(0x1000, 0x2000, 160, StructuredReadSinks::PrimaryAndSecondary).is_err());
+        drop(owner); // Simulate the real last-alias OWNER reset too.
+        let mut owner = ViewOwner::new(1);
+        let replacement = vec![0x73; 160];
+        unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &replacement) }.unwrap();
+        let new = owner.acquire_structured_read(0x1000, 0x2000, 160, StructuredReadSinks::PrimaryAndSecondary).unwrap();
+        assert_ne!(old.root_generation(), new.root_generation());
+        assert_ne!(old.alias_generation(), new.alias_generation());
+        assert!(!Arc::ptr_eq(old.buffer(), new.buffer()));
+        assert_eq!(d.read_back(old.buffer().handle(), 0, 160), bytes);
+        assert_eq!(d.read_back(new.buffer().handle(), 0, 160), replacement);
+        assert!(weak.upgrade().is_some());
+        drop(old);
+        assert!(weak.upgrade().is_none());
+        drop(new);
+        unsafe { owner.retire(Some(&gpu), 0x1000) }.unwrap();
+    }
+
+    #[test]
+    #[ignore = "offscreen Vulkan allocation/readback; integration owner runs explicitly"]
+    fn world_structured_read_cow_preserves_old_bytes_and_mapped_root_policy() {
+        let d = Device0::new();
+        let gpu = d.gpu();
+        let bytes = vec![0x31; 160];
+        let obj = object(2, 80, 0, bytes.as_ptr() as usize);
+        let plan = Plan { layout: Layout::Structured, stride: 80, byte_offset: 0, byte_len: 160, unbacked: false };
+        let mut owner = ViewOwner::new(1);
+        unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.unwrap();
+        unsafe { owner.bind(&gpu, 0x1100, 0x2000, &obj, plan, &bytes) }.unwrap();
+        let old = owner.acquire_structured_read(0x1100, 0x2000, 160, StructuredReadSinks::PrimaryAndSecondary).unwrap();
+        let replacement = vec![0x73; 160];
+        unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &replacement) }.unwrap();
+        let new = owner.acquire_structured_read(0x1100, 0x2000, 160, StructuredReadSinks::PrimaryAndSecondary).unwrap();
+        assert_eq!(old.alias_generation(), new.alias_generation(), "surviving alias is not rebuilt");
+        assert_ne!(old.root_generation(), new.root_generation());
+        assert_ne!(old.content_revision(), new.content_revision());
+        assert_eq!(new.sinks(), StructuredReadSinks::PrimaryAndSecondary);
+        assert_eq!(d.read_back(old.buffer().handle(), 0, 160), bytes);
+        assert_eq!(d.read_back(new.buffer().handle(), 0, 160), replacement);
+        drop(old);
+        // Metadata fixture for the existing persistent-mapping guard: a root
+        // carrying that role must NOT COW its allocation under a retained reader.
+        owner.roots.get_mut(&0x2000).unwrap().count_store = Some(CountStore { host: obj.backing, index: false });
+        let revision = owner.roots[&0x2000].content_revision;
+        unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.unwrap();
+        assert!(Arc::ptr_eq(&owner.roots[&0x2000].buffer, new.buffer()));
+        assert_eq!(owner.roots[&0x2000].content_revision, revision);
+        assert!(owner.acquire_structured_read(0x1100, 0x2000, 160, StructuredReadSinks::Primary).is_err());
+        drop(new);
+        drop(owner);
     }
 
     #[test]

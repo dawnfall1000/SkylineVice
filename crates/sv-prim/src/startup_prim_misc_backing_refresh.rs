@@ -65,7 +65,12 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_refresh_backing(
             let bytes = unsafe { lane_backing(object, written, root.size) }?;
             match Arc::get_mut(&mut root.buffer) {
                 // SAFETY: no recording holds this allocation (Arc unique).
-                Some(buffer) => unsafe { buffer.write_prefix(bytes) }.map(|()| Refresh::Copied),
+                Some(buffer) => {
+                    unsafe { buffer.write_prefix(bytes) }?;
+                    root.initialized_bytes = bytes.len() as u64;
+                    root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
+                    Ok(Refresh::Copied)
+                },
                 None => Ok(Refresh::Retained),
             }
         })?;
@@ -100,6 +105,8 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_refresh_backing(
                     if let Some(buffer) = Arc::get_mut(&mut root.buffer) {
                         // SAFETY: unique again; no recording holds it.
                         unsafe { buffer.write_prefix(bytes) }?;
+                        root.initialized_bytes = bytes.len() as u64;
+                        root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
                         return Ok(NATIVE);
                     }
                     // Recordings keep the old allocation alive through their Arc;
@@ -112,6 +119,9 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_refresh_backing(
                     // SAFETY: fresh, unshared allocation.
                     unsafe { buffer.write_prefix(bytes) }?;
                     root.buffer = Arc::new(buffer);
+                    root.generation = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
+                    root.initialized_bytes = bytes.len() as u64;
+                    root.content_revision = READ_GENERATION.fetch_add(1, Ordering::Relaxed);
                     Ok(NATIVE)
                 })?;
                 Ok(done.unwrap_or(STOCK))
