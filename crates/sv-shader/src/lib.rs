@@ -42,6 +42,7 @@ pub mod wave;
 mod base_alu;
 pub mod pk16;
 pub mod post_mask;
+pub mod temporal;
 mod cf;
 mod ps_flat;
 mod varying_link;

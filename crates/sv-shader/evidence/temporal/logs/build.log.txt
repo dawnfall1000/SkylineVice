@@ -1,0 +1,2 @@
+   Compiling sv-shader v0.1.0 (D:\SkylineVice\.worktrees\t_506147ec\crates\sv-shader)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.51s

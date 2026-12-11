@@ -1,0 +1,316 @@
+{
+  "basis": "canonical Git index blobs (LF as stored), not native checkout-byte hashing",
+  "dependencies": {
+    "base": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+    "shared_shader": "1add05e67745fab3d7fce232fd291bfa557e05bb",
+    "typed_format": "ee04805abfacfa7f2f6f53d889d15dc4e368290e",
+    "diagnosis": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a"
+  },
+  "files": [
+    {
+      "path": "crates/sv-shader/evidence/temporal/README.md",
+      "bytes": 11158,
+      "sha256": "8e972c72c5993075c03ef08dc0505d1e75b1b08d0d82362a319e8d89d433caf4"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/REVIEW.md",
+      "bytes": 3945,
+      "sha256": "cc0b23c1e779cd0e4cfb07a9da248feb98155328b8419df7cb421e2a56893e67"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/accesses.tsv",
+      "bytes": 157924,
+      "sha256": "71473f8c1470e29be60dd8234a8856dbbdb97c2185fb721ce2154b4e4f6f2dd1"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/build.log.txt",
+      "bytes": 158,
+      "sha256": "60163202de8e50e45fef8aaea0731ec473c7b0140cc556ce346451abe5585d8c"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/check-default.log.txt",
+      "bytes": 573,
+      "sha256": "3fef1bd821c600e88a78d9c3b037d8a484d8c839c7c793ad46d4a864d4c66a30"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/check-fxdb.log.txt",
+      "bytes": 158,
+      "sha256": "b8da1507fb3ba5ee0aee4af0006e30538386c7140fa83fec30d16f3b0d83a49f"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-00-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-01-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-02-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-03-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-04-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-05-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-06-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-07-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-0c-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-0d-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-0e-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-0f-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-14-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-15-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-16-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-17-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-1c-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-1d-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-1e-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2640-1f-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2641-00-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2642-00-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2644-00-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2645-00-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-00-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-01-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-02-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-03-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-04-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-05-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-06-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-07-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-0c-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-0d-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-0e-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-0f-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-14-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-15-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-16-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-17-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-1c-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-1d-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-1e-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/cs2646-1f-val.log.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/logs/lower.log.txt",
+      "bytes": 4914,
+      "sha256": "193eb275fc19ecdebb16c60141bde7cb4fad8ef7fd6a9a01eb574511c98fc14a"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/receipt.json",
+      "bytes": 198418,
+      "sha256": "3e81960d13d44b949455f034a5bd70cd5344c617ad382a772b495d845e2c3d84"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/relocation.tsv",
+      "bytes": 3174828,
+      "sha256": "aa1a72e73c864bab51f04f94584045ed85b40703c80fe006b05c7424d45e2ff5"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/remap.tsv",
+      "bytes": 29632,
+      "sha256": "1d05aa2879de18c8e41630794298dae156023f634a5849fe6c70e74669b22717"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/reproduce.py",
+      "bytes": 10190,
+      "sha256": "62ced21345d03d8bd94e4fc8267511ee395d9d2c147a904f1f8f80ebe883b16f"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/required.tsv",
+      "bytes": 157600,
+      "sha256": "84f9212269e5555457e3f99ed6d2559870e9de57fe0b7fbf2e8efa034420a058"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/variants.tsv",
+      "bytes": 25223,
+      "sha256": "58a8db012533657cca5b9f8b38df0c42587138d3cd1434e7cbe735e90d11e353"
+    },
+    {
+      "path": "crates/sv-shader/examples/temporal_probe.rs",
+      "bytes": 8445,
+      "sha256": "bc06b4a24a00a8edf6036f7d4811bd50ed6a858ba4f7bb53394a782a84fca845"
+    },
+    {
+      "path": "crates/sv-shader/src/lib.rs",
+      "bytes": 2227,
+      "sha256": "657832fc9a2b22ad85338395f0b1dd2b7bbf92e497715721b71aaf5f6d9766d3"
+    },
+    {
+      "path": "crates/sv-shader/src/temporal.rs",
+      "bytes": 42211,
+      "sha256": "c87317d4188c6eb9c2afdb94ed09d5904e2ea3f9e28d505ad712b5c2b6d36966"
+    },
+    {
+      "path": "crates/sv-shader/tests/temporal_access.rs",
+      "bytes": 10728,
+      "sha256": "f79a252b09c9c524e917720643d088e74735f94fd6355c149f9188ad31a7f702"
+    }
+  ]
+}
