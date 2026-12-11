@@ -78,6 +78,50 @@ pub fn retain_slot_token(tables: &mut BindTables, route: Route, slot: usize, tok
     Ok(())
 }
 
+/// What [`finalize_slot_ref`] did on the routed domains.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotRefFinal {
+    /// Pending CPU metadata cleared; the binding is unchanged.
+    Cleared,
+    /// At least one domain holds `Bound::PendingCpu`, whose pending length is how its consumer
+    /// reads the CPU bytes: kept as is on that domain (the others were cleared).
+    KeptPendingCpu,
+}
+
+/// Null-context continuation of a publication (t_38861195, contract
+/// `null-ctx-constants-and-release.md` section 2): the stock callers'
+/// `Replace*SlotRef(ctx, slot, receipt); pending[slot] = 0` on the native table the publication
+/// went to. The publication already replaced the slot binding (the replaced binding's lease went
+/// with the swap; recorded work keeps its own clones), so this clears the pending CPU metadata
+/// only and the new binding survives. `generation` = the publication's own generation when it
+/// has one: a slot that holds a different one is logged once and cleared anyway (stock clears
+/// the pending word unconditionally). Class 1/2 (`C12`) has no pending cell.
+pub fn finalize_slot_ref(tables: &mut BindTables, route: Route, class: SlotClass, slot: usize, generation: Option<u64>) -> Result<SlotRefFinal> {
+    ensure!(class != SlotClass::C12, "class 1/2 slots have no pending cell");
+    ensure!(slot < class.slots(), "slot {slot} outside the {class:?} table");
+    let mut outcome = SlotRefFinal::Cleared;
+    for d in tables.domains_mut(route)? {
+        if let Some(expected) = generation {
+            let current = match (class, d.get(class, slot)) {
+                (_, Some(super::table::Bound::Transient(t))) => Some(t.generation),
+                (SlotClass::C3, _) => d.record(slot).map(|r| r.generation).filter(|&g| g != 0),
+                _ => None,
+            };
+            if current != Some(expected) {
+                sv_core::startup_guard_log::observe_once("bind-tables slot-ref continuation of another publish", slot as u64, || {
+                    format!("SkylineVice bind tables: {class:?} slot {slot} continuation of publish {expected} finds {current:?}; pending metadata cleared, binding kept")
+                });
+            }
+        }
+        if matches!(d.get(class, slot), Some(super::table::Bound::PendingCpu { .. })) {
+            outcome = SlotRefFinal::KeptPendingCpu;
+            continue;
+        }
+        d.clear_pending(class, slot)?;
+    }
+    Ok(outcome)
+}
+
 // ------------------------------------------------------------------ CN-G typed buffer views
 
 /// Engine format code of a raw buffer (`0x27`).

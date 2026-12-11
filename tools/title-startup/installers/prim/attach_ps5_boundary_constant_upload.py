@@ -7,6 +7,7 @@ shim) become ``jmp thunk; nop``. Thunk, after the shared full register save::
 
     test rdi, rdi ; jnz stock          ; ctx != 0: stock bytes (live legacy context)
     lea  rdi, [image]                  ; ctx == 0: the export takes the mapped image instead
+    push guest return address          ; 7th argument (t_38861195 routing + receipt site)
     call [skylinevice_boundary_upload_typed_view]    ; rsi/rdx/rcx/r8/r9 unchanged
     <saved rax = 0 receipt> ; restore ; ret
   stock:
@@ -44,7 +45,12 @@ def emit_thunk(base, export_iat):
     t.emit("4885ff")          # test rdi, rdi
     t.rel("0f85", "stock")    # jnz stock
     t.image()                 # lea rdi, [image base]
+    t.emit("4c8b9c2400020000")  # mov r11, [rsp+200h]   (spill block; original rsp = r11+0D0h)
+    t.emit("4d8b9bd0000000")    # mov r11, [r11+0D0h]   (guest return address)
+    t.emit("4883ec10")          # sub rsp, 16           (keeps the 16-byte alignment)
+    t.emit("4c891c24")          # mov [rsp], r11        (7th argument)
     t.call("upload")          # vzeroupper; call [export]
+    t.emit("4883c410")          # add rsp, 16
     t.keep_result()           # the export's rax (0) becomes the restored rax
     t.restore()
     t.emit("c3")              # ret to the caller

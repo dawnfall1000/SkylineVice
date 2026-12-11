@@ -11756,3 +11756,5 @@ Plt_sceAvPlayerResume	site	0x08f68740	16	ff25122a48016825020000e990ddffff	PLT w5
 Plt_sceVoiceDeletePort	site	0x08f666e0	16	ff25423a4801681f000000e9f0fdffff	PLT b7kJI+nx2hg sceVoiceDeletePort; native audio owner -> skylinevice_native_voice_delete_port
 Plt_sceVoiceStart	site	0x08f66760	16	ff25023a48016827000000e970fdffff	PLT 54phPH2LZls sceVoiceStart; native audio owner -> skylinevice_native_voice_start
 Plt_sceVoiceGetBitRate	site	0x08f66a90	16	ff256a384801685a000000e940faffff	PLT cJLufzou6bc sceVoiceGetBitRate; native audio owner -> skylinevice_native_voice_get_bit_rate
+ReplaceLegacyConstantSlotRefAndRelease	function	0x009308d0	16	554889e541574156415541545350488b	t_38861195 C3 old-ref leaf: [rdi+8*rsi+DAC0] read at 009308DE; null-ctx entry cut (attach_ps5_slot_ref_continuations.py)
+ReplaceLegacyTextureSlotRefAndRelease	function	0x0092e0d0	16	554889e541574156415541545350488b	t_38861195 C0 old-ref leaf: [rdi+8*rsi+E780] read at 0092E0DE; null-ctx entry cut (attach_ps5_slot_ref_continuations.py)

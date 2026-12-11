@@ -99,6 +99,8 @@ def emulate(code, base, iat, entry, *, rdi, result, ui_context=None):
             return
         if address == stub:
             calls.append({n: uc.reg_read(reg(n)) for n in ('rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9', 'rsp')})
+            # First stack argument (the 7th, SysV): above the return address.
+            calls[-1]['arg7'] = struct.unpack('<Q', bytes(uc.mem_read(calls[-1]['rsp'] + 8, 8)))[0]
             uc.reg_write(reg('rax'), result)
             for n in ('rcx', 'rdx', 'rsi', 'rdi', 'r8', 'r9', 'r10', 'r11'):
                 uc.reg_write(reg(n), 0xFEED)
@@ -178,6 +180,8 @@ def check(name, mod, args):
         assert call['rdi'] == image, 'the export receives the image base'
     if name == 'upload':
         assert (call['rsi'], call['rdx'], call['rcx'], call['r8'], call['r9']) == (ARGS['rsi'], ARGS['rdx'], ARGS['rcx'], ARGS['r8'], ARGS['r9'])
+        # t_38861195: the guest return address is the 7th argument (routing + receipt site).
+        assert call['arg7'] == 0x500000000, hex(call['arg7'])
     assert regs['rax'] == args['result'], (name, hex(regs['rax']))
     assert regs['rsp'] == sp + 8 and regs['redzone'] and regs['vectors']
     keep = [n for n in regs if n not in ('rax', 'mem_rbp', 'mem_r15', 'redzone', 'vectors', 'rsp')]

@@ -5,3 +5,5 @@ entry	scope	stock_prefix	reason	evidence
 011EB9D0	whole	554889e54883ec20	Unconditional native depth selector; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts
 0648E6C0	whole	8b8710210100	Unconditional native push; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts
 011DA9C0	whole	554889e54157	Unconditional native pop; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts
+009308D0	partial	554889e54157	Null-context arm only (named stop at an unlowered caller); live context replays the stock leaf	tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py:leaf_thunk; t_38861195
+0092E0D0	partial	554889e54157	Null-context arm only (named stop at an unlowered caller); live context replays the stock leaf	tools/title-startup/installers/prim/attach_ps5_slot_ref_continuations.py:leaf_thunk; t_38861195

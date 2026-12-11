@@ -154,6 +154,8 @@ fn mirror(ctx: usize, id: u16, publish: Option<(usize, u16)>) -> Result<()> {
 /// # Safety
 /// `src` names `bytes` readable bytes when nonzero.
 unsafe fn publish_null_context(image: usize, id: u16, src: usize, bytes: u64) -> u32 {
+    // The caller's scope: the slot-ref continuation after this call runs in it again.
+    let caller_scope = sv_frame::recording_scope::current_native_recording();
     let result = if bytes == 0 {
         crate::startup_compute_item::publish_constants(image, id, &[])
     } else if src == 0 || bytes > MAX_BYTES {
@@ -163,6 +165,16 @@ unsafe fn publish_null_context(image: usize, id: u16, src: usize, bytes: u64) ->
         let payload = unsafe { std::slice::from_raw_parts(src as *const u8, bytes as usize) };
         crate::startup_compute_item::publish_constants(image, id, payload)
     };
+    // t_38861195: receipt for the caller's lowered slot-ref continuation (pending clear on the
+    // tables this publication went to). The return VA is not forwarded by this entry cut yet.
+    let result = result.and_then(|key| {
+        use crate::startup_slot_ref_release::{self as release, Publication, ReceiptOwner};
+        let publication = if bytes == 0 { Publication::Cleared } else { Publication::Published { generation: None } };
+        let owner = ReceiptOwner::Registry { key, route: bind_tables::Route::ComputeOnly };
+        let domain = sv_frame::recording_scope::Domain::Compute;
+        release::record(release::receipt(owner, domain, SlotClass::C3, id, publication, caller_scope, None)?);
+        Ok(())
+    });
     if let Err(error) = result {
         sv_core::startup_guard_log::observe_once("transient constant without context skipped", u64::from(id), || {
             format!("00090520 without renderer context, id {id:#x}: {error:#}; nothing published (no context to fall through to)")

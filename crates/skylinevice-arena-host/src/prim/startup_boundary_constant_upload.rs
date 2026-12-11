@@ -19,10 +19,19 @@
 //! after the call stay stock).
 //!
 //! `ctx != 0` never reaches this module: the thunk replays the stock instructions.
+//!
+//! # Routing and continuation (t_38861195)
+//!
+//! The thunk also forwards the guest return address. A publication whose caller is a compute
+//! producer ([`COMPUTE_PRODUCERS`]: decal hit detection `03180380`, whose `03182B50` C0 feeds the
+//! decal compute items) goes to the compute consumer's scoped tables
+//! (`startup_compute_item::publish_typed_view`, inside the caller's recording scope); others keep
+//! the native job route. Every native publication records a host receipt
+//! (`startup_slot_ref_release`) for the caller's lowered `0092E0D0` / pending-word continuation.
 
 use anyhow::{Context, Result};
 use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
-use sv_prim::bind_tables::{Route, publish_typed_view};
+use sv_prim::bind_tables::{Route, SlotClass, publish_typed_view};
 
 use crate::native_mainview::services::{ArenaBindTables, ArenaConstantRing};
 
@@ -61,14 +70,56 @@ impl TypedViewUpload {
     }
 }
 
+/// Callers of `00090C10` whose publication is consumed by compute work: (function start, end,
+/// name). Contract null-ctx-constants-and-release.md section 2: `03182B50` in `03180380`.
+pub(crate) const COMPUTE_PRODUCERS: &[(u32, u32, &str)] = &[(0x0318_0380, 0x0318_7FED, "decal hit detection 03180380")];
+
+const PE_SHIFT: usize = 0x10000;
+
+/// ELF VA of a guest return address (`None` outside the image's first 4 GiB above it).
+fn elf_return(image: usize, return_address: usize) -> Option<u32> {
+    return_address.checked_sub(image.checked_add(PE_SHIFT)?).and_then(|va| u32::try_from(va).ok())
+}
+
+fn compute_producer(return_va: Option<u32>) -> Option<&'static str> {
+    let va = return_va?;
+    COMPUTE_PRODUCERS.iter().find(|(start, end, _)| (*start..*end).contains(&va)).map(|(_, _, name)| *name)
+}
+
+fn publication(upload: &TypedViewUpload) -> crate::startup_slot_ref_release::Publication {
+    use crate::startup_slot_ref_release::Publication;
+    if upload.bytes.is_empty() { Publication::Cleared } else { Publication::Published { generation: None } }
+}
+
+/// Compute-consumer route: the caller's scoped compute item.
+fn publish_for_compute(image: usize, upload: &TypedViewUpload, return_va: Option<u32>, producer: &str) -> Result<()> {
+    use crate::startup_slot_ref_release::{self as release, ReceiptOwner};
+    let caller_scope = sv_frame::recording_scope::current_native_recording();
+    let key = crate::startup_compute_item::publish_typed_view(image, upload.slot_word, &upload.bytes, upload.stride, upload.fmt)
+        .with_context(|| format!("00090C10 for {producer}"))?;
+    let owner = ReceiptOwner::Registry { key, route: Route::ComputeOnly };
+    let domain = sv_frame::recording_scope::Domain::Compute;
+    release::record(release::receipt(owner, domain, SlotClass::C0, upload.slot_word, publication(upload), caller_scope, return_va)?);
+    Ok(())
+}
+
 /// Entry cut at `00090C10` (`attach_ps5_boundary_constant_upload.py`): the thunk forwards only
-/// `rdi == 0` calls, with `rdi` replaced by the mapped image. Returns the stock receipt: always 0.
+/// `rdi == 0` calls, with `rdi` replaced by the mapped image and the guest return address as the
+/// seventh argument. Returns the stock receipt: always 0.
 ///
 /// # Safety
 /// Only the byte-checked entry thunk calls this, on a title thread with the stock arguments;
 /// `src` is readable for `bytes` bytes when `bytes != 0`.
 #[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(image: usize, slot: u32, src: usize, bytes: usize, stride: u32, fmt: u32) -> u64 {
+pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(
+    image: usize,
+    slot: u32,
+    src: usize,
+    bytes: usize,
+    stride: u32,
+    fmt: u32,
+    return_address: usize,
+) -> u64 {
     let slot_word = slot as u16;
     let upload = match unsafe { TypedViewUpload::copy_from(slot_word, src, bytes, stride, fmt as u8) } {
         Ok(upload) => upload,
@@ -79,6 +130,15 @@ pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(image: usiz
             return 0;
         }
     };
+    let return_va = elf_return(image, return_address);
+    if let Some(producer) = compute_producer(return_va) {
+        if let Err(error) = publish_for_compute(image, &upload, return_va, producer) {
+            sv_core::startup_guard_log::observe_once("boundary-typed-view-compute", u64::from(return_va.unwrap_or(0)), || {
+                format!("SkylineVice constants: {error:#}; receipt 0, nothing published")
+            });
+        }
+        return 0;
+    }
     if !job_running_on_thread() {
         sv_core::startup_guard_log::observe_once("boundary-typed-view-outside-job", 0, || {
             "SkylineVice constants: 00090C10 outside a native render job: no job bind tables / constant ring; \
@@ -87,6 +147,8 @@ pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(image: usiz
         });
         return 0;
     }
+    let caller_scope = sv_frame::recording_scope::current_native_recording();
+    let published = publication(&upload);
     let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
         let JobServices { binds, constants, .. } = services;
         let (Some(binds), Some(ring)) = (
@@ -106,6 +168,15 @@ pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(image: usiz
         sv_core::startup_guard_log::observe_once("boundary-typed-view-defer", 0, || {
             "SkylineVice constants: 00090C10: the native job ended before the upload was queued".into()
         });
+        return 0;
+    }
+    // The continuation is queued behind the publication (FIFO) on the same job services.
+    use crate::startup_slot_ref_release::{self as release, ReceiptOwner};
+    match release::receipt(ReceiptOwner::JobServices { route: Route::Graphics }, sv_frame::recording_scope::Domain::Graphics, SlotClass::C0, slot_word, published, caller_scope, return_va) {
+        Ok(receipt) => release::record(receipt),
+        Err(error) => sv_core::startup_guard_log::observe_once("boundary-typed-view-receipt", u64::from(slot_word), || {
+            format!("SkylineVice constants: 00090C10 receipt: {error:#}")
+        }),
     }
     0
 }
@@ -138,7 +209,33 @@ mod tests {
     #[test]
     fn outside_a_job_the_receipt_is_zero() {
         let source = [1u8; 8];
-        let receipt = unsafe { skylinevice_boundary_upload_typed_view(0, 0x0C36, source.as_ptr() as usize, 8, 8, 0) };
+        let receipt = unsafe { skylinevice_boundary_upload_typed_view(0, 0x0C36, source.as_ptr() as usize, 8, 8, 0, 0) };
         assert_eq!(receipt, 0);
+    }
+
+    #[test]
+    fn decal_hit_detection_publications_route_to_the_compute_item() {
+        use sv_frame::recording_scope::{BindOwner, Domain, Producer, ScopeRequest, with_native_recording};
+        std::thread::spawn(|| {
+            const IMAGE: usize = 0x4000_0000;
+            assert_eq!(elf_return(IMAGE, IMAGE + PE_SHIFT + 0x0318_2B55), Some(0x0318_2B55));
+            assert_eq!(compute_producer(Some(0x0318_2B55)), Some("decal hit detection 03180380"));
+            assert_eq!(compute_producer(Some(0x0260_0392)), None);
+            let source = [0x11u8; 0x20];
+            let request = ScopeRequest { image: IMAGE, frame: None, domain: Domain::Unspecified, bind_owner: BindOwner::ActiveFrame, producer: Producer::StockJob { fn_va: 0x0318_0380, serial: 3 } };
+            with_native_recording(request, || {
+                let ret = IMAGE + PE_SHIFT + 0x0318_2B55;
+                let receipt = unsafe { skylinevice_boundary_upload_typed_view(IMAGE, (17 << 2) | 2, source.as_ptr() as usize, source.len(), 0, 0x2A, ret) };
+                assert_eq!(receipt, 0);
+                let receipts = crate::startup_slot_ref_release::pending_receipts();
+                let r = receipts.iter().find(|r| r.slot == 17).expect("receipt for the continuation");
+                assert_eq!((r.class, r.domain, r.publisher_return), (SlotClass::C0, Domain::Compute, Some(0x0318_2B55)));
+                // The continuation consumes it on the item's compute tables.
+                assert_eq!(crate::startup_slot_ref_release::continue_after_publication(0x0318_2B55, SlotClass::C0, 17, 0), crate::startup_slot_ref_release::CONTINUE);
+                assert!(crate::startup_slot_ref_release::pending_receipts().iter().all(|r| r.slot != 17));
+            });
+        })
+        .join()
+        .unwrap();
     }
 }
