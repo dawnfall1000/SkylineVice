@@ -1,6 +1,6 @@
 # PS27 partial-EXEC derivative evidence
 
-**Status: source contract NOT closed; keep the refusal.** No lowering or renderer code changed. This checkpoint resolves operand lifetimes and launch initialization, not PS5 texture-unit semantics. `t_0570989b` is the linked static source/producer prerequisite; `t_e41483b0` must resume after it. Do not treat this directory, or the successful collector exit, as shader acceptance.
+**Status: source contract NOT closed; keep the refusal.** No lowering or renderer code changed. Operand lifetimes and launch initialization are recovered, not PS5 texture-unit semantics. The linked source/producer prerequisite `t_0570989b` has now finished at `676dc2f4e9cc359a54f6fe8b18eb61ace13251d8` without closing either semantic route. The resumed audit is `primary-xml-audit.json`; `provenance.json` and the original collector remain historical first-attempt evidence. This task remains incomplete with a **capability blocker**, not a user decision or shader acceptance.
 
 ## Identity and reproduction
 
@@ -98,6 +98,34 @@ This is the exact implementation seam for the parent shared shader owner, not a 
 * Lower source actual stages and use static `spirv-val` under the exact advertised features. Validation success is structural evidence, not proof of derivative equivalence. Numeric/GPU comparisons, if later authorized at integration, must be genuine and separately reported; none was run here.
 * Negative fixtures retain rejection for unknown `_a` state, descriptor changes, side-effecting/nested loops, unproved launch layout and coordinate lifetimes. Add positive fixtures only for the precise proved extension, not a blanket seed-check deletion.
 
-## Routed remaining prerequisite
+## Source prerequisite disposition and resumed primary audit
 
-`t_0570989b` owns static recovery of selected config8 source tuple/aliases and original T# ranges/initialization, or an authoritative PS5 `_a` instruction contract. It must either provide a concrete producer invariant closing derivative influence/participation (including nonfinite gradients, not just finite-LOD clamping), or the missing source semantics including opcode address layout and quad lane ordering. The zero-trip Z/A exclusion is now closed above, not assigned to that prerequisite. A native single-level allocation or another recompiler's fallback is not sufficient. No request for user input and no permission to weaken the refusal has been made.
+The completed prerequisite is `b06865f769b6f96de995cd494be29a26da24bb79` followed by `676dc2f4e9cc359a54f6fe8b18eb61ace13251d8`, on branch `skylinevice/t_0570989b-prove-ps27-selected-sampled-source-const`. Its nine evidence files live in `crates/sv-shader/evidence/ps27-source-closure/`; consume that branch tip, not only the first commit. This task reads the immutable Git blobs without editing that separate owner's directory. The new JSON pins five prerequisite blobs, copies its explicit gaps, and requires the named source key/sample site/opcode. Reproduction requires that Git object to be available; preserve the prerequisite commits when integrating.
+
+Original scene/post/private/working/output/HDR descriptions request one mip and derive default T# base=last=0. This does not cover every explicit C/temporal/ordered-UI alias or prove pixel initialization/uniformity. More importantly it does not define PS5 opcode A0's result for never-written/nonfinite neighbor operands with adjustment disabled. The sampled colour source and the outer predicate's spatial mask are different semantics. The prerequisite found no invariant closing derivative influence or all-quad participation. Its detailed CPU evidence remains useful but **does not authorize PS27 lowering**.
+
+A fresh independent primary source was inspected after resumption: AMD GPUOpen's [machine-readable ISA](https://gpuopen.com/machine-readable-isa/), August2026 archive `AMD_GPU_MR_ISA_XML_2026_08_06.zip`, ZIP SHA-256 `82404f1126761b7877595b622afa7e1f311f2f41e89a3abe9aaf8ad045c082e2`. RDNA2 XML member SHA-256 `d671ecbc36543674ab59e9b2feffd56718fd2137e7ad913c314f2e2508b9f4f7`, internal release2026-02-20/schema1.1.1. RDNA1 member SHA-256 `f60248605e8c4cb9ae29130ce3114142467d953a3f1c57a1b0ca6d8de014e722` was also checked to avoid relying on only one public architecture family.
+
+`audit_primary_xml.py` directly hashes the original archive/header/code and decodes the instruction field values from the actual member at1D0, not reconstructed formatter text. In the pinned RDNA2 XML:
+
+- Lines3122..3133 define OP as low7 bits at18 plus high1 bit at0. The source therefore really encodes OP160/A0; masking to only the low field would incorrectly turn it into ordinary IMAGE_SAMPLE. A16, D16 and NSA are all zero. The public field interpretation does not itself establish PS5 semantics or the full address operand count.
+- The complete ENC_MIMG inventory has130 entries. Each NSA1/2/3 variant also has130. None defines opcode160/A0 or IMAGE_SAMPLE_A. The RDNA1 equivalents each have128 entries and likewise omit A0. This is a bounded negative source result, **not** a claim that the actual PS5 instruction is invalid.
+- RDNA2 XML line40391 names opcode162/A2 as IMAGE_SAMPLE_D_G16. It cannot be used to infer A0 is a universal adjustment alias or that its layout equals ordinary SAMPLE. No such generalization is made.
+- RDNA2 XML7684/8559 describe FI on VOP1/VOP2 DPP16 **VALU fetch**, not texture implicit derivatives. These are explicitly classified as not applicable; importing their inactive-zero/fetch rule into MIMG would be a category error. PS27@188 remains SDWA, not DPP.
+
+Reproduce the new audit (CPU-only evidence collection, not a test suite):
+
+```sh
+curl -fL https://gpuopen.com/download/AMD_GPU_MR_ISA_XML_2026_08_06.zip --output target/amd-isa.zip
+py -3.12 -B crates/sv-shader/evidence/ps27-derivative/audit_primary_xml.py
+```
+
+Only metadata is written. Shader payloads, SDK/header content and the XML/ZIP are not committed. The initial reviewer independently checked the original130-entry RDNA2 census, split-field decode, source pins and prerequisite blob hashes. Citation spans, DPP-only exclusions and explicit capability disposition were corrected from that review; the final collector was rerun. No claim is made that the reviewer approved shader acceptance or reviewed a runnable lowering.
+
+### Exact blocker and resumption contract
+
+`PS27-PARTIAL-EXEC-LANE-PAIRING` and `PS27-A-DISABLED-UNDEFINED-GRADIENT` remain blocking. No available consulted primary reference identifies the complete PS5 A0 operand layout, exact derivative partners, inactive/never-written consumption rule and disabled-adjust/nonfinite result rule. The complete native prescription above is still **conditional**, so implementation is not authorized.
+
+Unblock only with an available authorized PS5 compiler/SDK description establishing that contract, an explicitly authorized PS5 hardware result contract of equivalent authority (not a fabricated witness or PC measurement), or a new source-pinned producer invariant removing every missing dependency while preserving defined parked contributions. This is missing evidence/capability, not a technical decision or question for the user. No GPU execution is authorized by this task.
+
+The already-linked specialist prerequisite was actually executed and its source-only route did not close the gap. Do not create another copy of that same producer search or circulate the same PDF/PAL/Scarlett comparison without new evidence. `t_e41483b0` must not complete and release `t_005990f5` as though this proof succeeded. Keep the existing source-coordinate seed refusal and downstream PS27 acceptance gate unchanged.

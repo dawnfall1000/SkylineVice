@@ -1,0 +1,221 @@
+{
+  "schema": "skylinevice.ps27-primary-xml-audit.v1",
+  "status": "INCOMPLETE_PRIMARY_PS5_TEXTURE_CONTRACT_REFUSAL_REQUIRED",
+  "shader_acceptance": false,
+  "public_reference": {
+    "publisher_page": "https://gpuopen.com/machine-readable-isa/",
+    "pinned_url": "https://gpuopen.com/download/AMD_GPU_MR_ISA_XML_2026_08_06.zip",
+    "zip_sha256": "82404f1126761b7877595b622afa7e1f311f2f41e89a3abe9aaf8ad045c082e2",
+    "zip_bytes": 2294639,
+    "member": "amdgpu_isa_rdna2.xml",
+    "member_sha256": "d671ecbc36543674ab59e9b2feffd56718fd2137e7ad913c314f2e2508b9f4f7",
+    "member_bytes": 11230558,
+    "member_lines": 174805,
+    "document_release": "2026-02-20",
+    "schema_version": "1.1.1",
+    "architecture": "AMD RDNA 2",
+    "base_mimg_entries": 130,
+    "all_mimg_variants": {
+      "ENC_MIMG": {
+        "entries": 130,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      },
+      "MIMG_NSA1": {
+        "entries": 130,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      },
+      "MIMG_NSA2": {
+        "entries": 130,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      },
+      "MIMG_NSA3": {
+        "entries": 130,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      }
+    },
+    "opcode_0xa0_entries": [],
+    "opcode_0xa2_entries": [
+      {
+        "name": "IMAGE_SAMPLE_D_G16",
+        "opcode": 162,
+        "condition": "default"
+      }
+    ],
+    "scope_limit": "Public RDNA2, not a PS5 gfx1013 ISA contract. Missing entry is a bounded negative result, not proof of hardware illegality.",
+    "positive_spans": {
+      "document": "2..8",
+      "architecture": "9..13",
+      "mimg_field_definitions": "3020..3223",
+      "split_opcode_field": "3122..3133",
+      "image_sample_definition": "28568..28711",
+      "image_sample_d_g16_name": [
+        40391
+      ]
+    },
+    "not_applicable": {
+      "DPP16_FI": {
+        "description_lines": [
+          7684,
+          8559
+        ],
+        "scope": "VOP1_VOP_DPP16 and VOP2_VOP_DPP16 VALU fetch only; not MIMG texture inactive-lane semantics and not SDWA at PS27 PC0x188."
+      }
+    }
+  },
+  "rdna1_crosscheck": {
+    "zip_sha256": "82404f1126761b7877595b622afa7e1f311f2f41e89a3abe9aaf8ad045c082e2",
+    "member": "amdgpu_isa_rdna1.xml",
+    "member_sha256": "f60248605e8c4cb9ae29130ce3114142467d953a3f1c57a1b0ca6d8de014e722",
+    "member_bytes": 11119231,
+    "release": "2026-02-20",
+    "all_mimg_variants": {
+      "ENC_MIMG": {
+        "entries": 128,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      },
+      "MIMG_NSA1": {
+        "entries": 128,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      },
+      "MIMG_NSA2": {
+        "entries": 128,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      },
+      "MIMG_NSA3": {
+        "entries": 128,
+        "opcode_0xa0_entries": 0,
+        "opcode_0xa2_names": [
+          "IMAGE_SAMPLE_D_G16"
+        ]
+      }
+    },
+    "scope_limit": "Public RDNA1 only, not a PS5 gfx1013 opcode contract. Complete parsed MIMG inventory, not a positive execution-semantics span."
+  },
+  "actual_stage": {
+    "key": "734c34ed9656097d",
+    "code_sha256": "ee7d61823a0780a126fb44f085dac11a54ab73cd3a8ffdfe5c8eb3c2e667a34c",
+    "sample_pc": "0x1d0",
+    "xml_field_values": {
+      "A16": 0,
+      "D16": 0,
+      "DA": 0,
+      "DIM": 1,
+      "DLC": 0,
+      "DMASK": 15,
+      "ENCODING": 60,
+      "GLC": 0,
+      "LWE": 0,
+      "NSA": 0,
+      "OP": 160,
+      "R128": 0,
+      "SLC": 0,
+      "SRSRC": 0,
+      "SSAMP": 3,
+      "TFE": 0,
+      "UNORM": 0,
+      "VADDR": 6,
+      "VDATA": 0
+    },
+    "layout_limit": "Public encoding field extraction only; absent opcode means no authoritative operand list, execution semantics or return layout follows."
+  },
+  "source_prerequisite": {
+    "task": "t_0570989b",
+    "tip": "676dc2f4e9cc359a54f6fe8b18eb61ace13251d8",
+    "blob_sha256": {
+      "README.md": "b61d075673b285abff3f2496a7990efe5dc18ebc0135d8473c6a067aabd30c59",
+      "contract.json": "c6998f0e21a8e991e49a300597bb38c8fef4eb4fe6972dbe1efc4b80b440e090",
+      "selected-producers.tsv": "5af315cb685717c8a5224c34484a670def1e05245bb127d09492ec0cbe08bc84",
+      "source-receipt.json": "2ad2d27359b2eadf0488f50bbc0de3e11f9a9f84a83856dda3d7d5bfe4e9429d",
+      "local-reference-receipt.json": "3a55c4d60fbbc1e420faa99e21f0d05f34017a7c7e1af782a72f06533b4aca59"
+    },
+    "status": "source_facts_recovered_semantic_gap_open",
+    "shader_acceptance": false,
+    "remaining_gaps": [
+      {
+        "id": "PS27-A-DISABLED-UNDEFINED-GRADIENT",
+        "status": "open_blocking",
+        "required_fact": "Authoritative PS5 opcode0xa0 result/LOD semantics with derivative adjustment disabled, T base=last=0, identical min/mag bilinear filters and arbitrary inactive or never-written neighbor operands including NaN/Inf.",
+        "why_source_fact_insufficient": "A one-level range only removes finite ordinary mip selection; it does not itself specify the undocumented opcode result for undefined/NaN derived gradients.",
+        "accepted_evidence": [
+          "authorized PS5 compiler/SDK description",
+          "explicitly authorized PS5 hardware result contract of equivalent authority"
+        ],
+        "not_accepted": [
+          "Scarlett matrix equivalence",
+          "PC gfx1036 sample0 texel check",
+          "finite LOD clamp reasoning",
+          "fixed LOD replacement"
+        ]
+      },
+      {
+        "id": "PS27-PARTIAL-EXEC-LANE-PAIRING",
+        "status": "open_blocking",
+        "required_fact": "Complete PS5 opcode0xa0 address operand count/layout and quad lane ordering, then which lanes contribute each implicit derivative component and how inactive never-written VGPR operands are consumed; retain the defined parked values of lanes that retired after a sample. The existing decoder's v6/v7 base-op interpretation is not primary PS5 operand-layout evidence.",
+        "not_accepted": [
+          "zero seeding",
+          "recomputing parked coordinates",
+          "WQM hoisting that changes the original VGPR writes"
+        ]
+      },
+      {
+        "id": "CONFIG8-ALL-SOURCE-RANGES",
+        "status": "partial_not_acceptance",
+        "required_fact": "If pursuing the source-only route, join every selected event including explicit C/temporal aliases and ordered-UI external source to its actual original request, generation and first successful writer; the mapped root families alone do not prove all caller-provided aliases/content.",
+        "dominated_by": "PS27-A-DISABLED-UNDEFINED-GRADIENT"
+      },
+      {
+        "id": "CONFIG8-QUAD-UNIFORM-MASK",
+        "status": "not_established",
+        "required_fact": "A producer invariant that makes mask-driven f0 branch quad-uniform for every admitted config8 event, including loop participation/retirement; nonnull mask and scalar strength are insufficient."
+      }
+    ]
+  },
+  "disposition": {
+    "source_pairing_proven": false,
+    "ps5_adjust_semantics_proven": false,
+    "source_only_independence_proven": false,
+    "preserve_existing_fullquad_refusal": true,
+    "blocker_kind": "capability",
+    "unblock_requires": [
+      "Available authorized PS5 opcode0xa0 compiler/SDK description establishing operand layout, lane pairing and inactive/disabled-adjust semantics.",
+      "Or an explicitly authorized PS5 hardware result contract of equivalent authority, covering defined parked-lane and never-written/nonfinite operands.",
+      "Or a new source-pinned producer invariant eliminating every missing dependency, not just finite mip selection."
+    ],
+    "blocked_on": "Unavailable authoritative PS5 opcode0xa0 operand/derivative/inactive/disabled-adjust contract; source-only prerequisite did not close it.",
+    "not_a_user_decision": true,
+    "not_authorized": [
+      "fixed LOD",
+      "default-zero operands",
+      "recompute parked lanes",
+      "skip config8",
+      "blanket seed-check relaxation"
+    ],
+    "followup_without_new_evidence": "No repeat producer task until new evidence arrives. Do not spawn another copy of the exhausted one-mip producer search or repeat the same ordinary-RDNA2/PAL/Scarlett comparisons."
+  },
+  "tests_executed": false,
+  "build_executed": false,
+  "gpu_executed": false,
+  "title_executed": false,
+  "lowering_changed": false
+}
