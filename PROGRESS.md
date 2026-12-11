@@ -2,14 +2,14 @@
 
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-10)
+## Status (2026-12-11)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
-- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Integration branch `integ/r267` (worktree `D:/SkylineVice-wt/integ`); `main` is behind.
-- **Last boot:** r435b (native jobs on): landing, 450-frame intro movie, loading, world loading, first in-world frames; world render jobs run through the native frame graph (unowned ones skipped), terrain VT warm-up native, G-buffer fill job 74 effects resolved. Stop: UI-only frame callback 05308C40 reading the null renderer context (owner `r436/altout` now merged, unbuilt, unbooted).
-- **Process rule (AGENTS.md Boot gate):** no boot until `tools/census/boundary_coverage.py` shows every game-core -> renderer edge on the path owned. Census at r435b: 2,414 uncovered edges into 274 entries; 17-agent static classification in `docs/engine/boundary-coverage/` (join.tsv: 681 rows; cpu-replay 259, new-owner 187, existing-owner 113, stock-ok 75).
-- **Next:** fold covered-inside/stock-ok into the census tool; group the remaining rows into disjoint worker tasks and dispatch them in one wide batch; integrate with r436; rerun the census; boot once.
-- **Push:** kpc rejects the stored credential (authentication failed); `integ/r267` is local until the user logs in again.
+- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). All work merged to `main` on 2026-12-11 (integration branch `integ/final`); worktrees and merged branches removed.
+- **Last boot:** r452a: landing, 450-frame intro, loading, world loading; the world frame now begins (job 62 `06F684C0` stock) and ends (job 64 `06F705E0` stock). Stop: UD2 stamp at `0131FDAA` (post-default root map inside job 62).
+- **Root cause of the old frame-end stall:** the native frame-graph dispatcher skipped the world frame begin/end jobs 62/64. See [stall-frame-end.md](docs/engine/boundary-coverage/stall-frame-end.md).
+- **Next:** [batch2-open-findings.md](docs/engine/boundary-coverage/batch2-open-findings.md): post-default roots migration to the shared bank-ring owners, type-62 body null-context reads, review findings of the batch-2 branches, Scaleform mask owner at `022ED9F0`.
+- **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
 ## Open items
 
@@ -22,6 +22,12 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 - AnyPS5-era witness/cdb tooling is still in the tree until the deletion pass.
 
 ## Log
+
+### 2026-12-11 (r440-r452)
+- Frame-end stall root-caused: world frames are the job list 62 (begin, `RunInitialFrameSetup` at `06F684EA`) ... 64 (end); the native dispatcher skipped both. Fixed in steps: type 64 head cuts, null-context `RendererCopyRegion` on the active recording, grid-root copies via the root front, stock camera ops without a native primary, type 62 stock with the non-admitted begin.
+- Kyty HLE import tracer (`tools/kyty/trace/svtrace_hle.py`, Kyty `src/trace`) used for the diagnosis; cdb snapshots retired for stalls.
+- Batch 2 (compute-item scope handoff, constants by return VA, slot-ref continuations, hair/decal regions, Scaleform mask) implemented and independently reviewed; open findings in [batch2-open-findings.md](docs/engine/boundary-coverage/batch2-open-findings.md).
+- Contracts: [null-ctx constants/release](docs/engine/boundary-coverage/contracts/null-ctx-constants-and-release.md), [hair 025FE830 + Scaleform mask](docs/engine/boundary-coverage/contracts/hair-025FE830-and-scaleform-mask-gaps.md).
 
 ### 2026-12-08 (r205 and later)
 - Cut rework decided; phase 1 merged: `025D58D0` grid buffer, `0135DB40`/`014CCAA0` buffer views, `0386A690`/`01BC6540`/`0386BC10` keyed targets, `01BCBCD0` family texture admit by engine arguments for every caller. Census: 4276 patched sites before the rework. [Design](docs/design/renderer-cut-rework.md).
