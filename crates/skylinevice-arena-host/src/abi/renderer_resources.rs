@@ -27,7 +27,6 @@ struct ArenaResources {
     decode_plan: DevicePlan,
     stream_decoder: Option<Decoder>,
     scheduler: SchedResources,
-    ped_samplers: Option<crate::startup_output::startup_ped_samplers::PedSamplerBank>,
     deferred_lighting: crate::startup_targets::startup_deferred_lighting_targets::ChildTargets,
     deferred_lighting_buffers: crate::startup_deferred_lighting_buffers::Banks,
 }
@@ -47,7 +46,6 @@ impl PoolResources for ArenaResources {
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.scheduler.row180_compute_graph.clear();
         if self.stream_decoder.is_some()
-            || self.ped_samplers.is_some()
             || !self.deferred_lighting.is_empty()
             || !self.deferred_lighting_buffers.is_empty()
             || !self.scheduler.row180_tiled_buffers.is_empty()
@@ -61,7 +59,6 @@ impl PoolResources for ArenaResources {
             // Recorded GPU work may still reference these renderer owners.
             let _ = unsafe { device.device_wait_idle() };
             drop(self.stream_decoder.take());
-            drop(self.ped_samplers.take());
             self.deferred_lighting.clear();
             self.deferred_lighting_buffers.clear();
             self.scheduler.row180_tiled_buffers.clear();
@@ -124,7 +121,6 @@ fn open_renderer_pool(capacity: u64) -> Result<RendererPool> {
                 decode_plan,
                 stream_decoder: None,
                 scheduler: SchedResources::default(),
-                ped_samplers: None,
                 deferred_lighting: Default::default(),
                 deferred_lighting_buffers: Default::default(),
             })
@@ -220,20 +216,6 @@ pub(crate) fn create_zero_camera_constants() -> Result<OwnedBuffer> {
         constants.zero()?;
         Ok(constants)
     }
-}
-
-pub(crate) fn with_startup_ped_sampler_bank<T>(
-    work: impl FnOnce(
-        &Device,
-        &mut Option<crate::startup_output::startup_ped_samplers::PedSamplerBank>,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(&pool.device, &mut resources.ped_samplers).map(Some)
 }
 
 pub(crate) fn post_with_deferred_lighting(

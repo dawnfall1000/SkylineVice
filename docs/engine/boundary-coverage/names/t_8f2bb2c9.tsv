@@ -1,0 +1,4 @@
+va	name	kind	comment
+0394CFE0	InternSamplerDescription	function	sampler-description interner (36-byte key -> engine sampler ID); role verified by ped-sampler-fields contract
+0394D3F0	PackSamplerDescriptorForSlot	function	console S# packer; native hook publishes slot->spec, console table stays null
+0E392A58	DefaultLinearRepeatSamplerId	global	startup default sampler ID published at 085440E6; read by material packers when no ped flag selects a field
