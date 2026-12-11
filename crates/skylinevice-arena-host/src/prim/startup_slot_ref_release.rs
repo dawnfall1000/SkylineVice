@@ -177,14 +177,22 @@ fn finalize(receipt: SlotRefReceipt) -> Result<()> {
             Ok(())
         }
         ReceiptOwner::JobServices { route } => {
-            let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
-                let binds = services
-                    .binds
-                    .as_deref_mut()
-                    .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
-                    .context("slot-ref continuation without the job's native bind tables")?;
-                finalize_slot_ref(&mut binds.tables, route, class, slot, generation).map(drop)
-            }));
+            let apply = Box::new(move |services: &mut JobServices<'_>| {
+                let mut finalize = || {
+                    let binds = services
+                        .binds
+                        .as_deref_mut()
+                        .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+                        .context("slot-ref continuation without the job's native bind tables")?;
+                    finalize_slot_ref(&mut binds.tables, route, class, slot, generation).map(drop)
+                };
+                finalize().with_context(|| format!("{class:?} slot-ref continuation at publisher return VA {:#x?}", receipt.publisher_return))
+            });
+            let op = if class == SlotClass::C3 {
+                DeferredJobOp::RequiredServices(apply)
+            } else {
+                DeferredJobOp::Services(apply)
+            };
             if defer_to_running_job(op).is_err() {
                 bail!("the native job of the publication ended before its continuation");
             }

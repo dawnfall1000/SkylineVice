@@ -443,39 +443,88 @@ impl ItemCx {
     }
 }
 
-/// CN-A `00090520`: validate the active recording, retain the immutable slice there, and bind
-/// through exactly the same owner the item consumer uses. Job operations commit in FIFO order.
+thread_local! {
+    // Immutable snapshot of the actual JobServices bind handle, not a guess from scope.domain
+    // or a borrow of the running JobCtx. The dispatcher owns it for this job's call and drain.
+    static JOB_C3_DOMAIN: Cell<Option<u32>> = const { Cell::new(None) };
+}
+
+pub(crate) fn with_job_c3_domain<R>(available: bool, work: impl FnOnce() -> R) -> R {
+    struct Restore(Option<u32>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            JOB_C3_DOMAIN.set(self.0);
+        }
+    }
+    let _guard = Restore(JOB_C3_DOMAIN.replace(available.then(lane::thread_context_id)));
+    work()
+}
+
+/// CN-A `00090520`: preflight the domain and slice on the producer thread, then publish to
+/// exactly the table the item consumer uses. A deferred failure stops that job by name.
 pub(crate) fn publish_recording_c3(
-    image: usize, id: u16, payload: &[u8],
+    image: usize, va: u32, id: u16, payload: &[u8],
     upload: impl FnOnce(FrameGeneration, &[u8]) -> Result<crate::startup_reader_draws::BufferSlice>,
 ) -> Result<(crate::startup_slot_ref_release::ReceiptOwner, Option<u64>)> {
     use std::sync::atomic::{AtomicU64, Ordering};
     use crate::startup_slot_ref_release::ReceiptOwner;
 
-    // Keep recording publications distinct from generations minted by the persistent job ring.
     static NEXT: AtomicU64 = AtomicU64::new(1 << 62);
     ensure!(usize::from(id >> 2) < SlotClass::C3.slots(), "constant semantic id {id:#x} is outside class 3");
-    run_entry(image, 0x0009_0520, Admission::Consume, |cx| {
+    let active = active_frame().context("compute C3 has no active native recording")?;
+    if let Some(recorded) = scope::current_native_recording().and_then(|s| s.frame) {
+        ensure!(recorded == active, "C3 publisher scope belongs to {recorded:?}, not {active:?}");
+    }
+    let (owner, generation, bound) = run_entry(image, va, Admission::Consume, |cx| {
         let frame = cx.active.context("compute C3 has no active native recording")?;
-        scope::bind_frame(frame)?;
+        let bound = scope::bind_frame_guard(frame)?;
         let route = Route::ComputeOnly;
         let owner = match cx.tables {
-            ItemTables::Thread(key) => ReceiptOwner::Registry { key, route },
-            ItemTables::Job { .. } => ReceiptOwner::JobServices { route },
+            ItemTables::Thread(key) => {
+                // A new native item registry is created with a compute domain. An existing
+                // table may have been registered with a different capability; check it now.
+                ensure!(bind_tables::context::with_existing(key, |t| t.has_companion()).unwrap_or(true),
+                    "recording C3 bind owner has no compute domain");
+                ReceiptOwner::Registry { key, route }
+            }
+            ItemTables::Job { context_key } => {
+                ensure!(JOB_C3_DOMAIN.get() == Some(context_key), "job C3 bind owner has no compute domain");
+                ReceiptOwner::JobServices { route }
+            }
         };
         let binding = if payload.is_empty() {
             None
         } else {
             let bytes = u32::try_from(payload.len()).context("C3 byte count")?;
-            let mut padded = vec![0; payload.len().div_ceil(16) * 16];
-            padded[..payload.len()].copy_from_slice(payload);
-            let slice = upload(frame, &padded)?;
+            let slice = upload(frame, payload)?;
+            bind_tables::constants::validate_recording_c3_slice(&slice, bytes)?;
             Some((slice, bytes, NEXT.fetch_add(1, Ordering::Relaxed)))
         };
         let generation = binding.as_ref().map(|(_, _, generation)| *generation);
-        cx.mutate(move |tables| bind_tables::constants::publish_recording_c3(tables, id, binding))?;
-        Ok((owner, generation))
-    })
+        match cx.tables {
+            ItemTables::Thread(_) => {
+                cx.mutate(move |tables| bind_tables::constants::publish_recording_c3(tables, id, binding))?;
+            }
+            ItemTables::Job { context_key } => {
+                let op = DeferredJobOp::RequiredServices(Box::new(move |services| {
+                    let apply = || -> Result<()> {
+                        ensure!(active_frame() == Some(frame), "deferred C3 recording {frame:?} is no longer active");
+                        ensure!(lane::thread_context_id() == context_key, "deferred C3 bind owner changed worker");
+                        let tables = services.binds.as_deref_mut()
+                            .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+                            .context("job C3 bind owner has no native S3 bind tables")?;
+                        bind_tables::constants::publish_recording_c3(&mut tables.tables, id, binding)
+                    };
+                    apply().with_context(|| format!("C3_JOB_PUBLICATION at return VA {va:08X}, semantic {id:#x}"))
+                }));
+                defer_to_running_job(op).map_err(|_| anyhow::anyhow!("job ended before recording C3 enqueue"))?;
+                cx.note_mutation();
+            }
+        }
+        Ok((owner, generation, bound))
+    })?;
+    bound.commit();
+    Ok((owner, generation))
 }
 
 /// CN-G `00090C10` with a null context at a compute-consumer site: publish into the current
@@ -655,7 +704,7 @@ mod tests {
                 })
                 .unwrap();
                 assert_eq!(entry(key, f).map(|e| (e.bound.word(), e.pending)), Some((0, 0)));
-                assert!(publish_recording_c3(0x4000_0000, (SlotClass::C3.slots() as u16) << 2, &[1], |_, _| unreachable!()).is_err());
+                assert!(publish_recording_c3(0x4000_0000, 0x002E_C631, (SlotClass::C3.slots() as u16) << 2, &[1], |_, _| unreachable!()).is_err());
                 assert!(run_entry(0x5000_0000, 0x0009_0520, Admission::Consume, |_| Ok(())).is_err(), "foreign image");
             });
         })
@@ -807,15 +856,24 @@ mod tests {
                 bind_owner: BindOwner::JobServices { context_key: lane::thread_context_id() },
                 producer: Producer::Job { fn_va: job.fn_va, serial: job.serial } };
             let slot = SlotKey { stage: 0, table: Table::F, slot: 9, dword: 0 };
-            scope::with_native_recording(request, || {
+            scope::with_native_recording(request, || with_job_c3_domain(false, || {
+                let error = publish_recording_c3(image, 0x002E_C631, 9 << 2, &[1; 16], |_, _| {
+                    panic!("a bind owner without compute must refuse before allocating")
+                }).unwrap_err();
+                assert!(error.to_string().contains("no compute domain"));
+                assert_eq!(scope::current_native_recording().unwrap().frame, None);
+            }));
+            scope::with_native_recording(request, || with_job_c3_domain(true, || {
+                use ash::vk::Handle;
+                let va = 0x002E_C631;
                 let mut retained = Vec::new();
                 let mut source = [7; 20];
-                let (owner, generation) = publish_recording_c3(image, 9 << 2, &source, |key, padded| {
+                let (owner, generation) = publish_recording_c3(image, va, 9 << 2, &source, |key, bytes| {
                     assert_eq!(key, frame);
-                    assert_eq!((&padded[..20], &padded[20..]), (&[7; 20][..], &[0; 12][..]));
-                    let lease = Arc::new(padded.to_vec());
+                    assert_eq!(bytes, &[7; 20]);
+                    let lease = Arc::new(bytes.to_vec());
                     retained.push(lease.clone());
-                    Ok(BufferSlice { buffer: ash::vk::Buffer::null(), offset: 0, range: 32, lease })
+                    Ok(BufferSlice { buffer: ash::vk::Buffer::from_raw(1), offset: 0, range: 32, lease })
                 }).unwrap();
                 source.fill(0);
                 assert_eq!(owner, ReceiptOwner::JobServices { route: Route::ComputeOnly });
@@ -838,16 +896,24 @@ mod tests {
                 assert!(bind_tables::context::with_existing(key, |_| ()).is_none());
                 let weak = Arc::downgrade(&retained[0]);
                 drop(upload);
-                assert_eq!(publish_recording_c3(image, 9 << 2, &[], |_, _| unreachable!()).unwrap(), (owner, None));
+                assert_eq!(publish_recording_c3(image, va, 9 << 2, &[], |_, _| unreachable!()).unwrap(), (owner, None));
                 ctx.sync_deferred();
                 assert!(ctx.binds::<ArenaBindTables>().unwrap().tables.domain(true).unwrap().get(SlotClass::C3, 9).unwrap().is_null());
                 assert_eq!(weak.upgrade().unwrap()[..20], [7; 20]);
                 retained.clear();
                 assert!(weak.upgrade().is_none());
+                // A recording change after enqueue is a dispatcher error, not a stale read.
+                assert_eq!(publish_recording_c3(image, va, 9 << 2, &[], |_, _| unreachable!()).unwrap(), (owner, None));
+                assert!(defer_to_running_job(DeferredJobOp::Services(Box::new(|_| {
+                    panic!("consumer after failed C3 publication must not run")
+                }))).is_ok());
                 set_test_active_frame(Some(FrameGeneration::synthetic(0, 41)));
-                assert!(publish_recording_c3(image, 9 << 2, &[1; 16], |_, _| unreachable!()).is_err());
-            });
-            ctx.end_job();
+                assert!(publish_recording_c3(image, va, 9 << 2, &[1; 16], |_, _| unreachable!()).is_err());
+                ctx.end_job();
+                let error = ctx.take_deferred_failure().expect("C3 publication error must reach the dispatcher");
+                assert!(format!("{error:#}").contains("C3_JOB_PUBLICATION at return VA 002EC631"));
+                assert!(ctx.take_deferred_errors().is_empty());
+            }));
         }).join().unwrap();
     }
 

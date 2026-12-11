@@ -61,6 +61,14 @@ pub fn publish_transient(tables: &mut BindTables, route: Route, ring: &mut Frame
     Ok(Some(ConstToken::of_gen(generation)))
 }
 
+/// Shared preflight at producer and apply, so a failed range cannot be deferred past NATIVE.
+pub fn validate_recording_c3_slice(slice: &BufferSlice, bytes: u32) -> Result<()> {
+    ensure!(slice.buffer != vk::Buffer::null() && bytes != 0
+        && slice.range == u64::from(bytes).div_ceil(16) * 16
+        && slice.offset.checked_add(slice.range).is_some(), "invalid recording C3 slice range or buffer");
+    Ok(())
+}
+
 /// CN-A publication into exactly the compute domain, backed by an immutable upload already
 /// retained on the producer's recording. No ring pages, CPU pointers or pending lengths.
 pub fn publish_recording_c3(tables: &mut BindTables, id: u16, upload: Option<(BufferSlice, u32, u64)>) -> Result<()> {
@@ -69,7 +77,7 @@ pub fn publish_recording_c3(tables: &mut BindTables, id: u16, upload: Option<(Bu
         match &upload {
             None => { domain.unpublish_c3(id)?; }
             Some((slice, bytes, generation)) => {
-                ensure!(*bytes != 0 && slice.range == u64::from(*bytes).div_ceil(16) * 16, "invalid recording C3 slice range");
+                validate_recording_c3_slice(slice, *bytes)?;
                 domain.publish_c3(id, Arc::new(TransientConst {
                     slice: TransientSlice::Recording(slice.clone()), vec4: bytes >> 4,
                     bytes: *bytes, generation: *generation, view: None,

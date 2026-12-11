@@ -267,6 +267,7 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
     let mut declare = ArenaDeclare { image: image as usize };
     let mut segments = FrameSegments { image: image as usize, frame: None };
     let (outcome, violations) = with_job_env(env, || {
+        let c3_compute = consumer.services.get(&context_key).is_some_and(|s| s.binds.tables.has_companion());
         let (binds, constants) = match consumer.services.get_mut(&context_key) {
             Some(services) => (
                 Some(&mut services.binds as &mut dyn sv_frame::frame_graph::BindTablesHandle),
@@ -288,10 +289,19 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
             producer: Producer::Job { fn_va: job.fn_va, serial: job.serial },
         };
         let outcome = with_native_recording(request, || {
-            let outcome = consumer.dispatcher.dispatch(&mut ctx);
-            // The deferred drain is part of the job's recording scope.
-            ctx.end_job();
-            outcome
+            crate::startup_compute_item::with_job_c3_domain(c3_compute, || {
+                let outcome = consumer.dispatcher.dispatch(&mut ctx);
+                // The deferred drain is part of the job's recording scope.
+                ctx.end_job();
+                match ctx.take_deferred_failure() {
+                    Some(error) => {
+                        let message = format!("native render job {:08X}: {error:#}", job.fn_va);
+                        eprintln!("SkylineVice frame graph: {message}");
+                        sv_frame::frame_graph::Outcome::OwnerFailed(message)
+                    }
+                    None => outcome,
+                }
+            })
         });
         let diagnostics = (ctx.take_violations(), ctx.take_deferred_errors());
         drop(ctx);
