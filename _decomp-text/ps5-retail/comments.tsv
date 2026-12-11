@@ -648,6 +648,7 @@ va	kind	text
 0133CA50	func_rpt	rmap r63: rmap[sweep-10|verified] grcore.buffer: Selects feedback root and maps a ring slot for CPU writes; billboard and terrain consumers. (evidence: jmp 0133CD36->0133D230 MapHairKeyBankWriteSource; call 0133CD58->00000000; call 0133CD71->00000000; in 011F3053 from 011F2AD0 DispatchComputeWithMappedRingSlot; in 0133A773 from 013397C0 DispatchTemporalReconstructionCom)
 0133CF50	func_rpt	rmap r63: rmap[sweep-10|inferred] grcore.buffer: Uses 0133D230 on two separate branches in adjacent mapping code. (evidence: call 0133D01F->0133D230 MapHairKeyBankWriteSource; call 0133D042->0133D230 MapHairKeyBankWriteSource; call 0133D059->0133D9D0; in 0012384F from 001236D0 EmitRetailComputeDispatchStateFlush_1236D0; in 06F6DE5C from 06F684)
 0133D230	func_rpt	rmap r63: rmap[sweep-10|verified] grcore.buffer: Shared CPU-write mapping helper. Existing hair use preserved; picker and dynamic ring also reach it. (evidence: call 0133D633->0133EEE0 ApplyDeferredResourceBindingRecords; call 0133D766->0133EEE0 ApplyDeferredResourceBindingRecords; call 0133D925->01342A70 ApplySharedAttachmentAndAccessState; in 013176D1 from 013175E0 BuildPicked)\nr108 [symtab] Role/alias: UiTextureMapTarget. symtab: ui/attach_ps5_ui_texture.py:53 (0x0133D230 ELF VA)
+0133DEE0	func_rpt	world62e [c4d23ca9bc4a:10] | Stock CPU writer called from 01325D12 with scene mip width. Reads counts and image dimensions, then fills 80h bytes through rotating row map 0133E600.
 0133E600	func_rpt	rmap r63: rmap[sweep-10|verified] grcore.buffer: Selection instruction named at 0133E655; callers include frame constant uploader, water detail and temporal reconstruction. (evidence: call 0133EA68->0133EEE0 ApplyDeferredResourceBindingRecords; call 0133EB9D->0133EEE0 ApplyDeferredResourceBindingRecords; call 0133EDAD->01342A70 ApplySharedAttachmentAndAccessState; in 01207B62 from 01207AB0 UploadRetai)\nr340 [wk-r197-u16lanes/ida-queue.tsv] | (keep name) Lock one lane of a rotating root (rdi=root, rsi=mapcell). Lanes = 3 if [root+18h]&2 else 2. [root+18h]&1: per-root counter qword [root+20h] (lo=ticket, hi=last serial; lo++ when hi != serial, 0133E939); else ticket = frame serial. child=root[ticket%lanes]. Plain kinds (word [child+10h]&1F80 not 980h/1600h): mapcell+30h=child, byte +3Ch=2, dword +18h=(word[child+0Ch]&FFF)*dword[child+8], qword +8=0, qword +0=[child+18h] (CPU data); returns ptr!=0. r197: on native grid-root lanes +18h is a persistent HOST_COHERENT VkBuffer mapping (startup_prim_grid_roots), so stock runs.
 0133EEE0	func_rpt	rmap r63: rmap[sweep-10|inferred] grcore.context: Multiple dispatch arms of 000227E0 reach this common helper. (evidence: call 0133EFF1->08F67830 plt_memset_8f67830; call 0133EEFD->08F272C0; in 00033956 from 000227E0 ProcessDeferredRendererOperations; in 00033AC7 from 000227E0 ProcessDeferredRendererOperations; FDE 09AA7860 end 0133F993)\nr340 [renderer-decomp/names-queue.tsv] | Builds a tile/layout record from a surface description using tables 09EC6800..09EC6AB0 (name taken from rmap evidence on callers); inferred [rdecomp chunk01]
 0133FA90	func_rpt	rmap r63: rmap[sweep-10|inferred] grcore.context: Called at 0003D2D5, 0004D431, 0004DA85 and 0004E11A inside deferred decoder. (evidence: call 0133FCF5->08F67830 plt_memset_8f67830; in 0003D2D5 from 000227E0 ProcessDeferredRendererOperations; in 0004D431 from 000227E0 ProcessDeferredRendererOperations; FDE 09AA7944 end 0133FD41)
@@ -60993,6 +60994,17 @@ va	kind	text
 0133D98B	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0133DA15	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0133DEF4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0133DF19	line_rpt	world62e [c4d23ca9bc4a:11] | Owner +98h is the rotating row root. Null returns before touching input records.
+0133DF7B	line_rpt	world62e [c4d23ca9bc4a:12] | Owner +90h was published by the 0386ED5A producer with four mip levels.
+0133DF92	line_rpt	world62e [c4d23ca9bc4a:13] | View +8 points to CPU backing with consecutive width and height words.
+0133E0B3	line_rpt	world62e [c4d23ca9bc4a:14] | Read packed extent at backing +38h. world62d 640 x 360. Height and width loads follow at 0133E0B8 and 0133E0BD.
+0133E0C1	line_rpt	world62e [c4d23ca9bc4a:15] | Four u32 counts at +8 of roots from owner offsets 58h 60h 50h 68h. world62d ascending counts 7200, 1800, 450, 113.
+0133E114	line_rpt	world62e [c4d23ca9bc4a:16] | Stock call to 0133E600. Preserve map result and failure path.
+0133E199	line_rpt	world62e [c4d23ca9bc4a:8] | Load map result at RBP-70h from 0133E114. world62d RAX 7FF97C715550 pointed into code.
+0133E1B0	line_rpt	world62e [c4d23ca9bc4a:9] | First dword store of the 80h row. world62d faulted writing 7FF97C715550. Source ECX=4.
+0133E222	line_rpt	world62e [c4d23ca9bc4a:17] | Mapped row +30h to +3Ch receive counts from owner slots 50h 58h 60h 68h.
+0133E25B	line_rpt	world62e [c4d23ca9bc4a:18] | Four width and height pairs after clamp. Reciprocals at row +60h.
+0133E264	line_rpt	world62e [c4d23ca9bc4a:19] | Last 32 bytes of 80h CPU constants.
 0133E269	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0133E297	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0133E2C1	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
@@ -61003,9 +61015,12 @@ va	kind	text
 0133E5F2	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 0133E614	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0133E655	line_rpt	SelectRetailRootChildFromLiveSerial. Original mapping family uses flags and actual serial. Parity alone does not ensure backing availability or completion.
+0133E66B	line_rpt	world62e [c4d23ca9bc4a:5] | SBB ECX,0 after masked bit 1 comparison. Divisor 2 when clear, 3 when set. Nested shell at 0386EE38 has flags zero.
+0133E672	line_rpt	world62e [c4d23ca9bc4a:6] | Index shell by serial remainder. world62d shell 1017471680 held Rust owner pointers instead of engine CPU records.
 0133E7E7	line	switch 6 cases
 0133E7EE	line	switch jump
 0133E7F0	line_rpt	jumptable 000000000133E7EE cases 0,4,5
+0133E907	line_rpt	world62e [c4d23ca9bc4a:7] | Kind mask 1600h uses child +18h CPU pointer plus byte offset. 0133E114 caller passes zero offset.
 0133E9BE	line_rpt	jumptable 000000000133E7EE case 1
 0133EA8C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0133EC5F	line_rpt	jumptable 000000000133E7EE case 3
@@ -143478,8 +143493,10 @@ va	kind	text
 0386E7DF	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0386E8F2	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0386E911	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+0386ED5A	line_rpt	world62e [c4d23ca9bc4a:20] | Call producing four-level RGBA16F view published at owner +90h. 0133DF7B reads the resulting CPU view.
 0386ED70	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
-0386EE38	line_rpt	InitializeOptionalMirrorOrSubsurfaceGeometry. Static inference from stock code. Shared row-180/181 cut; row-180 admission and mirror ancestry are distinct. Staged mirror remains UD2; not a live row-181 witness. Source: target/row181-182-next-cuts.md.
+0386EE26	line_rpt	world62e [c4d23ca9bc4a:2] | ESI zero before 0386EE38. The selector and allocator both use two lanes with bit 1 clear.
+0386EE38	line_rpt	InitializeOptionalMirrorOrSubsurfaceGeometry. Static inference from stock code. Shared row-180/181 cut; row-180 admission and mirror ancestry are distinct. Staged mirror remains UD2; not a live row-181 witness. Source: target/row181-182-next-cuts.md.\nworld62e [c4d23ca9bc4a:3] | 8 x 16 bytes, kind 1 flags 4. ESI=0 passed unchanged to 08541E80 via 05C7E7EC. Two roots, not three.
 0386EE71	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 0386EE78	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
 0386EED4	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680
@@ -317730,6 +317747,7 @@ va	kind	text
 08541B05	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 08541B09	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 08541E80	line_rpt	r35-r41: Inference (r43-j3): stores flags at [rdi+0x18], calls factory rcx(rdx) once per lane (2 or 3), releases on failure. [ida-queue-r43-j3.json]\nr57: Role alias: FillRetailBankRingLanes | r54-q1: shell+0x18 = mode; lanes = (mode & 2) ? 3 : 2; shell[i] = closure(args); any null -> destroy built lanes (0x1600 class via 0330C590+free 0x40, 0x980 class via 00C87990) and return 0. Callers 02D60482, 02F3FC79, 05C7E7FD. | kept existing name BuildObjectArrayWithFactoryCallback | [ida-queue-r54-q1.json]
+08541EA6	line_rpt	world62e [c4d23ca9bc4a:4] | (flags & 2) compared to one. SBB subtracts one from three when clear, yielding two allocations.
 08541EAD	line_rpt	AllocateRetailFirstRootChild. First indirect factory call uses provided initializer. Child qword +0x10 remains zero on the two-child route.
 08541ECC	line_rpt	AllocateRetailSecondRootChild. Second indirect allocation uses same initializer. Original failure unwinds initialized children.
 08541FA3	line_rpt	call libkernel/libkernel scePthreadSelf, NID aI+OeCz8xrQ, target ELF VA 0x8f67680

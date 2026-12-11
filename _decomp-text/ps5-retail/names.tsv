@@ -32773,7 +32773,19 @@ va	name	kind
 0133D84E	call___stack_chk_fail_133d84e	code
 0133D98B	reference___stack_chk_guard_133d98b	code
 0133DA15	call_memset_133da15	code
+0133DEE0	PackSubsurfaceFrameConstants	function
 0133DEF4	reference___stack_chk_guard_133def4	code
+0133DF19	LoadSubsurfaceFrameConstantRoot	code
+0133DF7B	LoadSubsurfaceMipChainView	code
+0133DF92	LoadSubsurfaceMipChainBacking	code
+0133E0B3	ReadSubsurfaceMipChainExtent	code
+0133E0C1	ReadSubsurfaceRootCounts	code
+0133E114	MapSubsurfaceFrameConstantRow	code
+0133E199	LoadMappedSubsurfaceConstantDestination	code
+0133E1B0	WriteFirstSubsurfaceFrameConstant	code
+0133E222	StoreSubsurfaceRootCounts	code
+0133E25B	StoreSubsurfaceLevelExtents	code
+0133E264	StoreSubsurfaceReciprocalExtents	code
 0133E269	reference___stack_chk_guard_133e269	code
 0133E297	call___stack_chk_fail_133e297	code
 0133E2C1	reference___stack_chk_guard_133e2c1	code
@@ -32785,6 +32797,9 @@ va	name	kind
 0133E600	SelectRotatingRootChildByLiveSerial	function
 0133E614	reference___stack_chk_guard_133e614	code
 0133E655	SelectRetailRootChildFromLiveSerial	code
+0133E66B	AdjustRotatingLaneCountForFlags	code
+0133E672	SelectRotatingLaneFromRemainder	code
+0133E907	ResolveCountStrideMapPointer	code
 0133EA8C	reference___stack_chk_guard_133ea8c	code
 0133EC7D	call___stack_chk_fail_133ec7d	code
 0133EEE0	ApplyDeferredResourceBindingRecords	function
@@ -92303,7 +92318,9 @@ va	name	kind
 0386E7DF	reference___stack_chk_guard_386e7df	code
 0386E8F2	call___stack_chk_fail_386e8f2	code
 0386E911	reference___stack_chk_guard_386e911	code
+0386ED5A	CreateNestedSubsurfaceMipChain	code
 0386ED70	reference___stack_chk_guard_386ed70	code
+0386EE26	SelectNestedParameterPairFlags	code
 0386EE38	InitializeOptionalMirrorOrSubsurfaceGeometry	code
 0386EE78	call_scePthreadSelf_386ee78	code
 0386EED4	call_scePthreadSelf_386eed4	code
@@ -231674,6 +231691,7 @@ va	name	kind
 08541A4F	reference___stack_chk_guard_8541a4f	code
 08541B09	call___stack_chk_fail_8541b09	code
 08541E80	BuildObjectArrayWithFactoryCallback	function
+08541EA6	ComputeRotatingBufferChildCount	code
 08541EAD	AllocateRetailFirstRootChild	code
 08541ECC	AllocateRetailSecondRootChild	code
 08541FA3	call_scePthreadSelf_8541fa3	code

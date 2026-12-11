@@ -1,0 +1,20 @@
+va	name	kind	comment
+0386EE26	SelectNestedParameterPairFlags	code	ESI zero before 0386EE38. The selector and allocator both use two lanes with bit 1 clear.
+0386EE38	InitializeOptionalMirrorOrSubsurfaceGeometry	code	8 x 16 bytes, kind 1 flags 4. ESI=0 passed unchanged to 08541E80 via 05C7E7EC. Two roots, not three.
+08541EA6	ComputeRotatingBufferChildCount	code	(flags & 2) compared to one. SBB subtracts one from three when clear, yielding two allocations.
+0133E66B	AdjustRotatingLaneCountForFlags	code	SBB ECX,0 after masked bit 1 comparison. Divisor 2 when clear, 3 when set. Nested shell at 0386EE38 has flags zero.
+0133E672	SelectRotatingLaneFromRemainder	code	Index shell by serial remainder. world62d shell 1017471680 held Rust owner pointers instead of engine CPU records.
+0133E907	ResolveCountStrideMapPointer	code	Kind mask 1600h uses child +18h CPU pointer plus byte offset. 0133E114 caller passes zero offset.
+0133E199	LoadMappedSubsurfaceConstantDestination	code	Load map result at RBP-70h from 0133E114. world62d RAX 7FF97C715550 pointed into code.
+0133E1B0	WriteFirstSubsurfaceFrameConstant	code	First dword store of the 80h row. world62d faulted writing 7FF97C715550. Source ECX=4.
+0133DEE0	PackSubsurfaceFrameConstants	function	Stock CPU writer called from 01325D12 with scene mip width. Reads counts and image dimensions, then fills 80h bytes through rotating row map 0133E600.
+0133DF19	LoadSubsurfaceFrameConstantRoot	code	Owner +98h is the rotating row root. Null returns before touching input records.
+0133DF7B	LoadSubsurfaceMipChainView	code	Owner +90h was published by the 0386ED5A producer with four mip levels.
+0133DF92	LoadSubsurfaceMipChainBacking	code	View +8 points to CPU backing with consecutive width and height words.
+0133E0B3	ReadSubsurfaceMipChainExtent	code	Read packed extent at backing +38h. world62d 640 x 360. Height and width loads follow at 0133E0B8 and 0133E0BD.
+0133E0C1	ReadSubsurfaceRootCounts	code	Four u32 counts at +8 of roots from owner offsets 58h 60h 50h 68h. world62d ascending counts 7200, 1800, 450, 113.
+0133E114	MapSubsurfaceFrameConstantRow	code	Stock call to 0133E600. Preserve map result and failure path.
+0133E222	StoreSubsurfaceRootCounts	code	Mapped row +30h to +3Ch receive counts from owner slots 50h 58h 60h 68h.
+0133E25B	StoreSubsurfaceLevelExtents	code	Four width and height pairs after clamp. Reciprocals at row +60h.
+0133E264	StoreSubsurfaceReciprocalExtents	code	Last 32 bytes of 80h CPU constants.
+0386ED5A	CreateNestedSubsurfaceMipChain	code	Call producing four-level RGBA16F view published at owner +90h. 0133DF7B reads the resulting CPU view.
