@@ -4,8 +4,8 @@
   "tests_executed": false,
   "gpu_window_title_executed": false,
   "shared_cache_used": false,
-  "current_compile_verified": "check-checkpoint-final.log",
-  "current_build_verified": "build-checkpoint-final.log",
+  "current_compile_verified": "check-pinned-sites.log",
+  "current_build_verified": "build-pinned-sites.log",
   "note": "Final compiled checkpoint is incomplete only at identified scalar-source prerequisite; no recorder/integration/T5 release.",
   "logs": [
     {
@@ -24,6 +24,12 @@
       "file": "check-owner-joins.log",
       "exit_code": 0,
       "sha256": "c7d06edaa2b0e4f808bed1b867a179ca83929364884116c2d9420cb4a3a1f9a0",
+      "bytes": 299359
+    },
+    {
+      "file": "check-pinned-sites.log",
+      "exit_code": 0,
+      "sha256": "ff647a39e61e569518008888552a679fa3865171c00becbcc23b41e3fa8a3e40",
       "bytes": 299359
     },
     {
@@ -69,6 +75,12 @@
       "bytes": 260878
     },
     {
+      "file": "build-pinned-sites.log",
+      "exit_code": 0,
+      "sha256": "21cfb9276b2abed4fa5016da237a7b1f77094920b6018ffe3a3b0444cad8b958",
+      "bytes": 260878
+    },
+    {
       "file": "build-v3.log",
       "exit_code": 0,
       "sha256": "3653dc7b2a1937dac58d803f37fff854f6cf116d514ad47cc127218b94de5783",
@@ -85,9 +97,9 @@
   },
   "archive": {
     "path": "crates\\skylinevice-arena-host\\src\\post\\native_post\\implementation\\logs\\resumed-build-logs.zip",
-    "sha256": "26f45f77a4a891144f7acd627479fae6656e31c49e055e1aafb739720a272b8c",
-    "bytes": 360753,
-    "entry_count": 11
+    "sha256": "6f1a24a6522fd104b7ae6385211a4eca736550b0005d507da1a4fdc8d8f2c6ab",
+    "bytes": 435843,
+    "entry_count": 13
   },
   "cargo_check_exit": 0,
   "cargo_build_exit": 0,
@@ -126,7 +138,7 @@
     },
     {
       "path": "crates\\skylinevice-arena-host\\src\\post\\native_post\\producer_state.rs",
-      "sha256": "9641e44133e6973a7b8b7b92eb8473e39617025a69c988c14977cc5103691785"
+      "sha256": "692fef256e2e2d6bd1ed33b6e104649d5a1e0df9485e8c1eae49e2340b2cb7d3"
     },
     {
       "path": "crates\\skylinevice-arena-host\\src\\post\\native_post\\table.rs",
@@ -146,7 +158,7 @@
     },
     {
       "path": "crates\\skylinevice-arena-host\\src\\post\\native_post\\temporal_record.rs",
-      "sha256": "6790388856c439e50eb212e3f939aa1f2c70d9d91c66d6bb33d5959cdb58b2bc"
+      "sha256": "d3a398e114ace39c5f4ac5124ca3fdc424ec46d85612a21a26b9768fbe3bad2d"
     },
     {
       "path": "crates\\skylinevice-arena-host\\src\\post\\native_post\\tests.rs",
@@ -165,5 +177,12 @@
   "commands": [
     "CARGO_TARGET_DIR=D:/SkylineVice/.worktrees/t_58f7ef37/target/check cargo check -j2 -p skylinevice-arena-host --lib --tests",
     "CARGO_TARGET_DIR=D:/SkylineVice/.worktrees/t_58f7ef37/target/check cargo build -j2 -p skylinevice-arena-host --lib"
-  ]
+  ],
+  "pinned_actual_dispatch_sites": {
+    "prepare": "062EBA61",
+    "resolve": "062EC649",
+    "sharpen": "062ECA4E",
+    "pack_call": "062ECB0F",
+    "outer_unpack_call": "03842D51"
+  }
 }

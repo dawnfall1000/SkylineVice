@@ -52,9 +52,9 @@ impl TemporalStep {
     }
     pub fn site(self) -> u32 {
         match self {
-            Self::Prepare => 0x062EB77D,
+            Self::Prepare => 0x062EBA61, // original normal.asm:616 call00920B80
             Self::Resolve => 0x062EC649,
-            Self::Sharpen => 0x062ECA9C,
+            Self::Sharpen => 0x062ECA4E, // original normal.asm:1516 call00920B80
             Self::Pack => 0x062ECB0F,
             Self::Unpack => 0x03842D51,
         }
@@ -94,6 +94,18 @@ impl NestedResources {
             // Every alias must retain its OWN creator's publication; display is independently owned.
             h.validate(h.sampled.publication)?;
             h.sampled.validate(epoch)?;
+            let f = h.sampled.facts.fact();
+            let r = f.view_range;
+            ensure!(
+                f.mips == 1
+                    && f.layers == 1
+                    && r.aspect_mask == vk::ImageAspectFlags::COLOR
+                    && r.base_mip_level == 0
+                    && r.level_count == 1
+                    && r.base_array_layer == 0
+                    && r.layer_count == 1,
+                "nested factory whole single-mip/layer contract"
+            );
             ensure!(
                 h.sampled.facts.fact().view_format == format
                     && h.storage.facts.fact().view_format == format,
@@ -1065,7 +1077,11 @@ impl TemporalCall {
                 vk::ImageUsageFlags::TRANSFER_DST
             };
             ensure!(
-                f.view_range.aspect_mask == vk::ImageAspectFlags::COLOR
+                f.mips == 1
+                    && f.layers == 1
+                    && f.view_range.base_mip_level == 0
+                    && f.view_range.base_array_layer == 0
+                    && f.view_range.aspect_mask == vk::ImageAspectFlags::COLOR
                     && f.view_range.level_count == 1
                     && f.view_range.layer_count == 1
                     && f.samples == vk::SampleCountFlags::TYPE_1
@@ -1419,6 +1435,9 @@ mod tests {
             .map(TemporalStep::recipe),
             [6, 0, 8, 1, 2]
         );
+        assert_eq!(TemporalStep::Prepare.site(), 0x062eba61);
+        assert_eq!(TemporalStep::Resolve.site(), 0x062ec649);
+        assert_eq!(TemporalStep::Sharpen.site(), 0x062eca4e);
         assert_eq!(TemporalStep::Pack.tile(), [16, 16, 1]);
         assert_eq!(TemporalStep::Resolve.tile(), [8, 8, 1]);
     }

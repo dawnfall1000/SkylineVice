@@ -90,6 +90,20 @@ impl TemporalBank {
         );
         for image in self.images() {
             image.validate(self.key.publication)?;
+            for target in [&image.sampled, &image.storage] {
+                let f = target.facts.fact();
+                let r = f.view_range;
+                ensure!(
+                    f.mips == 1
+                        && f.layers == 1
+                        && r.aspect_mask == ash::vk::ImageAspectFlags::COLOR
+                        && r.base_mip_level == 0
+                        && r.level_count == 1
+                        && r.base_array_layer == 0
+                        && r.layer_count == 1,
+                    "GenerationChanged: temporal factory single-mip/layer whole-resource contract"
+                );
+            }
         }
         let check =
             |image: &HistoryImage, wh: [u32; 2], format: Option<ash::vk::Format>| -> Result<()> {
