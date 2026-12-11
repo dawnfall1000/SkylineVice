@@ -4572,6 +4572,15 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
         7 => unsafe {
             crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::TextureBackingReference, ptr)
         },
+        8 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::BufferWithVertexLayout, ptr)
+        },
+        9 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::TextureBackingReuse, ptr)
+        },
+        10 => unsafe {
+            crate::startup_lifetime::console_storage_bridge(image, crate::startup_lifetime::ConsoleSite::TransientTextureBackingReuse, ptr)
+        },
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
         3 if ptr != 0 => promote_states(image, ptr),
         4 if ptr != 0 => unsafe { promote_native_backing(image, ptr) },

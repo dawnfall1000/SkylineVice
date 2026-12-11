@@ -1,0 +1,7 @@
+va	name	kind	comment
+002F2164	DestroyBufferWithVertexLayoutConsoleStorageBranch	site	002F20C0 console storage arm; object RBX
+002F2196	DestroyBufferWithVertexLayoutRegistrationRejoin	site	002F20C0 rejoin before registration retire
+01BCBD6D	CreateTextureBackingConsoleStorageBranch	site	01BCBCD0 existing-object storage arm; object RBX
+01BCBFD3	CreateTextureBackingStorageRejoin	site	01BCBCD0 CPU registry continuation after storage release
+040D425A	InitTransientTextureBackingConsoleStorageBranch	site	040D4180 existing-object storage arm; object R12
+040D4522	InitTransientTextureBackingStorageRejoin	site	040D4180 CPU continuation after storage release

@@ -11537,6 +11537,12 @@ DcbCondExecPacketSize	global	0x0e3f5810	2		r261 AGC packet size, u16 cond-exec p
 DcbJumpPacketSize	global	0x0e3f5812	2		r261 AGC packet size, u16 jump packet size; written only by CacheDcbEventPacketSizes 03E47C10
 DcbQueueEndOfPipeActionSize	global	0x0e3f5808	2		r261 AGC packet size, u16 end-of-pipe action size; written only by CacheDcbEventPacketSizes 03E47C10
 DcbRewindPacketSize	global	0x0e3f5814	2		r261 AGC packet size, u16 rewind packet size; written only by CacheDcbEventPacketSizes 03E47C10
+DestroyBufferWithVertexLayoutConsoleStorageBranch	site	0x002f2164	10	4889f0482b0522cc0c0e	bc-storage: 002F20C0 console storage arm; object RBX
+DestroyBufferWithVertexLayoutRegistrationRejoin	site	0x002f2196	8	4889dfe892040000	bc-storage: 002F20C0 rejoin before registration retire
+CreateTextureBackingConsoleStorageBranch	site	0x01bcbd6d	10	4889f0482b0519307f0c	bc-storage: 01BCBCD0 existing-object storage arm; object RBX
+CreateTextureBackingStorageRejoin	site	0x01bcbfd3	16	0fb74312ffc8663b0570fcbe0c732d48	bc-storage: 01BCBCD0 CPU registry continuation after storage release
+InitTransientTextureBackingConsoleStorageBranch	site	0x040d425a	10	4889f0482b052cab2e0a	bc-storage: 040D4180 existing-object storage arm; object R12
+InitTransientTextureBackingStorageRejoin	site	0x040d4522	16	450fb77c2446410fb74424124189feff	bc-storage: 040D4180 CPU continuation after storage release
 ReleaseRetailBufferRootConsoleStorageBranch	site	0x00c957fa	16	4889f0482b058c95720d483b059d9572	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): S1 1.3.5 console storage branch of ReleaseRetailBufferRoot 00C95770 (flags&4, +0x18 != 0)
 ReleaseRetailBufferRootRegistrationRejoin	site	0x00c9582c	16	4889dfe8fccd65ff64488b0425000000	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): 00C95770 join after both console storage arms (mov rdi,rbx; call 002F2630)
 ReleaseTextureBackingReferenceConsoleStorageBranch	site	0x00c87a17	16	4889f0482b056f73730d483b05807373	tools/title-startup/installers/prim/attach_ps5_prim_texfamily.py (ELF VA): S1 1.3.5 console storage branch of ReleaseTextureBackingReference 00C87990
