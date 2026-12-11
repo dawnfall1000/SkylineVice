@@ -208,9 +208,23 @@ struct Pool {
     image: usize,
     owner: ViewOwner,
     texel: BTreeMap<usize, vk::BufferView>,
+    prefixes: BTreeMap<usize, ViewPrefix>,
     /// `(minStorageBufferOffsetAlignment, maxStorageBufferRange)` captured at bind
     /// time so readers never need the renderer pool lock.
     limits: (u64, u64),
+}
+
+// Retain the CPU prefix consumed by mesh draws, not a pointer into class-6 staging.
+struct ViewPrefix {
+    root: usize,
+    plan: Plan,
+    bytes: Option<[u8; 8]>,
+}
+
+fn view_prefix(plan: Plan, backing: &[u8]) -> Option<[u8; 8]> {
+    if plan.unbacked || plan.byte_len < 8 { return None }
+    let at = usize::try_from(plan.byte_offset).ok()?;
+    backing.get(at..at.checked_add(8)?)?.try_into().ok()
 }
 
 static POOL: Mutex<Option<Pool>> = Mutex::new(None);
@@ -315,6 +329,7 @@ impl Pool {
         // SAFETY: serialized teardown under the pool lock. The owner refuses a leased
         // alias (GPU last use) before anything is destroyed here.
         let retired = unsafe { self.owner.retire(None, aux) }?;
+        self.prefixes.remove(&aux);
         if let Some(view) = self.texel.remove(&aux) {
             // SAFETY: no recorder held the alias, so the texel view is idle.
             unsafe { device.destroy_buffer_view(view, None) };
@@ -343,6 +358,7 @@ fn publish(
             image: image.addr(),
             owner: ViewOwner::new(image.addr()),
             texel: BTreeMap::new(),
+            prefixes: BTreeMap::new(),
             limits: (1, u64::MAX),
         });
         // SAFETY: `physical` belongs to `instance`.
@@ -358,7 +374,12 @@ fn publish(
             pool.owner
                 .bind(&gpu, aux.addr(), obj.addr(), &object, plan, backing)
         } {
-            Ok(_) => Ok(NATIVE),
+            Ok(_) => {
+                pool.prefixes.insert(aux.addr(), ViewPrefix {
+                    root: obj.addr(), plan, bytes: view_prefix(plan, backing),
+                });
+                Ok(NATIVE)
+            }
             Err(error) if is_exhaustion(&error) => {
                 eprintln!("[arena] raw-view pool allocation refused: {error:#}");
                 Ok(STOCK)
@@ -596,6 +617,14 @@ pub fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
     Ok(with_pool(image, |pool| Ok(pool.owner.descriptor(aux).ok()))?.flatten())
 }
 
+/// CPU bytes of a placed aux view, measured from the same window the shader sees.
+/// Returns the engine root (for access declarations), header bytes, and view length.
+pub fn placed_view_prefix(image: usize, aux: usize) -> Result<Option<(usize, [u8; 8], u64)>> {
+    Ok(with_pool(image, |pool| {
+        Ok(pool.prefixes.get(&aux).and_then(|p| Some((p.root, p.bytes?, p.plan.byte_len))))
+    })?.flatten())
+}
+
 /// Whole native root placed by this owner for the engine root object `object`
 /// (raw-view root front, `startup_prim_rawview::resolve_root`).
 pub fn copy_root(
@@ -680,10 +709,13 @@ pub unsafe fn refresh(image: usize, obj: *const u8) -> Result<bool> {
         }
     };
     let backing = backing_slice(&object)?;
-    Ok(with_pool(image, |pool| unsafe {
-        pool.owner.refresh(obj.addr(), backing)
-    })?
-    .is_some())
+    Ok(with_pool(image, |pool| {
+        unsafe { pool.owner.refresh(obj.addr(), backing) }?;
+        for prefix in pool.prefixes.values_mut().filter(|p| p.root == obj.addr()) {
+            prefix.bytes = view_prefix(prefix.plan, backing);
+        }
+        Ok(())
+    })?.is_some())
 }
 
 /// Device teardown (renderer pool drop, pool lock held by the caller: do not
@@ -785,6 +817,14 @@ mod tests {
         assert_eq!(scoped_status(Refused, FAILURE), FAILURE);
         // no scope: a null root is never classified
         assert_eq!(unsafe { scoped(std::ptr::null(), STOCK) }, STOCK);
+    }
+
+    #[test]
+    fn placed_prefix_uses_shader_window_and_refuses_short_views() {
+        let plan = Plan { layout: Layout::Raw, byte_offset: 2, byte_len: 8, stride: 1, unbacked: false };
+        assert_eq!(view_prefix(plan, b"xxabcdefghyy"), Some(*b"abcdefgh"));
+        assert_eq!(view_prefix(plan, b"xxabc"), None);
+        assert_eq!(view_prefix(Plan { byte_len: 7, ..plan }, b"xxabcdefghyy"), None);
     }
 
     #[test]

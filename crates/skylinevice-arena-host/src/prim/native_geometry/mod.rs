@@ -32,6 +32,7 @@ pub(crate) mod lift;
 mod list_run;
 pub(crate) mod md5;
 pub(crate) mod mesh_draw;
+pub(crate) mod mesh_route;
 pub(crate) mod model_items;
 mod opaque_list_jobs;
 pub(crate) mod pipeline_key;

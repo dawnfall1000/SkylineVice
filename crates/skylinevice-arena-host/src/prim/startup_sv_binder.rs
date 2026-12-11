@@ -821,11 +821,17 @@ unsafe fn request_user_data(request: &crate::startup_reader_draws::PipelineReque
 pub(crate) fn bind_request(request: &crate::startup_reader_draws::PipelineRequest<'_>, stages: &[LoweredStage], user: &PassUserData) -> Result<BindPlan> {
     let keys: Vec<SlotKey> = request.slots.iter().map(|(k, _)| *k).collect();
     let programs: Vec<StageProgram<'_>> = stages.iter().map(LoweredStage::program).collect();
-    let mut plan = plan(user, &keys, &programs).with_context(|| format!("sv-shader binder for pass {:#x}", request.pass))?;
+    let plan = plan(user, &keys, &programs).with_context(|| format!("sv-shader binder for pass {:#x}", request.pass))?;
+    bind_request_views(request, &programs, plan)
+}
+
+/// Resolve the current view-dependent checks of an already joined link/reflect plan.
+/// The request keys must be those of `plan`, with the same stage programs.
+pub(crate) fn bind_request_views(request: &crate::startup_reader_draws::PipelineRequest<'_>, programs: &[StageProgram<'_>], mut plan: BindPlan) -> Result<BindPlan> {
     plan.title_image = Some(request.image);
     for (key, view) in request.slots {
         if matches!(view, crate::startup_reader_draws::SlotView::Null) {
-            if let Some(target) = frame_root_target(&plan, &programs, *key) {
+            if let Some(target) = frame_root_target(&plan, programs, *key) {
                 if let Some((_, current)) = plan.slots.iter_mut().find(|(slot, _)| slot == key) {
                     *current = target;
                 }
@@ -1179,7 +1185,7 @@ impl SvPipeline {
         (self.layouts.set_layout != vk::DescriptorSetLayout::null()).then_some(self.layouts.set_layout).into_iter().collect()
     }
 
-    fn sampler_writes(&self, plan: &BindPlan, bank: Option<Arc<[vk::Sampler]>>) -> Result<Vec<DescriptorWrite>> {
+    pub(crate) fn sampler_writes(&self, plan: &BindPlan, bank: Option<Arc<[vk::Sampler]>>) -> Result<Vec<DescriptorWrite>> {
         plan.bindings.iter().filter_map(|b| {
             let resource = match b.source {
                 Source::GlobalSamplers => bank.as_ref().map(|bank| DescriptorResource::SamplerArray(bank.clone())),
@@ -1384,13 +1390,13 @@ pub(crate) struct SvRoute<K> {
 }
 
 /// Layout-relevant part of a plan; a cached pipeline is reused only for an identical signature.
-type Signature = (
+pub(crate) type Signature = (
     Vec<(u32, vk::DescriptorType, u32, vk::ShaderStageFlags, Option<[u32; 4]>)>,
     Vec<(u32, u32, u32)>,
     Vec<Vec<(u32, u32)>>,
 );
 
-fn signature(plan: &BindPlan) -> Signature {
+pub(crate) fn signature(plan: &BindPlan) -> Signature {
     (
         plan.bindings.iter().map(|b| (b.binding, b.ty, b.descriptor_count(), b.stages, b.immutable)).collect(),
         plan.push_ranges().iter().map(|r| (r.stage_flags.as_raw(), r.offset, r.size)).collect(),

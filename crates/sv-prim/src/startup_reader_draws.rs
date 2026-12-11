@@ -199,7 +199,7 @@ pub enum SlotView {
     Cpu { ptr: usize, len: usize },
 }
 
-enum Classified {
+pub enum Classified {
     Stock,
     Unresolved(String),
     View(SlotView),
@@ -255,7 +255,7 @@ unsafe fn classify_record(image: usize, record: usize) -> Classified {
 /// deleted with the title-memory reads); the resolution rules are one function,
 /// [`bind_tables::resolve`], in the stock order (TXD hook, pending-len, owner resolvers, null F
 /// default address, record / inline / transient).
-unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
+pub unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
     unsafe { classify_slot_in(image, ctx, key, true) }
 }
 
@@ -266,7 +266,9 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
 /// other `ctx` keep the previous lookup byte for byte.
 unsafe fn classify_slot_in(image: usize, ctx: usize, key: SlotKey, graphics_overlay: bool) -> Classified {
     let job = if graphics_overlay && in_block_scope(ctx) { job_graphics_entry(key) } else { None };
-    let native = if job.is_some() {
+    // te3ff/mesh: the title writes these tables directly inside a native job, so no parallel
+    // BindTables snapshot can be authoritative for the state block (title words, after the job overlay).
+    let native = if job.is_some() || sv_frame::thread_render_state::is_state_block(ctx) {
         None
     } else {
         bind_tables::ContextKey::title(ctx).and_then(|k| bind_tables::context::authoritative_entry(k, key, false))
@@ -344,6 +346,16 @@ unsafe fn title_entry(ctx: usize, key: SlotKey) -> bind_tables::SlotEntry {
     let word = unsafe { rd::<usize>(ctx + table + 8 * slot) };
     let pending = pending.map_or(0, |cells| unsafe { rd::<u16>(ctx + cells + 2 * slot) });
     bind_tables::SlotEntry { bound: bind_tables::Bound::record(word), pending, sampler: bind_tables::table::NO_SAMPLER }
+}
+
+/// The engine identity of the block's slot record, for native access declarations.
+/// # Safety
+/// `ctx` is the currently installed block; `key` came from the linked pass.
+pub unsafe fn block_slot_record(ctx: usize, key: SlotKey) -> usize {
+    match unsafe { title_entry(ctx, key) }.bound {
+        bind_tables::Bound::Record(record) => record.get(),
+        _ => 0,
+    }
 }
 
 /// The owners `classify_slot` consults.
@@ -675,6 +687,17 @@ impl Drop for PoolLease {
 /// scope: image layouts through the reader_chokes tracker, and one memory
 /// dependency from earlier GPU writes to vertex/index/shader buffer reads.
 pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
+    unsafe { prepare_graphics_reads(rec, image, draw, vk::PipelineStageFlags2::VERTEX_SHADER) }
+}
+
+/// Like `prepare_reads`, but the pre-raster shader is MeshEXT, not vertex.
+pub unsafe fn prepare_mesh_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
+    unsafe { prepare_graphics_reads(rec, image, draw, vk::PipelineStageFlags2::MESH_SHADER_EXT) }
+}
+
+unsafe fn prepare_graphics_reads(
+    rec: &mut Recording<'_>, image: usize, draw: &NativeDraw, pre_raster: vk::PipelineStageFlags2,
+) -> Result<()> {
     let prepare = |rec: &mut Recording<'_>, binding: &NativeBinding, layout_use: ImageUse| -> Result<()> {
         #[cfg(not(reader_chokes_fixture))]
         if let NativeBinding::Image { owner, role, usage, lease, .. } = binding {
@@ -691,7 +714,7 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
                 return Ok(());
             }
         }
-        chokes::use_image(rec, image, binding, layout_use)
+        chokes::use_graphics_image(rec, image, binding, layout_use, pre_raster)
     };
     for write in &draw.descriptors {
         match &write.resource {
@@ -716,7 +739,7 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
             .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
             .dst_stage_mask(
                 vk::PipelineStageFlags2::VERTEX_INPUT
-                    | vk::PipelineStageFlags2::VERTEX_SHADER
+                    | pre_raster
                     | vk::PipelineStageFlags2::FRAGMENT_SHADER,
             )
             .dst_access_mask(
@@ -743,11 +766,9 @@ pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Res
     unsafe { record_in_scope_inner(rec, draw, None) }
 }
 
-unsafe fn record_in_scope_inner(
-    rec: &mut Recording<'_>,
-    draw: &NativeDraw,
-    indirect: Option<(vk::Buffer, vk::DeviceSize)>,
-) -> Result<()> {
+/// Prepare descriptor sets and retain the draw's resources on its recording.
+/// The caller binds the returned sets using the pipeline layout they were built for.
+pub unsafe fn prepare_draw_sets(rec: &mut Recording<'_>, draw: &NativeDraw) -> Result<Vec<vk::DescriptorSet>> {
     let device = rec.device;
     for lease in &draw.leases {
         (rec.retain)(lease.clone())?;
@@ -895,6 +916,16 @@ unsafe fn record_in_scope_inner(
         }
         unsafe { device.update_descriptor_sets(&writes, &[]) };
     }
+    Ok(sets)
+}
+
+unsafe fn record_in_scope_inner(
+    rec: &mut Recording<'_>,
+    draw: &NativeDraw,
+    indirect: Option<(vk::Buffer, vk::DeviceSize)>,
+) -> Result<()> {
+    let sets = unsafe { prepare_draw_sets(rec, draw) }?;
+    let device = rec.device;
     unsafe {
         let cb = rec.command;
         device.cmd_bind_pipeline(cb, vk::PipelineBindPoint::GRAPHICS, draw.pipeline);
@@ -1383,7 +1414,7 @@ fn select_pipeline(request: &PipelineRequest<'_>, device: &Device) -> Result<Nat
     )
 }
 
-unsafe fn build_draw(
+pub unsafe fn build_draw(
     image: usize,
     request: &PipelineRequest<'_>,
     pipeline: NativePipeline,

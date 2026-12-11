@@ -957,6 +957,15 @@ pub unsafe fn current_targets(image: usize, ctx: usize) -> Result<Targets> {
 /// Opens a LOAD/STORE dynamic rendering scope over the live native targets.
 /// The caller records its draws and calls `cmd_end_rendering`.
 pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize) -> Result<vk::Extent2D> {
+    unsafe { begin_rendering_impl(rec, image, ctx, false) }
+}
+
+/// Like `begin_rendering`, but preserve both selected depth/stencil aspects.
+pub unsafe fn begin_mesh_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize) -> Result<vk::Extent2D> {
+    unsafe { begin_rendering_impl(rec, image, ctx, true) }
+}
+
+unsafe fn begin_rendering_impl(rec: &mut Recording<'_>, image: usize, ctx: usize, attachment_aspects: bool) -> Result<vk::Extent2D> {
     ensure!(rec.dynamic_rendering, "dynamic rendering unavailable");
     let targets = unsafe { current_targets(image, ctx)? };
     let mut colors = Vec::new();
@@ -1021,7 +1030,20 @@ pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize)
         .layer_count(layers)
         .color_attachments(&colors);
     if let Some(depth) = depth.as_ref() {
-        info = info.depth_attachment(depth);
+        // Scoped world passes use the destination's actual depth/stencil aspects.
+        // Keep the historical depth-only reader behavior outside the state block.
+        if attachment_aspects {
+            if let Some((_, NativeBinding::Image { range, .. })) = targets.depth.as_ref() {
+                if range.aspect_mask.contains(vk::ImageAspectFlags::DEPTH) {
+                    info = info.depth_attachment(depth);
+                }
+                if range.aspect_mask.contains(vk::ImageAspectFlags::STENCIL) {
+                    info = info.stencil_attachment(depth);
+                }
+            }
+        } else {
+            info = info.depth_attachment(depth);
+        }
     }
     if let Some(stencil) = stencil.as_ref() {
         info = info.stencil_attachment(stencil);
@@ -1458,6 +1480,13 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
         if usage == ImageUse::ComputeStorageWrite { to.access = vk::AccessFlags2::SHADER_STORAGE_WRITE; }
         return use_compute_image(rec, image_base, binding, to, sampled);
     }
+    use_graphics_image(rec, image_base, binding, usage, vk::PipelineStageFlags2::VERTEX_SHADER)
+}
+
+pub(crate) fn use_graphics_image(
+    rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse,
+    pre_raster: vk::PipelineStageFlags2,
+) -> Result<()> {
     let NativeBinding::Image { role, image, format, lease, .. } = binding else {
         bail!("native buffer used as an image");
     };
@@ -1489,7 +1518,7 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
     let to = match usage {
         ImageUse::Sampled => Tracked {
             layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-            stage: vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            stage: pre_raster | vk::PipelineStageFlags2::FRAGMENT_SHADER,
             access: vk::AccessFlags2::SHADER_SAMPLED_READ,
         },
         ImageUse::ComputeSampled | ImageUse::ComputeSampledGeneral => Tracked {
@@ -1500,7 +1529,7 @@ pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBin
         },
         ImageUse::Storage => Tracked {
             layout: vk::ImageLayout::GENERAL,
-            stage: vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            stage: pre_raster | vk::PipelineStageFlags2::FRAGMENT_SHADER,
             access: vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE,
         },
         ImageUse::ComputeStorageWrite => Tracked {
