@@ -1,0 +1,7 @@
+va	name	kind	comment
+00090C10	UploadAndBindTransientBufferViewDcb	function	bc-constants CN-G: six SysV args (ctx,slot word,src,bytes,stride,fmt r9b); no 7th (decompiler _XMM0). Order: fmt 0x27 raw; else stride!=0 structured {bytes/stride,stride}; only stride==0 reaches the format switch. Returns ring address of the copy or 0; PC entry cut serves ctx==0 and returns 0.
+01202760	FlushRenderPhaseFrameConstants	function	bc-constants CN-D: PC entry cut for ctx==0; replays phase-mask ORs (K from 09C7D04C/09C7BC7C/09C7A38C/09C7C5F0), tail table 0E3D1BE0 and flags 0E63A7E0, result t+s; weak cells 0A3E9CC0/CD0/CD8/D68 are zero and never written.
+0E3D1BE0	RetailFrameDirtyTailTable	table	bc-constants CN-D: rows of 6 dwords (5 lane dwords + lane count), row count dword 0E3D1C28; -1 = invalidate; tester 00925A50.
+0E3D1C28	RetailFrameDirtyTailTableRows	global	bc-constants CN-D: row count of 0E3D1BE0 (3), set once at 01BC41B3.
+0E63A7E0	RetailFrameDirtyFlagBytes	table	bc-constants CN-D: byte[t+s] = 1 by 01202760, cleared by 01208090/01209E40/0120ACB0, read by 025FE830.
+009210C0	PackAndPublishUiStageConstantsAndRegisterDrawState	function	bc-constants CN-E: a1 = HAL+0x1248 (not a renderer ctx); bucket A (a1+0x1320 table, pass+0xA) published before bucket B (a1+0x1328 table, pass+0xC); a semantic in both tables joins B only; result dead at all 10 callers.

@@ -450,6 +450,27 @@ fn typed_view_publish_copies_and_binds_class_zero() {
     assert!(publish_typed_view(&mut t, Route::Graphics, &mut ring, id(30, 1), &src, 0, 0x15).is_err());
 }
 
+#[test]
+fn typed_view_publish_follows_the_stock_branch_order() {
+    let (mut ring, _) = fake::ring(64, 4096);
+    let mut t = BindTables::new(false);
+    let src = vec![7u8; 0x68];
+    // Every chunk caller passes fmt 0 with a nonzero stride: structured view, format ignored.
+    publish_typed_view(&mut t, Route::Graphics, &mut ring, id(31, 0), &src, 0x68, 0).unwrap();
+    let Some(Bound::Transient(c)) = t.gfx.get(SlotClass::C0, 31) else { panic!() };
+    assert_eq!(c.view, Some(TexelView { stride: 0x68, format: None }));
+    assert_eq!(c.bytes, 0x68);
+    // Raw 0x27 ignores the stride arm.
+    publish_typed_view(&mut t, Route::Graphics, &mut ring, id(32, 0), &src, 4, ENGINE_FORMAT_RAW).unwrap();
+    let Some(Bound::Transient(c)) = t.gfx.get(SlotClass::C0, 32) else { panic!() };
+    assert_eq!(c.view, Some(TexelView { stride: 4, format: None }));
+    // fmt 0 with stride 0 reaches the format switch and is refused.
+    assert!(publish_typed_view(&mut t, Route::Graphics, &mut ring, id(33, 0), &src, 0, 0).is_err());
+    // bytes == 0 clears and never reads the format.
+    publish_typed_view(&mut t, Route::Graphics, &mut ring, id(31, 0), &[], 0, 0xEE).unwrap();
+    assert!(matches!(t.gfx.get(SlotClass::C0, 31), Some(Bound::Null) | None));
+}
+
 // ------------------------------------------------------------------ 5. vertex_stream (CN-B)
 
 #[test]

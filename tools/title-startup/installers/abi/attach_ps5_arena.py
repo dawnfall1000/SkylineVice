@@ -165,6 +165,9 @@ from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHAS
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
+from installers.prim.attach_ps5_boundary_constant_upload import EXPORTS as BOUNDARY_CONSTANT_UPLOAD, install_boundary_constant_upload
+from installers.frame.attach_ps5_boundary_frame_flush import EXPORTS as BOUNDARY_FRAME_FLUSH, install_boundary_frame_flush
+from installers.ui.attach_ps5_boundary_ui_constants import EXPORTS as BOUNDARY_UI_CONSTANTS, install_boundary_ui_constants
 from installers.sched.attach_ps5_terrain_vt_cut import EXPORTS as TERRAIN_VT_CUT, install_terrain_vt_cuts
 from installers.ui.attach_ps5_alternate_output import EXPORTS as ALTERNATE_OUTPUT, install_alternate_output
 from installers.post.attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
@@ -689,6 +692,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROTATING_ROWS_CUT  # r422 rotating-row family 01207AB0/012094F0/01209740/01208090/0120ACB0/0249F9E0 entry cuts; append only
         + TERRAIN_VT_CUT  # r425 UpdateTerrainVirtualTextureState 0354A0F0 block cuts (W/F/A/P+C/I+E); append only
         + ALTERNATE_OUTPUT  # r436 S8 FinishRetailAlternateOutputRenderCallback 05308C40 cuts K0..K9 + selection probes; append only
+        + BOUNDARY_CONSTANT_UPLOAD  # bc-constants CN-G 00090C10 entry cut; append only
+        + BOUNDARY_FRAME_FLUSH  # bc-constants CN-D 01202760 entry cut; append only
+        + BOUNDARY_UI_CONSTANTS  # bc-constants CN-E 009210C0: no export until its draw owners land; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4395,6 +4401,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_rotating_constants_cut(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r422: entry cuts of the rotating-frame-constant-row family (leaves and three wrappers, every caller).
     install_rotating_rows_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # bc-constants: CN-G typed-view upload, CN-D frame-dirty flush (entry cuts, null renderer context) and the
+    # CN-E UI stage publication cut (gated off until the per-route draw owners exist).
+    install_boundary_constant_upload(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_boundary_frame_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_boundary_ui_constants(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r436: S8 alternate-output callback 05308C40 (cuts K0..K9 in its body, entry and queue-site
     # selection probes). Windows are disjoint from every other installer (attach_ps5_alternate_output.py).
     install_alternate_output(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
