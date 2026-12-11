@@ -1,0 +1,43 @@
+va	name	kind	comment
+01343610	PrepareRetailFrameRotatingRowsAndIndexList	function	Builds stack packet with rotating rows at owner+8 and upload descriptor at owner+48h. Local list capacity 2000h. world62a saved return 01343E56.
+01343E51	CallFrameRotatingRowsAndIndexUpload	code	world62a saved return at RBP+8. Passes packet with stack-backed CPU dword list to 013444E0.
+013444E0	BuildRetailRotatingRowsAndUploadIndexList	function	Maps rotating lanes, prepares records and uploads a nonempty dword list before publishing count. world62a stopped at 01345197. Index role inferred from values and stride.
+01345197	MarkFrameIndexDestinationPending	code	world62a AV at 0000000901345197. R12 null, pending byte +12124 before 0023F890 kind 99h. RDX 1018AD7220, R14 count 204h.
+013451BA	MarkFrameIndexCopyPending	code	Pending byte before building kind 0 buffer destination and kind 1 CPU source. Preserve stock packet preparation.
+01345209	UploadFrameIndexDwords	code	0026A900 destination [RBX+8] offset zero, CPU [R14+8] length 4*[R14+10h]. Static successor to world62a failure, not observed.
+0134523B	MarkFrameIndexReadPending	code	Pending byte before 0023F890 kind 83h after upload, only when registered.
+01345249	PublishFrameIndexCount	code	Publish count to RBX+4 including the zero-count arm which skips the copy.
+0BF63F28	FrameIndexUploadDestination	data	world62a RBX = image plus this address. Capacity 2000h, count at +4, root at +8. One observed instance.
+01345624	MarkFirstRotatingRowReadPending	code	TLS context R12 pending before 0023F890, return to 013450DE.
+0134564C	MarkSecondRotatingRowReadPending	code	TLS context R12 pending before 0023F890, return to 01345118.
+01345674	MarkThirdRotatingRowReadPending	code	TLS context R12 pending before 0023F890, return to 01345152.
+013457BF	MarkOptionalRotatingRowReadPending	code	RDI pending byte before 0023F890 on the optional lane publication.
+01328383	MarkFrameWriterPrimaryAccessPending	code	RBX pending before 0023F890 at 0132838A.
+013283C7	MarkFrameWriterCompanionAccessPending	code	R14 pending before 0023F890 at 013283CF.
+0133607A	MarkFirstRootCloseAccessPending	code	RBX pending before 0023F890 following the first lane range check.
+01336258	MarkSecondRootCloseAccessPending	code	RBX pending before 0023F890 following the second lane range check.
+013362A2	MarkThirdRootCloseAccessPending	code	RBX pending before 0023F890 following the third lane range check.
+0B3EFA5E	DeferredLighting256SquareSetReady	data	Static job 62 gate. Zero runs group, published after phase flush at 06F6AE12.
+06F6A409	CheckDeferredLighting256SquareSetReady	code	Test one-shot group flag before rotating frame row bind.
+06F6AE12	PublishDeferredLighting256SquareSetReady	code	Set after scissor restoration and phase flush.
+0B3EFA5F	DeferredLighting64By2Ready	data	Static job 62 gate. Zero runs group, published after phase flush at 06F6B1EF.
+06F6AE19	CheckDeferredLighting64By2Ready	code	Test one-shot group flag before rotating frame row bind.
+06F6B1EF	PublishDeferredLighting64By2Ready	code	Set after scissor restoration and phase flush.
+06F6AE52	SaveDeferredLighting64By2Scissor	code	Save pending rectangle from TLS renderer +12200.
+06F6AE84	CompareDeferredLighting64By2Scissor	code	Compare pending rectangle with RetailFirstFrameScissorDefault.
+0B3EFA60	DeferredLighting127By128Ready	data	Static job 62 gate. Zero runs group, published after phase flush at 06F6B5B5.
+06F6B1F6	CheckDeferredLighting127By128Ready	code	Test one-shot group flag before rotating frame row bind.
+06F6B5B5	PublishDeferredLighting127By128Ready	code	Set after scissor restoration and phase flush.
+06F6B22F	SaveDeferredLighting127By128Scissor	code	Save pending rectangle from TLS renderer +12200.
+06F6B261	CompareDeferredLighting127By128Scissor	code	Compare pending rectangle with RetailFirstFrameScissorDefault.
+0B3EFA61	DeferredLighting64SquareReady	data	Static job 62 gate. Zero runs group, published after phase flush at 06F6B98F.
+06F6B5BC	CheckDeferredLighting64SquareReady	code	Test one-shot group flag before rotating frame row bind.
+06F6B98F	PublishDeferredLighting64SquareReady	code	Set after scissor restoration and phase flush.
+06F6B5F5	SaveDeferredLighting64SquareScissor	code	Save pending rectangle from TLS renderer +12200.
+06F6B627	CompareDeferredLighting64SquareScissor	code	Compare pending rectangle with RetailFirstFrameScissorDefault.
+06F6A648	DrawDeferredLighting256Format0A	code	Static 0006E830 draw, target 0BF1A518, recipe 0B3EFA20. Native draw unverified.
+06F6A8FE	DrawDeferredLighting256Format1A	code	Static 0006E830 draw, target 0BF1A520, recipe 0B3EFA28. Native draw unverified.
+06F6ABB4	DrawDeferredLighting256Format22	code	Static 0006E830 draw, target 0BF1A528, recipe 0B3EFA30. Native draw unverified.
+06F6B023	DrawDeferredLighting64By2	code	Static 0006E830 draw, target 0BF1A530, recipe 0B3EFA38. Native draw unverified.
+06F6B3ED	DrawDeferredLighting127By128	code	Static 0006E830 draw, target 0BF1A538, recipe 0B3EFA40. Native draw unverified.
+06F6B7C6	DrawDeferredLighting64Square	code	Static 0006E830 draw, target 0BF1A540, recipe 0B3EFA48. Native draw unverified.

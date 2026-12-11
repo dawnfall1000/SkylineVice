@@ -657,6 +657,8 @@ va	kind	text
 01342DE0	func_rpt	rmap r63: rmap[sweep-10|inferred] grcore.buffer: Forwards engine format to shared mapper 01342F90. (evidence: call 01342EB2->01342F90 MapRetailBufferViewFormat; call 01342F54->0135FE50 ApplyDeferredSpanStateRecord; call 01342F62->08F68A00 plt___stack_chk_fail_8f68a00; in 009252CB from 009252B0; FDE 0994C020 end 01342F8E)
 01342F90	func_rpt	rmap r63: rmap[buffer|verified] grcore.buffer: Map engine selector to console buffer format and routing (evidence: Callers 0135E293 and 014CA553 use returned format/routing; structured tag 2D may select default in caller)\nrmap[sweep-10|verified] grcore.buffer: Maps engine buffer-view format; sampled R16 and unsigned 32-bit cases are labeled at 01342FBD/01343306. (evidence: in 0012B2B3 from 00129BB0 FlushRetailPendingDrawState; in 0021981D from 00219770 BuildRetailTextureFormatAndTileDescription; FDE 09948F48 end 01343389)
 01343390	func_rpt	rmap r63: rmap[sweep-10|inferred] grcore.context: Decoder sites 00049EAC, 00049F6C, 0004A021 and 0004C68E call same helper. (evidence: call 013435CC->08F67830 plt_memset_8f67830; in 00049EAC from 000227E0 ProcessDeferredRendererOperations; in 00049F6C from 000227E0 ProcessDeferredRendererOperations; FDE 09AA78F0 end 01343603)
+01343610	func_rpt	world62b [4afa4dc7e1ba:2] | Builds stack packet with rotating rows at owner+8 and upload descriptor at owner+48h. Local list capacity 2000h. world62a saved return 01343E56.
+013444E0	func_rpt	world62b [4afa4dc7e1ba:4] | Maps rotating lanes, prepares records and uploads a nonempty dword list before publishing count. world62a stopped at 01345197. Index role inferred from values and stride.
 013473D0	func_rpt	rmap r63: rmap[effects|inferred] render.water: Compares drawable/material shader-effect name hashes: water_micro_geom(7F3A6AA9), water_riverocean(81CC67B3), water_pool(0FAA24E8), water_bucket(27A48605) (evidence: imm hash at 01347659, 01347665, 0134777B, 01347CDD, 01347D43, 01348709)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Body contains call at 0134744D to 01348B90; semantic operation unresolved. (evidence: call 0134744D->01348B90; call 0134788A->01348A90; call 01347C3C->01348E10; in 01344FA2 from 013444E0 RecordResourceAccessesForPass; in 013454E2 from 013444E0 RecordResourceAccessesForPass; FDE 0965E074 end 01348A8A)
 01348A90	func_rpt	rmap r63: rmap[effects|inferred] render.water: Compares drawable/material shader-effect name hashes: water_pool(0FAA24E8), water_bucket(27A48605), water_micro_geom(7F3A6AA9) (evidence: imm hash at 01348B03, 01348B1C, 01348A99)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Body references 0B3D3B26 at 01348AA1; semantic operation unresolved. (evidence: in 0134788A from 013473D0; in 028A9893 from 028A9580; FDE 0965D774 end 01348B8A)
 01348B90	func_rpt	rmap r63: rmap[effects|inferred] render.water: Compares drawable/material shader-effect name hashes: water_river_slod1(942FB82E), water_river_slod2(A6765CBB), water_river_highlod(B4714D47), water_micro_geom(7F3A6AA9), water_river_oilfilm_highlod(274A9836), water_bucket(27A48605), water_fountain(07569CA0), water_pool(0FAA24E8), water_riverwithpollenlayer(BAF9D4CE), water_pool_slod3(BCCDACF1), water_riverwithfoam(C4E3FF8F), water_pool_delta(374863F5), water_river(38B8A4BB), water_riverwithfoam_highlod(414956F0), water_river_waterfall_cutout(17511785), water_riverocean(81CC67B3), water_river_slod3(8B6AA6A4), water_poolenv(489B68B7), water_pool_lod(4B8D58CF), water_pool_slod2(4C824C64), water_river_oilfilm(4DABE110), water_pool_slod1(7ACA28F3) (evidence: imm hash at 01348D66, 01348D72, 01348D7E, 01348BEF, 01348CDF, 01348CEB)\nrmap[sweep-10|inferred] unknown-renderer: Structural review label only; renderer ownership unresolved. Body references 0B3D3B2F at 01348BB6; semantic operation unresolved. (evidence: in 0134B813 from 0134B780 PrepareAndFinishWaterSurfaceDetailWork; in 0134744D from 013473D0; FDE 096800C4 end 01348E0A)
@@ -60910,6 +60912,8 @@ va	kind	text
 013268CB	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 013269E2	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 01326A36	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
+01328383	line_rpt	world62b [4afa4dc7e1ba:15] | RBX pending before 0023F890 at 0132838A.
+013283C7	line_rpt	world62b [4afa4dc7e1ba:16] | R14 pending before 0023F890 at 013283CF.
 0132D6C4	line_rpt	call libc/libc powf, NID 1D0H2KNjshE, target ELF VA 0x8f68940
 01332A22	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
 01332B48	line_rpt	call libkernel/libkernel sceKernelWaitSema, NID Zxa0VhQVTsk, target ELF VA 0x8f675f0
@@ -60931,6 +60935,9 @@ va	kind	text
 01334A1D	line	(NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI)
 01334A4D	line_rpt	call libc/libc __cxa_guard_release, NID 9rAeANT2tyE, target ELF VA 0x8f66540
 01334A78	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+0133607A	line_rpt	world62b [4afa4dc7e1ba:17] | RBX pending before 0023F890 following the first lane range check.
+01336258	line_rpt	world62b [4afa4dc7e1ba:18] | RBX pending before 0023F890 following the second lane range check.
+013362A2	line_rpt	world62b [4afa4dc7e1ba:19] | RBX pending before 0023F890 following the third lane range check.
 01336ADC	line_rpt	call libc/libc exp2f, NID wuAQt-j+p4o, target ELF VA 0x8f68890
 01336CA3	line_rpt	call libc/libc exp2f, NID wuAQt-j+p4o, target ELF VA 0x8f68890
 01336E6A	line_rpt	call libc/libc exp2f, NID wuAQt-j+p4o, target ELF VA 0x8f68890
@@ -61173,6 +61180,7 @@ va	kind	text
 01343378	line_rpt	jumptable 0000000001342FAC case 83
 013435CC	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 0134361C	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01343E51	line_rpt	world62b [4afa4dc7e1ba:3] | world62a saved return at RBP+8. Passes packet with stack-backed CPU dword list to 013444E0.
 01343E6D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 01343E91	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01343F1C	line	switch 4 cases
@@ -61185,8 +61193,17 @@ va	kind	text
 01344138	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01344490	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 013444F4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
+01345197	line_rpt	world62b [4afa4dc7e1ba:5] | world62a AV at 0000000901345197. R12 null, pending byte +12124 before 0023F890 kind 99h. RDX 1018AD7220, R14 count 204h.
+013451BA	line_rpt	world62b [4afa4dc7e1ba:6] | Pending byte before building kind 0 buffer destination and kind 1 CPU source. Preserve stock packet preparation.
+01345209	line_rpt	world62b [4afa4dc7e1ba:7] | 0026A900 destination [RBX+8] offset zero, CPU [R14+8] length 4*[R14+10h]. Static successor to world62a failure, not observed.
+0134523B	line_rpt	world62b [4afa4dc7e1ba:8] | Pending byte before 0023F890 kind 83h after upload, only when registered.
+01345249	line_rpt	world62b [4afa4dc7e1ba:9] | Publish count to RBX+4 including the zero-count arm which skips the copy.
 0134526A	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0134547D	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+01345624	line_rpt	world62b [4afa4dc7e1ba:11] | TLS context R12 pending before 0023F890, return to 013450DE.
+0134564C	line_rpt	world62b [4afa4dc7e1ba:12] | TLS context R12 pending before 0023F890, return to 01345118.
+01345674	line_rpt	world62b [4afa4dc7e1ba:13] | TLS context R12 pending before 0023F890, return to 01345152.
+013457BF	line_rpt	world62b [4afa4dc7e1ba:14] | RDI pending byte before 0023F890 on the optional lane publication.
 013457F4	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 01345A6A	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
 01345DF8	line_rpt	call libc/libc log2f, NID hsi9drzHR2k, target ELF VA 0x8f68910
@@ -268833,8 +268850,28 @@ va	kind	text
 06F6A04E	line_rpt	RecordHairKeyBank128Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
 06F6A05D	line_rpt	RecordHairKeyBank150Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
 06F6A06C	line_rpt	RecordHairKeyBank320Transfer. Static inference from stock code. Owner-specific call; fixture traps native ownership, no actual title transfer. Source: target/handoff-hairB2.md.
+06F6A409	line_rpt	world62b [4afa4dc7e1ba:21] | Test one-shot group flag before rotating frame row bind.
 06F6A442	line_rpt	world62 [d448fc967faa:2] | Static ELF. Save 16 bytes from TLS renderer +12200 at rsp+1B0 before comparing against RetailFirstFrameScissorDefault.
 06F6A47C	line_rpt	world62 [d448fc967faa:3] | Static ELF. XOR current rectangle with 09ABF440. Nonzero vptest branches to 06F6BF83.
+06F6A648	line_rpt	world62b [4afa4dc7e1ba:38] | Static 0006E830 draw, target 0BF1A518, recipe 0B3EFA20. Native draw unverified.
+06F6A8FE	line_rpt	world62b [4afa4dc7e1ba:39] | Static 0006E830 draw, target 0BF1A520, recipe 0B3EFA28. Native draw unverified.
+06F6ABB4	line_rpt	world62b [4afa4dc7e1ba:40] | Static 0006E830 draw, target 0BF1A528, recipe 0B3EFA30. Native draw unverified.
+06F6AE12	line_rpt	world62b [4afa4dc7e1ba:22] | Set after scissor restoration and phase flush.
+06F6AE19	line_rpt	world62b [4afa4dc7e1ba:24] | Test one-shot group flag before rotating frame row bind.
+06F6AE52	line_rpt	world62b [4afa4dc7e1ba:26] | Save pending rectangle from TLS renderer +12200.
+06F6AE84	line_rpt	world62b [4afa4dc7e1ba:27] | Compare pending rectangle with RetailFirstFrameScissorDefault.
+06F6B023	line_rpt	world62b [4afa4dc7e1ba:41] | Static 0006E830 draw, target 0BF1A530, recipe 0B3EFA38. Native draw unverified.
+06F6B1EF	line_rpt	world62b [4afa4dc7e1ba:25] | Set after scissor restoration and phase flush.
+06F6B1F6	line_rpt	world62b [4afa4dc7e1ba:29] | Test one-shot group flag before rotating frame row bind.
+06F6B22F	line_rpt	world62b [4afa4dc7e1ba:31] | Save pending rectangle from TLS renderer +12200.
+06F6B261	line_rpt	world62b [4afa4dc7e1ba:32] | Compare pending rectangle with RetailFirstFrameScissorDefault.
+06F6B3ED	line_rpt	world62b [4afa4dc7e1ba:42] | Static 0006E830 draw, target 0BF1A538, recipe 0B3EFA40. Native draw unverified.
+06F6B5B5	line_rpt	world62b [4afa4dc7e1ba:30] | Set after scissor restoration and phase flush.
+06F6B5BC	line_rpt	world62b [4afa4dc7e1ba:34] | Test one-shot group flag before rotating frame row bind.
+06F6B5F5	line_rpt	world62b [4afa4dc7e1ba:36] | Save pending rectangle from TLS renderer +12200.
+06F6B627	line_rpt	world62b [4afa4dc7e1ba:37] | Compare pending rectangle with RetailFirstFrameScissorDefault.
+06F6B7C6	line_rpt	world62b [4afa4dc7e1ba:43] | Static 0006E830 draw, target 0BF1A540, recipe 0B3EFA48. Native draw unverified.
+06F6B98F	line_rpt	world62b [4afa4dc7e1ba:35] | Set after scissor restoration and phase flush.
 06F6BF8C	line_rpt	world62 [d448fc967faa:4] | Static ELF. Store through rcx, compare against +12270 and update bit 28 at +123B0. Static unequal path.
 06F6C49B	line_rpt	RecordCRendererKeyBufferTransfer. Static inference from stock code. Transfer record for the CRenderer key buffer. Source: target/handoff-crenderer-init.md.
 06F6CBC1	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
@@ -358002,6 +358039,10 @@ va	kind	text
 0B3EF9D0	line_rpt	+0x8 (0xb3ef9d8): g_deferredVolumeEffect. Static: publication-only exact call admission; existing deferred group keeps precedence. Source: target/handoff-row180-effects2.md.\nrmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "deferred_lighting" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949AF9; 11 code readers)\nrmap r63 +0x8 (0B3EF9D8): g_DeferredVolumeEffect rmap[effects|verified] render.lighting: Effect object pointer for "deferred_volume" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949B0E; 1 code readers)\nrmap r63 +0x10 (0B3EF9E0): g_TiledLightingEffect rmap[effects|verified] render.lighting: Effect object pointer for "tiled_lighting" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949B23; 2 code readers)\nrmap r63 +0x18 (0B3EF9E8): g_TiledLightingStandardEffect rmap[effects|verified] render.lighting: Effect object pointer for "t
 0B3EF9F0	line_rpt	rmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "tiled_lighting_wetness" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949B4D; 3 code readers)\nrmap r63 +0x8 (0B3EF9F8): g_TiledLightingUnderwaterEffect rmap[effects|verified] render.lighting: Effect object pointer for "tiled_lighting_underwater" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949B62; 2 code readers)\nrmap r63 +0x10 (0B3EFA00): g_TiledLightingGlobalGlintsEffect rmap[effects|verified] render.lighting: Effect object pointer for "tiled_lighting_global_glints" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949B77; 2 code readers)\nrmap r63 +0x18 (0B3EFA08): g_ShadowmaskEffect rmap[effects|verified] render.shadow: Effect object pointer for "shadowmask" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949B9E; 2 code readers)
 0B3EFA10	line_rpt	g_heightBufferOffsetEffect. Static: publication-only exact call admission; existing deferred group keeps precedence. Source: target/handoff-row180-effects2.md.\nrmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "height_buffer_offset" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03949BB3; 2 code readers)\nrmap[sweep-90|inferred] grcore.shader: Height Buffer Offset Effect (existing analyst label) (evidence: IDA prior comment: g_heightBufferOffsetEffect. Static: publication-only exact call admission; existing deferred group keeps precedence. Source: target/handoff-row180-effects2.md.; IDA refs 03949A4B (DeclareRetailPostDrai)
+0B3EFA5E	line_rpt	world62b [4afa4dc7e1ba:20] | Static job 62 gate. Zero runs group, published after phase flush at 06F6AE12.
+0B3EFA5F	line_rpt	world62b [4afa4dc7e1ba:23] | Static job 62 gate. Zero runs group, published after phase flush at 06F6B1EF.
+0B3EFA60	line_rpt	world62b [4afa4dc7e1ba:28] | Static job 62 gate. Zero runs group, published after phase flush at 06F6B5B5.
+0B3EFA61	line_rpt	world62b [4afa4dc7e1ba:33] | Static job 62 gate. Zero runs group, published after phase flush at 06F6B98F.
 0B3EFA88	line_rpt	r35-r41: r39-f1: deferred_tiled root record: +0 retained effect, +8 TiledPixelTechnique selector, +9 ComputeClassificationTechnique selector (062FA06D, 062F8BDD). [ida-queue-r39-f1.json]\nrmap r63: rmap[effects|verified] render.lighting: Effect object pointer for "deferred_tiled" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 0394BF58; 22 code readers)\nrmap[lighting|verified] render.lighting: Retained deferred_tiled effect and selector record (evidence: 0394BF5D writes effect; readers at 062F8E55/062F9B83; +8 pixel selector, +9 classification selector)\nrmap[sweep-90|inferred] render.lighting: Deferred Tiled Root (existing analyst label) (evidence: IDA prior comment: r35-r41: r39-f1: deferred_tiled root record: +0 retained effect, +8 TiledPixelTechnique selector, +9 ComputeClassificationTechnique selector (062FA06D, 062F8BDD). [ida-queue-r39-f1.json]; IDA refs 0252)
 0B3EFA90	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Byte indexing the TiledPixelTechnique metadata (evidence: 0394BF90 publishes from technique hash scan; 062F91CE and 0252A859 read)\nr108 [symtab] Role/alias: DeferredTiledSelectors. symtab: rust-5 title-VA conversion:
 0B3EFA91	line_rpt	rmap r63: rmap[lighting|verified] render.lighting: Byte indexing the ComputeClassificationTechnique metadata (evidence: 0394BFC2 publishes; reads 062F8E5C/062F9B8A/062FA684/062FA9AB)
@@ -359313,6 +359354,7 @@ va	kind	text
 0BE7EF20	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; Proposed name for unnamed byte region: 0298FF80 copies 16-byte records, 0643D350 uploads 64*count with stride 16 (P 0298FF80:134–154; 0643D350:84–95).\nreconcile_20261211 [377cb3366ef8]
 0BF0E5F0	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx (rsp+0x30); stored into TAA2 input record +0x3E. Evidence post_dis.txt:8003-8000 (0x3842195-0x384219c)\nreconcile_20261211 [f378ae3340f9]
 0BF0E5F2	line_rpt	reconcile_20261211 [f4d7cbacb3f0] | Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; INFERENCE: byte array indexed by view idx; (value^1) stored into TAA2 input record +0x3D. Evidence post_dis.txt:7996 (0x3842181-0x3842187)\nreconcile_20261211 [f378ae3340f9]
+0BF63F28	line_rpt	world62b [4afa4dc7e1ba:10] | world62a RBX = image plus this address. Capacity 2000h, count at +4, root at +8. One observed instance.
 0C373810	line_rpt	reconcile_20261211 [813aa0b28dde] | 4 x 0x338; lock 0C3737F0.
 0D7B2DE0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; gameplay context. Binding manager at +0x2C0.
 0D7B66F0	line_rpt	reconcile_20261211 [813aa0b28dde] | 0x3910 bytes; role not established.
