@@ -1,0 +1,24 @@
+site	block	global	bytes	capstone_access	instruction
+0646CA11	0646CA00	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x3f7d590]
+0646CA18	0646CA00	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7d2a0], 0
+0646CA4A	0646CA3A	0E7693F0	2	1	movzx eax, word ptr [rip + 0x82fc99f]
+0646CA6E	0646CA6E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7d24a], 0
+0646CAAD	0646CAAD	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7d20b], 0
+0646CB15	0646CB15	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7d1a3], 0
+0646CB34	0646CB34	0BED1F18	2	1	movzx eax, word ptr [rip + 0x5a653dd]
+0646CB89	0646CB89	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7d12f], 0
+0646CB98	0646CB98	0BED1F1A	2	1	movzx eax, word ptr [rip + 0x5a6537b]
+0646CC04	0646CBFC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7d0b4], 0
+0646CC25	0646CC25	0BED1F08	2	1	movzx esi, word ptr [rip + 0x5a652dc]
+0646CC72	0646CC72	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7d046], 0
+0646CCD7	0646CC81	0BED2168	8	1	mov rsi, qword ptr [rip + 0x5a6548a]
+0646CCEA	0646CC81	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7cfce], 0
+0646CCF2	0646CC81	0BED1ED8	8	1	mov r14, qword ptr [rip + 0x5a651df]
+0646CD09	0646CCFB	0BED1F04	1	1	movzx edx, byte ptr [rip + 0x5a651f4]
+0646CD31	0646CD28	0BED1F04	1	1	movzx edx, byte ptr [rip + 0x5a651cc]
+0646CD93	0646CD93	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7cf25], 0
+0646CEA4	0646CEA4	0ABA4028	4	1	mov eax, dword ptr [rip + 0x473717e]
+0646CEE0	0646CEE0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7cdd8], 0
+0646D099	0646D099	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f7cc1f], 0
+0646D0B7	0646D0B1	0E7BBC50	2	1	cmp cx, word ptr [rip + 0x834eb92]
+0646D0F8	0646D0F8	0A3E9FA8	8	1	mov rcx, qword ptr [rip + 0x3f7cea9]

@@ -1,0 +1,557 @@
+{
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "tables": {
+    "blocking-frontiers.tsv": {
+      "rows": 7,
+      "columns": 6
+    },
+    "authority-delta.tsv": {
+      "rows": 8,
+      "columns": 14
+    },
+    "names-queue.tsv": {
+      "rows": 11,
+      "columns": 4
+    },
+    "data/lower-report.tsv": {
+      "rows": 522,
+      "columns": 18
+    },
+    "data/blur-configs.tsv": {
+      "rows": 49,
+      "columns": 8
+    },
+    "data/semantic-routes.tsv": {
+      "rows": 26409,
+      "columns": 16
+    },
+    "data/spirv-accesses.tsv": {
+      "rows": 1962,
+      "columns": 7
+    },
+    "data/stage-contracts.tsv": {
+      "rows": 879,
+      "columns": 15
+    },
+    "data/elf/blur-calls.tsv": {
+      "rows": 59,
+      "columns": 4
+    },
+    "data/elf/blur-cfg.tsv": {
+      "rows": 350,
+      "columns": 4
+    },
+    "data/elf/blur-rip.tsv": {
+      "rows": 61,
+      "columns": 6
+    },
+    "data/elf/blur-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/blur_copy-calls.tsv": {
+      "rows": 3,
+      "columns": 4
+    },
+    "data/elf/blur_copy-cfg.tsv": {
+      "rows": 15,
+      "columns": 4
+    },
+    "data/elf/blur_copy-rip.tsv": {
+      "rows": 1,
+      "columns": 6
+    },
+    "data/elf/blur_copy-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/blur_draw-calls.tsv": {
+      "rows": 10,
+      "columns": 4
+    },
+    "data/elf/blur_draw-cfg.tsv": {
+      "rows": 52,
+      "columns": 4
+    },
+    "data/elf/blur_draw-rip.tsv": {
+      "rows": 5,
+      "columns": 6
+    },
+    "data/elf/blur_draw-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/blur_hdr_copy-calls.tsv": {
+      "rows": 8,
+      "columns": 4
+    },
+    "data/elf/blur_hdr_copy-cfg.tsv": {
+      "rows": 34,
+      "columns": 4
+    },
+    "data/elf/blur_hdr_copy-rip.tsv": {
+      "rows": 12,
+      "columns": 6
+    },
+    "data/elf/blur_hdr_copy-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/blur_init-calls.tsv": {
+      "rows": 19,
+      "columns": 4
+    },
+    "data/elf/blur_init-cfg.tsv": {
+      "rows": 306,
+      "columns": 4
+    },
+    "data/elf/blur_init-rip.tsv": {
+      "rows": 4,
+      "columns": 6
+    },
+    "data/elf/blur_init-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/blur_prepare-calls.tsv": {
+      "rows": 5,
+      "columns": 4
+    },
+    "data/elf/blur_prepare-cfg.tsv": {
+      "rows": 47,
+      "columns": 4
+    },
+    "data/elf/blur_prepare-rip.tsv": {
+      "rows": 5,
+      "columns": 6
+    },
+    "data/elf/blur_prepare-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/blur_pyramid-calls.tsv": {
+      "rows": 31,
+      "columns": 4
+    },
+    "data/elf/blur_pyramid-cfg.tsv": {
+      "rows": 74,
+      "columns": 4
+    },
+    "data/elf/blur_pyramid-rip.tsv": {
+      "rows": 32,
+      "columns": 6
+    },
+    "data/elf/blur_pyramid-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/callback_prefix-calls.tsv": {
+      "rows": 152,
+      "columns": 4
+    },
+    "data/elf/callback_prefix-cfg.tsv": {
+      "rows": 338,
+      "columns": 4
+    },
+    "data/elf/callback_prefix-rip.tsv": {
+      "rows": 277,
+      "columns": 6
+    },
+    "data/elf/callback_prefix-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/compose-calls.tsv": {
+      "rows": 42,
+      "columns": 4
+    },
+    "data/elf/compose-cfg.tsv": {
+      "rows": 120,
+      "columns": 4
+    },
+    "data/elf/compose-rip.tsv": {
+      "rows": 71,
+      "columns": 6
+    },
+    "data/elf/compose-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/final_draw-calls.tsv": {
+      "rows": 12,
+      "columns": 4
+    },
+    "data/elf/final_draw-cfg.tsv": {
+      "rows": 50,
+      "columns": 4
+    },
+    "data/elf/final_draw-rip.tsv": {
+      "rows": 9,
+      "columns": 6
+    },
+    "data/elf/final_draw-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/final_raster-calls.tsv": {
+      "rows": 7,
+      "columns": 4
+    },
+    "data/elf/final_raster-cfg.tsv": {
+      "rows": 14,
+      "columns": 4
+    },
+    "data/elf/final_raster-rip.tsv": {
+      "rows": 7,
+      "columns": 6
+    },
+    "data/elf/final_raster-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/footage-calls.tsv": {
+      "rows": 43,
+      "columns": 4
+    },
+    "data/elf/footage-cfg.tsv": {
+      "rows": 241,
+      "columns": 4
+    },
+    "data/elf/frame_advance-rip.tsv": {
+      "rows": 19,
+      "columns": 6
+    },
+    "data/elf/frame_advance-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/luminance_init-calls.tsv": {
+      "rows": 57,
+      "columns": 4
+    },
+    "data/elf/luminance_init-cfg.tsv": {
+      "rows": 35,
+      "columns": 4
+    },
+    "data/elf/luminance_init-rip.tsv": {
+      "rows": 8,
+      "columns": 6
+    },
+    "data/elf/luminance_init-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/luminance_levels_release-calls.tsv": {
+      "rows": 16,
+      "columns": 4
+    },
+    "data/elf/luminance_levels_release-rip.tsv": {
+      "rows": 12,
+      "columns": 6
+    },
+    "data/elf/luminance_levels_release-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/luminance_release-calls.tsv": {
+      "rows": 23,
+      "columns": 4
+    },
+    "data/elf/luminance_release-cfg.tsv": {
+      "rows": 47,
+      "columns": 4
+    },
+    "data/elf/luminance_release-rip.tsv": {
+      "rows": 43,
+      "columns": 6
+    },
+    "data/elf/luminance_release-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/outer-calls.tsv": {
+      "rows": 1567,
+      "columns": 4
+    },
+    "data/elf/outer-rip.tsv": {
+      "rows": 2653,
+      "columns": 6
+    },
+    "data/elf/outer-tuple-accesses.tsv": {
+      "rows": 276,
+      "columns": 6
+    },
+    "data/elf/post_release-cfg.tsv": {
+      "rows": 5,
+      "columns": 4
+    },
+    "data/elf/post_targets-calls.tsv": {
+      "rows": 81,
+      "columns": 4
+    },
+    "data/elf/footage-rip.tsv": {
+      "rows": 89,
+      "columns": 6
+    },
+    "data/elf/footage-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/footage_embed_init-calls.tsv": {
+      "rows": 4,
+      "columns": 4
+    },
+    "data/elf/footage_embed_init-cfg.tsv": {
+      "rows": 8,
+      "columns": 4
+    },
+    "data/elf/footage_embed_init-rip.tsv": {
+      "rows": 1,
+      "columns": 6
+    },
+    "data/elf/footage_embed_init-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/footage_init-calls.tsv": {
+      "rows": 26,
+      "columns": 4
+    },
+    "data/elf/footage_init-cfg.tsv": {
+      "rows": 198,
+      "columns": 4
+    },
+    "data/elf/footage_init-rip.tsv": {
+      "rows": 6,
+      "columns": 6
+    },
+    "data/elf/footage_init-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/footage_layers-calls.tsv": {
+      "rows": 13,
+      "columns": 4
+    },
+    "data/elf/footage_layers-cfg.tsv": {
+      "rows": 29,
+      "columns": 4
+    },
+    "data/elf/footage_layers-rip.tsv": {
+      "rows": 11,
+      "columns": 6
+    },
+    "data/elf/footage_layers-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/frame_advance-calls.tsv": {
+      "rows": 1,
+      "columns": 4
+    },
+    "data/elf/frame_advance-cfg.tsv": {
+      "rows": 8,
+      "columns": 4
+    },
+    "data/elf/index_buffer_init-calls.tsv": {
+      "rows": 4,
+      "columns": 4
+    },
+    "data/elf/index_buffer_init-cfg.tsv": {
+      "rows": 7,
+      "columns": 4
+    },
+    "data/elf/index_buffer_init-rip.tsv": {
+      "rows": 8,
+      "columns": 6
+    },
+    "data/elf/index_buffer_init-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/luminance_levels_release-cfg.tsv": {
+      "rows": 51,
+      "columns": 4
+    },
+    "data/elf/lut_bake-calls.tsv": {
+      "rows": 33,
+      "columns": 4
+    },
+    "data/elf/lut_bake-cfg.tsv": {
+      "rows": 207,
+      "columns": 4
+    },
+    "data/elf/lut_bake-rip.tsv": {
+      "rows": 34,
+      "columns": 6
+    },
+    "data/elf/lut_bake-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/lut_init-calls.tsv": {
+      "rows": 29,
+      "columns": 4
+    },
+    "data/elf/lut_init-cfg.tsv": {
+      "rows": 139,
+      "columns": 4
+    },
+    "data/elf/lut_init-rip.tsv": {
+      "rows": 3,
+      "columns": 6
+    },
+    "data/elf/lut_init-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/mask_fullscreen-calls.tsv": {
+      "rows": 27,
+      "columns": 4
+    },
+    "data/elf/mask_fullscreen-cfg.tsv": {
+      "rows": 116,
+      "columns": 4
+    },
+    "data/elf/mask_fullscreen-rip.tsv": {
+      "rows": 23,
+      "columns": 6
+    },
+    "data/elf/mask_fullscreen-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/mask_init-calls.tsv": {
+      "rows": 25,
+      "columns": 4
+    },
+    "data/elf/mask_init-cfg.tsv": {
+      "rows": 94,
+      "columns": 4
+    },
+    "data/elf/mask_init-rip.tsv": {
+      "rows": 50,
+      "columns": 6
+    },
+    "data/elf/mask_init-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/outer-cfg.tsv": {
+      "rows": 5471,
+      "columns": 4
+    },
+    "data/elf/overlay_constants-calls.tsv": {
+      "rows": 6,
+      "columns": 4
+    },
+    "data/elf/overlay_constants-cfg.tsv": {
+      "rows": 14,
+      "columns": 4
+    },
+    "data/elf/overlay_constants-rip.tsv": {
+      "rows": 18,
+      "columns": 6
+    },
+    "data/elf/overlay_constants-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/post_release-calls.tsv": {
+      "rows": 6,
+      "columns": 4
+    },
+    "data/elf/post_release-rip.tsv": {
+      "rows": 2,
+      "columns": 6
+    },
+    "data/elf/post_release-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/post_targets-cfg.tsv": {
+      "rows": 200,
+      "columns": 4
+    },
+    "data/elf/post_targets-rip.tsv": {
+      "rows": 133,
+      "columns": 6
+    },
+    "data/elf/post_targets-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/resolve_selector-calls.tsv": {
+      "rows": 0,
+      "columns": 4
+    },
+    "data/elf/resolve_selector-cfg.tsv": {
+      "rows": 5,
+      "columns": 4
+    },
+    "data/elf/resolve_selector-rip.tsv": {
+      "rows": 1,
+      "columns": 6
+    },
+    "data/elf/resolve_selector-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/structured_root-calls.tsv": {
+      "rows": 14,
+      "columns": 4
+    },
+    "data/elf/structured_root-cfg.tsv": {
+      "rows": 39,
+      "columns": 4
+    },
+    "data/elf/structured_root-rip.tsv": {
+      "rows": 7,
+      "columns": 6
+    },
+    "data/elf/structured_root-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    },
+    "data/elf/turbulent-calls.tsv": {
+      "rows": 19,
+      "columns": 4
+    },
+    "data/elf/turbulent-cfg.tsv": {
+      "rows": 94,
+      "columns": 4
+    },
+    "data/elf/turbulent-rip.tsv": {
+      "rows": 16,
+      "columns": 6
+    },
+    "data/elf/turbulent-tuple-accesses.tsv": {
+      "rows": 0,
+      "columns": 6
+    }
+  },
+  "original_ranges_decoded": 31,
+  "shader_stages": 522,
+  "lower_spirv_val_pass": 341,
+  "lower_failed_explicit": 181,
+  "not_analyzed_stage_links": 0,
+  "tests_executed": false,
+  "gpu_executed": false,
+  "window_or_title_executed": false,
+  "interpreter_executed": false,
+  "shared_cache_used": false,
+  "production_code_installed": false,
+  "required_output_refusals_removed": false,
+  "canonical_database_written": false,
+  "review": "opposite-family static review; oneP1/fiveP2 corrected; not fullGPU/interface approval",
+  "selected_branch_blockers": [
+    "B-FOOTAGE",
+    "B-BLUR-WAVE",
+    "B-BLUR-MASK",
+    "B-DEPTH-INIT",
+    "B-PHASE-LIST",
+    "B-UI-INIT",
+    "B-LIVE-SELECTION"
+  ]
+}

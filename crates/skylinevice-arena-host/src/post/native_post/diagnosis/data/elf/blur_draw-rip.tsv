@@ -1,0 +1,6 @@
+site	block	global	bytes	capstone_access	instruction
+062A0998	062A0980	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x4149609]
+062A09B7	062A0980	0A3E9CC0	8	1	cmp qword ptr [rip + 0x4149301], 0
+062A0BC1	062A0BC1	0ABA4028	4	1	mov eax, dword ptr [rip + 0x4903461]
+062A0CDD	062A0CDD	0A3E9CC0	8	1	cmp qword ptr [rip + 0x4148fdb], 0
+062A0D0C	062A0D0C	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x4149295]

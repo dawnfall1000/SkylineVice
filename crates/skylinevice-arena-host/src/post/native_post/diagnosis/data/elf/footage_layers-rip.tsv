@@ -1,0 +1,12 @@
+site	block	global	bytes	capstone_access	instruction
+064939EF	064939E0	0A3E9FA8	8	1	mov r15, qword ptr [rip + 0x3f565b2]
+06493A2B	064939E0	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f5628d], 0
+06493A5C	06493A4F	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x5e89a3d]
+06493AAC	06493AA6	0E7BBC50	2	1	cmp cx, word ptr [rip + 0x832819d]
+06493B03	06493AF6	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x5e89996]
+06493B62	06493B55	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x5e89937]
+06493BAD	06493BA7	0E7BBC50	2	1	cmp cx, word ptr [rip + 0x832809c]
+06493C04	06493BF7	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x5e89895]
+06493C5C	06493C4F	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x5e8983d]
+06493CAC	06493C9F	0C31D4A0	8	1	add rdi, qword ptr [rip + 0x5e897ed]
+06493CF1	06493CEB	0E7BBC50	2	1	cmp cx, word ptr [rip + 0x8327f58]
