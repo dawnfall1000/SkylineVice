@@ -27,6 +27,10 @@ use sv_prim::bind_tables::ring::{FrameRing, RingSlice};
 use sv_shader::{Comp, DescKind, Lowered, Options, ResourcePath};
 use sv_vkcore::vk_buffers::OwnedBuffer;
 
+#[cfg(test)]
+#[path = "cascade_record/plane_owner_tests.rs"]
+mod plane_owner_tests;
+
 #[path = "cascade_record/programs.rs"]
 mod programs;
 #[path = "cascade_record/receipt_joins.rs"]
@@ -364,71 +368,152 @@ impl ClassifierOwner {
     }
 }
 
-/// Ring upload is a separate producer, never argument storage. The buffer view
-/// shares its page lease, so cleanup cannot recycle bytes still bound by PPPC.
+/// Coherent snapshot supplied by the existing plane allocation/view owner.
+/// `lease` keeps the view alive; the separate RingSlice pins its actual bytes.
+#[derive(Clone)]
+pub struct PlaneViewFacts {
+    pub buffer: vk::Buffer,
+    pub generation: u64,
+    pub offset: u64,
+    pub range: u64,
+    pub view: vk::BufferView,
+    pub format: vk::Format,
+    pub buffer_usage: vk::BufferUsageFlags,
+    /// Effective view usage (including a restricted usage pNext, if present).
+    pub view_usage: vk::BufferUsageFlags,
+    pub lease: Lease,
+}
+
+/// Ring upload is a separate producer, never argument storage. Retains actual
+/// initialized bytes and a matching view, including when source count is zero.
 pub struct QuadUpload {
-    device: Device,
+    // Only freshly created views are destroyed here. Adopted views belong to
+    // their retained owner, never to this wrapper.
+    device: Option<Device>,
     slice: RingSlice,
     view: vk::BufferView,
+    view_lease: Option<Lease>,
+    buffer_usage: vk::BufferUsageFlags,
+    bound_bytes: u64,
+    initialized_prefix: u64,
     count: u32,
 }
+
+fn validate_plane_owner(
+    slice: &RingSlice,
+    source_count: u32,
+    initialized_prefix: u64,
+    facts: &PlaneViewFacts,
+) -> Result<()> {
+    ensure!(source_count as usize <= shadow_quads::MAX_SHADOW_QUADS, "shadow plane clamp not applied");
+    ensure!(slice.buffer != vk::Buffer::null() && slice.generation != 0, "missing actual plane allocation");
+    ensure!(facts.buffer == slice.buffer && facts.generation == slice.generation,
+        "plane view/allocation identity mismatch");
+    ensure!(facts.view != vk::BufferView::null(), "missing existing plane view");
+    ensure!(facts.format == vk::Format::R32G32B32A32_SFLOAT, "plane view is not four float lanes");
+    ensure!(facts.offset == slice.offset, "plane view does not start at the source prefix");
+    ensure!(facts.range != 0 && facts.range != vk::WHOLE_SIZE && facts.range % 16 == 0,
+        "plane binding needs an explicit nonempty float4 range");
+    ensure!(slice.offset.checked_add(slice.range).is_some(), "plane allocation range overflow");
+    ensure!(initialized_prefix <= slice.range, "plane initialized prefix exceeds allocation");
+    // No claim that count0 skips reads: conservatively require the ENTIRE
+    // descriptor-visible footprint to have actual producer-initialized bytes.
+    ensure!(facts.range <= initialized_prefix, "plane binding exposes uninitialized source bytes");
+    ensure!(u64::from(source_count) * 64 <= facts.range, "plane source count exceeds binding footprint");
+    ensure!(facts.buffer_usage.contains(vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER)
+        && facts.view_usage.contains(vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER)
+        && facts.buffer_usage.contains(facts.view_usage), "plane view usage does not match allocation");
+    Ok(())
+}
+
+/// Copy only the producer-authored prefix. No fill, including unused capacity.
+fn upload_plane_prefix(ring: &mut FrameRing, quads: &[ShadowQuad]) -> Result<RingSlice> {
+    ensure!(quads.len() <= shadow_quads::MAX_SHADOW_QUADS, "shadow plane clamp not applied");
+    ensure!(!quads.is_empty(), "zero-quad source requires its real existing plane owner");
+    let data = shadow_quads::bytes(quads);
+    let slice = ring.alloc(data.len() as u64, 16)?;
+    // SAFETY: fresh exclusively written allocation, exactly the source length.
+    unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), slice.cpu_ptr(), data.len()) };
+    Ok(slice)
+}
+
 impl QuadUpload {
-    /// Own the actual plane producer's capacity even with an empty published
-    /// prefix. Count0 does not manufacture four zero planes or skip image work.
-    /// The Option is retained for the shared handoff shape; success is Some.
+    /// Acquire a real existing plane allocation without allocating, copying,
+    /// clearing, or creating a view. Zero source count is valid; zero initialized
+    /// bytes are not a valid nonempty descriptor. The original shader is unchanged.
+    ///
+    /// # Safety
+    /// All facts must come from ONE coherent live owner snapshot on the consuming
+    /// device. `facts.lease` must retain the actual view and its allocation, and
+    /// `slice` must name that same generation/range. The initialized prefix must
+    /// contain actual source-producer bytes, not invented padding. Keep them
+    /// immutable through all uses of the returned Arc; coordinate host visibility
+    /// (including noncoherent flushes), prior device writers, queue ownership and
+    /// completion with the real recording. View creation/format support/alignment
+    /// and device limits must already be valid. A lease is not a readiness proof.
+    pub unsafe fn acquire_existing(
+        slice: RingSlice,
+        source_count: u32,
+        initialized_prefix: u64,
+        facts: PlaneViewFacts,
+    ) -> Result<Arc<Self>> {
+        validate_plane_owner(&slice, source_count, initialized_prefix, &facts)?;
+        Ok(Arc::new(Self {
+            device: None,
+            slice,
+            view: facts.view,
+            view_lease: Some(facts.lease),
+            buffer_usage: facts.buffer_usage,
+            bound_bytes: facts.range,
+            initialized_prefix,
+            count: source_count,
+        }))
+    }
+
+    /// Upload only nonempty source-authored planes. For an empty source acquire
+    /// the actual existing owner instead; never fabricate a capacity-sized tail.
+    /// The Option is retained for existing callers; success remains Some.
     pub fn prepare(
         device: &Device,
         ring: &mut FrameRing,
         quads: &[ShadowQuad],
     ) -> Result<Option<Arc<Self>>> {
-        ensure!(quads.len() <= 350, "shadow plane clamp not applied");
-        let data = shadow_quads::bytes(quads);
-        // BE7EF20 is a real 1400x16-byte CPU producer allocation even when its
-        // published prefix is empty. Own the same native capacity in the shared
-        // ring, not a dummy plane or reinterpretation of another resource. Only
-        // the logical count*64 prefix is authored. The native tail is zeroed
-        // below for original out-of-range fetch semantics, including count0.
-        let slice = ring.alloc((shadow_quads::MAX_SHADOW_QUADS * 64) as u64, 16)?;
-        if !data.is_empty() {
-            // SAFETY: fresh, exclusively written ring slice with enough capacity.
-            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), slice.cpu_ptr(), data.len()) };
-        }
-        // Original count-bounded V# returns zero beyond the published prefix.
-        // Native binding uses the real producer's capacity; initialize its tail
-        // to reproduce those *out-of-range fetches*, not extra authored planes.
-        // SAFETY: fresh exclusively owned ring allocation, checked <=350 count.
-        unsafe {
-            std::ptr::write_bytes(
-                slice.cpu_ptr().add(data.len()),
-                0,
-                slice.range as usize - data.len(),
-            )
-        };
+        let slice = upload_plane_prefix(ring, quads)?;
+        let bound_bytes = slice.range;
         let view = unsafe {
             device.create_buffer_view(
                 &vk::BufferViewCreateInfo::default()
                     .buffer(slice.buffer)
                     .format(vk::Format::R32G32B32A32_SFLOAT)
                     .offset(slice.offset)
-                    .range(slice.range),
+                    .range(bound_bytes),
                 None,
             )
         }?;
         Ok(Some(Arc::new(Self {
-            device: device.clone(),
+            device: Some(device.clone()),
             slice,
             view,
+            view_lease: None,
+            buffer_usage: sv_prim::bind_tables::ring::VkRingMemory::USAGE,
+            bound_bytes,
+            initialized_prefix: bound_bytes,
             count: quads.len() as u32,
         })))
     }
     pub fn resource(&self, kind: &DescKind) -> Result<Resource> {
+        ensure!(self.bound_bytes <= self.initialized_prefix, "plane binding exposes uninitialized bytes");
         Ok(match kind {
-            DescKind::StorageBuffer => Resource::Buffer(
-                vk::DescriptorBufferInfo::default()
-                    .buffer(self.slice.buffer)
-                    .offset(self.slice.offset)
-                    .range(self.slice.range),
-            ),
+            DescKind::StorageBuffer => {
+                ensure!(self.buffer_usage.contains(vk::BufferUsageFlags::STORAGE_BUFFER),
+                    "existing plane allocation lacks storage-buffer usage");
+                Resource::Buffer(
+                    vk::DescriptorBufferInfo::default()
+                        .buffer(self.slice.buffer)
+                        .offset(self.slice.offset)
+                        .range(self.bound_bytes),
+                )
+            },
             DescKind::TexelBuffer {
                 storage: false,
                 comp: Comp::Float,
@@ -442,13 +527,18 @@ impl QuadUpload {
             _ => bail!("incompatible CPU shadow-plane descriptor {kind:?}"),
         })
     }
-}
-impl QuadUpload {
     pub fn count(&self) -> u32 {
         self.count
     }
+    /// Current source-authored planes, not the descriptor or allocation size.
     pub fn published_bytes(&self) -> u64 {
         u64::from(self.count) * 64
+    }
+    pub fn initialized_prefix(&self) -> u64 {
+        self.initialized_prefix
+    }
+    pub fn binding_bytes(&self) -> u64 {
+        self.bound_bytes
     }
     pub fn binding(
         self: &Arc<Self>,
@@ -478,7 +568,9 @@ pub fn reveal_scalars(ring: &mut FrameRing, quad_count: u32) -> Result<Vec<RingS
 }
 impl Drop for QuadUpload {
     fn drop(&mut self) {
-        unsafe { self.device.destroy_buffer_view(self.view, None) }
+        if let Some(device) = &self.device {
+            unsafe { device.destroy_buffer_view(self.view, None) }
+        }
     }
 }
 
