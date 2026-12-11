@@ -25,11 +25,7 @@
 //!   target. Its blend id is `HIWORD(0AF0AD80)`, the id the map warmup stores
 //!   at `0363B432` for the SRC_ALPHA / ONE_MINUS_SRC_ALPHA recipe.
 
-use std::{
-    cell::RefCell,
-    sync::{Arc, Mutex},
-    thread::ThreadId,
-};
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
@@ -121,109 +117,8 @@ pub(crate) mod op {
     pub const ABSENT_CONTEXT: u32 = 11;
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct Bound {
-    color: usize,
-    depth: usize,
-    /// r106: true once this thread rebound the target in this frame through a
-    /// patched site (053084E0 at 018E45CC, the fade binds, the wrapped movie).
-    /// False after the frame reset: the context then still holds the regular
-    /// selection (011EBDD0 / 0113CC76), which never passes through here.
-    /// Carried through push/pop with the binding.
-    explicit: bool,
-}
-
-/// r106: where the binding a draw targets comes from.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum BoundSource {
-    /// A rebind recorded on this thread in this frame.
-    Explicit,
-    /// No rebind since the frame began: the regular pass selection.
-    RegularSelection,
-}
-
-impl BoundSource {
-    pub(super) fn describe(self) -> &'static str {
-        match self {
-            Self::Explicit => "explicit rebind",
-            Self::RegularSelection => "regular selection",
-        }
-    }
-}
-
-/// Native replacement for the CPU fields of the absent legacy context.
-#[derive(Debug, Default)]
-struct ThreadRenderState {
-    thread: Option<ThreadId>,
-    frame: Option<FrameGeneration>,
-    range: Option<u32>,
-    dirty: bool,
-    bound: Bound,
-    saved: Vec<(Bound, bool)>,
-    wrapped_movie: Option<(usize, bool)>,
-}
-
-impl ThreadRenderState {
-    fn reset_for(&mut self, frame: FrameGeneration) -> Result<()> {
-        if self.frame != Some(frame) {
-            ensure!(
-                self.saved.is_empty() && self.wrapped_movie.is_none(),
-                "native thread render state: unbalanced saved binding at frame change"
-            );
-            self.start_frame(Some(frame));
-        }
-        Ok(())
-    }
-
-    /// New frame: no binding, no rebind (`explicit` false), nothing saved.
-    fn start_frame(&mut self, frame: Option<FrameGeneration>) {
-        *self = Self {
-            thread: self.thread,
-            frame,
-            ..Self::default()
-        };
-    }
-
-    fn take_dirty(&mut self) -> bool {
-        std::mem::take(&mut self.dirty)
-    }
-
-    /// `0648E6C0`: clear the flag and remember the old binding and flag.
-    fn push(&mut self) {
-        let old = self.take_dirty();
-        self.saved.push((self.bound, old));
-    }
-
-    /// `011DA9C0`: restore the binding and the flag saved by the push.
-    fn pop(&mut self) -> Result<()> {
-        let (bound, dirty) = self
-            .saved
-            .pop()
-            .context("restore without a saved render-target binding")?;
-        self.bound = bound;
-        self.dirty = dirty;
-        Ok(())
-    }
-
-    fn bind(&mut self, color: usize, depth: usize, dirty: bool) {
-        self.bound = Bound { color, depth, explicit: true };
-        self.dirty |= dirty;
-    }
-
-    /// r106: the binding the absent context holds for a draw: the explicit
-    /// rebind when one happened this frame, else the regular pass selection.
-    fn effective(&self, pass_color: usize, pass_depth: usize) -> ((usize, usize), BoundSource) {
-        if self.bound.explicit {
-            ((self.bound.color, self.bound.depth), BoundSource::Explicit)
-        } else {
-            ((pass_color, pass_depth), BoundSource::RegularSelection)
-        }
-    }
-}
-
-thread_local! {
-    static STATE: RefCell<ThreadRenderState> = RefCell::new(ThreadRenderState::default());
-}
+use sv_frame::renderer_context::{Bound, ThreadRenderState, with_thread_render_state};
+pub(super) use sv_frame::renderer_context::BoundSource;
 
 fn active_frame() -> Result<FrameGeneration> {
     WORKER_CONTEXT.with_borrow(|context| {
@@ -241,7 +136,7 @@ fn active_frame() -> Result<FrameGeneration> {
 
 fn with_state<T>(work: impl FnOnce(&mut ThreadRenderState) -> Result<T>) -> Result<T> {
     let frame = active_frame()?;
-    STATE.with_borrow_mut(|state| {
+    with_thread_render_state(|state| {
         let thread = std::thread::current().id();
         ensure!(
             state.thread.is_none_or(|owner| owner == thread),
@@ -836,7 +731,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
         bound
     } else {
         ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }, "fade outside an admitted regular frame");
-        STATE.with_borrow(|state| state.bound)
+        with_state(|state| Ok(state.bound))?
     };
     let fade = f32::from_bits(qword(fade_value()));
     let Some(alpha) = fade_alpha(fade) else {
