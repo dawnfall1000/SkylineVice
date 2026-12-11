@@ -4,11 +4,17 @@ use std::ffi::{c_char, c_void};
 // Pure entity preparation; does not alter title publications or the render loop.
 #[path = "prim/entity_transform.rs"]
 pub mod entity_transform;
+#[path = "abi/plugin_bootstrap.rs"]
+pub(crate) mod plugin_bootstrap;
 #[path = "abi/startup_arena_composition.rs"]
 mod startup_arena_composition;
 pub(crate) use sv_frame::startup_witness_trace;
 #[path = "abi/startup_quality_live.rs"]
 mod startup_quality_live;
+#[path = "abi/plugin_settings.rs"]
+mod plugin_settings;
+#[path = "abi/plugin_ui.rs"]
+mod plugin_ui;
 #[path = "sched/startup_row252_views.rs"]
 mod startup_row252_views;
 #[path = "sched/startup_row252_prim_roots.rs"]

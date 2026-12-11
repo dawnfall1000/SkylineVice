@@ -1,0 +1,6 @@
+out_cadence main:04157B51 limit=65536 when=always epoch=u32[rbx+0x1548] pull=u8[u64[0x90E7BB860]+0x3cd12] sync=u8[rbx+0x3cd15] e74=u16[0x90E7B2774]
+out_push main:04157D92 limit=65536 when=always epoch=u32[rbx+0x1548]
+upd_top main:0834F8E6 limit=65536 when=always pull=u8[u64[0x90E7BB860]+0x3cd12] sync=u8[u64[0x90E7BB860]+0x3cd15] e74=u16[0x90E7B2774]
+upd_slotwait main:0834F966 limit=65536 when=always slot=rax raw=u64[rax] pending=u8[rax+0x30] stamp=u32[rax+0x34] epoch=u32[u64[0x90E7BB860]+0x1548]
+upd_after main:0834F97E limit=65536 when=always
+row_wait main:06696FE6 limit=65536 when=always slot=rax pending=u8[rax+0x30] stamp=u32[rax+0x34] epoch=u32[u64[0x90E7BB860]+0x1548]

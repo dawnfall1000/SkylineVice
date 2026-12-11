@@ -1,0 +1,3 @@
+slot_audio_cadence main:04157B51 limit=65536 when=always audio=rbx epoch=u32[rbx+0x1548] ao2=u8[rbx+0x3d155]
+slot_audio_push main:04157D92 limit=65536 when=always ctx=rdi blocking=rsi audio=rbx epoch=u32[rbx+0x1548]
+slot_audio_wait main:06696FE6 limit=65536 when=always slot=rax raw=u64[rax] pending=u8[rax+0x30] stamp=u32[rax+0x34] seqno=u32[rax+0x38] record=rcx

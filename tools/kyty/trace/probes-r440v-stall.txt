@@ -1,0 +1,2 @@
+stall_drain main:064FE62A limit=6000 when=always sched=rbx old=rax word=u32[rbx+0x48] rows_left=u32[rbx+0xb0] rowcount=u32[rbx+0x3c] rowtab=u64[rbx+0x40] ev=u64[rbx+0x50]
+stall_audio_row main:06696FE6 limit=6000 when=always if=rsi==1 sched=rbx row=r13 sema=u64[rax] rowhash=u32[r13] state=u32[r13+0xf0]

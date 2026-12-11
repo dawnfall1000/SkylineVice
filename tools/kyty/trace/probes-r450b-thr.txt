@@ -1,0 +1,4 @@
+cb_first main:06F64754 limit=4000 when=always adm=u32[0x90AFAEDF0]
+cb_regular main:0113C134 limit=4000 when=always adm=u32[0x90AFAEDF0]
+cb_alt main:05308C44 limit=4000 when=always adm=u32[0x90AFAEDF0]
+cb_third_mode main:06F70AE9 limit=50 when=always adm=u32[0x90AFAEDF0]

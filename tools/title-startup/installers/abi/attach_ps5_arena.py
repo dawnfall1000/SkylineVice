@@ -25,6 +25,7 @@ from pathlib import Path
 from installers.quality import attach_ps5_quality_live as quality_live
 from installers.abi import attach_ps5_return_words as return_words
 from installers.ui import attach_ps5_bink_frames as bink_frames
+from installers.ui import attach_ps5_plugin_ui as plugin_ui
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
 from installers.stream.attach_ps5_native_ampr import EXPORTS as NATIVE_AMPR, install_native_ampr
 from installers.av.attach_ps5_native_audio import EXPORTS as NATIVE_AUDIO, install_native_audio
@@ -740,6 +741,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + WORLD_ITEMS  # te3ff native geometry item readers; append only
         + NATIVE_AUDIO  # native SDL3 device output; all AudioOut/AudioOut2 PLTs together
         + SLOT_REF_CONTINUATIONS  # t_38861195 null-ctx 009308D0/0092E0D0 leaf cuts + 331 publisher continuations; append only
+        + (plugin_ui.EXPORT,)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1555,6 +1557,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     quality_live.install(scene_code, scene_code_rva,
                          va + iat + 8 * names.index(quality_live.EXPORT),
                          read_instructions, app_retarget)
+    plugin_ui.install(scene_code, scene_code_rva,
+                      va + iat + 8 * names.index(plugin_ui.EXPORT),
+                      read_instructions, app_retarget)
 
     def recurring_or_b8(base, *, indirect=False, color=False):
         app_parent(base, app_settings_return, indirect=indirect)

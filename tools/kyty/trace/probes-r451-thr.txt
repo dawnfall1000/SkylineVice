@@ -1,0 +1,3 @@
+cb_alt2 main:05308C4C limit=4000 when=always adm=u32[0x90AFAEDF0]
+cb_hair main:06F684C4 limit=4000 when=always adm=u32[0x90AFAEDF0]
+cb_regfinish main:01A1E524 limit=4000 when=always adm=u32[0x90AFAEDF0]
