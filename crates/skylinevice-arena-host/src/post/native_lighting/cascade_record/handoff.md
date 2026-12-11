@@ -1,6 +1,6 @@
 # Shadow implementation handoff — t_4528b905
 
-**Implementation phase is blocked, not complete first-world shadow support.**
+**HISTORICAL CHECKPOINT — superseded by [delivery.md](delivery.md).** Implementation is now complete for the supported paths; the prior CS124/reveal source/service blockers below are closed. Follow delivery.md for current hooks, admission, frame joins and verification. The text below preserves the earlier attempt only.
 Baseline7cefa165 + prerequisite9a803cf3 + actual GPU owner52b93036; private branch wt/t_4528b905.
 No main tree, legacy mirror, wk-r57, native_post, geometry, RT or installer edit.
 

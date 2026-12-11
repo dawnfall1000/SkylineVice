@@ -1,4 +1,6 @@
-# Reveal sampled-index frontier — not an irrecoverable-source claim
+# Historical reveal sampled-index frontier — RESOLVED
+
+Sourcec65dd5cd and scene13 service11c1175e close this frontier; checked all18 direct-binding implementation is delivered in [delivery.md](delivery.md). The following is the preserved original diagnosis, not current admission policy.
 
 The checked argument allocation/producer/storage/output joins do **not** close the
 native source of every sampled-table index. This contradicts an inference in the

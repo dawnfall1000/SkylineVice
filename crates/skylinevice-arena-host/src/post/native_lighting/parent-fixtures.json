@@ -45,7 +45,15 @@
     "native_lighting::cascade_record::tests::shadow_duplicate_resource_paths_require_each_actual_binding_range_and_lease",
     "native_lighting::cascade_record::tests::shadow_stock_descriptor_arrays_need_index_provenance_not_just_finite_counts",
     "native_lighting::cascade_record::tests::shadow_tracked_contents_need_every_selected_mip_and_layer_not_a_write_label",
-    "native_lighting::cascade_record::tests::shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role"
+    "native_lighting::cascade_record::tests::shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_pins_cover_all18_and_every_edit_is_equal_width_disjoint",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_adapter_rejects_unknown_truncated_modified_or_already_transformed_source",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_edit_ranges_reject_overlap_alignment_width_and_overflow",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_direct_reflection_requires_single_float2d_not_runtime_or_storage",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_scene13_views_require_primary_color_range_and_same_storage_backing",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_frame_scene_and_publication_must_match_classifier_receipt",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_native_only_path_refuses_slot_resolution_and_binding_collisions",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_content_identity_is_separate_and_retained_lease_outlives_snapshot"
   ],
   "gpu": [
     "native_lighting::record::gpu_fixture::selected_laser_prepared_gpu"
@@ -62,6 +70,7 @@
   "worker_tests_run": false,
   "worker_gpu_run": false,
   "shader": [
-    "native_lighting::stage_transform::cs124_n1::tests::cs124_original_selected_shader_variants"
+    "native_lighting::stage_transform::cs124_n1::tests::cs124_original_selected_shader_variants",
+    "native_lighting::cascade_record::reveal_adapter::tests::reveal_all18_original_selected_transforms_preserve_control_samples_and_numeric_reads"
   ]
 }

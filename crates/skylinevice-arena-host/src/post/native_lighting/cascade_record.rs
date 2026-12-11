@@ -29,6 +29,8 @@ use sv_vkcore::vk_buffers::OwnedBuffer;
 
 #[path = "cascade_record/programs.rs"]
 mod programs;
+#[path = "cascade_record/reveal_adapter.rs"]
+pub mod reveal_adapter;
 
 #[derive(Clone, Copy, Debug)]
 struct ProgramSpec {
@@ -802,6 +804,11 @@ pub struct PreparedCompute {
     groups: [u32; 3],
     mounted_publication: NonZeroU64,
     indirect_limits: [u32; 3],
+    frame: Option<super::interface::FrameIdentity>,
+    reveal: Option<(
+        reveal_adapter::PipelineIdentity,
+        Arc<reveal_adapter::RevealSamplingInput>,
+    )>,
 }
 fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325, |h, b| {
@@ -820,6 +827,63 @@ impl PreparedCompute {
         source_selector: u16,
         groups: [u32; 3],
         hints: &sv_shader::reflect::ReflectOptions,
+        make: impl FnOnce(&Lowered) -> Result<BindingPacket>,
+    ) -> Result<Self> {
+        ensure!(
+            !matches!(program, ShadowProgram::Reveal(_)),
+            "reveal requires prepare_reveal with the checked direct-source adapter"
+        );
+        Self::prepare_inner(
+            device,
+            db,
+            mounted_publication,
+            program,
+            source_selector,
+            groups,
+            hints,
+            None,
+            make,
+        )
+    }
+    /// Checked all18 source adapter. `make` resolves normal reflected paths only:
+    /// skip reveal_adapter::sampled_path BEFORE BindTables lookup. This owner
+    /// injects that binding/use from the coherent scene13 snapshot itself.
+    pub fn prepare_reveal(
+        device: DeviceInputs<'_>,
+        db: &EffectReadiness,
+        mounted_publication: NonZeroU64,
+        slot: RevealSlot,
+        source_selector: u16,
+        frame: super::interface::FrameIdentity,
+        source: Arc<reveal_adapter::RevealSamplingInput>,
+        hints: &sv_shader::reflect::ReflectOptions,
+        make: impl FnOnce(&Lowered) -> Result<BindingPacket>,
+    ) -> Result<Self> {
+        source.preflight(frame)?;
+        Self::prepare_inner(
+            device,
+            db,
+            mounted_publication,
+            ShadowProgram::Reveal(slot),
+            source_selector,
+            [1, 1, 1],
+            hints,
+            Some(source),
+            make,
+        )
+    }
+    pub fn reveal_identity(&self) -> Option<&reveal_adapter::PipelineIdentity> {
+        self.reveal.as_ref().map(|(key, _)| key)
+    }
+    fn prepare_inner(
+        device: DeviceInputs<'_>,
+        db: &EffectReadiness,
+        mounted_publication: NonZeroU64,
+        program: ShadowProgram,
+        source_selector: u16,
+        groups: [u32; 3],
+        hints: &sv_shader::reflect::ReflectOptions,
+        source: Option<Arc<reveal_adapter::RevealSamplingInput>>,
         make: impl FnOnce(&Lowered) -> Result<BindingPacket>,
     ) -> Result<Self> {
         ensure!(
@@ -866,11 +930,24 @@ impl PreparedCompute {
             fnv(header) == spec.header_fnv,
             "selected shadow header differs from evidence"
         );
-        let input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
+        let mut input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
         ensure!(
             fnv(input.code) == spec.code_fnv,
             "selected shadow code digest differs from evidence"
         );
+        let transformed = if matches!(program, ShadowProgram::Reveal(_)) {
+            ensure!(source.is_some(), "reveal has no coherent native source");
+            Some(reveal_adapter::transform(spec.ordinal, header, input.code)?)
+        } else {
+            ensure!(
+                source.is_none(),
+                "reveal source supplied to another program"
+            );
+            None
+        };
+        if let Some((code, _)) = &transformed {
+            input.code = code;
+        }
         let mut hints = hints.clone();
         match program {
             ShadowProgram::Classifier(k) => {
@@ -900,7 +977,10 @@ impl PreparedCompute {
             "selected shadow dispatch grid is empty; not a recorded output"
         );
         require_original_stage_without_arrays(&lowered)?;
-        let packet = make(&lowered)?;
+        let mut packet = make(&lowered)?;
+        if let Some(s) = &source {
+            s.bind(&lowered, &mut packet)?;
+        }
         validate_packet(&packet)?;
         let pipeline = TiledPipeline::build_with_features(
             device.instance,
@@ -930,6 +1010,8 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             indirect_limits,
+            frame: source.as_ref().map(|s| s.frame()),
+            reveal: transformed.map(|(_, key)| (key, source.expect("checked source"))),
         })
     }
     /// Prepare mandatory CS124 through the GPU sibling's source-pinned N1
@@ -1041,6 +1123,8 @@ impl PreparedCompute {
             groups,
             mounted_publication,
             indirect_limits,
+            frame: Some(frame),
+            reveal: None,
         })
     }
 
@@ -1062,7 +1146,7 @@ fn require_original_descriptors_without_arrays(
                 sv_shader::BindingDetail::RuntimeSampledImageArray { .. }
                     | sv_shader::BindingDetail::RuntimeSampledImageCount { .. }
             )),
-        "original shadow ISA dynamic descriptor index has no checked native producer/ordinal transform; USER[0][0x10] sampled-bank count/order proof alone is not index provenance (CS137..154 reveal frontier)"
+        "shadow stage retains an unadapted dynamic descriptor; count/order alone is not native index provenance; checked reveal must eliminate its runtime sampled bank"
     );
     Ok(())
 }
@@ -1457,6 +1541,7 @@ pub fn classification_sequence(s: ClassificationSelection) -> Vec<ClassifierKern
     result
 }
 pub struct PreparedClassification {
+    frame: super::interface::FrameIdentity,
     owner: Arc<ClassifierOwner>,
     passes: Vec<PreparedCompute>,
     quads: Arc<QuadUpload>,
@@ -1476,6 +1561,9 @@ impl PreparedClassification {
                 .eq(expected.iter().copied().map(ShadowProgram::Classifier)),
             "classification omitted/reordered CS123→CS124→matching reduce→127→matching list→source-selected130"
         );
+        let frame = passes[1]
+            .frame
+            .context("CS124 classification has no source frame identity")?;
         // Preflight assumes a capability will be supplied at record time. This
         // does NOT produce an initialization token or perform a fake clear.
         let mut writes = ArgumentWrites::default();
@@ -1517,6 +1605,7 @@ impl PreparedClassification {
             "classifier/PPPC quad-count mismatch"
         );
         Ok(Self {
+            frame,
             owner,
             passes,
             quads,
@@ -1574,6 +1663,7 @@ impl PreparedClassification {
             )
         }?;
         Ok(ArgumentsProduced {
+            frame: self.frame,
             owner: self.owner,
             quads: self.quads,
             dependency,
@@ -1584,6 +1674,7 @@ impl PreparedClassification {
 /// Non-Copy capability issued only after all required actual writes, including
 /// mandatory CS124. An old ready label cannot construct it.
 pub struct ArgumentsProduced {
+    frame: super::interface::FrameIdentity,
     owner: Arc<ClassifierOwner>,
     quads: Arc<QuadUpload>,
     dependency: WrittenDependency,
@@ -1636,6 +1727,7 @@ fn classifier_bindings(kernel: ClassifierKernel) -> Vec<(ResourcePath, u32)> {
 /// The exact selected 18-way consumer. Prepared before producer recording;
 /// consumes its unforgeable actual-write token only when commands are emitted.
 pub struct PreparedReveal {
+    frame: super::interface::FrameIdentity,
     owner: Arc<ClassifierOwner>,
     passes: Vec<PreparedCompute>,
     quad_count: u32,
@@ -1647,6 +1739,7 @@ pub struct PreparedReveal {
 }
 impl PreparedReveal {
     pub fn prepare(
+        frame: super::interface::FrameIdentity,
         owner: Arc<ClassifierOwner>,
         passes: Vec<PreparedCompute>,
         quad_count: u32,
@@ -1679,7 +1772,29 @@ impl PreparedReveal {
                 "quad count/upload generation mismatch"
             );
         }
+        let (_, source) = passes[0]
+            .reveal
+            .as_ref()
+            .context("reveal lacks checked transform/source")?;
+        let source = source.clone();
+        source.preflight(frame)?;
+        ensure!(
+            source.sampled().image != primary.image && source.sampled().image != companion.image,
+            "reveal sampled scene13 input cannot alias storage outputs"
+        );
         for (i, p) in passes.iter().enumerate() {
+            let (identity, actual_source) = p.reveal.as_ref().context("unadapted reveal stage")?;
+            ensure!(
+                identity.ordinal == 137 + i as u32
+                    && identity.version == reveal_adapter::VERSION
+                    && Arc::ptr_eq(actual_source, &source)
+                    && p.mounted_publication == passes[0].mounted_publication,
+                "all18 reveal stages must share one coherent source/frame/mount publication"
+            );
+            require_image_binding(p, &reveal_adapter::sampled_path(), source.sampled(), false)?;
+            require_owned_binding(p, ResourcePath::user(4, 0x10), &owner.counters)?;
+            ensure!(p.uses.iter().any(|u|matches!(u, InputUse::Buffer{path,write:false,..} if *path==ResourcePath::user(4,0x10))),
+                "reveal counter prefix sampled alias must be read-only");
             let slot = RevealSlot::new(i as u32)?;
             ensure!(
                 p.program == ShadowProgram::Reveal(slot),
@@ -1740,6 +1855,7 @@ impl PreparedReveal {
             );
         }
         Ok(Self {
+            frame,
             owner,
             passes,
             quad_count,
@@ -1775,6 +1891,7 @@ impl PreparedReveal {
             Arc::ptr_eq(&self.owner, &produced.owner),
             "reveal uses another allocation/content generation"
         );
+        reveal_adapter::require_frame(self.frame, produced.frame)?;
         produced.dependency.require(
             rec,
             self.owner.publication.get(),
@@ -1790,6 +1907,11 @@ impl PreparedReveal {
         let argument_usage =
             vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER;
         for (i, p) in self.passes.iter().enumerate() {
+            let (_, source) = p
+                .reveal
+                .as_ref()
+                .context("reveal source missing at recording")?;
+            source.preflight(produced.frame)?;
             let slot = RevealSlot::new(i as u32)?;
             self.owner.arguments.span.indirect_offset(slot)?;
             p.bound
@@ -2168,6 +2290,9 @@ fn require_tracked_image_range(
 
 fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
     (rec.retain)(p.bound.clone())?;
+    if let Some((_, source)) = &p.reveal {
+        (rec.retain)(source.clone())?;
+    }
     for u in &p.uses {
         let l = match u {
             InputUse::Buffer { lease, .. } => lease,
