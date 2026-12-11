@@ -1,158 +1,165 @@
-# CPU lighting checkpoint — t_cd58d72d
+# Native lighting CPU producer — t_cd58d72d
 
-**Task incomplete; do not admit nonempty lighting or mark this card complete.**
-This is implementation of gather/sort transport, resource selection, proxy,
-bins/flags/history and upload-range kernels, not a complete C90510 numeric port.
-All changes are below `post/native_lighting/`. Base is prerequisite commit
-`9a803cf3da5f139e95663c37db04b06825b94d8e` on coherent `7cefa165`.
-No main tree, mirror, wk-r57, installer, native_post, geometry or RT changes.
+## Delivery and limits
 
-## Implemented code
+The CPU implementation is complete for the supplied native N1 producer contract:
+nonempty gathers now produce the complete512-byte numerical record and all eight
+optional planes, not an unconditional refusal/default record. No static numerical
+or resource2-selection diagnosis remains open. This does **not** install the
+runtime owner, validate a rendered world or complete lighting. Integration and
+actual parent-run validation remain t_733921fd and its review/parent graph.
 
-| Component | State |
-|---|---|
-| Reverse buffered-index gather, type/filter gates, accepted count <=384 | Implemented; SHIDWORD selection is explicit input; validates source spans |
-| E414F0 dirty/slot/a2 operation | Typed CpuHelpers seam preserving the original CPU helper; no invented key-only cache |
-| Resource0/resource1 source gates, CPU residency lookup, u16 dimensions/mode | Implemented before descriptor arithmetic, with requested object/lease identity checked |
-| Resource2 | Mandatory SourceResources selection operation; selected resources remain typed/leased, including non-sampled domains; actual override/TLS adapter is integrator input, not a forced-off gate |
-| Exact original CPU sort | SysV64 callback with 32-byte rows, count budget and by-value 48-byte closure; singleton pre-fold; no alternative sorting/tie/NaN rule |
-| Scheduling interval | Unsafe ProducerBorrow constructor binds immutable native snapshots to the original live title array generation; !Send/!Sync; actual external title scheduling exclusion remains caller's explicit unsafe obligation |
-| Proxy records | Four 136-byte buckets; types/variations/index roots exported; numeric geometry/tails/high-bit predicate implemented; 01FA93A0 and base sincos outputs stay explicit same-source helper inputs |
-| Depth bins / two flag masks | Implemented exact 0x1002 / 0x30 / 0x30 ranges, f32 reciprocal*normalization and RTZ half footer; no extra last halfword |
-| History | Existing coherent kernels selectively reused: pending transaction, old-bank lookup, duplicate last-wins including -1, empty flip/reset, abort/stale/foreign/version-overflow rejection |
-| Upload plan | Serializes N1 without heap words; validates capacity and exact prefix, selected child/alias identity+publication, frame identity, preflight manifest identity; retains references to batch/target leases |
-| GPU completion retention | GPU recorder's responsibility; plan is not a recorded step and CPU flip is not completion |
-| Complete 512-byte numeric arithmetic / optional planes | **NOT IMPLEMENTED; nonempty prepare fails explicitly** |
-| Runtime owner installation | Not installed; integrator owns mod.rs/passes.rs |
+Base: coherent7cefa165 + prerequisite9a803cf3 + CPUcheckpointcbe3885d;
+recipe prerequisite8d7a9ad6 was cherry-picked as8bde027c. All delivered changes
+are within `post/native_lighting/**`; no native_post, geometry, RT, installer,
+shared-interface or final mod.rs changes. No main-tree or wk-r57 source edits.
 
-## Required unfinished numerical diagnosis / implementation
+## Implemented contract
 
-`contracts/cpu.md` establishes the N1 layout and corrected scalar clamps, but
-not a full executable numerical recipe for the flag-dependent C90510 branches.
-The original pseudoc at `target/pseudoc/00/00C90510.c:174–181` has a further
-`flags124 & 0x200` branch with `qword_A3E9C98` and an indirect target rendered
-`sub_0`; the provided interface carries no identity/effect contract for that
-callback. This is a **pseudoc lead needing orchestrator ELF/REA verification**,
-not a claim the source is lost or irrecoverable. Do not execute it or force its
-gate off on this evidence alone.
+- Reverse gather/filter,384 accepted rows, independent source bitsets, exact
+  original CPU-only sort via SysV48-byte closure/32-byte opaque-transport rows.
+  The original primitive defines tie/NaN/max-fold visitation, not total_cmp or a
+  synthetic ID ordering. Singleton pre-fold remains separate and exact.
+- `cpu_helpers::OriginalCpuHelpers`: actual typed calls to build-resolved
+  E414F0 and01FA93A0 CPU leaves and executing-base sincos. Preserves source
+  pointer/a2/dirty/cache semantics, angle multiplication and distinct sine/cosine
+  outputs. Unsafe constructor requires the original live CPU publications and
+  same producer exclusion interval; no renderer context or padded root.
+- `numeric_kernel.S` implements all512initialized bytes/eight planes, instruction-
+  ordered from the completed source recipe; native-only light/args/environment
+  reads, output/stack writes, mathematical constants, no calls/guestTLS/console
+  indices. Both+30store arms are adapted; +34 remains numerical. No original
+  C90510 call or post-clearing. See numeric_kernel.md for checked SEH adaptation.
+- `NumericEnvironment` is captured in `GatherInputs` under ProducerBorrow,
+  carried by SortedGather; camera bits are checked at gather AND prepare. It is
+  a compact numeric snapshot, not renderer-thread state. Numerical FP controls
+  are not changed. Intrinsic/instruction order is exact on the executing host;
+  RCPPS/RSQRTPS seeds are hardware approximations, not a cross-vendor PS5-capture
+  bit-equality claim.
+- `deferred_numeric_args` uses **pending history transaction slots**, actual
+  E414F0 slot, light30C, dimensions/mode, original override/source/list/depth/class
+  gates. Only bytes2A/2B/2F/30 initialized0 by this deferred caller are fixed;
+  direct emit_numeric accepts actual other-caller selectors/frame-index values.
+  Indexed source halves are bounds-checked against the976-byte record.
+- Resource0/1 select before heap arithmetic with original null/residency gates,
+  u16dimensions/mode. Resource2 snapshot is acquired **once per nonempty batch**,
+  retaining a single scene generation and all its slot owners until selection.
+  CPU code implements base/profile100/profile80/last-active-key override plus
+  CPUflags26 scheduler bank; missing selected slot is error, neverNone/fallback.
+  Explicit AccelerationPointer16 versus separately proved SampledT32 domains,
+  scene/publication/slot provenance. BE77800 snapshot byte must equal the gather
+  override byte. `R:Clone` clones retained ownership, normally Arc, not a raw GPU
+  handle with no lifetime. Unselected leases drop; selected clones survive in
+  the batch. Provider snapshots/resolves existing owners, not new registries.
+- Bins preserve f32 reciprocal then multiplication and SSE operands, inclusive
+  intervals and f16RTZ footer. Exceptional source range gate now follows original
+  `062F7606..7615` **before** final address clamps, then `CMOVLE` at763A yields
+  `hi=max(far,lo)`: positive-near/NaN-far skips; (0,NaN)/(NaN,NaN) write bin0.
+  No invented NaN refusal. Exact transfer0x1002, no extra uncopied halfword.
+- Separate0x30flags, four136-byte proxy buckets, duplicate-last-wins history
+  including-1, pending flip/reset/abort/stale/foreign checks remain intact.
+- Uploads validate384x512capacity, exact512*n prefix, frame/child/alias generation
+  and complete bound-consumer admission tokens. Unknown selected readers may
+  not see shared N1. Upload plans borrow leases; recording/submission completion
+  retention and atomic final history commit belong to integration/GPU owner.
 
-A complete native packer also must translate all initialized numeric fields,
-all eight 32-byte plane blocks and their active count, previous/current/aux slot
-packing, dimensions/mode, frame-selected and optional-source inputs. The
-current `light_numeric::emit_numeric` returns
-`UnimplementedC90510NumericTranslation` for every nonempty record. It is an
-explicit frontier, not an implementation of those fields. `prepare_batch`
-propagates that error without committing history or publishing any GPU bytes.
+## Exact parent hooks and call order
 
-Needed from the diagnosing orchestrator: identify the above callback's source
-contract if reachable, finish the per-branch numerical inputs/store recipe
-(including the known incorrect eflags pseudo-C), and then implement the numeric
-port. A successful empty batch is not evidence that first-world lighting works.
-
-## Integration API / order
-
-Integrator adds exactly once:
+Integrator adds once (the temporary compile registration was restored):
 
 ```rust
 #[path = "contracts/interface.rs"]
 pub mod interface;
-pub mod worklists;
-pub mod light_numeric;
+pub mod worklists; // automatically includes cpu_helpers.rs
+pub mod light_numeric; // includes numeric_abi.rs and global_asm numeric_kernel.S
 pub mod light_resources;
 ```
 
-1. Acquire real buffered title inputs and the original producer scheduling
-   interval. Acquire the original build-resolved sort symbol, not a hardcoded
-   original ELF VA. Construct `ProducerBorrow::new(sort, &inputs, &mut interval)`
-   under its documented unsafe invariants.
-2. Call `gather_and_sort(&mut borrow, resource_provider, cpu_helpers)` during that
-   interval. Snapshots and resource leases are owned on return; original roots
-   are never patched to point at native memory. A copy/Arc alone is not a title
-   borrow. CpuHelpers must preserve E414F0 dirty/a2 semantics.
-3. Call `prepare_batch(sorted, &history, actual_consumer_manifest)`. This is
-   currently supported only for empty gathered input; nonempty must stay gated
-   pending the real numeric port above. History is still unchanged.
-4. GPU owner validates actual selected consumers, including all shared-root
-   readers if using a shared publication. It may mint the unsafe
-   `SharedN1Admission::from_complete_preflight(frame, manifest)` only after that
-   proof, or a recorder-private token after private binding validation. Tokens
-   snapshot full pass/stage identities and cannot validate a different manifest.
-5. `prepare_uploads(&batch, &targets, admission)` returns four exact transfer
-   payloads/ranges. A private numerical buffer does not prevent bins/flags from
-   using their original shared roots. Never call this output GPU execution.
-6. GPU owner retains the batch resource leases, target aliases and upload pages
-   through every selected/escaped consumer completion. After complete selected
-   producer admission, consume `batch.history` via `LightHistory::commit` once.
-   Dropping/aborting it never flips. No independent commit at sort time.
+1. Acquire real buffered title array/camera/config/thread flags/scene+source
+   tables under the title producer's real exclusion interval. Resolve CPU sort,
+   slot/radius/sincos symbols by build, not raw original ELF VAs. Construct
+   `ProducerBorrow::new(sort, &inputs, &mut interval)` and, if retaining the
+   helpers, `OriginalCpuHelpers::new(actual_array, snapshots, symbols, lanes)`
+   under their explicit unsafe obligations. No CPU generation may retire while
+   original sort/helpers read it. Owned snapshots alone are not this exclusion.
+2. Implement `SourceResources<R>` storage hooks:
+   `lookup_resident(key,tree) -> Result<bool,ResourceError>`,
+   `resolve_view(object) -> Result<ObjectView<R>,ResourceError>`,
+   `resource2_snapshot() -> Result<Resource2Snapshot<R>,ResourceError>`.
+   The snapshot has frame/scene identity+publication, exact runtime gates,
+   schedulerindices, overrides and retained slots(base/profile100/profile80/
+   then overrides). Selected slots carry Resource2Provenance. No descriptor
+   ordinal or AS-to-image cast. Actual AS readiness/build completion must be
+   part of the existing retained native owner.
+3. `gather_and_sort(&mut borrow, &mut provider, &mut helpers)` returns
+   `SortedGather<R>`. Resource2 snapshot is lazily acquired once here, not once
+   per light. Input/profile/CPUstate bits refer to this same interval/frame.
+4. `prepare_batch(gather, &history, manifest)` returns
+   `PreparedLightBatch<ResourceLease<R>, PreparedWorklist>`. Nonempty is now
+   implemented. Numeric/resource/proxy failure drops temporaries; history stays
+   untouched. Native numerical backend requires Windowsx64 AVX2/FMA/F16C/BMI1/
+   BMI2; unsupported backend returns explicit error, never a successful empty.
+5. GPU owner completes actual N1 consumer preflight (all shared readers or checked
+   private binding), then `prepare_uploads(&batch, &targets, admission)` returns
+   exact four writes. Keep resource and target owners through every selected or
+   escaped consumer and completion, not just map-bank flip or CPU return.
+6. Consume the noncloneable `batch.history` via `history.commit` **once** after
+   complete selected producer submission acceptance. Dropping/abort never flips.
+   This CPU card does not invent the GPU integration transaction coordinator.
 
-## Authored fixtures and real compilation
+## Real verification (no execution of fixtures)
 
-`cpu_compile.rs` is a dependency-free compile/test root only, never a new host
-registrar. It compiles the production modules plus their test modules. There
-are 48 test functions: 25 reused history/bin/flag fixtures and 23 new CPU/resource/
-proxy fixtures. None were executed.
+- Source/CFG/constants/fixed-stack audit passed:2125source labels,2239native
+  instruction lines,329branches, all branch targets closed; constant bytes equal.
+- COFF assembler and llvm-readobj show static .pdata/.xdata,440-byte allocation
+  and all six saved nonvolatiles; no body pushes/pops. Library/test linker also
+  includes the same global_asm. Production ABI has compile-time offset assertions.
+- Standalone production rlib and66-fixture executable linked with-Dwarnings.
+- Final explicitly native-path private host `cargo check --lib --tests`,
+  `cargo build --lib`, and `cargo test --lib --no-run` all exited0 with temporary
+  registration. Existing host warnings remain; no claim of warning-free crate.
+- Cross-family Claude first review approved kernel ABI/stack/inputs/field decode;
+  its bins finding was corrected. A second targeted final review approved bin
+  source semantics, once-per-batch scene capture, identity checks and actual CPU
+  helper adapter. No blocking findings remain. See cpu-review.md.
 
-Fixtures cover sizes/offsets, empty and counts 1/32/33/41/42/384, reverse filter
-and capacity, signed zeros/NaN transport, SysV aggregate and count-budget call
-contract, singleton pre-fold, descriptor-independent scalar edge cases with
-actual source-presence toggles, f16 conversions, proxy flags/buckets/tails,
-source dimensions, selected-resource failures, exact transfer ranges and child/
-manifest coherence, duplicate history/abort/no-flip.
+An earlier check used MSYS`$PWD` in CARGO_TARGET_DIR; Cargo interpreted its /d/
+path as D:/d/... . That was a private compile-cache path mistake, not a main-tree
+source change. Final checks were rerun with the explicit native workspace cache
+below. Do not copy the earlier `$PWD` command from historical comments.
 
-**Limits:** ABI witness functions are explicitly not a replacement original-sort
-oracle. Original introsort permutations, comparison/max-fold visitation and
-budget fallback were not executed or differentially validated. Their production
-contract is preserved by calling the exact original primitive, not by using
-Rust sort/total_cmp. Full C90510 numeric/plane regression fixtures and live
-resource adapters are still outstanding along with their implementation.
-
-Actual checks, all successful:
-
-```bash
-# Private production-module library compile (exit 0)
-rustc --edition 2024 -D warnings --crate-type lib --crate-name lighting_cpu \
-  crates/skylinevice-arena-host/src/post/native_lighting/cpu_compile.rs \
-  --out-dir target/cpu-lighting-private
-# Test binary compiled, NOT executed (exit 0)
-rustc --edition 2024 -D warnings --test --crate-name lighting_cpu \
-  crates/skylinevice-arena-host/src/post/native_lighting/cpu_compile.rs \
-  -o target/cpu-lighting-private/lighting_cpu_tests.exe
-# Full private host library/test-target check (exit 0); also repeated with
-# temporary module declarations above, then restored mod.rs before handoff.
-CARGO_TARGET_DIR="$PWD/target/private-host" \
-  cargo check -p skylinevice-arena-host --lib --tests
-```
-
-Parent-run commands (not executed here):
+Reproduce compilation from this worktree (NO test execution):
 
 ```bash
-./target/cpu-lighting-private/lighting_cpu_tests.exe --test-threads=1
-# After integrator registers the three production modules:
-CARGO_TARGET_DIR="$PWD/target/private-host" cargo test \
-  -p skylinevice-arena-host --lib post::native_lighting::worklists::
-CARGO_TARGET_DIR="$PWD/target/private-host" cargo test \
-  -p skylinevice-arena-host --lib post::native_lighting::light_numeric::
-CARGO_TARGET_DIR="$PWD/target/private-host" cargo test \
-  -p skylinevice-arena-host --lib post::native_lighting::light_resources::
+P=crates/skylinevice-arena-host/src/post/native_lighting
+python "$P/cpu_kernel_audit.py"
+rustc --edition 2024 -D warnings --crate-type lib --crate-name lighting_cpu   "$P/cpu_compile.rs" --out-dir target/cpu-lighting-private
+rustc --edition 2024 -D warnings --test --crate-name lighting_cpu   "$P/cpu_compile.rs" -o target/cpu-lighting-private/lighting_cpu_tests.exe
+# After the integrator registers the three production modules once:
+export CARGO_TARGET_DIR='D:/SkylineVice/.worktrees/t_cd58d72d/target/private-host'
+cargo check -p skylinevice-arena-host --lib --tests
+cargo build -p skylinevice-arena-host --lib
+cargo test -p skylinevice-arena-host --lib --no-run
 ```
 
-No unit tests, original CPU helper, GPU/window/audio fixtures or title were run.
-No first-world integration or shader numerical parity is claimed.
+**Parent-run commands (not executed here):**
 
-## Review disposition
+```bash
+# Exact one-test filters; rejects vacuous zero-test successes,66fixtures:
+python "$P/cpu_run_parent_fixtures.py"   --binary target/cpu-lighting-private/lighting_cpu_tests.exe
+# Or use the parent's registered host test binary from cargo --no-run:
+python "$P/cpu_run_parent_fixtures.py" --binary <native-host-test.exe>   --module-prefix post::native_lighting::
+```
 
-Read-only Reviewer-Claude review was performed. Nested test import errors were
-fixed to use `super::super`, resolver object identity is now checked, N1 proof
-is coupled to the exact pass/stage manifest, private-record binding no longer
-requires private bins/flags, and the vacuous presence loop was replaced with
-real source-selection cases. Production modules/test targets recompiled.
+`cpu-parent-fixtures.json` enumerates all66exact filters. Coverage includes layout,
+scalar bounds/NaN, axes/half/type bits, all plane-prefix stops and sentinel tails,
+signed-zero/NaN plane bits, slots/frame/mode/optional tail, capability/source
+bounds, MXCSR controls, Windows unwind coverage, reverse-gather/tie/NaN transport,
+original-helper SysV witness, flags/bins/history/abort, coherent resource2 gates,
+profiles/last-match/scheduler banks, owner lifetimes and exact upload ranges.
 
-Two review suggestions conflict with the already supplied source:
-`062F6D30.c:2914` has `vmaxss xmm0,xmm0,[0.01]` (radius first, floor second;
-NaN becomes floor); `:753` and `:771–779` explicitly check resource-object
-pointers before extraction. Those original null/predicate/max semantics are
-retained. A selected non-null unresolved view still errors, never becomes absent.
-Resource2 may legitimately be sampled or a different typed domain, and resource
-publication generations are not equated to an unrelated frame number.
-
-No second independent post-fix approval, test execution or runtime acceptance.
+Not executed: unit tests, original CPU helpers/sort, native numeric kernel,
+GPU/window/audio/title. Witnesses are not an original-sort behavioral oracle;
+production retains the exact original primitive, and the parent still validates
+live build symbol/exclusion and original visitation. No rendered-world parity,
+source-image completeness or installed GPU output is claimed by this handoff.

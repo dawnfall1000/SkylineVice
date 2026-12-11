@@ -1,6 +1,7 @@
 //! ABI/transport witnesses, not a surrogate sorting algorithm or parity oracle.
 //! Exact permutation/NaN/max visitation uses the original primitive in production.
-use super::super::light_resources::{ObjectView, ResourceLease};
+use super::super::light_numeric::test_inputs;
+use super::super::light_resources::{ObjectView, Resource2Snapshot};
 use super::*;
 use std::cell::RefCell;
 thread_local! { static CALLS: RefCell<Vec<(usize,usize,u32,[f32;4],[f32;4])>>=const {RefCell::new(Vec::new())}; }
@@ -42,8 +43,22 @@ impl SourceResources<()> for Owner {
     fn resolve_view(&mut self, _: u64) -> Result<ObjectView<()>, ResourceError> {
         Err(ResourceError::WrongResourceDomain)
     }
-    fn resource2(&mut self, _: &LightBytes) -> Result<Option<ResourceLease<()>>, ResourceError> {
-        Ok(None)
+    fn resource2_snapshot(&mut self) -> Result<Resource2Snapshot<()>, ResourceError> {
+        Ok(Resource2Snapshot {
+            frame: FrameIdentity {
+                view: 7,
+                selected_scene_row: 90,
+                publication: 8,
+            },
+            scene_identity: 0,
+            scene_publication: 0,
+            enabled_bits: 0,
+            scene_present: false,
+            base_published: false,
+            scheduler_buffer_indices: [0; 2],
+            override_rows: vec![],
+            slots: vec![],
+        })
     }
 }
 #[derive(Default)]
@@ -93,6 +108,7 @@ fn inputs<'a>(lights: &'a [LightBytes], indices: &'a [u16]) -> GatherInputs<'a> 
         override_bits: &ZERO,
         separate_flag_bits: &ZERO,
         aux_words: &[],
+        numeric_environment: test_inputs::environment(),
         camera: Camera {
             axis: [0.0, 0.0, 1.0, 0.0],
             origin: [0.0; 4],
@@ -200,12 +216,14 @@ fn empty_publication_and_numeric_failure_never_flip_history() {
     assert_eq!(&empty.depth_bins_and_footer[4096..], &[0, 0x3c]);
     history.commit(empty.history).unwrap();
     assert_eq!(history.version(), 1);
-    let result = prepare_batch(gather(&[light(1)], &[0], witness), &history, vec![]);
+    let mut invalid = gather(&[light(1)], &[0], witness);
+    invalid.lights[0].light.0[0x84..0x88].copy_from_slice(&99u32.to_le_bytes());
+    let result = prepare_batch(invalid, &history, vec![]);
     assert!(matches!(
         result,
-        Err(PrepareError::Numeric(
-            NumericError::UnimplementedC90510NumericTranslation
-        ))
+        Err(PrepareError::Numeric(NumericError::UnsupportedLightType(
+            99
+        )))
     ));
     assert_eq!(history.version(), 1);
     assert_eq!(history.count(), 0);
@@ -226,4 +244,137 @@ fn out_of_range_source_never_calls_sort() {
         })
     ));
     CALLS.with_borrow(|c| assert!(c.is_empty()));
+}
+
+#[test]
+fn deferred_args_use_transaction_slots_not_source_index_or_engine_slot() {
+    let mut ls = vec![light(1); 2];
+    set(&mut ls[0], 0x340, 77);
+    set(&mut ls[1], 0x340, 77);
+    for l in &mut ls {
+        set(l, 0x80, 2);
+        set(l, 0x30c, 0x1234);
+        set(l, 0x7c, 0x1000);
+        set(l, 0x338, 1f32.to_bits());
+    }
+    let history = LightHistory::new();
+    let g = gather(&ls, &[0, 1], witness);
+    let s = &g.lights[0];
+    let sorted = SortedLight {
+        z_minus_r: 0.0,
+        z_plus_r: 1.0,
+        flags124: s.light.u32(0x7c),
+        scalar338: 1.0,
+        byte3c2: 0,
+        key: 77,
+        engine_slot: 9,
+        override_p: true,
+        flags128: 2,
+        aux_word: 17,
+    };
+    let tx = history
+        .prepare(&SortedWorklistInput {
+            max_z_plus_r: 1.0,
+            lights: &[sorted],
+        })
+        .unwrap();
+    let a = deferred_numeric_args(s, &sorted, tx.outputs().slots[0]);
+    assert_eq!(a.current_slot, 0);
+    assert_eq!(a.engine_slot, -1);
+    assert_eq!(a.previous_slot, -1);
+    assert_eq!(a.aux_slot, 17);
+    assert_eq!(a.light_lane_30c, 0x1234);
+    assert_eq!(a.source_bit1, 1);
+    assert_eq!(a.depth_bin_gate, 1);
+    assert_eq!(
+        [
+            a.alternate_scalar,
+            a.caller_zero_2b,
+            a.frame_half_index,
+            a.unscaled_radius
+        ],
+        [0; 4]
+    );
+    assert_eq!(history.version(), 0);
+}
+#[test]
+fn nonempty_batch_prepares_all_outputs_and_never_commits_history_early() {
+    if !light_numeric::numeric_capable() {
+        // explicit expected native capability error
+        let h = LightHistory::new();
+        assert!(matches!(
+            prepare_batch(gather(&[light(1)], &[0], witness), &h, vec![]),
+            Err(PrepareError::Numeric(NumericError::UnsupportedCpuFeatures))
+        ));
+        return;
+    }
+    let ls = [light(1), light(2), light(4), light(32)];
+    let h = LightHistory::new();
+    let b = prepare_batch(gather(&ls, &[0, 1, 2, 3], witness), &h, vec![]).unwrap();
+    assert_eq!(b.numeric.len(), 4);
+    assert_eq!(b.resources.len(), 4);
+    assert_eq!(
+        b.proxies.iter().map(Vec::len).collect::<Vec<_>>(),
+        [1, 1, 1, 1]
+    );
+    assert_eq!(b.depth_bins_and_footer.len(), 0x1002);
+    assert_eq!(h.version(), 0);
+    assert_eq!(h.parity(), 0);
+    h.abort(b.history);
+    assert_eq!(h.version(), 0);
+}
+#[test]
+fn mixed_camera_numerical_snapshot_is_rejected_before_original_sort() {
+    CALLS.with_borrow_mut(Vec::clear);
+    let ls = [light(1)];
+    let ids = [0];
+    let mut i = inputs(&ls, &ids);
+    i.numeric_environment.camera_origin[0] = -0.0;
+    let mut interval = ();
+    let mut b = unsafe { ProducerBorrow::new(witness, &i, &mut interval) };
+    assert!(matches!(
+        gather_and_sort(&mut b, &mut Owner, &mut Helpers::default()),
+        Err(PrepareError::SourceRange {
+            field: "camera/environment snapshot",
+            ..
+        })
+    ));
+    CALLS.with_borrow(|c| assert!(c.is_empty()));
+}
+
+#[test]
+fn scene_snapshot_is_acquired_once_for_all_lights_and_gate_copy_is_coherent() {
+    struct Counting {
+        calls: usize,
+        gate: u8,
+    }
+    impl SourceResources<()> for Counting {
+        fn lookup_resident(&mut self, _: u32, _: u64) -> Result<bool, ResourceError> {
+            Ok(true)
+        }
+        fn resolve_view(&mut self, _: u64) -> Result<ObjectView<()>, ResourceError> {
+            Err(ResourceError::WrongResourceDomain)
+        }
+        fn resource2_snapshot(&mut self) -> Result<Resource2Snapshot<()>, ResourceError> {
+            self.calls += 1;
+            let mut s = Owner.resource2_snapshot()?;
+            s.enabled_bits = self.gate;
+            Ok(s)
+        }
+    }
+    let ls = vec![light(1); 42];
+    let ids = (0..42).collect::<Vec<u16>>();
+    let input = inputs(&ls, &ids);
+    let mut interval = ();
+    let mut b = unsafe { ProducerBorrow::new(witness, &input, &mut interval) };
+    let mut o = Counting { calls: 0, gate: 0 };
+    let g = gather_and_sort(&mut b, &mut o, &mut Helpers::default()).unwrap();
+    assert_eq!(g.lights.len(), 42);
+    assert_eq!(o.calls, 1);
+    let mut o = Counting { calls: 0, gate: 1 };
+    assert!(matches!(
+        gather_and_sort(&mut b, &mut o, &mut Helpers::default()),
+        Err(PrepareError::Resource(ResourceError::PublicationMismatch))
+    ));
+    assert_eq!(o.calls, 1);
 }

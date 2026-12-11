@@ -1,4 +1,5 @@
 use super::super::interface::{FrameIdentity, NumericLightN1};
+use super::super::light_numeric::test_inputs;
 use super::*;
 use std::sync::Arc;
 fn light() -> LightBytes {
@@ -31,22 +32,38 @@ impl SourceResources<Arc<()>> for Owner {
                 engine_object: object,
                 publication: 999,
                 domain: ResourceDomain::SampledView,
+                resource2: None,
                 native: Arc::new(()),
             },
             source_dimensions: [65535, 32768],
             source_mode_byte: 9,
         })
     }
-    fn resource2(
-        &mut self,
-        _: &LightBytes,
-    ) -> Result<Option<ResourceLease<Arc<()>>>, ResourceError> {
-        Ok(Some(ResourceLease {
+    fn resource2_snapshot(&mut self) -> Result<Resource2Snapshot<Arc<()>>, ResourceError> {
+        Ok(scene())
+    }
+}
+fn scene() -> Resource2Snapshot<Arc<()>> {
+    Resource2Snapshot {
+        frame: frame(),
+        scene_identity: 22,
+        scene_publication: 4,
+        enabled_bits: 1,
+        scene_present: true,
+        base_published: true,
+        scheduler_buffer_indices: [0, 1],
+        override_rows: vec![],
+        slots: vec![Some(ResourceLease {
             engine_object: 23,
-            publication: 4,
-            domain: ResourceDomain::TypedResource2,
+            publication: 77,
+            domain: ResourceDomain::AccelerationPointer16,
+            resource2: Some(Resource2Provenance {
+                scene_identity: 22,
+                scene_publication: 4,
+                slot: Resource2Slot::Base,
+            }),
             native: Arc::new(()),
-        }))
+        })],
     }
 }
 #[test]
@@ -57,14 +74,28 @@ fn exact_source_gates_and_dimensions() {
     u64_at(&mut l, 0x2b0, 12);
     u64_at(&mut l, 0x2a0, 13);
     u64_at(&mut l, 0x298, 14);
-    let s = select_resources(&l, &mut owner).unwrap();
+    let s = select_resources(
+        &l,
+        &mut owner,
+        &scene(),
+        frame(),
+        &test_inputs::environment(),
+    )
+    .unwrap();
     assert!(s.resources.texture0.is_none() && s.resources.texture1.is_none());
     assert!(s.resources.resource2.is_some());
     assert_eq!(s.dimensions, [1, 1]);
     assert_eq!(s.resource_mode_byte, 1);
     assert!(owner.resolved.is_empty());
     u32_at(&mut l, 0x7c, 0x20);
-    let s = select_resources(&l, &mut owner).unwrap();
+    let s = select_resources(
+        &l,
+        &mut owner,
+        &scene(),
+        frame(),
+        &test_inputs::environment(),
+    )
+    .unwrap();
     assert_eq!(owner.resolved, [11, 12]);
     assert_eq!(owner.lookups, 1);
     assert_eq!(s.dimensions, [65535, 32768]);
@@ -86,7 +117,7 @@ fn selected_missing_view_is_error_not_absence() {
         ..Owner::default()
     };
     assert!(matches!(
-        select_resources(&l, &mut o),
+        select_resources(&l, &mut o, &scene(), frame(), &test_inputs::environment()),
         Err(ResourceError::SelectedResourceUnavailable { object: 17 })
     ));
 }
@@ -96,7 +127,7 @@ fn null_object_still_performs_nonzero_tree_cpu_lookup() {
     u32_at(&mut l, 0x7c, 0x20);
     u64_at(&mut l, 0x2a0, 19);
     let mut o = Owner::default();
-    let s = select_resources(&l, &mut o).unwrap();
+    let s = select_resources(&l, &mut o, &scene(), frame(), &test_inputs::environment()).unwrap();
     assert_eq!(o.lookups, 1);
     assert!(s.resources.texture1.is_none());
     assert_eq!(s.dimensions, [1, 1]);
@@ -218,7 +249,14 @@ fn actual_presence_branch_does_not_change_quantization() {
         u32_at(&mut light, 0x2b8, 1);
         for present in [false, true] {
             u32_at(&mut light, 0x7c, if present { 0x20 } else { 0 });
-            let selected = select_resources(&light, &mut Owner::default()).unwrap();
+            let selected = select_resources(
+                &light,
+                &mut Owner::default(),
+                &scene(),
+                frame(),
+                &test_inputs::environment(),
+            )
+            .unwrap();
             assert_eq!(selected.resources.texture0.is_some(), present);
             assert_eq!(quantize_scalar(light.f32(0x324)), expected);
         }
@@ -239,5 +277,145 @@ fn preflight_manifest_cannot_be_substituted_after_validation() {
     assert!(matches!(
         prepare_uploads(&b, &t, UploadAdmission::PrivateChecked(&proof)),
         Err(ResourceError::IncompleteConsumerPreflight)
+    ));
+}
+
+#[test]
+fn resource2_gates_profile_and_last_matching_override_use_real_banks() {
+    let mut l = light();
+    u64_at(&mut l, 0x340, 123);
+    u32_at(&mut l, 0x7c, 0x100);
+    let mut env = test_inputs::environment();
+    env.profile_c167119 = 1;
+    fn add(s: &mut Resource2Snapshot<Arc<()>>, slot: Resource2Slot) {
+        let i = match slot {
+            Resource2Slot::Base => 0,
+            Resource2Slot::Profile100 => 1,
+            Resource2Slot::Profile80 => 2,
+            Resource2Slot::LightOverride(n) => 3 + n as usize,
+        };
+        s.slots.resize_with(i + 1, || None);
+        s.slots[i] = Some(ResourceLease {
+            engine_object: 23 + i as u64,
+            publication: 77,
+            domain: ResourceDomain::AccelerationPointer16,
+            resource2: Some(Resource2Provenance {
+                scene_identity: s.scene_identity,
+                scene_publication: s.scene_publication,
+                slot,
+            }),
+            native: Arc::new(()),
+        });
+    }
+    let mut s = scene();
+    add(&mut s, Resource2Slot::Profile100);
+    let selected = select_resource2(&l, &s, frame(), &env).unwrap().unwrap();
+    assert_eq!(selected.resource2.unwrap().slot, Resource2Slot::Profile100);
+    for gate in 0..3 {
+        let mut s = scene();
+        add(&mut s, Resource2Slot::Profile100);
+        match gate {
+            0 => s.enabled_bits = 2,
+            1 => s.scene_present = false,
+            _ => s.base_published = false,
+        };
+        assert!(select_resource2(&l, &s, frame(), &env).unwrap().is_none());
+    }
+    for flags in [0, 2, 4, 6, 0x20] {
+        let mut s = scene();
+        s.override_rows = vec![
+            Resource2Override {
+                active: [1, 0],
+                light_key: 123,
+            },
+            Resource2Override {
+                active: [1, 1],
+                light_key: 999,
+            },
+            Resource2Override {
+                active: [0, 1],
+                light_key: 123,
+            },
+            Resource2Override {
+                active: [1, 0],
+                light_key: 123,
+            },
+        ];
+        for n in 0..4 {
+            add(&mut s, Resource2Slot::LightOverride(n));
+        }
+        add(&mut s, Resource2Slot::Profile100);
+        env.cpu_thread_flags = flags;
+        let selected = select_resource2(&l, &s, frame(), &env).unwrap().unwrap();
+        assert_eq!(
+            selected.resource2.unwrap().slot,
+            Resource2Slot::LightOverride(if flags & 0x26 == 0 { 3 } else { 2 })
+        );
+    }
+}
+#[test]
+fn resource2_missing_selected_is_not_absent_and_owner_identity_is_checked() {
+    let mut l = light();
+    u32_at(&mut l, 0x7c, 0x80);
+    let mut env = test_inputs::environment();
+    env.profile_c16711a = 1;
+    assert!(matches!(
+        select_resource2(&l, &scene(), frame(), &env),
+        Err(ResourceError::Resource2SlotUnavailable(
+            Resource2Slot::Profile80
+        ))
+    ));
+    env.profile_c16711a = 2; // other bits alone do not enable profile selection
+    let selected = select_resource2(&l, &scene(), frame(), &env)
+        .unwrap()
+        .unwrap();
+    assert_eq!(selected.resource2.unwrap().slot, Resource2Slot::Base);
+    let weak = Arc::downgrade(&selected.native);
+    drop(selected);
+    assert!(weak.upgrade().is_none());
+    for corrupt in 0..4 {
+        let mut s = scene();
+        let r = s.slots[0].as_mut().unwrap();
+        match corrupt {
+            0 => r.resource2.as_mut().unwrap().scene_publication += 1,
+            1 => r.resource2.as_mut().unwrap().slot = Resource2Slot::Profile100,
+            2 => r.domain = ResourceDomain::SampledView,
+            _ => s.frame.publication += 1,
+        };
+        assert!(select_resource2(&l, &s, frame(), &env).is_err());
+    }
+    let mut s = scene();
+    s.slots[0].as_mut().unwrap().domain = ResourceDomain::SampledT32;
+    assert_eq!(
+        select_resource2(&l, &s, frame(), &env)
+            .unwrap()
+            .unwrap()
+            .domain,
+        ResourceDomain::SampledT32
+    );
+}
+#[test]
+fn resource2_invalid_selected_scheduler_bank_is_an_error_not_an_index() {
+    let mut s = scene();
+    s.override_rows = vec![Resource2Override {
+        active: [1, 1],
+        light_key: 0,
+    }];
+    s.scheduler_buffer_indices = [-1, 2];
+    let mut env = test_inputs::environment();
+    assert!(matches!(
+        select_resource2(&light(), &s, frame(), &env),
+        Err(ResourceError::InvalidResource2Buffer(-1))
+    ));
+    let mut s = scene();
+    s.override_rows = vec![Resource2Override {
+        active: [1, 1],
+        light_key: 0,
+    }];
+    s.scheduler_buffer_indices = [0, 2];
+    env.cpu_thread_flags = 0x20;
+    assert!(matches!(
+        select_resource2(&light(), &s, frame(), &env),
+        Err(ResourceError::InvalidResource2Buffer(2))
     ));
 }

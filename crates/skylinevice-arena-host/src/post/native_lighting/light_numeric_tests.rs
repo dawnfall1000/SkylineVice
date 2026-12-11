@@ -147,8 +147,10 @@ fn no_type2_trig_guess_and_no_partial_numeric_success() {
         proxy_record(&l, camera(), 0, None, p),
         Err(NumericError::MissingType2SinCos)
     ));
+    let mut a = test_inputs::args();
+    a.frame_half_index = 10;
     assert!(matches!(
-        emit_numeric(&l),
-        Err(NumericError::UnimplementedC90510NumericTranslation)
+        emit_numeric(&l, &a, &test_inputs::environment()),
+        Err(NumericError::InvalidFrameHalf(10))
     ));
 }

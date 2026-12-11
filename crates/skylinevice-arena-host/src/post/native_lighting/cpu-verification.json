@@ -1,47 +1,81 @@
 {
   "task": "t_cd58d72d",
   "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
-  "prerequisite": "9a803cf3da5f139e95663c37db04b06825b94d8e",
-  "complete": false,
-  "nonempty_N1_admitted": false,
-  "empty_prepare_supported": true,
-  "compiled_test_functions": {
-    "cpu_producer_tests.rs": 7,
-    "light_numeric_tests.rs": 8,
-    "light_resources_tests.rs": 8,
-    "worklists_tests.rs": 25
+  "CPU_checkpoint": "cbe3885d21d27f954907f52540c4be867ca20e38",
+  "contract_commit": "9a803cf3da5f139e95663c37db04b06825b94d8e",
+  "recipe_prerequisite": "8d7a9ad6bff1bb3511858dc4c69ad412a099abea",
+  "recipe_cherry_pick": "8bde027c",
+  "cpu_implementation_complete": true,
+  "nonempty_numeric_implemented": true,
+  "runtime_installed": false,
+  "overall_lighting_complete": false,
+  "unresolved_static_numeric_resource_selection_facts": [],
+  "native_backend_capabilities": [
+    "Windows x86_64",
+    "AVX2",
+    "FMA",
+    "F16C",
+    "BMI1",
+    "BMI2"
+  ],
+  "explicit_admission_errors": [
+    "unsupported native kernel backend/features",
+    "out-of-record indexed half",
+    "selected native resource unavailable",
+    "mismatched frame/scene/slot/domain/alias",
+    "unproved bound N1 readers"
+  ],
+  "arithmetic_preservation": "same-host instruction order/MXCSR controls; hardware RCPPS/RSQRTPS seeds are not claimed cross-vendor identical",
+  "resource2": "once-per-batch retained scene snapshot; exact base/profile/last-match selection; explicit AS16 versus proved sampledT32 domain",
+  "private_cache": "D:/SkylineVice/.worktrees/t_cd58d72d/target/private-host",
+  "scope": {
+    "all_source_changes_under": "crates/skylinevice-arena-host/src/post/native_lighting/",
+    "shared_interface_changed": false,
+    "temporary_mod_registration_restored": true,
+    "main_tree_source_edited": false,
+    "wk_r57_used": false,
+    "native_post_geometry_RT_installers_edited": false,
+    "earlier_cache_path_mistake": "MSYS $PWD native reinterpretation D:/d/...; final checks rerun in explicit native private workspace cache"
   },
-  "total_test_functions": 48,
-  "recovered_test_functions": 25,
-  "new_test_functions": 23,
-  "tests_executed": false,
-  "title_or_GPU_executed": false,
-  "original_sort_executed": false,
-  "standalone_rustc_library_exit": 0,
-  "standalone_rustc_test_compile_exit": 0,
-  "private_host_lib_and_tests_check_exit": 0,
-  "private_host_temporarily_registered_modules_check_exit": 0,
-  "module_registration_changes_committed": false,
-  "review": {
-    "reviewer": "Reviewer-Claude",
-    "read_only": true,
-    "fixes_recompiled": true,
-    "second_postfix_review": false
+  "verification": {
+    "standalone_rlib_Dwarnings_exit": 0,
+    "standalone_66_fixture_test_executable_link_Dwarnings_exit": 0,
+    "registered_private_host_lib_tests_check_exit": 0,
+    "registered_private_host_library_build_link_exit": 0,
+    "registered_private_host_test_no_run_link_exit": 0,
+    "kernel_source_audit_exit": 0,
+    "source_labels": 2125,
+    "native_instruction_lines": 2239,
+    "branches": 329,
+    "constant_bytes_equal": true,
+    "COFF_assembly_exit": 0,
+    "COFF_unwind_inspection_exit": 0,
+    "SEH_stack_allocation_bytes": 440,
+    "tests_executed": false,
+    "original_sort_helpers_executed": false,
+    "native_numeric_executed": false,
+    "GPU_window_audio_title_executed": false,
+    "final_host_logs": [
+      "target/cpu-lighting-private/host-final-check.log",
+      "target/cpu-lighting-private/host-final-build.log",
+      "target/cpu-lighting-private/host-final-tests-link.log"
+    ],
+    "fixture_manifest": "cpu-parent-fixtures.json",
+    "fixture_count": 66,
+    "parent_runner": "cpu_run_parent_fixtures.py",
+    "standalone_test_executable": "target/cpu-lighting-private/lighting_cpu_tests.exe",
+    "host_test_executable": "target/private-host/debug/deps/skylinevice_arena-73ebbfd6fd09c367.exe"
   },
-  "source_sha256": {
-    "cpu_compile.rs": "30f4676c7df7d870fe9adff5dded67e71ec9a1e1bac84f2c5483f0099e87286a",
-    "cpu_producer_tests.rs": "8c0e1f78d16624da6ade92ee11711cc6e78d13d0721c93d8c6ba39027553f172",
-    "light_numeric.rs": "259b835503dbf16ad52506b8aae616982a98d0efa5ccfe29cd59d9f07cc3d3e8",
-    "light_numeric_tests.rs": "858df315e04dd6526e99acceb5dee99af7d5d1aeb26a5212223aef7b4a1ca927",
-    "light_resources.rs": "3daacbdec52e6601d71a4f34c7b7657e1a25a77ceaab1d1ebd7b7a1fecff9a68",
-    "light_resources_tests.rs": "64ee7b2ba92b13416ae94a1faa5da92edcecc6ae95bb8a9818dcf389a72b5c2b",
-    "worklists.rs": "e4a07b18a4c91e8a122193e0a88da63be71dbf68e3446a2e929a5f8559def354",
-    "worklists_tests.rs": "1d283fb522c9fa6c8962ed710c8ece6a7d19700723a492d425a5da2273d4c1b8"
+  "independent_review": {
+    "family": "Claude",
+    "first_pass": "kernel/ABI/bounds approved; exceptional-bin CMOV finding corrected",
+    "second_targeted_final_verdict": "approved; no blocking findings",
+    "receipt": "cpu-review.md"
   },
-  "required_frontiers": [
-    "Complete C90510 numeric and plane emission translation",
-    "Orchestrator-verified callback/input contract for pseudoc C90510:174-181 qword_A3E9C98/sub_0",
-    "Live same-generation source/resource/CPU-helper adapters supplied by integrator",
-    "Original-helper sort visitation/fallback parity fixtures not executed"
-  ]
+  "hashes": {
+    "numeric_kernel.S": "6182fbf95a67ee36d8c4df63d7c2b79695573f949979f732c12705efde77928b",
+    "numeric_abi.rs": "91119722c3eb072f83c199c01df459cd91b399e6d088fa4a68a3c3aa9abed30a",
+    "cpu-parent-fixtures.json": "9029e09d589095961b499e78fb8abe8558269ce26ffc2825cdad688d41343915"
+  },
+  "handoff": "cpu-handoff.md"
 }

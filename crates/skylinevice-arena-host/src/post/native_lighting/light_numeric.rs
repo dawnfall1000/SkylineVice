@@ -1,6 +1,23 @@
 //! Exact scalar/layout kernels for the native N1 producer.
 //! Authority: contracts/cpu.md; original 062F6D30 and C90510.
 //! No original C90510 invocation, fake descriptor argument, or index clearing.
+#[path = "numeric_abi.rs"]
+pub mod numeric_api;
+pub use numeric_api::{NumericArgs, NumericEnvironment, TimecycleNumeric};
+
+#[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+core::arch::global_asm!(include_str!("numeric_kernel.S"));
+
+#[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+unsafe extern "sysv64" {
+    fn sv_lighting_numeric_n1(
+        out: *mut numeric_api::NumericN1,
+        light: *const [u8; 976],
+        args: *const NumericArgs,
+        environment: *const NumericEnvironment,
+    );
+}
+
 use super::interface::{NumericLightN1, ProxyRecord};
 use super::worklists::{cvttss2si, sse_max, sse_min};
 
@@ -124,9 +141,8 @@ pub enum NumericError {
     OrdinalOutOfRange(usize),
     UnsupportedLightType(u32),
     MissingType2SinCos,
-    /// A complete field-by-field C90510 numeric translation is not installed.
-    /// Returning zeroed 512-byte records here would fabricate success.
-    UnimplementedC90510NumericTranslation,
+    UnsupportedCpuFeatures,
+    InvalidFrameHalf(u8),
 }
 
 /// Exact 136-byte proxy stream, including all defined zero lanes.
@@ -200,13 +216,83 @@ pub fn proxy_record(
     Ok((bucket, ProxyRecord { words }))
 }
 
-/// Never substitutes a zero/default record for required numeric semantics.
-/// Source-backed frontier: C90510:148-1558 flag-dependent numeric branches and
-/// eight optional plane blocks must be translated before nonempty admission.
-/// The established N1 layout and scalar kernel alone do not prove these fields.
-pub fn emit_numeric(_light: &LightBytes) -> Result<NumericLightN1, NumericError> {
-    Err(NumericError::UnimplementedC90510NumericTranslation)
+/// Native instruction-ordered kernel admission, not a title CPU-state gate.
+/// No fallback zero record on unsupported platforms or hardware.
+pub fn numeric_capable() -> bool {
+    #[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+    {
+        std::is_x86_feature_detected!("avx2")
+            && std::is_x86_feature_detected!("fma")
+            && std::is_x86_feature_detected!("f16c")
+            && std::is_x86_feature_detected!("bmi1")
+            && std::is_x86_feature_detected!("bmi2")
+    }
+    #[cfg(not(all(target_arch = "x86_64", target_os = "windows")))]
+    {
+        false
+    }
 }
+
+/// Produce all 512 bytes using owned numerical inputs only. FP control is never
+/// changed; NaNs, signed zeros, reciprocal estimates and instruction FMA order
+/// remain those of the source-derived kernel. Resources are retained separately.
+pub fn emit_numeric(
+    light: &LightBytes,
+    args: &NumericArgs,
+    environment: &NumericEnvironment,
+) -> Result<NumericLightN1, NumericError> {
+    if !matches!(light.kind(), 1 | 2 | 4 | 32) {
+        return Err(NumericError::UnsupportedLightType(light.kind()));
+    }
+    if 0x3bc + 2 * usize::from(args.frame_half_index) + 2 > light.0.len() {
+        return Err(NumericError::InvalidFrameHalf(args.frame_half_index));
+    }
+    if !numeric_capable() {
+        return Err(NumericError::UnsupportedCpuFeatures);
+    }
+    let mut out = numeric_api::NumericN1([0; 512]);
+    #[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+    // SAFETY: feature checks precede entry. Fixed-size owned snapshots match the
+    // compile-asserted ABI; the indexed source-half read is checked in-record.
+    // SysV64 is explicit even on Windows, with fixed-stack SEH unwind metadata.
+    unsafe {
+        sv_lighting_numeric_n1(&mut out, &*light.0, args, environment);
+    }
+    #[cfg(not(all(target_arch = "x86_64", target_os = "windows")))]
+    let _ = (light, args, environment, &mut out);
+    // Decode fields rather than transmuting an array to a differently aligned type.
+    let w = |at: usize| u32::from_le_bytes(out.0[at..at + 4].try_into().expect("N1 field"));
+    Ok(NumericLightN1 {
+        words_00_2f: std::array::from_fn(|i| w(i * 4)),
+        scalar_30_u8: w(0x30),
+        words_34_4b: std::array::from_fn(|i| w(0x34 + i * 4)),
+        scalar_4c_u8: w(0x4c),
+        words_50_5f: std::array::from_fn(|i| w(0x50 + i * 4)),
+        scalar_60_u8: w(0x60),
+        words_64_1ff: std::array::from_fn(|i| w(0x64 + i * 4)),
+    })
+}
+
+/// Exact per-item scalar predicate at the deferred producer callsite, not a
+/// renderer-context predicate or loading-screen constant.
+pub fn classified_tail_gate(light: &LightBytes) -> bool {
+    let flags = light.u32(0x7c);
+    if flags & 8 != 0 {
+        light.byte(0x3cb) & 0x0c == 0 && light.u32(0x80) & 0x800000 == 0
+    } else if flags & 0x400 != 0 {
+        light.byte(0x368) & 1 != 0
+    } else {
+        flags & 0x10 != 0
+    }
+}
+
+#[cfg(test)]
+#[path = "cpu_test_inputs.rs"]
+pub(crate) mod test_inputs;
+
+#[cfg(test)]
+#[path = "cpu_numeric_tests.rs"]
+mod numeric_tests;
 
 #[cfg(test)]
 #[path = "light_numeric_tests.rs"]

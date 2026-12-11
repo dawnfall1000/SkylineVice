@@ -163,6 +163,17 @@ pub fn f32_to_f16_toward_zero(f: f32) -> u16 {
     sign | (((1u32 << 23) | man) >> shift) as u16
 }
 
+/// Original pre-address clamp, C62F7598..75E3: only an ordered-negative
+/// normalized float forces zero. NaN's integer-indefinite remains negative
+/// through the original early range comparison.
+fn source_depth_bin(x: f32, inv_m: f32) -> i32 {
+    let normalized = x * inv_m;
+    let raw = cvttss2si(1024.0 * sse_min(1.0, normalized));
+    if normalized < 0.0 { 0 } else { raw.min(1023) }
+}
+
+/// Final nonnegative address clamp only; the original production range gate
+/// must run first (see build_depth_bins), particularly for unordered far depth.
 /// `bin(x) = clamp(cvttss2si(f32(1024 * min(1, f32(x * invM)))), 0, 1023)`.
 #[inline]
 pub fn depth_bin(x: f32, inv_m: f32) -> usize {
@@ -185,14 +196,21 @@ pub fn build_depth_bins(
     let mut low = [BIN_LOW_INIT; DEPTH_BIN_COUNT];
     let mut high = [BIN_HIGH_INIT; DEPTH_BIN_COUNT];
     for (i, l) in input.lights.iter().enumerate() {
-        let lo = depth_bin(l.z_minus_r, inv_m);
-        let hi = depth_bin(l.z_plus_r, inv_m);
+        let near = source_depth_bin(l.z_minus_r, inv_m);
+        let far = source_depth_bin(l.z_plus_r, inv_m);
+        // C62F7606..7615 compares near against max(far,0) BEFORE clamping
+        // near for addressing. Do not silently clamp an unordered far to bin0.
+        if near > far.max(0) {
+            continue;
+        }
+        let lo = near.max(0);
+        // C62F7637/763A CMOVLE replaces far by lo when far<=lo:
+        // the inclusive end is max(far,lo), including unordered far at bin0.
+        let hi = far.max(lo);
         let ord = i as i16;
-        if lo <= hi {
-            for b in lo..=hi {
-                low[b] = low[b].min(ord);
-                high[b] = high[b].max(ord);
-            }
+        for b in lo as usize..=hi as usize {
+            low[b] = low[b].min(ord);
+            high[b] = high[b].max(ord);
         }
     }
     let mut out = [0u8; BINS_COPY_BYTES];
@@ -400,7 +418,9 @@ use super::interface::{
     FrameIdentity, LightResources, PreparedLightBatch, SelectedPass, SortClosure, SortRow,
     StockCpuSort,
 };
-use super::light_numeric::{self, Camera, LightBytes, NumericError, ProxyInputs};
+use super::light_numeric::{
+    self, Camera, LightBytes, NumericArgs, NumericEnvironment, NumericError, ProxyInputs,
+};
 use super::light_resources::{self, ResourceError, ResourceLease, SourceResources};
 use std::{marker::PhantomData, rc::Rc};
 
@@ -446,10 +466,15 @@ pub struct GatherInputs<'a> {
     pub separate_flag_bits: &'a [u32],
     pub aux_words: &'a [i16],
     pub camera: Camera,
+    /// Captured during this same producer exclusion interval, including FP bits.
+    pub numeric_environment: NumericEnvironment,
 }
 
 /// Only CPU helpers: original E414F0 (including dirty/a2 effects), 01FA93A0,
 /// and base sincosf. Never the enclosing renderer 062F6D30 or C90510.
+#[path = "cpu_helpers.rs"]
+pub mod cpu_helpers;
+
 pub trait CpuHelpers {
     fn engine_slot(&mut self, title_index: u32, source_bit_b: bool) -> Result<i32, PrepareError>;
     fn proxy_inputs(
@@ -536,6 +561,7 @@ pub struct SortedGather<R> {
     pub camera: Camera,
     pub flags_mode_byte: u8,
     pub maximum: f32,
+    pub numeric_environment: NumericEnvironment,
     pub lights: Vec<GatheredLight<R>>,
 }
 fn source_bit(words: &[u32], index: usize, field: &'static str) -> Result<bool, PrepareError> {
@@ -545,12 +571,20 @@ fn source_bit(words: &[u32], index: usize, field: &'static str) -> Result<bool, 
     Ok(word & (1u32 << (index & 31)) != 0)
 }
 
-pub fn gather_and_sort<R>(
+pub fn gather_and_sort<R: Clone>(
     borrow: &mut ProducerBorrow<'_>,
     resources: &mut impl SourceResources<R>,
     helpers: &mut impl CpuHelpers,
 ) -> Result<SortedGather<R>, PrepareError> {
     let inputs = borrow.inputs;
+    if inputs.camera.origin.map(f32::to_bits)
+        != inputs.numeric_environment.camera_origin.map(f32::to_bits)
+    {
+        return Err(PrepareError::SourceRange {
+            index: 0,
+            field: "camera/environment snapshot",
+        });
+    }
     let actual_bank = (inputs.update_thread_buffer_index >> 32) as i32;
     if inputs.buffered_bank != actual_bank || actual_bank < 0 {
         return Err(PrepareError::SourceRange {
@@ -560,6 +594,7 @@ pub fn gather_and_sort<R>(
     }
     let mut snapshots = Vec::new();
     let mut rows = Vec::new();
+    let mut scene_snapshot = None;
     for &index in inputs.reverse_indices.iter().rev() {
         if rows.len() == 384 {
             break;
@@ -597,7 +632,20 @@ pub fn gather_and_sort<R>(
         } else {
             -1
         };
-        let selected = light_resources::select_resources(light, resources)?;
+        if scene_snapshot.is_none() {
+            let scene = resources.resource2_snapshot()?;
+            if scene.frame != inputs.frame || scene.enabled_bits != inputs.override_mode_byte {
+                return Err(ResourceError::PublicationMismatch.into());
+            }
+            scene_snapshot = Some(scene);
+        }
+        let selected = light_resources::select_resources(
+            light,
+            resources,
+            scene_snapshot.as_ref().expect("scene captured above"),
+            inputs.frame,
+            &inputs.numeric_environment,
+        )?;
         let override_bit = source_bit(inputs.override_bits, i, "override bitset")?;
         let separate_bit = source_bit(inputs.separate_flag_bits, i, "separate history bitset")?;
         let override_p = inputs.override_mode_byte == 1 && override_bit;
@@ -650,12 +698,42 @@ pub fn gather_and_sort<R>(
         camera: inputs.camera,
         flags_mode_byte: inputs.flags_mode_byte,
         maximum,
+        numeric_environment: inputs.numeric_environment,
         lights: sorted,
     })
 }
 
+/// Deferred caller C62F76E3..799E: only its four initialized zero selector
+/// bytes are fixed. Every scene/light/history-dependent value remains input.
+pub fn deferred_numeric_args<R>(
+    s: &GatheredLight<R>,
+    sorted: &SortedLight,
+    slots: LightSlots,
+) -> NumericArgs {
+    NumericArgs {
+        engine_slot: s.lookup_slot,
+        current_slot: slots.current_slot,
+        light_lane_30c: s.light.u32(0x30c),
+        unused: [0; 8],
+        source_dimensions: s.dimensions,
+        resource_mode: u32::from(s.resource_mode_byte),
+        previous_slot: slots.previous_slot,
+        aux_slot: slots.aux_slot,
+        override_selected: u8::from(s.override_p),
+        depth_bin_gate: u8::from(flag_a_predicate(sorted)),
+        alternate_scalar: 0,
+        caller_zero_2b: 0,
+        source_bit1: ((s.light.u32(0x80) >> 1) & 1) as u8,
+        shadow_list_admission: u8::from(s.separate_history_flag),
+        classified_tail_gate: u8::from(light_numeric::classified_tail_gate(&s.light)),
+        frame_half_index: 0,
+        unscaled_radius: 0,
+        reserved_tail: [0; 3],
+    }
+}
+
 /// Prepare never mutates history, and failure drops all temporary leases. The
-/// numeric frontier deliberately rejects nonempty batches rather than uploading
+/// numeric kernel rejects unsupported native capabilities rather than uploading
 /// zeroed N1 records. Empty batches still initialize bins/flags and flip history
 /// when the complete selected producer later commits.
 pub fn prepare_batch<R>(
@@ -663,6 +741,14 @@ pub fn prepare_batch<R>(
     history: &LightHistory,
     consumer_manifest: Vec<SelectedPass>,
 ) -> Result<PreparedLightBatch<ResourceLease<R>, PreparedWorklist>, PrepareError> {
+    if gather.camera.origin.map(f32::to_bits)
+        != gather.numeric_environment.camera_origin.map(f32::to_bits)
+    {
+        return Err(PrepareError::SourceRange {
+            index: 0,
+            field: "camera/environment snapshot",
+        });
+    }
     let sorted = gather
         .lights
         .iter()
@@ -689,9 +775,13 @@ pub fn prepare_batch<R>(
     let mut proxies = std::array::from_fn(|_| Vec::new());
     let mut numeric = Vec::with_capacity(sorted.len());
     for (i, s) in gather.lights.iter().enumerate() {
-        // The real port must also receive transaction.outputs.slots[i],
-        // dimensions/mode, source bits and per-frame numeric selection inputs.
-        numeric.push(light_numeric::emit_numeric(&s.light)?);
+        let slots = transaction.outputs().slots[i];
+        let args = deferred_numeric_args(s, &sorted[i], slots);
+        numeric.push(light_numeric::emit_numeric(
+            &s.light,
+            &args,
+            &gather.numeric_environment,
+        )?);
         let (bucket, record) = light_numeric::proxy_record(
             &s.light,
             gather.camera,

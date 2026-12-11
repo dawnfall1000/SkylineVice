@@ -3,22 +3,50 @@
 use super::interface::{
     FrameIdentity, LeasedBytes, LightResources, PreparedLightBatch, SelectedPass, StageIdentity,
 };
-use super::light_numeric::LightBytes;
+pub use super::light_numeric::numeric_api::{Resource2Override, Resource2Slot};
+use super::light_numeric::numeric_api::{Resource2Selection, select_resource2_slot};
+use super::light_numeric::{LightBytes, NumericEnvironment};
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResourceDomain {
     SampledView,
-    TypedResource2,
+    AccelerationPointer16,
+    /// A separately proven sampled T32 publication, never an AS-to-image cast.
+    SampledT32,
 }
 /// A source-selected native resource, resolved atomically with its actual owner,
 /// view range/generation and retained lease by the existing resource provider.
+#[derive(Clone)]
 pub struct ResourceLease<R> {
     pub engine_object: u64,
     pub publication: u64,
     pub domain: ResourceDomain,
+    /// Required for resource2; sampled texture0/1 use None.
+    pub resource2: Option<Resource2Provenance>,
     pub native: R,
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Resource2Provenance {
+    pub scene_identity: u64,
+    pub scene_publication: u64,
+    pub slot: Resource2Slot,
+}
+/// A coherent immutable scene publication. Slots are base/profile100/profile80,
+/// then one per override row, retaining actual backing/build-completion owners.
+/// Source absence and selected-but-unavailable are deliberately distinct.
+pub struct Resource2Snapshot<R> {
+    pub frame: FrameIdentity,
+    pub scene_identity: u64,
+    pub scene_publication: u64,
+    pub enabled_bits: u8,
+    pub scene_present: bool,
+    pub base_published: bool,
+    pub scheduler_buffer_indices: [i32; 2],
+    pub override_rows: Vec<Resource2Override>,
+    pub slots: Vec<Option<ResourceLease<R>>>,
+}
+
 pub struct ObjectView<R> {
     pub resource: ResourceLease<R>,
     /// Object u16 +38/+3a, not image dimensions guessed from native fallback.
@@ -34,16 +62,84 @@ pub enum ResourceError {
     RangeOutOfBounds,
     ArithmeticOverflow,
     IncompleteConsumerPreflight,
+    InvalidResource2Buffer(i32),
+    Resource2SlotUnavailable(Resource2Slot),
 }
 
 /// Implemented by the integration owner against existing native registries.
 /// `lookup_resident` is original CPU tree/residency lookup 00697B90. Its bool is
-/// NOT a texture handle. `resource2` must evaluate the BE779F8 / override / CPU
-/// TLS selection faithfully; an unavailable SELECTED resource is an error.
+/// NOT a texture handle. `resource2_snapshot` supplies one coherent native scene
+/// publication; selection below implements the complete original ordering.
 pub trait SourceResources<R> {
     fn lookup_resident(&mut self, key: u32, tree: u64) -> Result<bool, ResourceError>;
     fn resolve_view(&mut self, object: u64) -> Result<ObjectView<R>, ResourceError>;
-    fn resource2(&mut self, light: &LightBytes) -> Result<Option<ResourceLease<R>>, ResourceError>;
+    /// Capture gates, override rows and retained native slots atomically from
+    /// one scene generation. Selection is implemented here, not delegated.
+    fn resource2_snapshot(&mut self) -> Result<Resource2Snapshot<R>, ResourceError>;
+}
+
+/// Native resource2 selector before all console address/heap extraction.
+pub fn select_resource2<R: Clone>(
+    light: &LightBytes,
+    scene: &Resource2Snapshot<R>,
+    frame: FrameIdentity,
+    environment: &NumericEnvironment,
+) -> Result<Option<ResourceLease<R>>, ResourceError> {
+    if scene.frame != frame {
+        return Err(ResourceError::PublicationMismatch);
+    }
+    let selection = Resource2Selection {
+        enabled_bits_be77800: scene.enabled_bits,
+        scene_present: scene.scene_present,
+        base_published: scene.base_published,
+        profile_c167119: environment.profile_c167119,
+        profile_c16711a: environment.profile_c16711a,
+        cpu_thread_flags: environment.cpu_thread_flags,
+        scheduler_buffer_indices: scene.scheduler_buffer_indices,
+        override_rows: &scene.override_rows,
+    };
+    let slot = select_resource2_slot(light.u32(0x7c), light.u64(0x340), &selection).map_err(
+        |super::light_numeric::numeric_api::SelectionError::InvalidBufferIndex(n)| {
+            ResourceError::InvalidResource2Buffer(n)
+        },
+    )?;
+    let Some(slot) = slot else {
+        return Ok(None);
+    };
+    let index = match slot {
+        Resource2Slot::Base => 0,
+        Resource2Slot::Profile100 => 1,
+        Resource2Slot::Profile80 => 2,
+        Resource2Slot::LightOverride(n) => (n as usize)
+            .checked_add(3)
+            .ok_or(ResourceError::ArithmeticOverflow)?,
+    };
+    let selected = scene
+        .slots
+        .get(index)
+        .and_then(Option::as_ref)
+        .cloned()
+        .ok_or(ResourceError::Resource2SlotUnavailable(slot))?;
+    if scene.scene_identity == 0
+        || scene.scene_publication == 0
+        || selected.publication == 0
+        || selected.engine_object == 0
+        || selected.resource2
+            != Some(Resource2Provenance {
+                scene_identity: scene.scene_identity,
+                scene_publication: scene.scene_publication,
+                slot,
+            })
+    {
+        return Err(ResourceError::PublicationMismatch);
+    }
+    if !matches!(
+        selected.domain,
+        ResourceDomain::AccelerationPointer16 | ResourceDomain::SampledT32
+    ) {
+        return Err(ResourceError::WrongResourceDomain);
+    }
+    Ok(Some(selected))
 }
 
 pub struct SelectedResources<R> {
@@ -55,16 +151,19 @@ fn sampled<R>(view: ObjectView<R>, object: u64) -> Result<ObjectView<R>, Resourc
     if view.resource.engine_object != object {
         return Err(ResourceError::SelectedResourceUnavailable { object });
     }
-    if view.resource.domain != ResourceDomain::SampledView {
+    if view.resource.domain != ResourceDomain::SampledView || view.resource.resource2.is_some() {
         return Err(ResourceError::WrongResourceDomain);
     }
     Ok(view)
 }
 /// Exact source presence gates (062F702A..7173). Even when flag20 is clear,
 /// packer-local resource2 still has its independent original selection.
-pub fn select_resources<R>(
+pub fn select_resources<R: Clone>(
     light: &LightBytes,
     owner: &mut impl SourceResources<R>,
+    scene: &Resource2Snapshot<R>,
+    frame: FrameIdentity,
+    environment: &NumericEnvironment,
 ) -> Result<SelectedResources<R>, ResourceError> {
     let mut texture0 = None;
     let mut texture1 = None;
@@ -88,7 +187,7 @@ pub fn select_resources<R>(
             }
         }
     }
-    let resource2 = owner.resource2(light)?;
+    let resource2 = select_resource2(light, scene, frame, environment)?;
     Ok(SelectedResources {
         resources: LightResources {
             texture0,
