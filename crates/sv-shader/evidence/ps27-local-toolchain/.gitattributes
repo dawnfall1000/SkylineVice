@@ -1,0 +1,2 @@
+# Keep provenance hashes stable across Windows checkouts.
+* text eol=lf
