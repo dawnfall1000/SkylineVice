@@ -8,7 +8,11 @@
   "full_domain_coverage": false,
   "deadlock_safe_full_patch_plan_closed": false,
   "proof_status": "partial-source-closure; implementation gate stays closed",
-  "extractor_git_blob_sha256": "d3277c342ed2a1e30b10d2e21cbf1951a1e0f0a31a486661eaf49e970a21fd9f",
+  "prerequisite_tasks": [
+    "t_44a1cac6",
+    "t_e2274ffd"
+  ],
+  "extractor_git_blob_sha256": "33142809b5495ffcc47caa481b030330bab557330b066ee355d9626cb178c093",
   "source_hash_scope": "raw export bytes; evidence spans are original binary bytes",
   "spans": [
     {

@@ -181,6 +181,7 @@ def main():
                   production_borrow_issuer_exists=False, full_domain_coverage=False,
                   deadlock_safe_full_patch_plan_closed=False,
                   proof_status='partial-source-closure; implementation gate stays closed',
+                  prerequisite_tasks=['t_44a1cac6','t_e2274ffd'],
                   extractor_git_blob_sha256=hashlib.sha256(Path(__file__).read_bytes().replace(b'\r\n',b'\n')).hexdigest(),
                   source_hash_scope='raw export bytes; evidence spans are original binary bytes',
                   spans=[], entries=[], relocations=[], sources=[], missing_sources=[])
