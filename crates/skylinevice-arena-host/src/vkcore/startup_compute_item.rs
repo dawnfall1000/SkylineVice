@@ -132,6 +132,20 @@ pub(crate) fn bind_inline(image: usize, id: u16, ptr: usize, bytes: u32, stride:
     with_item_at(epoch, |_, tables| bind_inline_cpu(tables, Route::ComputeOnly, id, ptr, bytes, stride, fmt))
 }
 
+/// 085425C0 class-3 bind of the item's embedded CPU constants cell: the slot reads `bytes` at
+/// `ptr` when the dispatch resolves it (the engine may refill it until then), pending length =
+/// `bytes`. Compute domain only.
+pub(crate) fn bind_cpu_constants(image: usize, id: u16, ptr: usize, bytes: usize) -> Result<()> {
+    ensure!(bytes != 0 && bytes <= lane::ITEM_MAX_CONSTANT_BYTES, "constants cell of {bytes} bytes");
+    let epoch = frame_epoch(image)?;
+    with_item_at(epoch, |_, tables| {
+        for domain in tables.domains_mut(Route::ComputeOnly)? {
+            domain.bind_pending_cpu(SlotClass::C3, id, ptr, bytes as u16)?;
+        }
+        Ok(())
+    })
+}
+
 /// CN-C scalar args into the compute user dwords.
 pub(crate) fn set_user_dwords(image: usize, offset: usize, values: &[u32]) -> Result<()> {
     set_user_dwords_at(frame_epoch(image)?, offset, values)

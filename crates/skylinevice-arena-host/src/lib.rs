@@ -488,6 +488,8 @@ mod startup_projected_decal_dispatch;
 pub(crate) mod startup_compute_item;
 #[path = "vkcore/startup_compute_items.rs"]
 mod startup_compute_items;
+#[path = "vkcore/startup_compute_item_entries.rs"]
+mod startup_compute_item_entries;
 #[path = "prim/startup_transient_constants.rs"]
 mod startup_transient_constants;
 #[path = "abi/startup_mode_two_uniforms_facade.rs"]

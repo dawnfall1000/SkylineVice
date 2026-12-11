@@ -2,3 +2,13 @@
 03CF171D	HairTransferRolloverCtx1Cut	site	store ctx+0x12124, cmp ctx+0xC,1, jne: guarded when ctx null (bc-hair)
 03CF1753	HairTransferRolloverLastIssuedArm	site	ctx+0xC != 1 arm: rdi=[0E3BED00] last issued label, WaitForRendererStamp
 03CF177A	HairTransferRolloverCtx2Cut	site	second store ctx+0x12124, guarded when ctx null
+0E7BBC50	RendererResourceRegistryCapacity	global	u16 limit of the (u16 [backing+0x12]-1) registry test at the resource-access declaration sites
+0D173B58	g_VfxTriangleClipEffect	global	effect object of 082043C0 (name existing in pseudo-C; address from rmap evidence)
+0D173B60	VfxTriangleClipTechniqueIndex	global	byte_D173B60: technique index 082043C0 selects
+0D173B68	VfxTriangleClipBufferSemantic	global	WORD3(xmmword_D173B62): CPU structured buffer semantic id bound by 082043C0 (52-byte records)
+08542770	SelectAndDispatchComputeItem	func	(item, groups, technique, pass, mask): 08542A00 pending declarations, inlined technique select from item+40, dispatch (groups,1,1)
+08542A00	DeclareComputeItemPendingAccess	func	(item, mask): or mask into [item+0x1C]; bits 0-4 declare records item+0x88..+0xA8 (mode 0x85), bit 5 item+0xB0 (0x86); clears the byte
+085425C0	BindComputeItemTargets	func	(item): declares item[+136],[+144] (mode 0x85); class-1/2 slot [+54] := [+144], class-3 slot [+50] := constants cell item+72, class-1/2 slot [+52] := [+136]
+082043C0	DispatchVfxTriangleClip	func	(records, count, pass): CPU structured bind (52 B x count), g_VfxTriangleClipEffect select, dispatch (1,1,count)
+0249A05D	HairMipItemContextHalf	site	02499A20 mip loop: start of the per-mip context half (source declare, binds, 64-byte record publish, stage select, dispatch); resume 0249A434
+0249A434	HairMipItemLoopTail	site	02499A20 mip loop tail: rdi=[rbx+0x38]; r8d=[rbx+0x18]; inc r14

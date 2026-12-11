@@ -1,38 +1,39 @@
 # bc-hair (t_d4ff687f) handoff
 
-Base: k/t_74ef6494 (989b3eff) merged with k/t_e8cfeccb (a6f67c11); merge conflict in the export list of
-attach_ps5_arena.py resolved by keeping both appended groups.
+Base: k/t_c2645562 (3ebac67a) + k/t_2f529bba (3e144a30, merged for the access declarations; the only
+conflict was the export list of attach_ps5_arena.py, both groups kept).
 
-## Done: 03CF16F0 RolloverRetailCommandContextAndWaitForReceipt (hair callback 06F6DCEA)
-`installers/sched/attach_ps5_hair_transfer_cuts.py` (no Rust export): two null-ctx guards. Site 1
-03CF171D..03CF172A (store `[ctx+0x12124]=1`, `cmp [ctx+0xC],1`, `jne 03CF1753`): null ctx jumps to
-03CF1753 (the stock `ctx+0xC != 1` arm: `rdi=[0E3BED00]`, `WaitForRendererStamp` = native frame-completion
-reader); live ctx replays the three instructions. Site 2 03CF177A: reuses `build_guard` of
-attach_ps5_regular_pixel_arm. `InitRetailTexturePixelAccessor` (CPU) and the `sub_3CF2900` follow-up run stock.
-Verified: stage audit 2909 retarget rows, 0 ELF mismatches, 0 overlaps; `tests/sched/test_ps5_hair_transfer_cuts.py --staged`.
+## Owned (all entries replaced whole except 02499A20 and 03CF16F0)
+| cut | ELF | export | native action |
+|---|---|---|---|
+| 03CF16F0 (earlier commit 9a314b86) | 03CF171D/03CF177A | none | null-ctx guards, stock label wait |
+| select + dispatch | 08542770 | skylinevice_item_select_dispatch | 08542A00 stores/declares (access via bc-access bridge, modes 0x85/0x86), inlined technique select (`item_api::set_stage`), dispatch (groups,1,1) |
+| triangle clip | 082043C0 | skylinevice_item_triangle_clip | `bind_inline(sem=[0D173B68], buf, 52*n, 52)`, select `g_VfxTriangleClipEffect`/technique `[0D173B60]`/pass dl, dispatch (1,1,n) |
+| bind block | 085425C0 | skylinevice_item_bind_targets | declare item[+136],[+144]; class-1/2 binds of `[+144]`/`[+136]` at ids `[+54]`/`[+52]`; class-3 `[+50]` = item+72 CPU cell bound by pointer (`startup_compute_item::bind_cpu_constants`, new) |
+| scalar writers | 001537B0, 00855100 | skylinevice_item_scalar_args | ctx != 0: stock replay; ctx == 0: user dwords of the lane record at `base + [stage+246]` (lane's last selected stage), clamped to `[[stage+264]+7]` |
+| hair mip item | 02499A20 @0249A05D..0249A433 | skylinevice_hair_mip_item_region | per-mip context half: source declare, class-1/2 bind of mip record, 64-byte record from frame vars (contract t_74ef6494 s2) via `publish_constants`, stage `item[+0x1C8+8*variant]`, class-0 bind of dest view, dispatch (v149,v149,item+344). r15 (ctx) != 0 replays stock. Resume 0249A434 skips the stock ring-rollover block. |
 
-## NOT done: contradictions found (exact facts)
-1. Item bodies deref the null ctx before `00920B80`. `08542770`, `02499A20`, `082043C0`, `085425C0` all load
-   `ctx = [[fs:0]-0x28]` (null natively) and write/read `ctx+0x10`, `ctx+74136`, `ctx+0x20`, ... before
-   reaching `00920B80`; t_74ef6494 contract section 0.3 ("no entry cut needed, stock builds ctx state")
-   assumes a live ctx. Natively stock faults first. The census rows (plumbing-b-2/binds-2) asked for entry
-   cuts with `rdi=item obj`; that is what is needed, but the entry cut has no place to put the "program +
-   bindings + scalars + groups" state: `startup_compute_items::dispatch(image, ctx, groups)` reads
-   `ctx+0x10` / `ctx+0x1E6A8` / `compute_descriptors(image, ctx, ...)` and has no ctx==0 path.
-   Missing API: a native compute-item record keyed by `ContextKey::native(thread_context_id()+1)`
-   (stage, technique cell, bind tables, user dwords) that `dispatch`/`serve` read when ctx==0.
-2. CN-C scalar owner (001537B0 / 00855100): the stock body writes the mirror `ctx+0x1E6A8+4*(base+k)`
-   (= `ctx+124584`), which is exactly what `serve()` reads (`CTX_COMPUTE_MIRROR`), but the stage `[ctx+16]`
-   (limit via `[stage+264]`) is also ctx state; clamp exists on the read side only
-   (`route.plan.stages[0].user.len()`). With ctx==0 there is no mirror: same missing API as (1)
-   (`bind_tables::set_scalars(tables, Route::Compute, ...)` is ready; the owner of the tables and the
-   reader hook in `serve()` are not).
-3. 085425C0 same: entry has no TLS shim and a clean prologue, but its binds/bookkeeping target ctx tables
-   (`ctx+0x39C0`, `0x5540`, `0x7080`) that `classify_slot` reads only for a live ctx; the native bind
-   (`entries::bind_record`/`bind_inline_cpu` + `resource_access::declare(133)`) needs the same native
-   item-record owner from (1).
-4. 025FE830: census row is "TBD / needs design" (S6 entries.tsv:49 UNRESOLVED); 38 fs refs, 44 weak-cell
-   hooks; no contract exists.
-5. 00090520 (t_74ef6494) `publish`: `ensure!(ctx != 0, "null renderer context")` then STOCK replay, i.e. it
-   also refuses for ctx==0 (so the hair 64-byte mip record cannot be published today).
-Not started because each needs the director's decision on (1).
+Callers of 00090520 (the 64-byte publish) are served inline here, not through its own cut. 08542770/085425C0 are
+also reached by UpdateProjDecalTrails 081571D0, so the decal trail items now enter the same record.
+
+## Verification (compile-only / GPU-free)
+* `cargo check --release -p skylinevice-arena-host --tests`: exit 0.
+* attach_ps5_arena.py armed + `tools/boot/stage_audit.py <out> t_d4ff687f armed`: 2919 retarget rows, 0 ELF stock-byte mismatches, 0 unmapped, 0 staged mismatches, 0 window overlaps.
+* `tests/sched/test_ps5_hair_compute_items.py --staged <armed>`, `test_ps5_hair_transfer_cuts.py`, `test_ps5_target_state_cuts.py`: ok.
+* Not run (director): cargo test; census.
+
+## Open / contradictions
+1. Stage identity: the hair item stages (item+0x1C8..) and `g_VfxTriangleClipEffect` stages must be native effect stages
+   (`native_compute_stage`), else the generic owner logs "compute-item stage not native" once and skips the dispatch.
+   Nothing registers these effects yet (contract t_74ef6494 s8 item 1, unchanged).
+2. Class-3 constants cell layout of `item+72` (+0x08 vec4 count, +0x18 data ptr) is taken from the 00090520 record cell
+   [I]; empty cell => slot bound null, logged once.
+3. Scalar writers with ctx == 0 always target the compute record: other (graphics) callers of 001537B0 reached with a null
+   context would deposit dwords the next compute dispatch consumes; their own owners (drawable passes) must cut first.
+4. The `ThirdFinishWeakCell` debug hooks (`sub_0`) inside the replaced regions are not replayed.
+5. 025FE830 (no contract, census TBD) and 0406A280 (subsurface buffer upload; phase-job-2 row) are not part of this
+   card's latest scope and remain stock.
+
+## Director commands
+`cargo test --release -p skylinevice-arena-host --lib startup_compute_item`, `cargo test --release -p sv-frame renderer_context`,
+`py -3.12 -B tools/title-startup/tests/sched/test_ps5_hair_compute_items.py --staged <merged-armed.exe>`, merged stage audit, boundary census.

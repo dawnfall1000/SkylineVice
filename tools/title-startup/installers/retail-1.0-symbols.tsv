@@ -11609,3 +11609,14 @@ HairTransferRolloverCtx2Cut	site	0x03cf177a	7	c6802421010001	bc-hair 03CF16F0 se
 HairTransferRolloverCtx2Resume	site	0x03cf1781	4	84db7512	bc-hair 03CF16F0 after the second store: test bl (a5) -> sub_3CF2900 CPU follow-up
 ProjectRendererResourceAccess	site	0x00240c50	6	554889e54157	bc-access: stock projection entry
 ProjectRendererResourceAccessVisitor	site	0x001fdb60	6	554889e54157	bc-access: stock projection visitor entry
+RendererResourceRegistryCapacity	global	0x0e7bbc50	0		bc-hair u16 limit of the (u16 [backing+0x12]-1) registry test at the 0023F890 declaration sites (085425C0, 08542A00, 02499A20)
+VfxTriangleClipEffect	global	0x0d173b58	0		bc-hair g_VfxTriangleClipEffect (082043C0 effect object)
+VfxTriangleClipTechnique	global	0x0d173b60	0		bc-hair byte_D173B60 technique index of 082043C0
+VfxTriangleClipBufferSemantic	global	0x0d173b68	0		bc-hair WORD3(xmmword_D173B62): structured-buffer semantic id of 082043C0
+HairComputeItemSelectEntry	site	0x08542770	6	554889e54157	bc-hair 08542770 entry (whole instructions; clean prologue, no TLS shim)
+HairComputeItemTriangleClipEntry	site	0x082043c0	6	554889e54157	bc-hair 082043C0 entry (TLS read is at +0x23, outside the cut)
+HairComputeItemBindEntry	site	0x085425c0	6	554889e54157	bc-hair 085425C0 entry (TLS read is at +0xA, outside the cut)
+HairComputeScalarArgsEntry	site	0x001537b0	6	554889e54157	bc-hair CN-C WriteComputeScalarArguments entry, no TLS shim
+HairComputeAcbScalarArgsEntry	site	0x00855100	6	554889e54157	bc-hair CN-C SetAcbShUserDataRangeShadowed entry, no TLS shim
+HairMipItemRegion	site	0x0249a05d	8	4b8b04f4488b5008	bc-hair 02499A20 per-mip loop: mov rax,[r12+8*r14]; mov rdx,[rax+8] (start of the context half; resume 0249A434)
+HairMipItemRegionEnd	site	0x0249a434	8	488b7b38448b4318	bc-hair 02499A20 loop tail after the dispatch/rollover block: rdi=[rbx+0x38]; r8d=[rbx+0x18]

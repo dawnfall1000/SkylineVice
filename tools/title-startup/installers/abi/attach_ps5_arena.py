@@ -165,6 +165,7 @@ from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHAS
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.sched.attach_ps5_target_state_cuts import EXPORTS as TARGET_STATE_CUTS, install_target_state_cuts
 from installers.sched.attach_ps5_hair_transfer_cuts import install_hair_transfer_cuts
+from installers.sched.attach_ps5_hair_compute_items import EXPORTS as HAIR_COMPUTE_ITEMS, install_hair_compute_items
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
 from installers.sched.attach_ps5_terrain_vt_cut import EXPORTS as TERRAIN_VT_CUT, install_terrain_vt_cuts
@@ -697,6 +698,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + TRANSIENT_CONSTANTS  # t_74ef6494 PublishTransientShaderConstantRecord 00090520 entry cut; append only
         + TARGET_STATE_CUTS  # bc-targets W1: select color/depth, push/pop; append only
         + RESOURCE_ACCESS  # bc-access: four S1 engine entries; append only
+        + HAIR_COMPUTE_ITEMS  # bc-hair: scheduled compute-item entries 08542770/082043C0/085425C0/001537B0/00855100/02499A20 region; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4404,6 +4406,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_target_state_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     # bc-hair: 03CF16F0 null-ctx guards (receipt wait stays the native frame-completion reader).
     install_hair_transfer_cuts(scene_code, scene_code_rva, app_retarget, read_instructions)
+    install_hair_compute_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r420: entry cut of BindRegularFrameRotatingConstants 01140C00 (both callers; null renderer context).
     install_rotating_constants_cut(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r422: entry cuts of the rotating-frame-constant-row family (leaves and three wrappers, every caller).
