@@ -271,14 +271,19 @@ fn finalize(receipt: SlotRefReceipt) -> Result<()> {
 /// Queue the continuation's clear behind a deferred (job-services) publication of this thread's
 /// running job. At drain it consumes the receipt the publish op recorded when it applied.
 fn queue_drain_clear(class: SlotClass, slot: u16, publisher_return: u32, scope: Option<RecordingScope>) -> bool {
-    let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
-        let binds = services
-            .binds
-            .as_deref_mut()
-            .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
-            .context("slot-ref continuation without the job's native bind tables")?;
-        clear_at_drain(&mut binds.tables, class, slot, publisher_return, scope).map(drop)
-    }));
+    let apply = Box::new(move |services: &mut JobServices<'_>| {
+        let mut clear = || {
+            let binds = services
+                .binds
+                .as_deref_mut()
+                .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+                .context("slot-ref continuation without the job's native bind tables")?;
+            clear_at_drain(&mut binds.tables, class, slot, publisher_return, scope).map(drop)
+        };
+        clear().with_context(|| format!("{class:?} slot-ref continuation at publisher return VA {publisher_return:#010x}"))
+    });
+    // t_89406ee2 WIP: a failed C3 continuation fails the job (RequiredServices); C0 stays best effort.
+    let op = if class == SlotClass::C3 { DeferredJobOp::RequiredServices(apply) } else { DeferredJobOp::Services(apply) };
     defer_to_running_job(op).is_ok()
 }
 

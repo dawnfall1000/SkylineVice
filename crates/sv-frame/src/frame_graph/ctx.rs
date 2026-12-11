@@ -65,6 +65,9 @@ pub enum DeferredJobOp {
     SelectRange(RangeId),
     /// A publication on the job's S3 services (bind tables, constant ring).
     Services(Box<dyn for<'s> FnOnce(&mut JobServices<'s>) -> Result<()>>),
+    /// A mutation required by later consumers. Failure prevents the rest of the deferred work
+    /// from consuming stale bindings and is returned to the dispatcher.
+    RequiredServices(Box<dyn for<'s> FnOnce(&mut JobServices<'s>) -> Result<()>>),
 }
 
 thread_local! {
@@ -96,6 +99,7 @@ pub struct JobCtx<'a, S = vk::CommandBuffer> {
     pub services: JobServices<'a>,
     violations: Vec<OrderViolation>,
     deferred_errors: Vec<String>,
+    deferred_failure: Option<anyhow::Error>,
 }
 
 impl<S> Drop for JobCtx<'_, S> {
@@ -123,11 +127,16 @@ impl<'a, S> JobCtx<'a, S> {
             services: JobServices::default(),
             violations: Vec::new(),
             deferred_errors: Vec::new(),
+            deferred_failure: None,
         }
     }
 
     /// Applies the ops title functions queued for this job (see [`DeferredJobOp`]), in order.
     pub fn sync_deferred(&mut self) {
+        if self.deferred_failure.is_some() {
+            DEFERRED.with_borrow_mut(Vec::clear);
+            return;
+        }
         loop {
             let ops = DEFERRED.with_borrow_mut(std::mem::take);
             if ops.is_empty() {
@@ -137,6 +146,13 @@ impl<'a, S> JobCtx<'a, S> {
                 let result = match op {
                     DeferredJobOp::SelectRange(range) => self.select_range_now(range),
                     DeferredJobOp::Services(apply) => apply(&mut self.services),
+                    DeferredJobOp::RequiredServices(apply) => match apply(&mut self.services) {
+                        Ok(()) => Ok(()),
+                        Err(error) => {
+                            self.deferred_failure = Some(error);
+                            return;
+                        }
+                    },
                 };
                 if let Err(error) = result {
                     self.deferred_errors.push(format!("{error:#}"));
@@ -148,6 +164,18 @@ impl<'a, S> JobCtx<'a, S> {
     /// Errors of deferred ops applied so far (to log).
     pub fn take_deferred_errors(&mut self) -> Vec<String> {
         std::mem::take(&mut self.deferred_errors)
+    }
+
+    /// After the final drain, the first required deferred operation that failed.
+    pub fn take_deferred_failure(&mut self) -> Option<anyhow::Error> {
+        self.deferred_failure.take()
+    }
+
+    fn require_deferred_success(&self) -> Result<()> {
+        match &self.deferred_failure {
+            Some(error) => anyhow::bail!("required deferred job operation failed: {error:#}"),
+            None => Ok(()),
+        }
     }
 
     pub fn with_segments(mut self, source: &'a mut dyn SegmentSource<S>) -> Self {
@@ -164,6 +192,7 @@ impl<'a, S> JobCtx<'a, S> {
     /// and, when a segment source exists, opens a segment in it.
     pub fn select_range(&mut self, range: RangeId) -> Result<()> {
         self.sync_deferred();
+        self.require_deferred_success()?;
         self.select_range_now(range)
     }
 
@@ -181,6 +210,7 @@ impl<'a, S> JobCtx<'a, S> {
     /// The segment the job records into (after `select_range`).
     pub fn segment(&mut self) -> Option<&mut S> {
         self.sync_deferred();
+        self.require_deferred_success().ok()?;
         self.ranges.current_segment_mut()
     }
 
@@ -202,18 +232,21 @@ impl<'a, S> JobCtx<'a, S> {
 
     pub fn declare(&mut self) -> Result<&mut (dyn ResourceDeclare + 'a)> {
         self.sync_deferred();
+        self.require_deferred_success()?;
         self.services.declare.as_deref_mut().context("S1 declare() is not wired into this job context")
     }
 
     /// The S3 bind tables, downcast to the concrete owner type.
     pub fn binds<T: 'static>(&mut self) -> Option<&mut T> {
         self.sync_deferred();
+        self.require_deferred_success().ok()?;
         self.services.binds.as_deref_mut()?.as_any_mut().downcast_mut::<T>()
     }
 
     /// The S3 constant ring, downcast to the concrete owner type.
     pub fn constants<T: 'static>(&mut self) -> Option<&mut T> {
         self.sync_deferred();
+        self.require_deferred_success().ok()?;
         self.services.constants.as_deref_mut()?.as_any_mut().downcast_mut::<T>()
     }
 

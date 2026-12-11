@@ -363,6 +363,40 @@ pub fn update_stage_shadow(update: impl FnOnce(&mut StageShadow)) -> Result<Stag
     })
 }
 
+/// Roll a lazy frame binding back if its producer did not commit. A successful older producer's
+/// frame is never undone by a later refusal. This guard is confined to the scope's worker.
+pub struct FrameBindGuard {
+    installed: Option<(u64, FrameGeneration)>,
+    _thread_local: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+pub fn bind_frame_guard(frame: FrameGeneration) -> Result<FrameBindGuard> {
+    let before = current_native_recording();
+    let bound = bind_frame(frame)?;
+    Ok(FrameBindGuard {
+        installed: before.filter(|scope| scope.frame.is_none()).map(|_| (bound.owner_generation, frame)),
+        _thread_local: std::marker::PhantomData,
+    })
+}
+
+impl FrameBindGuard {
+    pub fn commit(mut self) {
+        self.installed = None;
+    }
+}
+
+impl Drop for FrameBindGuard {
+    fn drop(&mut self) {
+        if let Some((owner, frame)) = self.installed {
+            STACK.with_borrow_mut(|stack| {
+                for scope in stack.iter_mut().filter(|s| s.owner_generation == owner && s.frame == Some(frame)) {
+                    scope.frame = None;
+                }
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

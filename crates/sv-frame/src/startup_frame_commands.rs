@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result, ensure};
@@ -5,6 +6,9 @@ use ash::{Device, vk};
 use std::sync::Arc;
 
 use crate::startup_recording_labels::{BANKS as SLOT_COUNT, RecordingLabels};
+
+mod c3;
+pub use c3::C3Slice;
 
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
@@ -95,6 +99,8 @@ struct Slot {
     prefix_accepted: bool,
     fence_used: bool,
     retained: Vec<Arc<dyn Send + Sync>>,
+    retained_ids: HashSet<usize>,
+    c3: c3::C3Bank,
     /// Recent aborted generations (0 = empty).
     aborted: [u64; ABORT_HISTORY],
     /// Highest aborted generation evicted from `aborted`.
@@ -102,6 +108,18 @@ struct Slot {
 }
 
 impl Slot {
+    fn retain(&mut self, lease: Arc<dyn Send + Sync>) {
+        // Arc identity, not resource handle equality. The Vec pins each address until cleared.
+        if self.retained_ids.insert(Arc::as_ptr(&lease).cast::<()>().addr()) {
+            self.retained.push(lease);
+        }
+    }
+
+    fn clear_retained(&mut self) {
+        self.retained_ids.clear();
+        self.retained.clear();
+    }
+
     fn note_aborted(&mut self, generation: u64) {
         if let Some(free) = self.aborted.iter_mut().find(|g| **g == 0) {
             *free = generation;
@@ -127,6 +145,7 @@ pub struct FrameCommands {
     pool: vk::CommandPool,
     slots: [Slot; SLOT_COUNT],
     recording_labels: Option<Arc<RecordingLabels>>,
+    c3: Option<c3::C3Config>,
     active: Option<RecordingFrame>,
     declaration_coverage: Option<crate::resource_access::CoverageScope>,
     poisoned: bool,
@@ -158,6 +177,7 @@ impl FrameCommands {
             pool: vk::CommandPool::null(),
             slots: std::array::from_fn(|_| Slot::default()),
             recording_labels: None,
+            c3: None,
             active: None,
             declaration_coverage: None,
             poisoned: false,
@@ -262,7 +282,8 @@ impl FrameCommands {
         };
         if let Some(labels) = &self.recording_labels {
             unsafe { labels.record_epoch(frame.command, index, epoch) };
-            slot.retained.push(labels.clone());
+            let lease: Arc<dyn Send + Sync> = labels.clone();
+            slot.retain(lease);
         }
         self.declaration_coverage = Some(crate::resource_access::CoverageScope::begin(frame.key()));
         self.active = Some(frame);
@@ -281,11 +302,33 @@ impl FrameCommands {
         owner: Arc<dyn Send + Sync>,
     ) -> Result<()> {
         self.require_active(frame)?;
-        let retained = &mut self.slots[frame.slot].retained;
-        if !retained.iter().any(|known| Arc::ptr_eq(known, &owner)) {
-            retained.push(owner);
-        }
+        self.slots[frame.slot].retain(owner);
         Ok(())
+    }
+
+    /// Configure recording-local C3 blocks from this owner's physical device.
+    /// # Safety
+    /// Both properties must come from this live device's physical device.
+    pub unsafe fn enable_c3_uploads(
+        &mut self, memory: vk::PhysicalDeviceMemoryProperties, limits: vk::PhysicalDeviceLimits,
+    ) -> Result<()> {
+        ensure!(self.c3.is_none() && self.slots.iter().all(|slot| slot.issued == 0),
+            "C3 uploads must be configured before recording");
+        let alignment = limits.min_uniform_buffer_offset_alignment.max(limits.min_storage_buffer_offset_alignment);
+        ensure!(alignment.is_power_of_two(), "invalid C3 descriptor alignment {alignment}");
+        self.c3 = Some(c3::C3Config {
+            memory, alignment, max_range: u64::from(limits.max_uniform_buffer_range.min(limits.max_storage_buffer_range)),
+        });
+        Ok(())
+    }
+
+    pub fn upload_c3(&mut self, frame: FrameGeneration, bytes: &[u8]) -> Result<C3Slice> {
+        self.require_active(frame)?;
+        let cfg = self.c3.as_ref().context("missing recording C3 upload configuration")?;
+        let slot = &mut self.slots[frame.slot];
+        let slice = slot.c3.upload(&self.device, cfg, bytes)?;
+        slot.retain(slice.lease.clone());
+        Ok(slice)
     }
 
     /// Discards an unsubmitted recording. Its token cannot be submitted later.
@@ -306,7 +349,10 @@ impl FrameCommands {
             return Err(error).context("abort frame command buffer");
         }
         let slot = &mut self.slots[frame.slot];
-        slot.retained.clear();
+        slot.clear_retained();
+        // Discard rather than recycle an aborted generation. An accepted prefix has already
+        // been waited before an active recording can abort; external snapshots may still pin it.
+        slot.c3 = c3::C3Bank::default();
         slot.note_aborted(frame.generation);
         Ok(())
     }
@@ -517,7 +563,8 @@ impl FrameCommands {
         if complete {
             slot.completed = generation;
             slot.pending = None;
-            slot.retained.clear();
+            slot.clear_retained();
+            slot.c3.retire();
         }
         Ok(complete)
     }
