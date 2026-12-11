@@ -1,0 +1,87 @@
+[
+  {
+    "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/images.adoc",
+    "sha256": "575092063ee89a973e013005eab6cebb37f2d4d89a90d34f2c4b138463cbe37d",
+    "bytes": 13521,
+    "reviewed_line_ranges": [
+      [
+        40,
+        45
+      ],
+      [
+        176,
+        203
+      ]
+    ],
+    "paraphrase": "Storage writes encode only physical channels; absent G/B/A are discarded, so scalar R32f X write has no preservation dependency.",
+    "retrieval": "official KhronosGroup source fallback after docs.vulkan.org HTTP403; bytes retained privately under target/depth-static"
+  },
+  {
+    "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/formats.adoc",
+    "sha256": "a57a5e7d399dd518f6b771faa95d24d08ec2137cc52603ac1fbb1658951d9cec",
+    "bytes": 259205,
+    "reviewed_line_ranges": [
+      [
+        394,
+        395
+      ],
+      [
+        483,
+        484
+      ]
+    ],
+    "paraphrase": "R32_SFLOAT and D32_SFLOAT each have a single 32-bit floating component, R and depth respectively.",
+    "retrieval": "official KhronosGroup source fallback after docs.vulkan.org HTTP403; bytes retained privately under target/depth-static"
+  },
+  {
+    "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/fragops.adoc",
+    "sha256": "fdb0a07fdc8f495c5b50d31bb4a96d6d1fa1f54c959efadc05663399806c8dec",
+    "bytes": 137138,
+    "reviewed_line_ranges": [
+      [
+        1070,
+        1081
+      ],
+      [
+        1323,
+        1331
+      ],
+      [
+        1909,
+        1945
+      ],
+      [
+        2111,
+        2128
+      ]
+    ],
+    "paraphrase": "FragDepth replaces the sample depth; depth writes require depth testing; exact normalized finite values avoid range modification. Use ALWAYS and full coverage, not an old-depth predicate.",
+    "retrieval": "official KhronosGroup source fallback after docs.vulkan.org HTTP403; bytes retained privately under target/depth-static"
+  },
+  {
+    "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/resources.adoc",
+    "sha256": "1421fa304781658a8d9ce8df39ebb4c36639202e02b49cd553bbedec4f197c09",
+    "bytes": 707247,
+    "reviewed_line_ranges": [
+      [
+        7404,
+        7431
+      ]
+    ],
+    "paraphrase": "This existing non-mutable D32 image cannot expose an R32 color storage view; image/view usage and format capabilities are separate requirements.",
+    "retrieval": "official KhronosGroup source fallback after docs.vulkan.org HTTP403; bytes retained privately under target/depth-static"
+  },
+  {
+    "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/renderpass.adoc",
+    "sha256": "0f2424832cfde22aba64e7c6401116809ffaa6add9bb9c723a5576c4d3e63977",
+    "bytes": 466095,
+    "reviewed_line_ranges": [
+      [
+        6528,
+        6542
+      ]
+    ],
+    "paraphrase": "DONT_CARE does not preserve old content inside render area; a full-coverage successful draw plus STORE initializes the depth attachment.",
+    "retrieval": "official KhronosGroup source fallback after docs.vulkan.org HTTP403; bytes retained privately under target/depth-static"
+  }
+]

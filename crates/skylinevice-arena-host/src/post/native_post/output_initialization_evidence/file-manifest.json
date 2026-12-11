@@ -1,0 +1,92 @@
+{
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "diagnostic": "55a2471e85b2b4bf23342563a48fa7cd4be1e754",
+  "files": [
+    {
+      "path": "CONTRACT.md",
+      "bytes": 20456,
+      "sha256": "096367aab74f2fa503936545b28750355fd045a07535fea83fbc5c5e4feae3ef"
+    },
+    {
+      "path": "data/build.log",
+      "bytes": 880,
+      "sha256": "b5b02d70eee43f246de678274a8541ff10e59b1f870c9e59b377a9bf1d014c96"
+    },
+    {
+      "path": "data/depth_publish_dependency.asm",
+      "bytes": 1759,
+      "sha256": "c198a2c9f35c4bb5c134155677a58b14e62700cc0cc4017a6ca37538d15f2176"
+    },
+    {
+      "path": "data/depth_selected.asm",
+      "bytes": 15185,
+      "sha256": "0762b7510e8a12c1cf945438b895c317c3154ce01d83f99d8b345b17d70bd610"
+    },
+    {
+      "path": "data/destination_creator.asm",
+      "bytes": 3915,
+      "sha256": "212f92c33b10e5c078d08b512dcc715168120b90541259d56fd5e8da938a476f"
+    },
+    {
+      "path": "data/destination_depth_flag.asm",
+      "bytes": 81,
+      "sha256": "2578c2eca95959344e300ef827f29d9a21e1f3fe23f6f4c0c47ab602879bd129"
+    },
+    {
+      "path": "data/extent_minimum_init.asm",
+      "bytes": 142,
+      "sha256": "153875720473c19f770e377e101e6ca385382260b176b7601a74425981343db9"
+    },
+    {
+      "path": "data/post_dispatch_flush.asm",
+      "bytes": 398,
+      "sha256": "9f9389be56a942838c1d075a3a3d4cc2f717a1122d79673c84c6581f53fb1c29"
+    },
+    {
+      "path": "data/receipt.json",
+      "bytes": 40689,
+      "sha256": "dea152af7718d3f46ff9461b4356620295bb6690a9fd18dda5941ceeb3cc52d1"
+    },
+    {
+      "path": "data/run.log",
+      "bytes": 309,
+      "sha256": "2fcea5baf3587d39ca7868c7a87f1d03fc0a86bd61b190ef07216749bb3fc154"
+    },
+    {
+      "path": "data/source_creator.asm",
+      "bytes": 1111,
+      "sha256": "761fbe03bc4ce9f11554eb60654e941068196f24ff2461923d1eb13de961cd43"
+    },
+    {
+      "path": "data/spec-source-receipt.json",
+      "bytes": 3188,
+      "sha256": "d3725d94e227b4db2722f7c891ed4e87e17b791137d8ba8fa27b19fc78b1d7c2"
+    },
+    {
+      "path": "depth_resolve.frag",
+      "bytes": 388,
+      "sha256": "f2310e2df6f71106654d23caad0aec6c29f00fe339a463bb673c294c91507d5c"
+    },
+    {
+      "path": "depth_resolve.vert",
+      "bytes": 224,
+      "sha256": "deef5c40ccce7acc991a532d896ef0ce6955bb082ef602c2e749c7b53b5b9683"
+    },
+    {
+      "path": "names-queue.tsv",
+      "bytes": 2400,
+      "sha256": "09ae1e869ac4bc99995db1677429eb0dec7e7693c1cb120763cd9719439ac7a6"
+    },
+    {
+      "path": "reproduce.py",
+      "bytes": 10037,
+      "sha256": "8e3e53974276ede63b15aa0f07de542c2b36dda6aa386a295766cab50f1d6c70"
+    },
+    {
+      "path": "review.md",
+      "bytes": 2230,
+      "sha256": "5dbdf30abbdf1902a4d0f588d724d6bee8d2e02e1d12632f309e65dc6fe7c72b"
+    }
+  ],
+  "hash_representation": "canonical Git blob bytes; LF-normalized text, not Windows CRLF checkout"
+}

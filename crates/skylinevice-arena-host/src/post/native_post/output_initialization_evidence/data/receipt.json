@@ -1,0 +1,450 @@
+{
+  "scope": "static diagnosis and module validation only; not production lowering or GPU equivalence",
+  "commands": [
+    {
+      "argv": [
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\static-build\\debug\\sga_code.exe",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\selected\\40000-5-935-db0928cbb39a1194.sga",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\cs935.bin"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\static-build\\debug\\disasm.exe",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\cs935.bin"
+      ],
+      "exit_code": 0,
+      "stdout": "   0 00000 s_inst_prefetch          0x2\n   1 00004 v_lshl_add_u32           v5, s5, 3, v1\n   2 0000c s_load_dwordx2           s106, s[2], off 0x40 soff 125\n   3 00014 s_waitcnt                0xc07f\n   4 00018 s_load_dwordx2           s106, s[106], off 0x0 soff 125\n   5 00020 v_lshl_add_u32           v4, s4, 3, v0\n   6 00028 s_waitcnt                0xc07f\n   7 0002c v_cmpx_gt_u32            exec, vcc_hi, v5\n   8 00030 v_cmpx_gt_u32            exec, vcc_lo, v4\n   9 00034 s_cbranch_execz          -> 0x9c\n  10 00038 v_cvt_f32_u32            v1, v5\n  11 0003c v_cvt_f32_u32            v3, vcc_hi\n  12 00040 v_cvt_f32_u32            v2, v4\n  13 00044 v_cvt_f32_u32            v0, vcc_lo\n  14 00048 s_mov_b32                s19, 0\n  15 0004c v_add_f32                v1, 0.5, v1\n  16 00050 v_rcp_f32                v3, v3\n  17 00054 v_add_f32                v2, 0.5, v2\n  18 00058 v_rcp_f32                v0, v0\n  19 0005c s_movk_i32               s16, 0x92\n  20 00060 s_bfm_b32                s17, 12, 12\n  21 00064 v_mul_f32                v1, v3, v1\n  22 00068 s_lshl_b32               s18, 5, 24\n  23 0006c v_mul_f32                v0, v0, v2\n  24 00070 s_load_dwordx16          s0, s[2], off 0x0 soff 125\n  25 00078 s_waitcnt                0xc07f\n  26 0007c image_gather4_lz         f11c0108 00800000   ; sr[0,1,2,3,4,5,6,7,16,17,18,19,126,127] sw[]\n  27 00084 s_waitcnt                0x3f70\n  28 00088 v_max3_f32               v0, v0, v1, v2\n  29 00090 v_max_f32                v0, v0, v3\n  30 00094 image_store              f0200108 00020004   ; sr[8,9,10,11,12,13,14,15,126,127] sw[]\n  31 0009c s_endpgm                 0x0\n  32 000a0 v_ashrrev_i32            v24, ?115, v54\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\static-build\\debug\\lower_all.exe",
+        "--manifest",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\selected\\manifest.tsv",
+        "--out",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\original-lower",
+        "--report",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\original-lower.tsv",
+        "--jobs",
+        "1",
+        "--spirv-val",
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "lower_all: 1 programs, 1 jobs, spirv-val: \\\\?\\D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe, interp: false\ndecode     pass    1  fail    0  skipped/not-run    0\ninterp     pass    0  fail    0  skipped/not-run    1\nlower      pass    1  fail    0  skipped/not-run    0\nspirv_val  pass    1  fail    0  skipped/not-run    0\nspv_check  pass    1  fail    0  skipped/not-run    0\nreport: D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\original-lower.tsv  gaps: D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\original-lower\\gaps.tsv\n"
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\diagnostic-r32f.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\original-lower\\spv\\40000-CS-935-db0928cbb39a1194.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\glslangValidator.exe",
+        "-V",
+        "--target-env",
+        "vulkan1.3",
+        "-S",
+        "vert",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.vert.spv",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\post\\native_post\\output_initialization_evidence\\depth_resolve.vert"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\post\\native_post\\output_initialization_evidence\\depth_resolve.vert\n"
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.vert.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-dis.exe",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.vert.spv",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.vert.spvasm"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\glslangValidator.exe",
+        "-V",
+        "--target-env",
+        "vulkan1.3",
+        "-S",
+        "frag",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.frag.spv",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\post\\native_post\\output_initialization_evidence\\depth_resolve.frag"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\post\\native_post\\output_initialization_evidence\\depth_resolve.frag\n"
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.frag.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-dis.exe",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.frag.spv",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\depth_resolve.frag.spvasm"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "sources": [
+    {
+      "path": "D:\\SkylineVice\\_decomp\\ps5-retail\\eboot.elf",
+      "bytes": 195233998,
+      "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03FCFED0.c",
+      "bytes": 41919,
+      "sha256": "dc7bfeece31ad35627a2e56ee51eead29cea5ecac0165632dd3ba4d4202cdcf8",
+      "excerpts": [
+        {
+          "first": 1263,
+          "last": 1336,
+          "text": "1263:   v278 = a1;\n1264:   v279 = a2;\n1265:   v280 = 1;\n1266:   v282 = 1;\n1267:   v281 = 16721921;\n1268:   v284 = 0;\n1269:   v283 = 0;\n1270:   if ( dword_D6FABB0 != dword_D6FF360 || (v237 = 328, dword_D6FABB4 != dword_D6FF364) )\n1271:   {\n1272:     v237 = 456;\n1273:     v284 = 16;\n1274:   }\n1275:   *(_QWORD *)&v301 = 0;\n1276:   qword_BF0F130 = CreateKeyedRenderTargetAndView(\n1277:                     11403429,\n1278:                     qword_BF0F130,\n1279:                     (unsigned int)&v278,\n1280:                     (unsigned int)&v301,\n1281:                     1,\n1282:                     0,\n1283:                     v237,\n1284:                     0,\n1285:                     0);\n1286:   *(_QWORD *)v299 = 0;\n1287:   *(_DWORD *)&v299[8] = 4095;\n1288:   *(_WORD *)&v299[12] = 256;\n1289:   v300 = 1;\n1290:   qword_BF0F140 = BuildDepthTargetView(*(_QWORD *)(qword_BF0F130 + 8), v299, qword_BF0F140);\n1291:   if ( dword_D6FABB0 == dword_D6FF360 && dword_D6FABB4 == dword_D6FF364 )\n1292:   {\n1293:     v238 = qword_BF0F138;\n1294:     if ( !qword_BF0F138 )\n1295:       goto LABEL_169;\n1296:     v239 = *(_QWORD *)(qword_BF0F138 + 8);\n1297:     if ( !v239 )\n1298:       goto LABEL_162;\n1299:     if ( (*(_BYTE *)(v239 + 16) & 4) != 0 )\n1300:       goto LABEL_162;\n1301:     v240 = *(_QWORD *)(v239 + 48);\n1302:     if ( !v240 )\n1303:       goto LABEL_162;\n1304:     while ( 1 )\n1305:     {\n1306:       v241 = *(_QWORD *)v240;\n1307:       if ( (*(_DWORD *)v240 & 7) == 2 )\n1308:         break;\n1309:       v240 = v241 & 0xFFFFFFFFFFFFFFF8LL;\n1310:       if ( (v241 & 0xFFFFFFFFFFFFFFF8LL) == 0 )\n1311:         goto LABEL_162;\n1312:     }\n1313:     if ( *(_BYTE *)(v240 + 17) == 0xFF )\n1314:     {\n1315: LABEL_162:\n1316:       ReleaseRetailInlineImageDescriptor(qword_BF0F138);\n1317:       *(double *)&_XMM0 = RetailTlsAllocatorFree(v238, 32);\n1318:     }\n1319:     else\n1320:     {\n1321:       RemoveDeferredTextureViewAndFreeRecord(qword_BF0F138);\n1322:     }\n1323:     v242 = 0;\n1324:   }\n1325:   else\n1326:   {\n1327:     __asm { vmovups xmm0, cs:PrimaryCompanionViewRequestSeed; PrimaryCompanionViewRequestSeed. Four dwords seed selector 2, starting mip 0, mip count 15 and starting layer 0. The output helper adds the remaining range and format fields before normalization. }\n1328:     __asm { vmovups [rbp+var_50], xmm0 }\n1329:     v302 = 4095;\n1330:     v303 = 0;\n1331:     v243 = *(unsigned __int8 *)(qword_BF0F130 + 19);\n1332:     if ( v243 <= 0x37 && (v244 = 0x80010000100000LL, _bittest64(&v244, v243)) || (_DWORD)v243 == 118 )\n1333:       BYTE4(v303) = 1;\n1334:     v242 = ConstructTextureViewOfExistingBacking(*(_QWORD *)(qword_BF0F130 + 8), &v301, qword_BF0F138);\n1335:   }\n1336:   qword_BF0F138 = v242;"
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03837D00.c",
+      "bytes": 1800,
+      "sha256": "ea673c760af89ba23ba9a2838b0243f6d7b68a15b183ca2609fbb039f2507446",
+      "excerpts": [
+        {
+          "first": 1,
+          "last": 8,
+          "text": "1: // function 03837D00..03859A8F RenderFrameWithTemporalReconstruction\n2: // comment: rmap r63: rmap[agc-device|verified] render.post: caller of CbReleaseMem:7 (evidence: direct AGC caller: CbReleaseMem:7; 3 callers; outer unique-caller top 03837D00 RenderFrameWithTemporalReconstruction (+0 hops); nearest indirect frontier 0113C130:RenderRetailRegularCallback@d1[dref];011F5B30:sub_11F5B30) | rmap[phases|verified] render.phase: existing name kept; in phases scope (evidence: see existing analyst name/comment) | rmap[scarlett-match|verified] render.post: existing PS5 name; Scarlett counterpart 17BD7F0 (evidence: Scarlett RVA 17BD7F0 match seed(w=3.68); callgraph agree/disagree 4/0; PS5 calls sceAgc/VideoOut/Ampr import) | rmap[effects|inferred] render.post: Consumer of effect pointer(s) BilateralGrid@0B3CED18, BlurredEdges@0BF0EFB0, EntityMask@0B3CEDC8, HeatHaze@0BF0DCA0, LocalExposure@0B3CF900, ScreenTrail@0BF0F060, TelescopicSight@0D749108, TemporalAA@0BF0E2D0, TrailIntersect@0BF0DD40, postfx@0BF0E708, postfx_aces@0B3CFAD0, radar@0D519BF8, taa_utilities@0B3D1810 (draw/dispatch/bind or technique-selector consumer); selects techniques BakeACESLUTWithGamutCompress,BakeACESLUT,ComputeLuminanceBilateralGrid,ComputeBilateralGridBaseLogLuminance (evidence: code xref to effect global(s) 0B3CED18, 0BF0EFB0, 0B3CEDC8, 0BF0DCA0, 0B3CF900, 0BF0F060, 0D749108, 0BF0E2D0, 0BF0DD40, 0BF0E708, 0B3CFAD0, 0D519BF8, 0B3D1810) | r340 [renderer-decomp/names-queue.tsv] | chunk21: existing name kept; 7 progress-marker CbReleaseMem [rdecomp chunk21]\n3: // callers:\n4: //   0113D6E1 in RenderRetailRegularCallback (0113C130)\n5: //   011F5D78 in RunRetailSecondaryTemporalReconstruction (011F5B30)\n6: //   02DA50E4 in RecordRetailOrderedUiCompositePass_Phase30Job (02DA4F70)\n7: // decompile failed: skipped: 138639 bytes\n8: "
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\post\\startup_display_direct_suffix.rs",
+      "bytes": 18638,
+      "sha256": "9d32a118cda6dab4c3a51480708925ca9c094edabc5fba7ec7c406b5c4c9b818",
+      "excerpts": [
+        {
+          "first": 74,
+          "last": 129,
+          "text": "74: pub(crate) struct DisplaySuffixRoot {\n75:     stock: Root,\n76:     native: Arc<NativeRoot>,\n77:     sampled_alias: bool,\n78:     depth_alias: bool,\n79: }\n80: \n81: impl DisplaySuffixRoot {\n82:     pub(crate) fn extent(&self) -> vk::Extent2D {\n83:         self.stock.extent\n84:     }\n85: \n86:     pub(crate) fn format(&self) -> vk::Format {\n87:         self.native.image.spec.format\n88:     }\n89: \n90:     pub(crate) fn clear(&self) -> StartupClear {\n91:         self.native.image.spec.clear\n92:     }\n93: \n94:     pub(crate) fn image(&self) -> vk::Image {\n95:         self.native.image.image\n96:     }\n97: \n98:     pub(crate) fn views(&self) -> TransientViews {\n99:         TransientViews {\n100:             sampled: Some(self.native.sampled.view),\n101:             storage: self.native.storage.as_ref().map(|view| view.view),\n102:             attachment: Some(self.native.image.view),\n103:         }\n104:     }\n105: \n106:     pub(crate) fn sampled_alias(&self) -> Option<vk::ImageView> {\n107:         self.sampled_alias.then_some(self.native.sampled.view)\n108:     }\n109: \n110:     pub(crate) fn depth_alias(&self) -> Option<vk::ImageView> {\n111:         self.depth_alias.then_some(self.native.image.view)\n112:     }\n113: }\n114: \n115: type Key = (usize, usize);\n116: static ROOTS: Mutex<BTreeMap<Key, Arc<DisplaySuffixRoot>>> = Mutex::new(BTreeMap::new());\n117: \n118: fn roots() -> Result<std::sync::MutexGuard<'static, BTreeMap<Key, Arc<DisplaySuffixRoot>>>> {\n119:     ROOTS\n120:         .lock()\n121:         .map_err(|_| anyhow::anyhow!(\"display suffix owner lock poisoned\"))\n122: }\n123: \n124: /// The frame recorder retains the returned Arc through submission completion.\n125: pub(crate) fn display_suffix_root(\n126:     image: *const u8,\n127:     slot: usize,\n128: ) -> Result<Option<Arc<DisplaySuffixRoot>>> {\n129:     Ok(roots()?.get(&(image.addr(), slot)).cloned())"
+        },
+        {
+          "first": 233,
+          "last": 283,
+          "text": "233:             // This engine depth target also exposes a whole-depth sampled alias\n234:             // when the two stock extents differ.\n235:             0x28 => (\n236:                 vk::Format::D32_SFLOAT,\n237:                 vk::ImageAspectFlags::DEPTH,\n238:                 depth,\n239:                 false,\n240:                 StartupClear::Depth(0.0),\n241:             ),\n242:             0x3d => (\n243:                 vk::Format::R8_UNORM,\n244:                 vk::ImageAspectFlags::COLOR,\n245:                 color,\n246:                 false,\n247:                 StartupClear::Color([0.0; 4]),\n248:             ),\n249:             _ => anyhow::bail!(\"unsupported display suffix format {:#x}\", stock.format),\n250:         };\n251:         let spec = AttachmentSpec {\n252:             extent: stock.extent,\n253:             format,\n254:             usage: attachment\n255:                 | sampled\n256:                 | if writable {\n257:                     storage\n258:                 } else {\n259:                     vk::ImageUsageFlags::empty()\n260:                 },\n261:             samples: vk::SampleCountFlags::TYPE_1,\n262:             range: vk::ImageSubresourceRange::default()\n263:                 .aspect_mask(aspect)\n264:                 .level_count(1)\n265:                 .layer_count(1),\n266:             clear,\n267:         };\n268:         // The stock factories carry a clear value and a null upload source. The\n269:         // actual writer consumes the clear metadata if its load operation does.\n270:         let image = unsafe {\n271:             OwnedAttachment::create_with_view_usage(instance, physical, device, spec, attachment)\n272:         }?;\n273:         let sampled = unsafe { OwnedImageView::create(&image, sampled) }?;\n274:         let storage = if writable {\n275:             Some(unsafe { OwnedImageView::create(&image, storage) }?)\n276:         } else {\n277:             None\n278:         };\n279:         Ok(Arc::new(NativeRoot {\n280:             sampled,\n281:             storage,\n282:             image,\n283:         }))"
+        },
+        {
+          "first": 355,
+          "last": 363,
+          "text": "355:             Recipe {\n356:                 slot: *DEPTH,\n357:                 extent: full,\n358:                 format: 0x28,\n359:                 options: if equal { 0 } else { 0x10 },\n360:                 last_pass: 0xae,\n361:             },\n362:             Recipe {\n363:                 slot: *REDUCED_COLOR_0,"
+        },
+        {
+          "first": 390,
+          "last": 398,
+          "text": "390:             let (sampled_alias, depth_alias) = match recipe.slot {\n391:                 value if value == *MAIN_COLOR => (\n392:                     unsafe { view_matches(base, *MAIN_SAMPLED, backing) }?,\n393:                     false,\n394:                 ),\n395:                 value if value == *DEPTH => (\n396:                     unsafe { view_matches(base, *DEPTH_SAMPLED, backing) }?,\n397:                     unsafe { view_matches(base, *DEPTH_ATTACHMENT, backing) }?,\n398:                 ),"
+        },
+        {
+          "first": 452,
+          "last": 468,
+          "text": "452:         for (slot, next) in staged {\n453:             if let Some(next) = next {\n454:                 let key = (base, slot);\n455:                 if !roots.contains_key(&key) {\n456:                     unsafe {\n457:                         publish_transient_texture(\n458:                             image,\n459:                             next.stock.backing,\n460:                             FIRST_PASS,\n461:                             next.stock.last_pass,\n462:                             next.image(),\n463:                             next.views(),\n464:                             next.native.clone(),\n465:                         )?;\n466:                     }\n467:                 }\n468:                 roots.insert(key, next);"
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\startup_output.rs",
+      "bytes": 346183,
+      "sha256": "175d31368900e5cbaf6c848d1c3a6524ca1ffbb9d83f9849d8e2193a446e00f3",
+      "excerpts": [
+        {
+          "first": 2896,
+          "last": 2906,
+          "text": "2896: /// r290 (Option 1 for scene attachment 5, the reconstruction depth `[0BF1A428]`). Stock shape\n2897: /// (ELF, static): `042385FF call 01BC7E10` CreateColorTargetBacking (desc `[rbp-0E6h]`: format\n2898: /// 0x14, +0B = 1, +0D = 2; usage `r9d = 0x148` at 042385EF; existing = `[r15+8]` of the prior view)\n2899: /// returns the 96(+32)-byte backing, `04238636 call 01BCA250` BuildDepthTargetView over it returns\n2900: /// the 168-byte depth view record that `0423866A` publishes to `[0BF1A428]`. Both calls reach the\n2901: /// texfamily owner by their arguments (native D32S8 image, embedded sampled record at\n2902: /// backing+0x60 = `[backing+0x28]`, depth attachment record). This adopts the returned view record\n2903: /// at the return cut `0423863B`: the record keys `SCENE_ATTACHMENTS[5]`; the attachment view is the\n2904: /// record's texfamily view, the sample view the backing's embedded sampled record's view, and the\n2905: /// lease is the texfamily native image. A record texfamily does not know (stock declined) is\n2906: /// logged once and stock continues without a native owner."
+        },
+        {
+          "first": 2914,
+          "last": 2937,
+          "text": "2914:     use crate::startup_prim_texfamily::{Role, resolve_view};\n2915:     let base = image.addr();\n2916:     let Some((role, view, native, range)) = resolve_view(base, record) else {\n2917:         sv_core::startup_guard_log::observe_once(\"scene depth attachment 5 record without texfamily view\", record as u64, || format!(\n2918:             \"SkylineVice scene attachment {site:#x}: 01BCA250 record {record:#x} has no native texfamily view; stock continues without a native owner\"));\n2919:         return Ok(record);\n2920:     };\n2921:     ensure!(role == Role::DepthAttachment && range.aspect_mask.contains(vk::ImageAspectFlags::DEPTH),\n2922:         \"scene depth record {record:#x}: texfamily role {role:?} range {range:?} is not a depth attachment view\");\n2923:     // Engine record shape (01BCA250 / texfamily `target_view`): +8 = backing; the backing's\n2924:     // embedded sampled record is `[backing+0x28]` (01BC7E10 usage bit 8, flags word 0x0014).\n2925:     let backing = unsafe { (record as *const usize).add(1).read_unaligned() };\n2926:     let sampled = if backing == 0 { 0 } else { unsafe { ((backing + 0x28) as *const usize).read_unaligned() } };\n2927:     let (sample_role, sample_view, sample_image, sample_range) = resolve_view(base, sampled).with_context(|| format!(\n2928:         \"scene depth record {record:#x}: backing {backing:#x} embedded sampled record {sampled:#x} has no native texfamily view\"))?;\n2929:     ensure!(\n2930:         sample_role == Role::Sampled && sample_image.image == native.image\n2931:             && sample_range.aspect_mask == vk::ImageAspectFlags::DEPTH && identity_mapping(native.swizzle)\n2932:             && sample_view != vk::ImageView::null(),\n2933:         \"scene depth record {record:#x}: sampled record {sampled:#x} role {sample_role:?} image {:?} range {sample_range:?} \\\n2934:          is not the plain depth-aspect identity view of image {:?}\", sample_image.image, native.image\n2935:     );\n2936:     let desc = scene_keyed_desc(5, format, usage, option, options, native.extent)?;\n2937:     let spec = scene_keyed_spec(desc, native.format, native.usage, native.layers, native.mips)?;"
+        },
+        {
+          "first": 2954,
+          "last": 2959,
+          "text": "2954:     }\n2955:     let keep: Arc<dyn Send + Sync> = native;\n2956:     let target = SceneAttachment::from_record(crate::startup_targets::RecordSceneAttachment {\n2957:         record, image: handle, view, sample_view, spec, keep,\n2958:     });\n2959:     owners[5] = Some(PublishedSceneAttachment::new(generation, fields, target));"
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\sv-shader\\src\\mem\\spirv.rs",
+      "bytes": 69267,
+      "sha256": "3b5619c40314f336ff4ed16590a20519c2d6eeb7c781e0528f3005fbdabd55ac",
+      "excerpts": [
+        {
+          "first": 332,
+          "last": 375,
+          "text": "332:                 DescKind::StorageImage { dim, arrayed, comp } => {\n333:                     let ct = comp_ty(&cx.b, *comp);\n334:                     // Storage access to a cube goes through a 2D-array view (face / slice = array layer).\n335:                     let (sd, sa) = if *dim == ApiDim::Cube { (ApiDim::D2, true) } else { (*dim, *arrayed) };\n336:                     let atomic = atomic_images.contains(&n);\n337:                     let format = match cx.reflection_options.storage_formats.get(&binding.origin.key()) {\n338:                         Some(crate::reflect::StorageImageFormat::Rg32Uint) => {\n339:                             ensure!(!atomic && *comp == Comp::Uint, \"Rg32ui requires a non-atomic unsigned storage image\");\n340:                             cx.b.capability(49); // StorageImageExtendedFormats (SPIR-V)\n341:                             35 // Rg32ui (SPIR-V Image Format)\n342:                         }\n343:                         Some(crate::reflect::StorageImageFormat::R16Uint) => {\n344:                             ensure!(desc.dynamic && !atomic && *comp == Comp::Uint, \"R16ui storage array requires an unsigned, non-atomic descriptor table\");\n345:                             cx.b.capability(49); // StorageImageExtendedFormats\n346:                             38 // R16ui\n347:                         }\n348:                         None if atomic => 33, // R32ui (SPIR-V Image Format)\n349:                         None => {\n350:                             cx.b.capability(cap::STORAGE_IMAGE_READ_WITHOUT_FORMAT);\n351:                             cx.b.capability(cap::STORAGE_IMAGE_WRITE_WITHOUT_FORMAT);\n352:                             0\n353:                         }\n354:                     };\n355:                     let ty = cx.b.image(ct, spv_dim(sd), 0, sa, false, 2, format);\n356:                     if sd == ApiDim::D1 {\n357:                         cx.b.capability(cap::IMAGE_1D);\n358:                     }\n359:                     cx.b.capability(cap::IMAGE_QUERY);\n360:                     let (slot, var) = if desc.dynamic {\n361:                         ensure!(format == 38, \"runtime storage image array needs an R16ui format proof\");\n362:                         let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, binding.writable);\n363:                         image_counts.insert(n, slot);\n364:                         (slot, var)\n365:                     } else {\n366:                         cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty))\n367:                     };\n368:                     if atomic {\n369:                         cx.descriptors[slot as usize].detail = BindingDetail::AtomicImageR32Uint;\n370:                     }\n371:                     if cx.b.has_capability(crate::interlock::PIXEL_CAP) {\n372:                         // GLSL450 memory model: interlock ordering must also make UAV writes visible.\n373:                         cx.b.decorate(var, 23, &[]); // Coherent\n374:                     }\n375:                     images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic, single_r16: format == 38, cube_faces: false });"
+        },
+        {
+          "first": 1103,
+          "last": 1147,
+          "text": "1103:     /// Typed texel write of the `dmask` channels; the other channels keep their value (read-modify-write for a\n1104:     /// partial mask, as the hardware masks channels). Out-of-range lanes drop the store.\n1105:     fn img_store(&mut self, req: &ImageReq<u32>, img: &ImgVar, mip: bool) -> Result<Vec<u32>> {\n1106:         let dmask = req.inst.dmask;\n1107:         ensure!(dmask != 0, \"image_store with an empty dmask\");\n1108:         ensure!(img.storage, \"image_store through a descriptor that reflection did not classify as a storage image\");\n1109:         ensure!(!mip, \"image_store_mip through a storage-image descriptor (a storage view has one mip level)\");\n1110:         ensure!(req.data.len() == dmask.count_ones() as usize, \"image_store data/dmask mismatch\");\n1111:         let coords = self.int_coords(req)?;\n1112:         let n = coords.len();\n1113:         let tu = self.cx.b.t_u32;\n1114:         let uv = self.uvec_ty(n);\n1115:         let cvec = self.construct(tu, &coords);\n1116:         let comp = img.comp;\n1117:         let (im, live) = self.image_operand(req, img)?;\n1118:         let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, uv, &[im]);\n1119:         let ok = self.in_bounds(&coords, size);\n1120:         let active = self.and_bool(req.pred, live);\n1121:         let go = self.and_bool(active, ok);\n1122:         let ct = comp_ty(&self.cx.b, comp);\n1123:         let vt = self.cx.b.vec(ct, 4);\n1124:         let data = req.data.clone();\n1125:         let _: Result<()> = self.cx.b.guarded(go, |b| {\n1126:             // R16ui has no other channels to preserve: never manufacture a read dependency.\n1127:             if img.single_r16 {\n1128:                 let zero = b.ku(0);\n1129:                 let texel = b.emit(op::COMPOSITE_CONSTRUCT, vt, &[data[0], zero, zero, zero]);\n1130:                 b.emit_void(op::IMAGE_WRITE, &[im, cvec, texel]);\n1131:                 return Ok(());\n1132:             }\n1133:             let old = if dmask == 0xf { None } else { Some(b.emit(op::IMAGE_READ, vt, &[im, cvec])) };\n1134:             let mut next = 0;\n1135:             let mut comps = vec![];\n1136:             for c in 0..4u32 {\n1137:                 if dmask >> c & 1 == 1 {\n1138:                     comps.push(to_comp(b, comp, data[next]));\n1139:                     next += 1;\n1140:                 } else {\n1141:                     comps.push(b.emit(op::COMPOSITE_EXTRACT, ct, &[old.expect(\"partial mask reads the texel\"), c]));\n1142:                 }\n1143:             }\n1144:             let texel = b.emit(op::COMPOSITE_CONSTRUCT, vt, &comps);\n1145:             b.emit_void(op::IMAGE_WRITE, &[im, cvec, texel]);\n1146:             Ok(())\n1147:         });"
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\sv-shader\\src\\reflect.rs",
+      "bytes": 113931,
+      "sha256": "232f14e8d9c8e061a897a3e38ea99f8b75ad67e8aa0599ee3300bf458f5215eb",
+      "excerpts": [
+        {
+          "first": 871,
+          "last": 887,
+          "text": "871: /// Engine-witnessed storage view formats which do not need formatless access.\n872: #[derive(Clone, Copy, Debug, PartialEq, Eq)]\n873: pub enum StorageImageFormat {\n874:     Rg32Uint,\n875:     R16Uint,\n876: }\n877: \n878: #[derive(Clone, Debug, Default)]\n879: pub struct ReflectOptions {\n880:     /// Read-only constant buffers read only by `s_buffer_load` become uniform buffers instead of\n881:     /// read-only storage buffers (off by default: engine views have no 64 KiB range guarantee).\n882:     pub prefer_uniform: bool,\n883:     /// Numeric class of a storage/sampled image or texel buffer where the instruction stream does not say\n884:     /// (loads/stores), keyed by `Origin::key()`.\n885:     pub comp_hints: BTreeMap<String, Comp>,\n886:     /// Storage-only SPIR-V image formats keyed by `Origin::key()`.\n887:     pub storage_formats: BTreeMap<String, StorageImageFormat>,"
+        },
+        {
+          "first": 1823,
+          "last": 1839,
+          "text": "1823: impl SamplerDesc {\n1824:     pub fn from_words(w: [u32; 4]) -> Self {\n1825:         Self {\n1826:             clamp: [(w[0] & 7) as u8, ((w[0] >> 3) & 7) as u8, ((w[0] >> 6) & 7) as u8],\n1827:             max_aniso_ratio: ((w[0] >> 9) & 7) as u8,\n1828:             depth_compare_func: ((w[0] >> 12) & 7) as u8,\n1829:             force_unnormalized: (w[0] >> 15) & 1 == 1,\n1830:             filter_mode: ((w[0] >> 29) & 3) as u8,\n1831:             min_lod: (w[1] & 0xfff) as u16,\n1832:             max_lod: ((w[1] >> 12) & 0xfff) as u16,\n1833:             lod_bias: (w[2] & 0x3fff) as u16,\n1834:             xy_mag_filter: ((w[2] >> 20) & 3) as u8,\n1835:             xy_min_filter: ((w[2] >> 22) & 3) as u8,\n1836:             z_filter: ((w[2] >> 24) & 3) as u8,\n1837:             mip_filter: ((w[2] >> 26) & 3) as u8,\n1838:             border_color_type: ((w[3] >> 30) & 3) as u8,\n1839:             border_known: true,"
+        },
+        {
+          "first": 1843,
+          "last": 1859,
+          "text": "1843:     pub fn params(&self, integer_border: bool, unnormalized_from_instruction: bool) -> SamplerParams {\n1844:         let mut approximate = false;\n1845:         let mut addr = |c: u8| match c {\n1846:             0 => 0,\n1847:             1 => 1,\n1848:             2 => 2,\n1849:             3 => 4,\n1850:             4 | 6 => {\n1851:                 approximate |= c == 4;\n1852:                 3\n1853:             }\n1854:             _ => {\n1855:                 approximate = true;\n1856:                 4\n1857:             }\n1858:         };\n1859:         let address = [addr(self.clamp[0]), addr(self.clamp[1]), addr(self.clamp[2])];"
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\sv-vkcore\\src\\vk_targets.rs",
+      "bytes": 9223,
+      "sha256": "bd91d72b7a8a359e1ccfc48f44b6b29e072b8aa54c7c3b422574d75207e08e11",
+      "excerpts": [
+        {
+          "first": 28,
+          "last": 35,
+          "text": "28: #[derive(Clone, Copy)]\n29: pub struct AttachmentSpec {\n30:     pub extent: vk::Extent2D,\n31:     pub format: vk::Format,\n32:     pub usage: vk::ImageUsageFlags,\n33:     pub samples: vk::SampleCountFlags,\n34:     pub range: vk::ImageSubresourceRange,\n35:     pub clear: StartupClear,"
+        },
+        {
+          "first": 96,
+          "last": 123,
+          "text": "96:     pub unsafe fn create_with_view_usage(\n97:         instance: &Instance,\n98:         physical: vk::PhysicalDevice,\n99:         device: &Device,\n100:         spec: AttachmentSpec,\n101:         view_usage: vk::ImageUsageFlags,\n102:     ) -> Result<Self> {\n103:         unsafe {\n104:             let properties = instance\n105:                 .get_physical_device_image_format_properties(\n106:                     physical,\n107:                     spec.format,\n108:                     vk::ImageType::TYPE_2D,\n109:                     vk::ImageTiling::OPTIMAL,\n110:                     spec.usage,\n111:                     vk::ImageCreateFlags::empty(),\n112:                 )\n113:                 .context(\"query Vulkan attachment format support\")?;\n114:             Self::allocate(\n115:                 instance,\n116:                 physical,\n117:                 device,\n118:                 spec,\n119:                 view_usage,\n120:                 &spec.image_info(),\n121:                 properties,\n122:             )\n123:         }"
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\sv-vkcore\\src\\vk_formats.rs",
+      "bytes": 28871,
+      "sha256": "8f0b2279d5fc36380cebd2d11b4494c038d72018edc7d9318eb991568abab354",
+      "excerpts": [
+        {
+          "first": 268,
+          "last": 276,
+          "text": "268:     use vk::{Format as F, ImageAspectFlags as A};\n269:     let (format, bytes) = match code {\n270:         // Vulkan registry blockSize is five (D32 plus S8); padding and\n271:         // actual tiling/allocation are implementation-defined.\n272:         0x14 => (F::D32_SFLOAT_S8_UINT, 5),\n273:         0x28 => (F::D32_SFLOAT, 4),\n274:         0x37 => (F::D16_UNORM, 2),\n275:         // 002566E4/F1 chooses depth type 1, 0025673C..4D\n276:         // enables the S8 plane; 08F25BFB samples that plane as UINT."
+        }
+      ]
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_c31c3a1a\\target\\post-diagnosis\\in-complete\\40000-5-935-db0928cbb39a1194.sga",
+      "bytes": 768,
+      "sha256": "3cee6d79877df50dd166ab6d072db77b9b810a79c54c81a4b712219f80a0206b"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_c31c3a1a\\target\\post-diagnosis\\lower-complete\\spv\\40000-CS-935-db0928cbb39a1194.spv",
+      "bytes": 11560,
+      "sha256": "b5b47994eb1a47132d16cc39911f20fa38f44752fd413acac51c24a8c4207026"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\post\\native_post\\output_initialization_evidence\\depth_resolve.vert",
+      "bytes": 224,
+      "sha256": "deef5c40ccce7acc991a532d896ef0ce6955bb082ef602c2e749c7b53b5b9683"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_b326b207\\crates\\skylinevice-arena-host\\src\\post\\native_post\\output_initialization_evidence\\depth_resolve.frag",
+      "bytes": 388,
+      "sha256": "f2310e2df6f71106654d23caad0aec6c29f00fe339a463bb673c294c91507d5c"
+    }
+  ],
+  "elf": [
+    {
+      "name": "depth_selected",
+      "start": "0384AE66",
+      "end": "0384B542",
+      "sha256": "846b020f163721d503dbc217eb8266a635eacc7ff5ebe062802fdeabca2cd760",
+      "instructions": 366
+    },
+    {
+      "name": "depth_publish_dependency",
+      "start": "0384B542",
+      "end": "0384B602",
+      "sha256": "a337bcd69cc0f55eded7f110addb92e05b3102960d7c385f7c4857fb6b8911f2",
+      "instructions": 43
+    },
+    {
+      "name": "post_dispatch_flush",
+      "start": "0384B99A",
+      "end": "0384B9C8",
+      "sha256": "497684f49d14966a611461d66fa5eee9fe58ba2d960955d5c04715b6cd5a1ea1",
+      "instructions": 12
+    },
+    {
+      "name": "destination_creator",
+      "start": "03FD140C",
+      "end": "03FD15C1",
+      "sha256": "7c56c0e4fcf333cb34ff077ac6b41af22f4c291022daec1a207040b7206bdcb8",
+      "instructions": 92
+    },
+    {
+      "name": "destination_depth_flag",
+      "start": "03FD1862",
+      "end": "03FD186B",
+      "sha256": "d4bc58911aab84fb8081355b833705de8c4079955bc8bfcf004b307755b99bbf",
+      "instructions": 2
+    },
+    {
+      "name": "source_creator",
+      "start": "042385EF",
+      "end": "04238671",
+      "sha256": "11cec1380e020af06795b234be7af25443fc425c3cde6adba7779ed016f4152f",
+      "instructions": 30
+    },
+    {
+      "name": "extent_minimum_init",
+      "start": "03838AB2",
+      "end": "03838AC4",
+      "sha256": "fa6d84ccfd5a7cb63852d1abee887714131fda458a1b98e56814d5299b7a8592",
+      "instructions": 2
+    }
+  ],
+  "tests_executed": false,
+  "gpu_title_executed": false,
+  "literals": {
+    "extent_minimum": {
+      "va": "09D1B78E",
+      "u16": 1
+    },
+    "depth_alias_request_seed": {
+      "va": "09AB0C60",
+      "dwords": [
+        2,
+        0,
+        15,
+        0
+      ]
+    },
+    "depth_flag_side_branch": "03FD1586 -> 03FD1862 sets request byte0x18 to1 ->03FD15AD"
+  },
+  "shader": {
+    "manifest_row": {
+      "key": "db0928cbb39a1194",
+      "family": "5",
+      "ordinal": "935",
+      "program": "postfx:CS_DepthUpscale_d5697a0e_Wrapped",
+      "effect": "postfx",
+      "code_len": "448",
+      "code_fnv": "5b0b4e42414ee155",
+      "archive_offset": "0x40000",
+      "blob": "40000-5-935-db0928cbb39a1194.sga",
+      "vertex_ordinal": "",
+      "vertex_blob": ""
+    },
+    "sga_sha256": "3cee6d79877df50dd166ab6d072db77b9b810a79c54c81a4b712219f80a0206b",
+    "code_sha256": "c4196458c23185ccdcd439f0b030ca72bfdf30778ea89b970c3b04468b7cef9b",
+    "reachable_end": "000A0",
+    "gather_pc": "0007C",
+    "store_pc": "00094",
+    "store_dmask": 1,
+    "store_address_first_vgpr": 4,
+    "store_data_vgpr": 0,
+    "store_first_sgpr": 8,
+    "original_destination_loads": 0
+  },
+  "original_lower_report": [
+    {
+      "key": "db0928cbb39a1194",
+      "stage": "CS",
+      "ordinal": "935",
+      "program": "postfx:CS_DepthUpscale_d5697a0e_Wrapped",
+      "effect": "postfx",
+      "code_len": "448",
+      "n_ins": "32",
+      "decode": "pass",
+      "lower": "pass",
+      "spv_bytes": "11560",
+      "spv_check": "pass",
+      "spirv_val": "pass",
+      "interp": "-",
+      "interp_retired": "-",
+      "first_gap": "-",
+      "workgroup": "8x8x1",
+      "reflection": "push=4d; in=0; out=0; descriptors=[0:0:StorageBuffer:USER[2][0x40]+0x0,0:1:SampledImage { dim: D2, arrayed: false, ms: false, comp: Float }:USER[2]+0x0,0:2:StorageImage { dim: D2, arrayed: false, comp: Float }:USER[2]+0x20,0:3:Sampler { static_words: Some([146, 16773120, 83886080, 0]) }:USER[65535][0xffffffff]+0x0]",
+      "archive_offset": "0x40000"
+    }
+  ],
+  "diagnostic_delta": {
+    "original_sha256": "b5b47994eb1a47132d16cc39911f20fa38f44752fd413acac51c24a8c4207026",
+    "candidate_sha256": "0bb0feeee5ec13f6790c1046405cdca4fdae611f5ced2a52e589ce6aae356865",
+    "production_transformer_changed": false,
+    "original_image_reads": 1,
+    "candidate_image_reads": 0,
+    "image_writes": 1,
+    "removed_extracts": [
+      1,
+      2,
+      3
+    ],
+    "format": "Unknown -> R32f",
+    "unchanged": "all instructions except typed image declaration, dead-channel construction, preservation read/extracts, formatless capabilities and new float zero constant",
+    "spirv_val": "pass",
+    "vert_module_sha256": "d0c68b816ca9453d8a80fbea713114ffa7ceee215dfa45aa462cdbf3d956a034",
+    "frag_module_sha256": "cea4b7b0ff7cb4ba4a921f0f0ac23f59786c657add61620310b44bc03cc445fe",
+    "fragment_access": "one mip0 OpImageFetch, extract X, write FragDepth; no discard/sample/destination-read/early-tests"
+  }
+}
