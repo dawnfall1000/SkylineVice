@@ -33,6 +33,7 @@ statically).
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 import sys
 from pathlib import Path
@@ -43,7 +44,8 @@ sys.path.insert(0, str(ROOT / "tools/census"))
 
 import capstone
 from capstone import x86_const as CX
-from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_HOOK_MEM_WRITE
+from unicorn import (Uc, UcError, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_HOOK_MEM_WRITE,
+                     UC_HOOK_MEM_READ)
 import unicorn.x86_const as x
 
 from installers.prim import attach_ps5_slot_ref_continuations as srf
@@ -59,10 +61,15 @@ STACK_SIZE = 0x10000
 CTX = 0x6_0000_0000
 CTX_SIZE = 0x20000
 FILL = 0x3_0000_1000  # value every on-demand data qword holds (a mapped address itself)
+TLS = 0x7_0000_1000  # fs base: [fs:0] = TLS, [TLS-0x28] = the renderer context (stock TLS shape)
 SLOT = 5
+# Post-rejoin horizon: at least POST_MIN instructions and through the first context access,
+# never more than POST_MAX (calls into callees count).
+POST_MIN, POST_MAX = 32, 160
 GPRS = ("rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")
 CALLEE = ("rbx", "rbp", "r12", "r13", "r14", "r15")
-NAMED = {0x03182B5E: "decal C0 03182B50", 0x002EC63A: "mixed C3 002EC62C", 0x02600392: "inline C0 0260038D",
+NAMED = {0x02601B84: "post-rejoin stores 02601B76", 0x03186FCA: "decal continues into t_4d7717fa 03186FBC",
+         0x03182B5E: "decal C0 03182B50", 0x002EC63A: "mixed C3 002EC62C", 0x02600392: "inline C0 0260038D",
          0x0249A356: "inline C3 0249A351", 0x0196DB02: "backward camera rejoin 0196DAF4", 0x062AFA63: "flags 062AFA51"}
 
 
@@ -157,8 +164,20 @@ class Run:
         u.mem_write(STUB, b"\xc3" * 0x200)
         if ctx_live:
             u.mem_map(CTX, CTX_SIZE)  # zeroed: no old refs, pending words to be cleared
+        u.mem_map(TLS - 0x1000, 0x2000)
+        u.mem_write(TLS, struct.pack("<Q", TLS))
+        u.mem_write(TLS - 0x28, struct.pack("<Q", CTX if ctx_live else 0))
+        u.reg_write(x.UC_X86_REG_FS_BASE, TLS)
+        self.ctx_reads = 0     # context accesses (read or write) since the post phase started
+        self.trace = None      # post phase: executed addresses
+        self.post_stop = None  # post phase stop predicate
+        # Low-page accesses: the reference maps them (null globals of the ELF view, environment),
+        # recording (rip, address); the null arm may touch exactly those, anything else faults.
+        self.low = None        # None: every low access faults; "map": map and record; set: allowed
+        self.low_hits = set()
         u.hook_add(UC_HOOK_MEM_UNMAPPED, self._unmapped)
         u.hook_add(UC_HOOK_MEM_WRITE, self._write)
+        u.hook_add(UC_HOOK_MEM_READ, self._read)
         u.hook_add(UC_HOOK_CODE, self._code)
 
     def _map(self, page):
@@ -173,8 +192,15 @@ class Run:
 
     def _unmapped(self, uc, access, address, size, value, _):
         if address < 0x10_0000:
-            self.fault = address
-            return False
+            key = (uc.reg_read(x.UC_X86_REG_RIP), address)
+            if self.low == "map":
+                self.low_hits.add(key)
+            elif not (isinstance(self.low, set) and key in self.low):
+                self.fault = address
+                return False
+            for page in range(address & ~0xFFF, address + size, 0x1000):
+                self._map(page)
+            return True
         for page in range(address & ~0xFFF, address + size, 0x1000):
             self._map(page)
         return True
@@ -182,9 +208,21 @@ class Run:
     def _write(self, uc, access, address, size, value, _):
         if not STACK <= address < STACK + STACK_SIZE:
             self.writes.append((address, size, value & ((1 << (8 * size)) - 1)))
+        if CTX <= address < CTX + 0x100000:
+            self.ctx_reads += 1
+
+    def _read(self, uc, access, address, size, value, _):
+        if CTX <= address < CTX + 0x100000:
+            self.ctx_reads += 1
 
     def _code(self, uc, address, size, _):
-        if address == self.stop:
+        if self.trace is not None:
+            if self.post_stop(self, address):
+                self.ended = address
+                uc.emu_stop()
+                return
+            self.trace.append(address)
+        elif address == self.stop:
             self.ended = address
             uc.emu_stop()
             return
@@ -229,6 +267,19 @@ class Run:
             self.error = None
         self.final = {n: u.reg_read(reg(n)) for n in GPRS + ("rsp",)}
         self.final["eflags"] = u.reg_read(x.UC_X86_REG_EFLAGS)
+        return self
+
+    def follow(self, stop):
+        """Post phase: continue from the rejoin (where `go` stopped) until `stop(run, address)`
+        is true before executing `address`, a fault, or POST_MAX + 1 instructions."""
+        self.trace, self.post_stop, self.ctx_reads, self.ended = [], stop, 0, None
+        start = self.u.reg_read(x.UC_X86_REG_RIP)
+        try:
+            self.u.emu_start(start, 0, count=POST_MAX + 1)
+        except UcError as error:
+            self.error = error
+        else:
+            self.error = None
         return self
 
 
@@ -327,6 +378,79 @@ def check_row(image: Image, row, md) -> list[str]:
         mask = 0x8D5  # CF PF AF ZF SF OF
         if (null.final["eflags"] ^ ref.final["eflags"]) & mask:
             problems.append(f"flags {null.final['eflags']:#x} != stock {ref.final['eflags']:#x}")
+    if not problems:
+        problems += check_post(row, ref, live, null)
+    return problems
+
+
+# site -> (kind, instruction VA, null-page address, steps past the rejoin, null-arm trace).
+# kind "null-ctx": the null arm touched the null page; "diverged": it did not reach the
+# reference end (VA = that end).
+POST: dict[int, tuple] = {}
+POST_INVENTORY = ROOT / "docs/engine/boundary-coverage/slot-ref-post-rejoin.tsv"
+
+
+def _in_code(address: int) -> bool:
+    """Text of the image, the scene code (thunks) or an export stub."""
+    return (IMAGE + PE <= address < IMAGE + PE + gen.TEXT_SIZE or IMAGE + SCENE_RVA <= address < IMAGE + IAT_RVA
+            or address in (STUB, STUB + 0x100))
+
+
+def foreign_cuts(row) -> set[int]:
+    """Absolute addresses where another card's cut owns the continuation (row note
+    `continues into <card> cut <VA>`): the post phase ends there in every run."""
+    return {IMAGE + PE + int(va, 16) for va in re.findall(r"continues into \S+ cut ([0-9A-F]{8})", row["note"])}
+
+
+def check_post(row, ref: Run, live: Run, null: Run) -> list[str]:
+    """Past the rejoin: the reference runs at least POST_MIN instructions and through its first
+    context access (capped at POST_MAX, ending early where the code leaves the image or reaches a
+    foreign cut). The live arm must end at the same address with the same non-stack writes; the
+    null arm must end there too without touching the null page or writing the context."""
+    foreign = foreign_cuts(row)
+
+    def ref_stop(run, address):
+        n = len(run.trace)
+        return (not _in_code(address) or address in foreign or n >= POST_MAX
+                or (n >= POST_MIN and run.ctx_reads > 0))
+
+    ref.low = "map"
+    ref.follow(ref_stop)
+    if ref.ended is not None:
+        end, seen = ref.ended, ref.trace.count(ref.ended)
+    elif ref.trace:
+        # The environment ends the reference (an instruction Unicorn cannot run): every run stops
+        # before that instruction.
+        end = ref.trace[-1]
+        seen = ref.trace.count(end) - 1
+    else:
+        return [f"post: reference cannot run at the rejoin ({ref.error})"]
+
+    def same_end(run, address):
+        return address == end and run.trace.count(end) == seen
+
+    def where(address):
+        return f"{address - IMAGE - PE:08X}" if IMAGE + PE <= address < IMAGE + SCENE_RVA else f"{address:#x}"
+
+    problems = []
+    live.low = ref.low_hits
+    live.follow(same_end)
+    if live.ended != end:
+        problems.append(f"post: live arm did not reach {where(end)} ({live.error})")
+    elif live.writes != ref.writes:
+        problems.append("post: live memory writes differ from stock past the rejoin")
+    null.low = ref.low_hits
+    null.follow(same_end)
+    if null.fault is not None:
+        last = null.trace[-1] if null.trace else 0
+        POST[row["site"]] = ("null-ctx", last - IMAGE - PE, null.fault, len(null.trace), list(null.trace))
+        problems.append(f"post: null arm touched the null context at {null.fault:#x} (instruction {where(last)}) "
+                        f"{len(null.trace)} instructions past the rejoin")
+    elif null.ended != end:
+        POST[row["site"]] = ("diverged", end - IMAGE - PE, None, len(null.trace), list(null.trace))
+        problems.append(f"post: null arm did not reach {where(end)} ({null.error}) after {len(null.trace)} instructions")
+    if any(CTX <= a < CTX + 0x100000 for a, _, _ in null.writes):
+        problems.append("post: null arm wrote the context past the rejoin")
     return problems
 
 
@@ -348,6 +472,72 @@ def check_relocations(image: Image, row, thunk_base: int, thunk_end: int, md) ->
                 if target(ins) != target(o):
                     problems.append(f"relocated {o.mnemonic} {o.op_str} at {va:08X} -> {target(ins):#x} != {target(o):#x}")
     return problems
+
+
+def check_post_mutation(elf: Elf, md, rows) -> int:
+    """Without the post-rejoin store cut, row 81 (02601B76) must fail past its rejoin at 02601BB6."""
+    saved = srf.POST_REJOIN_STORES
+    srf.POST_REJOIN_STORES = ()
+    try:
+        bare = Image(elf)
+        srf.install_slot_ref_continuations(bare.scene, SCENE_RVA, iat, bare.app_retarget, bare.read_instructions)
+    finally:
+        srf.POST_REJOIN_STORES = saved
+    row = next(r for r in rows if r["publisher_return"] == 0x02601B7B)
+    POST.pop(row["site"], None)
+    problems = check_row(bare, row, md)
+    got = POST.pop(row["site"], None)
+    assert got is not None and got[:3] == ("null-ctx", 0x02601BB6, 0x125D1), (problems, got and got[:4])
+    return 1
+
+
+def write_inventory(path: Path, rows, failures, a) -> None:
+    """Rows whose null arm reaches a null-context access past the rejoin, with the routing census
+    class and (given --armed) whether an armed patch lies on the stock path before it."""
+    routing = {}
+    for line in Path(a.routing).read_text(encoding="utf-8").splitlines():
+        c = line.split("|")
+        if len(c) > 5 and re.fullmatch(r" `[0-9A-F]{8}` ", c[1]):
+            routing[int(c[1].strip(" `"), 16)] = c[4].strip()
+    armed = base = None
+    if a.armed:
+        armed, base = PeFile(Path(a.armed)), PeFile(Path(a.baseline))
+    lines = ["publisher_call\tclass\tsite\trejoin\troute\tkind\tinsn\tctx_offset\tsteps\tarmed_path\tnote"]
+    for r in rows:
+        if r["site"] not in POST:
+            continue
+        kind, insn, offset, steps, trace = POST[r["site"]]
+        call = r["publisher_return"] - 5
+        on_path = "-"
+        if armed is not None:
+            # first instruction on the null arm's own path (ELF text) whose bytes the armed PE changed
+            hit = None
+            for at in trace:
+                rva = at - IMAGE
+                if PE <= rva < SCENE_RVA and armed.read(rva, 1) != base.read(rva, 1):
+                    hit = rva - PE
+                    break
+            on_path = f"patched {hit:08X}" if hit is not None else "unpatched"
+        off = "-" if offset is None else f"{offset:#x}"
+        lines.append(f"{call:08X}\t{r['class']}\t{r['site']:08X}\t{r['rejoin']:08X}\t{routing.get(r['publisher_return'], '-')}\t"
+                     f"{kind}\t{insn:08X}\t{off}\t{steps}\t{on_path}\t{r['note']}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote {path} ({len(lines) - 1} rows)")
+
+
+class PeFile:
+    def __init__(self, path: Path):
+        b = self.b = path.read_bytes()
+        pe, = struct.unpack_from("<I", b, 0x3C)
+        n, = struct.unpack_from("<H", b, pe + 6)
+        opt, = struct.unpack_from("<H", b, pe + 20)
+        self.secs = [struct.unpack_from("<IIII", b, pe + 24 + opt + 40 * k + 8) for k in range(n)]
+
+    def read(self, rva: int, size: int) -> bytes:
+        for vs, va, rs, ro in self.secs:
+            if va <= rva < va + max(vs, rs):
+                return self.b[ro + rva - va:ro + rva - va + size]
+        return b""
 
 
 def check_leaves(image: Image, leaf_bases) -> int:
@@ -380,6 +570,13 @@ def main():
     p.add_argument("--elf", default="D:/SkylineVice/_decomp/ps5-retail/eboot.elf")
     p.add_argument("--funcs", default=str(gen.DEFAULT_FUNCS))
     p.add_argument("--rows", type=int, default=0, help="only the first N rows (+ the named ones)")
+    p.add_argument("--inventory", help="write the post-rejoin null-context touches as TSV")
+    p.add_argument("--known-open", nargs="?", const=str(POST_INVENTORY),
+                   help="regression mode: post-rejoin touches listed (same site, kind, instruction) in this "
+                        "inventory are reported as open, not failed; anything else still fails")
+    p.add_argument("--routing", default=str(ROOT / "docs/engine/boundary-coverage/contracts/transient-constants-routing.md"))
+    p.add_argument("--armed", help="armed PE: mark rows whose post-rejoin path crosses a patched byte")
+    p.add_argument("--baseline", default="D:/SkylineVice/target/ps5-boot-current/retail.exe")
     a = p.parse_args()
     elf_path = Path(a.elf)
     # 1. inventory
@@ -421,14 +618,33 @@ def main():
             failures[r["site"]] = problems
         if r["site"] in NAMED:
             print(f"{'FAIL' if problems else 'ok  '} {NAMED[r['site']]}: window {r['site']:08X} -> rejoin {r['rejoin']:08X}")
+    leaf_cases = check_leaves(image, leaf_bases)
+    mutations = check_post_mutation(elf, md, rows)
+    if a.inventory:
+        write_inventory(Path(a.inventory), rows, failures, a)
+    open_rows = {}
+    if a.known_open:
+        known = {}
+        for line in Path(a.known_open).read_text(encoding="utf-8").splitlines()[1:]:
+            c = line.split("\t")
+            known[int(c[2], 16)] = (c[5], int(c[6], 16))
+        for site in list(failures):
+            got = POST.get(site)
+            if (got is not None and known.get(site) == (got[0], got[1])
+                    and all(p.startswith("post: null arm") for p in failures[site])):
+                open_rows[site] = failures.pop(site)
+        print(f"{len(open_rows)} known open post-rejoin rows ({a.known_open}); "
+              f"{len(set(known) - set(open_rows) - set(failures))} listed rows now pass past the rejoin")
     for site, problems in sorted(failures.items()):
         print(f"FAIL {site:08X}: " + "; ".join(problems[:4]))
-    leaf_cases = check_leaves(image, leaf_bases)
     if failures:
+        post = sum(1 for s in failures if s in POST)
+        print(f"{post} windows reach a null-context access past the rejoin")
         print(f"{len(failures)} of {len(selected)} windows failed")
         return 1
-    print(f"PASS: inventory 331 rows (TSV current), {len(selected)} windows x (stock reference, live arm, null arm through the rejoin), "
-          f"{leaf_cases} leaf entry cases")
+    print(f"PASS: inventory 331 rows (TSV current), {len(selected)} windows x (stock reference, live arm, null arm through the rejoin "
+          f"and at least {POST_MIN} instructions / the next context access past it), {leaf_cases} leaf entry cases, "
+          f"{mutations} post-rejoin mutation" + (f"; {len(open_rows)} rows OPEN past the rejoin (known inventory)" if open_rows else ""))
     return 0
 
 

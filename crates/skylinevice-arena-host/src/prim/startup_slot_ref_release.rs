@@ -37,6 +37,19 @@
 //! unpaired receipt never clears an unrelated bank. A nonzero legacy ref with a null context is a
 //! ref no native owner minted: named stop.
 //!
+//! # Receipt identity (t_e36e5291, review of 1d09536c finding 3)
+//!
+//! * A receipt that carries `Some(publisher_return)` matches only the continuation of that
+//!   return. `None` is accepted only from the legacy CN-A null arm (class 3; its entry cut does
+//!   not forward the return yet, t_acf60ba0) and matches class-3 continuations only;
+//!   [`receipt`] refuses `None` for any other class.
+//! * A generation mismatch on the receipt's tables clears nothing
+//!   ([`SlotRefFinal::KeptOtherPublish`], logged once).
+//! * Job-services (deferred CN-G) publications: the publish op records the receipt when the
+//!   job applies the upload at drain ([`applied`]); a failed upload cancels it ([`cancel`]). The
+//!   continuation queues its clear behind the publish (FIFO, same thread) and consumes the
+//!   receipt at drain ([`clear_at_drain`]); without an applied receipt the clear is cancelled.
+//!
 //! The leaf entries themselves ([`skylinevice_slot_ref_leaf_null`]) are reached with a null
 //! context only from a caller whose continuation is not lowered; returning would hand control to
 //! that caller's null-context store, so they stop by name, except at an individually proved
@@ -46,7 +59,7 @@
 use std::cell::RefCell;
 
 use anyhow::{Context, Result, bail, ensure};
-use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job};
+use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
 use sv_frame::recording_scope::{self as scope, Domain, RecordingScope};
 use sv_prim::bind_tables::{self, ContextKey, Route, SlotClass, SlotRefFinal, finalize_slot_ref};
 
@@ -69,7 +82,8 @@ pub(crate) const STANDALONE_RELEASES: &[u32] = &[];
 pub(crate) enum ReceiptOwner {
     /// Thread-local registry tables (`bind_tables::context`), e.g. a compute item of the scope.
     Registry { key: ContextKey, route: Route },
-    /// The running native job's `ArenaBindTables`; the continuation is queued after the
+    /// The running native job's `ArenaBindTables`: recorded by the publish op when the job
+    /// applies the upload at drain; consumed by the continuation's clear, queued after the
     /// publication (the job applies deferred operations in FIFO order).
     JobServices { route: Route },
 }
@@ -103,8 +117,9 @@ pub(crate) struct SlotRefReceipt {
     /// Slot index (`semantic >> 2`), what the continuation receives in `rsi`.
     pub slot: u16,
     pub publication: Publication,
-    /// ELF return VA of the publisher call (the expected continuation); `None` = the publisher
-    /// does not know its return address (the continuation then matches by scope/class/slot).
+    /// ELF return VA of the publisher call (the expected continuation). `None` only for the
+    /// legacy CN-A null arm (class 3, return not forwarded yet: t_acf60ba0), which then matches
+    /// class-3 continuations by scope/slot; every other receipt must carry the return.
     pub publisher_return: Option<u32>,
 }
 
@@ -115,10 +130,15 @@ thread_local! {
     static RECEIPTS: RefCell<Vec<SlotRefReceipt>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Record a publication's receipt (replaces an unconsumed one of the same class and slot).
+fn deferred(receipt: &SlotRefReceipt) -> bool {
+    matches!(receipt.owner, ReceiptOwner::JobServices { .. })
+}
+
+/// Record a publication's receipt (replaces an unconsumed one of the same class, slot and owner
+/// kind: an immediate registry receipt and an applied job-services one never replace each other).
 pub(crate) fn record(receipt: SlotRefReceipt) {
     RECEIPTS.with_borrow_mut(|all| {
-        all.retain(|r| (r.class, r.slot) != (receipt.class, receipt.slot));
+        all.retain(|r| (r.class, r.slot, deferred(r)) != (receipt.class, receipt.slot, deferred(&receipt)));
         if all.len() >= MAX_RECEIPTS {
             let dropped = all.remove(0);
             sv_core::startup_guard_log::observe_once("slot-ref receipt superseded", u64::from(dropped.slot), || {
@@ -146,11 +166,22 @@ enum Taken {
     None,
 }
 
-fn take(class: SlotClass, slot: u16, publisher_return: u32, current: Option<RecordingScope>) -> Taken {
+/// Whether `receipt` names the continuation returning to `publisher_return`: an exact return,
+/// or (legacy CN-A null arm only) no return on a class-3 receipt.
+fn same_site(receipt: &SlotRefReceipt, publisher_return: u32) -> bool {
+    match receipt.publisher_return {
+        Some(ret) => ret == publisher_return,
+        None => receipt.class == SlotClass::C3,
+    }
+}
+
+/// `at_drain` = the job's deferred queue is applying the continuation's clear: only applied
+/// job-services receipts are candidates; at the continuation call only immediate ones.
+fn take(class: SlotClass, slot: u16, publisher_return: u32, current: Option<RecordingScope>, at_drain: bool) -> Taken {
     RECEIPTS.with_borrow_mut(|all| {
-        let Some(at) = all.iter().rposition(|r| r.class == class && r.slot == slot) else { return Taken::None };
+        let Some(at) = all.iter().rposition(|r| r.class == class && r.slot == slot && deferred(r) == at_drain) else { return Taken::None };
         let r = all[at];
-        if r.publisher_return.is_some_and(|ret| ret != publisher_return) || !same_scope(r.scope, current) {
+        if !same_site(&r, publisher_return) || !same_scope(r.scope, current) {
             return Taken::Foreign(r);
         }
         all.remove(at);
@@ -158,34 +189,88 @@ fn take(class: SlotClass, slot: u16, publisher_return: u32, current: Option<Reco
     })
 }
 
-fn finalize(receipt: SlotRefReceipt) -> Result<()> {
-    let (class, slot, generation) = (receipt.class, usize::from(receipt.slot), receipt.publication.generation());
-    match receipt.owner {
-        ReceiptOwner::Registry { key, route } => {
-            let outcome = bind_tables::context::with_existing(key, |tables| finalize_slot_ref(tables, route, class, slot, generation))
-                .context("the publication's bind tables were retired before its continuation")??;
-            if outcome == SlotRefFinal::KeptPendingCpu {
-                sv_core::startup_guard_log::observe_once("slot-ref continuation kept pending CPU", ((class as u64) << 16) | slot as u64, || {
-                    format!("SkylineVice slot refs: {class:?} slot {slot} is a pending CPU binding; its pending length stays (owned-ring migration pending)")
-                });
-            }
-            Ok(())
+/// The job applied a deferred publication at drain: its receipt becomes consumable by the
+/// continuation's clear queued behind it.
+pub(crate) fn applied(receipt: SlotRefReceipt) {
+    record(receipt);
+}
+
+/// A deferred publication failed at drain: cancel the queued clear of that slot (an earlier
+/// applied receipt of the same class and slot must not stand in for it).
+pub(crate) fn cancel(class: SlotClass, slot: u16, publisher_return: Option<u32>) {
+    let dropped = RECEIPTS.with_borrow_mut(|all| {
+        let before = all.len();
+        all.retain(|r| !(deferred(r) && r.class == class && r.slot == slot));
+        before - all.len()
+    });
+    sv_core::startup_guard_log::observe_once("slot-ref deferred upload failed", u64::from(publisher_return.unwrap_or(0)), || {
+        format!(
+            "SkylineVice slot refs: deferred {class:?} slot {slot} upload (publisher return {publisher_return:08X?}) failed at drain; \
+             its continuation clear is cancelled ({dropped} stale receipt(s) dropped)"
+        )
+    });
+}
+
+fn log_final(class: SlotClass, slot: usize, outcome: SlotRefFinal) {
+    match outcome {
+        SlotRefFinal::Cleared => {}
+        SlotRefFinal::KeptPendingCpu => sv_core::startup_guard_log::observe_once("slot-ref continuation kept pending CPU", ((class as u64) << 16) | slot as u64, || {
+            format!("SkylineVice slot refs: {class:?} slot {slot} is a pending CPU binding; its pending length stays (owned-ring migration pending)")
+        }),
+        SlotRefFinal::KeptOtherPublish => sv_core::startup_guard_log::observe_once("slot-ref continuation other generation", ((class as u64) << 16) | slot as u64, || {
+            format!("SkylineVice slot refs: {class:?} slot {slot} holds another publish than the receipt's; nothing cleared, binding kept")
+        }),
+    }
+}
+
+/// Drain side of a job-services continuation: consume the applied receipt of this continuation
+/// and clear on the job's own tables. `Ok(false)` = no applied receipt (the upload failed or
+/// never ran): the clear is cancelled.
+pub(crate) fn clear_at_drain(tables: &mut bind_tables::BindTables, class: SlotClass, slot: u16, publisher_return: u32, scope: Option<RecordingScope>) -> Result<bool> {
+    match take(class, slot, publisher_return, scope, true) {
+        Taken::Matched(receipt) => {
+            let ReceiptOwner::JobServices { route } = receipt.owner else { bail!("drain receipt without a job-services owner") };
+            let outcome = finalize_slot_ref(tables, route, class, usize::from(slot), receipt.publication.generation())?;
+            log_final(class, usize::from(slot), outcome);
+            Ok(true)
         }
-        ReceiptOwner::JobServices { route } => {
-            let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
-                let binds = services
-                    .binds
-                    .as_deref_mut()
-                    .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
-                    .context("slot-ref continuation without the job's native bind tables")?;
-                finalize_slot_ref(&mut binds.tables, route, class, slot, generation).map(drop)
-            }));
-            if defer_to_running_job(op).is_err() {
-                bail!("the native job of the publication ended before its continuation");
-            }
-            Ok(())
+        Taken::Foreign(receipt) => {
+            sv_core::startup_guard_log::observe_once("slot-ref drain foreign receipt", u64::from(publisher_return), || {
+                format!("SkylineVice slot refs: publisher return {publisher_return:08X} {class:?} slot {slot}: the applied receipt {receipt:?} is not this continuation's; nothing cleared")
+            });
+            Ok(false)
+        }
+        Taken::None => {
+            sv_core::startup_guard_log::observe_once("slot-ref drain clear cancelled", u64::from(publisher_return), || {
+                format!("SkylineVice slot refs: publisher return {publisher_return:08X} {class:?} slot {slot}: no applied upload at drain; clear cancelled")
+            });
+            Ok(false)
         }
     }
+}
+
+/// Immediate (registry) receipt: clear on the publication's own tables now.
+fn finalize(receipt: SlotRefReceipt) -> Result<()> {
+    let (class, slot, generation) = (receipt.class, usize::from(receipt.slot), receipt.publication.generation());
+    let ReceiptOwner::Registry { key, route } = receipt.owner else { bail!("job-services receipts are consumed at drain") };
+    let outcome = bind_tables::context::with_existing(key, |tables| finalize_slot_ref(tables, route, class, slot, generation))
+        .context("the publication's bind tables were retired before its continuation")??;
+    log_final(class, slot, outcome);
+    Ok(())
+}
+
+/// Queue the continuation's clear behind a deferred (job-services) publication of this thread's
+/// running job. At drain it consumes the receipt the publish op recorded when it applied.
+fn queue_drain_clear(class: SlotClass, slot: u16, publisher_return: u32, scope: Option<RecordingScope>) -> bool {
+    let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
+        let binds = services
+            .binds
+            .as_deref_mut()
+            .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+            .context("slot-ref continuation without the job's native bind tables")?;
+        clear_at_drain(&mut binds.tables, class, slot, publisher_return, scope).map(drop)
+    }));
+    defer_to_running_job(op).is_ok()
 }
 
 fn class_of(word: u32) -> Option<SlotClass> {
@@ -211,7 +296,10 @@ pub(crate) fn continue_after_publication(publisher_return: u32, class: SlotClass
         });
         return STOP;
     };
-    match take(class, slot, publisher_return, scope::current_native_recording()) {
+    let current = scope::current_native_recording();
+    match take(class, slot, publisher_return, current, false) {
+        // A deferred CN-G publication applies at drain: the clear follows it in the job's queue.
+        Taken::None if class == SlotClass::C0 && job_running_on_thread() && queue_drain_clear(class, slot, publisher_return, current) => {}
         Taken::Matched(receipt) => {
             if let Err(error) = finalize(receipt) {
                 sv_core::startup_guard_log::observe_once("slot-ref continuation not applied", site, || {
@@ -285,6 +373,10 @@ pub unsafe extern "sysv64" fn skylinevice_slot_ref_leaf_null(image: usize, class
 pub(crate) fn receipt(owner: ReceiptOwner, domain: Domain, class: SlotClass, semantic: u16, publication: Publication, scope: Option<RecordingScope>, publisher_return: Option<u32>) -> Result<SlotRefReceipt> {
     let slot = semantic >> 2;
     ensure!(usize::from(slot) < class.slots(), "semantic {semantic:#x} outside the {class:?} table");
+    ensure!(
+        publisher_return.is_some() || (class == SlotClass::C3 && matches!(owner, ReceiptOwner::Registry { .. })),
+        "a {class:?} receipt must carry its publisher return (only the legacy CN-A null arm may omit it)"
+    );
     Ok(SlotRefReceipt { scope, owner, domain, class, slot, publication, publisher_return })
 }
 
@@ -350,7 +442,7 @@ mod tests {
             assert_eq!(continue_after_publication(0x0318_2B55, SlotClass::C0, 5, 0), CONTINUE);
             // A receipt of another invocation (recorded inside a scope that has closed).
             let stale = with_native_recording(request(), scope::current_native_recording);
-            record(receipt(owner, Domain::Compute, SlotClass::C0, 5 << 2, Publication::Cleared, stale, None).unwrap());
+            record(receipt(owner, Domain::Compute, SlotClass::C0, 5 << 2, Publication::Cleared, stale, Some(0x0318_2B55)).unwrap());
             with_native_recording(request(), || {
                 assert_eq!(continue_after_publication(0x0318_2B55, SlotClass::C0, 5, 0), CONTINUE);
             });
@@ -403,15 +495,91 @@ mod tests {
     #[test]
     fn receipts_are_one_per_class_slot_and_bounded() {
         std::thread::spawn(|| {
-            let owner = ReceiptOwner::JobServices { route: Route::Graphics };
+            let owner = ReceiptOwner::JobServices { route: Route::GraphicsOnly };
             for k in 0..(MAX_RECEIPTS as u16 + 4) {
-                record(receipt(owner, Domain::Graphics, SlotClass::C0, k << 2, Publication::Cleared, None, None).unwrap());
-                record(receipt(owner, Domain::Graphics, SlotClass::C0, k << 2, Publication::Cleared, None, None).unwrap());
+                record(receipt(owner, Domain::Graphics, SlotClass::C0, k << 2, Publication::Cleared, None, Some(0x0009_1000)).unwrap());
+                record(receipt(owner, Domain::Graphics, SlotClass::C0, k << 2, Publication::Cleared, None, Some(0x0009_1000)).unwrap());
             }
             assert_eq!(pending_receipts().len(), MAX_RECEIPTS);
-            assert!(receipt(owner, Domain::Graphics, SlotClass::C3, (SlotClass::C3.slots() as u16) << 2, Publication::Cleared, None, None).is_err());
+            assert!(receipt(owner, Domain::Graphics, SlotClass::C3, (SlotClass::C3.slots() as u16) << 2, Publication::Cleared, None, Some(0x0009_1000)).is_err());
             // Outside a running job the deferred continuation is reported, not applied.
             assert_eq!(continue_after_publication(0x0009_1000, SlotClass::C0, (MAX_RECEIPTS + 3) as u64, 0), CONTINUE);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_receipt_without_return_matches_only_the_cn_a_class3_arm() {
+        std::thread::spawn(|| {
+            let key = ContextKey::native(0x7A).unwrap();
+            tables(key, |t| {
+                t.compute.as_mut().unwrap().bind_pending_cpu(SlotClass::C0, 3 << 2, 0x6000, 16).unwrap();
+            });
+            let owner = ReceiptOwner::Registry { key, route: Route::ComputeOnly };
+            // Only the legacy CN-A null arm (class 3, registry) may omit the return.
+            assert!(receipt(owner, Domain::Compute, SlotClass::C0, 3 << 2, Publication::Cleared, None, None).is_err());
+            assert!(receipt(ReceiptOwner::JobServices { route: Route::GraphicsOnly }, Domain::Graphics, SlotClass::C3, 3 << 2, Publication::Cleared, None, None).is_err());
+            record(receipt(owner, Domain::Compute, SlotClass::C3, 3 << 2, Publication::Published { generation: None }, None, None).unwrap());
+            // A class-0 continuation of the same slot never consumes it.
+            assert_eq!(continue_after_publication(0x0318_2B55, SlotClass::C0, 3, 0), CONTINUE);
+            assert_eq!(pending_receipts().len(), 1);
+            assert_eq!(bind_tables::context::with_existing(key, |t| t.compute.as_ref().unwrap().pending_len(SlotClass::C0, 3)).flatten(), Some(16));
+            // A class-3 continuation (any CN-A return) does.
+            assert_eq!(continue_after_publication(0x0260_0392, SlotClass::C3, 3, 0), CONTINUE);
+            assert!(pending_receipts().is_empty());
+            // A receipt that carries a return matches that return only.
+            record(receipt(owner, Domain::Compute, SlotClass::C3, 3 << 2, Publication::Cleared, None, Some(0x0260_0392)).unwrap());
+            assert_eq!(continue_after_publication(0x0249_A356, SlotClass::C3, 3, 0), CONTINUE);
+            assert_eq!(pending_receipts().len(), 1, "another return: kept for its own continuation");
+            assert_eq!(continue_after_publication(0x0260_0392, SlotClass::C3, 3, 0), CONTINUE);
+            assert!(pending_receipts().is_empty());
+            bind_tables::context::retire(key);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_generation_mismatch_keeps_the_binding_and_its_pending_metadata() {
+        std::thread::spawn(|| {
+            let key = ContextKey::native(0x7B).unwrap();
+            tables(key, |t| t.gfx.bind_pending_cpu(SlotClass::C3, 8 << 2, 0x7000, 32).unwrap());
+            let owner = ReceiptOwner::Registry { key, route: Route::GraphicsOnly };
+            record(receipt(owner, Domain::Graphics, SlotClass::C3, 8 << 2, Publication::Published { generation: Some(41) }, None, Some(0x0260_0392)).unwrap());
+            assert_eq!(continue_after_publication(0x0260_0392, SlotClass::C3, 8, 0), CONTINUE);
+            let entry = bind_tables::context::with_existing(key, |t| (t.gfx.get(SlotClass::C3, 8).map(Bound::word), t.gfx.pending_len(SlotClass::C3, 8)));
+            assert_eq!(entry, Some((Some(0x7000), Some(32))), "another publish: nothing cleared");
+            bind_tables::context::retire(key);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn deferred_receipts_are_recorded_when_applied_and_cleared_only_at_drain() {
+        std::thread::spawn(|| {
+            let mut t = bind_tables::BindTables::new(true);
+            t.gfx.bind_pending_cpu(SlotClass::C0, 9 << 2, 0x5000, 64).unwrap();
+            t.compute.as_mut().unwrap().bind_pending_cpu(SlotClass::C0, 9 << 2, 0x6000, 64).unwrap();
+            let owner = ReceiptOwner::JobServices { route: Route::GraphicsOnly };
+            let r = receipt(owner, Domain::Graphics, SlotClass::C0, 9 << 2, Publication::Cleared, None, Some(0x0260_A32E)).unwrap();
+            // Not applied yet: the drain clear is cancelled, nothing changes.
+            assert!(!clear_at_drain(&mut t, SlotClass::C0, 9, 0x0260_A32E, None).unwrap());
+            assert_eq!(t.gfx.pending_len(SlotClass::C0, 9), Some(64));
+            // A deferred receipt is never consumed by the continuation call itself.
+            applied(r);
+            assert_eq!(continue_after_publication(0x0260_A32E, SlotClass::C0, 9, 0), CONTINUE);
+            assert_eq!(pending_receipts().len(), 1);
+            // At drain: the graphics bank only (exact bank), the compute companion untouched.
+            assert!(clear_at_drain(&mut t, SlotClass::C0, 9, 0x0260_A32E, None).unwrap());
+            assert!(pending_receipts().is_empty());
+            assert_eq!(t.gfx.pending_len(SlotClass::C0, 9), Some(64), "a pending CPU binding keeps its length");
+            assert_eq!(t.compute.as_ref().unwrap().pending_len(SlotClass::C0, 9), Some(64));
+            // A failed upload cancels the queued clear even when an older applied receipt exists.
+            applied(r);
+            cancel(SlotClass::C0, 9, Some(0x0260_A32E));
+            assert!(!clear_at_drain(&mut t, SlotClass::C0, 9, 0x0260_A32E, None).unwrap());
         })
         .join()
         .unwrap();

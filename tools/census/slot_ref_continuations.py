@@ -60,6 +60,13 @@ PUBLISHERS = {
     0x00090520: ("C3", 0x009308D0, 0xDAC0, 0x7080),
     0x00090C10: ("C0", 0x0092E0D0, 0xE780, 0x6200),
 }
+# Row notes for continuations whose stock path past the rejoin touches the context again
+# (t_e36e5291). Keyed by publisher call VA. `continues into <card> cut <VA>`: the emulation test
+# ends the post-rejoin phase at that VA (another card owns the cut there).
+POST_REJOIN_NOTES = {
+    0x02601B76: "null-ctx stores 02601BB6 02601BBD skipped by post-rejoin cut 02601BAF->02601BC3",
+    0x03186FBC: "continues into t_4d7717fa cut 03187017",
+}
 # Caller-saved registers the leaf call clobbers anyway; callee-saved ones survive it.
 _REG64 = {
     "eax": "rax", "ecx": "rcx", "edx": "rdx", "ebx": "rbx", "esi": "rsi", "edi": "rdi", "ebp": "rbp", "esp": "rsp",
@@ -368,6 +375,8 @@ def generate(elf: Path, funcs: Path = DEFAULT_FUNCS) -> tuple[list[Row], list[st
                 hits = code.branch_targets_into(row.site, row.site + len(row.window))
                 if hits:
                     raise ValueError(f"{call:08X}: branch target(s) inside the window: {', '.join(f'{h:08X}' for h in hits)}")
+                if call in POST_REJOIN_NOTES:
+                    row.note = "; ".join(n for n in (row.note, POST_REJOIN_NOTES[call]) if n)
                 rows.append(row)
             except ValueError as error:
                 errors.append(str(error))

@@ -35,6 +35,15 @@ word `[ctx+2*slot+7080/6200]`.
    names the caller and stops (UD2) unless the return site is an individually proved standalone
    release; returning would hand control to a null-context store.
 
+3. **Post-rejoin null-context stores** (t_e36e5291, review finding 1a). Where the stock path
+   past a rejoin reloads the context from TLS and stores through it before the next native owner,
+   a second window starts after the converter's TLS shim (never on it) at the context load:
+   the reloaded context is tested, a live context replays the original stores, a null context
+   skips exactly those stores, and both continue at the instruction after them. Row 81
+   (`02601B76`): `02601BAF mov rax,[rax-28h]`, `02601BB6 mov byte [rax+125D1h],0`,
+   `02601BBD mov [rax+125D2h],cl`, continue at `02601BC3 mov al,1` (flags are dead there:
+   `test r13b,1` follows; cl is not read again before it is rewritten).
+
 Install last: the windows are checked against the already patched buffer.
 """
 
@@ -65,6 +74,11 @@ EXPORTS = (CONTINUATION, LEAF_NULL)
 CLASS = {"C0": 0, "C3": 3}
 LEAF_PROLOGUE = "554889e54157"  # push rbp; mov rbp, rsp; push r15
 LEAVES = (("ReplaceLegacyConstantSlotRefAndRelease", "C3"), ("ReplaceLegacyTextureSlotRefAndRelease", "C0"))
+# Post-rejoin null-context store windows: (publisher call, ELF site, context load, stores, continue).
+# The window is load + stores; the context register after the load must be the load's destination.
+POST_REJOIN_STORES = (
+    (0x02601B76, 0x02601BAF, "488b80d8ffffff", ("c680d125010000", "8888d2250100"), 0x02601BC3),
+)
 
 _REG = {name: n for n, name in enumerate(
     ("rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"))}
@@ -171,6 +185,7 @@ def load_rows(path=TABLE):
             "resume": int(r["resume"], 16),
             "rejoin": int(r["rejoin"], 16),
             "pending_store": int(r["pending_store"], 16),
+            "note": r["note"],
         })
     return rows
 
@@ -268,6 +283,19 @@ def leaf_thunk(base, leaf, cls, iat):
     return a.finish()
 
 
+def post_rejoin_thunk(base, load, stores, resume):
+    """Context load, `test rax, rax`, the original stores only for a live context, continue."""
+    a = Asm(base)
+    a.emit(load)                     # mov rax, [rax-28h]  (context from the TLS block)
+    a.emit("4885c0")                 # test rax, rax
+    a.rel("0f84", "skip")
+    for raw in stores:
+        a.emit(raw)                  # context-relative, position independent
+    a.at("skip")
+    a.rel("e9", _pe(resume))
+    return a.finish()
+
+
 def install_slot_ref_continuations(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions,
                                    *, rows=None):
     """Lower every stock continuation window, then cut both leaf entries. Returns
@@ -292,4 +320,13 @@ def install_slot_ref_continuations(scene_code, scene_code_rva, export_iat_rva, a
         base = scene_code_rva + len(scene_code)
         scene_code.extend(leaf_thunk(base, leaf, cls, leaf_null))
         app_retarget(_pe(leaf), LEAF_PROLOGUE, base, b"\xe9")
+    for publisher, site, load, stores, resume in POST_REJOIN_STORES:
+        window = bytes.fromhex(load + "".join(stores))
+        if site + len(window) != resume:
+            raise ValueError(f"post-rejoin window {site:08X} does not end at {resume:08X}")
+        if read_instructions(_pe(site), len(window)) != window:
+            raise ValueError(f"post-rejoin window {site:08X} (after {publisher:08X}): bytes already changed")
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(post_rejoin_thunk(base, load, stores, resume))
+        app_retarget(_pe(site), window.hex(), base, b"\xe9")
     return lowered, excluded
