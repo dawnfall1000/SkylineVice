@@ -1,0 +1,2366 @@
+//! Native cascade compute ownership. This module has no title hook/registry and
+//! no TLS context: the parent supplies the source-selected invocation and actual
+//! leased camera/depth/RT/GI inputs. It does not own caster geometry or silently
+//! admit composite pixel stages unsupported by the common shader lowerer.
+#![allow(dead_code)]
+
+use super::shadow_arguments::{
+    ArgumentWrites, BufferSpan, ClassifierKernel, ClassifierStorage, RevealSlot, StorageLayout,
+};
+use super::shadow_quads::{self, ShadowQuad};
+use crate::startup_deferred_tiled_vk::{
+    Binding, PreparedTiledBindings, Resource, StageBindings, TiledPipeline,
+};
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_reader_chokes::{self, Lease, Recording};
+use crate::vk_device::EnabledShaderFeatures;
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk::Handle;
+use ash::{Device, Instance, vk};
+use std::num::{NonZeroU32, NonZeroU64};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU8, AtomicU64, Ordering},
+};
+use sv_frame::resource_access::{AccessState, AspectClass, SubRange, Want};
+use sv_prim::bind_tables::ring::{FrameRing, RingSlice};
+use sv_shader::{Comp, DescKind, Lowered, Options, ResourcePath};
+use sv_vkcore::vk_buffers::OwnedBuffer;
+
+#[path = "cascade_record/programs.rs"]
+mod programs;
+#[path = "cascade_record/reveal_adapter.rs"]
+pub mod reveal_adapter;
+
+#[derive(Clone, Copy, Debug)]
+struct ProgramSpec {
+    ordinal: u32,
+    code_fnv: u64,
+    header_fnv: u64,
+    local: [u32; 3],
+    technique: &'static str,
+    variation: u16,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ShadowProgram {
+    Classifier(ClassifierKernel),
+    Reveal(RevealSlot),
+    /// Original RTDistantShadow4/5 share their finalizer between Base/BVH8.
+    Directional {
+        copy: bool,
+        bvh8: bool,
+    },
+    /// Source-selected min/max/dilate/copy/mip compute. Runtime dispatch grids
+    /// remain inputs; no fixed 'x3+x2' recipe is synthesized from static sites.
+    Processing(u32),
+}
+impl ShadowProgram {
+    pub fn ordinal(self) -> Result<u32> {
+        Ok(match self {
+            Self::Classifier(k) => k.stage(),
+            Self::Reveal(s) => 137 + s.index(),
+            Self::Directional { copy, .. } => {
+                if copy {
+                    1144
+                } else {
+                    1143
+                }
+            }
+            Self::Processing(n @ 131..=136) => n,
+            Self::Processing(_) => bail!("unclosed cascade processing program"),
+        })
+    }
+    fn spec(self) -> Result<&'static ProgramSpec> {
+        let ordinal = self.ordinal()?;
+        programs::PROGRAMS
+            .iter()
+            .find(|p| p.ordinal == ordinal)
+            .context("unknown selected shadow stage")
+    }
+    pub fn effect(self) -> &'static str {
+        match self {
+            Self::Classifier(_) => "cascadeshadows_classify",
+            Self::Reveal(_) => "cascadeshadows_rendering",
+            Self::Processing(_) => "cascadeshadows_processing",
+            Self::Directional { bvh8: false, .. } => "rtdirectionalshadows",
+            Self::Directional { bvh8: true, .. } => "rtdirectionalshadows_bvh8",
+        }
+    }
+    pub fn local(self) -> Result<[u32; 3]> {
+        Ok(self.spec()?.local)
+    }
+}
+
+/// Data selection is independent of readiness. In particular slot0 chooses
+/// variation4/5; the selected update slot independently chooses the input image.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DirectionalSource {
+    ProducedDirectional,
+    OptionalContextFallback,
+}
+pub fn directional_selection(
+    slot0_present: bool,
+    aux_mode: i32,
+    selected_slot_present: bool,
+    bvh8: bool,
+) -> (ShadowProgram, DirectionalSource) {
+    (
+        ShadowProgram::Directional {
+            copy: slot0_present && aux_mode >= 5,
+            bvh8,
+        },
+        if selected_slot_present {
+            DirectionalSource::ProducedDirectional
+        } else {
+            DirectionalSource::OptionalContextFallback
+        },
+    )
+}
+pub fn directional_groups(backing_extent: [u32; 2], view_mip: u32) -> Result<[u32; 3]> {
+    ensure!(
+        !backing_extent.contains(&0) && view_mip < 32,
+        "invalid directional destination extent/mip"
+    );
+    let [w, h] = backing_extent.map(|x| (x >> view_mip).max(1));
+    Ok([w.div_ceil(8), h.div_ceil(4), 1])
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RevealBehavior {
+    pub local: [u32; 3],
+    pub cpu_planes: bool,
+    pub list_write: bool,
+}
+pub fn reveal_behavior(slot: RevealSlot) -> RevealBehavior {
+    let i = slot.index();
+    RevealBehavior {
+        local: if matches!(i, 2 | 3 | 5 | 11 | 12 | 14) {
+            [8, 16, 1]
+        } else {
+            [16, 16, 1]
+        },
+        cpu_planes: i >= 9,
+        list_write: matches!(i, 0 | 2 | 4 | 5 | 8 | 9 | 11 | 13 | 14 | 17),
+    }
+}
+
+/// Owns a shared-allocator buffer and its unsigned-bit alias. Separate from any
+/// registry: this is the native lifetime of an actual classifier allocation.
+pub struct StorageBuffer {
+    device: Device,
+    buffer: OwnedBuffer,
+    view: vk::BufferView,
+    span: BufferSpan,
+}
+impl StorageBuffer {
+    /// # Safety
+    /// Device and physical memory properties must match and outlive all leases.
+    unsafe fn allocate(
+        device: &Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        bytes: u64,
+        publication: NonZeroU64,
+        indirect: bool,
+    ) -> Result<Arc<Self>> {
+        let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
+            | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER;
+        if indirect {
+            usage |= vk::BufferUsageFlags::INDIRECT_BUFFER;
+        }
+        let buffer = unsafe {
+            OwnedBuffer::allocate(
+                device,
+                memory,
+                bytes,
+                usage,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )
+        }?;
+        let view = unsafe {
+            device.create_buffer_view(
+                &vk::BufferViewCreateInfo::default()
+                    .buffer(buffer.handle())
+                    .format(vk::Format::R32_UINT)
+                    .offset(0)
+                    .range(bytes),
+                None,
+            )
+        }?;
+        let span = BufferSpan {
+            allocation: buffer.handle().as_raw(),
+            publication: publication.get(),
+            offset: 0,
+            bytes,
+            capacity: bytes,
+            storage: true,
+            indirect,
+        };
+        Ok(Arc::new(Self {
+            device: device.clone(),
+            buffer,
+            view,
+            span,
+        }))
+    }
+    pub fn span(&self) -> BufferSpan {
+        self.span
+    }
+    pub fn handle(&self) -> vk::Buffer {
+        self.buffer.handle()
+    }
+    pub fn resource(&self, kind: &DescKind) -> Result<Resource> {
+        Ok(match kind {
+            DescKind::StorageBuffer => Resource::Buffer(
+                vk::DescriptorBufferInfo::default()
+                    .buffer(self.handle())
+                    .offset(self.span.offset)
+                    .range(self.span.bytes),
+            ),
+            DescKind::TexelBuffer {
+                storage,
+                comp: Comp::Uint,
+            } => Resource::Texel {
+                view: self.view,
+                format: vk::Format::R32_UINT,
+                comp: Comp::Uint,
+                components: 1,
+                storage: *storage,
+            },
+            _ => bail!("shadow unsigned storage bound to incompatible descriptor {kind:?}"),
+        })
+    }
+}
+impl StorageBuffer {
+    pub fn binding(
+        self: &Arc<Self>,
+        path: ResourcePath,
+        binding: u32,
+        kind: &DescKind,
+    ) -> Result<Binding> {
+        Ok(Binding {
+            source: path,
+            binding,
+            resource: self.resource(kind)?,
+            lease: self.clone(),
+        })
+    }
+    pub fn input(
+        self: &Arc<Self>,
+        path: ResourcePath,
+        write: bool,
+        dependency: Option<Arc<WrittenDependency>>,
+    ) -> InputUse {
+        InputUse::Buffer {
+            path,
+            span: self.span,
+            buffer: self.handle(),
+            texel_view: Some(self.view),
+            lease: self.clone(),
+            dependency,
+            write,
+        }
+    }
+}
+impl Drop for StorageBuffer {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_buffer_view(self.view, None) }
+    }
+}
+
+/// New content generation per prepared invocation; never overwritten while a
+/// consumer holds it. All engine aliases resolve into these four real owners.
+pub struct ClassifierOwner {
+    pub layout: StorageLayout,
+    pub arguments: Arc<StorageBuffer>,
+    pub list: Arc<StorageBuffer>,
+    pub counters: Arc<StorageBuffer>,
+    pub intermediate: Arc<StorageBuffer>,
+    pub publication: NonZeroU64,
+    queue_family: u32,
+    recording: RecordingAdmission,
+}
+impl ClassifierOwner {
+    /// # Safety
+    /// Matching device/memory properties. The parent must honor its allocation
+    /// budget before calling. No all-zero initialization replaces shader work.
+    pub unsafe fn allocate(
+        device: &Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        extent: [u32; 2],
+        publication: NonZeroU64,
+        queue_family: u32,
+    ) -> Result<Arc<Self>> {
+        ensure!(
+            queue_family != vk::QUEUE_FAMILY_IGNORED,
+            "classifier queue family must be explicit"
+        );
+        let layout = StorageLayout::for_extent(extent)?;
+        let arguments = unsafe {
+            StorageBuffer::allocate(device, memory, layout.argument_bytes, publication, true)
+        }?;
+        let list = unsafe {
+            StorageBuffer::allocate(device, memory, layout.list_bytes, publication, false)
+        }?;
+        let counters = unsafe {
+            StorageBuffer::allocate(device, memory, layout.counter_bytes, publication, false)
+        }?;
+        let intermediate = unsafe {
+            StorageBuffer::allocate(
+                device,
+                memory,
+                layout.intermediate_bytes,
+                publication,
+                false,
+            )
+        }?;
+        let owner = Arc::new(Self {
+            layout,
+            arguments,
+            list,
+            counters,
+            intermediate,
+            publication,
+            queue_family,
+            recording: RecordingAdmission::default(),
+        });
+        owner.aliases().validate(layout, 1)?;
+        Ok(owner)
+    }
+    pub fn aliases(&self) -> ClassifierStorage {
+        let a = self.arguments.span();
+        let l = self.list.span();
+        let c = self.counters.span();
+        let i = self.intermediate.span();
+        ClassifierStorage {
+            arguments: a,
+            arguments_writable: a,
+            list: l,
+            list_writable: l,
+            list_sampled: l,
+            counters: c,
+            counters_writable: c,
+            counters_sampled: c,
+            intermediate: i,
+            intermediate_writable: i,
+            intermediate_sampled: i,
+        }
+    }
+    pub fn field(&self, offset: u32) -> Result<&Arc<StorageBuffer>> {
+        Ok(match offset {
+            0x10 | 0x18 => &self.arguments,
+            0x20 | 0x28 | 0x30 => &self.list,
+            0x38 | 0x40 | 0x48 => &self.counters,
+            0x50 | 0x58 | 0x60 => &self.intermediate,
+            _ => bail!("unknown classifier storage field {offset:#x}"),
+        })
+    }
+}
+
+/// Ring upload is a separate producer, never argument storage. The buffer view
+/// shares its page lease, so cleanup cannot recycle bytes still bound by PPPC.
+pub struct QuadUpload {
+    device: Device,
+    slice: RingSlice,
+    view: vk::BufferView,
+    count: u32,
+}
+impl QuadUpload {
+    /// Own the actual plane producer's capacity even with an empty published
+    /// prefix. Count0 does not manufacture four zero planes or skip image work.
+    /// The Option is retained for the shared handoff shape; success is Some.
+    pub fn prepare(
+        device: &Device,
+        ring: &mut FrameRing,
+        quads: &[ShadowQuad],
+    ) -> Result<Option<Arc<Self>>> {
+        ensure!(quads.len() <= 350, "shadow plane clamp not applied");
+        let data = shadow_quads::bytes(quads);
+        // BE7EF20 is a real 1400x16-byte CPU producer allocation even when its
+        // published prefix is empty. Own the same native capacity in the shared
+        // ring, not a dummy plane or reinterpretation of another resource. Only
+        // the logical count*64 prefix is authored. The native tail is zeroed
+        // below for original out-of-range fetch semantics, including count0.
+        let slice = ring.alloc((shadow_quads::MAX_SHADOW_QUADS * 64) as u64, 16)?;
+        if !data.is_empty() {
+            // SAFETY: fresh, exclusively written ring slice with enough capacity.
+            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), slice.cpu_ptr(), data.len()) };
+        }
+        // Original count-bounded V# returns zero beyond the published prefix.
+        // Native binding uses the real producer's capacity; initialize its tail
+        // to reproduce those *out-of-range fetches*, not extra authored planes.
+        // SAFETY: fresh exclusively owned ring allocation, checked <=350 count.
+        unsafe {
+            std::ptr::write_bytes(
+                slice.cpu_ptr().add(data.len()),
+                0,
+                slice.range as usize - data.len(),
+            )
+        };
+        let view = unsafe {
+            device.create_buffer_view(
+                &vk::BufferViewCreateInfo::default()
+                    .buffer(slice.buffer)
+                    .format(vk::Format::R32G32B32A32_SFLOAT)
+                    .offset(slice.offset)
+                    .range(slice.range),
+                None,
+            )
+        }?;
+        Ok(Some(Arc::new(Self {
+            device: device.clone(),
+            slice,
+            view,
+            count: quads.len() as u32,
+        })))
+    }
+    pub fn resource(&self, kind: &DescKind) -> Result<Resource> {
+        Ok(match kind {
+            DescKind::StorageBuffer => Resource::Buffer(
+                vk::DescriptorBufferInfo::default()
+                    .buffer(self.slice.buffer)
+                    .offset(self.slice.offset)
+                    .range(self.slice.range),
+            ),
+            DescKind::TexelBuffer {
+                storage: false,
+                comp: Comp::Float,
+            } => Resource::Texel {
+                view: self.view,
+                format: vk::Format::R32G32B32A32_SFLOAT,
+                comp: Comp::Float,
+                components: 4,
+                storage: false,
+            },
+            _ => bail!("incompatible CPU shadow-plane descriptor {kind:?}"),
+        })
+    }
+}
+impl QuadUpload {
+    pub fn count(&self) -> u32 {
+        self.count
+    }
+    pub fn published_bytes(&self) -> u64 {
+        u64::from(self.count) * 64
+    }
+    pub fn binding(
+        self: &Arc<Self>,
+        path: ResourcePath,
+        binding: u32,
+        kind: &DescKind,
+    ) -> Result<Binding> {
+        Ok(Binding {
+            source: path,
+            binding,
+            resource: self.resource(kind)?,
+            lease: self.clone(),
+        })
+    }
+}
+/// Four-byte scalar publications, separate from the CPU plane allocation and
+/// the GPU arguments. Their retained ring slices are verified at reveal prepare.
+pub fn reveal_scalars(ring: &mut FrameRing, quad_count: u32) -> Result<Vec<RingSlice>> {
+    (0..18)
+        .map(|i| {
+            let scalar = RevealSlot::new(i)?
+                .variation_constant(quad_count)?
+                .to_le_bytes();
+            ring.write(&scalar, 4)
+        })
+        .collect()
+}
+impl Drop for QuadUpload {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_buffer_view(self.view, None) }
+    }
+}
+
+/// A producer must issue this capability *after* encoding its actual writes.
+/// No safe constructor accepts a ready flag. Same-command prerequisites include
+/// the exact command segment, not just FrameGeneration (submit_prefix reuses it).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WrittenResource {
+    Buffer(u64),
+    Image { backing: u64, image: u64 },
+}
+impl ImageInput {
+    pub fn written_resource(&self) -> WrittenResource {
+        WrittenResource::Image {
+            backing: self.engine_backing,
+            image: self.image.as_raw(),
+        }
+    }
+}
+
+/// Minted monotonic output capability. A prepared writer cannot choose an old
+/// epoch or duplicate the primary epoch for its companion. IDs are local native
+/// shadow content revisions; the dependency also carries exact resource identity.
+pub struct OutputPublication(NonZeroU64);
+static OUTPUT_EPOCH: AtomicU64 = AtomicU64::new(1);
+pub fn next_output_publication(previous: NonZeroU64) -> Result<OutputPublication> {
+    let old = OUTPUT_EPOCH
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| {
+            v.max(previous.get()).checked_add(1)
+        })
+        .map_err(|_| anyhow::anyhow!("native shadow content epoch exhausted"))?;
+    Ok(OutputPublication(
+        NonZeroU64::new(old.max(previous.get()) + 1).context("zero output epoch")?,
+    ))
+}
+impl OutputPublication {
+    pub fn value(&self) -> NonZeroU64 {
+        self.0
+    }
+}
+
+pub struct WrittenDependency {
+    key: sv_frame::FrameGeneration,
+    command: vk::CommandBuffer,
+    publication: NonZeroU64,
+    retired: bool,
+    queue_family: u32,
+    resource: WrittenResource,
+}
+impl WrittenDependency {
+    /// # Safety
+    /// The named resource publication was actually written on this exact command
+    /// segment, all native producer leases retained, and any queue-family release
+    /// complete. This is the cross-module producer ABI, not a way to bless labels.
+    pub unsafe fn after_write(
+        rec: &Recording<'_>,
+        publication: NonZeroU64,
+        queue_family: u32,
+        resource: WrittenResource,
+    ) -> Result<Self> {
+        Ok(Self {
+            key: rec
+                .key
+                .context("shadow dependency needs real frame owner")?,
+            command: rec.command,
+            publication,
+            retired: false,
+            queue_family,
+            resource,
+        })
+    }
+    /// Query the executing frame owner; Pending/Recording/Aborted/unknown are
+    /// NOT completion. Cross-queue callers must also finish ownership transfer.
+    pub fn prove_retired(
+        mut self,
+        owner: &mut sv_frame::startup_frame_commands::FrameCommands,
+    ) -> Result<Self> {
+        ensure!(
+            owner.generation_status(self.key)?
+                == sv_frame::startup_frame_commands::GenerationStatus::Retired,
+            "shadow producer has not retired"
+        );
+        self.retired = true;
+        Ok(self)
+    }
+    fn require(
+        &self,
+        rec: &Recording<'_>,
+        publication: u64,
+        queue_family: u32,
+        resource: WrittenResource,
+    ) -> Result<()> {
+        ensure!(
+            self.resource == resource,
+            "shadow completion belongs to another native resource/backing"
+        );
+        ensure!(
+            self.queue_family == queue_family,
+            "foreign-family shadow ownership transfer has no native owner; not admitted"
+        );
+        ensure!(
+            self.publication.get() == publication,
+            "stale shadow producer publication"
+        );
+        ensure!(
+            self.retired || (rec.key == Some(self.key) && rec.command == self.command),
+            "shadow input needs real cross-recording completion/ownership dependency"
+        );
+        Ok(())
+    }
+}
+
+/// One real image-view snapshot, acquired with its allocation lease. Dimensions
+/// and range are normalized by the owner; creator sentinels are not accepted.
+#[derive(Clone)]
+pub struct ImageInput {
+    pub engine_backing: u64,
+    pub publication: NonZeroU64,
+    pub image: vk::Image,
+    pub view: vk::ImageView,
+    pub format: vk::Format,
+    pub usage: vk::ImageUsageFlags,
+    pub range: vk::ImageSubresourceRange,
+    pub total_mips: u32,
+    pub total_layers: u32,
+    pub backing_extent: [u32; 2],
+    pub lease: Lease,
+}
+impl ImageInput {
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.engine_backing != 0
+                && self.image != vk::Image::null()
+                && self.view != vk::ImageView::null()
+                && self.format != vk::Format::UNDEFINED,
+            "missing shadow image owner"
+        );
+        ensure!(
+            !self.backing_extent.contains(&0)
+                && self.range.level_count != 0
+                && self.range.layer_count != 0
+                && !self.range.aspect_mask.is_empty(),
+            "empty shadow image range"
+        );
+        ensure!(
+            self.range
+                .base_mip_level
+                .checked_add(self.range.level_count)
+                .is_some_and(|e| e <= self.total_mips)
+                && self
+                    .range
+                    .base_array_layer
+                    .checked_add(self.range.layer_count)
+                    .is_some_and(|e| e <= self.total_layers),
+            "shadow image range is not normalized"
+        );
+        Ok(())
+    }
+    fn use_on(
+        &self,
+        rec: &mut Recording<'_>,
+        image_base: usize,
+        storage: bool,
+        write: bool,
+    ) -> Result<()> {
+        let depth = self
+            .range
+            .aspect_mask
+            .intersects(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL);
+        let state = AccessState {
+            layout: if storage {
+                vk::ImageLayout::GENERAL
+            } else {
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+            },
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: if storage {
+                vk::AccessFlags2::SHADER_STORAGE_READ
+                    | if write {
+                        vk::AccessFlags2::SHADER_STORAGE_WRITE
+                    } else {
+                        vk::AccessFlags2::empty()
+                    }
+            } else {
+                vk::AccessFlags2::SHADER_SAMPLED_READ
+            },
+        };
+        startup_reader_chokes::apply_image_access(
+            rec,
+            image_base,
+            self.image,
+            self.format,
+            Some((self.total_mips, self.total_layers)),
+            Some(SubRange {
+                mip0: self.range.base_mip_level,
+                mips: self.range.level_count,
+                layer0: self.range.base_array_layer,
+                layers: self.range.layer_count,
+                aspect: if depth {
+                    AspectClass::DepthStencil
+                } else {
+                    AspectClass::Color
+                },
+            }),
+            Want::State(state),
+            &self.lease,
+        )?;
+        Ok(())
+    }
+}
+
+/// Immutable mounted texture publication. This preserves the existing upload
+/// owner's exception: its already-uploaded layout is not initialized again by
+/// the mutable target tracker and needs no fabricated frame-write receipt.
+/// Construction captures the actual graphics upload family, not a caller label.
+#[derive(Clone)]
+pub struct MountedSample {
+    access: super::record::Access,
+    queue_family: u32,
+}
+impl MountedSample {
+    pub(crate) fn from_classifier_access(
+        frame: super::interface::FrameIdentity,
+        access: &super::record::Access,
+    ) -> Result<Self> {
+        access.validate(frame)?;
+        validate_mounted_access(access)?;
+        let pool = crate::vk_device::lock_renderer_pool()?;
+        let family = pool
+            .as_ref()
+            .context("mounted sample renderer absent")?
+            .family;
+        Ok(Self {
+            access: access.clone(),
+            queue_family: family,
+        })
+    }
+    fn lease(&self) -> &Lease {
+        match &self.access {
+            super::record::Access::Image {
+                binding: startup_reader_chokes::NativeBinding::Image { lease, .. },
+                ..
+            } => lease,
+            _ => unreachable!("checked mounted sampled image"),
+        }
+    }
+}
+fn validate_mounted_access(access: &super::record::Access) -> Result<()> {
+    use startup_reader_chokes::NativeBinding;
+    ensure!(
+        matches!(access, super::record::Access::Image {
+        binding: NativeBinding::Image { owner, role: startup_reader_chokes::ImageRole::Sampled, usage, .. },
+        stage, access, layout, reads_old: true, ..
+    } if *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER
+        && *usage == vk::ImageUsageFlags::SAMPLED
+        && *stage == vk::PipelineStageFlags2::COMPUTE_SHADER
+        && *access == vk::AccessFlags2::SHADER_SAMPLED_READ
+        && *layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+        "shadow mounted sample must be a real immutable mounted-TXD compute read"
+    );
+    Ok(())
+}
+
+/// Full source-selected bindings including constants/camera and helper sampler.
+/// Every reflected *resource* (including array elements) has a corresponding
+/// access here. The common backend retains samplers/descriptor pools too.
+pub enum InputUse {
+    Buffer {
+        path: ResourcePath,
+        span: BufferSpan,
+        buffer: vk::Buffer,
+        texel_view: Option<vk::BufferView>,
+        lease: Lease,
+        dependency: Option<Arc<WrittenDependency>>,
+        write: bool,
+    },
+    Image {
+        path: ResourcePath,
+        image: ImageInput,
+        dependency: Option<Arc<WrittenDependency>>,
+        storage: bool,
+        write: bool,
+    },
+    MountedSample {
+        path: ResourcePath,
+        sample: MountedSample,
+    },
+    Ring {
+        path: ResourcePath,
+        slice: RingSlice,
+    },
+    Planes {
+        path: ResourcePath,
+        upload: Arc<QuadUpload>,
+    },
+}
+impl InputUse {
+    fn path(&self) -> &ResourcePath {
+        match self {
+            Self::Buffer { path, .. }
+            | Self::Image { path, .. }
+            | Self::MountedSample { path, .. }
+            | Self::Ring { path, .. }
+            | Self::Planes { path, .. } => path,
+        }
+    }
+}
+
+pub struct BindingPacket {
+    pub bindings: Vec<Binding>,
+    pub push: Vec<u32>,
+    pub uses: Vec<InputUse>,
+}
+
+pub struct DeviceInputs<'a> {
+    pub instance: &'a Instance,
+    pub physical: vk::PhysicalDevice,
+    pub device: &'a Device,
+    pub features: &'a vk::PhysicalDeviceFeatures,
+    pub shader_features: EnabledShaderFeatures,
+}
+
+/// Prepared immutable descriptors from the SAME mounted selected stage. No
+/// caller can claim a random ready pipeline has a shadow identity.
+pub struct PreparedCompute {
+    program: ShadowProgram,
+    bound: Arc<PreparedTiledBindings>,
+    uses: Vec<InputUse>,
+    bindings: Vec<Binding>,
+    groups: [u32; 3],
+    mounted_publication: NonZeroU64,
+    indirect_limits: [u32; 3],
+    frame: Option<super::interface::FrameIdentity>,
+    reveal: Option<(
+        reveal_adapter::PipelineIdentity,
+        Arc<reveal_adapter::RevealSamplingInput>,
+    )>,
+}
+fn fnv(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
+    })
+}
+impl PreparedCompute {
+    /// Uses the mounted FXDB, existing lowerer and shared TiledPipeline. `make`
+    /// packs actual native BindTables/ring bindings after exact reflection. It
+    /// does not load its own shader copy or construct another GPU backend.
+    pub fn prepare(
+        device: DeviceInputs<'_>,
+        db: &EffectReadiness,
+        mounted_publication: NonZeroU64,
+        program: ShadowProgram,
+        source_selector: u16,
+        groups: [u32; 3],
+        hints: &sv_shader::reflect::ReflectOptions,
+        make: impl FnOnce(&Lowered) -> Result<BindingPacket>,
+    ) -> Result<Self> {
+        ensure!(
+            !matches!(program, ShadowProgram::Reveal(_)),
+            "reveal requires prepare_reveal with the checked direct-source adapter"
+        );
+        Self::prepare_inner(
+            device,
+            db,
+            mounted_publication,
+            program,
+            source_selector,
+            groups,
+            hints,
+            None,
+            make,
+        )
+    }
+    /// Checked all18 source adapter. `make` resolves normal reflected paths only:
+    /// skip reveal_adapter::sampled_path BEFORE BindTables lookup. This owner
+    /// injects that binding/use from the coherent scene13 snapshot itself.
+    pub fn prepare_reveal(
+        device: DeviceInputs<'_>,
+        db: &EffectReadiness,
+        mounted_publication: NonZeroU64,
+        slot: RevealSlot,
+        source_selector: u16,
+        frame: super::interface::FrameIdentity,
+        source: Arc<reveal_adapter::RevealSamplingInput>,
+        hints: &sv_shader::reflect::ReflectOptions,
+        make: impl FnOnce(&Lowered) -> Result<BindingPacket>,
+    ) -> Result<Self> {
+        source.preflight(frame)?;
+        Self::prepare_inner(
+            device,
+            db,
+            mounted_publication,
+            ShadowProgram::Reveal(slot),
+            source_selector,
+            [1, 1, 1],
+            hints,
+            Some(source),
+            make,
+        )
+    }
+    pub fn reveal_identity(&self) -> Option<&reveal_adapter::PipelineIdentity> {
+        self.reveal.as_ref().map(|(key, _)| key)
+    }
+    fn prepare_inner(
+        device: DeviceInputs<'_>,
+        db: &EffectReadiness,
+        mounted_publication: NonZeroU64,
+        program: ShadowProgram,
+        source_selector: u16,
+        groups: [u32; 3],
+        hints: &sv_shader::reflect::ReflectOptions,
+        source: Option<Arc<reveal_adapter::RevealSamplingInput>>,
+        make: impl FnOnce(&Lowered) -> Result<BindingPacket>,
+    ) -> Result<Self> {
+        ensure!(
+            program != ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
+            "CS124 must use prepare_balance with the checked SelectedPipeline and source-derived ClassifierN1; stock console-record ABI is not admitted"
+        );
+        let spec = program.spec()?;
+        let effect = db
+            .effect(program.effect())
+            .context("selected shadow effect not mounted")?;
+        let technique = effect
+            .techniques
+            .get(usize::from(source_selector))
+            .context("source-selected shadow selector missing")?;
+        let name = db
+            .catalog()
+            .bytes()
+            .get(technique.name.clone())
+            .context("shadow technique name outside mounted metadata")?;
+        ensure!(
+            name.strip_suffix(&[0]).unwrap_or(name) == spec.technique.as_bytes(),
+            "source-selected shadow technique does not match closed program"
+        );
+        let pass = effect
+            .pass(usize::from(source_selector), usize::from(spec.variation))
+            .context("selected shadow variation missing")?;
+        let PassStages::Compute(id) = pass.stages else {
+            bail!("selected shadow pass is not compute")
+        };
+        ensure!(
+            id.family == 5 && id.ordinal == spec.ordinal,
+            "selected shadow stage identity changed"
+        );
+        let mounted_stage = db
+            .stage(id)
+            .and_then(|s| s.program.as_ref())
+            .context("selected shadow header missing")?;
+        let header = db
+            .catalog()
+            .bytes()
+            .get(mounted_stage.header.clone())
+            .context("selected shadow header range")?;
+        ensure!(
+            fnv(header) == spec.header_fnv,
+            "selected shadow header differs from evidence"
+        );
+        let mut input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
+        ensure!(
+            fnv(input.code) == spec.code_fnv,
+            "selected shadow code digest differs from evidence"
+        );
+        let transformed = if matches!(program, ShadowProgram::Reveal(_)) {
+            ensure!(source.is_some(), "reveal has no coherent native source");
+            Some(reveal_adapter::transform(spec.ordinal, header, input.code)?)
+        } else {
+            ensure!(
+                source.is_none(),
+                "reveal source supplied to another program"
+            );
+            None
+        };
+        if let Some((code, _)) = &transformed {
+            input.code = code;
+        }
+        let mut hints = hints.clone();
+        match program {
+            ShadowProgram::Classifier(k) => {
+                for (path, _) in classifier_bindings(k) {
+                    hints.comp_hints.insert(path.key(), Comp::Uint);
+                }
+            }
+            ShadowProgram::Reveal(_) => {
+                hints
+                    .comp_hints
+                    .insert(ResourcePath::user(2, 0x620).key(), Comp::Uint);
+            }
+            _ => {}
+        }
+        let lowered = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
+            &input,
+            &Options::default(),
+            &hints,
+            device.shader_features,
+        )?;
+        ensure!(
+            lowered.workgroup == Some(spec.local),
+            "selected shadow local size changed"
+        );
+        ensure!(
+            !groups.contains(&0),
+            "selected shadow dispatch grid is empty; not a recorded output"
+        );
+        require_original_stage_without_arrays(&lowered)?;
+        let mut packet = make(&lowered)?;
+        if let Some(s) = &source {
+            s.bind(&lowered, &mut packet)?;
+        }
+        validate_packet(&packet)?;
+        let pipeline = TiledPipeline::build_with_features(
+            device.instance,
+            device.physical,
+            device.device,
+            device.features,
+            device.shader_features,
+            &[lowered],
+            None,
+        )?;
+        let bound = pipeline.prepare_bindings(&[StageBindings {
+            bindings: &packet.bindings,
+            push: &packet.push,
+        }])?;
+        let indirect_limits = unsafe {
+            device
+                .instance
+                .get_physical_device_properties(device.physical)
+        }
+        .limits
+        .max_compute_work_group_count;
+        Ok(Self {
+            program,
+            bound,
+            uses: packet.uses,
+            bindings: packet.bindings,
+            groups,
+            mounted_publication,
+            indirect_limits,
+            frame: source.as_ref().map(|s| s.frame()),
+            reveal: transformed.map(|(_, key)| (key, source.expect("checked source"))),
+        })
+    }
+    /// Prepare mandatory CS124 through the GPU sibling's source-pinned N1
+    /// transform. The ordinary original-ISA preparation above deliberately cannot
+    /// construct this pass. Build/cache `selected` with the actual unique texture
+    /// count (or the proved all-source-absent no-array variant), using the existing
+    /// SelectedPipeline owner; never run console records through the stock code.
+    ///
+    /// `packet.uses` must describe EVERY actual bound array element separately,
+    /// with its exact ImageInput and real WrittenDependency, plus the immutable
+    /// numeric/remap/count RingSlice publications and all other reflected inputs.
+    /// Duplicate ResourcePaths for finite sampled-array elements are intentional.
+    ///
+    /// # Safety
+    /// The selected pipeline, frame, sorted numeric upload, immutable classifier
+    /// proof and resource snapshots belong to this same source invocation. Ring
+    /// bytes are frozen
+    /// through completion; supplied view facts are coherent native-owner snapshots.
+    pub(crate) unsafe fn prepare_balance(
+        frame: super::interface::FrameIdentity,
+        mounted_publication: NonZeroU64,
+        source_selector: u16,
+        selected: &Arc<super::record::SelectedPipeline>,
+        classifier: &super::record::n1::ClassifierN1,
+        groups: [u32; 3],
+        packet: BindingPacket,
+    ) -> Result<Self> {
+        validate_balance_selection(&selected.selection, mounted_publication, source_selector)?;
+        ensure!(
+            !groups.contains(&0),
+            "selected CS124 grid is empty; not a recorded output"
+        );
+        ensure!(
+            selected.numeric_identity.len() == 1
+                && selected.numeric_identity[0].source == selected.selection.stages[0],
+            "CS124 selected source differs from its immutable transformed identity"
+        );
+        validate_packet(&packet)?;
+        let list = selected
+            .descriptors(0)
+            .iter()
+            .find(|d| d.source == ResourcePath::user(2, 0x620))
+            .context("CS124 classifier list reflection missing")?;
+        ensure!(
+            matches!(
+                list.kind,
+                DescKind::StorageBuffer
+                    | DescKind::TexelBuffer {
+                        comp: Comp::Uint,
+                        ..
+                    }
+            ),
+            "CS124 list requires the recovered UINT owner hint, not Float bit conversion"
+        );
+        let mut proofs = Vec::new();
+        if !classifier.textures.is_empty() {
+            let array = selected
+                .descriptors(0)
+                .iter()
+                .find(|d| {
+                    matches!(
+                        d.detail,
+                        sv_shader::BindingDetail::RuntimeSampledImageArray { .. }
+                    )
+                })
+                .context("CS124 selected native sampled array missing")?;
+            for texture in &classifier.textures {
+                ensure!(
+                    packet
+                        .uses
+                        .iter()
+                        .filter(|usage| usage.path() == &array.source
+                            && classifier_texture_matches(usage, texture))
+                        .count()
+                        == 1,
+                    "CS124 array image does not have its exact source generation/range/dimensions/lease access"
+                );
+            }
+            proofs.push(classifier.array_proof(array.binding));
+        }
+        // This verifies the actual transformed variant, frame/scene publication,
+        // numeric512/remap12 push strides and bindings, ordered real textures and
+        // immutable count. It rejects a no-array variant for present source data.
+        let bound = unsafe {
+            selected.prepare_bindings(
+                frame,
+                &[StageBindings {
+                    bindings: &packet.bindings,
+                    push: &packet.push,
+                }],
+                &proofs,
+                Some(classifier),
+            )
+        }?;
+        let pool = crate::vk_device::lock_renderer_pool()?;
+        let pool = pool.as_ref().context("CS124 renderer disappeared")?;
+        let indirect_limits = unsafe {
+            pool.owner
+                .instance
+                .get_physical_device_properties(pool.physical)
+        }
+        .limits
+        .max_compute_work_group_count;
+        Ok(Self {
+            program: ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
+            bound,
+            uses: packet.uses,
+            bindings: packet.bindings,
+            groups,
+            mounted_publication,
+            indirect_limits,
+            frame: Some(frame),
+            reveal: None,
+        })
+    }
+
+    pub fn program(&self) -> ShadowProgram {
+        self.program
+    }
+}
+
+fn require_original_stage_without_arrays(lowered: &Lowered) -> Result<()> {
+    require_original_descriptors_without_arrays(&lowered.descriptors)
+}
+fn require_original_descriptors_without_arrays(
+    descriptors: &[sv_shader::Descriptor],
+) -> Result<()> {
+    ensure!(
+        !descriptors.iter().any(|d| d.source.dynamic
+            || matches!(
+                d.detail,
+                sv_shader::BindingDetail::RuntimeSampledImageArray { .. }
+                    | sv_shader::BindingDetail::RuntimeSampledImageCount { .. }
+            )),
+        "shadow stage retains an unadapted dynamic descriptor; count/order alone is not native index provenance; checked reveal must eliminate its runtime sampled bank"
+    );
+    Ok(())
+}
+
+fn classifier_texture_matches(usage: &InputUse, source: &super::record::Access) -> bool {
+    use super::record::Access;
+    use startup_reader_chokes::NativeBinding;
+    let Access::Image {
+        publication,
+        binding:
+            NativeBinding::Image {
+                owner,
+                image,
+                view,
+                format,
+                usage: image_usage,
+                range,
+                extent,
+                lease,
+                ..
+            },
+        dimensions,
+        ..
+    } = source
+    else {
+        return false;
+    };
+    if *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER {
+        let InputUse::MountedSample { sample, .. } = usage else {
+            return false;
+        };
+        let Access::Image {
+            publication: actual,
+            binding:
+                NativeBinding::Image {
+                    owner: o,
+                    image: i,
+                    view: v,
+                    format: f,
+                    usage: u,
+                    range: r,
+                    extent: e,
+                    lease: l,
+                    ..
+                },
+            dimensions: d,
+            ..
+        } = &sample.access
+        else {
+            return false;
+        };
+        return validate_mounted_access(&sample.access).is_ok()
+            && actual == publication
+            && o == owner
+            && i == image
+            && v == view
+            && f == format
+            && u == image_usage
+            && same_range(*r, *range)
+            && e == extent
+            && d == dimensions
+            && Arc::ptr_eq(l, lease);
+    }
+    matches!(usage, InputUse::Image { image: actual, storage: false, write: false,
+        dependency: Some(_), .. }
+        if actual.publication.get() == publication.generation
+            && actual.image == *image && actual.view == *view && actual.format == *format
+            && actual.usage == *image_usage && same_range(actual.range, *range)
+            && [actual.total_mips, actual.total_layers] == *dimensions
+            && actual.backing_extent == [extent.width, extent.height]
+            && Arc::ptr_eq(&actual.lease, lease))
+}
+
+fn validate_balance_selection(
+    selection: &super::interface::SelectedPass,
+    mounted_publication: NonZeroU64,
+    source_selector: u16,
+) -> Result<()> {
+    let spec = ShadowProgram::Classifier(ClassifierKernel::BalanceCost).spec()?;
+    ensure!(
+        selection.effect == "cascadeshadows_classify"
+            && selection.mounted_publication == mounted_publication.get()
+            && selection.selector == source_selector
+            && selection.variation == spec.variation
+            && selection.stages.len() == 1
+            && selection.stages[0].family == 5
+            && selection.stages[0].ordinal == 124,
+        "CS124 source selection/effect/mount/variation differs from the checked classifier"
+    );
+    Ok(())
+}
+
+fn validate_packet(packet: &BindingPacket) -> Result<()> {
+    for binding in &packet.bindings {
+        if matches!(binding.resource, Resource::Sampler(_)) {
+            continue;
+        }
+        ensure!(
+            packet
+                .uses
+                .iter()
+                .any(|u| u.path() == &binding.source && validate_one(binding, u).is_ok()),
+            "shadow binding {:?} has no matching retained range/publication",
+            binding.source
+        );
+    }
+    for usage in &packet.uses {
+        ensure!(
+            packet
+                .bindings
+                .iter()
+                .any(|b| usage.path() == &b.source && validate_one(b, usage).is_ok()),
+            "shadow dependency {:?} is not an actually bound resource",
+            usage.path()
+        );
+    }
+    Ok(())
+}
+fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
+    match (usage, binding.resource) {
+        (
+            InputUse::Buffer {
+                span,
+                buffer,
+                lease,
+                ..
+            },
+            Resource::Buffer(info),
+        ) => {
+            ensure!(
+                *buffer == info.buffer
+                    && span.allocation == buffer.as_raw()
+                    && span.offset == info.offset
+                    && span.bytes == info.range
+                    && Arc::ptr_eq(lease, &binding.lease),
+                "shadow buffer binding/range/lease mismatch"
+            );
+            span.validate(1, 1, false)?;
+        }
+        // Texel resources are joined against the native owner's view below;
+        // a VkBufferView cannot be decoded into its buffer after creation.
+        (
+            InputUse::Buffer {
+                span,
+                lease,
+                texel_view,
+                buffer,
+                ..
+            },
+            Resource::Texel { view, .. },
+        ) => {
+            span.validate(1, 1, false)?;
+            ensure!(
+                Arc::ptr_eq(lease, &binding.lease)
+                    && *texel_view == Some(view)
+                    && span.allocation == buffer.as_raw(),
+                "shadow texel view/backing/range lease mismatch"
+            );
+        }
+        (
+            InputUse::Image {
+                image,
+                dependency,
+                storage,
+                ..
+            },
+            Resource::Image {
+                info,
+                format,
+                storage: actual,
+                ..
+            },
+        ) => {
+            image.validate()?;
+            ensure!(
+                image.view == info.image_view
+                    && image.format == format
+                    && storage == &actual
+                    && Arc::ptr_eq(&image.lease, &binding.lease),
+                "shadow image binding/owner mismatch"
+            );
+            let expected = if *storage {
+                vk::ImageUsageFlags::STORAGE
+            } else {
+                vk::ImageUsageFlags::SAMPLED
+            };
+            ensure!(
+                image.usage.contains(expected),
+                "shadow image view lacks effective usage"
+            );
+            ensure!(
+                dependency.is_some(),
+                "shadow image input/output has no real initialization/producer dependency"
+            );
+        }
+        (
+            InputUse::MountedSample { sample, .. },
+            Resource::Image {
+                info,
+                format,
+                storage: false,
+                ..
+            },
+        ) => {
+            validate_mounted_access(&sample.access)?;
+            let super::record::Access::Image {
+                binding:
+                    startup_reader_chokes::NativeBinding::Image {
+                        view,
+                        format: f,
+                        lease,
+                        ..
+                    },
+                ..
+            } = &sample.access
+            else {
+                bail!("invalid mounted sample")
+            };
+            ensure!(
+                *view == info.image_view
+                    && *f == format
+                    && info.image_layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+                    && Arc::ptr_eq(lease, &binding.lease),
+                "mounted texture binding is not its immutable upload lease/view/layout"
+            );
+        }
+        (InputUse::Ring { slice, .. }, Resource::Buffer(info)) => {
+            ensure!(
+                info.buffer == slice.buffer
+                    && info.offset == slice.offset
+                    && info.range == slice.range
+                    && Arc::ptr_eq(&slice.lease, &binding.lease),
+                "shadow ring bytes do not match bound publication"
+            );
+        }
+        (InputUse::Planes { upload, .. }, resource) => {
+            let matches = match resource {
+                Resource::Buffer(info) => {
+                    info.buffer == upload.slice.buffer
+                        && info.offset == upload.slice.offset
+                        && info.range == upload.slice.range
+                }
+                Resource::Texel {
+                    view,
+                    comp: Comp::Float,
+                    components: 4,
+                    storage: false,
+                    ..
+                } => view == upload.view,
+                _ => false,
+            };
+            ensure!(
+                matches && {
+                    let expected: Lease = upload.clone();
+                    Arc::ptr_eq(&expected, &binding.lease)
+                },
+                "PPPC binding is not this exact plane upload"
+            );
+        }
+        _ => bail!("shadow binding/use kind or array contract is unsupported"),
+    }
+    Ok(())
+}
+
+/// One-shot ownership of a native content generation. Failed recordings stay
+/// poisoned; neither an old receipt nor an Arc clone can authorize a rewrite.
+#[derive(Default)]
+struct RecordingAdmission(AtomicU8);
+impl RecordingAdmission {
+    fn claim(&self, from: u8, to: u8) -> Result<()> {
+        ensure!(
+            self.0
+                .compare_exchange(from, to, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok(),
+            "classifier allocation already recorded/in-flight or producer order invalid"
+        );
+        Ok(())
+    }
+    fn publish(&self, state: u8) {
+        self.0.store(state, Ordering::Release);
+    }
+}
+
+/// The selected unified clear belongs to range70, not an invented adjacent
+/// prefix to the later123/124 work. Simple-clear120 never initializes args.
+pub struct PreparedInitialization {
+    owner: Arc<ClassifierOwner>,
+    pass: PreparedCompute,
+}
+pub struct ArgumentsInitialized {
+    owner: Arc<ClassifierOwner>,
+    dependency: WrittenDependency,
+}
+impl ArgumentsInitialized {
+    pub fn prove_retired(
+        mut self,
+        owner: &mut sv_frame::startup_frame_commands::FrameCommands,
+    ) -> Result<Self> {
+        self.dependency = self.dependency.prove_retired(owner)?;
+        Ok(self)
+    }
+}
+impl PreparedInitialization {
+    pub fn prepare(owner: Arc<ClassifierOwner>, pass: PreparedCompute) -> Result<Self> {
+        let ShadowProgram::Classifier(
+            k @ (ClassifierKernel::UnifiedClearRaster | ClassifierKernel::UnifiedClearRay),
+        ) = pass.program
+        else {
+            bail!(
+                "selected clear does not initialize args: CS120/labels cannot stand in for CS121/122"
+            )
+        };
+        ensure!(
+            pass.groups == classifier_groups(owner.layout, k),
+            "unified-clear grid differs from source"
+        );
+        for (path, field) in classifier_bindings(k) {
+            require_owned_binding(&pass, path, owner.field(field)?)?;
+        }
+        Ok(Self { owner, pass })
+    }
+    /// # Safety
+    /// Active outside-scope recording on the owner's *same queue family*; all
+    /// external publications acquired from actual producers. No partial retry.
+    pub unsafe fn record(
+        self,
+        rec: &mut Recording<'_>,
+        image_base: usize,
+        queue_family: u32,
+    ) -> Result<ArgumentsInitialized> {
+        require_recording(rec)?;
+        ensure!(
+            queue_family == self.owner.queue_family,
+            "classifier queue ownership mismatch"
+        );
+        self.pass.bound.validate_recording(rec, false)?;
+        self.pass.bound.validate_grid(self.pass.groups)?;
+        preflight_dependencies(
+            rec,
+            image_base,
+            &self.pass.uses,
+            Some(&self.owner),
+            queue_family,
+        )?;
+        (rec.retain)(self.owner.clone())?;
+        retain_inputs(rec, &self.pass)?;
+        self.owner.recording.claim(0, 1)?;
+        transition_inputs(rec, image_base, &self.pass.uses)?;
+        unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
+        self.owner.recording.publish(2);
+        let dependency = unsafe {
+            WrittenDependency::after_write(
+                rec,
+                self.owner.publication,
+                queue_family,
+                WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
+            )
+        }?;
+        Ok(ArgumentsInitialized {
+            owner: self.owner,
+            dependency,
+        })
+    }
+}
+
+/// 0643B3A0 then0643BEE0:123 and124 are sequential, not alternatives.
+#[derive(Clone, Copy, Debug)]
+pub struct ClassificationSelection {
+    pub ray_counts: bool,
+    pub directional_visible: bool,
+}
+pub fn classification_sequence(s: ClassificationSelection) -> Vec<ClassifierKernel> {
+    use ClassifierKernel::*;
+    let mut result = vec![
+        ClassifyTiles,
+        BalanceCost,
+        if s.ray_counts {
+            ReduceRay
+        } else {
+            ReduceRaster
+        },
+        CopyCounts,
+        if s.ray_counts {
+            WriteRayList
+        } else {
+            WriteRasterList
+        },
+    ];
+    if s.directional_visible {
+        result.push(SetDirectionalVisible);
+    }
+    result
+}
+pub struct PreparedClassification {
+    frame: super::interface::FrameIdentity,
+    owner: Arc<ClassifierOwner>,
+    passes: Vec<PreparedCompute>,
+    quads: Arc<QuadUpload>,
+}
+impl PreparedClassification {
+    pub fn prepare(
+        owner: Arc<ClassifierOwner>,
+        passes: Vec<PreparedCompute>,
+        source: ClassificationSelection,
+        quads: Arc<QuadUpload>,
+    ) -> Result<Self> {
+        let expected = classification_sequence(source);
+        ensure!(
+            passes
+                .iter()
+                .map(|p| p.program)
+                .eq(expected.iter().copied().map(ShadowProgram::Classifier)),
+            "classification omitted/reordered CS123→CS124→matching reduce→127→matching list→source-selected130"
+        );
+        let frame = passes[1]
+            .frame
+            .context("CS124 classification has no source frame identity")?;
+        // Preflight assumes a capability will be supplied at record time. This
+        // does NOT produce an initialization token or perform a fake clear.
+        let mut writes = ArgumentWrites::default();
+        writes.emitted(ClassifierKernel::UnifiedClearRaster)?;
+        for pass in &passes {
+            let ShadowProgram::Classifier(kernel) = pass.program else {
+                unreachable!("checked sequence")
+            };
+            writes.emitted(kernel)?;
+            ensure!(
+                pass.groups == classifier_groups(owner.layout, kernel),
+                "shadow classifier grid differs from source operation"
+            );
+            for (path, field) in classifier_bindings(kernel) {
+                require_owned_binding(pass, path, owner.field(field)?)?;
+            }
+        }
+        writes.reveal()?;
+        let first = &passes[0];
+        ensure!(first.uses.iter().any(|u|matches!(u,InputUse::Planes{path,upload} if path==&ResourcePath::user(2,0x10)&&Arc::ptr_eq(upload,&quads))),
+            "CS123 must classify the exact PPPC plane payload, not a separate generation");
+        let path = ResourcePath {
+            user_sgpr: 2,
+            chain: vec![(0x140, false)],
+            byte: 0,
+            dynamic: false,
+        };
+        let constants = first
+            .uses
+            .iter()
+            .find(|u| u.path() == &path)
+            .context("CS123 80-byte numeric constants missing")?;
+        let InputUse::Ring { slice, .. } = constants else {
+            bail!("CS123 constants must be actual numeric ring publication")
+        };
+        // SAFETY: immutable retained ring publication, not submitted yet.
+        ensure!(
+            unsafe { slice.bytes() }.get(0x4c..0x50) == Some(quads.count.to_le_bytes().as_slice()),
+            "classifier/PPPC quad-count mismatch"
+        );
+        Ok(Self {
+            frame,
+            owner,
+            passes,
+            quads,
+        })
+    }
+    /// # Safety
+    /// Same queue family, active outside-scope recording. A real clear receipt
+    /// from range70 is consumed; failed suffixes are not completed or retried.
+    pub unsafe fn record(
+        self,
+        rec: &mut Recording<'_>,
+        image_base: usize,
+        queue_family: u32,
+        initialized: ArgumentsInitialized,
+    ) -> Result<ArgumentsProduced> {
+        require_recording(rec)?;
+        ensure!(
+            queue_family == self.owner.queue_family,
+            "classifier queue ownership mismatch"
+        );
+        ensure!(
+            Arc::ptr_eq(&self.owner, &initialized.owner),
+            "classification uses another initialization generation"
+        );
+        initialized.dependency.require(
+            rec,
+            self.owner.publication.get(),
+            queue_family,
+            WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
+        )?;
+        for p in &self.passes {
+            p.bound.validate_recording(rec, false)?;
+            p.bound.validate_grid(p.groups)?;
+            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
+        }
+        (rec.retain)(self.owner.clone())?;
+        (rec.retain)(self.quads.clone())?;
+        for p in &self.passes {
+            retain_inputs(rec, p)?;
+        }
+        self.owner.recording.claim(2, 3)?;
+        let mut commands = 0;
+        for p in &self.passes {
+            transition_inputs(rec, image_base, &p.uses)?;
+            unsafe { p.bound.dispatch(rec, p.groups) }?;
+            commands += 1;
+        }
+        self.owner.recording.publish(4);
+        let dependency = unsafe {
+            WrittenDependency::after_write(
+                rec,
+                self.owner.publication,
+                queue_family,
+                WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
+            )
+        }?;
+        Ok(ArgumentsProduced {
+            frame: self.frame,
+            owner: self.owner,
+            quads: self.quads,
+            dependency,
+            commands: NonZeroU32::new(commands).context("empty classifier recording")?,
+        })
+    }
+}
+/// Non-Copy capability issued only after all required actual writes, including
+/// mandatory CS124. An old ready label cannot construct it.
+pub struct ArgumentsProduced {
+    frame: super::interface::FrameIdentity,
+    owner: Arc<ClassifierOwner>,
+    quads: Arc<QuadUpload>,
+    dependency: WrittenDependency,
+    pub commands: NonZeroU32,
+}
+impl ArgumentsProduced {
+    pub fn prove_retired(
+        mut self,
+        owner: &mut sv_frame::startup_frame_commands::FrameCommands,
+    ) -> Result<Self> {
+        self.dependency = self.dependency.prove_retired(owner)?;
+        Ok(self)
+    }
+}
+
+pub fn classifier_groups(layout: StorageLayout, kernel: ClassifierKernel) -> [u32; 3] {
+    use ClassifierKernel::*;
+    match kernel {
+        UnifiedClearRaster | UnifiedClearRay => [layout.tiles[0], layout.tiles[1], 1],
+        ClassifyTiles | BalanceCost => {
+            [layout.tiles[0].div_ceil(8), layout.tiles[1].div_ceil(6), 1]
+        }
+        ReduceRaster | ReduceRay | WriteRasterList | WriteRayList => {
+            [layout.tile_count.div_ceil(1024) as u32, 1, 1]
+        }
+        CopyCounts | SetDirectionalVisible => [1, 1, 1],
+    }
+}
+fn classifier_bindings(kernel: ClassifierKernel) -> Vec<(ResourcePath, u32)> {
+    use ClassifierKernel::*;
+    let rows: &[(u16, u32, u32)] = match kernel {
+        UnifiedClearRaster | UnifiedClearRay => &[
+            (0, 0x630, 0x18),
+            (0, 0x620, 0x28),
+            (2, 0x10, 0x40),
+            (2, 0x20, 0x58),
+        ],
+        ClassifyTiles => &[(0, 0x620, 0x28)],
+        BalanceCost => &[(2, 0x620, 0x28)],
+        SetDirectionalVisible => &[],
+        ReduceRaster | ReduceRay => &[(0, 0x620, 0x30), (2, 0x20, 0x58)],
+        CopyCounts => &[(0, 0x630, 0x18), (2, 0, 0x40), (2, 0x10, 0x58)],
+        WriteRasterList | WriteRayList => &[(0, 0x620, 0x28), (2, 0x10, 0x40), (2, 0x20, 0x58)],
+    };
+    rows.iter()
+        .map(|(root, byte, field)| (ResourcePath::user(*root, *byte), *field))
+        .collect()
+}
+
+/// The exact selected 18-way consumer. Prepared before producer recording;
+/// consumes its unforgeable actual-write token only when commands are emitted.
+pub struct PreparedReveal {
+    frame: super::interface::FrameIdentity,
+    owner: Arc<ClassifierOwner>,
+    passes: Vec<PreparedCompute>,
+    quad_count: u32,
+    primary: ImageInput,
+    sampled_primary: ImageInput,
+    output_publications: [OutputPublication; 2],
+    companion: ImageInput,
+    plane_upload: Option<Arc<QuadUpload>>,
+}
+impl PreparedReveal {
+    pub fn prepare(
+        frame: super::interface::FrameIdentity,
+        owner: Arc<ClassifierOwner>,
+        passes: Vec<PreparedCompute>,
+        quad_count: u32,
+        plane_upload: Option<Arc<QuadUpload>>,
+        primary: ImageInput,
+        sampled_primary: ImageInput,
+        output_publications: [OutputPublication; 2],
+        companion: ImageInput,
+    ) -> Result<Self> {
+        ensure!(
+            passes.len() == 18 && quad_count <= 350,
+            "reveal must preserve all18 source slots and clamped CPU count"
+        );
+        primary.validate()?;
+        companion.validate()?;
+        validate_resolve_alias(&primary, &sampled_primary)?;
+        ensure!(
+            output_publications[0].0 > primary.publication
+                && output_publications[1].0 > companion.publication
+                && output_publications[0].0 != output_publications[1].0,
+            "output content epochs must be fresh, not initialization receipts"
+        );
+        ensure!(
+            primary.image != companion.image,
+            "resolve and packed-scene outputs are not interchangeable"
+        );
+        if let Some(upload) = &plane_upload {
+            ensure!(
+                upload.count == quad_count,
+                "quad count/upload generation mismatch"
+            );
+        }
+        let (_, source) = passes[0]
+            .reveal
+            .as_ref()
+            .context("reveal lacks checked transform/source")?;
+        let source = source.clone();
+        source.preflight(frame)?;
+        ensure!(
+            source.sampled().image != primary.image && source.sampled().image != companion.image,
+            "reveal sampled scene13 input cannot alias storage outputs"
+        );
+        for (i, p) in passes.iter().enumerate() {
+            let (identity, actual_source) = p.reveal.as_ref().context("unadapted reveal stage")?;
+            ensure!(
+                identity.ordinal == 137 + i as u32
+                    && identity.version == reveal_adapter::VERSION
+                    && Arc::ptr_eq(actual_source, &source)
+                    && p.mounted_publication == passes[0].mounted_publication,
+                "all18 reveal stages must share one coherent source/frame/mount publication"
+            );
+            require_image_binding(p, &reveal_adapter::sampled_path(), source.sampled(), false)?;
+            require_owned_binding(p, ResourcePath::user(4, 0x10), &owner.counters)?;
+            ensure!(p.uses.iter().any(|u|matches!(u, InputUse::Buffer{path,write:false,..} if *path==ResourcePath::user(4,0x10))),
+                "reveal counter prefix sampled alias must be read-only");
+            let slot = RevealSlot::new(i as u32)?;
+            ensure!(
+                p.program == ShadowProgram::Reveal(slot),
+                "reveal variations were dropped/reordered"
+            );
+            require_owned_binding(p, ResourcePath::user(2, 0x620), &owner.list)?;
+            require_image_binding(p, &ResourcePath::user(2, 0x660), &primary, true)?;
+            require_image_binding(p, &ResourcePath::user(2, 0x640), &companion, true)?;
+            // Every reveal class0..17 has factor1 in pinned CS127; other class
+            // namespace scales18..24 remain shader-selected and are not revealed
+            // here. One class cannot contain more records than the actual list
+            // allocation. Conservative bound refuses unsupported device extents
+            // instead of clamping/fabricating GPU-generated dimensions.
+            ensure!(
+                owner.layout.list_bytes / 4 <= u64::from(p.indirect_limits[0])
+                    && p.indirect_limits[1] >= 1
+                    && p.indirect_limits[2] >= 1,
+                "shadow indirect dimensions lack a device-limit proof for this source extent"
+            );
+            let behavior = reveal_behavior(slot);
+            let list_use = p
+                .uses
+                .iter()
+                .find(|u| u.path() == &ResourcePath::user(2, 0x620))
+                .context("missing reveal class-list use")?;
+            ensure!(
+                matches!(list_use,InputUse::Buffer{write,..} if *write==behavior.list_write),
+                "reveal variant list access differs from actual ISA stores"
+            );
+            if behavior.cpu_planes {
+                let upload = plane_upload
+                    .as_ref()
+                    .context("selected PPPC needs its real plane allocation, including count0")?;
+                ensure!(p.uses.iter().any(|u|matches!(u,InputUse::Planes{path,upload:actual} if path==&ResourcePath::user(4,0x30)&&Arc::ptr_eq(actual,upload))),"PPPC does not consume this four-plane payload");
+            }
+            // Scalar 00AF7035 is uploaded independently, not inferred from a
+            // descriptor or BE846A0 ready label. Its pointer is USER4[70]+0.
+            let scalar_path = ResourcePath {
+                user_sgpr: 4,
+                chain: vec![(0x70, false)],
+                byte: 0,
+                dynamic: false,
+            };
+            let scalar = p
+                .uses
+                .iter()
+                .find(|u| u.path() == &scalar_path)
+                .context("reveal variation scalar missing")?;
+            let InputUse::Ring { slice, .. } = scalar else {
+                bail!("reveal scalar must be actual ring publication")
+            };
+            ensure!(slice.range >= 4, "reveal scalar range is short");
+            let expected = slot.variation_constant(quad_count)?.to_le_bytes();
+            // SAFETY: immutable retained ring slice, prepared before submission.
+            ensure!(
+                unsafe { slice.bytes() }.get(..4) == Some(expected.as_slice()),
+                "reveal scalar differs from i+32*quad_count"
+            );
+        }
+        Ok(Self {
+            frame,
+            owner,
+            passes,
+            quad_count,
+            primary,
+            sampled_primary,
+            output_publications,
+            companion,
+            plane_upload,
+        })
+    }
+    /// # Safety
+    /// Same live native device and valid frame-owned compute segment. Parent
+    /// aborts/retains a failed suffix; this never publishes partial completion.
+    pub unsafe fn record(
+        self,
+        rec: &mut Recording<'_>,
+        image_base: usize,
+        produced: ArgumentsProduced,
+        queue_family: u32,
+    ) -> Result<ShadowResult> {
+        require_recording(rec)?;
+        ensure!(
+            queue_family == self.owner.queue_family,
+            "reveal queue-family ownership mismatch"
+        );
+        ensure!(
+            self.plane_upload
+                .as_ref()
+                .is_some_and(|p| Arc::ptr_eq(p, &produced.quads)),
+            "reveal plane generation differs from CS123 classification"
+        );
+        ensure!(
+            Arc::ptr_eq(&self.owner, &produced.owner),
+            "reveal uses another allocation/content generation"
+        );
+        reveal_adapter::require_frame(self.frame, produced.frame)?;
+        produced.dependency.require(
+            rec,
+            self.owner.publication.get(),
+            queue_family,
+            WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
+        )?;
+        let argument_slice = crate::startup_reader_draws::BufferSlice {
+            buffer: self.owner.arguments.handle(),
+            offset: self.owner.arguments.span.offset,
+            range: self.owner.arguments.span.bytes,
+            lease: self.owner.arguments.clone(),
+        };
+        let argument_usage =
+            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER;
+        for (i, p) in self.passes.iter().enumerate() {
+            let (_, source) = p
+                .reveal
+                .as_ref()
+                .context("reveal source missing at recording")?;
+            source.preflight(produced.frame)?;
+            let slot = RevealSlot::new(i as u32)?;
+            self.owner.arguments.span.indirect_offset(slot)?;
+            p.bound
+                .validate_indirect(rec, &argument_slice, argument_usage, slot.offset())?;
+            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
+        }
+        (rec.retain)(self.owner.clone())?;
+        if let Some(upload) = &self.plane_upload {
+            (rec.retain)(upload.clone())?;
+        }
+        for p in &self.passes {
+            retain_inputs(rec, p)?;
+        }
+        self.owner.recording.claim(4, 5)?;
+        for (i, p) in self.passes.iter().enumerate() {
+            transition_inputs(rec, image_base, &p.uses)?;
+            let slot = RevealSlot::new(i as u32)?;
+            // The shared prepared owner retains both descriptor and argument
+            // leases and emits the precise COMPUTE storage-write -> DRAW_INDIRECT
+            // read dependency for this12-byte slot before the actual command.
+            unsafe {
+                p.bound.dispatch_indirect(
+                    rec,
+                    argument_slice.clone(),
+                    argument_usage,
+                    slot.offset(),
+                )
+            }?;
+        }
+        let mut primary = self.primary;
+        primary.publication = self.output_publications[0].0;
+        let mut sampled_primary = self.sampled_primary;
+        sampled_primary.publication = primary.publication;
+        let mut companion = self.companion;
+        companion.publication = self.output_publications[1].0;
+        let written = unsafe {
+            WrittenDependency::after_write(
+                rec,
+                primary.publication,
+                queue_family,
+                primary.written_resource(),
+            )
+        }?;
+        let companion_written = Some(unsafe {
+            WrittenDependency::after_write(
+                rec,
+                companion.publication,
+                queue_family,
+                companion.written_resource(),
+            )
+        }?);
+        Ok(ShadowResult {
+            primary,
+            sampled_primary,
+            companion: Some(companion),
+            written,
+            companion_written,
+            commands: NonZeroU32::new(18).expect("18 actual indirect calls"),
+        })
+    }
+}
+
+pub struct ShadowResult {
+    pub primary: ImageInput,
+    pub sampled_primary: ImageInput,
+    pub companion: Option<ImageInput>,
+    pub written: WrittenDependency,
+    pub companion_written: Option<WrittenDependency>,
+    pub commands: NonZeroU32,
+}
+
+/// Exact alternate async route. Source selection and slot0 variation selection
+/// are independent; nonnull intermediates need their actual pixel producer.
+pub struct PreparedDirectional {
+    pass: PreparedCompute,
+    source: ImageInput,
+    destination: ImageInput,
+    sampled_destination: ImageInput,
+    output_publication: OutputPublication,
+    source_kind: DirectionalSource,
+}
+impl PreparedDirectional {
+    pub fn prepare(
+        pass: PreparedCompute,
+        slot0_present: bool,
+        aux_mode: i32,
+        selected_slot_present: bool,
+        bvh8: bool,
+        source_kind: DirectionalSource,
+        source: ImageInput,
+        destination: ImageInput,
+        sampled_destination: ImageInput,
+        output_publication: OutputPublication,
+    ) -> Result<Self> {
+        let (expected, expected_kind) =
+            directional_selection(slot0_present, aux_mode, selected_slot_present, bvh8);
+        ensure!(
+            pass.program == expected && source_kind == expected_kind,
+            "directional source-selected branch/variation changed"
+        );
+        source.validate()?;
+        destination.validate()?;
+        validate_resolve_alias(&destination, &sampled_destination)?;
+        ensure!(
+            output_publication.0 > destination.publication,
+            "directional output content epoch must be fresh"
+        );
+        ensure!(
+            destination.range.base_mip_level == sampled_destination.range.base_mip_level,
+            "BE8 selected mip differs from BF0 writable mip"
+        );
+        ensure!(
+            pass.groups
+                == directional_groups(
+                    sampled_destination.backing_extent,
+                    sampled_destination.range.base_mip_level
+                )?,
+            "directional8x4 grid/mip differs from source"
+        );
+        require_image_binding(&pass, &ResourcePath::user(2, 0x30), &source, false)?;
+        require_image_binding(&pass, &ResourcePath::user(2, 0x50), &destination, true)?;
+        ensure!(pass.uses.iter().any(|u|matches!(u,InputUse::Image{path,dependency:Some(_),..} if path==&ResourcePath::user(2,0x10))),"directional finalizer needs real scene-depth producer");
+        Ok(Self {
+            pass,
+            source,
+            destination,
+            sampled_destination,
+            output_publication,
+            source_kind,
+        })
+    }
+    /// # Safety
+    /// Exact native source/destination owners, queue ownership and recording.
+    pub unsafe fn record(
+        self,
+        rec: &mut Recording<'_>,
+        image_base: usize,
+        queue_family: u32,
+    ) -> Result<ShadowResult> {
+        require_recording(rec)?;
+        self.pass.bound.validate_recording(rec, false)?;
+        self.pass.bound.validate_grid(self.pass.groups)?;
+        preflight_dependencies(rec, image_base, &self.pass.uses, None, queue_family)?;
+        retain_inputs(rec, &self.pass)?;
+        transition_inputs(rec, image_base, &self.pass.uses)?;
+        unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
+        let mut primary = self.destination;
+        primary.publication = self.output_publication.0;
+        let mut sampled_primary = self.sampled_destination;
+        sampled_primary.publication = self.output_publication.0;
+        let written = unsafe {
+            WrittenDependency::after_write(
+                rec,
+                self.output_publication.0,
+                queue_family,
+                primary.written_resource(),
+            )
+        }?;
+        Ok(ShadowResult {
+            primary,
+            sampled_primary,
+            companion: None,
+            written,
+            companion_written: None,
+            commands: NonZeroU32::new(1).expect("one actual dispatch"),
+        })
+    }
+}
+
+fn validate_resolve_alias(writable: &ImageInput, sampled: &ImageInput) -> Result<()> {
+    writable.validate()?;
+    sampled.validate()?;
+    ensure!(
+        writable.engine_backing == sampled.engine_backing
+            && writable.image == sampled.image
+            && writable.publication == sampled.publication,
+        "BF0/BE8 do not share the same actual backing/content publication"
+    );
+    ensure!(
+        writable.range.base_mip_level < sampled.range.base_mip_level + sampled.range.level_count
+            && sampled.range.base_mip_level
+                < writable.range.base_mip_level + writable.range.level_count,
+        "BF0/BE8 mip ranges do not overlap"
+    );
+    ensure!(
+        writable.range.base_array_layer
+            < sampled.range.base_array_layer + sampled.range.layer_count
+            && sampled.range.base_array_layer
+                < writable.range.base_array_layer + writable.range.layer_count
+            && writable
+                .range
+                .aspect_mask
+                .intersects(sampled.range.aspect_mask)
+            && writable.backing_extent == sampled.backing_extent
+            && writable.total_mips == sampled.total_mips
+            && writable.total_layers == sampled.total_layers,
+        "BF0/BE8 layer/aspect/backing dimensions mismatch"
+    );
+    Ok(())
+}
+
+fn same_range(a: vk::ImageSubresourceRange, b: vk::ImageSubresourceRange) -> bool {
+    a.aspect_mask == b.aspect_mask
+        && a.base_mip_level == b.base_mip_level
+        && a.level_count == b.level_count
+        && a.base_array_layer == b.base_array_layer
+        && a.layer_count == b.layer_count
+}
+
+fn require_image_binding(
+    pass: &PreparedCompute,
+    path: &ResourcePath,
+    image: &ImageInput,
+    write: bool,
+) -> Result<()> {
+    ensure!(pass.uses.iter().any(|u|matches!(u,InputUse::Image{path:p,image:i,write:w,..} if p==path&&i.engine_backing==image.engine_backing&&i.publication==image.publication
+        &&i.image==image.image&&i.view==image.view&&same_range(i.range,image.range)&&*w==write&&Arc::ptr_eq(&i.lease,&image.lease))),"shadow view alias/publication/range/consumer join missing");
+    Ok(())
+}
+
+/// Same source-ordered compute owner for processing. Caster draws and composite
+/// raster remain with their actual native owners, never successful no-work.
+pub unsafe fn record_processing(
+    pass: PreparedCompute,
+    rec: &mut Recording<'_>,
+    image_base: usize,
+    queue_family: u32,
+) -> Result<NonZeroU32> {
+    ensure!(
+        matches!(pass.program, ShadowProgram::Processing(_)),
+        "not a selected processing program"
+    );
+    require_recording(rec)?;
+    pass.bound.validate_recording(rec, false)?;
+    pass.bound.validate_grid(pass.groups)?;
+    preflight_dependencies(rec, image_base, &pass.uses, None, queue_family)?;
+    retain_inputs(rec, &pass)?;
+    transition_inputs(rec, image_base, &pass.uses)?;
+    unsafe { pass.bound.dispatch(rec, pass.groups) }?;
+    Ok(NonZeroU32::new(1).expect("one actual dispatch"))
+}
+
+fn require_owned_binding(
+    pass: &PreparedCompute,
+    path: ResourcePath,
+    owner: &Arc<StorageBuffer>,
+) -> Result<()> {
+    let binding = pass
+        .bindings
+        .iter()
+        .find(|b| b.source == path)
+        .context("required shadow owner binding missing")?;
+    let actual = match binding.resource {
+        Resource::Buffer(info) => {
+            info.buffer == owner.handle()
+                && info.offset == owner.span.offset
+                && info.range >= owner.span.bytes
+        }
+        Resource::Texel { view, comp, .. } => view == owner.view && comp == Comp::Uint,
+        _ => false,
+    };
+    ensure!(
+        actual,
+        "shadow descriptor does not reference its actual owned allocation"
+    );
+    ensure!(pass.uses.iter().any(|u|matches!(u,InputUse::Buffer{path:p,span,buffer,..} if p==&path&&span.aliases(owner.span)&&*buffer==owner.handle())),"shadow native use/allocation join missing");
+    Ok(())
+}
+fn require_recording(rec: &Recording<'_>) -> Result<()> {
+    ensure!(
+        rec.key.is_some() && rec.command != vk::CommandBuffer::null(),
+        "shadow needs an active frame-owned compute segment outside rendering"
+    );
+    Ok(())
+}
+fn preflight_dependencies(
+    rec: &Recording<'_>,
+    image_base: usize,
+    uses: &[InputUse],
+    internal: Option<&Arc<ClassifierOwner>>,
+    queue_family: u32,
+) -> Result<()> {
+    for u in uses {
+        match u {
+            InputUse::Buffer {
+                span,
+                dependency: Some(d),
+                ..
+            } => d.require(
+                rec,
+                span.publication,
+                queue_family,
+                WrittenResource::Buffer(span.allocation),
+            )?,
+            InputUse::Buffer {
+                span,
+                buffer,
+                lease,
+                dependency: None,
+                ..
+            } => {
+                let o = internal.context("external buffer has no producer completion")?;
+                ensure!(
+                    [&o.arguments, &o.list, &o.counters, &o.intermediate]
+                        .into_iter()
+                        .any(|b| {
+                            let expected: Lease = b.clone();
+                            span.aliases(b.span)
+                                && *buffer == b.handle()
+                                && Arc::ptr_eq(lease, &expected)
+                        }),
+                    "uninitialized buffer is not owned by this classifier invocation"
+                );
+            }
+            InputUse::MountedSample { sample, .. } => {
+                validate_mounted_access(&sample.access)?;
+                ensure!(
+                    sample.queue_family == queue_family,
+                    "immutable mounted sample requires its real upload graphics family"
+                );
+            }
+            InputUse::Ring { .. } | InputUse::Planes { .. } => {}
+            InputUse::Image {
+                image,
+                dependency: Some(d),
+                ..
+            } => {
+                d.require(
+                    rec,
+                    image.publication.get(),
+                    queue_family,
+                    image.written_resource(),
+                )?;
+                // A receipt proves writes/order but cannot seed the image tracker.
+                // Refuse a missing prior layout rather than letting apply_image_access
+                // synthesize UNDEFINED and discard required produced contents.
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                require_tracked_image_range(image.range, &runs)?;
+            }
+
+            _ => bail!("shadow input has no producer completion"),
+        }
+    }
+    Ok(())
+}
+fn require_tracked_image_range(
+    range: vk::ImageSubresourceRange,
+    runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
+) -> Result<()> {
+    let mip_end = range
+        .base_mip_level
+        .checked_add(range.level_count)
+        .context("shadow tracked mip range overflow")?;
+    let layer_end = range
+        .base_array_layer
+        .checked_add(range.layer_count)
+        .context("shadow tracked layer range overflow")?;
+    ensure!(
+        range.level_count != 0 && range.layer_count != 0,
+        "empty shadow tracked range"
+    );
+    for mip in range.base_mip_level..mip_end {
+        for layer in range.base_array_layer..layer_end {
+            ensure!(
+                runs.iter().any(|(m, mc, l, lc, state)| *m <= mip
+                    && m.checked_add(*mc).is_some_and(|e| mip < e)
+                    && *l <= layer
+                    && l.checked_add(*lc).is_some_and(|e| layer < e)
+                    && state.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)),
+                "shadow image producer has no tracked contents at mip{mip}/layer{layer}; do not discard with UNDEFINED"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
+    (rec.retain)(p.bound.clone())?;
+    if let Some((_, source)) = &p.reveal {
+        (rec.retain)(source.clone())?;
+    }
+    for u in &p.uses {
+        let l = match u {
+            InputUse::Buffer { lease, .. } => lease,
+            InputUse::Image { image, .. } => &image.lease,
+            InputUse::MountedSample { sample, .. } => sample.lease(),
+            InputUse::Ring { slice, .. } => &slice.lease,
+            InputUse::Planes { upload, .. } => {
+                (rec.retain)(upload.clone())?;
+                continue;
+            }
+        };
+        (rec.retain)(l.clone())?;
+    }
+    Ok(())
+}
+fn transition_inputs(rec: &mut Recording<'_>, image_base: usize, uses: &[InputUse]) -> Result<()> {
+    for u in uses {
+        match u {
+            InputUse::Image {
+                image,
+                storage,
+                write,
+                ..
+            } => image.use_on(rec, image_base, *storage, *write)?,
+            // FrameRing flushes non-coherent ranges before submit. Its lease pins
+            // actual bytes; implicit host-write submission visibility applies.
+            InputUse::MountedSample { .. } => {} // already uploaded; never UNDEFINED-discard it
+            InputUse::Ring { .. } | InputUse::Planes { .. } => {}
+            InputUse::Buffer {
+                span,
+                buffer,
+                write,
+                ..
+            } => {
+                // Conservative source includes every actual previous queue use;
+                // destination is precise compute storage/read access, separately
+                // from the indirect-command read below. No host readback involved.
+                let barrier = vk::BufferMemoryBarrier2::default()
+                    .src_stage_mask(
+                        vk::PipelineStageFlags2::ALL_COMMANDS | vk::PipelineStageFlags2::HOST,
+                    )
+                    .src_access_mask(vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::HOST_WRITE)
+                    .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                    .dst_access_mask(
+                        vk::AccessFlags2::SHADER_READ
+                            | if *write {
+                                vk::AccessFlags2::SHADER_WRITE
+                            } else {
+                                vk::AccessFlags2::empty()
+                            },
+                    )
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(*buffer)
+                    .offset(span.offset)
+                    .size(span.bytes);
+                unsafe {
+                    rec.device.cmd_pipeline_barrier2(
+                        rec.command,
+                        &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+                    )
+                };
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "cascade_record/tests.rs"]
+mod tests;

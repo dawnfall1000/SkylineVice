@@ -77,7 +77,180 @@ pub struct PublishedSceneTarget {
     pub inputs: ([u8; 14], u32, [u32; 4], u32),
     pub publication: [usize; 3],
     pub target: Arc<SceneTargetBatch>,
+    // Never derived from a recycled address or the output generation.
+    resource_publication: std::num::NonZeroU64,
 }
+
+static NEXT_SCENE_PUBLICATION: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+
+fn next_scene_publication() -> anyhow::Result<std::num::NonZeroU64> {
+    use std::sync::atomic::Ordering;
+    let value = NEXT_SCENE_PUBLICATION
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .map_err(|_| anyhow::anyhow!("scene publication identity exhausted"))?;
+    std::num::NonZeroU64::new(value)
+        .ok_or_else(|| anyhow::anyhow!("zero scene publication identity"))
+}
+
+impl PublishedSceneTarget {
+    pub fn new(
+        output_generation: u64,
+        inputs: ([u8; 14], u32, [u32; 4], u32),
+        publication: [usize; 3],
+        target: Arc<SceneTargetBatch>,
+    ) -> anyhow::Result<Self> {
+        anyhow::ensure!(output_generation != 0, "zero scene output generation");
+        Ok(Self { output_generation, inputs, publication, target,
+            resource_publication: next_scene_publication()? })
+    }
+
+    pub fn resource_publication(&self) -> std::num::NonZeroU64 {
+        self.resource_publication
+    }
+}
+
+/// Allocation/selection identity, NOT a content-ready or completion receipt.
+/// The consuming frame snapshot retains this exact value; it must not substitute
+/// a later acquisition's selection, even when the allocation has not changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scene13SourceIdentity {
+    pub owner_index: usize,
+    pub output_generation: std::num::NonZeroU64,
+    pub resource_publication: std::num::NonZeroU64,
+    pub source_selection_publication: std::num::NonZeroU64,
+    pub primary_token: usize,
+    pub storage_token: usize,
+}
+
+/// Copied facts of the actual owner13 view. Effective view usage is distinct
+/// from backing usage (the primary is NOT storage-capable). Both roles share
+/// `backing_identity`, image and range, hence one image-access history.
+#[derive(Clone, Copy, Debug)]
+pub struct Scene13SourceView {
+    pub image: vk::Image,
+    pub view: vk::ImageView,
+    pub format: vk::Format,
+    pub extent: vk::Extent2D,
+    pub range: vk::ImageSubresourceRange,
+    pub samples: vk::SampleCountFlags,
+    pub effective_usage: vk::ImageUsageFlags,
+    pub backing_usage: vk::ImageUsageFlags,
+    pub backing_identity: std::num::NonZeroU64,
+}
+
+/// One coherent registry acquisition, including the SAME Arc as the two views.
+/// Retain this (or `lease()`) before encoding and through real GPU completion.
+/// Logical unpublication does not revoke already encoded work. No content is
+/// initialized here: CS280's actual writer/tracker supplies content/dependencies.
+#[derive(Clone)]
+pub struct Scene13SourceLease {
+    identity: Scene13SourceIdentity,
+    primary: Scene13SourceView,
+    storage: Scene13SourceView,
+    target: Arc<SceneTargetBatch>,
+}
+
+impl Scene13SourceLease {
+    pub fn identity(&self) -> Scene13SourceIdentity { self.identity }
+    pub fn primary(&self) -> &Scene13SourceView { &self.primary }
+    pub fn storage(&self) -> &Scene13SourceView { &self.storage }
+    pub fn lease(&self) -> Arc<SceneTargetBatch> { Arc::clone(&self.target) }
+}
+
+fn check_scene13_identity(
+    captured: Scene13SourceIdentity,
+    expected: Scene13SourceIdentity,
+    output_generation: u64,
+    resource_publication: std::num::NonZeroU64,
+    publication: [usize; 3],
+) -> anyhow::Result<()> {
+    anyhow::ensure!(captured == expected && expected.owner_index == 13,
+        "scene13 source selection/owner mismatch");
+    anyhow::ensure!(expected.output_generation.get() == output_generation
+        && expected.resource_publication == resource_publication
+        && publication == [expected.primary_token, expected.storage_token, 0],
+        "scene13 source publication retired or replaced");
+    Ok(())
+}
+
+fn check_scene13_views(primary: &Scene13SourceView, storage: &Scene13SourceView) -> anyhow::Result<()> {
+    anyhow::ensure!(primary.image != vk::Image::null()
+        && primary.view != vk::ImageView::null() && storage.view != vk::ImageView::null()
+        && primary.view != storage.view && primary.image == storage.image
+        && primary.backing_identity == storage.backing_identity,
+        "scene13 primary/storage do not share the published backing");
+    for (view, usage) in [(primary, vk::ImageUsageFlags::SAMPLED),
+                          (storage, vk::ImageUsageFlags::STORAGE)] {
+        let r = view.range;
+        anyhow::ensure!(view.format == vk::Format::R32_SFLOAT
+            && view.samples == vk::SampleCountFlags::TYPE_1
+            && view.extent == primary.extent && view.extent.width != 0 && view.extent.height != 0
+            && r.aspect_mask == vk::ImageAspectFlags::COLOR && r.base_mip_level == 0
+            && r.level_count == 1 && r.base_array_layer == 0 && r.layer_count == 1
+            && view.effective_usage == usage
+            && view.backing_usage == (vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE),
+            "scene13 source view shape/effective usage mismatch");
+    }
+    Ok(())
+}
+
+/// Acquire only the real owner13; no guest-cell re-resolution, duplicate image,
+/// console index, constant upload, clear, content claim or GPU command is made.
+/// Call within the normal startup/device lifetime; all leases must be released
+/// after GPU completion and before device destruction (as for SceneTargetBatch).
+pub fn acquire_scene13_source(output_generation: std::num::NonZeroU64) -> anyhow::Result<Scene13SourceLease> {
+    use anyhow::Context;
+    let owners = SCENE_TARGETS.lock().map_err(|_| anyhow::anyhow!("scene owners poisoned"))?;
+    let owner = owners[13].as_ref().context("scene13 source unpublished")?;
+    anyhow::ensure!(owner.output_generation == output_generation.get(), "scene13 output generation mismatch");
+    let (fields, usage, clear, scalar) = owner.inputs;
+    // SceneTarget::describe/create fixes effective view usage for this exact
+    // recipe. AttachmentBinding omits usage; do not pretend backing usage is it.
+    anyhow::ensure!(fields[4..14] == [1, 0, 1, 0x29, 0xff, 0, 1, 0, 0, 0x10]
+        && usage == 0x88 && clear == [0; 4] && scalar == 0,
+        "scene13 owner recipe mismatch");
+    anyhow::ensure!(owner.target.targets().len() == 1, "scene13 batch shape mismatch");
+    let target = &owner.target.targets()[0];
+    let p = target.primary();
+    let s = target.companion();
+    anyhow::ensure!(owner.publication == [p.title, s.title, 0], "scene13 primary/storage publication mismatch");
+    let facts = |b: sv_vkcore::vk_targets::AttachmentBinding<'_>, effective_usage| Scene13SourceView {
+        image: *b.image, view: *b.view, format: b.format, extent: b.extent,
+        range: b.range, samples: b.samples, effective_usage,
+        backing_usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
+        backing_identity: owner.resource_publication,
+    };
+    let primary = facts(p, vk::ImageUsageFlags::SAMPLED);
+    let storage = facts(s, vk::ImageUsageFlags::STORAGE);
+    anyhow::ensure!(primary.extent == scene_extent(&fields), "scene13 producer extent mismatch");
+    check_scene13_views(&primary, &storage)?;
+    let identity = Scene13SourceIdentity {
+        owner_index: 13, output_generation,
+        resource_publication: owner.resource_publication,
+        source_selection_publication: next_scene_publication()?,
+        primary_token: owner.publication[0], storage_token: owner.publication[1],
+    };
+    Ok(Scene13SourceLease { identity, primary, storage, target: Arc::clone(&owner.target) })
+}
+
+/// Pre-encoding admission against the consuming snapshot AND current logical
+/// publication. A stale snapshot cannot reacquire an old publication after
+/// retirement/address reuse. Existing recordings keep their Arc, not this check,
+/// through completion. Caller must separately prove content and order writes.
+pub fn validate_scene13_source(source: &Scene13SourceLease, expected: Scene13SourceIdentity) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let owners = SCENE_TARGETS.lock().map_err(|_| anyhow::anyhow!("scene owners poisoned"))?;
+    let owner = owners[13].as_ref().context("scene13 source unpublished")?;
+    check_scene13_identity(source.identity, expected, owner.output_generation,
+        owner.resource_publication, owner.publication)?;
+    anyhow::ensure!(Arc::ptr_eq(&source.target, &owner.target), "scene13 owner lease mismatch");
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "startup_scene_source13_tests.rs"]
+mod source13_tests;
 
 /// Engine vtable addresses (absolute) the CPU objects of a packed scene carry.
 /// ELF VAs from the stock constructors: backing `0A398C50` (texfamily backing,

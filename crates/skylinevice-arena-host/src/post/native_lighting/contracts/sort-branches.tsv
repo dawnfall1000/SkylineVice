@@ -1,0 +1,16 @@
+function	compare	operands	branch	condition	target	equal_taken	unordered_taken
+sort	062FBE4A	xmm6, xmm5	062FBE4E	ja	0x62fbf46	False	False
+sort	062FBF3C	xmm1, xmm0	062FBF40	jbe	0x62fbcfa	True	True
+sort	062FC0A8	xmm6, xmm5	062FC0AC	ja	0x62fc1a7	False	False
+sort	062FC19D	xmm1, xmm0	062FC1A1	jbe	0x62fbf52	True	True
+sort	062FC306	xmm6, xmm5	062FC30A	jbe	0x62fc314	True	True
+sort	062FC402	xmm1, xmm0	062FC406	ja	0x62fc443	False	False
+sort	062FC5A5	xmm6, xmm5	062FC5A9	jbe	0x62fc5b3	True	True
+sort	062FC6A1	xmm1, xmm0	062FC6A5	ja	0x62fc6e7	False	False
+sort	062FCB81	xmm5, xmm4	062FCB85	jbe	0x62fcc13	True	True
+sort	062FCD1E	xmm2, xmm1	062FCD22	jbe	0x62fcbe1	True	True
+median3	062FD4B4	xmm5, xmm4	062FD4B8	jbe	0x62fd4db	True	True
+median3	062FD639	xmm4, xmm2	062FD63D	jbe	0x62fd7dd	True	True
+median3	062FD7BD	xmm1, xmm0	062FD7C1	jbe	0x62fd7dd	True	True
+adjust_heap	062FD993	xmm5, xmm4	062FD997	ja	0x62fd99c	False	False
+adjust_heap	062FDB68	xmm5, xmm4	062FDB6C	jbe	0x62fdb8e	True	True
