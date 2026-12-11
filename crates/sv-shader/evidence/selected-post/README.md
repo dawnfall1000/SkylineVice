@@ -3,6 +3,12 @@
 **INCOMPLETE task, usable implementation checkpoint.** Selected masked directional Blur PS27
 remains a proved static dependency, now owned by `t_e41483b0 -> t_005990f5 -> t_82a5ac51`.
 Do not release the output recorder on the basis of the catalogue pass count.
+Additional diagnosed shared typed-format/physical-channel work (CS935 R32Float full-X
+no-preservation-read plus temporal UINT/R/RG contracts) is now assigned to the sole
+reflect/mem implementation owner `t_34e77a6e -> t_005990f5`. It starts the code checkpoint
+and runs independently of the PS27 source-proof dependency. Existing `comp_hints` and
+`storage_formats` remain the common API; source-pinned temporal branch/reset adapters
+are separate ownership. This checkpoint does not pretend that new primitive has landed.
 Native ClipDistance feature negotiation/admission was independently delivered as
 `8508134b486ad2c7d048f7468d11085f88039bcc` by `t_76e9c8be -> t_82a5ac51`.
 The output owner must integrate its explicit consumer admission delta; this shader

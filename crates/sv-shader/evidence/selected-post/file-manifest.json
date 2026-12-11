@@ -98,8 +98,8 @@
     },
     {
       "path": "crates/sv-shader/evidence/selected-post/README.md",
-      "sha256_utf8_lf": "1fdc686608b537a7b6b1bc2612ec9e4e7f21c2a18993e6a1bfd05e584731c3b0",
-      "normalized_bytes": 13942
+      "sha256_utf8_lf": "a2b26c0723546dc1528a65df7cef02b3aa775c19ec87d0c19433338f0b912716",
+      "normalized_bytes": 14463
     },
     {
       "path": "crates/sv-shader/evidence/selected-post/receipt.json",
