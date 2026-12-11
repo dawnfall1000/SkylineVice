@@ -1,0 +1,30 @@
+stage	selector	target_va	operation	evidence
+lookup	primary slot == 0xff	000A4C10	[R] Check fallback enable/profile; preserve 0xff if disabled	0009B2C2–0009B2CC; 000A4C10–000A4C82
+lookup	entry < 0x01000000 or slot == 0xff	0009B34A	[R] No pass iteration; clear tier and active binding TLS	0009B330–0009B376
+pass-link	new linked pass differs	0009D051	[R] Update linked pass and dirty state before recipe	0009B464–0009B481; 0009D051–0009D11F
+recipe	flags & 1	000A7020	[R] Temporary raster ID from recipe+6	0009B4A1; 000A7020–000A7044
+recipe	flags & 2	000A7044	[R] Temporary depth-stencil ID from recipe+7 and flag bit 6	0009B4AA; 000A7044–000A7098
+recipe	flags & 8	000A70A1	[R] Temporary stencil reference from recipe+9	0009B4B3; 000A70A1–000A70EA
+recipe	flags & 4	0009B4C1	[R] Temporary colour mask from recipe+8 and flag bit 7	0009B4BC–0009B4E2; 000A534B
+binding-stream	binding+0x30 null	000A83F9	[R] Run 002EC5A0 over stream+1 then parse counted binding lists	0009B524–0009B527; 000A83F9–000A8432; 000ADF62
+binding-stream	header == 0xff	000A6B4F	[R] Alternate binding setup gated by stream[1]	0009B538–0009B53E; 000A6B4F–000A6BD8
+binding-stream	header != 0xff and bit 7 set	000AAC3A	[R] Call 001537B0(ctx,&ringRelativeOffset,1)	0009B544–0009B564; 000AAC3A–000AAC53
+binding-stream	header < 0x80	0009B56A	[R] Set linked-pass-relative user-data dword and publish to eligible stage ranges	0009B56A–0009B67D
+binding-stream	stream[2] != 0 (binding+0x30 nonnull)	000ADE90	[R] Counted class-A binding loop with tagged entry resolution	0009B6A0–0009B6AC; 000ADE54–000ADF21
+binding-stream	second count != 0 (binding+0x30 nonnull)	0009B6BF	[R] Counted constant binding loop; advances one byte per entry	0009B6B2–0009B791
+geometry	batch[0x31] bit 7 and global 0x0E381C58 nonnull	000AA639	[R] Call 002C7580(item_index) before item lookup	0009BB00–0009BB34; 000AA639–000AA649
+visibility	mode 2	000A61C4	[R] Visibility indirect setup (not mode 0)	000A190A–000A1934
+visibility	mode 1	000A523F	[R] Visibility mode 1 handling (not mode 0)	000A5236–000A5282
+visibility	mode 0 with direct gate	000A4C84	[R] Handle TLS pending state then choose indexed vs alternate geometry	0009D1FE–0009D2F8
+geometry	r12b == 0 at direct gate	000A610F	[R] RendererDrawIndexed(ctx,u32(item.indexObject+8),0,0)	000A4CDF–000A4CE2; 000A610F–000A6143
+geometry	r12b != 0 at direct gate	000A4CE8	[R] Read item+0x40; branch on tier < 0xc and TLS flags	000A4CE8–000A4D6D; 000A7283
+emission	indirect site 1	0009D62D	[R] DrawIndirect(cb,u32(local[-0x208])<<5), gate ctx+0x49068 & 0xe0000000	0009D5F9–0009D632
+emission	indirect site 2	000A75BE	[R] DrawIndirect(cb,u32(local[-0x238])<<5), gate ctx+0x49068 & 0xe0000000	000A7586–000A75CA
+emission	indirect site 3	000A9EFE	[R] DrawIndirect(cb,u32(local[-0x1a0])<<5), gate ctx+0x49068 & 0xe0000000	000A9ED4–000A9F03
+emission	dispatch site 1	000A66C0	[R] Dispatch(cb,(u32(local[-0x250])+63)>>6,1,1), gate ctx+0x1e6a0 & 1	000A6696–000A66C5
+emission	dispatch site 2	000AA5B0	[R] Dispatch(cb,(u32(local[-0x240])+63)>>6,1,1), gate ctx+0x1e6a0 & 1	000AA586–000AA5BA
+emission	alternate low tier and linked+0x20 or +0x28 nonzero	000A6EB0	[R] DrawRetailDirectIndexAuto(ctx,((u32(header+8)&0x7fff)+0x1f)>>5)	000A6E68–000A6EB0
+emission	alternate low tier and both linked stage pointers zero	000A7B10	[R] DrawMeshletFallbackTier_300380(header,0)	000A6E68–000A6E70; 000A7B0B–000A7B10
+maintenance	ACB submit	000A87F0	[R] sceAgcDriverSubmitAcb with command-span descriptor; see E6.md	000A87C2–000A87F0
+maintenance	indexed tail rollover	000A729F	[R] Check command ring watermarks, possibly rollover or wait	000A6148–000A616C; 000A729F–000A72FB
+loop	recipe consumed	000A1B60	[R] Clear active item; restore temporary recipe state; advance pass index	000A1B60–000A1BC9

@@ -9,6 +9,7 @@ pub mod output_receipt;
 pub mod recording_scope;
 pub mod renderer_context;
 pub mod startup_archive_facts;
+pub mod thread_render_state;
 pub mod startup_callback_render;
 pub mod startup_clear;
 pub mod startup_cmd_recorders;

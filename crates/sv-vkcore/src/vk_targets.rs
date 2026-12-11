@@ -66,6 +66,19 @@ impl OwnedImageView {
             view: unsafe { attachment.create_view(usage) }?,
         })
     }
+
+    /// The sampled view of an attachment: the depth plane alone for a depth format
+    /// (combined depth/stencil included), the attachment's own range otherwise.
+    pub unsafe fn create_sampled(attachment: &OwnedAttachment) -> Result<Self> {
+        let own = attachment.spec.range.aspect_mask;
+        let aspect = if own.contains(vk::ImageAspectFlags::DEPTH) { vk::ImageAspectFlags::DEPTH } else { own };
+        Ok(Self {
+            device: attachment.device.clone(),
+            view: unsafe {
+                attachment.create_view_with_aspect(attachment.spec.format, vk::ImageUsageFlags::SAMPLED, aspect)
+            }?,
+        })
+    }
 }
 
 impl Drop for OwnedImageView {
@@ -200,12 +213,24 @@ impl OwnedAttachment {
         format: vk::Format,
         usage: vk::ImageUsageFlags,
     ) -> ash::prelude::VkResult<vk::ImageView> {
+        unsafe { self.create_view_with_aspect(format, usage, self.spec.range.aspect_mask) }
+    }
+
+    /// A view of one aspect selection of the image. A sampled view of a combined
+    /// depth/stencil image names exactly one plane (VUID-VkDescriptorImageInfo-imageView-01976),
+    /// while its attachment view names both.
+    pub unsafe fn create_view_with_aspect(
+        &self,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        aspect: vk::ImageAspectFlags,
+    ) -> ash::prelude::VkResult<vk::ImageView> {
         let mut view_usage = vk::ImageViewUsageCreateInfo::default().usage(usage);
         let view = vk::ImageViewCreateInfo::default()
             .image(self.image)
             .view_type(vk::ImageViewType::TYPE_2D)
             .format(format)
-            .subresource_range(self.spec.range)
+            .subresource_range(self.spec.range.aspect_mask(aspect))
             .push_next(&mut view_usage);
         unsafe { self.device.create_image_view(&view, None) }
     }

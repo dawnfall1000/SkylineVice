@@ -1,0 +1,73 @@
+va	tag	class	target	contract	evidence
+2E2040	entry	-	a1 rdi=mesh group, a2 esi=geometry idx	item=*(*(a1+8)+8*a2) (r11); no other register inputs	[R] pseudoc 002E2040.c:714
+2E206B	debug-gate	global-read	qword_E381C58 !=0 && *(i8*)(a1+49)<0	-> call sub_2C7580(a2) (debug: RetailFrameBitZeroConstantSource[23]:=a2 + dirty masks)	[R] :709-713
+2E4CE7	call	call	sub_2C7580(a2)	title-cell write only when E381C58!=0; native may skip	[R] 002C7580.c
+2E208C	item-load	mem-read	item = *(*(a1+8)+8*a2)	item fields: +8 vbuf obj,+0x10 ibuf obj,+0x20 decl,+0x38 meshset,+0x40 meshlet wrapper	[R] :714
+2E2099	tls-write	tls	fs:-0xA80 (=-2688) := item	title TLS cell current geometry item	[R] :716
+2E20A0	tls-read	tls	fs:-0xA78 (=-2680) -> r11/rdx	pointer to swiss hash table {u32 ngroups@+0,ptr groups@+8}	[R] :717
+2E20AC	item-read	mem-read	item+0x38 (v12)	meshlet set pointer (0 => path B)	[R] :719
+2E20C8	global-read	global	byte E383C98 !=1	path-A enable byte	[R] :720
+2E20D5	item-read	mem-read	*(u16*)(set+0x28)	set entry count; 0 -> skip (LABEL_200)	[R] :4000
+2E2253	ctx-read	ctx	ctx+0x121D8 linked pass (r14/v32)	pass record; +0x79 prim byte, +0x08 program, +0x20..0x2F meshlet program ptrs, +0x55 index flags	[R] :727
+2E2270	ctx-read	ctx	ctx+0x1222D prim byte cmp	if (pass+0x79 != ctx+0x1222D)	[R] :738
+2E2278	ctx-write	ctx	ctx+0x1222D := pass+0x79	primitive byte	[R] :740
+2E2290	ctx-write	ctx	ctx+0x123B0 := (ctx+0x123B0 & ~0x40000) | ((pass+0x79 != ctx+0x1229D)<<18)	dirty bit18 (prim)	[R] :741
+2E22F9	ctx-write	ctx	ctx+0x121D0 := 0 (vertex declaration cleared) ; ctx+0x123B2 |=0x80	meshlet-pass path B1	[R] :755-758
+2E2339	ctx-read	ctx	ctx+0x123C0 vertex stream count !=0 ?	then zero 0x122B0..0x123AF (32 ptr slots) and 0x123C8..0x124C7 (32 meta slots); ctx+0x123B3|=0x20	[R] :766-788
+2E23D9	ctx-write	ctx	ctx+0x123C0 := 0	stream count	[R] :791
+2E2382	ctx-write	ctx	ymm zero 0x122B0..0x123AF	stream ptr slots	[R] :771-778
+2E238A	ctx-write	ctx	ymm zero 0x123C8..0x124C7	stream meta slots	[R] :779-786
+2E2407	ctx-read	ctx	ctx+0xD9C0 != (item.vbuf+0x18)	raw buffer binding compare (v37=item+8 vbuf obj; v38=*(v37+0x18))	[R] :798-800
+2E243B	ctx-write	ctx	ctx+0xD9C0 := *(vbuf+0x18) ; ctx+0xD9E0 := *(u32)(vbuf+8) * (*(u16)(vbuf+0xC) & 0xFFF); ctx+0x49028(299176):=0; ctx+0x24|=0x10	raw/structured buffer bind (GPU addr word, byte size); release of old pool ref at 299176	[R] :800-824
+2E2496	ctx-read	ctx	ctx+0x40+8*(word_E3D036A>>2) != V	V = *(*(u64*)item[8]) +0x28	[R] :838
+2E24A8	ctx-write	ctx	ctx+0x40+8*(word_E3D036A>>2) := **(item+0x40) + 0x28	MESHLET SLOT STORE (class bank = word&3)	[R] :840
+2E24B2	ctx-write	ctx	ctx+0x20 |= 1<<(word_E3D036A&3)	slot dirty bit	[R] :841
+2E24F0	ctx-write	ctx	ctx+0xE780+8*slot := 0 (after releasing old pool ref via RendererLegacyStorageBaseInput refcount at 0x24B6..)	pool-ref clear	[R] :898
+2E24FC	ctx-write	ctx	ctx+0x6200+2*slot := 0	slot aux u16	[R] :899
+2E247C	global-read	global	word_E3D036A (u16)	meshlet data slot code; 0 => no store	[R] :833
+2E2539	ctx-read	ctx	ctx+0x124C8 != item[2]	index object	[R] :910
+2E2542	ctx-write	ctx	ctx+0x124C8 := item+0x10 (index buffer object); ctx+0x123B3 |= 1	index bind (path B2 only)	[R] :912-913
+2E25BE	ctx-read	ctx	ctx+0x121D0 != item[4]	vertex declaration compare	[R] :3138
+2E25C7	ctx-write	ctx	ctx+0x121D0 := item+0x20 (vertex declaration/input record); ctx+0x123B2|=0x80	VERTEX DECL (path B2 stream loop)	[R] :3140-3141
+2E268F	ctx-read	ctx	ctx+0x122B0+8*slot != vbuf ; ctx+0x123C8+8*slot != meta	stream compare	[R] :3177
+2E269D	ctx-write	ctx	ctx+0x122B0+8*slot := item+8 (vbuf object ptr)	VERTEX STREAM PTR slot (object, not GPU addr)	[R] :3179
+2E26A5	ctx-write	ctx	ctx+0x123C8+8*slot := u8(layout+208+sem) | u32(layout+4*sem)<<32 ; ctx+0x123B3|=0x20	stream meta (format byte | offset<<32)	[R] :3180-3181
+2E26BB	ctx-write	ctx	ctx+0x123C0 := slot+1 (running)	stream count	[R] :3207
+2E276B	ctx-read	ctx	ctx+0x122B0+8*slot !=0	absent attribute: clear slot	[R] :3197
+2E2778	ctx-write	ctx	ctx+0x122B0+8*slot := 0 ; +0x123C8+8*slot := 0 ; ctx+0x123B3|=0x20	unbind	[R] :3199-3201
+2E27F8	ctx-write	ctx	ctx+0x121D0 := 0 (raw-input pass: pass.program+0x3E &0x10)	path B2-raw	[R] :930-933
+2E2838	ctx-write	ctx	ctx+0x123C0 := 0 + zero arrays	same	[R] :941-966
+2E2906	ctx-write	ctx	ctx+0xD9C0 := *(vbuf+0x18) ; +0xD9E0 := count*stride12	raw buffer for vertex pulling	[R] :975-998
+2E3849	ctx-write	ctx	dummy vertex buffer qword_E383ED0 bound into unmapped slots: ctx+0x122B0+8*s := E383ED0 ; +0x123C8+8*s := 4	only if decl byte+0x55 <0 (remap mode); object built from RetailBufferOwnerWithVertexLayoutVtable by 2E0100/2E0200	[R] :3253-3270,3976-3982
+2E3895	ctx-write	ctx	ctx+0x123C0 := max_slot+1	stream count after dummy fill	[R] :3992
+2E29B9	tls-read	tls	u8 fs:-0x144 (lane) -> g_RetailVisibilityModeByThread[lane] (0E3D1D30)	VISIBILITY MODE BRANCH: 2E29C0 loads mode; 2E29C7 test item[8]==0; 2E29CF test mode==0 -> 2E2ED5 (mode-0 tail)	[R] :1004-1006
+2E29D5	tls/global	global	g_RetailVisibilityDrawOrdinalByThread[lane] (0E3D1D20) read, +1 store	only mode!=0 (ordinal for indirect offset 32*ord)	[R] :1009-1010
+2E2ED5	branch	-	mode-0 tail (reference___stack_chk_guard_2e2ed5)	if mode!=0 -> LABEL_201 (return)	[R] :2706-2709
+2E2EED	tls	tls	byte fs:-0xA70 (-2672) init: if 0 { :=1; zero 32B at fs:-0xAA8; qword fs:-0xAA0..; fs:-0xA80? (-2696 qword) := 0 }	byte fs:-0xA70 (-2672) init: if 0 {:=1 (2E4DC4); zero 32B at fs:-0xAA8 (2E4DCB); qword fs:-0xA88 :=0}	[R] :2710-2717
+2E2F21	tls-read	tls	fs:-0xAA8/-0xAA0/-0xA90 qwords, fs:-0xA88 dword (== -2728,-2720,-2704,-2696)	if any nonzero -> call sub_2CDFE0(&fs:-0xAA8, 0)	[R] :2719-2729
+2E2F36	call	call	sub_2CDFE0(fs-0xAA8, 0)	flush of deferred scheduled-item batch (renderer: console submission) classification: replaced/skip when cells are zero (mode 0 never fills them)	[R] :2726
+2E2F43	branch	-	test v43 (r8b): 1 => meshlet pass+wrapper arm, 0 => indexed arm	v43=1 set at 2E23xx path B1 (wrapper!=0 && pass meshlet flags)	[R] :2730
+2E2F4C	item-read	mem-read	item+0x40 (meshlet wrapper v136)	r14	[R] :2732
+2E2F73	ctx-read	ctx	ctx+0x121D8 (r15/v138)	linked pass	[R] :2737-2744
+2E2F86	ctx-read	ctx	ctx+0x125D3 (=75219) tier byte >= 0xC ?	>=0xC -> tier-loop arm; jb 2E371F -> fallback/direct arm	[R] :2746
+2E2F9C	tls-read	tls	byte fs:-0x10D3 (-4307)	if 0 -> run tier loop prep+loop; nonzero -> skip loop	[R] :2748
+2E2FAB	call	call	sub_309760(0)	TLS(-4496) bracket state machine (renderer cmd-ring wait/rollover) - drop natively	[R] 00309760.c
+2E2FB0	tls-read	tls	fs:-0x10CC (-4300) count n ; fs:-0x10D0 (-4304) ordinal base j0	loop bounds	[R] :2753-2754
+2E2FF8	ctx-read	ctx	ctx+0x125D8 recipe (+0xB byte used by 920E20)	recipe record	[R] 002E0580 asm 2e05fa
+2E316D	call	call	EmitRetailDrawIndirectStateFlush_115B0(ctx, RetailMeshletTessellationIndirect4Root, 32*i)	per i in 0..n: ctx+74020(0x12124):=1 first; after writing {(k<<21)|(6*ord)} to ctx+0x1E6E8.. via inline 920E20 + SetShRegisterRangeDirect	[R] :2835-2839
+2E483C	tls-write	tls	fs:-0x10D0 := j0+n (2E483C) ; fs:-0x10CC := 0 (2E4843)	after loop	[R] :3009-3010
+2E371F	branch	-	test *(u64)(pass+0x20)|*(u64)(pass+0x28) ==0 -> 2E460B	pass has no mesh program -> fallback	[R] :3024
+2E4610	call	call	DrawMeshletFallbackTier_300380(item+0x40 wrapper, 0)	rdi=wrapper r14, esi=0	[R] :3027
+2E3758	ctx-write	ctx	ctx+0x12124 (74020) := 1	draw-pending flag before DrawIndexAuto	[R] :3037
+2E3765	call	call	DrawRetailDirectIndexAuto(ctx, ((*(u32*)(wrapper+8) & 0x7FFF)+31)>>5)	edi=ctx esi=count (32-meshlet blocks)	[R] :3035-3039
+2E3268	ctx-write	ctx	post-draw: ctx+0x1222D := 4 (if !=4); ctx+0x123B0 := (&~0x40000)|((ctx+0x1229D!=4)<<18)	prim restore after meshlet arms (LABEL_196)	[R] :3013-3021
+2E322F	call	call	RendererDrawIndexed(ctx, *(u32*)(item[2]+8), 0, 0)	indexed arm (v43==0): rdi=ctx,esi=ibuf obj +8 count,edx=0 first_index,ecx=0 base vertex; uses ctx+0x124C8 obj +0x18 address and ctx+0x49064 index shift	[R] :3065-3068
+2E32A8	tls-write	tls	fs:-0xA80 := 0 (LABEL_200)	clear current geometry cell on exit	[R] :4913
+2E5825	ctx-read	ctx	ctx+0x125D3 tier (path A)	same decision, per set entry	[R] :4326
+2E5B34	call	call	DrawRetailDirectIndexAuto(ctx, ((entry.u32[+8] & 0x7FFF)+31)>>5)	path A, entry=set.array[0x10]+32*i	[R] :4343-4344
+2E5BB3	call	call	DrawMeshletFallbackTier_300380(entry, 0)	path A	[R] :4331
+2E5C8A	ctx-write	ctx	post-draw ctx+0x1222D := 4 (path A)		[R] :4629
+2E52BD	ctx-write	ctx	path A: ctx+0x121D0 := 0 ; stream arrays zero ; count 0		[R] :4107-4142
+2E5661	ctx-write	ctx	path A: ctx+0xD9C0 := raw buffer (+0x18 of resolved obj), 0xD9E0 := size; ctx+0x20 |= 0x1000000000	resolved obj = handle lookup via E6C4FA8 table or &item[1]	[R] :4194-4219
+2E5706	ctx-write	ctx	path A slot store ctx+0x40+8*(word_E3D036A>>2) := *(*(setarr+32*idx))+0x28		[R] :4221-4236
+2E576E	tls-read	tls	path A mode read g_RetailVisibilityModeByThread[lane] ==0 -> mode-0 draw; else mode1/2 arms (not needed)		[R] :4295-4296
