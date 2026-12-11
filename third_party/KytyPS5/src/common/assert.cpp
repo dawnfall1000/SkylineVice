@@ -3,6 +3,7 @@
 #include "common/subsystems.h"
 #include "kytyGitVersion.h"
 #include "trace/svtrace.h"
+#include "trace/svtraceHle.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +31,8 @@ namespace Common {
 	// without running any destructor.
 	// TerminateProcess skips atexit, so the trace writer is flushed here: the probe records
 	// just before a fatal stop are the ones that matter.
+	// hle channel: per-thread in-flight HLE imports and last calls (<dir>/hle-N.json, reason "fatal").
+	SvTrace::Hle::DumpOnFatal();
 	SvTrace::Flush();
 	TerminateProcess(GetCurrentProcess(), 321);
 #endif

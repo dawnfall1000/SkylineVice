@@ -811,7 +811,8 @@ add_executable(svtrace_tests EXCLUDE_FROM_ALL
 	"${KYTY_SOURCE_DIR}/trace/svtraceControl.cpp"
 	"${KYTY_SOURCE_DIR}/trace/svtraceStack.cpp"
 	"${KYTY_SOURCE_DIR}/trace/svtraceAgcDecode.cpp"
-	"${KYTY_SOURCE_DIR}/trace/svtraceAgc.cpp")
+	"${KYTY_SOURCE_DIR}/trace/svtraceAgc.cpp"
+	"${KYTY_SOURCE_DIR}/trace/svtraceHle.cpp")
 target_compile_definitions(svtrace_tests PRIVATE SVTRACE_STANDALONE=1)
 target_include_directories(svtrace_tests PRIVATE ${inc_headers} "${CMAKE_BINARY_DIR}")
 target_link_libraries(svtrace_tests kyty_test_gtest)

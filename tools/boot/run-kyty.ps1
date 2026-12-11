@@ -86,7 +86,8 @@ param(
     [switch]$Stock,
     # svtrace output directory (KYTY_SVTRACE); enables the tracer.
     [string]$Trace = '',
-    # KYTY_SVTRACE_CHANNELS (default in Kyty: agc,gpu,probe,res; also shader, image, all).
+    # KYTY_SVTRACE_CHANNELS (default in Kyty: agc,gpu,probe,res; also shader, image, all; hle is
+    # opt-in only, never part of all: docs/howto/kyty-trace.md "HLE import calls").
     [string]$TraceChannels = '',
     # KYTY_SVTRACE_FRAMES: frames per capture (default 2).
     [int]$TraceFrames = 0,

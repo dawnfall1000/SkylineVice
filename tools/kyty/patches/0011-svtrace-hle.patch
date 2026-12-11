@@ -1,0 +1,1491 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d6b1a30..97b9a3e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -811,7 +811,8 @@ add_executable(svtrace_tests EXCLUDE_FROM_ALL
+ 	"${KYTY_SOURCE_DIR}/trace/svtraceControl.cpp"
+ 	"${KYTY_SOURCE_DIR}/trace/svtraceStack.cpp"
+ 	"${KYTY_SOURCE_DIR}/trace/svtraceAgcDecode.cpp"
+-	"${KYTY_SOURCE_DIR}/trace/svtraceAgc.cpp")
++	"${KYTY_SOURCE_DIR}/trace/svtraceAgc.cpp"
++	"${KYTY_SOURCE_DIR}/trace/svtraceHle.cpp")
+ target_compile_definitions(svtrace_tests PRIVATE SVTRACE_STANDALONE=1)
+ target_include_directories(svtrace_tests PRIVATE ${inc_headers} "${CMAKE_BINARY_DIR}")
+ target_link_libraries(svtrace_tests kyty_test_gtest)
+diff --git a/src/common/assert.cpp b/src/common/assert.cpp
+index 51ef905..6d32ade 100644
+--- a/src/common/assert.cpp
++++ b/src/common/assert.cpp
+@@ -3,6 +3,7 @@
+ #include "common/subsystems.h"
+ #include "kytyGitVersion.h"
+ #include "trace/svtrace.h"
++#include "trace/svtraceHle.h"
+ 
+ #include <cstdio>
+ #include <cstdlib>
+@@ -30,6 +31,8 @@ namespace Common {
+ 	// without running any destructor.
+ 	// TerminateProcess skips atexit, so the trace writer is flushed here: the probe records
+ 	// just before a fatal stop are the ones that matter.
++	// hle channel: per-thread in-flight HLE imports and last calls (<dir>/hle-N.json, reason "fatal").
++	SvTrace::Hle::DumpOnFatal();
+ 	SvTrace::Flush();
+ 	TerminateProcess(GetCurrentProcess(), 321);
+ #endif
+diff --git a/src/loader/runtimeLinker.cpp b/src/loader/runtimeLinker.cpp
+index 2a6db08..83e4ca6 100644
+--- a/src/loader/runtimeLinker.cpp
++++ b/src/loader/runtimeLinker.cpp
+@@ -28,6 +28,7 @@
+ #include "sv_kyty_bridge.h"
+ #endif
+ #include "trace/svtrace.h"
++#include "trace/svtraceHle.h"
+ #include "trace/svtraceProbe.h"
+ 
+ #include <algorithm>
+@@ -938,6 +939,20 @@ static bool RelocateRecord(uint32_t index, Elf64_Rela* r, Program* program, bool
+ 			value   = RegisterStubbedImport(index, program, ri);
+ 			stubbed = true;
+ 		}
++	} else if (ri.type == SymbolType::Func && !ri.bind_self && SvTrace::Hle::On()) {
++		// svtrace channel "hle": a resolved function import whose target is Kyty HLE (inside the
++		// emulator image; Wrap leaves LLE guest targets alone) is bound to a per-import thunk that
++		// records entry and exit per thread. One thunk per target, so every relocation of the same
++		// function (GOT, PLT, data pointers) still sees one address.
++		const auto type = r->GetType();
++		if (type == R_X86_64_JUMP_SLOT || type == R_X86_64_GLOB_DAT ||
++		    (type == R_X86_64_64 && r->r_addend == 0)) {
++			SvTrace::Hle::SetAllocator([](uint64_t size) {
++				return Libs::LibKernel::Memory::AllocateRuntimeMemory(
++				    0, size, Common::VirtualMemory::Mode::ExecuteReadWrite, "svtrace_hle_thunk");
++			});
++			value = SvTrace::Hle::Wrap(value, ri.name, ri.dbg_name);
++		}
+ 	}
+ 
+ 	const bool patched = PatchGuestMemory64(ri.vaddr, value);
+diff --git a/src/trace/svtrace.h b/src/trace/svtrace.h
+index 09041c0..f13c8f4 100644
+--- a/src/trace/svtrace.h
++++ b/src/trace/svtrace.h
+@@ -13,7 +13,8 @@
+ 
+ namespace SvTrace {
+ 
+-enum class Channel : uint32_t { Agc = 1, Gpu = 2, Probe = 4, Res = 8, Shader = 16, Image = 32 };
++// Hle (64): HLE import-call tracer (svtraceHle.h); never part of the default set or of "all".
++enum class Channel : uint32_t { Agc = 1, Gpu = 2, Probe = 4, Res = 8, Shader = 16, Image = 32, Hle = 64 };
+ 
+ extern std::atomic<uint32_t> g_active_channels; // channels of the capture in progress, else 0
+ extern std::atomic<bool>     g_probes_on;
+diff --git a/src/trace/svtraceControl.cpp b/src/trace/svtraceControl.cpp
+index a738578..d64e84c 100644
+--- a/src/trace/svtraceControl.cpp
++++ b/src/trace/svtraceControl.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include "trace/svtraceInternal.h"
+ 
++#include "trace/svtraceHle.h"
++
+ #ifndef SVTRACE_STANDALONE
+ #include "trace/svtraceProbe.h"
+ #endif
+@@ -78,12 +80,14 @@ std::string_view Token(std::string_view& s) {
+ 	return token;
+ }
+ 
+-constexpr std::array<std::pair<const char*, Channel>, 6> kChannelNames {{{"agc", Channel::Agc},
++// "hle" (svtraceHle.cpp) is opt-in only: "all" keeps meaning the six capture channels (63).
++constexpr std::array<std::pair<const char*, Channel>, 7> kChannelNames {{{"agc", Channel::Agc},
+                                                                           {"gpu", Channel::Gpu},
+                                                                           {"probe", Channel::Probe},
+                                                                           {"res", Channel::Res},
+                                                                           {"shader", Channel::Shader},
+-                                                                          {"image", Channel::Image}}};
++                                                                          {"image", Channel::Image},
++                                                                          {"hle", Channel::Hle}}};
+ 
+ std::string ChannelsJson(uint32_t mask) {
+ 	std::string out = "[";
+@@ -286,6 +290,11 @@ bool ParseControlLine(std::string_view line, ControlCommand& out) {
+ 		out.kind = ControlCommand::Kind::Stop;
+ 		return true;
+ 	}
++	if (verb == "hle-dump") {
++		out.kind = ControlCommand::Kind::HleDump;
++		out.arg  = std::string(rest);
++		return true;
++	}
+ 	if (verb == "mark") {
+ 		out.kind = ControlCommand::Kind::Mark;
+ 		out.arg  = std::string(rest);
+@@ -377,6 +386,12 @@ void ApplyControl(const std::vector<ControlCommand>& commands, bool from_flip) {
+ 				break;
+ 			}
+ 			case ControlCommand::Kind::Mark: Mark(c.arg); break;
++			case ControlCommand::Kind::HleDump: {
++				// Same dump as <dir>/control-hle (svtraceHle.cpp); no-op unless the hle channel is on.
++				const std::string reason = c.arg.empty() ? std::string("control") : c.arg;
++				Hle::Dump(reason.c_str());
++				break;
++			}
+ 			case ControlCommand::Kind::ProbesReload:
+ 			case ControlCommand::Kind::ProbeOn:
+ 			case ControlCommand::Kind::ProbeOff: {
+diff --git b/src/trace/svtraceHle.cpp b/src/trace/svtraceHle.cpp
+new file mode 100644
+index 0000000..acf73c3
+--- /dev/null
++++ b/src/trace/svtraceHle.cpp
+@@ -0,0 +1,962 @@
++#include "trace/svtraceHle.h"
++
++#include "trace/svtrace.h"
++#include "trace/svtraceInternal.h"
++
++#ifndef SVTRACE_STANDALONE
++#include "common/threads.h"
++#include "kernel/pthread.h"
++#endif
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <cinttypes>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <deque>
++#include <fstream>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <unordered_map>
++#include <vector>
++
++#if defined(_WIN32)
++#include <intrin.h>
++extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleW(const wchar_t* name);
++extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId();
++extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId();
++extern "C" __declspec(dllimport) void* __stdcall GetCurrentProcess();
++extern "C" __declspec(dllimport) void* __stdcall VirtualAlloc(void* address, size_t size, unsigned long type,
++                                                              unsigned long protect);
++extern "C" __declspec(dllimport) int __stdcall FlushInstructionCache(void* process, const void* address,
++                                                                     size_t size);
++#else
++#include <dlfcn.h>
++#include <sys/mman.h>
++#include <unistd.h>
++#include <x86intrin.h>
++#endif
++
++// HLE import-call tracer (channel "hle"). See svtraceHle.h for the mechanism and
++// docs/howto/kyty-trace.md for the output format.
++//
++// Threading: each guest thread writes only its own ThreadState (ring, shadow stack, counts). The
++// dumper reads them without locks; a record overwritten while it is copied is detected through the
++// ring head and dropped. Thread and import tables are fixed arrays published by an atomic count, so
++// a dump never waits on a lock that a stalled guest thread could hold.
++
++extern "C" {
++// Assembly stubs below. Not callable from C++; declared for their addresses.
++void sv_hle_entry_stub();
++void sv_hle_exit_stub();
++}
++
++namespace SvTrace::Hle {
++struct Import;
++} // namespace SvTrace::Hle
++
++extern "C" __attribute__((sysv_abi)) uint64_t SvHleEnter(const SvTrace::Hle::Import* imp, uint64_t* slot,
++                                                         uint64_t a0, uint64_t a1, uint64_t a2);
++extern "C" __attribute__((sysv_abi)) uint64_t SvHleExit(uint64_t rax, uint64_t rdx, uint64_t slot);
++
++// Entry: r11 = Import*, [rsp] = guest return address (rsp = E, E % 16 == 8). Saves the SysV
++// argument registers (rdi rsi rdx rcx r8 r9, rax = vector count of varargs, r10) and xmm0-7, calls
++// SvHleEnter(imp, &[E], rdi, rsi, rdx), restores everything and jumps to the HLE function with
++// rsp = E, so stack arguments and the (possibly replaced) return-address slot are where the callee
++// expects them.
++//
++// Exit: entered by the HLE function's `ret` with rsp = E + 8. Re-reserves the slot at E, saves the
++// return registers (rax rdx xmm0 xmm1), calls SvHleExit(rax, rdx, E), stores the real return
++// address into the slot and returns through it.
++__asm__(".text\n"
++        ".intel_syntax noprefix\n"
++        ".p2align 4\n"
++        ".globl sv_hle_entry_stub\n"
++        "sv_hle_entry_stub:\n"
++        "  push rbp\n"
++        "  mov rbp, rsp\n"
++        "  push rdi\n"
++        "  push rsi\n"
++        "  push rdx\n"
++        "  push rcx\n"
++        "  push r8\n"
++        "  push r9\n"
++        "  push rax\n"
++        "  push r10\n"
++        "  sub rsp, 128\n"
++        "  movdqu xmmword ptr [rsp + 0], xmm0\n"
++        "  movdqu xmmword ptr [rsp + 16], xmm1\n"
++        "  movdqu xmmword ptr [rsp + 32], xmm2\n"
++        "  movdqu xmmword ptr [rsp + 48], xmm3\n"
++        "  movdqu xmmword ptr [rsp + 64], xmm4\n"
++        "  movdqu xmmword ptr [rsp + 80], xmm5\n"
++        "  movdqu xmmword ptr [rsp + 96], xmm6\n"
++        "  movdqu xmmword ptr [rsp + 112], xmm7\n"
++        "  mov rdi, r11\n"
++        "  lea rsi, [rbp + 8]\n"
++        "  mov rdx, qword ptr [rbp - 8]\n"
++        "  mov rcx, qword ptr [rbp - 16]\n"
++        "  mov r8, qword ptr [rbp - 24]\n"
++        "  call SvHleEnter\n"
++        "  mov r11, rax\n"
++        "  movdqu xmm0, xmmword ptr [rsp + 0]\n"
++        "  movdqu xmm1, xmmword ptr [rsp + 16]\n"
++        "  movdqu xmm2, xmmword ptr [rsp + 32]\n"
++        "  movdqu xmm3, xmmword ptr [rsp + 48]\n"
++        "  movdqu xmm4, xmmword ptr [rsp + 64]\n"
++        "  movdqu xmm5, xmmword ptr [rsp + 80]\n"
++        "  movdqu xmm6, xmmword ptr [rsp + 96]\n"
++        "  movdqu xmm7, xmmword ptr [rsp + 112]\n"
++        "  add rsp, 128\n"
++        "  pop r10\n"
++        "  pop rax\n"
++        "  pop r9\n"
++        "  pop r8\n"
++        "  pop rcx\n"
++        "  pop rdx\n"
++        "  pop rsi\n"
++        "  pop rdi\n"
++        "  pop rbp\n"
++        "  jmp r11\n"
++        ".p2align 4\n"
++        ".globl sv_hle_exit_stub\n"
++        "sv_hle_exit_stub:\n"
++        "  push rax\n" // slot E (overwritten with the real return address)
++        "  push rax\n"
++        "  push rdx\n"
++        "  sub rsp, 40\n"
++        "  movdqu xmmword ptr [rsp + 0], xmm0\n"
++        "  movdqu xmmword ptr [rsp + 16], xmm1\n"
++        "  mov rdi, rax\n"
++        "  mov rsi, rdx\n"
++        "  lea rdx, [rsp + 56]\n"
++        "  call SvHleExit\n"
++        "  mov qword ptr [rsp + 56], rax\n"
++        "  movdqu xmm0, xmmword ptr [rsp + 0]\n"
++        "  movdqu xmm1, xmmword ptr [rsp + 16]\n"
++        "  add rsp, 40\n"
++        "  pop rdx\n"
++        "  pop rax\n"
++        "  ret\n"
++        ".att_syntax prefix\n");
++
++namespace SvTrace::Hle {
++
++struct Import {
++	uint64_t    target = 0; // host HLE function
++	uint64_t    thunk  = 0;
++	uint32_t    id     = 0;
++	std::string name;    // library::kyty_function
++	std::string nid;     // NID
++	std::string library; // Kyty library name
++	std::string module;
++	std::string symbol;  // Kyty symbol record name
++};
++
++namespace {
++
++constexpr uint32_t kMaxImports  = 8192;
++constexpr uint32_t kMaxThreads  = 4096;
++constexpr uint32_t kShadowDepth = 256;
++constexpr uint32_t kThunkSize   = 32;
++constexpr uint64_t kThunkPage   = 4096;
++
++enum : uint8_t { kEnter = 1, kExit = 2, kEnterNoExit = 3 };
++
++// One ring record (48 bytes). Entry: a0..a2 = rdi rsi rdx, ret = guest return address.
++// Exit: a0 = rax, a1 = rdx, a2 = tsc of the matching entry, ret = guest return address.
++// kEnterNoExit: entry while the shadow stack was full (no exit record will follow).
++struct Record {
++	uint64_t tsc;
++	uint32_t id;
++	uint8_t  kind;
++	uint8_t  depth;
++	uint16_t flags;
++	uint64_t a0;
++	uint64_t a1;
++	uint64_t a2;
++	uint64_t ret;
++};
++static_assert(sizeof(Record) == 48);
++
++struct Frame {
++	uint64_t ret;
++	uint64_t slot;
++	uint64_t tsc;
++	uint64_t a0;
++	uint64_t a1;
++	uint64_t a2;
++	uint32_t id;
++	uint32_t pad;
++};
++
++struct ThreadState {
++	uint32_t              index    = 0;
++	int                   kyty_tid = 0;
++	uint64_t              os_tid   = 0;
++	uint64_t              pthread  = 0;
++	char                  name[32] {};
++	uint64_t              first_tsc = 0;
++	Record*               ring      = nullptr;
++	uint64_t              mask      = 0;
++	std::atomic<uint64_t> head {0};
++	std::atomic<uint32_t> depth {0};
++	Frame                 frames[kShadowDepth] {};
++	std::atomic<uint64_t> overflows {0}; // entries without exit capture (shadow stack full)
++	std::atomic<uint64_t> foreign {0};   // exits matched on another thread's shadow stack
++	uint64_t*             counts = nullptr; // per import id
++};
++
++std::atomic<bool>         g_on {false};
++std::atomic<AllocExecFn>  g_alloc {nullptr};
++std::mutex                g_import_mutex; // writers of the import table
++std::atomic<Import*>      g_imports[kMaxImports] {};
++std::atomic<uint32_t>     g_import_count {0};
++std::unordered_map<uint64_t, uint32_t> g_by_target; // g_import_mutex
++std::unordered_map<uint64_t, uint32_t> g_by_thunk;  // g_import_mutex
++uint64_t                  g_thunk_page   = 0;
++uint64_t                  g_thunk_offset = kThunkPage;
++std::atomic<bool>         g_table_full_noted {false};
++
++std::mutex                  g_thread_mutex;
++std::atomic<ThreadState*>   g_threads[kMaxThreads] {};
++std::atomic<uint32_t>       g_thread_count {0};
++std::atomic<uint32_t>       g_threads_unlisted {0};
++
++uint64_t g_ring_size = 65536;
++uint32_t g_last_events = 2000;
++uint64_t g_every_ms    = 0;
++uint32_t g_keep_periodic = 8;
++
++uint64_t g_tsc0 = 0;
++int64_t  g_ns0  = 0;
++
++std::mutex              g_dump_mutex;
++std::atomic<uint32_t>   g_dump_seq {0};
++std::deque<std::string> g_periodic_files; // g_dump_mutex
++
++thread_local ThreadState* t_state = nullptr;
++
++inline uint64_t Tsc() { return __rdtsc(); }
++
++int64_t SteadyNs() {
++	return std::chrono::duration_cast<std::chrono::nanoseconds>(
++	           std::chrono::steady_clock::now().time_since_epoch())
++	    .count();
++}
++
++const char* Env(const char* name) {
++	const char* value = std::getenv(name);
++	return value != nullptr && *value != 0 ? value : nullptr;
++}
++
++uint64_t OsTid() {
++#if defined(_WIN32)
++	return GetCurrentThreadId();
++#else
++	return static_cast<uint64_t>(gettid());
++#endif
++}
++
++struct Span {
++	uint64_t base = 0;
++	uint64_t end  = 0;
++};
++
++// The host executable image: Kyty's HLE functions (and the bridge) live there, LLE guest code does not.
++Span HostImage() {
++	static const Span span = [] {
++		Span s;
++#if defined(_WIN32)
++		const auto* base = static_cast<const uint8_t*>(GetModuleHandleW(nullptr));
++		if (base != nullptr) {
++			uint32_t lfanew = 0;
++			std::memcpy(&lfanew, base + 0x3c, 4);
++			uint32_t size_of_image = 0;
++			std::memcpy(&size_of_image, base + lfanew + 0x18 + 0x38, 4); // OptionalHeader.SizeOfImage
++			s.base = reinterpret_cast<uint64_t>(base);
++			s.end  = s.base + size_of_image;
++		}
++#else
++		Dl_info info {};
++		if (dladdr(reinterpret_cast<void*>(&HostImage), &info) != 0) {
++			s.base = reinterpret_cast<uint64_t>(info.dli_fbase);
++			s.end  = UINT64_MAX; // not used off Windows
++		}
++#endif
++		return s;
++	}();
++	return span;
++}
++
++uint64_t DefaultAlloc(uint64_t size) {
++#if defined(_WIN32)
++	return reinterpret_cast<uint64_t>(VirtualAlloc(nullptr, size, 0x3000 /* MEM_COMMIT|MEM_RESERVE */,
++	                                               0x40 /* PAGE_EXECUTE_READWRITE */));
++#else
++	void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++	return p == MAP_FAILED ? 0 : reinterpret_cast<uint64_t>(p);
++#endif
++}
++
++void FlushCode(uint64_t address, size_t size) {
++#if defined(_WIN32)
++	FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<const void*>(address), size);
++#else
++	(void)address;
++	(void)size;
++#endif
++}
++
++ThreadState* RegisterThread() {
++	auto* t      = new ThreadState();
++	t->ring      = new Record[g_ring_size];
++	t->mask      = g_ring_size - 1;
++	t->counts    = new uint64_t[kMaxImports]();
++	t->os_tid    = OsTid();
++	t->first_tsc = Tsc();
++#ifndef SVTRACE_STANDALONE
++	t->kyty_tid = Common::Thread::GetThreadIdUnique();
++	if (auto* self = Libs::LibKernel::PthreadSelfOrNull(); self != nullptr) {
++		t->pthread = reinterpret_cast<uint64_t>(self);
++		char name[32] {};
++		if (Libs::LibKernel::PthreadGetname(self, name) == 0) {
++			std::memcpy(t->name, name, sizeof(name));
++			t->name[31] = 0;
++		}
++	}
++#endif
++	{
++		std::scoped_lock lock {g_thread_mutex};
++		const uint32_t   index = g_thread_count.load(std::memory_order_relaxed);
++		if (index < kMaxThreads) {
++			t->index = index;
++			g_threads[index].store(t, std::memory_order_release);
++			g_thread_count.store(index + 1, std::memory_order_release);
++		} else {
++			t->index = UINT32_MAX;
++			g_threads_unlisted.fetch_add(1);
++		}
++	}
++	t_state = t;
++	return t;
++}
++
++inline void Push(ThreadState* t, const Record& r) {
++	const uint64_t h = t->head.load(std::memory_order_relaxed);
++	t->ring[h & t->mask] = r;
++	t->head.store(h + 1, std::memory_order_release);
++}
++
++void RefreshName(ThreadState* t) {
++#ifndef SVTRACE_STANDALONE
++	if (t->pthread != 0) {
++		char name[32] {};
++		if (Libs::LibKernel::PthreadGetname(reinterpret_cast<Libs::LibKernel::Pthread>(t->pthread), name) == 0) {
++			name[31] = 0;
++			std::memcpy(t->name, name, sizeof(name));
++		}
++	}
++#else
++	(void)t;
++#endif
++}
++
++void HleThread();
++
++void StartOnce() {
++	g_tsc0 = Tsc();
++	g_ns0  = SteadyNs();
++	if (const char* ring = Env("KYTY_SVTRACE_HLE_RING")) {
++		uint64_t n = std::strtoull(ring, nullptr, 10);
++		n          = std::clamp<uint64_t>(n, 1024, uint64_t {1} << 22);
++		uint64_t p = 1024;
++		while (p < n) {
++			p <<= 1u;
++		}
++		g_ring_size = p;
++	}
++	if (const char* last = Env("KYTY_SVTRACE_HLE_LAST")) {
++		g_last_events = static_cast<uint32_t>(std::clamp<uint64_t>(std::strtoull(last, nullptr, 10), 1, g_ring_size));
++	}
++	g_last_events = static_cast<uint32_t>(std::min<uint64_t>(g_last_events, g_ring_size));
++	if (const char* every = Env("KYTY_SVTRACE_HLE_EVERY_MS")) {
++		g_every_ms = std::strtoull(every, nullptr, 10);
++		if (g_every_ms != 0 && g_every_ms < 250) {
++			g_every_ms = 250;
++		}
++	}
++	if (const char* keep = Env("KYTY_SVTRACE_HLE_KEEP")) {
++		g_keep_periodic = static_cast<uint32_t>(std::max<uint64_t>(1, std::strtoull(keep, nullptr, 10)));
++	}
++	std::thread(HleThread).detach();
++}
++
++double TscPerMs() {
++	int64_t  ns  = SteadyNs();
++	uint64_t tsc = Tsc();
++	if (ns - g_ns0 < 100'000'000) {
++		// Too soon after start for a stable ratio: measure 50 ms.
++		const int64_t  ns_a  = SteadyNs();
++		const uint64_t tsc_a = Tsc();
++		std::this_thread::sleep_for(std::chrono::milliseconds(50));
++		ns  = SteadyNs();
++		tsc = Tsc();
++		return static_cast<double>(tsc - tsc_a) / (static_cast<double>(ns - ns_a) / 1e6);
++	}
++	return static_cast<double>(tsc - g_tsc0) / (static_cast<double>(ns - g_ns0) / 1e6);
++}
++
++// ---- JSON ----
++
++void Hex(std::string& out, uint64_t v) {
++	char buf[24];
++	std::snprintf(buf, sizeof(buf), "\"%" PRIx64 "\"", v);
++	out += buf;
++}
++
++void Num(std::string& out, uint64_t v) { out += std::to_string(v); }
++
++void Ms(std::string& out, double v) {
++	char buf[32];
++	std::snprintf(buf, sizeof(buf), "%.3f", v);
++	out += buf;
++}
++
++void Str(std::string& out, std::string_view s) {
++	out += '"';
++	Internal::AppendEscaped(out, s);
++	out += '"';
++}
++
++const Import* ImportById(uint32_t id) {
++	return id < g_import_count.load(std::memory_order_acquire) ? g_imports[id].load(std::memory_order_acquire)
++	                                                            : nullptr;
++}
++
++std::string_view ImportName(uint32_t id) {
++	const auto* imp = ImportById(id);
++	return imp != nullptr ? std::string_view(imp->name) : std::string_view("?");
++}
++
++std::string BuildJson(const char* reason, uint32_t seq) {
++	const double   tpm    = TscPerMs();
++	const uint64_t now    = Tsc();
++	auto           age_ms = [&](uint64_t tsc) { return tsc <= now ? static_cast<double>(now - tsc) / tpm : 0.0; };
++
++	std::string out;
++	out.reserve(1u << 20u);
++	out += "{\"format\":\"svtrace-hle-1\",\"reason\":";
++	Str(out, reason != nullptr ? reason : "");
++	out += ",\"seq\":";
++	Num(out, seq);
++#if defined(_WIN32)
++	out += ",\"pid\":";
++	Num(out, GetCurrentProcessId());
++#endif
++	out += ",\"flip\":";
++	Num(out, FlipIndex());
++	out += ",\"tsc_now\":";
++	Num(out, now);
++	out += ",\"tsc_per_ms\":";
++	Ms(out, tpm);
++	out += ",\"written_unix_ns\":";
++	Num(out, static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
++	                                   std::chrono::system_clock::now().time_since_epoch())
++	                                   .count()));
++	out += ",\"exit_stub\":";
++	Hex(out, ExitStub());
++	out += ",\"ring_size\":";
++	Num(out, g_ring_size);
++	out += ",\"threads_unlisted\":";
++	Num(out, g_threads_unlisted.load());
++	// Guest modules (base/size): return addresses minus the main module base are ELF VAs.
++	out += ",\"modules\":";
++	out += Internal::ModulesJson();
++
++	const uint32_t        thread_count = g_thread_count.load(std::memory_order_acquire);
++	const uint32_t        import_count = g_import_count.load(std::memory_order_acquire);
++	std::vector<uint64_t> totals(import_count, 0);
++
++	out += ",\"threads\":[";
++	std::vector<Record> records;
++	for (uint32_t ti = 0; ti < thread_count; ti++) {
++		ThreadState* t = g_threads[ti].load(std::memory_order_acquire);
++		if (t == nullptr) {
++			continue;
++		}
++		for (uint32_t id = 0; id < import_count; id++) {
++			totals[id] += t->counts[id];
++		}
++		if (ti != 0) {
++			out += ',';
++		}
++		char name[32];
++		std::memcpy(name, t->name, sizeof(name));
++		name[31] = 0;
++		out += "{\"index\":";
++		Num(out, ti);
++		out += ",\"kyty_tid\":";
++		Num(out, static_cast<uint64_t>(t->kyty_tid));
++		out += ",\"os_tid\":";
++		Num(out, t->os_tid);
++		out += ",\"name\":";
++		Str(out, name);
++		out += ",\"pthread\":";
++		Hex(out, t->pthread);
++		const uint64_t head  = t->head.load(std::memory_order_acquire);
++		const uint32_t depth = std::min(t->depth.load(std::memory_order_acquire), kShadowDepth);
++		out += ",\"events_total\":";
++		Num(out, head);
++		out += ",\"depth\":";
++		Num(out, depth);
++		out += ",\"overflows\":";
++		Num(out, t->overflows.load());
++		out += ",\"foreign_exits\":";
++		Num(out, t->foreign.load());
++		// In-flight calls, oldest (outermost) first.
++		out += ",\"in_flight\":[";
++		for (uint32_t i = 0; i < depth; i++) {
++			const Frame f = t->frames[i];
++			if (i != 0) {
++				out += ',';
++			}
++			out += "{\"id\":";
++			Num(out, f.id);
++			out += ",\"name\":";
++			Str(out, ImportName(f.id));
++			out += ",\"entered_tsc\":";
++			Num(out, f.tsc);
++			out += ",\"age_ms\":";
++			Ms(out, age_ms(f.tsc));
++			out += ",\"args\":[";
++			Hex(out, f.a0);
++			out += ',';
++			Hex(out, f.a1);
++			out += ',';
++			Hex(out, f.a2);
++			out += "],\"ret\":";
++			Hex(out, f.ret);
++			out += ",\"slot\":";
++			Hex(out, f.slot);
++			out += '}';
++		}
++		out += ']';
++		// Last events, oldest first.
++		const uint64_t n     = std::min<uint64_t>({head, g_ring_size, g_last_events});
++		const uint64_t first = head - n;
++		records.resize(n);
++		for (uint64_t i = 0; i < n; i++) {
++			records[i] = t->ring[(first + i) & t->mask];
++		}
++		const uint64_t head2 = t->head.load(std::memory_order_acquire);
++		// Records at indices < head2 - ring_size were overwritten during the copy.
++		const uint64_t valid_from = head2 > g_ring_size ? head2 - g_ring_size : 0;
++		out += ",\"events\":[";
++		bool comma = false;
++		for (uint64_t i = 0; i < n; i++) {
++			if (first + i < valid_from) {
++				continue;
++			}
++			const Record& r = records[i];
++			if (comma) {
++				out += ',';
++			}
++			comma = true;
++			out += "{\"i\":";
++			Num(out, first + i);
++			out += ",\"k\":";
++			out += r.kind == kExit ? "\"exit\"" : r.kind == kEnter ? "\"enter\"" : "\"enter-noexit\"";
++			out += ",\"id\":";
++			Num(out, r.id);
++			out += ",\"name\":";
++			Str(out, ImportName(r.id));
++			out += ",\"d\":";
++			Num(out, r.depth);
++			out += ",\"tsc\":";
++			Num(out, r.tsc);
++			out += ",\"age_ms\":";
++			Ms(out, age_ms(r.tsc));
++			if (r.kind == kExit) {
++				out += ",\"rax\":";
++				Hex(out, r.a0);
++				out += ",\"rdx\":";
++				Hex(out, r.a1);
++				out += ",\"dur_ms\":";
++				Ms(out, r.tsc >= r.a2 ? static_cast<double>(r.tsc - r.a2) / tpm : 0.0);
++			} else {
++				out += ",\"args\":[";
++				Hex(out, r.a0);
++				out += ',';
++				Hex(out, r.a1);
++				out += ',';
++				Hex(out, r.a2);
++				out += ']';
++			}
++			out += ",\"ret\":";
++			Hex(out, r.ret);
++			out += '}';
++		}
++		out += "]}";
++	}
++	out += "],\"imports\":[";
++	for (uint32_t id = 0; id < import_count; id++) {
++		const auto* imp = ImportById(id);
++		if (id != 0) {
++			out += ',';
++		}
++		out += "{\"id\":";
++		Num(out, id);
++		out += ",\"name\":";
++		Str(out, imp != nullptr ? imp->name : "?");
++		out += ",\"nid\":";
++		Str(out, imp != nullptr ? imp->nid : "");
++		out += ",\"library\":";
++		Str(out, imp != nullptr ? imp->library : "");
++		out += ",\"module\":";
++		Str(out, imp != nullptr ? imp->module : "");
++		out += ",\"target\":";
++		Hex(out, imp != nullptr ? imp->target : 0);
++		out += ",\"thunk\":";
++		Hex(out, imp != nullptr ? imp->thunk : 0);
++		out += ",\"calls\":";
++		Num(out, totals[id]);
++		out += '}';
++	}
++	out += "]}\n";
++	return out;
++}
++
++std::string DumpLocked(const char* reason) {
++	const auto root = RootDir();
++	if (root.empty()) {
++		return {};
++	}
++	uint32_t              seq = 0;
++	std::filesystem::path path;
++	std::error_code       ec;
++	do {
++		seq  = g_dump_seq.fetch_add(1);
++		path = root / ("hle-" + std::to_string(seq) + ".json");
++	} while (std::filesystem::exists(path, ec) && seq < 1'000'000);
++	const std::string json = BuildJson(reason, seq);
++	auto              tmp  = path;
++	tmp += ".tmp";
++	if (FILE* f = std::fopen(tmp.string().c_str(), "wb"); f != nullptr) {
++		std::fwrite(json.data(), 1, json.size(), f);
++		std::fclose(f);
++		std::filesystem::rename(tmp, path, ec);
++		if (ec) {
++			return {};
++		}
++	} else {
++		return {};
++	}
++	if (reason != nullptr && std::strcmp(reason, "periodic") == 0) {
++		g_periodic_files.push_back(path.string());
++		while (g_periodic_files.size() > g_keep_periodic) {
++			std::filesystem::remove(g_periodic_files.front(), ec);
++			g_periodic_files.pop_front();
++		}
++	}
++	return path.string();
++}
++
++std::string_view Trim(std::string_view s) {
++	while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r' || s.front() == '\n')) {
++		s.remove_prefix(1);
++	}
++	while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n')) {
++		s.remove_suffix(1);
++	}
++	return s;
++}
++
++// <dir>/control-hle, polled every 250 ms by this thread only (the main control file keeps its own
++// readers; its `hle-dump` verb is routed here from ApplyControl).
++void TakeHleControl() {
++	const auto root = RootDir();
++	if (root.empty()) {
++		return;
++	}
++	const auto      path = root / "control-hle";
++	std::error_code ec;
++	if (!std::filesystem::exists(path, ec)) {
++		return;
++	}
++	const auto taken = root / "control-hle.taken";
++	std::filesystem::remove(taken, ec);
++	std::filesystem::rename(path, taken, ec);
++	if (ec) {
++		return;
++	}
++	std::vector<std::string> lines;
++	{
++		std::ifstream in(taken);
++		std::string   line;
++		while (std::getline(in, line)) {
++			lines.push_back(line);
++		}
++	}
++	std::filesystem::remove(taken, ec);
++	for (const auto& raw: lines) {
++		auto line = Trim(raw);
++		if (line.empty() || line.front() == '#') {
++			continue;
++		}
++		const size_t     space = line.find_first_of(" \t");
++		std::string_view verb  = line.substr(0, space);
++		std::string_view arg   = space == std::string_view::npos ? std::string_view {} : Trim(line.substr(space));
++		if (verb == "hle-dump" || verb == "dump") {
++			const std::string label = arg.empty() ? std::string("control-hle") : std::string(arg);
++			Dump(label.c_str());
++		} else {
++			std::fprintf(stderr, "svtrace hle: unknown control-hle line: %s\n", raw.c_str());
++		}
++	}
++}
++
++void HleThread() {
++	int64_t last_periodic = SteadyNs();
++	for (;;) {
++		std::this_thread::sleep_for(std::chrono::milliseconds(250));
++		TakeHleControl();
++		if (g_every_ms != 0) {
++			const int64_t now = SteadyNs();
++			if (now - last_periodic >= static_cast<int64_t>(g_every_ms) * 1'000'000) {
++				last_periodic = now;
++				Dump("periodic");
++			}
++		}
++	}
++}
++
++} // namespace
++
++bool On() {
++	static const bool on = [] {
++		if (!SessionOn(Channel::Hle)) {
++			return false;
++		}
++		StartOnce();
++		g_on.store(true);
++		return true;
++	}();
++	return on;
++}
++
++void SetAllocator(AllocExecFn fn) { g_alloc.store(fn); }
++
++uint64_t ExitStub() { return reinterpret_cast<uint64_t>(&sv_hle_exit_stub); }
++
++uint32_t ImportCount() { return g_import_count.load(std::memory_order_acquire); }
++
++uint64_t Wrap(uint64_t target, std::string_view symbol, std::string_view dbg_name) {
++	if (target == 0 || !On()) {
++		return target;
++	}
++	const auto host = HostImage();
++	if (target < host.base || target >= host.end) {
++		return target; // LLE guest code or a JIT thunk (unresolved-import stub)
++	}
++	std::scoped_lock lock {g_import_mutex};
++	if (auto it = g_by_target.find(target); it != g_by_target.end()) {
++		return g_imports[it->second].load()->thunk;
++	}
++	const uint32_t id = g_import_count.load(std::memory_order_relaxed);
++	if (id >= kMaxImports) {
++		if (!g_table_full_noted.exchange(true)) {
++			std::fprintf(stderr, "svtrace hle: import table full (%u), later imports are not traced\n",
++			             kMaxImports);
++		}
++		return target;
++	}
++	if (g_thunk_offset + kThunkSize > kThunkPage) {
++		auto* alloc = g_alloc.load();
++		g_thunk_page = alloc != nullptr ? alloc(kThunkPage) : DefaultAlloc(kThunkPage);
++		if (g_thunk_page == 0) {
++			std::fprintf(stderr, "svtrace hle: thunk page allocation failed\n");
++			return target;
++		}
++		g_thunk_offset = 0;
++	}
++	auto* imp   = new Import();
++	imp->target = target;
++	imp->id     = id;
++	imp->symbol = std::string(symbol);
++	// Kyty symbol record names are NID[library][module][Type] (SymbolDatabase::GenerateName).
++	const size_t b0 = symbol.find('[');
++	imp->nid        = std::string(symbol.substr(0, b0));
++	if (b0 != std::string_view::npos) {
++		const size_t e0 = symbol.find(']', b0);
++		if (e0 != std::string_view::npos) {
++			imp->library    = std::string(symbol.substr(b0 + 1, e0 - b0 - 1));
++			const size_t b1 = symbol.find('[', e0);
++			const size_t e1 = b1 == std::string_view::npos ? b1 : symbol.find(']', b1);
++			if (e1 != std::string_view::npos) {
++				imp->module = std::string(symbol.substr(b1 + 1, e1 - b1 - 1));
++			}
++		}
++	}
++	imp->name = (imp->library.empty() ? std::string("?") : imp->library) + "::" +
++	            (dbg_name.empty() ? imp->nid : std::string(dbg_name));
++
++	// mov r11, imm64 (Import*); jmp [rip + 0]; dq sv_hle_entry_stub
++	const uint64_t code  = g_thunk_page + g_thunk_offset;
++	g_thunk_offset      += kThunkSize;
++	uint8_t        bytes[kThunkSize] = {0x49, 0xbb, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0x25, 0, 0, 0, 0};
++	const uint64_t desc  = reinterpret_cast<uint64_t>(imp);
++	const uint64_t entry = reinterpret_cast<uint64_t>(&sv_hle_entry_stub);
++	std::memcpy(bytes + 2, &desc, 8);
++	std::memcpy(bytes + 16, &entry, 8);
++	std::memset(bytes + 24, 0xcc, kThunkSize - 24);
++	std::memcpy(reinterpret_cast<void*>(code), bytes, kThunkSize);
++	FlushCode(code, kThunkSize);
++	imp->thunk = code;
++
++	g_imports[id].store(imp, std::memory_order_release);
++	g_import_count.store(id + 1, std::memory_order_release);
++	g_by_target.emplace(target, id);
++	g_by_thunk.emplace(code, id);
++	return code;
++}
++
++uint64_t Unwrap(uint64_t address) {
++	if (!g_on.load(std::memory_order_relaxed)) {
++		return address;
++	}
++	std::scoped_lock lock {g_import_mutex};
++	if (auto it = g_by_thunk.find(address); it != g_by_thunk.end()) {
++		return g_imports[it->second].load()->target;
++	}
++	return address;
++}
++
++uint64_t RealReturn(uint64_t value, uint64_t slot) {
++	if (value != ExitStub()) {
++		return value;
++	}
++	ThreadState* t = t_state;
++	if (t == nullptr) {
++		return value;
++	}
++	const uint32_t depth = std::min(t->depth.load(std::memory_order_relaxed), kShadowDepth);
++	for (uint32_t i = depth; i-- > 0;) {
++		if (slot == 0 || t->frames[i].slot == slot) {
++			return t->frames[i].ret;
++		}
++	}
++	return value;
++}
++
++std::string Dump(const char* reason) {
++	if (!g_on.load()) {
++		return {};
++	}
++	std::unique_lock lock {g_dump_mutex, std::defer_lock};
++	for (int i = 0; i < 100 && !lock.try_lock(); i++) {
++		std::this_thread::sleep_for(std::chrono::milliseconds(10));
++	}
++	if (!lock.owns_lock()) {
++		return {};
++	}
++	return DumpLocked(reason);
++}
++
++void DumpOnFatal() {
++	if (g_on.load()) {
++		const auto path = Dump("fatal");
++		std::fprintf(stderr, "svtrace hle: fatal dump %s\n", path.empty() ? "(failed)" : path.c_str());
++	}
++}
++
++} // namespace SvTrace::Hle
++
++using SvTrace::Hle::Frame;
++using SvTrace::Hle::Import;
++using SvTrace::Hle::Record;
++using SvTrace::Hle::ThreadState;
++
++extern "C" __attribute__((sysv_abi)) uint64_t SvHleEnter(const Import* imp, uint64_t* slot, uint64_t a0,
++                                                         uint64_t a1, uint64_t a2) {
++	using namespace SvTrace::Hle;
++	const uint64_t tsc = Tsc();
++	ThreadState*   t   = t_state != nullptr ? t_state : RegisterThread();
++	const uint64_t ret = *slot;
++	t->counts[imp->id]++;
++	const uint32_t d = t->depth.load(std::memory_order_relaxed);
++	if (d >= kShadowDepth) {
++		t->overflows.fetch_add(1, std::memory_order_relaxed);
++		Push(t, Record {tsc, imp->id, kEnterNoExit, static_cast<uint8_t>(std::min<uint32_t>(d, 255)), 0, a0, a1, a2,
++		                ret});
++		return imp->target;
++	}
++	// Reserve the frame before filling it: a nested entry on this thread (guest signal handler)
++	// then takes the next one.
++	t->depth.store(d + 1, std::memory_order_relaxed);
++	Frame& f = t->frames[d];
++	f        = Frame {ret, reinterpret_cast<uint64_t>(slot), tsc, a0, a1, a2, imp->id, 0};
++	std::atomic_signal_fence(std::memory_order_seq_cst);
++	std::atomic_thread_fence(std::memory_order_release);
++	Push(t, Record {tsc, imp->id, kEnter, static_cast<uint8_t>(std::min<uint32_t>(d, 255)), 0, a0, a1, a2, ret});
++	if ((t->head.load(std::memory_order_relaxed) & 0xffffu) == 1) {
++		RefreshName(t); // every 64K records: scePthreadRename after the first call
++	}
++	*slot = ExitStub();
++	return imp->target;
++}
++
++extern "C" __attribute__((sysv_abi)) uint64_t SvHleExit(uint64_t rax, uint64_t rdx, uint64_t slot) {
++	using namespace SvTrace::Hle;
++	const uint64_t tsc = Tsc();
++	if (ThreadState* t = t_state; t != nullptr) {
++		const uint32_t d = std::min(t->depth.load(std::memory_order_relaxed), kShadowDepth);
++		// Normally the top frame. A deeper match means frames above it belong to another stack that
++		// is suspended on this thread (fiber switch); they stay for their own exits.
++		for (uint32_t i = d; i-- > 0;) {
++			if (t->frames[i].slot == slot) {
++				const Frame f = t->frames[i];
++				for (uint32_t j = i; j + 1 < d; j++) {
++					t->frames[j] = t->frames[j + 1];
++				}
++				std::atomic_signal_fence(std::memory_order_seq_cst);
++				t->depth.store(d - 1, std::memory_order_release);
++				Push(t, Record {tsc, f.id, kExit, static_cast<uint8_t>(std::min<uint32_t>(i, 255)), 0, rax, rdx,
++				                f.tsc, f.ret});
++				return f.ret;
++			}
++		}
++	}
++	// The call was entered on another thread (a fiber resumed elsewhere): take the return address
++	// from that thread's frame; its stale frame stays (in_flight shows it, foreign_exits counts it).
++	const uint32_t count = g_thread_count.load(std::memory_order_acquire);
++	for (uint32_t ti = 0; ti < count; ti++) {
++		ThreadState* o = g_threads[ti].load(std::memory_order_acquire);
++		if (o == nullptr) {
++			continue;
++		}
++		const uint32_t d = std::min(o->depth.load(std::memory_order_acquire), kShadowDepth);
++		for (uint32_t i = d; i-- > 0;) {
++			if (o->frames[i].slot == slot) {
++				const Frame f = o->frames[i];
++				if (ThreadState* t = t_state; t != nullptr) {
++					t->foreign.fetch_add(1, std::memory_order_relaxed);
++					Push(t, Record {tsc, f.id, kExit, 0, 1, rax, rdx, f.tsc, f.ret});
++				}
++				return f.ret;
++			}
++		}
++	}
++	std::fprintf(stderr, "svtrace hle: return through the exit stub without a shadow frame (slot %" PRIx64 ")\n",
++	             slot);
++	SvTrace::Hle::Dump("lost-return");
++	std::fflush(nullptr);
++	std::abort();
++}
++
++extern "C" SVTRACE_EXPORT int sv_trace_hle_dump(const char* reason) {
++	return SvTrace::Hle::Dump(reason != nullptr ? reason : "abi").empty() ? 0 : 1;
++}
+diff --git b/src/trace/svtraceHle.h b/src/trace/svtraceHle.h
+new file mode 100644
+index 0000000..33a2d49
+--- /dev/null
++++ b/src/trace/svtraceHle.h
+@@ -0,0 +1,65 @@
++#ifndef KYTY_TRACE_SVTRACEHLE_H_
++#define KYTY_TRACE_SVTRACEHLE_H_
++
++// svtrace channel "hle": every guest call into a Kyty HLE import, entry and exit, per thread.
++// Design, file format and controls: docs/howto/kyty-trace.md ("HLE import calls") in the
++// SkylineVice repository. Inert unless KYTY_SVTRACE is set and KYTY_SVTRACE_CHANNELS names hle.
++//
++// RelocateRecord patches the guest GOT with a per-import JIT thunk instead of the host function.
++// The thunk records {tsc, import id, rdi, rsi, rdx, guest return address} into the calling
++// thread's ring, swaps the guest return address for a shared exit stub (the real one goes on a
++// per-thread shadow stack) and tail-jumps to the HLE function with every argument register and the
++// guest stack unchanged. The exit stub records {tsc, id, rax, rdx} and returns to the real address.
++
++#include "trace/svtrace.h"
++
++#include <cstdint>
++#include <string>
++#include <string_view>
++
++namespace SvTrace::Hle {
++
++// True when the hle channel is selected (KYTY_SVTRACE + KYTY_SVTRACE_CHANNELS contains "hle").
++// The first true call starts the hle control thread (control-hle polling, periodic dumps).
++bool On();
++
++// Executable-memory allocator for thunk pages (runtimeLinker: Kyty runtime memory). Without one,
++// VirtualAlloc / mmap is used.
++using AllocExecFn = uint64_t (*)(uint64_t size);
++void SetAllocator(AllocExecFn fn);
++
++// The address to patch in place of `target`: its thunk (one per target, shared by every relocation
++// that binds it), or `target` itself when the channel is off, `target` lies outside the host
++// executable image (LLE guest code), or the import table is full. `symbol` is Kyty's symbol record
++// name (`NID[library][module][Func]`), `dbg_name` the Kyty function name.
++uint64_t Wrap(uint64_t target, std::string_view symbol, std::string_view dbg_name);
++
++// The wrapped function when `address` is an hle thunk, else `address`.
++uint64_t Unwrap(uint64_t address);
++
++// `value` read from a return-address slot at `slot`: the real guest return address when `value` is
++// the hle exit stub (the calling thread's shadow stack, matched by slot; slot 0 = innermost call),
++// else `value`.
++uint64_t RealReturn(uint64_t value, uint64_t slot);
++
++// Address of the shared exit stub (diagnostics and tests).
++uint64_t ExitStub();
++
++// Writes <svtrace dir>/hle-<seq>.json; returns its path, empty when the channel is off or another
++// dump holds the dump lock for more than a second.
++std::string Dump(const char* reason);
++
++// Fatal path (common/assert.cpp): Dump("fatal") when the channel is on; never starts the thread.
++void DumpOnFatal();
++
++// Number of imports wrapped so far.
++uint32_t ImportCount();
++
++} // namespace SvTrace::Hle
++
++extern "C" {
++// Host C ABI (skylinevice_arena.dll, tools): write an hle dump now. Returns 1 when written.
++SVTRACE_EXPORT int sv_trace_hle_dump(const char* reason);
++}
++
++#endif
+diff --git a/src/trace/svtraceInternal.h b/src/trace/svtraceInternal.h
+index a1ac2b8..a1c80e9 100644
+--- a/src/trace/svtraceInternal.h
++++ b/src/trace/svtraceInternal.h
+@@ -32,10 +32,10 @@ uint32_t      ParseChannels(std::string_view list);
+ std::vector<uint64_t> ParseAtList(std::string_view list);
+ 
+ struct ControlCommand {
+-	enum class Kind { Capture, ProbesReload, ProbeOn, ProbeOff, Stop, Mark };
++	enum class Kind { Capture, ProbesReload, ProbeOn, ProbeOff, Stop, Mark, HleDump };
+ 	Kind        kind   = Kind::Mark;
+ 	int         frames = 0; // capture: 0 = default
+-	std::string arg;        // probe name or mark text
++	std::string arg;        // probe name, mark text or hle-dump reason
+ };
+ // One control-file line; false for blank, comment or unknown lines.
+ bool ParseControlLine(std::string_view line, ControlCommand& out);
+diff --git a/src/trace/svtraceStack.cpp b/src/trace/svtraceStack.cpp
+index e865d0c..9a4e198 100644
+--- a/src/trace/svtraceStack.cpp
++++ b/src/trace/svtraceStack.cpp
+@@ -1,5 +1,6 @@
+ #include "trace/svtrace.h"
+ 
++#include "trace/svtraceHle.h"
+ #include "trace/svtraceInternal.h"
+ 
+ #include <cinttypes>
+@@ -319,8 +320,10 @@ void CaptureChain(uint64_t rip, uint64_t rsp, uint64_t rbp, Chain& out) {
+ 			break;
+ 		}
+ 		const auto* words = reinterpret_cast<const uint64_t*>(frame);
+-		const auto  ret   = ToGuest(words[1]);
+-		if (!ret.valid || !Internal::LooksLikeReturn(words[1])) {
++		// A slot of a call into a traced HLE import holds the hle exit stub (svtraceHle.h).
++		const uint64_t ret_va = Hle::RealReturn(words[1], frame + 8);
++		const auto     ret    = ToGuest(ret_va);
++		if (!ret.valid || !Internal::LooksLikeReturn(ret_va)) {
+ 			break;
+ 		}
+ 		out.at[out.count++] = ret;
+@@ -341,7 +344,7 @@ void CaptureChain(uint64_t rip, uint64_t rsp, uint64_t rbp, Chain& out) {
+ 		if (!stack.Contains(slot, 8)) {
+ 			break;
+ 		}
+-		const uint64_t value = *reinterpret_cast<const uint64_t*>(slot);
++		const uint64_t value = Hle::RealReturn(*reinterpret_cast<const uint64_t*>(slot), slot);
+ 		const auto     g     = ToGuest(value);
+ 		if (g.valid && Internal::LooksLikeReturn(value)) {
+ 			out.at[out.count++] = g;
+@@ -363,11 +366,11 @@ void CaptureChain(void* return_address, void* frame, Chain& out) {
+ 	// The slot is above the frame address in both layouts ([frame + 8] classic, higher on Win64).
+ 	for (uint64_t slot = fp + 8; slot < fp + 0x1000 && stack.Contains(slot - 8, 16); slot += 8) {
+ 		if (*reinterpret_cast<const uint64_t*>(slot) == ret) {
+-			CaptureChain(ret, slot + 8, *reinterpret_cast<const uint64_t*>(slot - 8), out);
++			CaptureChain(Hle::RealReturn(ret, slot), slot + 8, *reinterpret_cast<const uint64_t*>(slot - 8), out);
+ 			return;
+ 		}
+ 	}
+-	if (const auto first = ToGuest(ret); first.valid) {
++	if (const auto first = ToGuest(Hle::RealReturn(ret, 0)); first.valid) {
+ 		out.at[out.count++] = first;
+ 	}
+ }
+diff --git a/tests/SvTraceTests.cpp b/tests/SvTraceTests.cpp
+index e44875b..645f298 100644
+--- a/tests/SvTraceTests.cpp
++++ b/tests/SvTraceTests.cpp
+@@ -4,9 +4,11 @@
+ #include "trace/svtrace.h"
+ #include "trace/svtraceAgc.h"
+ #include "trace/svtraceAgcDecode.h"
++#include "trace/svtraceHle.h"
+ #include "trace/svtraceInternal.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <chrono>
+ #include <cmath>
+ #include <cstdio>
+@@ -15,6 +17,7 @@
+ #include <filesystem>
+ #include <fstream>
+ #include <gtest/gtest.h>
++#include <memory>
+ #include <sstream>
+ #include <string>
+ #include <thread>
+@@ -211,13 +214,20 @@ TEST(SvTraceControl, Lines) {
+ 	EXPECT_FALSE(Internal::ParseControlLine("# comment", c));
+ 	EXPECT_FALSE(Internal::ParseControlLine("   ", c));
+ 	EXPECT_FALSE(Internal::ParseControlLine("explode", c));
++	ASSERT_TRUE(Internal::ParseControlLine("hle-dump stall at frame end", c));
++	EXPECT_EQ(c.kind, Internal::ControlCommand::Kind::HleDump);
++	EXPECT_EQ(c.arg, "stall at frame end");
++	ASSERT_TRUE(Internal::ParseControlLine("hle-dump", c));
++	EXPECT_EQ(c.kind, Internal::ControlCommand::Kind::HleDump);
++	EXPECT_EQ(c.arg, "");
+ }
+ 
+ TEST(SvTraceControl, ChannelsAndAt) {
+ 	EXPECT_EQ(Internal::ParseChannels("agc,gpu,probe,res"), 1u | 2u | 4u | 8u);
+ 	EXPECT_EQ(Internal::ParseChannels("shader, image"), 16u | 32u);
+ 	EXPECT_EQ(Internal::ParseChannels("agcx,gpus"), 0u); // exact names only
+-	EXPECT_EQ(Internal::ParseChannels("all"), 63u);
++	EXPECT_EQ(Internal::ParseChannels("all"), 63u); // hle is opt-in only
++	EXPECT_EQ(Internal::ParseChannels("probe,hle"), 4u | 64u);
+ 	EXPECT_EQ(Internal::ParseAtList("120, 300,x,,7"), (std::vector<uint64_t> {120, 300, 7}));
+ }
+ 
+@@ -557,7 +567,7 @@ TEST(SvTraceWriter, ControlCaptureAndCAbi) {
+ 	const auto meta = Slurp(cap / "meta.json");
+ 	EXPECT_NE(meta.find("\"status\":\"done\""), std::string::npos) << meta;
+ 	EXPECT_NE(meta.find("\"mode\":\"stock\""), std::string::npos) << meta;
+-	EXPECT_NE(meta.find("\"channels\":[\"agc\",\"gpu\",\"probe\",\"res\"]"), std::string::npos) << meta;
++	EXPECT_NE(meta.find("\"channels\":[\"agc\",\"gpu\",\"probe\",\"res\",\"hle\"]"), std::string::npos) << meta;
+ 	EXPECT_NE(meta.find("\"elf_sha256\":"), std::string::npos);
+ 	EXPECT_NE(meta.find("\"modules\":["), std::string::npos);
+ 	// The mark landed in the capture or (if taken before it started) in probes.jsonl.
+@@ -665,6 +675,181 @@ TEST(SvTraceAgcThunk, CallEventChainAndAttribution) {
+ #endif
+ }
+ 
++
++// ---- HLE import-call tracer (channel hle, svtraceHle.cpp) ----
++
++namespace {
++
++struct HleSeen {
++	uint64_t a[6]    = {};
++	double   x[8]    = {};
++	uint64_t s[2]    = {};
++	uint64_t ret     = 0;
++	uint64_t real    = 0;
++};
++HleSeen g_hle_seen;
++
++// Six integer, eight vector and two stack arguments: everything the thunk must pass through.
++extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) uint64_t
++HleTestTarget(uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, double x0, double x1,
++              double x2, double x3, double x4, double x5, double x6, double x7, uint64_t s0, uint64_t s1) {
++	g_hle_seen = HleSeen {{a0, a1, a2, a3, a4, a5}, {x0, x1, x2, x3, x4, x5, x6, x7}, {s0, s1}};
++	g_hle_seen.ret  = reinterpret_cast<uint64_t>(__builtin_return_address(0));
++	g_hle_seen.real = Hle::RealReturn(g_hle_seen.ret, 0);
++	return a0 + a5 + s1;
++}
++
++struct HlePair {
++	uint64_t lo;
++	uint64_t hi;
++};
++extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) HlePair HleTestPair(uint64_t a) { return {a, ~a}; }
++extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) double HleTestDouble(double a, double b) { return a * b; }
++
++using TargetFn = uint64_t(__attribute__((sysv_abi))*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
++                                                      double, double, double, double, double, double, double, double,
++                                                      uint64_t, uint64_t);
++using PairFn   = HlePair(__attribute__((sysv_abi))*)(uint64_t);
++using DoubleFn = double(__attribute__((sysv_abi))*)(double, double);
++
++uint64_t                 g_nested_thunk = 0;
++extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) uint64_t HleTestNested(uint64_t depth) {
++	if (depth == 0) {
++		return 7;
++	}
++	return reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(g_nested_thunk)(depth - 1) + 1;
++}
++
++std::atomic<int>  g_block_state {0};
++extern "C" [[gnu::noinline]] __attribute__((sysv_abi)) uint64_t HleTestBlock(uint64_t a) {
++	g_block_state.store(1);
++	while (g_block_state.load() != 2) {
++		std::this_thread::sleep_for(std::chrono::milliseconds(1));
++	}
++	return a;
++}
++
++// An hle-N.json whose reason is `reason`, else empty.
++std::filesystem::path HleDumpWithReason(const std::string& reason) {
++	std::error_code ec;
++	for (const auto& entry: std::filesystem::directory_iterator(g_root, ec)) {
++		const auto name = entry.path().filename().string();
++		if (name.rfind("hle-", 0) == 0 && entry.path().extension() == ".json" &&
++		    Slurp(entry.path()).find("\"reason\":\"" + reason + "\"") != std::string::npos) {
++			return entry.path();
++		}
++	}
++	return {};
++}
++
++} // namespace
++
++TEST(SvTraceHle, WrapPolicy) {
++	ASSERT_TRUE(Hle::On());
++	const auto target = reinterpret_cast<uint64_t>(&HleTestTarget);
++	const auto thunk  = Hle::Wrap(target, "AbCdEfGhIjk[libTest][libTest][Func]", "Test::HleTestTarget");
++	EXPECT_NE(thunk, target);
++	EXPECT_EQ(Hle::Wrap(target, "other", "other"), thunk); // one thunk per target
++	EXPECT_EQ(Hle::Unwrap(thunk), target);
++	EXPECT_EQ(Hle::Unwrap(target), target);
++	// Outside the host image (LLE guest code, JIT stubs): not wrapped.
++	static uint8_t heap_like[16];
++	auto           outside = std::make_unique<uint8_t[]>(16);
++	EXPECT_EQ(Hle::Wrap(reinterpret_cast<uint64_t>(outside.get()), "x", "x"),
++	          reinterpret_cast<uint64_t>(outside.get()));
++	(void)heap_like;
++	EXPECT_EQ(Hle::Wrap(0, "x", "x"), 0u);
++	EXPECT_EQ(Hle::RealReturn(0x1234, 0), 0x1234u);
++}
++
++TEST(SvTraceHle, ThunkPreservesArgumentsAndResults) {
++	ASSERT_TRUE(Hle::On());
++	auto* fn = reinterpret_cast<TargetFn>(
++	    Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestTarget), "AbCdEfGhIjk[libTest][libTest][Func]", "Test::HleTestTarget"));
++	const uint64_t r = fn(1, 2, 3, 0xffff'ffff'ffff'fff4ull, 5, 6, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 0x7777, 0x8888);
++	EXPECT_EQ(r, 1u + 6u + 0x8888u);
++	EXPECT_EQ(g_hle_seen.a[0], 1u);
++	EXPECT_EQ(g_hle_seen.a[1], 2u);
++	EXPECT_EQ(g_hle_seen.a[2], 3u);
++	EXPECT_EQ(g_hle_seen.a[3], 0xffff'ffff'ffff'fff4ull);
++	EXPECT_EQ(g_hle_seen.a[4], 5u);
++	EXPECT_EQ(g_hle_seen.a[5], 6u);
++	for (int i = 0; i < 8; i++) {
++		EXPECT_EQ(g_hle_seen.x[i], 0.5 + i) << i;
++	}
++	EXPECT_EQ(g_hle_seen.s[0], 0x7777u);
++	EXPECT_EQ(g_hle_seen.s[1], 0x8888u);
++	// The callee sees the exit stub as its return address; RealReturn maps it back to the caller.
++	EXPECT_EQ(g_hle_seen.ret, Hle::ExitStub());
++	EXPECT_NE(g_hle_seen.real, Hle::ExitStub());
++	EXPECT_NE(g_hle_seen.real, 0u);
++
++	auto* pair = reinterpret_cast<PairFn>(
++	    Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestPair), "PaIrPaIrPaI[libTest][libTest][Func]", "Test::HleTestPair"));
++	const HlePair p = pair(0x1122334455667788ull);
++	EXPECT_EQ(p.lo, 0x1122334455667788ull); // rax
++	EXPECT_EQ(p.hi, ~0x1122334455667788ull); // rdx
++	auto* dbl = reinterpret_cast<DoubleFn>(
++	    Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestDouble), "DoUbLeDoUbL[libTest][libTest][Func]", "Test::HleTestDouble"));
++	EXPECT_EQ(dbl(1.25, 4.0), 5.0); // xmm0
++
++	g_nested_thunk = Hle::Wrap(reinterpret_cast<uint64_t>(&HleTestNested), "NeStEdNeStE[libTest][libTest][Func]",
++	                           "Test::HleTestNested");
++	EXPECT_EQ(reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(g_nested_thunk)(20), 27u);
++	// Deeper than the 256-entry shadow stack: the excess calls run unwrapped (no exit capture).
++	EXPECT_EQ(reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(g_nested_thunk)(300), 307u);
++	EXPECT_EQ(Hle::RealReturn(Hle::ExitStub(), 0), Hle::ExitStub()); // nothing in flight here
++
++	std::thread other([fn] { EXPECT_EQ(fn(10, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2), 13u); });
++	other.join();
++}
++
++TEST(SvTraceHle, DumpShowsInFlightAndEvents) {
++	ASSERT_TRUE(Hle::On());
++	auto* block = reinterpret_cast<uint64_t(__attribute__((sysv_abi))*)(uint64_t)>(Hle::Wrap(
++	    reinterpret_cast<uint64_t>(&HleTestBlock), "BlOcKbLoCkB[libTest][libTest][Func]", "Test::HleTestBlock"));
++	g_block_state.store(0);
++	std::thread blocked([block] { EXPECT_EQ(block(0xabcdef), 0xabcdefu); });
++	while (g_block_state.load() != 1) {
++		std::this_thread::sleep_for(std::chrono::milliseconds(1));
++	}
++	const auto path = Hle::Dump("unit test");
++	g_block_state.store(2);
++	blocked.join();
++	ASSERT_FALSE(path.empty());
++	const auto json = Slurp(path);
++	EXPECT_NE(json.find("\"format\":\"svtrace-hle-1\""), std::string::npos);
++	EXPECT_NE(json.find("\"reason\":\"unit test\""), std::string::npos);
++	// The blocked thread is inside HleTestBlock with its argument.
++	const auto in_flight = json.find("\"in_flight\":[{\"id\":");
++	ASSERT_NE(in_flight, std::string::npos) << json.substr(0, 4000);
++	const auto blocked_entry = json.find("\"name\":\"libTest::Test::HleTestBlock\",\"entered_tsc\":");
++	EXPECT_NE(blocked_entry, std::string::npos);
++	EXPECT_NE(json.find("\"args\":[\"abcdef\",", blocked_entry), std::string::npos);
++	// Earlier calls: entry and exit events and per-import counts.
++	EXPECT_NE(json.find("\"k\":\"exit\",\"id\":"), std::string::npos);
++	EXPECT_NE(json.find("\"k\":\"enter-noexit\""), std::string::npos); // the 300-deep recursion
++	EXPECT_NE(json.find("\"nid\":\"AbCdEfGhIjk\",\"library\":\"libTest\",\"module\":\"libTest\""), std::string::npos);
++	EXPECT_EQ(json.find("\"calls\":0}"), std::string::npos) << "every wrapped test import was called";
++
++	// Main control file verb and control-hle (polled every 250 ms by the hle thread).
++	{
++		std::ofstream out(g_root / "control-hle", std::ios::binary);
++		out << "# comment\nhle-dump from control-hle\n";
++	}
++	std::filesystem::path found;
++	for (int i = 0; i < 300 && found.empty(); i++) {
++		std::this_thread::sleep_for(std::chrono::milliseconds(10));
++		found = HleDumpWithReason("from control-hle");
++	}
++	EXPECT_FALSE(found.empty()) << "control-hle was not taken within 3 s";
++	Internal::ApplyControl({Internal::ControlCommand {Internal::ControlCommand::Kind::HleDump, 0, "main control"}},
++	                       false);
++	EXPECT_FALSE(HleDumpWithReason("main control").empty());
++	EXPECT_EQ(sv_trace_hle_dump("abi"), 1);
++	EXPECT_FALSE(HleDumpWithReason("abi").empty());
++}
++
+ int main(int argc, char** argv) {
+ 	g_root = std::filesystem::temp_directory_path() /
+ 	         ("svtrace-tests-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+@@ -672,11 +857,13 @@ int main(int argc, char** argv) {
+ #ifdef _WIN32
+ 	_putenv_s("KYTY_SVTRACE", g_root.string().c_str());
+ 	_putenv_s("KYTY_SVTRACE_AT", "20");
++	_putenv_s("KYTY_SVTRACE_CHANNELS", "agc,gpu,probe,res,hle");
+ 	_putenv_s("KYTY_SVTRACE_MODE", "");
+ 	_putenv_s("SKYLINEVICE_KYTY_PLAN", "");
+ #else
+ 	setenv("KYTY_SVTRACE", g_root.string().c_str(), 1);
+ 	setenv("KYTY_SVTRACE_AT", "20", 1);
++	setenv("KYTY_SVTRACE_CHANNELS", "agc,gpu,probe,res,hle", 1);
+ #endif
+ 	testing::InitGoogleTest(&argc, argv);
+ 	const int result = RUN_ALL_TESTS();

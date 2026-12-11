@@ -25,6 +25,7 @@
 #include "loader/elf.h"
 #include "loader/runtimeLinker.h"
 #include "loader/symbolDatabase.h"
+#include "trace/svtraceHle.h"
 
 #include <fmt/format.h>
 
@@ -657,6 +658,7 @@ void ImportCensus(Loader::RuntimeLinker* rt, const Loader::Program& program, con
 		const char* name   = info->str_table != nullptr ? info->str_table + sym->st_name : "?";
 		uint64_t    target = 0;
 		std::memcpy(&target, reinterpret_cast<const void*>(program.base_vaddr + rela.r_offset), 8);
+		target             = SvTrace::Hle::Unwrap(target); // svtrace hle thunk -> the HLE function
 		const char* status = "unresolved";
 		if (target >= host.base && target < host.end) {
 			status = "hle";
