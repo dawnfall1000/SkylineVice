@@ -28,6 +28,13 @@
 //! (`startup_compute_item::publish_typed_view`, inside the caller's recording scope); others keep
 //! the native job route. Every native publication records a host receipt
 //! (`startup_slot_ref_release`) for the caller's lowered `0092E0D0` / pending-word continuation.
+//!
+//! The job-route (fallback) receipt (t_e36e5291, review of 1d09536c findings 3 and 4) names the
+//! graphics bank only (`Route::GraphicsOnly`: stock `00090C10` addresses the one context bank in
+//! `rdi`; `Route::Graphics` would also select the compute companion) and is recorded by the
+//! deferred publish op when the job applies the upload at drain; a failed upload cancels the
+//! continuation's queued clear. A return address outside the image records no receipt (the
+//! continuation then clears nothing).
 
 use anyhow::{Context, Result};
 use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
@@ -148,7 +155,31 @@ pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(
         return 0;
     }
     let caller_scope = sv_frame::recording_scope::current_native_recording();
-    let published = publication(&upload);
+    // The continuation's receipt: exact graphics bank, recorded when the job applies the upload.
+    use crate::startup_slot_ref_release::{self as release, ReceiptOwner};
+    let receipt = match return_va {
+        Some(_) => release::receipt(
+            ReceiptOwner::JobServices { route: Route::GraphicsOnly },
+            sv_frame::recording_scope::Domain::Graphics,
+            SlotClass::C0,
+            slot_word,
+            publication(&upload),
+            caller_scope,
+            return_va,
+        )
+        .map_err(|error| {
+            sv_core::startup_guard_log::observe_once("boundary-typed-view-receipt", u64::from(slot_word), || {
+                format!("SkylineVice constants: 00090C10 receipt: {error:#}")
+            })
+        })
+        .ok(),
+        None => {
+            sv_core::startup_guard_log::observe_once("boundary-typed-view-return", return_address as u64, || {
+                format!("SkylineVice constants: 00090C10 return address {return_address:#x} is outside the image: no continuation receipt")
+            });
+            None
+        }
+    };
     let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
         let JobServices { binds, constants, .. } = services;
         let (Some(binds), Some(ring)) = (
@@ -157,12 +188,20 @@ pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(
         ) else {
             anyhow::bail!("00090C10 typed view publish without native S3 services");
         };
-        // SAFETY: the dispatcher's mapped title image.
-        let recording = unsafe { crate::startup_output::begin_job_frame_recording(image as *mut u8) }?
-            .context("00090C10 typed view publish without a native frame recording")?;
-        ring.enter_frame(recording.key());
-        upload.publish(binds, ring)?;
-        ring.flush()
+        let applied = (|| {
+            // SAFETY: the dispatcher's mapped title image.
+            let recording = unsafe { crate::startup_output::begin_job_frame_recording(image as *mut u8) }?
+                .context("00090C10 typed view publish without a native frame recording")?;
+            ring.enter_frame(recording.key());
+            upload.publish(binds, ring)?;
+            ring.flush()
+        })();
+        match (&applied, receipt) {
+            (Ok(()), Some(receipt)) => release::applied(receipt),
+            (Err(_), _) => release::cancel(SlotClass::C0, upload.slot_word >> 2, return_va),
+            (Ok(()), None) => {}
+        }
+        applied
     }));
     if defer_to_running_job(op).is_err() {
         sv_core::startup_guard_log::observe_once("boundary-typed-view-defer", 0, || {
@@ -170,14 +209,8 @@ pub unsafe extern "sysv64" fn skylinevice_boundary_upload_typed_view(
         });
         return 0;
     }
-    // The continuation is queued behind the publication (FIFO) on the same job services.
-    use crate::startup_slot_ref_release::{self as release, ReceiptOwner};
-    match release::receipt(ReceiptOwner::JobServices { route: Route::Graphics }, sv_frame::recording_scope::Domain::Graphics, SlotClass::C0, slot_word, published, caller_scope, return_va) {
-        Ok(receipt) => release::record(receipt),
-        Err(error) => sv_core::startup_guard_log::observe_once("boundary-typed-view-receipt", u64::from(slot_word), || {
-            format!("SkylineVice constants: 00090C10 receipt: {error:#}")
-        }),
-    }
+    // The continuation queues its clear behind this publication (FIFO, same thread); it
+    // consumes the receipt the op records once the upload applied.
     0
 }
 

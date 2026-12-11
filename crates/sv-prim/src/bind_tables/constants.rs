@@ -107,6 +107,9 @@ pub enum SlotRefFinal {
     /// At least one domain holds `Bound::PendingCpu`, whose pending length is how its consumer
     /// reads the CPU bytes: kept as is on that domain (the others were cleared).
     KeptPendingCpu,
+    /// At least one domain holds another publish than the receipt's generation: nothing was
+    /// cleared there, the binding and its pending metadata are kept (t_e36e5291).
+    KeptOtherPublish,
 }
 
 /// Null-context continuation of a publication (t_38861195, contract
@@ -115,8 +118,9 @@ pub enum SlotRefFinal {
 /// went to. The publication already replaced the slot binding (the replaced binding's lease went
 /// with the swap; recorded work keeps its own clones), so this clears the pending CPU metadata
 /// only and the new binding survives. `generation` = the publication's own generation when it
-/// has one: a slot that holds a different one is logged once and cleared anyway (stock clears
-/// the pending word unconditionally). Class 1/2 (`C12`) has no pending cell.
+/// has one: a domain whose slot holds a different publish is the receipt of another
+/// publication, so nothing is cleared there (logged once; binding and pending metadata kept).
+/// Class 1/2 (`C12`) has no pending cell.
 pub fn finalize_slot_ref(tables: &mut BindTables, route: Route, class: SlotClass, slot: usize, generation: Option<u64>) -> Result<SlotRefFinal> {
     ensure!(class != SlotClass::C12, "class 1/2 slots have no pending cell");
     ensure!(slot < class.slots(), "slot {slot} outside the {class:?} table");
@@ -130,12 +134,16 @@ pub fn finalize_slot_ref(tables: &mut BindTables, route: Route, class: SlotClass
             };
             if current != Some(expected) {
                 sv_core::startup_guard_log::observe_once("bind-tables slot-ref continuation of another publish", slot as u64, || {
-                    format!("SkylineVice bind tables: {class:?} slot {slot} continuation of publish {expected} finds {current:?}; pending metadata cleared, binding kept")
+                    format!("SkylineVice bind tables: {class:?} slot {slot} continuation of publish {expected} finds {current:?}; nothing cleared, binding kept")
                 });
+                outcome = SlotRefFinal::KeptOtherPublish;
+                continue;
             }
         }
         if matches!(d.get(class, slot), Some(super::table::Bound::PendingCpu { .. })) {
-            outcome = SlotRefFinal::KeptPendingCpu;
+            if outcome == SlotRefFinal::Cleared {
+                outcome = SlotRefFinal::KeptPendingCpu;
+            }
             continue;
         }
         d.clear_pending(class, slot)?;

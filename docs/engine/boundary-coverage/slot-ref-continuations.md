@@ -105,6 +105,34 @@ the path sets them). Named windows: decal `03182B5E`, mixed C3 `002EC63A`, inlin
 (pending store kept in the null arm, replays dropped) fail it. Leaf entries: live stock store,
 null status 1 returns `rax = 0`, status 2 is the UD2.
 
+### Past the rejoin (t_e36e5291, review of 1d09536c finding 1)
+
+The test now continues every run past the rejoin: the reference runs at least 32 instructions
+and through its first context access (callees included, capped at 160, ending early where the
+code leaves the text, reaches a foreign cut named in the row note, or Unicorn cannot run an
+instruction). The TLS block is modelled (`fs:[0]` = TLS, `[TLS-0x28]` = the context, 0 in the
+null run). The live arm must end at the same instruction with the same non-stack writes; the
+null arm must end there without touching the null page (low-page reads the reference also makes
+through null globals of the ELF view are allowed at the same instruction and address only).
+
+* Row 81 (`02601B76`): after the rejoin `02601B94` the weak-cell call and the converter TLS
+  shim (`02601BA3`, never cut) run stock; a second window `02601BAF..02601BC3`
+  (`mov rax,[rax-28h]`, `mov byte [rax+125D1h],0`, `mov [rax+125D2h],cl`) tests the reloaded
+  context: live replays the two stores, null skips exactly them; both continue at
+  `02601BC3 mov al,1` (flags dead: `test r13b,1` follows; the function returns `al`). Mutation:
+  without this window the test reports the null store at `02601BB6`.
+* Row 116 (`03186FBC`): rejoin unchanged; the note `continues into t_4d7717fa cut 03187017`
+  ends the post phase at the decal stage selection that card owns.
+* **Open:** 223 further rows reach a null-context access past the rejoin. Inventory
+  [`slot-ref-post-rejoin.tsv`](slot-ref-post-rejoin.tsv) (written by the test with
+  `--inventory <tsv> --armed <armed.exe>`): route class from the routing census, first null-page
+  instruction and context offset, steps past the rejoin, and whether the armed PE patches a byte
+  on the null arm's path before it. Most touch the stage-state shadow
+  (`ctx+0x12198` 72, `+0x121E0` 22, `+0x1251C` 20, `+0x121D8` 19, `+0x12620` 18); `02BB44B6` (C0)
+  has the row-81 shape (`[ctx+0x125D1]` 4 instructions past `02BB44DF`). Default mode fails on
+  them; `--known-open` reports exactly the listed (site, kind, instruction) as OPEN and fails on
+  anything else.
+
 Rust unit tests (director runs): `sv-prim bind_tables::tests::slot_ref_finalize_*`,
 `skylinevice-arena-host startup_slot_ref_release::tests`, `startup_compute_item::tests::typed_view_*`,
 `startup_boundary_constant_upload::tests`, `startup_transient_constants::tests`.

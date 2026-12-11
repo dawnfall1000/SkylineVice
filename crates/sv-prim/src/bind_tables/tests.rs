@@ -417,9 +417,25 @@ fn slot_ref_finalize_clears_pending_metadata_and_keeps_the_new_binding() {
     // The replaced publish is still readable through the clone a recorded draw kept.
     assert_eq!(in_flight.generation, old.generation());
     assert_eq!(unsafe { in_flight.slice.ring_slice().bytes() }[0], 1);
-    // A stale receipt (older generation) still clears only the metadata.
-    assert_eq!(finalize_slot_ref(&mut t, Route::GraphicsOnly, SlotClass::C3, 9, Some(old.generation())).unwrap(), SlotRefFinal::Cleared);
-    assert!(matches!(t.gfx.get(SlotClass::C3, 9), Some(Bound::Transient(_))));
+    // A stale receipt (older generation) belongs to another publication: nothing is cleared.
+    assert_eq!(finalize_slot_ref(&mut t, Route::GraphicsOnly, SlotClass::C3, 9, Some(old.generation())).unwrap(), SlotRefFinal::KeptOtherPublish);
+    assert!(matches!(t.gfx.get(SlotClass::C3, 9), Some(Bound::Transient(t)) if t.generation == new.generation()));
+}
+
+#[test]
+fn slot_ref_finalize_with_another_generation_keeps_binding_and_pending() {
+    let (mut ring, _) = fake::ring(64, 4096);
+    let mut t = BindTables::new(true);
+    let first = publish_transient(&mut t, Route::GraphicsOnly, &mut ring, id(6, 1), &[1u8; 32]).unwrap().unwrap();
+    let second = publish_transient(&mut t, Route::GraphicsOnly, &mut ring, id(6, 1), &[2u8; 32]).unwrap().unwrap();
+    // The slot now carries a pending length set after the second publish (the receipt of the
+    // first publication must not erase it).
+    t.gfx.bind_pending_cpu(SlotClass::C3, id(6, 1), 0x4400, 48).unwrap();
+    let before = t.gfx.get(SlotClass::C3, 6).cloned();
+    assert_eq!(finalize_slot_ref(&mut t, Route::GraphicsOnly, SlotClass::C3, 6, Some(first.generation())).unwrap(), SlotRefFinal::KeptOtherPublish);
+    assert_eq!(t.gfx.pending_len(SlotClass::C3, 6), Some(48), "pending metadata kept");
+    assert_eq!(t.gfx.get(SlotClass::C3, 6).cloned().map(|b| b.word()), before.map(|b| b.word()), "binding kept");
+    assert_ne!(first.generation(), second.generation());
 }
 
 #[test]
