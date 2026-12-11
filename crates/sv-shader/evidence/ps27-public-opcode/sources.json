@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "any-origin",
+      "source": "https://api.github.com/repos/boykopovar/AnyPS5/commits/8e6614500a7eb1a3d6f1d1acf7be0b73acfef034",
+      "sha256": "df365f4ce04cd3b2267ca8b3edabb470e2f14bebf37506abda051ed5d80448ae",
+      "bytes": 18034
+    },
+    {
+      "id": "ky-origin",
+      "source": "https://api.github.com/repos/KytyPS5/KytyPS5/commits/88c351f0fa5ea7de7916389bcf62f5337726ec54",
+      "sha256": "e8c3e3f9591481dcd895b606becbe603bc4b28bada19c26c2a02a47d685b6826",
+      "bytes": 23241
+    },
+    {
+      "id": "ky-first-image",
+      "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/147188b143f67c27d8da396e759c19336f64c105/src/graphics/shader/recompiler/ImageOps.cpp",
+      "sha256": "b7b1a89020b0802508179872c2797ce8f0a2c04e69598efd63c6746d19d6c6ee",
+      "bytes": 14753
+    },
+    {
+      "id": "ky-image",
+      "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/frontend/decode/ImageOps.cpp",
+      "sha256": "e8274de3b1ff427f2e555a588b342a8ad4d8a3cf44b280c10863ba30a620c472",
+      "bytes": 21577
+    },
+    {
+      "id": "ky-resource",
+      "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/ir/passes/ResourceTracking.cpp",
+      "sha256": "1460ea86c7eb961badb4e44b458b2c0ab395d7926a458833919c6b974fb836bd",
+      "bytes": 216405
+    },
+    {
+      "id": "ky-emit",
+      "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/backend/spirv/spirvEmitterImage.cpp",
+      "sha256": "2d64ebfa6c4241794801af7947a763e9577bccdf2f48c1de84a9cf9fcf6feadd",
+      "bytes": 57368
+    },
+    {
+      "id": "ky-tests",
+      "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/tests/ShaderRecompilerComputeTests.cpp",
+      "sha256": "33b2e7248a2ab62a7dcba9034d5ecc0d52a73b53dc971127ec8351f174680a59",
+      "bytes": 2906243
+    },
+    {
+      "id": "any-image",
+      "source": "https://raw.githubusercontent.com/boykopovar/AnyPS5/32c8767f08e7b31743437b4b4bd74f8335e1bb13/core/shader/recompiler/RdnaDecoder/src/RdnaImageOpDecoder.cpp",
+      "sha256": "53d9339ee65459ffbddd5b258c317a13472fc57884c5161e16369199e3677e4e",
+      "bytes": 31719
+    },
+    {
+      "id": "any-debt",
+      "source": "https://raw.githubusercontent.com/boykopovar/AnyPS5/32c8767f08e7b31743437b4b4bd74f8335e1bb13/docs/dev/debt/shader.md",
+      "sha256": "58e7d1bc4762f125408f67be8c3f6dfbc833e1673b62f22220808be4239e744a",
+      "bytes": 294221
+    },
+    {
+      "id": "llvm-mimg",
+      "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/lib/Target/AMDGPU/MIMGInstructions.td",
+      "sha256": "554bf85682b6c92c821e0d3fa3b89bd13d3ae8926e52c51aa738c237c5f09197",
+      "bytes": 113512
+    },
+    {
+      "id": "llvm-project-gfx10_asm_mimg.s",
+      "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/test/MC/AMDGPU/gfx10_asm_mimg.s",
+      "sha256": "bfa909c43268a0fb663fe7c547a8536adbcef1dc816c733fb84cdecb9ee8ffe9",
+      "bytes": 59083
+    },
+    {
+      "id": "llvm-gfx1013",
+      "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/test/MC/AMDGPU/gfx1013.s",
+      "sha256": "f9436811e178ae171193b53fcbca1676342222d4babbd35f2552f56e9f8f8e64",
+      "bytes": 4213
+    },
+    {
+      "id": "llvm-project-SIWholeQuadMode.cpp",
+      "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/lib/Target/AMDGPU/SIWholeQuadMode.cpp",
+      "sha256": "7b7ebd8c578b0b6bca6fa1cd4250272cd8b253c87d9a497ee9d11be0bbc875f7",
+      "bytes": 71010
+    },
+    {
+      "id": "PS5PCEM-rdna2.md",
+      "source": "https://raw.githubusercontent.com/iStark/PS5PCEM/3c7922d262b0549fc8c5b52ad08197ed10033383/docs/architecture/rdna2.md",
+      "sha256": "5b9789f7a1c615f03a10e48c652328b50d5ae1fef609c57544e1e5cc1fab2d60",
+      "bytes": 12992
+    },
+    {
+      "id": "pc-vector",
+      "source": "https://raw.githubusercontent.com/iStark/PS5PCEM/3c7922d262b0549fc8c5b52ad08197ed10033383/src/rdna2/vector_memory.zig",
+      "sha256": "69500f1e8f5a31fe389e7b38c8d0479913b87202b8482bc6c79b34940281544d",
+      "bytes": 46698
+    },
+    {
+      "id": "pc-spirv",
+      "source": "https://raw.githubusercontent.com/iStark/PS5PCEM/3c7922d262b0549fc8c5b52ad08197ed10033383/src/rdna2/spirv.zig",
+      "sha256": "39913f36be8bd0e800e3050ec461b6974ead4910e3f9c52d6c14087b1431fe5e",
+      "bytes": 980413
+    },
+    {
+      "id": "rps-decode.rs",
+      "source": "https://raw.githubusercontent.com/keklick1337/rps5e/22e26be3326a3d06fe1f5dd937a0fa8fcf996196/crates/ps5shader/src/decode.rs",
+      "sha256": "0bc1113c07636aad7ffc77b3d2e3f597dfb601082e09e98e2885d3aec86e5a2f",
+      "bytes": 76222
+    },
+    {
+      "id": "rps-opcode.rs",
+      "source": "https://raw.githubusercontent.com/keklick1337/rps5e/22e26be3326a3d06fe1f5dd937a0fa8fcf996196/crates/ps5shader/src/opcode.rs",
+      "sha256": "fa73ab34dfbfd2aa61a913bb3576b65c18a23822d255f10202c054c17ca241f6",
+      "bytes": 38524
+    },
+    {
+      "id": "rps-tracker.rs",
+      "source": "https://raw.githubusercontent.com/keklick1337/rps5e/22e26be3326a3d06fe1f5dd937a0fa8fcf996196/crates/ps5shader/src/resources/tracker.rs",
+      "sha256": "106b9b147c9316e9077e9df4a477ba1e0898206f9636b76f798ba20e20ef72b3",
+      "bytes": 91153
+    },
+    {
+      "id": "rps-image",
+      "source": "https://raw.githubusercontent.com/keklick1337/rps5e/22e26be3326a3d06fe1f5dd937a0fa8fcf996196/crates/ps5gpu/src/shader/image.rs",
+      "sha256": "90103214b5eeb4593466e8e815ecca8f042cae6343432b3dc634586369db1c8a",
+      "bytes": 106602
+    },
+    {
+      "id": "gfx1036-gist-README.md",
+      "source": "https://gist.githubusercontent.com/brumskysb/66c7c59e9711fcb758acd50811455eff/raw/28f50d9b173baa7241eaee2f943820803d419ccf/README.md",
+      "sha256": "f93f4d4527ef19d7a3a3d790b27c19a6c624af0fde77ab25f2f95ccc9c51693d",
+      "bytes": 1732
+    },
+    {
+      "id": "gfx1036-gist-claims.md",
+      "source": "https://gist.githubusercontent.com/brumskysb/66c7c59e9711fcb758acd50811455eff/raw/5423556a009bdf3ba1ed6c7b8e29821a11a531fe/claims.md",
+      "sha256": "b668aaaca0e16a8ef382dbac92501a9aec2c7be10094bcbe70b614a86fe2a63d",
+      "bytes": 947
+    },
+    {
+      "id": "gfx1036-gist-sample_a.py",
+      "source": "https://gist.githubusercontent.com/brumskysb/66c7c59e9711fcb758acd50811455eff/raw/d0270e96a872038955bd88fe587f4e5bb558d5db/sample_a.py",
+      "sha256": "00375e14b2b6fc615d41fdae0004be28c9f9b564e6e848c4831ea8c37afa8bda",
+      "bytes": 4810
+    },
+    {
+      "id": "rocm-sample",
+      "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/shared/image_sample.h",
+      "sha256": "c561f5f641fcf7547e43cdf72d8e35194387ea4d246c67265cec30992f20e1fa",
+      "bytes": 33188
+    },
+    {
+      "id": "rocm-transfer",
+      "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/shared/image_transfer.h",
+      "sha256": "70e98e404476d8e06f5ba5e7a122c35244f562eec7f41b3c441261996b3e1ba1",
+      "bytes": 60200
+    },
+    {
+      "id": "rocm-generator",
+      "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/python/amdisa/codegen/_generator.py",
+      "sha256": "2d4a8d19befde2c7d6e67d33b50c3afb44b576d2316c744809f0fd30d872e3b5",
+      "bytes": 1108446
+    },
+    {
+      "id": "rocm-rdna2-decode",
+      "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/generated/rdna2/mimg.cpp",
+      "sha256": "5e095be0cb051769313ad835806800c1c4816f95f33816c6c4cba4e477f3128e",
+      "bytes": 496646
+    },
+    {
+      "id": "rocm-tests",
+      "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/tests/image_access_test.cpp",
+      "sha256": "c11b1ad40da729429ea28684ee010c7706f9f5765e75744ed44acae873418adc",
+      "bytes": 546066
+    },
+    {
+      "id": "rocm-address",
+      "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/shared/image_address.h",
+      "sha256": "fdf52e2b7859d6588112cdcc19ed5ae184654155a8d420ae75ea1b4f5c4468de",
+      "bytes": 15418
+    }
+  ]
+}

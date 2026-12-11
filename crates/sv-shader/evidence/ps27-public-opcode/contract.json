@@ -1,0 +1,462 @@
+{
+  "schema_version": 1,
+  "shader_acceptance": false,
+  "complete_ps5_contract": false,
+  "status": "public_lineage_and_cpu_collector_delivered_semantic_gaps_open",
+  "stage": {
+    "archive": "F:/GTAVIPS5/shaders.rpf",
+    "member": "0x40000",
+    "effect": "BlurFilters",
+    "pixel": "PS27",
+    "key": "734c34ed9656097d",
+    "paired_vs": "VS3",
+    "code_sha256": "ee7d61823a0780a126fb44f085dac11a54ab73cd3a8ffdfe5c8eb3c2e667a34c",
+    "header_sha256": "99db6f837a0d06090917e056fc63981c9d6ec538eb2fbeaeb9cd741bfa167d36",
+    "pc": "0x1d0",
+    "sampler_words": [
+      "0x92",
+      "0xfff000",
+      "0x06500000",
+      "0"
+    ],
+    "identity_source": {
+      "source": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json",
+      "sha256": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+      "span": "JSON /actual_stage"
+    }
+  },
+  "facts": [
+    {
+      "id": "PS27-ENCODING",
+      "claim": "Inherited byte-driven audit identifies full OP=0xa0 at PC0x1d0, DIM2D, DMASK15, A16/D16/NSA0, address start v6, data start v0, srsrc0 and ssamp3. This collector verifies that pinned audit, not a fresh extraction of shader bytes.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json",
+          "sha256": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+          "span": "JSON /actual_stage"
+        }
+      ],
+      "applies_to_ps5": true
+    },
+    {
+      "id": "ANYP5-LINEAGE",
+      "claim": "The AnyPS5 change allowing _a address layouts explicitly credits Kyty; its plain-layout interpretation is not an independent hardware recovery.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://api.github.com/repos/boykopovar/AnyPS5/commits/8e6614500a7eb1a3d6f1d1acf7be0b73acfef034",
+          "sha256": "df365f4ce04cd3b2267ca8b3edabb470e2f14bebf37506abda051ed5d80448ae",
+          "span": "JSON /commit/message and /files[filename=core/shader/recompiler/RdnaDecoder/src/RdnaImageOpDecoder.cpp]/patch"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "KYTY-INITIAL-ALIAS",
+      "claim": "Initial public Kyty commit already maps A0 to image_sample_a with zero extra flags; walked rename histories terminate at this initial snapshot, not an earlier compiler/oracle source.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/147188b143f67c27d8da396e759c19336f64c105/src/graphics/shader/recompiler/ImageOps.cpp",
+          "sha256": "b7b1a89020b0802508179872c2797ce8f0a2c04e69598efd63c6746d19d6c6ee",
+          "span": "L51-L73; L141-L162"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "KYTY-ADJUST-HISTORY",
+      "claim": "Kyty commit88c351 adds an Adjust flag and sampler scratch canonicalization, plus synthetic resource-tracker tests; the preceding A0 table row already existed.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://api.github.com/repos/KytyPS5/KytyPS5/commits/88c351f0fa5ea7de7916389bcf62f5337726ec54",
+          "sha256": "e8c3e3f9591481dcd895b606becbe603bc4b28bada19c26c2a02a47d685b6826",
+          "span": "JSON /commit/message and /files[filename=tests/ResourceTrackingTests.cpp]/patch"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "KYTY-OPERAND-MODEL",
+      "claim": "Current Kyty models A0 DIM2D with two address components and DMASK15/D16=0 with four 32-bit data registers. Adjust contributes no address operands.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/frontend/decode/ImageOps.cpp",
+          "sha256": "e8274de3b1ff427f2e555a588b342a8ad4d8a3cf44b280c10863ba30a620c472",
+          "span": "L37-L77; L144; L286-L295; L352-L399"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "PS5-OPERAND-CANDIDATE",
+      "claim": "Candidate PS27 address order is u=v6 then v=v7 and return RGBA=v0..v3, supported by converging public emulator models, but not closed as a primary PS5 execution contract.",
+      "status": "inferred",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/frontend/decode/ImageOps.cpp",
+          "sha256": "e8274de3b1ff427f2e555a588b342a8ad4d8a3cf44b280c10863ba30a620c472",
+          "span": "L37-L77; L144; L352-L399"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/boykopovar/AnyPS5/32c8767f08e7b31743437b4b4bd74f8335e1bb13/core/shader/recompiler/RdnaDecoder/src/RdnaImageOpDecoder.cpp",
+          "sha256": "53d9339ee65459ffbddd5b258c317a13472fc57884c5161e16369199e3677e4e",
+          "span": "L68; L384-L434"
+        },
+        {
+          "source": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json",
+          "sha256": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+          "span": "JSON /actual_stage"
+        }
+      ],
+      "applies_to_ps5": true
+    },
+    {
+      "id": "KYTY-A0-TEST-SCOPE",
+      "claim": "ImageSampleOpcodeAliasUsesNormalCoords is compile_only=true and requires emitted OpImageSampleExplicitLod; adjacent A16 GPU tests use ordinary opcode20, not A0. Neither is a PS5 A0 hardware witness.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/tests/ShaderRecompilerComputeTests.cpp",
+          "sha256": "33b2e7248a2ab62a7dcba9034d5ecc0d52a73b53dc971127ec8351f174680a59",
+          "span": "L44587-L44634"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "SAMPLER-SCRATCH-MODEL",
+      "claim": "Kyty strips terms setting only word3 bits12..29 (mask0x3ffff000) for Adjust samples. This IR canonicalization does not define the derivative-adjust matrix, enable semantics or inactive source behavior.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/ir/passes/ResourceTracking.cpp",
+          "sha256": "1460ea86c7eb961badb4e44b458b2c0ab395d7926a458833919c6b974fb836bd",
+          "span": "L29; L146-L172; L906-L908"
+        },
+        {
+          "source": "https://api.github.com/repos/KytyPS5/KytyPS5/commits/88c351f0fa5ea7de7916389bcf62f5337726ec54",
+          "sha256": "e8c3e3f9591481dcd895b606becbe603bc4b28bada19c26c2a02a47d685b6826",
+          "span": "JSON /files[filename=tests/ResourceTrackingTests.cpp]/patch"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "KYTY-IMPLICIT-NATIVE",
+      "claim": "Kyty pixel A0 follows generic implicit-LOD SPIR-V emission rather than encoding an independently recovered PS5 quad-partner mapping.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/backend/spirv/spirvEmitterImage.cpp",
+          "sha256": "2d64ebfa6c4241794801af7947a763e9577bccdf2f48c1de84a9cf9fcf6feadd",
+          "span": "L1045-L1054"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/frontend/decode/ImageOps.cpp",
+          "sha256": "e8274de3b1ff427f2e555a588b342a8ad4d8a3cf44b280c10863ba30a620c472",
+          "span": "L144"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "LLVM-CORPUS",
+      "claim": "Split-field decoding of pinned LLVM MC fixtures finds207 MIMG encoding records/96 distinct ops in gfx10_asm_mimg.s and18/3 in gfx1013.s. Neither has A0; gfx10 has3 A2 records. This is a bounded compiler-test corpus result, not A0 illegality.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/test/MC/AMDGPU/gfx10_asm_mimg.s",
+          "sha256": "bfa909c43268a0fb663fe7c547a8536adbcef1dc816c733fb84cdecb9ee8ffe9",
+          "span": "all encoding comments; exact line inventory in tool-receipt.json /llvm_corpora"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/test/MC/AMDGPU/gfx1013.s",
+          "sha256": "f9436811e178ae171193b53fcbca1676342222d4babbd35f2552f56e9f8f8e64",
+          "span": "all encoding comments; exact line inventory in tool-receipt.json /llvm_corpora"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "LLVM-WQM-NOT-PS5",
+      "claim": "LLVM marks ordinary IMAGE_SAMPLE as MIMG_Sampler_WQM and explains whole-quad dependency preservation. Its helper-undefined comment concerns disabled WQM requirements such as atomic results; it cannot grant an arbitrary PS5 A0 result for never-written coordinates.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/lib/Target/AMDGPU/MIMGInstructions.td",
+          "sha256": "554bf85682b6c92c821e0d3fa3b89bd13d3ae8926e52c51aa738c237c5f09197",
+          "span": "L1735-L1736; L1941-L1949"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/lib/Target/AMDGPU/SIWholeQuadMode.cpp",
+          "sha256": "7b7ebd8c578b0b6bca6fa1cd4250272cd8b253c87d9a497ee9d11be0bbc875f7",
+          "span": "L10-L32; L301-L314"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "PS5PCEM-ALIAS",
+      "claim": "PS5PCEM documents IMAGE_SAMPLE_A as a gradient-free alias and sets adjust for upper opcodes after subtracting0x80; no access to image_sample_flags.adjust occurs in the consulted entire spirv.zig backend. This is a renderer choice, not recovered console texture semantics.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/iStark/PS5PCEM/3c7922d262b0549fc8c5b52ad08197ed10033383/docs/architecture/rdna2.md",
+          "sha256": "5b9789f7a1c615f03a10e48c652328b50d5ae1fef609c57544e1e5cc1fab2d60",
+          "span": "L142-L148"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/iStark/PS5PCEM/3c7922d262b0549fc8c5b52ad08197ed10033383/src/rdna2/vector_memory.zig",
+          "sha256": "69500f1e8f5a31fe389e7b38c8d0479913b87202b8482bc6c79b34940281544d",
+          "span": "L424-L435"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/iStark/PS5PCEM/3c7922d262b0549fc8c5b52ad08197ed10033383/src/rdna2/spirv.zig",
+          "sha256": "39913f36be8bd0e800e3050ec461b6974ead4910e3f9c52d6c14087b1431fe5e",
+          "span": "entire file search image_sample_flags.adjust: zero matches; sample lowering L7419-L7608"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "RPS5E-ALIAS",
+      "claim": "RPS5E also explicitly decodes A0 as ImageSampleA and canonicalizes adjusted sampler word3; these implementation sites supply no independent PS5 pairing/nonfinite witness. Similar implementation structure is not proof of copied lineage.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/keklick1337/rps5e/22e26be3326a3d06fe1f5dd937a0fa8fcf996196/crates/ps5shader/src/decode.rs",
+          "sha256": "0bc1113c07636aad7ffc77b3d2e3f597dfb601082e09e98e2885d3aec86e5a2f",
+          "span": "L1540"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/keklick1337/rps5e/22e26be3326a3d06fe1f5dd937a0fa8fcf996196/crates/ps5shader/src/resources/tracker.rs",
+          "sha256": "106b9b147c9316e9077e9df4a477ba1e0898206f9636b76f798ba20e20ef72b3",
+          "span": "L178-L188; L243-L273"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "PC-ORACLE-BOUND",
+      "claim": "The primary measurement script behind AnyPS5 PR17006 patches word0 bit0 on gfx1036, uses S# word2=0x01000000 (different from PS27=0x06500000), DMASK1 and16 center samples. Its README/claims explicitly exclude gfx1013. It cannot resolve PS27 partial EXEC or nonfinite derivatives. No script was executed here.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://gist.githubusercontent.com/brumskysb/66c7c59e9711fcb758acd50811455eff/raw/d0270e96a872038955bd88fe587f4e5bb558d5db/sample_a.py",
+          "sha256": "00375e14b2b6fc615d41fdae0004be28c9f9b564e6e848c4831ea8c37afa8bda",
+          "span": "L15-L25; L33-L52; L57-L68; L96-L100"
+        },
+        {
+          "source": "https://gist.githubusercontent.com/brumskysb/66c7c59e9711fcb758acd50811455eff/raw/28f50d9b173baa7241eaee2f943820803d419ccf/README.md",
+          "sha256": "f93f4d4527ef19d7a3a3d790b27c19a6c624af0fde77ab25f2f95ccc9c51693d",
+          "span": "L22-L39"
+        },
+        {
+          "source": "https://gist.githubusercontent.com/brumskysb/66c7c59e9711fcb758acd50811455eff/raw/5423556a009bdf3ba1ed6c7b8e29821a11a531fe/claims.md",
+          "sha256": "b668aaaca0e16a8ef382dbac92501a9aec2c7be10094bcbe70b614a86fe2a63d",
+          "span": "L5-L12"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "PS5-EXACT-QUAD-PARTNERS",
+      "claim": "Exact PS5 A0 horizontal/vertical derivative partners and lane ordering remain unknown. Generic native implicit sampling and public WQM requirements do not identify them.",
+      "status": "unknown",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/backend/spirv/spirvEmitterImage.cpp",
+          "sha256": "2d64ebfa6c4241794801af7947a763e9577bccdf2f48c1de84a9cf9fcf6feadd",
+          "span": "L1045-L1054"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/lib/Target/AMDGPU/SIWholeQuadMode.cpp",
+          "sha256": "7b7ebd8c578b0b6bca6fa1cd4250272cd8b253c87d9a497ee9d11be0bbc875f7",
+          "span": "L10-L32"
+        }
+      ],
+      "applies_to_ps5": true
+    },
+    {
+      "id": "PS5-INACTIVE-NEVER-WRITTEN",
+      "claim": "PS5 A0 consumption of EXEC-inactive retained versus never-written coordinate VGPRs remains unknown. No zero initialization or whole-quad poisoning permission follows from these implementations.",
+      "status": "unknown",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/tests/ShaderRecompilerComputeTests.cpp",
+          "sha256": "33b2e7248a2ab62a7dcba9034d5ecc0d52a73b53dc971127ec8351f174680a59",
+          "span": "L44615-L44634"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/9cf287fe8f87956ae95e6100a58dd35f9e509d92/llvm/lib/Target/AMDGPU/SIWholeQuadMode.cpp",
+          "sha256": "7b7ebd8c578b0b6bca6fa1cd4250272cd8b253c87d9a497ee9d11be0bbc875f7",
+          "span": "L301-L314"
+        },
+        {
+          "source": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json",
+          "sha256": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+          "span": "JSON /actual_stage"
+        }
+      ],
+      "applies_to_ps5": true
+    },
+    {
+      "id": "PS5-ADJUST-DISABLED-NONFINITE",
+      "claim": "PS5 A0 enable selection, disabled word3 behavior and NaN/Inf-derived-gradient result remain unknown for the actual S#. Word3=0 and PAL-style enablebit=0 do not themselves prove identity or finite LOD behavior.",
+      "status": "unknown",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/KytyPS5/KytyPS5/d3e325159e5ce6cdb580c6f6b360430489fd0cda/src/graphics/shader/recompiler/ir/passes/ResourceTracking.cpp",
+          "sha256": "1460ea86c7eb961badb4e44b458b2c0ab395d7926a458833919c6b974fb836bd",
+          "span": "L29; L146-L172; L906-L908"
+        },
+        {
+          "source": "https://gist.githubusercontent.com/brumskysb/66c7c59e9711fcb758acd50811455eff/raw/d0270e96a872038955bd88fe587f4e5bb558d5db/sample_a.py",
+          "sha256": "00375e14b2b6fc615d41fdae0004be28c9f9b564e6e848c4831ea8c37afa8bda",
+          "span": "L15-L25"
+        },
+        {
+          "source": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json",
+          "sha256": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+          "span": "JSON /actual_stage"
+        }
+      ],
+      "applies_to_ps5": true
+    },
+    {
+      "id": "ROCM-A0-NOT-GENERATED",
+      "claim": "At AMD ROCjitsu merge ed6f1a46, _image_sample_form rejects suffix A (allowed set L,LZ,D,CD,C,B,CL,O,G16); the complete generated rdna2/mimg.cpp has no ImageSampleA or image_sample_a. This primary implementation does not supply an A0 decoder contract.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/python/amdisa/codegen/_generator.py",
+          "sha256": "2d4a8d19befde2c7d6e67d33b50c3afb44b576d2316c744809f0fd30d872e3b5",
+          "span": "L738-L764"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/generated/rdna2/mimg.cpp",
+          "sha256": "5e095be0cb051769313ad835806800c1c4816f95f33816c6c4cba4e477f3128e",
+          "span": "entire file search ImageSampleA|image_sample_a: zero matches"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "ROCM-PARTIAL-GFX10-REFUSAL",
+      "claim": "AMD ROCjitsu uses lane&~3 origin with right+1/bottom+2 for ordinary implicit gradients, but explicitly refuses a partial quad before GFX11 when gradients are needed. Asymmetric coarse-pair test comments attribute captures to gfx1100/gfx1201, not gfx1013; this is not PS5 partial-EXEC evidence.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/shared/image_address.h",
+          "sha256": "fdf52e2b7859d6588112cdcc19ed5ae184654155a8d420ae75ea1b4f5c4468de",
+          "span": "L41-L51"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/shared/image_sample.h",
+          "sha256": "c561f5f641fcf7547e43cdf72d8e35194387ea4d246c67265cec30992f20e1fa",
+          "span": "L391-L408"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/tests/image_access_test.cpp",
+          "sha256": "c11b1ad40da729429ea28684ee010c7706f9f5765e75744ed44acae873418adc",
+          "span": "L4452-L4457"
+        }
+      ],
+      "applies_to_ps5": false
+    },
+    {
+      "id": "ROCM-LOD-INDEPENDENCE-MODEL",
+      "claim": "AMD ROCjitsu ordinary linear-image model skips implicit LOD gradients for a one-level resource when min and mag filters agree; its predicate is (mip && base!=last)||(!gather && min!=mag). This offers concrete native model comparison but no PS5 A0 disabled-adjust/nonfinite guarantee.",
+      "status": "proved",
+      "evidence": [
+        {
+          "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/shared/image_address.h",
+          "sha256": "fdf52e2b7859d6588112cdcc19ed5ae184654155a8d420ae75ea1b4f5c4468de",
+          "span": "L54-L60"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/ROCm/rocm-systems/ed6f1a46f9dfecc8c608886da64e7bbac32f58be/emulation/rocjitsu/lib/rocjitsu/src/rocjitsu/isa/arch/amdgpu/shared/image_sample.h",
+          "sha256": "c561f5f641fcf7547e43cdf72d8e35194387ea4d246c67265cec30992f20e1fa",
+          "span": "L391-L393"
+        }
+      ],
+      "applies_to_ps5": false
+    }
+  ],
+  "operand_contract": {
+    "count": {
+      "status": "inferred",
+      "candidate": 2
+    },
+    "order": {
+      "status": "inferred",
+      "candidate": [
+        "u=v6",
+        "v=v7"
+      ]
+    },
+    "return": {
+      "status": "inferred",
+      "candidate": "DMASK15/D160 -> RGBA v0..v3, 32 bits/component"
+    },
+    "exact_derivative_partners": {
+      "status": "unknown",
+      "candidate": null
+    },
+    "inactive_retained_source_rule": {
+      "status": "unknown",
+      "established_constraint": "Preserve defined last-written parked coordinates from prior analysis; this is not evidence that texture hardware ignores EXEC."
+    },
+    "never_written_source_rule": {
+      "status": "unknown",
+      "candidate": null
+    },
+    "adjustment_enable_word3_zero": {
+      "status": "unknown",
+      "candidate": null
+    },
+    "adjustment_disabled_nonfinite_result": {
+      "status": "unknown",
+      "candidate": null
+    }
+  },
+  "remaining_gaps": [
+    {
+      "id": "PS27-A0-OPERAND-CONTRACT",
+      "required": "PS5-primary definition proving the entire A0 input and return layout, not merely matching emulator aliases."
+    },
+    {
+      "id": "PS27-PARTIAL-EXEC-LANE-PAIRING",
+      "required": "PS5-primary quad lane ordering, exact gradient endpoints, inactive/never-written consumption, while retaining defined parked lane values."
+    },
+    {
+      "id": "PS27-A-DISABLED-UNDEFINED-GRADIENT",
+      "required": "PS5-primary sampler adjust enable/control mapping and result for disabled adjustment with undefined/nonfinite gradients and actual sampler/filter state."
+    }
+  ],
+  "parent_disposition": {
+    "task": "t_e41483b0",
+    "combined_acceptance_decided_by_parent": true,
+    "preserve_ps27_acceptance_gate": true,
+    "no_new_duplicate_producer_search": true,
+    "public_source_route_exhausted_within_documented_bounds": true,
+    "local_proprietary_toolchain_inventory": "owned by sibling; not searched here"
+  },
+  "tool_receipts": [
+    "sources.json",
+    "history-receipt.json",
+    "tool-receipt.json"
+  ],
+  "restrictions": {
+    "runtime_or_shader_edits": false,
+    "tests_executed": false,
+    "gpu_executed": false,
+    "title_executed": false,
+    "downloaded_code_executed": false,
+    "licensed_payloads_committed": false
+  }
+}

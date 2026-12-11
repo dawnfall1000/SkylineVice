@@ -1,0 +1,336 @@
+{
+  "schema_version": 1,
+  "scope": "GitHub commits-by-path at collection; rename paths walked explicitly; not all repository history",
+  "paths": {
+    "anyhist": [
+      {
+        "commit": "eb71f24180239bda2451f1c73cf9ece652e7ef90",
+        "message": "fix(shader): read a MIMG sampler only for ops that sample\n\nThe scalar call analysis counted the SSAMP field of every MIMG\ninstruction as a read of four scalar registers. Only sample, gather\nand get_lod read a sampler; image_load, image_store, image_get_resinfo\nand the atomics ignore the field. A GCN vertex shader that calls a\nsubroutine with s_call_b64 s[0:1] and then runs image_load_mip with\nSSAMP 0 was refused as a link register escape. The decoder now records\nwhether the op takes a sampler, readsLinkRegister and readsScalarDword\ncount SSAMP only then, and pairOverlapsRegister reports no overlap for\nan empty range.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "fd4f6c74d962b6b34e70e65a92bb4dedae5c4786",
+        "message": "feat(run-report): count milestones, frames, GPU and shader diagnostics\n\nThe run report now records how far a run got (loaded, started, first draw,\nfirst present), the frames presented and the average frame rate, the selected\nGPU, the number of shaders compiled, failed and served from the cache, the\ninstructions the shader recompiler could not translate, the guest image\nformats looked up or rejected, and the descriptor kinds that shaders bind.\nThe counters are relaxed atomics and are only touched while a report is being\ncollected. The window system's request to quit is recorded as the reason a run\nended."
+      },
+      {
+        "commit": "13982e0c7192b9571af18c4b7b847b754592f78a",
+        "message": "feat(shader): decode MIMG opcodes 0xc8 and 0xd8 as image_gather4_c_a and image_gather4_c_o_a\n\nDeath Stranding 2 (PPSA02015) registers shaders with both and stops on\n0xc8 (\"unsupported MIMG opcode 0xc8\"). LLVM's gfx1030 disassembler reads\nthe same words with bit 0 clear as image_gather4_c and image_gather4_c_o,\nand the _a rows already in the table are the base opcode plus 0x80 with the\nadjust flag, so both reuse the existing compare gathers with the adjust\nflag set.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01BywPXoZACVi8ALV4JKvuPZ"
+      },
+      {
+        "commit": "f50326165e0056faf614d3407eb35382c388e935",
+        "message": "feat(shader): decode MIMG opcode 0xb8 as image_sample_c_o_a"
+      },
+      {
+        "commit": "3e238ff11d03beedfc9b224f6c749fd2a4f393ab",
+        "message": "fix(shader): accept MIMG sampler tuples ending in VCC"
+      },
+      {
+        "commit": "e5b32bb429b7cf703817138d1a1d556cb7a1eb02",
+        "message": "fix(agc): defer a shader the decoder does not implement instead of aborting\n\nThe registered-shader decode ran before the deferral decision, so a single\ninstruction the decoder does not implement ended the title at registration\ninstead of deferring the shader to its first use.\n\nGive the decoder's unsupported-instruction failures their own type\n(UnsupportedInstructionError): the five family-scoped SOP opcode defaults and\nthe MIMG opcode lookup (which now names the opcode) raise it, and the decode in\nPrepareRegistered defers the shader with that reason when it hits one. Any\nother exception still throws, so the corrupt-code contract is unchanged.\n\nPPSA26344 hits this: unsupported MIMG opcode 229 (0xE5), issue #1941. The\nfailing word is reproducible offline from the title's own shader store\n(cache_ps5/all_shaders.xpps, code word 260), which is how the fixture was\nchecked before it was written.\n\nScope: this defers the scalar-family and MIMG opcode gaps. The vector (VOP*)\nand memory (SMEM/MUBUF/MTBUF/FLAT/DS) opcode lookups, the modifier-level\n\"not supported\" throws and the malformed/truncated throws still abort.\nWidening the deferral to those is a policy call for the maintainers.\n\nStacked on #1836 (the deferral machinery); re-stacked on its current head so\nthis diff no longer carries #1836's earlier broad catch. Once #1836 lands only\nthe decode change remains.\n\nWritten with AI assistance."
+      },
+      {
+        "commit": "56bfc4d1c90fb1787f16cf39b5bcdfeb21455037",
+        "message": "Merge pull request #2034 from TheAggie/fix/shader-truncated-decode-out-of-range\n\nfix(shader): report a truncated memory, image or export instruction as out of range"
+      },
+      {
+        "commit": "1e5b8d9e7c4d08e423d2ea3701251c1605312aa3",
+        "message": "fix(shader): report a truncated memory, image or export instruction as out of range\n\nReadRawComputeShader decodes a growing prefix of guest memory and reads\nmore when the decoder throws std::out_of_range, which the vector, scalar\nand instruction-length checks throw for an instruction cut off by the end\nof the span. The memory (SMEM, DS, MUBUF, MTBUF, FLAT), image and export\ndecoders threw std::runtime_error instead, so a two-word instruction\nacross a window boundary failed the read: vkQuake terminated on \"truncated\nFLAT instruction\". These now throw std::out_of_range too.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "3058b5193b62c493a2385401630b38df771515c1",
+        "message": "fix(shader): name unsupported MIMG opcodes"
+      },
+      {
+        "commit": "57d4be33bbab9f39396de4581f1ed39749c46a6d",
+        "message": "feat(shader): implement MIMG PCK2/PCK4 loads as measured on hardware\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "d5a3a4321cda8a84b25322015e26fc66cbffab7f",
+        "message": "fix(shader): follow measured hardware for MIMG BY2/BY4 loads\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "88f7a5e0e41785709b9d4b338ad1a4e10d3aa84c",
+        "message": "feat(shader): lower full-width MIMG BY2 and BY4 transfers"
+      },
+      {
+        "commit": "7f25d49fb807bf31587c8eb6894448225b87a478",
+        "message": "fix(shader): fetch packed horizontal gather texels and cover edge coordinates\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "d0551d381b77f017e31b4632eb7c91af9d8c0d85",
+        "message": "feat(shader): implement image_gather4h_pck end to end\n\nDecodes IMAGE_GATHER4H_PCK (MIMG opcode 98) and IMAGE_GATHER8H_PCK\n(opcode 99), implements gather4h_pck through translation, the SPIR-V\nbackend and a GPU execution test, and documents gather8h_pck as a\ndesktop null-op.\n\nSemantics were measured on gfx1031 hardware with hand-encoded MIMG\nwords (LLVM rejects the PCK gather mnemonics on every RDNA1/RDNA2\ntarget). The measured rule for gather4h_pck: the four-texel horizontal\nwindow is floor(u*width-0.5)+{-1,0,+1,+2} clamped to the width, the row\nis floor(v*height) clamped, the raw bits of the window texels are\nconcatenated into a little-endian bitstream (texel k at bit offset\nk*texelBits), and output register j - the j-th set DMASK bit in\nascending order - receives stream word j, zero past the end of the\nstream. Exactly popcount(dmask) consecutive VGPRs are written from vdst\nascending; texels wider than 32 bits write zeros (hardware limit); rows\npast the height read zeros; negative coordinates clamp to zero. The\nwindow anchor matches the repo's existing PS5-validated HorizontalOffsets\nrule, so this reuses the established convention.\n\nThe decoder accepts multi-bit DMASKs for these two opcodes only and\nsizes their data span as popcount(dmask) (measured), unlike gather4h\nwhich always writes four components. Translation carries the packed\nflag through imageMemoryInfoFromInstruction; the SPIR-V emitter\nreassembles the bitstream per lane with per-texel OpImageFetch and\nbyte assembly. D16 data throws until measured.\n\ngather8h_pck never returns texel data on this hardware: across dmasks\n0x1-0xFF including the upper nibble, RGBA8/RGBA16/RGBA32 formats, 1D/2D\nand 3D descriptors, normalized and unnormalized sampling, sentinel-\nprefilled destination registers confirm it only ever zero-fills\npopcount(dmask) registers. It decodes but throws at translation.\n\nThe measured semantics and the gather8h_pck null-op are recorded in\ndocs/dev/TechnicalDebt.md."
+      },
+      {
+        "commit": "b692e320c309b26facb1f25640f4ddfb545d4c35",
+        "message": "feat(recompiler): accept lwe on MIMG samples and gathers\n\nThe LOD warning lwe adds to the texel status is texture-streaming feedback,\nwhich is not reported for the T# MIN_LOD_WARN either. Accept lwe on sample\nand gather instructions as it already is on loads and stores; lwe on\nimage_get_lod still throws."
+      },
+      {
+        "commit": "9df592926bb39d8708f93ab7840e6a1914c1d138",
+        "message": "feat(recompiler): implement 64-bit image atomics\n\nimage_atomic_* with a two-dword data mask (four for cmpswap) is the\n64-bit form of an integer image atomic. The decoder rejected it with\n\"invalid MIMG data mask\". PPSA14632 (Unreal Engine) uses\nimage_atomic_umax this way in a compute shader during its first frames.\n\nSwap, add, sub, signed and unsigned min/max, and, or, xor and cmpswap\nnow decode with 64-bit data and translate to new ImageAtomic*64 IR\nopcodes. An image updated by them gets its own descriptor binding\nrange, declared as an R64ui image of 64-bit integers, and the module\nuses Int64ImageEXT from SPV_EXT_shader_image_int64. The driver enables\nshaderImageInt64Atomics when the device offers it and binds an\nR64_UINT view of the 32_32 UINT, SINT or FLOAT surface. Without the\nfeature, recompiling such a shader throws.\n\n64-bit inc, dec and the float atomics still throw, as does any other\naccess in the same shader to an image it updates with 64-bit atomics.\n\nThe new agc_driver_image_atomics64 test runs every operation on 32_32\nUINT, SINT and FLOAT surfaces and checks the returned and stored values\nagainst edge cases across the dword boundary.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "e2634022962479da8a539c6afdf98e84a698203e",
+        "message": "feat(shader): implement image_msaa_load\n\nDecode MIMG opcode 0x80 on 2D MSAA and 2D MSAA array images with a\nsingle-bit dmask and return four dwords: the selected component of the\nfragment named in the address and the three that follow it. Each fragment\nis read with its own image fetch, adding the fragment step to the packed\naddress dword so a16 layouts keep working.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "1cc11cee57ef561d32c5bef70757dd208a690f43",
+        "message": "feat(shader): accept tfe and lwe on MIMG loads, stores and samples\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "bdd10f19291fde8df1ec0e214868829dfd57c9f5",
+        "message": "Merge pull request #475 from adriadam10/feat/mimg-coarse-g16\n\nfeat(shader): implement image_sample_cd/_g16 variants and fix a16 gradient layout"
+      },
+      {
+        "commit": "6138494928d874c2b26993b078301b855696ca1c",
+        "message": "feat(shader): implement image_sample_cd/_g16 variants and fix a16 gradient layout\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "e18d4292a287116f3c7d70309feb42ed24682b4a",
+        "message": "fix(shader): decode image_sample_cd as a derivative sample\n\nimage_sample_cd takes its derivatives in the image_sample_d address\nlayout; only the hardware LOD selection differs (one LOD per quad instead\nof per pixel). The decoder refused it. It now samples with the given\ngradients per lane, which matches whenever the lanes of a quad pass equal\nderivatives.\n\nCo-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
+      },
+      {
+        "commit": "bf635fae68d6896896095aba502b100a24c71adc",
+        "message": "feat(shader): implement image_bvh64_intersect_ray\n\nMIMG 0xe7 is the node test of image_bvh_intersect_ray with a 64-bit node\npointer: the pointer takes the first two address dwords (low, high), so\nthe instruction addresses 12 dwords, or 9 with A16.\n\nThe node index and address are computed from the whole pointer. A zero\nbase in the T# is a null BVH only for the 32-bit form: with 64-bit\npointers the T# may cover all of memory from base 0 and the pointer then\ncarries the node address, so only the T# size bounds the node.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "07404b67e4b690907d541cecfda09d66057e1eec",
+        "message": "Merge pull request #581 from DotDebian/fix/mimg-a16-bias-dword\n\nfix(shader): give the a16 bias of image samples its own address dword"
+      },
+      {
+        "commit": "7a4e1a22458dcc94feb087d34d36fc33e24154d8",
+        "message": "fix(shader): give the a16 bias of image samples its own address dword\n\nWith a16 the bias is a half that occupies a full address dword and the\ncoordinates start in the next one. The layout packed the first\ncoordinate into the upper half of the bias dword, so image_sample_b,\nimage_sample_b_cl, image_sample_b_o and the biased gathers read their\ncoordinates from the wrong halves.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "d4c1bca1e12185e9fb37624bae1110b9a4b7d2ab",
+        "message": "Merge pull request #497 from adriadam10/feat/mimg-dlc\n\nfeat(shader): accept the dlc cache bit on MIMG"
+      },
+      {
+        "commit": "3fe90689ca217a2a63c128a34ea813ba84fd7d7b",
+        "message": "Merge pull request #562 from adriadam10/feat/image-atomics-float\n\nfeat(shader): implement image_atomic_fmin, fmax and fcmpswap"
+      },
+      {
+        "commit": "d1f77107bc1ac01a465c36128cf1f87c4af33143",
+        "message": "feat(shader): implement image_atomic_fmin, fmax and fcmpswap\n\nThe three MIMG float atomics threw as unknown opcodes. They now run as a\ncompare-and-swap loop on the 32-bit texel with the bit-level rules the\nfloat buffer atomics already use (NaN, signed zero and sNaN quieting as\nmeasured on RDNA2), so no float atomic feature is needed from the driver.\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "6dd5a6154120663135aa7f38588414611af019b3",
+        "message": "feat(shader): accept the dlc cache bit on MIMG\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "ef84d7bfa7a81a19144d75feb32e12360f6c406f",
+        "message": "feat(shader): implement image_store_pck and image_store_mip_pck\n\nWrite the raw texel bits: dmask bit i selects texel dword i, taken from the\nnext data register, and every other dword of the texel is written as 0; the\ndescriptor swizzle is ignored (measured on RDNA2 hardware). Only formats whose\nbits go through the storage view unchanged are accepted (unsigned integer\ncomponents, raw 32-bit signed integer and 32-bit float); normalized, 16-bit\nfloat, narrow signed and 96-bit formats throw.\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "e2ac1a669056401ad7576879776c20c4218354f5",
+        "message": "feat(shader): implement image_load_pck and image_load_mip_pck with signed variants\n\nReturn the raw texel bits: dmask bit i selects texel dword i, dwords past the\ntexel read 0 and the _sgn forms sign-extend texels narrower than 32 bits\n(measured on RDNA2 hardware). Only formats whose bits are exactly recoverable\nfrom the sampled view are accepted (unsigned/signed integer, unorm up to 16\nbits, 32-bit float components), on a direct sampled image with identity\nswizzle; anything else throws.\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+      },
+      {
+        "commit": "ad473fa56984a723ad2fd272fc6100193148262e",
+        "message": "Merge pull request #389 from DotDebian/feat/mimg-sample-d-cl-o\n\nfeat(shader): decode image_sample_d_cl_o"
+      },
+      {
+        "commit": "5335ce0316d4c91452165e5178b7266f1cf43026",
+        "message": "Merge pull request #368 from DotDebian/feat/mimg-image-atomics\n\nfeat(shader): implement the missing integer image atomics"
+      },
+      {
+        "commit": "b4506a359c140336faace432490c04a58afdbe08",
+        "message": "feat(shader): decode image_sample_d_cl_o\n\nMIMG opcode 0x33 samples with explicit derivatives, an LOD clamp and a\ntexel offset. The three address flags already exist; only the opcode was\nmissing from the decoder table.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "f6e689de2f20e7888a9e18394e3bdb9b4ded33a9",
+        "message": "feat(shader): implement MIMG sample/gather flag variants"
+      },
+      {
+        "commit": "de534fb9272746cb71d93c99316d8316c50e6359",
+        "message": "feat(shader): implement the missing integer image atomics\n\nDecode MIMG image_atomic_cmpswap, sub, smin, smax, inc and dec and\nrecompile them on the image texel pointer. sub, smin and smax map to\nthe SPIR-V atomic of the same name. cmpswap takes the new value from\nVDATA[0] and the comparand from VDATA[1] (dmask 0x3) and returns the\nprevious value in VDATA[0]. inc and dec use the compare-exchange loop\nof ds_inc/ds_dec, whose replacement helpers are now shared.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "6b36c050fed368eaa3628f16e4ae1f2667306649",
+        "message": "style: drop the branch's code comments per CONVENTIONS.md\n\nOnly the lines this branch added lose their comments; the commits before\nkeep them, with the reasoning behind each change, for whoever digs into\nthat code later.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "9bb94163ea9e4d08f08bcce9c467801a1c8948a5",
+        "message": "feat(shader): image_bvh_intersect_ray tests the ray against the BVH node\n\nEvery ray query returned a miss (a stub). The node test is now the GFX10\n(RT IP 1.1) one AMD's GPURT software fallback defines (IntersectCommon.hlsl)\nwith the TriangleNode1_0 and BoxNode1_0 layouts, as SharpEmu ports it: the T#\n(base, size, box grow and sort, triangle return mode) and the node pointer\nare run-time values, triangle nodes return t over its denominator with the\nbarycentric numerators or the triangle id, float16/float32 box nodes the hit\nchildren (clipped slabs, NaN misses, optionally sorted by entry time); an\ninactive lane, a null BVH, an out-of-range node or another type returns four\ninvalid dwords.\n\nThe decoder addresses 11 dwords (8 with A16, the directions as halves), the\ntranslation emits ImageBvhIntersectRay with the T#, MakeImageAddress and exec,\nand the program takes the BDA path: one probe covers the node and direct loads\nread it (a node the table does not map as one range records an Unmapped\nfault); EmitBdaDwordReads can read every dword for the per-byte fallback.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "8e6614500a7eb1a3d6f1d1acf7be0b73acfef034",
+        "message": "feat(shader): MIMG UNORM, _a sample aliases, LOD clamp, VOP3 carry-in\n\n- MIMG word0 bit 12 (UNORM) is accepted on every op without a sampler\n  (compute image stores set it, as the ISA asks); sample and gather still\n  reject it, and rejections name the instruction words.\n- The image_sample_*_a opcodes keep the plain address layout, as in Kyty.\n- The _cl LOD clamp becomes the MinLod image operand (or clamps an\n  explicit level) on devices with shaderResourceMinLod; a gather with a\n  clamp fails loudly.\n- v_add_co_ci_u32, v_sub_co_ci_u32 and v_subrev_co_ci_u32 in VOP3 form\n  take their carry-in from the SGPR pair of their third source, not VCC:\n  a glyph upload's reciprocal division corrected its quotient on the\n  wrong lanes and UI text came out stippled.\n- Pixel exports follow each MRT slot's component mapping and write only\n  the components of their export format (32_R, 32_GR, 32_AR).\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "a1814def3b49385ba1ee1d5cf86a637f84fa3eb2",
+        "message": "style: strip explanatory comments per CONVENTIONS.md\n\nComments in this codebase may only mark technical debt (human-added\nonly), the end of #endif, and the end of a namespace, per\ndocs/dev/CONVENTIONS.md. Remove the inline rationale comments added in\nthe AGC PM4 opcode and shader recompiler robustness commits; the code\nitself, the commit history, and the PR description now carry that\ncontext instead.\n\nNotably, Command::WriteMemSemaphore takes the corrected 4-argument\nform (address, waitForMailbox, signalType, operation): an earlier\nrevision of this helper used a different, incompatible argument\norder. sceAgc*MemSemaphore callers derive waitForMailbox/signalType\nfrom the low two bits of clientCode, and operation from action\n(0 = signal, 1 = wait). This ABI note previously lived as an inline\ncomment; it is recorded here instead per the no-comments convention.\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>"
+      },
+      {
+        "commit": "cf202b352d7e8e5553638873b3c2c6214b870ca5",
+        "message": "Shader recompiler: SRT handle-invariance guard, BVH ray-query stub, rect-list interpolant truncation\n\n- Optimization/SrtWalker/SrtPlanBuilder.cpp: PlanBuilder::Collect now requires\n  RuntimeValidator(...).Run(inst) before folding an offset built from a Phi merging a\n  constant on one path with a per-invocation value on another. Confirmed upstream's\n  Collect is unchanged since the fork (still just offset->HasImmediate()), so a Phi\n  that reports HasImmediate() on its constant edge alone could still be folded into\n  the wrong, divergent SRT slot.\n- RdnaDecoder + Translation: adds an IMAGE_BVH_INTERSECT_RAY (opcode 0xE6) decode path\n  and a TranslationContext::imageBvhIntersectRay stub that reports a clean hardware\n  miss (all result dwords 0xFFFFFFFF) instead of faulting on an undefined MIMG opcode.\n  No BVH/ray-tracing support exists upstream at all, so this is an honest \"not\n  supported yet\" stub, not a silent wrong answer.\n- SpirvBackend/RectListShaders.cpp: raises the accepted spirvVersion ceiling to\n  0x10500 and truncates excess fragment interpolants to the tightest per-vertex\n  tessellation component limit instead of hard-refusing the whole rect-list draw.\n  A rect-list draw is a tile clear, so a pixel shader's result comes from its\n  constants and render target; truncated interpolants are simply left unwritten,\n  which upstream's own \"missing\" (unexported) parameter handling already tolerates.\n\nDropped after checking against current upstream (both would be redundant or\nout of scope):\n- ResourcePlanKnownToFail / SpirvWords (Recompiler.cpp/hpp): upstream already has an\n  equivalent mechanism for both. SourceEntry::planFailure (std::exception_ptr) already\n  memoizes and rethrows a failed IrResourcePlan build, and RecompileResult::spirv is\n  already the refcounted/hashed SharedSpirv class (see Recompiler.hpp), not a plain\n  vector. Porting either would have added a second, competing mechanism.\n- ScalarInstructions.cpp SAVEEXEC changes: skipped. The audit could only confirm 3 of\n  6 64-bit SAVEEXEC cases were converted in the prior patch, which is a half-finished\n  edit rather than a complete correctness fix; not safe to port without re-deriving\n  sSaveexec()'s full semantics from scratch.\n- ControlFlowInstructions.cpp vMovrelsB32/vMovreldB32 hardening (offset & 0xFF mask +\n  kMaxM0RelativeWindow cap): skipped as optional per review; upstream's core fix for\n  this file is otherwise already in place.\n- All diagnostic-only stderr tracing (IrBuilderCore.cpp, ResourceTracker.cpp,\n  ShaderInfoCollector.cpp, SrtDescriptorEvaluation.cpp, SrtEvaluator.cpp,\n  SpirvMemoryInstructions.cpp) and the superseded Optimization/ResourceProgram.hpp\n  API (replaced upstream by CaptureResources/SourceHandle/ResourceCapture): not\n  ported, no functional change or already gone upstream."
+      },
+      {
+        "commit": "d084eed39425419a7e5ad897567c56a63b2c498f",
+        "message": "feat(shader): rdna memory op decoder impl"
+      }
+    ],
+    "kyhist": [
+      {
+        "commit": "9a29dc62cf144236a1aaa800fb9030e34bf201cc",
+        "message": "shader: specialize a null image as the dimension and cube its instructions declare"
+      },
+      {
+        "commit": "5eab0ec73855acdf776f5c0669911e2f5ddfb743",
+        "message": "shader: add BVH8 intersections and instance transforms"
+      },
+      {
+        "commit": "78adb9293d5ea69a01fc3875a75289d055d772b6",
+        "message": "shader: give A16 1D and late 3D gradients their own address VGPRs\n\nCo-authored-by: shadowbeat070 <70843316+shadowbeat070@users.noreply.github.com>"
+      },
+      {
+        "commit": "04bfd9070c3fa1d30ab482a6b2fbce5dc798fecf",
+        "message": "shader: give an A16 bias its own address VGPR\n\nCo-authored-by: shadowbeat070 <70843316+shadowbeat070@users.noreply.github.com>"
+      },
+      {
+        "commit": "ffa3992c1ac87610b4aa237459d79c4cbe59df53",
+        "message": "shader: decode every PS5 image_gather4 encoding\n\nCo-authored-by: shadowbeat070 <70843316+shadowbeat070@users.noreply.github.com>"
+      },
+      {
+        "commit": "4ebae87a1b2114085e7a9adf710705feeee61776",
+        "message": "shader: apply the LOD clamp of image_sample _cl variants\n\nCo-authored-by: Senaxx <michelbeld@gmail.com>"
+      },
+      {
+        "commit": "63ca9c0b8099d3f821ca388a35e98e46121947e2",
+        "message": "shader: decode PS5 image_gather4_c_a and image_gather4_c_o_a"
+      },
+      {
+        "commit": "bc2664cefa341f7c534a55107ed1feb92525b78b",
+        "message": "shader: decode comparison gathers with explicit LOD\n\nCo-authored-by: fxpw <fxpw@outlook.com>"
+      },
+      {
+        "commit": "56738aa4e12d4e62f9493f11ed1f0ed327e294f2",
+        "message": "shader: sample packed normalized images with one bilinear gather"
+      },
+      {
+        "commit": "af3011cd6939fa991fdfbafb628fbfc8f7da9d2e",
+        "message": "shader: add missing 64-bit integer image atomics\n\nCo-authored-by: shadowbeat070 <70843316+shadowbeat070@users.noreply.github.com>"
+      },
+      {
+        "commit": "dbf66b7f4f1669e697f5e0bc8eab01b6d5bbae09",
+        "message": "shader: support RDNA2 BVH64 ray intersections with shared traversal"
+      },
+      {
+        "commit": "ef4c5baf3a9a9dd5d03108026580b076954a1539",
+        "message": "Implement RDNA2 64-bit image atomic maximum\n\nCo-authored-by: shadowbeat070 <70843316+shadowbeat070@users.noreply.github.com>"
+      },
+      {
+        "commit": "b3e419ff1101999525fa2d061ada1d102cf788b1",
+        "message": " shader: implement 32-bit RDNA2 IMAGE_ATOMIC_CMPSWAP (#952)\n\n* shader: implement 32-bit RDNA2 image atomic compare-and-swap\n\n* shader: share atomic emission and correct image barriers\n\n---------\n\nCo-authored-by: nmzik <Nmzik@mail.ru>"
+      },
+      {
+        "commit": "0d0b215fab551f3d9620bf3d695c3979daecaabf",
+        "message": "shader: port 64-bit ALU and atomic opcodes"
+      },
+      {
+        "commit": "337f4320165f21759687333331ea3db9e8b52720",
+        "message": "shader: execute PS5 BVH intersections and local FLAT stacks\n\nCo-authored-by: Ali Almohaya <AliAlmohaya@gmail.com>\nCo-authored-by: Mac <me@itsmemac.com>\nCo-authored-by: Senaxx <michelbeld@gmail.com>\nCo-authored-by: Jean-Philippe <github@meunier.jp>"
+      },
+      {
+        "commit": "cf268af83922d28568c53ef960fe3f3558117048",
+        "message": "Shader: implement RDNA2 image atomic float maximum\n\nShader: implement RDNA2 image atomic float minimum\n\nCo-authored-by: foufouadi <attar.foued@gmail.com>\nCo-authored-by: frans <francois.att@gmail.com>\nCo-authored-by: fxpw <fxpw@outlook.com>\nCo-authored-by: Matthew Hurley <171001439+theantipopau@users.noreply.github.com>"
+      },
+      {
+        "commit": "5dc644edb40bad03a2a18baf59c8b6d5f4a28c8b",
+        "message": "clean up graphics helpers"
+      },
+      {
+        "commit": "e0ecffed70931911f52ba6f38e860ac3739a7769",
+        "message": "Approximate explicit-LOD texture gathers at mip zero\n\nCredits:\nYuhiAida (@YuhiAida):\nhttps://github.com/KytyPS5/KytyPS5/pull/588\nhttps://github.com/KytyPS5/KytyPS5/pull/589\nhttps://github.com/KytyPS5/KytyPS5/pull/655\nfrans (@francoisatt):\nhttps://github.com/KytyPS5/KytyPS5/pull/590\nBlackCAT (@psnwd):\nhttps://github.com/KytyPS5/KytyPS5/pull/613\nshadowbeat070 (@shadowbeat070):\nhttps://github.com/KytyPS5/KytyPS5/pull/654\nPouare514 (@Pouare514):\nhttps://github.com/KytyPS5/KytyPS5/pull/29\nhttps://github.com/KytyPS5/KytyPS5/pull/32"
+      },
+      {
+        "commit": "6f66f77b093350a5ae08409ec30027ede59f7cce",
+        "message": "shader: drop unused decoder fields"
+      },
+      {
+        "commit": "72963b01e1e21922feeda292cb1ea0034d005294",
+        "message": "shader: remove redundant decoder and translator state"
+      },
+      {
+        "commit": "2ec0e9e8f3bbd59816a848dfeae2fa43c417cd15",
+        "message": "shader: fix packed image address reads"
+      },
+      {
+        "commit": "2d5023fda232a6a6c09fd1f0b0a0e713db6a440e",
+        "message": "shader: support IMAGE_ATOMIC_SWAP (#456)"
+      },
+      {
+        "commit": "af8aecfdde3ed36f938e18af8e3afb64a285e231",
+        "message": "shader: remove recompiler error-string propagation"
+      },
+      {
+        "commit": "0966938dc8287e92621c2f2ccd9ed5bd9d27c7fa",
+        "message": "shader: honor RDNA2 128-bit image descriptors"
+      },
+      {
+        "commit": "129c64235fad981fe9d8e361aa635062f81785b6",
+        "message": "graphics: implement RDNA2 D16 image packing"
+      },
+      {
+        "commit": "88c351f0fa5ea7de7916389bcf62f5337726ec54",
+        "message": "shader: canonicalize SampleAdjust sampler scratch bits"
+      },
+      {
+        "commit": "377fb8f50ae04ad951232c5dca78f5a305ee0ccd",
+        "message": "shader: use ISA-style decoder opcode names"
+      },
+      {
+        "commit": "5bfdf4267e6669481816530eebcfdb75eeacac96",
+        "message": "Optimize decoder"
+      },
+      {
+        "commit": "b42380ced6d3e485007b743634206d28f59c3142",
+        "message": "shader_recompiler: add SSA"
+      }
+    ],
+    "ky-prehist": [
+      {
+        "commit": "b42380ced6d3e485007b743634206d28f59c3142",
+        "message": "shader_recompiler: add SSA"
+      },
+      {
+        "commit": "68be13345a084613815e18be50fbb184796998d6",
+        "message": "fix(shader): support multisampled depth image loads"
+      },
+      {
+        "commit": "a6b61d7aa0113db0958627ae5a2ef7362ab45dc6",
+        "message": "refactor(graphics): split renderer and recompiler into focused modules"
+      }
+    ],
+    "ky-oldhist": [
+      {
+        "commit": "a6b61d7aa0113db0958627ae5a2ef7362ab45dc6",
+        "message": "refactor(graphics): split renderer and recompiler into focused modules"
+      },
+      {
+        "commit": "7351eae117abb58450b77f7361fb966a91575980",
+        "message": "graphics: add 1D image descriptor support"
+      },
+      {
+        "commit": "a720b28b7fd71ebd01558dc2cd6df025420f4dba",
+        "message": "graphics: cleanup"
+      },
+      {
+        "commit": "0a5f78c7276d7141f26a6b870943986100354128",
+        "message": "graphics: refactoring #2"
+      },
+      {
+        "commit": "147188b143f67c27d8da396e759c19336f64c105",
+        "message": "Initial commit"
+      }
+    ]
+  },
+  "lookup_failures": [
+    {
+      "source": "https://grep.app/api/search?q=image_sample_a&regexp=false",
+      "error": "HTTP429; no absence inferred"
+    },
+    {
+      "source": "https://api.github.com/repos/R0Y00/Xbox2Windows/commits?per_page=1",
+      "error": "HTTP451; no source claim made"
+    }
+  ]
+}
