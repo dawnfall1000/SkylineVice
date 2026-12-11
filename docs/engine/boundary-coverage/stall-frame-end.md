@@ -43,6 +43,17 @@ Status: diagnosis in progress (director). Supersedes the audio hypotheses in
   by TLS [fs:0-0x12FC]); a stolen credit leaves the row waiting forever.
 - Mix helper thread (r444i) idle in the worker wait; AJM polling hypothesis withdrawn.
 
+- Measurement caveat (r444p): `cdb -pv` suspends the whole process while attached, so any
+  "frozen epoch" read inside one cdb session (`.sleep`) is an artefact. Across separate cdb
+  sessions the audio epoch and the channel-2 slot stamps advance during the frame stall
+  (0x32ED -> 0x351F, stamps 0x32EA/0x32EC -> 0x351C/0x351D): audio acquire/publish/drain keep
+  running. The slot semaphore read in r444o (m_count 0, one waiter) is a normal in-window state.
+- Working hypothesis (unverified): row 84 is starved, not deadlocked. Its conflict-mask bit is
+  held almost continuously by the audio slot-acquire rows (each blocks a lane-0 worker in
+  sceKernelWaitSema for up to 3 grains), and selection only reruns on completions; next step is
+  to log, over time, the holder set of row 84's bit and the selection scans (svtrace on
+  000EFAC0 entry and on the 06696F90 acquire), not single snapshots.
+
 ## Open question
 
 Where the 13 released nodes went between release (`00796190` zero-count collection into
