@@ -975,6 +975,8 @@ pub fn register_initial_upload(upload: InitialUpload) {
 enum Seed {
     /// No CPU seed (cfg null, or source and borrowed address both zero): an empty image.
     Empty,
+    /// The console re-described a depth span. Neither its address nor contents belong to the new image.
+    IndependentDepth,
     Pixels(CpuPixels),
     /// A seed the owner cannot express; the name of the failed check.
     Refused(&'static str),
@@ -1002,7 +1004,16 @@ pub(crate) fn tight_seed_spans(d: &Desc, bpe: u64) -> Option<(u64, u64)> {
 
 /// Pure part of [`cpu_seed`]: `cfg` = the first five qwords, `table_entry` = `09E8DC40[fmt-1]`.
 fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
+    backing_seed_contract(d, cfg, table_entry, None)
+}
+
+fn backing_seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32, target_flags: Option<u32>) -> Seed {
     let [source, len, borrowed, span, tail] = cfg;
+    // 08CFA6B0 -> 01BC7E10: Scaleform changes the depth footprint, not just the view.
+    // The title initializes the new footprint before using it. Never alias the source lease.
+    if target_flags == Some(0x48) && d.fmt == 0x14 && borrowed != 0 && span != 0 {
+        return Seed::IndependentDepth;
+    }
     if source == 0 && borrowed == 0 {
         return Seed::Empty; // stock skips the copy (01BCDAF3) and allocates an empty image
     }
@@ -1046,6 +1057,10 @@ fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
 }
 
 unsafe fn cpu_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
+    unsafe { backing_cpu_seed(image, a, ret, None) }
+}
+
+unsafe fn backing_cpu_seed(image: usize, a: &BackingArgs, ret: usize, target_flags: Option<u32>) -> Seed {
     if a.cfg == 0 {
         return Seed::Empty;
     }
@@ -1053,7 +1068,11 @@ unsafe fn cpu_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
         let d = read_desc(a.desc);
         let cfg = [rd(a.cfg), rd(a.cfg + 8), rd(a.cfg + 0x10), rd(a.cfg + 0x18), rd(a.cfg + 0x20)];
         let table_entry: u32 = rd(g(image, (*FORMAT_BITS)) + 4 * (d.fmt as usize).wrapping_sub(1));
-        let seed = seed_contract(&d, cfg, table_entry);
+        let seed = if target_flags.is_some() {
+            backing_seed_contract(&d, cfg, table_entry, target_flags)
+        } else {
+            seed_contract(&d, cfg, table_entry)
+        };
         if ret == sv_core::sym!("PrimTexfamilySite06525D08") && is_block_compressed(d.fmt) {
             return dictionary_square_bc_seed(&d, cfg, table_entry);
         }
@@ -1091,6 +1110,19 @@ mod seed_contract_tests {
     use super::*;
 
     const ONE: Desc = Desc { w: 1, h: 1, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+
+    #[test]
+    fn redescribed_scaleform_depth_borrow_allocates_independent_storage() {
+        let depth = Desc { w: 113, h: 71, fmt: 0x14, ..ONE };
+        let cfg = [0, 0, 0x201000, 0x10000, 0];
+        let refused = Seed::Refused("cfg-borrowed-storage-without-producer-contract");
+        assert_eq!(backing_seed_contract(&depth, cfg, 32, Some(0x48)), Seed::IndependentDepth);
+        assert_eq!(depth_vk(depth.fmt), Some(vk::Format::D32_SFLOAT_S8_UINT));
+        assert_eq!(backing_seed_contract(&depth, cfg, 32, Some(0x49)), refused);
+        assert_eq!(backing_seed_contract(&ONE, cfg, 32, Some(0x48)), refused);
+        assert_eq!(seed_contract(&depth, cfg, 32), refused);
+        assert_eq!(backing_seed_contract(&depth, [0, 0, cfg[2], 0, 0], 32, Some(0x48)), refused);
+    }
 
     #[test]
     fn water_surface_detail_and_river_seed_texels_are_one_tight_rgba8_texel() {
@@ -4177,18 +4209,36 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 // Shared seed rule (r209): 01BC7E10 configures through the same `01BCC4E0`
                 // (`01BC8189..01BC818F`, rsi = the R8 cfg) as 01BCBCD0, so a CPU-seeded colour
                 // backing is the same argument contract. Borrowed placed storage is not a seed.
+                let mut independent_depth = false;
                 let pixels = if a.storage_borrowed {
                     None
                 } else {
-                    match cpu_seed(image, &a, ret_elf) {
+                    match backing_cpu_seed(image, &a, ret_elf, Some(a.flags)) {
                         Seed::Empty => None,
+                        Seed::IndependentDepth => {
+                            // Do not pass an address or span to native image creation or shell
+                            // publication. The usual depth target registration owns first-use init.
+                            a.cfg = 0;
+                            independent_depth = true;
+                            None
+                        }
                         Seed::Pixels(p) => Some(p),
                         Seed::Refused(check) => return Ok(backing_stock(image, which, ret_elf, &a, check)),
                     }
                 };
                 let _depth = (a.flags & USAGE_DEPTH_TARGET != 0).then(DepthUsageLane::enter);
                 match build_backing(image, &a, pixels) {
-                    Ok((DONE, p)) => { rax(p); Ok(DONE) }
+                    Ok((DONE, p)) => {
+                        if independent_depth && p != 0 {
+                            let d = read_desc(a.desc);
+                            let extent = u64::from(d.w) << 32 | u64::from(d.h);
+                            sv_core::startup_guard_log::observe_once("texfamily independent re-described depth", extent, || {
+                                format!("Scaleform re-described depth borrow served as an independent {}x{} image", d.w, d.h)
+                            });
+                        }
+                        rax(p);
+                        Ok(DONE)
+                    }
                     Ok((STOCK, _)) => Ok(backing_stock(image, which, ret_elf, &a, backing_decline_reason(image, &a))),
                     Ok((st, _)) => Ok(st), // REJECT: stock's own trap at the same allocation
                     Err(e) if vulkan_exhausted(&e) => {
@@ -4286,6 +4336,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 // CPU-seeded subresource (`cpu_seed`), fresh or re-described in place.
                 let pixels = match cpu_seed(image, &a, ret) {
                     Seed::Empty => None,
+                    Seed::IndependentDepth => unreachable!("re-described depth is a target backing seed"),
                     Seed::Pixels(p) => Some(p),
                     Seed::Refused(check) => return Ok(texture_backing_stock(image, ret, &a, check)),
                 };
