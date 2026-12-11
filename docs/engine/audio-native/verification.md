@@ -4,6 +4,29 @@
 
 The verification/reporting phase is complete; the larger acceptance criteria are not. Passing builds, mathematical tests and consumed device queues must not be relabelled audible title playback. Every configured target and CTest case is indexed in [the target matrix](verification-targets.md); machine evidence is in [verification-results.json](verification-results.json).
 
+## December 11 supplemental output verification
+
+A new [calibrated digital-output receipt](qa-resume-t_03397fcb.json) closes the **48 kHz stereo legacy AudioOut output/volume observability** portion of AR-04. The live default SPDIF endpoint was muted with endpoint gain −96 dB. An independent WASAPI control at that state remained below the existing `1e-5` signal floor; the negative run correctly exits 1. This is a new observation, not proof of the endpoint settings during December 10's recordings.
+
+With explicitly temporary quiet −30 dB endpoint gain and mute disabled, the independent control and native `sv-audio`/SDL3 output each measure **0.000632459** amplitude at 997 Hz in both channels. Measured master-quarter gain is **0.250000**; per-channel quarter/half gains are **0.250000 / 0.500000**; master mute produces zero captured signal. Every native invocation ran one passing device test. The original −96 dB/muted state was restored and read back; the default endpoint was unchanged. No microphone or physical-speaker audibility measurement is involved.
+
+Reproduce using the QA venv with `numpy`, `soundcard`, `psutil`, `pycaw` and their dependencies:
+
+```powershell
+$env:CARGO_TARGET_DIR = '<private-existing-audio-cache>'
+$env:CARGO_BUILD_JOBS = '1'
+cargo test --locked -p sv-audio --test device_loopback --no-run
+# Substitute the exact executable emitted by Cargo; this flag temporarily changes
+# only the existing default endpoint's volume/mute and restores them in finally.
+python tools/kyty/audio-qa-calibrated-output.py --binary <device_loopback.exe> --output <private-output> --temporary-endpoint-db -30
+# Omitting the flag leaves endpoint settings untouched. On the observed muted
+# endpoint this exits 1: a correct negative control, not a playback pass.
+```
+
+The witness was built and run at `0c60a3b4`; the subsequent Python type annotation is nonfunctional. Production audio/bridge/base sources remain identical to `6242b5df`. Fresh audio library tests pass **104/0/3 ignored**; explicit AR-01 still fails with **236117 frames / 5.354127 seconds** queued. Fresh source/boundary/migration/removal/vendor checks pass. No full workspace, other-platform, physical hotplug or title boot was rerun. The new `device_loopback` Cargo target adds one default-ignored device test; **the December 10 counts below describe that snapshot, not the new target inventory**. Raw unnormalized loopback remains local, not in the published evidence.
+
+AR-04 remains open for actual-title import invocation/audio/lip-sync, acoustic output and guest-TLS teardown; digital legacy volume proof is no longer an unavailable subcase. All other unresolved issues and overall NOT ACCEPTED verdict remain. Historical results below are retained rather than rewritten as new executions.
+
 ## Revision, integration and evidence authority
 
 The final combined **runtime source verified is `6242b5df621103a8a70121a9c0883abfcd5aeb53`** on `wt/t_b596449b`. All three parent handoffs are ancestors:

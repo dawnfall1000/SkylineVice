@@ -1,7 +1,17 @@
 {
   "task": "t_b596449b",
+  "supplement_december_11": {
+    "task": "t_03397fcb",
+    "receipt": "qa-resume-t_03397fcb.json",
+    "scope": "48 kHz stereo legacy AudioOut digital output and volume only",
+    "status": "PASS_DIGITAL_LOOPBACK; negative muted-endpoint control exits 1",
+    "production_audio_source_changed": false,
+    "historical_counts_below_not_regenerated": true,
+    "new_default_ignored_device_tests": 1,
+    "all_acceptance_met": false
+  },
   "verified_combined_runtime_revision": "6242b5df621103a8a70121a9c0883abfcd5aeb53",
-  "publication_note": "Later commits modify documentation only; final publication SHA is in Kanban handoff. No final combined second-empty-target clean/default-only rerun is claimed.",
+  "publication_note": "December 10 consolidation publication changed documentation only after the combined runtime verification. December 11 supplement adds a device witness and QA tooling, not production audio changes. No final combined second-empty-target clean/default-only rerun is claimed.",
   "report_phase_complete": true,
   "all_required_acceptance_met": false,
   "actual_title_audio_certified": false,
