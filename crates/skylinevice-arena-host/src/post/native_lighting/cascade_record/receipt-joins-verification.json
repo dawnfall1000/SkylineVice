@@ -1,0 +1,102 @@
+{
+  "task": "t_d4a8fc0f",
+  "baseline": "5822727410b2f5d836c674cd158f0d7140cf2d81",
+  "workspace": "D:/SkylineVice/.worktrees/t_d4a8fc0f",
+  "target_directory": "D:/SkylineVice/.worktrees/t_d4a8fc0f/target/private-shadow",
+  "scope_complete": true,
+  "overall_T2_approved": false,
+  "integration_sibling": "t_64710f38",
+  "verification": {
+    "cargo_check_lib_tests_exit": 0,
+    "cargo_build_library_link_exit": 0,
+    "cargo_test_no_run_link_exit": 0,
+    "git_diff_check_exit": 0,
+    "new_regressions_compiled": 9,
+    "new_regression_names_present_in_binary": 9,
+    "test_executable_even_list_executed": false,
+    "tests_executed": false,
+    "GPU_window_audio_title_execution": false,
+    "original_shader_transform_rerun": false
+  },
+  "review": {
+    "family": "Reviewer-Claude",
+    "verdict": "approved scoped change; no blocking findings",
+    "reviewed_before_final_nit_tightening": true,
+    "final_nits": [
+      "reject overlapping image output ranges",
+      "separate record-time resource identity from consuming-frame preparation",
+      "retain original scene13 actual-segment fulfillment semantics",
+      "mismatched reduce reports WrongOrder"
+    ],
+    "post_nit_private_compilation_and_link": true,
+    "second_post_nit_review": false
+  },
+  "artifacts": [
+    {
+      "path": "D:/SkylineVice/.worktrees/t_d4a8fc0f/target/private-shadow/debug/skylinevice_arena.dll",
+      "bytes": 72637952,
+      "sha256": "198a68a38fa20de6eb6f63ec576d6c3e08024b3c38b7ca30aa40b84cc492a6cb"
+    },
+    {
+      "path": "D:/SkylineVice/.worktrees/t_d4a8fc0f/target/private-shadow/debug/deps/skylinevice_arena-73ebbfd6fd09c367.exe",
+      "bytes": 226816000,
+      "sha256": "1bc9a1fb03d2bc42274f266355d82ce277d1eead48c068322c08352bc2c3fe94"
+    }
+  ],
+  "logs": {
+    "shadow-check.log": "D:/SkylineVice/.worktrees/t_d4a8fc0f/target/private-shadow/evidence/shadow-check.log",
+    "shadow-build.log": "D:/SkylineVice/.worktrees/t_d4a8fc0f/target/private-shadow/evidence/shadow-build.log",
+    "shadow-no-run.log": "D:/SkylineVice/.worktrees/t_d4a8fc0f/target/private-shadow/evidence/shadow-no-run.log",
+    "shadow-no-run.jsonl": "D:/SkylineVice/.worktrees/t_d4a8fc0f/target/private-shadow/evidence/shadow-no-run.jsonl"
+  },
+  "parent_test_filters": [
+    "shadow_clear_receipt_rejects_cross_branch_and_source_frame_before_consumption",
+    "shadow_directional_rejects_off_base_trinity_frame_and_source_kind_mismatch",
+    "shadow_processing_reservation_is_not_ready_and_dropped_writer_does_not_fulfill",
+    "shadow_processing_exact_writer_site_range_owner_frame_and_segment_are_required",
+    "shadow_processing_shared_receipt_keeps_exact_owner_without_forged_after_write",
+    "shadow_processing_aborted_or_pending_outputs_never_become_retired_readiness",
+    "shadow_processing_publications_refuse_overlapping_but_not_disjoint_ranges",
+    "shadow_processing_fulfillment_metadata_is_shared_but_not_cross_segment_completion",
+    "shadow_processing_wrong_sampled_alias_cannot_broaden_reserved_range"
+  ],
+  "parent_commands": [
+    "cargo test -p skylinevice-arena-host --lib shadow_clear_receipt_rejects_cross_branch_and_source_frame_before_consumption -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_directional_rejects_off_base_trinity_frame_and_source_kind_mismatch -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_processing_reservation_is_not_ready_and_dropped_writer_does_not_fulfill -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_processing_exact_writer_site_range_owner_frame_and_segment_are_required -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_processing_shared_receipt_keeps_exact_owner_without_forged_after_write -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_processing_aborted_or_pending_outputs_never_become_retired_readiness -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_processing_publications_refuse_overlapping_but_not_disjoint_ranges -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_processing_fulfillment_metadata_is_shared_but_not_cross_segment_completion -- --nocapture",
+    "cargo test -p skylinevice-arena-host --lib shadow_processing_wrong_sampled_alias_cannot_broaden_reserved_range -- --nocapture"
+  ],
+  "parent_required_integration": [
+    "whole-plan clear/frame/owner compatibility preflight and frozen selection join",
+    "directional actual source-access frame and frozen Base/Trinity/source-kind join",
+    "Operation::Processing uses PreparedProcessing + record_processing_outputs; retain outputs in pending/accepted/abort/retirement lifecycle",
+    "old count-only record_processing fails before commands and must not survive final integration"
+  ],
+  "preserved": [
+    "distinct 800-byte 25x32 argument storage",
+    "18 original reveal consumers",
+    "original shader transforms",
+    "no new resource registry or dummy resources",
+    "scene RT selection distinct from laser gate"
+  ],
+  "root_diagnosis_frontier": "source-off prepass scene-mask2 sub_8212500 effects remain unproved; never infer no GPU work",
+  "scope": {
+    "main_tree_written": false,
+    "integration_file_written": false,
+    "native_post_geometry_RT_installers_scheduler_written": false,
+    "wk_r57_used": false,
+    "only_changed": [
+      "cascade_record.rs",
+      "cascade_record/receipt_joins.rs",
+      "cascade_record/receipt_join_tests.rs",
+      "cascade_record/receipt-joins-handoff.md",
+      "cascade_record/receipt-joins-verification.json",
+      "shadow_arguments.rs"
+    ]
+  }
+}
