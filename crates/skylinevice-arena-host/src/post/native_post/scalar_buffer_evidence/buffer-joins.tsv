@@ -1,0 +1,17 @@
+ordinal	user_sgpr	path	semantic	class	producer	read_bytes_half_open	initialized_contract	original_data_load_pcs	actual_variants	absence
+2640	2	USER[2]+0x0	314B8C17	0	selected-frame-camera-row	[0x0,0x34)	actual-activation-prefix52B-or-retained-valid-publication	1164/116C/1174	20	refuse-before-dispatch
+2640	2	USER[2][0x290]+0x0	07487391	3	selected-bound-camera-P480	[0x160,0x1E0)	full480-from-camera_constant_blocks/current-P-lease	11C4/11DC	20	refuse-before-dispatch
+2640	2	USER[2][0x298]+0x0	E4EBDC92	3	receiver-A208-owner+B8	[0,0x10);[0x20,0x40);[0x48,0x64);[0x68,0xA8);[0xB0,0xBC)	full208-proved-temporal_access_evidence-CONSTANT-A	0028/03E8/03F8/0400/0408/0418/066C/0688/11EC/1400/14E0/15FC/1614/16B8/174C/1928/197C/1AD0/1B1C	20	refuse-before-dispatch
+2640	0	USER[0]+0x40	DAAF2AC8	0	exposure-current-j-native-pair-or-actual-override	[0,8)	full16B-exposure-pair-valid-current-j-generation	0090/16A8	20	refuse-before-dispatch
+2640	0	USER[0]+0x70	38166770	0	exposure-opposite-1-j-native-pair	[0,4)	full16B-exposure-pair-valid-independent-j-generation	07D8	20	refuse-before-dispatch
+2646	2	USER[2]+0x0	314B8C17	0	selected-frame-camera-row	[0,0x34)	actual-activation-prefix52B-or-retained-valid-publication	2CE4/2CEC/2CF4	20	refuse-before-dispatch
+2646	2	USER[2][0x290]+0x0	07487391	3	selected-bound-camera-P480	[0x160,0x1E0)	full480-from-camera_constant_blocks/current-P-lease	2D48/2D60	20	refuse-before-dispatch
+2646	2	USER[2][0x298]+0x0	E4EBDC92	3	receiver-A208-owner+B8	[0,0x10);[0x20,0x64);[0x68,0x6C);[0x90,0xA8);[0xB0,0xBC)	full208-proved-temporal_access_evidence-CONSTANT-A	0038/0040/006C/017C/0194/130C/139C/13A4/1548/2D70/2EF4/2F3C/3098/30B0/3144/31E4/33C0/3414/3568/35B4	20	refuse-before-dispatch
+2646	0	USER[0]+0x40	DAAF2AC8	0	exposure-current-j-native-pair-or-actual-override	[0,8)	full16B-exposure-pair-valid-current-j-generation	00C4	20	refuse-before-dispatch
+2646	0	USER[0]+0x70	38166770	0	exposure-opposite-1-j-native-pair	[0,4)	full16B-exposure-pair-valid-independent-j-generation	12FC	20	refuse-before-dispatch
+2641	0	USER[0]+0x60	6E8725E4	0	current-selected-C036980-rotating-child	[0x5F0,0x5F4)	013261BF-write-gateBF0E388-tableBF0E3F0-stride4C-scheduler58-or5C-else-original-zero	0020	1	refuse-before-dispatch
+2641	2	USER[2][0x80]+0x0	E4EBDC92	3	already-bound-receiver-A208-NOT-B208	[0x4C,0x54)	full208-A-original062EBC72..BCC5-last-binder	00F8/020C	1	refuse-before-dispatch
+2642	2	USER[2][0x80]+0x0	E4EBDC92	3	outer-unpack-B208-NOT-A208	[0,8);[0x28,0x30);[0x4C,0x54)	full208-B-original03842A89..2AC3-own-slice	0020/0028/005C/0110	1	refuse-before-dispatch
+2644	2	USER[2][0xE0]+0x0	E4EBDC92	3	receiver-A208-owner+B8	[8,0x10);[0x5C,0x60);[0xAC,0xB0)	full208-A-source-generation	00AC/00B4/00BC	1	refuse-before-dispatch
+2645	0	USER[0]+0x40	DAAF2AC8	0	exposure-current-j-native-pair-or-actual-override	[0,8)	full16B-exposure-pair-valid-current-j-generation	0088	1	refuse-before-dispatch
+2645	2	USER[2][0x60]+0x0	E4EBDC92	3	receiver-A208-owner+B8	[0xA8,0xAC)	full208-A-source-generation	0094	1	refuse-before-dispatch

@@ -1,0 +1,251 @@
+{
+  "authority": "canonical git blob bytes",
+  "cpu_baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "original_isa": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+  "actual_emission": "4de2ce6757dc806b6b8cafb3abfac487346a0d05",
+  "emitted_variants": 44,
+  "required_buffers": 206,
+  "unique_stage_buffer_paths": 16,
+  "summary": [
+    {
+      "ordinal": "2640",
+      "source": "USER[2][0x298]+0x0",
+      "variants": 20,
+      "bindings": [
+        "0"
+      ],
+      "buffer_reads": [
+        "36",
+        "38"
+      ]
+    },
+    {
+      "ordinal": "2640",
+      "source": "USER[0]+0x40",
+      "variants": 20,
+      "bindings": [
+        "2"
+      ],
+      "buffer_reads": [
+        "2"
+      ]
+    },
+    {
+      "ordinal": "2640",
+      "source": "USER[0]+0x70",
+      "variants": 20,
+      "bindings": [
+        "5"
+      ],
+      "buffer_reads": [
+        "1"
+      ]
+    },
+    {
+      "ordinal": "2640",
+      "source": "USER[2]+0x0",
+      "variants": 20,
+      "bindings": [
+        "11",
+        "12"
+      ],
+      "buffer_reads": [
+        "13"
+      ]
+    },
+    {
+      "ordinal": "2640",
+      "source": "USER[2][0x290]+0x0",
+      "variants": 20,
+      "bindings": [
+        "12",
+        "13"
+      ],
+      "buffer_reads": [
+        "32"
+      ]
+    },
+    {
+      "ordinal": "2646",
+      "source": "USER[2][0x298]+0x0",
+      "variants": 20,
+      "bindings": [
+        "0"
+      ],
+      "buffer_reads": [
+        "29",
+        "31"
+      ]
+    },
+    {
+      "ordinal": "2646",
+      "source": "USER[0]+0x40",
+      "variants": 20,
+      "bindings": [
+        "1"
+      ],
+      "buffer_reads": [
+        "2"
+      ]
+    },
+    {
+      "ordinal": "2646",
+      "source": "USER[0]+0x70",
+      "variants": 20,
+      "bindings": [
+        "8"
+      ],
+      "buffer_reads": [
+        "1"
+      ]
+    },
+    {
+      "ordinal": "2646",
+      "source": "USER[2]+0x0",
+      "variants": 20,
+      "bindings": [
+        "11",
+        "12"
+      ],
+      "buffer_reads": [
+        "13"
+      ]
+    },
+    {
+      "ordinal": "2646",
+      "source": "USER[2][0x290]+0x0",
+      "variants": 20,
+      "bindings": [
+        "12",
+        "13"
+      ],
+      "buffer_reads": [
+        "32"
+      ]
+    },
+    {
+      "ordinal": "2641",
+      "source": "USER[0]+0x60",
+      "variants": 1,
+      "bindings": [
+        "0"
+      ],
+      "buffer_reads": [
+        "1"
+      ]
+    },
+    {
+      "ordinal": "2641",
+      "source": "USER[2][0x80]+0x0",
+      "variants": 1,
+      "bindings": [
+        "2"
+      ],
+      "buffer_reads": [
+        "2"
+      ]
+    },
+    {
+      "ordinal": "2642",
+      "source": "USER[2][0x80]+0x0",
+      "variants": 1,
+      "bindings": [
+        "0"
+      ],
+      "buffer_reads": [
+        "6"
+      ]
+    },
+    {
+      "ordinal": "2644",
+      "source": "USER[2][0xe0]+0x0",
+      "variants": 1,
+      "bindings": [
+        "1"
+      ],
+      "buffer_reads": [
+        "4"
+      ]
+    },
+    {
+      "ordinal": "2645",
+      "source": "USER[0]+0x40",
+      "variants": 1,
+      "bindings": [
+        "2"
+      ],
+      "buffer_reads": [
+        "2"
+      ]
+    },
+    {
+      "ordinal": "2645",
+      "source": "USER[2][0x60]+0x0",
+      "variants": 1,
+      "bindings": [
+        "3"
+      ],
+      "buffer_reads": [
+        "1"
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "commit": "4de2ce6757dc806b6b8cafb3abfac487346a0d05",
+      "path": "crates/sv-shader/evidence/temporal/required.tsv",
+      "sha256": "84f9212269e5555457e3f99ed6d2559870e9de57fe0b7fbf2e8efa034420a058"
+    },
+    {
+      "commit": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "crates/skylinevice-arena-host/src/sched/native_mainview/camera.rs",
+      "sha256": "d58778400e39bd3342365d67bf68d34d4e5c8bb4eeb7a3fe8eb2c051102a1571"
+    },
+    {
+      "commit": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "crates/skylinevice-arena-host/src/sched/native_mainview/job.rs",
+      "sha256": "67a7c08b6bbeb4f09213916b3a35c6297107e967ab7b90229b1d21d93474a456"
+    },
+    {
+      "commit": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "crates/skylinevice-arena-host/src/startup_output.rs",
+      "sha256": "264e21e358cea43b551db1ea0db355d9b3370d73b6608a13bf8a12f71762d523"
+    },
+    {
+      "commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/gpu/cs2640.isa.txt",
+      "sha256": "d1e8790a2464ed1705833fd1f22717b2911adf49bc4a09ca2f1d5e6b7ce79c13"
+    },
+    {
+      "commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/gpu/cs2641.isa.txt",
+      "sha256": "5a8dce8c3d88657d2b81362d744917731940f8cc5c5af1d4ccee5ebccba0be31"
+    },
+    {
+      "commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/gpu/cs2642.isa.txt",
+      "sha256": "6ea722b7d7abec8325cffd5bb01e2b27c64a75ababd895521ce7d58c5c93a879"
+    },
+    {
+      "commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/gpu/cs2644.isa.txt",
+      "sha256": "25159b7ca710c70d33597f29724e2b982ade1c86cd2cf6d57521439746fd4c29"
+    },
+    {
+      "commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/gpu/cs2645.isa.txt",
+      "sha256": "8cf8e2e151e16f9b7f879a02f187dc7d754b81fde0aa272376f5803982f6c21b"
+    },
+    {
+      "commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/gpu/cs2646.isa.txt",
+      "sha256": "0267796a4c8cfbab6a94d475ca2c4ca9da952d9df1abba110bf1529dd1bcc05f"
+    },
+    {
+      "commit": "0764a16e872d95bb7cb6d1d15c0a48f5810a002a",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/gpu/fingerprints.json",
+      "sha256": "ed3796961c4d0c4e699b6914d5625f66dd9b1c391c6b4ea93a6df9f3836df736"
+    }
+  ],
+  "tests_builds_gpu_title_executed": false
+}

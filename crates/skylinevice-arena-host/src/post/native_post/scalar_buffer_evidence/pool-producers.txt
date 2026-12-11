@@ -1,0 +1,3710 @@
+===== d:0652AB20
+function 0652AB20..0652BE05 sub_652AB20
+double __fastcall sub_652AB20(__int64 a1, double a2, __m128 _XMM1)
+{
+  bool v10; // al
+  __int64 i; // r15
+  __int64 j; // rax
+  bool v16; // al
+  __int64 k; // r15
+  __int64 m; // rax
+  bool v23; // al
+  __int64 n; // r15
+  __int64 ii; // rax
+  bool v29; // al
+  __int64 jj; // r15
+  __int64 kk; // rax
+  __int64 v32; // rcx
+  bool v35; // al
+  __int64 mm; // r15
+  __int64 nn; // rax
+  __int64 v38; // rcx
+  bool v40; // al
+  __int64 i1; // r15
+  __int64 i2; // rax
+  bool v47; // al
+  __int64 i3; // r15
+  __int64 i4; // rax
+  __int64 i5; // r15
+  __int64 i6; // rax
+  _QWORD *v66; // rax
+
+  sub_652BE10();
+  __asm { vbroadcastss xmm0, cs:dword_9C7D2C8 }
+  byte_BF71C3F = 0;
+  dword_BF71C38 = 0;
+  _R14 = &unk_BF71CA0;
+  __asm
+  {
+    vmovlps cs:qword_BF71C10, xmm0
+    vxorps  xmm0, xmm0, xmm0
+    vmovups cs:xmmword_BF71C28, xmm0
+  }
+  qword_BF71C50 = 127;
+  qword_BF71C40 = 0;
+  qword_BF71C48 = -1;
+  byte_BF71C77 = 0;
+  qword_BF71C58 = 0x3E800000000LL;
+  __asm { vmovups cs:xmmword_BF71C60, xmm0 }
+  dword_BF71C70 = 0;
+  qword_BF71C90 = 127;
+  qword_BF71C80 = 0;
+  _RAX = 32;
+  qword_BF71C88 = -1;
+  qword_BF71C98 = 0x3E800000000LL;
+  do
+  {
+    *(_QWORD *)((char *)&unk_BF71CA0 + _RAX) = 0;
+    __asm { vmovups xmmword ptr [rax+r14-20h], xmm0 }
+    *(_DWORD *)((char *)&unk_BF71CA0 + _RAX - 16) = 0;
+    _RAX += 60;
+  }
+  while ( _RAX != 12032 );
+  dword_BF74B80 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( i = 0; i != 4800; i += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF71CA0 + i + 12008) = 0;
+      *(_DWORD *)((char *)&unk_BF71CA0 + i + 12016) = 0;
+      sub_0(a1);
+      v10 = *(_QWORD *)(__readfsqword(0) - 64) == 0;
+      if ( v10 )
+        *(_DWORD *)((char *)&unk_BF71CA0 + i + 12020) = 0;
+      *((_BYTE *)&unk_BF71CA0 + i + 12024) = 0;
+    }
+  }
+  else if ( *(_QWORD *)(__readfsqword(0) - 64) )
+  {
+    for ( j = 0; j != 4800; j += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF71CA0 + j + 12008) = 0;
+      *(_DWORD *)((char *)&unk_BF71CA0 + j + 12016) = 0;
+      *((_BYTE *)&unk_BF71CA0 + j + 12024) = 0;
+    }
+    v10 = 0;
+  }
+  else
+  {
+    _RAX = -4800;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+41A8h], xmm0 }
+      *((_BYTE *)&unk_BF71CA0 + _RAX + 16824) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+    v10 = 1;
+  }
+  dword_BF75E48 = 0;
+  _RCX = 0;
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  do
+  {
+    *(_QWORD *)((char *)&unk_BF71CA0 + _RCX + 16848) = 0;
+    __asm { vmovups xmmword ptr [rcx+r14+41B0h], xmm0 }
+    *(_DWORD *)((char *)&unk_BF71CA0 + _RCX + 16832) = 0;
+    _RCX += 60;
+  }
+  while ( _RCX != 12000 );
+  dword_BF78D30 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( k = 0; k != 4800; k += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF71CA0 + k + 28824) = 0;
+      *(_DWORD *)((char *)&unk_BF71CA0 + k + 28832) = 0;
+      sub_0(a1);
+      v16 = *(_QWORD *)(__readfsqword(0) - 64) == 0;
+      if ( v16 )
+        *(_DWORD *)((char *)&unk_BF71CA0 + k + 28836) = 0;
+      *((_BYTE *)&unk_BF71CA0 + k + 28840) = 0;
+    }
+  }
+  else if ( v10 )
+  {
+    _RAX = -4800;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+8358h], xmm0 }
+      *((_BYTE *)&unk_BF71CA0 + _RAX + 33640) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+    v16 = 1;
+  }
+  else
+  {
+    for ( m = 0; m != 4800; m += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF71CA0 + m + 28824) = 0;
+      *(_DWORD *)((char *)&unk_BF71CA0 + m + 28832) = 0;
+      *((_BYTE *)&unk_BF71CA0 + m + 28840) = 0;
+    }
+    v16 = 0;
+  }
+  _RCX = 32;
+  _R14 = &unk_BF7A000;
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  dword_BF79FF8 = 0;
+  do
+  {
+    *(_QWORD *)((char *)&unk_BF7A000 + _RCX) = 0;
+    __asm { vmovups xmmword ptr [rcx+r14-20h], xmm0 }
+    *(_DWORD *)((char *)&unk_BF7A000 + _RCX - 16) = 0;
+    _RCX += 60;
+  }
+  while ( _RCX != 12032 );
+  dword_BF7CEE0 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( n = 0; n != 4800; n += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF7A000 + n + 12008) = 0;
+      *(_DWORD *)((char *)&unk_BF7A000 + n + 12016) = 0;
+      sub_0(a1);
+      v23 = *(_QWORD *)(__readfsqword(0) - 64) == 0;
+      if ( v23 )
+        *(_DWORD *)((char *)&unk_BF7A000 + n + 12020) = 0;
+      *((_BYTE *)&unk_BF7A000 + n + 12024) = 0;
+    }
+  }
+  else if ( v16 )
+  {
+    _RAX = -4800;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+41A8h], xmm0 }
+      *((_BYTE *)&unk_BF7A000 + _RAX + 16824) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+    v23 = 1;
+  }
+  else
+  {
+    for ( ii = 0; ii != 4800; ii += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF7A000 + ii + 12008) = 0;
+      *(_DWORD *)((char *)&unk_BF7A000 + ii + 12016) = 0;
+      *((_BYTE *)&unk_BF7A000 + ii + 12024) = 0;
+    }
+    v23 = 0;
+  }
+  dword_BF7E1A8 = 0;
+  _RCX = 0;
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  do
+  {
+    *(_QWORD *)((char *)&unk_BF7A000 + _RCX + 16848) = 0;
+    __asm { vmovups xmmword ptr [rcx+r14+41B0h], xmm0 }
+    *(_DWORD *)((char *)&unk_BF7A000 + _RCX + 16832) = 0;
+    _RCX += 60;
+  }
+  while ( _RCX != 12000 );
+  dword_BF81090 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( jj = 0; jj != 4800; jj += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF7A000 + jj + 28824) = 0;
+      *(_DWORD *)((char *)&unk_BF7A000 + jj + 28832) = 0;
+      sub_0(a1);
+      v29 = *(_QWORD *)(__readfsqword(0) - 64) == 0;
+      if ( v29 )
+        *(_DWORD *)((char *)&unk_BF7A000 + jj + 28836) = 0;
+      *((_BYTE *)&unk_BF7A000 + jj + 28840) = 0;
+    }
+  }
+  else if ( v23 )
+  {
+    _RAX = -4800;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+8358h], xmm0 }
+      *((_BYTE *)&unk_BF7A000 + _RAX + 33640) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+    v29 = 1;
+  }
+  else
+  {
+    for ( kk = 0; kk != 4800; kk += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF7A000 + kk + 28824) = 0;
+      *(_DWORD *)((char *)&unk_BF7A000 + kk + 28832) = 0;
+      *((_BYTE *)&unk_BF7A000 + kk + 28840) = 0;
+    }
+    v29 = 0;
+  }
+  v32 = 8;
+  _R14 = &unk_BF82360;
+  dword_BF82358 = 0;
+  do
+  {
+    *(_QWORD *)((char *)&unk_BF82360 + v32 - 8) = 0;
+    *(_DWORD *)((char *)&unk_BF82360 + v32) = 0;
+    v32 += 16;
+  }
+  while ( v32 != 2008 );
+  dword_BF82B30 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( mm = 0; mm != 3000; mm += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF82360 + mm + 2008) = 0;
+      *(_DWORD *)((char *)&unk_BF82360 + mm + 2016) = 0;
+      sub_0(a1);
+      v35 = *(_QWORD *)(__readfsqword(0) - 64) == 0;
+      if ( v35 )
+        *(_DWORD *)((char *)&unk_BF82360 + mm + 2020) = 0;
+      *((_BYTE *)&unk_BF82360 + mm + 2024) = 0;
+    }
+  }
+  else if ( v29 )
+  {
+    _RAX = -3000;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+1390h], xmm0 }
+      *((_BYTE *)&unk_BF82360 + _RAX + 5024) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+    v35 = 1;
+  }
+  else
+  {
+    for ( nn = 0; nn != 3000; nn += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF82360 + nn + 2008) = 0;
+      *(_DWORD *)((char *)&unk_BF82360 + nn + 2016) = 0;
+      *((_BYTE *)&unk_BF82360 + nn + 2024) = 0;
+    }
+    v35 = 0;
+  }
+  v38 = 0;
+  dword_BF836F0 = 0;
+  do
+  {
+    *(_QWORD *)((char *)&unk_BF82360 + v38 + 5016) = 0;
+    *(_DWORD *)((char *)&unk_BF82360 + v38 + 5024) = 0;
+    v38 += 16;
+  }
+  while ( v38 != 2000 );
+  dword_BF83EC8 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( i1 = 0; i1 != 3000; i1 += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF82360 + i1 + 7024) = 0;
+      *(_DWORD *)((char *)&unk_BF82360 + i1 + 7032) = 0;
+      sub_0(a1);
+      v40 = *(_QWORD *)(__readfsqword(0) - 64) == 0;
+      if ( v40 )
+        *(_DWORD *)((char *)&unk_BF82360 + i1 + 7036) = 0;
+      *((_BYTE *)&unk_BF82360 + i1 + 7040) = 0;
+    }
+  }
+  else if ( v35 )
+  {
+    _RAX = -3000;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+2728h], xmm0 }
+      *((_BYTE *)&unk_BF82360 + _RAX + 10040) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+    v40 = 1;
+  }
+  else
+  {
+    for ( i2 = 0; i2 != 3000; i2 += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF82360 + i2 + 7024) = 0;
+      *(_DWORD *)((char *)&unk_BF82360 + i2 + 7032) = 0;
+      *((_BYTE *)&unk_BF82360 + i2 + 7040) = 0;
+    }
+    v40 = 0;
+  }
+  _RCX = 4;
+  _R14 = &unk_BF84A90;
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  dword_BF84A88 = 0;
+  do
+  {
+    *(_DWORD *)((char *)&unk_BF84A90 + _RCX - 4) = -1;
+    __asm
+    {
+      vmovups ymmword ptr [rcx+r14+20h], ymm0
+      vmovups ymmword ptr [rcx+r14], ymm0
+      vmovups ymmword ptr [rcx+r14+30h], ymm0
+    }
+    _RCX += 84;
+  }
+  while ( _RCX != 16804 );
+  dword_BF88C30 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( i3 = 0; i3 != 4800; i3 += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF84A90 + i3 + 16808) = 0;
+      *(_DWORD *)((char *)&unk_BF84A90 + i3 + 16816) = 0;
+      sub_0(a1);
+      v47 = *(_QWORD *)(__readfsqword(0) - 64) == 0;
+      if ( v47 )
+        *(_DWORD *)((char *)&unk_BF84A90 + i3 + 16820) = 0;
+      *((_BYTE *)&unk_BF84A90 + i3 + 16824) = 0;
+    }
+  }
+  else if ( v40 )
+  {
+    _RAX = -4800;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+5468h], xmm0 }
+      *((_BYTE *)&unk_BF84A90 + _RAX + 21624) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+    v47 = 1;
+  }
+  else
+  {
+    for ( i4 = 0; i4 != 4800; i4 += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF84A90 + i4 + 16808) = 0;
+      *(_DWORD *)((char *)&unk_BF84A90 + i4 + 16816) = 0;
+      *((_BYTE *)&unk_BF84A90 + i4 + 16824) = 0;
+    }
+    v47 = 0;
+  }
+  dword_BF89EF8 = 0;
+  _RCX = 0;
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  do
+  {
+    *(_DWORD *)((char *)&unk_BF84A90 + _RCX + 21616) = -1;
+    __asm
+    {
+      vmovups ymmword ptr [rcx+r14+5494h], ymm0
+      vmovups ymmword ptr [rcx+r14+5474h], ymm0
+      vmovups ymmword ptr [rcx+r14+54A4h], ymm0
+    }
+    _RCX += 84;
+  }
+  while ( _RCX != 16800 );
+  dword_BF8E0A0 = 0;
+  if ( qword_A3E9C40 )
+  {
+    for ( i5 = 0; i5 != 4800; i5 += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF84A90 + i5 + 38424) = 0;
+      *(_DWORD *)((char *)&unk_BF84A90 + i5 + 38432) = 0;
+      sub_0(a1);
+      if ( !*(_QWORD *)(__readfsqword(0) - 64) )
+        *(_DWORD *)((char *)&unk_BF84A90 + i5 + 38436) = 0;
+      *((_BYTE *)&unk_BF84A90 + i5 + 38440) = 0;
+    }
+  }
+  else if ( v47 )
+  {
+    _RAX = -4800;
+    __asm { vxorps  xmm0, xmm0, xmm0 }
+    do
+    {
+      __asm { vmovups xmmword ptr [rax+r14+0A8D8h], xmm0 }
+      *((_BYTE *)&unk_BF84A90 + _RAX + 43240) = 0;
+      _RAX += 24;
+    }
+    while ( _RAX );
+  }
+  else
+  {
+    for ( i6 = 0; i6 != 4800; i6 += 24 )
+    {
+      *(_QWORD *)((char *)&unk_BF84A90 + i6 + 38424) = 0;
+      *(_DWORD *)((char *)&unk_BF84A90 + i6 + 38432) = 0;
+      *((_BYTE *)&unk_BF84A90 + i6 + 38440) = 0;
+    }
+  }
+  dword_BF8F368 = 0;
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  unk_BF8F478 = 24;
+  qword_BF8F540 = 24;
+  qword_BF8F608 = 24;
+  qword_BF8F660 = 127;
+  qword_BF8F650 = 0;
+  qword_BF8F658 = -1;
+  __asm
+  {
+    vmovups cs:ymmword_BF8F670, ymm0
+    vmovups cs:ymmword_BF8F690, ymm0
+    vmovups cs:ymmword_BF8F6B0, ymm0
+    vmovups cs:ymmword_BF8F6F0, ymm0
+    vmovups cs:ymmword_BF8F6D0, ymm0
+    vmovups cs:ymmword_BF8F710, ymm0
+  }
+  *(_QWORD *)&ymmword_BF8F670.m256_f32[6] = sub_3DF1290;
+  *(_QWORD *)&ymmword_BF8F690.m256_f32[4] = sub_3DF1360;
+  __asm
+  {
+    vmovups cs:ymmword_BF8F730, ymm0
+    vmovups cs:ymmword_BF8F750, ymm0
+    vmovups cs:ymmword_BF8F770, ymm0
+    vmovups cs:ymmword_BF8F7B0, ymm0
+    vmovups cs:ymmword_BF8F790, ymm0
+    vmovups cs:ymmword_BF8F7D0, ymm0
+    vmovups cs:ymmword_BF8F890, ymm0
+    vmovups cs:ymmword_BF8F870, ymm0
+    vmovups cs:ymmword_BF8F850, ymm0
+    vmovups cs:ymmword_BF8F830, ymm0
+    vmovups cs:ymmword_BF8F810, ymm0
+    vmovups cs:ymmword_BF8F7F0, ymm0
+    vmovups cs:ymmword_BF8F950, ymm0
+    vmovups cs:ymmword_BF8F930, ymm0
+    vmovups cs:ymmword_BF8F910, ymm0
+    vmovups cs:ymmword_BF8F8F0, ymm0
+    vmovups cs:ymmword_BF8F8D0, ymm0
+    vmovups cs:ymmword_BF8F8B0, ymm0
+    vmovups cs:ymmword_BF8FA10, ymm0
+    vmovups cs:ymmword_BF8F9F0, ymm0
+    vmovups cs:ymmword_BF8F9D0, ymm0
+    vmovups cs:ymmword_BF8F9B0, ymm0
+    vmovups cs:ymmword_BF8F990, ymm0
+    vmovups cs:ymmword_BF8F970, ymm0
+    vmovups cs:ymmword_BF8FAD0, ymm0
+    vmovups cs:ymmword_BF8FAB0, ymm0
+    vmovups cs:ymmword_BF8FA90, ymm0
+    vmovups cs:ymmword_BF8FA70, ymm0
+    vmovups cs:ymmword_BF8FA50, ymm0
+    vmovups cs:ymmword_BF8FA30, ymm0
+    vmovups cs:ymmword_BF8FB90, ymm0
+    vmovups cs:ymmword_BF8FB70, ymm0
+    vmovups cs:ymmword_BF8FB50, ymm0
+    vmovups cs:ymmword_BF8FB30, ymm0
+    vmovups cs:ymmword_BF8FB10, ymm0
+    vmovups cs:ymmword_BF8FAF0, ymm0
+    vmovups xmm0, cs:xmmword_9AAF5C0
+  }
+  dword_BF8FBB4 = 0;
+  dword_BF8FBB0 = 40000;
+  dword_BFB6CBC = 0;
+  dword_BFDDDC4 = 0;
+  dword_BFDDDD4 = 0;
+  dword_BFDDDD0 = 40000;
+  dword_C004EDC = 0;
+  dword_C02BFE4 = 0;
+  qword_BF8F668 = 0x3E800000000LL;
+  dword_BFB6CB8 = 40000;
+  dword_BFDDDC0 = 2;
+  dword_C004ED8 = 40000;
+  dword_C02BFE0 = 2;
+  *(_QWORD *)&ymmword_BF8F6B0.m256_f32[4] = sub_3DF0FF0;
+  *(_QWORD *)&ymmword_BF8F6F0.m256_f32[4] = sub_38D7570;
+  *(_QWORD *)&ymmword_BF8F730.m256_f32[6] = sub_37C9220;
+  *(_QWORD *)&ymmword_BF8F750.m256_f32[4] = sub_652BE80;
+  *(_QWORD *)&ymmword_BF8F770.m256_f32[4] = sub_37C9470;
+  *(_QWORD *)&ymmword_BF8F7B0.m256_f32[4] = sub_37C9780;
+  *(_QWORD *)&ymmword_BF8F7F0.m256_f32[6] = sub_652BEF0;
+  *(_QWORD *)&ymmword_BF8F810.m256_f32[4] = NullVirtual_ret;
+  *(_QWORD *)&ymmword_BF8F830.m256_f32[4] = sub_652BF20;
+  *(_QWORD *)&ymmword_BF8F870.m256_f32[4] = sub_652BF50;
+  *(_QWORD *)&ymmword_BF8F8B0.m256_f32[6] = sub_3DF1250;
+  *(_QWORD *)&ymmword_BF8F8D0.m256_f32[4] = sub_3DF1270;
+  *(_QWORD *)&ymmword_BF8F8F0.m256_f32[4] = sub_3DF1260;
+  *(_QWORD *)&ymmword_BF8F930.m256_f32[4] = sub_652BF80;
+  __asm { vmovups cs:xmmword_C02C030, xmm0 }
+  *(_QWORD *)&ymmword_BF8F970.m256_f32[6] = sub_2A5920;
+  *(_QWORD *)&ymmword_BF8F990.m256_f32[4] = sub_2A5880;
+  *(_QWORD *)&ymmword_BF8F9B0.m256_f32[4] = sub_2A5360;
+  *(_QWORD *)&ymmword_BF8F9F0.m256_f32[4] = sub_A6B540;
+  *(_QWORD *)&ymmword_BF8FA30.m256_f32[6] = sub_BABD0;
+  *(_QWORD *)&ymmword_BF8FA50.m256_f32[4] = sub_BAEF0;
+  *(_QWORD *)&ymmword_BF8FA70.m256_f32[4] = sub_652BF90;
+  *(_QWORD *)&ymmword_BF8FAB0.m256_f32[4] = sub_BAD50;
+  *(_QWORD *)&ymmword_BF8FAF0.m256_f32[6] = sub_925250;
+  *(_QWORD *)&ymmword_BF8FB10.m256_f32[4] = sub_9252F0;
+  *(_QWORD *)&ymmword_BF8FB30.m256_f32[4] = sub_925280;
+  *(_QWORD *)&ymmword_BF8FB70.m256_f32[4] = sub_925400;
+  *(double *)&_XMM0 = sub_652C120();
+  __asm
+  {
+    vxorps  xmm1, xmm1, xmm1
+    vxorps  xmm0, xmm0, xmm0
+  }
+  qword_C02EFC0 = (__int64)&unk_A1BCEE0;
+  qword_C02EFE0 = 127;
+  qword_C02EFD0 = 0;
+  qword_C02EFD8 = -1;
+  qword_C02EFE8 = 0x3E800000000LL;
+  __asm { vmovups cs:ymmword_C02EFF0, ymm1 }
+  RetailRow180StructuredDefaultBufferLegacySlot = 0;
+  qword_C02F040 = 127;
+  qword_C02F030 = 0;
+  qword_C02F038 = -1;
+  qword_C02F048 = 0x3E800000000LL;
+  __asm
+  {
+    vmovups cs:xmmword_C02F050, xmm0
+    vmovups cs:xmmword_C02F060, xmm0
+  }
+  qword_C02F080 = 127;
+  qword_C02F070 = 0;
+  qword_C02F078 = -1;
+  qword_C02F088 = 0x3E800000000LL;
+  qword_C02F0A0 = 127;
+  qword_C02F090 = 0;
+  qword_C02F098 = -1;
+  __asm
+  {
+    vmovups cs:ymmword_C02F0B0, ymm1
+    vmovups cs:ymmword_C02F0B0+10h, ymm1
+  }
+  qword_C02F0A8 = 0x3E800000000LL;
+  dword_C02F0E0 = 0x80000000;
+  *(double *)&_XMM0 = sub_3F68510(*(double *)&_XMM0, *(double *)&_XMM1);
+  __asm
+  {
+    vxorps  xmm0, xmm0, xmm0
+    vmovups cs:ymmword_C02F118, ymm0
+    vmovups cs:ymmword_C02F0F8, ymm0
+    vxorps  xmm0, xmm0, xmm0
+    vxorps  xmm1, xmm1, xmm1
+    vmovups cs:xmmword_C02F150, xmm0
+    vmovups cs:xmmword_C02F160, xmm0
+    vmovups cs:xmmword_C02F170, xmm0
+  }
+  qword_C02F190 = 127;
+  qword_C02F180 = 0;
+  qword_C02F188 = -1;
+  qword_C02F198 = 0x3E800000000LL;
+  qword_C02F1B0 = 127;
+  qword_C02F1A0 = 0;
+  qword_C02F1A8 = -1;
+  qword_C02F1B8 = 0x3E800000000LL;
+  qword_C02F1D0 = 127;
+  qword_C02F1C0 = 0;
+  qword_C02F1C8 = -1;
+  qword_C02F1D8 = 0x3E800000000LL;
+  qword_D65BF50 = 0;
+  qword_C02F1F0 = 127;
+  qword_C02F1E0 = 0;
+  qword_C02F1E8 = -1;
+  __asm { vmovups cs:ymmword_C62BA00, ymm1 }
+  qword_C02F1F8 = 0x3E800000000LL;
+  __asm
+  {
+    vmovups cs:xmmword_C02F200, xmm0
+    vmovups cs:xmmword_C59FDC0, xmm0
+    vmovups cs:ymmword_C62BA00+10h, ymm1
+  }
+  qword_C02F220 = 127;
+  qword_C02F210 = 0;
+  qword_C02F218 = -1;
+  qword_C02F228 = 0x3E800000000LL;
+  __asm { vmovups cs:xmmword_C02F230, xmm0 }
+  *(double *)&_XMM0 = sub_652C190(*(double *)&_XMM0, *(double *)&_XMM1);
+  qword_C032224 = 0;
+  qword_C0322A4 = 0;
+  qword_C032324 = 0;
+  qword_C0323A4 = 0;
+  qword_C032424 = 0;
+  __asm
+  {
+    vxorps  xmm0, xmm0, xmm0
+    vmovups cs:RetailFrameBitZeroConstantSource, ymm0; RetailFrameBitZeroConstantSource. Index-zero 0x80-byte live CPU range retained under semantic 0x046D.
+    vmovups cs:ymmword_C0321D0, ymm0
+    vmovups cs:ymmword_C032230, ymm0
+    vmovups cs:ymmword_C032250, ymm0
+    vmovups cs:ymmword_C0322B0, ymm0
+    vmovups cs:ymmword_C0322D0, ymm0
+    vmovups cs:ymmword_C032330, ymm0
+    vmovups cs:ymmword_C032350, ymm0
+    vmovups cs:ymmword_C0323D0, ymm0
+    vmovups cs:ymmword_C0323B0, ymm0
+  }
+  *(double *)&_XMM0 = plt_memset_8f67830(&RetailFrameCameraProjectionConstants, 0, 1700);
+  sub_652C200(&g_ambientCameraConstantPool, *(double *)&_XMM0);
+  sub_652C200(&unk_C03343C, *(double *)&_XMM0);
+  sub_652C200(&unk_C033C38, *(double *)&_XMM0);
+  sub_652C200(&unk_C034434, *(double *)&_XMM0);
+  sub_652C200(&unk_C034C30, *(double *)&_XMM0);
+  *(double *)&_XMM0 = plt_memset_8f67830(&RetailPostDefaultCpuTableTail, 0, 448);
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  __asm
+  {
+    vmovups cs:ymmword_C036040, ymm0
+    vmovups cs:ymmword_C036060, ymm0
+    vmovups cs:ymmword_C036080, ymm0
+    vmovups cs:ymmword_C0360A0, ymm0
+    vmovups cs:ymmword_C0360C0, ymm0
+    vmovups cs:ymmword_C0360E0, ymm0
+  }
+  plt_memset_8f67830(&unk_C035600, 0, 640);
+  plt_memset_8f67830(&unk_C035890, 0, 640);
+  plt_memset_8f67830(&unk_C035B20, 0, 640);
+  *(double *)&_XMM0 = plt_memset_8f67830(&unk_C035DB0, 0, 640);
+  __asm
+  {
+    vxorps  xmm0, xmm0, xmm0
+    vmovups cs:RetailFrameLateSemanticConstantSource+10h, ymm0; r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:5185 (0x0c04_66e0 PE RVA)
+    vmovups cs:RetailFrameLateSemanticConstantSource, ymm0; r108 [symtab] symtab: skylinevice-arena-host/src/startup_output.rs:5185 (0x0c04_66e0 PE RVA)
+    vmovups cs:ymmword_C036724+10h, ymm0
+    vmovups cs:ymmword_C036724, ymm0
+    vmovups cs:ymmword_C036768+10h, ymm0
+    vmovups cs:ymmword_C036768, ymm0
+    vmovups cs:ymmword_C0367AC+10h, ymm0
+    vmovups cs:ymmword_C0367AC, ymm0
+    vmovups cs:ymmword_C0367F0+10h, ymm0
+    vmovups cs:RetailCameraProjectionParameterRows, ymm0; RetailCameraProjectionParameterRows. Stock 0x120-byte rows selected by the sum of camera selectors. Full-depth captured row zero changing across stock regular activation and retained the resulting row per recording.
+    vmovups cs:ymmword_C036160, ymm0
+    vmovups cs:ymmword_C036180, ymm0
+    vmovups cs:ymmword_C036204, ymm0
+    vmovups cs:ymmword_C0361A4, ymm0
+    vmovups cs:ymmword_C0361C4, ymm0
+    vmovups cs:ymmword_C0361E4, ymm0
+    vmovups cs:ymmword_C036204+0Ch, ymm0
+    vmovups cs:ymmword_C036260, ymm0
+    vmovups cs:ymmword_C036280, ymm0
+    vmovups cs:ymmword_C0362A0, ymm0
+    vmovups cs:ymmword_C036324, ymm0
+    vmovups cs:ymmword_C0362C4, ymm0
+    vmovups cs:ymmword_C0362E4, ymm0
+    vmovups cs:ymmword_C036304, ymm0
+    vmovups cs:ymmword_C036324+0Ch, ymm0
+    vmovups cs:ymmword_C0363C0, ymm0
+    vmovups cs:ymmword_C0363A0, ymm0
+    vmovups cs:ymmword_C036380, ymm0
+    vmovups cs:ymmword_C036444+0Ch, ymm0
+    vmovups cs:ymmword_C036444, ymm0
+    vmovups cs:ymmword_C036424, ymm0
+    vmovups cs:ymmword_C036404, ymm0
+    vmovups cs:ymmword_C0363E4, ymm0
+    vmovups cs:ymmword_C0364A0, ymm0
+    vmovups cs:ymmword_C0364C0, ymm0
+    vmovups cs:ymmword_C0364E0, ymm0
+    vmovups cs:ymmword_C036564, ymm0
+    vmovups cs:ymmword_C036504, ymm0
+    vmovups cs:ymmword_C036524, ymm0
+    vmovups cs:ymmword_C036544, ymm0
+    vmovups cs:ymmword_C036564+0Ch, ymm0
+    vmovups cs:ymmword_C0365C0, ymm0
+    vmovups cs:ymmword_C0365E0, ymm0
+    vmovups cs:ymmword_C036600, ymm0
+    vmovups cs:ymmword_C036684, ymm0
+    vmovups cs:ymmword_C036624, ymm0
+    vmovups cs:ymmword_C036644, ymm0
+    vmovups cs:ymmword_C036664, ymm0
+    vmovups cs:ymmword_C036684+0Ch, ymm0
+    vmovups cs:ymmword_C0367F0, ymm0
+    vxorps  xmm0, xmm0, xmm0
+  }
+  dword_C036998 = 0x80000000;
+  dword_C03699C = 0x80000000;
+  __asm { vmovups cs:xmmword_C0369A0, xmm0 }
+  v66 = (_QWORD *)RetailTlsAllocatorAllocate(8, 8);
+  *((_QWORD *)&xmmword_C0369A0 + 1) = v66;
+  if ( !v66 )
+  {
+    __asm { int     41h; (NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI) }
+    v66 = *((_QWORD **)&xmmword_C0369A0 + 1);
+  }
+  __asm { vxorps  xmm0, xmm0, xmm0 }
+  LODWORD(xmmword_C0369A0) = 1;
+  *v66 = 0x682239AA6044D0FALL;
+  DWORD1(xmmword_C0369A0) = 1;
+  __asm { vmovups cs:xmmword_C0369B0, xmm0 }
+  _RAX = RetailTlsAllocatorAllocate(56, 8);
+  *((_QWORD *)&xmmword_C0369B0 + 1) = _RAX;
+  if ( !_RAX )
+  {
+    __asm { int     41h; (NOT a vector!) FIXED DISK PARAMS (XT,AT,XT2,XT286,PS except ESDI) }
+    _RAX = *((_QWORD *)&xmmword_C0369B0 + 1);
+  }
+  __asm { vmovups ymm0, cs:ymmword_9E1F2D8+18h }
+  __asm
+  {
+    vmovups ymm4, cs:ymmword_9C87E20
+    vmovups ymm3, cs:ymmword_9C8AF80
+    vmovsd  xmm2, cs:qword_9AC1040
+    vmovups xmm1, cs:xmmword_9AADC10
+  }
+  LODWORD(xmmword_C0369B0) = 7;
+  __asm
+  {
+    vmovups ymmword ptr [rax+18h], ymm0
+    vmovups ymm0, cs:ymmword_9E1F2D8
+    vmovups ymmword ptr [rax], ymm0
+    vmovups xmm0, cs:xmmword_9AB5DE0
+  }
+  DWORD1(xmmword_C0369B0) = 7;
+  dword_C036A40 = 0xFFFFFFF;
+  qword_C036C50 = 0x23E4CCCCDLL;
+  dword_C036C58 = 20;
+  __asm
+  {
+    vmovups cs:xmmword_C036C5C, xmm0
+    vmovsd  xmm0, cs:qword_9AB4B80
+    vmovsd  cs:qword_C036C6C, xmm0
+    vxorps  xmm0, xmm0, xmm0
+    vmovups cs:xmmword_C036C74, xmm0
+  }
+  dword_C036C84 = 0;
+  __asm
+  {
+    vmovups cs:ymmword_C036CA0, ymm4
+    vmovups cs:ymmword_C036CC0, ymm3
+    vmovsd  cs:qword_C036CE0, xmm2
+    vmovups cs:xmmword_C036C90, xmm1
+  }
+  return plt_memset_8f67830(&unk_C036CF0, 0, 49152);
+}
+
+===== d:0654C590
+function 0654C590..0654D064 RetailFullReadyCameraProjectionCallback
+// rmap r63: rmap[sweep-60|inferred] render.phase: Run renderer camera projection callback (evidence: 0654DB62 publishes pointer during full FXDB readiness path; direct 0654C603>011DF080; data 0654C611>0A3E9C98, 0654C640>0E6B6F90; ELF FDE 09684AB8, IDA end 0654D064; [0654C590,0654D064); 472 decoded instructions)
+__int64 __fastcall RetailFullReadyCameraProjectionCallback(
+        __int64 a1,
+        __m128 _XMM0,
+        double a3,
+        __m128 _XMM2,
+        __m128 _XMM3)
+{
+  __int16 v5; // ax
+  unsigned __int64 v6; // rcx
+  int v7; // eax
+  __int64 v8; // rcx
+  __int64 v12; // rax
+  __int64 v13; // rax
+  __int64 v14; // rbx
+  __int64 v15; // rax
+  int v16; // ebx
+  int v18; // eax
+  bool v21; // zf
+  int v22; // r14d
+  int v25; // r14d
+  __int64 result; // rax
+  __int64 v28; // rcx
+  __int64 v29; // rdx
+  __int64 v30; // r13
+  __int64 v31; // rsi
+  __int64 v35; // rax
+  __int64 v36; // rax
+  __int64 v39; // rcx
+  __int64 v40; // rax
+  int v41; // eax
+  __int64 v42; // rax
+  __int64 v43; // rax
+  __int64 v44; // rcx
+  __int64 v45; // rcx
+  __int64 v46; // rcx
+  unsigned __int64 v47; // rax
+  int v51; // ebx
+  unsigned __int64 v52; // r14
+  __int64 v53; // rbx
+  __int64 v54; // rcx
+  __int64 v55; // rcx
+  unsigned __int64 v56; // r14
+  int v57; // r15d
+  __int64 v58; // rbx
+  __int64 v59; // rbx
+  __int64 v60; // rax
+  unsigned __int64 v61; // r14
+  __int64 v62; // rbx
+  __int64 v63; // rax
+  __int64 v64; // rax
+  int v81; // [rsp+20h] [rbp-88h]
+  int v82; // [rsp+20h] [rbp-88h]
+  int v83; // [rsp+20h] [rbp-88h]
+  int v84; // [rsp+20h] [rbp-88h]
+  int v85; // [rsp+20h] [rbp-88h]
+  unsigned __int64 v86; // [rsp+28h] [rbp-80h]
+  unsigned __int64 v87; // [rsp+28h] [rbp-80h]
+
+  if ( !*(_BYTE *)(__readfsqword(0) - 4289) )
+  {
+    v47 = __readfsqword(0);
+    *(_BYTE *)(v47 - 4496) &= ~1u;
+    *(_BYTE *)(v47 - 4289) = 1;
+  }
+  v5 = *(_WORD *)(__readfsqword(0) - 4496);
+  if ( (v5 & 1) != 0 && (v5 & 0x20) == 0 )
+  {
+    v6 = __readfsqword(0);
+    if ( *(_DWORD *)(v6 + ((32 * (unsigned __int8)*(_DWORD *)(v6 - 4492)) & 0x20 ^ 0x30LL) - 4480) )
+      *(_WORD *)(__readfsqword(0) - 4496) = v5 | 0x20;
+  }
+  sub_11DF080(a1);
+  if ( a1 )
+  {
+    if ( qword_A3E9C98 )
+    {
+      sub_0(a1);
+      if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+        goto LABEL_11;
+      sub_0(a1);
+      v7 = *(_DWORD *)(__readfsqword(0) - 240);
+    }
+    else
+    {
+      v7 = *(_DWORD *)(__readfsqword(0) - 240);
+      if ( (v7 & 6) != 0 )
+        goto LABEL_11;
+    }
+    v8 = 88;
+    if ( (v7 & 0x20) == 0 )
+    {
+LABEL_12:
+      _RAX = *(int *)((char *)&g_retailBootstrapSchedulerThreadRecord + v8);
+      _RCX = &unk_DCC8350;
+      _RAX *= 1840;
+      __asm
+      {
+        vmovups xmm0, xmmword ptr [rax+rcx+0F0h]
+        vsubps  xmm2, xmm0, xmmword ptr [rbx+0F0h]
+      }
+      goto LABEL_13;
+    }
+LABEL_11:
+    v8 = 92;
+    goto LABEL_12;
+  }
+  __asm { vxorps  xmm2, xmm2, xmm2 }
+LABEL_13:
+  if ( RetailPostCameraFirstWeakCell )
+  {
+    __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+    sub_0(a1);
+    __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+  }
+  if ( !*(_BYTE *)(__readfsqword(0) - 1016) )
+  {
+    __asm { vbroadcastss ymm3, cs:dword_9C7E33C }
+    v28 = ThirdFinishWeakCell;
+    v29 = RetailFrameConstantsWeakCell;
+    v30 = RetailPostCameraFirstWeakCell;
+    v31 = RetailPostCameraSecondWeakCell;
+    __asm { vshufpd xmm1, xmm2, xmm2, 1 }
+    _R14 = 92;
+    _R15 = &RetailCameraProjectionParameterRows;
+    while ( v28 )
+    {
+      __asm
+      {
+        vmovaps [rsp+0A8h+var_98], xmm2
+        vmovapd [rsp+0A8h+var_78], xmm1
+        vmovaps [rsp+0A8h+var_68], ymm3
+      }
+      sub_0(a1);
+      __asm
+      {
+        vmovaps ymm3, [rsp+0A8h+var_68]
+        vmovapd xmm1, [rsp+0A8h+var_78]
+        vmovaps xmm2, [rsp+0A8h+var_98]
+      }
+      v31 = RetailPostCameraSecondWeakCell;
+      v29 = RetailFrameConstantsWeakCell;
+      v28 = ThirdFinishWeakCell;
+      if ( *(_QWORD *)(__readfsqword(0) - 40) )
+      {
+        sub_0(a1);
+        __asm
+        {
+          vmovaps ymm3, [rsp+0A8h+var_68]
+          vmovapd xmm1, [rsp+0A8h+var_78]
+          vmovaps xmm2, [rsp+0A8h+var_98]
+        }
+        v31 = RetailPostCameraSecondWeakCell;
+        v29 = RetailFrameConstantsWeakCell;
+        v28 = ThirdFinishWeakCell;
+        v35 = *(_QWORD *)(__readfsqword(0) - 40);
+LABEL_45:
+        *(_QWORD *)(v35 + 32) |= 0x10000000000uLL;
+      }
+LABEL_46:
+      if ( v29 )
+      {
+        __asm
+        {
+          vmovaps [rsp+0A8h+var_98], xmm2
+          vmovapd [rsp+0A8h+var_78], xmm1
+          vmovaps [rsp+0A8h+var_68], ymm3
+        }
+        sub_0(a1);
+        __asm
+        {
+          vmovaps ymm3, [rsp+0A8h+var_68]
+          vmovapd xmm1, [rsp+0A8h+var_78]
+          vmovaps xmm2, [rsp+0A8h+var_98]
+        }
+        v31 = RetailPostCameraSecondWeakCell;
+        v29 = RetailFrameConstantsWeakCell;
+        v28 = ThirdFinishWeakCell;
+        if ( !*(_QWORD *)(__readfsqword(0) - 1008) )
+          goto LABEL_48;
+        sub_0(a1);
+        __asm
+        {
+          vmovaps ymm3, [rsp+0A8h+var_68]
+          vmovapd xmm1, [rsp+0A8h+var_78]
+          vmovaps xmm2, [rsp+0A8h+var_98]
+        }
+        v31 = RetailPostCameraSecondWeakCell;
+        v29 = RetailFrameConstantsWeakCell;
+        v28 = ThirdFinishWeakCell;
+        v36 = *(_QWORD *)(__readfsqword(0) - 1008);
+      }
+      else
+      {
+        v36 = *(_QWORD *)(__readfsqword(0) - 1008);
+        if ( !v36 )
+          goto LABEL_48;
+      }
+      *(_QWORD *)(v36 + 32) |= 0x10000000000uLL;
+LABEL_48:
+      if ( v30 )
+      {
+        __asm
+        {
+          vmovaps [rsp+0A8h+var_98], xmm2
+          vmovapd [rsp+0A8h+var_78], xmm1
+          vmovaps [rsp+0A8h+var_68], ymm3
+        }
+        sub_0(a1);
+        __asm
+        {
+          vmovaps ymm3, [rsp+0A8h+var_68]
+          vmovapd xmm1, [rsp+0A8h+var_78]
+          vmovaps xmm2, [rsp+0A8h+var_98]
+        }
+        v31 = RetailPostCameraSecondWeakCell;
+        v29 = RetailFrameConstantsWeakCell;
+        v28 = ThirdFinishWeakCell;
+      }
+      result = *(unsigned __int8 *)(__readfsqword(0) - 1016);
+      if ( result == 1 )
+      {
+        __asm
+        {
+          vmovaps [rsp+0A8h+var_68], ymm3
+          vmovapd [rsp+0A8h+var_78], xmm1
+          vmovaps [rsp+0A8h+var_98], xmm2
+        }
+        if ( v31 )
+        {
+          sub_0(a1);
+          v81 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+          if ( v30 )
+          {
+            sub_0(a1);
+            v86 = __readfsqword(0);
+            v39 = (unsigned int)*(unsigned __int8 *)(v86 - 1016) + v81;
+            BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v39]) |= 8u;
+            sub_0(a1);
+            v82 = *(unsigned __int8 *)(v86 - 324);
+            sub_0(a1);
+            v40 = v82 + (unsigned int)*(unsigned __int8 *)(v86 - 1016);
+            BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v40 + 5]) |= 8u;
+            sub_0(a1);
+            v41 = *(unsigned __int8 *)(v86 - 324);
+            goto LABEL_64;
+          }
+          v87 = __readfsqword(0);
+          v44 = (unsigned int)*(unsigned __int8 *)(v87 - 1016) + v81;
+          BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v44]) |= 8u;
+          sub_0(a1);
+          v45 = *(unsigned __int8 *)(v87 - 324) + (unsigned int)*(unsigned __int8 *)(v87 - 1016);
+          BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v45 + 5]) |= 8u;
+          sub_0(a1);
+          result = *(unsigned __int8 *)(v87 - 324);
+          v46 = (unsigned int)result + *(unsigned __int8 *)(v87 - 1016);
+          *((_BYTE *)&RetailFrameDirtyPhaseMasks + 4 * v46 + 41) |= 8u;
+        }
+        else
+        {
+          if ( v30 )
+          {
+            v86 = __readfsqword(0);
+            v83 = *(unsigned __int8 *)(v86 - 324);
+            sub_0(a1);
+            v42 = v83 + (unsigned int)*(unsigned __int8 *)(v86 - 1016);
+            BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v42]) |= 8u;
+            v84 = *(unsigned __int8 *)(v86 - 324);
+            sub_0(a1);
+            v43 = v84 + (unsigned int)*(unsigned __int8 *)(v86 - 1016);
+            BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v43 + 5]) |= 8u;
+            v41 = *(unsigned __int8 *)(v86 - 324);
+LABEL_64:
+            v85 = v41;
+            sub_0(a1);
+            result = v85 + (unsigned int)*(unsigned __int8 *)(v86 - 1016);
+          }
+          else
+          {
+            result = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 324) + 1;
+            BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[result]) |= 8u;
+            BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[result + 5]) |= 8u;
+          }
+          *((_BYTE *)&RetailFrameDirtyPhaseMasks + 4 * result + 41) |= 8u;
+        }
+        __asm
+        {
+          vmovaps xmm2, [rsp+0A8h+var_98]
+          vmovapd xmm1, [rsp+0A8h+var_78]
+          vmovaps ymm3, [rsp+0A8h+var_68]
+        }
+        v28 = ThirdFinishWeakCell;
+        v29 = RetailFrameConstantsWeakCell;
+        v31 = RetailPostCameraSecondWeakCell;
+        goto LABEL_52;
+      }
+      __asm
+      {
+        vorps   ymm0, ymm3, cs:RetailFrameDirtyPhaseMasks; +0x10 (0xc036a10): RetailPostDefaultCpuContextTableValue. Retained original CPU transform returned with 0x1FFF across the captured indexed table.
+        vmovups cs:RetailFrameDirtyPhaseMasks, ymm0; +0x10 (0xc036a10): RetailPostDefaultCpuContextTableValue. Retained original CPU transform returned with 0x1FFF across the captured indexed table.
+        vorps   xmm0, xmm3, cs:xmmword_C036A20
+        vmovups cs:xmmword_C036A20, xmm0
+      }
+      qword_C036A30 |= 0x80000000800uLL;
+      BYTE1(dword_C036A38) |= 8u;
+LABEL_52:
+      __asm
+      {
+        vmovlps qword ptr [r14+r15-8], xmm2
+        vmovss  dword ptr [r14+r15], xmm1
+      }
+      _R14 += 288;
+      if ( _R14 == 1532 )
+        return result;
+    }
+    v35 = *(_QWORD *)(__readfsqword(0) - 40);
+    if ( !v35 )
+      goto LABEL_46;
+    goto LABEL_45;
+  }
+  if ( !ThirdFinishWeakCell )
+  {
+    v12 = *(_QWORD *)(__readfsqword(0) - 40);
+    if ( !v12 )
+      goto LABEL_19;
+    goto LABEL_18;
+  }
+  __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+  sub_0(a1);
+  __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+  if ( *(_QWORD *)(__readfsqword(0) - 40) )
+  {
+    sub_0(a1);
+    __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+    v12 = *(_QWORD *)(__readfsqword(0) - 40);
+LABEL_18:
+    *(_QWORD *)(v12 + 32) |= 0x10000000000uLL;
+  }
+LABEL_19:
+  if ( RetailFrameConstantsWeakCell )
+  {
+    __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+    sub_0(a1);
+    __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+    if ( !*(_QWORD *)(__readfsqword(0) - 1008) )
+      goto LABEL_22;
+    sub_0(a1);
+    __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+    v13 = *(_QWORD *)(__readfsqword(0) - 1008);
+    goto LABEL_21;
+  }
+  v13 = *(_QWORD *)(__readfsqword(0) - 1008);
+  if ( v13 )
+LABEL_21:
+    *(_QWORD *)(v13 + 32) |= 0x10000000000uLL;
+LABEL_22:
+  if ( RetailPostCameraFirstWeakCell )
+  {
+    __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+    sub_0(a1);
+    __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+  }
+  if ( *(_BYTE *)(__readfsqword(0) - 1016) == 1 )
+  {
+    if ( RetailPostCameraSecondWeakCell )
+    {
+      __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+      sub_0(a1);
+      v51 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+      {
+        sub_0(a1);
+        v61 = __readfsqword(0);
+        v62 = (unsigned int)*(unsigned __int8 *)(v61 - 1016) + v51;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v62]) |= 8u;
+        sub_0(a1);
+        LODWORD(v62) = *(unsigned __int8 *)(v61 - 324);
+        sub_0(a1);
+        v63 = (unsigned int)v62 + *(unsigned __int8 *)(v61 - 1016);
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v63 + 5]) |= 8u;
+        sub_0(a1);
+        LODWORD(v62) = *(unsigned __int8 *)(v61 - 324);
+        sub_0(a1);
+        __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+        v64 = (unsigned int)v62 + *(unsigned __int8 *)(v61 - 1016);
+        *((_BYTE *)&RetailFrameDirtyPhaseMasks + 4 * v64 + 41) |= 8u;
+      }
+      else
+      {
+        v52 = __readfsqword(0);
+        v53 = (unsigned int)*(unsigned __int8 *)(v52 - 1016) + v51;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v53]) |= 8u;
+        sub_0(a1);
+        v54 = *(unsigned __int8 *)(v52 - 324) + (unsigned int)*(unsigned __int8 *)(v52 - 1016);
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v54 + 5]) |= 8u;
+        sub_0(a1);
+        __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+        v55 = *(unsigned __int8 *)(v52 - 324) + (unsigned int)*(unsigned __int8 *)(v52 - 1016);
+        *((_BYTE *)&RetailFrameDirtyPhaseMasks + 4 * v55 + 41) |= 8u;
+      }
+    }
+    else
+    {
+      v14 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+      {
+        __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+        sub_0(a1);
+        v56 = __readfsqword(0);
+        v57 = *(unsigned __int8 *)(v56 - 324);
+        v58 = *(unsigned __int8 *)(v56 - 1016) + (unsigned int)v14;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v58]) |= 8u;
+        sub_0(a1);
+        v59 = *(unsigned __int8 *)(v56 - 324);
+        v60 = v57 + (unsigned int)*(unsigned __int8 *)(v56 - 1016);
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v60 + 5]) |= 8u;
+        sub_0(a1);
+        __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+        v15 = v59 + *(unsigned __int8 *)(v56 - 1016);
+      }
+      else
+      {
+        v15 = v14 + 1;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v15]) |= 8u;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v15 + 5]) |= 8u;
+      }
+      *((_BYTE *)&RetailFrameDirtyPhaseMasks + 4 * v15 + 41) |= 8u;
+    }
+  }
+  else
+  {
+    __asm
+    {
+      vbroadcastss ymm0, cs:dword_9C7E33C
+      vorps   ymm1, ymm0, cs:RetailFrameDirtyPhaseMasks; +0x10 (0xc036a10): RetailPostDefaultCpuContextTableValue. Retained original CPU transform returned with 0x1FFF across the captured indexed table.
+    }
+    __asm
+    {
+      vmovups cs:RetailFrameDirtyPhaseMasks, ymm1; +0x10 (0xc036a10): RetailPostDefaultCpuContextTableValue. Retained original CPU transform returned with 0x1FFF across the captured indexed table.
+      vorps   xmm0, xmm0, cs:xmmword_C036A20
+      vmovups cs:xmmword_C036A20, xmm0
+    }
+    qword_C036A30 |= 0x80000000800uLL;
+    BYTE1(dword_C036A38) |= 8u;
+  }
+  if ( RetailPostCameraSecondWeakCell )
+  {
+    __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+    sub_0(a1);
+    __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+  }
+  v16 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+  if ( RetailPostCameraFirstWeakCell )
+  {
+    __asm { vmovaps [rsp+0A8h+var_98], xmm2 }
+    sub_0(a1);
+    __asm { vmovaps xmm2, [rsp+0A8h+var_98] }
+  }
+  __asm { vmovshdup xmm0, xmm2 }
+  v18 = v16 + *(unsigned __int8 *)(__readfsqword(0) - 1016);
+  _RBX = &RetailCameraProjectionParameterRows;
+  _RAX = (unsigned int)(288 * v18);
+  v21 = RetailPostCameraSecondWeakCell == 0;
+  __asm { vmovss  dword ptr [rax+rbx+54h], xmm2 }
+  if ( !v21 )
+  {
+    __asm
+    {
+      vmovaps [rsp+0A8h+var_98], xmm2
+      vmovaps [rsp+0A8h+var_78], xmm0
+    }
+    sub_0(a1);
+    __asm
+    {
+      vmovaps xmm0, [rsp+0A8h+var_78]
+      vmovaps xmm2, [rsp+0A8h+var_98]
+    }
+  }
+  v22 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+  if ( RetailPostCameraFirstWeakCell )
+  {
+    __asm
+    {
+      vmovaps [rsp+0A8h+var_98], xmm2
+      vmovaps [rsp+0A8h+var_78], xmm0
+    }
+    sub_0(a1);
+    __asm
+    {
+      vmovaps xmm0, [rsp+0A8h+var_78]
+      vmovaps xmm2, [rsp+0A8h+var_98]
+    }
+  }
+  _RAX = 288 * (v22 + (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016));
+  v21 = RetailPostCameraSecondWeakCell == 0;
+  __asm
+  {
+    vmovss  dword ptr [rax+rbx+58h], xmm0
+    vshufpd xmm0, xmm2, xmm2, 1
+  }
+  if ( !v21 )
+  {
+    __asm { vmovapd [rsp+0A8h+var_98], xmm0 }
+    sub_0(a1);
+    __asm { vmovapd xmm0, [rsp+0A8h+var_98] }
+  }
+  v25 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+  if ( RetailPostCameraFirstWeakCell )
+  {
+    __asm { vmovapd [rsp+0A8h+var_98], xmm0 }
+    sub_0(a1);
+    __asm { vmovapd xmm0, [rsp+0A8h+var_98] }
+  }
+  result = 288 * (v25 + (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016));
+  __asm { vmovss  dword ptr [rax+rbx+5Ch], xmm0 }
+  return result;
+}
+
+===== d:065492A0
+function 065492A0..0654ABD9 sub_65492A0
+// rmap r63: rmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 065493F8 RW/pointee_indexed 0E3BED98)
+// rmap[sweep-60|inferred] grcore.context: Read three immediate resource roots for later bind (evidence: 06549C04/06549D86/06549F23 named root access sites; direct 0654A3D2>08534640, 0654AAED>01315870; data 065492BA>0A3E9CD8, 065492D4>0A3E9CD0; ELF FDE 09684A38, IDA end 0654ABD9; [065492A0,0654ABD9); 1361 decoded instructio)
+void __fastcall sub_65492A0(unsigned __int64 a1)
+{
+  unsigned __int64 v1; // rbx
+  int v2; // r14d
+  int v3; // r14d
+  int v4; // r12d
+  char v5; // r12
+  __int64 v6; // r13
+  __int64 v7; // rax
+  unsigned __int64 v8; // rdx
+  __int64 v9; // rcx
+  __int64 v10; // rax
+  bool v11; // zf
+  int v12; // r14d
+  __int64 v13; // r14
+  int v14; // r14d
+  char v15; // r13
+  __int64 v16; // r12
+  __int64 v17; // rax
+  unsigned __int64 v18; // rdx
+  __int64 v19; // rcx
+  __int64 v20; // rax
+  int v21; // r14d
+  __int64 v22; // r14
+  int v23; // r14d
+  char v24; // r13
+  __int64 v25; // r12
+  __int64 v26; // rax
+  unsigned __int64 v27; // rdx
+  __int64 v28; // rcx
+  __int64 v29; // rax
+  int v30; // r14d
+  __int64 v31; // r14
+  int v32; // r14d
+  char v33; // r13
+  __int64 v34; // r12
+  __int64 v35; // rax
+  unsigned __int64 v36; // rdx
+  __int64 v37; // rcx
+  __int64 v38; // rax
+  int v39; // r14d
+  __int64 v40; // r14
+  int v41; // r14d
+  char v42; // r13
+  __int64 v43; // r12
+  __int64 v44; // rax
+  unsigned __int64 v45; // rdx
+  __int64 v46; // rcx
+  __int64 v47; // rax
+  int v48; // r14d
+  __int64 v49; // r14
+  int v50; // r14d
+  char v51; // r13
+  __int64 v52; // r12
+  __int64 v53; // rax
+  unsigned __int64 v54; // rdx
+  __int64 v55; // rcx
+  __int64 v56; // rax
+  int v57; // r14d
+  __int64 v58; // r14
+  __int64 v59; // r14
+  __int64 v60; // r12
+  int v61; // r13d
+  char v62; // r13
+  __int64 v63; // rax
+  __int64 v64; // r12
+  char *v65; // r14
+  __int64 v66; // rax
+  unsigned __int64 v67; // rdx
+  __int64 v68; // rcx
+  __int64 v69; // rax
+  int v70; // r14d
+  __int64 v71; // r14
+  int v72; // r14d
+  __int64 v73; // r14
+  int v74; // r12d
+  int *v75; // rax
+  unsigned int v76; // eax
+  unsigned int v77; // ecx
+  unsigned __int64 v78; // rsi
+  __int64 v79; // rcx
+  __int64 v80; // rdx
+  char v81; // al
+  __int64 v82; // r13
+  __int64 v83; // rax
+  unsigned __int64 v84; // rdx
+  __int64 v85; // rcx
+  __int64 v86; // rax
+  int v87; // r14d
+  __int64 v88; // r14
+  int v89; // r14d
+  __int64 v90; // r14
+  int v91; // r12d
+  int *v92; // rax
+  unsigned int v93; // eax
+  unsigned int v94; // ecx
+  unsigned __int64 v95; // rsi
+  __int64 v96; // rax
+  unsigned __int16 v97; // cx
+  __int64 v98; // rax
+  __int64 v99; // r13
+  __int64 v100; // rax
+  unsigned __int64 v101; // rdx
+  __int64 v102; // rcx
+  __int64 v103; // rax
+  int v104; // r14d
+  __int64 v105; // r14
+  int v106; // r14d
+  __int64 v107; // r14
+  int v108; // r12d
+  int *v109; // rax
+  __int64 v110; // rcx
+  int v111; // r8d
+  int v112; // r8d
+  unsigned int v113; // eax
+  unsigned int v114; // ecx
+  unsigned __int64 v115; // rsi
+  __int64 v116; // rcx
+  __int64 v117; // rdx
+  char v118; // al
+  __int64 v119; // r13
+  __int64 v120; // rax
+  unsigned __int64 v121; // rdx
+  __int64 v122; // rcx
+  __int64 v123; // rax
+  int v124; // r14d
+  __int64 v125; // r14
+  int v126; // r14d
+  char v127; // r14
+  __int64 v128; // r13
+  char *v129; // r12
+  __int64 v130; // rax
+  unsigned __int64 v131; // rdx
+  __int64 v132; // rcx
+  __int64 v133; // rax
+  int v134; // ebx
+  int v135; // eax
+  __int64 v136; // rcx
+  int v137; // edi
+  __int64 v138; // rcx
+  int v139; // edi
+  int v140; // r9d
+  __int64 v141; // rcx
+  int v142; // edi
+  int v143; // r9d
+  __int64 v144; // rcx
+  _DWORD *v145; // r14
+  __int64 v146; // rcx
+  unsigned int v147; // eax
+  unsigned int v148; // ecx
+  bool v149; // cf
+  unsigned int v150; // ecx
+  __int64 v151; // rcx
+  _DWORD *v152; // r14
+  __int64 v153; // rcx
+  unsigned int v154; // eax
+  unsigned int v155; // ecx
+  unsigned int v156; // ecx
+  __int64 v157; // rcx
+  int *v158; // rsi
+  unsigned int v159; // eax
+  unsigned int v160; // ecx
+  unsigned int v161; // ecx
+  int i; // eax
+  __int64 v163; // rcx
+  int *v164; // rsi
+  unsigned int v165; // eax
+  unsigned int v166; // ecx
+  unsigned int v167; // ecx
+  int j; // eax
+  __int64 v169; // rcx
+  int *v170; // rsi
+  unsigned int v171; // eax
+  unsigned int v172; // ecx
+  unsigned int v173; // ecx
+  int k; // eax
+  __int64 v175; // rcx
+  int *v176; // rsi
+  unsigned int v177; // eax
+  unsigned int v178; // ecx
+  unsigned int v179; // ecx
+  int m; // eax
+  __int64 v181; // rcx
+  int *v182; // rsi
+  unsigned int v183; // eax
+  unsigned int v184; // ecx
+  unsigned int v185; // ecx
+  int n; // eax
+  __int64 v187; // rcx
+  int *v188; // rsi
+  unsigned int v189; // eax
+  unsigned int v190; // ecx
+  unsigned int v191; // ecx
+  int ii; // eax
+  __int64 v193; // rcx
+  int *v194; // rsi
+  unsigned int v195; // eax
+  unsigned int v196; // ecx
+  unsigned int v197; // ecx
+  int jj; // eax
+  __int64 v199; // rcx
+  int *v200; // rsi
+  unsigned int v201; // eax
+  unsigned int v202; // ecx
+  unsigned int v203; // ecx
+  int kk; // eax
+  __int64 v205; // rcx
+  _DWORD *v206; // r14
+  __int64 v207; // rcx
+  unsigned int v208; // eax
+  unsigned int v209; // ecx
+  unsigned int v210; // ecx
+  int *v211; // rax
+  int *v212; // rax
+  int *v213; // rax
+  __int64 v214; // rdx
+  int v215; // r8d
+  __int64 v216; // rdx
+  int v217; // r8d
+  __int64 v218; // rdx
+  int v219; // r8d
+  int v220; // [rsp-40h] [rbp-40h]
+  unsigned int v221; // [rsp-40h] [rbp-40h]
+  int *v222; // [rsp-40h] [rbp-40h]
+  int *v223; // [rsp-38h] [rbp-38h]
+  int *v224; // [rsp-38h] [rbp-38h]
+  int *v225; // [rsp-38h] [rbp-38h]
+  int *v226; // [rsp-38h] [rbp-38h]
+  int *v227; // [rsp-38h] [rbp-38h]
+  int *v228; // [rsp-38h] [rbp-38h]
+  int *v229; // [rsp-38h] [rbp-38h]
+
+  if ( a1 )
+  {
+    v1 = a1;
+    if ( RetailPostCameraSecondWeakCell )
+      sub_0(a1);
+    v2 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+    if ( RetailPostCameraFirstWeakCell )
+      sub_0(a1);
+    if ( LODWORD(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v2]) )
+    {
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v3 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      v220 = *(unsigned __int8 *)(__readfsqword(0) - 1016);
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v4 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      v221 = v3 + v220;
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v4]) & 1) != 0 )
+      {
+        v5 = RetailEarlyImSemanticFourthId;
+        if ( RetailEarlyImSemanticFourthId )
+        {
+          v6 = (unsigned __int16)RetailEarlyImSemanticFourthId >> 2;
+          v7 = *(_QWORD *)(a1 + 8 * v6 + 59264);
+          if ( v7 )
+          {
+            v8 = (v7 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v9 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v10 = 80LL
+                * (unsigned int)((v7 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v10 + 32))-- == 1;
+            if ( v11 )
+            {
+              v157 = v10 + v9;
+              *(_QWORD *)(v157 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v157;
+              *(_QWORD *)(a1 + 74112) = v157 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v158 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v158) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v158) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_253;
+                v159 = *(_DWORD *)(a1 + 74040);
+                v160 = *(_DWORD *)(a1 + 74048);
+                v8 = 0;
+                v149 = v160 < *(_DWORD *)(a1 + 74044);
+                v161 = v160 - *(_DWORD *)(a1 + 74044);
+                if ( v149 )
+                  v8 = v159;
+                if ( (unsigned int)v8 + v161 > v159 >> 1 )
+                {
+LABEL_253:
+                  v223 = *(int **)(a1 + 74008);
+                  for ( i = *v158; ((unsigned int)&unk_E000000 & i) != 0x2000000; i = *v223 )
+                    WaitRendererWorkerSemaphoreOnce(v223, v158, v8, &unk_E000000);
+                  sub_8534640(a1, v158, v8, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v6 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v6 + 64) = &RetailFrameBitZeroConstantSource[4 * v221];
+          *(_WORD *)(a1 + 2 * v6 + 25088) = 128;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v5 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v12 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v13 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v12;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v13 + 5]) &= ~1u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v14 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v14]) & 2) != 0 )
+      {
+        v15 = RetailEarlyImSemanticFifthId;
+        if ( RetailEarlyImSemanticFifthId )
+        {
+          v16 = (unsigned __int16)RetailEarlyImSemanticFifthId >> 2;
+          v17 = *(_QWORD *)(a1 + 8 * v16 + 59264);
+          if ( v17 )
+          {
+            v18 = (v17 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v19 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v20 = 80LL
+                * (unsigned int)((v17 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v20 + 32))-- == 1;
+            if ( v11 )
+            {
+              v163 = v20 + v19;
+              *(_QWORD *)(v163 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v163;
+              *(_QWORD *)(a1 + 74112) = v163 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v164 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v164) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v164) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_261;
+                v165 = *(_DWORD *)(a1 + 74040);
+                v166 = *(_DWORD *)(a1 + 74048);
+                v18 = 0;
+                v149 = v166 < *(_DWORD *)(a1 + 74044);
+                v167 = v166 - *(_DWORD *)(a1 + 74044);
+                if ( v149 )
+                  v18 = v165;
+                if ( (unsigned int)v18 + v167 > v165 >> 1 )
+                {
+LABEL_261:
+                  v224 = *(int **)(a1 + 74008);
+                  for ( j = *v164; ((unsigned int)&unk_E000000 & j) != 0x2000000; j = *v224 )
+                    WaitRendererWorkerSemaphoreOnce(v224, v164, v18, &unk_E000000);
+                  sub_8534640(a1, v164, v18, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v16 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v16 + 64) = (char *)&RetailFrameCameraBasisConstants + 64 * v221 + 4 * v221;
+          *(_WORD *)(a1 + 2 * v16 + 25088) = 68;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v15 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v21 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v22 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v21;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v22 + 5]) &= ~2u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v23 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v23]) & 4) != 0 )
+      {
+        v24 = RetailEarlyImSemanticSixthId;
+        if ( RetailEarlyImSemanticSixthId )
+        {
+          v25 = (unsigned __int16)RetailEarlyImSemanticSixthId >> 2;
+          v26 = *(_QWORD *)(a1 + 8 * v25 + 59264);
+          if ( v26 )
+          {
+            v27 = (v26 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v28 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v29 = 80LL
+                * (unsigned int)((v26 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v29 + 32))-- == 1;
+            if ( v11 )
+            {
+              v169 = v29 + v28;
+              *(_QWORD *)(v169 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v169;
+              *(_QWORD *)(a1 + 74112) = v169 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v170 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v170) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v170) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_269;
+                v171 = *(_DWORD *)(a1 + 74040);
+                v172 = *(_DWORD *)(a1 + 74048);
+                v27 = 0;
+                v149 = v172 < *(_DWORD *)(a1 + 74044);
+                v173 = v172 - *(_DWORD *)(a1 + 74044);
+                if ( v149 )
+                  v27 = v171;
+                if ( (unsigned int)v27 + v173 > v171 >> 1 )
+                {
+LABEL_269:
+                  v225 = *(int **)(a1 + 74008);
+                  for ( k = *v170; ((unsigned int)&unk_E000000 & k) != 0x2000000; k = *v225 )
+                    WaitRendererWorkerSemaphoreOnce(v225, v170, v27, &unk_E000000);
+                  sub_8534640(a1, v170, v27, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v25 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v25 + 64) = (char *)&RetailFrameCameraProjectionConstants + 340 * v221;
+          *(_WORD *)(a1 + 2 * v25 + 25088) = 340;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v24 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v30 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v31 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v30;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v31 + 5]) &= ~4u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v32 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v32]) & 1) != 0 )
+      {
+        v33 = RetailFrameBitEightSemanticSlot;
+        if ( RetailFrameBitEightSemanticSlot )
+        {
+          v34 = (unsigned __int16)RetailFrameBitEightSemanticSlot >> 2;
+          v35 = *(_QWORD *)(a1 + 8 * v34 + 59264);
+          if ( v35 )
+          {
+            v36 = (v35 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v37 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v38 = 80LL
+                * (unsigned int)((v35 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v38 + 32))-- == 1;
+            if ( v11 )
+            {
+              v175 = v38 + v37;
+              *(_QWORD *)(v175 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v175;
+              *(_QWORD *)(a1 + 74112) = v175 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v176 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v176) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v176) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_277;
+                v177 = *(_DWORD *)(a1 + 74040);
+                v178 = *(_DWORD *)(a1 + 74048);
+                v36 = 0;
+                v149 = v178 < *(_DWORD *)(a1 + 74044);
+                v179 = v178 - *(_DWORD *)(a1 + 74044);
+                if ( v149 )
+                  v36 = v177;
+                if ( (unsigned int)v36 + v179 > v177 >> 1 )
+                {
+LABEL_277:
+                  v226 = *(int **)(a1 + 74008);
+                  for ( m = *v176; ((unsigned int)&unk_E000000 & m) != 0x2000000; m = *v226 )
+                    WaitRendererWorkerSemaphoreOnce(v226, v176, v36, &unk_E000000);
+                  sub_8534640(a1, v176, v36, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v34 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v34 + 64) = (char *)&RetailFramePostSemanticConstants + 12 * v221;
+          *(_WORD *)(a1 + 2 * v34 + 25088) = 12;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v33 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v39 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v40 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v39;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v40 + 5]) &= ~1u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v41 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v41]) & 8) != 0 )
+      {
+        v42 = RetailEarlyImSemanticSeventhId;
+        if ( RetailEarlyImSemanticSeventhId )
+        {
+          v43 = (unsigned __int16)RetailEarlyImSemanticSeventhId >> 2;
+          v44 = *(_QWORD *)(a1 + 8 * v43 + 59264);
+          if ( v44 )
+          {
+            v45 = (v44 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v46 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v47 = 80LL
+                * (unsigned int)((v44 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v47 + 32))-- == 1;
+            if ( v11 )
+            {
+              v181 = v47 + v46;
+              *(_QWORD *)(v181 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v181;
+              *(_QWORD *)(a1 + 74112) = v181 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v182 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v182) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v182) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_285;
+                v183 = *(_DWORD *)(a1 + 74040);
+                v184 = *(_DWORD *)(a1 + 74048);
+                v45 = 0;
+                v149 = v184 < *(_DWORD *)(a1 + 74044);
+                v185 = v184 - *(_DWORD *)(a1 + 74044);
+                if ( v149 )
+                  v45 = v183;
+                if ( (unsigned int)v45 + v185 > v183 >> 1 )
+                {
+LABEL_285:
+                  v227 = *(int **)(a1 + 74008);
+                  for ( n = *v182; ((unsigned int)&unk_E000000 & n) != 0x2000000; n = *v227 )
+                    WaitRendererWorkerSemaphoreOnce(v227, v182, v45, &unk_E000000);
+                  sub_8534640(a1, v182, v45, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v43 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v43 + 64) = &RetailCameraProjectionParameterRows[9 * v221];
+          *(_WORD *)(a1 + 2 * v43 + 25088) = 288;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v42 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v48 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v49 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v48;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v49 + 5]) &= ~8u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v50 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v50]) & 0x10) != 0 )
+      {
+        v51 = RetailFrameBitTwelveSemanticSlot;
+        if ( RetailFrameBitTwelveSemanticSlot )
+        {
+          v52 = (unsigned __int16)RetailFrameBitTwelveSemanticSlot >> 2;
+          v53 = *(_QWORD *)(a1 + 8 * v52 + 59264);
+          if ( v53 )
+          {
+            v54 = (v53 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v55 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v56 = 80LL
+                * (unsigned int)((v53 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v56 + 32))-- == 1;
+            if ( v11 )
+            {
+              v187 = v56 + v55;
+              *(_QWORD *)(v187 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v187;
+              *(_QWORD *)(a1 + 74112) = v187 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v188 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v188) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v188) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_293;
+                v189 = *(_DWORD *)(a1 + 74040);
+                v190 = *(_DWORD *)(a1 + 74048);
+                v54 = 0;
+                v149 = v190 < *(_DWORD *)(a1 + 74044);
+                v191 = v190 - *(_DWORD *)(a1 + 74044);
+                if ( v149 )
+                  v54 = v189;
+                if ( (unsigned int)v54 + v191 > v189 >> 1 )
+                {
+LABEL_293:
+                  v228 = *(int **)(a1 + 74008);
+                  for ( ii = *v188; ((unsigned int)&unk_E000000 & ii) != 0x2000000; ii = *v228 )
+                    WaitRendererWorkerSemaphoreOnce(v228, v188, v54, &unk_E000000);
+                  sub_8534640(a1, v188, v54, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v52 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v52 + 64) = (char *)&RetailFrameLateSemanticConstantSource[2 * v221] + 4 * v221;
+          *(_WORD *)(a1 + 2 * v52 + 25088) = 68;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v51 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v57 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v58 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v57;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v58 + 5]) &= ~0x10u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v59 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      v60 = *(unsigned __int8 *)(__readfsqword(0) - 1016);
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v61 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v61]) & 8) != 0 )
+      {
+        v62 = RetailEarlyImSemanticThirdId;
+        if ( RetailEarlyImSemanticThirdId )
+        {
+          v63 = 2044 * (v59 + v60);
+          v64 = (unsigned __int16)RetailEarlyImSemanticThirdId >> 2;
+          v65 = (char *)&g_ambientCameraConstantPool + v63;
+          v66 = *(_QWORD *)(a1 + 8 * v64 + 59264);
+          if ( v66 )
+          {
+            v67 = (v66 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v68 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v69 = 80LL
+                * (unsigned int)((v66 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v69 + 32))-- == 1;
+            if ( v11 )
+            {
+              v193 = v69 + v68;
+              *(_QWORD *)(v193 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v193;
+              *(_QWORD *)(a1 + 74112) = v193 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v194 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v194) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v194) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_301;
+                v195 = *(_DWORD *)(a1 + 74040);
+                v196 = *(_DWORD *)(a1 + 74048);
+                v67 = 0;
+                v149 = v196 < *(_DWORD *)(a1 + 74044);
+                v197 = v196 - *(_DWORD *)(a1 + 74044);
+                if ( v149 )
+                  v67 = v195;
+                if ( (unsigned int)v67 + v197 > v195 >> 1 )
+                {
+LABEL_301:
+                  v229 = *(int **)(a1 + 74008);
+                  for ( jj = *v194; ((unsigned int)&unk_E000000 & jj) != 0x2000000; jj = *v229 )
+                    WaitRendererWorkerSemaphoreOnce(v229, v194, v67, &unk_E000000);
+                  sub_8534640(a1, v194, v67, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v64 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v64 + 64) = v65;
+          *(_WORD *)(a1 + 2 * v64 + 25088) = 2044;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v62 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v70 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v71 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v70;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v71 + 5]) &= ~8u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v72 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v72]) & 0x10) != 0 )
+      {
+        v73 = RetailFirstPostDefaultRootSlot;
+        v74 = *(_DWORD *)(RetailFirstPostDefaultRootSlot + 24);
+        if ( qword_A3E9C98 )
+        {
+          sub_0(a1);
+          if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+            v211 = (int *)g_retailApplicationRootSerialPointer;
+          else
+            v211 = &RetailApplicationFrameSerial;
+          v76 = *v211;
+          v77 = *(_DWORD *)(v73 + 24) & 2;
+          if ( (v74 & 1) != 0 )
+          {
+            v214 = *(_QWORD *)(v73 + 32);
+            a1 = ((v77 | 0x200000000uLL) - 1) >> 32;
+            v215 = 0;
+            if ( HIDWORD(v214) > v76 )
+              v215 = ((v77 | 0x200000000uLL) - 1) >> 32;
+            v76 = v214 + v215;
+          }
+        }
+        else
+        {
+          if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+            v75 = (int *)g_retailApplicationRootSerialPointer;
+          else
+            v75 = &RetailApplicationFrameSerial;
+          v76 = *v75;
+          if ( (v74 & 1) != 0 )
+          {
+            v136 = *(_QWORD *)(RetailFirstPostDefaultRootSlot + 32);
+            v137 = 0;
+            if ( HIDWORD(v136) > v76 )
+              v137 = ((*(_DWORD *)(RetailFirstPostDefaultRootSlot + 24) & 2) != 0) + 1;
+            a1 = (unsigned int)(v136 + v137);
+            v77 = *(_DWORD *)(RetailFirstPostDefaultRootSlot + 24) & 2;
+            v76 = a1;
+          }
+          else
+          {
+            v77 = *(_DWORD *)(RetailFirstPostDefaultRootSlot + 24) & 2;
+          }
+        }
+        v78 = ((v77 | 0x300000000uLL) - 1) >> 32;
+        v79 = 0;
+        v80 = *(_QWORD *)(v73 + 8LL * (v76 % (unsigned int)v78));
+        v81 = RetailEarlyImSemanticSecondId;
+        if ( v80 )
+          v79 = *(_QWORD *)(v80 + 40);
+        if ( RetailEarlyImSemanticSecondId )
+        {
+          v82 = (unsigned __int16)RetailEarlyImSemanticSecondId >> 2;
+          if ( *(_QWORD *)(v1 + 8 * v82 + 64) != v79 )
+          {
+            *(_QWORD *)(v1 + 8 * v82 + 64) = v79;
+            *(_QWORD *)(v1 + 32) |= 1LL << (v81 & 3);
+            v83 = *(_QWORD *)(v1 + 8 * v82 + 59264);
+            if ( v83 )
+            {
+              v84 = (v83 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+              v85 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+              v86 = 80LL
+                  * (unsigned int)((v83 - (__int64)RendererLegacyStorageBaseInput)
+                                 / (unsigned __int64)(unsigned int)CommandSegmentSize);
+              v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v86 + 32))-- == 1;
+              if ( v11 )
+              {
+                v144 = v86 + v85;
+                *(_QWORD *)(v144 + 64) = 0;
+                **(_QWORD **)(v1 + 74112) = v144;
+                *(_QWORD *)(v1 + 74112) = v144 + 56;
+                ++*(_DWORD *)(v1 + 74120);
+                v145 = *(_DWORD **)(v1 + 74008);
+                if ( ((unsigned int)&unk_C000000 & *v145) == 0 )
+                {
+                  v146 = (unsigned __int8)BYTE1(*v145);
+                  if ( (unsigned int)v146 > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                    goto LABEL_239;
+                  v147 = *(_DWORD *)(v1 + 74040);
+                  v148 = *(_DWORD *)(v1 + 74048);
+                  v84 = 0;
+                  v149 = v148 < *(_DWORD *)(v1 + 74044);
+                  v150 = v148 - *(_DWORD *)(v1 + 74044);
+                  if ( v149 )
+                    v84 = v147;
+                  v146 = (unsigned int)v84 + v150;
+                  if ( (unsigned int)v146 > v147 >> 1 )
+                  {
+LABEL_239:
+                    while ( ((unsigned int)&unk_E000000 & *v145) != 0x2000000 )
+                      WaitRendererWorkerSemaphoreOnce(v145, v78, v84, v146);
+                    a1 = v1;
+                    sub_8534640(v1, v78, v84, v146);
+                  }
+                }
+              }
+            }
+            *(_QWORD *)(v1 + 8 * v82 + 59264) = 0;
+            *(_WORD *)(v1 + 2 * v82 + 25088) = 0;
+          }
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v87 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v88 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v87;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v88 + 5]) &= ~0x10u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v89 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v89]) & 2) != 0 )
+      {
+        v90 = RetailThirdPostDefaultRootSlot;
+        v91 = *(_DWORD *)(RetailThirdPostDefaultRootSlot + 24);
+        if ( qword_A3E9C98 )
+        {
+          sub_0(a1);
+          if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+            v212 = (int *)g_retailApplicationRootSerialPointer;
+          else
+            v212 = &RetailApplicationFrameSerial;
+          v93 = *v212;
+          v94 = *(_DWORD *)(v90 + 24) & 2;
+          if ( (v91 & 1) != 0 )
+          {
+            v216 = *(_QWORD *)(v90 + 32);
+            a1 = ((v94 | 0x200000000uLL) - 1) >> 32;
+            v217 = 0;
+            if ( HIDWORD(v216) > v93 )
+              v217 = ((v94 | 0x200000000uLL) - 1) >> 32;
+            v93 = v216 + v217;
+          }
+        }
+        else
+        {
+          if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+            v92 = (int *)g_retailApplicationRootSerialPointer;
+          else
+            v92 = &RetailApplicationFrameSerial;
+          v93 = *v92;
+          if ( (v91 & 1) != 0 )
+          {
+            v138 = *(_QWORD *)(RetailThirdPostDefaultRootSlot + 32);
+            v139 = 0;
+            if ( HIDWORD(v138) > v93 )
+              v139 = ((*(_DWORD *)(RetailThirdPostDefaultRootSlot + 24) & 2) != 0) + 1;
+            a1 = (unsigned int)(v138 + v139);
+            v94 = *(_DWORD *)(RetailThirdPostDefaultRootSlot + 24) & 2;
+            v93 = a1;
+          }
+          else
+          {
+            v94 = *(_DWORD *)(RetailThirdPostDefaultRootSlot + 24) & 2;
+          }
+        }
+        v95 = ((v94 | 0x300000000uLL) - 1) >> 32;
+        v96 = *(_QWORD *)(v90 + 8LL * (v93 % (unsigned int)v95));
+        v97 = word_C042D1E;
+        if ( !word_C042D1E )
+        {
+          if ( LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) )
+          {
+            v110 = *(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2];
+            a1 = (unsigned int)(LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) - 1);
+            v95 = (LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) - 1) & 0x4BDE8308;
+            v111 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2] + 8 * v95);
+            if ( v111 == -1837061697 )
+              goto LABEL_217;
+            if ( v111 )
+            {
+              a1 = (unsigned int)a1;
+              while ( 1 )
+              {
+                v95 = (unsigned int)a1
+                    & (unsigned int)((*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2]
+                                    + 8LL
+                                    + 8 * v95
+                                    - *(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2]) >> 3);
+                v140 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2] + 8 * v95);
+                if ( v140 == -1837061697 )
+                  break;
+                if ( !v140 )
+                  goto LABEL_172;
+              }
+LABEL_217:
+              while ( LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) != (_DWORD)v95 )
+              {
+                v95 = (unsigned int)v95;
+                if ( *(_DWORD *)(*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2] + 8LL * (unsigned int)v95) )
+                {
+                  if ( (_DWORD)v95 == LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) )
+                    break;
+LABEL_220:
+                  v97 = *(_WORD *)(v110 + 8 * v95 + 4);
+                  goto LABEL_221;
+                }
+                v95 = (unsigned int)(v95 + 1);
+              }
+            }
+          }
+LABEL_172:
+          if ( LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) )
+          {
+            v110 = *(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2];
+            a1 = (unsigned int)(LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) - 1);
+            v95 = (LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) - 1) & 0x4BDE8308;
+            v112 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2] + 8 * v95);
+            if ( v112 == -1837061697 )
+              goto LABEL_229;
+            if ( v112 )
+            {
+              a1 = (unsigned int)a1;
+              while ( 1 )
+              {
+                v95 = (unsigned int)a1
+                    & (unsigned int)((*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2]
+                                    + 8LL
+                                    + 8 * v95
+                                    - *(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2]) >> 3);
+                v143 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2] + 8 * v95);
+                if ( v143 == -1837061697 )
+                  break;
+                if ( !v143 )
+                  goto LABEL_175;
+              }
+LABEL_229:
+              while ( LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) != (_DWORD)v95 )
+              {
+                v95 = (unsigned int)v95;
+                if ( *(_DWORD *)(*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2] + 8LL * (unsigned int)v95) )
+                {
+                  if ( (_DWORD)v95 == LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) )
+                    break;
+                  goto LABEL_220;
+                }
+                v95 = (unsigned int)(v95 + 1);
+              }
+            }
+          }
+LABEL_175:
+          v97 = 0;
+LABEL_221:
+          word_C042D1E = v97;
+        }
+        if ( v96 )
+          v98 = *(_QWORD *)(v96 + 40);
+        else
+          v98 = 0;
+        if ( v97 )
+        {
+          v99 = v97 >> 2;
+          if ( *(_QWORD *)(v1 + 8 * v99 + 64) != v98 )
+          {
+            *(_QWORD *)(v1 + 8 * v99 + 64) = v98;
+            *(_QWORD *)(v1 + 32) |= 1LL << (v97 & 3);
+            v100 = *(_QWORD *)(v1 + 8 * v99 + 59264);
+            if ( v100 )
+            {
+              v101 = (v100 - (__int64)RendererLegacyStorageBaseInput)
+                   % (unsigned __int64)(unsigned int)CommandSegmentSize;
+              v102 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+              v103 = 80LL
+                   * (unsigned int)((v100 - (__int64)RendererLegacyStorageBaseInput)
+                                  / (unsigned __int64)(unsigned int)CommandSegmentSize);
+              v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v103 + 32))-- == 1;
+              if ( v11 )
+              {
+                v151 = v103 + v102;
+                *(_QWORD *)(v151 + 64) = 0;
+                **(_QWORD **)(v1 + 74112) = v151;
+                *(_QWORD *)(v1 + 74112) = v151 + 56;
+                ++*(_DWORD *)(v1 + 74120);
+                v152 = *(_DWORD **)(v1 + 74008);
+                if ( ((unsigned int)&unk_C000000 & *v152) == 0 )
+                {
+                  v153 = (unsigned __int8)BYTE1(*v152);
+                  if ( (unsigned int)v153 > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                    goto LABEL_246;
+                  v154 = *(_DWORD *)(v1 + 74040);
+                  v155 = *(_DWORD *)(v1 + 74048);
+                  v101 = 0;
+                  v149 = v155 < *(_DWORD *)(v1 + 74044);
+                  v156 = v155 - *(_DWORD *)(v1 + 74044);
+                  if ( v149 )
+                    v101 = v154;
+                  v153 = (unsigned int)v101 + v156;
+                  if ( (unsigned int)v153 > v154 >> 1 )
+                  {
+LABEL_246:
+                    while ( ((unsigned int)&unk_E000000 & *v152) != 0x2000000 )
+                      WaitRendererWorkerSemaphoreOnce(v152, v95, v101, v153);
+                    a1 = v1;
+                    sub_8534640(v1, v95, v101, v153);
+                  }
+                }
+              }
+            }
+            *(_QWORD *)(v1 + 8 * v99 + 59264) = 0;
+            *(_WORD *)(v1 + 2 * v99 + 25088) = 0;
+          }
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v104 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v105 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v104;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v105 + 5]) &= ~2u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v106 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v106]) & 4) != 0 )
+      {
+        if ( RetailSecondRootLaterBindSemanticId )
+        {
+          v107 = RetailSecondPostDefaultRootSlot;
+          v108 = *(_DWORD *)(RetailSecondPostDefaultRootSlot + 24);
+          if ( qword_A3E9C98 )
+          {
+            sub_0(a1);
+            if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+              v213 = (int *)g_retailApplicationRootSerialPointer;
+            else
+              v213 = &RetailApplicationFrameSerial;
+            v113 = *v213;
+            v114 = *(_DWORD *)(v107 + 24) & 2;
+            if ( (v108 & 1) != 0 )
+            {
+              v218 = *(_QWORD *)(v107 + 32);
+              a1 = ((v114 | 0x200000000uLL) - 1) >> 32;
+              v219 = 0;
+              if ( HIDWORD(v218) > v113 )
+                v219 = ((v114 | 0x200000000uLL) - 1) >> 32;
+              v113 = v218 + v219;
+            }
+          }
+          else
+          {
+            if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+              v109 = (int *)g_retailApplicationRootSerialPointer;
+            else
+              v109 = &RetailApplicationFrameSerial;
+            v113 = *v109;
+            if ( (v108 & 1) != 0 )
+            {
+              v141 = *(_QWORD *)(RetailSecondPostDefaultRootSlot + 32);
+              v142 = 0;
+              if ( HIDWORD(v141) > v113 )
+                v142 = ((*(_DWORD *)(RetailSecondPostDefaultRootSlot + 24) & 2) != 0) + 1;
+              a1 = (unsigned int)(v141 + v142);
+              v114 = *(_DWORD *)(RetailSecondPostDefaultRootSlot + 24) & 2;
+              v113 = a1;
+            }
+            else
+            {
+              v114 = *(_DWORD *)(RetailSecondPostDefaultRootSlot + 24) & 2;
+            }
+          }
+          v115 = ((v114 | 0x300000000uLL) - 1) >> 32;
+          v116 = 0;
+          v117 = *(_QWORD *)(v107 + 8LL * (v113 % (unsigned int)v115));
+          v118 = RetailSecondRootLaterBindSemanticId;
+          if ( v117 )
+            v116 = *(_QWORD *)(v117 + 40);
+          if ( RetailSecondRootLaterBindSemanticId )
+          {
+            v119 = (unsigned __int16)RetailSecondRootLaterBindSemanticId >> 2;
+            if ( *(_QWORD *)(v1 + 8 * v119 + 64) != v116 )
+            {
+              *(_QWORD *)(v1 + 8 * v119 + 64) = v116;
+              *(_QWORD *)(v1 + 32) |= 1LL << (v118 & 3);
+              v120 = *(_QWORD *)(v1 + 8 * v119 + 59264);
+              if ( v120 )
+              {
+                v121 = (v120 - (__int64)RendererLegacyStorageBaseInput)
+                     % (unsigned __int64)(unsigned int)CommandSegmentSize;
+                v122 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+                v123 = 80LL
+                     * (unsigned int)((v120 - (__int64)RendererLegacyStorageBaseInput)
+                                    / (unsigned __int64)(unsigned int)CommandSegmentSize);
+                v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v123 + 32))-- == 1;
+                if ( v11 )
+                {
+                  v205 = v123 + v122;
+                  *(_QWORD *)(v205 + 64) = 0;
+                  **(_QWORD **)(v1 + 74112) = v205;
+                  *(_QWORD *)(v1 + 74112) = v205 + 56;
+                  ++*(_DWORD *)(v1 + 74120);
+                  v206 = *(_DWORD **)(v1 + 74008);
+                  if ( ((unsigned int)&unk_C000000 & *v206) == 0 )
+                  {
+                    v207 = (unsigned __int8)BYTE1(*v206);
+                    if ( (unsigned int)v207 > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                      goto LABEL_317;
+                    v208 = *(_DWORD *)(v1 + 74040);
+                    v209 = *(_DWORD *)(v1 + 74048);
+                    v121 = 0;
+                    v149 = v209 < *(_DWORD *)(v1 + 74044);
+                    v210 = v209 - *(_DWORD *)(v1 + 74044);
+                    if ( v149 )
+                      v121 = v208;
+                    v207 = (unsigned int)v121 + v210;
+                    if ( (unsigned int)v207 > v208 >> 1 )
+                    {
+LABEL_317:
+                      while ( ((unsigned int)&unk_E000000 & *v206) != 0x2000000 )
+                        WaitRendererWorkerSemaphoreOnce(v206, v115, v121, v207);
+                      a1 = v1;
+                      sub_8534640(v1, v115, v121, v207);
+                    }
+                  }
+                }
+              }
+              *(_QWORD *)(v1 + 8 * v119 + 59264) = 0;
+              *(_WORD *)(v1 + 2 * v119 + 25088) = 0;
+            }
+          }
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v124 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v125 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v124;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v125 + 5]) &= ~4u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v126 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + 5 + v126]) & 0x20) != 0 )
+      {
+        v127 = RetailFrameBitFiveSemanticSlot;
+        if ( RetailFrameBitFiveSemanticSlot )
+        {
+          v128 = (unsigned __int16)RetailFrameBitFiveSemanticSlot >> 2;
+          v129 = (char *)&RetailPostDefaultCpuTableTail + 656 * v221;
+          v130 = *(_QWORD *)(v1 + 8 * v128 + 56000);
+          if ( v130 )
+          {
+            v131 = (v130 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v132 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v133 = 80LL
+                 * (unsigned int)((v130 - (__int64)RendererLegacyStorageBaseInput)
+                                / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v11 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v133 + 32))-- == 1;
+            if ( v11 )
+            {
+              v199 = v133 + v132;
+              *(_QWORD *)(v199 + 64) = 0;
+              **(_QWORD **)(v1 + 74112) = v199;
+              *(_QWORD *)(v1 + 74112) = v199 + 56;
+              ++*(_DWORD *)(v1 + 74120);
+              v200 = *(int **)(v1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v200) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v200) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_309;
+                v201 = *(_DWORD *)(v1 + 74040);
+                v202 = *(_DWORD *)(v1 + 74048);
+                v131 = 0;
+                v149 = v202 < *(_DWORD *)(v1 + 74044);
+                v203 = v202 - *(_DWORD *)(v1 + 74044);
+                if ( v149 )
+                  v131 = v201;
+                if ( (unsigned int)v131 + v203 > v201 >> 1 )
+                {
+LABEL_309:
+                  v222 = *(int **)(v1 + 74008);
+                  for ( kk = *v200; ((unsigned int)&unk_E000000 & kk) != 0x2000000; kk = *v222 )
+                    WaitRendererWorkerSemaphoreOnce(v222, v200, v131, &unk_E000000);
+                  a1 = v1;
+                  sub_8534640(v1, v200, v131, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(v1 + 8 * v128 + 56000) = 0;
+          *(_QWORD *)(v1 + 8 * v128 + 21824) = v129;
+          *(_WORD *)(v1 + 2 * v128 + 28800) = 656;
+          *(_QWORD *)(v1 + 32) |= 4096LL << (v127 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v134 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v135 = *(unsigned __int8 *)(__readfsqword(0) - 1016);
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v135 + v134 + 5]) &= ~0x20u;
+      }
+    }
+  }
+}
+
+===== d:0654ABE0
+function 0654ABE0..0654C589 sub_654ABE0
+void __fastcall sub_654ABE0(unsigned __int64 a1, __int64 a2)
+{
+  unsigned __int64 v2; // rbx
+  int v3; // r14d
+  int v4; // r14d
+  int v5; // r12d
+  char v6; // r12
+  __int64 v7; // r13
+  __int64 v8; // rax
+  unsigned __int64 v9; // rdx
+  __int64 v10; // rcx
+  __int64 v11; // rax
+  bool v12; // zf
+  int v13; // r14d
+  __int64 v14; // r14
+  int v15; // r14d
+  char v16; // r13
+  __int64 v17; // r12
+  __int64 v18; // rax
+  unsigned __int64 v19; // rdx
+  __int64 v20; // rcx
+  __int64 v21; // rax
+  int v22; // r14d
+  __int64 v23; // r14
+  int v24; // r14d
+  char v25; // r13
+  __int64 v26; // r12
+  __int64 v27; // rax
+  unsigned __int64 v28; // rdx
+  __int64 v29; // rcx
+  __int64 v30; // rax
+  int v31; // r14d
+  __int64 v32; // r14
+  int v33; // r14d
+  char v34; // r13
+  __int64 v35; // r12
+  __int64 v36; // rax
+  unsigned __int64 v37; // rdx
+  __int64 v38; // rcx
+  __int64 v39; // rax
+  int v40; // r14d
+  __int64 v41; // r14
+  int v42; // r14d
+  char v43; // r13
+  __int64 v44; // r12
+  __int64 v45; // rax
+  unsigned __int64 v46; // rdx
+  __int64 v47; // rcx
+  __int64 v48; // rax
+  int v49; // r14d
+  __int64 v50; // r14
+  int v51; // r14d
+  char v52; // r13
+  __int64 v53; // r12
+  __int64 v54; // rax
+  unsigned __int64 v55; // rdx
+  __int64 v56; // rcx
+  __int64 v57; // rax
+  int v58; // r14d
+  __int64 v59; // r14
+  __int64 v60; // r14
+  __int64 v61; // r12
+  int v62; // r13d
+  char v63; // r13
+  __int64 v64; // rax
+  __int64 v65; // r12
+  char *v66; // r14
+  __int64 v67; // rax
+  unsigned __int64 v68; // rdx
+  __int64 v69; // rcx
+  __int64 v70; // rax
+  int v71; // r14d
+  __int64 v72; // r14
+  int v73; // r14d
+  __int64 v74; // r14
+  int v75; // r12d
+  int *v76; // rax
+  unsigned int v77; // eax
+  unsigned int v78; // ecx
+  __int64 v79; // rcx
+  __int64 v80; // rdx
+  char v81; // al
+  __int64 v82; // r13
+  __int64 v83; // rax
+  unsigned __int64 v84; // rdx
+  __int64 v85; // rcx
+  __int64 v86; // rax
+  int v87; // r14d
+  __int64 v88; // r14
+  int v89; // r14d
+  __int64 v90; // r14
+  int v91; // r12d
+  int *v92; // rax
+  unsigned int v93; // eax
+  unsigned int v94; // ecx
+  __int64 v95; // rax
+  unsigned __int16 v96; // cx
+  __int64 v97; // rax
+  __int64 v98; // r13
+  __int64 v99; // rax
+  unsigned __int64 v100; // rdx
+  __int64 v101; // rcx
+  __int64 v102; // rax
+  int v103; // r14d
+  __int64 v104; // r14
+  int v105; // r14d
+  __int64 v106; // r14
+  int v107; // r12d
+  int *v108; // rax
+  __int64 v109; // rcx
+  int v110; // r8d
+  int v111; // r8d
+  unsigned int v112; // eax
+  unsigned int v113; // ecx
+  __int64 v114; // rcx
+  __int64 v115; // rdx
+  char v116; // al
+  __int64 v117; // r13
+  __int64 v118; // rax
+  unsigned __int64 v119; // rdx
+  __int64 v120; // rcx
+  __int64 v121; // rax
+  int v122; // r14d
+  __int64 v123; // r14
+  int v124; // r14d
+  char v125; // r14
+  __int64 v126; // r13
+  char *v127; // r12
+  __int64 v128; // rax
+  unsigned __int64 v129; // rdx
+  __int64 v130; // rcx
+  __int64 v131; // rax
+  int v132; // ebx
+  int v133; // eax
+  __int64 v134; // rcx
+  int v135; // edi
+  __int64 v136; // rcx
+  int v137; // edi
+  int v138; // r9d
+  __int64 v139; // rcx
+  int v140; // edi
+  int v141; // r9d
+  __int64 v142; // rcx
+  _DWORD *v143; // r14
+  __int64 v144; // rcx
+  unsigned int v145; // eax
+  unsigned int v146; // ecx
+  bool v147; // cf
+  unsigned int v148; // ecx
+  __int64 v149; // rcx
+  _DWORD *v150; // r14
+  __int64 v151; // rcx
+  unsigned int v152; // eax
+  unsigned int v153; // ecx
+  unsigned int v154; // ecx
+  __int64 v155; // rcx
+  unsigned int v156; // eax
+  unsigned int v157; // ecx
+  unsigned int v158; // ecx
+  int i; // eax
+  __int64 v160; // rcx
+  unsigned int v161; // eax
+  unsigned int v162; // ecx
+  unsigned int v163; // ecx
+  int j; // eax
+  __int64 v165; // rcx
+  unsigned int v166; // eax
+  unsigned int v167; // ecx
+  unsigned int v168; // ecx
+  int k; // eax
+  __int64 v170; // rcx
+  unsigned int v171; // eax
+  unsigned int v172; // ecx
+  unsigned int v173; // ecx
+  int m; // eax
+  __int64 v175; // rcx
+  unsigned int v176; // eax
+  unsigned int v177; // ecx
+  unsigned int v178; // ecx
+  int n; // eax
+  __int64 v180; // rcx
+  unsigned int v181; // eax
+  unsigned int v182; // ecx
+  unsigned int v183; // ecx
+  int ii; // eax
+  __int64 v185; // rcx
+  unsigned int v186; // eax
+  unsigned int v187; // ecx
+  unsigned int v188; // ecx
+  int jj; // eax
+  __int64 v190; // rcx
+  unsigned int v191; // eax
+  unsigned int v192; // ecx
+  unsigned int v193; // ecx
+  int kk; // eax
+  __int64 v195; // rcx
+  _DWORD *v196; // r14
+  __int64 v197; // rcx
+  unsigned int v198; // eax
+  unsigned int v199; // ecx
+  unsigned int v200; // ecx
+  int *v201; // rax
+  int *v202; // rax
+  int *v203; // rax
+  __int64 v204; // rdx
+  int v205; // r8d
+  __int64 v206; // rdx
+  int v207; // r8d
+  __int64 v208; // rdx
+  int v209; // r8d
+  int v210; // [rsp-40h] [rbp-40h]
+  unsigned int v211; // [rsp-40h] [rbp-40h]
+  int *v212; // [rsp-40h] [rbp-40h]
+  int *v213; // [rsp-38h] [rbp-38h]
+  int *v214; // [rsp-38h] [rbp-38h]
+  int *v215; // [rsp-38h] [rbp-38h]
+  int *v216; // [rsp-38h] [rbp-38h]
+  int *v217; // [rsp-38h] [rbp-38h]
+  int *v218; // [rsp-38h] [rbp-38h]
+  int *v219; // [rsp-38h] [rbp-38h]
+
+  if ( a1 )
+  {
+    v2 = a1;
+    if ( RetailPostCameraSecondWeakCell )
+      sub_0(a1);
+    v3 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+    if ( RetailPostCameraFirstWeakCell )
+      sub_0(a1);
+    if ( LODWORD(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v3]) )
+    {
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v4 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      v210 = *(unsigned __int8 *)(__readfsqword(0) - 1016);
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v5 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      v211 = v4 + v210;
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v5]) & 1) != 0 )
+      {
+        v6 = RetailEarlyImSemanticFourthId;
+        if ( RetailEarlyImSemanticFourthId )
+        {
+          v7 = (unsigned __int16)RetailEarlyImSemanticFourthId >> 2;
+          v8 = *(_QWORD *)(a1 + 8 * v7 + 59264);
+          if ( v8 )
+          {
+            v9 = (v8 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v10 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v11 = 80LL
+                * (unsigned int)((v8 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v11 + 32))-- == 1;
+            if ( v12 )
+            {
+              v155 = v11 + v10;
+              *(_QWORD *)(v155 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v155;
+              *(_QWORD *)(a1 + 74112) = v155 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v213 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v213) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v213) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_253;
+                v156 = *(_DWORD *)(a1 + 74040);
+                v157 = *(_DWORD *)(a1 + 74048);
+                v9 = 0;
+                v147 = v157 < *(_DWORD *)(a1 + 74044);
+                v158 = v157 - *(_DWORD *)(a1 + 74044);
+                if ( v147 )
+                  v9 = v156;
+                if ( (unsigned int)v9 + v158 > v156 >> 1 )
+                {
+LABEL_253:
+                  for ( i = *v213; ((unsigned int)&unk_E000000 & i) != 0x2000000; i = *v213 )
+                    WaitRendererWorkerSemaphoreOnce(v213, a2, v9, &unk_E000000);
+                  a2 = 1;
+                  RolloverRendererCommandContext(a1, 1, v9, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v7 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v7 + 64) = &RetailFrameBitZeroConstantSource[4 * v211];
+          *(_WORD *)(a1 + 2 * v7 + 25088) = 128;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v6 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v13 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v14 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v13;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v14]) &= ~1u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v15 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v15]) & 2) != 0 )
+      {
+        v16 = RetailEarlyImSemanticFifthId;
+        if ( RetailEarlyImSemanticFifthId )
+        {
+          v17 = (unsigned __int16)RetailEarlyImSemanticFifthId >> 2;
+          v18 = *(_QWORD *)(a1 + 8 * v17 + 59264);
+          if ( v18 )
+          {
+            v19 = (v18 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v20 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v21 = 80LL
+                * (unsigned int)((v18 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v21 + 32))-- == 1;
+            if ( v12 )
+            {
+              v160 = v21 + v20;
+              *(_QWORD *)(v160 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v160;
+              *(_QWORD *)(a1 + 74112) = v160 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v214 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v214) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v214) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_261;
+                v161 = *(_DWORD *)(a1 + 74040);
+                v162 = *(_DWORD *)(a1 + 74048);
+                v19 = 0;
+                v147 = v162 < *(_DWORD *)(a1 + 74044);
+                v163 = v162 - *(_DWORD *)(a1 + 74044);
+                if ( v147 )
+                  v19 = v161;
+                if ( (unsigned int)v19 + v163 > v161 >> 1 )
+                {
+LABEL_261:
+                  for ( j = *v214; ((unsigned int)&unk_E000000 & j) != 0x2000000; j = *v214 )
+                    WaitRendererWorkerSemaphoreOnce(v214, a2, v19, &unk_E000000);
+                  a2 = 1;
+                  RolloverRendererCommandContext(a1, 1, v19, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v17 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v17 + 64) = (char *)&RetailFrameCameraBasisConstants + 64 * v211 + 4 * v211;
+          *(_WORD *)(a1 + 2 * v17 + 25088) = 68;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v16 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v22 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v23 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v22;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v23]) &= ~2u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v24 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v24]) & 4) != 0 )
+      {
+        v25 = RetailEarlyImSemanticSixthId;
+        if ( RetailEarlyImSemanticSixthId )
+        {
+          v26 = (unsigned __int16)RetailEarlyImSemanticSixthId >> 2;
+          v27 = *(_QWORD *)(a1 + 8 * v26 + 59264);
+          if ( v27 )
+          {
+            v28 = (v27 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v29 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v30 = 80LL
+                * (unsigned int)((v27 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v30 + 32))-- == 1;
+            if ( v12 )
+            {
+              v165 = v30 + v29;
+              *(_QWORD *)(v165 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v165;
+              *(_QWORD *)(a1 + 74112) = v165 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v215 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v215) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v215) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_269;
+                v166 = *(_DWORD *)(a1 + 74040);
+                v167 = *(_DWORD *)(a1 + 74048);
+                v28 = 0;
+                v147 = v167 < *(_DWORD *)(a1 + 74044);
+                v168 = v167 - *(_DWORD *)(a1 + 74044);
+                if ( v147 )
+                  v28 = v166;
+                if ( (unsigned int)v28 + v168 > v166 >> 1 )
+                {
+LABEL_269:
+                  for ( k = *v215; ((unsigned int)&unk_E000000 & k) != 0x2000000; k = *v215 )
+                    WaitRendererWorkerSemaphoreOnce(v215, a2, v28, &unk_E000000);
+                  a2 = 1;
+                  RolloverRendererCommandContext(a1, 1, v28, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v26 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v26 + 64) = (char *)&RetailFrameCameraProjectionConstants + 340 * v211;
+          *(_WORD *)(a1 + 2 * v26 + 25088) = 340;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v25 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v31 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v32 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v31;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v32]) &= ~4u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v33 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v33]) & 1) != 0 )
+      {
+        v34 = RetailFrameBitEightSemanticSlot;
+        if ( RetailFrameBitEightSemanticSlot )
+        {
+          v35 = (unsigned __int16)RetailFrameBitEightSemanticSlot >> 2;
+          v36 = *(_QWORD *)(a1 + 8 * v35 + 59264);
+          if ( v36 )
+          {
+            v37 = (v36 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v38 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v39 = 80LL
+                * (unsigned int)((v36 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v39 + 32))-- == 1;
+            if ( v12 )
+            {
+              v170 = v39 + v38;
+              *(_QWORD *)(v170 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v170;
+              *(_QWORD *)(a1 + 74112) = v170 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v216 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v216) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v216) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_277;
+                v171 = *(_DWORD *)(a1 + 74040);
+                v172 = *(_DWORD *)(a1 + 74048);
+                v37 = 0;
+                v147 = v172 < *(_DWORD *)(a1 + 74044);
+                v173 = v172 - *(_DWORD *)(a1 + 74044);
+                if ( v147 )
+                  v37 = v171;
+                if ( (unsigned int)v37 + v173 > v171 >> 1 )
+                {
+LABEL_277:
+                  for ( m = *v216; ((unsigned int)&unk_E000000 & m) != 0x2000000; m = *v216 )
+                    WaitRendererWorkerSemaphoreOnce(v216, a2, v37, &unk_E000000);
+                  a2 = 1;
+                  RolloverRendererCommandContext(a1, 1, v37, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v35 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v35 + 64) = (char *)&RetailFramePostSemanticConstants + 12 * v211;
+          *(_WORD *)(a1 + 2 * v35 + 25088) = 12;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v34 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v40 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v41 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v40;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v41]) &= ~1u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v42 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v42]) & 8) != 0 )
+      {
+        v43 = RetailEarlyImSemanticSeventhId;
+        if ( RetailEarlyImSemanticSeventhId )
+        {
+          v44 = (unsigned __int16)RetailEarlyImSemanticSeventhId >> 2;
+          v45 = *(_QWORD *)(a1 + 8 * v44 + 59264);
+          if ( v45 )
+          {
+            v46 = (v45 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v47 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v48 = 80LL
+                * (unsigned int)((v45 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v48 + 32))-- == 1;
+            if ( v12 )
+            {
+              v175 = v48 + v47;
+              *(_QWORD *)(v175 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v175;
+              *(_QWORD *)(a1 + 74112) = v175 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v217 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v217) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v217) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_285;
+                v176 = *(_DWORD *)(a1 + 74040);
+                v177 = *(_DWORD *)(a1 + 74048);
+                v46 = 0;
+                v147 = v177 < *(_DWORD *)(a1 + 74044);
+                v178 = v177 - *(_DWORD *)(a1 + 74044);
+                if ( v147 )
+                  v46 = v176;
+                if ( (unsigned int)v46 + v178 > v176 >> 1 )
+                {
+LABEL_285:
+                  for ( n = *v217; ((unsigned int)&unk_E000000 & n) != 0x2000000; n = *v217 )
+                    WaitRendererWorkerSemaphoreOnce(v217, a2, v46, &unk_E000000);
+                  a2 = 1;
+                  RolloverRendererCommandContext(a1, 1, v46, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v44 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v44 + 64) = &RetailCameraProjectionParameterRows[9 * v211];
+          *(_WORD *)(a1 + 2 * v44 + 25088) = 288;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v43 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v49 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v50 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v49;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v50]) &= ~8u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v51 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v51]) & 0x10) != 0 )
+      {
+        v52 = RetailFrameBitTwelveSemanticSlot;
+        if ( RetailFrameBitTwelveSemanticSlot )
+        {
+          v53 = (unsigned __int16)RetailFrameBitTwelveSemanticSlot >> 2;
+          v54 = *(_QWORD *)(a1 + 8 * v53 + 59264);
+          if ( v54 )
+          {
+            v55 = (v54 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v56 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v57 = 80LL
+                * (unsigned int)((v54 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v57 + 32))-- == 1;
+            if ( v12 )
+            {
+              v180 = v57 + v56;
+              *(_QWORD *)(v180 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v180;
+              *(_QWORD *)(a1 + 74112) = v180 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v218 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v218) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v218) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_293;
+                v181 = *(_DWORD *)(a1 + 74040);
+                v182 = *(_DWORD *)(a1 + 74048);
+                v55 = 0;
+                v147 = v182 < *(_DWORD *)(a1 + 74044);
+                v183 = v182 - *(_DWORD *)(a1 + 74044);
+                if ( v147 )
+                  v55 = v181;
+                if ( (unsigned int)v55 + v183 > v181 >> 1 )
+                {
+LABEL_293:
+                  for ( ii = *v218; ((unsigned int)&unk_E000000 & ii) != 0x2000000; ii = *v218 )
+                    WaitRendererWorkerSemaphoreOnce(v218, a2, v55, &unk_E000000);
+                  a2 = 1;
+                  RolloverRendererCommandContext(a1, 1, v55, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v53 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v53 + 64) = (char *)&RetailFrameLateSemanticConstantSource[2 * v211] + 4 * v211;
+          *(_WORD *)(a1 + 2 * v53 + 25088) = 68;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v52 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v58 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v59 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v58;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v59]) &= ~0x10u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v60 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      v61 = *(unsigned __int8 *)(__readfsqword(0) - 1016);
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v62 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v62]) & 8) != 0 )
+      {
+        v63 = RetailEarlyImSemanticThirdId;
+        if ( RetailEarlyImSemanticThirdId )
+        {
+          v64 = 2044 * (v60 + v61);
+          v65 = (unsigned __int16)RetailEarlyImSemanticThirdId >> 2;
+          v66 = (char *)&g_ambientCameraConstantPool + v64;
+          v67 = *(_QWORD *)(a1 + 8 * v65 + 59264);
+          if ( v67 )
+          {
+            v68 = (v67 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v69 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v70 = 80LL
+                * (unsigned int)((v67 - (__int64)RendererLegacyStorageBaseInput)
+                               / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v70 + 32))-- == 1;
+            if ( v12 )
+            {
+              v185 = v70 + v69;
+              *(_QWORD *)(v185 + 64) = 0;
+              **(_QWORD **)(a1 + 74112) = v185;
+              *(_QWORD *)(a1 + 74112) = v185 + 56;
+              ++*(_DWORD *)(a1 + 74120);
+              v219 = *(int **)(a1 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v219) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v219) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_301;
+                v186 = *(_DWORD *)(a1 + 74040);
+                v187 = *(_DWORD *)(a1 + 74048);
+                v68 = 0;
+                v147 = v187 < *(_DWORD *)(a1 + 74044);
+                v188 = v187 - *(_DWORD *)(a1 + 74044);
+                if ( v147 )
+                  v68 = v186;
+                if ( (unsigned int)v68 + v188 > v186 >> 1 )
+                {
+LABEL_301:
+                  for ( jj = *v219; ((unsigned int)&unk_E000000 & jj) != 0x2000000; jj = *v219 )
+                    WaitRendererWorkerSemaphoreOnce(v219, a2, v68, &unk_E000000);
+                  a2 = 1;
+                  RolloverRendererCommandContext(a1, 1, v68, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(a1 + 8 * v65 + 59264) = 0;
+          *(_QWORD *)(a1 + 8 * v65 + 64) = v66;
+          *(_WORD *)(a1 + 2 * v65 + 25088) = 2044;
+          *(_QWORD *)(a1 + 32) |= 1LL << (v63 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v71 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v72 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v71;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v72]) &= ~8u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v73 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v73]) & 0x10) != 0 )
+      {
+        v74 = RetailFirstPostDefaultRootSlot;
+        v75 = *(_DWORD *)(RetailFirstPostDefaultRootSlot + 24);
+        if ( qword_A3E9C98 )
+        {
+          sub_0(a1);
+          if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+            v201 = (int *)g_retailApplicationRootSerialPointer;
+          else
+            v201 = &RetailApplicationFrameSerial;
+          v77 = *v201;
+          v78 = *(_DWORD *)(v74 + 24) & 2;
+          if ( (v75 & 1) != 0 )
+          {
+            v204 = *(_QWORD *)(v74 + 32);
+            a1 = ((v78 | 0x200000000uLL) - 1) >> 32;
+            v205 = 0;
+            if ( HIDWORD(v204) > v77 )
+              v205 = ((v78 | 0x200000000uLL) - 1) >> 32;
+            v77 = v204 + v205;
+          }
+        }
+        else
+        {
+          if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+            v76 = (int *)g_retailApplicationRootSerialPointer;
+          else
+            v76 = &RetailApplicationFrameSerial;
+          v77 = *v76;
+          if ( (v75 & 1) != 0 )
+          {
+            v134 = *(_QWORD *)(RetailFirstPostDefaultRootSlot + 32);
+            v135 = 0;
+            if ( HIDWORD(v134) > v77 )
+              v135 = ((*(_DWORD *)(RetailFirstPostDefaultRootSlot + 24) & 2) != 0) + 1;
+            a1 = (unsigned int)(v134 + v135);
+            v78 = *(_DWORD *)(RetailFirstPostDefaultRootSlot + 24) & 2;
+            v77 = a1;
+          }
+          else
+          {
+            v78 = *(_DWORD *)(RetailFirstPostDefaultRootSlot + 24) & 2;
+          }
+        }
+        a2 = ((v78 | 0x300000000uLL) - 1) >> 32;
+        v79 = 0;
+        v80 = *(_QWORD *)(v74 + 8LL * (v77 % (unsigned int)a2));
+        v81 = RetailEarlyImSemanticSecondId;
+        if ( v80 )
+          v79 = *(_QWORD *)(v80 + 40);
+        if ( RetailEarlyImSemanticSecondId )
+        {
+          v82 = (unsigned __int16)RetailEarlyImSemanticSecondId >> 2;
+          if ( *(_QWORD *)(v2 + 8 * v82 + 64) != v79 )
+          {
+            *(_QWORD *)(v2 + 8 * v82 + 64) = v79;
+            *(_QWORD *)(v2 + 32) |= 1LL << (v81 & 3);
+            v83 = *(_QWORD *)(v2 + 8 * v82 + 59264);
+            if ( v83 )
+            {
+              v84 = (v83 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+              v85 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+              v86 = 80LL
+                  * (unsigned int)((v83 - (__int64)RendererLegacyStorageBaseInput)
+                                 / (unsigned __int64)(unsigned int)CommandSegmentSize);
+              v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v86 + 32))-- == 1;
+              if ( v12 )
+              {
+                v142 = v86 + v85;
+                *(_QWORD *)(v142 + 64) = 0;
+                **(_QWORD **)(v2 + 74112) = v142;
+                *(_QWORD *)(v2 + 74112) = v142 + 56;
+                ++*(_DWORD *)(v2 + 74120);
+                v143 = *(_DWORD **)(v2 + 74008);
+                if ( ((unsigned int)&unk_C000000 & *v143) == 0 )
+                {
+                  v144 = (unsigned __int8)BYTE1(*v143);
+                  if ( (unsigned int)v144 > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                    goto LABEL_239;
+                  v145 = *(_DWORD *)(v2 + 74040);
+                  v146 = *(_DWORD *)(v2 + 74048);
+                  v84 = 0;
+                  v147 = v146 < *(_DWORD *)(v2 + 74044);
+                  v148 = v146 - *(_DWORD *)(v2 + 74044);
+                  if ( v147 )
+                    v84 = v145;
+                  v144 = (unsigned int)v84 + v148;
+                  if ( (unsigned int)v144 > v145 >> 1 )
+                  {
+LABEL_239:
+                    while ( ((unsigned int)&unk_E000000 & *v143) != 0x2000000 )
+                      WaitRendererWorkerSemaphoreOnce(v143, a2, v84, v144);
+                    a1 = v2;
+                    a2 = 1;
+                    RolloverRendererCommandContext(v2, 1, v84, v144);
+                  }
+                }
+              }
+            }
+            *(_QWORD *)(v2 + 8 * v82 + 59264) = 0;
+            *(_WORD *)(v2 + 2 * v82 + 25088) = 0;
+          }
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v87 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v88 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v87;
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v88]) &= ~0x10u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v89 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v89]) & 2) == 0 )
+        goto LABEL_160;
+      v90 = RetailThirdPostDefaultRootSlot;
+      v91 = *(_DWORD *)(RetailThirdPostDefaultRootSlot + 24);
+      if ( qword_A3E9C98 )
+      {
+        sub_0(a1);
+        if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+          v202 = (int *)g_retailApplicationRootSerialPointer;
+        else
+          v202 = &RetailApplicationFrameSerial;
+        v93 = *v202;
+        v94 = *(_DWORD *)(v90 + 24) & 2;
+        if ( (v91 & 1) != 0 )
+        {
+          v206 = *(_QWORD *)(v90 + 32);
+          a1 = ((v94 | 0x200000000uLL) - 1) >> 32;
+          v207 = 0;
+          if ( HIDWORD(v206) > v93 )
+            v207 = ((v94 | 0x200000000uLL) - 1) >> 32;
+          v93 = v206 + v207;
+        }
+      }
+      else
+      {
+        if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+          v92 = (int *)g_retailApplicationRootSerialPointer;
+        else
+          v92 = &RetailApplicationFrameSerial;
+        v93 = *v92;
+        if ( (v91 & 1) != 0 )
+        {
+          v136 = *(_QWORD *)(RetailThirdPostDefaultRootSlot + 32);
+          v137 = 0;
+          if ( HIDWORD(v136) > v93 )
+            v137 = ((*(_DWORD *)(RetailThirdPostDefaultRootSlot + 24) & 2) != 0) + 1;
+          a1 = (unsigned int)(v136 + v137);
+          v94 = *(_DWORD *)(RetailThirdPostDefaultRootSlot + 24) & 2;
+          v93 = a1;
+        }
+        else
+        {
+          v94 = *(_DWORD *)(RetailThirdPostDefaultRootSlot + 24) & 2;
+        }
+      }
+      a2 = ((v94 | 0x300000000uLL) - 1) >> 32;
+      v95 = *(_QWORD *)(v90 + 8LL * (v93 % (unsigned int)a2));
+      v96 = word_C042D1C;
+      if ( word_C042D1C )
+      {
+        if ( v95 )
+        {
+LABEL_149:
+          v97 = *(_QWORD *)(v95 + 40);
+          goto LABEL_150;
+        }
+      }
+      else
+      {
+        if ( LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) )
+        {
+          v109 = *(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2];
+          a1 = (unsigned int)(LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) - 1);
+          a2 = (LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) - 1) & 0x4BDE8308;
+          v110 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2] + 8 * a2);
+          if ( v110 == -1837061697 )
+            goto LABEL_216;
+          if ( v110 )
+          {
+            a1 = (unsigned int)a1;
+            while ( 1 )
+            {
+              a2 = (unsigned int)a1
+                 & (unsigned int)((unsigned __int64)(*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2]
+                                                   + 8LL
+                                                   + 8 * a2
+                                                   - *(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2]) >> 3);
+              v138 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2] + 8 * a2);
+              if ( v138 == -1837061697 )
+                break;
+              if ( !v138 )
+                goto LABEL_172;
+            }
+LABEL_216:
+            while ( LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) != (_DWORD)a2 )
+            {
+              a2 = (unsigned int)a2;
+              if ( *(_DWORD *)(*(_QWORD *)&FxdbSemanticPrimaryClassTables.m256_f32[2] + 8LL * (unsigned int)a2) )
+              {
+                if ( (_DWORD)a2 == LODWORD(FxdbSemanticPrimaryClassTables.m256_f32[0]) )
+                  break;
+LABEL_219:
+                v96 = *(_WORD *)(v109 + 8 * a2 + 4);
+                goto LABEL_220;
+              }
+              a2 = (unsigned int)(a2 + 1);
+            }
+          }
+        }
+LABEL_172:
+        if ( LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) )
+        {
+          v109 = *(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2];
+          a1 = (unsigned int)(LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) - 1);
+          a2 = (LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) - 1) & 0x4BDE8308;
+          v111 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2] + 8 * a2);
+          if ( v111 == -1837061697 )
+            goto LABEL_229;
+          if ( v111 )
+          {
+            a1 = (unsigned int)a1;
+            while ( 1 )
+            {
+              a2 = (unsigned int)a1
+                 & (unsigned int)((unsigned __int64)(*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2]
+                                                   + 8LL
+                                                   + 8 * a2
+                                                   - *(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2]) >> 3);
+              v141 = *(_DWORD *)(*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2] + 8 * a2);
+              if ( v141 == -1837061697 )
+                break;
+              if ( !v141 )
+                goto LABEL_175;
+            }
+LABEL_229:
+            while ( LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) != (_DWORD)a2 )
+            {
+              a2 = (unsigned int)a2;
+              if ( *(_DWORD *)(*(_QWORD *)&FxdbSemanticFallbackClassTables.m256_f32[2] + 8LL * (unsigned int)a2) )
+              {
+                if ( (_DWORD)a2 == LODWORD(FxdbSemanticFallbackClassTables.m256_f32[0]) )
+                  break;
+                goto LABEL_219;
+              }
+              a2 = (unsigned int)(a2 + 1);
+            }
+          }
+        }
+LABEL_175:
+        v96 = 0;
+LABEL_220:
+        word_C042D1C = v96;
+        if ( v95 )
+          goto LABEL_149;
+      }
+      v97 = 0;
+LABEL_150:
+      if ( v96 )
+      {
+        v98 = v96 >> 2;
+        if ( *(_QWORD *)(v2 + 8 * v98 + 64) != v97 )
+        {
+          *(_QWORD *)(v2 + 8 * v98 + 64) = v97;
+          *(_QWORD *)(v2 + 32) |= 1LL << (v96 & 3);
+          v99 = *(_QWORD *)(v2 + 8 * v98 + 59264);
+          if ( v99 )
+          {
+            v100 = (v99 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v101 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v102 = 80LL
+                 * (unsigned int)((v99 - (__int64)RendererLegacyStorageBaseInput)
+                                / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v102 + 32))-- == 1;
+            if ( v12 )
+            {
+              v149 = v102 + v101;
+              *(_QWORD *)(v149 + 64) = 0;
+              **(_QWORD **)(v2 + 74112) = v149;
+              *(_QWORD *)(v2 + 74112) = v149 + 56;
+              ++*(_DWORD *)(v2 + 74120);
+              v150 = *(_DWORD **)(v2 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v150) == 0 )
+              {
+                v151 = (unsigned __int8)BYTE1(*v150);
+                if ( (unsigned int)v151 > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_246;
+                v152 = *(_DWORD *)(v2 + 74040);
+                v153 = *(_DWORD *)(v2 + 74048);
+                v100 = 0;
+                v147 = v153 < *(_DWORD *)(v2 + 74044);
+                v154 = v153 - *(_DWORD *)(v2 + 74044);
+                if ( v147 )
+                  v100 = v152;
+                v151 = (unsigned int)v100 + v154;
+                if ( (unsigned int)v151 > v152 >> 1 )
+                {
+LABEL_246:
+                  while ( ((unsigned int)&unk_E000000 & *v150) != 0x2000000 )
+                    WaitRendererWorkerSemaphoreOnce(v150, a2, v100, v151);
+                  a1 = v2;
+                  a2 = 1;
+                  RolloverRendererCommandContext(v2, 1, v100, v151);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(v2 + 8 * v98 + 59264) = 0;
+          *(_WORD *)(v2 + 2 * v98 + 25088) = 0;
+        }
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v103 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      v104 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v103;
+      BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v104]) &= ~2u;
+LABEL_160:
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v105 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v105]) & 4) != 0 )
+      {
+        if ( RetailSecondRootLaterBindSemanticId )
+        {
+          v106 = RetailSecondPostDefaultRootSlot;
+          v107 = *(_DWORD *)(RetailSecondPostDefaultRootSlot + 24);
+          if ( qword_A3E9C98 )
+          {
+            sub_0(a1);
+            if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+              v203 = (int *)g_retailApplicationRootSerialPointer;
+            else
+              v203 = &RetailApplicationFrameSerial;
+            v112 = *v203;
+            v113 = *(_DWORD *)(v106 + 24) & 2;
+            if ( (v107 & 1) != 0 )
+            {
+              v208 = *(_QWORD *)(v106 + 32);
+              a1 = ((v113 | 0x200000000uLL) - 1) >> 32;
+              v209 = 0;
+              if ( HIDWORD(v208) > v112 )
+                v209 = ((v113 | 0x200000000uLL) - 1) >> 32;
+              v112 = v208 + v209;
+            }
+          }
+          else
+          {
+            if ( (*(_BYTE *)(__readfsqword(0) - 240) & 6) != 0 )
+              v108 = (int *)g_retailApplicationRootSerialPointer;
+            else
+              v108 = &RetailApplicationFrameSerial;
+            v112 = *v108;
+            if ( (v107 & 1) != 0 )
+            {
+              v139 = *(_QWORD *)(RetailSecondPostDefaultRootSlot + 32);
+              v140 = 0;
+              if ( HIDWORD(v139) > v112 )
+                v140 = ((*(_DWORD *)(RetailSecondPostDefaultRootSlot + 24) & 2) != 0) + 1;
+              a1 = (unsigned int)(v139 + v140);
+              v113 = *(_DWORD *)(RetailSecondPostDefaultRootSlot + 24) & 2;
+              v112 = a1;
+            }
+            else
+            {
+              v113 = *(_DWORD *)(RetailSecondPostDefaultRootSlot + 24) & 2;
+            }
+          }
+          a2 = ((v113 | 0x300000000uLL) - 1) >> 32;
+          v114 = 0;
+          v115 = *(_QWORD *)(v106 + 8LL * (v112 % (unsigned int)a2));
+          v116 = RetailSecondRootLaterBindSemanticId;
+          if ( v115 )
+            v114 = *(_QWORD *)(v115 + 40);
+          if ( RetailSecondRootLaterBindSemanticId )
+          {
+            v117 = (unsigned __int16)RetailSecondRootLaterBindSemanticId >> 2;
+            if ( *(_QWORD *)(v2 + 8 * v117 + 64) != v114 )
+            {
+              *(_QWORD *)(v2 + 8 * v117 + 64) = v114;
+              *(_QWORD *)(v2 + 32) |= 1LL << (v116 & 3);
+              v118 = *(_QWORD *)(v2 + 8 * v117 + 59264);
+              if ( v118 )
+              {
+                v119 = (v118 - (__int64)RendererLegacyStorageBaseInput)
+                     % (unsigned __int64)(unsigned int)CommandSegmentSize;
+                v120 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+                v121 = 80LL
+                     * (unsigned int)((v118 - (__int64)RendererLegacyStorageBaseInput)
+                                    / (unsigned __int64)(unsigned int)CommandSegmentSize);
+                v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v121 + 32))-- == 1;
+                if ( v12 )
+                {
+                  v195 = v121 + v120;
+                  *(_QWORD *)(v195 + 64) = 0;
+                  **(_QWORD **)(v2 + 74112) = v195;
+                  *(_QWORD *)(v2 + 74112) = v195 + 56;
+                  ++*(_DWORD *)(v2 + 74120);
+                  v196 = *(_DWORD **)(v2 + 74008);
+                  if ( ((unsigned int)&unk_C000000 & *v196) == 0 )
+                  {
+                    v197 = (unsigned __int8)BYTE1(*v196);
+                    if ( (unsigned int)v197 > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                      goto LABEL_317;
+                    v198 = *(_DWORD *)(v2 + 74040);
+                    v199 = *(_DWORD *)(v2 + 74048);
+                    v119 = 0;
+                    v147 = v199 < *(_DWORD *)(v2 + 74044);
+                    v200 = v199 - *(_DWORD *)(v2 + 74044);
+                    if ( v147 )
+                      v119 = v198;
+                    v197 = (unsigned int)v119 + v200;
+                    if ( (unsigned int)v197 > v198 >> 1 )
+                    {
+LABEL_317:
+                      while ( ((unsigned int)&unk_E000000 & *v196) != 0x2000000 )
+                        WaitRendererWorkerSemaphoreOnce(v196, a2, v119, v197);
+                      a1 = v2;
+                      a2 = 1;
+                      RolloverRendererCommandContext(v2, 1, v119, v197);
+                    }
+                  }
+                }
+              }
+              *(_QWORD *)(v2 + 8 * v117 + 59264) = 0;
+              *(_WORD *)(v2 + 2 * v117 + 25088) = 0;
+            }
+          }
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v122 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v123 = (unsigned int)*(unsigned __int8 *)(__readfsqword(0) - 1016) + v122;
+        BYTE1(RetailFrameDirtyPhaseMasks.m256_f32[v123]) &= ~4u;
+      }
+      if ( RetailPostCameraSecondWeakCell )
+        sub_0(a1);
+      v124 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+      if ( RetailPostCameraFirstWeakCell )
+        sub_0(a1);
+      if ( (LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[*(unsigned __int8 *)(__readfsqword(0) - 1016) + v124]) & 0x20) != 0 )
+      {
+        v125 = RetailFrameBitFiveSemanticSlot;
+        if ( RetailFrameBitFiveSemanticSlot )
+        {
+          v126 = (unsigned __int16)RetailFrameBitFiveSemanticSlot >> 2;
+          v127 = (char *)&RetailPostDefaultCpuTableTail + 656 * v211;
+          v128 = *(_QWORD *)(v2 + 8 * v126 + 56000);
+          if ( v128 )
+          {
+            v129 = (v128 - (__int64)RendererLegacyStorageBaseInput) % (unsigned __int64)(unsigned int)CommandSegmentSize;
+            v130 = *((_QWORD *)&RendererLegacyStorageBaseInput + 1);
+            v131 = 80LL
+                 * (unsigned int)((v128 - (__int64)RendererLegacyStorageBaseInput)
+                                / (unsigned __int64)(unsigned int)CommandSegmentSize);
+            v12 = (*(_DWORD *)(*((_QWORD *)&RendererLegacyStorageBaseInput + 1) + v131 + 32))-- == 1;
+            if ( v12 )
+            {
+              v190 = v131 + v130;
+              *(_QWORD *)(v190 + 64) = 0;
+              **(_QWORD **)(v2 + 74112) = v190;
+              *(_QWORD *)(v2 + 74112) = v190 + 56;
+              ++*(_DWORD *)(v2 + 74120);
+              v212 = *(int **)(v2 + 74008);
+              if ( ((unsigned int)&unk_C000000 & *v212) == 0 )
+              {
+                if ( (unsigned __int8)BYTE1(*v212) > (unsigned int)RetailPendingReleaseCountThresholdSource >> 1 )
+                  goto LABEL_309;
+                v191 = *(_DWORD *)(v2 + 74040);
+                v192 = *(_DWORD *)(v2 + 74048);
+                v129 = 0;
+                v147 = v192 < *(_DWORD *)(v2 + 74044);
+                v193 = v192 - *(_DWORD *)(v2 + 74044);
+                if ( v147 )
+                  v129 = v191;
+                if ( (unsigned int)v129 + v193 > v191 >> 1 )
+                {
+LABEL_309:
+                  for ( kk = *v212; ((unsigned int)&unk_E000000 & kk) != 0x2000000; kk = *v212 )
+                    WaitRendererWorkerSemaphoreOnce(v212, a2, v129, &unk_E000000);
+                  a1 = v2;
+                  RolloverRendererCommandContext(v2, 1, v129, &unk_E000000);
+                }
+              }
+            }
+          }
+          *(_QWORD *)(v2 + 8 * v126 + 56000) = 0;
+          *(_QWORD *)(v2 + 8 * v126 + 21824) = v127;
+          *(_WORD *)(v2 + 2 * v126 + 28800) = 656;
+          *(_QWORD *)(v2 + 32) |= 4096LL << (v125 & 3);
+        }
+        if ( RetailPostCameraSecondWeakCell )
+          sub_0(a1);
+        v132 = *(unsigned __int8 *)(__readfsqword(0) - 324);
+        if ( RetailPostCameraFirstWeakCell )
+          sub_0(a1);
+        v133 = *(unsigned __int8 *)(__readfsqword(0) - 1016);
+        LOBYTE(RetailFrameDirtyPhaseMasks.m256_f32[v133 + v132]) &= ~0x20u;
+      }
+    }
+  }
+}
