@@ -165,6 +165,7 @@ from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERE
 from installers.sched.attach_ps5_target_state_cuts import EXPORTS as TARGET_STATE_CUTS, install_target_state_cuts
 from installers.sched.attach_ps5_hair_transfer_cuts import install_hair_transfer_cuts
 from installers.sched.attach_ps5_hair_compute_items import EXPORTS as HAIR_COMPUTE_ITEMS, RUNNER_EXPORTS as HAIR_COMPUTE_ITEM_RUNNERS, install_hair_compute_items
+from installers.sched.attach_ps5_hair_region_cuts import EXPORTS as HAIR_REGION_CUTS, install_hair_region_cuts, install_hair_cpu_array_bind
 from installers.ui.attach_ps5_frame_callback_cuts import install_frame_callback_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
@@ -719,6 +720,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + BOUNDARY_UI_CONSTANTS  # bc-constants CN-E 009210C0: no export until its draw owners land; append only
         + FRAME_GRAPH_JOB_SCOPE  # t_44dcb2dd stock-replayed job recording-scope bracket (08BD23B0 stock_body); append only
         + HAIR_COMPUTE_ITEM_RUNNERS  # t_9035cb1c compute-item runner scopes (hair pairs, decal trail); append only
+        + HAIR_REGION_CUTS  # t_4d7717fa hair 06F684C0 / decal 03180380 null-context regions, 08542A00 and 00933580 entries; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4457,6 +4459,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # bc-hair: 03CF16F0 null-ctx guards (receipt wait stays the native frame-completion reader).
     install_hair_transfer_cuts(scene_code, scene_code_rva, app_retarget, read_instructions)
     install_hair_compute_items(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # t_4d7717fa: null-context regions of the hair callback 06F684C0 (job 62) and the decal job 03180380.
+    install_hair_region_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_camera_cache_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r420: entry cut of BindRegularFrameRotatingConstants 01140C00 (both callers; null renderer context).
     install_rotating_constants_cut(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4700,6 +4704,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r57 terrain page pass: 0091F1A0's six 00933580 calls publish rows/constants (ptr, size, stride).
     install_terrain_cpu_binds(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # t_4d7717fa: 00933580 entry cut (null context -> compute-item CPU array bind); after the terrain
+    # installer, which byte-checks 00933580's first 8 bytes and tail-replays it.
+    install_hair_cpu_array_bind(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_weathering_tiled_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r22-p2: the stage-3 uniform owner is enabled together with guards on every
     # stock F-table reader clone, and with the shared 025D58D0 grid-root owner

@@ -501,6 +501,8 @@ pub(crate) mod startup_compute_item;
 mod startup_compute_items;
 #[path = "vkcore/startup_compute_item_entries.rs"]
 mod startup_compute_item_entries;
+#[path = "vkcore/startup_hair_select.rs"]
+mod startup_hair_select;
 #[path = "prim/startup_transient_constants.rs"]
 mod startup_transient_constants;
 #[path = "abi/startup_mode_two_uniforms_facade.rs"]

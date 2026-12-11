@@ -149,6 +149,12 @@ impl ComputeItemRecord {
         self.state.selected = Some(program);
     }
 
+    /// A stock rebind to a null (or non-native) stage: the item has no program until the next
+    /// select, so a later dispatch refuses by name instead of reusing the previous one.
+    pub fn deselect(&mut self) {
+        self.state.selected = None;
+    }
+
     pub fn selected(&self) -> Option<&SelectedProgram> {
         self.state.selected.as_ref()
     }

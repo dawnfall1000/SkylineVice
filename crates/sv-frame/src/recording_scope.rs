@@ -69,6 +69,48 @@ pub enum Producer {
     Region(u32),
 }
 
+/// Compute-state shadow of the console context a null-context producer selects into
+/// (t_4d7717fa, director decision 2 A): stock keeps these in `[ctx+0x12198]` (selected technique
+/// pass record, written 06F6E933), `[ctx+0x10]` (bound compute stage object, read 06F6E949,
+/// written 06F6EA64 / 06F6EB64) and `[ctx+0x20]` (dirty bits OR'ed at 06F6EA68 / 06F6EB68).
+///
+/// Lifetime = the owner scope: zero when an owner scope opens (a fresh native recording has no
+/// bound compute pipeline, so the first selection in a scope takes the rebind path, like a freshly
+/// begun stock context), shared by every scope of the same owner generation (children see and
+/// update it), dropped when the owner closes. Values are title addresses (the stage object is
+/// title-owned), never Rust pointers.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct StageShadow {
+    pub selected_pass_record: usize,
+    pub bound_stage: usize,
+    pub dirty: u64,
+}
+
+/// Which arm the stock stage compare `06F6E94D..06F6E968` takes for a new `stage` against the
+/// shadow's bound stage.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StagePath {
+    /// `cmp rcx,rax; je 06F6EB6C`: same stage, no rebind (table gate).
+    Equal,
+    /// One of the two is null: `06F6EB64/68` rebind, then the table gate.
+    OneNull,
+    /// Both nonnull and different: stage diff, `06F6EA64/68` rebind, `06F6EA6C`.
+    Differs,
+}
+
+impl StageShadow {
+    /// The stock compare of `06F6E94D..06F6E968` (`rcx` = bound stage, `rax` = new stage).
+    pub fn path(&self, stage: usize) -> StagePath {
+        if self.bound_stage == stage {
+            StagePath::Equal
+        } else if stage == 0 || self.bound_stage == 0 {
+            StagePath::OneNull
+        } else {
+            StagePath::Differs
+        }
+    }
+}
+
 /// One live scope.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RecordingScope {
@@ -85,6 +127,8 @@ pub struct RecordingScope {
     pub domain: Domain,
     pub bind_owner: BindOwner,
     pub producer: Producer,
+    /// Compute-state shadow of the owner generation ([`StageShadow`]).
+    pub stage: StageShadow,
 }
 
 /// What an opener asks for; identity fields are filled by the push.
@@ -188,6 +232,7 @@ pub fn enter(request: ScopeRequest) -> ScopeToken {
         domain: request.domain,
         bind_owner: request.bind_owner,
         producer: request.producer,
+        stage: StageShadow::default(),
     })
 }
 
@@ -297,6 +342,27 @@ pub fn bind_frame(frame: FrameGeneration) -> Result<RecordingScope> {
     })
 }
 
+/// The compute-state shadow of the current owner (`None` = no scope on this thread).
+pub fn stage_shadow() -> Option<StageShadow> {
+    current_native_recording().map(|scope| scope.stage)
+}
+
+/// Update the compute-state shadow of the current owner: every live scope of its owner
+/// generation sees the result. Error: no scope, or a scope of another worker.
+pub fn update_stage_shadow(update: impl FnOnce(&mut StageShadow)) -> Result<StageShadow> {
+    let me = thread_context_id();
+    STACK.with_borrow_mut(|stack| {
+        let Some(top) = stack.last().copied() else { bail!("no native recording scope on this thread") };
+        ensure!(top.owner == me, "recording scope of worker {} used on worker {me}", top.owner);
+        let mut shadow = top.stage;
+        update(&mut shadow);
+        for scope in stack.iter_mut().filter(|s| s.owner_generation == top.owner_generation) {
+            scope.stage = shadow;
+        }
+        Ok(shadow)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,6 +455,71 @@ mod tests {
             exit(orphan).unwrap();
             with_native_recording(request(Domain::Graphics), || {
                 assert!(enter_owner_child(Domain::Compute, Producer::Region(2), request(Domain::Compute)).is_err());
+            });
+        })
+        .join()
+        .unwrap();
+    }
+
+    /// The bind the hair thunks perform on a rebind arm (`06F6EA64/68`, `06F6EB64/68`).
+    fn bind(stage: usize, dirty: u64) -> StageShadow {
+        update_stage_shadow(|s| {
+            s.bound_stage = stage;
+            s.dirty |= dirty;
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn stage_shadow_fresh_scope_rebinds_then_same_stage_is_equal() {
+        std::thread::spawn(|| {
+            assert!(stage_shadow().is_none());
+            assert!(update_stage_shadow(|_| ()).is_err(), "no scope: refused");
+            with_native_recording(request(Domain::Unspecified), || {
+                // Fresh scope: nothing bound, so the first selection takes the rebind path.
+                let fresh = stage_shadow().unwrap();
+                assert_eq!(fresh, StageShadow::default());
+                assert_eq!(fresh.path(0x9000), StagePath::OneNull);
+                update_stage_shadow(|s| s.selected_pass_record = 0x7700).unwrap();
+                let after = bind(0x9000, 0x2_0000);
+                assert_eq!(after, StageShadow { selected_pass_record: 0x7700, bound_stage: 0x9000, dirty: 0x2_0000 });
+                // Same stage again: the equal path (no rebind), state kept across dispatches.
+                assert_eq!(stage_shadow().unwrap().path(0x9000), StagePath::Equal);
+                // A different nonnull stage: the stage-diff path; dirty bits accumulate.
+                assert_eq!(stage_shadow().unwrap().path(0xA000), StagePath::Differs);
+                assert_eq!(bind(0xA000, 0x1011).dirty, 0x2_1011);
+                // A null stage against a bound one: one-null rebind.
+                assert_eq!(stage_shadow().unwrap().path(0), StagePath::OneNull);
+            });
+            assert!(stage_shadow().is_none());
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn stage_shadow_is_shared_by_the_owner_and_cleared_at_its_close() {
+        std::thread::spawn(|| {
+            with_native_recording(request(Domain::Unspecified), || {
+                bind(0x9000, 1);
+                // A child of the same owner sees and updates the owner's shadow.
+                with_child(Domain::Compute, Producer::Region(0x06F6_EA64), || {
+                    assert_eq!(stage_shadow().unwrap().bound_stage, 0x9000);
+                    bind(0xB000, 2);
+                })
+                .unwrap();
+                assert_eq!(stage_shadow().unwrap(), StageShadow { selected_pass_record: 0, bound_stage: 0xB000, dirty: 3 });
+                // A new owner (runner) starts unbound and does not leak into the outer owner.
+                let runner = enter_owner_child(Domain::Compute, Producer::Region(0x06F6_D5CF), request(Domain::Compute)).unwrap();
+                assert_eq!(stage_shadow().unwrap(), StageShadow::default());
+                bind(0xC000, 4);
+                exit(runner).unwrap();
+                assert_eq!(stage_shadow().unwrap().bound_stage, 0xB000);
+            });
+            // Scope close drops it: the next scope on this thread starts unbound.
+            with_native_recording(request(Domain::Unspecified), || {
+                assert_eq!(stage_shadow().unwrap(), StageShadow::default());
+                assert_eq!(stage_shadow().unwrap().path(0xB000), StagePath::OneNull);
             });
         })
         .join()

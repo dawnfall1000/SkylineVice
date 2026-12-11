@@ -14,6 +14,7 @@
 //! | export | cut | admission | stock body |
 //! |---|---|---|---|
 //! | `skylinevice_item_select_dispatch` | `08542770` | consume | `08542A00` flag declarations, inlined technique select, dispatch `(groups,1,1)` |
+//! | `skylinevice_item_flag_declarations` | `08542A00` | none (declarations only) | `[item+0x1C] |= mask`, declare flagged records, clear (decal job `03182D12`) |
 //! | `skylinevice_item_triangle_clip` | `082043C0` | self-contained | CPU structured buffer bind (52 B x n), `g_VfxTriangleClipEffect` select, dispatch `(1,1,n)` |
 //! | `skylinevice_item_bind_targets` | `085425C0` | consume | two access declarations (mode `0x85`), class-1/2 binds of `item[+136/+144]`, class-3 CPU constants cell `item+72` |
 //! | `skylinevice_item_scalar_args` | `001537B0`, `00855100` | consume | CN-C scalar write into the compute user dwords (null context only) |
@@ -125,10 +126,7 @@ pub unsafe extern "sysv64" fn skylinevice_item_select_dispatch(
     unsafe { ((item_object + 0x1C) as *mut u8).write(flags) };
     caught(0x0854_2770, "select/dispatch", || {
         run_entry(image, 0x0854_2770, Admission::Consume, |cx| {
-            for bit in (0..6usize).filter(|bit| flags & (1 << bit) != 0) {
-                let record = unsafe { rd::<usize>(item_object + 0x88 + 8 * bit) };
-                unsafe { declare_record(image, record, if bit == 5 { 0x86 } else { 0x85 })? };
-            }
+            unsafe { flag_declarations(image, item_object, flags)? };
             let effect = unsafe { rd::<usize>(item_object + 40) };
             cx.select(select_owned(image, effect, technique as usize, pass as usize)?);
             cx.dispatch([groups, 1, 1])
@@ -137,6 +135,44 @@ pub unsafe extern "sysv64" fn skylinevice_item_select_dispatch(
     if flags != 0 {
         unsafe { ((item_object + 0x1C) as *mut u8).write(0) };
     }
+    0
+}
+
+/// The declarations of `08542A00`: bit `i` of `flags` declares the record at
+/// `[item+0x88+8*i]` (mode 0x85; bit 5: 0x86) through the resource-access bridge, in bit order.
+///
+/// # Safety
+/// `item_object` is a live compute item object.
+unsafe fn flag_declarations(image: usize, item_object: usize, flags: u8) -> Result<()> {
+    for bit in (0..6usize).filter(|bit| flags & (1 << bit) != 0) {
+        let record = unsafe { rd::<usize>(item_object + 0x88 + 8 * bit) };
+        unsafe { declare_record(image, record, if bit == 5 { 0x86 } else { 0x85 })? };
+    }
+    Ok(())
+}
+
+/// `08542A00(item, mask)` entry cut (t_4d7717fa, review batch 1 High 2: the decal job calls it
+/// directly at `03182D12`, outside `08542770`): `[item+0x1C] |= mask`; with a nonzero result each
+/// flagged record is declared (stock: `mov byte [ctx+0x12124],1` + `0023F890(ctx, 1, ...)` per
+/// bit, the context half of which has no native counterpart), then `[item+0x1C] = 0`. The two
+/// title stores are the item's and happen whether or not a declaration is served. No item state
+/// is mutated (declarations only), so no compute-item scope is needed. Returns 0 (callers ignore
+/// `rax`).
+///
+/// # Safety
+/// Byte-checked entry cut; `item_object` is a live compute item object.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_item_flag_declarations(item_object: usize, mask: u32, image: usize) -> u32 {
+    if item_object == 0 {
+        return skip(0x0854_2A00, "flag declarations", anyhow::anyhow!("no item object"));
+    }
+    let flags = unsafe { rd::<u8>(item_object + 0x1C) } | mask as u8;
+    unsafe { ((item_object + 0x1C) as *mut u8).write(flags) };
+    if flags == 0 {
+        return 0;
+    }
+    caught(0x0854_2A00, "flag declarations", || unsafe { flag_declarations(image, item_object, flags) });
+    unsafe { ((item_object + 0x1C) as *mut u8).write(0) };
     0
 }
 

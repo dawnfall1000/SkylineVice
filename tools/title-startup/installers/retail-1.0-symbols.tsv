@@ -11662,3 +11662,18 @@ HairDirectItemRunnerB	site	0x06f6ebc7	36	4889dfe8f1395d010fb653304889dfbe0100000
 HairDirectItemRunnerBRejoin	site	0x06f6ebeb	5	e96debffff	t_9035cb1c rejoin after 06F6EBE6 (jmp 06F6D75D)
 DecalTrailRunnerCall	site	0x031840d0	5	e8fb30fd04	t_9035cb1c decal job 03180380 call of UpdateProjDecalTrails 081571D0; runner window (branch targets of 03183C08/1B/46 land on its start)
 DecalTrailRunnerReturn	site	0x031840d5	16	48833de35b2607007421e81cbfe7fc64	t_9035cb1c return of the 081571D0 call
+HairSelectAPassStore	site	0x06f6e5ed	7	48898798210100	t_4d7717fa hair select A (effect r15, pass +0x30): mov [ctx+0x12198],rax -> skylinevice_hair_select_pass
+HairSelectABoundCompare	site	0x06f6e603	7	488b4f104839c1	t_4d7717fa select A: mov rcx,[ctx+0x10]; cmp rcx,rax -> scope bound stage (je 06F6EA6C stock)
+HairSelectBPassStore	site	0x06f6e933	7	48898798210100	t_4d7717fa hair select B (effect rbx, first pass): mov [ctx+0x12198],rax -> skylinevice_hair_select_pass
+HairSelectBBoundCompare	site	0x06f6e949	7	488b4f104839c1	t_4d7717fa select B: mov rcx,[ctx+0x10]; cmp rcx,rax -> scope bound stage (je 06F6EB6C stock)
+HairStageRebindA	site	0x06f6ea64	8	4889471048095720	t_4d7717fa select A rebind: mov [ctx+0x10],rax; or [ctx+0x20],rdx -> skylinevice_hair_bind_stage, rejoin 06F6EA6C
+HairStageRebindB	site	0x06f6eb64	8	4889471048095720	t_4d7717fa select B rebind: mov [ctx+0x10],rax; or [ctx+0x20],rdx -> skylinevice_hair_bind_stage, rejoin 06F6EB6C (table gate)
+HairDispatchTailMark	site	0x06f6edc6	8	41c6862421010001	t_4d7717fa mov byte [r14+0x12124],1 before call 00920B80 (06F6EDCE)
+HairDispatchTailCall	site	0x06f6edce	5	e8ad1d9bf9	t_4d7717fa call RecordScheduledItemComputeDispatch 00920B80 of the hair select A/B items
+HairDispatchTailRejoin	site	0x06f6ee1e	16	48833d9aae4703007405e8d31109f964	t_4d7717fa past the console command-space check (06F6EDD3..06F6EE18) after the hair dispatch
+HairKeyBankDirtyArmSlotLoad	site	0x025feb2f	7	0fb705d2bc030c	t_4d7717fa 025FE830 dirty arm: movzx eax,word [E63A808] (first console use); null ctx -> 025FE895
+HairKeyBankDirtyArmRejoin	site	0x025fe895	16	488b06448b7608488b0a64488b3c2500	025FE830 rejoin after the dirty arm (always-run CPU tail)
+ItemFlagDeclarationsEntry	site	0x08542a00	8	400a771c4088771c	t_4d7717fa 08542A00(item, mask): [item+1C] |= mask, declare flagged records, clear; entry -> skylinevice_item_flag_declarations
+DecalJobPendingStateClear	site	0x03182ce7	11	48c781d825010000000000	t_4d7717fa decal job 03180380: mov qword [ctx+0x125D8],0 before 085425C0 (null ctx skips)
+DecalJobFlagDeclarationsCall	site	0x03182d12	5	e8e9fc3b05	decal job 03180380 direct call of 08542A00(item, 3)
+HairWorldFrameBeginCall	site	0x06f684ea	5	e8814322fc	t_4d7717fa job 62 world frame begin: call RunInitialFrameSetup 0318C870 (shared body cut, non-admitted begin)

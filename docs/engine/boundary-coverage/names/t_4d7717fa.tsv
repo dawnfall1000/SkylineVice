@@ -1,0 +1,13 @@
+va	name	kind	comment
+06F6E5ED	HairSelectA_StorePassRecord	site	t_4d7717fa: inline VFX triangle-clip select A (effect r15 = [0D173B58], pass record [effect+C70]+24*(start+2)); ctx+0x12198 store; null ctx -> scope StageShadow.selected_pass_record
+06F6E603	HairSelectA_CompareBoundStage	site	t_4d7717fa: ctx+0x10 bound compute stage compare; equal -> 06F6EA6C, rebind 06F6EA64
+06F6E933	HairSelectB_StorePassRecord	site	t_4d7717fa: inline VFX triangle-clip select B (effect rbx, technique first pass); ctx+0x12198 store
+06F6E949	HairSelectB_CompareBoundStage	site	t_4d7717fa: ctx+0x10 compare; equal -> 06F6EB6C table gate, rebind 06F6EB64
+06F6EA64	HairSelectA_RebindStage	site	t_4d7717fa: ctx+0x10 = stage, ctx+0x20 |= dirty; then 06F6EA6C groups = ebx >> 6
+06F6EB64	HairSelectB_RebindStage	site	t_4d7717fa: ctx+0x10 = stage, ctx+0x20 |= dirty; then 06F6EB6C table gate
+06F6EDC6	HairItemDispatchTail_MarkPending	site	t_4d7717fa: ctx+0x12124 = 1 before 00920B80; 06F6EDD3..06F6EE18 ctx command-space check (rollover 06F6F0E7); rejoin 06F6EE1E
+025FEB2F	HairKeyBankDirtyArm_LoadSlotId	site	t_4d7717fa: first console use of the 025FE830 dirty arm (slot word E63A808); null ctx skips to 025FE895
+08542A00	DeclareComputeItemFlaggedRecords	function	t_4d7717fa: (item, mask): item+1C |= mask; bit i declares [item+88+8i] via 0023F890 mode 0x85 (bit 5: 0x86); item+1C = 0
+03182CE7	DecalHitJob_ClearPendingStateBlock	site	t_4d7717fa: ctx+0x125D8 = 0 (pending state-block pointer read by the inlined draw-state flushes, e.g. 06F6A697) before 085425C0
+06F684EA	HairJob62_BeginWorldFrame	site	t_4d7717fa: job 62 calls RunInitialFrameSetup 0318C870: the world frame begin (job 64 06F705E0 ends it)
+0627DFA0	QueueHairKeyBankTransferJob62	function	t_4d7717fa: row-registered CPU callback that queues job type 62 (fn 06F684C0, arg 0)
