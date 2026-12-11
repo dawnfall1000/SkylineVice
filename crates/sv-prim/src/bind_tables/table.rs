@@ -269,8 +269,11 @@ pub struct ConstRecord {
     pub vec4: u32,
     /// `+0x0C`: `old & 0xF000 | 0x10`.
     pub flags: u16,
-    /// Generation of the published slice (`+0x18` address), 0 = none.
+    /// Active publication identity; 0 = no bound native generation. The stock inline address
+    /// at +0x18 is left stale on unpublish, but the live segment reference is dropped.
     pub generation: u64,
+    /// Low semantic bits of the most recent publisher, for the job-owner close clear.
+    lane: u8,
 }
 
 /// One domain (graphics = the thread context, compute = the mode-zero companion, F2).
@@ -439,6 +442,7 @@ impl Domain {
         rec.vec4 = t.vec4;
         rec.flags = (rec.flags & 0xF000) | 0x10;
         rec.generation = t.generation;
+        rec.lane = (id & 3) as u8;
         self.c3.v[slot] = Bound::Transient(t);
         self.dirty |= SlotClass::C3.dirty_bit(id);
         Ok(())
@@ -453,6 +457,9 @@ impl Domain {
         }
         self.c3.v[slot] = Bound::Null;
         self.c3.pending_len[slot] = 0;
+        // 00090AC4..00090B21 clears binding, segment ref and pending word and ORs the
+        // selected dirty bit. It does NOT overwrite the inline record's count or flags.
+        self.records[slot].generation = 0;
         self.dirty |= SlotClass::C3.dirty_bit(id);
         Ok(true)
     }
@@ -628,11 +635,11 @@ impl BindTables {
     /// The actual recording retains its own leases, including superseded values.
     pub fn clear_recording_compute_constants(&mut self) {
         if let Some(domain) = &mut self.compute {
-            for (slot, bound) in domain.c3.v.iter_mut().enumerate() {
-                if matches!(bound, Bound::Transient(t) if matches!(&t.slice, TransientSlice::Recording(_))) {
-                    *bound = Bound::Null;
-                    domain.c3.pending_len[slot] = 0;
-                    domain.records[slot].generation = 0;
+            for slot in 0..SlotClass::C3.slots() {
+                if matches!(&domain.c3.v[slot], Bound::Transient(t) if matches!(&t.slice, TransientSlice::Recording(_))) {
+                    let id = (slot as u16) << 2 | u16::from(domain.records[slot].lane);
+                    // `slot` was checked by construction; use the same zero-byte arm as CN-A.
+                    let _ = domain.unpublish_c3(id);
                 }
             }
         }

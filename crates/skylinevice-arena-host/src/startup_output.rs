@@ -4149,6 +4149,7 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
         crate::startup_row181_terrain_compute::register_recorder(deferred_recorder)?;
         crate::startup_color_picker::register_recorder(deferred_recorder)?;
         crate::startup_reader_draws::register_uploader(crate::renderer_resources::frame_upload_slice)?;
+        crate::startup_transient_constants::register_slot_resolver()?;
         crate::startup_texel_views::register()?;
         crate::startup_grid_sampled::register()?;
         WORKER_CONTEXT.with_borrow_mut(|context| {
@@ -4246,12 +4247,18 @@ pub(crate) fn active_frame_generation() -> Result<FrameGeneration> {
     })
 }
 
-/// Retain the immutable C3 upload on precisely the recording that accepted its publication.
-pub(crate) fn retain_c3_upload(frame_key: FrameGeneration, lease: crate::startup_reader_chokes::Lease) -> Result<()> {
+/// Publish an immutable C3 slice into this recording's mapped bank, without the renderer pool.
+pub(crate) fn upload_c3(frame_key: FrameGeneration, bytes: &[u8]) -> Result<crate::startup_reader_draws::BufferSlice> {
     WORKER_CONTEXT.with(|cell| {
         let mut context = cell.try_borrow_mut().context("C3 publication inside a worker-context borrow")?;
         let frame = context.first_frame.as_mut().context("C3 publication off the recording owner")?;
-        frame.commands.retain(frame_key, lease)
+        let slice = frame.commands.upload_c3(frame_key, bytes)?;
+        Ok(crate::startup_reader_draws::BufferSlice {
+            buffer: slice.buffer,
+            offset: slice.offset,
+            range: slice.range,
+            lease: slice.lease,
+        })
     })
 }
 

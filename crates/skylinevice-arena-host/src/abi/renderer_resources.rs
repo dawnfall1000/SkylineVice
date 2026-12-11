@@ -299,6 +299,8 @@ pub(crate) fn create_startup_frame_commands() -> Result<crate::startup_frame_com
         let properties = pool.owner.instance.get_physical_device_memory_properties(pool.physical);
         let mut frames = crate::startup_frame_commands::FrameCommands::new(&pool.device, queue, pool.family)?;
         frames.enable_recording_labels(&properties)?;
+        let limits = pool.owner.instance.get_physical_device_properties(pool.physical).limits;
+        frames.enable_c3_uploads(properties, limits)?;
         Ok(frames)
     }
 }
