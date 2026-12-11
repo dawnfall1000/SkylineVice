@@ -1,7 +1,9 @@
 //! Parent-run regressions only. Worker cargo-checks these but never executes them.
+#[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
+use sv_shader::Comp;
 use sv_shader::reflect::{ReflectOptions, StorageImageFormat as F};
 use sv_shader::temporal::*;
-use sv_shader::{Comp, ComputeIn, Options, Stage, StageInput, StageKey};
+use sv_shader::{ComputeIn, Options, Stage, StageInput, StageKey};
 
 fn masked_store(mask: u32, format: Option<F>) -> sv_shader::Lowered {
     let code: Vec<_> = [
@@ -96,6 +98,177 @@ fn temporal_variant_is_raw_u32_nonzero_not_one_and_a60_remains_numeric() {
     a[0x48..0x4c].fill(0);
     let v = TemporalVariant::from_a(&a).unwrap();
     assert!(!v.current_entity_inputs && !v.packed_history_black);
+}
+
+/// Reset and optional-history source selection are independent of packed-entity canonicalization.
+/// Parent-run only: actual source-pinned modules, no replacement or distributed shader payload.
+#[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
+#[test]
+#[ignore = "requires SV_TEMPORAL_STAGE_DIR; source-pinned local shader payloads"]
+fn temporal_optional_reset_preserves_raw_a_and_entity_dependent_cache_identity() {
+    use std::{fs, path::PathBuf, sync::Arc};
+    use sv_shader::ResourcePath;
+    let dir =
+        PathBuf::from(std::env::var_os("SV_TEMPORAL_STAGE_DIR").expect("SV_TEMPORAL_STAGE_DIR"));
+    for (ordinal, key, effect) in [
+        (2640, "75ecb14bdf0d8f10", "TAA2"),
+        (2646, "059d7e7f08b83d32", "TAA2U"),
+    ] {
+        let blob = fs::read(dir.join(format!("40000-5-{ordinal}-{key}.sga"))).unwrap();
+        let sga = sv_shader::harness::sga::Sga::parse(&blob).unwrap();
+        let input = sv_shader::fxdb::extracted_stage_input(
+            StageKey { family: 5, ordinal },
+            sga.header,
+            sga.code,
+            None,
+        )
+        .unwrap();
+        let lease = Arc::new(MountedTemporalLease::new(
+            MountedTemporalReadiness {
+                archive: "local reference, not live1.002".into(),
+                member: "40000".into(),
+                effect: effect.into(),
+                technique: 0x688111f6,
+                relative_recipe: 0,
+                mount_generation: 1,
+                readiness_publication: 1,
+                stage_metadata_sha256: metadata_sha256(&input),
+            },
+            Arc::new(blob.clone()),
+        ));
+        let device = DeviceIdentity {
+            epoch: 2,
+            enabled_features_sha256: "a".repeat(64),
+        };
+        for entity in [false, true] {
+            let mut live_a = [0u8; 208];
+            live_a[0x48..0x4c].copy_from_slice(&u32::from(entity).to_le_bytes());
+            live_a[0x60..0x64].copy_from_slice(&17u32.to_le_bytes());
+            live_a[0xa4..0xa8].copy_from_slice(&7u32.to_le_bytes());
+            let mut reset_a = live_a;
+            reset_a[0x64..0x68].copy_from_slice(&0x80000000u32.to_le_bytes());
+            let live = adapt(
+                &input,
+                lease.clone(),
+                Some(&live_a),
+                &Options::default(),
+                &device,
+            )
+            .unwrap();
+            let reset = adapt(
+                &input,
+                lease.clone(),
+                Some(&reset_a),
+                &Options::default(),
+                &device,
+            )
+            .unwrap();
+            assert_eq!(live.constant_a(), Some(&live_a));
+            assert_eq!(reset.constant_a(), Some(&reset_a));
+            assert_eq!(
+                u32::from_le_bytes(reset.constant_a().unwrap()[0x64..0x68].try_into().unwrap()),
+                0x80000000
+            );
+            assert_eq!(
+                u32::from_le_bytes(reset.constant_a().unwrap()[0x60..0x64].try_into().unwrap()),
+                17
+            );
+            for selected in [&live, &reset] {
+                assert!(selected.variant().optional_history);
+                let sampled = selected
+                    .required_bindings()
+                    .iter()
+                    .find(|r| r.descriptor.source == ResourcePath::user(2, 0x50))
+                    .unwrap();
+                let sampled_proof = sampled.format_proof.as_ref().unwrap();
+                assert_eq!(sampled_proof.comp, Comp::Float);
+                assert_eq!(sampled_proof.storage_format, None);
+                assert_eq!(
+                    sampled_proof.effective_view,
+                    ViewFormatRequirement::SourceSelectedFloat
+                );
+                let storage = selected
+                    .required_bindings()
+                    .iter()
+                    .find(|r| r.descriptor.source == ResourcePath::user(2, 0x230))
+                    .unwrap();
+                let storage_proof = storage.format_proof.as_ref().unwrap();
+                assert_eq!(storage_proof.storage_format, Some(F::R8Unorm));
+                assert_eq!(
+                    storage_proof.effective_view,
+                    ViewFormatRequirement::Exact(F::R8Unorm)
+                );
+                assert_eq!(storage.access.texel_reads, 0);
+            }
+            let live_route = if entity {
+                PackedHistoryBinding::RealUintPair
+            } else {
+                PackedHistoryBinding::Unused
+            };
+            let reset_route = if entity {
+                PackedHistoryBinding::ExistingFloatBlack
+            } else {
+                PackedHistoryBinding::Unused
+            };
+            let live_publication = TemporalBindingPublication::new(1, &live_a, live_route).unwrap();
+            let reset_publication =
+                TemporalBindingPublication::new(2, &reset_a, reset_route).unwrap();
+            live.verify_bound_a(&live_a, &live_publication).unwrap();
+            reset.verify_bound_a(&reset_a, &reset_publication).unwrap();
+            assert!(reset.verify_bound_a(&live_a, &live_publication).is_err());
+            assert!(live.verify_bound_a(&reset_a, &reset_publication).is_err());
+            assert_eq!(
+                live.verify_variant(&reset_a, &reset_publication).is_ok(),
+                !entity
+            );
+            assert_eq!(
+                reset.verify_variant(&live_a, &live_publication).is_ok(),
+                !entity
+            );
+            assert_eq!(
+                live.identity().cache_sha256 == reset.identity().cache_sha256,
+                !entity
+            );
+            assert_eq!(
+                live.identity().module_sha256 == reset.identity().module_sha256,
+                !entity
+            );
+            // Same shader manifest for entity-disabled reset/live is deliberate. Neither a
+            // cache hit nor packed Unused attests optional sampled history's actual owner:
+            // the recorder must re-prove real R8 vs existing-black selection from fresh A64.
+            if !entity {
+                assert_eq!(live.required_bindings(), reset.required_bindings());
+                assert!(!reset.variant().packed_history_black);
+            }
+            let mut other_reset_a = reset_a;
+            other_reset_a[0x64..0x68].copy_from_slice(&13u32.to_le_bytes());
+            let other = adapt(
+                &input,
+                lease.clone(),
+                Some(&other_reset_a),
+                &Options::default(),
+                &device,
+            )
+            .unwrap();
+            assert_eq!(other.constant_a(), Some(&other_reset_a));
+            assert_eq!(other.identity().cache_sha256, reset.identity().cache_sha256);
+            let other_publication =
+                TemporalBindingPublication::new(3, &other_reset_a, reset_route).unwrap();
+            reset
+                .verify_variant(&other_reset_a, &other_publication)
+                .unwrap();
+            assert!(
+                reset
+                    .verify_bound_a(&other_reset_a, &other_publication)
+                    .is_err()
+            );
+            assert!(
+                reset
+                    .verify_variant(&other_reset_a, &reset_publication)
+                    .is_err()
+            );
+        }
+    }
 }
 
 /// Actual local payload, no distributed shader. Parent runs explicitly after integration.

@@ -1,0 +1,74 @@
+{
+  "task": "t_d6dd10b6",
+  "baseline": "4de2ce6757dc806b6b8cafb3abfac487346a0d05",
+  "transform": "taa2-original-cfg-typed-v2",
+  "private_target": "D:/SkylineVice/.worktrees/t_d6dd10b6/target/optional-history-correction/build",
+  "commands": [
+    {
+      "command": "CARGO_TARGET_DIR='D:/SkylineVice/.worktrees/t_d6dd10b6/target/optional-history-correction/build' cargo check -j 2 -p sv-shader --all-targets --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "CARGO_TARGET_DIR='D:/SkylineVice/.worktrees/t_d6dd10b6/target/optional-history-correction/build' cargo check -j 2 -p sv-shader --features fxdb --all-targets --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "CARGO_TARGET_DIR='D:/SkylineVice/.worktrees/t_d6dd10b6/target/optional-history-correction/build' cargo build -j 2 -p sv-shader --features fxdb --lib --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "rustfmt --edition 2024 --check crates/sv-shader/src/temporal.rs crates/sv-shader/tests/temporal_access.rs",
+      "exit_code": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "logs": [
+    {
+      "path": "check-default-final.log",
+      "sha256": "61e69504fef581906e877bf06fb159436b966c7e56821148cfe8ab9364c31079",
+      "exit_code": 0,
+      "warnings": "Incremental cache hard-link fallback to copying"
+    },
+    {
+      "path": "check-fxdb-final.log",
+      "sha256": "c2e66453f786c57df292f05f3f2b1e4eb2a982302eefc53679acdfcafd610a73",
+      "exit_code": 0,
+      "warnings": "Incremental cache hard-link fallback to copying"
+    },
+    {
+      "path": "build-fxdb-final.log",
+      "sha256": "b55c6aee0abdb9442556a28acec00dbacc64dca47da6f0f8036944ef4150191b",
+      "exit_code": 0,
+      "warnings": null
+    }
+  ],
+  "sources": [
+    {
+      "path": "crates/sv-shader/src/temporal.rs",
+      "canonical_lf_sha256": "ad2c08539c7f0feeee8c08e169517aea105ee290fee31693301c11c272776a4d"
+    },
+    {
+      "path": "crates/sv-shader/tests/temporal_access.rs",
+      "canonical_lf_sha256": "18ed7713de4365d279d817f50fcff1cc6e06c138faebb6783a021b9a3a4db2ad"
+    }
+  ],
+  "regressions_authored": 2,
+  "tests_executed": false,
+  "v2_shader_lowering_executed": false,
+  "v2_spirv_validation_executed": false,
+  "gpu_window_title_executed": false,
+  "shared_cache_used": false,
+  "review": {
+    "route": "Reviewer-Claude",
+    "verdict": "No P1/P2 issues; read-only bounded source review",
+    "test_execution": false
+  },
+  "parent_obligations": [
+    "Prove optional sampled50 actual real R8 history or reset existing opaque-black default owner lease on every record, independently of canonical packed_history_black.",
+    "Use fresh raw A64 / actual publication even for entity-disabled reset/live pipeline cache hits.",
+    "Retain exact format/generation/range/initialization/dependencies/GPU lifetime admission; storage230 remains exact typed R8_UNORM."
+  ]
+}

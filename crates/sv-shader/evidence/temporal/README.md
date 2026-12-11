@@ -1,5 +1,12 @@
 # Source-pinned selected TAA2/U shader adapter
 
+**Correction after 4de2ce67:** see [OPTIONAL-HISTORY-CORRECTION.md](OPTIONAL-HISTORY-CORRECTION.md).
+Main sampled USER2+50 is universally `SourceSelectedFloat`, requiring the recorder's
+actual real-R8-history or reset existing-black-owner proof on each publication. Storage230
+remains exactly R8_UNORM. `TRANSFORM` is now `taa2-original-cfg-typed-v2`; the historical
+44-module receipts below and `file-manifest.json` describe the original v1 release, not
+new v2 validation. The correction's compile-only receipts are separate.
+
 ## Scope and dependencies
 
 `sv_shader::temporal` implements the source-specialization prerequisite for temporal recorder task `t_58f7ef37`. It does **not** implement the normal temporal recorder, CPU producer, resource owner, installer, chain wiring or T5 integration. No renderer-context mirror was imported. No fixture or original shader payload is distributed.
@@ -68,6 +75,7 @@ No shared format-owner files were edited. The adapter consumes the existing `Ref
 | Main selected250 | Uint R32_UINT, raw RGB9E5 packed bits |
 | Main1B0 | **Float** sampled primary; integer history uses RGB9E5 alias of the same mutable R32_UINT backing (or exact producer-selected scene fallback) |
 | Main150 | Float R8_UNORM, never infer Uint from the historical symbol name |
+| Main50 | Float X, source-selected real R8_UNORM history or actual existing opaque-black reset default; prove the selected owner from fresh raw A64 even when entity is disabled |
 | Main230 | Float R8_UNORM |
 | Main1F0 | Float RG8_UNORM, unconditional output |
 | CS2641 storage40/60 | Uint R16_UINT / R8_UINT |
