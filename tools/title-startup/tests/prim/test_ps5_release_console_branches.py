@@ -71,6 +71,7 @@ def main():
     expected = {
         sym("ReleaseRetailBufferRootConsoleStorageBranch"): (0x00C957FA, 6, 0x00C9582C),
         sym("ReleaseTextureBackingReferenceConsoleStorageBranch"): (0x00C87A17, 7, 0x00C87A49),
+        0x002F2164: (0x002F2164, 8, 0x002F2196),
     }
     expected.update({
         0x002F2164: (0x002F2164, 8, 0x002F2196),

@@ -104,6 +104,17 @@ def main(path, baseline=None):
 
     # 1. Windows match the stock ELF, are disjoint, and the static receipts hold.
     m.check_static()
+    read = lambda rva, n: rd(rva - PE, n)
+    m.check_mainview_queue_entry(read)
+    # A missing or misbound queue entry must be rejected, not silently dispatched as stock.
+    for symbol in ("StoreMainViewRenderJobQueueEntry", "MainViewRenderJobQueueEntry"):
+        wrong = sym(symbol) + PE
+        try:
+            m.check_mainview_queue_entry(lambda rva, n: b"\x00" * n if rva == wrong else read(rva, n))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accepted invalid {symbol}")
     spans = sorted((e, e + len(w) // 2) for e, w in m.WINDOWS)
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlap"
     for e, w in m.WINDOWS:

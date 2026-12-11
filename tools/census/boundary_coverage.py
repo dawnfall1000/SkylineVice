@@ -26,6 +26,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SHIFT = 0x10000
 
+# Reviewed S1 release family: callee -> (cut VA, exact stock window, CPU rejoin VA, anchor).
+# docs/engine/boundary-coverage/chunks/lifecycle-{bufferroot,texbacking,other}.md
+# Never infer safe storage ownership or successful stock teardown from this classification.
+CONSOLE_STORAGE_CUTS = {
+    0x00C95770: (0x00C957FA, "4889f0482b058c95720d", 0x00C9582C, "4889dfe8fccd65ff"),
+    0x00C87990: (0x00C87A17, "4889f0482b056f73730d", 0x00C87A49, "488b03488d0d3daa66ff"),
+    0x002F20C0: (0x002F2164, "4889f0482b0522cc0c0e", 0x002F2196, "4889dfe892040000"),
+}
+
 
 def sections(d):
     pe = struct.unpack_from("<I", d, 0x3C)[0]
@@ -35,7 +44,7 @@ def sections(d):
     for i in range(n):
         o = o0 + i * 40
         vs, va, rs, ro = struct.unpack_from("<IIII", d, o + 8)
-        out.append((va, max(vs, rs), ro, rs))
+        out.append((d[o:o + 8].rstrip(b"\0"), va, max(vs, rs), ro, rs))
     return out
 
 
@@ -43,12 +52,32 @@ def reader(d):
     secs = sections(d)
 
     def read(rva, n):
-        for va, size, ro, rs in secs:
-            if va <= rva and rva + n <= va + rs:
+        for _, va, _, ro, rs in secs:
+            if va <= rva < va + rs and rva + n <= va + rs:
                 o = ro + rva - va
                 return d[o:o + n]
         return b""
     return read
+
+
+def svtext_jump(site, stock, rb, rs, section_at):
+    at = site + SHIFT
+    jump = rs(at, len(stock))
+    if rb(at, len(stock)) != stock or jump[:1] != b"\xe9" or jump[5:] != b"\x90" * (len(stock) - 5):
+        return False
+    if len(jump) != len(stock):
+        return False
+    target = at + 5 + struct.unpack_from("<i", jump, 1)[0]
+    return section_at(target) == b".svtext" and bool(rs(target, 1))
+
+
+def inside_console_storage_cut(callee, rb, rs, section_at):
+    if callee not in CONSOLE_STORAGE_CUTS:
+        return False
+    site, stock, rejoin, anchor = CONSOLE_STORAGE_CUTS[callee]
+    anchor = bytes.fromhex(anchor)
+    return (rb(rejoin + SHIFT, len(anchor)) == rs(rejoin + SHIFT, len(anchor)) == anchor
+            and svtext_jump(site, bytes.fromhex(stock), rb, rs, section_at))
 
 
 @dataclass(frozen=True)
@@ -171,11 +200,20 @@ def main():
     rb, rs = reader(base), reader(stage)
     print(f"baseline_sha256={hashlib.sha256(base).hexdigest()}", file=sys.stderr)
     print(f"staged_sha256={hashlib.sha256(stage).hexdigest()}", file=sys.stderr)
+    stage_sections = sections(stage)
+
+    def section_at(rva):
+        return next((name for name, va, size, _, _ in stage_sections if va <= rva < va + size), None)
 
     cuts = load_entry_cuts(ROOT / "docs/engine/boundary-coverage/entry-cuts.tsv")
 
     rules = load_rules(ROOT / "docs/engine/boundary-coverage/covered.tsv")
     coverage = {callee: rule_status(rule, rb, rs) for callee, rule in rules.items()}
+    # Release-family rows additionally need the exact stock window, an .svtext detour and an
+    # intact CPU rejoin anchor (CONSOLE_STORAGE_CUTS); a covered.tsv rule alone is not enough.
+    for callee in CONSOLE_STORAGE_CUTS:
+        if coverage.get(callee) and not inside_console_storage_cut(callee, rb, rs, section_at):
+            coverage[callee] = None
     for callee, rule in rules.items():
         if coverage[callee] is None:
             print(f"allowlist not satisfied: {callee:08X} ({rule.classification}): {rule.reason}", file=sys.stderr)
@@ -190,7 +228,12 @@ def main():
     stock_block = jobs_rs.split("pub static STOCK_JOBS")[1].split("];")[0]
     for tok in stock_block.split("0x")[1:]:
         stock_jobs.add(int(tok[:8], 16))
-    native_jobs = jobs - stock_jobs
+    # This census models the normal boot configuration, not observe/off mode. A job-table row
+    # by itself does not establish that the PE has either dispatcher cut.
+    dispatch_installed = all(svtext_jump(site, bytes.fromhex(stock), rb, rs, section_at)
+                             for site, stock in ((0x08BD1FE9, "4c8bb0d8ffffff"),
+                                                  (0x08BD23B0, "498b7c2410418b74241841ff542408")))
+    native_jobs = jobs - stock_jobs if dispatch_installed else set()
 
     edges = list(csv.DictReader(open(next(p for p in (ROOT / "docs/engine/renderer-boundary/boundary_edges.tsv", Path("D:/SkylineVice/docs/engine/renderer-boundary/boundary_edges.tsv")) if p.exists()), encoding="utf-8"), delimiter="\t"))
     w = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")

@@ -20,6 +20,30 @@ fn r350a(sample: usize) -> EngineGlobals {
     EngineGlobals::sample(|va| R350A.iter().find(|(cell, _)| *cell == va).map_or(0, |(_, v)| v[sample]))
 }
 
+#[test]
+fn stock_mainview_queue_record_routes_to_the_existing_owner() {
+    use sv_frame::frame_graph::{JobRecord, JobRef, JobRegistry, Route, gates::PE_BIAS};
+
+    let image = 0x8_ffff_0000usize;
+    let record = JobRecord {
+        function: (image + PE_BIAS + 0x0369_E580) as u64,
+        job_type: 1,
+        argument: 0x1000,
+        ..Default::default()
+    };
+    let job = JobRef::from_record(&record, image).unwrap();
+    let mut registry = JobRegistry::new();
+    super::install(&mut registry).unwrap();
+    let Route::Owned(queued) = registry.route(job.fn_va) else {
+        panic!("queued MainView entry {:08X} was not owned", job.fn_va);
+    };
+    let Route::Owned(body) = registry.route(0x0369_E590) else {
+        panic!("MainView body was not owned");
+    };
+    assert!(Arc::ptr_eq(&queued, &body));
+    assert!(matches!(registry.route(job.fn_va + 1), Route::Unowned));
+}
+
 // ------------------------------------------------------------------ pass list
 
 #[test]

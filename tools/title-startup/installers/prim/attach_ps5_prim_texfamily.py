@@ -184,11 +184,12 @@ CPU_LOCK_ANCHORS = (
 )
 
 # S1 1.3.5: console storage branches of the release functions (named refusals, AGENTS rule b).
-# `ReleaseRetailBufferRoot 00C95770` at 00C957FA and `ReleaseTextureBackingReference 00C87990` at
-# 00C87A17 are entered only with `[obj+0x10] & 4` and `[obj+0x18] != 0` (00C957F8 jne / 00C87A15 je).
+# `ReleaseRetailBufferRoot 00C95770`, `ReleaseTextureBackingReference 00C87990` and
+# `DestroyRetailBufferWithOwnedVertexLayout 002F20C0` reach these cuts only with
+# `[obj+0x10] & 4` and `[obj+0x18] != 0`.
 # The window `mov rax,rsi; sub rax,[RendererLegacyStorageBaseInput]` (RIP-relative read relocated on
 # replay) leads to the command-segment arm (owner context release list `[[rec+64]+0x12180]`) or the
-# `RenderConfigurationBucketAllocator` vtable-slot-2 free. `which 6/7` of the existing `free` export
+# `RenderConfigurationBucketAllocator` vtable-slot-2 free. `which 6/7/8` of the existing `free` export
 # (no new IAT ordinal), RCX = RBX (the object): 0 replays the window, 1 rejoins after both console
 # arms (native object: its storage is the native owner's), 2 = focused UD2 (pool-range storage, or a
 # null bucket allocator cell). Rejoin targets: `mov rdi,rbx; call 2F2630` / `mov rax,[rbx]` (slot-1

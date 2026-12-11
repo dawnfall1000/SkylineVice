@@ -193,6 +193,9 @@ mod tests {
         assert_eq!(console_storage_status(ConsoleSite::BufferRoot, 1, pool), REFUSE);
         assert_eq!(console_storage_status(ConsoleSite::TextureBackingReference, 1, ConsoleStorageInputs { native: true, ..pool }), SKIP);
         assert_eq!(console_storage_status(ConsoleSite::TextureBackingReference, 1, ConsoleStorageInputs { allocator: 0, ..base }), REFUSE);
+        assert_eq!(console_storage_status(ConsoleSite::BufferWithOwnedVertexLayout, 1, base), STOCK);
+        assert_eq!(console_storage_status(ConsoleSite::BufferWithOwnedVertexLayout, 1, pool), REFUSE);
+        assert_eq!(console_storage_status(ConsoleSite::BufferWithOwnedVertexLayout, 1, ConsoleStorageInputs { native: true, ..pool }), SKIP);
         assert_eq!(unsafe { console_storage_bridge(0, ConsoleSite::BufferRoot, 0) }, REFUSE);
     }
 
