@@ -54,7 +54,55 @@ Status: diagnosis in progress (director). Supersedes the audio hypotheses in
   to log, over time, the holder set of row 84's bit and the selection scans (svtrace on
   000EFAC0 entry and on the 06696F90 acquire), not single snapshots.
 
-## Open question
+## Resolution (2026-12-11, boots r445h-r452a): the world frame is a job list our dispatcher skipped
+
+The scheduler/audio reads above were downstream symptoms. Root cause, from the Kyty HLE import
+tracer (r445h) and probes (r450b, r451a):
+
+- In loading/menu mode each frame begins in the regular callback `0113C130` (admission word
+  `0AFAEDF0` CAS 0->4, `RunInitialFrameSetup 0318C870` at `0113C923`) and ends in the regular
+  wrapper `FinishRetailRegularFrameAndRunCpuTail 01A1E520` (1,372 calls in r451a, word = 4).
+- At world entry (~flip 1,280-1,600) the title switches: `0113C130` still runs every 33 ms but
+  exits before admission (word stays 0). The frame is now the render-job list published by
+  `PublishRetailSchedulerCallbackThird 064FE420`:
+  - **job type 62 = `RunHairKeyBankTransferCallback 06F684C0`** is first; its
+    `RunInitialFrameSetup` call at `06F684EA` is the world frame BEGIN;
+  - **job type 64 = `RunRetailSchedulerFrameCallbackThird 06F705E0`** is last and is the world
+    frame END (Row189 template rotation + copy `06F70870`, `SelectAndActivateIndexedCamera
+    01959330` at `06F70ACD`, finish mode `011F5120`, `RunSchedulerFrameCleanupTarget 01A1E5E0` x2,
+    `FinishRetailFrameEnd 01A1D7F0` at `06F70B41`, `ProcessRetailDeferredStreamingReleases 002EDA50`).
+- The native frame-graph dispatcher (`SKYLINEVICE_NATIVE_JOBS=1`) logged both as "unowned render
+  job skipped", so from the switch on no frame begins or ends: flips stop, the title watchdog
+  `0847C55A` fires 30 s later. The audio slot-acquire rows and scheduler credits stall because
+  no frame end retires them.
+
+Fixes (all native, no guards in front of stock CPU code):
+
+| Step | Change | Commit / branch |
+|---|---|---|
+| type 64 runs stock | head cuts for the null-context sites (`[ctx+0x12124]` stores, `08534EA0` -> `08534EE1` arm), `attach_ps5_third_head.py` | `b0f61189` |
+| copy `06F70870` | `RendererCopyRegion 0026A900` with a null context records on the thread's active native recording; buffer roots resolve through the single root front (`startup_prim_rawview::resolve_root`) | `b0f61189`, integ/r267 |
+| camera `01959330` | `skylinevice_activate_post_primary_camera`: with no native primary, ops 0-3 do the exact stock selection/activation (index = tls[-0x3F8] + (tls[-0x20]!=0) + tls[-0x144]) | `k/cam64` b7139305, f706ee2f |
+| finish mode | refusal now names marker + title word (r451a: marker None, word false) | integ/r267 |
+| type 62 + world begin | job 62 stock; `06F684EA` cut to the non-admitted native begin; hair stage selection on a compute-state shadow in the recording scope | `t_4d7717fa` a16e1fba (review open, see below) |
+
+Open (review of a16e1fba, deleg_87d50a15): the type-62 body still has unported null-context
+reads: `06F6A442/06F6A47C` `[ctx+0x12200]` (16-byte viewport default compared against a constant;
+native value = `sv_frame::renderer_context::CpuDefaults`), the inline C3 old-ref compares
+`[rdi+8*slot+0x39C0]` at `06F6E539/06F6E828/06F6E881` (same class as the `009308D0` continuations),
+decal stage cuts `03187017/0318702D/03187144-48/03187160/0318718D`, declaration store `03182D66`,
+live-context replay of `08542A00`, and the key-bank binding `E639D48/E639E04` publication.
+Also open: `0131FDAA DemandSelectedFirstRootForLaterCpuWrite` (inside `sub_131FD30`, called from
+type 62 at `06F68538`) hits the blanket UD2 stamp "untranslated root update producers": the three
+post-default roots `C036980/88/90` are created by the dedicated native owner
+`skylinevice_create_post_default_roots` (cut `039505EC..039506D3`) instead of stock
+`CreateRetailStructuredBankRingWrapper 0394FF90 -> 02F3FB60`. Root fix = the recurring migration
+pattern: delete the dedicated owner, let `0394FF90` run on the shared bank-ring owners, unstamp the
+root map/reader/teardown sites (`0131FDAA`, `01333C28`, `01334099`, `01208295/84AE/8619`,
+`06F67EBF` + second/third teardown) and point the native consumers
+(`startup_output.rs` ~5442-5598, `native_rotating_rows.rs`) at the shared registry.
+
+## Open question (historical, superseded by the resolution above)
 
 Where the 13 released nodes went between release (`00796190` zero-count collection into
 `list+1112+528*lane`, then `EnqueueRetailSchedulerLaneEntry 00727720`) and the rings, given
