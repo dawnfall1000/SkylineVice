@@ -1,0 +1,47 @@
+{
+  "task": "t_cd58d72d",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "prerequisite": "9a803cf3da5f139e95663c37db04b06825b94d8e",
+  "complete": false,
+  "nonempty_N1_admitted": false,
+  "empty_prepare_supported": true,
+  "compiled_test_functions": {
+    "cpu_producer_tests.rs": 7,
+    "light_numeric_tests.rs": 8,
+    "light_resources_tests.rs": 8,
+    "worklists_tests.rs": 25
+  },
+  "total_test_functions": 48,
+  "recovered_test_functions": 25,
+  "new_test_functions": 23,
+  "tests_executed": false,
+  "title_or_GPU_executed": false,
+  "original_sort_executed": false,
+  "standalone_rustc_library_exit": 0,
+  "standalone_rustc_test_compile_exit": 0,
+  "private_host_lib_and_tests_check_exit": 0,
+  "private_host_temporarily_registered_modules_check_exit": 0,
+  "module_registration_changes_committed": false,
+  "review": {
+    "reviewer": "Reviewer-Claude",
+    "read_only": true,
+    "fixes_recompiled": true,
+    "second_postfix_review": false
+  },
+  "source_sha256": {
+    "cpu_compile.rs": "30f4676c7df7d870fe9adff5dded67e71ec9a1e1bac84f2c5483f0099e87286a",
+    "cpu_producer_tests.rs": "8c0e1f78d16624da6ade92ee11711cc6e78d13d0721c93d8c6ba39027553f172",
+    "light_numeric.rs": "259b835503dbf16ad52506b8aae616982a98d0efa5ccfe29cd59d9f07cc3d3e8",
+    "light_numeric_tests.rs": "858df315e04dd6526e99acceb5dee99af7d5d1aeb26a5212223aef7b4a1ca927",
+    "light_resources.rs": "3daacbdec52e6601d71a4f34c7b7657e1a25a77ceaab1d1ebd7b7a1fecff9a68",
+    "light_resources_tests.rs": "64ee7b2ba92b13416ae94a1faa5da92edcecc6ae95bb8a9818dcf389a72b5c2b",
+    "worklists.rs": "e4a07b18a4c91e8a122193e0a88da63be71dbf68e3446a2e929a5f8559def354",
+    "worklists_tests.rs": "1d283fb522c9fa6c8962ed710c8ece6a7d19700723a492d425a5da2273d4c1b8"
+  },
+  "required_frontiers": [
+    "Complete C90510 numeric and plane emission translation",
+    "Orchestrator-verified callback/input contract for pseudoc C90510:174-181 qword_A3E9C98/sub_0",
+    "Live same-generation source/resource/CPU-helper adapters supplied by integrator",
+    "Original-helper sort visitation/fallback parity fixtures not executed"
+  ]
+}
