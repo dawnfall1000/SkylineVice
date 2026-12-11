@@ -1,0 +1,7 @@
+site	block	global	bytes	capstone_access	instruction
+029A17D4	029A17C0	0A3E9FA8	8	1	mov r15, qword ptr [rip + 0x7a487cd]
+029A17F2	029A17ED	09E5D5A2	16	1	vmovups xmm0, xmmword ptr [rip + 0x74bbda8]
+029A184C	029A184C	09C596AF	8	1	lea rdi, [rip + 0x72b7e5c]
+029A1872	029A186B	09E1CA00	8	1	lea rsi, [rip + 0x747b187]
+029A1ECA	029A1D4F	09AB2320	16	1	vmovups xmm0, xmmword ptr [rip + 0x711044e]
+029A1EF4	029A1D4F	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x72d83df]

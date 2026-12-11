@@ -1,0 +1,37 @@
+{
+  "hash_domain": "canonical Git index blob bytes (not checkout CRLF); excludes this manifest",
+  "files": {
+    "crates/sv-shader/src/reflect.rs": {
+      "sha256": "e0ddd48bcd2752e1c1919889b846c95e6447999db538e36a3f118ba74c50321a",
+      "bytes": 114777
+    },
+    "crates/sv-shader/src/mem/spirv.rs": {
+      "sha256": "1b67f7217b5a38b354dea590fc7785381c766f161cc74e483ea49b517bba4b86",
+      "bytes": 67924
+    },
+    "crates/sv-shader/examples/typed_image_probe.rs": {
+      "sha256": "d9befc64ffa92152a67c1305c461f5da3c893d55557f3de9e066271d908519a0",
+      "bytes": 4192
+    },
+    "crates/sv-shader/tests/typed_image_formats.rs": {
+      "sha256": "e37eb88a749e689e98b7f37256b9d625edc374fb4760156a10e5f529b7b6b1c5",
+      "bytes": 7100
+    },
+    "crates/sv-shader/evidence/typed-image-formats/default-per-key.tsv": {
+      "sha256": "c5ed3526ee8f981411f0e6efb17027dd1b28a1041b8df3807e0fd0dc9d1a868a",
+      "bytes": 92768
+    },
+    "crates/sv-shader/evidence/typed-image-formats/README.md": {
+      "sha256": "0896e09db2e77fec92ff0ec0d65c663967326dc9f238dc63970e0b9550df8397",
+      "bytes": 9175
+    },
+    "crates/sv-shader/evidence/typed-image-formats/receipt.json": {
+      "sha256": "a2d34ba21166c1206dc7720141d098fe52bb5e400cb97598145aea9eee61046a",
+      "bytes": 11878
+    },
+    "crates/sv-shader/evidence/typed-image-formats/reproduce.py": {
+      "sha256": "be9b28a65e4cdd90d3fdacb1a8f60a13b5dc2ebb97f1194677af99aee9c9eea9",
+      "bytes": 6804
+    }
+  }
+}

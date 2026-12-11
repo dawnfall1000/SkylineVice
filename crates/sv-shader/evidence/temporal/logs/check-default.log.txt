@@ -1,0 +1,11 @@
+    Checking sv-shader v0.1.0 (D:\SkylineVice\.worktrees\t_506147ec\crates\sv-shader)
+warning: unused import: `Comp`
+ --> crates\sv-shader\tests\temporal_access.rs:4:17
+  |
+4 | use sv_shader::{Comp, ComputeIn, Options, Stage, StageInput, StageKey};
+  |                 ^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `sv-shader` (test "temporal_access") generated 1 warning (run `cargo fix --test "temporal_access" -p sv-shader` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.55s

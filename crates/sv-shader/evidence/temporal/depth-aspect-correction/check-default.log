@@ -1,0 +1,12 @@
+   Compiling version_check v0.9.5
+    Checking typenum v1.20.1
+   Compiling generic-array v0.14.7
+   Compiling anyhow v1.0.105
+    Checking cpufeatures v0.2.17
+    Checking cfg-if v1.0.5
+    Checking crypto-common v0.1.7
+    Checking block-buffer v0.10.4
+    Checking digest v0.10.7
+    Checking sha2 v0.10.9
+    Checking sv-shader v0.1.0 (D:\SkylineVice\.worktrees\t_c128a55f\crates\sv-shader)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.25s

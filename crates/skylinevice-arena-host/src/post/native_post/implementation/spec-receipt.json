@@ -1,0 +1,22 @@
+[
+  {
+    "url": "https://docs.vulkan.org/spec/latest/chapters/synchronization.html",
+    "sha256": "6cc301030df947a98781151ec1b9f9b437506c4e1ad9475a7e8906dccf28b68f",
+    "bytes": 1319749
+  },
+  {
+    "url": "https://docs.vulkan.org/spec/latest/chapters/resources.html",
+    "sha256": "d8ad56834c8f7ea1a0bf4aed4acb579c00cc54af8f4c85567c430503873f4161",
+    "bytes": 1532068
+  },
+  {
+    "url": "https://docs.vulkan.org/spec/latest/chapters/formats.html",
+    "sha256": "9b909fbe9376504ce60749c61eb2685e886d0a1dc191c95f69563b92a7928827",
+    "bytes": 831602
+  },
+  {
+    "url": "https://docs.vulkan.org/spec/latest/chapters/memory.html",
+    "sha256": "74fdaac31609ccb940640556d4933979e2f7d8c4da425d48434bd2784f7c3cee",
+    "bytes": 640770
+  }
+]

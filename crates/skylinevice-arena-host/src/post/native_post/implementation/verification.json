@@ -1,0 +1,68 @@
+{
+  "task": "t_58f7ef37",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "implementation_partial": true,
+  "complete_temporal_recorder": false,
+  "chain_frame_wired": false,
+  "recorders_registered": false,
+  "refusals_removed": false,
+  "blocker": "B-TEMPORAL-ACCESS",
+  "interface": "implementation/CONTRACT.md",
+  "frontiers": "implementation/FRONTIERS.md",
+  "final_command": "CARGO_TARGET_DIR=<private worktree>/target/check CMAKE_BUILD_PARALLEL_LEVEL=1 NUM_JOBS=1 CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo check -j2 -p skylinevice-arena-host --lib --tests",
+  "final_exit_code": 0,
+  "new_regressions_authored": 20,
+  "inherited_compute_regressions": 24,
+  "tests_executed": false,
+  "gpu_executed": false,
+  "window_or_title_executed": false,
+  "shared_build_cache_used": false,
+  "private_target_realpath": "D:\\SkylineVice\\.worktrees\\t_58f7ef37\\target\\check",
+  "rustc_wrapper_configured": false,
+  "official_documentation_cache_read": true,
+  "shared_documentation_cache_modified": false,
+  "independent_review": "initial partial checkpoint reviewed; fixes not independently re-approved",
+  "source_sha256": {
+    "compute.rs": "975e38893a583e92e47ccc18fdb752973dcedd0a44e983512737567f82fe89ad",
+    "frame_contract.rs": "f7958bd2c865c452569fcf93dcd418d7033054c43780e1beb0048c3ca6af2dbd",
+    "producer_state.rs": "535221de0ea09e9f3a91cad92908ca2bc9af0fb5a7d75dd36f0e019f56493ec8",
+    "exposure_owner.rs": "538434138080ad37c6dbe006645214a121cca9dd08b6469c25a9010153143c8a",
+    "exposure_record.rs": "2ffa38265405fd31c1bb6a7c3484da8f82516a41ac066318ec1805ab351cdb50",
+    "producer_regressions.rs": "8a134cdfddbc57a8670082e1b17ee1dbe2ef5224096daed3e4870d4e11cfb987",
+    "mod.rs": "e04860836d92e41d09ea003e40f4b7de6fa31139e3bb7309050dfd0d18b0386a"
+  },
+  "compile_logs": [
+    {
+      "file": "implementation/logs/temporal-baseline-check.log.txt",
+      "bytes": 256018,
+      "sha256": "a08a1a34f64d06218f331d2cf86fff7c9e5d825d40dedb0a9b4a73fdeae8534c",
+      "tail": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 56.38s"
+    },
+    {
+      "file": "implementation/logs/temporal-implementation-check.log.txt",
+      "bytes": 170130,
+      "sha256": "d33e48ea6fda647c2e99489db239624c4c0ae1bbff05c36ad9ccb913d997a282",
+      "tail": "error: could not compile `skylinevice-arena-host` (lib test) due to 1 previous error; 257 warnings emitted"
+    },
+    {
+      "file": "implementation/logs/temporal-implementation-check-2.log.txt",
+      "bytes": 285167,
+      "sha256": "a5562e3a06ebfad1f6785a05e14d2e6dedd848d59db22493fd0b827a33fb09bf",
+      "tail": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 06s"
+    },
+    {
+      "file": "implementation/logs/temporal-final-check.log.txt",
+      "bytes": 285823,
+      "sha256": "eac76b38438d06b1b16b4be67bd083a6b8a6a5a1eca4f200c771e483ab1fd6a5",
+      "tail": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 43.90s"
+    },
+    {
+      "file": "implementation/logs/temporal-final2-check.log.txt",
+      "bytes": 285823,
+      "sha256": "4f1f4d2960f839dceae70901c5550426d043ef8ac9d732b83532d617b3534543",
+      "tail": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 36.08s"
+    }
+  ],
+  "compile_log_archive": "implementation/logs/build-logs.zip",
+  "compile_log_archive_sha256": "9826ccd6173d1c005d25fb57d98ed582f4fe3b0db59d1b5a648135b2ccd96906"
+}

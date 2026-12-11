@@ -1,0 +1,86 @@
+{
+  "task": "t_c128a55f",
+  "baseline": "91750afe92ea00945143eff9b11df45d28f7ea56",
+  "transform": "taa2-original-cfg-typed-v3",
+  "private_target": "D:/SkylineVice/.worktrees/t_c128a55f/target/depth-aspect-correction/build",
+  "commands": [
+    {
+      "command": "CARGO_TARGET_DIR='D:/SkylineVice/.worktrees/t_c128a55f/target/depth-aspect-correction/build' cargo check -j 2 -p sv-shader --all-targets --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "CARGO_TARGET_DIR='D:/SkylineVice/.worktrees/t_c128a55f/target/depth-aspect-correction/build' cargo check -j 2 -p sv-shader --features fxdb --all-targets --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "CARGO_TARGET_DIR='D:/SkylineVice/.worktrees/t_c128a55f/target/depth-aspect-correction/build' cargo build -j 2 -p sv-shader --features fxdb --lib --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "rustfmt --edition 2024 --check crates/sv-shader/src/temporal.rs crates/sv-shader/tests/temporal_access.rs",
+      "exit_code": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "source_path": "crates/skylinevice-arena-host/src/post/native_post/temporal_access_evidence/paths.tsv",
+  "source_git_blob_sha256": "fcdc96f7b74e260d30ae51b761d294eeb177457fb98892aebc21c14e60955ae2",
+  "source_rows": 11,
+  "source_slice_canonical_sha256": "9d90ead4b42d829d8295860dc9a6ede4fcb36f6d080bbbe3ff548db07770336e",
+  "sources": [
+    {
+      "path": "crates/sv-shader/src/temporal.rs",
+      "canonical_lf_sha256": "fd9bc0c6381dc192af787e8ec738d38c6fa3a0d237dd7c0e6ff151dccee86ada"
+    },
+    {
+      "path": "crates/sv-shader/tests/temporal_access.rs",
+      "canonical_lf_sha256": "2171129f96c297520d5a564c65f4b44299d23389f9dffdab09531bd6929da339"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/README.md",
+      "canonical_lf_sha256": "90f33ac029aa64b22f8064900fcdc33b7bbed3ed36b7a76a1ed95dfa960f2c72"
+    },
+    {
+      "path": "crates/sv-shader/evidence/temporal/DEPTH-ASPECT-CORRECTION.md",
+      "canonical_lf_sha256": "a8df0056d4061c022858cdf9aa6525079056862157f9eb0b552d715b87a7c43f"
+    }
+  ],
+  "logs": [
+    {
+      "path": "check-default.log",
+      "sha256": "2066df229c9cec063e06d3b4d3b7a065c46d8b51c32d270ddd9b46801d9ea007",
+      "exit_code": 0
+    },
+    {
+      "path": "check-fxdb.log",
+      "sha256": "02b288bfb7a9bad6ea50989c8b9e251e081acb1ce25739ef452b1749f5a414c2",
+      "exit_code": 0
+    },
+    {
+      "path": "build-fxdb.log",
+      "sha256": "3cc84283c09d6722e0131817c29312f1bbf6513635365145521d1f41c732c3e4",
+      "exit_code": 0
+    }
+  ],
+  "regressions_authored": 2,
+  "real_source_regression_expected_module_cases": 44,
+  "tests_executed": false,
+  "v3_lowering_executed": false,
+  "v3_spirv_validation_executed": false,
+  "gpu_window_title_executed": false,
+  "shared_cache_used": false,
+  "review": {
+    "route": "Reviewer-Claude",
+    "verdict": "No P1/P2; bounded read-only source review",
+    "tests_or_builds_executed": false
+  },
+  "consumer_task": "t_58f7ef37",
+  "api_changes": {
+    "new_enum_variant": "ViewFormatRequirement::DepthAspectFloat",
+    "signatures_changed": false,
+    "public_struct_fields_changed": false
+  },
+  "runtime_acceptance_claimed": false
+}
