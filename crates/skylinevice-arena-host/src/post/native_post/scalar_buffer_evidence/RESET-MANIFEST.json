@@ -1,0 +1,25 @@
+{
+  "authority": "canonical staged Git blobs; bounded parent follow-up after scalar checkpoint",
+  "entries": [
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/RESET-SOURCE-CORRECTION.md",
+      "sha256": "d33d8ac13f5b983af20460790222079553a1b2e49b60e842d17232bc45fa4ca1"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/collect_reset_selection.py",
+      "sha256": "2f0aa1505f82514778657c099cb8713c29014fef0f37bba39d13ea77f58c9874"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/normal-source-selection.asm",
+      "sha256": "c8d5d7b3bec91f0a054ed2211906907d56360eee1b5a5bbfdb68f5653a6b2374"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/outer-source-selection.asm",
+      "sha256": "b56ae3fc2d03b386d54678cdcdc335fd80299d21ed55537929c058d9c2b81f20"
+    },
+    {
+      "path": "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/reset-selection-receipt.json",
+      "sha256": "f908694efa5bf67fc8c625f25d6ec79698d0344447b5d2f43ed28d6d6d88cfcc"
+    }
+  ]
+}
