@@ -192,7 +192,7 @@ receipt = {
     'tests_executed': False, 'build_executed': False, 'gpu_executed': False,
     'title_executed': False, 'lowering_changed': False,
 }
-(OUT / 'primary-xml-audit.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+(OUT / 'primary-xml-audit.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8', newline='\n')
 print(json.dumps({'base_mimg_entries': len(rows), 'opcode_0xa0_entries': 0,
                   'decoded_source_opcode': hex(values['OP']),
                   'source_prerequisite_tip': SOURCE_COMMIT,
