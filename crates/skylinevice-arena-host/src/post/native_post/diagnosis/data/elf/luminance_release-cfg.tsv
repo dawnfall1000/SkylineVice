@@ -1,0 +1,48 @@
+block	end	successors	instructions
+03865E40	03865E5D	jne:03866018|not-jne:03865E5D	03865E40 push rbp ; 03865E41 mov rbp, rsp ; 03865E44 push rbx ; 03865E45 push rax ; 03865E46 mov rbx, qword ptr [rip + 0x869dc3b] ; 03865E4D mov rdi, qword ptr [rip + 0x869dc3c] ; 03865E54 test rdi, rdi ; 03865E57 jne 0x3866018
+03865E5D	03865E66	jne:03866022|not-jne:03865E66	03865E5D test rbx, rbx ; 03865E60 jne 0x3866022
+03865E66	03865E89	jne:0386602F|not-jne:03865E89	03865E66 vxorps xmm0, xmm0, xmm0 ; 03865E6A vmovups xmmword ptr [rip + 0x869dc16], xmm0 ; 03865E72 mov rbx, qword ptr [rip + 0x869dbff] ; 03865E79 mov rdi, qword ptr [rip + 0x869dc00] ; 03865E80 test rdi, rdi ; 03865E83 jne 0x386602f
+03865E89	03865E92	jne:03866039|not-jne:03865E92	03865E89 test rbx, rbx ; 03865E8C jne 0x3866039
+03865E92	03865EB5	jne:03866046|not-jne:03865EB5	03865E92 vxorps xmm0, xmm0, xmm0 ; 03865E96 vmovups xmmword ptr [rip + 0x869dbda], xmm0 ; 03865E9E mov rbx, qword ptr [rip + 0x869d8ab] ; 03865EA5 mov rdi, qword ptr [rip + 0x869d8ac] ; 03865EAC test rdi, rdi ; 03865EAF jne 0x3866046
+03865EB5	03865EBE	jne:03866050|not-jne:03865EBE	03865EB5 test rbx, rbx ; 03865EB8 jne 0x3866050
+03865EBE	03865EE1	jne:0386605D|not-jne:03865EE1	03865EBE vxorps xmm0, xmm0, xmm0 ; 03865EC2 vmovups xmmword ptr [rip + 0x869d886], xmm0 ; 03865ECA mov rbx, qword ptr [rip + 0x869d85f] ; 03865ED1 mov rdi, qword ptr [rip + 0x869d868] ; 03865ED8 test rdi, rdi ; 03865EDB jne 0x386605d
+03865EE1	03865EEA	jne:03866067|not-jne:03865EEA	03865EE1 test rbx, rbx ; 03865EE4 jne 0x3866067
+03865EEA	03865F11	jne:03866074|not-jne:03865F11	03865EEA xor eax, eax ; 03865EEC mov qword ptr [rip + 0x869d84d], rax ; 03865EF3 mov qword ptr [rip + 0x869d836], rax ; 03865EFA mov rbx, qword ptr [rip + 0x869d837] ; 03865F01 mov rdi, qword ptr [rip + 0x869d840] ; 03865F08 test rdi, rdi ; 03865F0B jne 0x3866074
+03865F11	03865F1A	jne:0386607E|not-jne:03865F1A	03865F11 test rbx, rbx ; 03865F14 jne 0x386607e
+03865F1A	03865F3A	jne:0386608B|not-jne:03865F3A	03865F1A xor eax, eax ; 03865F1C mov qword ptr [rip + 0x869d825], rax ; 03865F23 mov qword ptr [rip + 0x869d80e], rax ; 03865F2A mov rdi, qword ptr [rip + 0x869d83f] ; 03865F31 test rdi, rdi ; 03865F34 jne 0x386608b
+03865F3A	03865F4A	jne:038660A0|not-jne:03865F4A	03865F3A mov rdi, qword ptr [rip + 0x869d81f] ; 03865F41 test rdi, rdi ; 03865F44 jne 0x38660a0
+03865F4A	03865F5A	jne:038660B5|not-jne:03865F5A	03865F4A mov rdi, qword ptr [rip + 0x869d827] ; 03865F51 test rdi, rdi ; 03865F54 jne 0x38660b5
+03865F5A	03865F6A	jne:038660CA|not-jne:03865F6A	03865F5A mov rdi, qword ptr [rip + 0x869d807] ; 03865F61 test rdi, rdi ; 03865F64 jne 0x38660ca
+03865F6A	03865F7A	jne:038660DF|not-jne:03865F7A	03865F6A mov rdi, qword ptr [rip + 0x869d80f] ; 03865F71 test rdi, rdi ; 03865F74 jne 0x38660df
+03865F7A	03865F8A	jne:038660F4|not-jne:03865F8A	03865F7A mov rdi, qword ptr [rip + 0x869d80f] ; 03865F81 test rdi, rdi ; 03865F84 jne 0x38660f4
+03865F8A	03865F9A	jne:03866109|not-jne:03865F9A	03865F8A mov rdi, qword ptr [rip + 0x869d7f7] ; 03865F91 test rdi, rdi ; 03865F94 jne 0x3866109
+03865F9A	03865FAA	jne:0386611E|not-jne:03865FAA	03865F9A mov rdi, qword ptr [rip + 0x869d7ff] ; 03865FA1 test rdi, rdi ; 03865FA4 jne 0x386611e
+03865FAA	03865FBA	jne:03866133|not-jne:03865FBA	03865FAA mov rdi, qword ptr [rip + 0x869d7e7] ; 03865FB1 test rdi, rdi ; 03865FB4 jne 0x3866133
+03865FBA	03865FD1	jne:03866148|not-jne:03865FD1	03865FBA mov rbx, qword ptr [rip + 0x869d7e7] ; 03865FC1 mov rdi, qword ptr [rip + 0x869d7e8] ; 03865FC8 test rdi, rdi ; 03865FCB jne 0x3866148
+03865FD1	03865FDA	jne:03866152|not-jne:03865FDA	03865FD1 test rbx, rbx ; 03865FD4 jne 0x3866152
+03865FDA	03865FF6	jne:0386615F|not-jne:03865FF6	03865FDA vxorps xmm0, xmm0, xmm0 ; 03865FDE vmovups xmmword ptr [rip + 0x869d7c2], xmm0 ; 03865FE6 mov rdi, qword ptr [rip + 0x869dab3] ; 03865FED test rdi, rdi ; 03865FF0 jne 0x386615f
+03865FF6	03866006	jne:03866174|not-jne:03866006	03865FF6 mov rdi, qword ptr [rip + 0x869da9b] ; 03865FFD test rdi, rdi ; 03866000 jne 0x3866174
+03866006	03866018		03866006 mov qword ptr [rip + 0x869d7a7], 0 ; 03866011 add rsp, 8 ; 03866015 pop rbx ; 03866016 pop rbp ; 03866017 ret
+03866018	03866022	jmp:03865E5D	03866018 call 0x1bc9f00 ; 0386601D jmp 0x3865e5d
+03866022	0386602F	jmp:03865E66	03866022 mov rdi, rbx ; 03866025 call 0x39ced50 ; 0386602A jmp 0x3865e66
+0386602F	03866039	jmp:03865E89	0386602F call 0x1bc9f00 ; 03866034 jmp 0x3865e89
+03866039	03866046	jmp:03865E92	03866039 mov rdi, rbx ; 0386603C call 0x39ced50 ; 03866041 jmp 0x3865e92
+03866046	03866050	jmp:03865EB5	03866046 call 0x1bc9f00 ; 0386604B jmp 0x3865eb5
+03866050	0386605D	jmp:03865EBE	03866050 mov rdi, rbx ; 03866053 call 0x39ced50 ; 03866058 jmp 0x3865ebe
+0386605D	03866067	jmp:03865EE1	0386605D call 0x1bc9f00 ; 03866062 jmp 0x3865ee1
+03866067	03866074	jmp:03865EEA	03866067 mov rdi, rbx ; 0386606A call 0x39ced50 ; 0386606F jmp 0x3865eea
+03866074	0386607E	jmp:03865F11	03866074 call 0x1bc9f00 ; 03866079 jmp 0x3865f11
+0386607E	0386608B	jmp:03865F1A	0386607E mov rdi, rbx ; 03866081 call 0x39ced50 ; 03866086 jmp 0x3865f1a
+0386608B	038660A0	jmp:03865F3A	0386608B call 0x1bc9f00 ; 03866090 mov qword ptr [rip + 0x869d6d5], 0 ; 0386609B jmp 0x3865f3a
+038660A0	038660B5	jmp:03865F4A	038660A0 call 0xc95770 ; 038660A5 mov qword ptr [rip + 0x869d6b0], 0 ; 038660B0 jmp 0x3865f4a
+038660B5	038660CA	jmp:03865F5A	038660B5 call 0x1bc9f00 ; 038660BA mov qword ptr [rip + 0x869d6b3], 0 ; 038660C5 jmp 0x3865f5a
+038660CA	038660DF	jmp:03865F6A	038660CA call 0xc95770 ; 038660CF mov qword ptr [rip + 0x869d68e], 0 ; 038660DA jmp 0x3865f6a
+038660DF	038660F4	jmp:03865F7A	038660DF call 0xc95770 ; 038660E4 mov qword ptr [rip + 0x869d691], 0 ; 038660EF jmp 0x3865f7a
+038660F4	03866109	jmp:03865F8A	038660F4 call 0x1bc9f00 ; 038660F9 mov qword ptr [rip + 0x869d68c], 0 ; 03866104 jmp 0x3865f8a
+03866109	0386611E	jmp:03865F9A	03866109 call 0xc95770 ; 0386610E mov qword ptr [rip + 0x869d66f], 0 ; 03866119 jmp 0x3865f9a
+0386611E	03866133	jmp:03865FAA	0386611E call 0x1bc9f00 ; 03866123 mov qword ptr [rip + 0x869d672], 0 ; 0386612E jmp 0x3865faa
+03866133	03866148	jmp:03865FBA	03866133 call 0xc95770 ; 03866138 mov qword ptr [rip + 0x869d655], 0 ; 03866143 jmp 0x3865fba
+03866148	03866152	jmp:03865FD1	03866148 call 0x1bc9f00 ; 0386614D jmp 0x3865fd1
+03866152	0386615F	jmp:03865FDA	03866152 mov rdi, rbx ; 03866155 call 0x39ced50 ; 0386615A jmp 0x3865fda
+0386615F	03866174	jmp:03865FF6	0386615F call 0x1bc9f00 ; 03866164 mov qword ptr [rip + 0x869d931], 0 ; 0386616F jmp 0x3865ff6
+03866174	03866189	jmp:03866006	03866174 call 0xc95770 ; 03866179 mov qword ptr [rip + 0x869d914], 0 ; 03866184 jmp 0x3866006

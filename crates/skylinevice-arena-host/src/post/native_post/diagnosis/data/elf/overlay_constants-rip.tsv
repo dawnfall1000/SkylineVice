@@ -1,0 +1,19 @@
+site	block	global	bytes	capstone_access	instruction
+062BB689	062BB670	09C7DFFC	4	1	vmovss xmm3, dword ptr [rip + 0x39c296b]
+062BB696	062BB670	09C7E294	4	1	vmulss xmm0, xmm0, dword ptr [rip + 0x39c2bf6]
+062BB6DC	062BB670	09C7BE20	4	1	vbroadcastss xmm0, dword ptr [rip + 0x39c073b]
+062BB6E5	062BB670	0D8270F0	8	1	mov rax, qword ptr [rip + 0x756ba04]
+062BB6FC	062BB670	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x39bebd8]
+062BB713	062BB70D	09C7DFFC	4	1	vbroadcastss xmm2, dword ptr [rip + 0x39c28e0]
+062BB71C	062BB70D	09C7A2DC	4	1	vbroadcastss xmm3, dword ptr [rip + 0x39bebb7]
+062BB74F	062BB70D	09C7CBC8	4	1	vbroadcastss xmm2, dword ptr [rip + 0x39c1470]
+062BB794	062BB794	0E7BBBB4	1	1	cmp byte ptr [rip + 0x8500419], 1
+062BB79D	062BB79D	0B3D2B50	1	1	mov al, byte ptr [rip + 0x51173ad]
+062BB7AB	062BB7AB	0B3D2B48	4	1	vmovss xmm0, dword ptr [rip + 0x5117395]
+062BB7B3	062BB7AB	09C7D2C8	4	1	vmulss xmm0, xmm0, dword ptr [rip + 0x39c1b0d]
+062BB7BB	062BB7AB	0CD26110	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x6a6a94d]
+062BB811	062BB811	0A3E9CC0	8	1	cmp qword ptr [rip + 0x412e4a7], 0
+062BB881	062BB881	0B3D2B50	8	1	lea rdi, [rip + 0x51172c8]
+062BB8D1	062BB8CC	0B3D2B50	8	1	lea rdi, [rip + 0x5117278]
+062BB8D8	062BB8CC	0B3D2B48	4	1	vmovss dword ptr [rip + 0x5117268], xmm0
+062BB908	062BB908	0E769EE8	8	1	mov rax, qword ptr [rip + 0x84ae5d9]

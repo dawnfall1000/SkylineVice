@@ -1,0 +1,35 @@
+site	block	global	bytes	capstone_access	instruction
+06492844	06492830	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x3f5775d]
+0649287D	0649287D	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f5743b], 0
+06492896	0649288C	0E7BBC50	2	1	cmp ax, word ptr [rip + 0x83293b3]
+064928D6	064928D6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f573e2], 0
+06492930	06492930	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f57388], 0
+06492CF5	06492CF5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f56fc3], 0
+06492D0D	06492D04	0E7BBC50	2	1	movzx r8d, word ptr [rip + 0x8328f3b]
+06492D75	06492D75	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f56f43], 0
+06492DF8	06492DF8	09C94C48	8	1	vmovsd xmm1, qword ptr [rip + 0x3801e48]
+06492EF7	06492EF7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f56dc1], 0
+06492F0F	06492F06	0E7BBC50	2	1	movzx esi, word ptr [rip + 0x8328d3a]
+06492F77	06492F77	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f56d41], 0
+06492FF2	06492FE2	09C7B0AC	4	1	vaddss xmm1, xmm0, dword ptr [rip + 0x37e80b2]
+06492FFF	06492FE2	09AB71E0	16	1	vblendps xmm1, xmm1, xmmword ptr [rip + 0x36241d7], 0xe
+0649306A	06493062	09C7B0AC	4	1	vaddss xmm1, xmm0, dword ptr [rip + 0x37e803a]
+06493077	06493062	09AB71E0	16	1	vblendps xmm1, xmm1, xmmword ptr [rip + 0x362415f], 0xe
+06493123	06493093	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x37e71b1]
+06493152	06493093	09C7B0AC	4	1	vcmpltss xmm1, xmm1, dword ptr [rip + 0x37e7f51]
+0649315B	06493093	09C7B2D8	4	1	vbroadcastss xmm3, dword ptr [rip + 0x37e8174]
+064931CE	064931CE	09C7A2DC	4	1	vmovss xmm1, dword ptr [rip + 0x37e7106]
+064931D6	064931CE	09C7A2DC	4	1	vbroadcastss xmm3, dword ptr [rip + 0x37e70fd]
+064931EB	064931CE	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f56acd], 0
+06493310	06493310	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f569a8], 0
+064933E6	064933E6	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f568d2], 0
+06493434	064933FC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f56884], 0
+06493483	06493483	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f56835], 0
+06493580	06493580	0ABA4028	4	1	mov eax, dword ptr [rip + 0x4710aa2]
+064935B9	064935B9	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f566ff], 0
+064936C5	064936C5	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f565f3], 0
+064936FB	064936FB	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f565bd], 0
+064937F0	064937EC	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f564c8], 0
+0649383C	0649383C	0ABA4028	4	1	mov eax, dword ptr [rip + 0x47107e6]
+06493877	06493877	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x3f5672a]
+0649393D	0649393D	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x3f56664]

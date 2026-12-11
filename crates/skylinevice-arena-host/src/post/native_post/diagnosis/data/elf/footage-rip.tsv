@@ -1,0 +1,90 @@
+site	block	global	bytes	capstone_access	instruction
+06493D6B	06493D50	0A3E9FA8	8	1	mov rdi, qword ptr [rip + 0x3f56236]
+06493DE1	06493DE1	0D6FF3F0	8	1	mov rax, qword ptr [rip + 0x726b608]
+06493E3D	06493E3D	09C7A2DC	4	1	vmovss xmm0, dword ptr [rip + 0x37e6497]
+06493E47	06493E47	0B3D2B50	1	1	mov al, byte ptr [rip + 0x4f3ed03]
+06493E55	06493E55	0B3D2B48	4	1	vmovss xmm0, dword ptr [rip + 0x4f3eceb]
+06493E5D	06493E55	0CD26110	4	1	vdivss xmm0, xmm0, dword ptr [rip + 0x68922ab]
+06493E7C	06493E7C	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f55e3c], 0
+06493EEE	06493E8B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f55dca], 0
+06493F38	06493F38	09C7BE20	4	1	vbroadcastss xmm2, dword ptr [rip + 0x37e7edf]
+06493F4A	06493F38	09D1B77E	2	1	vpbroadcastw xmm0, word ptr [rip + 0x388782b]
+06493F53	06493F38	09C7B784	4	1	vbroadcastss xmm3, dword ptr [rip + 0x37e7828]
+06493F99	06493F38	09C7C770	4	1	vbroadcastss xmm2, dword ptr [rip + 0x37e87ce]
+06493FF9	06493FF0	09ABD7C0	16	1	vcmpnleps xmm0, xmm0, xmmword ptr [rip + 0x36297be]
+06494050	06494050	0CD4CEE0	4	1	movsxd rdx, dword ptr [rip + 0x68b8e89]
+0649405C	0649405C	0CD2B490	8	1	lea rdi, [rip + 0x689742d]
+064940BC	064940BC	0BF14734	4	1	mov edi, dword ptr [rip + 0x5a80672]
+064940C7	064940C7	0BF14738	8	1	lea rdx, [rip + 0x5a8066a]
+064940DE	064940DE	0BF1593C	4	1	mov edi, dword ptr [rip + 0x5a81858]
+064940ED	064940ED	0BF15940	8	1	lea rdx, [rip + 0x5a8184c]
+06494149	06494149	0BF189D0	8	1	mov rcx, qword ptr [rip + 0x5a84880]
+06494152	06494152	0BF189D8	8	1	mov rcx, qword ptr [rip + 0x5a8487f]
+06494187	0649416E	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f55b31], 0
+0649418F	0649416E	0BF1A428	8	1	mov rbx, qword ptr [rip + 0x5a86292]
+064941AC	064941A6	0E7BBC50	2	1	cmp ax, word ptr [rip + 0x8327a9d]
+0649429A	0649429A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f55a1e], 0
+06494306	064942A9	0E7BBBB4	1	1	movzx eax, byte ptr [rip + 0x83278a7]
+06494337	06494320	09C7A2DC	4	1	vbroadcastss xmm12, dword ptr [rip + 0x37e5f9c]
+06494340	06494320	09C7A2DC	4	1	vmovss xmm15, dword ptr [rip + 0x37e5f94]
+06494348	06494320	09C7A094	4	1	vbroadcastss xmm8, dword ptr [rip + 0x37e5d43]
+06494351	06494320	09C7B52C	4	1	vbroadcastss xmm9, dword ptr [rip + 0x37e71d2]
+0649435A	06494320	09C7B0B4	4	1	vbroadcastss xmm10, dword ptr [rip + 0x37e6d51]
+06494363	06494320	09C7CE18	4	1	vbroadcastss xmm11, dword ptr [rip + 0x37e8aac]
+06494374	06494320	0E6B6FEC	4	1	movsxd rdx, dword ptr [rip + 0x8222c71]
+064943D2	06494320	0A3E9C98	8	1	cmp qword ptr [rip + 0x3f558be], 0
+06494405	06494320	09AB0320	16	1	vmovups xmm1, xmmword ptr [rip + 0x361bf13]
+0649440D	06494320	0CD4E270	8	1	lea rsi, [rip + 0x68b9e5c]
+06494467	06494320	0CD4E260	4	1	vcvtsi2ss xmm3, xmm4, dword ptr [rip + 0x68b9df1]
+064944DC	06494320	09ABEEE0	8	1	vmovsd xmm1, qword ptr [rip + 0x362a9fc]
+06494516	06494320	0CD4E264	4	1	vcvtsi2ss xmm2, xmm4, dword ptr [rip + 0x68b9d46]
+0649453E	06494320	09C7E294	4	1	vmulss xmm6, xmm5, dword ptr [rip + 0x37e9d4e]
+06494546	06494320	09C7AE90	4	1	vmulss xmm5, xmm5, dword ptr [rip + 0x37e6942]
+06494598	06494320	09C7B528	4	1	vbroadcastss xmm8, dword ptr [rip + 0x37e6f87]
+064945AF	06494320	09C7AE70	4	1	vbroadcastss xmm10, dword ptr [rip + 0x37e68b8]
+064945C1	06494320	09C7A098	4	1	vbroadcastss xmm11, dword ptr [rip + 0x37e5ace]
+064945CF	06494320	09C7E008	4	1	vbroadcastss xmm11, dword ptr [rip + 0x37e9a30]
+06494607	06494320	09C7B9AC	4	1	vbroadcastss xmm9, dword ptr [rip + 0x37e739c]
+06494647	06494320	09AB2320	16	1	vmovups xmm11, xmmword ptr [rip + 0x361dcd1]
+06494654	06494320	09AAA150	16	1	vpsubd xmm4, xmm6, xmmword ptr [rip + 0x3615af4]
+06494676	06494320	09AB6460	16	1	vmovups xmm12, xmmword ptr [rip + 0x3621de2]
+06494817	06494320	09ABEEE0	8	1	vmovsd xmm11, qword ptr [rip + 0x362a6c1]
+06494844	06494320	09C7A2DC	4	1	vmovss xmm7, dword ptr [rip + 0x37e5a90]
+06494895	06494320	09C7A2DC	4	1	vmovss xmm11, dword ptr [rip + 0x37e5a3f]
+064948FD	06494320	09C7BC04	4	1	vbroadcastss xmm2, dword ptr [rip + 0x37e72fe]
+06494945	06494320	09AADAB0	16	1	vfmadd231ps xmm1, xmm0, xmmword ptr [rip + 0x3619162]
+0649497D	0649497D	0E6B6F90	8	1	lea rax, [rip + 0x822260c]
+06494984	0649497D	0DCC8350	8	1	lea rdx, [rip + 0x78339c5]
+064949D1	064949C1	09C7BE20	4	1	vbroadcastss xmm3, dword ptr [rip + 0x37e7446]
+06494A02	064949E6	09C7A2DC	4	1	vmovss xmm2, dword ptr [rip + 0x37e58d2]
+06494A2F	064949E6	09C7A2DC	4	1	vbroadcastss xmm4, dword ptr [rip + 0x37e58a4]
+06494A75	064949E6	09C7E280	4	1	vmaxss xmm0, xmm0, dword ptr [rip + 0x37e9803]
+06494A81	064949E6	09C7B784	4	1	vmovss xmm2, dword ptr [rip + 0x37e6cfb]
+06494A9E	064949E6	09C7B0AC	4	1	vinsertps xmm0, xmm0, dword ptr [rip + 0x37e6604], 0x30
+06494AF5	06494AF3	09C8F600	8	1	lea rcx, [rip + 0x37fab04]
+06494B1B	06494B00	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f5519d], 0
+06494BEE	06494BEE	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f550ca], 0
+06494C1A	06494C1A	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f5509e], 0
+06494C95	06494C95	0E769EE8	8	1	mov rcx, qword ptr [rip + 0x82d524c]
+06494D36	06494D36	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54f82], 0
+06494D9B	06494D9B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54f1d], 0
+06494E40	06494E40	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54e78], 0
+06494EB9	06494EB9	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54dff], 0
+06494EF1	06494EF1	0E769EE8	8	1	mov rcx, qword ptr [rip + 0x82d4ff0]
+06494F59	06494F59	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54d5f], 0
+06494F92	06494F92	0E53FCD0	8	1	mov rcx, qword ptr [rip + 0x80aad37]
+06494FEE	06494FE7	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54cca], 0
+064950A8	06495089	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54c10], 0
+064951B6	064951B6	0ABA4028	4	1	mov eax, dword ptr [rip + 0x470ee6c]
+064951F2	064951F2	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f54ac6], 0
+06495314	06495314	0A3E9CC0	8	1	cmp qword ptr [rip + 0x3f549a4], 0
+06495458	06495450	09C7B784	4	1	vbroadcastss xmm4, dword ptr [rip + 0x37e6323]
+06495489	0649547C	09C7B784	4	1	vaddss xmm0, xmm0, dword ptr [rip + 0x37e62f3]
+064954C2	064954BE	0A3E9FA8	8	1	mov rdi, qword ptr [rip + 0x3f54adf]
+064954E4	064954E4	0B3D2B50	8	1	lea rdi, [rip + 0x4f3d665]
+0649550A	06495505	0B3D2B50	8	1	lea rdi, [rip + 0x4f3d63f]
+06495511	06495505	0B3D2B48	4	1	vmovss dword ptr [rip + 0x4f3d62f], xmm0
+0649554B	0649554B	09C7A2DC	4	1	vbroadcastss xmm0, dword ptr [rip + 0x37e4d88]
+064955C9	064955C4	09C7A2DC	4	1	vucomiss xmm1, dword ptr [rip + 0x37e4d0b]
+0649562D	06495625	09C7B784	4	1	vucomiss xmm0, dword ptr [rip + 0x37e614f]
+06495649	06495641	09C7A2DC	4	1	vucomiss xmm0, dword ptr [rip + 0x37e4c8b]

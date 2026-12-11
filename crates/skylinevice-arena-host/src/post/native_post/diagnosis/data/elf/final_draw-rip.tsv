@@ -1,0 +1,10 @@
+site	block	global	bytes	capstone_access	instruction
+0197AF8F	0197AF70	0A3E9CC0	8	1	cmp qword ptr [rip + 0x8a6ed29], 0
+0197AFA4	0197AF70	09C7A2DC	4	1	vbroadcastss xmm1, dword ptr [rip + 0x82ff32f]
+0197AFCC	0197AFC3	0BF0E700	4	1	mov r10d, dword ptr [rip + 0xa59372d]
+0197AFF2	0197AFF2	0BF0E6D0	4	1	mov r11d, dword ptr [rip + 0xa5936d7]
+0197B008	0197B008	0BF0E6C8	8	1	mov r15, qword ptr [rip + 0xa5936b9]
+0197B090	0197B039	0BF0E700	4	1	mov r10d, dword ptr [rip + 0xa593669]
+0197B0AD	0197B0AD	0BF0E6D0	4	1	mov esi, dword ptr [rip + 0xa59361d]
+0197B0B7	0197B0B7	0BF0E6C8	8	1	mov r10, qword ptr [rip + 0xa59360a]
+0197B169	0197B12B	0A3E9CC0	8	1	cmp qword ptr [rip + 0x8a6eb4f], 0
