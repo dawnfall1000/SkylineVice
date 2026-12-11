@@ -1,4 +1,4 @@
-"""bc-targets: four shared primitive entry cuts, after ordered-UI byte checks.
+"""bc-targets: four shared primitive entry cuts, before ordered-UI call-window cuts.
 
 No title context/TLS shim or BF18A50 mirror is created. Existing call-site arms retain
 precedence. Entries are whole original instructions, never converter mov reg,fs:[0] shims.

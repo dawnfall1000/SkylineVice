@@ -3,10 +3,11 @@ retarget row against the stock ELF bytes and the staged PE bytes. Never executes
 
 usage: py -3.12 -B stage_audit.py <staged.exe> <label> [armed|default] [--stock-pe P] [--elf P] [--out DIR]
 Run with the repo's tools/title-startup on the import path (the script adds it itself).
-Writes <out>/<label>-app-windows.tsv and <label>-owners.tsv; exits 1 on any mismatch.
+Writes <out>/<label>-app-windows.tsv and <label>-owners.tsv; exits 1 on any mismatch,
+unallowlisted overlap or ELF-unmapped window. Allowlisted chains still require exact
+ordered replay and final composed PE bytes.
 """
 from collections import Counter
-from itertools import combinations
 import argparse
 import hashlib
 import mmap
@@ -76,8 +77,11 @@ def owner(f):
 
 def trace(stock_pe, staged, **kwargs):
     rows = []
+    calls = []
 
     def profile(frame, event, _):
+        if event == 'call' and frame.f_code.co_name.startswith('install_'):
+            calls.append(frame.f_code.co_name)
         if event == 'call' and frame.f_code.co_name == 'app_retarget':
             a = frame.f_locals
             rows.append((a['site'], bytes.fromhex(a['original']), a['target'], a['opcode'], owner(frame.f_back)))
@@ -89,10 +93,72 @@ def trace(stock_pe, staged, **kwargs):
     finally:
         sys.setprofile(None)
     assert image is data
+    check_install_order(calls, arena.CHECKED_PROLOGUE_DEPENDENCIES)
     with staged.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
         assert len(mm) == len(image) and mm[:] == image, f'{staged} is not the exact attach reconstruction'
     print(staged.name, 'exact reconstruction', hashlib.sha256(image).hexdigest())
     return image, rows
+
+
+# Keys are exact trace rows (site, stock bytes, target, opcode, owner), never
+# address-only exemptions. A chain key is the ordered pair of trace rows.
+# Add only with a checked replay/final-byte regression and a cited reason.
+VERIFIED_CHAINS = {}
+VERIFIED_UNMAPPED = {}
+
+
+def patch_bytes(row):
+    site, raw, target, op, _ = row
+    if len(op) != 1 or len(raw) < 5:
+        raise ValueError(f"invalid retarget window: {row!r}")
+    return (op + struct.pack('<i', target - site - 5)).ljust(len(raw), b'\x90')
+
+
+def audit_windows(image, rows, elf, chains=None, unmapped=None):
+    chains = VERIFIED_CHAINS if chains is None else chains
+    unmapped = VERIFIED_UNMAPPED if unmapped is None else unmapped
+    failures = {k: [] for k in ('overlaps', 'unmapped', 'elf_bad', 'pe_bad')}
+    overlay = {}
+    prior = []
+    for row in rows:
+        site, raw, _, _, own = row
+        for earlier in prior:
+            if site < earlier[0] + len(earlier[1]) and earlier[0] < site + len(raw):
+                if not chains.get((earlier, row)):
+                    failures['overlaps'].append((hex(earlier[0]), hex(site), earlier[4], own))
+        prior.append(row)
+        stock = elf(site - 0x10000, len(raw))
+        if stock is None:
+            if not unmapped.get(row):
+                failures['unmapped'].append((hex(site), own))
+        else:
+            expected = bytes(overlay.get(site + i, byte) for i, byte in enumerate(stock))
+            if raw != expected:
+                failures['elf_bad'].append((hex(site), own))
+        overlay.update((site + i, byte) for i, byte in enumerate(patch_bytes(row)))
+    # Check every final window, including allowlisted chains. Later writes must
+    # compose exactly; overlaps never exempt final-PE verification.
+    for site, raw, _, _, own in rows:
+        expected = bytes(overlay[site + i] for i in range(len(raw)))
+        try:
+            actual = read_rva(image, site, len(raw))
+        except AssertionError:
+            actual = None
+        if actual != expected:
+            failures['pe_bad'].append((hex(site), own))
+    return failures
+
+
+def check_install_order(calls, dependencies):
+    """Dependencies are (stock-byte reader, subsequent prologue writer)."""
+    positions = {}
+    for i, name in enumerate(calls):
+        positions.setdefault(name, []).append(i)
+    for reader, writer in dependencies:
+        if writer not in positions or reader not in positions:
+            raise AssertionError(f'missing installer for dependency {reader} -> {writer}')
+        if max(positions[reader]) >= min(positions[writer]):
+            raise AssertionError(f'checked-prologue order violated: {reader} -> {writer}')
 
 
 def main():
@@ -123,31 +189,11 @@ def main():
             print(f'{name}\t{n}', file=f)
     print('owners:', len(owners), dict(owners.most_common(8)), '...')
 
-    elf = elf_reader(a.elf)
-    ov = Counter((x, y) for x, y in combinations(sorted((s, s + len(r)) for s, r, *_ in rows), 2) if x[1] > y[0])
-    overlapped = {s for pair in ov for s, _ in pair}
-    elf_bad, elf_unmapped, pe_bad, chained = [], 0, [], []
-    for site, raw, target, op, own in rows:
-        e = elf(site - 0x10000, len(raw))
-        if e is None:
-            elf_unmapped += 1
-        elif e != raw:
-            first = [r for r in rows if r[0] == site and r[4] != own]
-            if site in overlapped and any(elf(site - 0x10000, len(r[1])) == r[1] for r in first):
-                chained.append((hex(site), own))
-            else:
-                elf_bad.append((hex(site), own))
-    print('overlap-chain retargets (expected bytes = earlier retarget):', chained)
-    for site, raw, target, op, own in rows:
-        if site in overlapped:
-            continue
-        expected = (op + struct.pack('<i', target - site - 5)).ljust(len(raw), b'\x90')
-        if read_rva(image, site, len(raw)) != expected:
-            pe_bad.append((hex(site), own))
-    print(f'retarget rows {len(rows)}; ELF stock-byte mismatches {len(elf_bad)} {elf_bad[:5]}; '
-          f'unmapped in ELF {elf_unmapped}; staged-PE patch mismatches (non-overlapping) {len(pe_bad)} {pe_bad[:5]}')
-    print('window overlaps:', sorted((f'{x[0]:08X}', f'{y[0]:08X}') for x, y in ov))
-    sys.exit(1 if elf_bad or pe_bad else 0)
+    failures = audit_windows(image, rows, elf_reader(a.elf))
+    print(f'retarget rows {len(rows)}')
+    for name, items in failures.items():
+        print(f'{name}: {len(items)} {items[:5]}')
+    sys.exit(1 if any(failures.values()) else 0)
 
 
 if __name__ == '__main__':

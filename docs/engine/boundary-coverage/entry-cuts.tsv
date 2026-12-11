@@ -1,0 +1,7 @@
+entry	scope	stock_prefix	reason	evidence
+05309A50	observer	554889e54157	Observe once then replay and resume; body remains stock	tools/title-startup/installers/ui/attach_ps5_frame_callback_cuts.py:_probe; review-batch1.md Critical 1
+05308C40	partial	554889e54157	Entry probe plus interior K0..K9 cuts; not a whole-body replacement	tools/title-startup/installers/ui/attach_ps5_alternate_output.py; S8
+011EBD40	whole	554889e553	Unconditional native color selector; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts
+011EB9D0	whole	554889e54883ec20	Unconditional native depth selector; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts
+0648E6C0	whole	8b8710210100	Unconditional native push; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts
+011DA9C0	whole	554889e54157	Unconditional native pop; return or refusal, no stock rejoin	tools/title-startup/installers/sched/attach_ps5_target_state_cuts.py:CUTS/install_target_state_cuts

@@ -81,5 +81,38 @@ class RuleTests(unittest.TestCase):
                 self.assertTrue(rule.stock_spans)
 
 
+class EntryTests(unittest.TestCase):
+    def test_only_reviewed_whole_entries_exclude_body(self):
+        rb = lambda rva, n: b"abcde"[:n]
+        rs = lambda rva, n: b"\xe9abcd"[:n] if rva == 0x10 + bc.SHIFT else rb(rva, n)
+        for scope in ("observer", "partial", "whole", None):
+            cuts = {} if scope is None else {0x10: bc.EntryCut(scope, b"abcde")}
+            with self.subTest(scope=scope):
+                self.assertEqual(bc.edge_status(0x10, 0x20, 0x30, rb, rs, cuts, {}, set()),
+                                 "caller-entry-cut" if scope == "whole" else "UNCOVERED")
+                self.assertEqual(bc.edge_status(0x30, 0x20, 0x10, rb, rs, cuts, {}, set()),
+                                 "callee-entry-cut" if scope == "whole" else "UNCOVERED")
+
+    def test_probe_at_site_is_not_a_site_arm(self):
+        rb = lambda r, n: b"abcde"[:n]
+        rs = lambda r, n: b"\xe9abcd"[:n]
+        cuts = {0x10: bc.EntryCut("observer", b"abcde")}
+        self.assertEqual(bc.edge_status(0x10, 0x10, 0x20, rb, rs, cuts, {}, set()), "UNCOVERED")
+
+    def test_whole_entry_requires_verified_stock_and_jump(self):
+        cuts = {0x10: bc.EntryCut("whole", b"abcde")}
+        rb = lambda rva, n: b"abcde"[:n]
+        for staged in (b"abcde", b"\x0f\x0bxxx", b"\xe9", b""):
+            self.assertFalse(bc.whole_entry_installed(0x10, cuts, rb, lambda r, n: staged))
+        self.assertFalse(bc.whole_entry_installed(0x10, cuts, lambda r, n: b"wrong",
+                                                lambda r, n: b"\xe9abcd"))
+
+    def test_known_probe_and_partial_manifest(self):
+        cuts = bc.load_entry_cuts(bc.ROOT / "docs/engine/boundary-coverage/entry-cuts.tsv")
+        self.assertEqual(cuts[0x05309A50].scope, "observer")
+        self.assertEqual(cuts[0x05308C40].scope, "partial")
+        self.assertEqual(cuts[0x011EBD40].scope, "whole")
+
+
 if __name__ == "__main__":
     unittest.main()
