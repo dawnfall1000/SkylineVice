@@ -445,7 +445,7 @@ fn typed_view_publish_copies_and_binds_class_zero() {
     src.fill(0);
     let Some(Bound::Transient(c)) = t.gfx.get(SlotClass::C0, 30) else { panic!() };
     assert_eq!(unsafe { c.slice.bytes() }[0], 3);
-    assert_eq!(c.view, Some(TexelView { stride: 16, format: Some(vk::Format::R32G32B32A32_SFLOAT) }));
+    assert_eq!(c.view, Some(TexelView { stride: 16, format: None }), "stride != 0 takes the stock structured branch (00090C10 ignores fmt; contracts/t_6ed9425a.md)");
     assert_eq!(t.gfx.dirty, 2);
     assert!(publish_typed_view(&mut t, Route::Graphics, &mut ring, id(30, 1), &src, 0, 0x15).is_err());
 }

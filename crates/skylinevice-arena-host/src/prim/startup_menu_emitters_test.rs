@@ -113,8 +113,14 @@ fn shared_direct_encoder_validates_each_axis_and_push_alignment() {
 
 #[test]
 fn unclaimed_dispatch_never_reads_guest_memory_and_scope_unwinds() {
+    // Since the generic compute owner (t_74ef6494) an unclaimed dispatch reads the stage at
+    // ctx+0x10 (stock 00920B80 semantics); a zeroed context stands in for the live one, and a
+    // null stage is not a native stage, so the stock emitter continues.
+    let ctx_a = vec![0u64; 0x40];
+    let ctx_b = vec![0u64; 0x40];
+    let (a, b) = (ctx_a.as_ptr() as usize, ctx_b.as_ptr() as usize);
     let status = |image, ctx| unsafe { skylinevice_menu_emit(image, DISPATCH, ctx, 9, 8, 7, 0) };
-    assert_eq!(status(1, 2), STOCK);
+    assert_eq!(status(1, a), STOCK);
     let pass = Arc::new(PreparedCompute {
         pipeline: vk::Pipeline::null(),
         layout: vk::PipelineLayout::null(),
@@ -126,12 +132,12 @@ fn unclaimed_dispatch_never_reads_guest_memory_and_scope_unwinds() {
     });
     let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         let _: Result<()> = with_compute_pass(1, 2, pass.clone(), || {
-            assert_eq!(status(1, 3), STOCK);
+            assert_eq!(status(1, b), STOCK);
             assert!(with_compute_pass(1, 2, pass.clone(), || ()).is_err());
             panic!("scope test");
         });
     }));
     assert!(unwound.is_err());
     assert_eq!(Arc::strong_count(&pass), 1);
-    assert_eq!(status(1, 2), STOCK);
+    assert_eq!(status(1, a), STOCK);
 }
