@@ -1,0 +1,13 @@
+pc	instruction	fallthrough	taken	condition_producer
+00080	s_cbranch_execz	00084	003E4	EXEC as last written by original ISA
+00DA4	s_cbranch_vccz	00DA8	01120	00D18 s_and_b32 vcc_lo, s5, vcc_lo
+01130	s_cbranch_execz	01134	016A4	EXEC as last written by original ISA
+015BC	s_cbranch_execz	015C0	015DC	EXEC as last written by original ISA
+01734	s_cbranch_scc0	01738	01918	016F0 s_cmp_lg_u32 0, vcc_hi
+01790	s_cbranch_scc0	01794	017BC	01758 s_cmp_ge_i32 vcc_lo, 0
+01818	s_cbranch_scc1	0181C	01954	01814 s_cmp_lg_u32 0, s89
+01968	s_cbranch_scc0	0196C	01AC8	01964 s_cmp_lg_u32 0, vcc_hi
+019C0	s_cbranch_scc0	019C4	019E4	01988 s_cmp_ge_i32 vcc_lo, 0
+01A18	s_cbranch_scc1	01A1C	01AEC	01A14 s_cmp_lg_u32 0, s89
+01B04	s_cbranch_scc0	01B08	01B1C	01AF4 s_cmp_lg_u32 0, s88
+01B2C	s_cbranch_scc0	01B30	01BC0	01B28 s_cmp_lg_u32 0, vcc_lo

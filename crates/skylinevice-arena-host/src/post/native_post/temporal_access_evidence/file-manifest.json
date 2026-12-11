@@ -1,0 +1,486 @@
+{
+  "newline_canonicalization": "UTF-8 LF (replace CRLF with LF before checking hash/bytes)",
+  "files": [
+    {
+      "path": "checkpoint-sources.json",
+      "bytes": 1330,
+      "sha256": "612c5ce841b435b6019d8d76cac1a9608c8dd74e05602e0a14f5694a993f82e1"
+    },
+    {
+      "path": "CONSTANT-A.md",
+      "bytes": 9112,
+      "sha256": "5a7e26d872f8b48df61c119eb3edba2cf8f100fdfc78f354114e268421464b92"
+    },
+    {
+      "path": "cpu/alternate-format-word.asm",
+      "bytes": 629,
+      "sha256": "21b18c1ad7628b184ca0aac92f4139afc9cf08b743755f1ecba60041ad3faaad"
+    },
+    {
+      "path": "cpu/constant-a-initial.json",
+      "bytes": 5402,
+      "sha256": "af2f41cac1cd53f858037fe0aea5f2c45a6b0bfd5891d46b38c00c286da82502"
+    },
+    {
+      "path": "cpu/constructor.asm",
+      "bytes": 2934,
+      "sha256": "a71e2f514e2e045c3234c67f6817685953423ac4c0a344320a9ec4e44bae2b2a"
+    },
+    {
+      "path": "cpu/copy.asm",
+      "bytes": 4247,
+      "sha256": "a50c04c8f040f9d80b69caa1322bbdb98867fda48e573b074e9f60a72fd23009"
+    },
+    {
+      "path": "cpu/fingerprints.json",
+      "bytes": 4372,
+      "sha256": "ac2154284411639b09404e2c6e8783b7eeabfac298402f8a5fca743fbb219bc1"
+    },
+    {
+      "path": "cpu/format-proof-01BC7E10.asm",
+      "bytes": 671,
+      "sha256": "ee1286e383991763c0096148ee9cc2898284551a31cd4479521baf85216019c0"
+    },
+    {
+      "path": "cpu/format-proof-08516CB0.asm",
+      "bytes": 1387,
+      "sha256": "8a0771e1e2de70f971835819b9cd6d7e8424d70c03ad202047fc4a6b9a5db4f4"
+    },
+    {
+      "path": "cpu/jitter.asm",
+      "bytes": 5243,
+      "sha256": "83dc1f17aab83bddd634bd2e038da29cbff9f1e5e3fec220705008d726f74e42"
+    },
+    {
+      "path": "cpu/literals.json",
+      "bytes": 8847,
+      "sha256": "01f56f6000ba678801e682db7d793d64953dc3feafed8dff7c8b73981493a408"
+    },
+    {
+      "path": "cpu/nested-create.asm",
+      "bytes": 8896,
+      "sha256": "7341109217c97159ad4e24e11ea271953c2da7119cf9f114fe345d4c26a265d0"
+    },
+    {
+      "path": "cpu/nested-dispatch.asm",
+      "bytes": 5624,
+      "sha256": "90385b4381fd45cecfbadd50595cdaa428f739e8fc0fa41e32d97ed976ee175a"
+    },
+    {
+      "path": "cpu/normal.asm",
+      "bytes": 74995,
+      "sha256": "c8d5d7b3bec91f0a054ed2211906907d56360eee1b5a5bbfdb68f5653a6b2374"
+    },
+    {
+      "path": "cpu/owner-init.asm",
+      "bytes": 62123,
+      "sha256": "6e773c5ee86d0a98d9f7494eb7fb148d0816b5abcfb03f77285bde7087ea65f6"
+    },
+    {
+      "path": "cpu/raster-blit.asm",
+      "bytes": 13154,
+      "sha256": "d1e3ae44501602abfa89df327b3e81d618a530fd0a4d7433c005b9b9b4334fd6"
+    },
+    {
+      "path": "cpu/raster-selector.asm",
+      "bytes": 567,
+      "sha256": "65fa3bc0fe7003d1be75ec3c75778497de33feda7cc573f3050927fdc81e8d35"
+    },
+    {
+      "path": "cpu/sampled-format-builder.asm",
+      "bytes": 5002,
+      "sha256": "64b106f5df25f0e115b93241bb314cf847717718455c43523d052cb0c4a7aa8f"
+    },
+    {
+      "path": "cpu/settings.asm",
+      "bytes": 9418,
+      "sha256": "39d14a1d28d9e6028cca6c7b2a842b5e6449f711036f3327e2dcae558bd98e4b"
+    },
+    {
+      "path": "cpu/setup-a.asm",
+      "bytes": 18262,
+      "sha256": "ef11d46af7c0dc70ab3f5c5ea109cc27855b43d4e0a1a647e513128c1eb00d41"
+    },
+    {
+      "path": "cpu/setup-b.asm",
+      "bytes": 9251,
+      "sha256": "28ad7c89873b22a1bb1944b06ff62084d09e9ece0c90857fa776b4124d5fa9b4"
+    },
+    {
+      "path": "cpu/stencil-creator.asm",
+      "bytes": 12939,
+      "sha256": "d3d505d6e981a8f02ac2b8cab83c87907df3bdea6f882656e0877fe8f6377505"
+    },
+    {
+      "path": "cpu/stencil-literals-init.asm",
+      "bytes": 74230,
+      "sha256": "183fdf262d4ca7f074c3be500b9a5a149f4c3b60bd1954633c58d8656e6ffa8f"
+    },
+    {
+      "path": "cpu/targets.asm",
+      "bytes": 15892,
+      "sha256": "c2a6dc1cf7ddef4c8be1545aa1cf01ae4cf973ebfac16263f7c3f882c844402d"
+    },
+    {
+      "path": "extract_cpu.py",
+      "bytes": 3040,
+      "sha256": "772deed623f88e96c7b99c7224a07d02b4d60ea22a25c664c5b6c803f67361ca"
+    },
+    {
+      "path": "FIX-PLAN.md",
+      "bytes": 16681,
+      "sha256": "3fcea5da9865b1a2c2210f5f2b32ef02330ee16abce8e8a25c07580c72501d90"
+    },
+    {
+      "path": "FORMAT-PROOF.md",
+      "bytes": 3884,
+      "sha256": "134e7d7091f55e7be1d71339ed211b7180295dced9c00a3bce25266c54d16688"
+    },
+    {
+      "path": "frontiers.tsv",
+      "bytes": 1160,
+      "sha256": "debb309328b5b933bbc567e07d00e0041ddf7e3a67fd52fc1f943fe8fc659ddd"
+    },
+    {
+      "path": "gpu/cs2640-branches.tsv",
+      "bytes": 820,
+      "sha256": "aac99d176964b93ef015d4c50879bf3575752bbb0e6a14f182eaca2fe90622b4"
+    },
+    {
+      "path": "gpu/cs2640-cfg.tsv",
+      "bytes": 28229,
+      "sha256": "fd2b068f723938202cbd7bdca2bdb1c31a224e45de3ba3f89e90447414fa57d5"
+    },
+    {
+      "path": "gpu/cs2640-lowered-cfg.tsv",
+      "bytes": 59863,
+      "sha256": "141c3d2a6cb0292e5f84f8769bbdf33f4035a9e025f082a8ffcf07c37c85ddae"
+    },
+    {
+      "path": "gpu/cs2640-lowered-image-ops.tsv",
+      "bytes": 3005,
+      "sha256": "665677a35f4277ed201d9194b55a77d15922d19141e761b357d0a66814791053"
+    },
+    {
+      "path": "gpu/cs2640-lowered-predicate-defs.tsv",
+      "bytes": 38325,
+      "sha256": "77d857e346bd7f5b4e1909f691f9c6d3b0d0a57e34cce414e049b42a25cc06ea"
+    },
+    {
+      "path": "gpu/cs2640-original-access.tsv",
+      "bytes": 4415,
+      "sha256": "21f5be7f83f6652ccb01e66394ce794913601b3b3f9b250995a9ca35565ad094"
+    },
+    {
+      "path": "gpu/cs2640.isa.txt",
+      "bytes": 65551,
+      "sha256": "d1e8790a2464ed1705833fd1f22717b2911adf49bc4a09ca2f1d5e6b7ce79c13"
+    },
+    {
+      "path": "gpu/cs2641-branches.tsv",
+      "bytes": 247,
+      "sha256": "13e35ebdab6ad72d0e7e05b699c30ef244cd174e51cbe93676aeffa89452bdd2"
+    },
+    {
+      "path": "gpu/cs2641-cfg.tsv",
+      "bytes": 3058,
+      "sha256": "bc0be9711fbb511af6d8a5dfc7d589ea2473e7e3360bf2976e8ce2ba7d1a600b"
+    },
+    {
+      "path": "gpu/cs2641-lowered-cfg.tsv",
+      "bytes": 5337,
+      "sha256": "46ad09b2b6e8fe81e2dfd577b5a176a8e4b66e4dae3a18b01063a4305d020993"
+    },
+    {
+      "path": "gpu/cs2641-lowered-image-ops.tsv",
+      "bytes": 472,
+      "sha256": "238bbf15b81cb7d76f0b8196a35bd9af19573a9b493460d31aa9bdbb83abf88a"
+    },
+    {
+      "path": "gpu/cs2641-lowered-predicate-defs.tsv",
+      "bytes": 4893,
+      "sha256": "d5bfc6e608bc39192d1dfdc9202fe3c6e6db732b92467ca333bbe10e5b1f8704"
+    },
+    {
+      "path": "gpu/cs2641-original-access.tsv",
+      "bytes": 571,
+      "sha256": "3bdce790667d046ca9034ea15a70b15357a894b5e533ec00ae7c61635ceaf544"
+    },
+    {
+      "path": "gpu/cs2641.isa.txt",
+      "bytes": 6333,
+      "sha256": "5a8dce8c3d88657d2b81362d744917731940f8cc5c5af1d4ccee5ebccba0be31"
+    },
+    {
+      "path": "gpu/cs2642-branches.tsv",
+      "bytes": 176,
+      "sha256": "60421a33bb4d58bc1c52cc57b04efb44aa9ecacf20842465816d9edb313ec014"
+    },
+    {
+      "path": "gpu/cs2642-cfg.tsv",
+      "bytes": 1696,
+      "sha256": "4d474b9a2f4655727ca229f01127d04bf49d4ae343d4ebb9af0711f93e3cd267"
+    },
+    {
+      "path": "gpu/cs2642-lowered-cfg.tsv",
+      "bytes": 2876,
+      "sha256": "0e03fcf39ef101051434ef3f8e206e3cfba14b5349794268b8a5a36748f99dff"
+    },
+    {
+      "path": "gpu/cs2642-lowered-image-ops.tsv",
+      "bytes": 422,
+      "sha256": "d18e22b21617775f3f12a5846e99f49ebaaedf9b1b66aef710392970145fc482"
+    },
+    {
+      "path": "gpu/cs2642-lowered-predicate-defs.tsv",
+      "bytes": 4631,
+      "sha256": "05a69e26741a6d9cbebb6df5b29b70afd313d9c1b9891e8c95e49d840c0eebd4"
+    },
+    {
+      "path": "gpu/cs2642-original-access.tsv",
+      "bytes": 571,
+      "sha256": "336af07410a8e60894c4a9566519d50377344b52447291696e80e7555cffde49"
+    },
+    {
+      "path": "gpu/cs2642.isa.txt",
+      "bytes": 3736,
+      "sha256": "6ea722b7d7abec8325cffd5bb01e2b27c64a75ababd895521ce7d58c5c93a879"
+    },
+    {
+      "path": "gpu/cs2644-branches.tsv",
+      "bytes": 123,
+      "sha256": "6987b85ec4d5c14bf8c866d325c1a0204fd60a87af10975b6dc537f63893e4bd"
+    },
+    {
+      "path": "gpu/cs2644-cfg.tsv",
+      "bytes": 4567,
+      "sha256": "105340d8e7247cdde97e0d938b2561393091852bd137c4a45fbcea71a99bb3cb"
+    },
+    {
+      "path": "gpu/cs2644-lowered-cfg.tsv",
+      "bytes": 9095,
+      "sha256": "da672039974ed42fd18bfce3684529a868a38db13060e72a6f7d79ccfcda4ceb"
+    },
+    {
+      "path": "gpu/cs2644-lowered-image-ops.tsv",
+      "bytes": 640,
+      "sha256": "e02e97dc366c628c29df4ac252f925b6405e71c33610179958fe6e49173e4bb2"
+    },
+    {
+      "path": "gpu/cs2644-lowered-predicate-defs.tsv",
+      "bytes": 6844,
+      "sha256": "0ec40e7625b6257d8cff70a3e3da3ad2602bfd2606bd3b98aaed069a05babfdd"
+    },
+    {
+      "path": "gpu/cs2644-original-access.tsv",
+      "bytes": 1097,
+      "sha256": "c7f5f30df196cd034cf485ec6f49c2110687e9c8abfb7a18f9d45f30c3fe5d7d"
+    },
+    {
+      "path": "gpu/cs2644.isa.txt",
+      "bytes": 10139,
+      "sha256": "25159b7ca710c70d33597f29724e2b982ade1c86cd2cf6d57521439746fd4c29"
+    },
+    {
+      "path": "gpu/cs2645-branches.tsv",
+      "bytes": 52,
+      "sha256": "bca203cddd131e8cf623a6fd1a03dd6ff26e4d25a2501a6dcd9ed063d5fd851e"
+    },
+    {
+      "path": "gpu/cs2645-cfg.tsv",
+      "bytes": 2232,
+      "sha256": "677fb8760e393ecc3e2c343f231fb0aa44701420ba4e09cf87a07a2f00f28a6a"
+    },
+    {
+      "path": "gpu/cs2645-lowered-cfg.tsv",
+      "bytes": 4395,
+      "sha256": "5a68da0f5a56a6e4f4e6d94facd30f3a1b6b20b429968258faab473330015fdd"
+    },
+    {
+      "path": "gpu/cs2645-lowered-image-ops.tsv",
+      "bytes": 650,
+      "sha256": "c07c79674758f355bb0f0e66e554896af5f7ca75b4b0c63d050774dcf9cdb502"
+    },
+    {
+      "path": "gpu/cs2645-lowered-predicate-defs.tsv",
+      "bytes": 6218,
+      "sha256": "4f6d3bc939988c56779dba5795f30e6ff00ad45fbb319bf450786a85343304b9"
+    },
+    {
+      "path": "gpu/cs2645-original-access.tsv",
+      "bytes": 941,
+      "sha256": "ed3f5c50aa63a08a73454c76817cac7913e80840bb20ff0f23d23ae4f99dd546"
+    },
+    {
+      "path": "gpu/cs2645.isa.txt",
+      "bytes": 5228,
+      "sha256": "8cf8e2e151e16f9b7f879a02f187dc7d754b81fde0aa272376f5803982f6c21b"
+    },
+    {
+      "path": "gpu/cs2646-branches.tsv",
+      "bytes": 2027,
+      "sha256": "e4189820a32151acf35fe5e82e5e3b6f653b520031fd9593f1e420fd4be644f3"
+    },
+    {
+      "path": "gpu/cs2646-cfg.tsv",
+      "bytes": 54062,
+      "sha256": "71e113431b803d12c854329affd3b385c7bda5da56ad0d88b7b69de49f4b2414"
+    },
+    {
+      "path": "gpu/cs2646-lowered-cfg.tsv",
+      "bytes": 90827,
+      "sha256": "9e6db69d54b50d68410faf8eef5865113c030e46423de92f0207fefb63a9e88c"
+    },
+    {
+      "path": "gpu/cs2646-lowered-image-ops.tsv",
+      "bytes": 4550,
+      "sha256": "c43d995fcdfd808734a0b31dad0b63845f9dd14c22adc3b0a2689eafbdd037b4"
+    },
+    {
+      "path": "gpu/cs2646-lowered-predicate-defs.tsv",
+      "bytes": 39065,
+      "sha256": "eedc36fe09337bc9d236eeb8074e997d2e68ed2682d4077429994cb1f2a8ba4f"
+    },
+    {
+      "path": "gpu/cs2646-original-access.tsv",
+      "bytes": 6415,
+      "sha256": "5e0bfb67c1b21c9e4f5ab522067bb7410b5efc8e45ef1001a0beb25e93bec3fe"
+    },
+    {
+      "path": "gpu/cs2646.isa.txt",
+      "bytes": 126749,
+      "sha256": "0267796a4c8cfbab6a94d475ca2c4ca9da952d9df1abba110bf1529dd1bcc05f"
+    },
+    {
+      "path": "gpu/fingerprints.json",
+      "bytes": 5352,
+      "sha256": "ed3796961c4d0c4e699b6914d5625f66dd9b1c391c6b4ea93a6df9f3836df736"
+    },
+    {
+      "path": "gpu/ps6032.isa.txt",
+      "bytes": 6138,
+      "sha256": "26166b2ef8569fbb3f54fb80ba27e5f721032b7d51d0650febcac05767562ee2"
+    },
+    {
+      "path": "gpu/ps6033.isa.txt",
+      "bytes": 1015,
+      "sha256": "11a425fbdefe544cdff51b1d3a6410a7d3b204f774d570714c06f6102134cfd8"
+    },
+    {
+      "path": "gpu/ps6034.isa.txt",
+      "bytes": 7130,
+      "sha256": "561bcd8f7c33f2e77f83fa6f064c706bdc747a0585f960ed820edb346554d9a9"
+    },
+    {
+      "path": "gpu/raster-fingerprints.json",
+      "bytes": 2651,
+      "sha256": "b6c1f0c0d5b2fcff565ce7b0e162b2074283a6ec7d777e36ac65ed1e8b93cefc"
+    },
+    {
+      "path": "gpu/semantic-routes.tsv",
+      "bytes": 33533,
+      "sha256": "c6dc5b5b0e7c74e8b61111876c3c74f757b88170e01e9a3b98b55b3fa88299bc"
+    },
+    {
+      "path": "gpu/stage-contracts.tsv",
+      "bytes": 9343,
+      "sha256": "2830b4dc90bcde2ea73e62c3ee4cc2671283adf7168eff717d07ea5a35788160"
+    },
+    {
+      "path": "HANDOFF.json",
+      "bytes": 898,
+      "sha256": "f9e707f3aeb9ddb0a201a749c08ea2bbe6a9edf642ba3744bf269636ecadf2b5"
+    },
+    {
+      "path": "inventory_gpu.py",
+      "bytes": 8845,
+      "sha256": "f4cb5995aeeac414a08c1f8e65b5d14aaa829daab405c29f45aad99ad0c7d46d"
+    },
+    {
+      "path": "names-queue.tsv",
+      "bytes": 1030,
+      "sha256": "09ba6d341f0c76cafabba6ee4e6553b0eb95aad09544d57f49a7432bdba94610"
+    },
+    {
+      "path": "nested/b208-outer.asm",
+      "bytes": 4375,
+      "sha256": "acd2627a05c8801aedb421c676492155a3d0c930ad1e59de9ceb59c9c976a704"
+    },
+    {
+      "path": "nested/B208.tsv",
+      "bytes": 996,
+      "sha256": "a6fe72a2f0a90aebdda9785ff8d69d8e82921bd691daceae8cb6597a9f3843bf"
+    },
+    {
+      "path": "nested/DIAGNOSIS.md",
+      "bytes": 17116,
+      "sha256": "76dcfdbcac5ef5d348c9432fa34b01f2849e4adc82edecfa3f7c01213f406fc8"
+    },
+    {
+      "path": "nested/input176.tsv",
+      "bytes": 2990,
+      "sha256": "5618bbb77aa44f93dd6af4e0a08d7f860c34f626aeef180bc0b460acf4f1a4ab"
+    },
+    {
+      "path": "nested/selected-isa.txt",
+      "bytes": 6199,
+      "sha256": "25dbb55257fbcfa0e11b295e930c71a28922c25f5d105ac7e6d656e394124076"
+    },
+    {
+      "path": "paths.tsv",
+      "bytes": 15593,
+      "sha256": "fcdc96f7b74e260d30ae51b761d294eeb177457fb98892aebc21c14e60955ae2"
+    },
+    {
+      "path": "README.md",
+      "bytes": 12370,
+      "sha256": "9bd0da59d400d3d5654abeca854e471bd2f22fda87e8acecbeb58e842dcba86d"
+    },
+    {
+      "path": "REVIEW.md",
+      "bytes": 3638,
+      "sha256": "50e02d7de3c6e8592e437dfed9e0fc5a307eaf0475c2a6a256069bc15f1997e6"
+    },
+    {
+      "path": "SEQUENCE.md",
+      "bytes": 5866,
+      "sha256": "1121f87f1909e32595bd8474c9c8e19a5a1b64521c3de6fabefa5c3c700e8f65"
+    },
+    {
+      "path": "spec/descriptorsets.json",
+      "bytes": 3582,
+      "sha256": "4faa5b19a525ec6d14dd66efd20f611019c8f2a49a80ce8c45f462af598691b7"
+    },
+    {
+      "path": "spec/draw-dispatch-common.json",
+      "bytes": 2919,
+      "sha256": "f96ba540eabcbdb379f603bb73b8db2acf2890ef6af318bea2685f922e4fdd05"
+    },
+    {
+      "path": "spec/formats.json",
+      "bytes": 3634,
+      "sha256": "a37d072093cac5e787e0937cb3c2511cdbba99f57b9e242237b5a4d6d294c30e"
+    },
+    {
+      "path": "spec/images.json",
+      "bytes": 5215,
+      "sha256": "b3805c57f417d498fd3395ae9652a75a9250e31c96edef95fe9748273ffa8343"
+    },
+    {
+      "path": "spec/resources.json",
+      "bytes": 3591,
+      "sha256": "2893abab68ca8e267dc0b6f4bd108a04d326bb95a0aea624b934c478881a4d95"
+    },
+    {
+      "path": "spec/synchronization.json",
+      "bytes": 3552,
+      "sha256": "eb9dc72cfdf9a6314570206c9d60b30a3dffa466f6fb07033b4d08c33309cbf8"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 575,
+      "sha256": "c2051c59c23f263518927006427250e5656d95939567082d1721ef8a25957196"
+    }
+  ],
+  "scope": "text/numeric evidence only; no .sga/.spv payloads or production changes"
+}

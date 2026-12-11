@@ -1,0 +1,14 @@
+{
+  "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/commonvalidity/draw_dispatch_common.adoc",
+  "source_sha256": "6666e71e591398b9683e6b0e076c961f28f25b34c96785b46ca5b018a10237d9",
+  "snippets": [
+    {
+      "term": "numeric type",
+      "excerpt": "fpage}-format-07753]]\n    If a slink:VkImageView or slink:VkBufferView is accessed as a result of\n    this command, then the <<formats-numericformat, numeric type>> of the\n    view's pname:format and the code:Sampled code:Type operand of the\n    code:OpTypeImage must: match\n  * [[VUID-{refpage}-OpImageWrite-08795]]\n    If a slink:VkImageView\nifdef::VK_BASE_VERSION_1_4,VK_KHR_maintenance5[]\n    created with a format other than ename:VK_FORMAT_A8_UNORM\nendif::VK_BASE_VERSION_1_4,VK_KHR_maintenance5[]\n    is accessed using code:OpImageWrite as a result of this command, then\n    the code:Type of the code:Texel operand of that instruction must: have\n    at least as many components as the image view's format\nifdef::VK_COMPUTE_VERSION_1_4,VK_KHR_maintenance5[]\n  * [[VUID-{refpage}-OpImageWrite-08796]]\n    If a slink:VkImageView created with the format ename:VK_FORMAT_A8_UNORM\n    is accessed using code:OpImageWrite as a result of this command, then\n    the code:Type of the code:Texel operand of that instruction must: have\n    four components\nendif::VK_COMPUTE_VERSION_1_4,VK_KHR_maintenance5[]\n  * [[VUID-{refpage}-OpImageWrite-04469]]\n    If a slink:VkBufferView is accessed using code:OpImageWrite as a result\n    of this command, then the code:Type o"
+    },
+    {
+      "term": "07753",
+      "excerpt": "pname:viewType must: match the code:Dim operand of the\n    code:OpTypeImage as described in <<spirvenv-image-dimensions>>\n  * [[VUID-{refpage}-format-07753]]\n    If a slink:VkImageView or slink:VkBufferView is accessed as a result of\n    this command, then the <<formats-numericformat, numeric type>> of the\n    view's pname:format and the code:Sampled code:Type operand of the\n    code:OpTypeImage must: match\n  * [[VUID-{refpage}-OpImageWrite-08795]]\n    If a slink:VkImageView\nifdef::VK_BASE_VERSION_1_4,VK_KHR_maintenance5[]\n    created with a format other than ename:VK_FORMAT_A8_UNORM\nendif::VK_BASE_VERSION_1_4,VK_KHR_maintenance5[]\n    is accessed using code:OpImageWrite as a result of this command, then\n    the code:Type of the code:Texel operand of that instruction must: have\n    at least as many components as the image view's format\nifdef::VK_COMPUTE_VERSION_1_4,VK_KHR_maintenance5[]\n  * [[VUID-{refpage}-OpImageWrite-08796]]\n    If a slink:VkImageView created with the format ename:VK_FORMAT_A8_UNORM\n    is accessed using code:OpImageWrite as a result of this command, then\n    the code:Type of the code:Texel operand of that instruction must: have\n    four components\nendif::VK_COMPUTE_VERSION_1_4,VK_KHR_maintenance5[]\n  * [[VUID-{refp"
+    }
+  ]
+}

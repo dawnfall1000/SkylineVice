@@ -1,0 +1,18 @@
+# Independent review and disposition
+
+Opposite-family Reviewer-Claude completed a read-only review of the original CPU/ISA and access evidence. It did not approve an implementation or inspect live GPU/title behavior. No tests/builds/boots/canonical writes were run by this diagnosis or reviewer. Reviewer explicitly did not check jitter/sampler/settings, numeric types in2644/2645, SPIR-V binaries, spec receipts or opaque-black format; those sections retain the author's stated static scope, not an independent-approval claim.
+
+Findings addressed before publication:
+
+- **High: USER2+10 was mislabeled Float depth.** Rechecked creator0386A0E0 request bytes: engineformat14, selector2 routes to Uint stencil in08516CB0. Added FORMAT-PROOF.md, corrected paths.tsv and exact comp_hints/compute-aspect requirements. Reviewer called base descriptor13; numeric decode proves00FF1401/code14, recorded as such.
+- **High: common USER0+C0 Uint read omitted.** Closed actual CPU slot C0369D6, normal binder00927560 and creator04236B30 sampled selector2. Added Uint stencil hint and exact aspect-sensitive format admission/initialized stencil requirement. Other binders still supply actual selected view identities; no hardcoded global in every view.
+- **Medium: inherited nested state omitted outer2/PSML writes.** Corrected to **per-semantic last-binder** state, including setupA, outer2 and PSML. A mismatch outer2 selects BF display aliases, so a no-setup next resolve must retain that selected publication, not choose render scratch from dimensions. No claim stock traps or harmless-null writes is made. Missing target remains native-GPU correctness error, not a guard inserted before stock CPU work.
+- **Medium: branch table attributed SCC to s_bfm.** Removed non-SCC-writing opcode from inventory's producer list; reran analysis.2640@1734 now names016F0 compare;2646@31CC names03184 compare. Full original instruction CFG retained.
+- **Medium: stage-contracts/HANDOFF absent at review time.** Generated selected stage table with source rows; created actual implementation cardt_506147ec, read back its parents/child links, and recorded HANDOFF.json. This was an in-progress review, not evidence those artifacts existed earlier.
+- **Low: A60 also numeric.** Explicitly prohibited replacing its raw load with boolean normalization when specializing branch edges.
+- **Low: setupA optional source pointers may be zero despite raw input60==1.** Named selected-native missing-resource errors and actual publication requirement; no blind dereference or dummy substitute. The immutable input table distinguishes the outer source gates.
+- **Low: garbled139C label and alternate-format evidence.** Corrected text. Original01BC80F9/08516E77/E7E plus existing shared vk_formats/primitive view contract now prove43 RGB9E5 Float sampling of R32_UINT backing.
+
+Reviewer independently confirmed optional/integer polarity, original tail stores after EXEC restore, physical-channel elimination proof, preservation-read offsets, packed-black raw0 substitution, B208 complete footprint, selected A filter/stencil/one-hot/.9/reset recipes, nested formats/roles and exclusive nested branches. Author separately inspected the actual lowered SPIR-V and reran static spirv-val after extraction, keeping those as author checks rather than inflating review scope.
+
+Remaining work is **implementation** on t_34e77a6e(shared typed physical stores), t_506147ec(temporal specialization/access manifest) and existing t_58f7ef37(CPU/native recorders/installation), not another repetition of the known conditional-access frontier. No native GPU or menu/T5 acceptance claimed.

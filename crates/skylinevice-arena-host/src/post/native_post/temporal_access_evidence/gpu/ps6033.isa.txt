@@ -1,0 +1,19 @@
+   0 00000 s_inst_prefetch          0x1
+   1 00004 s_load_dwordx2           s106, s[2], off 0x20 soff 125
+   2 0000c s_waitcnt                0xc07f
+   3 00010 s_load_dwordx2           s106, s[106], off 0x28 soff 125
+   4 00018 s_waitcnt                0xc07f
+   5 0001c v_mul_f32                v3, vcc_hi, v3
+   6 00020 v_mul_f32                v2, vcc_lo, v2
+   7 00024 s_mov_b64                s10, 0x6500000
+   8 0002c s_movk_i32               s8, 0x92
+   9 00030 s_bfm_b32                s9, 12, 12
+  10 00034 s_load_dwordx8           s0, s[2], off 0x0 soff 125
+  11 0003c s_waitcnt                0xc07f
+  12 00040 image_sample_lz          f09c0f08 00400002   ; sr[0,1,2,3,4,5,6,7,8,9,10,11,126,127] sw[]
+  13 00048 s_waitcnt                0x3f70
+  14 0004c v_cvt_pkrtz_f16_f32      v0, v0, v1
+  15 00050 v_cvt_pkrtz_f16_f32      v1, v2, v3
+  16 00054 exp                      f8001c0f 00000100   ; sr[126,127] sw[]
+  17 0005c s_endpgm                 0x0
+  18 00060 v_ashrrev_i32            v24, ?115, v54
