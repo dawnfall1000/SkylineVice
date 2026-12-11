@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "compiled known-defect required-behavior regressions, NOT executed",
+  "reviewed_commit": "3521dd4e6bb342e8965a1768cf62d1f1a636a550",
+  "existing_manifest": "parent-fixtures.json",
+  "existing_filters": {
+    "cpu": 140,
+    "shader_opt_in": 2,
+    "gpu_opt_in": 1
+  },
+  "review_filters": [
+    "native_lighting::integration::tests::review_hooks_must_run_at_actual_mainview_source_sites",
+    "native_lighting::integration::tests::review_lighting_registration_must_not_own_unrelated_gi_rows",
+    "native_lighting::integration::tests::review_legacy_body_gate_must_not_be_replaced_by_intensity",
+    "native_lighting::integration::tests::review_source_off_ranges_must_reject_manufactured_processing",
+    "native_lighting::integration::tests::review_classifier_wrong_hook_must_fail_whole_plan_admission",
+    "native_lighting::integration::tests::review_directional_plan_must_admit_argument_production_order"
+  ],
+  "count": 6,
+  "all_review_fixtures_ignored": true,
+  "expected_current_result": "predicted failure from source inspection, not executed or observed failure",
+  "parent_command_template": "cargo test -p skylinevice-arena-host --lib <exact-filter> -- --exact --ignored --test-threads=1 --nocapture",
+  "parent_obligations": [
+    "Use clean private coherent integration worktree and private CARGO_TARGET_DIR; no wk-r57/main cache",
+    "Execute each exact filter separately, require exactly1 executed test; these six use no GPU/window/title",
+    "Correct findings before unignoring. Preserve assertion of required source behavior, not current erroneous acceptance",
+    "Existing parent-fixtures.json filters were not modified; use existing opt-in runner separately",
+    "Do not mistake ignored/filtered-out tests or compile/link success for passing assertions"
+  ]
+}
