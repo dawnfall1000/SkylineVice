@@ -170,7 +170,7 @@ pub(crate) struct LightPublishSlots {
 }
 fn bound(slice: &RingSlice, stride: u32, format: Option<vk::Format>) -> Bound {
     Bound::Transient(Arc::new(TransientConst {
-        slice: slice.clone(),
+        slice: sv_prim::bind_tables::table::TransientSlice::Ring(slice.clone()),
         vec4: (slice.range / 16) as u32,
         bytes: slice.range as u32,
         generation: slice.generation,

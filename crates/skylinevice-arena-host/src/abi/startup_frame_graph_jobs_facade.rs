@@ -297,7 +297,12 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
             ctx.end_job();
             outcome
         });
-        (outcome, (ctx.take_violations(), ctx.take_deferred_errors()))
+        let diagnostics = (ctx.take_violations(), ctx.take_deferred_errors());
+        drop(ctx);
+        if let Some(services) = consumer.services.get_mut(&context_key) {
+            services.binds.tables.clear_recording_compute_constants();
+        }
+        (outcome, diagnostics)
     });
     let (violations, deferred_errors) = violations;
     for error in deferred_errors {

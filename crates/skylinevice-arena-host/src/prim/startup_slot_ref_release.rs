@@ -28,9 +28,9 @@
 //! to, named by the host-only [`SlotRefReceipt`] the publisher recorded on this thread:
 //! `{scope (invocation, recording, owner), bind owner, domain, class, slot, publication,
 //! expected publisher return}`. It clears pending CPU metadata only
-//! ([`sv_prim::bind_tables::finalize_slot_ref`]); the new binding survives, and a CN-A
-//! `Bound::PendingCpu` binding (whose pending length is how its consumer reads the CPU bytes) is
-//! kept until that publisher moves to the owned ring (t_2055c4e1).
+//! ([`sv_prim::bind_tables::finalize_slot_ref`]); the new binding survives. CN-A compute receipts
+//! identify recording-owned transient uploads. Deferred graphics receipts have no native pending
+//! metadata to clear and do not touch either bank.
 //!
 //! A continuation without a matching receipt (nothing was published natively, or the receipt
 //! belongs to another producer invocation, class, slot or site) mutates nothing: a foreign or
@@ -67,6 +67,8 @@ pub(crate) const STANDALONE_RELEASES: &[u32] = &[];
 /// The tables a publication went to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReceiptOwner {
+    /// Deferred graphics publication: no native table or pending metadata was created.
+    NoBinding,
     /// Thread-local registry tables (`bind_tables::context`), e.g. a compute item of the scope.
     Registry { key: ContextKey, route: Route },
     /// The running native job's `ArenaBindTables`; the continuation is queued after the
@@ -133,7 +135,9 @@ pub(crate) fn record(receipt: SlotRefReceipt) {
 fn same_scope(receipt: Option<RecordingScope>, current: Option<RecordingScope>) -> bool {
     match (receipt, current) {
         (None, None) => true,
-        (Some(a), Some(b)) => a.producer_invocation == b.producer_invocation && a.owner == b.owner && a.image == b.image && (a.frame.is_none() || b.frame.is_none() || a.frame == b.frame),
+        (Some(a), Some(b)) => a.producer_invocation == b.producer_invocation && a.owner_generation == b.owner_generation
+            && a.bind_owner == b.bind_owner && a.owner == b.owner && a.image == b.image
+            && (a.frame.is_none() || b.frame.is_none() || a.frame == b.frame),
         _ => false,
     }
 }
@@ -161,6 +165,7 @@ fn take(class: SlotClass, slot: u16, publisher_return: u32, current: Option<Reco
 fn finalize(receipt: SlotRefReceipt) -> Result<()> {
     let (class, slot, generation) = (receipt.class, usize::from(receipt.slot), receipt.publication.generation());
     match receipt.owner {
+        ReceiptOwner::NoBinding => Ok(()),
         ReceiptOwner::Registry { key, route } => {
             let outcome = bind_tables::context::with_existing(key, |tables| finalize_slot_ref(tables, route, class, slot, generation))
                 .context("the publication's bind tables were retired before its continuation")??;

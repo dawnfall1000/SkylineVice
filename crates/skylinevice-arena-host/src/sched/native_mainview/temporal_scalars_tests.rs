@@ -244,11 +244,11 @@ fn private_row_and_full_p_bounds_no_shared_tablea_binding() {
     assert_eq!(pair.row_initialized(), 0..52);
     assert_eq!(pair.projection_initialized(), 0..480);
     assert_eq!(pair.camera_row().bytes, 52);
-    assert!(pair.camera_row().slice.range >= 64);
+    assert!(pair.camera_row().slice.ring().expect("ring-backed transient").range >= 64);
     assert_eq!(pair.projection().bytes, 480);
     assert_eq!(
-        pair.projection().slice.offset,
-        effective_projection(&tables, 52).unwrap().slice.offset
+        pair.projection().slice.ring().expect("ring-backed transient").offset,
+        effective_projection(&tables, 52).unwrap().slice.ring().expect("ring-backed transient").offset
     );
     assert!(matches!(
         tables.gfx.get(SlotClass::C0, 44 >> 2),
@@ -256,11 +256,11 @@ fn private_row_and_full_p_bounds_no_shared_tablea_binding() {
     ));
     // SAFETY: immutable retained CPU fixture slice.
     assert!(
-        unsafe { pair.camera_row().slice.bytes() }[52..]
+        unsafe { pair.camera_row().slice.ring().expect("ring-backed transient").bytes() }[52..]
             .iter()
             .all(|&b| b == 0)
     );
-    assert_eq!(pair.camera_row().slice.offset % 256, 0);
+    assert_eq!(pair.camera_row().slice.ring().expect("ring-backed transient").offset % 256, 0);
 }
 #[test]
 fn different_rows_and_camera_identities_remain_distinct() {
@@ -349,7 +349,7 @@ fn missing_callback_never_initializes_zero_row() {
 fn failed_p_publication_keeps_row_cpu_update_and_accepted_old_pair_leases() {
     let (mut p, m, tables, mut ring) = setup();
     let old = acquire(&mut p, &m, &tables, &mut ring);
-    let before = unsafe { old.camera_row().slice.bytes() }.to_vec();
+    let before = unsafe { old.camera_row().slice.ring().expect("ring-backed transient").bytes() }.to_vec();
     let c = camera(0);
     unsafe {
         p.temporal
@@ -373,7 +373,7 @@ fn failed_p_publication_keeps_row_cpu_update_and_accepted_old_pair_leases() {
             .acquire(&m, scope(), activation().selector, &tables, &mut ring)
             .is_err()
     );
-    assert_eq!(unsafe { old.camera_row().slice.bytes() }, before);
+    assert_eq!(unsafe { old.camera_row().slice.ring().expect("ring-backed transient").bytes() }, before);
 }
 #[test]
 fn publication_requires_effective_bound_p_and_exact_bounds() {
@@ -391,7 +391,7 @@ fn publication_requires_effective_bound_p_and_exact_bounds() {
     let slice = ring.write(&[0; 479], 479).unwrap();
     let c = TransientConst {
         generation: slice.generation,
-        slice,
+        slice: sv_prim::bind_tables::table::TransientSlice::Ring(slice),
         bytes: 479,
         vec4: 29,
         view: None,
@@ -451,7 +451,7 @@ fn mount_generation_device_epoch_withdrawal_and_segment_mismatch_refuse() {
 fn owner_withdrawal_keeps_old_bytes_but_forbids_new_dispatches() {
     let (mut p, m, tables, mut ring) = setup();
     let pair = acquire(&mut p, &m, &tables, &mut ring);
-    let weak = Arc::downgrade(&pair.camera_row().slice.lease);
+    let weak = Arc::downgrade(&pair.camera_row().slice.ring().expect("ring-backed transient").lease);
     p.temporal.withdraw();
     ring.end_frame(1);
     ring.retire(1);
@@ -471,8 +471,8 @@ fn frame_filter_reset_preserves_pinned_last_binder_source_events() {
 fn retained_page_is_not_overwritten_after_retirement_or_later_publication() {
     let (mut p, m, mut tables, mut ring) = setup();
     let pair = acquire(&mut p, &m, &tables, &mut ring);
-    let old_buffer = pair.camera_row().slice.buffer;
-    let old_bytes = unsafe { pair.camera_row().slice.bytes() }.to_vec();
+    let old_buffer = pair.camera_row().slice.ring().expect("ring-backed transient").buffer;
+    let old_bytes = unsafe { pair.camera_row().slice.ring().expect("ring-backed transient").bytes() }.to_vec();
     ring.end_frame(1);
     ring.retire(1);
     let new = ring.write(&[0xa5; 1024], 1024).unwrap();
@@ -483,7 +483,7 @@ fn retained_page_is_not_overwritten_after_retirement_or_later_publication() {
         .unwrap();
     ring.end_frame(2);
     ring.retire(2);
-    assert_eq!(unsafe { pair.camera_row().slice.bytes() }, old_bytes);
+    assert_eq!(unsafe { pair.camera_row().slice.ring().expect("ring-backed transient").bytes() }, old_bytes);
     drop(tables); // T also pins the same original page.
     drop(pair);
     let reused = ring.write(&[0x5a; 1024], 1024).unwrap();
@@ -621,7 +621,7 @@ fn fifty_one_initialized_bytes_cannot_authorize_the_fifty_two_byte_read() {
     let slice = ring.write(&[0; 51], 64).unwrap();
     let c = TransientConst {
         generation: slice.generation,
-        slice,
+        slice: sv_prim::bind_tables::table::TransientSlice::Ring(slice),
         bytes: 51,
         vec4: 4,
         view: None,
@@ -659,7 +659,7 @@ fn same_regular_camera_after_alternate_mode_gets_new_owned_p_receipt() {
     let restored = acquire(&mut p, &m, &tables, &mut ring);
     assert!(!Arc::ptr_eq(old.projection(), restored.projection()));
     assert_ne!(old.projection_event(), restored.projection_event());
-    assert_eq!(unsafe { old.projection().slice.bytes() }, unsafe {
-        restored.projection().slice.bytes()
+    assert_eq!(unsafe { old.projection().slice.ring().expect("ring-backed transient").bytes() }, unsafe {
+        restored.projection().slice.ring().expect("ring-backed transient").bytes()
     });
 }

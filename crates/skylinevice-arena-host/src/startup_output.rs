@@ -4246,6 +4246,15 @@ pub(crate) fn active_frame_generation() -> Result<FrameGeneration> {
     })
 }
 
+/// Retain the immutable C3 upload on precisely the recording that accepted its publication.
+pub(crate) fn retain_c3_upload(frame_key: FrameGeneration, lease: crate::startup_reader_chokes::Lease) -> Result<()> {
+    WORKER_CONTEXT.with(|cell| {
+        let mut context = cell.try_borrow_mut().context("C3 publication inside a worker-context borrow")?;
+        let frame = context.first_frame.as_mut().context("C3 publication off the recording owner")?;
+        frame.commands.retain(frame_key, lease)
+    })
+}
+
 /// Capture the selection before the recorder borrows the worker mutably.
 /// A null or foreign guest context cannot consume another context's roots.
 pub(crate) fn rotating_roots_for_draw(image: usize, ctx: usize) -> Option<StartupFrameRoots> {

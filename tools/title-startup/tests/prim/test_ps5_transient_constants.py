@@ -87,14 +87,14 @@ def run_x64():
         stub += b'\xe8' + rel(site, WRAP + len(stub) + 5)
         put(WRAP, stub + bytes.fromhex('4881c458010000415f415e415d415c5f5e5d5bc3'))
         bridge = bytearray()
-        for i, op in enumerate(('48893d', '488935', '488915', '48890d', '4c8905')):
+        for i, op in enumerate(('48893d', '488935', '488915', '48890d', '4c8905', '4c890d')):
             bridge += bytes.fromhex(op) + rel(CELL + i * 8, BRIDGE + len(bridge) + 7)
         # status 0 = stock replay (0xa0), 1 = native (caller sees 0), 2 = focused UD2 (0xd2).
         for status, expected in ((0, 0xa0), (1, 0), (2, 0xd2)):
             put(CELL, bytes(0x80))
             put(BRIDGE, bridge + b'\xb8' + struct.pack('<I', status) + b'\xc3')
             assert C.CFUNCTYPE(C.c_uint64)(base + WRAP)() == expected, status
-            assert struct.unpack('<5Q', C.string_at(base + CELL, 40)) == (base, ctx, slot, src, size)
+            assert struct.unpack('<6Q', C.string_at(base + CELL, 48)) == (base, ctx, slot, src, size, base + WRAP + len(stub))
             assert struct.unpack('<4Q', C.string_at(base + CELL + 0x40, 32)) == ((ctx, slot, src, size) if status == 0 else (0,) * 4)
         assert len(traps) == 1
     finally:

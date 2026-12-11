@@ -413,7 +413,7 @@ fn camera_clean_k_survives_retirement_without_changing_activation_semantics() {
     let Some(Bound::Transient(bound)) = tables.gfx.get(SlotClass::C3, usize::from(ids.k >> 2)) else { panic!("K missing") };
     assert_eq!(bound.bytes, 0x80);
     // SAFETY: the live slot holds the page lease beyond the original recording.
-    assert_eq!(unsafe { bound.slice.bytes() }, [0; 0x80]);
+    assert_eq!(unsafe { bound.slice.ring().expect("ring-backed transient").bytes() }, [0; 0x80]);
 }
 
 #[test]
@@ -429,9 +429,11 @@ fn camera_publisher_binds_t_p_k_with_change_filter() {
     assert!(first.t && first.p);
     // T in class 0, P in class 3, both transient copies of the blocks.
     let Some(Bound::Transient(tc)) = tables.gfx.get(SlotClass::C0, usize::from(ids.t >> 2)) else { panic!("T not bound") };
-    assert_eq!(unsafe { tc.slice.bytes() }[..0x80], t[..]);
+    let sv_prim::bind_tables::table::TransientSlice::Ring(ts) = &tc.slice else { panic!("T not ring-backed") };
+    assert_eq!(unsafe { ts.bytes() }[..0x80], t[..]);
     let Some(Bound::Transient(pc)) = tables.gfx.get(SlotClass::C3, usize::from(ids.p >> 2)) else { panic!("P not bound") };
-    assert_eq!(unsafe { pc.slice.bytes() }[..0x1E0], p[..]);
+    let sv_prim::bind_tables::table::TransientSlice::Ring(ps) = &pc.slice else { panic!("P not ring-backed") };
+    assert_eq!(unsafe { ps.bytes() }[..0x1E0], p[..]);
     assert_eq!(pc.vec4, 0x1E);
     // Identical blocks in the same frame: no new upload.
     let again = publisher.publish_tp(&mut tables, &mut ring, ids, &t, &p).unwrap();

@@ -570,7 +570,7 @@ impl TemporalScalars {
             }
             let generation = slice.generation;
             let out = Arc::new(TransientConst {
-                slice,
+                slice: sv_prim::bind_tables::table::TransientSlice::Ring(slice),
                 vec4: 4,
                 bytes: ROW_BYTES as u32,
                 generation,
@@ -607,12 +607,17 @@ fn effective_projection(tables: &BindTables, id: u16) -> Result<Arc<TransientCon
     }
 }
 fn validate_constant(c: &TransientConst, initialized: usize, descriptor: usize) -> Result<()> {
+    // Temporal scalars are ring publications (TransientSlice::Ring since c679c719); a
+    // recording-owned slice has no ring generation to match and is refused here.
+    let Some(ring) = c.slice.ring() else {
+        anyhow::bail!("UninitializedRead: temporal scalar is not a ring-backed publication");
+    };
     ensure!(
         c.bytes as usize >= initialized
-            && c.slice.range >= descriptor as u64
+            && ring.range >= descriptor as u64
             && c.generation != 0
-            && c.generation == c.slice.generation
-            && c.slice.buffer != vk::Buffer::null()
+            && c.generation == ring.generation
+            && ring.buffer != vk::Buffer::null()
             && c.view.is_none(),
         "UninitializedRead: temporal scalar initialized/descriptor extent or generation"
     );

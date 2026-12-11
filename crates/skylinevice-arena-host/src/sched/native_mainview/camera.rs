@@ -362,7 +362,7 @@ impl CameraPublisher {
         if !t_current {
             let slice = ring.write(t, T_BYTES as u64)?;
             let generation = slice.generation;
-            let constant = Arc::new(TransientConst { slice, vec4: (T_BYTES >> 4) as u32, bytes: T_BYTES as u32, generation, view: None });
+            let constant = Arc::new(TransientConst { slice: sv_prim::bind_tables::table::TransientSlice::Ring(slice), vec4: (T_BYTES >> 4) as u32, bytes: T_BYTES as u32, generation, view: None });
             tables.bind(Route::GraphicsOnly, SlotClass::C0, id, Bound::Transient(constant))?;
             self.last_t = Some((*t, generation));
         }

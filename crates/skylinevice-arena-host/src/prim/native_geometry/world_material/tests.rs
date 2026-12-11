@@ -260,7 +260,7 @@ fn ring(page: u64, fail_after: usize) -> (FrameRing, Arc<AtomicUsize>) {
 fn transient(tables: &BindTables, id: u16) -> Option<Vec<u8>> {
     match tables.gfx.get(SlotClass::C3, usize::from(id >> 2))? {
         // SAFETY: the test owns the heap page; nothing writes it concurrently.
-        Bound::Transient(t) => Some(unsafe { t.slice.bytes() }.to_vec()),
+        Bound::Transient(t) => Some(unsafe { t.slice.ring().expect("ring-backed transient").bytes() }.to_vec()),
         _ => None,
     }
 }
