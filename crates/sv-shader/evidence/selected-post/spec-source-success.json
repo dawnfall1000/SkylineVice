@@ -1,0 +1,29 @@
+[
+  {
+    "url": "https://docs.vulkan.org/refpages/latest/refpages/source/ClipDistance.html",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "url": "https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceFeatures.html",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "url": "https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_shader_quad_control.html",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/features.adoc",
+    "source_sha256": "534906515a7414ee7c47883d241d03d0b719cc0a4b773410da9ffe1f47e550b9",
+    "cache": "D:\\SkylineVice\\.worktrees\\t_005990f5\\.Vulkan-Encyclopedia\\docs\\github.com\\KhronosGroup\\Vulkan-Docs\\main\\chapters\\features.adoc"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/interfaces.adoc",
+    "source_sha256": "2d921eb696e3923a3e6608792fa7d3010868f32cbbd44c7db7f7dab5998d19a4",
+    "cache": "D:\\SkylineVice\\.worktrees\\t_005990f5\\.Vulkan-Encyclopedia\\docs\\github.com\\KhronosGroup\\Vulkan-Docs\\main\\chapters\\interfaces.adoc"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/appendices/VK_KHR_shader_quad_control.adoc",
+    "source_sha256": "1973215a776028759ff79e2baaa6019a8bd18422d25bb0a3de62bd94baf90b02",
+    "cache": "D:\\SkylineVice\\.worktrees\\t_005990f5\\.Vulkan-Encyclopedia\\docs\\github.com\\KhronosGroup\\Vulkan-Docs\\main\\appendices\\VK_KHR_shader_quad_control.adoc"
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "stages": 522,
+  "default_pass": 354,
+  "explicit_default_fail": 168,
+  "baseline_pass_to_fail": [],
+  "baseline_descriptor_modules": 325,
+  "byte_identical_baseline_modules": 325,
+  "changed_baseline_modules": [],
+  "missing_baseline_modules": [],
+  "scope": "default options control; original diagnosis includes module hashes for descriptor-bearing modules only"
+}

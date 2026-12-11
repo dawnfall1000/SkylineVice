@@ -962,6 +962,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ps5-shader-input",
+ "sha2",
  "sv-effects",
 ]
 
