@@ -2295,12 +2295,11 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
             description.extent.width, description.extent.height, description.format,
             primary.image, primary.view, companion.view, sampled.map(|view| view.view),
         );
-        let published = Box::new(PublishedSceneTarget {
-            output_generation,
-            inputs,
-            publication,
-            target: Arc::new(target),
-        });
+        // A fresh immutable publication, including after scene13 logical retirement.
+        // Never rebuild an image behind descriptors held by an old recording.
+        let published = Box::new(PublishedSceneTarget::new(
+            output_generation, inputs, publication, Arc::new(target),
+        )?);
         let address = std::ptr::from_ref(&published.publication).addr();
         *owner = Some(published);
         Ok(address)
