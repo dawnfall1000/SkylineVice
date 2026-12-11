@@ -1,0 +1,11 @@
+{
+  "status": "pass",
+  "emitted_buffer_rows": 206,
+  "stage_paths": 16,
+  "original_scalar_loads": 66,
+  "actual_variants": 44,
+  "canonical_source_pins": 11,
+  "whole_original_elf_spans": 8,
+  "names_queued": 4,
+  "runtime_tests_builds_gpu_title": false
+}

@@ -28,6 +28,7 @@ pub mod passlist;
 pub mod plan;
 pub mod registry;
 pub mod services;
+pub mod temporal_scalars;
 
 #[cfg(test)]
 mod tests;
