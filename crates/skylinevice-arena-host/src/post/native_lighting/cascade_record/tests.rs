@@ -425,6 +425,7 @@ fn shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role(
                 .base_mip_level(1)
                 .level_count(1)
                 .layer_count(1),
+            dimensions: (1, 1),
             clear: None,
             lease: Arc::new(1u8),
         },

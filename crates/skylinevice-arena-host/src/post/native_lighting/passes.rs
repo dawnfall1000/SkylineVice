@@ -242,7 +242,7 @@ impl LightingPass for LegacyDeferredLighting {
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).legacy {
-            LegacyLighting::Run { intensity } => vec![required(
+            LegacyLighting::Run { intensity } => vec![skip(
                 "composition",
                 format!(
                     "intensity {intensity}: selected legacy six-vertex-per-item streams, separate \
@@ -288,11 +288,11 @@ impl LightingPass for CascadeShadowPrepass {
                 "cascade enable view+0x49F8 == 0 and +0x49F7 != 1",
             )],
             CascadePrepass::Enabled { cascades } => vec![
-                required(
+                skip(
                     "targets",
                     "SelectRenderPhaseColorTargets([0BE85BD0],[0BE85BD8]) + depth [0BE85BE0] + PrepareSelectedRenderTargets",
                 ),
-                required(
+                skip(
                     "per-cascade passes",
                     format!(
                         "{cascades} cascade(s): cascadeshadows technique row pass list via 000AF2A0 kind 1 \
@@ -326,11 +326,11 @@ impl LightingPass for DeferredTiledFrameLighting {
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         let plan = LightingPlan::select(g, s);
         let laser = match plan.laser_if_lit {
-            LaserArm::RtLaser => required(
+            LaserArm::RtLaser => skip(
                 "laser",
                 "RT laser light shadows (062F8BC2, manager 0BED1BF8 active): T3, needs the RT scene owner",
             ),
-            LaserArm::Fallback | LaserArm::NoLights => required(
+            LaserArm::Fallback | LaserArm::NoLights => skip(
                 "laser",
                 format!(
                     "fallback variation {} (pass +{:#x}, startup_deferred_tiled_laser_fallback) needs the \
@@ -341,7 +341,7 @@ impl LightingPass for DeferredTiledFrameLighting {
             ),
         };
         vec![
-            required(
+            skip(
                 "worklists",
                 "inline 062F6D30 gathers; 062FBA30 only sorts. Sorted-input bins/flags/history kernels \
                  exist but gather/sort/proxy and C90510 shader ABI are not installed",
@@ -352,7 +352,7 @@ impl LightingPass for DeferredTiledFrameLighting {
             ),
             laser,
             native("mask reset", NativeStep::TileMaskReset),
-            required(
+            skip(
                 "bounds reset",
                 format!(
                     "variation {} (startup_deferred_tiled_bounds) needs the light count",
@@ -395,7 +395,7 @@ impl LightingPass for CascadeShadowTileClassification {
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         if LightingPlan::select(g, s).classification {
-            vec![required(
+            vec![skip(
                 "classify/minmax/dilate",
                 "DispatchCascadeShadowClassifierWork x3 + DispatchCascadeShadowMinMax x2 \
                  (cascadeshadows_processing 0BE85B78): no native pipelines",
@@ -428,7 +428,7 @@ impl LightingPass for CascadeShadowComposite {
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).resolve {
-            ShadowResolve::Composite => vec![required(
+            ShadowResolve::Composite => vec![skip(
                 "composite",
                 "DrawTintedCascadeShadowVariant x2 + ApplyRetailRectanglePassAndDrawState x3 \
                  (cascadeshadows_rendering 0BE85DB0): no native pipelines",
@@ -472,20 +472,20 @@ impl LightingPass for DeferredLightingContextBlock {
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).context {
             ContextBlock::Off => vec![off("block", "dword [0BDAF814] == 0 (036B7B73)")],
-            ContextBlock::Diverted => vec![required(
+            ContextBlock::Diverted => vec![skip(
                 "block",
                 "BF0BFC0 != 1 && [0B423420] != 0 && [0B423424] != 0: 036BAC12 arm not mapped",
             )],
             ContextBlock::On { records } => vec![
                 native("timer begin", NativeStep::GpuTimerBegin),
-                required(
+                skip(
                     "im records",
                     format!(
                         "{records} im records at [0BDAF818] (stride 0x60, im effect 0BDAF828): not native"
                     ),
                 ),
                 native("timer begin 2", NativeStep::GpuTimerBegin),
-                required(
+                skip(
                     "fullscreen helpers",
                     "SubmitDeferredLightingFullscreenHelper([0BF00F40]) and ([0BF00F38]): DW-2 indexed draws not native",
                 ),
@@ -513,7 +513,7 @@ impl LightingPass for ShadowRevealTiles {
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).resolve {
-            ShadowResolve::AsyncReveal => vec![required(
+            ShadowResolve::AsyncReveal => vec![skip(
                 "reveal",
                 "Compute Shadow Reveal tiles (DcbDispatchIndirectWithStateFlush, [0BF1A4A0]): not native",
             )],

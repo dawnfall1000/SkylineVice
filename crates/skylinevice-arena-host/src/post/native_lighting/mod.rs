@@ -42,7 +42,6 @@ pub mod passes;
 pub mod select;
 pub mod shadow_draws;
 pub mod title;
-pub mod worklists;
 
 #[cfg(test)]
 mod tests;

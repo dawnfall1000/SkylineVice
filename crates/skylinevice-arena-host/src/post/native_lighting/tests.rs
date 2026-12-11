@@ -307,7 +307,7 @@ fn pass_plans_follow_stock_order() {
     );
     assert_eq!(
         actions(&CascadeShadowPrepass.plan(&g, &s)),
-        [("targets", 'R'), ("per-cascade passes", 'R')]
+        [("targets", 'S'), ("per-cascade passes", 'S')]
     );
     let tiled = DeferredTiledFrameLighting.plan(&g, &s);
     assert_eq!(
