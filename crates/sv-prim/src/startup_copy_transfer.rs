@@ -40,6 +40,13 @@ pub fn buffer_root(image: usize, object: usize) -> Result<Option<RootBacking>> {
     if let Some(root) = crate::host_services::copy_buffer_root(image, object) {
         return Ok(Some(root));
     }
+    // Every native root registry (grid roots of any caller, rawview pool, ...)
+    // through the single root front: a RendererCopyRegion between two native
+    // grid roots (type 64 06F70870, r447b: Row189 template rotation) has no
+    // G5/C08 identity and otherwise fell to the texture path.
+    if let Some(root) = crate::startup_prim_rawview::resolve_root(image, object)? {
+        return Ok(Some(root));
+    }
     Ok(
         startup_prim_misc::copy_root(image, object)?.map(|(lease, size)| RootBacking {
             buffer: lease.handle(),
