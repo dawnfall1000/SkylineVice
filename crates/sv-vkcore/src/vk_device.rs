@@ -55,10 +55,15 @@ pub struct RendererInstance {
     pub instance: Instance,
     surface_capabilities2: bool,
     surface_maintenance1: bool,
+    /// Validation/debug-utils messenger (`vk_debug`); `None` unless requested and available.
+    debug: Option<crate::vk_debug::DebugMessenger>,
 }
 
 impl Drop for RendererInstance {
     fn drop(&mut self) {
+        if let Some(debug) = self.debug.take() {
+            debug.destroy();
+        }
         unsafe { self.instance.destroy_instance(None) };
     }
 }
@@ -74,9 +79,126 @@ pub struct EnabledShaderFeatures {
     sampled_image_array_non_uniform_indexing: bool,
     sampler_filter_minmax: bool,
     sampler_mirror_clamp_to_edge: bool,
+    descriptor_indexing: DescriptorIndexing,
+    mesh_shader: MeshShaderSupport,
+}
+
+/// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DescriptorIndexing {
+    pub partially_bound: bool,
+    pub update_unused_while_pending: bool,
+    pub sampled_image_update_after_bind: bool,
+}
+
+/// Mesh work of one meshlet draw: workgroup 128 invocations (two Wave64 waves), up to 128 vertices and
+/// 128 triangles (`ngg::mesh_lower` LANES / MAX_VERTICES / MAX_PRIMITIVES).
+pub const MESH_WORKGROUP_INVOCATIONS: u32 = 128;
+pub const MESH_MAX_OUTPUT_VERTICES: u32 = 128;
+pub const MESH_MAX_OUTPUT_PRIMITIVES: u32 = 128;
+/// Largest PARAM count of the lowered fast-launch census (r385 report section 3.1): 10 vec4 params plus position.
+pub const MESH_MAX_PARAMS: u32 = 10;
+
+/// The `VkPhysicalDeviceMeshShaderPropertiesEXT` limits the meshlet draw checks per pipeline and per draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MeshShaderCaps {
+    pub max_work_group_count: [u32; 3],
+    pub max_work_group_total_count: u32,
+    pub max_work_group_invocations: u32,
+    pub max_work_group_size_x: u32,
+    pub max_output_vertices: u32,
+    pub max_output_primitives: u32,
+    pub max_output_memory_size: u32,
+    pub max_output_components: u32,
+    pub max_shared_memory_size: u32,
+    pub per_vertex_granularity: u32,
+    pub per_primitive_granularity: u32,
+}
+
+impl MeshShaderCaps {
+    /// Conservative output storage of one meshlet workgroup with `params` vec4 PARAM outputs: every
+    /// per-vertex location (position + params) as 16 bytes over the granularity-padded vertex count, and the
+    /// triangle index triple padded to 16 bytes over the padded primitive count (spec "Mesh Shader Output").
+    pub fn output_bytes(&self, params: u32) -> u64 {
+        let pad = |n: u32, g: u32| u64::from(n.next_multiple_of(g.max(1)));
+        pad(MESH_MAX_OUTPUT_VERTICES, self.per_vertex_granularity) * 16 * u64::from(1 + params)
+            + pad(MESH_MAX_OUTPUT_PRIMITIVES, self.per_primitive_granularity) * 16
+    }
+
+    /// Per-pipeline limits of one lowered mesh stage (`params` vec4 outputs, `lds_bytes` workgroup storage).
+    pub fn check_stage(&self, params: u32, lds_bytes: u32) -> Result<()> {
+        ensure!(self.output_bytes(params) <= u64::from(self.max_output_memory_size),
+            "mesh stage with {params} params needs {} output bytes, above maxMeshOutputMemorySize {}",
+            self.output_bytes(params), self.max_output_memory_size);
+        ensure!(4 * (1 + params) <= self.max_output_components,
+            "mesh stage with {params} params needs {} output components, above maxMeshOutputComponents {}",
+            4 * (1 + params), self.max_output_components);
+        ensure!(lds_bytes <= self.max_shared_memory_size,
+            "mesh stage needs {lds_bytes} workgroup bytes, above maxMeshSharedMemorySize {}", self.max_shared_memory_size);
+        Ok(())
+    }
+}
+
+/// Whether `VK_EXT_mesh_shader` is enabled on this device, or the named reason it is not (logged once at
+/// device init). There is no emulation: meshlet geometry draws are refused by this reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeshShaderSupport {
+    Enabled(MeshShaderCaps),
+    Refused(&'static str),
+}
+
+impl Default for MeshShaderSupport {
+    fn default() -> Self {
+        MeshShaderSupport::Refused("VK_EXT_mesh_shader was not negotiated on this device")
+    }
+}
+
+impl MeshShaderSupport {
+    /// Device-init decision from the advertised extension, the `meshShader` feature and the limits the
+    /// meshlet workgroup needs (one 128-invocation workgroup, 128 vertices / 128 triangles, 10 params).
+    pub fn negotiate(advertised: bool, mesh_shader: vk::Bool32, caps: MeshShaderCaps) -> Self {
+        let refuse = MeshShaderSupport::Refused;
+        if !advertised {
+            return refuse("device lacks VK_EXT_mesh_shader");
+        }
+        if mesh_shader != vk::TRUE {
+            return refuse("VK_EXT_mesh_shader without the meshShader feature");
+        }
+        if caps.max_work_group_invocations < MESH_WORKGROUP_INVOCATIONS {
+            return refuse("maxMeshWorkGroupInvocations below 128");
+        }
+        if caps.max_work_group_size_x < MESH_WORKGROUP_INVOCATIONS {
+            return refuse("maxMeshWorkGroupSize[0] below 128");
+        }
+        if caps.max_output_vertices < MESH_MAX_OUTPUT_VERTICES {
+            return refuse("maxMeshOutputVertices below 128");
+        }
+        if caps.max_output_primitives < MESH_MAX_OUTPUT_PRIMITIVES {
+            return refuse("maxMeshOutputPrimitives below 128");
+        }
+        if caps.output_bytes(MESH_MAX_PARAMS) > u64::from(caps.max_output_memory_size) {
+            return refuse("maxMeshOutputMemorySize below 128 vertices x 11 vec4 + 128 triangles");
+        }
+        if caps.max_work_group_count[0] == 0 || caps.max_work_group_total_count == 0 {
+            return refuse("maxMeshWorkGroupCount[0] or maxMeshWorkGroupTotalCount is zero");
+        }
+        MeshShaderSupport::Enabled(caps)
+    }
 }
 
 impl EnabledShaderFeatures {
+    /// The enabled mesh-shader limits, or the named device-init refusal.
+    pub fn mesh_shader(self) -> Result<MeshShaderCaps> {
+        match self.mesh_shader {
+            MeshShaderSupport::Enabled(caps) => Ok(caps),
+            MeshShaderSupport::Refused(why) => anyhow::bail!("meshlet geometry needs VK_EXT_mesh_shader: {why}"),
+        }
+    }
+
+    pub fn mesh_shader_support(self) -> MeshShaderSupport {
+        self.mesh_shader
+    }
+
     pub fn check_explicit_gather_lod(self) -> Result<()> {
         ensure!(self.explicit_gather_lod, "runtime-LOD gather requires VK_AMD_texture_gather_bias_lod");
         Ok(())
@@ -105,7 +227,17 @@ impl EnabledShaderFeatures {
             enabled.shader_sampled_image_array_non_uniform_indexing == vk::TRUE;
         self.sampler_filter_minmax = enabled.sampler_filter_minmax == vk::TRUE;
         self.sampler_mirror_clamp_to_edge = enabled.sampler_mirror_clamp_to_edge == vk::TRUE;
+        self.descriptor_indexing = DescriptorIndexing {
+            partially_bound: enabled.descriptor_binding_partially_bound == vk::TRUE,
+            update_unused_while_pending: enabled.descriptor_binding_update_unused_while_pending == vk::TRUE,
+            sampled_image_update_after_bind: enabled.descriptor_binding_sampled_image_update_after_bind == vk::TRUE,
+        };
         self
+    }
+
+    /// Descriptor-indexing binding features enabled on this device.
+    pub fn descriptor_indexing(self) -> DescriptorIndexing {
+        self.descriptor_indexing
     }
 
     pub fn runtime_descriptor_array(self) -> bool {
@@ -176,6 +308,9 @@ impl Drop for RendererPool {
         if let Some(mut resources) = self.resources.take() {
             resources.retire(&self.device);
         }
+        // Every pooled resource is retired above; release the sub-allocator's
+        // blocks before the device goes away.
+        crate::vk_memory::retire_device(&self.device);
         unsafe {
             self.device.destroy_semaphore(self.timeline, None);
             self.device.free_memory(self.memory, None);
@@ -272,19 +407,29 @@ impl RendererPool {
             if surface_maintenance1 {
                 extensions.push(ext::surface_maintenance1::NAME.as_ptr());
             }
+            let mut debug_plan = crate::vk_debug::DebugPlan::probe(&entry);
+            let layers = debug_plan.layers();
+            if debug_plan.debug_utils {
+                extensions.push(ext::debug_utils::NAME.as_ptr());
+            }
+            let mut instance_info = vk::InstanceCreateInfo::default()
+                .application_info(&app)
+                .enabled_layer_names(&layers)
+                .enabled_extension_names(&extensions);
+            if debug_plan.debug_utils {
+                // Covers vkCreateInstance itself; the persistent messenger follows below.
+                instance_info = instance_info.push_next(&mut debug_plan.create_info);
+            }
             let instance = entry
-                .create_instance(
-                    &vk::InstanceCreateInfo::default()
-                        .application_info(&app)
-                        .enabled_extension_names(&extensions),
-                    None,
-                )
+                .create_instance(&instance_info, None)
                 .context("create renderer Vulkan instance")?;
+            let debug = debug_plan.attach(&entry, &instance);
             let owner = RendererInstance {
                 entry,
                 instance,
                 surface_capabilities2,
                 surface_maintenance1,
+                debug,
             };
             let mut candidates = owner.instance.enumerate_physical_devices()?;
             candidates.sort_by_key(|&physical| {
@@ -420,7 +565,7 @@ pub fn with_startup_device<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{EnabledShaderFeatures, TITLE_PAGE_BYTES, startup_ranges, vk};
+    use super::{EnabledShaderFeatures, MESH_MAX_PARAMS, MeshShaderCaps, MeshShaderSupport, TITLE_PAGE_BYTES, startup_ranges, vk};
 
     #[test]
     fn fragment_quad_control_requires_both_enabled_extensions_and_features() {
@@ -447,6 +592,48 @@ mod tests {
         assert!(startup_ranges(1, page + 1, 3 * page - 1).is_err());
         assert!(startup_ranges(u64::MAX, 1, u64::MAX).is_err());
         assert!(startup_ranges(u64::MAX - (page - 1), page, u64::MAX).is_err());
+    }
+
+    /// Spec minimum `VkPhysicalDeviceMeshShaderPropertiesEXT` values (limits.md, mesh table).
+    fn spec_minimum_mesh() -> MeshShaderCaps {
+        MeshShaderCaps {
+            max_work_group_count: [65535; 3],
+            max_work_group_total_count: 1 << 22,
+            max_work_group_invocations: 128,
+            max_work_group_size_x: 128,
+            max_output_vertices: 256,
+            max_output_primitives: 256,
+            max_output_memory_size: 32768,
+            max_output_components: 128,
+            max_shared_memory_size: 28672,
+            per_vertex_granularity: 1,
+            per_primitive_granularity: 1,
+        }
+    }
+
+    #[test]
+    fn mesh_shader_negotiation_names_each_refusal() {
+        let caps = spec_minimum_mesh();
+        assert_eq!(MeshShaderSupport::negotiate(true, vk::TRUE, caps), MeshShaderSupport::Enabled(caps));
+        let refused = |s: MeshShaderSupport| match s {
+            MeshShaderSupport::Refused(why) => why,
+            other => panic!("{other:?}"),
+        };
+        assert!(refused(MeshShaderSupport::negotiate(false, vk::TRUE, caps)).contains("lacks VK_EXT_mesh_shader"));
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::FALSE, caps)).contains("meshShader feature"));
+        let low = MeshShaderCaps { max_work_group_invocations: 64, ..caps };
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::TRUE, low)).contains("maxMeshWorkGroupInvocations"));
+        let low = MeshShaderCaps { max_output_primitives: 127, ..caps };
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::TRUE, low)).contains("maxMeshOutputPrimitives"));
+        let low = MeshShaderCaps { max_output_memory_size: 16384, ..caps };
+        assert!(refused(MeshShaderSupport::negotiate(true, vk::TRUE, low)).contains("maxMeshOutputMemorySize"));
+        // 128 x 16 x 11 + 128 x 16 = 24576 bytes fits the 32768 minimum; 32-granularity changes nothing at 128.
+        assert_eq!(caps.output_bytes(MESH_MAX_PARAMS), 24576);
+        assert_eq!(MeshShaderCaps { per_vertex_granularity: 96, ..caps }.output_bytes(0), 192 * 16 + 128 * 16);
+        assert!(caps.check_stage(4, 148 * 4).is_ok());
+        assert!(caps.check_stage(40, 0).is_err(), "output components");
+        let features = EnabledShaderFeatures::default();
+        assert!(format!("{:#}", features.mesh_shader().unwrap_err()).contains("VK_EXT_mesh_shader"));
     }
 }
 
@@ -558,6 +745,28 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let interlock_ext = c"VK_EXT_fragment_shader_interlock";
         let gather_ext = c"VK_AMD_texture_gather_bias_lod";
         let interlock_candidate = supports(interlock_ext);
+        let mesh_candidate = supports(ext::mesh_shader::NAME);
+        let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
+        let mesh_caps = if mesh_candidate {
+            let mut props = vk::PhysicalDeviceMeshShaderPropertiesEXT::default();
+            let mut all = vk::PhysicalDeviceProperties2::default().push_next(&mut props);
+            instance.get_physical_device_properties2(physical, &mut all);
+            MeshShaderCaps {
+                max_work_group_count: props.max_mesh_work_group_count,
+                max_work_group_total_count: props.max_mesh_work_group_total_count,
+                max_work_group_invocations: props.max_mesh_work_group_invocations,
+                max_work_group_size_x: props.max_mesh_work_group_size[0],
+                max_output_vertices: props.max_mesh_output_vertices,
+                max_output_primitives: props.max_mesh_output_primitives,
+                max_output_memory_size: props.max_mesh_output_memory_size,
+                max_output_components: props.max_mesh_output_components,
+                max_shared_memory_size: props.max_mesh_shared_memory_size,
+                per_vertex_granularity: props.mesh_output_per_vertex_granularity,
+                per_primitive_granularity: props.mesh_output_per_primitive_granularity,
+            }
+        } else {
+            MeshShaderCaps::default()
+        };
         let mut interlock = vk::PhysicalDeviceFragmentShaderInterlockFeaturesEXT::default();
         let mut v12 = vk::PhysicalDeviceVulkan12Features::default();
         let mut v13 = vk::PhysicalDeviceVulkan13Features::default();
@@ -588,6 +797,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         }
         if interlock_candidate {
             features = features.push_next(&mut interlock);
+        }
+        if mesh_candidate {
+            features = features.push_next(&mut mesh);
         }
         instance.get_physical_device_features2(physical, &mut features);
         let depth_clamp = features.features.depth_clamp != 0;
@@ -633,9 +845,21 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             && interlock.fragment_shader_pixel_interlock == vk::TRUE
             && core_features.fragment_stores_and_atomics == vk::TRUE;
         enabled_shader_features.explicit_gather_lod = supports(gather_ext);
+        // Meshlet geometry (fast-launch NGG stages as MeshEXT): only `meshShader` is enabled; task shaders,
+        // multiview and primitive shading rate are not used. Absent support is a named refusal, not a failure.
+        enabled_shader_features.mesh_shader = MeshShaderSupport::negotiate(mesh_candidate, mesh.mesh_shader, mesh_caps);
+        let mesh_enabled = matches!(enabled_shader_features.mesh_shader, MeshShaderSupport::Enabled(_));
+        let mut enable_mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true);
         let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
             .vulkan_memory_model(
                 enabled_shader_features.fragment_quad_control() && v12.vulkan_memory_model == vk::TRUE,
+            )
+            // Lowered atomics use Device scope; with vulkanMemoryModel enabled that needs this
+            // feature too (VUID-RuntimeSpirv-vulkanMemoryModel-06265).
+            .vulkan_memory_model_device_scope(
+                enabled_shader_features.fragment_quad_control()
+                    && v12.vulkan_memory_model == vk::TRUE
+                    && v12.vulkan_memory_model_device_scope == vk::TRUE,
             )
             .timeline_semaphore(true)
             .buffer_device_address(buffer_address)
@@ -647,11 +871,23 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .sampler_mirror_clamp_to_edge(v12.sampler_mirror_clamp_to_edge == vk::TRUE)
             .shader_storage_image_array_non_uniform_indexing(
                 v12.shader_storage_image_array_non_uniform_indexing != 0,
+            )
+            // r405: the bindless heap set (sv_prim::startup_bindless_heap) checks these at init.
+            .descriptor_binding_partially_bound(v12.descriptor_binding_partially_bound == vk::TRUE)
+            .descriptor_binding_update_unused_while_pending(
+                v12.descriptor_binding_update_unused_while_pending == vk::TRUE,
+            )
+            .descriptor_binding_sampled_image_update_after_bind(
+                v12.descriptor_binding_sampled_image_update_after_bind == vk::TRUE,
             );
         let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
             .synchronization2(true)
             .dynamic_rendering(true);
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        if mesh_enabled {
+            // Requires VK_KHR_spirv_1_4 (core since Vulkan 1.2; the pool requires 1.3).
+            device_extensions.push(ext::mesh_shader::NAME.as_ptr());
+        }
         if enabled_shader_features.fragment_pixel_interlock {
             device_extensions.push(interlock_ext.as_ptr());
         }
@@ -708,6 +944,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if enabled_shader_features.fragment_pixel_interlock {
             device_info = device_info.push_next(&mut enabled_interlock);
         }
+        if mesh_enabled {
+            device_info = device_info.push_next(&mut enable_mesh);
+        }
         if let Some(features) = extras.decompression.as_mut() {
             device_info = device_info.push_next(features);
         }
@@ -728,6 +967,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let device = instance
             .create_device(physical, &device_info, None)
             .with_context(|| format!("create Vulkan device on {name}"))?;
+        // Device API version is 1.3 (checked above): the sub-allocator may query
+        // VkMemoryDedicatedRequirements and uses this device's nonCoherentAtomSize.
+        crate::vk_memory::register_device(&device, &properties.limits, vk::API_VERSION_1_3);
         let mut address_flags =
             vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
         let mut info = vk::MemoryAllocateInfo::default()
@@ -747,6 +989,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     Ok(timeline) => timeline,
                     Err(error) => {
                         device.free_memory(memory, None);
+                        crate::vk_memory::retire_device(&device);
                         device.destroy_device(None);
                         return Err(error).context("create renderer timeline");
                     }
@@ -754,6 +997,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 if let Err(error) = install(&device) {
                     device.destroy_semaphore(timeline, None);
                     device.free_memory(memory, None);
+                    crate::vk_memory::retire_device(&device);
                     device.destroy_device(None);
                     return Err(error).context("install engine completion timelines");
                 }
@@ -773,6 +1017,16 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     core_features.shader_storage_image_read_without_format == vk::TRUE,
                     core_features.shader_storage_image_write_without_format == vk::TRUE,
                 );
+                match enabled_shader_features.mesh_shader {
+                    MeshShaderSupport::Enabled(caps) => eprintln!(
+                        "SkylineVice Vulkan mesh shader: enabled (meshShader; maxMeshWorkGroupInvocations {}, output vertices/primitives {}/{}, output memory {} B, group count x {})",
+                        caps.max_work_group_invocations, caps.max_output_vertices, caps.max_output_primitives,
+                        caps.max_output_memory_size, caps.max_work_group_count[0],
+                    ),
+                    MeshShaderSupport::Refused(why) => eprintln!(
+                        "SkylineVice Vulkan mesh shader: refused ({why}); meshlet geometry draws are refused by this reason (no emulation)"
+                    ),
+                }
                 Ok((
                     device,
                     family,
@@ -787,6 +1041,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 ))
             }
             Err(error) => {
+                crate::vk_memory::retire_device(&device);
                 device.destroy_device(None);
                 Err(error)
                     .with_context(|| format!("{name} could not allocate renderer pool memory"))

@@ -30,6 +30,7 @@ Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-r
 - **Boot only**: `bash tools/boot/boot-only.sh <prefix> [<plan-name>]` boots `target/kyty-plan/<plan-name>.svkp` with `<plan-name>-arena.dll` through `tools/boot/run-kyty.ps1` and prints a summary (bink frame count, refusals, last SkylineVice lines, host fault, thunk lookup, PNG). Extra env: `TRACE_DIR` + `TRACE_PROBES` switch svtrace probes on.
 - **Launch directly**: `pwsh -NoProfile -File tools/boot/run-kyty.ps1 -Prefix <p> -Plan <svkp> -Arena <dll> -Pkg <pkg> -Elf _decomp/ps5-retail/eboot.elf [-TimeoutSeconds N] [-DryRun] [-Stock] [-Trace <dir> ...]`. `-Stock` runs plain Kyty with its own renderer: the ground-truth reference.
 - **Probes**: svtrace on stock Kyty and on our build, see [kyty-trace.md](kyty-trace.md).
+- **Startup-flow check**: `BOOT_SECS=70 SHOT_AT=10 bash tools/boot/flow-check.sh <prefix> <plan-name>` wraps `boot-only.sh` with the audio peak sampler (`tools/boot/audio-peak.ps1`), a 0.4 s progress log (intro frames uploaded, stderr lines) and a non-invasive cdb thread dump when the log stands still for `STALL_MS` (10 s) before the intro has finished. It prints intro frames and audio peak per second: a healthy intro is 450 frames in 15 s with sound for about 13 s, silence on the landing screen before it, loading music after it. Run one boot at a time with no build next to it (a parallel build drops the intro to 15-20 fps; the sampler follows the process name). With `SV_INPUT_SCRIPT=tools/boot/input-landing-check.txt` the landing screen is quiet for 40 s, so one thread dump there is expected.
 - **Frame evidence**: `SKYLINEVICE_CAPTURE_TITLE_PNG` and `_TRIGGER_FILE` (boot-only sets both); `tools/boot/capture-window.ps1` screenshots the SDL3 window; [capture harness](vulkan-capture-harness.md).
 - **Verify a boot log**: `py -3.12 -B tools/boot/verify_startup_return.py <log>` (exit 0 only when the startup group drained after row189 success, before any skip or stop).
 
@@ -45,11 +46,13 @@ Logs: `target/<prefix>-gate.txt`, `target/<prefix>-plan.log`, `target/<prefix>-r
 | Variable | Effect |
 |---|---|
 | `SV_INPUT_SCRIPT=<file>` | Scripted native input for unattended boots. |
+| `SKYLINEVICE_NATIVE_JOBS=1` | Render jobs go through the native frame-graph dispatcher. `boot-only.sh` sets it by default (the stock per-job prologue faults at ELF `08BD2177` on the absent console context); `0` or `observe` overrides. |
+| `SV_INPUT_SCRIPT=tools/boot/input-landing-check.txt` | Holds the landing screen for 42 s (Square at 34 s), then advances with Cross: use it to capture the landing screen and to check that it waits for input. |
 | `SKYLINEVICE_WINDOW=windowed\|borderless` | Windowed (decorated, resizable; the title renders offscreen at its extent and the frame is blitted to the window with aspect-preserving letterbox) or the old full-extent borderless path. `boot-only.sh` sets `windowed`. |
 | `SKYLINEVICE_WINDOW_SIZE=WxH` | Window size override. Default: largest 16:9 rectangle with each side at most half the work area. |
 | `SKYLINEVICE_STDERR_RELAY=0` | Disable the stderr relay (`abi/startup_stderr_relay.rs`): by default stderr goes into a pipe drained in memory (cap 256 MiB, drops reported in-band) so a slow console cannot stall the frame-end clock and trip the title's 30 s watchdog (`0847C55A`). |
 | `SKYLINEVICE_HEARTBEAT_WITNESS=<seconds>` | Off by default (12 s if set empty-valued). If the frame-end clock `0E0E75D0` has not advanced for that long, log the last native frame end and write one minidump with all thread stacks. `SKYLINEVICE_HEARTBEAT_DUMP_DIR` selects the directory. |
-| `SKYLINEVICE_CAPTURE_TITLE_PNG`, `_TRIGGER_FILE` | Title-extent frame capture. |
+| `SKYLINEVICE_CAPTURE_TITLE_PNG`, `_TRIGGER_FILE` | Title-extent frame capture (`SHOT_AT` seconds after the script starts). Both must be fresh absolute paths. The frame thread only waits for the frame fence; readback, encoding and the file write run on the `sv-title-png` thread, so the `saved title PNG` line can follow the `recorded` line by a second or two and a capture in the last moments of a boot may be lost. |
 | `SKYLINEVICE_NULL_SINK`, `SKYLINEVICE_AGC_SINK` | Discovery only, see [discovery boots](discovery-boots.md). |
 
 Window log lines to look for: `SkylineVice windowed output: window WxH ...`, `SkylineVice window swapchain WxH ...`.

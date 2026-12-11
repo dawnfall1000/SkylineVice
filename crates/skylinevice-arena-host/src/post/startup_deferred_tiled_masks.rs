@@ -367,72 +367,125 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_tile_masks(
             unsafe { read::<u32>(ctx, 0x1E6A0) } & 1 != 0,
             "tile mask reset compute emission is disabled; legacy barrier-only path not admitted"
         );
-        let (count, stride) = owners[0].geometry();
+        let (_groups, mut work) = reset_work(image, owners)?;
         ensure!(
-            stride == 4 && count != 0,
-            "tile mask reset root is not a nonempty R32_UINT span"
-        );
-        let groups = count.div_ceil(64);
-        let pipeline = pipeline(image)?;
-        let buffers = owners.each_ref().map(Arc::as_ref);
-        let bindings: Vec<Binding> = ROUTES
-            .iter()
-            .zip(&owners)
-            .map(|(&(_, _, offset), owner)| {
-                let source = ResourcePath::user(0, offset);
-                let binding = pipeline
-                    .descriptors(0)
-                    .iter()
-                    .find(|d| d.source == source)
-                    .map(|d| d.binding)
-                    .context("tile mask reset binding vanished")?;
-                let lease: Lease = owner.clone();
-                Ok(Binding {
-                    source,
-                    binding,
-                    resource: Resource::Texel {
-                        view: owner.texel(),
-                        format: vk::Format::R32_UINT,
-                        comp: Comp::Uint,
-                        components: 1,
-                        storage: true,
-                    },
-                    lease,
-                })
-            })
-            .collect::<Result<_>>()?;
-        // s0:s1 stay zero (console pointer pair). Each buffer_stride_<binding>
-        // word gets the R32_UINT owner stride checked above, matching the
-        // native view's element size.
-        let layout = pipeline.push_layout(0);
-        let mut push = vec![0u32; layout.dwords as usize];
-        for d in pipeline.descriptors(0) {
-            let field = layout
-                .field(&format!("buffer_stride_{}", d.binding))
-                .context("tile mask reset stride word vanished")?;
-            push[field.at as usize] = u32::try_from(stride).context("tile mask reset stride")?;
-        }
-        let stage = StageBindings {
-            bindings: &bindings,
-            push: &push,
-        };
-        ensure!(
-            startup_reader_deferred::record(image, ctx, &mut |rec| {
-                barrier(rec, buffers, Dependency::BeforeReset);
-                // SAFETY: ordered frame compute encoder; exact owner views,
-                // stock grid and prior dependency established above.
-                unsafe {
-                    pipeline.dispatch(rec, &stage, [groups, 1, 1])?;
-                }
-                barrier(rec, buffers, Dependency::AfterReset);
-                Ok(())
-            })?,
+            startup_reader_deferred::record(image, ctx, &mut work)?,
             "tile mask reset has no owning recorder"
         );
         unsafe { ((ctx + CTX_WORK) as *mut u8).write(1) };
         Ok(1)
     })
     .unwrap_or(2)
+}
+
+
+/// The reset dispatch over the three native alias owners, shared by the stock
+/// cut above and the native MV-08 pass (`post/native_lighting`). Returns the
+/// group count and the recording work (barrier, dispatch, barrier).
+fn reset_work(
+    image: usize,
+    owners: [Arc<TiledBuffer>; 3],
+) -> Result<(u32, impl FnMut(&mut Recording<'_>) -> Result<()>)> {
+    let (count, stride) = owners[0].geometry();
+    ensure!(
+        stride == 4 && count != 0,
+        "tile mask reset root is not a nonempty R32_UINT span"
+    );
+    let groups = count.div_ceil(64);
+    let pipeline = pipeline(image)?;
+    let bindings: Vec<Binding> = ROUTES
+        .iter()
+        .zip(&owners)
+        .map(|(&(_, _, offset), owner)| {
+            let source = ResourcePath::user(0, offset);
+            let binding = pipeline
+                .descriptors(0)
+                .iter()
+                .find(|d| d.source == source)
+                .map(|d| d.binding)
+                .context("tile mask reset binding vanished")?;
+            let lease: Lease = owner.clone();
+            Ok(Binding {
+                source,
+                binding,
+                resource: Resource::Texel {
+                    view: owner.texel(),
+                    format: vk::Format::R32_UINT,
+                    comp: Comp::Uint,
+                    components: 1,
+                    storage: true,
+                },
+                lease,
+            })
+        })
+        .collect::<Result<_>>()?;
+    // s0:s1 stay zero (console pointer pair). Each buffer_stride_<binding>
+    // word gets the R32_UINT owner stride checked above, matching the
+    // native view's element size.
+    let layout = pipeline.push_layout(0);
+    let mut push = vec![0u32; layout.dwords as usize];
+    for d in pipeline.descriptors(0) {
+        let field = layout
+            .field(&format!("buffer_stride_{}", d.binding))
+            .context("tile mask reset stride word vanished")?;
+        push[field.at as usize] = u32::try_from(stride).context("tile mask reset stride")?;
+    }
+    Ok((groups, move |rec: &mut Recording<'_>| {
+        let buffers = owners.each_ref().map(Arc::as_ref);
+        let stage = StageBindings {
+            bindings: &bindings,
+            push: &push,
+        };
+        barrier(rec, buffers, Dependency::BeforeReset);
+        // SAFETY: ordered frame compute encoder; exact owner views,
+        // stock grid and prior dependency established above.
+        unsafe {
+            pipeline.dispatch(rec, &stage, [groups, 1, 1])?;
+        }
+        barrier(rec, buffers, Dependency::AfterReset);
+        Ok(())
+    }))
+}
+
+/// Result of the native-job entry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NativeMaskReset {
+    Recorded { groups: u32 },
+    /// The `deferred_tiled` effect is not mounted natively.
+    EffectNotMounted,
+    /// An alias cell (AB00/08/10) has no native owner yet.
+    AliasNotOwned(usize),
+    /// No active native recording for this image.
+    NoRecording,
+}
+
+/// Native-job entry (wave 2-B3, MV-08 `DeferredTiled_FrameLighting`): the
+/// same variation-2 reset without the stock job/ctx. The stock reset is
+/// reached on both light-count arms (062F8B83), and its grid comes from the
+/// First alias root (`geometry().0`), so it needs no CPU worklist. Records on
+/// the frame owner's active ordered recording (`try_with_recording`).
+pub(crate) fn record_native_mask_reset(image: usize) -> Result<NativeMaskReset> {
+    if deferred_tiled(image)?.is_none() {
+        return Ok(NativeMaskReset::EffectNotMounted);
+    }
+    let mut owners = Vec::with_capacity(ROUTES.len());
+    for (_, cell, _) in ROUTES {
+        match acquire(image, cell)? {
+            Some(owner) => owners.push(owner),
+            None => return Ok(NativeMaskReset::AliasNotOwned(cell)),
+        }
+    }
+    let owners: [Arc<TiledBuffer>; 3] = owners
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("tile mask owner count"))?;
+    let (groups, mut work) = reset_work(image, owners)?;
+    Ok(
+        if crate::startup_reader_chokes::try_with_recording(image, &mut work)? {
+            NativeMaskReset::Recorded { groups }
+        } else {
+            NativeMaskReset::NoRecording
+        },
+    )
 }
 
 #[cfg(test)]

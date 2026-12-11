@@ -1,0 +1,25 @@
+va	name	kind	comment
+0B3D2128	TemporalReconstructionOverrideEnableByte	data	INFERENCE: byte_B3D2128; read by 029934D0 and 9 inline copies: with E3BDD41==0 selects B3D2130 as mode. BSS; no writer found in 03837D00 (comments.tsv r66 note). Evidence 029934D0.c:14-17
+0E3BDD41	TemporalReconstructionOverrideDisableByte	data	INFERENCE: byte_E3BDD41; nonzero forces computed path in 029934D0 and inline copies. Evidence 029934D0.c:14-17; temporal.rs:73
+0B3D2140	TemporalReconstructionOutputCopyOnlyFlag	data	INFERENCE: written at 03842910 from TAA2 input record +0x3C (stack rsp+0xDCC <- rsp+0xD0 byte); nonzero => vtable+0x80 RecordTaa2OutputCopy instead of vtable+0x68 (03842919-03842920), and gates nested compute at 03842965. Evidence post_dis.txt:8339-8361
+0B3D3130	Taa2NestedDispatchWidthCell	data	INFERENCE: dword loaded as esi before DispatchNestedTaa2Compute 03842D51 (edi=2, edx=[B3D3134]); groups=(v+15)>>4. Evidence post_dis.txt:8562-8566; 062BB350.c
+0B3D3134	Taa2NestedDispatchHeightCell	data	INFERENCE: pair of B3D3130, edx arg of 062BB350
+0B3D3140	Taa2TechniqueVariationSelectorByte	data	INFERENCE: byte_B3D3140 indexes g_TAA2Effect+3176 dword table; (>>15)&0x1FF + a1 selects technique record at +3184 stride 24. Evidence 062BB350.c:40-44
+0BF0E5F0	TemporalAaPerViewFlagBytesA	data	INFERENCE: byte array indexed by view idx (rsp+0x30); stored into TAA2 input record +0x3E. Evidence post_dis.txt:8003-8000 (0x3842195-0x384219c)
+0BF0E5F2	TemporalAaPerViewFlagBytesB	data	INFERENCE: byte array indexed by view idx; (value^1) stored into TAA2 input record +0x3D. Evidence post_dis.txt:7996 (0x3842181-0x3842187)
+0DCC8350	RetailCameraJitterRecordArray	data	INFERENCE: stride 0x730 array indexed by [E6B6F90+0x58/0x5C]; +0x6D0 qword raw jitter and +0x6D8 float copied to TAA2 input +0x40/+0x48. Evidence post_dis.txt:7990-8011 (0x38421a3-0x38421ec)
+0BF6DF20	TemporalReconstructionInputCellE00	data	INFERENCE: qword stored to TAA2 input record +0x70; neighbours BF6DF28(+0x78) BF6DF30(+0x88) BF6DF38(+0x90) BF6DF40(+0x98 / alt branch). Roles unresolved. Evidence post_dis.txt:8014-8021
+038410D5	TemporalModeInlineCopy1_Branch	code	branch origin of inline GetSelectedTemporalReconstructionMode copy 1 (PO-12); out-of-line block 03841A99. table.rs:135-145
+03842003	TemporalModeInlineCopy2_Branch	code	copy 2 (PO-12); block 03842697
+0384202B	TemporalModeInlineCopy3_Branch	code	copy 3 (PO-12); block 03842625
+0384C386	TemporalModeInlineCopy4_Branch	code	copy 4 (PO-21); block 03858104
+0384C41F	TemporalModeInlineCopy5_Branch	code	copy 5 (PO-21); block 038583F3
+03856B0F	TemporalModeInlineCopy6_Branch	code	copy 6 (PO-27); block 038581AB
+03856B38	TemporalModeInlineCopy7_Branch	code	copy 7 (PO-27); block 038583A5
+03856B67	TemporalModeInlineCopy8_Branch	code	copy 8 (PO-27); block 03858213
+038570C2	TemporalModeInlineCopy9_Branch	code	copy 9 (PO-27); block 03858267
+03842D51	CallDispatchNestedTaa2Compute_Row67	code	call site of 062BB350 with edi=2, esi=[B3D3130], edx=[B3D3134]; skipped when B3D2140==0 and input+0x3E!=1 (03842965-0384296F)
+03842024	BuildTaa2InputRecord_Mode2Plus	code	start of 176B TAA2 input record fill at rsp+0xD90 (field map post.md); gate B3D2130>=2 at 0384203E
+038408DF	PO11_RecordPostFxBinkFootageRectangle	code	PO-11 entry; passlist seq 58
+0384B53D	PO20_MenuPostfxComputeDispatch	code	PO-20 first row seq 113, gate gBF0E700==2
+0385674F	PO27_BuildMenuPostfxConstantsAndBindings	code	PO-27 first row seq 194

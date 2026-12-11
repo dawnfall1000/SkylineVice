@@ -407,21 +407,53 @@ def _unlock_bridge(t, va, slot):
     t.rel("e9", "reject")
 
 
+VCALL_TARGET_OP = 4
+
+
+class _StockVcallThunk(_Thunk):
+    """r333: an item vcall frontier has no refusal arm: the thunk ends in the
+    stock call for every target, so finish() emits no reject block / UD2."""
+
+    def finish(self):
+        for offset, target in self.fixups:
+            if isinstance(target, str):
+                target = self.labels[target]
+            struct.pack_into("<i", self.code, offset, target - self.base - offset - 4)
+        return self.code
+
+
+def _vcall_tail(t, va, targets):
+    """Guest RAX is the call target. Listed complex-mesh targets replay stock
+    silently (their native cuts own them); any other target is logged once per
+    (site, target) through op 4 (rcx = target) and replays stock as well."""
+    t.emit("4c8b9c2400020000")                            # guest GPR spill
+    t.emit("498b4340")                                    # guest RAX
+    for target in targets:
+        t.rel("488d0d", target + SHIFT)
+        t.emit("4839c8")
+        t.rel("0f84", "stock")
+    if "frontier_log" in t.iats:
+        t.emit("4889c1")                                  # mov rcx,rax (target)
+        t.emit(b"\xba" + struct.pack("<I", va) + b"\xbe" + struct.pack("<I", VCALL_TARGET_OP))
+        t.image()
+        t.call("frontier_log")
+    t.at("stock")
+    t.restore()
+    t.replay()
+
+
 def build_null_frontier(base, row, *, hal_reg="rbx", log_iat=None):
     """r99: a frontier scoped only by the null console context [HAL+9BA0]."""
     va, original, kind, arg = row
-    t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
+    iats = {} if log_iat is None else {"frontier_log": log_iat}
+    t = (_StockVcallThunk if kind == "vcall" else _Thunk)(base, va + SHIFT, original, iats)
     t.emit({"rbx": "4883bba09b000000", "r14": "4983bea09b000000"}[hal_reg])
     t.rel("0f85", "stock")
+    if kind == "vcall":
+        _vcall_tail(t, va, arg)
+        return t
     if kind == "unlock":
         _unlock_bridge(t, va, arg)
-    elif kind == "vcall":
-        t.emit("4c8b9c2400020000")                            # guest GPR spill
-        t.emit("498b4340")                                    # guest RAX
-        for target in arg:
-            t.rel("488d0d", target + SHIFT)
-            t.emit("4839c8")
-            t.rel("0f84", "stock")
     t.rel("e9", "reject")
     t.at("stock")
     t.restore()
@@ -566,8 +598,7 @@ def build_child_viewport_tail(base, iat):
 # cookie epilogue 0050E4FC with AL=1. A live context replays stock; any other
 # null-context caller is the focused stop, since stock would fault there.
 CHILD_BEGIN = b"skylinevice_ordered_sf_child_begin"
-END_DRAW = b"skylinevice_ordered_sf_end_draw"
-EXPORTS = EXPORTS + (CHILD_BEGIN, END_DRAW)
+EXPORTS = EXPORTS + (CHILD_BEGIN,)
 CHILD_BEGIN_SITES = (
     # (ELF VA, original, rejoin, required [RBP+8] return)
     (sym("UiContextChildBeginSitesAnchor81"), "488b83a09b0000", sym("UiContextChildBeginAnchorsAnchor92"), sym("UiContextChildBeginSitesSite83")),
@@ -666,103 +697,13 @@ def build_child_begin(base, op, iat):
     return t
 
 
-def _admit_no_work_draw(t):
-    """Preserve only paths proven not to reach material/command publication."""
-    t.emit("4839df")                           # cmp rdi,rbx
-    t.rel("0f85", "reject")
-    t.emit("4c8b1f4d85db")                     # load HAL vptr without changing args
-    t.rel("0f84", "reject")
-    t.rel("488d05", sym("UiContextAdmitNoWorkDrawSite124") + SHIFT)
-    t.emit("49398318010000")                  # vslot +118 is the stock CPU test
-    t.rel("0f85", "reject")
-    t.emit("f6475c08")                         # draw-disabled or empty primitive
-    t.rel("0f84", "stock")
-    t.emit("837e4000")
-    t.rel("0f84", "stock")
-    # RDX here is the original first batch, RCX is end. Keep the failed cache
-    # branch only for a single node; otherwise a sibling could render stock.
-    t.emit("4885d2")                          # null first takes a separate stock branch
-    t.rel("0f84", "reject")
-    t.emit("4839ca")                          # first == end: stock empty range
-    t.rel("0f84", "cpu_tail")
-    t.emit("48394a08")                        # exact one node
-    t.rel("0f85", "reject")
-    t.emit("48837a2000")                      # +20 cache == null
-    t.rel("0f85", "reject")
-    t.at("cpu_tail")
-    t.rel("488d05", sym("UiContextAdmitNoWorkDrawSite125") + SHIFT)
-    t.emit("493983d0000000")                  # exact CPU cache-tail helper
-    t.rel("0f85", "reject")
-    t.emit("83bf489e000001")                  # [HAL+9DD0+78] > 1 (signed)
-    t.rel("0f8f", "stock")
-    t.emit("4883bf309e000000")                # otherwise only with no +60 object
-    t.rel("0f84", "stock")
-    t.rel("e9", "reject")
-
-
-def build_viewport_draw_frontier(base, end_draw_iat=None):
-    va, original, callee, _ = VIEWPORT_DRAW
-    t = _Thunk(base, va + SHIFT, original, {} if end_draw_iat is None else {"end_draw": end_draw_iat})
-    if end_draw_iat is not None:
-        t.rel("488d05", sym("UiContextBuildViewportDrawFrontierSite126") + SHIFT)
-        t.emit("48394508")                     # flush caller -> 00511EA0
-        t.rel("0f84", "end_flush")
-    # The same leaf is reached from other 005126D0 callers; retain them, and
-    # the original non-null-context path including projective matrices.
-    # r87: 00513490 (return 00513495, Site120) is the display's viewport batch
-    # flush inside 00512B40: stock draws its prepared batches through 01A1FFA0
-    # (stock r14: material sel 0x1005 / 0x100D with return 005128E2 <- 00513495
-    # <- 018E4B82). With a live HAL and a null context that call is served by the
-    # 01A1FFA0 owner (attach_ps5_sf_hal_draw, third admitted route in
-    # startup_sf_child_material draw_chain), so it runs. [HAL+258] is the live
-    # HAL's MatrixState, not a second context, and is not tested.
-    t.rel("488d05", sym("UiContextBuildViewportDrawFrontierSite120") + SHIFT)
-    t.emit("48394508")
-    t.rel("0f84", "viewport")
-    t.rel("488d05", sym("UiContextBuildViewportDrawFrontierSite121") + SHIFT)
-    t.emit("48394508")
-    t.rel("0f84", "parent")
-    t.rel("e9", "stock")
-    t.at("viewport")
-    t.emit("4c8b5d00")
-    t.rel("488d05", CALLER_RETURN + SHIFT)
-    t.emit("49394308")                         # 00512B40 frame returns to 018E4B82
-    t.rel("0f85", "stock")
-    t.rel("e9", "stock")                       # served draws (and live contexts) run stock
-    t.at("parent")
-    t.emit("4c8b5d00")
-    t.rel("488d05", CALLER_RETURN + SHIFT)
-    t.emit("49394308")
-    t.rel("0f85", "stock")
-    t.emit("4883bba09b000000")
-    t.rel("0f85", "stock")
-    _admit_no_work_draw(t)
-    if end_draw_iat is not None:
-        t.at("end_flush")
-        t.emit("4c8b5d004d85db")               # end RBP
-        t.rel("0f84", "stock")
-        t.rel("488d05", sym("UiContextEndJoinAnchor17") + SHIFT)
-        t.emit("49394308")                     # end caller -> 00512B40
-        t.rel("0f85", "stock")
-        t.emit("4d8b1b4d85db")                 # ordered parent RBP
-        t.rel("0f84", "stock")
-        t.rel("488d05", CALLER_RETURN + SHIFT)
-        t.emit("49394308")                     # ordered parent caller -> 018E4A50
-        t.rel("0f85", "stock")
-        t.emit("4883bba09b000000")              # live command context: stock
-        t.rel("0f85", "stock")
-        # r78: [HAL+258] is the MatrixState of a live HAL; the flush reads only +9BA0.
-        # (image, flush RBP, HAL = RBX, ring slot = R15, original GPR spill).
-        t.emit(_move("rsi", "rbp") + _move("rdx", "rbx") + _move("rcx", "r15"))
-        t.emit("4c8b842400020000")
-        t.image()
-        t.call("end_draw")
-        t.emit("83f801")
-        t.rel("0f85", "reject")                # no native result: never retire a real draw
-    t.at("stock")
-    t.restore()
-    _exact_call(t, callee)
-    return t
+# r320 (refusal audit G1, R63-R67): the 005128DD -> 01A1FFA0 call of the batch
+# flush 005126D0 is no longer patched. All four flush callers (0050E67A,
+# 00511EE3 EndDisplay, 00513490, 00513832) run the stock flush into 01A1FFA0,
+# whose native cuts (attach_ps5_sf_hal_draw: bind primitive 01A22D20 op 15,
+# submit op 5 at 01A21269, guards B/C) serve each draw. The former caller
+# return-word / HAL vslot +118 / ring-count admission and the end-flush
+# native draw export are gone; VIEWPORT_DRAW stays an original-byte check.
 
 
 def _log_frontier(t, va):
@@ -797,22 +738,10 @@ def _ring_scope(t):
 def build_ring_vcall(base, row, *, log_iat=None):
     """r78: admit an indirect ring call only for the mapped item methods."""
     va, original, targets = row
-    t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
+    t = _StockVcallThunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
     _ring_scope(t)
-    # The thunk prologue clobbered RAX: read the guest's from the GPR spill
-    # (r11, r10, r9, r8, rdi, rsi, rdx, rcx, rax).
-    t.emit("4c8b9c2400020000")                            # mov r11,[rsp+0x200]
-    t.emit("498b4340")                                    # mov rax,[r11+0x40]
-    for target in targets:
-        t.rel("488d0d", target + SHIFT)                   # lea rcx,[target]
-        t.emit("4839c8")                                  # cmp rax,rcx
-        t.rel("0f84", "stock")
-    t.rel("e9", "reject")
-    t.at("stock")
-    t.restore()
-    t.replay()
-    if log_iat is not None:
-        _log_frontier(t, va)
+    # The thunk prologue clobbered RAX: read the guest's from the GPR spill.
+    _vcall_tail(t, va, targets)
     return t
 
 
@@ -910,9 +839,6 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                         log_iat=export_iat_rva(frontier_log) if frontier_log else None)
                 scene_code.extend(t.finish())
                 app_retarget(t.site, row[1], t.base, b"\xe9")
-        t = build_viewport_draw_frontier(scene_code_rva + len(scene_code), export_iat_rva(END_DRAW))
-        scene_code.extend(t.finish())
-        app_retarget(t.site, VIEWPORT_DRAW[1], t.base, b"\xe9")
         iat = export_iat_rva(CHILD_VIEWPORT)
         for op, (_, raw, _) in enumerate(CHILD_VIEWPORT_SITES):
             t = build_child_viewport(scene_code_rva + len(scene_code), op, iat)

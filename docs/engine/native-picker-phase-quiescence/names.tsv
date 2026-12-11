@@ -1,0 +1,7 @@
+va	name	kind	comment
+042C33D1	Camera0692AC8F_AppendDAA25741Predecessor	instruction	Alias only: source [rbp-188] last saved042BC3A4; not earlier05DF3176/06217720 (nextkeyB6D19177 is not its identity).
+042B502C	CameraPredecessor_SaveEF78B920LatestRow	instruction	Alias only: hidden069A9370 registration changes latest row to06225660, not06225570.
+069A7180	SchedulerOwner_DrainSelectedCallableRing	function	Alias only: owner+88 ->ring; indirect record+90 invocation beforecursorCAS16; preserve analyst names.
+0CA04800	CameraUpdateSchedulerOwnerPublication	global	Alias only: built042A3490 rootA1B7DF0; distinct fromC354748 phaseprocessing owner.
+069A454A	VisibilityCursor_OrdinaryKind2ResetBegin	instruction	Alias only: in069A1170 registeredkind2/keyC5D4866B; first bulkclear069A4558 beforecursor069A4589; not once-only constructor.
+04498A4A	LifecycleEvent1_InvokeIndexedShutdownEntry	instruction	Alias only: EDI1 callback atAD94C70+38*index+8; priorAD94DB0 readercoverage notproved.

@@ -44,18 +44,35 @@ pub(crate) fn lower_linked(
     input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions,
     mirrors: &crate::varying_link::Mirrors,
 ) -> Result<Lowered> {
-    let baseline = lower_impl(input, opts, reflection, false, mirrors);
-    // Do not change any successful baseline variant, even if the caller opts in. A quad schedule
-    // is a recovery path for an otherwise unsupported fragment, not a new preferred wave model.
-    if baseline.is_err() && opts.fragment_quad_control && input.stage == Stage::Pixel && !input.wave32 {
-        return lower_impl(input, opts, reflection, true, mirrors);
+    let quad = opts.fragment_quad_control && input.stage == Stage::Pixel && !input.wave32;
+    let attempt = |reduce: bool, per_invocation: bool| {
+        // r388 follow-up 3: the per-invocation scalar model of the EXEC planner (thread-scoped, restored on drop)
+        let _model = crate::exec::PerInvocationScalars::enable(per_invocation);
+        let first = lower_impl(input, opts, reflection, false, mirrors, reduce);
+        // Do not change any successful baseline variant, even if the caller opts in. A quad schedule
+        // is a recovery path for an otherwise unsupported fragment, not a new preferred wave model.
+        if first.is_err() && quad { lower_impl(input, opts, reflection, true, mirrors, reduce) } else { first }
+    };
+    let baseline = attempt(false, false);
+    if baseline.is_ok() {
+        return baseline;
     }
-    baseline
+    // r388: only a program the stock lowering refuses is retried, first with its wave reduction idioms rewritten as
+    // native subgroup reductions (`wave::reduce`), then also under the per-invocation scalar model; a program that
+    // already lowers keeps its exact lowering.
+    let reduce = decode(input.code).is_ok_and(|p| crate::wave::reduce::has_candidate(&p));
+    if reduce {
+        let r = attempt(true, false);
+        if r.is_ok() {
+            return r;
+        }
+    }
+    attempt(reduce, true)
 }
 
 fn lower_impl(
     input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions, allow_quad_loops: bool,
-    mirrors: &crate::varying_link::Mirrors,
+    mirrors: &crate::varying_link::Mirrors, wave_reduce: bool,
 ) -> Result<Lowered> {
     let decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
     let (mut prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
@@ -67,6 +84,11 @@ fn lower_impl(
         }
     }
     let interlock = crate::interlock::prepare(input, &mut prog)?;
+    let reduce_notes = if wave_reduce {
+        crate::wave::reduce::rewrite(&mut prog).with_context(|| format!("lowering {}", input.key))?
+    } else {
+        vec![]
+    };
     let cfg = cfg::build(&prog).with_context(|| format!("control flow of {}", input.key))?;
     // every reachable instruction must be claimed before anything is emitted
     for b in &cfg.blocks {
@@ -83,7 +105,7 @@ fn lower_impl(
             }
         }
     }
-    let mut notes = vec![];
+    let mut notes = reduce_notes;
     if single_sample_contract {
         notes.push(crate::quadadj::SINGLE_SAMPLE_CONTRACT.to_string());
     }
@@ -251,6 +273,8 @@ fn emit_inst(cx: &mut Ctx<'_>, idx: usize) -> Result<()> {
             cx.b.emit_void(crate::interlock::END, &[]);
         }
     }
+    // r388 follow-up 4: arm-entry gradients of implicit-LOD samples inside per-lane arms (before EXEC narrows)
+    crate::mem::arm_grad::capture(cx, idx)?;
     if cx.lower_wave_step(idx, &i) {
         return Ok(());
     }

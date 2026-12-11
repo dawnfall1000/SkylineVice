@@ -19,6 +19,7 @@
 //! 0x1161 compute fences). Vulkan has no CPU-visible guest-memory wait, so the
 //! wait is evaluated on the host before the submission that carries it.
 
+use crate::resource_access::AccessOp;
 use crate::startup_sync_owner::{BarrierPlan, LabelValue, compare};
 use anyhow::{Result, ensure};
 use std::collections::{BTreeMap, HashMap};
@@ -39,6 +40,10 @@ pub enum LoggedOp {
     /// r23-p3: a claimed ACB compute dispatch; `token` indexes the prepared
     /// pass the owner keeps (the log stays `Copy`).
     Dispatch(u64),
+    /// S1 RA 2.2.4: a resource-access declaration made on a worker. The tracker
+    /// is updated when this is replayed into the primary recording, in log
+    /// order, never at declaration time.
+    Access(AccessOp),
 }
 
 #[derive(Default, Debug)]
@@ -241,6 +246,14 @@ pub fn set_acb_native(on: bool) {
     ACB_MODE.store(if on { ACB_NATIVE } else { ACB_STOCK }, Ordering::Release);
 }
 
+/// Access declarations of a log, in replay order (tests, diagnostics).
+pub fn accesses(log: &ContextLog) -> Vec<AccessOp> {
+    log.ops
+        .iter()
+        .filter_map(|op| if let LoggedOp::Access(a) = op { Some(*a) } else { None })
+        .collect()
+}
+
 /// Barrier plan stored for tests of replay order.
 pub fn plans(log: &ContextLog) -> Vec<BarrierPlan> {
     log.ops
@@ -282,6 +295,42 @@ mod tests {
         logs.restore(taken);
         let again = logs.take_all();
         assert_eq!(plans(&again[0].1), vec![BarrierPlan::MEMORY, BarrierPlan::EXECUTION]);
+    }
+
+    #[test]
+    fn ra5_access_logs_replay_in_log_order_not_declaration_thread_order() {
+        use crate::resource_access::{Access, AccessOp, NativeAccess, Range, decode_access_fields};
+        use std::sync::{Arc, Barrier, Mutex};
+        let logs = Arc::new(Mutex::new(WorkerLogs::default()));
+        // Context 0xA (graphics job) is created first; its declarations are made on a thread
+        // that runs after the compute worker's (context 0xB, a2 = 1).
+        logs.lock().unwrap().push(0xA, LoggedOp::Barrier(BarrierPlan::MEMORY)).unwrap();
+        let op = |lane: u8, key: u64, access: Access| AccessOp { lane, key, range: Range::Whole, access };
+        let compute = Access::Engine(decode_access_fields(0x85, 1).unwrap());
+        let gate = Arc::new(Barrier::new(2));
+        let (l1, g1) = (logs.clone(), gate.clone());
+        let worker = std::thread::spawn(move || {
+            l1.lock().unwrap().push(0xB, LoggedOp::Access(op(8, 0x100, compute))).unwrap();
+            l1.lock().unwrap().push(0xB, LoggedOp::Access(op(8, 0x200, compute))).unwrap();
+            g1.wait();
+        });
+        gate.wait();
+        worker.join().unwrap();
+        let sampled = Access::Native(NativeAccess::Sampled);
+        logs.lock().unwrap().push(0xA, LoggedOp::Access(op(0, 0x100, sampled))).unwrap();
+        let taken = logs.lock().unwrap().take_all();
+        assert_eq!(taken.iter().map(|(k, _)| *k).collect::<Vec<_>>(), vec![0xA, 0xB], "creation order");
+        assert_eq!(accesses(&taken[0].1), vec![op(0, 0x100, sampled)]);
+        let b = accesses(&taken[1].1);
+        assert_eq!(b.iter().map(|a| a.key).collect::<Vec<_>>(), vec![0x100, 0x200], "log order");
+        assert!(b.iter().all(|a| matches!(a.access, Access::Engine(e) if e.pipe == crate::resource_access::Pipe::Compute)));
+        // Replaying a restored log keeps old declarations ahead of new ones.
+        let mut again = WorkerLogs::default();
+        again.push(0xB, LoggedOp::Access(op(8, 0x300, compute))).unwrap();
+        again.restore(taken);
+        let replay = again.take_all();
+        let keys: Vec<u64> = replay.iter().flat_map(|(_, l)| accesses(l)).map(|a| a.key).collect();
+        assert_eq!(keys, vec![0x100, 0x200, 0x300, 0x100]);
     }
 
     #[test]

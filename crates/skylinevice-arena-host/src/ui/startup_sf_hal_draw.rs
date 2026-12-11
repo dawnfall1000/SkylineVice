@@ -389,22 +389,25 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         let route_key: RouteKey = (effect, technique, variation);
         let enabled = enabled_features()?;
         let (user, slots) = pass_link(image, material.pass).with_context(|| identity.clone())?;
-        // r124: the null-context textured arm. A pass with table-B sampled slots
-        // takes the binds recorded for this 01A1FFA0 frame (op 4 / 01A22D20 guard /
-        // op 9, and r249 the secondary bind op 13 / guard / op 14): one plane per
-        // table-B slot; every other non-F slot keeps its refusal.
-        let pending_bind = crate::startup_sf_publish::null_texture::take(hal, rbp);
+        // r124 / r295 / r321: the null-context textured arm. Each table-B slot of the
+        // pass resolves from this thread's persistent mirror of the console slot table
+        // (every guard B / C report of 01A22D20, last wins, kept across submits); a slot
+        // stock cleared or never published binds the shared zero image. The bind window
+        // since the previous submit only drives logging. Other non-F slots keep their refusal.
+        let technique_name = format!("{effect} technique {technique}.{variation}");
+        let binds = crate::startup_sf_publish::null_texture::take();
         let texture = if slots.iter().any(|k| k.table == Table::B) {
-            let bind = pending_bind.with_context(|| format!(
-                "{identity}: textured pass {:?} without a recorded null-context texture bind (op 4 at 01A204F2)",
-                slots.iter().filter(|k| k.table == Table::B).collect::<Vec<_>>()
-            ))?;
-            let arms = crate::startup_sf_publish::null_texture::arm(image, hal, &bind, &slots)
-                .with_context(|| format!("{identity}: pass slots {slots:?}"))?;
-            let wrappers: Vec<usize> = arms.iter().map(|a| a.wrapper).collect();
+            let arms = crate::startup_sf_publish::null_texture::arm(image, &binds, &slots, &technique_name)
+                .with_context(|| format!("{identity}: textured pass slots {slots:?}"))?;
+            let wrappers: Vec<usize> = arms.arms.iter().map(|a| a.wrapper).collect();
             let first = STATE.with_borrow_mut(|s| s.textured_seen.insert((material.pass, wrappers)));
-            Some(TexturedArm { image, arms, first, identity: identity.clone() })
+            Some(TexturedArm { arms: arms.arms, zero: arms.zero, first, identity: identity.clone() })
         } else {
+            crate::startup_sf_publish::null_texture::log_dropped(
+                "untextured null-context submit",
+                &binds,
+                binds.binds.iter().map(|b| format!("{b:x?}")),
+            );
             None
         };
         let target = ordered_ui_target(image, parent)?;
@@ -422,7 +425,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         }?;
 
         // Native state outside the guest scope: targets and the recording.
-        let (color_format, extent, context_mask, scissor, depth_format) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
+        let (color_format, extent, context_mask, scissor, depth_format, attachment_images) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
             let frame = context.first_frame.as_ref().context("missing ordered UI recording")?;
             let ui = frame.regular_ui.as_ref().context("missing ordered UI state")?;
             ensure!(!ui.ordered_content.temps.is_active(), "Scaleform draw into a temporary target is not served yet");
@@ -438,8 +441,23 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                 .flatten()
                 .find(|(renderer, _)| renderer.get() == hal)
                 .map_or(0xf, |(_, mask)| *mask);
-            Ok((color.format, color.extent, mask, frame.pending_scissor, depth_format))
+            let attachments = [Some(*color.image), pass.depth.as_ref().map(|(t, _)| *t.binding().image)];
+            Ok((color.format, color.extent, mask, frame.pending_scissor, depth_format, attachments))
         })?;
+        // r300: a sampled keyed target that is also an attachment of the pass this draw
+        // renders into is a real feedback loop: refuse it by name.
+        if let Some(textured) = texture.as_ref() {
+            let attachments: Vec<vk::Image> = attachment_images.into_iter().flatten().collect();
+            for arm in &textured.arms {
+                if let crate::startup_reader_chokes::NativeBinding::Image { owner, image: sampled, .. } = &arm.binding {
+                    if *owner == crate::startup_sf_publish::keyed_plane::KEYED_SAMPLE_OWNER {
+                        crate::startup_sf_publish::keyed_plane::ensure_not_attachment(
+                            *sampled, &attachments, &format!("{identity}: record {:#x} slot {:?}", arm.record, arm.key),
+                        )?;
+                    }
+                }
+            }
+        }
         let viewport_words = super::child_viewport::published_viewport(image, parent)?;
         let (viewport, _) = menu::menu_rectangles(viewport_words, [0, 0, extent.width as i32, extent.height as i32], extent)?;
 
@@ -472,6 +490,16 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
             first_index,
         };
         let device = device_handle()?;
+        // r321 (G3/G4): the words stock copies to the pass value base, and the sampler bank
+        // resolved only for plans that index it.
+        let mut bank = || crate::startup_sf_publish::null_texture::hal_sampler_bank(image, hal);
+        let mut zero = |kind: &sv_shader::DescKind| crate::startup_sf_publish::null_texture::zero_binding(image, kind);
+        let mut inputs = DrawInputs {
+            image,
+            words: crate::startup_sf_publish::null_texture::hal_user_words(hal),
+            bank: &mut bank,
+            zero: &mut zero,
+        };
         let (draw, blend) = STATE.with_borrow_mut(|state| -> Result<_> {
             if !state.routes.contains_key(&route_key) {
                 let route = SvRoute::from_pass(&readiness, effect, technique, variation, pass_stages, enabled)
@@ -479,7 +507,7 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
                 state.routes.insert(route_key, route);
             }
             let route = state.routes.get_mut(&route_key).unwrap();
-            native_draw(route, &device, &readiness, pass_stages, &user, &slots, &batch, &constants, texture.as_ref(), &mut |bytes| {
+            native_draw(route, &device, &readiness, pass_stages, &user, &slots, &batch, &constants, texture.as_ref(), &mut inputs, &mut |bytes| {
                 draws::upload(image, bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)
             })
         })
@@ -547,35 +575,121 @@ pub(super) struct Batch {
     pub first_index: u32,
 }
 
-/// r124: the plan's one FRAGMENT scalar dword (the draw-uniform sampler index).
-pub(super) fn textured_uniform_dword(value_dwords: &[(vk::ShaderStageFlags, u16)]) -> Result<u16> {
-    match value_dwords {
-        [(vk::ShaderStageFlags::FRAGMENT, dword)] => Ok(*dword),
-        other => bail!("textured Scaleform plan value dwords {other:?} are not exactly one FRAGMENT dword"),
-    }
+/// r302 / r321: the sampler shape of a plan, read from the plan itself.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum TexturedKind {
+    /// The plan reflects the global sampler bank: the user dwords carrying a bank
+    /// sampler id (`[HAL+9B50]` words) index it.
+    Sampler,
+    /// No sampler binding: images are read by texel fetch; scalar dwords are plain values.
+    SamplerLess,
 }
 
-/// r124: the textured arm of one null-context draw: one sampled plane per
-/// table-B slot of the pass, in bind order (fill `01A204F2`, then the
-/// secondary `01A21919` when the pass samples two).
-pub(super) struct TexturedArm {
+/// Case (c) stays a refusal only for a plan that reflects a sampler (the global bank,
+/// or a SAMPLER / COMBINED_IMAGE_SAMPLER that is not a static sampler) but has no user
+/// value dword to index it.
+pub(super) fn textured_kind(plan: &binder::BindPlan) -> Result<TexturedKind> {
+    use binder::Source;
+    let bank = plan.bindings.iter().any(|b| matches!(b.source, Source::GlobalSamplers | Source::GlobalSamplerCount));
+    let sampler = bank
+        || plan.bindings.iter().any(|b| {
+            matches!(b.ty, vk::DescriptorType::SAMPLER | vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+                && !matches!(b.source, Source::StaticSampler(_))
+        });
+    if sampler && plan.value_dwords.is_empty() {
+        let bindings = plan.bindings.iter().map(|b| format!("({} {:?} {:?} {:?})", b.binding, b.ty, b.slot, b.source)).collect::<Vec<_>>().join(" ");
+        bail!("Scaleform plan reflects a sampler binding but has no user value dword to index it; bindings {bindings}");
+    }
+    Ok(if bank { TexturedKind::Sampler } else { TexturedKind::SamplerLess })
+}
+
+/// r321 (G3): the value of every planned scalar user dword, as stock publishes it.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct UserValues {
+    pub values: HashMap<(vk::ShaderStageFlags, u16), u32>,
+    /// Dwords whose value is a bank sampler id: (stage, dword, id, spec).
+    pub samplers: Vec<(vk::ShaderStageFlags, u16, u32, crate::startup_state_registry::SamplerSpec)>,
+    /// Planned dwords outside `[base, base + [HAL+9B60])`: stock publishes nothing there
+    /// this draw (the context keeps an older value); native pushes zero, logged once.
+    pub unpublished: Vec<(vk::ShaderStageFlags, u16)>,
+    pub bank: Option<crate::startup_sf_publish::null_texture::SamplerBank>,
+}
+
+/// Stock copies `[HAL+9B60]` words from `[HAL+9B50]` into consecutive user dwords from
+/// the pass value base `byte [pass+0x56]` for every stage (01A1FFA0.c:1562-1637, the
+/// SetShRegisterRange at :1669 / :1688): dword `d` takes `words[d - base]`. Only a
+/// `Sampler` plan resolves the bank (`bank` is not called otherwise, G4); there every
+/// published word the bank holds is a sampler index (01A1FFA0.c:779, :1443 and
+/// 08CF5660.c:28 store only bank ids), the rest are plain values.
+pub(super) fn user_values(
+    plan: &binder::BindPlan,
+    user: &binder::PassUserData,
+    words: &[u32],
+    kind: &TexturedKind,
+    bank: &mut dyn FnMut() -> Result<crate::startup_sf_publish::null_texture::SamplerBank>,
+) -> Result<UserValues> {
+    let base = user.value_range.map(|(b, _)| u16::from(b));
+    let mut out = UserValues::default();
+    let mut published = vec![];
+    for &(stage, d) in &plan.value_dwords {
+        match base.and_then(|b| d.checked_sub(b)).and_then(|i| words.get(usize::from(i))) {
+            Some(&w) => {
+                out.values.insert((stage, d), w);
+                published.push((stage, d, w));
+            }
+            None => {
+                out.values.insert((stage, d), 0);
+                out.unpublished.push((stage, d));
+            }
+        }
+    }
+    if *kind == TexturedKind::Sampler {
+        let bank = bank().context("Scaleform plan indexes the global sampler bank")?;
+        for &(stage, d, w) in &published {
+            if let Some((_, spec)) = bank.spec_of(w) {
+                out.samplers.push((stage, d, w, spec));
+            }
+        }
+        ensure!(
+            !out.samplers.is_empty(),
+            "Scaleform plan indexes the global sampler bank, but none of its user dwords {:?} carries a bank sampler id \
+             (value base {base:?}, HAL words {words:#x?}, manager {:#x} bank {:?})",
+            plan.value_dwords, bank.manager, bank.ids
+        );
+        out.bank = Some(bank);
+    }
+    Ok(out)
+}
+
+/// r321: what `native_draw` takes from the live HAL (fixtures supply their own).
+pub(super) struct DrawInputs<'a> {
     pub image: usize,
+    /// `[HAL+9B60]` words from `[HAL+9B50]` (`null_texture::hal_user_words`).
+    pub words: Vec<u32>,
+    /// The HAL renderer's sampler bank; called only for plans that index it.
+    pub bank: &'a mut dyn FnMut() -> Result<crate::startup_sf_publish::null_texture::SamplerBank>,
+    /// The shared zero image for a reflected sampled image.
+    pub zero: &'a mut dyn FnMut(&sv_shader::DescKind) -> Result<crate::startup_reader_chokes::NativeBinding>,
+}
+
+/// r124 / r295 / r321: the textured arm of one null-context draw: per table-B slot of
+/// the pass, the native plane stock's slot table holds or the zero image.
+pub(super) struct TexturedArm {
     pub arms: Vec<crate::startup_sf_publish::null_texture::NullTextureArm>,
+    /// Slots stock cleared or never published: they bind the shared zero image.
+    pub zero: Vec<(draws::SlotKey, crate::startup_sf_publish::null_texture::ZeroSlot)>,
     /// Log the first draw of this (pass, wrapper).
     pub first: bool,
     pub identity: String,
 }
 
 impl TexturedArm {
-    /// The draw-uniform sampler stock leaves in `[HAL+9B50]`: both binds store
-    /// their derived sampler dword there (`01A20549`, then `01A2194D`), so the
-    /// last bind's wins.
-    pub(super) fn uniform(&self) -> Result<&crate::startup_sf_publish::null_texture::NullTextureArm> {
-        self.arms.last().context("textured Scaleform draw without a sampled plane")
-    }
-
     fn arm_for(&self, slot: &draws::SlotKey) -> Option<&crate::startup_sf_publish::null_texture::NullTextureArm> {
         self.arms.iter().find(|a| a.key == *slot)
+    }
+
+    fn zero_for(&self, slot: &draws::SlotKey) -> bool {
+        self.zero.iter().any(|(k, _)| k == slot)
     }
 }
 
@@ -593,6 +707,7 @@ pub(super) fn native_draw(
     batch: &Batch,
     constants: &HashMap<(u8, u16), Arc<Vec<u8>>>,
     texture: Option<&TexturedArm>,
+    inputs: &mut DrawInputs<'_>,
     upload: &mut dyn FnMut(&[u8]) -> Result<BufferSlice>,
 ) -> Result<(NativeDraw, vk::PipelineColorBlendAttachmentState)> {
     let (colour, depth_id, raster, primitive) = batch.ids;
@@ -612,26 +727,38 @@ pub(super) fn native_draw(
     let bindings_of = |plan: &binder::BindPlan| {
         plan.bindings.iter().map(|b| format!("({} {:?} {:?} {:?})", b.binding, b.ty, b.slot, b.source)).collect::<Vec<_>>().join(" ")
     };
-    // r124: the draw-uniform sampler index is the plan's one FRAGMENT scalar dword.
-    let uniform = match texture {
-        Some(t) => {
-            let dword = textured_uniform_dword(&plan.value_dwords)
-                .with_context(|| format!("bindings {}", bindings_of(&plan)))?;
-            let last = t.uniform()?;
-            plan.set_title_image(t.image)?;
-            plan.set_draw_uniform_sampler(dword, last.sampler_id, last.spec)
-                .with_context(|| format!("textured Scaleform plan bindings {}", bindings_of(&plan)))?;
-            ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
-            Some((dword, last.sampler_id))
-        }
-        None => {
-            plan.require_complete()?;
-            None
-        }
+    // r321 (G3/G4): scalar user dwords take the words stock publishes from [HAL+9B50];
+    // the dwords carrying a bank sampler id index the global bank. An untextured plan
+    // without value dwords keeps its previous path.
+    let kind = match texture {
+        None if plan.value_dwords.is_empty() => TexturedKind::SamplerLess,
+        _ => textured_kind(&plan).with_context(|| format!("Scaleform plan bindings {}", bindings_of(&plan)))?,
     };
-    let planned_b: HashMap<draws::SlotKey, binder::PlannedBinding> = texture
-        .map(|t| t.arms.iter().filter_map(|a| plan.bindings.iter().find(|b| b.slot == Some(a.key)).map(|b| (a.key, b.clone()))).collect())
-        .unwrap_or_default();
+    let user_values = user_values(&plan, user, &inputs.words, &kind, &mut *inputs.bank)?;
+    for &(stage, d) in &user_values.unpublished {
+        sv_core::startup_guard_log::observe_once("Scaleform user dword outside the published HAL words", u64::from(d) | (u64::from(stage.as_raw()) << 16), || {
+            format!(
+                "SkylineVice sf-hal: {stage:?} user dword {d} of {} is outside the value base {:?} + {} HAL words; pushed 0 (stock leaves an older context value); continues",
+                route.identity(), user.value_range, inputs.words.len()
+            )
+        });
+    }
+    match (texture, &kind) {
+        (_, TexturedKind::Sampler) => {
+            plan.set_title_image(inputs.image)?;
+            plan.set_bank_samplers(user_values.samplers.clone())
+                .with_context(|| format!("Scaleform plan bindings {}", bindings_of(&plan)))?;
+        }
+        (Some(_), TexturedKind::SamplerLess) => {
+            plan.set_title_image(inputs.image)?;
+            plan.set_sampler_less_textured().with_context(|| format!("textured Scaleform plan bindings {}", bindings_of(&plan)))?;
+        }
+        (None, TexturedKind::SamplerLess) => {}
+    }
+    ensure!(plan.owner_claims.is_empty(), "sv-shader binder: unserved {:?}", plan.owner_claims);
+    // Every slot-served binding of the plan (sampled planes and zero slots check against it).
+    let planned_b: HashMap<draws::SlotKey, binder::PlannedBinding> =
+        plan.bindings.iter().filter_map(|b| b.slot.filter(|k| k.table == Table::B).map(|k| (k, b.clone()))).collect();
     let plan_bindings = bindings_of(&plan);
     // SlotKey.stage is the engine pass-table index, not the shader stage: the
     // reading shader comes from the planned binding (VS span = [[HAL+2580]+0A],
@@ -680,12 +807,12 @@ pub(super) fn native_draw(
         context_mask: batch.context_mask,
     };
     let identity = route.identity().clone();
-    let values = move |stage: vk::ShaderStageFlags, d: u16| {
-        uniform.and_then(|(dword, id)| (stage == vk::ShaderStageFlags::FRAGMENT && d == dword).then_some(id))
-    };
+    let pushed = user_values.values.clone();
+    let values = move |stage: vk::ShaderStageFlags, d: u16| pushed.get(&(stage, d)).copied();
     let pipeline = route.finish_pipeline(device, &identity, &key, &fixed, batch.viewport, batch.scissor, vec![], plan, values)?;
     // Engine pass-table F slots: the native copies of the published spans.
     let mut descriptors = pipeline.extra_descriptors.clone();
+    let mut zero_leases: Vec<Lease> = vec![];
     for (slot, target) in &pipeline.slots {
         match target {
             SlotTarget::Unused => {}
@@ -710,7 +837,29 @@ pub(super) fn native_draw(
                     resource: DescriptorResource::Image { binding: arm.binding.clone(), layout_use: crate::startup_reader_chokes::ImageUse::Sampled },
                 });
             }
+            // r321 (G2): a slot stock cleared or never published: the shared zero image, so
+            // the statically used descriptor is valid (VUID-vkCmdDrawIndexed-None-08114) and
+            // the shader reads zeros as from stock's null T#.
+            SlotTarget::Descriptor { set, binding, ty, sampler, .. }
+                if slot.table == Table::B && texture.is_some_and(|t| t.zero_for(slot)) =>
+            {
+                ensure!(*ty == vk::DescriptorType::SAMPLED_IMAGE, "Scaleform zero slot {slot:?} is planned as {ty:?}");
+                let planned = planned_b.get(slot).with_context(|| format!("Scaleform zero slot {slot:?} has no planned binding"))?;
+                let zero = (inputs.zero)(&planned.kind).with_context(|| format!("Scaleform zero slot {slot:?}"))?;
+                binder::check_native(planned, &zero)?;
+                if let crate::startup_reader_chokes::NativeBinding::Image { lease, .. } = &zero {
+                    zero_leases.push(lease.clone());
+                }
+                descriptors.push(DescriptorWrite {
+                    set: *set,
+                    binding: *binding,
+                    ty: *ty,
+                    sampler: *sampler,
+                    resource: DescriptorResource::Image { binding: zero, layout_use: crate::startup_reader_chokes::ImageUse::Sampled },
+                });
+            }
             SlotTarget::Descriptor { set, binding, ty, sampler, .. } => {
+                // R33: only A/C/D table slots (and a B slot no table answer covers) refuse.
                 ensure!(slot.table == Table::F, "Scaleform pass reads {slot:?}, which has no native owner");
                 let stage = match readers.get(slot).copied() {
                     Some(vk::ShaderStageFlags::VERTEX) => 0u8,
@@ -741,16 +890,22 @@ pub(super) fn native_draw(
         leases: texture
             .into_iter()
             .flat_map(|t| t.arms.iter().map(|a| a.lease.clone()))
+            .chain(zero_leases)
             .chain([pipeline.lease.clone() as Lease])
             .collect(),
     };
     if let Some(t) = texture.filter(|t| t.first) {
         for arm in &t.arms {
             if let crate::startup_reader_chokes::NativeBinding::Image { image, view, format, extent, .. } = &arm.binding {
+                let sampler_text = match &user_values.bank {
+                    Some(bank) => format!("bank sampler dwords {:?} (manager {:#x} bank {:?})",
+                        user_values.samplers.iter().map(|(st, d, id, _)| (*st, *d, *id)).collect::<Vec<_>>(), bank.manager, bank.ids),
+                    None => "no sampler (texel fetch)".to_owned(),
+                };
                 sv_core::startup_guard_log::log_now(&format!(
-                    "SkylineVice sf-hal first textured draw: {} {:?} bind of {} plane record {:#x} (wrapper {:#x}, word {:#x}, slot {:?}) native image {image:?} view {view:?} {format:?} {}x{} sampler id {} {:?} (control {:#x}, manager {:#x}); draw-uniform sampler id {:?}; plan bindings {plan_bindings}",
-                    t.identity, arm.site, t.arms.len(), arm.record, arm.wrapper, arm.word, arm.key, extent.width, extent.height,
-                    arm.sampler_id, arm.spec, arm.control, arm.manager, uniform.map(|(_, id)| id)
+                    "SkylineVice sf-hal first textured draw: {} plane of {} record {:#x} (wrapper {:#x}, word {:#x}, slot {:?}) native image {image:?} view {view:?} {format:?} {}x{}; {sampler_text}; zero slots {:?}; user words {:#x?}; plan bindings {plan_bindings}",
+                    t.identity, t.arms.len(), arm.record, arm.wrapper, arm.word, arm.key, extent.width, extent.height,
+                    t.zero, inputs.words
                 ));
             }
         }

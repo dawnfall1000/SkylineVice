@@ -2,7 +2,7 @@
 
 use super::{
     CameraStep, StartupCameraBindings, WORKER_CONTEXT, effect_bridge, read_camera_float,
-    regular_frame_admitted, with_effect_owner,
+    with_effect_owner,
 };
 use super::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
 use crate::startup_composition::CompositionInput;
@@ -42,8 +42,10 @@ pub unsafe extern "sysv64" fn skylinevice_regular_primary_color_token(image: *co
         let byte = |rva| unsafe { image.add(rva).read() };
         // 064AA3C6: `[E7BBBB4]==1 && [E384158]==1` selects [0BF1A5B0] (HDR);
         // 064AA3CF: `[A3E9CC0]!=0` calls the instrumentation hook.
+        // r436: per-frame native marker; the alternate-output K2a cut 05308F15 reaches the
+        // same SDR arm (inlined copy of 064AA3C0 at 05308F15..05308F2E).
         ensure!(
-            unsafe { regular_frame_admitted(image) }
+            unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
                 && byte(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000) == 0
                 && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
                 && qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0
@@ -112,13 +114,14 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_direct_primary(
     effect_bridge("regular direct primary output", || unsafe { regular_output(image, None, tls) })
 }
 
-/// `color` is the composed source token, or None on the direct primary arm.
-unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8) -> Result<()> {
+/// `color` is the composed source token, or None on the direct primary arm (regular D1FC,
+/// alternate-output K7 cut 053093BE).
+pub(super) unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8) -> Result<()> {
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let byte = |rva| unsafe { image.add(rva).read() };
         ensure!(
-            unsafe { regular_frame_admitted(image) }
+            unsafe { crate::startup_frame_admission::output_frame_admitted(image) }
                 && byte(sv_core::sym!("ArenaRegularCompositionCell_0E7BBBB4") + 0x10000) == 0
                 && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
                 && qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0

@@ -122,7 +122,7 @@ def ring(elf):
         assert elf.read(target, 4) == bytes.fromhex('837a2c00'), hex(target)
     for row in ui.RING_VCALLS:
         t = ui.build_ring_vcall(0x0F00_0000, row, log_iat=0x0E00_0000)
-        assert bytes(t.finish()).endswith(b'\x0f\x0b')
+        assert b'\x0f\x0b' not in bytes(t.finish())   # r333: stock for every target
     return len(ui.RING_FRONTIERS) + len(ui.RING_VCALLS)
 
 
@@ -257,111 +257,57 @@ def default_target_thunk(elf):
         k.VirtualFree(C.c_void_p(base), 0, 0x8000)
 
 
-def viewport_draw_thunk(elf):
-    """r87: execute the 005128DD viewport batch draw frontier. The 00513490 caller
-    (return 00513495, ELF literal) inside the ordered parent (frame returning to
-    018E4B82) reaches the stock 01A1FFA0 call with a null context and a nonzero
-    [HAL+258] (the live HAL's MatrixState); the end flush caller keeps its native
-    route; a foreign caller replays stock."""
-    import ctypes as C
-    k = C.WinDLL('kernel32')
-    k.VirtualAlloc.argtypes = [C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong]
-    k.VirtualAlloc.restype = C.c_void_p
-    k.VirtualFree.argtypes = [C.c_void_p, C.c_size_t, C.c_ulong]
-    base = k.VirtualAlloc(None, 0x02000000, 0x3000, 0x40)
-    assert base
-    shift = 0x10000
+def viewport_flush_routes_stock(elf):
+    """r320 (refusal audit G1, R63-R67): every caller of the batch flush 005126D0
+    runs the stock flush into 01A1FFA0. attach_ps5_ui_context no longer patches
+    the 005128DD draw call, has no end-flush export, and leaves the four flush
+    call windows (0050E67A, 00511EE3, 00513490, 0051382D) stock."""
+    flush, draw_call, draw = 0x005126D0, 0x005128DD, 0x01A1FFA0
+    # Independent ELF literals: the 005128DD call targets 01A1FFA0 and returns 005128E2.
     site, raw, callee, _ = ui.VIEWPORT_DRAW
-    assert elf.read(site, 5).hex() == raw
+    assert (site, raw, callee) == (draw_call, 'e8bed65001', draw)
+    rel, = struct.unpack('<i', elf.read(draw_call + 1, 4))
+    assert elf.read(draw_call, 1) == b'\xe8' and draw_call + 5 + rel == draw
+    # The four e8 calls to 005126D0: 0050E67A, 00511EE3, 00513490, 0051382D
+    # (returns 0050E67F, 00511EE8, 00513495, 00513832).
+    returns = (0x0050E67F, 0x00511EE8, 0x00513495, 0x00513832)
+    calls = []
+    for ret in returns:
+        at = ret - 5
+        rel, = struct.unpack('<i', elf.read(at + 1, 4))
+        assert elf.read(at, 1) == b'\xe8' and ret + rel == flush, hex(at)
+        calls.append((at, elf.read(at, 5)))
     assert ui.sym('UiContextBuildViewportDrawFrontierSite120') == 0x00513495
-    assert site + 5 == 0x005128E2 and callee == 0x01A1FFA0
-    thunk, iat, spy, harness, data = 0x01F00000, 0x01F10000, 0x01F11000, 0x01F12000, 0x01F20000
-    hal, frames = data + 0x10000, data + 0x30000
-    f = {n: data + 8 * i for i, n in enumerate(('rsp', 'exit', 'calls'))}
+    assert ui.sym('UiContextBuildViewportDrawFrontierSite121') == 0x00513832
+    assert ui.sym('UiContextBuildViewportDrawFrontierSite126') == 0x00511EE8
+    # The route gates and their export are gone.
+    for name in ('build_viewport_draw_frontier', '_admit_no_work_draw', 'END_DRAW'):
+        assert not hasattr(ui, name), name
+    assert b'skylinevice_ordered_sf_end_draw' not in ui.EXPORTS
+    # Attach on the real bytes: no retarget touches the draw call or a flush call window.
+    shift = ui.SHIFT
+    patched = []
 
-    def put(rva, b):
-        b = bytes.fromhex(b) if isinstance(b, str) else bytes(b)
-        C.memmove(base + rva, b, len(b))
+    def read_bytes(rva, count):
+        return elf.read(rva - shift, count)
 
-    def word(rva, value=None):
-        cell = C.c_uint64.from_address(base + rva)
-        if value is not None:
-            cell.value = value
-        return cell.value
+    def app_retarget(rva, original, target, opcode):
+        original = bytes.fromhex(original) if isinstance(original, str) else bytes(original)
+        assert read_bytes(rva, len(original)) == original, hex(rva - shift)
+        patched.append((rva - shift, rva - shift + len(original)))
 
-    def rip(start, op, dest):
-        a = bytes.fromhex(op)
-        return a + struct.pack('<i', dest - start - len(a) - 4)
-
-    def script(start, pairs):
-        buf = bytearray()
-        for op, dest in pairs:
-            buf += bytes.fromhex(op) if dest is None else rip(start + len(buf), op, dest)
-        put(start, buf)
-
-    traps = []
-    handler_type = C.WINFUNCTYPE(C.c_long, C.POINTER(C.c_void_p))
-    trap_exit = 0x01F13000
-
-    @handler_type
-    def handler(p):
-        ip = C.c_uint64.from_address(p[1] + 0xF8)
-        if (C.c_uint32.from_address(p[0]).value != 0xC000001D
-                or not base + thunk <= ip.value < base + thunk + 0x1000
-                or C.string_at(ip.value, 2) != b'\x0f\x0b'):
-            return 0
-        traps.append(ip.value)
-        ip.value = base + trap_exit
-        return -1
-
-    k.AddVectoredExceptionHandler.argtypes = [C.c_ulong, handler_type]
-    k.AddVectoredExceptionHandler.restype = C.c_void_p
-    k.RemoveVectoredExceptionHandler.argtypes = [C.c_void_p]
-    veh = k.AddVectoredExceptionHandler(1, handler)
-    try:
-        put(thunk, ui.build_viewport_draw_frontier(thunk, iat).finish())
-        put(site + shift, rip(site + shift, 'e9', thunk))
-        word(iat, base + spy)
-        script(spy, [('b801000000', None), ('c3', None)])     # end_draw: status 1
-        # Callee stub (stock 01A1FFA0): count and return to 005128E2.
-        script(callee + shift, [('48ff05', f['calls']), ('c3', None)])
-        for i, at in enumerate((site + 5 + shift, trap_exit)):
-            script(at, [('48c705', f['exit'] - 4), (struct.pack('<I', i + 1).hex(), None),
-                        ('488b25', f['rsp']), ('415f415e415d415c5f5e5d5bc3', None)])
-        code = bytearray.fromhex('535556574154415541564157')
-        start = harness
-
-        def emit(op, dest=None):
-            code.extend(bytes.fromhex(op) if dest is None else rip(start + len(code), op, dest))
-        emit('488925', f['rsp'])
-        emit('48bb' + struct.pack('<Q', base + hal).hex())
-        emit('48bd' + struct.pack('<Q', base + frames).hex())
-        emit('e9', site + shift)
-        put(harness, code)
-        run = C.CFUNCTYPE(None)(base + harness)
-
-        def invoke(caller, parent_return, matrix=1, context=0):
-            word(frames, base + frames + 0x100)          # [rbp] = parent frame
-            word(frames + 8, base + caller + shift)      # [rbp+8] = 005126D0's caller
-            word(frames + 0x108, base + parent_return + shift)
-            word(hal + 0x258, matrix)
-            word(hal + 0x9BA0, context)
-            for n in ('exit', 'calls'):
-                word(f[n], 0)
-            n = len(traps)
-            run()
-            return word(f['exit']), word(f['calls']), len(traps) - n
-
-        parent = ui.CALLER_RETURN
-        # Viewport flush in the ordered parent: stock 01A1FFA0 call (served by its owner).
-        assert invoke(0x00513495, parent, matrix=1) == (1, 1, 0)
-        assert invoke(0x00513495, parent, matrix=0) == (1, 1, 0)
-        # Foreign caller of 005126D0: stock replay.
-        assert invoke(0x00400000, parent) == (1, 1, 0)
-        return 3
-    finally:
-        k.RemoveVectoredExceptionHandler(veh)
-        k.VirtualFree(C.c_void_p(base), 0, 0x8000)
+    iats = {}
+    ui.install_ui_context(bytearray(), 0x0F000000, lambda n: iats.setdefault(n, 0x0E000000 + 8 * len(iats)),
+                          app_retarget, live_ring=True, read_bytes=read_bytes,
+                          frontier_log=b'skylinevice_sf_hal_init')
+    assert patched
+    stock = [(draw_call, draw_call + 5)] + [(at, at + 5) for at, _ in calls]
+    for lo, hi in stock:
+        assert not any(a < hi and lo < b for a, b in patched), f'patched stock window {lo:#x}'
+    assert b'skylinevice_ordered_sf_end_draw' not in iats
+    # Stock bytes after attach (read back from the ELF image the attach checked).
+    assert [elf.read(at, 5) for at, _ in calls] == [b for _, b in calls]
+    return len(stock)
 
 
 def main():
@@ -378,7 +324,7 @@ def main():
     print('ring rows', ring(elf))
     print('arena arm', arena_arm())
     print('default target thunk cases', default_target_thunk(elf))
-    print('viewport draw thunk cases', viewport_draw_thunk(elf))
+    print('stock viewport flush routes', viewport_flush_routes_stock(elf))
     print('all Scaleform HAL draw static fixtures passed')
 
 

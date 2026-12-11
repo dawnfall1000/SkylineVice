@@ -292,3 +292,31 @@ fn other_modes_and_kinds_keep_the_named_refusal() {
         "kind 4 hw fmt 0xb5 tile mode 9 1024x1024 depth/layers 1 mips 9 footprint 0x160000"
     );
 }
+
+/// The streamed reader must copy every occupied 3D slab, not just array layer zero.
+/// Compare span-only reads with the complete source for ALL independent tiler oracle cases.
+#[test]
+fn per_mip_source_spans_cover_every_detiler_read() {
+    let mut volumes = 0;
+    for case in cases() {
+        let layout = plan_txd_layout(case.desc).unwrap();
+        let source: Vec<u8> = (0..layout.source_bytes).map(|i| (i ^ (i >> 7) ^ (i >> 13)) as u8).collect();
+        if case.desc.kind == 3 { volumes += 1; }
+        for (level, mip) in layout.mips.iter().enumerate() {
+            let spans = layout.source_mip_spans(level as u32).unwrap();
+            assert!(!spans.is_empty());
+            let mut selected = vec![0xA7; source.len()];
+            for (at, len) in spans {
+                assert!(at + len <= layout.source_bytes, "{} level {level}", case.name);
+                selected[at..at + len].copy_from_slice(&source[at..at + len]);
+            }
+            let mut full = vec![0; mip.tight_layer_bytes * layout.array_layers as usize];
+            let mut sparse = full.clone();
+            layout.detile_mip(&source, level as u32, 0, layout.array_layers, &mut full).unwrap();
+            layout.detile_mip(&selected, level as u32, 0, layout.array_layers, &mut sparse).unwrap();
+            assert_eq!(sparse, full, "{} level {level}: missing slab or layer", case.name);
+        }
+        assert!(layout.source_mip_spans(case.desc.mip_levels).is_err());
+    }
+    assert!(volumes > 0);
+}

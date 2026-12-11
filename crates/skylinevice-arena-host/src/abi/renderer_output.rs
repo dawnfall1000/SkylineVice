@@ -204,7 +204,8 @@ impl RendererOutput {
             // Windowed: the title's flip period paces the window swapchain.
             presenter.set_flip_interval(u64::from(interval_us) * 1_000)?;
             eprintln!(
-                "SkylineVice armed window FIFO relative presentation timing for generation {generation}: rate {rate}, interval {interval_us} us, logical basis {logical_hz} Hz"
+                "SkylineVice armed window {} for generation {generation}: rate {rate}, interval {interval_us} us, logical basis {logical_hz} Hz",
+                presenter.pacing_label()
             );
             return Ok(());
         }
@@ -958,6 +959,16 @@ pub(crate) fn create_output(
                 format,
                 timing_stages,
                 vk::Extent2D { width: pixel_width, height: pixel_height },
+                {
+                    use sdl3::sys::video::{SDL_GetCurrentDisplayMode, SDL_GetDisplayForWindow};
+                    // SAFETY: live SDL window on the main thread; the mode pointer is read at once.
+                    unsafe {
+                        SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window.raw()))
+                            .as_ref()
+                            .map(|mode| mode.refresh_rate)
+                            .filter(|hz| *hz > 0.0)
+                    }
+                },
             ).context("create the window presenter (SKYLINEVICE_WINDOW=borderless restores direct presentation)")?);
             output.relative_present_timing = timing_stages;
         } else {

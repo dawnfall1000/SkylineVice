@@ -1,0 +1,4 @@
+va	name	kind	comment
+0B9AAA10	DeferredTiledDepthPrefixEffectRoot_Candidate	data	INFERRED: effect root with selector byte B9AAAF3 consumed by 062F6D30:1503-1558 for ceil(W/8)xceil(H/8) compute; identity not proved
+0B9AAAF3	DeferredTiledDepthPrefixSelector_Candidate	data	INFERRED: technique-selector byte indexing root B9AAA10 word table at 062F6D30:1505
+0AAA23C2	DeferredLightingSingleGroupSelector_Candidate	data	INFERRED: selector byte indexing deferred_lighting 0CC56958 at 062F6D30:1680,1785 for two (1,1,1) dispatches
