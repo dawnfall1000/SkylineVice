@@ -40,8 +40,6 @@ from installers.sched.attach_ps5_row180_geometry import EXPORTS as ROW180_GEOMET
 from installers.sched.attach_ps5_row180_mode2_buffers import EXPORTS as ROW180_MODE2_BUFFERS, install_row180_mode2_buffers
 from installers.sched.attach_ps5_row180_synthesized_buffers import EXPORTS as ROW180_SYNTHESIZED_BUFFERS, install_row180_synthesized_buffers
 from installers.effects.attach_ps5_row180_ped_metadata import EXPORTS as ROW180_PED_METADATA, install_row180_ped_metadata
-from installers.effects.attach_ps5_row180_ped_sampler_readers import EXPORTS as ROW180_PED_SAMPLER_READERS, install_row180_ped_sampler_readers
-from installers.effects.attach_ps5_row180_ped_samplers import EXPORTS as ROW180_PED_SAMPLERS, install_row180_ped_samplers
 from installers.sched.attach_ps5_row180_render_family import EXPORTS as ROW180_RENDER_FAMILY, install_row180_render_family
 from installers.sched.attach_ps5_row180_late_effects import EXPORTS as ROW180_LATE_EFFECTS, install_row180_late_effects
 from installers.sched.attach_ps5_row180_late_im import EXPORTS as ROW180_LATE_IM, install_row180_late_im
@@ -292,7 +290,8 @@ POST_AMPR_DEFAULT_CACHE = pe_sym("streaming_stage_success_continuation")
 POST_AMPR_CAMERA_OWNER = pe_sym("renderer_call_create_initial_context_objects")
 CAMERA_ALLOCATOR_CALL = pe_sym("ArenaCameraAllocatorCall")
 CAMERA_ALLOCATOR_THUNK = pe_sym("ArenaCameraAllocatorThunk")
-CAMERA_CALLBACK_TAIL_THUNK = pe_sym("ArenaCameraCallbackTailThunk")
+# Moved 0x20 past the symbol: the default sampler publication (0E392A58) now occupies the head of the nop padding.
+CAMERA_CALLBACK_TAIL_THUNK = pe_sym("ArenaCameraCallbackTailThunk") + 0x20
 CAMERA_CALLBACK_RETURN = pe_sym("publish_startup_camera_slot_0")
 CAMERA_SLOT_STRIDE = 0x24D
 CAMERA_CONSTANTS = pe_sym("guard_camera_trailing_record_after_six_publications")
@@ -617,7 +616,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW180_DEFAULT_BUFFER + ROW180_BINNING + ROW180_BVH + ROW180_BVH_MARKERS + ROW180_GEOMETRY
         + ROW180_MODE2_BUFFERS + ROW180_SYNTHESIZED_BUFFERS + ROW180_PED_METADATA + ROW180_ARENA_CONSUMERS
         + MODE2_GEOMETRY + GEOMETRY_ROTATION + DEPTH_PYRAMID_COMPANION
-        + ROW180_PED_SAMPLERS + ROW180_PED_SAMPLER_READERS + ROW180_RENDER_FAMILY
+        + ROW180_RENDER_FAMILY
         + ROW180_LATE_EFFECTS + ROW180_LATE_IM + ROW180_INTERN_ALT + ROW180_NEXT4 + ROW180_VEHICLE_EFFECTS + ROW180_ROPE + INDIRECT_LIGHTING
         + tuple(name for group in row180_effect_groups for name in ROW180_EFFECT_EXPORTS[group])
         + DEFERRED_FRAME_TARGETS + DEFERRED_CPU_RECIPES + DEFERRED_TILED + DEFERRED_TILED_CPU
@@ -883,6 +882,31 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "<i", va + iat + 8 * names.index(b"skylinevice_publish_startup_sampler_and_blend") - (POST_DEVICE_SAMPLER_DEFAULT + 6)
     ))
     code += bytes.fromhex("84c07504cd410f0b")
+    # Stock publication of the default sampler ID (0E392A58), kept stock:
+    # the incoming 36-byte key (stores 08543BE9/F4/8F/97 lie in the replaced
+    # state interval, so rebuild it at RBP-0x230), then lock 0E392A20,
+    # interner 0394CFE0, unlock, store (085440C0..085440E6).
+    code += bytes.fromhex(
+        "48c785d0fdffff00010101"      # mov qword [rbp-0x230], 0x01010100
+        "c785d8fdffff01011500"        # mov dword [rbp-0x228], 0x00150101
+        "31c0"                        # xor eax, eax
+        "488985dcfdffff"              # mov [rbp-0x224], rax
+        "488985e4fdffff"              # mov [rbp-0x21c], rax
+        "48b80000000000004041"        # mov rax, 0x4140000000000000
+        "488985ecfdffff"              # mov [rbp-0x214], rax
+        "4c89f7"                      # mov rdi, r14
+    )
+    def _rel_call(target):
+        at = POST_DEVICE_SAMPLER_DEFAULT + len(code)
+        return b"\xe8" + struct.pack("<i", target - (at + 5))
+    code += _rel_call(0x1050 + 0x10000)            # lock 0E392A20
+    code += bytes.fromhex("488dbdd0fdffff")        # lea rdi, [rbp-0x230]
+    code += _rel_call(0x394cfe0 + 0x10000)         # InternSamplerDescription
+    code += bytes.fromhex("4c89f74189c7")          # mov rdi,r14 ; mov r15d,eax
+    code += _rel_call(0x1000 + 0x10000)            # unlock
+    at = POST_DEVICE_SAMPLER_DEFAULT + len(code)
+    code += b"\x44\x89\x3d" + struct.pack("<i", (0x0e392a58 + 0x10000) - (at + 7))
+    code += bytes.fromhex("b0014c89f76641bd0201")  # al=1; rdi=r14; r13w=0x102
     code += b"\xe9" + struct.pack(
         "<i", CPU_DEFAULTS - (POST_DEVICE_SAMPLER_DEFAULT + len(code) + 5)
     )
@@ -4309,10 +4333,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_synthesized_buffers(scene_code, scene_code_rva, export_iat_rva,
                                        app_retarget, read_instructions)
     install_row180_ped_metadata(scene_code, scene_code_rva, export_iat_rva, app_retarget)
-    install_row180_ped_samplers(scene_code, scene_code_rva, export_iat_rva,
-                                app_retarget, read_instructions)
-    install_row180_ped_sampler_readers(scene_code, scene_code_rva, export_iat_rva,
-                                       app_retarget, read_instructions)
     install_row180_render_family(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                  read_instructions)
     install_row180_gpu_scratch(scene_code, scene_code_rva, export_iat_rva, app_retarget,

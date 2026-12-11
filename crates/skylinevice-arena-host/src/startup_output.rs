@@ -246,8 +246,6 @@ mod startup_row180_hair_recipes;
 pub(crate) mod startup_bvh_skinning;
 #[path = "effects/startup_ped_effect_metadata.rs"]
 mod startup_ped_effect_metadata;
-#[path = "effects/startup_ped_samplers.rs"]
-pub(crate) mod startup_ped_samplers;
 #[path = "sched/startup_row180_bvh_callbacks.rs"]
 mod startup_row180_bvh_callbacks;
 #[path = "post/startup_lens_flares.rs"]
