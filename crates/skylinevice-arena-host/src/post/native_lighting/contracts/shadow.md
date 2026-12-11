@@ -6,6 +6,20 @@ execution; do not make a competing shader backend. Use shared `interface.rs` and
 publish exact prepare/record hooks to the integrator. No caster geometry owner,
 RT module, native_post or installer edit belongs here.
 
+## Reveal sampled-index source — closed by t_0847744c
+
+Read `reveal-native-index.md` and `reveal-indices.tsv` before implementing reveal.
+All18 stages use one independent index: BC56297B+218 represents the **C042D08
+sampled primary**, native `SCENE_TARGETS[13]` R32_SFLOAT, not a native table ordinal.
+Original main-view036A611F packs it beside independent BF1A438 at+21C;
+036A6712 publishes544-byte constants. Initial constructor copies unwritten stack
+bytes, not a zero/default image. The exact direct-binding adapter has162 pinned
+same-width edits for44 descriptor fetches/528 samples. Numeric prefix/PPPC reads,
+branches, samplers and both original outputs stay unchanged. Image writer CS280
+and source publication/content/retirement are separate typed dependencies.
+No runtime admission is implied: shadow owns the checked transform; downstream
+parent owns the existing scene13 acquisition/unpublication seam.
+
 ## Allocation / alias / writer / indirect-read identity — closed
 
 P:`02996430:54–107,108–114`, original ELF region in `evidence.json`:
@@ -173,10 +187,11 @@ Barrier/retention obligations for the exact allocations:
    and queue ownership handling; the original label wait is only evidence of
    ordering intent. Do not release at CPU job return/parity flip/label-ready.
 
-The existing fixed-descriptor backend's array rejection and static-sampler
-restrictions are **implementation tasks**, not irrecoverable source frontiers.
-All18 original reveal stages and selected sampler words are in the private
-extraction/reflection; GPU sibling extends the actual owner. Keep an enabled
+The common+218 source is closed in `reveal-native-index.md`; reveal uses its
+checked recorder-private direct binding, **not generic array admission** or the
+CS124 N1 adapter. Original static samplers remain unchanged. All18 original
+stages and their full index census/pins are available; actual transformation,
+reflection and typed native-source preparation remain implementation work. Keep an enabled
 GI/RT branch required, including its scene/material/resource generations and
 completion input. Never replace CS122/124 or a selected RT laser with the raster
 clear/non-RT fallback just to record something.

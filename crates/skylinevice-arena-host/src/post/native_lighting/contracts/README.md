@@ -11,6 +11,22 @@ first. Its supersession of the early lighting notes remains in force. The new
 ELF/stage facts below supersede its **remaining-open selected seams**, including
 one incorrect packer offset and incorrect decompiler-based scalar gates. Do not copy stale offsets from the old shard notes.
 
+## Reveal index closure supplement — t_0847744c
+
+`reveal-native-index.md` is the finished original-ELF/ISA source diagnosis and
+implementation brief for checkpoint7e19b9fd. BC56297B+218 selects **C042D08**, the
+actual existing R32_SFLOAT `SCENE_TARGETS[13]` sampled primary. Its independently
+packed+21C neighbor is BF1A438. Creation copies uninitialized stack data; main-view
+036A611F/036A6712 refresh establishes the actual image-index publication.
+`reveal-indices.tsv`/`reveal-index-census.json` enumerate all18 stages (44 dynamic
+fetches,528 samples), numeric/control paths and162 byte-pinned same-width edits
+for a direct native binding. `reveal-source-evidence.json` pins CPU and content
+producer CS280, and documents the required native lifetime seam.
+`audit_reveal_indices.py` checks the supplied original artifacts without execution.
+This supersedes generic-array sufficiency for reveal, not the separate CS124 N1
+contract. No runtime owner/transform is installed here; original verification.json
+remains the historical t_4864aa68 receipt. New receipt: reveal-verification.json.
+
 ## Findings which change the implementation
 
 * **The first mixed resource word is at light record +0x30, NOT +0x34.** Original
