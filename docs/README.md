@@ -39,6 +39,7 @@ Canonical knowledge synchronization: [2026-12-11 reconciliation matrix, source s
 - [ps5-ampr-memory.md](engine/ps5-ampr-memory.md): AMPR memory producer; the current native libSceAmpr provider (r152) section.
 - [ps5-startup-apr-app-owner.md](engine/ps5-startup-apr-app-owner.md): APR command bank and streaming-memory owner contract.
 - [ps5-world-streaming-evidence.md](engine/ps5-world-streaming-evidence.md): observed world-streaming behaviour of the retail title.
+- [ps5-streamed-texture-assets.md](engine/ps5-streamed-texture-assets.md): streamed world textures: formats that load, reduced mip chains, consumer lookup, logged placeholder textures.
 - [ps5-main-menu-content.md](engine/ps5-main-menu-content.md): main-menu ordered UI layers and movie load.
 - [ps5-r94-ordered-content.md](engine/ps5-r94-ordered-content.md), [ps5-r94-scaleform-cpu-uploads.md](engine/ps5-r94-scaleform-cpu-uploads.md), [ps5-r94b-user-identity-and-prompt.md](engine/ps5-r94b-user-identity-and-prompt.md), [ps5-r99-scaleform-format-catalogue.md](engine/ps5-r99-scaleform-format-catalogue.md): Scaleform content, CPU texture updates, user identity, format catalogue.
 - [ps5-rage-script-engine.md](engine/ps5-rage-script-engine.md): RAGE scripting in the PS5 retail build.

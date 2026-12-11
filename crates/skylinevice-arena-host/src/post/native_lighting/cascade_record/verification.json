@@ -1,0 +1,88 @@
+{
+  "task": "t_4528b905",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "contracts_commit": "9a803cf3da5f139e95663c37db04b06825b94d8e",
+  "implementation_complete": true,
+  "installed": false,
+  "blocked_on": null,
+  "private_backend_compile_blob": null,
+  "temporary_module_registration": true,
+  "module_registration_reverted_before_commit": true,
+  "verification": {
+    "cargo_check_lib_tests_exit": 0,
+    "cargo_test_lib_no_run_exit": 0,
+    "standalone_arguments_test_compile_exit": 0,
+    "standalone_quads_test_compile_exit": 0,
+    "authored_tests": 31,
+    "tests_executed": 0,
+    "gpu_window_title_executed": false,
+    "logs": {
+      "check": "target/shadow-check/reveal-final-check.log",
+      "test_no_run": "target/shadow-check/reveal-final-no-run.log",
+      "library_build": "target/shadow-check/reveal-final-build.log",
+      "static_lowering": "target/shadow-check/reveal-static-lowering.log",
+      "static_validation": "target/shadow-check/reveal-static-validation.json"
+    },
+    "parent_manifest_CPU_total": 54,
+    "standalone_compilation_this_attempt": false,
+    "cargo_build_lib_link_exit": 0,
+    "authored_original18_static_fixture": 1,
+    "parent_manifest_shader_total": 2,
+    "actual_original_shader_transform_lower_count": 18,
+    "spirv_val_vulkan13_passed": 18,
+    "durable_lowering_receipt": "reveal-lowering.tsv",
+    "static_lowering_method": "private non-test artifact conversion program: production transform-prefix code/exact pin table and shared lowerer; no GPU/test execution"
+  },
+  "review": {
+    "independent_cross_family_passes": 2,
+    "first_high_findings_fixed": [
+      "sequential123124 and optional130, paired counts/list",
+      "unscaled mixed-vector radius refinement"
+    ],
+    "second_remaining_findings_fixed": [
+      "retain VkBufferView-owning QuadUpload Arc",
+      "mint monotonic resource-specific output epochs"
+    ],
+    "independent_third_review_after_final_two_fixes": false,
+    "resume_independent_family": "Claude",
+    "resume_findings_addressed": [
+      "retain immutable mounted-TXD lease exception with actual upload family",
+      "join exact ClassifierN1 Access generation/range/image/dimensions/lease",
+      "require produced mutable image tracker range before any command",
+      "remove unproved original-ISA dynamic array admission",
+      "preflight18 slots against final shared indirect API; explicit usage and shared barrier"
+    ],
+    "second_post_resume_fix_approval": false,
+    "final_reveal_review_family": "Reviewer-Claude",
+    "final_reveal_findings_fixed": [
+      "CS124 frame flows through classification/ArgumentsProduced to explicit reveal/source frame check",
+      "sampled source cannot alias storage outputs",
+      "read-only counter prefix alias enforced",
+      "CPU fixtures added for frame/content/binding collision/lease negatives"
+    ]
+  },
+  "source_order": [
+    "range70 unified121/122 capability",
+    "range71 mandatory123",
+    "mandatory124 through checked SelectedPipeline/ClassifierN1 adapter",
+    "selected125or126",
+    "127",
+    "paired128or129",
+    "source-selected130",
+    "18-way reveal requires actual arguments capability, mandatory124 frame and checked direct scene13 source/content dependency"
+  ],
+  "limitations": [
+    "CS124 zero-light numeric publication requires actual existing numeric owner binding from integration",
+    "composite raster and caster geometry not installed/claimed",
+    "cross-family queue transfer unadmitted; same-family complete receipts only",
+    "conservative indirect-capacity bound can refuse4K minimum-limitdevices",
+    "Mainview registration, real world/config/producer wiring and integrated tests/GPU witness remain existing downstream integration/review scope"
+  ],
+  "scope": "post/native_lighting/** only; actual merged GPU owner; temporary mod.rs compile registration reverted",
+  "checkpoint": "All18 checked direct reveal adapter and real scene13 source service joined; supported implementation complete",
+  "gpu_owner_commit": "52b9303656eb5e574832fc35eb213b86e7c16d47",
+  "prior_CS124_dependency_closed": true,
+  "source_closure_commit": "c65dd5cd92f087e4e3fa3f607290d3c33eaf0831",
+  "scene13_service_commit": "11c1175e7d90efe5da05dfb281b978f96aa38a19",
+  "current_handoff": "delivery.md"
+}

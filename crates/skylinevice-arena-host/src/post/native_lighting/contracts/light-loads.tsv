@@ -1,0 +1,19 @@
+family	ordinal	pc	operation	source	field_offset	bytes	vaddr	vdata	indexed	vector_offset	extra_offset
+1	344	00098	buffer_load_dwordx4	C036AA8	0x10	16	22	0	True	False	0
+1	344	00438	buffer_load_dwordx4	C036AA8	0x20	16	22	4	True	False	0
+1	344	00440	buffer_load_dwordx4	C036AA8	0x0	16	22	8	True	False	0
+1	344	00448	buffer_load_dword	C036AA8	0x7c	4	22	56	True	False	0
+1	344	00450	buffer_load_dword	C036AA8	0x44	4	22	24	True	False	0
+1	344	00458	buffer_load_dword	C036AA8	0x3c	4	22	60	True	False	0
+1	344	00460	buffer_load_dwordx3	C036AA8	0x54	12	22	15	True	False	0
+1	344	01020	buffer_load_dwordx4	C036AA8	0x90	16	22	11	True	True	32 * plane
+5	124	01658	buffer_load_dwordx3	C036AA8	0x54	12	74	25	True	False	0
+5	124	01684	buffer_load_dwordx4	C036AA8	0x10	16	74	19	True	False	0
+5	124	0168C	buffer_load_dwordx4	C036AA8	0x0	16	74	23	True	False	0
+5	124	01694	buffer_load_dwordx4	C036AA8	0x20	16	74	15	True	False	0
+5	124	01B60	buffer_load_dwordx2	C036AA8	0x30	8	74	40	True	False	0
+5	124	01EDC	buffer_load_dword	C036AA8	0x44	4	74	33	True	False	0
+5	124	021E4	buffer_load_dword	C036AA8	0x70	4	74	27	True	False	0
+5	124	02378	buffer_load_dword	C036AA8	0x64	4	74	15	True	False	0
+5	273	0006C	buffer_load_dwordx4	C036AA8	0x10	16	6	0	True	False	0
+5	273	000F8	buffer_load_dwordx3	C036AA8	0x0	12	6	1	True	False	0

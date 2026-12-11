@@ -4,7 +4,8 @@ use sv_frame::startup_regular_finish::{FinishDisposition, FinishTarget, RegularP
 use crate::startup_frame_commands::FrameGeneration;
 use crate::startup_frame_end_timing::{TickScale, calculate_worker_interval};
 use crate::startup_worker_context::WORKER_CONTEXT;
-use crate::startup_title_memory::{SampleTitleTick, regular_frame_admitted};
+use crate::startup_title_memory::SampleTitleTick;
+use crate::startup_frame_admission::output_frame_admitted;
 use super::abort_unsubmitted_frame_end;
 use crate::startup_frame_output::PresentResult;
 use crate::startup_frame_pacing::RegularPacing;
@@ -38,8 +39,9 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
     let mut presented_tail = None;
     let mut presented_generation = 0u64;
     match finish_regular_frame(|progress| {
+            // r436: per-frame native marker (regular admitted or alternate output 05308C40).
             ensure!(
-                unsafe { regular_frame_admitted(image) },
+                unsafe { output_frame_admitted(image) },
                 "no regular frame admission"
             );
             let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
@@ -141,6 +143,8 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
             Ok(())
     }) {
         FinishDisposition::Presented => {
+            // r436: the frame this thread began is submitted; its admission marker ends here.
+            crate::startup_frame_admission::finished();
             // Accepted queue work and the title successor cannot be rolled back.
             let (tail, releases) = presented_tail.expect("committed regular present tail");
             // Stock flip: FinishRetailRegularFrameOnPublishedTimingOwner (01A1E599)
@@ -158,6 +162,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
         }
         FinishDisposition::Refused => false,
         FinishDisposition::AbortUnsubmitted => {
+            crate::startup_frame_admission::finished();
             abort_unsubmitted_frame_end();
             false
         }
@@ -177,7 +182,7 @@ unsafe fn finish_no_pair_timing(
     tick: SampleTitleTick,
 ) -> Result<RegularTimingDone> {
     ensure!(
-        unsafe { regular_frame_admitted(image) },
+        unsafe { output_frame_admitted(image) },
         "no regular frame admission"
     );
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
@@ -252,7 +257,7 @@ unsafe fn finish_written_primary(
     write: RegularPrimaryWrite,
 ) -> Result<(RegularPresentReceipt, DeferredReleases, RegularPresentTail)> {
     ensure!(
-        unsafe { regular_frame_admitted(image) },
+        unsafe { output_frame_admitted(image) },
         "no regular frame admission"
     );
     ensure!(

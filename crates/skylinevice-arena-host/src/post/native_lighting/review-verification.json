@@ -1,0 +1,81 @@
+{
+  "task": "t_049e452f",
+  "reviewed_commit": "3521dd4e6bb342e8965a1768cf62d1f1a636a550",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "workspace": "D:\\SkylineVice\\.worktrees\\t_049e452f",
+  "target_directory": "D:\\SkylineVice\\.worktrees\\t_049e452f\\target\\private-review",
+  "utc": "2026-12-11T09:23:41.185009+00:00",
+  "verdict": "changes_required",
+  "implementation_approved": false,
+  "overall_T2_complete": false,
+  "runtime_bridge_installed": false,
+  "cross_family_reviewers": [
+    {
+      "id": "sa-0-25137100",
+      "family": "Claude",
+      "lens": "CPU/numeric/resource/shader ABI"
+    },
+    {
+      "id": "sa-1-2b182d3e",
+      "family": "Claude",
+      "lens": "GPU/shadow/hook completion lifecycle"
+    }
+  ],
+  "actual_verification": {
+    "cargo_check_lib_tests_exit": 0,
+    "cargo_build_lib_link_exit": 0,
+    "cargo_test_no_run_link_exit": 0,
+    "compiler_artifact_test_count": 1,
+    "final_no_run_fresh": false,
+    "git_diff_check_exit": 0,
+    "existing_filters_static_binary_presence": 143,
+    "new_review_filters_static_binary_presence": 6,
+    "test_binary_executed_even_list": false,
+    "tests_executed": false,
+    "original_helpers_or_kernel_executed": false,
+    "GPU_window_audio_title_execution": false,
+    "source_shader_lowering_rerun": false
+  },
+  "artifacts": [
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_049e452f\\target\\private-review\\debug\\skylinevice_arena.dll",
+      "bytes": 72637952,
+      "sha256": "22c9c151d87f46dc3092240d5e5ee6ad9a3887b5171f3b3c73bd517454020e29"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_049e452f\\target\\private-review\\debug\\deps\\skylinevice_arena-73ebbfd6fd09c367.exe",
+      "bytes": 220935680,
+      "sha256": "24958a08878a73c07ee6320efadd79793b1084c53a78e18b502725b93f457f34"
+    }
+  ],
+  "logs": {
+    "final_check": "D:\\SkylineVice\\.worktrees\\t_049e452f\\target\\private-review\\final-check.log",
+    "build": "D:\\SkylineVice\\.worktrees\\t_049e452f\\target\\private-review\\build.log",
+    "final_no_run_json": "D:\\SkylineVice\\.worktrees\\t_049e452f\\target\\private-review\\final-no-run.jsonl",
+    "final_no_run_stderr": "D:\\SkylineVice\\.worktrees\\t_049e452f\\target\\private-review\\final-no-run.log"
+  },
+  "findings": [
+    "R1 source hooks mapped to group anchors and swallow unrelated rows",
+    "R2 missing settings byte+120 legacy body selection",
+    "R3 source-off work and misplaced/reversed classifier admission",
+    "R4 shared-reader closure compares producer manifest with itself, empty null publication",
+    "R5 initialization/classifier path and directional Base/Trinity path/frame joins missing",
+    "R6 external service role/completion presence is not actual GPU read join",
+    "R7 same-frame processing writer/consumer receipt composition missing"
+  ],
+  "followup_tasks": [
+    "t_d4a8fc0f",
+    "t_64710f38"
+  ],
+  "no_irrecoverable_source_loss_established": true,
+  "scope": {
+    "review_source_edits": [
+      "post/native_lighting/integration_tests.rs"
+    ],
+    "production_edits": false,
+    "main_tree_written": false,
+    "legacy_mirror_used": false,
+    "wk_r57_used": false,
+    "forbidden_native_post_geometry_RT_installer_edits": false
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "load_pseudoc_sha256": "41c9945cbd501291abb7cee7616d5ead02d6db467767c2e5b3f323d55997eb0b",
+  "task": "t_2e6d66f8",
+  "kind": "static-contract-map-not-gameplay-witness",
+  "revisions": {
+    "docs": "461e7a9d52db32dce5b44a058eb4abb90e53e462",
+    "runtime": "b8e25a5d46158c36aa9f805bad4f1ebe73f5299b",
+    "geometry": "ed3e0a2bb1c10ab58784cd52752619a491f90b1e",
+    "resources": "f9b7c12db753e3db233788c70b7ee2f6e0ceca93",
+    "save": "61be21abf862faa0c9afb75f0c74ca1739f2d9fb",
+    "rt": "2a62b4f8957dc09d3c870502c7ee6b6a5f2f913d"
+  },
+  "sources": [
+    {
+      "id": "frame",
+      "revision": "runtime",
+      "path": "crates/skylinevice-arena-host/src/prim/native_geometry/mod.rs",
+      "anchors": [
+        "pub(crate) fn submit",
+        "note_skip"
+      ]
+    },
+    {
+      "id": "world-interface",
+      "revision": "geometry",
+      "path": "docs/engine/renderer-world-interface.md",
+      "anchors": [
+        "002EBB00",
+        "002E2040",
+        "generation",
+        "not an observed"
+      ]
+    },
+    {
+      "id": "material",
+      "revision": "geometry",
+      "path": "crates/skylinevice-arena-host/src/prim/native_geometry/material_bind.rs",
+      "anchors": [
+        "const E_PASSES: usize = 0xC78",
+        "PrebuiltScalarStorageRelative",
+        "TLS_TECHNIQUE"
+      ]
+    },
+    {
+      "id": "camera",
+      "revision": "runtime",
+      "path": "crates/skylinevice-arena-host/src/sched/native_mainview/camera.rs",
+      "anchors": [
+        "CameraSnapshot",
+        "publish_tp",
+        "publish_k"
+      ]
+    },
+    {
+      "id": "resources",
+      "revision": "resources",
+      "path": "crates/sv-prim/src/entity_assets.rs",
+      "anchors": [
+        "pub struct EntityAssetResolver",
+        "pub fn resolve_mesh_root",
+        "pub fn resolve_texture"
+      ]
+    },
+    {
+      "id": "stream",
+      "revision": "runtime",
+      "path": "crates/sv-stream-bridge/src/ampr_provider.rs",
+      "anchors": [
+        "pub trait AprFiles",
+        "pub fn back",
+        "pub fn unback"
+      ]
+    },
+    {
+      "id": "upload",
+      "revision": "runtime",
+      "path": "crates/sv-vkcore/src/vk_upload_ring.rs",
+      "anchors": [
+        "flush_for_recording",
+        "UploadQueue",
+        "UploadPoint"
+      ]
+    },
+    {
+      "id": "lifetime",
+      "revision": "runtime",
+      "path": "crates/sv-frame/src/lifetime.rs",
+      "anchors": [
+        "LeaseRegistry",
+        "pub fn retire"
+      ]
+    },
+    {
+      "id": "save-launch",
+      "revision": "save",
+      "path": "tools/boot/run-kyty.ps1",
+      "anchors": [
+        "$PrepareSaveOnly",
+        "SKYLINEVICE_NATIVE_JOBS",
+        "New-SaveLaunch"
+      ]
+    },
+    {
+      "id": "save-preparation",
+      "revision": "save",
+      "path": "tools/boot/prepare_save_launch.py",
+      "anchors": [
+        "def read_story",
+        "def validate_profiles",
+        "prepared"
+      ]
+    },
+    {
+      "id": "bvh4",
+      "revision": "docs",
+      "path": "crates/skylinevice-bvh-convert/src/bvh4_prims.rs",
+      "anchors": [
+        "0x2004_00ff",
+        "i % 64",
+        "i % 256",
+        "slot | attributes<<8"
+      ]
+    },
+    {
+      "id": "bvh8",
+      "revision": "docs",
+      "path": "crates/skylinevice-bvh-convert/src/bvh8_tables.rs",
+      "anchors": [
+        "const HEADER: usize = 0x100",
+        "pub const NODE_STRIDE: usize = 64",
+        "nested_count_6c",
+        "UnsupportedSlotLayout"
+      ]
+    },
+    {
+      "id": "rt-seam",
+      "revision": "rt",
+      "path": "crates/sv-rt/src/startup_rt_build_seam.rs",
+      "anchors": [
+        "pub trait BakedDecoder",
+        "pub struct Raster",
+        "pub struct Row",
+        "pub fn join_batch"
+      ]
+    },
+    {
+      "id": "first-frame",
+      "revision": "docs",
+      "path": "docs/engine/native-renderer-spec/S6b/spec.md",
+      "anchors": [
+        "T0 + T1 + T2",
+        "in-world values may still change"
+      ]
+    },
+    {
+      "id": "architecture-conflict",
+      "revision": "geometry",
+      "path": "docs/engine/world-draw-path/implementation-status.md",
+      "anchors": [
+        "Architecture issue requiring resolution",
+        "prohibit a dummy context"
+      ]
+    }
+  ],
+  "scene": {
+    "id": "SARC0001-first-view",
+    "slot": "SARC0001",
+    "container_bytes": 645008,
+    "sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+    "status": "prepared-not-loaded",
+    "world_coordinates": "unknown",
+    "draws_witnessed": false
+  },
+  "blockers": [
+    "B0",
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "B5",
+    "B6",
+    "B7",
+    "B8"
+  ],
+  "acceptance_status": "runtime acceptance pending",
+  "board_consumers": [
+    "t_b8d40a4a",
+    "t_d86dc2a5",
+    "t_de95c756",
+    "t_e9a2af12"
+  ]
+}

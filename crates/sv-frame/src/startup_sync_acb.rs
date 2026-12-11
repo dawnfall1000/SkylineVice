@@ -67,7 +67,7 @@ pub(super) unsafe fn dispatch_entry(
     if !unsafe { native_labels(image) } || !acb_native() {
         return Ok(0);
     }
-    let f = Frame { spill };
+    let f = Frame { spill, stack_bias: 0 };
     let (ctx, desc_ptr) = unsafe { (f.rdi(), f.rsi()) };
     ensure!(ctx != 0 && desc_ptr != 0, "ACB dispatch encoder without context or description");
     let mut raw = [0u8; DESC_BYTES];

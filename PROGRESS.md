@@ -2,15 +2,14 @@
 
 Format: status header (at most 15 lines), open items, then a dated log, newest first, one entry of at most 6 lines. Long write-ups go to a handoff or a doc and are linked. Evidence that exists only under `target/` is named as such; nothing may live only there (see [AGENTS.md](AGENTS.md)). Older log: [docs/history/progress-until-2026-12-06.md](docs/history/progress-until-2026-12-06.md).
 
-## Status (2026-12-08)
+## Status (2026-12-10)
 
-- **Goal:** the PS5 retail main menu in a visible Windows window through normal title startup, with audible title audio and SDL3 controller input.
-- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/0001..0010`); the switch landed 2026-12-07. Replaced at the engine: renderer and GPU memory, and input. Branch: `main` only; workers use worktrees under `D:/SkylineVice-wt`.
-- **Last good boot:** r188 (unattended, ~41 s from launch): native landing screen, full intro movie with audio, the title's loading screen. Capture `target/r188-shot31.png`.
-- **Current stop:** world loading. The row-180 primary UINT16 three-lane buffer (`06AAD200`, stock map `0133E600`) needs a CPU-writable native backing; being moved into the shared primitive owners (branch `r197/u16lanes`, handoff `target/wk-r197-u16lanes/handoff.md`).
-- **Design in force:** [renderer cut rework](docs/design/renderer-cut-rework.md): phase 1 (universal primitive owners) merged, phase 2 (module migration, deleting callsite arms and global-load fences) running.
-- **Next:** (1) finish phase 2 along the loading path; (2) a draw that samples a streamed texture, pixels verified; (3) the main menu frame, then audio and input confirmation.
-- **How to build, boot, probe:** entry-point table in [AGENTS.md](AGENTS.md#entry-points), boot flow in [docs/howto/boot-howto.md](docs/howto/boot-howto.md).
+- **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
+- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Integration branch `integ/r267` (worktree `D:/SkylineVice-wt/integ`); `main` is behind.
+- **Last boot:** r435b (native jobs on): landing, 450-frame intro movie, loading, world loading, first in-world frames; world render jobs run through the native frame graph (unowned ones skipped), terrain VT warm-up native, G-buffer fill job 74 effects resolved. Stop: UI-only frame callback 05308C40 reading the null renderer context (owner `r436/altout` now merged, unbuilt, unbooted).
+- **Process rule (AGENTS.md Boot gate):** no boot until `tools/census/boundary_coverage.py` shows every game-core -> renderer edge on the path owned. Census at r435b: 2,414 uncovered edges into 274 entries; 17-agent static classification in `docs/engine/boundary-coverage/` (join.tsv: 681 rows; cpu-replay 259, new-owner 187, existing-owner 113, stock-ok 75).
+- **Next:** fold covered-inside/stock-ok into the census tool; group the remaining rows into disjoint worker tasks and dispatch them in one wide batch; integrate with r436; rerun the census; boot once.
+- **Push:** kpc rejects the stored credential (authentication failed); `integ/r267` is local until the user logs in again.
 
 ## Open items
 

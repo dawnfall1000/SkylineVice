@@ -3,6 +3,8 @@
 Extends the `skylinevice_sync_site` installer (attach_ps5_sync_primitives) with
 the rest of the async-compute stream. Every site is a 5-byte `call rel32` into an
 AGC import stub, byte-checked against the retail image; the export is unchanged.
+The 9 AcbWaitRegMem call sites that used to live here are served at the import
+(PLT 08F69000) by attach_ps5_sync_primitives.PLT_ENTRIES (r260).
 All of them replay stock until the native ACB stream is switched on
 (`sv_frame::startup_sync_contexts::acb_native`, see handoff-r23-p3.md).
 
@@ -55,7 +57,6 @@ ACB_SITES = (
     (sym("AcbSitesAcbSitesAnchor58"), "e8cf95c007", K_ACB_JUMP, sym("AcbSitesAcbImportsSite7")),
     (sym("AcbSitesAcbSitesAnchor60"), "e8a83cbf07", K_ACB_COND_EXEC, sym("AcbSitesAcbImportsSite9")),
     (sym("AcbSitesAcbSitesAnchor62"), "e8c93bbf07", K_ACB_JUMP, sym("AcbSitesAcbImportsSite7")),
-    (sym("AcbSitesAcbSitesAnchor64"), "e83ae6ac06", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
     (sym("AcbSitesAcbSitesAnchor66"), "e8119a6f06", K_ACB_DISPATCH_RAW, sym("AcbSitesAcbImportsSite5")),
     (sym("AcbSitesAcbSitesAnchor68"), "e8b3996f06", K_ACB_EVENT, sym("AcbSitesAcbImportsSite2")),
     (sym("AcbSitesAcbSitesAnchor70"), "e86c996f06", K_ACB_ACQUIRE, sym("AcbSitesAcbImportsSite3")),
@@ -98,14 +99,6 @@ ACB_SITES = (
     (sym("AcbSitesAcbSitesAnchor144"), "e8fa713d06", K_ACB_ACQUIRE, sym("AcbSitesAcbImportsSite3")),
     (sym("AcbSitesAcbSitesAnchor146"), "e83d703d06", K_ACB_EVENT, sym("AcbSitesAcbImportsSite2")),
     (sym("AcbSitesAcbSitesAnchor148"), "e8f66f3d06", K_ACB_ACQUIRE, sym("AcbSitesAcbImportsSite3")),
-    (sym("AcbSitesAcbSitesAnchor150"), "e80f65e705", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
-    (sym("AcbSitesAcbSitesAnchor152"), "e83864e705", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
-    (sym("AcbSitesAcbSitesAnchor154"), "e8762ee705", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
-    (sym("AcbSitesAcbSitesAnchor156"), "e8316ee005", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
-    (sym("AcbSitesAcbSitesAnchor158"), "e81315de05", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
-    (sym("AcbSitesAcbSitesAnchor160"), "e846a28a05", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
-    (sym("AcbSitesAcbSitesAnchor162"), "e8fc50ba03", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
-    (sym("AcbSitesAcbSitesAnchor164"), "e84210a502", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
     (sym("AcbSitesAcbSitesAnchor166"), "e85549a400", K_ACB_COND_EXEC, sym("AcbSitesAcbImportsSite9")),
     (sym("AcbSitesAcbSitesAnchor168"), "e87948a400", K_ACB_JUMP, sym("AcbSitesAcbImportsSite7")),
     (sym("AcbSitesAcbSitesAnchor170"), "e8203fa400", K_ACB_SUBMIT, sym("AcbSitesAcbImportsSite8")),

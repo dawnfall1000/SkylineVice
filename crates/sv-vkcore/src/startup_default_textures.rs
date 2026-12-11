@@ -452,7 +452,8 @@ impl Drop for PendingDefaultTextures {
 pub struct DefaultTexture {
     device: Device,
     image: vk::Image,
-    memory: vk::DeviceMemory,
+    // Returned to the shared sub-allocator after the image is destroyed.
+    allocation: Option<crate::vk_memory::MemoryAllocation>,
     view: vk::ImageView,
     range: vk::ImageSubresourceRange,
 }
@@ -520,22 +521,25 @@ impl DefaultTexture {
             let mut resource = Self {
                 device: device.clone(),
                 image,
-                memory: vk::DeviceMemory::null(),
+                allocation: None,
                 view: vk::ImageView::null(),
                 range: view_info.subresource_range,
             };
-            let requirements = device.get_image_memory_requirements(image);
-            let (index, _) =
-                memory_type(memory, requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-            resource.memory = device.allocate_memory(
-                &vk::MemoryAllocateInfo::default()
-                    .allocation_size(requirements.size)
-                    .memory_type_index(index)
-                    .push_next(&mut dedicated),
-                None,
-            )?;
-            device.bind_image_memory(image, resource.memory, 0)?;
+            let tiling = if image_info.tiling == vk::ImageTiling::LINEAR {
+                crate::vk_memory::ResourceTiling::Linear
+            } else {
+                crate::vk_memory::ResourceTiling::Optimal
+            };
+            resource.allocation = Some(crate::vk_memory::allocate_image(
+                device,
+                memory,
+                image,
+                tiling,
+                |requirements| {
+                    memory_type(memory, *requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                        .map(|(index, _)| index)
+                },
+            )?);
             resource.view = device
                 .create_image_view(&view_info.image(image), None)
                 .context("create startup sampled texture view")?;
@@ -563,16 +567,16 @@ impl Drop for DefaultTexture {
         unsafe {
             self.device.destroy_image_view(self.view, None);
             self.device.destroy_image(self.image, None);
-            self.device.free_memory(self.memory, None);
         }
+        drop(self.allocation.take());
     }
 }
 
 struct HostBuffer {
     device: Device,
     handle: vk::Buffer,
-    memory: vk::DeviceMemory,
-    coherent: bool,
+    allocation: Option<crate::vk_memory::MemoryAllocation>,
+    size: u64,
 }
 
 impl HostBuffer {
@@ -593,47 +597,41 @@ impl HostBuffer {
             let mut resource = Self {
                 device: device.clone(),
                 handle,
-                memory: vk::DeviceMemory::null(),
-                coherent: false,
+                allocation: None,
+                size,
             };
-            let requirements = device.get_buffer_memory_requirements(handle);
-            let (index, properties) =
-                memory_type(memory, requirements, vk::MemoryPropertyFlags::HOST_VISIBLE)?;
-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().buffer(handle);
-            resource.memory = device.allocate_memory(
-                &vk::MemoryAllocateInfo::default()
-                    .allocation_size(requirements.size)
-                    .memory_type_index(index)
-                    .push_next(&mut dedicated),
-                None,
-            )?;
-            device.bind_buffer_memory(handle, resource.memory, 0)?;
-            resource.coherent = properties.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
+            resource.allocation = Some(crate::vk_memory::allocate_buffer(
+                device,
+                memory,
+                handle,
+                |requirements| {
+                    memory_type(memory, *requirements, vk::MemoryPropertyFlags::HOST_VISIBLE)
+                        .map(|(index, _)| index)
+                },
+            )?);
             Ok(resource)
         }
     }
 
+    /// Host access through the block's persistent mapping (vk_memory).
     unsafe fn map(&self, write: bool, access: impl FnOnce(*mut u8)) -> Result<()> {
-        let device = &self.device;
+        let allocation = self
+            .allocation
+            .as_ref()
+            .context("default-texture staging buffer has no memory")?;
+        let mapped = allocation
+            .mapped()
+            .context("default-texture staging buffer is not host visible")?;
         unsafe {
-            let mapped =
-                device.map_memory(self.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())?;
-            let range = [vk::MappedMemoryRange::default()
-                .memory(self.memory)
-                .size(vk::WHOLE_SIZE)];
-            let result = (|| {
-                if !write && !self.coherent {
-                    device.invalidate_mapped_memory_ranges(&range)?;
-                }
-                access(mapped.cast());
-                if write && !self.coherent {
-                    device.flush_mapped_memory_ranges(&range)?;
-                }
-                Ok(())
-            })();
-            device.unmap_memory(self.memory);
-            result
+            if !write {
+                allocation.invalidate(&self.device, 0, self.size)?;
+            }
+            access(mapped);
+            if write {
+                allocation.flush(&self.device, 0, self.size)?;
+            }
         }
+        Ok(())
     }
 }
 
@@ -641,8 +639,8 @@ impl Drop for HostBuffer {
     fn drop(&mut self) {
         unsafe {
             self.device.destroy_buffer(self.handle, None);
-            self.device.free_memory(self.memory, None);
         }
+        drop(self.allocation.take());
     }
 }
 
