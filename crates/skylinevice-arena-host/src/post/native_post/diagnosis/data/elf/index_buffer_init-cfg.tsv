@@ -1,0 +1,8 @@
+block	end	successors	instructions
+02992DC0	02992DE7	je:02992E05|not-je:02992DE7	02992DC0 push rbp ; 02992DC1 mov rbp, rsp ; 02992DC4 lea rdi, [rip + 0x72c0398] ; 02992DCB xor esi, esi ; 02992DCD call 0x3948fc0 ; 02992DD2 mov qword ptr [rip + 0x95791c7], rax ; 02992DD9 mov cl, 0xff ; 02992DDB movzx edx, word ptr [rax + 0xcf8] ; 02992DE2 test rdx, rdx ; 02992DE5 je 0x2992e05
+02992DE7	02992DF0	next:02992DF0	02992DE7 mov rsi, qword ptr [rax + 0xc80] ; 02992DEE xor eax, eax
+02992DF0	02992DF9	je:02992E03|not-je:02992DF9	02992DF0 cmp dword ptr [rsi + rax*4], 0xaffd2fc6 ; 02992DF7 je 0x2992e03
+02992DF9	02992E01	jne:02992DF0|not-jne:02992E01	02992DF9 inc rax ; 02992DFC cmp rdx, rax ; 02992DFF jne 0x2992df0
+02992E01	02992E03	jmp:02992E05	02992E01 jmp 0x2992e05
+02992E03	02992E05	next:02992E05	02992E03 mov ecx, eax
+02992E05	02992E83		02992E05 mov edi, 0x212469a4 ; 02992E0A xor esi, esi ; 02992E0C mov byte ptr [rip + 0x7f89308], cl ; 02992E12 call 0x299ade0 ; 02992E17 mov edi, 0x7e6fe9b6 ; 02992E1C mov esi, 3 ; 02992E21 mov word ptr [rip + 0x9579180], ax ; 02992E28 call 0x299ade0 ; 02992E2D mov word ptr [rip + 0x9579176], ax ; 02992E34 sub rsp, 8 ; 02992E38 mov edi, 1 ; 02992E3D mov esi, 4 ; 02992E42 mov edx, 1 ; 02992E47 xor ecx, ecx ; 02992E49 mov r8d, 0x108 ; 02992E4F xor r9d, r9d ; 02992E52 push 0 ; 02992E54 push 0 ; 02992E56 push 0x2d ; 02992E58 call 0x14c9990 ; 02992E5D add rsp, 0x20 ; 02992E61 mov qword ptr [rip + 0x9579148], rax ; 02992E68 mov rax, qword ptr [rax + 0x28] ; 02992E6C mov rax, qword ptr [rax + 0x18] ; 02992E70 sub rax, qword ptr [rip + 0xbdfe329] ; 02992E77 shr rax, 4 ; 02992E7B mov dword ptr [rip + 0xbdd8517], eax ; 02992E81 pop rbp ; 02992E82 ret

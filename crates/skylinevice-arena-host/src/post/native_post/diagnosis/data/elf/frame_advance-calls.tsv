@@ -1,0 +1,2 @@
+site	block	target	preceding_12_instructions_not_a_dataflow_proof
+0626ABD4	0626ABD1	qword ptr [rax + 0x88]	0626AB9B xor byte ptr [rip + 0x74de6ae], 1 ; 0626ABA2 mov rdi, qword ptr [rip + 0x516758f] ; 0626ABA9 sub ecx, eax ; 0626ABAB mov dword ptr [rip + 0x5ca379f], ecx ; 0626ABB1 mov dword ptr [rip + 0x5ca379d], eax ; 0626ABB7 mov al, byte ptr [rip + 0x5ca3980] ; 0626ABBD mov byte ptr [rip + 0x5ca397b], al ; 0626ABC3 test rdi, rdi ; 0626ABC6 je 0x626abda ; 0626ABC8 cmp byte ptr [rip + 0x5167571], 0 ; 0626ABCF jne 0x626abda ; 0626ABD1 mov rax, qword ptr [rdi]

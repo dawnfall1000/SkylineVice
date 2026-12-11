@@ -1,0 +1,6 @@
+block	end	successors	instructions
+03865290	038652AE	jne:038652D2|not-jne:038652AE	03865290 push rbp ; 03865291 mov rbp, rsp ; 03865294 push rbx ; 03865295 push rax ; 03865296 mov ebx, edi ; 03865298 call 0x3865400 ; 0386529D call 0x3865610 ; 038652A2 mov rdi, qword ptr [rip + 0x86a8f27] ; 038652A9 test rdi, rdi ; 038652AC jne 0x38652d2
+038652AE	038652B2	jne:038652B7|not-jne:038652B2	038652AE test bl, bl ; 038652B0 jne 0x38652b7
+038652B2	038652B7	next:038652B7	038652B2 call 0x38652f0
+038652B7	038652D2	jmp:038653A0	038652B7 xor bl, 1 ; 038652BA movzx edi, bl ; 038652BD call 0x3865b70 ; 038652C2 call 0x3865230 ; 038652C7 add rsp, 8 ; 038652CB pop rbx ; 038652CC pop rbp ; 038652CD jmp 0x38653a0
+038652D2	038652E4	jmp:038652AE	038652D2 call 0x39ced50 ; 038652D7 mov qword ptr [rip + 0x86a8eee], 0 ; 038652E2 jmp 0x38652ae

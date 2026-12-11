@@ -1,0 +1,1282 @@
+{
+  "input_sha256": "e2d6d8bb53391c4c4586fd51072db59d0a9f10f4cee0b7931429d1073d7d2ce9",
+  "init_input_sha256": "2cbabb1cee0633ca449482a635dc8c4a902b293a3dcf90f7ca4c1a9a3095e0f1",
+  "effects_decoded": 912,
+  "effects_selected": 11,
+  "links": 879,
+  "semantic_routes": 26409,
+  "blur_configs": 49,
+  "lower_stages": 522,
+  "lower_pass": 341,
+  "spirv_val_pass": 341,
+  "failed_stages": [
+    {
+      "archive_offset": "0x40000",
+      "effect": "BlurFilters",
+      "stage": "PS",
+      "ordinal": "26",
+      "lower": "FAIL wave prepare: unsupported v_cmpx_gt_f32 (Some(VOPC)) at 0x104: 1-26: needs exact Wave64 lane semantics (v_cmpx_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "BlurFilters",
+      "stage": "PS",
+      "ordinal": "27",
+      "lower": "FAIL wave prepare: unsupported v_cmp_neq_f32 (Some(VOPC)) at 0x58: 1-27: needs exact Wave64 lane semantics (v_cmp_neq_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "BlurFilters",
+      "stage": "PS",
+      "ordinal": "30",
+      "lower": "FAIL wave prepare: unsupported v_cmpx_le_i32 (Some(VOPC)) at 0x124: 1-30: needs exact Wave64 lane semantics (v_cmpx_le_i32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "BlurFilters",
+      "stage": "PS",
+      "ordinal": "31",
+      "lower": "FAIL wave prepare: unsupported v_cmpx_gt_f32 (Some(VOPC)) at 0x104: 1-31: needs exact Wave64 lane semantics (v_cmpx_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "EntityMask",
+      "stage": "VS",
+      "ordinal": "272",
+      "lower": "FAIL ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered as a native MeshEXT work"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "EntityMask",
+      "stage": "VS",
+      "ordinal": "273",
+      "lower": "FAIL ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered as a native MeshEXT work"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "EntityMask",
+      "stage": "PS",
+      "ordinal": "402",
+      "lower": "FAIL paired vertex lowering: ngg prepare: unsupported exp (Some(EXP)) at 0x1fc: VGT_SHADER_STAGES_EN 0x82030: non-passthrough NGG creates/compacts primitives via LDS; triangle table load at 0x1b4; lowered "
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "936",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5bc: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "937",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5b0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "938",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x69c: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "939",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x5d8: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "940",
+      "lower": "FAIL ngg prepare: code address s[0:1] is read by buffer_load_dwordx3 at 0x638: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "941",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8c0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "942",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8b4: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "943",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x9a0: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "944",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x8dc: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "postfx_aces",
+      "stage": "CS",
+      "ordinal": "945",
+      "lower": "FAIL ngg prepare: code address s[4:5] is read by buffer_load_dwordx3 at 0x934: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0x40000",
+      "effect": "TemporalAA",
+      "stage": "PS",
+      "ordinal": "6030",
+      "lower": "FAIL io: lowering exp at 0x2fc: unsupported exp (Some(EXP)) at 0x2fc: MRT0/format 7/mask 0x3 packing"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "PS",
+      "ordinal": "11",
+      "lower": "FAIL wave finish: unsupported s_quadmask_b64 (Some(SOP1)) at 0x40: Wave64 partition not proven: numeric read of projected wave-mask word s106"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "VS",
+      "ordinal": "12",
+      "lower": "FAIL memory prepare: 0xec: unsupported: shader reformats V# from load at 0x88: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "VS",
+      "ordinal": "14",
+      "lower": "FAIL memory prepare: 0xec: unsupported: shader reformats V# from load at 0x88: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "PS",
+      "ordinal": "26",
+      "lower": "FAIL ngg prepare: code address s[0:1] is read by buffer_load_dwordx3 at 0x5d8: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "PS",
+      "ordinal": "34",
+      "lower": "FAIL wave finish: unsupported s_quadmask_b64 (Some(SOP1)) at 0x64: Wave64 partition not proven: numeric read of projected wave-mask word s106"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "VS",
+      "ordinal": "19",
+      "lower": "FAIL io: lowering exp at 0x15c: unsupported exp (Some(EXP)) at 0x15c: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "PS",
+      "ordinal": "39",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_f32 (Some(VOPC)) at 0x58: 1-39: needs exact Wave64 lane semantics (v_cmp_eq_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_eq"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "PS",
+      "ordinal": "42",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x48: 1-42: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_eq"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "VS",
+      "ordinal": "28",
+      "lower": "FAIL ngg prepare: unsupported v_mad_f32 (Some(VOP3)) at 0x324: NGG entry register v0 has no proven definition or native vertex equivalent"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "im",
+      "stage": "PS",
+      "ordinal": "75",
+      "lower": "FAIL wave prepare: unsupported v_cmp_lt_f32 (Some(VOPC)) at 0x34: 1-75: needs exact Wave64 lane semantics (v_cmp_lt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_lt"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "322",
+      "lower": "FAIL io: lowering exp at 0x150: unsupported exp (Some(EXP)) at 0x150: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "423",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-423: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "424",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-424: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "323",
+      "lower": "FAIL io: lowering exp at 0x150: unsupported exp (Some(EXP)) at 0x150: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "425",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-425: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "324",
+      "lower": "FAIL io: lowering exp at 0x150: unsupported exp (Some(EXP)) at 0x150: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "426",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-426: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "325",
+      "lower": "FAIL io: lowering exp at 0x150: unsupported exp (Some(EXP)) at 0x150: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "427",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-427: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "428",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x114: 1-428: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "429",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-429: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "430",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb0: 1-430: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "431",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-431: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "432",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-432: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "433",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-433: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "434",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-434: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "435",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-435: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "436",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-436: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "437",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-437: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "438",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-438: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "439",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-439: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "440",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-440: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "441",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-441: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "442",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-442: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "443",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-443: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "444",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-444: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "445",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-445: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "446",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-446: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "447",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-447: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "448",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-448: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "449",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-449: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "450",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-450: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "451",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-451: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "452",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-452: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "453",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-453: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "454",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-454: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "455",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-455: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "456",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-456: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "457",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-457: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "458",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-458: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "459",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-459: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "460",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-460: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "461",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-461: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "462",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-462: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "463",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-463: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "464",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-464: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "465",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-465: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "466",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-466: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "467",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-467: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "468",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-468: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "469",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-469: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "470",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-470: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "471",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-471: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "472",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-472: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "473",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-473: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "474",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-474: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "475",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-475: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "476",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-476: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "477",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-477: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "478",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-478: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "479",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-479: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "480",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-480: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "481",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-481: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "482",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-482: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "483",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-483: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "484",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-484: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "485",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-485: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "486",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-486: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "487",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-487: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "488",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-488: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "489",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-489: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "490",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-490: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "491",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-491: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "492",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-492: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "493",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-493: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "494",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-494: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "495",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-495: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "496",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-496: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "497",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-497: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "498",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-498: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "499",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-499: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "500",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-500: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "501",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-501: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "502",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-502: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "503",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-503: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "504",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-504: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "505",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-505: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "506",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-506: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "507",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-507: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "508",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-508: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "509",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-509: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "510",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-510: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "511",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-511: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "512",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-512: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "513",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-513: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "514",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-514: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "515",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-515: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "516",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-516: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "517",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-517: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "518",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-518: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "519",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-519: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "520",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-520: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "521",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-521: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "522",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-522: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "523",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-523: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "524",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-524: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "525",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-525: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "526",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-526: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "527",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-527: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "528",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-528: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "529",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-529: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "530",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-530: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "531",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-531: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "532",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-532: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "533",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-533: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "534",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-534: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "535",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-535: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "536",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-536: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "537",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-537: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "538",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-538: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "539",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-539: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "540",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-540: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "541",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-541: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "542",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-542: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "543",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-543: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "544",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-544: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "545",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-545: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "546",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-546: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "547",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-547: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "548",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-548: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "549",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-549: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "550",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-550: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "551",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-551: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "552",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-552: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "553",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x120: 1-553: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "554",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x80: 1-554: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "555",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xb8: 1-555: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "556",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0xa8: 1-556: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "557",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-557: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "326",
+      "lower": "FAIL io: lowering exp at 0x2a4: unsupported exp (Some(EXP)) at 0x2a4: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "327",
+      "lower": "FAIL io: lowering exp at 0x2a4: unsupported exp (Some(EXP)) at 0x2a4: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "328",
+      "lower": "FAIL io: lowering exp at 0x2a4: unsupported exp (Some(EXP)) at 0x2a4: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "329",
+      "lower": "FAIL io: lowering exp at 0x2a4: unsupported exp (Some(EXP)) at 0x2a4: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "330",
+      "lower": "FAIL io: lowering exp at 0x2a4: unsupported exp (Some(EXP)) at 0x2a4: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "559",
+      "lower": "FAIL wave prepare: unsupported v_cmp_gt_f32 (Some(VOPC)) at 0x124: 1-559: needs exact Wave64 lane semantics (v_cmp_gt_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "331",
+      "lower": "FAIL io: lowering exp at 0x150: unsupported exp (Some(EXP)) at 0x150: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "560",
+      "lower": "FAIL wave prepare: unsupported v_cmp_ge_f32 (Some(VOPC)) at 0xf0: 1-560: needs exact Wave64 lane semantics (v_cmp_ge_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "561",
+      "lower": "FAIL wave prepare: unsupported v_cmp_ge_f32 (Some(VOPC)) at 0xac: 1-561: needs exact Wave64 lane semantics (v_cmp_ge_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_g"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "562",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x8c: 1-562: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "332",
+      "lower": "FAIL io: lowering exp at 0x150: unsupported exp (Some(EXP)) at 0x150: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "563",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x7c: 1-563: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "VS",
+      "ordinal": "333",
+      "lower": "FAIL io: lowering exp at 0x150: unsupported exp (Some(EXP)) at 0x150: unsupported position sideband, clip/cull distance or primitive connectivity export"
+    },
+    {
+      "archive_offset": "0xe980000",
+      "effect": "postfx_footage",
+      "stage": "PS",
+      "ordinal": "564",
+      "lower": "FAIL wave prepare: unsupported v_cmp_eq_u32 (Some(VOPC)) at 0x9c: 1-564: needs exact Wave64 lane semantics (v_cmp_eq_u32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_e"
+    }
+  ],
+  "not_analyzed_links": 0
+}
