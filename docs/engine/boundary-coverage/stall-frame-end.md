@@ -28,6 +28,21 @@ Status: diagnosis in progress (director). Supersedes the audio hypotheses in
   `084815F0..`, `08ABE6B0..08AC1000` except the observe-only `08ABF0A2` replay,
   `028A8EF0`, `000E7BC0..`) is byte-identical to stock.
 
+## Later reads (r444 = batch 2a + fixes)
+
+- Graph C is global (extent 4074 rows over all schedulers). r444g: the only in-flight row on
+  lane 0 is j3503 = audio command-slot acquire (invoke 06696F70 -> sceKernelWaitSema at
+  06696FEC, owner scheduler = audio CB25F10), state 4; its conflict mask gates the pending
+  frame row 84 (j4010, 0627AED0). r444f: same shape with other holders (0556F100, 055AD5B0).
+- Audio channel 2 (= [CB25F10+0x113C]) at the stall, r444l, three reads over 6 s: cur=1,
+  slot1 pending=0 stamp 0x3375 (drained), slot0 pending=1 stamp 0x3376, epoch frozen at
+  0x3378. r444k (other boot): epoch advanced 0x3241 -> 0x3476 in ~3 s. So the acquire waits on
+  a slot that was already drained, i.e. its semaphore credit went elsewhere.
+- Candidate (unverified): two consumers take the same slot semaphore: the scheduler row
+  06696F90 and the audio update thread 0834F890 (its own wait at 0834F973 on the slot chosen
+  by TLS [fs:0-0x12FC]); a stolen credit leaves the row waiting forever.
+- Mix helper thread (r444i) idle in the worker wait; AJM polling hypothesis withdrawn.
+
 ## Open question
 
 Where the 13 released nodes went between release (`00796190` zero-count collection into
