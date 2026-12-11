@@ -28163,7 +28163,7 @@
   "limits": [
     "Static source contract, not execution or installed hook coverage.",
     "RIP census is decoded original FDE-covered direct references, not proof against arbitrary computed pointers or unframed code.",
-    "Original FDE function bytes are fingerprints. Only separate entry_windows are whole-instruction installation requests.",
+    "Original FDE function bytes are fingerprints. Only hook_requests executable entries are whole-instruction installation requests; fingerprints are not detours.",
     "Native source hashes seal canonical Git blob bytes, not Windows CRLF checkout bytes.",
     "Production map exclusion, coherent owner acquisition and multichannel image seed correction remain engineering dependencies."
   ],
