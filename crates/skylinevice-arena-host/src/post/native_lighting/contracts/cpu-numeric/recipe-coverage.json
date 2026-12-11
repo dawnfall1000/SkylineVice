@@ -1,0 +1,10 @@
+{
+  "original_instructions": 2336,
+  "retained_cfg_sites": 2125,
+  "dropped_sites": 211,
+  "source_edits": 30,
+  "arithmetic_instruction_reordering": false,
+  "original_calls_retained": false,
+  "console_descriptor_inputs": false,
+  "guest_TLS_retained": false
+}
