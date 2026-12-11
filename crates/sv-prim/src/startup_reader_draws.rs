@@ -1414,12 +1414,26 @@ unsafe fn build_draw(
     Ok(draw)
 }
 
+/// What [`compute_descriptors`] resolved for one engine compute dispatch.
+#[derive(Clone, Default)]
+pub struct ComputeBinds {
+    pub writes: Vec<DescriptorWrite>,
+    /// The native binding behind each slot-served descriptor (bind-time contract checks).
+    pub natives: Vec<(SlotKey, u32, NativeBinding)>,
+    /// Element stride of each typed-buffer descriptor whose owner knows it, by planned binding
+    /// (the ctx-inline structured CPU binds of `00933580` / `00936560`: `inline_stride`).
+    pub strides: Vec<(u32, u32)>,
+}
+
 /// Compute counterpart of the slot join in [`draw_primitive_with`]/[`build_draw`] for an engine
-/// compute dispatch (projected decals): every key of the linked compute stage is classified from the
-/// live ctx tables, and the planned descriptor targets receive native buffers. Only buffer-class
-/// descriptors are admitted (storage/uniform buffers and texel buffers); a stock console view, an
-/// unresolved record, a null slot read by the program, or an image/sampler/vertex target is a typed
-/// refusal naming the slot, never a guessed binding.
+/// compute dispatch (`00920B80` scheduled compute items): every key of the linked compute stage is
+/// classified from the live ctx tables, and the planned descriptor targets receive native
+/// resources: storage/uniform buffers (native or the engine's CPU constants, uploaded now), texel
+/// buffers, and sampled/storage images of a native owner. A stock console view, an unresolved
+/// record, a null slot read by the program, a combined sampler without its owner's sampler, or a
+/// vertex target is a typed refusal naming the slot, never a guessed binding. Storage images are
+/// marked `ComputeStorageReadWrite`, sampled ones `ComputeSampled`; [`prepare_compute_images`]
+/// puts them in those layouts on the recording.
 ///
 /// # Safety
 /// `ctx` is the live renderer context of the dispatching thread.
@@ -1428,8 +1442,8 @@ pub unsafe fn compute_descriptors(
     ctx: usize,
     keys: &[SlotKey],
     targets: &[(SlotKey, SlotTarget)],
-) -> Result<Vec<DescriptorWrite>> {
-    let mut writes = Vec::new();
+) -> Result<ComputeBinds> {
+    let mut out = ComputeBinds::default();
     for &key in keys {
         let target = targets
             .iter()
@@ -1447,6 +1461,12 @@ pub unsafe fn compute_descriptors(
         let SlotTarget::Descriptor { set, binding, ty, sampler, shader_offset_ok } = target else {
             bail!("{key:?}: compute dispatch admits descriptor targets only, got {target:?}");
         };
+        if let SlotView::Native(native) = &view {
+            if let Some(stride) = crate::startup_ctx_inline_buffer::inline_stride(native) {
+                out.strides.push((binding, stride));
+            }
+            out.natives.push((key, binding, native.clone()));
+        }
         let resource = match (ty, &view) {
             (_, SlotView::Null) => bail!("{key:?}: null slot read by the lowered program (no null descriptors)"),
             (vk::DescriptorType::UNIFORM_BUFFER | vk::DescriptorType::STORAGE_BUFFER, SlotView::Native(b)) => {
@@ -1465,11 +1485,66 @@ pub unsafe fn compute_descriptors(
                 vk::DescriptorType::UNIFORM_TEXEL_BUFFER | vk::DescriptorType::STORAGE_TEXEL_BUFFER,
                 SlotView::Native(b @ NativeBinding::Buffer { .. }),
             ) => DescriptorResource::Texel(texel_binding(b, ty)?),
+            (
+                vk::DescriptorType::SAMPLED_IMAGE | vk::DescriptorType::COMBINED_IMAGE_SAMPLER | vk::DescriptorType::STORAGE_IMAGE,
+                SlotView::Native(b @ NativeBinding::Image { view: image_view, usage, .. }),
+            ) => {
+                ensure!(*image_view != vk::ImageView::null(), "{key:?}: native image has no view for a compute descriptor");
+                ensure!(
+                    ty != vk::DescriptorType::COMBINED_IMAGE_SAMPLER || sampler != vk::Sampler::null(),
+                    "{key:?}: combined sampler without the owner's sampler"
+                );
+                let storage = ty == vk::DescriptorType::STORAGE_IMAGE;
+                let needed = if storage { vk::ImageUsageFlags::STORAGE } else { vk::ImageUsageFlags::SAMPLED };
+                ensure!(usage.contains(needed), "{key:?}: native image usage {usage:?} lacks {needed:?} for {ty:?}");
+                let layout_use = if storage { ImageUse::ComputeStorageReadWrite } else { ImageUse::ComputeSampled };
+                DescriptorResource::Image { binding: b.clone(), layout_use }
+            }
             (ty, view) => bail!("{key:?}: {view:?} cannot back compute descriptor {ty:?}"),
         };
-        writes.push(DescriptorWrite { set, binding, ty, sampler, resource });
+        out.writes.push(DescriptorWrite { set, binding, ty, sampler, resource });
     }
-    Ok(writes)
+    Ok(out)
+}
+
+/// Layouts and dependencies of the images one compute dispatch reads/writes, on the active
+/// recording, outside any rendering scope. An image bound both sampled and as a storage image in
+/// the same dispatch is used in `GENERAL` throughout (every descriptor of it is rewritten to the
+/// storage use, which `record` maps to `GENERAL`); a storage image no tracked producer wrote is
+/// first taken to `GENERAL` as a write (its prior contents are undefined to the program, as on
+/// first use of a fresh target), then ordered as read/write.
+pub fn prepare_compute_images(rec: &mut Recording<'_>, image: usize, writes: &mut [DescriptorWrite]) -> Result<()> {
+    ensure!(!rec.dynamic_rendering, "compute image layouts inside a rendering scope");
+    let handle = |w: &DescriptorWrite| match &w.resource {
+        DescriptorResource::Image { binding: NativeBinding::Image { image: i, .. }, .. } => Some(*i),
+        _ => None,
+    };
+    let storage_images: Vec<vk::Image> = writes
+        .iter()
+        .filter(|w| matches!(w.resource, DescriptorResource::Image { layout_use: ImageUse::ComputeStorageReadWrite, .. }))
+        .filter_map(handle)
+        .collect();
+    for w in writes.iter_mut() {
+        if let (Some(i), DescriptorResource::Image { layout_use, .. }) = (handle(w), &mut w.resource) {
+            if *layout_use == ImageUse::ComputeSampled && storage_images.contains(&i) {
+                *layout_use = ImageUse::ComputeStorageReadWrite;
+            }
+        }
+    }
+    let mut done: Vec<(vk::Image, ImageUse)> = Vec::new();
+    for w in writes.iter() {
+        let DescriptorResource::Image { binding, layout_use } = &w.resource else { continue };
+        let NativeBinding::Image { image: vk_image, .. } = binding else { bail!("buffer in an image descriptor") };
+        if done.contains(&(*vk_image, *layout_use)) {
+            continue;
+        }
+        if *layout_use == ImageUse::ComputeStorageReadWrite && !chokes::image_tracked(image, *vk_image)? {
+            chokes::use_image(rec, image, binding, ImageUse::ComputeStorageWrite)?;
+        }
+        chokes::use_image(rec, image, binding, *layout_use)?;
+        done.push((*vk_image, *layout_use));
+    }
+    Ok(())
 }
 
 // ------------------------------------------------------------------- copy

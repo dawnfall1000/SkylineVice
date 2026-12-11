@@ -42,6 +42,11 @@ impl Source for Mounted {
     }
 
     fn publish(&self, image: usize, name: &'static str) -> Result<usize> {
+        // Effects whose compute items reach the shared dispatch `00920B80` through inlined stage
+        // compares get zeroed stage shells (`startup_compute_items::STUBBED_EFFECTS`).
+        if crate::startup_compute_items::stub_compute(name) {
+            return retain_effect_stubbed(image, name);
+        }
         retain_effect(image, name, &[])
     }
 }

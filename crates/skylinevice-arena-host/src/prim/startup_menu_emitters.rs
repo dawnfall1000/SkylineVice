@@ -145,9 +145,9 @@ unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
             .map(|s| s.pass.clone())
     });
     let Some(pass) = pass else {
-        // No scoped producer: a projected-decal compute stage (stage shell at ctx+0x10) is served by
-        // its own owner; every other dispatch replays stock.
-        return unsafe { crate::startup_projected_decal_dispatch::dispatch(image, ctx, groups) };
+        // No scoped producer: a native effect stage at ctx+0x10 (decals, triangle clip, hair items,
+        // ...) is served by the generic scheduled compute-item owner; any other stage replays stock.
+        return unsafe { crate::startup_compute_items::dispatch(image, ctx, groups) };
     };
     if !unsafe { compute_pending_state_ok(image, ctx)? } {
         // 00920C63 takes the no-packet return. Do not start a recording.

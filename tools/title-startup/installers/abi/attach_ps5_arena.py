@@ -187,6 +187,7 @@ from installers.prim.attach_ps5_state_registry import SAMPLER_OBSERVER_EXPORTS, 
 from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_BINDS, install_terrain_cpu_binds
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
+from installers.prim.attach_ps5_transient_constants import EXPORTS as TRANSIENT_CONSTANTS, install_transient_constants
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
@@ -689,6 +690,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROTATING_ROWS_CUT  # r422 rotating-row family 01207AB0/012094F0/01209740/01208090/0120ACB0/0249F9E0 entry cuts; append only
         + TERRAIN_VT_CUT  # r425 UpdateTerrainVirtualTextureState 0354A0F0 block cuts (W/F/A/P+C/I+E); append only
         + ALTERNATE_OUTPUT  # r436 S8 FinishRetailAlternateOutputRenderCallback 05308C40 cuts K0..K9 + selection probes; append only
+        + TRANSIENT_CONSTANTS  # t_74ef6494 PublishTransientShaderConstantRecord 00090520 entry cut; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4634,6 +4636,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_seeded_uniform_guards(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_grid_roots(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_menu_emitters(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # t_74ef6494: PublishTransientShaderConstantRecord 00090520 (class-3 constants, owned host copy).
+    install_transient_constants(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p7 state-flush entries 00129BB0/002EC680: after reader_draws, before keyedtarget.
     install_state_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_agc_cells(scene_code, scene_code_rva, app_retarget, read_instructions)

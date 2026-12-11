@@ -477,6 +477,10 @@ mod startup_meshlet_resources;
 mod startup_projected_decals;
 #[path = "vkcore/startup_projected_decal_dispatch.rs"]
 mod startup_projected_decal_dispatch;
+#[path = "vkcore/startup_compute_items.rs"]
+mod startup_compute_items;
+#[path = "prim/startup_transient_constants.rs"]
+mod startup_transient_constants;
 #[path = "abi/startup_mode_two_uniforms_facade.rs"]
 pub(crate) mod startup_mode_two_uniforms;
 #[path = "effects/startup_mode_two_particles.rs"]
