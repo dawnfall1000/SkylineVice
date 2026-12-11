@@ -1,0 +1,14 @@
+name	kind	va	bytes	requirement
+LookupOrRegisterRetailTechniqueGroup	shared-cpu-primitive	00329E30	55415741564155415453	one original-body trampoline under the common registry owner; no caller arms
+BootstrapProfile0	original-call-evidence	0851BF33	e8f8dee0f7	seed F3136C1C; replay CPU operation at existing native device-success seam
+BootstrapProfile1	original-call-evidence	0851BF41	e8eadee0f7	seed 74CE311E; replay after profile0
+BootstrapProfile2Draw	original-call-evidence	0851BF4F	e8dcdee0f7	seed FD37C39E; replay after profile1
+BootstrapProfile3	original-call-evidence	0851BF5D	e8cedee0f7	seed BA24D58E; replay after profile2 and before mode0
+FxdbEffectProfileSample	source-event-evidence	0851FCD6	448b35a323ed05	per-effect event; not a new stock console continuation; native loader callback required
+BillboardParameterBufferMap	global	0D6FF2D8		primary structured-buffer map; synchronized hit/miss and root acquisition
+BillboardParameterBufferDefault	global	0D6FF2C8		default root cell contents, not cell address
+BillboardParameterBufferSemantic	global	0D6FF2D0		u16 semantic; zero disables binding
+BillboardImageMapCount	global	0CC65B38		u32 count; NOT root cell CC65B30
+BillboardImageMapStorage	global	0CC65B40		storage pointer; 0x190-byte groups/0x18-byte entries
+BillboardImageDefaultRoot	global	0CC65B20		second output default root
+BillboardImageSemantic	global	0CC65B58		u16 semantic; independent of primary buffer
