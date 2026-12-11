@@ -199,7 +199,7 @@ the window. Probes never use `int3` or hardware breakpoints.
 Answers "which console service is each guest thread inside right now, since when, and what did it
 call last" when the title stalls and a debugger cannot be used (cdb `-pv` suspends the process;
 svtrace probe files lose their tail on kill). Code: `src/trace/svtraceHle.{h,cpp}` (patch
-`0013-svtrace-hle`); reader: `tools/kyty/trace/svtrace_hle.py`.
+`0014-svtrace-hle`); reader: `tools/kyty/trace/svtrace_hle.py`.
 
 **Enable.** Name the channel; it is never in the default set and not in `all`:
 

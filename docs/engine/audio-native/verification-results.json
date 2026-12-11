@@ -1,0 +1,671 @@
+{
+  "source_commit": "e10dd7bd37232cb0f50cc3cd3837ba457fe19ed1",
+  "task": "t_03397fcb",
+  "platform": "Windows x86_64 MSVC / WASAPI",
+  "overall_parity_certified": false,
+  "status": "PARTIAL_PASS_NOT_ACCEPTED",
+  "clean_build_scope": {
+    "initial_private_empty_trees": true,
+    "final_repairs_incremental": true,
+    "second_clean_checkout_final_revision": false
+  },
+  "rust_workspace_library_suites": {
+    "debug": {
+      "binary_results": 20,
+      "passed": 1273,
+      "failed": 0,
+      "ignored": 41
+    },
+    "release": {
+      "binary_results": 20,
+      "passed": 1273,
+      "failed": 0,
+      "ignored": 41
+    }
+  },
+  "audio_units_each_profile": {
+    "passed": 103,
+    "failed": 0,
+    "ignored": 2,
+    "dummy_and_media_invoked_explicitly": true
+  },
+  "kyty_builds": {
+    "debug_full_aggregate": "PASS",
+    "release_full_aggregate": "PASS",
+    "release_qt_6_10_3_launcher_and_fixtures": "PASS_compile_link_deploy",
+    "qt_offscreen_game_view_runtime": "TIMEOUT_60_seconds",
+    "qt_cheat_runtime": "NOT_ESTABLISHED",
+    "debug_qt": "NOT_RUN"
+  },
+  "ctest": {
+    "debug": {
+      "passed": 67,
+      "failed": 12,
+      "total": 79,
+      "per_test_deadline_seconds": 20,
+      "failures": [
+        {
+          "name": "shader_cfg",
+          "outcome": "Timeout"
+        },
+        {
+          "name": "vdecsw",
+          "outcome": "Failed"
+        },
+        {
+          "name": "common",
+          "outcome": "Failed"
+        },
+        {
+          "name": "kernel_file_system",
+          "outcome": "Failed"
+        },
+        {
+          "name": "user_service",
+          "outcome": "Failed"
+        },
+        {
+          "name": "shader_recompiler_compute",
+          "outcome": "SEGFAULT"
+        },
+        {
+          "name": "graphics_pipeline_rasterization",
+          "outcome": "SEGFAULT"
+        },
+        {
+          "name": "virtual_memory_allocation",
+          "outcome": "Failed"
+        },
+        {
+          "name": "compute_meta_clear_classification",
+          "outcome": "SEGFAULT"
+        },
+        {
+          "name": "texture_cache_image_overlap",
+          "outcome": "SEGFAULT"
+        },
+        {
+          "name": "texture_cache_htile_clear",
+          "outcome": "SEGFAULT"
+        },
+        {
+          "name": "buffer_cache_ranges",
+          "outcome": "SEGFAULT"
+        }
+      ]
+    },
+    "release": {
+      "passed": 73,
+      "failed": 6,
+      "total": 79,
+      "per_test_deadline_seconds": 20,
+      "failures": [
+        {
+          "name": "shader_cfg",
+          "outcome": "Exit code 0xc0000409"
+        },
+        {
+          "name": "vdecsw",
+          "outcome": "Exit code 0xc0000409"
+        },
+        {
+          "name": "common",
+          "outcome": "Failed"
+        },
+        {
+          "name": "kernel_file_system",
+          "outcome": "Exit code 0xc0000409"
+        },
+        {
+          "name": "user_service",
+          "outcome": "Failed"
+        },
+        {
+          "name": "shader_recompiler_compute",
+          "outcome": "Timeout"
+        }
+      ]
+    }
+  },
+  "release_windows_ci_selection": {
+    "passed": 26,
+    "failed": 0,
+    "not_the_full_suite": true
+  },
+  "physical": {
+    "legacy_formats": 8,
+    "representative_rates_hz": [
+      8000,
+      16000,
+      22050,
+      24000,
+      32000,
+      44100,
+      48000,
+      88200,
+      96000,
+      192000,
+      384000
+    ],
+    "legacy_format_rate_cases": 88,
+    "mixed_grains": 33750,
+    "simultaneous_ambisonic_ports": 36,
+    "context_elapsed_seconds": 180.01594,
+    "max_push_ms": 52.876,
+    "underruns": 0,
+    "stalls": 0,
+    "put_failures": 0,
+    "audibility_certified": false,
+    "hotplug_certified": false,
+    "leak_observation": {
+      "private_growth_bytes": -114688,
+      "handle_growth": -3,
+      "bounded_soak_only": true
+    },
+    "route_change_verification": "FAIL_required_reroutes_not_met",
+    "route_change_underruns": 1,
+    "previous_default_restored": true
+  },
+  "media": {
+    "explicit_cases": [
+      "AAC/video MP4",
+      "MP3",
+      "Opus"
+    ],
+    "long_opus_seconds": 180,
+    "long_opus_samples_per_channel": 8640000,
+    "long_opus_audio_frames": 9001,
+    "long_decode_not_realtime_playback": true
+  },
+  "loopback": {
+    "loopback_endpoint": "SPDIF-Schnittstelle (USB SPDIF Adapter)",
+    "recorded_seconds": 35.0,
+    "peak": 3.533108738906776e-08,
+    "rms": 6.9358399024110895e-09,
+    "maximum_997_amplitude": 1.3633165439646185e-08,
+    "control_997_amplitude": 7.924508832501154e-07,
+    "status": "INCONCLUSIVE_BELOW_SIGNAL_FLOOR",
+    "minimum_signal": 1e-05,
+    "signal_certified": false,
+    "acoustic_audibility_certified": false,
+    "title_integration_certified": false,
+    "capture_discontinuities": true
+  },
+  "loopback_acceptance_checks": [
+    {
+      "case": "recorded_unobservable_endpoint",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "case": "synthetic_silence",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "case": "synthetic_noise",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "case": "synthetic_observable_tone",
+      "expected": true,
+      "actual": true
+    }
+  ],
+  "vendor_check": {
+    "pin": "d3e3251",
+    "patches": 13,
+    "status": "PASS"
+  },
+  "remaining": [
+    "Full CTest failures, historical Python suite failures, second final-revision clean checkout not exercised",
+    "Actual title audio/lip-sync/guest shutdown not run; captured renderer coverage gate open",
+    "Physical route verification failed; unplug/replug/controller audio not certified",
+    "Loopback unobservable; physical attenuation/audibility not certified",
+    "Linux/macOS runners and Debug Qt coverage absent",
+    "Protected AGENTS.md audio ownership correction denied; no bypass"
+  ],
+  "followups_routed_to": "t_6fc55c0b",
+  "initial_checkpoint_historical": {
+    "source_commit": "e10dd7bd37232cb0f50cc3cd3837ba457fe19ed1",
+    "task": "t_03397fcb",
+    "platform": "Windows x86_64 MSVC / WASAPI",
+    "overall_parity_certified": false,
+    "rust_test_results": {
+      "test-audio-final-debug.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 103,
+            "failed": 0,
+            "ignored": 2
+          }
+        ],
+        "totals": {
+          "passed": 103,
+          "failed": 0,
+          "ignored": 2
+        }
+      },
+      "test-audio-final-release.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 103,
+            "failed": 0,
+            "ignored": 2
+          }
+        ],
+        "totals": {
+          "passed": 103,
+          "failed": 0,
+          "ignored": 2
+        }
+      },
+      "test-sdl-dummy-final.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          }
+        ],
+        "totals": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      },
+      "test-physical-device-final.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0
+          }
+        ],
+        "totals": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      },
+      "test-avplayer-mp4.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          }
+        ],
+        "totals": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      },
+      "test-avplayer-mp3.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          }
+        ],
+        "totals": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      },
+      "test-avplayer-opus.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          }
+        ],
+        "totals": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      },
+      "test-workspace-debug.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 9,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 8,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "FAILED",
+            "passed": 563,
+            "failed": 5,
+            "ignored": 30
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 2,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 104,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 4,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 14,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 21,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 76,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 11,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 28,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 22,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "FAILED",
+            "passed": 151,
+            "failed": 2,
+            "ignored": 2
+          },
+          {
+            "status": "ok",
+            "passed": 28,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 17,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 172,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 26,
+            "failed": 0,
+            "ignored": 3
+          },
+          {
+            "status": "ok",
+            "passed": 11,
+            "failed": 0,
+            "ignored": 0
+          }
+        ],
+        "totals": {
+          "passed": 1267,
+          "failed": 7,
+          "ignored": 40
+        }
+      },
+      "test-workspace-debug-configured.log": {
+        "binary_results": [
+          {
+            "status": "ok",
+            "passed": 9,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 8,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 2,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 104,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 4,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 14,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 21,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 76,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 11,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 28,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 22,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 153,
+            "failed": 0,
+            "ignored": 2
+          },
+          {
+            "status": "ok",
+            "passed": 28,
+            "failed": 0,
+            "ignored": 0
+          },
+          {
+            "status": "ok",
+            "passed": 17,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 172,
+            "failed": 0,
+            "ignored": 1
+          },
+          {
+            "status": "ok",
+            "passed": 26,
+            "failed": 0,
+            "ignored": 3
+          },
+          {
+            "status": "ok",
+            "passed": 11,
+            "failed": 0,
+            "ignored": 0
+          }
+        ],
+        "totals": {
+          "passed": 706,
+          "failed": 0,
+          "ignored": 10
+        },
+        "arena_binary_aborted": true
+      }
+    },
+    "ctest_windows_release": {
+      "passed": 15,
+      "not_run": [
+        "memory_tracker",
+        "archive_file",
+        "trophy_system",
+        "event_queue_lifetime",
+        "host_input",
+        "save_data_memory",
+        "png_enc",
+        "jpeg_dec",
+        "jpeg_enc",
+        "save_data_dialog",
+        "psml"
+      ]
+    },
+    "physical": {
+      "legacy_formats": 8,
+      "representative_rates_hz": [
+        8000,
+        16000,
+        22050,
+        24000,
+        32000,
+        44100,
+        48000,
+        88200,
+        96000,
+        192000,
+        384000
+      ],
+      "legacy_format_rate_cases": 88,
+      "mixed_grains": 2000,
+      "simultaneous_ambisonic_ports": 36,
+      "context_elapsed_seconds": 10.611064,
+      "max_push_ms": 36.596,
+      "underruns": 0,
+      "stalls": 0,
+      "put_failures": 0,
+      "audibility_certified": false,
+      "hotplug_certified": false
+    },
+    "blockers": [
+      "Retail preboot gate: 2414 uncovered edges / 274 renderer entry points at capture; no title boot performed",
+      "Kyty Release CI fixture link failures (SvTrace::Flush; save data Mount signature)",
+      "Kyty Debug IR::Inst static_assert: 128 <= 120 fails",
+      "Workspace default suite requires local retail symbol/format/shader inputs; borrowed newer symbol sidecar aborts arena tests",
+      "Qt6Config.cmake absent; Linux/macOS runners unavailable",
+      "AGENTS.md stale ownership sentence requires protected-instruction approval"
+    ],
+    "followups_routed_to": "t_6fc55c0b; no new specialist cards created"
+  }
+}

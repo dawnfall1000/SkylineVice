@@ -1,5 +1,7 @@
 # Native audio migration — t_69241f05
 
+> Implementation-phase snapshot. Current architecture: [native PCL / SDL3](README.md). Current executed results and outstanding gates: [QA verification](verification.md). Historical NOT RUN statements below describe that phase, not later QA.
+
 ## Implementation
 
 All **61 audited imports and 122 direct call/jump sites** now route to the native Rust owner. The 24 output imports and 37 AJM/ACM/AvPlayer/Voice imports move together through `attach_ps5_native_audio.py`; the original 24 IAT indices are preserved. Regenerate the plan and use its matching arena DLL and rebuilt Kyty bridge. Stale plans fail the bridge's 61-name preflight; there is no silent fallback.

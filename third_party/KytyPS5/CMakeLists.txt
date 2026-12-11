@@ -1059,3 +1059,26 @@ endif()
 if(KYTY_CLANG_CL)
 	install(FILES "${KYTY_THIRD_PARTY_DIR}/winpthread/bin/libwinpthread-1.dll" DESTINATION .)
 endif()
+
+if(BUILD_TESTING OR KYTY_BUILD_LAUNCHER)
+	# Common assertions flush SvTrace in the emulator. Standalone fixtures and the
+	# launcher have no trace session. The fallback archive satisfies only otherwise-
+	# unresolved sinks; targets containing real svtrace.cpp keep its implementation.
+	# Never link this archive to kyty_emulator or kyty_emulator_core.
+	add_library(kyty_test_no_trace_session STATIC EXCLUDE_FROM_ALL
+		"${KYTY_TESTS_DIR}/NoTraceSession.cpp")
+	get_property(kyty_directory_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+	foreach(kyty_test_target IN LISTS kyty_directory_targets)
+		if(kyty_test_target MATCHES "_tests$")
+			get_target_property(kyty_test_type ${kyty_test_target} TYPE)
+			if(kyty_test_type STREQUAL "EXECUTABLE")
+				target_link_libraries(${kyty_test_target} kyty_test_no_trace_session)
+			endif()
+		endif()
+	endforeach()
+	foreach(kyty_standalone IN ITEMS launcher launcher_game_views_tests launcher_cheat_tests)
+		if(TARGET ${kyty_standalone})
+			target_link_libraries(${kyty_standalone} kyty_test_no_trace_session)
+		endif()
+	endforeach()
+endif()
