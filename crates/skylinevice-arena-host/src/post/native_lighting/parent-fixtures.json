@@ -22,7 +22,30 @@
     "startup_deferred_tiled_vk::tests::tiled_dynamic_source_requires_native_array_detail",
     "startup_deferred_tiled_vk::tests::tiled_array_count_shape_and_overflow",
     "startup_deferred_tiled_vk::tests::tiled_static_sampler_params_admit_only_nearest_linear_ranges",
-    "startup_deferred_tiled_vk::tests::tiled_indirect_span_usage_alignment_and_overflow"
+    "startup_deferred_tiled_vk::tests::tiled_indirect_span_usage_alignment_and_overflow",
+    "native_lighting::shadow_arguments::tests::shadow_argument_layout_25_slots_18_reads_not_padding",
+    "native_lighting::shadow_arguments::tests::shadow_allocation_sizes_and_alias_generations",
+    "native_lighting::shadow_arguments::tests::shadow_invalid_ranges_alignment_usage_overflow_and_overlap",
+    "native_lighting::shadow_arguments::tests::shadow_label_ready_cannot_replace_real_producers",
+    "native_lighting::shadow_arguments::tests::shadow_reclassification_invalidates_previous_arguments_and_lists",
+    "native_lighting::shadow_quads::tests::shadow_ray_radius_uses_unscaled_squared_length_and_preserves_multiply_order",
+    "native_lighting::shadow_quads::tests::shadow_quad_four_numeric_planes_and_64_byte_upload",
+    "native_lighting::shadow_quads::tests::shadow_quad_append_clamp_and_empty",
+    "native_lighting::shadow_quads::tests::shadow_plane_nan_predicate_and_zero_radius_not_faked",
+    "native_lighting::shadow_quads::tests::shadow_source_selected_sincos_policy_and_origin",
+    "native_lighting::cascade_record::tests::shadow_output_publications_are_minted_monotonic_and_resources_are_not_interchangeable",
+    "native_lighting::cascade_record::tests::shadow_classifier_requires_both123124_paired_counts_and_optional130",
+    "native_lighting::cascade_record::tests::shadow_native_owner_recording_is_one_shot_not_reusable_by_old_receipt",
+    "native_lighting::cascade_record::tests::shadow_program_table_pins_every_reveal_and_checkerboard_variant",
+    "native_lighting::cascade_record::tests::shadow_finalizer_selects_slot0_separately_from_selected_slot",
+    "native_lighting::cascade_record::tests::shadow_source_grids_and_counter_aliases_not_32_lanes",
+    "native_lighting::cascade_record::tests::shadow_image_normalized_ranges_reject_creator_sentinels",
+    "native_lighting::cascade_record::tests::shadow_binding_range_and_lease_join_catches_reused_native_address",
+    "native_lighting::cascade_record::tests::shadow_balance_selection_rejects_foreign_mount_selector_and_variation",
+    "native_lighting::cascade_record::tests::shadow_duplicate_resource_paths_require_each_actual_binding_range_and_lease",
+    "native_lighting::cascade_record::tests::shadow_stock_descriptor_arrays_need_index_provenance_not_just_finite_counts",
+    "native_lighting::cascade_record::tests::shadow_tracked_contents_need_every_selected_mip_and_layer_not_a_write_label",
+    "native_lighting::cascade_record::tests::shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role"
   ],
   "gpu": [
     "native_lighting::record::gpu_fixture::selected_laser_prepared_gpu"
@@ -31,7 +54,10 @@
     "#[path=\"contracts/interface.rs\"] pub mod interface;",
     "pub(crate) mod stage_transform;",
     "pub(crate) mod record;",
-    "pub(crate) mod legacy;"
+    "pub(crate) mod legacy;",
+    "pub mod cascade_record;",
+    "pub mod shadow_arguments;",
+    "pub mod shadow_quads;"
   ],
   "worker_tests_run": false,
   "worker_gpu_run": false,

@@ -1,7 +1,7 @@
 # Shadow implementation handoff — t_4528b905
 
 **Implementation phase is blocked, not complete first-world shadow support.**
-Baseline7cefa165 + prerequisite9a803cf3; clean private branch wt/t_4528b905.
+Baseline7cefa165 + prerequisite9a803cf3 + actual GPU owner52b93036; private branch wt/t_4528b905.
 No main tree, legacy mirror, wk-r57, native_post, geometry, RT or installer edit.
 
 ## Implemented code
@@ -50,16 +50,63 @@ issue ArgumentsProduced if124 is omitted. Clear121/122 is a separate earlier
 receipt. CS123's USER2+10 planes and80-byte constants USER2[140]+0 count+4C must
 match the exact Arc<QuadUpload> consumed by PPPC reveal.
 
-**CS124's USER2+B0 original record consumer still needs the GPU sibling's
-checked N1+resource-remap shader transform at record+30.**
-`PreparedCompute::prepare(BalanceCost)` currently returns this named error.
-Because124 is mandatory, the complete argument/reveal chain is presently
-unadmitted, including after raster clear. This is a recoverable shared-GPU
-implementation dependency, not an irrecoverable missing source join. Do not
-remove the refusal, omit124, bind stock console records/heap words, or treat a
-ready label as completion. Resume this card aftert_149907e3 supplies the actual
-checked transformer, and route BalanceCost preparation through it before
-issuing any capability. The original source evidence exists in contracts/.
+**The prior CS124 dependency is now closed against actual GPU owner52b93036.**
+`PreparedCompute::prepare_balance` calls the actual checked SelectedPipeline/
+ClassifierN1 adapter for USER2+B0, verifies its immutable transformed identity,
+frame/scene publication, exact native numeric/remap/count slices,512/12 push
+strides and real descriptor order. It supports nonempty numeric source records
+with present textures OR the proved all-source-textures-absent no-array variant.
+The ordinary original-ISA `prepare(BalanceCost)` still refuses bypasses. Its
+selected list descriptor atUSER2+620 must have the recovered UINT owner hint.
+
+New exact entry (device limits come from the actual shared renderer pool):
+
+```rust
+unsafe PreparedCompute::prepare_balance(
+    frame: interface::FrameIdentity,
+    mounted_publication: NonZeroU64,
+    source_selector: u16,
+    selected: &Arc<record::SelectedPipeline>,
+    classifier: &record::n1::ClassifierN1,
+    groups: [u32;3], packet: BindingPacket,
+) -> Result<PreparedCompute>
+```
+
+Prepare sorted LightUploads and source texture0 Access snapshots via the sibling
+`ClassifierN1::upload`; build/cache its SelectedPipeline using the exact finite
+texture count (empty map ONLY when all source texture0 identities are absent).
+Use actual reflected descriptors/push_layout, not hardcoded binding numbers.
+Each array element has a separate corresponding InputUse at the array path.
+Mutable textures require actual native image/view/format, range, whole dimensions/
+extent, content generation, lease and WrittenDependency matching the ClassifierN1
+Access. The whole recorded batch preflights produced tracker state for EVERY
+selected mip/layer: a receipt cannot seed a layout or justify UNDEFINED discard.
+Immutable mounted TXD elements use `MountedSample::from_classifier_access(frame,
+&Access)`; it captures the real upload graphics family and retains the actual
+source snapshot. Only the existing sampled-role/SAMPLED-usage compute-read owner
+bypasses the mutable tracker, with no fabricated frame-write receipt. Foreign
+families/writable mounted use are refused.
+
+**A new source diagnosis is required before complete reveal admission.**
+Independent review found the original brief closed argument/storage outputs but
+not all native sampled-index producer inputs. Personally checked original CS137
+PC2CA0 and CS138 PC1A44 load common-constant+218 into s22, shift it by5, then fetch
+an image descriptor through USER0+10. BC56297B binds engine bufferB9AAE60; its
+actual represented image producer/refresh is not closed. See
+[`reveal-index-frontier.md`](reveal-index-frontier.md) for precise original PCs,
+shader SHA256s, CPU binding and constructor evidence and exact resume input.
+This is NOT an irrecoverable-source claim. The worker's finished diagnosis is
+incomplete; no dense native table/index mapping is invented to hide that fact.
+
+`PreparedCompute::prepare` now explicitly refuses original dynamic descriptors
+BEFORE its binding callback/pipeline creation. There is NO unsafe array admission
+escape hatch: a finite SampledArrayProof count/order alone is not index provenance.
+The18-way reveal recorder and checked argument consumers remain implemented, but
+complete reveal stays unadmitted pending that new source-pinned producer adapter.
+The CS124 N1 adapter does not solve this different common-constant+218 input.
+The zero-light/no-current-numeric publication also remains a named sibling API
+frontier until the actual existing numeric owner binding is supplied; no dummy
+allocation, ready label, omitted stage or gate-off fallback is manufactured.
 
 Composite raster/caster geometry and actual mainview installation are NOT
 claimed here. EnabledGI/RT data must arrive as complete actual reflected native
@@ -91,7 +138,7 @@ only temporarily for compilation and are reverted before this handoff commit.
 4. Prepare all selected stages/resources before commands. `PreparedInitialization`
    is recorded at its original range70 point. Later `PreparedClassification`
    consumes its real receipt and source ClassificationSelection. CS123/124 are
-   mandatory; the current124 frontier must first be implemented by the GPU owner.
+   mandatory;124 now uses prepare_balance. Full reveal still needs the new index producer join.
 5. `PreparedReveal` consumes the exact ArgumentsProduced owner and same quad
    upload. The two output revisions come from `next_output_publication` and
    cannot equal old inputs or each other. `PreparedDirectional` independently
@@ -116,14 +163,16 @@ admitted; this is the source scalar/storage-buffer ABI.
 
 ## Verification and parent-executable tests
 
-18 authored CPU contract regressions: layouts/capacity/aliases, invalid ranges,
+23 authored CPU contract regressions: layouts/capacity/aliases, invalid ranges,
 source order and mandatory124, paired counts/list and optional130, one-shot
 allocation, non-power-of-two radius/FMA ordering, camera origin,350 clamp,
 PPPC/checkerboard/list stores, finalizer source-slot/mip, immutable lease joins,
-and monotonic/resource-specific output publications. **None was executed.**
+monotonic/resource-specific output publications, exact CS124 selections, per-element
+access coverage, original array provenance refusal, immutable texture snapshots
+and complete tracked mip/layer content. **None was executed.**
 
-Compiled with temporary module registration and the actual GPU sibling's shared
-backend snapshot git blob50dcaef5faf6b32e83663b61d6c04908aa1090fc:
+Compiled with temporary module registration and the actual merged GPU sibling
+commit52b9303656eb5e574832fc35eb213b86e7c16d47 (not an old copied backend):
 
 ```sh
 CARGO_TARGET_DIR=D:/SkylineVice/.worktrees/t_4528b905/target/build \
@@ -138,9 +187,14 @@ rustc --edition 2024 --test -D warnings \
   -o target/shadow-check/shadow_quads.exe
 ```
 
-Run the commands from the worktree root. All returned0. Logs: private target/shadow-check/deliverable-{check,no-run}.log.
-An intermediate copied sibling backend snapshot failed at undefinedlive; the
-sibling fixed it and the final current snapshot above compiled and linked.
+Run commands from the worktree root. Library/tests check and host unit-executable
+--no-run link both return0. Latest receipts are in verification.json and private
+target/shadow-check/{final-resume-check,final-resume-no-run}.log. The two standalone rustc
+commands were performed in the prior attempt; they are not claimed rerun here.
+Existing unused/dead-code/FFI and Windows linker-runtime warnings remain.
+Final shared indirect recording takes explicitSTORAGE_BUFFER|INDIRECT_BUFFER
+usage, validates all18 exact ranges before any command and owns the precise
+argument-write→DRAW_INDIRECT read barrier/leases; no duplicate private backend.
 No tests, title, GPU/window, validation layer or boot was run.
 
 After module registration, **the parent** executes:
@@ -151,9 +205,22 @@ cargo test -p skylinevice-arena-host --lib native_lighting::shadow_quads::
 cargo test -p skylinevice-arena-host --lib native_lighting::cascade_record::
 ```
 
-Assert all18 authored tests actually run and pass across these namespaces;
+Assert all23 authored tests actually run and pass across these namespaces;
 a zero-match Cargo filter is not verification. These are CPU-only test namespaces,
 not a title/world or Vulkan parity fixture.
 The parent must also exercise actual selected shaders/resources/queue completion
 under validation before admitting first-world shadow. Compilation is not that
-execution and the CS124 frontier prevents claiming the complete path today.
+execution, and the new reveal sampled-index frontier prevents claiming the
+complete path today. Independent Claude review found that frontier plus lifetime
+issues; fixes were compiled, but no second post-fix approval is claimed.
+
+The shared parent-fixtures.json now includes all23 exact shadow names alongside
+23 GPU-sibling CPU fixtures. Parent-only exact-run command, after registration:
+
+```powershell
+& .\crates\skylinevice-arena-host\src\post\native_lighting\run-parent-fixtures.ps1 `
+    -TargetDirectory <private-worktree>\target\build
+```
+
+The existing runner requires exactly one passed test per filter; zero-match
+filters cannot silently pass. No tests/GPU/window/title were executed by this card.

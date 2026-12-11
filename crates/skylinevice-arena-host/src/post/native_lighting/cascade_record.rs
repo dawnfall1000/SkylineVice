@@ -681,6 +681,58 @@ impl ImageInput {
     }
 }
 
+/// Immutable mounted texture publication. This preserves the existing upload
+/// owner's exception: its already-uploaded layout is not initialized again by
+/// the mutable target tracker and needs no fabricated frame-write receipt.
+/// Construction captures the actual graphics upload family, not a caller label.
+#[derive(Clone)]
+pub struct MountedSample {
+    access: super::record::Access,
+    queue_family: u32,
+}
+impl MountedSample {
+    pub(crate) fn from_classifier_access(
+        frame: super::interface::FrameIdentity,
+        access: &super::record::Access,
+    ) -> Result<Self> {
+        access.validate(frame)?;
+        validate_mounted_access(access)?;
+        let pool = crate::vk_device::lock_renderer_pool()?;
+        let family = pool
+            .as_ref()
+            .context("mounted sample renderer absent")?
+            .family;
+        Ok(Self {
+            access: access.clone(),
+            queue_family: family,
+        })
+    }
+    fn lease(&self) -> &Lease {
+        match &self.access {
+            super::record::Access::Image {
+                binding: startup_reader_chokes::NativeBinding::Image { lease, .. },
+                ..
+            } => lease,
+            _ => unreachable!("checked mounted sampled image"),
+        }
+    }
+}
+fn validate_mounted_access(access: &super::record::Access) -> Result<()> {
+    use startup_reader_chokes::NativeBinding;
+    ensure!(
+        matches!(access, super::record::Access::Image {
+        binding: NativeBinding::Image { owner, role: startup_reader_chokes::ImageRole::Sampled, usage, .. },
+        stage, access, layout, reads_old: true, ..
+    } if *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER
+        && *usage == vk::ImageUsageFlags::SAMPLED
+        && *stage == vk::PipelineStageFlags2::COMPUTE_SHADER
+        && *access == vk::AccessFlags2::SHADER_SAMPLED_READ
+        && *layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+        "shadow mounted sample must be a real immutable mounted-TXD compute read"
+    );
+    Ok(())
+}
+
 /// Full source-selected bindings including constants/camera and helper sampler.
 /// Every reflected *resource* (including array elements) has a corresponding
 /// access here. The common backend retains samplers/descriptor pools too.
@@ -701,6 +753,10 @@ pub enum InputUse {
         storage: bool,
         write: bool,
     },
+    MountedSample {
+        path: ResourcePath,
+        sample: MountedSample,
+    },
     Ring {
         path: ResourcePath,
         slice: RingSlice,
@@ -715,6 +771,7 @@ impl InputUse {
         match self {
             Self::Buffer { path, .. }
             | Self::Image { path, .. }
+            | Self::MountedSample { path, .. }
             | Self::Ring { path, .. }
             | Self::Planes { path, .. } => path,
         }
@@ -767,7 +824,7 @@ impl PreparedCompute {
     ) -> Result<Self> {
         ensure!(
             program != ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
-            "CS124 requires the GPU sibling's checked +30 N1/remap transform at USER2+B0; stock console-record ABI is not admitted"
+            "CS124 must use prepare_balance with the checked SelectedPipeline and source-derived ClassifierN1; stock console-record ABI is not admitted"
         );
         let spec = program.spec()?;
         let effect = db
@@ -842,6 +899,7 @@ impl PreparedCompute {
             !groups.contains(&0),
             "selected shadow dispatch grid is empty; not a recorded output"
         );
+        require_original_stage_without_arrays(&lowered)?;
         let packet = make(&lowered)?;
         validate_packet(&packet)?;
         let pipeline = TiledPipeline::build_with_features(
@@ -874,9 +932,227 @@ impl PreparedCompute {
             indirect_limits,
         })
     }
+    /// Prepare mandatory CS124 through the GPU sibling's source-pinned N1
+    /// transform. The ordinary original-ISA preparation above deliberately cannot
+    /// construct this pass. Build/cache `selected` with the actual unique texture
+    /// count (or the proved all-source-absent no-array variant), using the existing
+    /// SelectedPipeline owner; never run console records through the stock code.
+    ///
+    /// `packet.uses` must describe EVERY actual bound array element separately,
+    /// with its exact ImageInput and real WrittenDependency, plus the immutable
+    /// numeric/remap/count RingSlice publications and all other reflected inputs.
+    /// Duplicate ResourcePaths for finite sampled-array elements are intentional.
+    ///
+    /// # Safety
+    /// The selected pipeline, frame, sorted numeric upload, immutable classifier
+    /// proof and resource snapshots belong to this same source invocation. Ring
+    /// bytes are frozen
+    /// through completion; supplied view facts are coherent native-owner snapshots.
+    pub(crate) unsafe fn prepare_balance(
+        frame: super::interface::FrameIdentity,
+        mounted_publication: NonZeroU64,
+        source_selector: u16,
+        selected: &Arc<super::record::SelectedPipeline>,
+        classifier: &super::record::n1::ClassifierN1,
+        groups: [u32; 3],
+        packet: BindingPacket,
+    ) -> Result<Self> {
+        validate_balance_selection(&selected.selection, mounted_publication, source_selector)?;
+        ensure!(
+            !groups.contains(&0),
+            "selected CS124 grid is empty; not a recorded output"
+        );
+        ensure!(
+            selected.numeric_identity.len() == 1
+                && selected.numeric_identity[0].source == selected.selection.stages[0],
+            "CS124 selected source differs from its immutable transformed identity"
+        );
+        validate_packet(&packet)?;
+        let list = selected
+            .descriptors(0)
+            .iter()
+            .find(|d| d.source == ResourcePath::user(2, 0x620))
+            .context("CS124 classifier list reflection missing")?;
+        ensure!(
+            matches!(
+                list.kind,
+                DescKind::StorageBuffer
+                    | DescKind::TexelBuffer {
+                        comp: Comp::Uint,
+                        ..
+                    }
+            ),
+            "CS124 list requires the recovered UINT owner hint, not Float bit conversion"
+        );
+        let mut proofs = Vec::new();
+        if !classifier.textures.is_empty() {
+            let array = selected
+                .descriptors(0)
+                .iter()
+                .find(|d| {
+                    matches!(
+                        d.detail,
+                        sv_shader::BindingDetail::RuntimeSampledImageArray { .. }
+                    )
+                })
+                .context("CS124 selected native sampled array missing")?;
+            for texture in &classifier.textures {
+                ensure!(
+                    packet
+                        .uses
+                        .iter()
+                        .filter(|usage| usage.path() == &array.source
+                            && classifier_texture_matches(usage, texture))
+                        .count()
+                        == 1,
+                    "CS124 array image does not have its exact source generation/range/dimensions/lease access"
+                );
+            }
+            proofs.push(classifier.array_proof(array.binding));
+        }
+        // This verifies the actual transformed variant, frame/scene publication,
+        // numeric512/remap12 push strides and bindings, ordered real textures and
+        // immutable count. It rejects a no-array variant for present source data.
+        let bound = unsafe {
+            selected.prepare_bindings(
+                frame,
+                &[StageBindings {
+                    bindings: &packet.bindings,
+                    push: &packet.push,
+                }],
+                &proofs,
+                Some(classifier),
+            )
+        }?;
+        let pool = crate::vk_device::lock_renderer_pool()?;
+        let pool = pool.as_ref().context("CS124 renderer disappeared")?;
+        let indirect_limits = unsafe {
+            pool.owner
+                .instance
+                .get_physical_device_properties(pool.physical)
+        }
+        .limits
+        .max_compute_work_group_count;
+        Ok(Self {
+            program: ShadowProgram::Classifier(ClassifierKernel::BalanceCost),
+            bound,
+            uses: packet.uses,
+            bindings: packet.bindings,
+            groups,
+            mounted_publication,
+            indirect_limits,
+        })
+    }
+
     pub fn program(&self) -> ShadowProgram {
         self.program
     }
+}
+
+fn require_original_stage_without_arrays(lowered: &Lowered) -> Result<()> {
+    require_original_descriptors_without_arrays(&lowered.descriptors)
+}
+fn require_original_descriptors_without_arrays(
+    descriptors: &[sv_shader::Descriptor],
+) -> Result<()> {
+    ensure!(
+        !descriptors.iter().any(|d| d.source.dynamic
+            || matches!(
+                d.detail,
+                sv_shader::BindingDetail::RuntimeSampledImageArray { .. }
+                    | sv_shader::BindingDetail::RuntimeSampledImageCount { .. }
+            )),
+        "original shadow ISA dynamic descriptor index has no checked native producer/ordinal transform; USER[0][0x10] sampled-bank count/order proof alone is not index provenance (CS137..154 reveal frontier)"
+    );
+    Ok(())
+}
+
+fn classifier_texture_matches(usage: &InputUse, source: &super::record::Access) -> bool {
+    use super::record::Access;
+    use startup_reader_chokes::NativeBinding;
+    let Access::Image {
+        publication,
+        binding:
+            NativeBinding::Image {
+                owner,
+                image,
+                view,
+                format,
+                usage: image_usage,
+                range,
+                extent,
+                lease,
+                ..
+            },
+        dimensions,
+        ..
+    } = source
+    else {
+        return false;
+    };
+    if *owner == crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER {
+        let InputUse::MountedSample { sample, .. } = usage else {
+            return false;
+        };
+        let Access::Image {
+            publication: actual,
+            binding:
+                NativeBinding::Image {
+                    owner: o,
+                    image: i,
+                    view: v,
+                    format: f,
+                    usage: u,
+                    range: r,
+                    extent: e,
+                    lease: l,
+                    ..
+                },
+            dimensions: d,
+            ..
+        } = &sample.access
+        else {
+            return false;
+        };
+        return validate_mounted_access(&sample.access).is_ok()
+            && actual == publication
+            && o == owner
+            && i == image
+            && v == view
+            && f == format
+            && u == image_usage
+            && same_range(*r, *range)
+            && e == extent
+            && d == dimensions
+            && Arc::ptr_eq(l, lease);
+    }
+    matches!(usage, InputUse::Image { image: actual, storage: false, write: false,
+        dependency: Some(_), .. }
+        if actual.publication.get() == publication.generation
+            && actual.image == *image && actual.view == *view && actual.format == *format
+            && actual.usage == *image_usage && same_range(actual.range, *range)
+            && [actual.total_mips, actual.total_layers] == *dimensions
+            && actual.backing_extent == [extent.width, extent.height]
+            && Arc::ptr_eq(&actual.lease, lease))
+}
+
+fn validate_balance_selection(
+    selection: &super::interface::SelectedPass,
+    mounted_publication: NonZeroU64,
+    source_selector: u16,
+) -> Result<()> {
+    let spec = ShadowProgram::Classifier(ClassifierKernel::BalanceCost).spec()?;
+    ensure!(
+        selection.effect == "cascadeshadows_classify"
+            && selection.mounted_publication == mounted_publication.get()
+            && selection.selector == source_selector
+            && selection.variation == spec.variation
+            && selection.stages.len() == 1
+            && selection.stages[0].family == 5
+            && selection.stages[0].ordinal == 124,
+        "CS124 source selection/effect/mount/variation differs from the checked classifier"
+    );
+    Ok(())
 }
 
 fn validate_packet(packet: &BindingPacket) -> Result<()> {
@@ -980,6 +1256,37 @@ fn validate_one(binding: &Binding, usage: &InputUse) -> Result<()> {
             ensure!(
                 dependency.is_some(),
                 "shadow image input/output has no real initialization/producer dependency"
+            );
+        }
+        (
+            InputUse::MountedSample { sample, .. },
+            Resource::Image {
+                info,
+                format,
+                storage: false,
+                ..
+            },
+        ) => {
+            validate_mounted_access(&sample.access)?;
+            let super::record::Access::Image {
+                binding:
+                    startup_reader_chokes::NativeBinding::Image {
+                        view,
+                        format: f,
+                        lease,
+                        ..
+                    },
+                ..
+            } = &sample.access
+            else {
+                bail!("invalid mounted sample")
+            };
+            ensure!(
+                *view == info.image_view
+                    && *f == format
+                    && info.image_layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+                    && Arc::ptr_eq(lease, &binding.lease),
+                "mounted texture binding is not its immutable upload lease/view/layout"
             );
         }
         (InputUse::Ring { slice, .. }, Resource::Buffer(info)) => {
@@ -1093,7 +1400,13 @@ impl PreparedInitialization {
         );
         self.pass.bound.validate_recording(rec, false)?;
         self.pass.bound.validate_grid(self.pass.groups)?;
-        preflight_dependencies(rec, &self.pass.uses, Some(&self.owner), queue_family)?;
+        preflight_dependencies(
+            rec,
+            image_base,
+            &self.pass.uses,
+            Some(&self.owner),
+            queue_family,
+        )?;
         (rec.retain)(self.owner.clone())?;
         retain_inputs(rec, &self.pass)?;
         self.owner.recording.claim(0, 1)?;
@@ -1237,7 +1550,7 @@ impl PreparedClassification {
         for p in &self.passes {
             p.bound.validate_recording(rec, false)?;
             p.bound.validate_grid(p.groups)?;
-            preflight_dependencies(rec, &p.uses, Some(&self.owner), queue_family)?;
+            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
         }
         (rec.retain)(self.owner.clone())?;
         (rec.retain)(self.quads.clone())?;
@@ -1468,10 +1781,20 @@ impl PreparedReveal {
             queue_family,
             WrittenResource::Buffer(self.owner.arguments.handle().as_raw()),
         )?;
-        for p in &self.passes {
-            p.bound.validate_recording(rec, false)?;
-            p.bound.validate_grid(p.groups)?;
-            preflight_dependencies(rec, &p.uses, Some(&self.owner), queue_family)?;
+        let argument_slice = crate::startup_reader_draws::BufferSlice {
+            buffer: self.owner.arguments.handle(),
+            offset: self.owner.arguments.span.offset,
+            range: self.owner.arguments.span.bytes,
+            lease: self.owner.arguments.clone(),
+        };
+        let argument_usage =
+            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER;
+        for (i, p) in self.passes.iter().enumerate() {
+            let slot = RevealSlot::new(i as u32)?;
+            self.owner.arguments.span.indirect_offset(slot)?;
+            p.bound
+                .validate_indirect(rec, &argument_slice, argument_usage, slot.offset())?;
+            preflight_dependencies(rec, image_base, &p.uses, Some(&self.owner), queue_family)?;
         }
         (rec.retain)(self.owner.clone())?;
         if let Some(upload) = &self.plane_upload {
@@ -1484,32 +1807,17 @@ impl PreparedReveal {
         for (i, p) in self.passes.iter().enumerate() {
             transition_inputs(rec, image_base, &p.uses)?;
             let slot = RevealSlot::new(i as u32)?;
-            let absolute = self.owner.arguments.span.indirect_offset(slot)?;
-            // Shader-write -> DRAW_INDIRECT/INDIRECT_COMMAND_READ is distinct
-            // from list/counter -> COMPUTE storage-read dependencies.
-            let barrier = vk::BufferMemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
-                .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
-                .dst_stage_mask(vk::PipelineStageFlags2::DRAW_INDIRECT)
-                .dst_access_mask(vk::AccessFlags2::INDIRECT_COMMAND_READ)
-                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .buffer(self.owner.arguments.handle())
-                .offset(absolute)
-                .size(12);
+            // The shared prepared owner retains both descriptor and argument
+            // leases and emits the precise COMPUTE storage-write -> DRAW_INDIRECT
+            // read dependency for this12-byte slot before the actual command.
             unsafe {
-                rec.device.cmd_pipeline_barrier2(
-                    rec.command,
-                    &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+                p.bound.dispatch_indirect(
+                    rec,
+                    argument_slice.clone(),
+                    argument_usage,
+                    slot.offset(),
                 )
-            };
-            let slice = crate::startup_reader_draws::BufferSlice {
-                buffer: self.owner.arguments.handle(),
-                offset: self.owner.arguments.span.offset,
-                range: self.owner.arguments.span.bytes,
-                lease: self.owner.arguments.clone(),
-            };
-            unsafe { p.bound.dispatch_indirect(rec, slice, slot.offset()) }?;
+            }?;
         }
         let mut primary = self.primary;
         primary.publication = self.output_publications[0].0;
@@ -1624,7 +1932,7 @@ impl PreparedDirectional {
         require_recording(rec)?;
         self.pass.bound.validate_recording(rec, false)?;
         self.pass.bound.validate_grid(self.pass.groups)?;
-        preflight_dependencies(rec, &self.pass.uses, None, queue_family)?;
+        preflight_dependencies(rec, image_base, &self.pass.uses, None, queue_family)?;
         retain_inputs(rec, &self.pass)?;
         transition_inputs(rec, image_base, &self.pass.uses)?;
         unsafe { self.pass.bound.dispatch(rec, self.pass.groups) }?;
@@ -1717,7 +2025,7 @@ pub unsafe fn record_processing(
     require_recording(rec)?;
     pass.bound.validate_recording(rec, false)?;
     pass.bound.validate_grid(pass.groups)?;
-    preflight_dependencies(rec, &pass.uses, None, queue_family)?;
+    preflight_dependencies(rec, image_base, &pass.uses, None, queue_family)?;
     retain_inputs(rec, &pass)?;
     transition_inputs(rec, image_base, &pass.uses)?;
     unsafe { pass.bound.dispatch(rec, pass.groups) }?;
@@ -1759,6 +2067,7 @@ fn require_recording(rec: &Recording<'_>) -> Result<()> {
 }
 fn preflight_dependencies(
     rec: &Recording<'_>,
+    image_base: usize,
     uses: &[InputUse],
     internal: Option<&Arc<ClassifierOwner>>,
     queue_family: u32,
@@ -1795,29 +2104,75 @@ fn preflight_dependencies(
                     "uninitialized buffer is not owned by this classifier invocation"
                 );
             }
+            InputUse::MountedSample { sample, .. } => {
+                validate_mounted_access(&sample.access)?;
+                ensure!(
+                    sample.queue_family == queue_family,
+                    "immutable mounted sample requires its real upload graphics family"
+                );
+            }
             InputUse::Ring { .. } | InputUse::Planes { .. } => {}
             InputUse::Image {
                 image,
                 dependency: Some(d),
                 ..
-            } => d.require(
-                rec,
-                image.publication.get(),
-                queue_family,
-                image.written_resource(),
-            )?,
+            } => {
+                d.require(
+                    rec,
+                    image.publication.get(),
+                    queue_family,
+                    image.written_resource(),
+                )?;
+                // A receipt proves writes/order but cannot seed the image tracker.
+                // Refuse a missing prior layout rather than letting apply_image_access
+                // synthesize UNDEFINED and discard required produced contents.
+                let runs = startup_reader_chokes::tracked_runs(image_base, image.image)?;
+                require_tracked_image_range(image.range, &runs)?;
+            }
 
             _ => bail!("shadow input has no producer completion"),
         }
     }
     Ok(())
 }
+fn require_tracked_image_range(
+    range: vk::ImageSubresourceRange,
+    runs: &[(u32, u32, u32, u32, Option<vk::ImageLayout>)],
+) -> Result<()> {
+    let mip_end = range
+        .base_mip_level
+        .checked_add(range.level_count)
+        .context("shadow tracked mip range overflow")?;
+    let layer_end = range
+        .base_array_layer
+        .checked_add(range.layer_count)
+        .context("shadow tracked layer range overflow")?;
+    ensure!(
+        range.level_count != 0 && range.layer_count != 0,
+        "empty shadow tracked range"
+    );
+    for mip in range.base_mip_level..mip_end {
+        for layer in range.base_array_layer..layer_end {
+            ensure!(
+                runs.iter().any(|(m, mc, l, lc, state)| *m <= mip
+                    && m.checked_add(*mc).is_some_and(|e| mip < e)
+                    && *l <= layer
+                    && l.checked_add(*lc).is_some_and(|e| layer < e)
+                    && state.is_some_and(|s| s != vk::ImageLayout::UNDEFINED)),
+                "shadow image producer has no tracked contents at mip{mip}/layer{layer}; do not discard with UNDEFINED"
+            );
+        }
+    }
+    Ok(())
+}
+
 fn retain_inputs(rec: &mut Recording<'_>, p: &PreparedCompute) -> Result<()> {
     (rec.retain)(p.bound.clone())?;
     for u in &p.uses {
         let l = match u {
             InputUse::Buffer { lease, .. } => lease,
             InputUse::Image { image, .. } => &image.lease,
+            InputUse::MountedSample { sample, .. } => sample.lease(),
             InputUse::Ring { slice, .. } => &slice.lease,
             InputUse::Planes { upload, .. } => {
                 (rec.retain)(upload.clone())?;
@@ -1839,6 +2194,7 @@ fn transition_inputs(rec: &mut Recording<'_>, image_base: usize, uses: &[InputUs
             } => image.use_on(rec, image_base, *storage, *write)?,
             // FrameRing flushes non-coherent ranges before submit. Its lease pins
             // actual bytes; implicit host-write submission visibility applies.
+            InputUse::MountedSample { .. } => {} // already uploaded; never UNDEFINED-discard it
             InputUse::Ring { .. } | InputUse::Planes { .. } => {}
             InputUse::Buffer {
                 span,

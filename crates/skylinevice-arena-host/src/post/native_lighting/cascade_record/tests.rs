@@ -245,3 +245,234 @@ fn shadow_binding_range_and_lease_join_catches_reused_native_address() {
     }
     assert!(validate_packet(&good).is_err());
 }
+
+#[test]
+fn shadow_balance_selection_rejects_foreign_mount_selector_and_variation() {
+    use super::super::interface::{SelectedPass, StageIdentity};
+    let mut selection = SelectedPass {
+        effect: "cascadeshadows_classify".into(),
+        mounted_publication: 7,
+        selector: 2,
+        variation: ShadowProgram::Classifier(ClassifierKernel::BalanceCost)
+            .spec()
+            .unwrap()
+            .variation,
+        stages: vec![StageIdentity {
+            family: 5,
+            ordinal: 124,
+            header_sha256: [0; 32],
+            code_sha256: [0; 32],
+        }],
+    };
+    // Digests are checked against the real mounted stage by SelectedPipeline
+    // before this narrower source-selector join; this test is CPU-only.
+    let mount = NonZeroU64::new(7).unwrap();
+    validate_balance_selection(&selection, mount, 2).unwrap();
+    assert!(validate_balance_selection(&selection, mount, 1).is_err());
+    assert!(validate_balance_selection(&selection, NonZeroU64::new(8).unwrap(), 2).is_err());
+    selection.variation += 1;
+    assert!(validate_balance_selection(&selection, mount, 2).is_err());
+    selection.variation -= 1;
+    selection.stages[0].ordinal = 123;
+    assert!(validate_balance_selection(&selection, mount, 2).is_err());
+    selection.stages[0].ordinal = 124;
+    selection.effect = "deferred_tiled".into();
+    assert!(validate_balance_selection(&selection, mount, 2).is_err());
+    selection.effect = "cascadeshadows_classify".into();
+    selection.stages.clear();
+    assert!(validate_balance_selection(&selection, mount, 2).is_err());
+}
+
+#[test]
+fn shadow_duplicate_resource_paths_require_each_actual_binding_range_and_lease() {
+    let path = ResourcePath::user(2, 0x80);
+    let mut packet = BindingPacket {
+        bindings: vec![],
+        push: vec![],
+        uses: vec![],
+    };
+    // Finite sampled arrays use repeated ResourcePaths. Use ordinary buffers
+    // here to exercise exact per-element coverage without creating a GPU/device
+    // or forging a producer-completion receipt for a synthetic image.
+    for id in [21, 22] {
+        let lease: Lease = Arc::new(id);
+        let buffer = vk::Buffer::from_raw(id);
+        let span = BufferSpan {
+            allocation: id,
+            publication: 9,
+            offset: 0,
+            bytes: 64,
+            capacity: 64,
+            storage: true,
+            indirect: false,
+        };
+        packet.bindings.push(Binding {
+            source: path.clone(),
+            binding: 3,
+            resource: Resource::Buffer(
+                vk::DescriptorBufferInfo::default()
+                    .buffer(buffer)
+                    .offset(0)
+                    .range(64),
+            ),
+            lease: lease.clone(),
+        });
+        packet.uses.push(InputUse::Buffer {
+            path: path.clone(),
+            span,
+            buffer,
+            texel_view: None,
+            lease,
+            dependency: None,
+            write: false,
+        });
+    }
+    validate_packet(&packet).unwrap();
+    let second = packet.uses.pop().unwrap();
+    assert!(validate_packet(&packet).is_err());
+    packet.uses.push(second);
+    validate_packet(&packet).unwrap();
+    packet.bindings.pop();
+    assert!(validate_packet(&packet).is_err());
+}
+
+#[test]
+fn shadow_stock_descriptor_arrays_need_index_provenance_not_just_finite_counts() {
+    use sv_shader::{BindingDetail, Descriptor, ImageDim};
+    let mut d = Descriptor {
+        set: 0,
+        binding: 0,
+        source: ResourcePath::user(0, 0),
+        writable: false,
+        kind: DescKind::SampledImage {
+            dim: ImageDim::D2,
+            arrayed: false,
+            ms: false,
+            comp: Comp::Float,
+        },
+        detail: BindingDetail::Single,
+    };
+    require_original_descriptors_without_arrays(&[d.clone()]).unwrap();
+    d.source.dynamic = true;
+    assert!(require_original_descriptors_without_arrays(&[d.clone()]).is_err());
+    d.source.dynamic = false;
+    d.detail = BindingDetail::RuntimeSampledImageArray {
+        entry_bytes: 32,
+        dim: ImageDim::D2,
+    };
+    assert!(require_original_descriptors_without_arrays(&[d]).is_err());
+}
+
+#[test]
+fn shadow_tracked_contents_need_every_selected_mip_and_layer_not_a_write_label() {
+    let range = vk::ImageSubresourceRange::default()
+        .aspect_mask(vk::ImageAspectFlags::COLOR)
+        .base_mip_level(1)
+        .level_count(2)
+        .base_array_layer(0)
+        .layer_count(2);
+    assert!(require_tracked_image_range(range, &[]).is_err());
+    assert!(require_tracked_image_range(range, &[(1, 2, 0, 2, None)]).is_err());
+    assert!(
+        require_tracked_image_range(range, &[(1, 2, 0, 2, Some(vk::ImageLayout::UNDEFINED))])
+            .is_err()
+    );
+    assert!(
+        require_tracked_image_range(range, &[(1, 1, 0, 2, Some(vk::ImageLayout::GENERAL))])
+            .is_err()
+    );
+    require_tracked_image_range(
+        range,
+        &[
+            (1, 1, 0, 2, Some(vk::ImageLayout::GENERAL)),
+            (2, 1, 0, 2, Some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)),
+        ],
+    )
+    .unwrap();
+}
+
+#[test]
+fn shadow_mounted_texture_join_keeps_generation_ranges_leases_and_readonly_role() {
+    use super::super::{
+        interface::FrameIdentity,
+        record::{Access, Publication},
+    };
+    use startup_reader_chokes::{ImageRole, NativeBinding};
+    let frame = FrameIdentity {
+        view: 1,
+        selected_scene_row: 2,
+        publication: 3,
+    };
+    let source = Access::Image {
+        publication: Publication {
+            frame,
+            generation: 4,
+        },
+        binding: NativeBinding::Image {
+            owner: crate::startup_reader_draws::MOUNTED_TXD_SAMPLE_OWNER,
+            role: ImageRole::Sampled,
+            image: vk::Image::from_raw(1),
+            view: vk::ImageView::from_raw(2),
+            format: vk::Format::R8_UNORM,
+            extent: vk::Extent3D {
+                width: 16,
+                height: 16,
+                depth: 1,
+            },
+            usage: vk::ImageUsageFlags::SAMPLED,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .base_mip_level(1)
+                .level_count(1)
+                .layer_count(1),
+            clear: None,
+            lease: Arc::new(1u8),
+        },
+        dimensions: [3, 1],
+        stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+        access: vk::AccessFlags2::SHADER_SAMPLED_READ,
+        layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        reads_old: true,
+    };
+    source.validate(frame).unwrap();
+    validate_mounted_access(&source).unwrap();
+    // CPU fixture injects the snapshot directly; production constructor queries
+    // the actual shared renderer upload queue family, without GPU work here.
+    let mut usage = InputUse::MountedSample {
+        path: ResourcePath::user(0, 0),
+        sample: MountedSample {
+            access: source.clone(),
+            queue_family: 0,
+        },
+    };
+    assert!(classifier_texture_matches(&usage, &source));
+    if let InputUse::MountedSample { sample, .. } = &mut usage {
+        if let Access::Image { publication, .. } = &mut sample.access {
+            publication.generation += 1;
+        }
+    }
+    assert!(!classifier_texture_matches(&usage, &source));
+    if let InputUse::MountedSample { sample, .. } = &mut usage {
+        sample.access = source.clone();
+        if let Access::Image { dimensions, .. } = &mut sample.access {
+            dimensions[0] += 1;
+        }
+    }
+    assert!(!classifier_texture_matches(&usage, &source));
+    if let InputUse::MountedSample { sample, .. } = &mut usage {
+        sample.access = source.clone();
+        if let Access::Image {
+            binding: NativeBinding::Image { lease, .. },
+            ..
+        } = &mut sample.access
+        {
+            *lease = Arc::new(1u8);
+        }
+    }
+    assert!(!classifier_texture_matches(&usage, &source));
+    let mut bad = source.clone();
+    if let Access::Image { access, .. } = &mut bad {
+        *access = vk::AccessFlags2::SHADER_STORAGE_WRITE;
+    }
+    assert!(validate_mounted_access(&bad).is_err());
+}
