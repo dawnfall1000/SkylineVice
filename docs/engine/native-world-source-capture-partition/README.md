@@ -2,9 +2,11 @@
 
 ## Result, revision and gate
 
-**Bounded static partition with precise frontiers, not production capture closure.** This report classifies every prior slot6 candidate (26 targets/33 address points), all thirteen source fillers, both preludes, normal67/picker/69/70/71, and all twelve optional callbacks. `contracts.tsv` is authoritative: a row is a triaged operation, **not** a certificate that its transitive read/write set is closed. No complete `OwnedSourceFacts` constructor or `TitleProducerBorrow` issuer is supplied. The machine gates for source lifetime, pre-kick equivalence and deadlock-safe capture remain **false**.
+**Bounded static partition with precise frontiers, not production capture closure.** The82-row table classifies every prior slot6 candidate (26 targets/33 address points), all thirteen source fillers, both preludes, picker, all nineteen normal publication callbacks, all twelve optional callbacks, and the post-capture tail/seam. `contracts.tsv` is authoritative: a row is a triaged operation, **not** a certificate that its transitive read/write set is closed. No complete `OwnedSourceFacts` constructor or `TitleProducerBorrow` issuer is supplied. The machine gates for source lifetime, pre-kick equivalence and deadlock-safe capture remain **false**.
 
 Private worktree baseline is exactly `bb9d7abb3da0e0c36dca7379442c62ce38d06f5b`, containing research `0eacbddec779c5933e3b7c9185d2f4f566b892d7` and runtime `7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542`. All addresses below are original retail1.0 ELF VAs. Original `D:/SkylineVice/_decomp/ps5-retail/eboot.elf` SHA256 is `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a`. This is not a1.002 rebinding or execution observation. Only this directory is edited. No runtime, installers, sibling reports, main tree or canonical IDA database are changed. No builds, tests, title, GPU or window were run.
+
+Supplemental schedule authority is `7da50b491355d5df55e7be35f9060fd1367c8005:docs/engine/native-world-capture-seal/evidence.json`, read as canonical Git blob bytes without importing its runtime/tree. It supplies the corrected19 normal append identities; this extractor independently checks every serial/accepted instruction boundary and callback address load against the original01917610 FDE. This supplements, not silently replaces, the original baseline pin. The earlier63890d45 commit was the65-row bounded checkpoint; this version explicitly adds the fifteen normal callbacks and the post-capture seam/tail frontiers.
 
 Four independent read-only family partitions were used as leads, then joined with original ELF extraction. Partial decompiler coverage is not promoted into full function closure. `evidence.json` distinguishes original FDE byte hashes/selected instruction spans, raw shared pseudo-C hashes, and **canonical Git blob bytes** of the pinned predecessor documentation. The extractor itself has a normalized-LF digest. Sixteen-byte entry fingerprints may end inside instructions: they are identity evidence, **never** authorization for an installer window, replay gateway or stock mixed-body invocation.
 
@@ -61,6 +63,8 @@ Filler completion makes its stores ordered before its own return. It does not ke
 
 **Correction to the pinned predecessor prose:**06454820 has two sweeps: A then B. The table contains both exact callbacks; they are not a mutually exclusive A/B choice per header. Each sweep has its own gate and accepted ring insertion. Its header-count gate is **zero-only** (`cmp dword[header+1C],0;je` at06454980/06454B10), not a signed nonpositive test. Failed enqueue remains distinct from callback execution. The first popped A record is initialized with flags1, and the one-shot flag is cleared at06454A21 **before** its ring-full test; do not assume first accepted record necessarily has1. Subsequent A and B records use0. Preserve actual accepted flags in QueueIdentity. Original06454820 instructions are retained in the receipt; a table row alone does not establish a record was accepted.
 
+The table's qword+8 is **opaque here**:06454820 does not read it. Its historical `mode` label is not an input/ABI proof. The receipt calls it `opaque_qword8_not_read_by_06454820`.
+
 |Header index hex|Type decimal|A callback|B callback|Execution input|
 |---|---:|---|---|---|
 |0|67|06454E00|06454F20|R+000, kind0|
@@ -72,7 +76,31 @@ Filler completion makes its stores ordered before its own return. It does not ke
 
 A establishes phase-one state and later finishes through06339D90; ordinary B enters011FE0F0 and prepares phase two, then clears lane state/restores selector. The headerB B callback uses0633A020. Header15 changes run-record+40 from400hex to0 and reloads the list base between its two traversals; B has extra06339E90/0633A020 ordering. A guarded direct call0 site is not invented as a semantic callback.
 
-The scope includes normal67/011F9F10, picker45/01317B80, normal69/011FD3C0, normal70/01200FF0, normal71/011FC350 and these optional callbacks. Type overlap is **not** identity. The normal publisher has other records outside this bounded requested set; this report does not certify their source-disjointness or the whole FIFO. Their transitive alias exclusions remain a whole-admitted-schedule prerequisite, not a guessed omission.
+The scope includes picker45/01317B80, all nineteen normal publication callbacks and these optional callbacks. **Every optional type overlaps a normal type**, not just67/70/71. Type overlap is not identity. The nineteen conditional append arms, in source order, are below; existence of an arm does not prove its enqueue succeeds or its callback executes. Full serial sites, initialization and original address loads are retained in `evidence.normal_queue_publications`.
+
+|Accepted site|Callback|Type decimal|Flags|Source/delta frontier disposition|
+|---|---|---:|---:|---|
+|01917733|011F9F10|67|0|Normal67 replay/part-state row; not all type67 records.|
+|01917835|012031A0|68|0|Actual lane1 phase-two/list source; not optional68 recipe.|
+|0191794A|011FDA10|76|0|Multiple kind0/3 list runs; source and stage deltas not excluded.|
+|01917A3B|0091F4A0|72|0|C2F9EC0 banked rows and temporary array; not source-disjoint by missing table literal.|
+|01917B3D|011FE4A0|77|0|Actual lane3 and multiple list runs; source/initialized params need closure.|
+|01917C3F|011FD3C0|69|0|Normal69 lane8 when enabled; original list stages retained.|
+|01917D41|01200FF0|70|0|Normal70 lane4 when enabled; not optional70 callback.|
+|01917E43|01201E90|73|0|Lane5 and multiple kind3 lists; source/RW closure remains.|
+|01917F45|011FC350|71|0|Normal71 lane6 when enabled; not optional71 callback.|
+|01918047|011FCAF0|75|0|Lane7; kind0 thenkind3, not header15 optional recipe.|
+|0191812E|01205290|67|0|Camera/default bindings; exact type67 identity is distinct.|
+|01918215|01203BA0|67|0|Banked phase camera default state and01200460 transitive frontier.|
+|019182FC|06456190|67|0|Hair frame-ticket wait or06453D20 callback; no pre-kick waiting authorization.|
+|019183ED|011E6B30|78|1|Frame/RT owner and default state; wrapper not source-disjointness.|
+|019184DE|026A4070|80|0|026A4470 mode0,01201640,mode3; intervening state matters.|
+|019185CF|012059F0|74|0|GBuffer kind2/3 list runs; pointer width and source-write proof needed.|
+|019186C0|011E9820|79|0|Hair extent resource and011EA2A0 source/delta frontier.|
+|019187B1|011DB0C0|81|0|BF05170/row189 attachment inputs and011D9140 source/delta frontier.|
+|019188A2|0315CB70|82|0|Exact five-byte queued tail thunk; tail target source/RW closure not excluded.|
+
+All fifteen additional bodies have source-export-backed rows in `contracts.tsv`; none is silently excluded or certified capture-safe. This is a complete **identity/triage set**, not complete transitive source capture. Dword-looking phase-list pointers in the additional exports are explicitly not a pointer-width contract. Source schemas for those bodies remain at the named consumer/list/writer frontier; no native callback dispatch by type is authorized.
 
 Concrete preceding-record obligations: normal66 may update selected bindings before normal67; optional66 calls a virtual before all optional A/B bodies; A records precede B records in their own sweeps;01917610's normal67 then normal69/70/71 each execute their own begin/preparation/selection. The +18 writer is demonstrably reachable from selected **draw primitives** (e.g.003292E0), while normal66's directly named013518C0 is+14. No claim is made that every preceding FIFO record writes+18 or that absence of a local literal proves it cannot. Required source-first closure is the exact normal66 transitive call/alias frontier above plus each selected optional scope, not the solved scheduler-builder census.
 
@@ -136,7 +164,7 @@ Formally a valid transformation needs `Obs(original S1;prep;fresh S2) == Obs(eva
 
 ## 5. Capture seam, lifetime interval and nonblocking obligations
 
-`064FE6AF` is after the A count join, scheduler virtual+48, and second BF04558/BF04560 join (original064FE615..6A0), before terminator/kick. It is the earliest late seam considered here after both mapped joins, **not** an established earliest universally valid capture point. The source must have survived from its first read/publication until capture. No admitted-source interval establishing that survival is recovered by the joins alone.
+`064FE6AF` is after the A count join, scheduler virtual+48, and second BF04558/BF04560 join (original064FE615..6A0), before terminator/kick. Virtual+48 has an **indirect alternative at064FE82E**, not only the compared direct call064FE66A. The seam is not adjacent to kick: a type0x40 (decimal64) callback06F705E0 record is accepted at064FE75B, unresolved queue virtual+18 runs at064FE779, and the null terminator is inserted at064FE7A1 before064FE7CD kick/064FE7E5 flip. Those CPU operations can have inputs/side effects; they are not swallowed by an all-prerequisites-ready claim. Their original bytes and explicit frontier rows are retained. The source must have survived from its first read/publication until capture, and later mutations must agree with stage facts; neither is recovered from the joins alone.
 
 The safe *shape* of an owned protocol is constrained:
 
@@ -144,6 +172,8 @@ The safe *shape* of an owned protocol is constrained:
 * While the source protection is active, capture every required typed CPU fact and acquire the existing native resource leases using its coherent short acquire, without GPU waits, future-kick waits or callbacks under owner locks. Source-domain admission precedes object/resource locks. A pending queue record must contain no borrow that can prevent an earlier same-thread writer from reaching the kick.
 * Release CPU-source protection before returning a future queued publication. Later B/C evaluation may use only owned bytes, pure numeric state and leased resources. If it needs another guest pointee read, the capture was incomplete; retaining the raw pointer until execution is not a fallback.
 * A source writer may synchronize with **currently progressing capture** only when the callback/lock graph proves it does not need that writer to finish. It may not wait on a pending pre-kick record, GPU fence, arbitrary count or object lock held by the waiting capture. Do not defer an original synchronous return/count mutation as a workaround.
+
+The parent resource-source coordination from `ecda5f54:docs/engine/native-world-resource-contract/README.md:122–131`, carried in the supplemental schedule checkpoint, must be inherited rather than rediscovered: world admission→misc **or** texfamily owner lock→short coherent acquire; no owner-held callback into world and no GPU wait under borrow. Registry00CCDFC0 must enter before00CCE9C9 publication through00CCB2C0/06738BD0; clears00CCFAC0/00CD1A60 and selective00CD16D0/00CD4D90, buffer03828380/064D9FF0/0699D430, image064D9620/04090E10 with nested064D9830/064E8860, and bootstrap06486730 participate. This references the parent's completed resource recipe evidence; it does not repeat or independently certify those recipes here.
 
 **Why no nonblocking certificate is issued:** a complete implementation cannot show the third bullet while063424C0, selected composite/deferred/alternate children, mask value sources and callback writes remain unpartitioned. Calling these while holding the domain to discover their reads could acquire an object lock, invoke another writer, or wait on frame work. Running only a shallow memcpy avoids those waits but does not own facts. Holding a raw borrow until the future worker is explicitly the known bad schedule. The concrete frontier is *capture before the first raw publication through the final required child/source read*, not merely the duration of a worker's local memcpy.
 
@@ -160,4 +190,4 @@ unset PYTHONPATH PYTHONHOME
 py -3.12 docs/engine/native-world-source-capture-partition/reproduce.py
 ```
 
-It checks the original ELF hash, resolves all33 address-point slot6 relocations against the26 prior targets, obtains actual FDE ends, hashes available shared exports, records missing exports, extracts original whole-instruction selected spans and validates the optional table bytes. It checks exact proxy/filler/optional sets in the65-row partition. Missing source exports are documented and never implied read. A function hash is not a full transitive CFG proof. `names.tsv` is a canonical-writer queue preserving existing names through comments/aliases; save/reopen/application is not claimed. A new eboot must use the existing named version resolver and independently byte-checked whole-instruction windows. No numeric1.0 address is carried into1.002 by assertion.
+It checks the original ELF hash, resolves all33 address-point slot6 relocations against the26 prior targets, obtains actual FDE ends, hashes available shared exports, records missing exports, extracts original whole-instruction selected spans and validates the optional table bytes. It checks exact proxy/filler/optional sets and inclusion of all nineteen normal callbacks in the82-row partition. Missing source exports are documented and never implied read. A function hash is not a full transitive CFG proof. `names.tsv` is a canonical-writer queue preserving existing names through comments/aliases; save/reopen/application is not claimed. A new eboot must use the existing named version resolver and independently byte-checked whole-instruction windows. No numeric1.0 address is carried into1.002 by assertion.

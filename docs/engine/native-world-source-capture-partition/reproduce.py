@@ -16,6 +16,7 @@ OUT = Path(__file__).resolve().parent
 REPO = OUT.parents[2]
 SOURCE = Path('D:/SkylineVice')
 PIN = 'bb9d7abb3da0e0c36dca7379442c62ce38d06f5b'
+SCHEDULE_PIN = '7da50b491355d5df55e7be35f9060fd1367c8005'
 SHA = '8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a'
 EXTRA = '''000AF2A0 00328B00 00309B60 00316860 0031E420 003292E0
 00312650 003E77F0 003E7C50 003E81B0 003E85D0 01317B80 013191B0
@@ -25,7 +26,7 @@ EXTRA = '''000AF2A0 00328B00 00309B60 00316860 0031E420 003292E0
 028AC9A0 0634FAB0 063424C0 06344070 06345080 06345A20 01F1E950
 06347DB0 06348110 0637DAC0 06555940 06555F40 013518C0 065525D0
 03950510 0032AF00 06339E90 0633A020 06455DA0 06455FF0 02605850
-002D7A50 002E88C0 00322D80 003235F0 08502F30 07D12840 07D11C10'''.split()
+002D7A50 002E88C0 00322D80 003235F0 08502F30 07D12840 07D11C10 06F705E0'''.split()
 # Whole functions are decoded from FDE starts, never from selected arbitrary bytes.
 FOCUS = [(0x00328B00,0x00329171),(0x07D0EF30,0x07D0F2EC),
          (0x06390950,0x06390C00),(0x00309CE0,0x00309FB0),
@@ -37,7 +38,8 @@ FOCUS = [(0x00328B00,0x00329171),(0x07D0EF30,0x07D0F2EC),
          (0x07D0F150,0x07D0F2EC),(0x07D14890,0x07D14F7C),
          (0x0032AF90,0x0032B060),(0x02605C40,0x02605CB0),
          (0x00329520,0x00329580),(0x0030B06C,0x0030B290),
-         (0x0030B49C,0x0030B6D0)]
+         (0x0030B49C,0x0030B6D0),(0x01917610,0x01918E87),
+         (0x064FE6AF,0x064FE7E8),(0x064FE80D,0x064FE840)]
 
 
 def main():
@@ -83,6 +85,13 @@ def main():
     funcs.update(f'{int(r["filler"],16):08X}' for r in filler)
     funcs.add('064CE340')
     callbacks = seal['alternate_queue_table']
+    schedule_raw = subprocess.check_output(['git','show',SCHEDULE_PIN+':docs/engine/native-world-capture-seal/evidence.json'],cwd=REPO)
+    schedule = json.loads(schedule_raw)
+    receipt['supplemental_schedule'] = dict(revision=SCHEDULE_PIN,path='docs/engine/native-world-capture-seal/evidence.json',
+        canonical_git_blob_sha256=hashlib.sha256(schedule_raw).hexdigest())
+    receipt['normal_queue_publications'] = schedule['normal_queue_publications']
+    assert len(receipt['normal_queue_publications']) == 19
+    funcs.update(r['callback'] for r in receipt['normal_queue_publications'])
     for r in callbacks:
         funcs.update((r['callback_a'],r['callback_b']))
     cache = {}
@@ -117,12 +126,23 @@ def main():
         s,e=selected[0].address,selected[-1].address+selected[-1].size
         receipt['selected_spans'].append(dict(requested_start=f'{lo:08X}',fde_start=f'{a:08X}',fde_end=f'{ends[a]:08X}',
             start=f'{s:08X}',end=f'{e:08X}',bytes=elf.read(s,e-s).hex(),instructions=[elf.fmt(x) for x in selected]))
+    publication_body = cache[0x01917610]
+    for row in receipt['normal_queue_publications']:
+        for field in ('accepted_site','serial_site'):
+            site = int(row[field],16)
+            original = next(x for x in publication_body if x.address == site)
+            row[field+'_original'] = dict(bytes=bytes(original.bytes).hex(),instruction=elf.fmt(original))
+        target = int(row['callback'],16)
+        refs = [x for x in publication_body for op in x.operands
+            if op.type==3 and op.mem.base==41 and x.address+x.size+op.mem.disp==target]
+        assert refs, row['callback']
+        row['original_callback_address_loads'] = [elf.fmt(x) for x in refs]
     receipt['optional_table']=[]
     for row in callbacks:
         c=int(row['cell'],16)
         assert elf.read(c,32).hex()==row['bytes']
         receipt['optional_table'].append(dict(cell=row['cell'],header_index=elf.d(c),job_type_decimal=elf.d(c+4),
-             mode=elf.q(c+8),callback_a=f'{elf.q(c+16):08X}',callback_b=f'{elf.q(c+24):08X}',bytes=elf.read(c,32).hex()))
+             opaque_qword8_not_read_by_06454820=elf.q(c+8),callback_a=f'{elf.q(c+16):08X}',callback_b=f'{elf.q(c+24):08X}',bytes=elf.read(c,32).hex()))
     receipt['filler_table']=seal['world_filler_table']
     receipt['proved_local_facts'] = dict(exact_lod_dword_writer=True,
         scoped_mask_pointer_publishers=True,mask_value_producer_lifetime_closed=False,
@@ -137,15 +157,18 @@ def main():
         receipt['documentation_blobs'].append(dict(revision=PIN,path=path,sha256=hashlib.sha256(raw).hexdigest()))
     if (OUT/'contracts.tsv').exists():
         rows=list(csv.DictReader((OUT/'contracts.tsv').open(encoding='utf-8'),delimiter='\t'))
+        assert len(rows) == 82
         assert {r['func'] for r in rows if r['source']=='proxy'}=={r['func'] for r in proxies}
         assert {r['func'] for r in rows if r['source']=='filler'}==({f'{int(r["filler"],16):08X}' for r in filler}|{'064CE340'})
         assert {r['func'] for r in rows if r['source']=='optional'}=={r[k] for r in callbacks for k in ('callback_a','callback_b')}
+        assert {r['func'] for r in rows if r['source'] in ('job','normal-fifo')} >= {r['callback'] for r in receipt['normal_queue_publications']}
         assert all(r['frontier'] and r['confidence'] for r in rows)
         receipt['contracts_count']=len(rows)
         receipt['contract_source_counts']={k:sum(r['source']==k for r in rows) for k in sorted({r['source'] for r in rows})}
     receipt['counts']=dict(proxy_targets=len(proxies),vptrs=len(vptrs),functions=len(receipt['functions']),
           sources=len(receipt['sources']),missing_sources=len(receipt['missing_sources']),spans=len(receipt['selected_spans']),
-          optional_callbacks=2*len(callbacks),table_nondefault_fillers=len(filler),separate_raw3c_fillers=1)
+          optional_callbacks=2*len(callbacks),table_nondefault_fillers=len(filler),separate_raw3c_fillers=1,
+          normal_publication_arms=len(receipt['normal_queue_publications']))
     receipt['extractor_sha256_normalized_lf']=hashlib.sha256(Path(__file__).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
     (OUT/'evidence.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(receipt['counts'],indent=2))
