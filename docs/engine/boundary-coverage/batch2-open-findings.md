@@ -7,15 +7,13 @@ These are review findings against the cited revisions. Later fixes are identifie
 Fixed: linked scalar base `stage+0xF6`; stock-replay enter/exit token; `dynamic_rendering`
 capability refusal in `prepare_compute_images`; post chain recording scope with `po_domain`.
 
-Open (deleg_87d50a15 task 2):
-- High: a discarded deferred batch still reports the job as `RanNative`; item sticky state
-  (selection, scalars) is mutated before drain and survives the rollback
-  (`vkcore/startup_compute_item.rs:208,412-435`, `abi/startup_frame_graph_jobs_facade.rs:290-324`).
+Review of `7863174b`, updated against `5a5c4cdf`:
+- High: required deferred failures now return `OwnerFailed` in `abi/startup_frame_graph_jobs_facade.rs:300–306`. Verify that a discarded item batch reaches this path, not only the diagnostic loop at lines 318–324, and that selection and scalars roll back with table writes.
 - High: `085425C0` -> `bind_cpu_constants` still queues a borrowed title pointer as `PendingCpu`
   (`vkcore/startup_compute_item_entries.rs:189-202`, `startup_compute_item.rs:556-563`); copy at enqueue.
 - Medium: item cleanup ledger compares values, not publication identity
   (`startup_compute_item.rs:214-223,253-256,550-551`).
-- Test: `prim/startup_transient_constants.rs:308` still expects the old record pointer.
+- The old pointer assertion was reported before the constants test split. Revalidate `prim/startup_transient_constants_tests.rs` on the merged revision.
 
 ## Slot-ref continuations (`t_38861195` 1d09536c, fix card `t_e36e5291`)
 
@@ -29,6 +27,8 @@ Interrupted changes were preserved in `1ea5b703`. Revalidate these requirements 
 `len=[cell+0x08]*16`); mixed/Unspecified sites publish into the scope's compute bank; producer-side
 validation; out-of-text return PC = named refusal; per-recording C3 bump allocator instead of a
 buffer per publish; contract §85 tests.
+
+In `vkcore/startup_compute_item.rs:702–712` the job path queues C3 directly, unlike the thread path using `cx.mutate`. Verify item-close release rather than relying on `clear_recording_compute_constants` at job end. The integrated code compiles; that does not verify lease lifetime.
 
 ## Hair / world frame begin (`t_4d7717fa` a16e1fba)
 

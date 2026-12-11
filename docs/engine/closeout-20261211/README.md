@@ -10,6 +10,8 @@ The consolidated source is on `main` at `ce4cb56e`. This is a source checkpoint,
 
 ## Canonical retail metadata
 
+All 262 recorded local tips were verified as ancestors before removal. `git worktree list` and `git branch` now show only the primary checkout and `main`. Remote branches were not deleted. The repository link checker still flags 219 historical path tokens and code examples; none of those diagnostics targets a file changed in the closeout documentation commit.
+
 The [manifest](manifest.json) records 47 changed name/queue paths (46 distinct blobs) relative to `c9d8c90f`; 431 prior requests were already represented. The new batch covers 227 addresses. See [applied annotations](apply-applied.tsv), [fresh reopen checks](verify.tsv), [export verification](export-check.json), [backup and pins](pins.json), [eight query copies](pool-done.json) and [pseudo-C refresh scope](apply-pseudoc.json). The verified retail database SHA-256 is `ffa983d61896119f15277c137a1dd86184f025eea7ae87576f71ec3305e666f4`. The export includes 155 new names and 227 verified comments. No type changes were requested.
 
 The scripts in `tools/ida/batches/close_20261211` are pinned to the prior database, not reusable publishers against the new pin. `close.py` phases are trial (manifest, backup, rehearsal, reopen), apply (single writer and fresh reopen), export, pool and pseudo. The local run directory is `target/ida-close-20261211`. Original ELF, IDA databases, backup and decompilations stay local.
