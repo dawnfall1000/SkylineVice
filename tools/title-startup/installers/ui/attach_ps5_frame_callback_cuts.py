@@ -1,4 +1,4 @@
-"""bc-callbacks: regular fade scope state and a replay-only startup probe.
+"""bc-callbacks: regular fade scope state and the deferred W3 frontier.
 
 The original fade function owns the gates and calls the shared W1 primitives;
 its two wrapper calls still reach the existing 08C10070 native fade recorder.
@@ -11,7 +11,7 @@ from installers.ui.attach_ps5_ui_composite import EXPORT, SHIFT
 
 PEEK_DIRTY = 12
 MARK_DIRTY = 13
-OBSERVE_STARTUP = 14
+STOP_STARTUP = 14
 
 _STORE = "b00188832c220100808bb223010040888324210100"
 FADE_COMPARES = (
@@ -22,7 +22,7 @@ FADE_STORES = (
     ("MarkRegularFadePushedScopeDirty", _STORE),
     ("MarkRegularFadeUnpushedScopeDirty", _STORE),
 )
-STARTUP_PROBE = ("ObserveRetailStartupCallbackEntry", "554889e54157")
+STARTUP_STOP = ("StopRetailStartupCallbackAbsentContext", "38831c220100")
 
 
 def _call(t, selector):
@@ -58,9 +58,19 @@ def _mark(t):
     t.resume()
 
 
-def _probe(t):
-    _call(t, OBSERVE_STARTUP)
-    t.restore()  # No native outcome may prevent or redirect the stock callback.
+def _startup_stop(t):
+    # The stock prefix, including pacing and mode production, has already run.
+    # Never patch/copy the converter TLS shim at 05309B5E. A real diagnostic
+    # context retains the exact displaced CMP and its flags at the original Jcc.
+    t.emit("4885db")  # test rbx, rbx
+    t.rel("0f85", "stock")
+    t.emit("0fb6c8")  # ecx = requested mode byte AL (p1)
+    t.emit("ba749b3005")  # edx = ELF 05309B74 (p0)
+    t.emit("4531c04531c9")  # unused p2/p3
+    _call(t, STOP_STARTUP)
+    t.rel("e9", "reject")  # log result cannot authorize absent-context replay
+    t.at("stock")
+    t.restore()
     t.replay()
 
 
@@ -81,4 +91,4 @@ def install_frame_callback_cuts(scene_code, scene_code_rva, export_iat_rva, app_
         install(symbol, original, _compare, immediate)
     for symbol, original in FADE_STORES:
         install(symbol, original, _mark)
-    install(*STARTUP_PROBE, _probe)
+    install(*STARTUP_STOP, _startup_stop)

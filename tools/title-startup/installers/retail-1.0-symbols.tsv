@@ -11631,7 +11631,7 @@ ReadRegularFadeWeakScopeFlag	site	0x0113eba8	7	80b82c22010001	bc-callbacks fade:
 ReadRegularFadeDirectScopeFlag	site	0x0113ebef	7	80bf2c22010000	bc-callbacks fade: native peek, then original JE
 MarkRegularFadePushedScopeDirty	site	0x0113ec41	21	b00188832c220100808bb223010040888324210100	bc-callbacks fade: native mark before original 052523A0 wrapper
 MarkRegularFadeUnpushedScopeDirty	site	0x0113ecd4	21	b00188832c220100808bb223010040888324210100	bc-callbacks fade: native mark without push or pop
-ObserveRetailStartupCallbackEntry	site	0x05309a50	6	554889e54157	bc-callbacks W2/W3 diagnostic only; replay stock; not a native owner
+StopRetailStartupCallbackAbsentContext	site	0x05309b74	6	38831c220100	bc-callbacks W3 deferred; null ctx logs site and requested AL mode then UD2; live ctx replays CMP
 RefuseRegularHdrSecondaryBindA	site	0x0113d74e	5	e88dad1c04	bc-callbacks W4: regular HDR/secondary route
 RefuseRegularHdrSecondaryBindB	site	0x0113d8b8	5	e823ac1c04	bc-callbacks W4: regular HDR/secondary route
 RefuseRegularHdrSecondaryBindC	site	0x0113d911	5	e8caab1c04	bc-callbacks W4: regular HDR/secondary route
