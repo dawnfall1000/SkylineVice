@@ -224,6 +224,17 @@ function callers(regs, img, stack) {
     return {rbpFrames: frames, returns: result.concat([null, null, null]).slice(0, 3),
         frameSource: result.length ? (useUnwind ? "cdb-k" : "rbp") : null};
 }
+// These checked inline stamps are terminal even during discovery: advancing
+// over the NOP padding would let stock continue as if a draw/bind succeeded.
+function frameCallbackRefusal(elf, tail) {
+    if (!tail || byteString(tail) !== "909090") return null;
+    switch (elf) {
+        case 0x08d55610: return "menu captured-frame ImEffect (native pass unavailable), lifecycle state 4";
+        case 0x0113d74e: case 0x0113d8b8: case 0x0113d911: case 0x0113d953: case 0x0113db06:
+            return "regular HDR/secondary route";
+        default: return null;
+    }
+}
 function guardMessage(regs, img, stack) {
     // Heuristic: bounded stack scan for direct pointers to a printable,
     // NUL-terminated string in the title image. Keep the pointer and slot so
@@ -904,6 +915,7 @@ function ps5Survey(secondChance) {
             return;
         }
         let kind = "other", resume = null, terminalUd2 = false, placementRefusal = false;
+        let callbackRefusal = null;
         const ip = ex.ip, executeAV = ex.code === 0xc0000005 && ex.access === 8;
         const opcode = codeAddress(img, ip) ? tryRead(ip, 2, 1) : null;
         let instructionBytes = null;
@@ -918,8 +930,12 @@ function ps5Survey(secondChance) {
         } else if (ex.code === 0xc000001d && opcode && opcode[0] === 0x0f && opcode[1] === 0x0b) {
             kind = "ud2";
             const tail = tryRead(ip + 2, 2, 1);
-            terminalUd2 = !!tail && tail[0] === 0xeb && tail[1] === 0xfc;
-            const tag = terminalUd2 ? tryRead(ip + 4, 4, 1) : null;
+            const taggedUd2 = !!tail && tail[0] === 0xeb && tail[1] === 0xfc;
+            const tag = taggedUd2 ? tryRead(ip + 4, 4, 1) : null;
+            if (tail && tail[0] === 0x90 && tail[1] === 0x90) {
+                callbackRefusal = frameCallbackRefusal(ip - img.base - 0x10000, tryRead(ip + 2, 3, 1));
+            }
+            terminalUd2 = taggedUd2 || callbackRefusal !== null;
             placementRefusal = !!tag && byteString(tag) === "52323532";
             if (!terminalUd2) resume = {ip: ip + 2, zero: null};
             instructionBytes = byteString(opcode);
@@ -983,11 +999,13 @@ function ps5Survey(secondChance) {
             discovery = discoveryMode();
         }
         const eventCap = discovery ? 100000 : maxEvents, streakCap = discovery ? 1000 : maxDistinctAVs;
-        const reason = placementRefusal ? "row252-placement-refusal" :
+        const reason = callbackRefusal ? "frame-callback-refusal" :
+            placementRefusal ? "row252-placement-refusal" :
             executeAV ? "execute-av" : sequence >= eventCap ? "event-cap" :
             streak && streak.sites.size >= streakCap ? "av-streak" : terminal ? "second-chance" :
             terminalUd2 ? "terminal-ud2" : resume === null ? (kind === "av" ? "undecodable-av" : "unsupported") : null;
         event.action = reason ? "stop" : "skip";
+        if (callbackRefusal) event.refusal = callbackRefusal;
         if (!reason && kind === "av") event.zero = resume.zero;
         if ((!reason || terminalUd2) && kind === "ud2") event.guardMessage = guardMessage(regs, img, stack);
         log("SURVEY", event);

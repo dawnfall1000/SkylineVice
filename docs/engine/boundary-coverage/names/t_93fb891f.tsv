@@ -1,0 +1,12 @@
+va	name	kind	comment
+0113EBA8	ReadRegularFadeWeakScopeFlag	site	Native dirty peek; retain stock JNE and weak-path push gate.
+0113EBEF	ReadRegularFadeDirectScopeFlag	site	Native dirty peek; retain stock JE and direct-path push gate.
+0113EC41	MarkRegularFadePushedScopeDirty	site	Native mark after color/depth select; resume at existing draw wrapper.
+0113ECD4	MarkRegularFadeUnpushedScopeDirty	site	Native mark after color/depth select; retain scope without pop.
+0113D74E	RefuseRegularHdrSecondaryBindA	site	Checked terminal callsite stamp; 053084E0 stays stock.
+0113D8B8	RefuseRegularHdrSecondaryBindB	site	Checked terminal callsite stamp; 053084E0 stays stock.
+0113D911	RefuseRegularHdrSecondaryBindC	site	Checked terminal callsite stamp; 053084E0 stays stock.
+0113D953	RefuseRegularHdrSecondaryBindD	site	Checked terminal callsite stamp; 053084E0 stays stock.
+0113DB06	RefuseRegularHdrSecondaryBindE	site	Checked terminal callsite stamp; 053084E0 stays stock.
+05308C07	LoadRegularFadeTargetOwnerForFrameStamp	site	Stock CPU owner load before XCHG at 05308C1C; no renderer context.
+08D55610	RefuseMenuCapturedFrameImEffectState4	site	Armed lifecycle-state-4 route; refused before [0E7BB5E0] publication.
