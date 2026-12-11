@@ -5,10 +5,12 @@ analysts and agents add lives as text in `_decomp-text/ps5-retail/` (names, comm
 versioned, diffed and merged by git.
 
 - Contribute: write a table `va<TAB>name<TAB>kind<TAB>comment` (agents: `<chunk>-names.tsv`).
-- Integrate (one writer): `apply_db.py <table> save` on the canonical database, then `export_db.py`
-  on a private copy and commit `_decomp-text/`. Conflicting names are kept and listed in
-  `apply-report.txt`.
-- Rebuild a database from scratch: load the ELF in IDA, let auto-analysis finish, `apply_db.py _decomp-text/ps5-retail save`.
+- Integrate with one designated canonical writer: pin database/ELF hashes, check active writers and sidecars, make a hash-verified backup, verify ELF PT_LOAD/original bytes, rehearse on a copy, save canonical and freshly reopen to compare exact names and both comment slots. Preserve meaningful names/comments and use source-qualified role aliases. The post-reopen hash is the next pin.
+- Export from a private copy. `export_db.py` alone skips undefined-item comments: a scoped wrapper must include prior and current undefined annotation heads. Compare changed rows with the saved database and verify old annotation keys/comment prefixes, prototypes and types are preserved.
+- Regenerate changed functions and their name-dependent callers/data users/caller headers. `dump_pseudoc.py` skips existing files: use explicit selected lists and private staging; preserve originals and record Hex-Rays fallbacks. A resumable full dump does not refresh stale files.
+- Refresh the eight query replicas under their `qpool` slot locks, with hash readback. A lock-free slot with sidecars is not permission to discard them: prove no IDA process holds it and preserve recoverable orphan sidecars first.
+- `apply_db.py` imports **names/comments only, not a full database restore**. It does not import `types.h` or `prototypes.tsv`. Existing user names are kept unless kind ends in `!`, but supplied comments can overwrite the existing slot even when a name is kept, without exact round-trip validation. Use only on a private copy with a reviewed report, not as the canonical synchronization workflow. Types/prototypes need a separate supported import and verification.
+- Published [2026-12-11 batch tooling](../batches/reconcile_20261211/README.md) records the current scoped workflow. Canonical publishers are pin-specific; never rerun against an already-published database.
 - Read-only queries for many agents at once: `tools/ida/query/qpool.sh` (pool of private copies).
 
 Never pass `-c` to idat on an existing database.

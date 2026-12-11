@@ -1,0 +1,5 @@
+{
+  "ctx_field_map": "Excluded non-address note, not already in IDA; corrected matrix after independent review",
+  "original_local_run_ledger": "D:\\SkylineVice\\target\\metadata-reconciliation-t_772cce38\\proposal-ledger.json",
+  "canonical_changes_after_review": false
+}

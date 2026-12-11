@@ -1,0 +1,24 @@
+[
+  {
+    "va": "0732E340",
+    "original_file_sha256": "bbe8a0aa3fde404d068aab0c1009ba6573f483a39edf411f9a173160afa65d73",
+    "original_body_sha256": "6f774e89cc8fc75f17958a3f9d6e840874f1c1d3afb3db94ff6f2c48ead90a08",
+    "rebound_body_sha256": "b391497990b63f2dfb146ff98e41218e977eb2ceb635164eb069e14feb62d443",
+    "identifier_replacements": {
+      "dword_C14FBE4": 8
+    },
+    "new_file_sha256": "8562abc32f3ae0754be453dd88c46f637740a90abab23b829fd1233cd3cd5607",
+    "kind": "retained prior real decompilation body with token-only metadata rebinding; fresh decompilation timed out"
+  },
+  {
+    "va": "07B1A140",
+    "original_file_sha256": "70f0e0a1d4f6994e5325f7b7415be348fcd8d936b7180389f7e0d66b1f1f91fd",
+    "original_body_sha256": "ea21fe5c497698daa4efb60c02714f28d68067d9ede7d50c8700c8a05bbbced1",
+    "rebound_body_sha256": "b7e1ca4a49121e3f8644a4541ccf7ff1da8a869018b7aa4931688b2cdd52df69",
+    "identifier_replacements": {
+      "sub_370FC80": 1
+    },
+    "new_file_sha256": "6ba1cb93a8d80444a9366ce6c5d4ee3a3ceec805e982984dd44ea518c3f7461b",
+    "kind": "retained prior real decompilation body with token-only metadata rebinding; fresh decompilation timed out"
+  }
+]

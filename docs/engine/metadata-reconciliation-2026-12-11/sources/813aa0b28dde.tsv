@@ -1,0 +1,51 @@
+va	name	kind	comment
+0113DC80	RunRetailFrameInputPump	function	Per-frame input pump: poll, control update 008B8430, context tick 06F50320. Called at 0113C287.
+008B8430	UpdateRetailPlayerPadSnapshotsAndGates	function	Refreshes four 0x338 player snapshots, latches main pad 0AAE8FC0, applies input gates.
+008B8C80	UpdateRetailPlayerPadSnapshot	function	Per-player snapshot at +0x254.. and vibration effect lists; writes pad +0x490/+0x494.
+008B7B20	BindRetailMainPadToInputContext	function	Binds pad of slot a1 to context 0D7B2DE0 with listener 028E6EC0 via 03E9CB90.
+008B81A0	FlushRetailInputContext	function	Zeroes pending lists of an input context; latch at +0x258.
+008B8330	RetailPadStopVibrationVirtual	function	Physical pad vtable +0x88: scePadSetVibration with zeros.
+01685C30	RetailPadOutputCommandsVirtual	function	Physical pad vtable +0x38: vibration, light bar, trigger-effect command batch.
+03EABD00	ConstructRetailPhysicalPad	function	Sets vtable 0A3B2B20 after base initializer 03EABDA0.
+03EABDA0	InitializeRetailPadBase	function	Base pad field initializer, vtable 0A3B2C20, size 0x498.
+03E91DF0	RegisterRetailInputDevice	function	Stores device in first free slot of registry 0E63AFA8 under lock 0E062EC0.
+001469E0	GetRetailInputDeviceRegistryIndex	function	Device pointer to registry slot 0..31, 0xFF if absent.
+03E9CB90	AddRetailInputDeviceListenerAndReplay	function	Appends listener node to device+8 and replays active codes via vtable +0x48/+0x50.
+0840FEB0	RemoveRetailInputDeviceListener	function	Unlinks a listener node, fixes live iterators.
+032FF990	AssignRetailPadToSlot	function	Swaps pad into 0E064D48[slot], migrates listeners (032FF9E0).
+0840F430	DetachRetailPadFromSlot	function	Teardown: placeholder back into slot, registry entry cleared. IDA has no function start here.
+06F54410	TearDownRetailInput	function	Registered with key 1CE84E75; four scePadClose, clears pad table, keyboard close.
+0840FB40	HandleRetailImeKeyboardEvent	function	HID usage through 09E632C4 to VK; writes 0E063308; modifiers from status dword.
+08411390	UpdateRetailKeyboardMouseDevice	function	Keyboard vtable +0x18: diffs key double buffer, emits events; mouse slots compare with zero.
+08411700	EmitRetailKeyEdge	function	Builds key event (flags 7 down, 11 up) and dispatches to listeners.
+08413040	GetRetailPadCodeValue	function	Physical pad vtable +0x50: value and edge flags for codes 0x3000..0x3013, 0x4000, 0x6000.
+08413730	IsRetailPadConnected	function	Pad vtable +0x40: returns byte +0x45C.
+084135E0	ResetRetailPadInputs	function	Pad vtable +0xD8.
+030271D0	InstallDefaultRetailPadConnectCallback	function	Stores 08317040 in 0E064D38 if empty.
+08317040	SendRetailPadConnectEvent	function	Hash 50614C79 connect / 6624FB2C disconnect through 04139310.
+06F50320	TickRetailInputContext	function	Drains event queue through 08B37B80, repeat timers, active device selection.
+021DA0F0	ResetRetailBindingManagerFrame	function	Per-frame reset of action value entries and masks.
+0370FC80	ReadRetailActionComparisonSample	function	Reader: f32 at value entry +0x0C times view scale. 118 callers.
+0370E3C0	ReadRetailActionCurrentSample	function	Reader: f32 at value entry +0x04 times view scale. 10 callers.
+00B67BE0	ReadRetailActionFirstSampleClamped	function	Reader. 60 callers.
+0276B620	TestRetailActionPastThreshold	function	Reader. 35 callers.
+030326E0	TestRetailActionCrossedThreshold	function	Reader; uses 0370FC80 for the comparison sample. 27 callers.
+00B651A0	TestRetailActionStateWithinWindow	function	Reader over the value history ring. 51 call sites.
+02DCF640	ResolveRetailActionRecordHandle	function	Key to action record handle (index, generation). 95 callers.
+0008DE70	GetRetailGameplayInputContextIfEnabled	function	Returns 0D7B2DE0 or null when input is blocked.
+0E063630	g_retailPhysicalPad0	data	Physical pad objects, 4 x 0x5C0, vtable 0A3B2B20.
+0E064D68	g_retailPlaceholderPad0	data	Placeholder pads, 4 x 0x498, vtable 0A3B2C20.
+0E064D48	g_retailActivePadTable	data	4 pad pointers by slot.
+0E064D30	g_retailPadConnectCallback	data	Member-function triple: adjust, target, base.
+0AAE8FC0	g_retailMainPadSlot	data	-1 until first press.
+0E63AFA8	g_retailInputDeviceRegistry	data	32 device pointers.
+0E063540	g_retailKeyboardMouseDevice	data	0x40 bytes, vtable 0A3B2D18.
+0E063308	g_retailLiveKeyArray	data	256 bytes indexed by Windows VK, 0x80 down.
+0E063108	g_retailKeyDoubleBuffer	data	2 x 256 bytes; selector 0E063408.
+09E632C4	g_retailHidUsageToVkTable	data	256 bytes.
+0D7B2DE0	g_retailInputContext0	data	0x3910 bytes; gameplay context. Binding manager at +0x2C0.
+0D7B66F0	g_retailInputContext1	data	0x3910 bytes; role not established.
+0C373810	g_retailPlayerPadSnapshot0	data	4 x 0x338; lock 0C3737F0.
+0A3B2B20	vtbl_RetailPhysicalPad	data	28 slots, see docs/engine/ps5-input-module.md.
+0A3B2C20	vtbl_RetailPadBase	data	Base pad class.
+0A3B2D18	vtbl_RetailKeyboardMouseDevice	data	12 slots.

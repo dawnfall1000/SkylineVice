@@ -1,0 +1,123 @@
+va	name	kind	comment
+00172700	GetWorldRegistryExtensionType20	function	Pure u32 getter from 0C14FBE4; constructor-proved receiver 0A1C5BE0; not arbitrary list vcall.
+00172780	GetWorldRegistryExtensionType09	function	Pure u32 getter from 0C14F364; constructor-proved receiver 0A1C58A0; not arbitrary list vcall.
+00172790	GetWorldRegistryExtensionType25	function	Pure u32 getter from 0D700094; constructor-proved receiver 0A1C5410; not arbitrary list vcall.
+04090E10	PublishWorldBillboardCurveImageMaps	function	defaultCC65B20/mapCC65B38/40; separate siblingCC65B30; static evidence; queue only
+04091160	CreateWorldBillboardHalfCurveImage	function	128x1 1D fmt36/22/0A; advertised source spans exceed initialized RG/RGBA footprint; static evidence; queue only
+0572EAD0	GetWorldRegistryExtensionType13	function	Pure u32 getter from 0C14F874; constructor-proved receiver 0A1C6160; not arbitrary list vcall.
+064D9620	InitializeWorldBillboardCurveImages	function	stage2 pmt configC0 ->04090E10; separate semantics; static evidence; queue only
+064D9830	FindOrInsertWorldBillboardCurveImage	function	fullu64; group190 entry18; occupied control published before key/nullroot; static evidence; queue only
+064D9EB0	FillWorldBillboardHalfCurveSamples	function	128 samples; VCVTPS2PH imm3; exact initialized2/4/8 bytes per sample; static evidence; queue only
+064E8860	RetireWorldBillboardCurveImages	function	stage1 ref drops defaults/keyed ->C87990; retain CPU map allocation; static evidence; queue only
+067222E0	GetWorldRegistryExtensionType17	function	Pure u32 getter from 0C2FD3CC; constructor-proved receiver 0A1C4B20; not arbitrary list vcall.
+06738C80	GetWorldRegistryExtensionType08	function	Pure u32 getter from 0C14F2A4; constructor-proved receiver 0A1C57E0; not arbitrary list vcall.
+06738E00	GetWorldRegistryExtensionType31	function	Pure u32 getter from 0C14F324; constructor-proved receiver 0A1C5860; not arbitrary list vcall.
+06738F00	GetWorldRegistryExtensionType0A	function	Pure u32 getter from 0C14F3B4; constructor-proved receiver 0A1C58E0; not arbitrary list vcall.
+067390D0	GetWorldRegistryExtensionType0C	function	Pure u32 getter from 0C14F5AC; constructor-proved receiver 0A1C5960; not arbitrary list vcall.
+067390E0	GetWorldRegistryExtensionType0D	function	Pure u32 getter from 0C14F5F4; constructor-proved receiver 0A1C4D70; not arbitrary list vcall.
+067391A0	GetWorldRegistryExtensionType0E	function	Pure u32 getter from 0CD7995C; constructor-proved receiver 0A1C59A0; not arbitrary list vcall.
+067392F0	GetWorldRegistryExtensionType11	function	Pure u32 getter from 0C14F824; constructor-proved receiver 0A1C5A20; not arbitrary list vcall.
+06739300	GetWorldRegistryExtensionType12	function	Pure u32 getter from 0D8271AC; constructor-proved receiver 0A1C4F40; not arbitrary list vcall.
+06739340	GetWorldRegistryExtensionType14	function	Pure u32 getter from 0C16771C; constructor-proved receiver 0A1C5A60; not arbitrary list vcall.
+06739440	GetWorldRegistryExtensionType16	function	Pure u32 getter from 0C14F954; constructor-proved receiver 0A1C5AE0; not arbitrary list vcall.
+067394F0	GetWorldRegistryExtensionType18	function	Pure u32 getter from 0C2FD4E4; constructor-proved receiver 0A1C5B20; not arbitrary list vcall.
+06739500	GetWorldRegistryExtensionType19	function	Pure u32 getter from 0C56F82C; constructor-proved receiver 0A1C5080; not arbitrary list vcall.
+06739510	GetWorldRegistryExtensionType1A	function	Pure u32 getter from 0C14F9AC; constructor-proved receiver 0A1C50F0; not arbitrary list vcall.
+06739520	GetWorldRegistryExtensionType1B	function	Pure u32 getter from 0CC65234; constructor-proved receiver 0A1C5160; not arbitrary list vcall.
+06739530	GetWorldRegistryExtensionType1C	function	Pure u32 getter from 0C14F9F4; constructor-proved receiver 0A1C5B60; not arbitrary list vcall.
+06739540	GetWorldRegistryExtensionType1D	function	Pure u32 getter from 0CC3610C; constructor-proved receiver 0A1C5200; not arbitrary list vcall.
+06739710	GetWorldRegistryExtensionType21	function	Pure u32 getter from 0CC36094; constructor-proved receiver 0A1C5CA0; not arbitrary list vcall.
+06739720	GetWorldRegistryExtensionType1F	function	Pure u32 getter from 0C14FC9C; constructor-proved receiver 0A1C52D0; not arbitrary list vcall.
+06739830	GetWorldRegistryExtensionType23	function	Pure u32 getter from 0C14FCFC; constructor-proved receiver 0A1C5CE0; not arbitrary list vcall.
+067398E0	GetWorldRegistryExtensionType24	function	Pure u32 getter from 0C14FD3C; constructor-proved receiver 0A1C5D20; not arbitrary list vcall.
+06739A60	GetWorldRegistryExtensionType26	function	Pure u32 getter from 0C14FE34; constructor-proved receiver 0A1C5DA0; not arbitrary list vcall.
+06739CA0	GetWorldRegistryExtensionType32	function	Pure u32 getter from 0C14FEB4; constructor-proved receiver 0A1C5E20; not arbitrary list vcall.
+06739FF0	GetWorldRegistryExtensionType33	function	Pure u32 getter from 0C14FF34; constructor-proved receiver 0A1C5EA0; not arbitrary list vcall.
+0673A070	GetWorldRegistryExtensionType27	function	Pure u32 getter from 0C14FF74; constructor-proved receiver 0A1C5EE0; not arbitrary list vcall.
+0673A080	GetWorldRegistryExtensionType28	function	Pure u32 getter from 0C14FFBC; constructor-proved receiver 0A1C5550; not arbitrary list vcall.
+0673A1B0	GetWorldRegistryExtensionType2B	function	Pure u32 getter from 0C2FD474; constructor-proved receiver 0A1C5F60; not arbitrary list vcall.
+0673A1D0	GetWorldRegistryExtensionType2A	function	Pure u32 getter from 0C2FD404; constructor-proved receiver 0A1C5630; not arbitrary list vcall.
+0673A3D0	GetWorldRegistryExtensionType2C	function	Pure u32 getter from 0C15009C; constructor-proved receiver 0A1C5FE0; not arbitrary list vcall.
+0673A410	GetWorldRegistryExtensionType2D	function	Pure u32 getter from 0C80457C; constructor-proved receiver 0A1C6020; not arbitrary list vcall.
+0673A570	GetWorldRegistryExtensionType2E	function	Pure u32 getter from 0C150124; constructor-proved receiver 0A1C60A0; not arbitrary list vcall.
+0673A590	GetWorldRegistryExtensionType2F	function	Pure u32 getter from 0C15016C; constructor-proved receiver 0A1C5740; not arbitrary list vcall.
+0673A640	GetWorldRegistryExtensionType30	function	Pure u32 getter from 0C1501D4; constructor-proved receiver 0A1C60E0; not arbitrary list vcall.
+0A1C4B20	WorldRegistryExtensionType17Vtable	table	Constructor 0364CE40 @0364CF1A; actual node receiver; +10 ->067222E0; static not observed. Preserve meaningful names as alias.
+0A1C4D70	WorldRegistryExtensionType0DVtable	table	Constructor 03DF0430 @03DF04E1; actual node receiver; +10 ->067390E0; static not observed. Preserve meaningful names as alias.
+0A1C4F40	WorldRegistryExtensionType12Vtable	table	Constructor 02D1EDE0 @02D1EE80; actual node receiver; +10 ->06739300; static not observed. Preserve meaningful names as alias.
+0A1C5080	WorldRegistryExtensionType19Vtable	table	Constructor 02FA4380 @02FA444A; actual node receiver; +10 ->06739500; static not observed. Preserve meaningful names as alias.
+0A1C50F0	WorldRegistryExtensionType1AVtable	table	Constructor 027B6960 @027B6A2A; actual node receiver; +10 ->06739510; static not observed. Preserve meaningful names as alias.
+0A1C5160	WorldRegistryExtensionType1BVtable	table	Constructor 028C2130 @028C21FA; actual node receiver; +10 ->06739520; static not observed. Preserve meaningful names as alias.
+0A1C5200	WorldRegistryExtensionType1DVtable	table	Constructor 02E384B0 @02E3857A; actual node receiver; +10 ->06739540; static not observed. Preserve meaningful names as alias.
+0A1C52D0	WorldRegistryExtensionType1FVtable	table	Constructor 03A29260 @03A2932A; actual node receiver; +10 ->06739720; static not observed. Preserve meaningful names as alias.
+0A1C5410	WorldRegistryExtensionType25Vtable	table	Constructor 00CCAED0 @00CCAF73; actual node receiver; +10 ->00172790; static not observed. Preserve meaningful names as alias.
+0A1C5550	WorldRegistryExtensionType28Vtable	table	Constructor 03909900 @039099CA; actual node receiver; +10 ->0673A080; static not observed. Preserve meaningful names as alias.
+0A1C5630	WorldRegistryExtensionType2AVtable	table	Constructor 038AE140 @038AE211; actual node receiver; +10 ->0673A1D0; static not observed. Preserve meaningful names as alias.
+0A1C5740	WorldRegistryExtensionType2FVtable	table	Constructor 034F7400 @034F74CA; actual node receiver; +10 ->0673A590; static not observed. Preserve meaningful names as alias.
+0A1C57E0	WorldRegistryExtensionType08Vtable	table	Constructor 00CCC290 @00CCC356; actual node receiver; +10 ->06738C80; static not observed. Preserve meaningful names as alias.
+0A1C5860	WorldRegistryExtensionType31Vtable	table	Constructor 02F616F0 @02F61793; actual node receiver; +10 ->06738E00; static not observed. Preserve meaningful names as alias.
+0A1C58A0	WorldRegistryExtensionType09Vtable	table	Constructor 06732110 @067321E4; actual node receiver; +10 ->00172780; static not observed. Preserve meaningful names as alias.
+0A1C58E0	WorldRegistryExtensionType0AVtable	table	Constructor 039851A0 @0398524E; actual node receiver; +10 ->06738F00; static not observed. Preserve meaningful names as alias.
+0A1C5960	WorldRegistryExtensionType0CVtable	table	Constructor 06732310 @067323D6; actual node receiver; +10 ->067390D0; static not observed. Preserve meaningful names as alias.
+0A1C59A0	WorldRegistryExtensionType0EVtable	table	Constructor 02F4AAA0 @02F4AB6A; actual node receiver; +10 ->067391A0; static not observed. Preserve meaningful names as alias.
+0A1C5A20	WorldRegistryExtensionType11Vtable	table	Constructor 03C46730 @03C467E2; actual node receiver; +10 ->067392F0; static not observed. Preserve meaningful names as alias.
+0A1C5A60	WorldRegistryExtensionType14Vtable	table	Constructor 0324C5C0 @0324C691; actual node receiver; +10 ->06739340; static not observed. Preserve meaningful names as alias.
+0A1C5AE0	WorldRegistryExtensionType16Vtable	table	Constructor 03B45F60 @03B46026; actual node receiver; +10 ->06739440; static not observed. Preserve meaningful names as alias.
+0A1C5B20	WorldRegistryExtensionType18Vtable	table	Constructor 02BB1D50 @02BB1E20; actual node receiver; +10 ->067394F0; static not observed. Preserve meaningful names as alias.
+0A1C5B60	WorldRegistryExtensionType1CVtable	table	Constructor 03890610 @038906D6; actual node receiver; +10 ->06739530; static not observed. Preserve meaningful names as alias.
+0A1C5BE0	WorldRegistryExtensionType20Vtable	table	Constructor 00CCB110 @00CCB1C1; actual node receiver; +10 ->00172700; static not observed. Preserve meaningful names as alias.
+0A1C5CA0	WorldRegistryExtensionType21Vtable	table	Constructor 03282130 @03282201; actual node receiver; +10 ->06739710; static not observed. Preserve meaningful names as alias.
+0A1C5CE0	WorldRegistryExtensionType23Vtable	table	Constructor 067326D0 @06732796; actual node receiver; +10 ->06739830; static not observed. Preserve meaningful names as alias.
+0A1C5D20	WorldRegistryExtensionType24Vtable	table	Constructor 067328B0 @06732976; actual node receiver; +10 ->067398E0; static not observed. Preserve meaningful names as alias.
+0A1C5DA0	WorldRegistryExtensionType26Vtable	table	Constructor 02D113C0 @02D1148A; actual node receiver; +10 ->06739A60; static not observed. Preserve meaningful names as alias.
+0A1C5E20	WorldRegistryExtensionType32Vtable	table	Constructor 06732A90 @06732B56; actual node receiver; +10 ->06739CA0; static not observed. Preserve meaningful names as alias.
+0A1C5EA0	WorldRegistryExtensionType33Vtable	table	Constructor 06732C70 @06732D36; actual node receiver; +10 ->06739FF0; static not observed. Preserve meaningful names as alias.
+0A1C5EE0	WorldRegistryExtensionType27Vtable	table	Constructor 033C8AD0 @033C8B9A; actual node receiver; +10 ->0673A070; static not observed. Preserve meaningful names as alias.
+0A1C5F60	WorldRegistryExtensionType2BVtable	table	Constructor 06733210 @067332DA; actual node receiver; +10 ->0673A1B0; static not observed. Preserve meaningful names as alias.
+0A1C5FE0	WorldRegistryExtensionType2CVtable	table	Constructor 06732E50 @06732F16; actual node receiver; +10 ->0673A3D0; static not observed. Preserve meaningful names as alias.
+0A1C6020	WorldRegistryExtensionType2DVtable	table	Constructor 03A1F180 @03A1F251; actual node receiver; +10 ->0673A410; static not observed. Preserve meaningful names as alias.
+0A1C60A0	WorldRegistryExtensionType2EVtable	table	Constructor 00CCBD90 @00CCC00B; actual node receiver; +10 ->0673A570; static not observed. Preserve meaningful names as alias.
+0A1C60E0	WorldRegistryExtensionType30Vtable	table	Constructor 06733030 @067330F2; actual node receiver; +10 ->0673A640; static not observed. Preserve meaningful names as alias.
+0A1C6160	WorldRegistryExtensionType13Vtable	table	Constructor 067324F0 @067325B2; actual node receiver; +10 ->0572EAD0; static not observed. Preserve meaningful names as alias.
+0C14F2A4	WorldRegistryExtensionType08Id	global	Packed bootstrap id0x08; read under source publication borrow; evidence.json initializer stores.
+0C14F324	WorldRegistryExtensionType31Id	global	Packed bootstrap id0x31; read under source publication borrow; evidence.json initializer stores.
+0C14F364	WorldRegistryExtensionType09Id	global	Packed bootstrap id0x09; read under source publication borrow; evidence.json initializer stores.
+0C14F3B4	WorldRegistryExtensionType0AId	global	Packed bootstrap id0x0A; read under source publication borrow; evidence.json initializer stores.
+0C14F5AC	WorldRegistryExtensionType0CId	global	Packed bootstrap id0x0C; read under source publication borrow; evidence.json initializer stores.
+0C14F5F4	WorldRegistryExtensionType0DId	global	Packed bootstrap id0x0D; read under source publication borrow; evidence.json initializer stores.
+0C14F824	WorldRegistryExtensionType11Id	global	Packed bootstrap id0x11; read under source publication borrow; evidence.json initializer stores.
+0C14F874	WorldRegistryExtensionType13Id	global	Packed bootstrap id0x13; read under source publication borrow; evidence.json initializer stores.
+0C14F954	WorldRegistryExtensionType16Id	global	Packed bootstrap id0x16; read under source publication borrow; evidence.json initializer stores.
+0C14F9AC	WorldRegistryExtensionType1AId	global	Packed bootstrap id0x1A; read under source publication borrow; evidence.json initializer stores.
+0C14F9F4	WorldRegistryExtensionType1CId	global	Packed bootstrap id0x1C; read under source publication borrow; evidence.json initializer stores.
+0C14FBE4	WorldRegistryExtensionType20Id	global	Packed bootstrap id0x20; read under source publication borrow; evidence.json initializer stores.
+0C14FC9C	WorldRegistryExtensionType1FId	global	Packed bootstrap id0x1F; read under source publication borrow; evidence.json initializer stores.
+0C14FCFC	WorldRegistryExtensionType23Id	global	Packed bootstrap id0x23; read under source publication borrow; evidence.json initializer stores.
+0C14FD3C	WorldRegistryExtensionType24Id	global	Packed bootstrap id0x24; read under source publication borrow; evidence.json initializer stores.
+0C14FE34	WorldRegistryExtensionType26Id	global	Packed bootstrap id0x26; read under source publication borrow; evidence.json initializer stores.
+0C14FEB4	WorldRegistryExtensionType32Id	global	Packed bootstrap id0x32; read under source publication borrow; evidence.json initializer stores.
+0C14FF34	WorldRegistryExtensionType33Id	global	Packed bootstrap id0x33; read under source publication borrow; evidence.json initializer stores.
+0C14FF74	WorldRegistryExtensionType27Id	global	Packed bootstrap id0x27; read under source publication borrow; evidence.json initializer stores.
+0C14FFBC	WorldRegistryExtensionType28Id	global	Packed bootstrap id0x28; read under source publication borrow; evidence.json initializer stores.
+0C15009C	WorldRegistryExtensionType2CId	global	Packed bootstrap id0x2C; read under source publication borrow; evidence.json initializer stores.
+0C150124	WorldRegistryExtensionType2EId	global	Packed bootstrap id0x2E; read under source publication borrow; evidence.json initializer stores.
+0C15016C	WorldRegistryExtensionType2FId	global	Packed bootstrap id0x2F; read under source publication borrow; evidence.json initializer stores.
+0C1501D4	WorldRegistryExtensionType30Id	global	Packed bootstrap id0x30; read under source publication borrow; evidence.json initializer stores.
+0C16771C	WorldRegistryExtensionType14Id	global	Packed bootstrap id0x14; read under source publication borrow; evidence.json initializer stores.
+0C2FD3CC	WorldRegistryExtensionType17Id	global	Packed bootstrap id0x17; read under source publication borrow; evidence.json initializer stores.
+0C2FD404	WorldRegistryExtensionType2AId	global	Packed bootstrap id0x2A; read under source publication borrow; evidence.json initializer stores.
+0C2FD474	WorldRegistryExtensionType2BId	global	Packed bootstrap id0x2B; read under source publication borrow; evidence.json initializer stores.
+0C2FD4E4	WorldRegistryExtensionType18Id	global	Packed bootstrap id0x18; read under source publication borrow; evidence.json initializer stores.
+0C56F82C	WorldRegistryExtensionType19Id	global	Packed bootstrap id0x19; read under source publication borrow; evidence.json initializer stores.
+0C80457C	WorldRegistryExtensionType2DId	global	Packed bootstrap id0x2D; read under source publication borrow; evidence.json initializer stores.
+0CC36094	WorldRegistryExtensionType21Id	global	Packed bootstrap id0x21; read under source publication borrow; evidence.json initializer stores.
+0CC3610C	WorldRegistryExtensionType1DId	global	Packed bootstrap id0x1D; read under source publication borrow; evidence.json initializer stores.
+0CC65234	WorldRegistryExtensionType1BId	global	Packed bootstrap id0x1B; read under source publication borrow; evidence.json initializer stores.
+0CC65B20	WorldBillboardCurveImageDefault	global	default image root cell contents; static evidence; queue only
+0CC65B30	WorldBillboardSiblingCurveImageDefault	global	separate sibling mapCC65B48/50/5A; static evidence; queue only
+0CC65B38	WorldBillboardCurveImageMapCount	global	not sibling defaultCC65B30; static evidence; queue only
+0CC65B40	WorldBillboardCurveImageMapStorage	global	group190 entry18; static evidence; queue only
+0CC65B58	WorldBillboardCurveImageSemantic	global	u16 class0 seed569D8396; zero disabled; static evidence; queue only
+0CD7995C	WorldRegistryExtensionType0EId	global	Packed bootstrap id0x0E; read under source publication borrow; evidence.json initializer stores.
+0D700094	WorldRegistryExtensionType25Id	global	Packed bootstrap id0x25; read under source publication borrow; evidence.json initializer stores.
+0D8271AC	WorldRegistryExtensionType12Id	global	Packed bootstrap id0x12; read under source publication borrow; evidence.json initializer stores.

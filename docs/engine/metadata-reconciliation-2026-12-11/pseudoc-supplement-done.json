@@ -1,0 +1,20 @@
+[
+  {
+    "va": "00000000",
+    "sha256": "e44cee73a1517b20405fd9ab4b6bd81bb27c639d9ffed6efb777552737fa6505",
+    "bytes": 2950,
+    "fallback": false
+  },
+  {
+    "va": "002D7A50",
+    "sha256": "3eaf5c7093b6d6b8ec1ea75b879df58f72e25115b81ddc8aba6b5ec14abc7be5",
+    "bytes": 213731,
+    "fallback": false
+  },
+  {
+    "va": "03837000",
+    "sha256": "2055e44d47cc6339a5ff8e6ce0968d91b72b74b1300eec80884b40dd818db69f",
+    "bytes": 4286,
+    "fallback": false
+  }
+]
