@@ -1,0 +1,926 @@
+{
+  "task": "t_775454b6",
+  "verified_source_revision": "4be3820a8fd139ef51b352271a5df89311e8a92e",
+  "final_removal_baseline": "5cce4d74a4316ef9455a64cb075849f4a3564a71",
+  "scope": "Audio-only Windows QA artifact, not full parity acceptance",
+  "verdict": "PARTIAL_WITH_REPRODUCED_FAILURES",
+  "pcl_term": "No separately named PCL module/API established. Inferred label for title engine PCM -> native Rust sv-audio -> SDL3; not an invented third-party PCL API.",
+  "environment": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "start": "2026-12-10T19:32:56+0100",
+    "finish": "2026-12-10T19:37:20+0100",
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "sdl": "sdl3 0.23.0 / sdl3-sys 0.7.3 / SDL 3.4.20",
+    "driver": "wasapi",
+    "default_endpoint": "SPDIF-Schnittstelle (USB SPDIF Adapter), 2 channels, reported hardware rate 96kHz; native context 48kHz",
+    "build": "Initially empty private audio-only Cargo target, Debug; no shared boot DLL writes",
+    "system": "Windows 11 build 26200; no title/device selection changes; no microphone captured"
+  },
+  "inputs": {
+    "audit": "docs/engine/audio-native/kyty-audio-audit.md",
+    "code": "Complete e10dd7bd removal + 5cce4d74 prior QA chain, then this task audio diagnostics/tests",
+    "missing_inputs": []
+  },
+  "scenarios": [
+    {
+      "id": "S01",
+      "name": "Inputs and installed ownership",
+      "status": "PASS_STATIC",
+      "procedure": "Read the supplied audit and final removal code; run migration, removal and real-ELF boundary scripts.",
+      "expected": "Both inputs exist; all audited imports owned natively and retired registration absent.",
+      "observed": "Audit exists at 1d7f60e8 lineage; removal e10dd7bd and later QA 5cce4d74 are ancestors. 61 PLT/GOT identities and 122 direct sites verified; zero external retired-source references, nine targets absent. Runtime title invocation remains unproven.",
+      "evidence": [
+        "audio-boundary.log",
+        "migration-source.log",
+        "removal-source.log"
+      ],
+      "issues": []
+    },
+    {
+      "id": "S02",
+      "name": "Initialization, shutdown and restart",
+      "status": "PASS_FIXTURE",
+      "procedure": "Run real WASAPI fixture, dummy lifecycle and explicit post-shutdown queue probe.",
+      "expected": "Native SDL reference releases once; reopen works and real frames drain.",
+      "observed": "Real probe 48,000 -> 36,000 queued frames in 250 ms, both initial session and restart; zero registered streams remain at normal shutdown. Dummy retained-stream teardown/reinit passes on retry. Actual guest TLS/base teardown not executed.",
+      "evidence": [
+        "physical-soak.log",
+        "dummy.log",
+        "dummy-rerun.log"
+      ],
+      "issues": [
+        "AR-03",
+        "AR-04"
+      ]
+    },
+    {
+      "id": "S03",
+      "name": "All defined legacy PCM format IDs",
+      "status": "PASS_API",
+      "procedure": "Submit quiet synthetic PCM for IDs 0..7 at eleven rates, null-flush, then close each.",
+      "expected": "Each case creates a real sink and submits/drains without failed puts.",
+      "observed": "88 cases pass: signed s16 and f32 mono/stereo/eight-channel non-STD plus eight-channel STD. Aggregate counters zero stalls/refusals. No acoustic channel-isolation recording.",
+      "evidence": [
+        "physical-soak.log",
+        "units.log"
+      ],
+      "issues": []
+    },
+    {
+      "id": "S04",
+      "name": "Supported sample-rate domain",
+      "status": "PARTIAL",
+      "procedure": "Exercise rates 8000,16000,22050,24000,32000,44100,48000,88200,96000,192000,384000 Hz for all eight legacy formats; inspect rate validation.",
+      "expected": "Rate-domain claims match source; representative conversion paths play through a device.",
+      "observed": "All 88 representative cases pass. Legacy rejects zero but accepts arbitrary other u32 rates without a finite supported-rate list; not every integer rate was exercised and sink fallback prevents claiming all accepted rates work. Off-rate AudioOut2 has separate failing coverage.",
+      "evidence": [
+        "physical-soak.log",
+        "known-issue-AR-01.log"
+      ],
+      "issues": [
+        "AR-01"
+      ]
+    },
+    {
+      "id": "S05",
+      "name": "AudioOut2 PCM/channel/order variants",
+      "status": "PASS_API",
+      "procedure": "Run device_routes for 1,2,6,8 channels x s16/f32 x STD/non-STD at 48k; hold only weak observations of actual context sinks.",
+      "expected": "Each of 16 cases opens a live sink and a known queue drains, not sample-clock fallback.",
+      "observed": "All 16 pass. Queued frames 1,920 or 2,144 -> 0 after 150 ms. Title inputs convert in CPU; actual SDL context stream remains 48k float in the bus layout. Values are queue-consumption proof, not exact acoustic samples.",
+      "evidence": [
+        "physical-context-formats-routes.log",
+        "units.log"
+      ],
+      "issues": []
+    },
+    {
+      "id": "S06",
+      "name": "Simultaneous playback and mixing",
+      "status": "PASS_FIXTURE",
+      "procedure": "Run 8-channel bed plus 36 ACN/SN3D mono ports in one context alongside a separate 44.1k legacy thread.",
+      "expected": "All admitted grains submit, software accumulation/gains match numeric oracles, concurrent stream terminates.",
+      "observed": "33,750 context grains plus 400 concurrent legacy blocks complete. Unit gain/reorder/ambisonic tests pass. No reference spatial capture.",
+      "evidence": [
+        "physical-soak.log",
+        "units.log"
+      ],
+      "issues": [
+        "AR-04"
+      ]
+    },
+    {
+      "id": "S07",
+      "name": "Long real-time streaming",
+      "status": "PASS_BOUNDED",
+      "procedure": "Set SV_AUDIO_SOAK_GRAINS=33750 and run opt-in physical fixture.",
+      "expected": "180 s nominal data advances at bounded real time without stalls/refused puts/underruns.",
+      "observed": "Context loop 181.316879 s (0.7316% beyond nominal), 33,750 grains, zero underruns/stalls/failed puts. Total process case 196.47 s includes rate matrix and restart. This is generated PCM, not game archive streaming.",
+      "evidence": [
+        "physical-soak.log",
+        "execution.json"
+      ],
+      "issues": []
+    },
+    {
+      "id": "S08",
+      "name": "Long-media decode lifecycle",
+      "status": "PASS_DECODER",
+      "procedure": "Use actual FFmpeg 7.x DLLs and generated 180 s Opus with MIN_SAMPLES=8640000; explicitly run ignored media test.",
+      "expected": "All samples returned; pause/resume, seek, stop, close and title-owned buffer retirement work.",
+      "observed": "9,001 audio frames, 8,640,000 samples/channel, nonzero s16; test passes. Decode is faster than real time and not physical long-file playback.",
+      "evidence": [
+        "media-long-opus.log"
+      ],
+      "issues": []
+    },
+    {
+      "id": "S09",
+      "name": "Pause and resume",
+      "status": "MIXED",
+      "procedure": "Pause actual output during grains 600..799, resume; independently run dummy 40-paused-grain timing and media gates.",
+      "expected": "No new submissions while paused; residual device queue may drain; title clock stays real-time; held media gates obey pause.",
+      "observed": "Physical/API and media checks pass. Dummy first run fails: 40 paused grains take 1.0275226 s versus 0.15..0.5 expected; exact binary retry passes. No threshold weakened; scheduling causality not established.",
+      "evidence": [
+        "physical-soak.log",
+        "dummy.log",
+        "dummy-rerun.log",
+        "units.log"
+      ],
+      "issues": [
+        "AR-03"
+      ]
+    },
+    {
+      "id": "S10",
+      "name": "Volume and numerical conversion",
+      "status": "PARTIAL",
+      "procedure": "Exercise per-channel legacy/AudioOut2 gains, integer unity=32768, master mute/restore; inspect existing calibrated loopback.",
+      "expected": "Numerical gain correct; physical attenuation requires measurable independent control/native signal.",
+      "observed": "Numeric tests and mute/restore API pass. Earlier control 7.9245e-7/native 1.3633e-8 are below 1e-5 floor; physical attenuation and speaker silence NOT established. No new loopback certification claimed.",
+      "evidence": [
+        "units.log",
+        "physical-soak.log",
+        "inherited-loopback-measurements.json"
+      ],
+      "issues": [
+        "AR-04"
+      ]
+    },
+    {
+      "id": "S11",
+      "name": "Configured output layout changes",
+      "status": "PASS_SETTINGS",
+      "procedure": "Run actual SDL context through explicit TV baseline -> SoundBar -> AvReceiver -> Headphones -> TV; restore Auto.",
+      "expected": "Reopen native bus and publish correct channel class/reroute count.",
+      "observed": "Four changes pass with bus channels 6/8/2/2 and title generation/reroute counts 1/2/3/4. Windows default endpoint never changed; this is not physical hotplug.",
+      "evidence": [
+        "physical-context-formats-routes.log"
+      ],
+      "issues": []
+    },
+    {
+      "id": "S12",
+      "name": "Physical default-device change / cable hotplug",
+      "status": "NOT_CERTIFIED",
+      "procedure": "Review earlier bounded real-default switch attempt and source event-watch/poll route behavior.",
+      "expected": "Two transitions, restored endpoint, bounded recovery and correct title counters; cable loss/recovery measured separately.",
+      "observed": "Earlier attempt failed required reroute assertion, logged one layout transition and one underrun. Not repeated in this lane; physical cable changes unavailable. Current source relies on SDL default migration and reports layout generation only when output/audio3d class changes.",
+      "evidence": [
+        "inherited-device-change.log",
+        "units.log"
+      ],
+      "issues": [
+        "AR-05"
+      ]
+    },
+    {
+      "id": "S13",
+      "name": "Threading and in-flight retirement",
+      "status": "PASS_FIXTURE",
+      "procedure": "Run port-replacement/push concurrency, shutdown-while-waiting, media close/reentry and real concurrent legacy/context output.",
+      "expected": "No deadlock, double free or callback under lifecycle lock; in-flight resources retained until retirement.",
+      "observed": "Unit concurrency tests and real concurrent streams pass; processes terminate within bounded deadlines. No race detector and no actual title guest TLS cleanup measured.",
+      "evidence": [
+        "units.log",
+        "physical-soak.log"
+      ],
+      "issues": [
+        "AR-04"
+      ]
+    },
+    {
+      "id": "S14",
+      "name": "Resource growth / clean exit",
+      "status": "PASS_BOUNDED",
+      "procedure": "Sample physical fixture process every 250ms; compare 45..60s warm window to last 40 samples; destroy/reinitialize; check process exit.",
+      "expected": "Private growth <16MiB; handles <10; no live SDL streams after owner teardown; no hang.",
+      "observed": "739 samples, +647,168 private bytes, zero handle growth, thread range 1..10, exit 0. Stream ownership checks pass. This is bounded observation, not leak-detector/sanitizer certification.",
+      "evidence": [
+        "process-observation.json",
+        "physical-soak.log"
+      ],
+      "issues": []
+    },
+    {
+      "id": "S15",
+      "name": "Latency and underrun telemetry",
+      "status": "PARTIAL",
+      "procedure": "Record each of 33,750 context Push durations plus max, real queue-consumption probes and stats.",
+      "expected": "Bounded cadence and observable failures; actual end-to-end latency/lip-sync separately measured.",
+      "observed": "Push ms p50=0.732 p95=10.481 p99=32.308 max=73.651; excludes PCM attribute/mix work before Push. Physical context/legacy counters zero; one dummy underrun occurred in failed timing run. Configured 40ms target rounds to whole grains; it is not measured end-to-end latency.",
+      "evidence": [
+        "physical-soak.log",
+        "dummy.log",
+        "units.log"
+      ],
+      "issues": [
+        "AR-03",
+        "AR-04"
+      ]
+    },
+    {
+      "id": "S16",
+      "name": "Off-rate AudioOut2 queue boundedness",
+      "status": "FAIL",
+      "procedure": "Explicit ignored one-minute queue regression: full 256-frame 44.1k side grain on each 48k context tick.",
+      "expected": "No clears/drops; side stream queue remains <=16 grains with correct rate/duration contract.",
+      "observed": "236,117 frames / 5.354127 seconds queued after 59.952 virtual seconds; all 2,880,000 frames submitted, zero clears. Main-context zero counters would miss this latency/memory growth. Title main/object ports use 48k; legacy movie rate path is independently paced.",
+      "evidence": [
+        "known-issue-AR-01.log"
+      ],
+      "issues": [
+        "AR-01"
+      ]
+    },
+    {
+      "id": "S17",
+      "name": "Off-rate refusal diagnostics repair",
+      "status": "FIXED",
+      "procedure": "Add mono/stereo fake-sink refusal/pause/resume regression, execute before and after production helper change.",
+      "expected": "A genuine failed put increments diagnostics; intentional pause does not; resumed frames accepted.",
+      "observed": "Before: test exits 101, observed put_failures=0 expected=1. After: passes inside 104-test unit suite, both mono and stereo. Queue-growth AR-01 is not fixed by this diagnostic change.",
+      "evidence": [
+        "offrate-refusal-before.log",
+        "units.log"
+      ],
+      "issues": [
+        "AR-02"
+      ]
+    },
+    {
+      "id": "S18",
+      "name": "Codecs and service behavior",
+      "status": "PARTIAL",
+      "procedure": "Explicit actual AAC/video MP4, 44.1k MP3, 48k Opus and long Opus tests; AJM/ACM/Voice unit checks.",
+      "expected": "Real decode, sample conversion and lifecycle work; unsupported services not reported passing.",
+      "observed": "All four media runs and native unit suite pass. AJM supports MP3/Opus only and synchronous scheduling; resample/gapless semantics, real-title ACM packing/reverb, package-backed media callbacks, HLS/WebM/Vorbis and launcher ATRAC9 parity not certified.",
+      "evidence": [
+        "media-regression-mp4.log",
+        "media-regression-mp3.log",
+        "media-regression-opus.log",
+        "media-long-opus.log",
+        "units.log"
+      ],
+      "issues": [
+        "AR-04"
+      ]
+    },
+    {
+      "id": "S19",
+      "name": "Actual title startup/audio/lip-sync/guest shutdown",
+      "status": "NOT_RUN",
+      "procedure": "Review pre-existing renderer gate output and require normal startup with matching arena/bridge/plan before recording title sound.",
+      "expected": "Native provider is reached by actual title, audio captured, normal guest shutdown/restart succeeds.",
+      "observed": "No title boot by this lane. Inherited gate capture reports 2,414 uncovered edges / 274 entry points; it is a prior checkpoint, not a fresh current census. Host fixtures never substitute for this requirement. PCL remains a label inferred as native engine PCM, not a verified separately named module.",
+      "evidence": [
+        "inherited-boundary-coverage.log"
+      ],
+      "issues": [
+        "AR-04"
+      ]
+    },
+    {
+      "id": "S20",
+      "name": "Unsupported/hardware-specific features",
+      "status": "UNSUPPORTED_OR_NOT_TESTED",
+      "procedure": "Derive capabilities from layout/settings/owner/media source and inspect available devices.",
+      "expected": "Dropped features and unavailable hardware tests remain explicit.",
+      "observed": "No arbitrary non-default device selector, HRTF/HRIR, complete 12-channel/height-bed mapping or title-memory speaker coefficient tables. Controller speaker/audio-haptics transport and 7.1 speaker isolation not tested; enumeration alone is not use. Windows x64 only here.",
+      "evidence": [
+        "units.log",
+        "physical-soak.log"
+      ],
+      "issues": [
+        "AR-04",
+        "AR-05"
+      ]
+    }
+  ],
+  "audit_risks": [
+    {
+      "id": "R01",
+      "audit_risk": "The title's audio clock is the blocking push",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S06",
+        "S07",
+        "S15",
+        "S19"
+      ],
+      "disposition": "Physical context clock bounded; actual title scheduling and skipped grains not captured."
+    },
+    {
+      "id": "R02",
+      "audit_risk": "Latency",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S15",
+        "S19"
+      ],
+      "disposition": "Measured Push cost is not end-to-end output latency; no intro lip-sync result."
+    },
+    {
+      "id": "R03",
+      "audit_risk": "Grain size",
+      "status": "PASS_FIXTURE",
+      "scenarios": [
+        "S05",
+        "S06",
+        "S07"
+      ],
+      "disposition": "256-frame/depth-two contract exercised, including virtual NOT_READY tests and actual queue consumption."
+    },
+    {
+      "id": "R04",
+      "audit_risk": "Two SDL3 copies",
+      "status": "PASS_STATIC_ONLY",
+      "scenarios": [
+        "S01",
+        "S02",
+        "S19"
+      ],
+      "disposition": "Retired title providers absent and explicit native lifecycle present; two static SDL copies still exist for unrelated base functions; no title OS-session trace."
+    },
+    {
+      "id": "R05",
+      "audit_risk": "Thread and lock order",
+      "status": "PASS_FIXTURE",
+      "scenarios": [
+        "S13",
+        "S19"
+      ],
+      "disposition": "Concurrency/lifecycle fixtures pass; actual guest TLS callback teardown remains unverified."
+    },
+    {
+      "id": "R06",
+      "audit_risk": "Buffer lifetime",
+      "status": "PASS_UNIT",
+      "scenarios": [
+        "S13"
+      ],
+      "disposition": "pcm_is_copied_when_set_and_consumed_by_the_push passes; no deferred stack-buffer read substituted."
+    },
+    {
+      "id": "R07",
+      "audit_risk": "Ambisonic decode quality",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S06",
+        "S20"
+      ],
+      "disposition": "Numerical SH/decoder tests pass; no console/OpenAL acoustic parity; headphones use stereo decode, not HRTF."
+    },
+    {
+      "id": "R08",
+      "audit_risk": "Channel layout",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S05",
+        "S11",
+        "S12",
+        "S19"
+      ],
+      "disposition": "16 input variants and four configured layouts pass; default-switch and actual title settled layout not certified."
+    },
+    {
+      "id": "R09",
+      "audit_risk": "8-channel order",
+      "status": "PASS_NUMERIC_ONLY",
+      "scenarios": [
+        "S03",
+        "S05",
+        "S20"
+      ],
+      "disposition": "Non-STD side/back swap unit check passes; no physical 7.1 speaker-isolation measurement."
+    },
+    {
+      "id": "R10",
+      "audit_risk": "Sample format",
+      "status": "PARTIAL_FAIL_OFFRATE",
+      "scenarios": [
+        "S03",
+        "S04",
+        "S05",
+        "S16",
+        "S17",
+        "S18"
+      ],
+      "disposition": "PCM and codec fixtures pass, but accepted off-rate AudioOut2 has reproducible unbounded queue; refused-put observability fixed."
+    },
+    {
+      "id": "R11",
+      "audit_risk": "Device hot-plug",
+      "status": "NOT_CERTIFIED",
+      "scenarios": [
+        "S12"
+      ],
+      "disposition": "Default SDL migration/event/poll path exists; prior physical verification failed, cable loss/recovery untested."
+    },
+    {
+      "id": "R12",
+      "audit_risk": "Haptics regression",
+      "status": "NOT_TESTED_HARDWARE",
+      "scenarios": [
+        "S20"
+      ],
+      "disposition": "Controller routing/envelope math tested only; actual pad speaker and actuators not heard/measured."
+    },
+    {
+      "id": "R13",
+      "audit_risk": "Loss of a working reference",
+      "status": "NOT_COMPARED",
+      "scenarios": [
+        "S01",
+        "S19"
+      ],
+      "disposition": "Patched no-plan executable intentionally has no title audio; no stock/native title A/B performed."
+    },
+    {
+      "id": "R14",
+      "audit_risk": "Platform paths",
+      "status": "WINDOWS_ONLY",
+      "scenarios": [
+        "S01",
+        "S18",
+        "S20"
+      ],
+      "disposition": "Measured x86_64-pc-windows-msvc; no Linux/macOS runtime or backend results."
+    },
+    {
+      "id": "R15",
+      "audit_risk": "Stale documentation and tests",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S01"
+      ],
+      "disposition": "Current audio docs exist and historical audit is labelled; stale protected AGENTS ownership sentence and general legacy Python suite belong to consolidation/build siblings, not falsely certified here."
+    }
+  ],
+  "behavioral_differences": [
+    {
+      "id": "B01",
+      "change": "One mixed SDL stream per context instead of one per port",
+      "status": "PASS_FIXTURE",
+      "scenarios": [
+        "S06",
+        "S07"
+      ],
+      "limits": "Native mix observed through real SDL consumption, not acoustic equality."
+    },
+    {
+      "id": "B02",
+      "change": "Real-queue pacing replaces modeled wall-clock queue; explicit normal SDL shutdown replaces process lifetime",
+      "status": "PASS_FIXTURE",
+      "scenarios": [
+        "S02",
+        "S07",
+        "S15"
+      ],
+      "limits": "Guest teardown and end-to-end latency still need normal title run."
+    },
+    {
+      "id": "B03",
+      "change": "Default channel class replaces Kyty output configuration; native fixed user settings supported",
+      "status": "PASS_SETTINGS",
+      "scenarios": [
+        "S11",
+        "S12"
+      ],
+      "limits": "No arbitrary endpoint selection; same-layout endpoint migration not a guaranteed title reroute event."
+    },
+    {
+      "id": "B04",
+      "change": "Native ambisonics replace OpenAL; no binaural/HRTF; non-normalized downmix drops stereo LFE",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S06",
+        "S20"
+      ],
+      "limits": "Potential loud-content clipping remains; no acoustic reference."
+    },
+    {
+      "id": "B05",
+      "change": "Speaker array lifetime/layout supported, no console coefficient payload or 12ch height fold",
+      "status": "UNSUPPORTED",
+      "scenarios": [
+        "S20"
+      ],
+      "limits": "Neither coefficient getter nor 12ch bed is used by audited title; not full API parity."
+    },
+    {
+      "id": "B06",
+      "change": "PCM controller transport or rumble envelope replaces old controller audio helper",
+      "status": "NOT_TESTED_HARDWARE",
+      "scenarios": [
+        "S20"
+      ],
+      "limits": "Routing math passes; controller sound/actuator output unverified."
+    },
+    {
+      "id": "B07",
+      "change": "Native AJM MP3/Opus decoder and synchronous batch scheduling",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S18"
+      ],
+      "limits": "No asynchronous priority/timeout, resample/gapless or other-codec parity."
+    },
+    {
+      "id": "B08",
+      "change": "Native ACM now computes FFT/convolution, replacing earlier success-with-no-output",
+      "status": "PASS_MATH_ONLY",
+      "scenarios": [
+        "S18"
+      ],
+      "limits": "Real title spectrum/binary16/reverb layout assumptions not verified."
+    },
+    {
+      "id": "B09",
+      "change": "Native AvPlayer FFmpeg 7.x shared DLLs and guest worker/mount hooks",
+      "status": "PARTIAL",
+      "scenarios": [
+        "S08",
+        "S18",
+        "S19"
+      ],
+      "limits": "Generated host-file AAC/MP3/Opus pass; actual title callback/package media and TLS remain open."
+    },
+    {
+      "id": "B10",
+      "change": "Pause stops future queuing while residual device queue plays out",
+      "status": "MIXED",
+      "scenarios": [
+        "S09",
+        "S10"
+      ],
+      "limits": "Not immediate physical silence; dummy timing failure retained, no physical attenuation proof."
+    },
+    {
+      "id": "B11",
+      "change": "Audio3d default off; Set3DLatency stores values but does not apply output delay",
+      "status": "PASS_STORAGE_ONLY",
+      "scenarios": [
+        "S18",
+        "S20"
+      ],
+      "limits": "Latency API storage tests are not latency behavior parity."
+    }
+  ],
+  "issues": [
+    {
+      "id": "AR-01",
+      "status": "OPEN_REPRODUCED",
+      "tracking_task": "t_6fc55c0b",
+      "tracking_comment": 119,
+      "summary": "Off-rate AudioOut2 side queue grows without bounded duration/backpressure",
+      "reproduction": "cargo test --locked -p sv-audio offrate_stream_queue_stays_bounded -- --ignored --test-threads=1 --nocapture",
+      "expected": "Correct per-rate frame contract, bounded queue, no silent clears/drops or slowing all 48k work.",
+      "observed": "236117 frames/5.354127s pending after 59.952 virtual seconds.",
+      "scope": "Larger duration-contract change, not the title main 48k path or legacy movie stream; routed rather than guessed."
+    },
+    {
+      "id": "AR-02",
+      "status": "FIXED",
+      "tracking_task": "t_775454b6",
+      "summary": "Failed put return values in off-rate side streams were discarded",
+      "fix": "put_own_stream accounts actual refusals once per attempted grain; deliberately paused/deviceless sinks are not failures.",
+      "commits": [
+        "ab1f40fc",
+        "4be3820a"
+      ],
+      "verification": "Before failed 0 vs 1; mono/stereo pause/resume refusal test now passes inside 104-unit run."
+    },
+    {
+      "id": "AR-03",
+      "status": "INTERMITTENT_RETAINED",
+      "tracking_task": "t_6fc55c0b",
+      "tracking_comment": 120,
+      "summary": "Paused dummy cadence exceeded existing deadline once",
+      "reproduction": "Repeat exact built sv_audio test binary sdl_dummy --ignored --test-threads=1 --nocapture under controlled idle/load conditions.",
+      "observed": "40 paused grains took 1.0275226s vs 0.15..0.5; unchanged exact binary retry passes.",
+      "scope": "Do not widen thresholds without measuring scheduling/clock behavior; compiler load observed later is correlation only."
+    },
+    {
+      "id": "AR-04",
+      "status": "OPEN_COVERAGE",
+      "tracking_task": "t_6fc55c0b",
+      "tracking_comment": 120,
+      "summary": "Title/acoustic/end-to-end latency/guest-TLS proof missing",
+      "reproduction": "Independently observable output-loopback control and native tone; then normal title boot with matching final owner set, plan, bridge and FFmpeg. Capture intro/menu, lip-sync and clean guest shutdown.",
+      "expected": "Signal above calibration floor, source attribution and actual normal-title/native import invocation.",
+      "scope": "Existing renderer milestone not bypassed; no all-platform or actual-title certificate."
+    },
+    {
+      "id": "AR-05",
+      "status": "OPEN_HARDWARE_VERIFICATION",
+      "tracking_task": "t_6fc55c0b",
+      "tracking_comment": 120,
+      "summary": "Real default-route attempt did not satisfy two transitions; hardware hotplug/controller/multichannel proof absent",
+      "reproduction": "SV_AUDIO_SOAK_GRAINS=11250 SV_AUDIO_EXPECT_REROUTES=2 physical fixture with actual two verified endpoint transitions and restoration; separately test cable loss/recovery and 7.1/controller output.",
+      "expected": "Correct title route updates where layouts differ, bounded recovery and measured continuity; distinguish same-layout endpoint identity from layout counter.",
+      "observed": "Inherited one layout transition and one underrun, assertion failed. Four native setting changes pass but are not hardware transitions."
+    }
+  ],
+  "execution": {
+    "source_revision": "4be3820a8fd139ef51b352271a5df89311e8a92e",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "started_local": "2026-12-10T19:32:56+0100",
+    "artifact_sha256": {
+      "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe": "ddf9e379fd39308fd5873a6d27dfa40a3ca2122b8ccacb2133a5cd1073d11ed6",
+      "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\device_regression-1fa8686b1484653b.exe": "4333efa7d9a007d9f910c72d2ec9f9c4113c9e5f4d53ed4e90f0db999acf0cee",
+      "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\device_routes-5b284bd90ab95633.exe": "d7378390be608318d6c2fcc10fbc51a725fb9fce31d1f0a7cd25d4080738bdb4",
+      "D:\\SkylineVice\\.worktrees\\t_69241f05\\target\\debug\\audio-codecs\\avcodec-61.dll": "7488c0368ff5aab7a9910edd335fb38f782d3031fc944e17e3a6b62ead87d222",
+      "D:\\SkylineVice\\.worktrees\\t_69241f05\\target\\debug\\audio-codecs\\avformat-61.dll": "c95cdd5495c00307d1b5492ac11337d57918f27abed3c3be3ee050c69955dcec",
+      "D:\\SkylineVice\\.worktrees\\t_69241f05\\target\\debug\\audio-codecs\\avutil-59.dll": "3be1fb59ae706cca509b3f9bca1b7e25bc6537c186643a43f5f0d1da710bcba2",
+      "D:\\SkylineVice\\.worktrees\\t_69241f05\\target\\debug\\audio-codecs\\swresample-5.dll": "5d05c23fc543451f796885a7f2c769ead61c13c7bab11f5490f67d40b5bfd80a",
+      "D:\\SkylineVice\\.worktrees\\t_69241f05\\target\\debug\\audio-codecs\\swscale-8.dll": "6e3fd9ce812646b7edef76d11f3c32ab7ca46acc3735da27f9307f1130bcb412",
+      "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\regression.mp4": "4e8ddd2cd9d4e7494c462122252f0cd2dac4213d6a495aea35a5c18b8bcd54f2",
+      "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\regression.mp3": "fd55eb8b93d78a2cdb8031730cff9354ff5828349bfc34c71835dbc02bb3c73c",
+      "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\regression.opus": "51e2bd31e13092c7541bf8373d8310f4a7eb581927278bd443965b82f043725c",
+      "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\long.opus": "04535b03591ba489a75304a5cc443d3d6435d169f5d6c199a98a1d02fe4e17a6"
+    },
+    "runs": [
+      {
+        "name": "units",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {},
+        "exit_code": 0,
+        "timeout": false,
+        "elapsed_seconds": 10.231150599996909,
+        "test_counts": [
+          [
+            "ok",
+            "104",
+            "0",
+            "3"
+          ]
+        ],
+        "log": "units.log",
+        "status": "PASS"
+      },
+      {
+        "name": "known-issue-AR-01",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe",
+          "offrate_stream_queue_stays_bounded",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {},
+        "exit_code": 101,
+        "timeout": false,
+        "elapsed_seconds": 2.5059022000059485,
+        "test_counts": [
+          [
+            "FAILED",
+            "0",
+            "1",
+            "0"
+          ]
+        ],
+        "log": "known-issue-AR-01.log",
+        "status": "FAIL"
+      },
+      {
+        "name": "dummy",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe",
+          "sdl_dummy",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {},
+        "exit_code": 101,
+        "timeout": false,
+        "elapsed_seconds": 2.955959700004314,
+        "test_counts": [
+          [
+            "FAILED",
+            "0",
+            "1",
+            "0"
+          ]
+        ],
+        "log": "dummy.log",
+        "status": "FAIL"
+      },
+      {
+        "name": "media-regression-mp4",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe",
+          "ffmpeg_end_to_end",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {
+          "SV_AVPLAYER_TEST_MEDIA": "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\regression.mp4"
+        },
+        "exit_code": 0,
+        "timeout": false,
+        "elapsed_seconds": 7.646178499999223,
+        "test_counts": [
+          [
+            "ok",
+            "1",
+            "0",
+            "0"
+          ]
+        ],
+        "log": "media-regression-mp4.log",
+        "status": "PASS"
+      },
+      {
+        "name": "media-regression-mp3",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe",
+          "ffmpeg_end_to_end",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {
+          "SV_AVPLAYER_TEST_MEDIA": "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\regression.mp3"
+        },
+        "exit_code": 0,
+        "timeout": false,
+        "elapsed_seconds": 0.8901098999922397,
+        "test_counts": [
+          [
+            "ok",
+            "1",
+            "0",
+            "0"
+          ]
+        ],
+        "log": "media-regression-mp3.log",
+        "status": "PASS"
+      },
+      {
+        "name": "media-regression-opus",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe",
+          "ffmpeg_end_to_end",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {
+          "SV_AVPLAYER_TEST_MEDIA": "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\regression.opus"
+        },
+        "exit_code": 0,
+        "timeout": false,
+        "elapsed_seconds": 1.0207248000078835,
+        "test_counts": [
+          [
+            "ok",
+            "1",
+            "0",
+            "0"
+          ]
+        ],
+        "log": "media-regression-opus.log",
+        "status": "PASS"
+      },
+      {
+        "name": "media-long-opus",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\sv_audio-de608fec162c53ba.exe",
+          "ffmpeg_end_to_end",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {
+          "SV_AVPLAYER_TEST_MEDIA": "D:\\SkylineVice\\.worktrees\\t_03397fcb\\target\\audio-qa\\long.opus",
+          "SV_AVPLAYER_TEST_MIN_SAMPLES": "8640000"
+        },
+        "exit_code": 0,
+        "timeout": false,
+        "elapsed_seconds": 35.85466839998844,
+        "test_counts": [
+          [
+            "ok",
+            "1",
+            "0",
+            "0"
+          ]
+        ],
+        "log": "media-long-opus.log",
+        "status": "PASS"
+      },
+      {
+        "name": "physical-context-formats-routes",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\device_routes-5b284bd90ab95633.exe",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {},
+        "exit_code": 0,
+        "timeout": false,
+        "elapsed_seconds": 6.162299200004782,
+        "test_counts": [
+          [
+            "ok",
+            "1",
+            "0",
+            "0"
+          ]
+        ],
+        "log": "physical-context-formats-routes.log",
+        "status": "PASS"
+      },
+      {
+        "name": "physical-soak",
+        "command": [
+          "D:\\SkylineVice\\.worktrees\\t_775454b6\\target\\audio-regression\\cargo\\debug\\deps\\device_regression-1fa8686b1484653b.exe",
+          "--ignored",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "environment_overrides": {
+          "SV_AUDIO_SOAK_GRAINS": "33750"
+        },
+        "exit_code": 0,
+        "timeout": false,
+        "elapsed_seconds": 196.46708180000132,
+        "test_counts": [
+          [
+            "ok",
+            "1",
+            "0",
+            "0"
+          ]
+        ],
+        "log": "physical-soak.log",
+        "status": "PASS",
+        "process_observation": "process-observation.json"
+      }
+    ],
+    "title_integration_certified": false,
+    "acoustic_output_certified": false,
+    "physical_hotplug_certified": false,
+    "finished_local": "2026-12-10T19:37:20+0100"
+  },
+  "bounded_process_observation": {
+    "available": true,
+    "leak_detector_certification": false,
+    "private_growth_bytes": 647168,
+    "handle_growth": 0,
+    "bounded_growth_pass": true
+  },
+  "measurements": {
+    "context_grains": 33750,
+    "context_seconds": 181.316879,
+    "max_push_ms": 73.651,
+    "p50_push_ms": 0.732,
+    "p95_push_ms": 10.481,
+    "p99_push_ms": 32.308,
+    "underruns": 0,
+    "stalls": 0,
+    "put_failures": 0,
+    "legacy_cases": 88,
+    "context_pcm_cases": 16,
+    "configured_layout_changes": 4,
+    "long_samples_per_channel": 8640000,
+    "offrate_queue_frames": 236117
+  },
+  "actual_title_audio_certified": false,
+  "acoustic_output_certified": false,
+  "physical_hotplug_certified": false,
+  "system_leak_free_certified": false,
+  "followup_routing": "Existing orchestration t_6fc55c0b comments 119/120 and consolidation t_b596449b; only default profile exists, so no fictitious specialist/self-assigned task was created.",
+  "review": "Independent Reviewer-Claude read-only review of ab1f40fc; production helper accepted. Harness/device-fixture false-pass risks corrected before final 4be3820a execution. No external upload or review assertion replaces measured results."
+}
