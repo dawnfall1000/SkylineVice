@@ -1,0 +1,267 @@
+{
+  "scope": "CPU static lowering/validation only; no GPU or title equivalence claimed",
+  "total_stages": 522,
+  "lower_and_val_pass": 499,
+  "explicit_lower_failures": 23,
+  "selected": 8,
+  "selected_failures": [
+    {
+      "stage": "PS",
+      "ordinal": "27",
+      "effect": "BlurFilters",
+      "lower": "FAIL wave prepare: unsupported v_cmp_neq_f32 (Some(VOPC)) at 0x58: 1-27: needs exact Wave64 lane semantics (v_cmp_neq_f32); no lane-local proof and workgroup transport is compute-only (stage Pixel); v_cmp_"
+    }
+  ],
+  "specialized_modules": 6,
+  "emitted_base_modules": 501,
+  "ps27_projection_verdict": [
+    "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\ps27-code.bin\tREFUSED\t0x1d0: quad sample coordinate v6 has no proven full-quad definition before the loop; a neighbour can leave before writing it [not erasable either: 0x1d0: quad sample coordinate v6 has no proven full-quad definition before the loop; a neighbour can leave before writing it]"
+  ],
+  "specialized_options": {
+    "fragment_quad_control": false,
+    "single_sample_adjust_ballot": false
+  },
+  "authored_specialization_records_not_title_state": true,
+  "tests_executed": false,
+  "interpreter_executed": false,
+  "validator_sha256": "d1930e9772e19d0a7393a6c17cbbfc09959afa8ad87e37300391a4631e9aab68",
+  "manifest_sha256": "58c32a5988e8d7a60b1ae6b91a7c81337bb6020db640b7479a8e8a81545677f1",
+  "commands": [
+    {
+      "label": "build",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "sv-shader",
+        "--features",
+        "fxdb",
+        "--bin",
+        "lower_all",
+        "--bin",
+        "post_probe",
+        "--bin",
+        "exec_probe"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "check-test-compilation",
+      "command": [
+        "cargo",
+        "check",
+        "-p",
+        "sv-shader",
+        "--features",
+        "fxdb",
+        "--lib",
+        "--tests"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "lower-all",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\lower_all.exe",
+        "--manifest",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\manifest.tsv",
+        "--out",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\lower",
+        "--report",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\lower-report.tsv",
+        "--jobs",
+        "3",
+        "--spirv-val",
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "--fragment-quad-control",
+        "--single-sample-adjust"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps27-exec-proof",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\exec_probe.exe",
+        "ps",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\ps27-code.bin"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps44-level0",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\post_probe.exe",
+        "1",
+        "44",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-1-44-081e87d7e7ff6386.sga",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps44-level0.spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\level-0.bin",
+        "--vertex",
+        "3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-0-3-f15d9b9502a7bc2a.sga"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps44-level0-spirv-val",
+      "command": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps44-level0.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps44-level1",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\post_probe.exe",
+        "1",
+        "44",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-1-44-081e87d7e7ff6386.sga",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps44-level1.spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\level-1.bin",
+        "--vertex",
+        "3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-0-3-f15d9b9502a7bc2a.sga"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps44-level1-spirv-val",
+      "command": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps44-level1.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps44-level4",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\post_probe.exe",
+        "1",
+        "44",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-1-44-081e87d7e7ff6386.sga",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps44-level4.spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\level-4.bin",
+        "--vertex",
+        "3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-0-3-f15d9b9502a7bc2a.sga"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps44-level4-spirv-val",
+      "command": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps44-level4.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps46-level0",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\post_probe.exe",
+        "1",
+        "46",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-1-46-a00e7892c689ef8a.sga",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps46-level0.spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\level-0.bin",
+        "--vertex",
+        "3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-0-3-f15d9b9502a7bc2a.sga"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps46-level0-spirv-val",
+      "command": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps46-level0.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps46-level1",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\post_probe.exe",
+        "1",
+        "46",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-1-46-a00e7892c689ef8a.sga",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps46-level1.spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\level-1.bin",
+        "--vertex",
+        "3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-0-3-f15d9b9502a7bc2a.sga"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps46-level1-spirv-val",
+      "command": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps46-level1.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps46-level4",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\analysis-build\\debug\\post_probe.exe",
+        "1",
+        "46",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-1-46-a00e7892c689ef8a.sga",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps46-level4.spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\level-4.bin",
+        "--vertex",
+        "3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\40000-0-3-f15d9b9502a7bc2a.sga"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "ps46-level4-spirv-val",
+      "command": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants\\ps46-level4.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "native-accesses",
+      "command": [
+        "C:\\Users\\n1ght\\AppData\\Local\\hermes\\installs\\bf00225d1a688431\\environments\\03476a1e0f234132afd1a1a20b33fdda\\venv\\Scripts\\python.exe",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\crates\\skylinevice-arena-host\\src\\post\\native_post\\diagnosis\\spirv_accesses.py",
+        "--spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\lower\\spv",
+        "--out",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\native-accesses.tsv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "variant-accesses",
+      "command": [
+        "C:\\Users\\n1ght\\AppData\\Local\\hermes\\installs\\bf00225d1a688431\\environments\\03476a1e0f234132afd1a1a20b33fdda\\venv\\Scripts\\python.exe",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\crates\\skylinevice-arena-host\\src\\post\\native_post\\diagnosis\\spirv_accesses.py",
+        "--spv",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variants",
+        "--out",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\selected-post-final-checkpoint\\variant-accesses.tsv"
+      ],
+      "exit": 0
+    }
+  ]
+}
