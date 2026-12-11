@@ -1,0 +1,33 @@
+va	name	kind	comment
+0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	function	Existing name. E=binding[0], signed kind <=7 adds 8; low-byte column in selected 20-byte FXDB profile selector row; fallback tests only selector 0xff. ECX is item ordinal, not flags.
+0009B2C2	ReadWorldClassicTechniqueSelector	code	Load the first-match FXDB technique ordinal (or ff) from effect+8+20*current_profile+kind; 000A4C10 owns the fallback edge.
+0022A777	InitializeRendererTechniqueProfileDefaults	code	Packed LE dword 00020002: fallback 2, enable 0, current 2, kind 0. No claim about profile 2's registration name.
+00301320	RunRetailPassDrawIndirectAndDispatch_301320	function	Existing name. Add item[+40] pointee qword +8 bit39 if present then normalize kind and select profile column; r8b supplies last byte.
+003013CE	ReadWorldBiasedTechniqueSelector	code	Primary selector read after 003013B4 zero-extends the normalized low-byte kind; 003059D4 repeats on fallback row.
+00316600	UpdateModelGeometryContextState	function	Existing name. Profile selector at pre-normalized low-byte kind; publishes selector/last and returns pass count, not a render readiness result.
+00329C50	RegisterDrawTechniqueProfileFromName	function	default becomes draw, otherwise prepares bounded name with _draw and calls group registry with unfinished folded hash.
+00329DB0	RegisterTechniqueProfileFromName	function	Quote-aware base name hash accumulator passed to 00329E30; no finalization before the call.
+00329E30	LookupOrRegisterRetailTechniqueGroup	function	Existing name. EDI unfinished name hash; first row matching finalized slot-0 hash wins. On miss writes 20 finalized base-plus-suffix hashes and publishes row count; returns profile index.
+0032AC42	PublishTechniqueProfileNameHashes	code	First of 20 ordered u32 slot stores in stride-0x50 profile registry; count published at 0032AC9A.
+0032D8CC	PublishWorldBatchTechniqueProfileOverride	code	Save prior current as fallback; enable=1 and set new current from 00329E30. Exit 0032D96B clears enable and restores prior current.
+0032DFA7	PublishWorldBatchTechniqueProfileOverrideSecond	code	Sibling override path from drawable owner +B20/+B24 seed pair, registered through 00329E30.
+0032F64F	PublishWorldBatchTechniqueProfileOverrideThird	code	Sibling override path from drawable owner +B20/+B24 seed pair, registered through 00329E30.
+003328C8	PublishSiblingWorldBatchTechniqueProfileOverride	code	Scope alternate profile and old-current fallback; exit at 00332CEE clears enable and restores previous current.
+011DE090	ResolveRetailTechniquePassAndRecipe	function	Existing name. EDX is already a selector, ECX variation; BEXTR 0x090f plus variation forms ordinal. No profile lookup or range check in this body.
+02601860	BeginScopedTechniqueProfileRemap	function	Alongside sub-pass resource work, binary-search CD4D748 byte-pair map by current profile; save outermost current, disable fallback, switch to next profile.
+02992EB0	RegisterDeferredDrawTechniqueProfiles	function	Registers deferred_draw, deferredpacked_draw and deferredcustom_draw profile IDs; 05C4D420 uses first two for its scoped override.
+03E2D080	BuildRetailDrawPassBucketNameTable	function	Existing name. Registers draw/fire group-name pairs, publishes sorted profile-ID pairs at CD4D748 and count at CD4D750.
+040094A0	EndScopedTechniqueProfileRemap	function	Alongside sub-pass unwinding, outermost exit restores saved current profile and clears fallback enable.
+05C4DB81	PublishPhaseTechniqueProfileOverride	code	Sets fallback=current and current=byte_A919BE0 on gated prior byte_A8822F2 profile. Exits disable fallback and restore current.
+063DFE88	PublishProxyTechniqueProfileOverride	code	Uses owner +A7C unfinished seed, saves old current as fallback, enables fallback and installs 00329E30 result.
+0851E830	DeserializeFxdbEffect	function	Existing name. Counted FXDB words +C68 and sized name block +CF0 produce ordered name hashes +C80 and profile-column selector bytes +8 on successful load.
+0851F6C6	SwapFxdbShaderModelTechniqueNameOffsets	code	Matching earlier _sm base: swap only low 15 bits of words and write five underscores in variant name; preserves pass ordinal and count bits.
+0851F7B6	StoreFxdbTechniqueNameHash	code	Store finalized folded u32 hash in effect +C80 array at original technique ordinal, after name rewrite.
+0851FD27	JoinFxdbTechniqueProfileColumn	code	Read finalized profile column hash. Scan effect +C80 in ordinal order, emit first byte ordinal or ff into effect +8 and OR present bit into +C24.
+0851FD6D	FillFxdbUnregisteredTechniqueProfileSelectors	code	Memset uncovered effect selector rows to ff through profile slot 154 inclusive.
+08BBDFC0	InitializeWorkerTechniqueProfileDefaults	code	Worker initializer packed LE dword 00020002 at +125D0, same four logical values as 0022A777.
+09EB82D0	g_uiNameHashByteTable	data	Existing name. FXDB/group-name fold map: ASCII uppercase to lowercase, backslash to slash, identity otherwise (ELF byte table).
+0CD4D748	RetailDrawFireTechniqueProfileRemaps	data	Pointer to sorted byte pairs {draw profile ID, remapped fire profile ID}; built by 03E2D080 and queried by 02601860.
+0CD4D750	RetailDrawFireTechniqueProfileRemapCount	data	U16 count of the sorted draw/fire profile-ID pairs.
+0E3F2080	g_RetailTechniqueGroupCount	data	Existing name. Published u32 profile registry count; used by deserializer snapshot fill.
+0E3F2090	g_RetailTechniqueGroupRows	data	Existing name. 0x50-byte profile rows, 20 finalized name hashes keyed by slot 0. Row IDs are not effect selectors.

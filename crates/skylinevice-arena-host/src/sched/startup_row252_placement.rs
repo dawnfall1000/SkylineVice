@@ -1970,6 +1970,12 @@ unsafe fn build(
                                 ensure!(row.usage & 0x80 != 0 && u32::from(shape.mips) == bank.count,
                                     "prebound C16 G4 mip bank disagrees with its planner row");
                             }
+                            if !keyed.contains_key(&row.backing) && image_aspects(format).contains(vk::ImageAspectFlags::DEPTH) {
+                                // The lease carries no image format: the engine code decides it here.
+                                sv_core::startup_guard_log::observe_once("row252_prebound_depth_format_from_code", u64::from(row.id), || {
+                                    format!("ID {:04x} engine code {:#04x} assumed {format:?}; {}", row.id, shape.format, texture.describe_owner())
+                                });
+                            }
                             pending.push(Pending {
                             key,
                             first: row.first,

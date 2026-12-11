@@ -426,6 +426,68 @@ fn ring_never_reuses_a_page_before_its_fence() {
 }
 
 #[test]
+fn ring_preserves_persistent_camera_slot_after_recording_retires() {
+    // K can remain bound when the next frame's camera update returns Unchanged. Retiring the
+    // original recording is not permission to overwrite the constant still in BindTables.
+    let (mut ring, allocated) = fake::ring(64, 64);
+    let mut tables = BindTables::new(false);
+    let semantic = id(7, 1);
+    let camera_k = [0x37u8; 16];
+    publish_transient(&mut tables, Route::GraphicsOnly, &mut ring, semantic, &camera_k).unwrap();
+    ring.end_frame(1);
+    ring.retire(1);
+    let next = ring.write(&[0xCDu8; 64], 64).unwrap();
+    assert_eq!(allocated.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let Some(Bound::Transient(bound)) = tables.gfx.get(SlotClass::C3, 7) else { panic!("K missing") };
+    assert_ne!(bound.slice.buffer, next.buffer, "persistent slot pins the entire retired page");
+    // SAFETY: bound owns the slice lease, so its bytes must stay immutable after retirement.
+    assert_eq!(unsafe { bound.slice.bytes() }, camera_k);
+    let old_buffer = bound.slice.buffer;
+    tables.bind(Route::GraphicsOnly, SlotClass::C3, semantic, Bound::Null).unwrap();
+    // The next page is full, so a new allocation must look in the retired list. Once the slot
+    // releases the lease the old page becomes reusable without another retirement call.
+    let reused = ring.write(&[0xAAu8; 64], 64).unwrap();
+    assert_eq!(reused.buffer, old_buffer);
+    assert_eq!(allocated.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[test]
+fn ring_preserves_descriptor_lease_after_slot_release() {
+    let (mut ring, allocated) = fake::ring(64, 64);
+    let slice = ring.write(&[0x23u8; 64], 64).unwrap();
+    let old_buffer = slice.buffer;
+    let old_ptr = slice.cpu_ptr();
+    let descriptor = slice.buffer_slice();
+    drop(slice);
+    ring.end_frame(1);
+    ring.retire(1);
+    let next = ring.write(&[0xEFu8; 64], 64).unwrap();
+    assert_ne!(next.buffer, descriptor.buffer, "descriptor/recording leases pin bytes too");
+    // SAFETY: descriptor owns the page lease; this slice has no concurrent writer.
+    assert_eq!(unsafe { std::slice::from_raw_parts(old_ptr, 64) }, [0x23u8; 64]);
+    drop(descriptor);
+    let reused = ring.write(&[0xAAu8; 64], 64).unwrap();
+    assert_eq!(reused.buffer, old_buffer);
+    assert_eq!(allocated.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[test]
+fn ring_does_not_recycle_a_page_with_an_upgradeable_weak_lease() {
+    let (mut ring, _) = fake::ring(64, 64);
+    let slice = ring.write(&[0x12u8; 64], 64).unwrap();
+    let old_buffer = slice.buffer;
+    let weak = Arc::downgrade(&slice.lease);
+    drop(slice);
+    ring.end_frame(1);
+    ring.retire(1);
+    let next = ring.write(&[0xFEu8; 64], 64).unwrap();
+    assert_ne!(next.buffer, old_buffer);
+    assert!(weak.upgrade().is_some(), "page still belongs to the retired list");
+    drop(weak);
+    assert_eq!(ring.write(&[0x11u8; 64], 64).unwrap().buffer, old_buffer);
+}
+
+#[test]
 fn non_coherent_pages_report_atom_aligned_flushes() {
     let allocated = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mem = fake::HeapMemory { allocated, coherent: false };

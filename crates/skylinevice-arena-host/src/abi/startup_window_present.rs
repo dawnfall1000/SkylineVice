@@ -130,6 +130,15 @@ fn window_pixels() -> Option<vk::Extent2D> {
     })
 }
 
+/// Usage of the window swapchain images. We only blit into them (TRANSFER_DST), but overlay
+/// layers that draw at vkQueuePresentKHR (frame-rate overlays, store overlays) bind them as
+/// colour attachments; without the bit that is invalid usage in our device
+/// (VUID-VkFramebufferCreateInfo-pAttachments-00877). COLOR_ATTACHMENT is the one usage every
+/// surface supports (spec: VkSurfaceCapabilitiesKHR::supportedUsageFlags).
+pub(crate) fn window_image_usage(supported: vk::ImageUsageFlags) -> vk::ImageUsageFlags {
+    vk::ImageUsageFlags::TRANSFER_DST | (supported & vk::ImageUsageFlags::COLOR_ATTACHMENT)
+}
+
 /// Window present mode choice. Spec (VkPresentModeKHR): FIFO is the only mode
 /// every surface must offer and it blocks on the vertical blank; FIFO_RELAXED
 /// may tear when late; MAILBOX replaces the pending image without blocking the
@@ -590,7 +599,7 @@ impl WindowPresenter {
             .image_color_space(self.format.color_space)
             .image_extent(extent)
             .image_array_layers(1)
-            .image_usage(vk::ImageUsageFlags::TRANSFER_DST)
+            .image_usage(window_image_usage(caps.supported_usage_flags))
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
             .pre_transform(caps.current_transform)
             .composite_alpha(self.alpha)
@@ -946,6 +955,13 @@ mod tests {
 
     fn extent(width: u32, height: u32) -> vk::Extent2D {
         vk::Extent2D { width, height }
+    }
+
+    #[test]
+    fn window_image_usage_adds_colour_attachment_when_supported() {
+        use vk::ImageUsageFlags as U;
+        assert_eq!(window_image_usage(U::TRANSFER_DST | U::COLOR_ATTACHMENT | U::STORAGE), U::TRANSFER_DST | U::COLOR_ATTACHMENT);
+        assert_eq!(window_image_usage(U::TRANSFER_DST), U::TRANSFER_DST);
     }
 
     #[test]

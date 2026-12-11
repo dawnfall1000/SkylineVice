@@ -1,0 +1,91 @@
+// SkylineVice RT source-ID remap consumer (docs/engine/vulkan-rt/design.md). Runs after
+// bvh8_rayquery.comp: turns each raw hit's [InstanceId, CustomIndex, GeometryIndex,
+// PrimitiveId] into the engine's [custom, material, source geometry, source primitive] with
+// the TraceScene tables. Not a translation of a title shader.
+//
+//   instances[InstanceId]  = [custom, material, geometry ordinal, flags]
+//   geometries[ordinal]    = [material, primitive count, vertex count, segment base]
+//   geometries[base + GeometryIndex] (segment) = [remap base, count, opaque, 0]; GeometryIndex
+//        < segment count of the BLAS: 1 if the first segment's remap base is 0xFFFFFFFF, else
+//        first.remap base - base
+//   remap base == 0xFFFFFFFF: source geometry 0, source primitive = PrimitiveId
+//   else geometries[remap base + PrimitiveId / 2][(PrimitiveId % 2) * 2 ..+ 2]
+//        = [source geometry, source primitive]
+//
+// Output per hit (two uvec4):
+//   a = [custom, material, source geometry, source primitive] (all 0xFFFFFFFF unless valid)
+//   b = [opaque, validity, raw hit status, 0]; validity 0 not a surface hit, 1 remapped,
+//       2 surface hit whose ids do not resolve through the tables (never expected).
+#version 460
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Hit {
+    float t;
+    float bary_u;
+    float bary_v;
+    uint status; // 0 miss, 1 back face, 2 front face, ...
+    uvec4 ids;   // instance id, custom index, geometry index, primitive id
+};
+struct Source {
+    uvec4 a;
+    uvec4 b;
+};
+layout(std430, set = 0, binding = 0) readonly buffer Hits { Hit hits[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Instances { uvec4 instances[]; };
+layout(std430, set = 0, binding = 2) readonly buffer Geometries { uvec4 geometries[]; };
+layout(std430, set = 0, binding = 3) writeonly buffer Sources { Source sources[]; };
+layout(push_constant) uniform Params {
+    uint count;
+} params;
+
+const uint NONE = 0xFFFFFFFFu;
+
+void main() {
+    uint slot = gl_GlobalInvocationID.x;
+    if (slot >= params.count) {
+        return;
+    }
+    Hit hit = hits[slot];
+    uvec4 a = uvec4(NONE);
+    uvec4 b = uvec4(0u, 0u, hit.status, 0u);
+    if (hit.status == 1u || hit.status == 2u) {
+        b.y = 2u;
+        uint instance_id = hit.ids.x;
+        if (instance_id < uint(instances.length())) {
+            uvec4 row = instances[instance_id];
+            uint ordinal = row.z;
+            if (row.x == hit.ids.y && ordinal < uint(geometries.length())) {
+                uint table = uint(geometries.length());
+                uint base = geometries[ordinal].w;
+                if (base < table) {
+                    // The BLAS's segments are [base, base + count): the first segment's remap
+                    // base marks the end of the segment run (records follow it), and an identity
+                    // geometry has exactly one segment. GeometryIndex must lie inside it.
+                    uvec4 first = geometries[base];
+                    bool identity = first.x == NONE;
+                    uint count = identity ? 1u : first.x - base;
+                    bool domain = (identity || first.x > base) && count > 0u
+                        && count <= table - base && hit.ids.z < count;
+                    if (domain) {
+                        uvec4 segment = geometries[base + hit.ids.z];
+                        uint primitive = hit.ids.w;
+                        if (primitive < segment.y) {
+                            if (segment.x == NONE) {
+                                a = uvec4(row.x, row.y, 0u, primitive);
+                                b.x = segment.z;
+                                b.y = 1u;
+                            } else if (segment.x < table && (primitive >> 1) < table - segment.x) {
+                                uvec4 record = geometries[segment.x + (primitive >> 1)];
+                                bool odd = (primitive & 1u) != 0u;
+                                a = uvec4(row.x, row.y, odd ? record.z : record.x, odd ? record.w : record.y);
+                                b.x = segment.z;
+                                b.y = 1u;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    sources[slot] = Source(a, b);
+}

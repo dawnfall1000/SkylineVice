@@ -55,10 +55,15 @@ pub struct RendererInstance {
     pub instance: Instance,
     surface_capabilities2: bool,
     surface_maintenance1: bool,
+    /// Validation/debug-utils messenger (`vk_debug`); `None` unless requested and available.
+    debug: Option<crate::vk_debug::DebugMessenger>,
 }
 
 impl Drop for RendererInstance {
     fn drop(&mut self) {
+        if let Some(debug) = self.debug.take() {
+            debug.destroy();
+        }
         unsafe { self.instance.destroy_instance(None) };
     }
 }
@@ -76,6 +81,7 @@ pub struct EnabledShaderFeatures {
     sampler_mirror_clamp_to_edge: bool,
     descriptor_indexing: DescriptorIndexing,
     mesh_shader: MeshShaderSupport,
+    ray_tracing: RayTracingSupport,
 }
 
 /// Enabled Vulkan 1.2 descriptor-indexing binding features (r405 bindless heap set).
@@ -181,7 +187,127 @@ impl MeshShaderSupport {
     }
 }
 
+/// The `VkPhysicalDeviceAccelerationStructurePropertiesKHR` limits the native RT scene owner checks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RayTracingCaps {
+    pub min_scratch_offset_alignment: u32,
+    pub max_instance_count: u64,
+    pub max_primitive_count: u64,
+    pub max_geometry_count: u64,
+}
+
+impl RayTracingCaps {
+    /// Reads the limits from a physical device that advertises `VK_KHR_acceleration_structure`.
+    ///
+    /// # Safety
+    /// `physical` belongs to `instance` and advertises the extension (the properties struct is
+    /// only defined then).
+    pub unsafe fn query(instance: &Instance, physical: vk::PhysicalDevice) -> Self {
+        let mut props = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
+        let mut all = vk::PhysicalDeviceProperties2::default().push_next(&mut props);
+        unsafe { instance.get_physical_device_properties2(physical, &mut all) };
+        Self {
+            min_scratch_offset_alignment: props.min_acceleration_structure_scratch_offset_alignment,
+            max_instance_count: props.max_instance_count,
+            max_primitive_count: props.max_primitive_count,
+            max_geometry_count: props.max_geometry_count,
+        }
+    }
+}
+
+/// Whether acceleration structures and ray query are enabled on this device, or the named reason
+/// they are not (logged once at device init). There is no software traversal: with `Refused` the
+/// native RT scene owner cannot be created; selected RT requests receive a named error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RayTracingSupport {
+    Enabled(RayTracingCaps),
+    Refused(&'static str),
+}
+
+impl Default for RayTracingSupport {
+    fn default() -> Self {
+        RayTracingSupport::Refused("ray tracing was not negotiated on this device")
+    }
+}
+
+/// Offline negative-probe reason only. The coherent device init never applies env RT overrides.
+pub const RAY_TRACING_DISABLED_BY_ENV: &str = "disabled by SKYLINEVICE_RT=0";
+
+/// What device init found for ray tracing, before the decision.
+#[derive(Clone, Copy, Debug)]
+pub struct RayTracingProbe {
+    /// `VK_KHR_acceleration_structure` and `VK_KHR_deferred_host_operations` advertised.
+    pub accel_ext: bool,
+    /// `VK_KHR_ray_query` advertised.
+    pub ray_query_ext: bool,
+    pub buffer_address: bool,
+    pub acceleration_structure: vk::Bool32,
+    pub ray_query: vk::Bool32,
+    /// `R32G32B32_SFLOAT` has `ACCELERATION_STRUCTURE_VERTEX_BUFFER_KHR` buffer features.
+    pub float3_vertex_format: bool,
+    pub caps: RayTracingCaps,
+}
+
+impl RayTracingSupport {
+    /// Device-init decision. Acceleration structures without ray query have no consumer, so
+    /// `Enabled` needs both; each missing piece has its own reason.
+    pub fn negotiate(probe: RayTracingProbe) -> Self {
+        let refuse = RayTracingSupport::Refused;
+        if !probe.accel_ext {
+            return refuse("device lacks VK_KHR_acceleration_structure or VK_KHR_deferred_host_operations");
+        }
+        if !probe.ray_query_ext {
+            return refuse("device lacks VK_KHR_ray_query");
+        }
+        if !probe.buffer_address {
+            return refuse("bufferDeviceAddress feature is off");
+        }
+        if probe.acceleration_structure != vk::TRUE {
+            return refuse("VK_KHR_acceleration_structure without the accelerationStructure feature");
+        }
+        if probe.ray_query != vk::TRUE {
+            return refuse("VK_KHR_ray_query without the rayQuery feature");
+        }
+        if !probe.float3_vertex_format {
+            return refuse("R32G32B32_SFLOAT lacks ACCELERATION_STRUCTURE_VERTEX_BUFFER_KHR");
+        }
+        let caps = probe.caps;
+        if caps.max_instance_count == 0 || caps.max_primitive_count == 0 || caps.max_geometry_count == 0 {
+            return refuse("an acceleration-structure count limit is zero");
+        }
+        if !caps.min_scratch_offset_alignment.is_power_of_two() {
+            return refuse("minAccelerationStructureScratchOffsetAlignment is not a power of two");
+        }
+        RayTracingSupport::Enabled(caps)
+    }
+
+    /// Offline capability-probe helper only; NOT applied by native device initialization.
+    pub fn with_env_override(self, value: Option<&str>) -> Self {
+        match value.map(str::trim) {
+            Some("0") => RayTracingSupport::Refused(RAY_TRACING_DISABLED_BY_ENV),
+            _ => self,
+        }
+    }
+
+    pub fn is_enabled(self) -> bool {
+        matches!(self, RayTracingSupport::Enabled(_))
+    }
+}
+
 impl EnabledShaderFeatures {
+    /// Runtime "ray tracing supported" flag of this device.
+    pub fn ray_tracing_support(self) -> RayTracingSupport {
+        self.ray_tracing
+    }
+
+    /// The enabled acceleration-structure limits, or the named device-init refusal.
+    pub fn require_ray_tracing(self) -> Result<RayTracingCaps> {
+        match self.ray_tracing {
+            RayTracingSupport::Enabled(caps) => Ok(caps),
+            RayTracingSupport::Refused(why) => anyhow::bail!("ray tracing is unavailable: {why}"),
+        }
+    }
+
     /// The enabled mesh-shader limits, or the named device-init refusal.
     pub fn mesh_shader(self) -> Result<MeshShaderCaps> {
         match self.mesh_shader {
@@ -402,19 +528,29 @@ impl RendererPool {
             if surface_maintenance1 {
                 extensions.push(ext::surface_maintenance1::NAME.as_ptr());
             }
+            let mut debug_plan = crate::vk_debug::DebugPlan::probe(&entry);
+            let layers = debug_plan.layers();
+            if debug_plan.debug_utils {
+                extensions.push(ext::debug_utils::NAME.as_ptr());
+            }
+            let mut instance_info = vk::InstanceCreateInfo::default()
+                .application_info(&app)
+                .enabled_layer_names(&layers)
+                .enabled_extension_names(&extensions);
+            if debug_plan.debug_utils {
+                // Covers vkCreateInstance itself; the persistent messenger follows below.
+                instance_info = instance_info.push_next(&mut debug_plan.create_info);
+            }
             let instance = entry
-                .create_instance(
-                    &vk::InstanceCreateInfo::default()
-                        .application_info(&app)
-                        .enabled_extension_names(&extensions),
-                    None,
-                )
+                .create_instance(&instance_info, None)
                 .context("create renderer Vulkan instance")?;
+            let debug = debug_plan.attach(&entry, &instance);
             let owner = RendererInstance {
                 entry,
                 instance,
                 surface_capabilities2,
                 surface_maintenance1,
+                debug,
             };
             let mut candidates = owner.instance.enumerate_physical_devices()?;
             candidates.sort_by_key(|&physical| {
@@ -550,7 +686,69 @@ pub fn with_startup_device<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{EnabledShaderFeatures, MESH_MAX_PARAMS, MeshShaderCaps, MeshShaderSupport, TITLE_PAGE_BYTES, startup_ranges, vk};
+    use super::{
+        EnabledShaderFeatures, MESH_MAX_PARAMS, MeshShaderCaps, MeshShaderSupport, RAY_TRACING_DISABLED_BY_ENV,
+        RayTracingCaps, RayTracingProbe, RayTracingSupport, TITLE_PAGE_BYTES, startup_ranges, vk,
+    };
+
+    /// Spec minimum `VkPhysicalDeviceAccelerationStructurePropertiesKHR` values (required limits table).
+    fn ray_probe() -> RayTracingProbe {
+        RayTracingProbe {
+            accel_ext: true,
+            ray_query_ext: true,
+            buffer_address: true,
+            acceleration_structure: vk::TRUE,
+            ray_query: vk::TRUE,
+            float3_vertex_format: true,
+            caps: RayTracingCaps {
+                min_scratch_offset_alignment: 256,
+                max_instance_count: (1 << 24) - 1,
+                max_primitive_count: (1 << 29) - 1,
+                max_geometry_count: (1 << 24) - 1,
+            },
+        }
+    }
+
+    #[test]
+    fn ray_tracing_negotiation_names_each_refusal() {
+        let probe = ray_probe();
+        assert_eq!(RayTracingSupport::negotiate(probe), RayTracingSupport::Enabled(probe.caps));
+        let refused = |s: RayTracingSupport| match s {
+            RayTracingSupport::Refused(why) => why,
+            other => panic!("{other:?}"),
+        };
+        let cases: [(RayTracingProbe, &str); 8] = [
+            (RayTracingProbe { accel_ext: false, ..probe }, "VK_KHR_acceleration_structure"),
+            (RayTracingProbe { ray_query_ext: false, ..probe }, "lacks VK_KHR_ray_query"),
+            (RayTracingProbe { buffer_address: false, ..probe }, "bufferDeviceAddress"),
+            (RayTracingProbe { acceleration_structure: vk::FALSE, ..probe }, "accelerationStructure feature"),
+            (RayTracingProbe { ray_query: vk::FALSE, ..probe }, "rayQuery feature"),
+            (RayTracingProbe { float3_vertex_format: false, ..probe }, "R32G32B32_SFLOAT"),
+            (RayTracingProbe { caps: RayTracingCaps { max_instance_count: 0, ..probe.caps }, ..probe }, "limit is zero"),
+            (
+                RayTracingProbe { caps: RayTracingCaps { min_scratch_offset_alignment: 0, ..probe.caps }, ..probe },
+                "power of two",
+            ),
+        ];
+        for (case, needle) in cases {
+            let why = refused(RayTracingSupport::negotiate(case));
+            assert!(why.contains(needle), "{why:?} lacks {needle:?}");
+        }
+    }
+
+    #[test]
+    fn ray_tracing_env_override_and_accessors() {
+        let enabled = RayTracingSupport::negotiate(ray_probe());
+        assert_eq!(enabled.with_env_override(None), enabled);
+        assert_eq!(enabled.with_env_override(Some("1")), enabled);
+        assert_eq!(enabled.with_env_override(Some(" 0 ")), RayTracingSupport::Refused(RAY_TRACING_DISABLED_BY_ENV));
+        // Never negotiated (default device features): refused by name, the non-RT path.
+        let features = EnabledShaderFeatures::default();
+        assert!(!features.ray_tracing_support().is_enabled());
+        assert!(format!("{:#}", features.require_ray_tracing().unwrap_err()).contains("ray tracing is unavailable"));
+        let features = EnabledShaderFeatures { ray_tracing: enabled, ..features };
+        assert_eq!(features.require_ray_tracing().unwrap(), ray_probe().caps);
+    }
 
     #[test]
     fn fragment_quad_control_requires_both_enabled_extensions_and_features() {
@@ -698,12 +896,15 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                 .iter()
                 .any(|e| e.extension_name_as_c_str() == Ok(name))
         };
-        let ray_extensions = [
+        // Ray tracing = acceleration structures + ray query in compute (docs/engine/vulkan-rt/design.md
+        // D1/D2). VK_KHR_ray_tracing_pipeline is not enabled: no title-path consumer has hit/miss stages.
+        // VK_KHR_deferred_host_operations is enabled only as a dependency of VK_KHR_acceleration_structure.
+        let accel_extensions = [
             khr::acceleration_structure::NAME,
-            khr::ray_tracing_pipeline::NAME,
             khr::deferred_host_operations::NAME,
         ];
-        let ray_candidate = ray_extensions.iter().copied().all(supports);
+        let accel_candidate = accel_extensions.iter().copied().all(supports);
+        let ray_query_candidate = accel_candidate && supports(khr::ray_query::NAME);
         let timing_extensions = [
             c"VK_EXT_present_timing",
             c"VK_KHR_present_id2",
@@ -756,17 +957,18 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let mut v12 = vk::PhysicalDeviceVulkan12Features::default();
         let mut v13 = vk::PhysicalDeviceVulkan13Features::default();
         let mut acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
-        let mut ray_pipeline = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default();
+        let mut ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
         let mut timing = F::default();
         let maintenance_candidate = owner.surface_maintenance1 && supports(ext::swapchain_maintenance1::NAME);
         let mut maintenance1 = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
         let mut features = vk::PhysicalDeviceFeatures2::default()
             .push_next(&mut v12)
             .push_next(&mut v13);
-        if ray_candidate {
-            features = features
-                .push_next(&mut acceleration)
-                .push_next(&mut ray_pipeline);
+        if accel_candidate {
+            features = features.push_next(&mut acceleration);
+        }
+        if ray_query_candidate {
+            features = features.push_next(&mut ray_query);
         }
         if relative_present_timing.is_ok() {
             features = features.push_next(&mut timing);
@@ -816,10 +1018,19 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         );
         ensure!(v13.dynamic_rendering != 0, "{name} lacks dynamic rendering");
         let buffer_address = v12.buffer_device_address != 0;
-        let ray_enabled = ray_candidate
-            && buffer_address
-            && acceleration.acceleration_structure != 0
-            && ray_pipeline.ray_tracing_pipeline != 0;
+        let ray_tracing = RayTracingSupport::negotiate(RayTracingProbe {
+            accel_ext: accel_candidate,
+            ray_query_ext: ray_query_candidate,
+            buffer_address,
+            acceleration_structure: acceleration.acceleration_structure,
+            ray_query: ray_query.ray_query,
+            float3_vertex_format: instance
+                .get_physical_device_format_properties(physical, vk::Format::R32G32B32_SFLOAT)
+                .buffer_features
+                .contains(vk::FormatFeatureFlags::ACCELERATION_STRUCTURE_VERTEX_BUFFER_KHR),
+            caps: if accel_candidate { RayTracingCaps::query(instance, physical) } else { RayTracingCaps::default() },
+        }); // Native capability only: selected RT/GI work cannot be waived by an env toggle.
+        let ray_enabled = ray_tracing.is_enabled();
         let mut enabled_shader_features = EnabledShaderFeatures::negotiate(
             reconvergence_candidate,
             reconvergence.shader_maximal_reconvergence,
@@ -833,11 +1044,19 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         // Meshlet geometry (fast-launch NGG stages as MeshEXT): only `meshShader` is enabled; task shaders,
         // multiview and primitive shading rate are not used. Absent support is a named refusal, not a failure.
         enabled_shader_features.mesh_shader = MeshShaderSupport::negotiate(mesh_candidate, mesh.mesh_shader, mesh_caps);
+        enabled_shader_features.ray_tracing = ray_tracing;
         let mesh_enabled = matches!(enabled_shader_features.mesh_shader, MeshShaderSupport::Enabled(_));
         let mut enable_mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true);
         let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
             .vulkan_memory_model(
                 enabled_shader_features.fragment_quad_control() && v12.vulkan_memory_model == vk::TRUE,
+            )
+            // Lowered atomics use Device scope; with vulkanMemoryModel enabled that needs this
+            // feature too (VUID-RuntimeSpirv-vulkanMemoryModel-06265).
+            .vulkan_memory_model_device_scope(
+                enabled_shader_features.fragment_quad_control()
+                    && v12.vulkan_memory_model == vk::TRUE
+                    && v12.vulkan_memory_model_device_scope == vk::TRUE,
             )
             .timeline_semaphore(true)
             .buffer_device_address(buffer_address)
@@ -896,7 +1115,8 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
         let enabled_shader_features = enabled_shader_features.with_enabled_vulkan12(&enabled12);
         if ray_enabled {
-            device_extensions.extend(ray_extensions.iter().map(|name| name.as_ptr()));
+            device_extensions.extend(accel_extensions.iter().map(|name| name.as_ptr()));
+            device_extensions.push(khr::ray_query::NAME.as_ptr());
         }
         if relative_present_timing.is_ok() {
             device_extensions.extend(timing_extensions.iter().map(|name| name.as_ptr()));
@@ -905,8 +1125,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         enable_timing.enable_relative_time();
         let mut enable_acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
             .acceleration_structure(true);
-        let mut enable_ray =
-            vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default().ray_tracing_pipeline(true);
+        let mut enable_ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
         let mut device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queues)
             .enabled_extension_names(&device_extensions)
@@ -934,7 +1153,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if ray_enabled {
             device_info = device_info
                 .push_next(&mut enable_acceleration)
-                .push_next(&mut enable_ray);
+                .push_next(&mut enable_ray_query);
         }
         if relative_present_timing.is_ok() {
             device_info = device_info.push_next(&mut enable_timing);
@@ -983,7 +1202,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     "SkylineVice Vulkan renderer pool: {capacity} bytes on {name}, type {index}"
                 );
                 eprintln!(
-                    "SkylineVice Vulkan queue features: timeline, synchronization2, dynamic rendering, ray tracing {ray_enabled}, buffer device address {buffer_address}, sampler anisotropy {} (limit {}x)",
+                    "SkylineVice Vulkan queue features: timeline, synchronization2, dynamic rendering, buffer device address {buffer_address}, sampler anisotropy {} (limit {}x)",
                     core_features.sampler_anisotropy == vk::TRUE,
                     properties.limits.max_sampler_anisotropy,
                 );
@@ -995,6 +1214,16 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     core_features.shader_storage_image_read_without_format == vk::TRUE,
                     core_features.shader_storage_image_write_without_format == vk::TRUE,
                 );
+                match enabled_shader_features.ray_tracing {
+                    RayTracingSupport::Enabled(caps) => eprintln!(
+                        "SkylineVice Vulkan ray tracing: enabled (accelerationStructure + rayQuery; maxInstanceCount {}, maxPrimitiveCount {}, maxGeometryCount {}, scratch alignment {})",
+                        caps.max_instance_count, caps.max_primitive_count, caps.max_geometry_count,
+                        caps.min_scratch_offset_alignment,
+                    ),
+                    RayTracingSupport::Refused(why) => eprintln!(
+                        "SkylineVice Vulkan ray tracing: unavailable ({why}); selected RT work requires a supported native owner (no software traversal)"
+                    ),
+                }
                 match enabled_shader_features.mesh_shader {
                     MeshShaderSupport::Enabled(caps) => eprintln!(
                         "SkylineVice Vulkan mesh shader: enabled (meshShader; maxMeshWorkGroupInvocations {}, output vertices/primitives {}/{}, output memory {} B, group count x {})",

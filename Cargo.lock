@@ -80,6 +80,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "bvh-convert"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+]
+
+[[package]]
 name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -828,6 +835,7 @@ dependencies = [
  "sv-input-remap",
  "sv-prim",
  "sv-quality",
+ "sv-rt",
  "sv-shader",
  "sv-stream-bridge",
  "sv-vkcore",
@@ -949,6 +957,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ash",
+ "bvh-convert",
  "sv-core",
  "sv-effects",
  "sv-shader",

@@ -1,0 +1,87 @@
+{
+  "task": "t_d86dc2a5",
+  "recorded_at": "2026-12-10T20:03:06+01:00",
+  "implementation_commit": "fb136b7cd220c5a3da95a760c5f6b1c5d7bc3108",
+  "base_commit": "f9b7c12db753e3db233788c70b7ee2f6e0ceca93",
+  "branch": "wt/t_d86dc2a5",
+  "workspace": "D:/SkylineVice/.worktrees/t_d86dc2a5",
+  "scope": "Resource-owner extension and implementation handoff. Runtime scene acceptance is pending integration/QA, not inferred from compilation.",
+  "checks": [
+    {
+      "command": "cargo check --locked -p sv-prim --tests --features fixture-support",
+      "exit_code": 0,
+      "log": "target-check-final.log",
+      "reported_duration": "20.77s",
+      "executes_tests": false
+    },
+    {
+      "command": "cargo check --locked -p sv-stream-bridge --test txd_tile_oracle",
+      "exit_code": 0,
+      "log": "target-check-oracle.log",
+      "reported_duration": "0.17s",
+      "executes_tests": false
+    },
+    {
+      "command": "cargo check --locked -p skylinevice-arena-host",
+      "exit_code": 0,
+      "log": "target-check-host.log",
+      "reported_duration": "41.31s",
+      "executes_tests": false
+    },
+    {
+      "command": "git diff --cached --check",
+      "exit_code": 0
+    },
+    {
+      "command": "git diff HEAD --exit-code && git status --short",
+      "exit_code": 0,
+      "result": "clean after implementation commit"
+    }
+  ],
+  "build_environment": {
+    "CARGO_TARGET_DIR": "D:/SkylineVice/.worktrees/t_d86dc2a5/target",
+    "CARGO_BUILD_JOBS": "1",
+    "CMAKE_BUILD_PARALLEL_LEVEL": "1",
+    "target": "Windows x86-64 MSVC"
+  },
+  "log_archive": {
+    "path": "target/gameplay-resource-checks.tar.gz",
+    "sha256": "0f828ddc5b787ed8ef84696a9fbafbd3a0255481fd0a28cd0c85ffdd586d6350",
+    "contents": ["target-check-final.log", "target-check-oracle.log", "target-check-host.log"]
+  },
+  "warnings": "Compilation succeeded with warnings; no warning-free-build claim. Logs retain exact compiler diagnostics.",
+  "review": {
+    "reviewer": "Reviewer-Codex",
+    "read_only": true,
+    "findings": [
+      "Partially resident 3D full/reduced footprint collision",
+      "Old volume lowerable assertion contradicted the new predicate",
+      "Native generation/shape alone cannot establish source-content identity",
+      "Ordinary view aliases remained lookup-visible after streamed invalidation",
+      "Initial snapshot fixture did not replace between acquisition and finalization"
+    ],
+    "implemented_resolutions": [
+      "D>0 volumes refused before the exact-footprint fast path; collision regression authored",
+      "Volume assertion and test name updated",
+      "Fresh copy-on-publication generation on each served 0133FEE0 event",
+      "All ordinary aliases detached before native backing withdrawal",
+      "Production snapshot/finalization helpers shared with deterministic replacement + Weak lifetime fixture"
+    ],
+    "second_independent_review_pass": false
+  },
+  "tests_executed": false,
+  "gpu_work_submitted": false,
+  "title_boot_performed": false,
+  "real_scene_upload_verified": false,
+  "real_scene_load_unload_soak_verified": false,
+  "synchronization_validation_verified": false,
+  "remaining_supported_format_limits": [
+    "Streamed cube chain/partial-face ordering and 64KiB-rounded layout not proved",
+    "D>0 volume allocation base level not proved",
+    "Engine format 0x0B storage geometry not proved",
+    "Ambiguous reduced 2D footprints retain existing named refusal",
+    "Unregistered resource producers remain unresolved, not fabricated"
+  ],
+  "runtime_acceptance_owner": ["t_f72de62d", "t_5d9de319"],
+  "shared_interface_document": "docs/engine/gameplay-resource-interface.md"
+}

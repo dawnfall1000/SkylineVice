@@ -1009,7 +1009,7 @@ pub(crate) fn static_sampler(device: &Device, words: [u32; 4]) -> Result<vk::Sam
     static_sampler_with_limit(device, words, None)
 }
 
-fn static_sampler_with_limit(device: &Device, words: [u32; 4], enabled_limit: Option<f32>) -> Result<vk::Sampler> {
+pub(crate) fn static_sampler_with_limit(device: &Device, words: [u32; 4], enabled_limit: Option<f32>) -> Result<vk::Sampler> {
     let p = sv_shader::reflect::SamplerDesc::from_words(words).params(false, false);
     ensure!(
         !p.approximate && !p.unnormalized && p.reduction == 0 && p.anisotropy

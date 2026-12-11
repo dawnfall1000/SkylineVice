@@ -477,6 +477,50 @@ impl Domain {
         out
     }
 
+    /// Captures exactly the requested `(class, semantic id)` slots (bound value, pending-len cell,
+    /// sampler cell and, for class 3, the record cell) plus the dirty bits. Only those slots are
+    /// copied (`Bound` clones share their `Arc`s); the tables are not cloned. A duplicate slot is
+    /// captured once. `id == 0` names slot 0 like [`Domain::publish_c3`]; ranges are checked.
+    pub fn checkpoint(&self, slots: &[(SlotClass, u16)]) -> Result<DomainCheckpoint> {
+        let mut saved: Vec<SlotCheckpoint> = Vec::with_capacity(slots.len());
+        for &(class, id) in slots {
+            let slot = Self::checked_slot(class, id)?;
+            if saved.iter().any(|s| s.class == class && s.slot == slot) {
+                continue;
+            }
+            let t = self.table(class);
+            saved.push(SlotCheckpoint {
+                class,
+                slot,
+                entry: SlotEntry { bound: t.v[slot].clone(), pending: t.pending_len[slot], sampler: t.sampler[slot] },
+                record: (class == SlotClass::C3).then(|| self.records[slot]),
+            });
+        }
+        Ok(DomainCheckpoint { slots: saved, dirty: self.dirty, frame_dirty_worker: self.frame_dirty_worker })
+    }
+
+    /// Puts every checkpointed slot, record cell and the dirty/frame bits back exactly as captured.
+    /// Best effort: every slot is attempted; the first failure is returned afterwards.
+    pub fn restore(&mut self, checkpoint: &DomainCheckpoint) -> Result<()> {
+        let mut first: Option<anyhow::Error> = None;
+        for s in &checkpoint.slots {
+            if s.slot >= s.class.slots() {
+                first.get_or_insert_with(|| anyhow::anyhow!("checkpoint slot {} is outside the {:?} table", s.slot, s.class));
+                continue;
+            }
+            let t = self.table_mut(s.class);
+            t.v[s.slot] = s.entry.bound.clone();
+            t.pending_len[s.slot] = s.entry.pending;
+            t.sampler[s.slot] = s.entry.sampler;
+            if let Some(record) = s.record {
+                self.records[s.slot] = record;
+            }
+        }
+        self.dirty = checkpoint.dirty;
+        self.frame_dirty_worker = checkpoint.frame_dirty_worker;
+        first.map_or(Ok(()), Err)
+    }
+
     /// Every table and record cleared (UI-domain discard).
     pub fn clear(&mut self) {
         self.c0.clear();
@@ -486,6 +530,30 @@ impl Domain {
         self.dirty = 0;
         self.frame_dirty_worker = false;
     }
+}
+
+#[derive(Clone, Debug)]
+struct SlotCheckpoint {
+    class: SlotClass,
+    slot: usize,
+    entry: SlotEntry,
+    /// Class 3 only: the 64-byte record cell.
+    record: Option<ConstRecord>,
+}
+
+/// Saved state of a few slots of one [`Domain`] (see [`Domain::checkpoint`]).
+#[derive(Clone, Debug)]
+pub struct DomainCheckpoint {
+    slots: Vec<SlotCheckpoint>,
+    dirty: u64,
+    frame_dirty_worker: bool,
+}
+
+/// Saved state of the routed domains of a [`BindTables`] (see [`BindTables::checkpoint`]).
+#[derive(Clone, Debug)]
+pub struct TablesCheckpoint {
+    gfx: Option<DomainCheckpoint>,
+    compute: Option<DomainCheckpoint>,
 }
 
 /// An immutable copy of the slots one draw/dispatch reads.
@@ -556,6 +624,48 @@ impl BindTables {
 
     pub fn bind_null(&mut self, route: Route, class: SlotClass, id: u16) -> Result<bool> {
         self.bind(route, class, id, Bound::Null)
+    }
+
+    /// Captures the requested slots on every domain `route` writes. Take it before the first
+    /// write of a transaction; it never touches the frame ring (published slices stay owned by
+    /// whoever recorded them).
+    pub fn checkpoint(&self, route: Route, slots: &[(SlotClass, u16)]) -> Result<TablesCheckpoint> {
+        let gfx = match route {
+            Route::Graphics | Route::GraphicsOnly => Some(self.gfx.checkpoint(slots)?),
+            Route::ComputeOnly => None,
+        };
+        let compute = match route {
+            Route::GraphicsOnly => None,
+            Route::Graphics => self.compute.as_ref().map(|d| d.checkpoint(slots)).transpose()?,
+            Route::ComputeOnly => match self.compute.as_ref() {
+                Some(d) => Some(d.checkpoint(slots)?),
+                None => bail!("compute-domain checkpoint without a mode-zero companion context"),
+            },
+        };
+        Ok(TablesCheckpoint { gfx, compute })
+    }
+
+    /// Restores a [`TablesCheckpoint`] on every domain it captured; best effort, first error returned.
+    pub fn restore(&mut self, checkpoint: &TablesCheckpoint) -> Result<()> {
+        let mut first: Option<anyhow::Error> = None;
+        if let Some(saved) = &checkpoint.gfx {
+            if let Err(e) = self.gfx.restore(saved) {
+                first.get_or_insert(e);
+            }
+        }
+        if let Some(saved) = &checkpoint.compute {
+            match self.compute.as_mut() {
+                Some(d) => {
+                    if let Err(e) = d.restore(saved) {
+                        first.get_or_insert(e);
+                    }
+                }
+                None => {
+                    first.get_or_insert_with(|| anyhow::anyhow!("checkpointed compute domain no longer exists"));
+                }
+            }
+        }
+        first.map_or(Ok(()), Err)
     }
 
     /// `01202760` FlushRenderPhaseFrameConstants: `dirty |= 0x1011` and the worker bit on both domains.

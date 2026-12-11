@@ -1,0 +1,99 @@
+{
+  "task": "t_b8d40a4a",
+  "generated_at": "2026-12-10T20:23:41.058970+01:00",
+  "branch": "wt/t_b8d40a4a",
+  "implementation_commit": "e95b42fd7bd3f1ef9d84211a498c74408dc3d3c5",
+  "baseline_merge": "d92820b8d3f79b0f880fe00dfd492f8f45aa7ab4",
+  "geometry_baseline": "ed3e0a2b",
+  "integration": "Cherry-pick implementation and receipt commits only onto coherent runtime; do not wholesale merge inherited context-mirror ancestry.",
+  "source_sha256_on_disk": {
+    "crates/skylinevice-arena-host/src/prim/native_geometry/mod.rs": "de9d62f5f8fd3f8f0bf6a0f6b30d6155db0639612e98d7f3ae07c15cebd79076",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/submission.rs": "92bbeac1492b0b1ab405b3f7919877ed996021f93498068b767f5f1fa8690eb1",
+    "crates/sv-prim/src/lib.rs": "2bcbd68f8efb850818f36abc86246fceea1ece0533e68db8815ebbfd6e8d9bfe",
+    "crates/sv-prim/src/native_raster.rs": "a2cb060f7ffafc6affa4abc440425dafba02532891e7f897c2a9bab8a9a2875e",
+    "crates/sv-prim/src/native_raster/API.md": "1eef33a399419243d95ea41b635edcc76bf25b839e117f40c6bef91776ef4add",
+    "crates/sv-prim/src/native_raster/contract.rs": "dffe7671fc0ac881d4c82eddc845d89acfd8c56f9ff11c9242123ef71d7047d6",
+    "crates/sv-prim/src/native_raster/record.rs": "fff20ca8073cbecdbfea35980d509e97182d52eb91b479396f8903ac9b238ff7",
+    "crates/sv-prim/src/native_raster/spirv.rs": "3a20dd318e00ef64236965e058e2388a2e15c0958324d247033bb2dc9edaad73",
+    "crates/sv-prim/src/native_raster/tests.rs": "a74fcd4c3fabd6cd1fe89a82578f5f22efc7319f69f5b1a28ab2b2fe5e5ed44f",
+    "crates/sv-prim/src/startup_reader_draws.rs": "574dd8bec261ac0520e6e9d5374bf8a4190e33b8d6ce670fe71124d6ca1f296f",
+    "crates/sv-prim/tests/native_raster_device.rs": "60a6556a4eca11835a114dc2e3733a2dbf3d26ef3aae4a606f2d0ba90206ffec",
+    "crates/sv-prim/tests/native_raster_shaders/fixture.frag": "184b4c29e4ed496c5b01134137e154921d76b02c29b61064acc77ef9cc512960",
+    "crates/sv-prim/tests/native_raster_shaders/fixture.vert": "f7a147600411a04f8bd56640a93fdf41563e53f89ec91b186300b8898c41a278",
+    "docs/engine/native-raster-submission.md": "44f6d3f7c6e6a1a33b19c2c9247f195842b219cb0279f703f37218993cee4a70",
+    "tools/tests/run_native_raster.ps1": "cc00e217280248e9d9faeda635a94ff465a2988b4a4d3cb9b6710035e10d7555"
+  },
+  "verification": {
+    "native_raster_cpu": {
+      "passed": 28,
+      "failed": 0
+    },
+    "host_submit_cpu": {
+      "passed": 4,
+      "failed": 0
+    },
+    "device_test": {
+      "passed": 1,
+      "failed": 0
+    },
+    "host_tests_cargo_check": {
+      "exit_code": 0,
+      "warnings": "Existing warnings remain."
+    },
+    "shaders": {
+      "source": "Authored fixture GLSL, not title payloads",
+      "glslang": "11:16.6.0",
+      "spirv_val": "SPIRV-Tools v2026.4-0-gef96ed76",
+      "target_env": "vulkan1.3",
+      "vertex_compile_and_validate_exit": 0,
+      "fragment_compile_and_validate_exit": 0,
+      "modules": {
+        "fixture.vert.spv": "042335c153a920769f6300314ca9452715f0fd7e815bee6f4efaef04c5a429e6",
+        "fixture.frag.spv": "cfbbb491d1facad85e1a06b5ddf053dad61aeafc489b5c3d05f563e73e1d3887"
+      }
+    },
+    "device": "NVIDIA GeForce RTX 5080",
+    "frames": 2,
+    "frame_extent": [
+      64,
+      64
+    ],
+    "rgba_pixel_assertions": 28,
+    "validation": {
+      "layer": "VK_LAYER_KHRONOS_validation",
+      "synchronization_validation": true,
+      "includes_teardown": true,
+      "errors": 0,
+      "warnings": 3,
+      "warning_details": [
+        "GalaxyOverlayVkLayer naming policy",
+        "GalaxyOverlayVkLayer_VERBOSE naming policy",
+        "GalaxyOverlayVkLayer_DEBUG naming policy"
+      ]
+    },
+    "exercised": [
+      "production NativeDraw recorder and native_raster target scopes",
+      "interleaved XYZ/UV",
+      "UINT16 and UINT32 indices",
+      "texture orientation",
+      "nonidentity model scale/translate",
+      "camera-only transform in second frame",
+      "reverse-Z near-before-far",
+      "colour/depth STORE to LOAD across scopes",
+      "camera UBO retained through completion"
+    ],
+    "title_boot": false,
+    "title_geometry_producer_join": false,
+    "live_title_shader_validation": false,
+    "presentation_in_title": false
+  },
+  "remaining": [
+    "Integration child must install context-independent native producer state; no current title caller uses with_submission",
+    "Do not execute inherited stock renderer against engine-layout thread-state mirror",
+    "Native mesh/indirect/compute route not this classic-raster adapter",
+    "Live FXDB reflection/material/camera mapping and selected-save scene remain unverified",
+    "Partial mip/whole-image tracking remains named B5 gate; no guessed layouts",
+    "Terrain/full lighting/post/present and B0-B8 remain integration/QA scope"
+  ],
+  "review": "Independent Codex API and Claude recorder/fixture reviews; findings corrected with regression tests and rerun. No independent post-fix second pass claimed."
+}

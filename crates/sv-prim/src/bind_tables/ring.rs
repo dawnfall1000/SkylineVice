@@ -4,10 +4,11 @@
 //!   `max(16, minStorageBufferOffsetAlignment, minUniformBufferOffsetAlignment,
 //!   minTexelBufferOffsetAlignment)` so one slice may be bound as any of those descriptors.
 //! * Pages used while a recording is open are retired together with that recording at
-//!   [`FrameRing::end_frame`] under a timeline value; a page returns to the free list only
-//!   after [`FrameRing::retire`] reports that value complete. A slice is therefore never
-//!   rewritten before its recording's fence (no release path per slot: the title's
-//!   `Replace*ConstantSlotRef` / segment refcounts are dead).
+//!   [`FrameRing::end_frame`] under a timeline value; [`FrameRing::retire`] moves completed
+//!   pages to the free list, but reuse also waits for all external page leases to go away.
+//!   Native bind slots (including a clean camera's K constant) can persist
+//!   past a recording. Their lease pins the bytes, not just the Vulkan allocation: a page
+//!   must not be overwritten while a later recording can still reference an old slice.
 //! * Host-coherent memory is preferred (no flush). With a non-coherent type
 //!   [`FrameRing::flush_ranges`] returns the written ranges aligned to `nonCoherentAtomSize`
 //!   for `vkFlushMappedMemoryRanges` before submit. Host writes are made visible to the
@@ -79,7 +80,8 @@ pub trait RingMemory: Send {
     fn allocate(&mut self, size: u64) -> Result<RingPage>;
 }
 
-/// A sub-range of a ring page, written by the CPU, valid until its recording's fence.
+/// A sub-range of a ring page, written by the CPU. Its lease pins the bytes against recycling,
+/// including when a persistent bind slot carries the slice into a later recording.
 #[derive(Clone)]
 pub struct RingSlice {
     pub buffer: vk::Buffer,
@@ -98,7 +100,8 @@ impl RingSlice {
     }
 
     /// # Safety
-    /// The slice's recording has not been retired.
+    /// The caller must not modify this slice concurrently. Keeping the slice alive pins its
+    /// page even after the original recording retires.
     pub unsafe fn bytes(&self) -> &[u8] {
         unsafe { std::slice::from_raw_parts(self.ptr as *const u8, self.range as usize) }
     }
@@ -128,6 +131,7 @@ pub struct FrameRing {
     active: Vec<ActivePage>,
     in_flight: VecDeque<(u64, Vec<RingPage>)>,
     next_gen: u64,
+    pinned_warning_logged: bool,
 }
 
 pub type SharedRing = Mutex<FrameRing>;
@@ -146,6 +150,7 @@ impl FrameRing {
             active: Vec::new(),
             in_flight: VecDeque::new(),
             next_gen: 1,
+            pinned_warning_logged: false,
         }
     }
 
@@ -195,8 +200,30 @@ impl FrameRing {
 
     fn take_page(&mut self, need: u64) -> Result<RingPage> {
         let align = self.limits.slice_align();
-        if let Some(i) = self.free.iter().position(|p| p.size >= need) {
+        // A fence only retires one use. BindTables / descriptor snapshots / recorded work
+        // can still lease this page for a later use. `get_mut` requires both exclusive strong
+        // ownership and no weak references (which could otherwise upgrade during reuse).
+        // Do not use make_mut: copying the owner does not copy its mapped GPU allocation.
+        let mut pinned_pages = 0usize;
+        let mut pinned_bytes = 0u64;
+        if let Some(i) = self.free.iter_mut().position(|p| {
+            if Arc::get_mut(&mut p.lease).is_none() {
+                pinned_pages += 1;
+                pinned_bytes = pinned_bytes.saturating_add(p.size);
+                false
+            } else {
+                p.size >= need
+            }
+        }) {
             return Ok(self.free.swap_remove(i));
+        }
+        // A persistent slot pins its whole page. Make sustained retention visible, without
+        // dropping constants, guessing camera state, waiting on the CPU, or refusing work.
+        if pinned_bytes >= 64 * 1024 * 1024 && !self.pinned_warning_logged {
+            self.pinned_warning_logged = true;
+            sv_core::startup_guard_log::log_now(&format!(
+                "SkylineVice constant ring: {pinned_pages} fence-retired pages ({pinned_bytes} bytes) pinned by live leases; allocating another page to preserve bound constants"
+            ));
         }
         let size = align_up(need.max(self.page_bytes), align);
         let page = self.memory.allocate(size)?;
@@ -205,7 +232,7 @@ impl FrameRing {
     }
 
     /// The recording that used the active pages closes; they are reusable once `timeline`
-    /// is reported complete.
+    /// is reported complete and no slice or consumer still leases the page.
     pub fn end_frame(&mut self, timeline: u64) {
         if self.active.is_empty() {
             return;
@@ -214,7 +241,8 @@ impl FrameRing {
         self.in_flight.push_back((timeline, pages));
     }
 
-    /// Recycle every page whose recording timeline value is `<= completed`.
+    /// Move every page whose recording timeline value is `<= completed` to the retired list.
+    /// `take_page` additionally checks live leases before reusing its bytes.
     pub fn retire(&mut self, completed: u64) {
         while self.in_flight.front().is_some_and(|(t, _)| *t <= completed) {
             if let Some((_, pages)) = self.in_flight.pop_front() {
@@ -245,6 +273,7 @@ impl FrameRing {
         self.in_flight.iter().map(|(_, p)| p.len()).sum()
     }
 
+    /// Retired pages, including pages still pinned by a persistent bind slot or consumer.
     pub fn free_pages(&self) -> usize {
         self.free.len()
     }
@@ -260,7 +289,8 @@ struct VkPage {
 
 impl Drop for VkPage {
     fn drop(&mut self) {
-        // SAFETY: the last slice lease is gone; the ring only hands out a page after its fence.
+        // SAFETY: the last lease is gone; a page is reused only after its fence and after
+        // every external slice/consumer has released it.
         unsafe {
             self.device.unmap_memory(self.memory);
             self.device.destroy_buffer(self.buffer, None);

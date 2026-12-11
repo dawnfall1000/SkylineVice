@@ -317,6 +317,7 @@ pub struct ResolvedHit {
     pub blas_ordinal: u32,
     /// Source (engine) primitive id after the owner's remap.
     pub source_primitive: u32,
+    pub source_geometry: u32,
     pub opaque: bool,
 }
 
@@ -326,7 +327,7 @@ pub struct ResolvedHit {
 /// geometry ordinal, flags]`; `geometries[ordinal] = [material, primitives,
 /// vertices, segment base]`; segment `geometries[segment base + GeometryIndex] =
 /// [remap base, count, opaque, 0]`, remap base `u32::MAX` = identity, else the
-/// source primitive is `geometries[remap base + prim / 4][prim % 4]`.
+/// source pair is `geometries[remap base + prim / 2][(prim % 2)*2 .. +2]`.
 pub fn resolve_hit(instances: &[[u32; 4]], geometries: &[[u32; 4]], hit: &Hit) -> Option<ResolvedHit> {
     if hit.kind & 1 == 0 {
         return None;
@@ -335,12 +336,16 @@ pub fn resolve_hit(instances: &[[u32; 4]], geometries: &[[u32; 4]], hit: &Hit) -
     let ordinal = inst[2];
     let blas = geometries.get(ordinal as usize)?;
     let segment = geometries.get((blas[3] as usize).checked_add(hit.geometry as usize)?)?;
-    let source_primitive = if segment[0] == u32::MAX {
-        hit.primitive
+    if hit.primitive >= segment[1] { return None; }
+    let (source_geometry, source_primitive) = if segment[0] == u32::MAX {
+        (0, hit.primitive)
     } else {
-        geometries.get((segment[0] as usize).checked_add((hit.primitive / 4) as usize)?)?[(hit.primitive % 4) as usize]
+        let pair = geometries.get((segment[0] as usize).checked_add((hit.primitive / 2) as usize)?)?;
+        let lane = (hit.primitive % 2) as usize * 2;
+        (pair[lane], pair[lane + 1])
     };
-    Some(ResolvedHit { custom_id: inst[0], material: inst[1], blas_ordinal: ordinal, source_primitive, opaque: segment[2] != 0 })
+    Some(ResolvedHit { custom_id: inst[0], material: inst[1], blas_ordinal: ordinal,
+        source_geometry, source_primitive, opaque: segment[2] != 0 })
 }
 
 // ----------------------------------------------------------------- kernels
@@ -415,6 +420,12 @@ pub struct DenoiseInputs {
 }
 
 /// Capabilities the tracer needs from the device the engine already owns.
+///
+/// Besides these extensions (with `accelerationStructure`, `rayQuery` and
+/// `bufferDeviceAddress`), `sr_trace_rayquery.spv` uses `OpExecutionModeId LocalSizeId`, which
+/// needs the Vulkan 1.3 `maintenance4` feature (VUID-RuntimeSpirv-LocalSizeId-06434). The
+/// renderer device does not enable it yet: enable it there, or recompile the kernel for a
+/// target without `LocalSizeId`, before `SrKernels` is created on that device.
 pub fn required_device_extensions() -> [&'static std::ffi::CStr; 3] {
     [
         ash::khr::acceleration_structure::NAME,
@@ -703,6 +714,23 @@ impl SrKernels {
     }
 }
 
+/// Destination access of [`record_compute_barrier`]: only the reads the destination stages
+/// support (VUID-vkCmdPipelineBarrier-dstAccessMask-02816). A stage mask naming neither the
+/// compute nor the transfer stage (`ALL_COMMANDS`) keeps both.
+pub fn compute_barrier_access(next: vk::PipelineStageFlags) -> vk::AccessFlags {
+    let mut access = vk::AccessFlags::empty();
+    if next.contains(vk::PipelineStageFlags::COMPUTE_SHADER) {
+        access |= vk::AccessFlags::SHADER_READ;
+    }
+    if next.contains(vk::PipelineStageFlags::TRANSFER) {
+        access |= vk::AccessFlags::TRANSFER_READ;
+    }
+    if access.is_empty() {
+        access = vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_READ;
+    }
+    access
+}
+
 /// Compute-to-compute / compute-to-transfer barrier for SR stage hand-off.
 ///
 /// # Safety
@@ -711,7 +739,7 @@ pub unsafe fn record_compute_barrier(device: &Device, cb: vk::CommandBuffer, nex
     unsafe {
         let b = [vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-            .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::TRANSFER_READ)];
+            .dst_access_mask(compute_barrier_access(next))];
         device.cmd_pipeline_barrier(cb, vk::PipelineStageFlags::COMPUTE_SHADER, next, vk::DependencyFlags::empty(), &b, &[], &[]);
     }
 }
@@ -1092,6 +1120,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compute_barrier_reads_match_the_destination_stage() {
+        use vk::{AccessFlags as A, PipelineStageFlags as S};
+        assert_eq!(compute_barrier_access(S::COMPUTE_SHADER), A::SHADER_READ);
+        assert_eq!(compute_barrier_access(S::TRANSFER), A::TRANSFER_READ);
+        assert_eq!(compute_barrier_access(S::COMPUTE_SHADER | S::TRANSFER), A::SHADER_READ | A::TRANSFER_READ);
+        assert_eq!(compute_barrier_access(S::ALL_COMMANDS), A::SHADER_READ | A::TRANSFER_READ);
+    }
+
+    #[test]
     fn table_shape() {
         assert_eq!(passes_of(SrEffect::Tracing).count(), SR_TRACING_PASSES);
         assert_eq!(passes_of(SrEffect::Denoising).count(), SR_DENOISING_COMPUTE_PASSES);
@@ -1109,12 +1146,12 @@ mod tests {
     fn resolve_hit_applies_remap() {
         let instances = [[100, 7, 0, 0], [200, 8, 1, 0]];
         // ordinal 0: segment base 2; ordinal 1: segment base 3; segment rows follow.
-        let geometries = [[7, 5, 9, 2], [8, 5, 9, 3], [u32::MAX, 5, 1, 0], [4, 5, 0, 0], [30, 31, 32, 33], [40, 41, 42, 43]];
+        let geometries = [[7, 5, 9, 2], [8, 5, 9, 3], [u32::MAX, 5, 1, 0], [4, 6, 0, 0], [30, 31, 32, 33], [40, 41, 42, 43], [50, 51, 52, 53]];
         let hit = |inst, prim| Hit { kind: 1, instance_id: inst, geometry: 0, primitive: prim, ..Hit::default() };
         let a = resolve_hit(&instances, &geometries, &hit(0, 3)).unwrap();
         assert_eq!((a.custom_id, a.material, a.source_primitive, a.opaque), (100, 7, 3, true));
         let b = resolve_hit(&instances, &geometries, &hit(1, 5)).unwrap();
-        assert_eq!((b.custom_id, b.source_primitive, b.opaque), (200, 41, false));
+        assert_eq!((b.custom_id, b.source_geometry, b.source_primitive, b.opaque), (200, 52, 53, false));
         assert!(resolve_hit(&instances, &geometries, &hit(2, 0)).is_none());
         assert!(resolve_hit(&instances, &geometries, &Hit::default()).is_none());
     }

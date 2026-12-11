@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "task": "t_2e6d66f8",
+  "scope": "static anchors and optional save-copy identity only",
+  "ok": true,
+  "source_count": 15,
+  "sources": [
+    {
+      "id": "frame",
+      "revision": "b8e25a5d46158c36aa9f805bad4f1ebe73f5299b",
+      "path": "crates/skylinevice-arena-host/src/prim/native_geometry/mod.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "2dcdd64eca7c46a490893d351de747204e73e8f0e004a890d801ff5b9547af9c",
+      "error": null
+    },
+    {
+      "id": "world-interface",
+      "revision": "ed3e0a2bb1c10ab58784cd52752619a491f90b1e",
+      "path": "docs/engine/renderer-world-interface.md",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "12b8797bedefbd9ea9d17be91a8eb640b5523789e55486289c0f0c3a23f2a00f",
+      "error": null
+    },
+    {
+      "id": "material",
+      "revision": "ed3e0a2bb1c10ab58784cd52752619a491f90b1e",
+      "path": "crates/skylinevice-arena-host/src/prim/native_geometry/material_bind.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "422d3e1db73c69ad3ec0256cb4a891dd9221156a82159988e72643471dc47ee4",
+      "error": null
+    },
+    {
+      "id": "camera",
+      "revision": "b8e25a5d46158c36aa9f805bad4f1ebe73f5299b",
+      "path": "crates/skylinevice-arena-host/src/sched/native_mainview/camera.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "d58778400e39bd3342365d67bf68d34d4e5c8bb4eeb7a3fe8eb2c051102a1571",
+      "error": null
+    },
+    {
+      "id": "resources",
+      "revision": "f9b7c12db753e3db233788c70b7ee2f6e0ceca93",
+      "path": "crates/sv-prim/src/entity_assets.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "2224fa17b359724ad05fc89d2ce2b6e42a1b5639acec485f0ad0ccbbc028babb",
+      "error": null
+    },
+    {
+      "id": "stream",
+      "revision": "b8e25a5d46158c36aa9f805bad4f1ebe73f5299b",
+      "path": "crates/sv-stream-bridge/src/ampr_provider.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "e3fab8a2a5c5e5b26050a1bf83d3becd05093398f0a147723dfe9e20d6a684c4",
+      "error": null
+    },
+    {
+      "id": "upload",
+      "revision": "b8e25a5d46158c36aa9f805bad4f1ebe73f5299b",
+      "path": "crates/sv-vkcore/src/vk_upload_ring.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "9c742c68438b65fdeff9797bb50116bd4656e8376695d82e24ed1ea836887abe",
+      "error": null
+    },
+    {
+      "id": "lifetime",
+      "revision": "b8e25a5d46158c36aa9f805bad4f1ebe73f5299b",
+      "path": "crates/sv-frame/src/lifetime.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "dc5b6d0cd1252edbcc04ad50f6940e471e224b3a3f1c1f439ec740785a0b3248",
+      "error": null
+    },
+    {
+      "id": "save-launch",
+      "revision": "61be21abf862faa0c9afb75f0c74ca1739f2d9fb",
+      "path": "tools/boot/run-kyty.ps1",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "8f2157c40ceaf4f9bcf455486c82da2e78ed63dcb7869d8a9f4c10a5f0f46f21",
+      "error": null
+    },
+    {
+      "id": "save-preparation",
+      "revision": "61be21abf862faa0c9afb75f0c74ca1739f2d9fb",
+      "path": "tools/boot/prepare_save_launch.py",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "90bcb33751ca1d9a9643cfec0f14930be963d3a7c855e9e8c853b10105f0ffbd",
+      "error": null
+    },
+    {
+      "id": "bvh4",
+      "revision": "461e7a9d52db32dce5b44a058eb4abb90e53e462",
+      "path": "crates/skylinevice-bvh-convert/src/bvh4_prims.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "0b749d45860c2cd0b54862c0cfbe857e65c75424d1c65fb1dc3e97ba71a205e1",
+      "error": null
+    },
+    {
+      "id": "bvh8",
+      "revision": "461e7a9d52db32dce5b44a058eb4abb90e53e462",
+      "path": "crates/skylinevice-bvh-convert/src/bvh8_tables.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "6ac1cb0bc4f739321d3e3f96b24fc8fb393fe7d450b3a34fe729274e69446ad8",
+      "error": null
+    },
+    {
+      "id": "rt-seam",
+      "revision": "2a62b4f8957dc09d3c870502c7ee6b6a5f2f913d",
+      "path": "crates/sv-rt/src/startup_rt_build_seam.rs",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "0e4e98850457f9bf39ac18d672b632d31992c876122bd6e95f6ce84d90b56029",
+      "error": null
+    },
+    {
+      "id": "first-frame",
+      "revision": "461e7a9d52db32dce5b44a058eb4abb90e53e462",
+      "path": "docs/engine/native-renderer-spec/S6b/spec.md",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "a3966faf33d113957570def091584224f364b1ca39f5d912a2dc9df9ad3be606",
+      "error": null
+    },
+    {
+      "id": "architecture-conflict",
+      "revision": "ed3e0a2bb1c10ab58784cd52752619a491f90b1e",
+      "path": "docs/engine/world-draw-path/implementation-status.md",
+      "ok": true,
+      "missing_anchors": [],
+      "source_sha256": "be99b6e75e5c7c7fc9a2a29f85572ab6fbad7d89c5a86f9dfa6d55fb73c7cc96",
+      "error": null
+    }
+  ],
+  "prepared_save": {
+    "state": "prepared",
+    "slot": "SARC0001",
+    "bytes": 645008,
+    "hashes": {
+      "source": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+      "copy": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf"
+    },
+    "story_directories": [
+      "SAVEDATASARC0001"
+    ],
+    "profiles": [
+      {
+        "profile": "Player",
+        "source_sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+        "copy_sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+        "ok": true
+      },
+      {
+        "profile": "SettingsProfileSettings",
+        "source_sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+        "copy_sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+        "ok": true
+      }
+    ],
+    "top_level_entries": [
+      "SAVEDATAPlayer",
+      "SAVEDATASARC0001",
+      "SAVEDATASettingsProfileSettings"
+    ],
+    "no_autosave_memory": true,
+    "receipt_identity_matches": true,
+    "metadata": [
+      {
+        "directory": "SAVEDATAPlayer",
+        "hashes": {
+          "blocks.bin": "4779cee98e83f1a1592de4f293107545fabab96772e43de89f3437b35f08938f",
+          "icon0.png": "7b0fd52e35b0714923ac133d8408ded326ae71d4045c1a6d8608144fd6de8b20",
+          "keystone": "71712a261c8f2fbd74232b90de76ac786debdc5d2ecbcbf5414910acd703135b",
+          "param.bin": "cc48b8cd955da2956c5341c4ebf751a607247011e061469285b69979b7895da8",
+          "param.sfo": "b5c7f3ce9b63ad58c7e9349f70e40731990e9ef481fb22b504becadc301961a1"
+        },
+        "required_present": true
+      },
+      {
+        "directory": "SAVEDATASARC0001",
+        "hashes": {
+          "blocks.bin": "a3fd08764e225228ee3e534d14ba14b56418d9f2c40c4b529cc9df6acafaff13",
+          "param.bin": "748fe78c4468bb98694c7c8a7ddf1ba43f8bb434a37166670d9f3b665baa6fd1"
+        },
+        "required_present": true
+      },
+      {
+        "directory": "SAVEDATASettingsProfileSettings",
+        "hashes": {
+          "blocks.bin": "4779cee98e83f1a1592de4f293107545fabab96772e43de89f3437b35f08938f",
+          "icon0.png": "7b0fd52e35b0714923ac133d8408ded326ae71d4045c1a6d8608144fd6de8b20",
+          "keystone": "71712a261c8f2fbd74232b90de76ac786debdc5d2ecbcbf5414910acd703135b",
+          "param.bin": "a7c116593119c220907d226a57049d545a4d7c2c34512809673a4d7faa310516",
+          "param.sfo": "3fa2a547e9fdac8bed41cbf58ff26dbfea753fae0288d3f5a09a3f2b34fe25bb"
+        },
+        "required_present": true
+      }
+    ],
+    "ok": true,
+    "title_loaded": "not checked",
+    "gameplay_observed": "not checked"
+  },
+  "load_pseudoc": {
+    "file": "pseudoc/06/06590450.c",
+    "sha256": "41c9945cbd501291abb7cee7616d5ead02d6db467767c2e5b3f323d55997eb0b",
+    "ok": true,
+    "missing_anchors": [],
+    "scope": "existing canonical export; not a new binary disassembly"
+  },
+  "runtime_acceptance": "pending; no title boot, rendered-world or Vulkan-validation claim"
+}
