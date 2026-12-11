@@ -11677,3 +11677,11 @@ ItemFlagDeclarationsEntry	site	0x08542a00	8	400a771c4088771c	t_4d7717fa 08542A00
 DecalJobPendingStateClear	site	0x03182ce7	11	48c781d825010000000000	t_4d7717fa decal job 03180380: mov qword [ctx+0x125D8],0 before 085425C0 (null ctx skips)
 DecalJobFlagDeclarationsCall	site	0x03182d12	5	e8e9fc3b05	decal job 03180380 direct call of 08542A00(item, 3)
 HairWorldFrameBeginCall	site	0x06f684ea	5	e8814322fc	t_4d7717fa job 62 world frame begin: call RunInitialFrameSetup 0318C870 (shared body cut, non-admitted begin)
+InputImeKeyboardOpenStub	site	0x08f67340	16	ff251234480168e5000000e990f1ffff	tools/title-startup/installers/input/attach_ps5_input.py (0x08F67340 ELF VA); sceImeKeyboardOpen import stub
+InputImeKeyboardCloseStub	site	0x08f67350	16	ff250a34480168e6000000e980f1ffff	tools/title-startup/installers/input/attach_ps5_input.py (0x08F67350 ELF VA); sceImeKeyboardClose import stub
+InputImeUpdateStub	site	0x08f67360	16	ff250234480168e7000000e970f1ffff	tools/title-startup/installers/input/attach_ps5_input.py (0x08F67360 ELF VA); sceImeUpdate import stub
+call_sceImeUpdate_840f7db	site	0x0840f7db	16	e8807bb500803de167c505010f84fa01	tools/title-startup/installers/input/attach_ps5_input.py (0x0840F7DB ELF VA); frame poll 0840F780: per-frame keyboard update
+call_sceImeKeyboardOpen_840f951	site	0x0840f951	16	e8ea79b5003d0800bc800f8466feffff	tools/title-startup/installers/input/attach_ps5_input.py (0x0840F951 ELF VA); frame poll 0840F780: keyboard open
+call_sceImeKeyboardClose_840f9cf	site	0x0840f9cf	16	e87c79b500c605593ac50500c605533a	tools/title-startup/installers/input/attach_ps5_input.py (0x0840F9CF ELF VA); frame poll 0840F780: keyboard close after loss
+call_sceImeKeyboardClose_6f54f5c	site	0x06f54f5c	16	e8ef2301024889dfc605c9e4100700e8	tools/title-startup/installers/input/attach_ps5_input.py (0x06F54F5C ELF VA); input shutdown: keyboard close
+InputImeKeyboardHandler	function	0x0840fb40	16	8b068d88fffeffff83f9020f83090100	tools/title-startup/installers/input/attach_ps5_input.py (0x0840FB40 ELF VA); keyboard event handler registered at open (HID usage to VK key array 0E063308)

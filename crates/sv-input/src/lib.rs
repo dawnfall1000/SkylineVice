@@ -2,6 +2,7 @@
 //! exports read snapshots and submit output commands without calling SDL.
 
 pub mod guest;
+pub mod ime;
 mod owner;
 mod script;
 mod shared;

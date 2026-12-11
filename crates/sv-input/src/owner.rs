@@ -300,6 +300,15 @@ fn kbm_event(kbm: &mut KbmState, event: &Event) {
     }
 }
 
+/// Engine keyboard lane: physical key transitions, by SDL scancode (USB HID usage).
+fn engine_key_event(event: &Event) {
+    match *event {
+        Event::KeyDown { scancode: Some(key), repeat: false, .. } => crate::ime::key(key as u32, true),
+        Event::KeyUp { scancode: Some(key), .. } => crate::ime::key(key as u32, false),
+        _ => {}
+    }
+}
+
 fn remap_device(id: &DeviceIdentity) -> DeviceInfo {
     DeviceInfo {
         id: DeviceId { guid: id.guid.clone(), serial: id.serial.clone().unwrap_or_default() },
@@ -367,6 +376,7 @@ pub struct InputOwner {
     sampled_kbm: Option<PadSample>,
     last_pump_us: u64,
     keyboard: bool,
+    engine_keys: bool,
     fallback: bool,
     window: Option<u32>,
     focused: bool,
@@ -441,6 +451,7 @@ impl InputOwner {
             sampled_kbm: None,
             last_pump_us: shared::clock_us(),
             keyboard,
+            engine_keys: crate::ime::enabled(),
             fallback,
             window: None,
             focused: false,
@@ -456,10 +467,11 @@ impl InputOwner {
         // One line per owner lifetime: proves the SDL input owner exists in this process and what
         // it enumerated (the title-side reads are traced separately by SV_INPUT_TRACE=1).
         eprintln!(
-            "SkylineVice sv-input owner started: enumerated_gamepads={} bound_ports={:?} keyboard_fallback={} script={} record={}",
+            "SkylineVice sv-input owner started: enumerated_gamepads={} bound_ports={:?} keyboard_fallback={} engine_keyboard={} script={} record={}",
             owner.ordered.len(),
             std::array::from_fn::<bool, PORTS, _>(|p| owner.pads[p].is_some()),
             owner.keyboard,
+            owner.engine_keys,
             script_set,
             owner.recorder.is_some()
         );
@@ -482,6 +494,7 @@ impl InputOwner {
         if captured {
             self.desktop.clear();
             self.sampled_kbm = None;
+            crate::ime::release_all();
         }
         shared::set_captured(captured && !self.closed);
     }
@@ -557,16 +570,22 @@ impl InputOwner {
                 WindowEvent::CloseRequested => self.close(),
                 _ => {}
             },
-            _ if self.keyboard
+            _ if (self.keyboard || self.engine_keys)
                 && self.focused
                 && event.get_window_id().is_some()
                 && event.get_window_id() == self.window =>
             {
                 if desktop_captured {
                     self.desktop.clear();
-            self.sampled_kbm = None;
+                    self.sampled_kbm = None;
+                    crate::ime::release_all();
                 } else {
-                    kbm_event(&mut self.desktop, event);
+                    if self.keyboard {
+                        kbm_event(&mut self.desktop, event);
+                    }
+                    if self.engine_keys && !shared::controls_captured() {
+                        engine_key_event(event);
+                    }
                 }
             }
             _ => {}
@@ -693,6 +712,7 @@ impl InputOwner {
         if !focused {
             self.desktop.clear();
             self.sampled_kbm = None;
+            crate::ime::release_all();
         }
         if self.focused != focused && crate::guest::tracing() {
             eprintln!(
@@ -783,7 +803,8 @@ impl InputOwner {
         }
         self.closed = true;
         self.desktop.clear();
-            self.sampled_kbm = None;
+        self.sampled_kbm = None;
+        crate::ime::release_all();
         self.pads = std::array::from_fn(|_| None);
         for port in 0..PORTS { sv_input_remap::global().set_device(port, None); }
         self.publish();

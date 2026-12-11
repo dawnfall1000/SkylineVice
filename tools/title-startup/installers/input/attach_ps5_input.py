@@ -19,6 +19,14 @@ with SysV arguments in registers, issued by one of four engine functions:
   30 ms, login type 0 and logout type 1 queued as engine events 3 and 4) and five more
   ``GetInitialUser`` callers.
 
+* ``0x0840F780`` frame poll, keyboard lane: ``sceImeKeyboardOpen(254, {arg 0E063434, handler
+  0840FB40})`` while the open-requested byte ``0E063435`` is set, ``sceImeUpdate(handler)`` every
+  frame, ``sceImeKeyboardClose`` after a keyboard loss; the input shutdown closes once more. The
+  handler translates each key event (HID usage at ``event+8``, modifier byte in bits 8..15 of the
+  status at ``event+12``) into the Windows-VK key array ``0E063308`` that the engine's
+  keyboard-and-mouse device ``0E063540`` diffs into its own key events. sv-input replays SDL3 key
+  transitions (SDL scancodes are HID usages) through that handler from the update call.
+
 Replacement boundary: only the console half. Each call is retargeted to a six-byte tail jump through
 the arena export table; arguments and results keep the console layout (``ScePadData``,
 ``ScePadControllerInformation`` and so on), so the engine state machine, its connection
@@ -74,6 +82,9 @@ STUBS = {
     sym("InputSitesSite57"): ("user_initial", b"sv_input_user_get_initial_user"),
     sym("InputSitesSite69"): ("user_list", b"sv_input_user_get_login_user_id_list"),
     sym("InputSitesSite71"): ("user_event", b"sv_input_user_get_event"),
+    sym("InputImeKeyboardOpenStub"): ("ime_keyboard_open", b"sv_input_ime_keyboard_open"),
+    sym("InputImeKeyboardCloseStub"): ("ime_keyboard_close", b"sv_input_ime_keyboard_close"),
+    sym("InputImeUpdateStub"): ("ime_update", b"sv_input_ime_update"),
 }
 EXPORTS = tuple(symbol for _, symbol in STUBS.values())
 
@@ -107,6 +118,10 @@ SITES = (
     (sym("InputSitesSite66"), sym("InputSitesSite57"), "085C5880"),
     (sym("InputSitesSite68"), sym("InputSitesSite69"), "041987F0"),
     (sym("InputSitesSite70"), sym("InputSitesSite71"), "085AEF50"),
+    (sym("call_sceImeUpdate_840f7db"), sym("InputImeUpdateStub"), "0840F780"),
+    (sym("call_sceImeKeyboardOpen_840f951"), sym("InputImeKeyboardOpenStub"), "0840F780"),
+    (sym("call_sceImeKeyboardClose_840f9cf"), sym("InputImeKeyboardCloseStub"), "0840F780"),
+    (sym("call_sceImeKeyboardClose_6f54f5c"), sym("InputImeKeyboardCloseStub"), "06F54410"),
 )
 PATCHES = tuple((site, _call(site, stub), stub) for site, stub, _ in SITES)
 
@@ -115,6 +130,9 @@ ANCHORS = (
     (sym("InputAnchorsAnchor72"), "488b05"),       # mov rax,[0E064D38]: connect callback pointer (+8 of the member pair)
     (sym("InputAnchorsSite73"), "55"),           # pad device class update prologue
     (sym("InputAnchorsSite74"), "55"),           # per-frame pad update (calls 084123B0 for the four pad objects)
+    # keyboard handler: mov eax,[rsi]; lea ecx,[rax-0x101]; cmp ecx,2 (key down 257 / up 258 gate),
+    # then movzx ecx, word [rsi+8] (HID usage). The native lane emits exactly this event layout.
+    (sym("InputImeKeyboardHandler"), "8b068d88fffeffff83f9020f83090100000fb74e08"),
 )
 
 _JMP_IAT = bytes.fromhex("ff25")  # jmp qword ptr [rip+disp32]
