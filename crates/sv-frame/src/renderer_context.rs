@@ -3,6 +3,14 @@
 mod target_state;
 pub use target_state::{Bound, BoundSource, TargetMetrics, TargetView, ThreadRenderState, with_thread_render_state};
 
+// Native compute-item record of the lane (t_c2645562); replaces the item fields of the null context.
+#[path = "renderer_compute_item.rs"]
+mod compute_item;
+pub use compute_item::{
+    COMPUTE_ITEM_KEY_TAG, ComputeItemRecord, ITEM_MAX_CONSTANT_BYTES, ITEM_USER_DWORDS, ItemStage, PendingConstant, TakenItem,
+    compute_item_key, with_compute_item,
+};
+
 use std::fmt;
 use std::num::NonZeroUsize;
 use std::thread::{self, ThreadId};
