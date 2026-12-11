@@ -229,27 +229,8 @@ unsafe fn op_clip(image: usize, hal: usize, rbp: usize) -> Result<usize> {
 /// the context halves (`PublishTransientShaderConstantRecord`, `009308D0`,
 /// `00920E20` and the `+7080/+121D0/+123B2/+125D8` stores) are console.
 unsafe fn replay_constant_publication_cpu(hal: usize) -> Result<()> {
-    let a1 = hal + INTERFACE;
-    let owner: usize = unsafe { read(a1 + 0x1330) };
-    ensure!(owner != 0, "constant publication without its owner");
-    let source: usize = unsafe { read(owner + 0x10) };
-    let published = if source != 0 {
-        Some(unsafe { read::<usize>(source + 0x10) })
-    } else {
-        None
-    };
-    unsafe {
-        write::<u8>(a1 + 0x60, 0);
-        write::<u32>(a1 + 0x64, 0);
-        write::<[u8; 32]>(a1 + 0x18, [0; 32]);
-        write::<u64>(a1 + 0x36, 0);
-        if let Some(value) = published
-            && read::<usize>(a1 + 0x1340) != value
-        {
-            write::<usize>(a1 + 0x1340, value);
-        }
-    }
-    Ok(())
+    // The shared CN-E helper (`startup_boundary_ui_constants`): the same stores in the same order.
+    unsafe { crate::startup_boundary_ui_constants::apply_cpu_stores(hal + INTERFACE) }.map(|_| ())
 }
 
 /// Op 1, `08D054C8..08D0551D`.
