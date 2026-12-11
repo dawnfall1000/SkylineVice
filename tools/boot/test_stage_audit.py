@@ -49,6 +49,14 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(self.run_audit(rows, chains=chains, corrupt=True)['pe_bad'])
         self.assertTrue(self.run_audit(rows[::-1], chains=chains)['overlaps'])
 
+    def test_owner_chain_requires_exact_replayed_jump(self):
+        first = (0x00090520 + 0x10000, b'abcdef', 0x20000, b'\xe9', 'install_transient_constants')
+        second = (first[0], audit.patch_bytes(first), 0x21000, b'\xe9', 'install_render_state_publish')
+        self.assertTrue(audit.owner_chain(first, second))
+        self.assertFalse(audit.owner_chain(first, second[:4] + ('install_other',)))
+        self.assertFalse(audit.owner_chain(first, (first[0], b'ghijkl') + second[2:]))
+        self.assertFalse(audit.owner_chain(second, first))
+
     def test_allowlist_does_not_hide_wrong_original(self):
         second = (self.first[0], b'ghijkl', 0x21000, b'\xe9', 'second')
         failures = self.run_audit([self.first, second], chains={(self.first, second): 'test'})

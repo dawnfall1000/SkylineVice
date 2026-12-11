@@ -105,6 +105,24 @@ def trace(stock_pe, staged, **kwargs):
 # Add only with a checked replay/final-byte regression and a cited reason.
 VERIFIED_CHAINS = {}
 VERIFIED_UNMAPPED = {}
+# Entry-owner chains keyed by (ELF VA, earlier owner, later owner). The later row must replay the
+# earlier row's exact jump bytes (its expected window == the earlier patch), so only a deliberate
+# chain in front of that one owner passes; thunk RVAs shift with every installer and are not keyed.
+# te3ff render-state publishers chain their state-block thunk in front of the integ entry owners
+# (attach_ps5_render_state_publish.existing_entry_jump; declined contexts jump to the earlier owner).
+VERIFIED_OWNER_CHAINS = {
+    (0x00090520, 'install_transient_constants', 'install_render_state_publish'): 'te3ff block publisher -> t_74ef6494 owner',
+    (0x00090C10, 'install_boundary_constant_upload', 'install_render_state_publish'): 'te3ff block publisher -> CN-G owner',
+    (0x0023F890, 'install_resource_access', 'install_render_state_publish'): 'te3ff block bookkeeping -> bc-access owner',
+}
+
+
+def owner_chain(earlier, row, owner_chains=None):
+    owner_chains = VERIFIED_OWNER_CHAINS if owner_chains is None else owner_chains
+    # The later window may be shorter (6-byte block thunk over an 8-byte entry cut: jmp + nops).
+    return (earlier[0] == row[0] and 5 <= len(row[1]) <= len(earlier[1])
+            and bool(owner_chains.get((row[0] - 0x10000, earlier[4], row[4])))
+            and row[1] == patch_bytes(earlier)[:len(row[1])])
 
 
 def patch_bytes(row):
@@ -124,7 +142,7 @@ def audit_windows(image, rows, elf, chains=None, unmapped=None):
         site, raw, _, _, own = row
         for earlier in prior:
             if site < earlier[0] + len(earlier[1]) and earlier[0] < site + len(raw):
-                if not chains.get((earlier, row)):
+                if not chains.get((earlier, row)) and not owner_chain(earlier, row):
                     failures['overlaps'].append((hex(earlier[0]), hex(site), earlier[4], own))
         prior.append(row)
         stock = elf(site - 0x10000, len(raw))

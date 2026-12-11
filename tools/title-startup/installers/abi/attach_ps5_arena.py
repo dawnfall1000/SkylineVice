@@ -353,6 +353,10 @@ def align_up(value, alignment):
 CHECKED_PROLOGUE_DEPENDENCIES = (
     ("install_row180_ph_g5", "install_prim_typedgrid"),
     ("install_sf_publish", "install_ui_context"),
+    # te3ff render-state publishers chain in front of these entry owners (existing_entry_jump).
+    ("install_transient_constants", "install_render_state_publish"),
+    ("install_boundary_constant_upload", "install_render_state_publish"),
+    ("install_resource_access", "install_render_state_publish"),
 )
 
 
