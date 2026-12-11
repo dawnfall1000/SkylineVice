@@ -1,0 +1,33 @@
+name	kind	va	bytes	whole_instruction_bytes	requirement
+WorldRegistryDefinitionAssign	CPU-write-domain	00CCB2C0	554889e54157	6	original CPU body under shared writer token; not sufficient alone for prepublished registry pointer
+WorldRegistryPublish	CPU-write-domain	00CCDFC0	554889e54157	6	enter before publication and hold through extension initialization; nested writers reentrant
+WorldRegistryRetire	CPU-write-domain	00CCFAC0	554889e54157	6	before first registry/container unlink; original CPU continuation
+WorldExtensionClear	CPU-write-domain	00CD1A60	554889e54157	6	full chain clear before first payload destruction
+WorldExtensionSpliceA	CPU-write-domain	00CD16D0	554889e54157	6	selective splice; nesting from existing writer must not deadlock
+WorldExtensionSpliceB	CPU-write-domain	00CD4D90	554889e54157	6	selective splice before first unlink
+BillboardBufferInitialize	CPU-write-domain	03828380	554889e54157	6	default/semantic and nested keyed-map initialization
+BillboardBufferInsert	CPU-write-domain	064D9FF0	554889e54157	6	complete primitive including seed and control/key/root stores; do not lock only final store
+BillboardImageInitialize	CPU-write-domain	064D9620	554889e54157	6	stage2 constructor through semantics and CPU source cleanup; nested publication
+BillboardImagePublish	CPU-write-domain	04090E10	554889e54157	6	whole default/keyed image map operation; preserve sibling map separate
+BillboardImageInsert	CPU-write-domain	064D9830	554889e54157	6	complete insert/rehash; root is initialized separately by caller
+BillboardImageShutdown	CPU-write-domain	064E8860	83ff010f85ed020000	9	stage1 root drops and map clear, before default first ref decrement; entry JNE rel32 must relocate; preserve non-stage1 exit
+BillboardBufferShutdown	CPU-write-domain	0699D430	554889e54157	6	keyed roots -> table free -> default root; broad stage callback must coordinate domain
+BillboardMapsBootstrap	CPU-write-domain	06486730	554889e54157	6	zero publication cells before first admitted reader; original stage/bootstrap order
+BillboardCurveImageCreate	source-fingerprint-owner-request	04091160	554889e54157	6	shared image producer 128x1x1 1D half float; no new per-callsite thunk
+BillboardCurveSamples	source-fingerprint-not-detour	064D9EB0	488b4618ba01000000	9	128 CPU-generated samples; preserve half conversion rounding immediate3
+WorldExtensionFactoryRegistry	version-resolved-global	0C14F8A0		0	named per-eboot symbol request; no guessed VA carry-over
+WorldRegistryTable	version-resolved-global	0E758058		0	named per-eboot symbol request; no guessed VA carry-over
+WorldRegistryStride	version-resolved-global	0E758060		0	named per-eboot symbol request; no guessed VA carry-over
+WorldRegistryPresence	version-resolved-global	0E758078		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardBufferMap	version-resolved-global	0D6FF2D8		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardBufferDefault	version-resolved-global	0D6FF2C8		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardBufferSemantic	version-resolved-global	0D6FF2D0		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardImageMapCount	version-resolved-global	0CC65B38		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardImageMapStorage	version-resolved-global	0CC65B40		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardImageDefault	version-resolved-global	0CC65B20		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardImageSemantic	version-resolved-global	0CC65B58		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardSiblingMapCount	version-resolved-global	0CC65B48		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardSiblingMapStorage	version-resolved-global	0CC65B50		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardSiblingDefault	version-resolved-global	0CC65B30		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardSiblingSemantic	version-resolved-global	0CC65B5A		0	named per-eboot symbol request; no guessed VA carry-over
+BillboardCurveConfiguration	version-resolved-global	0E7C42A0		0	named per-eboot symbol request; no guessed VA carry-over
