@@ -1,0 +1,64 @@
+{
+  "engine_slot": {
+    "range": [
+      "00E414F0",
+      "00E419EE"
+    ],
+    "sha256": "138443eda2f058c59adcbe7cb6c72ddb505ce1cbd1b16674568b62b57e9ff8f0",
+    "calls": [],
+    "TLS": [],
+    "nonstack_writes": []
+  },
+  "residency_lookup": {
+    "range": [
+      "00697B90",
+      "00697CF9"
+    ],
+    "sha256": "8c39b4a83c14a3897293e0d3afda014cdec3e0455eb1ccd86138c62b1971d9df",
+    "calls": [
+      {
+        "va": "00697CD8",
+        "target": "0x8f66530"
+      },
+      {
+        "va": "00697CF2",
+        "target": "0x8f66540"
+      }
+    ],
+    "TLS": [],
+    "nonstack_writes": [
+      {
+        "va": "00697CE8",
+        "operation": "mov dword ptr [rip + 0xdebf1a6], 0"
+      }
+    ]
+  },
+  "proxy_radius": {
+    "range": [
+      "01FA93A0",
+      "01FA9593"
+    ],
+    "sha256": "66203430d6e3cfd7ec1eba8944a701570f98dae7fed54bcd95bdf3e82cbc56f7",
+    "calls": [
+      {
+        "va": "01FA93DA",
+        "target": "0"
+      },
+      {
+        "va": "01FA9466",
+        "target": "0"
+      }
+    ],
+    "TLS": [
+      {
+        "va": "01FA93E4",
+        "operation": "mov rax, qword ptr fs:[0]"
+      },
+      {
+        "va": "01FA9470",
+        "operation": "mov rax, qword ptr fs:[0]"
+      }
+    ],
+    "nonstack_writes": []
+  }
+}
