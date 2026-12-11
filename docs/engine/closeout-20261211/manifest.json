@@ -1,0 +1,7363 @@
+{
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source": "c96568d058ac0b462c05d98185f4e64cd8dc4fd3",
+  "sources": {
+    "08727746fc1a": [
+      "crates/skylinevice-arena-host/src/post/native_lighting/contracts/names-queue.tsv"
+    ],
+    "76fd4d980117": [
+      "crates/skylinevice-arena-host/src/post/native_post/diagnosis/names-queue.tsv"
+    ],
+    "614bf83a0292": [
+      "crates/skylinevice-arena-host/src/post/native_post/scalar_buffer_evidence/names-queue.tsv",
+      "docs/engine/temporal-scalars/source-evidence/names-queue.tsv"
+    ],
+    "865ec7b1bf33": [
+      "docs/engine/boundary-coverage/names/director-20261211.tsv"
+    ],
+    "f8bdd51e43e4": [
+      "docs/engine/boundary-coverage/names/t_2d17ac59.tsv"
+    ],
+    "810a027e8f8f": [
+      "docs/engine/boundary-coverage/names/t_2f529bba.tsv"
+    ],
+    "f049b792e34d": [
+      "docs/engine/boundary-coverage/names/t_310ebed0.tsv"
+    ],
+    "81bd18dbd6a5": [
+      "docs/engine/boundary-coverage/names/t_38861195.tsv"
+    ],
+    "19dc955ca6fb": [
+      "docs/engine/boundary-coverage/names/t_44dcb2dd.tsv"
+    ],
+    "7368a16b8196": [
+      "docs/engine/boundary-coverage/names/t_4d7717fa.tsv"
+    ],
+    "409277e12d33": [
+      "docs/engine/boundary-coverage/names/t_5515a99f.tsv"
+    ],
+    "4e19a5b41478": [
+      "docs/engine/boundary-coverage/names/t_6ed9425a.tsv"
+    ],
+    "ff4d717bb27d": [
+      "docs/engine/boundary-coverage/names/t_8f2bb2c9.tsv"
+    ],
+    "147ec515e598": [
+      "docs/engine/boundary-coverage/names/t_9035cb1c.tsv"
+    ],
+    "5daea7fabcb0": [
+      "docs/engine/boundary-coverage/names/t_93fb891f.tsv"
+    ],
+    "f9d112ab4898": [
+      "docs/engine/boundary-coverage/names/t_d4ff687f.tsv"
+    ],
+    "41a4a7c2a6aa": [
+      "docs/engine/boundary-coverage/names/t_f23a86ed.tsv"
+    ],
+    "cc2ea7e5414c": [
+      "docs/engine/boundary-coverage/r440a-names-queue.tsv"
+    ],
+    "b54fb7c9b7ac": [
+      "docs/engine/native-firstframe-lightpost-contracts/lighting-names.tsv"
+    ],
+    "26fed1687739": [
+      "docs/engine/native-firstframe-lightpost-contracts/names-queue.tsv"
+    ],
+    "318d9ea4728b": [
+      "docs/engine/native-firstframe-lightpost-contracts/post-names.tsv"
+    ],
+    "1b144ff544a0": [
+      "docs/engine/native-firstframe-lightpost-contracts/shadows-names.tsv"
+    ],
+    "ada25c77834b": [
+      "docs/engine/native-picker-allocator-admission/names.tsv"
+    ],
+    "448cc7fedd3f": [
+      "docs/engine/native-picker-bank-interval/names.tsv"
+    ],
+    "d0a6f5e6fba3": [
+      "docs/engine/native-picker-phase-quiescence/names.tsv"
+    ],
+    "b6df886e7754": [
+      "docs/engine/native-picker-provider-order/names.tsv"
+    ],
+    "a9646c6a0674": [
+      "docs/engine/native-picker-receiver-closure/names.tsv"
+    ],
+    "13d320d922b4": [
+      "docs/engine/native-picker-seal-callbacks/names.tsv"
+    ],
+    "45fc01068470": [
+      "docs/engine/native-picker-visibility-membership/names.tsv"
+    ],
+    "7ba39802b44b": [
+      "docs/engine/native-post-implementation/names-queue.tsv"
+    ],
+    "4895b676eaa4": [
+      "docs/engine/native-world-capture-seal/names.tsv"
+    ],
+    "4dd4837a936a": [
+      "docs/engine/native-world-instance-publication/names.tsv"
+    ],
+    "0ffc24d71dd9": [
+      "docs/engine/native-world-lifetime-contract/names.tsv"
+    ],
+    "758fb28221d4": [
+      "docs/engine/native-world-list-contract/constructor-names.tsv"
+    ],
+    "92d5b1b43cbc": [
+      "docs/engine/native-world-list-contract/continued-names.tsv"
+    ],
+    "0a20c805f40a": [
+      "docs/engine/native-world-list-contract/lists-names.tsv"
+    ],
+    "915097f87234": [
+      "docs/engine/native-world-list-contract/names-queue.tsv"
+    ],
+    "91f25a383485": [
+      "docs/engine/native-world-list-contract/proxies-names.tsv"
+    ],
+    "18bf2fe645f0": [
+      "docs/engine/native-world-list-contract/techniques-names.tsv"
+    ],
+    "51dc47c72b1e": [
+      "docs/engine/native-world-packet-selector/names.tsv"
+    ],
+    "df41b043837b": [
+      "docs/engine/native-world-smh-source-recipe/names.tsv"
+    ],
+    "5d42054e1911": [
+      "docs/engine/native-world-source-capture-partition/names.tsv"
+    ],
+    "a470c4b20dd7": [
+      "docs/engine/native-world-source-splits/names.tsv"
+    ],
+    "406ffd9e81ab": [
+      "docs/engine/native-world-typed-retire-access/names.tsv"
+    ],
+    "8cf617bb4b66": [
+      "docs/engine/ps5-input-module-names.tsv"
+    ],
+    "bcc1cb771277": [
+      "docs/engine/ps5-streamed-texture-names-queue.tsv"
+    ]
+  },
+  "excluded": [
+    [
+      "b54fb7c9b7ac",
+      2,
+      "0B9AAA10",
+      "prior"
+    ],
+    [
+      "b54fb7c9b7ac",
+      3,
+      "0B9AAAF3",
+      "prior"
+    ],
+    [
+      "b54fb7c9b7ac",
+      4,
+      "0AAA23C2",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      2,
+      "038408DF",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      3,
+      "038410D5",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      4,
+      "03842003",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      5,
+      "03842024",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      6,
+      "0384202B",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      7,
+      "03842D51",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      9,
+      "0384C386",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      10,
+      "0384C41F",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      11,
+      "0385674F",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      12,
+      "03856B0F",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      13,
+      "03856B38",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      14,
+      "03856B67",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      15,
+      "038570C2",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      16,
+      "062F79A3",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      17,
+      "062F7CA8",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      18,
+      "062FBA30",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      19,
+      "0643AC90",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      20,
+      "0643D350",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      21,
+      "0644A5E0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      22,
+      "0644AFF0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      23,
+      "0644C660",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      24,
+      "0644C9C0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      25,
+      "0644F760",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      26,
+      "0AAA23C2",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      27,
+      "0B3D2128",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      28,
+      "0B3D2140",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      29,
+      "0B3D3130",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      30,
+      "0B3D3134",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      31,
+      "0B3D3140",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      32,
+      "0B9AAA10",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      33,
+      "0B9AAAF3",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      34,
+      "0BE7EF20",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      35,
+      "0BE846A0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      36,
+      "0BE846A8",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      37,
+      "0BE85B78",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      38,
+      "0BE85BD0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      39,
+      "0BE85BD8",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      40,
+      "0BE85BE0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      41,
+      "0BE85BE8",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      42,
+      "0BE85BF0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      43,
+      "0BE85DB0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      44,
+      "0BF0E5F0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      45,
+      "0BF0E5F2",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      46,
+      "0BF1A470",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      47,
+      "0BF1A4A0",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      48,
+      "0BF6DF20",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      49,
+      "0DCC8350",
+      "prior"
+    ],
+    [
+      "26fed1687739",
+      50,
+      "0E3BDD41",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      2,
+      "0B3D2128",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      3,
+      "0E3BDD41",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      4,
+      "0B3D2140",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      5,
+      "0B3D3130",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      6,
+      "0B3D3134",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      7,
+      "0B3D3140",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      8,
+      "0BF0E5F0",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      9,
+      "0BF0E5F2",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      10,
+      "0DCC8350",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      11,
+      "0BF6DF20",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      12,
+      "038410D5",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      13,
+      "03842003",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      14,
+      "0384202B",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      15,
+      "0384C386",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      16,
+      "0384C41F",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      17,
+      "03856B0F",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      18,
+      "03856B38",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      19,
+      "03856B67",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      20,
+      "038570C2",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      21,
+      "03842D51",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      22,
+      "03842024",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      23,
+      "038408DF",
+      "prior"
+    ],
+    [
+      "318d9ea4728b",
+      25,
+      "0385674F",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      2,
+      "0643AC90",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      3,
+      "0643D350",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      4,
+      "0644A5E0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      5,
+      "0644AFF0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      6,
+      "0644C660",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      7,
+      "0644C9C0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      8,
+      "0644F760",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      9,
+      "0BE7EF20",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      10,
+      "0BE846A0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      11,
+      "0BE846A8",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      12,
+      "0BE85B78",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      13,
+      "0BE85BD0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      14,
+      "0BE85BD8",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      15,
+      "0BE85BE0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      16,
+      "0BE85BE8",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      17,
+      "0BE85BF0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      18,
+      "0BE85DB0",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      19,
+      "0BF1A470",
+      "prior"
+    ],
+    [
+      "1b144ff544a0",
+      20,
+      "0BF1A4A0",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      2,
+      "01EB35C9",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      3,
+      "01EB3589",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      4,
+      "0036E80B",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      5,
+      "0036E84A",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      6,
+      "0ADB71D8",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      7,
+      "0A60CFD0",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      8,
+      "0A60CFD8",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      9,
+      "0036E765",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      10,
+      "03FB9A4E",
+      "prior"
+    ],
+    [
+      "13d320d922b4",
+      11,
+      "01494E02",
+      "prior"
+    ],
+    [
+      "7ba39802b44b",
+      2,
+      "0626AB70",
+      "prior"
+    ],
+    [
+      "7ba39802b44b",
+      3,
+      "0626ABD4",
+      "prior"
+    ],
+    [
+      "7ba39802b44b",
+      5,
+      "01FEE1D0",
+      "prior"
+    ],
+    [
+      "4895b676eaa4",
+      2,
+      "01EB3210",
+      "prior"
+    ],
+    [
+      "4895b676eaa4",
+      3,
+      "0036E3F0",
+      "prior"
+    ],
+    [
+      "4895b676eaa4",
+      4,
+      "064C2BF0",
+      "prior"
+    ],
+    [
+      "4895b676eaa4",
+      5,
+      "064C2D20",
+      "prior"
+    ],
+    [
+      "4895b676eaa4",
+      6,
+      "019174A0",
+      "prior"
+    ],
+    [
+      "4895b676eaa4",
+      7,
+      "09D2FB60",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      4,
+      "06210F50",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      5,
+      "019174A0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      6,
+      "01917610",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      7,
+      "01EB3210",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      8,
+      "0036E3F0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      9,
+      "019168A0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      10,
+      "003E77F0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      11,
+      "06047E50",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      12,
+      "0638C450",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      13,
+      "0310D940",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      14,
+      "0638CCD0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      15,
+      "00684800",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      16,
+      "011BC160",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      17,
+      "011BC7B0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      18,
+      "011BC2B0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      19,
+      "033CAC80",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      20,
+      "03962800",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      21,
+      "011ABD60",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      22,
+      "011ABCB0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      23,
+      "01C794C0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      24,
+      "01C793E0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      25,
+      "01C79410",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      26,
+      "06390BB0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      27,
+      "003A9F90",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      28,
+      "06274260",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      29,
+      "011BC680",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      30,
+      "0390ACE0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      31,
+      "08B25B30",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      32,
+      "06374D10",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      33,
+      "0637B150",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      34,
+      "05C71CA0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      35,
+      "05C707A0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      37,
+      "05C44070",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      38,
+      "05C444B0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      39,
+      "06371200",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      40,
+      "014BF6F0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      41,
+      "014C08B0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      42,
+      "0637B0F0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      43,
+      "011BBFD0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      44,
+      "00333060",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      46,
+      "03F66DD0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      47,
+      "002A5430",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      48,
+      "039509A0",
+      "prior"
+    ],
+    [
+      "0ffc24d71dd9",
+      49,
+      "06454820",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      2,
+      "011812EF",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      3,
+      "01493920",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      4,
+      "003E85D0",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      5,
+      "028ACFD0",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      6,
+      "06733030",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      7,
+      "06738BD0",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      8,
+      "0673A640",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      9,
+      "0673A5A0",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      10,
+      "0A1C60E0",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      11,
+      "0A1C57B0",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      12,
+      "0C1501D4",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      13,
+      "0D4B61A8",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      14,
+      "0E6B6FEC",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      15,
+      "011F9F10",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      16,
+      "01917BE8",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      17,
+      "01917CEA",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      18,
+      "01917EEE",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      19,
+      "0032AC9A",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      20,
+      "0851FCD6",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      21,
+      "003E7D4E",
+      "prior"
+    ],
+    [
+      "758fb28221d4",
+      22,
+      "06391B10",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      2,
+      "00329E30",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      3,
+      "0851BF33",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      4,
+      "0851BF41",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      5,
+      "0851BF4F",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      6,
+      "0851BF5D",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      7,
+      "0851FCD6",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      8,
+      "0D6FF2D8",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      9,
+      "0D6FF2C8",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      10,
+      "0D6FF2D0",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      11,
+      "0CC65B38",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      12,
+      "0CC65B40",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      13,
+      "0CC65B20",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      14,
+      "0CC65B58",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      15,
+      "03F66D10",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      16,
+      "053CCF40",
+      "prior"
+    ],
+    [
+      "92d5b1b43cbc",
+      17,
+      "0627AC30",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      2,
+      "011FD3C0",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      3,
+      "01200FF0",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      4,
+      "011FC350",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      6,
+      "0648E750",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      7,
+      "064245E0",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      8,
+      "011FE0F0",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      9,
+      "011FEB10",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      10,
+      "00E414F0",
+      "prior"
+    ],
+    [
+      "0a20c805f40a",
+      11,
+      "011FC9A0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      2,
+      "0009B250",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      3,
+      "0009B2C2",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      5,
+      "0022A777",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      6,
+      "00301320",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      7,
+      "003013CE",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      8,
+      "003126A8",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      9,
+      "00312707",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      10,
+      "00316600",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      11,
+      "00329C50",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      12,
+      "00329DB0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      13,
+      "00329E30",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      14,
+      "0032AC42",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      15,
+      "0032D8CC",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      16,
+      "0032DFA7",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      17,
+      "0032F64F",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      18,
+      "003328C8",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      19,
+      "003E85D0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      20,
+      "00CFAB30",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      21,
+      "00CFAB70",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      22,
+      "00E414F0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      23,
+      "011DE090",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      24,
+      "011FC350",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      25,
+      "011FC9A0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      26,
+      "011FD3C0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      27,
+      "011FE0F0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      28,
+      "011FEB10",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      29,
+      "01200FF0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      30,
+      "018E9340",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      31,
+      "02601860",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      32,
+      "028AC9A0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      33,
+      "02992EB0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      34,
+      "03E2D080",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      35,
+      "040094A0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      36,
+      "044960C0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      37,
+      "05C4DB81",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      38,
+      "0617AFC0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      39,
+      "06342480",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      40,
+      "06344EB0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      41,
+      "063487D0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      42,
+      "0634FAB0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      43,
+      "0634FD60",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      44,
+      "0634FFD0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      45,
+      "063509E0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      46,
+      "06353AD0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      47,
+      "06353EC0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      48,
+      "06353FE0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      49,
+      "063540A0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      50,
+      "06354370",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      51,
+      "06354F21",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      52,
+      "0636E880",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      53,
+      "0636F412",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      54,
+      "0637BE10",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      55,
+      "0637C7F0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      56,
+      "0637D800",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      57,
+      "0638A010",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      58,
+      "0638A060",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      59,
+      "0638F950",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      60,
+      "06390870",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      61,
+      "063A7970",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      62,
+      "063BFBD0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      63,
+      "063DFB60",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      64,
+      "063DFD20",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      65,
+      "063DFE88",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      66,
+      "064245E0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      67,
+      "0648E750",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      71,
+      "07D0EF30",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      72,
+      "07D0F0E0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      73,
+      "07D12110",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      74,
+      "07D151E0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      75,
+      "0851E830",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      76,
+      "0851F6C6",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      77,
+      "0851F7B6",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      78,
+      "0851FD27",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      79,
+      "0851FD6D",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      80,
+      "08BBDFC0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      81,
+      "09EB82D0",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      82,
+      "0CD4D748",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      83,
+      "0CD4D750",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      84,
+      "0E3F2080",
+      "prior"
+    ],
+    [
+      "915097f87234",
+      85,
+      "0E3F2090",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      2,
+      "003E85D0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      3,
+      "018E9340",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      4,
+      "044960C0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      5,
+      "06342480",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      6,
+      "06344EB0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      7,
+      "063487D0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      8,
+      "0634FD60",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      9,
+      "0634FFD0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      10,
+      "063509E0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      11,
+      "06353AD0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      12,
+      "06353EC0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      13,
+      "06353FE0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      14,
+      "063540A0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      15,
+      "06354370",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      16,
+      "0636E880",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      17,
+      "0637BE10",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      18,
+      "0637C7F0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      19,
+      "0637D800",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      20,
+      "0638A010",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      21,
+      "0638A060",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      22,
+      "0638F950",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      23,
+      "06390870",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      24,
+      "063A7970",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      25,
+      "063BFBD0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      26,
+      "063DFB60",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      27,
+      "063DFD20",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      28,
+      "003126A8",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      29,
+      "00312707",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      30,
+      "06354F21",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      31,
+      "0636F412",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      32,
+      "028AC9A0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      33,
+      "0634FAB0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      34,
+      "07D0F0E0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      35,
+      "07D0EF30",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      39,
+      "0617AFC0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      40,
+      "07D12110",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      41,
+      "07D151E0",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      42,
+      "00CFAB70",
+      "prior"
+    ],
+    [
+      "91f25a383485",
+      43,
+      "00CFAB30",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      2,
+      "0009B250",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      3,
+      "0009B2C2",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      4,
+      "0022A777",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      5,
+      "00301320",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      6,
+      "003013CE",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      7,
+      "00316600",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      8,
+      "00329C50",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      9,
+      "00329DB0",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      10,
+      "00329E30",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      11,
+      "0032AC42",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      12,
+      "0032D8CC",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      13,
+      "0032DFA7",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      14,
+      "0032F64F",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      15,
+      "003328C8",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      16,
+      "011DE090",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      17,
+      "02601860",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      18,
+      "02992EB0",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      19,
+      "03E2D080",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      20,
+      "040094A0",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      21,
+      "05C4DB81",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      22,
+      "063DFE88",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      23,
+      "0851E830",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      24,
+      "0851F6C6",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      25,
+      "0851F7B6",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      26,
+      "0851FD27",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      27,
+      "0851FD6D",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      28,
+      "08BBDFC0",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      29,
+      "09EB82D0",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      30,
+      "0CD4D748",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      31,
+      "0CD4D750",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      32,
+      "0E3F2080",
+      "prior"
+    ],
+    [
+      "18bf2fe645f0",
+      33,
+      "0E3F2090",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      2,
+      "00328B00",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      3,
+      "00328CD7",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      4,
+      "00328EC7",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      5,
+      "0030AE74",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      6,
+      "0030AFE5",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      7,
+      "0030B26B",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      8,
+      "0030B6AA",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      9,
+      "07D0F150",
+      "prior"
+    ],
+    [
+      "5d42054e1911",
+      10,
+      "06390AA1",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      2,
+      "032E6050",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      3,
+      "00D58750",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      4,
+      "011BD2B0",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      5,
+      "025DC340",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      6,
+      "08740000",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      7,
+      "011AC500",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      8,
+      "07D118E0",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      9,
+      "00C88D30",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      10,
+      "00C95340",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      11,
+      "00C95C40",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      12,
+      "05C80460",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      13,
+      "05C6A210",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      14,
+      "05C707C0",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      15,
+      "05C71940",
+      "prior"
+    ],
+    [
+      "a470c4b20dd7",
+      16,
+      "0653C490",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      2,
+      "0113DC80",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      3,
+      "008B8430",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      4,
+      "008B8C80",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      5,
+      "008B7B20",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      6,
+      "008B81A0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      7,
+      "008B8330",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      8,
+      "01685C30",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      9,
+      "03EABD00",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      10,
+      "03EABDA0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      11,
+      "03E91DF0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      12,
+      "001469E0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      13,
+      "03E9CB90",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      14,
+      "0840FEB0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      15,
+      "032FF990",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      16,
+      "0840F430",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      17,
+      "06F54410",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      18,
+      "0840FB40",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      19,
+      "08411390",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      20,
+      "08411700",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      21,
+      "08413040",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      22,
+      "08413730",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      23,
+      "084135E0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      24,
+      "030271D0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      25,
+      "08317040",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      26,
+      "06F50320",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      27,
+      "021DA0F0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      28,
+      "0370FC80",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      29,
+      "0370E3C0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      30,
+      "00B67BE0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      31,
+      "0276B620",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      32,
+      "030326E0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      33,
+      "00B651A0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      34,
+      "02DCF640",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      35,
+      "0008DE70",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      36,
+      "0E063630",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      37,
+      "0E064D68",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      38,
+      "0E064D48",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      39,
+      "0E064D30",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      40,
+      "0AAE8FC0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      41,
+      "0E63AFA8",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      42,
+      "0E063540",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      43,
+      "0E063308",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      44,
+      "0E063108",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      45,
+      "09E632C4",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      46,
+      "0D7B2DE0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      47,
+      "0D7B66F0",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      48,
+      "0C373810",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      49,
+      "0A3B2B20",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      50,
+      "0A3B2C20",
+      "prior"
+    ],
+    [
+      "8cf617bb4b66",
+      51,
+      "0A3B2D18",
+      "prior"
+    ],
+    [
+      "bcc1cb771277",
+      2,
+      "0E0E75E0",
+      "prior"
+    ],
+    [
+      "bcc1cb771277",
+      3,
+      "06E37930",
+      "prior"
+    ],
+    [
+      "bcc1cb771277",
+      4,
+      "00E8FE70",
+      "prior"
+    ],
+    [
+      "bcc1cb771277",
+      5,
+      "03004DA0",
+      "prior"
+    ]
+  ],
+  "rows": [
+    {
+      "va": "000012D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21200,
+      "stock": "c331c0c3cccccccccccccccccccccccc",
+      "requests": [
+        {
+          "name": "NullVirtual_ret",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00090C10",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 609296,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "UploadAndBindTransientBufferViewDcb",
+          "comment": "bc-constants CN-G: six SysV args (ctx,slot word,src,bytes,stride,fmt r9b); no 7th (decompiler _XMM0). Order: fmt 0x27 raw; else stride!=0 structured {bytes/stride,stride}; only stride==0 reaches the format switch. Returns ring address of the copy or 0; PC entry cut serves ctx==0 and returns 0.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4e19a5b41478:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "000AF2A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 733856,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RunFilteredProxyDrawList",
+          "comment": "Proposed role alias; preserve meaningful existing canonical name. mask/filter/LOD/batch/ordered proxy traversal; pseudoc/00/000AF2A0.c:680-855; E1; lists.md",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "0a20c805f40a:5",
+            "915097f87234:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00136E67",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 1289831,
+      "stock": "c4a17d11443010c4a17a115430300f85",
+      "requests": [
+        {
+          "name": "WriteTemporalProjectionRowEightTailWords",
+          "comment": "Original32B row store at+10, followed by z at+30. Together with00136D27 firstfloat4 gives full52B temporal scalar footprint. Mode C+714 controls perspective vs alternate numerical prefix; callback[0E3D03E0] gates updates independently of P mode C+716. Preserve existing meaningful name as alias.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "614bf83a0292:3",
+            "614bf83a0292:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00147360",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 1356640,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "BindWorldDrawRows",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "001FDB60",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 2104160,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "ProjectRendererResourceAccessVisitor",
+          "comment": "Projection visitor: legacy ctx in RDI; low kind 5 selects pipe 1; modifier from flag.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "810a027e8f8f:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00220730",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 2246448,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "DeclareResourceAccessVisitor",
+          "comment": "Fresh declaration visitor: legacy ctx holder in RDI; staged byte from code and flag bit zero.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "810a027e8f8f:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00240C50",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 2378832,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "ProjectRendererResourceAccess",
+          "comment": "Projects declared cells of the active generation; unlike 0023F890, does not establish coverage.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "810a027e8f8f:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "002A5920",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 2791712,
+      "stock": "554889e55350488d1d2399d80b4889df",
+      "requests": [
+        {
+          "name": "RotateType3RetireBankAndReturnSignedSlots",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "406ffd9e81ab:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "002EB38C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3077004,
+      "stock": "488d355d500e0e4c8d2d86500e0e488d",
+      "requests": [
+        {
+          "name": "CameraSetNativeCacheCut",
+          "comment": "CPU matrices complete; 7-byte LEA cut after converter TLS shim, native T/P touch then common K tail 002EB510",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "002EB510",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3077392,
+      "stock": "83bfc4060000000f85050400008b87c0",
+      "requests": [
+        {
+          "name": "CameraSetConstantTail",
+          "comment": "Preserve dirty/last/enabled gate into native UpdateCameraConstantBinding; not-active exit is 002EB52F",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "002F2164",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3105124,
+      "stock": "4889f0482b0522cc0c0e483b0533cc0c",
+      "requests": [
+        {
+          "name": "DestroyBufferWithVertexLayoutConsoleStorageBranch",
+          "comment": "002F20C0 console storage arm; object RBX",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f049b792e34d:2"
+          ]
+        },
+        {
+          "name": "DestroyRetailBufferWithOwnedVertexLayoutConsoleStorageBranch",
+          "comment": "Verified 1.002: reached with nonzero [rbx+18h] and [rbx+10h]&4. Subtracts legacy storage base then selects command-segment release or bucket free. Native shared release bridge skips both arms for native-owned storage only.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc2ea7e5414c:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "002F2196",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 3105174,
+      "stock": "4889dfe89204000064488b0425000000",
+      "requests": [
+        {
+          "name": "DestroyBufferWithVertexLayoutRegistrationRejoin",
+          "comment": "002F20C0 rejoin before registration retire",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f049b792e34d:3"
+          ]
+        },
+        {
+          "name": "DestroyRetailBufferWithOwnedVertexLayoutRegistrationRejoin",
+          "comment": "Verified 1.002: MOV rdi,rbx; CALL 002F2630. Both storage-null/flag-clear skips and the native storage bridge rejoin before registration/attached-view retirement and the stock allocator tail.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc2ea7e5414c:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0042DEB0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 4398768,
+      "stock": "807f28010f8502010000538b47184885",
+      "requests": [
+        {
+          "name": "FindMetadataRecordByUnsignedKey",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0047CBA0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 4721568,
+      "stock": "4885ff7408c5fc1006c5fc1107c3cccc",
+      "requests": [
+        {
+          "name": "CopyWorldSourceCallable32",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "005D0149",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 6111561,
+      "stock": "ff104885c074095b415c415e415f5dc3",
+      "requests": [
+        {
+          "name": "TlsSelectedAllocatorAllocateCall",
+          "comment": "Current fs:-140 selection;fallback E7911A8 only if null. Do not equate every snapshot current with main heap.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "b6df886e7754:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "005D01B4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 6111668,
+      "stock": "ff5030cd414c89e7e83f0ea3ffeb9dcc",
+      "requests": [
+        {
+          "name": "TlsAllocatorFatalPolicyDiagnosticCall",
+          "comment": "Under E0EDBF0 selected allocator+30 then wrapper INT41;mainheap+30 itself INT41 RET.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "b6df886e7754:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00892B76",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9005942,
+      "stock": "ff90d000000089c341f6c701751c6448",
+      "requests": [
+        {
+          "name": "ListForwardingAllocatorOwnsParentCall",
+          "comment": "Role alias;A3DA2A8+D0 dispatch under wrapperE5458E0 when TLS-F0bit0 clear,possibly also E0EEF38. No universal parent/source closure.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "ada25c77834b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "009210C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9588928,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "PackAndPublishUiStageConstantsAndRegisterDrawState",
+          "comment": "bc-constants CN-E: a1 = HAL+0x1248 (not a renderer ctx); bucket A (a1+0x1320 table, pass+0xA) published before bucket B (a1+0x1328 table, pass+0xC); a semantic in both tables joins B only; result dead at all 10 callers.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4e19a5b41478:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0092E0D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9642192,
+      "stock": "554889e541574156415541545350488b",
+      "requests": [
+        {
+          "name": "ReplaceLegacyTextureSlotRefAndRelease",
+          "comment": "t_38861195: reads old C0 ref [rdi+8*rsi+E780] at 0092E0DE before any test; PC entry cut as 009308D0",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "81bd18dbd6a5:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "009308D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9652432,
+      "stock": "554889e541574156415541545350488b",
+      "requests": [
+        {
+          "name": "ReplaceLegacyConstantSlotRefAndRelease",
+          "comment": "t_38861195: reads old C3 ref [rdi+8*rsi+DAC0] at 009308DE before any test; PC entry cut: live ctx replays stock, null ctx = named stop unless the caller continuation is lowered (slot-ref-continuations.tsv)",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "81bd18dbd6a5:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00933580",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9663872,
+      "stock": "85f67438554889e54156530fb7f64531",
+      "requests": [
+        {
+          "name": "BindRetailCpuStructuredBuffer",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00936560",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 9676128,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "EncodeCpuStructuredBufferPointer",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C78390",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13091728,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "CopyMatchedShaderRowMember",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C7C950",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13109584,
+      "stock": "554889e54157415641554154535085f6",
+      "requests": [
+        {
+          "name": "WriteShaderRowConstantMemberWithStampedRangeReplacement",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C7CAE0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13109984,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "CopyShaderGroupInstanceBorrowingDictionaryAndList",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C7D030",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13111344,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "FindOrCreateOwnedShaderGroupVariant",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C7DE90",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13115024,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "BuildShaderRowConstantRangesAndTextureSemanticSuffix",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C819C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13130176,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "CopyShaderParameterRowAndRetainTaggedTextures",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C9108E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13193358,
+      "stock": "c5f82eef0f87ad170000c5c857f6c5f8",
+      "requests": [
+        {
+          "name": "CompareLightRecordScalar30UpperBound",
+          "comment": "Original vucomiss scalar L+0x324 vs1 then ja; not descriptor-presence gate. Quantize high byte independently of resource0 existence.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C91135",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13193525,
+      "stock": "894b30895334c5fa116338c5fa2cf840",
+      "requests": [
+        {
+          "name": "StoreLightRecordResource0MixedWord",
+          "comment": "Original ELF: resource0 low24 is stored at out+0x30, NOT+0x34; high byte is independently float-clamped/quantized. P00C90510 out[12]; CS124 load1B60/mask1D70/query+sample.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "00C91138",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 13193528,
+      "stock": "895334c5fa116338c5fa2cf8400fb6ff",
+      "requests": [
+        {
+          "name": "StoreLightRecordNumericWord34",
+          "comment": "Original ELF out+0x34 is numeric half/previous-slot/scalar packing, NOT a resource index. Preserve meaningful existing label; this is a role alias.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "010DB7A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 17692576,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "VisibilityBatch_EmitSelectedPayloadEntities",
+          "comment": "Alias only:payload+28bit0 selects50-byte records at+8 versusqwordcolumn+50;emits pointer andboolean activeflag. Finaltypes unjoined.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "45fc01068470:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "010E2A30",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 17721904,
+      "stock": "85f6743389f031c948c1e003488b140f",
+      "requests": [
+        {
+          "name": "VisibilityAuxPointerList_ClearReferencedState",
+          "comment": "Alias only:separatepointerlist+F9 gate andwritesvia+F0;not an entityrow appender or retain.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "45fc01068470:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113D213",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18092563,
+      "stock": "e8a81ee2014584ed0f85b8070000e8fa",
+      "requests": [
+        {
+          "name": "CompositeRegularUiSourceIntoSelectedWorldOutput",
+          "comment": "v205 is sampledsource; explicitdestination0 lets02F5F0C0 select primary/HDRtransient. Existingworld destinationLOAD/blendSTORE; sourceUI independently initialized.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76fd4d980117:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113D74E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18093902,
+      "stock": "e88dad1c04e8a828ecfe64488b042500",
+      "requests": [
+        {
+          "name": "RefuseRegularHdrSecondaryBindA",
+          "comment": "Checked terminal callsite stamp; 053084E0 stays stock.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113D8B8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18094264,
+      "stock": "e823ac1c04e83e27ecfee945f3ffff45",
+      "requests": [
+        {
+          "name": "RefuseRegularHdrSecondaryBindB",
+          "comment": "Checked terminal callsite stamp; 053084E0 stays stock.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113D911",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18094353,
+      "stock": "e8caab1c04448aad6fffffffe9b7f3ff",
+      "requests": [
+        {
+          "name": "RefuseRegularHdrSecondaryBindC",
+          "comment": "Checked terminal callsite stamp; 053084E0 stays stock.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113D953",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18094419,
+      "stock": "e888ab1c04e8a326ecfee943f3ffff48",
+      "requests": [
+        {
+          "name": "RefuseRegularHdrSecondaryBindD",
+          "comment": "Checked terminal callsite stamp; 053084E0 stays stock.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113D9D4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18094548,
+      "stock": "e8e716e20148833ddfc22a09007405e8",
+      "requests": [
+        {
+          "name": "CompositeHdrSourceIntoExplicitUiDestination",
+          "comment": "v205 is explicitdestination,not sampledsource. Source05308BB0() has its own branch-qualified sourcepolicy. Later064FDA40(1,v205,0) samplesv205. Do not reverse this call to fit ordinary arm.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76fd4d980117:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113DB06",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18094854,
+      "stock": "e8d5a91c04e948fcffff488b47184885",
+      "requests": [
+        {
+          "name": "RefuseRegularHdrSecondaryBindE",
+          "comment": "Checked terminal callsite stamp; 053084E0 stays stock.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113EBA8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18099112,
+      "stock": "80b82c220100010f85cf000000e84614",
+      "requests": [
+        {
+          "name": "ReadRegularFadeWeakScopeFlag",
+          "comment": "Native dirty peek; retain stock JNE and weak-path push gate.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113EBEF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18099183,
+      "stock": "80bf2c220100000f8498000000e8bffa",
+      "requests": [
+        {
+          "name": "ReadRegularFadeDirectScopeFlag",
+          "comment": "Native dirty peek; retain stock JE and direct-path push gate.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113EC41",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18099265,
+      "stock": "b00188832c220100808bb22301004088",
+      "requests": [
+        {
+          "name": "MarkRegularFadePushedScopeDirty",
+          "comment": "Native mark after color/depth select; resume at existing draw wrapper.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0113ECD4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18099412,
+      "stock": "b00188832c220100808bb22301004088",
+      "requests": [
+        {
+          "name": "MarkRegularFadeUnpushedScopeDirty",
+          "comment": "Native mark after color/depth select; retain scope without pop.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01180F50",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18370384,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "ConstructWorldProxyVariants",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "011AB4F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18543856,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "ResolveAndRetainStreamRowWithStoreCallback",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "011AC310",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18547472,
+      "stock": "554889e541574156415541545350488d",
+      "requests": [
+        {
+          "name": "DestroyWorldProxyRows",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "011B89F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18598384,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "QueueOrSynchronouslyDrainStreamReferenceDrop",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01202760",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18900832,
+      "stock": "554889e541574156535048c78718e801",
+      "requests": [
+        {
+          "name": "FlushRenderPhaseFrameConstants",
+          "comment": "bc-constants CN-D: PC entry cut for ctx==0; replays phase-mask ORs (K from 09C7D04C/09C7BC7C/09C7A38C/09C7C5F0), tail table 0E3D1BE0 and flags 0E63A7E0, result t+s; weak cells 0A3E9CC0/CD0/CD8/D68 are zero and never written.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4e19a5b41478:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01209E40",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 18931264,
+      "stock": "554889e541574156415541545350488b",
+      "requests": [
+        {
+          "name": "BindRetailInterfaceRotatingFrameConstantRows",
+          "comment": "bc-rows: entry replaced by shared native rotating-row replay; interface identity via wrapper_route selects graphics bank0 or compute bank+0x14; both renderer callbacks skipped per r422 policy; title stores retained.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "409277e12d33:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0131FD30",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 20069680,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "RunRetailPostDefaultRootWriters",
+          "comment": "Inference: per-frame CPU writer of the post-default roots C036980/C036988/C036990 (maps them through generic lock 0133E600 at 0131FDAA, 01333C28, 01334099); called from job 62 at 06F68538.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "865ec7b1bf33:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "013261BF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 20095423,
+      "stock": "8998f0050000803dbc81be0a010f85a5",
+      "requests": [
+        {
+          "name": "WriteTemporalCommonEntityMaskScalar",
+          "comment": "Original mapped rotating frame buffer[C036978]+5F0 = EBX. Gate[BF0E388]==1 selects [BF0E3F0+4C*s], s=scheduler[58 or5C] selected by guestTLS[-F0]&26; false gate zeroesEBX at01326B70 and still writes. CS2641 commonUSER0+60 hash6E8725E4 reads4B at5F0. Preserve existing meaningful name.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "614bf83a0292:5",
+            "614bf83a0292:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01404490",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21005456,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "SelectOrAppendDerivedShaderTextureView",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01493920",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21592352,
+      "stock": "554889e54157415653504889fbe84e12",
+      "requests": [
+        {
+          "name": "InitializeCompositeWorldProxyBase",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01493B30",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21592880,
+      "stock": "554889e541574156535048833dfe60f5",
+      "requests": [
+        {
+          "name": "InitializeWorldDrawRowHeader",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "014A8070",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21676144,
+      "stock": "554889e5415741565350c5d857e4c5f8",
+      "requests": [
+        {
+          "name": "CopyFourReserveFramePackets",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:11"
+          ]
+        },
+        {
+          "name": "CopyFourType18ReserveGroupsIntoFramePackets",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "406ffd9e81ab:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "014A8520",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21677344,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "ReserveAlignedBytesFromCurrentGeometryClass",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "406ffd9e81ab:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "014A8611",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21677585,
+      "stock": "7f324c89f24963f34c89f04821fa4809",
+      "requests": [
+        {
+          "name": "ClassArenaSignedCapacityExhaustionBranch",
+          "comment": "JG uses32bit signed candidateend/highcapacity. Failure locksE639FD0->INT41->samecandidate retry cannot succeed without debugger state change;no null/success.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "ada25c77834b:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "014BEC20",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21769248,
+      "stock": "554889e5415741564155415453504989",
+      "requests": [
+        {
+          "name": "CopyWorldDrawRowsAndMetadata",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "014BF6F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21772016,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RefreshCompositeSelectedAlias",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "014C1510",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 21779728,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "PrepareWorldSourceRowsForDraw",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "019122F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26305264,
+      "stock": "4c8d0589c2d8014889024c8942084889",
+      "requests": [
+        {
+          "name": "StoreMainViewRenderJobQueueEntry",
+          "comment": "Verified 1.002: LEA r8,[0369E580]; 019122FA MOV [rdx+8],r8 publishes the MainView job thunk. Existing RunRetailWeatheringRecorderFamilyCandidate is not evidence of this site's role; preserve as historical alias if needed.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "cc2ea7e5414c:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01959330",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26596144,
+      "stock": "554889e541574156534883ec284c8b3d",
+      "requests": [
+        {
+          "name": "SelectAndActivateIndexedCamera",
+          "comment": "With a null renderer context CPU-only: index = byte tls[-0x3F8] + (qword tls[-0x20]!=0) + byte tls[-0x144]; camera = RendererStartupContextArray[index]; ActivateCameraForRendererWorker(camera,1); UpdateRendererForActiveCamera returns early on a null context.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "865ec7b1bf33:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0196336C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26637164,
+      "stock": "ff90b8000000488b830807000041b701",
+      "requests": [
+        {
+          "name": "InvokePhaseCameraEpochHook",
+          "comment": "Originalphase+B8 call withRDI=phaseRSI=outputviewport inside01963020. PickerA1BAEB8->06457910;06221690 excludespicker via+B0zero,06239980 enabled/list arm can select it.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "13d320d922b4:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0196ACC9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26668233,
+      "stock": "4e89b4eb405500006642c7846b807000",
+      "requests": [
+        {
+          "name": "PublishProjectionAmbientP480Source",
+          "comment": "Class3 semantic07487391 actual480B camera projection source pointer publication; length1E0 at0196ACD1. CS2640/2646 read [160,1E0). C+716==1 direct producer; alternate route040A7040 not covered by ordinary native packer. Preserve existing meaningful name.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "614bf83a0292:4",
+            "614bf83a0292:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0196DB02",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26680066,
+      "stock": "e8c92dfcfe4c89efe9eefbffffe8ecae",
+      "requests": [
+        {
+          "name": "CameraConstantSlotRefReleaseBackwardRejoin",
+          "comment": "t_38861195: 009308D0 call whose pending clear lies behind JMP 0196D6FD (rejoin 0196D708)",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "81bd18dbd6a5:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0198CBE8",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26807272,
+      "stock": "488d350138a40c4c8d3d2a38a40c488d",
+      "requests": [
+        {
+          "name": "ActiveCameraNativeCacheCut",
+          "comment": "7-byte LEA after TLS shim; context mirrors only -> 0198CD6A, retain rbx camera/r12 guard",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0198CD6A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 26807658,
+      "stock": "83bbc40600000075128b83c00600003b",
+      "requests": [
+        {
+          "name": "ActiveCameraConstantTail",
+          "comment": "Common K tail then 0198CA22 byte camera+715=1 and r12 guard check",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BCBD6D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29162861,
+      "stock": "4889f0482b0519307f0c483b052a307f",
+      "requests": [
+        {
+          "name": "CreateTextureBackingConsoleStorageBranch",
+          "comment": "01BCBCD0 existing-object storage arm; object RBX",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f049b792e34d:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01BCBFD3",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 29163475,
+      "stock": "0fb74312ffc8663b0570fcbe0c732d48",
+      "requests": [
+        {
+          "name": "CreateTextureBackingStorageRejoin",
+          "comment": "01BCBCD0 CPU registry continuation after storage release",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f049b792e34d:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "01FED3A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 33493920,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RecordExposureAdaptationCompute",
+          "comment": "Preserve existing name; correction: receiver effect+39088 is postfx_lut initialized029A0700; main33-cubed LUT output is not16B exposure feedback. Actual exposure/lux owner baseBF03728 is initialized029936B0. Evidence post/native_post/diagnosis/exposure-join.md; originalELF8864ed04.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "76fd4d980117:2"
+          ]
+        },
+        {
+          "name": "RecordExposureAdaptationCompute",
+          "comment": "Preserve historical name but role correction: effect owner+39088 is postfx_lut initialized029A0700; primary33-cube+40648/+40656 created03F70BFB->03F709C0. CD260F8 publication is a LUT backing, not proof of exposure-feedback. Separate avgLuminanceCompute creator029936B0 remains unjoined.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "7ba39802b44b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0249A05D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 38395997,
+      "stock": "4b8b04f4488b50084885d2744c0fb74a",
+      "requests": [
+        {
+          "name": "HairMipItemContextHalf",
+          "comment": "02499A20 mip loop: start of the per-mip context half (source declare, binds, 64-byte record publish, stage select, dispatch); resume 0249A434",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f9d112ab4898:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0249A434",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 38396980,
+      "stock": "488b7b38448b431849ffc60fb7874002",
+      "requests": [
+        {
+          "name": "HairMipItemLoopTail",
+          "comment": "02499A20 mip loop tail: rdi=[rbx+0x38]; r8d=[rbx+0x18]; inc r14",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f9d112ab4898:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "025FE830",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 39856176,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "PublishHairKeyBankBindingIfDirty",
+          "comment": "CPU-only except the dirty arm 025FEAEB..025FEC01 (byte [E63A7E0+t+s]==1): publishes the hair key-bank buffer descriptor from E639D48 / E639E04 (stride 0x30) through the renderer context (first store 025FEB6E) and rolls over via 011F7180. Callers 06F6EC67, 06F6EED1 (inference: name from contract hair-025FE830-and-scaleform-mask-gaps.md).",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "865ec7b1bf33:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "025FEB2F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 39856943,
+      "stock": "0fb705d2bc030c4885c00f8456fdffff",
+      "requests": [
+        {
+          "name": "HairKeyBankDirtyArm_LoadSlotId",
+          "comment": "t_4d7717fa: first console use of the 025FE830 dirty arm (slot word E63A808); null ctx skips to 025FE895",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02600395",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 39863189,
+      "stock": "4a8b84eb80e700004885c07429482b05",
+      "requests": [
+        {
+          "name": "InlineTypedViewOldRefLoad_2600395",
+          "comment": "t_38861195: inlined 0092E0D0 old-ref load after 0260038D; replace 026003CB, pending clear 026003D3, rejoin 026003DE; 026003C9 enters legacy retirement",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "81bd18dbd6a5:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02992DC0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43609536,
+      "stock": "554889e5488d3d98032c0731f6e8ee61",
+      "requests": [
+        {
+          "name": "sub_2992DC0",
+          "comment": "Preserve existing name; createsim/blit_draw owner andBF0BFB0 structured buffer of1x4bytes.264 argument is resourceflags108h, not buffer byte size.02992E7B separately publishesbuffer descriptor indexE76B398.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "76fd4d980117:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "029964A1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43623585,
+      "stock": "e82af4c3ff4883c420488943104c8d65",
+      "requests": [
+        {
+          "name": "AllocateCascadeClassifierIndirectArguments",
+          "comment": "Owner+0x10 receives200x4=800-byte allocation; +0x18 raw alias hashD539CE53;25slots32B, clearCS121/122, XupdateCS127, reveal18slot consumers.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0299CE70",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 43650672,
+      "stock": "554889e541574156534883ec384c8b3d",
+      "requests": [
+        {
+          "name": "InitVolumeAtlasUtilsEffect",
+          "comment": "selects ComputeTechniques2D (mode 2, hash 95492842) / ComputeTechniques3D (mode 3, BBE8F661); item+1D8 technique byte, item+1C8 variant-0 stage (pass start+u8(item+173)), item+1D0 variant-1 stage (pass start+2) (contract null-ctx-constants-and-release.md s3)",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "19dc955ca6fb:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02A61D80",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 44457344,
+      "stock": "554889e54157415641545389b7b80200",
+      "requests": [
+        {
+          "name": "ResetAndInitializeWorldDrawRows128",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02C28560",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 46318944,
+      "stock": "554889e5415741565350488d05afd566",
+      "requests": [
+        {
+          "name": "DestroyShaderGroupInstanceResourcesKeepingShell",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "02C30930",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 46352688,
+      "stock": "554889e5415741564154534189d78b15",
+      "requests": [
+        {
+          "name": "FindInheritedSubrecordPropertyValue",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03182B5E",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51931998,
+      "stock": "e86db57afd6643c78467006200000000",
+      "requests": [
+        {
+          "name": "DecalHitDetectionTypedViewSlotRefRelease",
+          "comment": "t_38861195: 0092E0D0 after the 03182B50 00090C10 upload (null TLS ctx r15 from 03182B42); pending clear 03182B63, rejoin 03182B6E; C0 routed to the decal compute item",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "81bd18dbd6a5:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03182CE7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51932391,
+      "stock": "48c781d82501000000000039d80f8486",
+      "requests": [
+        {
+          "name": "DecalHitJob_ClearPendingStateBlock",
+          "comment": "t_4d7717fa: ctx+0x125D8 = 0 (pending state-block pointer read by the inlined draw-state flushes, e.g. 06F6A697) before 085425C0",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "031840D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 51937488,
+      "stock": "e8fb30fd0448833de35b2607007421e8",
+      "requests": [
+        {
+          "name": "DecalHitJob_CallUpdateProjDecalTrails",
+          "comment": "ProcessDecalHitDetectionPass_Candidate 03180380 calls UpdateProjDecalTrails 081571D0 (only caller); branch targets 03183C08/1B/46 land here; native compute-item runner window (t_9035cb1c)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "147ec515e598:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "032E6050",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 53387344,
+      "stock": "0fb7c63dff040000773689c0488d0dfd",
+      "requests": [
+        {
+          "name": "RebindProxyDependencyHandle",
+          "comment": "Static role/alias: RebindProxyDependencyHandle. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "0ffc24d71dd9:50"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0366444C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57050188,
+      "stock": "4839b8e0ffffff0f85a701000064488b",
+      "requests": [
+        {
+          "name": "CameraRefreshNativeCacheCut",
+          "comment": "13-byte cmp/jne after TLS shim: active camera -> 036645E1, other -> 03664600; retain rdi camera and r8 guard",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036645E1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57050593,
+      "stock": "83bfc4060000000f85ef0100008b87c0",
+      "requests": [
+        {
+          "name": "CameraRefreshConstantTail",
+          "comment": "Common active-camera K gate; context mirror skipped, no force-not-active substitution",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03664600",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57050624,
+      "stock": "c6871507000000498b00483b84240001",
+      "requests": [
+        {
+          "name": "CameraRefreshNotActiveTail",
+          "comment": "Stock not-active return path; r8 guard remains live",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0369E580",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57288064,
+      "stock": "e90b000000cccccccccccccccccccccc",
+      "requests": [
+        {
+          "name": "MainViewRenderPhase_ExecuteJobThunk",
+          "comment": "Verified 1.002: 019122F0 materializes this entry and 019122FA stores it at render job record +8. Tail JMP 0369E590 preserves argument/flags; rw3 observed this exact type-1 queue VA. Native register uses the same MainView owner for both addresses.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "cc2ea7e5414c:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A60D5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57319637,
+      "stock": "488b0d2ccc9908c1e005488b52084409",
+      "requests": [
+        {
+          "name": "ReadRevealSceneFloatPrimaryForCommonIndex",
+          "comment": "Original ELF loads cell0C042D08; primary+8->backing+28->sampled+18; low32 commonBC56297B+218. Native sourceSCENE_TARGETS[13].primary; not storage companionBF1A430 or next mip rootBF1A438.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A611F",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57319711,
+      "stock": "4889842478030000488b05fa84860848",
+      "requests": [
+        {
+          "name": "StoreTiledCommonSamplingIndexPair",
+          "comment": "Original qword[rsp+378] packs C042D08 sampled index in low32 and independent BF1A438 index high32. Source record startsrsp160; +218 and+21C. Constructor source bytes are unwritten; refresh computed value follows52F9 zeroing.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036A6712",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57321234,
+      "stock": "e8e941bcfc48391da235d4067426e8db",
+      "requests": [
+        {
+          "name": "UploadTiledCommon544ByteConstants",
+          "comment": "Original RendererCopyRegion length220, CPU sourcersp160 -> &B9AAE60. Native mainview replaces this body; reveal direct binding captures native scene13 publication instead of pretending original refresh runs.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "036BA9B9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 57403833,
+      "stock": "48833dfff2d20600488b0520b27c084c",
+      "requests": [
+        {
+          "name": "FinalizeDirectionalShadowAsyncOther",
+          "comment": "Static distinct non-reveal arm: auxC167830 effect+240, selector+308 hash565E4934 RTDistantShadow, base+4/+5, CS1143/1144; outputBE85BF0; selected source or E769EE8 optional-context fallback.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384B53D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59045181,
+      "stock": "e83e560dfd498b9c24182101008b034c",
+      "requests": [
+        {
+          "name": "PO20_MenuPostfxComputeDispatch",
+          "comment": "Single-writer queue only; verify ELF identity/bytes and preserve meaningful names; PO-20 first row seq 113, gate gBF0E700==2",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "26fed1687739:8"
+          ]
+        },
+        {
+          "name": "PO20_MenuPostfxComputeDispatch",
+          "comment": "PO-20 first row seq 113, gate gBF0E700==2",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "318d9ea4728b:24"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0384C07B",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 59048059,
+      "stock": "e880e8a1fc4c393539dcb9067405e872",
+      "requests": [
+        {
+          "name": "PublishSelectedOutputDescriptorIndexBytes",
+          "comment": "Copies4-byte stackword derived image-descriptor index/32 intoBF0BFB0; not image content. Buffer creator02992DC0 count1,stride4,flags108h. E76B398 is separate buffer-descriptor index/16.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76fd4d980117:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0394CFE0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 60100576,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "InternSamplerDescription",
+          "comment": "sampler-description interner (36-byte key -> engine sampler ID); role verified by ped-sampler-fields contract",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "ff4d717bb27d:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0394D3F0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 60101616,
+      "stock": "554889e5415653488b0dd218a70a89f2",
+      "requests": [
+        {
+          "name": "PackSamplerDescriptorForSlot",
+          "comment": "console S# packer; native hook publishes slot->spec, console table stays null",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "ff4d717bb27d:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03C54E0D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 63278605,
+      "stock": "ff90e800000041f6c601740c5b415e5d",
+      "requests": [
+        {
+          "name": "ListForwardingAllocatorSortParentCall",
+          "comment": "Role alias;A3DA2A8+E8 dispatch under wrapperE5458E0 when TLS-F0bit0 clear. Preserve meaningful existing names.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "ada25c77834b:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03CF170D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 63919885,
+      "stock": "64488b042500000000488bb8d8ffffff",
+      "requests": [
+        {
+          "name": "HairTransferRolloverCtx1_tls",
+          "comment": "mov rax,fs:[0] before first ctx load (converter TLS shim in baseline)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f9d112ab4898:1"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03CF171D",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 63919901,
+      "stock": "c6872421010001807f0c0175294c8bbf",
+      "requests": [
+        {
+          "name": "HairTransferRolloverCtx1Cut",
+          "comment": "store ctx+0x12124, cmp ctx+0xC,1, jne: guarded when ctx null (bc-hair)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f9d112ab4898:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03CF1753",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 63919955,
+      "stock": "488b3da6d56c0a4883ffff740abe0100",
+      "requests": [
+        {
+          "name": "HairTransferRolloverLastIssuedArm",
+          "comment": "ctx+0xC != 1 arm: rdi=[0E3BED00] last issued label, WaitForRendererStamp",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f9d112ab4898:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03CF177A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 63919994,
+      "stock": "c680242101000184db75124c89f04883",
+      "requests": [
+        {
+          "name": "HairTransferRolloverCtx2Cut",
+          "comment": "second store ctx+0x12124, guarded when ctx null",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f9d112ab4898:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03F66D10",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 66497808,
+      "stock": "554889e55350488b058303750a837808",
+      "requests": [
+        {
+          "name": "PostRenderDrainCpuAndRetire",
+          "comment": "Static role/alias: PostRenderDrainCpuAndRetire. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "0ffc24d71dd9:45"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03FB99D5",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 66836949,
+      "stock": "4189460ce852defa04c4e27d22057d14",
+      "requests": [
+        {
+          "name": "PickerPhase_PublishRegisteredPhysicalSlot",
+          "comment": "Alias only:storesEAX from03FBA350(7,this) tophase+C;initial-1 is not finalslotvalue.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "45fc01068470:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "03FBA350",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 66839376,
+      "stock": "554889e54157415641554154535089f8",
+      "requests": [
+        {
+          "name": "RenderPhase_RegisterSlotInBothBanks",
+          "comment": "Alias only:returnsslot;publishessamephaseatbank0+208/bank1+750;pickerstoresreturnedslotat+C. No bankinterval proof.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "45fc01068470:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "040A7040",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67809344,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "CameraActivationContextOnlyEntry",
+          "comment": "Context-only body; log and return, all supplied callers ignore rax",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "41a4a7c2a6aa:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "040D425A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67994202,
+      "stock": "4889f0482b052cab2e0a483b053dab2e",
+      "requests": [
+        {
+          "name": "InitTransientTextureBackingConsoleStorageBranch",
+          "comment": "040D4180 existing-object storage arm; object R12",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f049b792e34d:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "040D4522",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 67994914,
+      "stock": "450fb77c2446410fb74424124189feff",
+      "requests": [
+        {
+          "name": "InitTransientTextureBackingStorageRejoin",
+          "comment": "040D4180 CPU continuation after storage release",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f049b792e34d:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "041C64D9",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 68986073,
+      "stock": "4b89842ca0000000488d05d8a8f2094b",
+      "requests": [
+        {
+          "name": "ConfiguredMainHeapSlabParentPublication",
+          "comment": "Class+A0 receivesE0EFB40;final mainheapvptrA3D90C8 at041C5B74. Conditional selected-mainheap proof,not all snapshotTLS.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "ada25c77834b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "042386AA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69453482,
+      "stock": "e891de98fd4883c4104989c64885c074",
+      "requests": [
+        {
+          "name": "CreateRetailSceneFirstWritableFloatTarget",
+          "comment": "Preserve existing name. Verified producer key7A0031, format29,usage88,option10; primaryC042D08 and storageBF1A430 share backing. NativeSCENE_TARGETS[13], R32_SFLOAT COLOR one mip/layer.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04238739",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69453625,
+      "stock": "4c8935c8a5e007bf3100670031f64531",
+      "requests": [
+        {
+          "name": "PublishRevealSceneFloatPrimary",
+          "comment": "Original primary publication toC042D08 follows writable aliasBF1A430 at04238713. Capture coherent native owner/view/content publication; source index never authorizes native ordinal reuse.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0423A150",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69460304,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "AttachAssetSourceLaneOrSmhInstance",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "042B502C",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 69963820,
+      "stock": "48898d80feffff8b8988000000488b40",
+      "requests": [
+        {
+          "name": "CameraPredecessor_SaveEF78B920LatestRow",
+          "comment": "Alias only: hidden069A9370 registration changes latest row to06225660, not06225570.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "d0a6f5e6fba3:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "042C33D1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 70022097,
+      "stock": "488934d341c685f6000000014c8b2cc1",
+      "requests": [
+        {
+          "name": "Camera0692AC8F_AppendDAA25741Predecessor",
+          "comment": "Alias only: source [rbp-188] last saved042BC3A4; not earlier05DF3176/06217720 (nextkeyB6D19177 is not its identity).",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "d0a6f5e6fba3:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "043253E6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 70423526,
+      "stock": "48890cc341c68424f600000001e82825",
+      "requests": [
+        {
+          "name": "PickerFillAppendEnumeratorPredecessor",
+          "comment": "Instruction alias only. Lastrow isfill21760A05;RCXreload043253C3 fromenumrowspill740; append precedespostprocessregistration.",
+          "kinds": [
+            "alias"
+          ],
+          "sources": [
+            "448cc7fedd3f:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04325A59",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 70425177,
+      "stock": "48890cc341c68424f600000001e8b51e",
+      "requests": [
+        {
+          "name": "PickerPostprocessAppendFillPredecessor",
+          "comment": "Instruction alias only. Lastrow ispostprocessA6F16FE4;RCXreload04325A36 fromfillrowspill728, saved04325309.",
+          "kinds": [
+            "alias"
+          ],
+          "sources": [
+            "448cc7fedd3f:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "04498A4A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 71944778,
+      "stock": "ff54010848833d0a012c0a007405e823",
+      "requests": [
+        {
+          "name": "LifecycleEvent1_InvokeIndexedShutdownEntry",
+          "comment": "Alias only: EDI1 callback atAD94C70+38*index+8; priorAD94DB0 readercoverage notproved.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "d0a6f5e6fba3:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0460BE10",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 73465360,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "UpdateType18ReservePairedChannelsFromRows",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "406ffd9e81ab:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0472C820",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 74647584,
+      "stock": "554889e5415653488b1d52afa30731c0",
+      "requests": [
+        {
+          "name": "RenderPhaseList_ClearOwnersThenDelete",
+          "comment": "Alias only: clearsD03D868 before deleting list; doesnotclearBED1A50.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "a9646c6a0674:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05308C07",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 87084039,
+      "stock": "488b05ea61ca054885c074118b0d53d1",
+      "requests": [
+        {
+          "name": "LoadRegularFadeTargetOwnerForFrameStamp",
+          "comment": "Stock CPU owner load before XCHG at 05308C1C; no renderer context.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05309B74",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 87087988,
+      "stock": "38831c220100742c88831c22010031c9",
+      "requests": [
+        {
+          "name": "StopRetailStartupCallbackAbsentContext",
+          "comment": "First inline absent-context access on admitted startup setup path: CMP byte [RBX+1221C],AL; AL requested mode sampled at 05309B6E; pending W3 native owner.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "f8bdd51e43e4:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05708C30",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 91278384,
+      "stock": "554889e541574156415453488b0d96d7",
+      "requests": [
+        {
+          "name": "EntityKindC_ConstructFinalA1C3AC0",
+          "comment": "Alias only:originalFDE lacksbulkexport;kindC05708D83 finalvptr05708EF6.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "a9646c6a0674:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0570EEA0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 91303584,
+      "stock": "554889e541574156415453488b0d2675",
+      "requests": [
+        {
+          "name": "EntityKindC_ConstructFinalA1C3AC0_Alternate",
+          "comment": "Alias only:kindC0570EFF7 finalvptr0570F155; preserves existing meaningful analyst name.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "a9646c6a0674:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05C3ED70",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 96742768,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "RefreshSelectedCompositeDefinition",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:16"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05C63A80",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 96893568,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "RebuildCompositeSourceSmhAndAttachments",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05C6A210",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 96920080,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "BuildSourceCpuRowsAndStartupSlot",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:17"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05C707C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 96946112,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "BuildCompositeSourceRecordArrays",
+          "comment": "Static role/alias: BuildCompositeSourceRecordArrays. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "0ffc24d71dd9:36"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "05C71CA0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 96951456,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "MutateCompositeSourceRecord",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:18"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "061C2490",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 102524048,
+      "stock": "554889e58b3dae427406e851073000b0",
+      "requests": [
+        {
+          "name": "PickerConfiguredFillWorkIndexWrapper",
+          "comment": "Role alias only; preserve existing name. Reads C906748 and calls064C2BF0; configuredkey21760A05 inD81E1F0 graph; no complete bank interval proof.",
+          "kinds": [
+            "alias"
+          ],
+          "sources": [
+            "448cc7fedd3f:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "061C24B0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 102524080,
+      "stock": "833d91427406ff0f95c0c3cccccccccc",
+      "requests": [
+        {
+          "name": "PickerWorkIndexEligibility",
+          "comment": "Role alias only; preserve existing name. ReturnsC906748!=-1; row+E8 eligibility, NOT child completion or retirement.",
+          "kinds": [
+            "alias"
+          ],
+          "sources": [
+            "448cc7fedd3f:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "061C24C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 102524096,
+      "stock": "554889e58b057e427406486315174b4f",
+      "requests": [
+        {
+          "name": "PickerConfiguredPostprocessWrapper",
+          "comment": "Role alias only; preserve existing name. Independentlysamplesupdatebank andcalls004B6BA0; configuredkeyA6F16FE4 depends onfill21760A05.",
+          "kinds": [
+            "alias"
+          ],
+          "sources": [
+            "448cc7fedd3f:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06239980",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103012736,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "CameraVisibilityUpdate_InvokesPickerCameraHook",
+          "comment": "Alias only:configuredkey0692AC8F;includesvisibilitypublication andenabledpicker+B8; noepochclosure.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "a9646c6a0674:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0625AA20",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103148064,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "ReclaimAndPublishSourceFrameSnapshots",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0626AB94",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103213972,
+      "stock": "8035218fc905018035aee64d0701488b",
+      "requests": [
+        {
+          "name": "AdvanceExposureFeedbackIndex",
+          "comment": "Independent unconditionalXOR ofBF03ABC within0626AB70. Different from conditionalTAAowner vslot17 call0626ABD4; no submit-time rotation.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "76fd4d980117:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0627DFA0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103292832,
+      "stock": "64488b042500000000488d1510745408",
+      "requests": [
+        {
+          "name": "QueueHairKeyBankTransferJob62",
+          "comment": "t_4d7717fa: row-registered CPU callback that queues job type 62 (fn 06F684C0, arg 0)",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "7368a16b8196:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062A1300",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103437056,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RecordBlurFiltersPass",
+          "comment": "RawRSI dispatch0=general kernel,1=directional,2=radial,3=circular,4=sharpen. Bulk pseudo-C switch labels are off by one and omit raw0 branch. Seven-qword tuple P=(D,E,F,A,B,C,0); kernel3/4 draw withoutP; pyramid swaps only upper-dword bit8. Exacttable09D2EF8C.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "76fd4d980117:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "062FBA30",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 103807536,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "BuildDeferredTiledCpuWorkLists",
+          "comment": "Preserve existing name; role correction: CPU-only 32-byte-row introsort, not gather. Ordering z-r; comparison-visit fold z+r; ties/NaNs follow original15 ja/jbe branches, not total_cmp.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "08727746fc1a:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0636D2A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104272544,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "UpdateWorldDrawRowMaterialMetadata",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:19"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06371200",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104288768,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RefreshPedWorldFramePackets",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:20"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06374D10",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104303888,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "PublishPedWorldSourceRecord",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:21"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06375440",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104305728,
+      "stock": "e90b000000cccccccccccccccccccccc",
+      "requests": [
+        {
+          "name": "InvokePedWorldDrawRowBuild",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:22"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06375450",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104305744,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "BuildPedWorldDrawRowCategories",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:23"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "063763D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104309712,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "UpdateWorldDrawRowResourceMetadata",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:24"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06377AC0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104315584,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "UpdateWorldDrawRowNumericMetadata",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:25"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0637B150",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 104329552,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RefreshCompositeSourceAndDrawRowCategories",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:26"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06457710",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105232144,
+      "stock": "554889e553504889fbe802feffffbec0",
+      "requests": [
+        {
+          "name": "PickerPhase_DeletingWrapper8FC0",
+          "comment": "Alias only:06457520 body then tail free8FC0; not an empty lifecycle slot.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "a9646c6a0674:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06457910",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105232656,
+      "stock": "c5fa6f0588f03c07c4e279000daf3565",
+      "requests": [
+        {
+          "name": "ColorPickerRenderPhase_EvaluateCameraHook",
+          "comment": "Preserve existing name. RELA A1BAEB8 phase+B8; RSI camera. Read picker floatmaxA91990C at06457944, write camera, reset30.0f at064579BF. Separate ingress epoch from0036E3F0 queue snapshot; actual invocation/order closure still required.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4895b676eaa4:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064579BF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105232831,
+      "stock": "c705431f4c040000f041c3cccccccccc",
+      "requests": [
+        {
+          "name": "ResetPickerCameraRequestFloatMax",
+          "comment": "Plainstore41F00000 aftercamera output stores, not counterreset. Must cooperate with ingressCAS; no complete cameraepoch certificate inferred from requestqueue seal.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "13d320d922b4:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0646CA00",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105318912,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "RecordPostFxTechniqueFullscreenDraw",
+          "comment": "Preserve name; exact effectEntityMask,PostFxMask hash4337BFFE selectorbyteBED1F04 initialized029A0F70; relative0 referenceVS3/PS406. Arg4 is colour destination; args1/2 sampledbackings. Not postfx recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "76fd4d980117:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06493D50",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105479504,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RecordPostFxComposite",
+          "comment": "Preserve name; exact effect is init-memberpostfx_footage, from embedded ownerparent+4720 constructed03E8D5D0->029A17C0. Selectors owner+8..38 and independently selected relative0..4. Bounded staticshader lowering has explicit failures; do not rename asCPU-only bookkeeping.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "76fd4d980117:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064AA440",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105571392,
+      "stock": "554889e5415741564155415453504189",
+      "requests": [
+        {
+          "name": "VisibilityRows_AppendEntityAndRelated",
+          "comment": "Alias only: cursor XADD then entity; conditional+18 recursion; +20 tailonlyESI0; selectedhandle exclusions.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "a9646c6a0674:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064C2BF0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105671664,
+      "stock": "554889e564488b042500000000486335",
+      "requests": [
+        {
+          "name": "BeginWorldListPublication",
+          "comment": "Static role/alias: BeginWorldListPublication. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "0ffc24d71dd9:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064C2BFD",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105671677,
+      "stock": "486335e4431f08488d0dfd3744068088",
+      "requests": [
+        {
+          "name": "WorldSourceFillSampleUpdateBank",
+          "comment": "Instruction alias only. Actualindependentupdatebanksample;064C2C30 isLEA notload. Same-slot publication doesnotprove bankstability.",
+          "kinds": [
+            "alias"
+          ],
+          "sources": [
+            "448cc7fedd3f:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064C2D20",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105671968,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "FillType35WorldLists",
+          "comment": "Static role/alias: FillType35WorldLists. Preserve existing meaningful names; apply role as repeatable comment. Source-domain map t_37f7eab5; not-installed; full continuation/resource split not certified",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "0ffc24d71dd9:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064CF3D0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105722832,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "PickerVisibilityRows_FillWorldHeader",
+          "comment": "Alias only: rawphase2D filler; proxy+60 precedes category filters; preserves existing name.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "a9646c6a0674:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064E71AA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105820586,
+      "stock": "48891d57bbb505488b1d8832a3054885",
+      "requests": [
+        {
+          "name": "UnpublishRevealSceneFloatPrimary",
+          "comment": "Original rootC042D08 cleared after release; writableBF1A430 cleared064E719E. Preceding depthcellBF1A428 is cleared064E713E. Native scene13 logical retirement must retain old recording leases through real completion.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "08727746fc1a:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064FE420",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105915424,
+      "stock": "554889e541574156535048833d5ebaee",
+      "requests": [
+        {
+          "name": "PublishRetailSchedulerCallbackThird",
+          "comment": "Publishes the world-mode frame job list: rotates geometry class replicas, drains C354748 credit, enqueues job 64 (06F705E0); job 62 (06F684C0) is enqueued by 0627DFA0 earlier in the same list.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "865ec7b1bf33:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064FE4A1",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105915553,
+      "stock": "48890590b913080fb60577b91308ffc0",
+      "requests": [
+        {
+          "name": "PublishRotatedClass1PacketArenaBase",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "406ffd9e81ab:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064FE4E6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105915622,
+      "stock": "c5fe7f0572b91308ffc0f735c6b81308",
+      "requests": [
+        {
+          "name": "ResetOriginalClassZeroThroughThreeCursors",
+          "comment": "vpmovzxdq E639D90 then shift32 storedE639E60:zero lowcursors,retain configured highcapacities. Not a source lifetime receipt.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "ada25c77834b:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "064FE6AF",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 105916079,
+      "stock": "64488b042500000000808810ffffff01",
+      "requests": [
+        {
+          "name": "AfterFrameAndPhaseComputeJoinsBeforeRenderKick",
+          "comment": "Candidate late capture seam only. A counted wait064FE615..63D, virtual+48 compare661/direct66A or indirect82E, BF04558/BF04560 counted phase work wait064FE67E..6A0 precede this site; source lifetime and stage-equivalence not proved, production issuer stays unavailable.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "4895b676eaa4:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0653C670",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 106169968,
+      "stock": "554889e5415653488b1f4885db74078b",
+      "requests": [
+        {
+          "name": "BindReservePacketOrIndependentDefault",
+          "comment": "Queued role/alias only; source-only packet selector evidence; preserve existing meaningful names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "51dc47c72b1e:27"
+          ]
+        },
+        {
+          "name": "BindType18FramePacketOrIndependentZeroDefault",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "406ffd9e81ab:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06542640",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 106194496,
+      "stock": "8b471c83f8ff7428b901000000488d15",
+      "requests": [
+        {
+          "name": "DeleteType3ExtensionQueuingUnshiftedResourceWord",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "406ffd9e81ab:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "065426C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 106194624,
+      "stock": "807f24010f858f020000554889e54157",
+      "requests": [
+        {
+          "name": "RefreshType3PackedFloat3ResourceSlot",
+          "comment": "Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "406ffd9e81ab:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06733030",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 108228656,
+      "stock": "554889e541574156415453448b3d92d1",
+      "requests": [
+        {
+          "name": "CreateProxyResourceIdentityExtension",
+          "comment": "Constructs16-byte payload/vptr0A1C60E0 and prepends payload+oldhead node at record+10; sets type presence bit. Preserve existing meaningful name as alias.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "915097f87234:68",
+            "91f25a383485:38"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06738BD0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 108252112,
+      "stock": "488b461048894708c3cccccccccccccc",
+      "requests": [
+        {
+          "name": "PublishProxyResourceExtensionIdentity",
+          "comment": "Copies full qword source+10 to payload+8; ELF06738BD0..D8. Zero is a real override; lookup028ACFD0 takes first matching type.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "915097f87234:69",
+            "91f25a383485:37"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0673A640",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 108258880,
+      "stock": "8b058e5ba105c3cccccccccccccccccc",
+      "requests": [
+        {
+          "name": "GetProxyResourceExtensionTypeId",
+          "comment": "Leaf mov eax,[C1501D4];ret; RELA 0A1C60F0, constructor06733030 publishes vptr0A1C60E0. Startup0672F852/5C writes ID30. No proxy slot6 identity implied.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "915097f87234:70",
+            "91f25a383485:36"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "069A454A",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 110789962,
+      "stock": "488d3dbfcf7c05bac057010031f6e8d3",
+      "requests": [
+        {
+          "name": "VisibilityCursor_OrdinaryKind2ResetBegin",
+          "comment": "Alias only: in069A1170 registeredkind2/keyC5D4866B; first bulkclear069A4558 beforecursor069A4589; not once-only constructor.",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "d0a6f5e6fba3:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "069A7180",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 110801280,
+      "stock": "554889e55350488b07ff908800000048",
+      "requests": [
+        {
+          "name": "SchedulerOwner_DrainSelectedCallableRing",
+          "comment": "Alias only: owner+88 ->ring; indirect record+90 invocation beforecursorCAS16; preserve analyst names.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "d0a6f5e6fba3:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F56EBA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116764346,
+      "stock": "48890d9f9cbc03c705e8f1410570302f",
+      "requests": [
+        {
+          "name": "InstallPlacedShaderTextureLookupCallback",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "4dd4837a936a:14"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F684C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116835520,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "RunHairKeyBankTransferCallback",
+          "comment": "Inferred world frame begin: job 62 calls setup at 06F684EA. Skipped in r451a, entered in r452a before stop 0131FDAA. No complete 62-to-64 frame witnessed.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "865ec7b1bf33:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F684EA",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116835562,
+      "stock": "e8814322fc48833dc9174803007428e8",
+      "requests": [
+        {
+          "name": "WorldFrameBeginRunInitialFrameSetupCall",
+          "comment": "Call RunInitialFrameSetup 0318C870 inside job 62. Inferred world-mode begin. Callback entry probes alone do not prove successful setup or present.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "865ec7b1bf33:3"
+          ]
+        },
+        {
+          "name": "HairJob62_BeginWorldFrame",
+          "comment": "t_4d7717fa: job 62 calls RunInitialFrameSetup 0318C870: the world frame begin (job 64 06F705E0 ends it)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6D5CC",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116856268,
+      "stock": "4889dfe8ec4f5d010fb653304889dfbe",
+      "requests": [
+        {
+          "name": "HairCallbackDirectItemPairA",
+          "comment": "RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6D5CF) .. call 08542770 (06F6D5E8), rejoin 06F6D5ED; native compute-item runner window (t_9035cb1c)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "147ec515e598:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6E5ED",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116860397,
+      "stock": "48898798210100498b8f600c00000fb6",
+      "requests": [
+        {
+          "name": "HairSelectA_StorePassRecord",
+          "comment": "t_4d7717fa: inline VFX triangle-clip select A (effect r15 = [0D173B58], pass record [effect+C70]+24*(start+2)); ctx+0x12198 store; null ctx -> scope StageShadow.selected_pass_record",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6E603",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116860419,
+      "stock": "488b4f104839c10f845c0400004c89e2",
+      "requests": [
+        {
+          "name": "HairSelectA_CompareBoundStage",
+          "comment": "t_4d7717fa: ctx+0x10 bound compute stage compare; equal -> 06F6EA6C, rebind 06F6EA64",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6E933",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116861235,
+      "stock": "48898798210100488b8b600c00000fb6",
+      "requests": [
+        {
+          "name": "HairSelectB_StorePassRecord",
+          "comment": "t_4d7717fa: inline VFX triangle-clip select B (effect rbx, technique first pass); ctx+0x12198 store",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6E949",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116861257,
+      "stock": "488b4f104839c10f84160200004c89fa",
+      "requests": [
+        {
+          "name": "HairSelectB_CompareBoundStage",
+          "comment": "t_4d7717fa: ctx+0x10 compare; equal -> 06F6EB6C table gate, rebind 06F6EB64",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6EA64",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116861540,
+      "stock": "4889471048095720c1eb0648833d49b2",
+      "requests": [
+        {
+          "name": "HairSelectA_RebindStage",
+          "comment": "t_4d7717fa: ctx+0x10 = stage, ctx+0x20 |= dirty; then 06F6EA6C groups = ebx >> 6",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6EB64",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116861796,
+      "stock": "48894710480957204c8b3dbd4f200649",
+      "requests": [
+        {
+          "name": "HairSelectB_RebindStage",
+          "comment": "t_4d7717fa: ctx+0x10 = stage, ctx+0x20 |= dirty; then 06F6EB6C table gate",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6EBC7",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116861895,
+      "stock": "4889dfe8f1395d010fb653304889dfbe",
+      "requests": [
+        {
+          "name": "HairCallbackDirectItemPairB",
+          "comment": "RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6EBCA) .. call 08542770 (06F6EBE6), rejoin 06F6EBEB (jmp 06F6D75D); native compute-item runner window (t_9035cb1c)",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "147ec515e598:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F6EDC6",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116862406,
+      "stock": "41c6862421010001e8ad1d9bf9498b9e",
+      "requests": [
+        {
+          "name": "HairItemDispatchTail_MarkPending",
+          "comment": "t_4d7717fa: ctx+0x12124 = 1 before 00920B80; 06F6EDD3..06F6EE18 ctx command-space check (rollover 06F6F0E7); rejoin 06F6EE1E",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "7368a16b8196:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F705E0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116868576,
+      "stock": "554889e5415741564154534881ecc000",
+      "requests": [
+        {
+          "name": "RunRetailSchedulerFrameCallbackThird",
+          "comment": "World frame END: render job type 64 (enqueued by 064FE420); Row189 template rotation + RendererCopyRegion 06F70870, SelectAndActivateIndexedCamera 06F70ACD, finish mode 06F70AF5, FinishRetailFrameEnd 06F70B41, tail-jump ProcessRetailDeferredStreamingReleases 002EDA50.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "865ec7b1bf33:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "06F70870",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 116869232,
+      "stock": "e88ba02ff94c8b3d14b38007458b7750",
+      "requests": [
+        {
+          "name": "CopyRow189TemplateSourceToNestedSlotCall",
+          "comment": "Conditional RendererCopyRegion 0026A900 from typed display-grid root [0E774B28+8*[0E77CDB8]] to a slot of the nested owner at 0E77BB90. Observed r447b; size-mismatch path at 06F70DD9.",
+          "kinds": [
+            "code"
+          ],
+          "sources": [
+            "865ec7b1bf33:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "07D13BD0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 131169232,
+      "stock": "4a890cf0488b8d70ffffff49ffc6b001",
+      "requests": [
+        {
+          "name": "PublishReplacementChildShaderRow",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "instruction"
+          ],
+          "sources": [
+            "4dd4837a936a:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "082043C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 136348608,
+      "stock": "554889e54157415641545348833ded58",
+      "requests": [
+        {
+          "name": "DispatchVfxTriangleClip",
+          "comment": "(records, count, pass): CPU structured bind (52 B x count), g_VfxTriangleClipEffect select, dispatch (1,1,count)",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "f9d112ab4898:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "084816D4",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 138958548,
+      "stock": "48899828f5ffff48833da5dbc6050074",
+      "requests": [
+        {
+          "name": "WorkerScratchAllocatorTlsPublication",
+          "comment": "Worker local allocator usesfs:-AD8,not currentfs:-140;separate identities. Inspect original fullworkerFDE before installer use.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "ada25c77834b:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0852E140",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139665728,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "CancelAllPendingAuxRequestsThenReleaseAndFreeView",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:15"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08534EA0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139693728,
+      "stock": "807f0c01753b554889e5415741564154",
+      "requests": [
+        {
+          "name": "WaitRendererStampOrContextArm",
+          "comment": "Tests [rdi+0xC]==1 first (needs a context); arm 08534EE1 (ctx+0xC != 1) reads last issued stamp [0E3BED00] and goes to WaitForRendererStamp 00255CC0. Null-context callers in job 64 are routed to 08534EE1.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "865ec7b1bf33:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "085425C0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139748800,
+      "stock": "554889e541574156535064488b042500",
+      "requests": [
+        {
+          "name": "BindComputeItemTargets",
+          "comment": "(item): declares item[+136],[+144] (mode 0x85); class-1/2 slot [+54] := [+144], class-3 slot [+50] := constants cell item+72, class-1/2 slot [+52] := [+136]",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "f9d112ab4898:11"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08542770",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139749232,
+      "stock": "554889e5415741564154534189f64489",
+      "requests": [
+        {
+          "name": "SelectAndDispatchComputeItem",
+          "comment": "(item, groups, technique, pass, mask): 08542A00 pending declarations, inlined technique select from item+40, dispatch (groups,1,1)",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "f9d112ab4898:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08542A00",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139749888,
+      "stock": "400a771c4088771c0f84430200005548",
+      "requests": [
+        {
+          "name": "DeclareComputeItemFlaggedRecords",
+          "comment": "t_4d7717fa: (item, mask): item+1C |= mask; bit i declares [item+88+8i] via 0023F890 mode 0x85 (bit 5: 0x86); item+1C = 0",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "7368a16b8196:10"
+          ]
+        },
+        {
+          "name": "DeclareComputeItemPendingAccess",
+          "comment": "(item, mask): or mask into [item+0x1C]; bits 0-4 declare records item+0x88..+0xA8 (mode 0x85), bit 5 item+0xB0 (0x86); clears the byte",
+          "kinds": [
+            "func"
+          ],
+          "sources": [
+            "f9d112ab4898:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08549C10",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139779088,
+      "stock": "554889e5415741564155415453504885",
+      "requests": [
+        {
+          "name": "LookupPlacedShaderTextureOrStreamingTag",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:13"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0854A2A0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139780768,
+      "stock": "554889e5415741564155415453508b1d",
+      "requests": [
+        {
+          "name": "RetirePrebuiltConstantRangeByLastEpoch",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0854A410",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 139781136,
+      "stock": "8b0ddeaeea054885ff0f843c01000055",
+      "requests": [
+        {
+          "name": "AllocatePrebuiltConstantRange16ByteUnits",
+          "comment": "Proposed alias only; retain meaningful canonical name. Original ELF 8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a; instance-publication contract ad41f54bd6963b2787b418fe6395796be947c1e5",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "4dd4837a936a:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0899F500",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 144323840,
+      "stock": "554889e54157415641554154534883e4",
+      "requests": [
+        {
+          "name": "PackSourceMode7DualQuaternionAndByteStreams",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08B06B80",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 145795968,
+      "stock": "554889e54157415653504189d68b1575",
+      "requests": [
+        {
+          "name": "FindFirstInheritedNonemptyPropertyValue",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:10"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08B48560",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146064736,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "RefreshSourceMode7RangesFromInstanceRows",
+          "comment": "Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "df41b043837b:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BF03B0",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146752432,
+      "stock": "554889e54157415641554154534881ec",
+      "requests": [
+        {
+          "name": "VisibilityNodes_CreatePayloadBatchRecords",
+          "comment": "Alias only:nodekind2+40;kind1+80/+88;kind0sixheaders;callback08BF2680. Preserves prior names; population unclosed.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "45fc01068470:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BF2490",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146760848,
+      "stock": "554889e54157415641554154534883ec",
+      "requests": [
+        {
+          "name": "VisibilityPayload_CreateChunkRecords",
+          "comment": "Alias only:original8directcallsfrom08BF03B0;record+40payload+60count+68start. Not sourceownership.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "45fc01068470:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08BF2680",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 146761344,
+      "stock": "554889e541574156534881ec28b70000",
+      "requests": [
+        {
+          "name": "VisibilityBatch_ProcessAppendAndPublishRange",
+          "comment": "Alias only:010DB7A0 local rows;00365AD0;indirectcursorXADD+copy;secondary16-byte span/countreceipt. No allproducer or lifetime claim.",
+          "kinds": [
+            "function"
+          ],
+          "sources": [
+            "45fc01068470:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "08D55610",
+      "flags": 1,
+      "kind": "file",
+      "size": 16,
+      "offset": 148215312,
+      "stock": "e81b0000004c8925c45fa605488d3d6d",
+      "requests": [
+        {
+          "name": "RefuseMenuCapturedFrameImEffectState4",
+          "comment": "Armed lifecycle-state-4 route; refused before [0E7BB5E0] publication.",
+          "kinds": [
+            "site"
+          ],
+          "sources": [
+            "5daea7fabcb0:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09D2EF8C",
+      "flags": 4,
+      "kind": "file",
+      "size": 16,
+      "offset": 164835212,
+      "stock": "4b3257fc453457fc573357fc2e3457fc",
+      "requests": [
+        {
+          "name": "BlurFiltersRawTechniqueDispatch",
+          "comment": "Signedrel32 targets21D7/23D1/22E3/23BA/22C3 relative to09D2EF8C; indexed by rawRSI restoredEBX at062A1A04, no decrement. OriginalELF verified; not a catalogue selector table.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "76fd4d980117:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "09ED2950",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 166553936,
+      "stock": "00000000430000000000000000000000",
+      "requests": [
+        {
+          "name": "AlternateWorldQueueSourceSelectors",
+          "comment": "Six20hex-byte records header index/type/opaque-unused-qword8/callbackA/callbackB; A loop then B loop, not either/or; used by06454820 on B3F4EB0zero arm before normal01917610. All6 types overlap normal01917610 types; exact callback+record identity required, not type-only owner routing.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "4895b676eaa4:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A3D90F8",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 171823352,
+      "stock": "00000000000000000000000000000000",
+      "requests": [
+        {
+          "name": "MainHeapDiagnosticSlotInt41",
+          "comment": "Original RELATIVE cell resolves044960C0;slot+30 of constructor-publishedA3D90C8,not allocation recovery.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "b6df886e7754:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A3DC2C8",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 171836104,
+      "stock": "00000000000000000000000000000000",
+      "requests": [
+        {
+          "name": "RetailComputeContextInterfaceVtable",
+          "comment": "ROLE CORRECTION: historical Gfx label is inverted. ACB packet methods; sv-prim bind_tables entries wrapper_route returns ComputeOnly; constructor mode0; 01209E40 tail masks+0x14,dwords+0x18,bytes+0xC. Director-authorized correction; canonical rename pending next batch.",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "409277e12d33:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A3DC5E8",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 171836904,
+      "stock": "00000000000000000000000000000000",
+      "requests": [
+        {
+          "name": "RetailGraphicsContextInterfaceVtable",
+          "comment": "ROLE CORRECTION: historical Compute label is inverted. DCB span ctx+0x12610; sv-prim bind_tables entries wrapper_route returns GraphicsOnly; constructor modes1/2; 01209E40 tail bank0. Director-authorized correction; canonical rename pending next batch.",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "409277e12d33:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0A91990C",
+      "flags": 6,
+      "kind": "file",
+      "size": 16,
+      "offset": 177330444,
+      "stock": "0000f0410000fa430200000000000000",
+      "requests": [
+        {
+          "name": "PickerCameraRequestFloatMax",
+          "comment": "Role alias: ingress reads01EB33A3/updatesCAS01EB384D with request+74 float; separatephase+B8 reads06457944 thenplainresets064579BF tobits41F00000. Queue snapshot+90 never consumes/resets it.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "13d320d922b4:12"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BED1A50",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "PickerPhase_EarlyConstructorAlias",
+          "comment": "Alias only:published beforectorcompletion; remains stale after teardown until rebuild; lifetime unproved.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "a9646c6a0674:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF03728",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "TemporalReconstructionSlotCodeTable",
+          "comment": "Preserve name with aliasLuminanceOwnerBase:03864E14 passes address asowner to03868C30->01BC5CB0->029936B0. Effect+90,selector+98;16B feedbackroots+38/+40,aliases+48/+50,zero initial. Not justu16 slot table.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "76fd4d980117:9"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0BF04ED8",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_VolumeAtlasUtilsEffect",
+          "comment": "volume_atlas_utils effect object; stored by InitVolumeAtlasUtilsEffect 0299CE70 at 0299CF0C after RequireRetailRegisteredShaderEffect 0299CF07; read by the hair mip item select (t_44dcb2dd)",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "19dc955ca6fb:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C036140",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailCameraProjectionParameterRows",
+          "comment": "Preserve existing name. Temporal resolve TableA/class0 hash314B8C17 source rows stride0x120; selected by u8 guestTLS[-144]+u8guestTLS[-3F8]. CS2640/2646 read only first13words [0,34). Prefix writer00136D27/00136E67/00136E6E has independent callback gate from P07487391. See scalar_buffer_evidence README; static proof, no runtime acceptance.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "614bf83a0292:2",
+            "614bf83a0292:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0C906748",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "PickerSelectedPhaseWorkIndex",
+          "comment": "Globalrole alias only. Raw2D enumarm061C0866 writeslastselectedworkIndex; wrapper061C2490 andeligibility061C24B0 readit; no uniqueness inferred.",
+          "kinds": [
+            "alias"
+          ],
+          "sources": [
+            "448cc7fedd3f:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0CA04800",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "CameraUpdateSchedulerOwnerPublication",
+          "comment": "Alias only: built042A3490 rootA1B7DF0; distinct fromC354748 phaseprocessing owner.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "d0a6f5e6fba3:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0D173B58",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "g_VfxTriangleClipEffect",
+          "comment": "effect object of 082043C0 (name existing in pseudo-C; address from rmap evidence)",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "f9d112ab4898:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0D173B60",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "VfxTriangleClipTechniqueIndex",
+          "comment": "byte_D173B60: technique index 082043C0 selects",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "f9d112ab4898:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0D173B68",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "VfxTriangleClipBufferSemantic",
+          "comment": "WORD3(xmmword_D173B62): CPU structured buffer semantic id bound by 082043C0 (52-byte records)",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "f9d112ab4898:8"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E0EF978",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "PooledCountingSemaphoreInitGuard",
+          "comment": "00E8C1F0 initializes semaphore pool under guest libc guard,release before actual null-timeout wait.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "b6df886e7754:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E392A58",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "DefaultLinearRepeatSamplerId",
+          "comment": "startup default sampler ID published at 085440E6; read by material packers when no ped flag selects a field",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "ff4d717bb27d:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E3D1BE0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailFrameDirtyTailTable",
+          "comment": "bc-constants CN-D: rows of 6 dwords (5 lane dwords + lane count), row count dword 0E3D1C28; -1 = invalidate; tester 00925A50.",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "4e19a5b41478:4"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E3D1C28",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailFrameDirtyTailTableRows",
+          "comment": "bc-constants CN-D: row count of 0E3D1BE0 (3), set once at 01BC41B3.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "4e19a5b41478:5"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E639FD0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "SharedClassArenaExhaustionDiagnosticLock",
+          "comment": "Role alias only;014A8520 and explicit RIP users lock before INT41,unlock only on resumption. Preserve existing meaningful name;not a picker-only lock.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "b6df886e7754:2"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E639FF0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "SharedClassArenaDiagnosticLockInitGuard",
+          "comment": "Original libc cxa guard protects initialization of E639FD0. Release precedes diagnostic recursive lock acquisition.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "b6df886e7754:3"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E63A7E0",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RetailFrameDirtyFlagBytes",
+          "comment": "bc-constants CN-D: byte[t+s] = 1 by 01202760, cleared by 01208090/01209E40/0120ACB0, read by 025FE830.",
+          "kinds": [
+            "table"
+          ],
+          "sources": [
+            "4e19a5b41478:6"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E6EF788",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "VisibilityPublishedSpanReceiptBase",
+          "comment": "Alias only:secondarydescriptorbaseC171510;08BF27DC publishes16-byte spanpointer/count not20-byte entityrows.",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "45fc01068470:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E774B28",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "Row189TemplateSourceRoots",
+          "comment": "Two typed display-grid roots (double buffered, index [0E77CDB8], toggled at 06F70998); source of the job-64 copy 06F70870.",
+          "kinds": [
+            "data"
+          ],
+          "sources": [
+            "865ec7b1bf33:7"
+          ]
+        }
+      ]
+    },
+    {
+      "va": "0E7BBC50",
+      "flags": 6,
+      "kind": "zero",
+      "size": 16,
+      "offset": null,
+      "stock": "",
+      "requests": [
+        {
+          "name": "RendererResourceRegistryCapacity",
+          "comment": "u16 limit of the (u16 [backing+0x12]-1) registry test at the resource-access declaration sites",
+          "kinds": [
+            "global"
+          ],
+          "sources": [
+            "f9d112ab4898:5"
+          ]
+        }
+      ]
+    }
+  ]
+}

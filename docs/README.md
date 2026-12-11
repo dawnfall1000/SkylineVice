@@ -4,7 +4,7 @@ Current docs sit in `design/`, `howto/` and `engine/`; `audits/` holds dated ver
 
 Rules for docs: a new doc goes into an appropriate section and gets one line here; `py -3 tools/restructure/check_doc_links.py` must pass before a commit that moves or adds docs; evidence that matters is kept in the repo, not only under `target/`.
 
-Status audit: [ingame-recon.md](ingame-recon.md): path from launch to the user's savegame in 3D as of 2026-12-10 (save location and format, stage status, blockers for the save path and the renderer).
+Session closeout: [local integration and canonical IDA receipts](engine/closeout-20261211/README.md), [merge decisions](engine/closeout-20261211/merge-decisions.md), [remaining review findings](engine/boundary-coverage/batch2-open-findings.md) and [frame-end evidence](engine/boundary-coverage/stall-frame-end.md).
 
 Branch integration: [receipt](history/branch-integration-2026-12-11.md) and [ledger](history/branch-integration-2026-12-11.csv); neither is a cleanup-completion claim. Save-to-renderer [audit](audits/savegame-renderer-audit-2026-12-10.md) and [evidence](audits/savegame-evidence-2026-12-10.json); historical [boot state](history/boot-state-2026-12-10.md).
 

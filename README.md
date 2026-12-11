@@ -4,6 +4,8 @@ SkylineVice is a private, educational work-in-progress Windows runtime for the P
 
 ## Status
 
+The [December 11 closeout](docs/engine/closeout-20261211/README.md) records the source consolidation and IDA refresh. The last pre-consolidation run stopped in job 62 at `0131FDAA`. In-game presentation remains unverified.
+
 Earlier integrated builds showed the landing screen, the full intro movie with audio and the title's loading screen; that historical audio observation is not verification of the newly migrated native audio path. Current native-audio coverage and remaining title-playback gates are in the [QA report](docs/engine/audio-native/verification.md); world loading is in progress and the main menu has not been reached. Current stop, open items and log: [PROGRESS.md](PROGRESS.md). Design in force for the renderer cut: [docs/design/renderer-cut-rework.md](docs/design/renderer-cut-rework.md).
 
 ## Layout

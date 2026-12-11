@@ -7,9 +7,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Status (2026-12-11)
 
 - **Goal:** in-game 3D rendering through normal title startup in a visible Windows window, native Rust/Vulkan renderer at the engine boundary, title audio, SDL3 input.
-- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). All work merged to `main` on 2026-12-11 (integration branch `integ/final`); worktrees and merged branches removed.
-- **Last boot:** r452a: landing, 450-frame intro, loading, world loading; the world frame now begins (job 62 `06F684C0` stock) and ends (job 64 `06F705E0` stock). Stop: UD2 stamp at `0131FDAA` (post-default root map inside job 62).
-- **Root cause of the old frame-end stall:** the native frame-graph dispatcher skipped the world frame begin/end jobs 62/64. See [stall-frame-end.md](docs/engine/boundary-coverage/stall-frame-end.md).
+- **Base:** KytyPS5 (`third_party/KytyPS5`, pinned `d3e3251`, patches `tools/kyty/patches/`). Local integration consolidated on `main`; see [closeout](docs/engine/closeout-20261211/README.md).
+- **Last boot:** r452a on the earlier test branch: 450 intro frames, world loading, then an installer UD2 at `0131FDAA` inside job 62 at flip 1,335. No complete world frame or in-game 3D presentation verified. The consolidated tree has not been booted.
+- **Stall hypothesis:** the dispatcher skipped jobs 62/64, which contain frame setup and finish. The effect on the earlier watchdog remains unverified. See [frame-end evidence](docs/engine/boundary-coverage/stall-frame-end.md).
 - **Next:** [batch2-open-findings.md](docs/engine/boundary-coverage/batch2-open-findings.md): post-default roots migration to the shared bank-ring owners, type-62 body null-context reads, review findings of the batch-2 branches, Scaleform mask owner at `022ED9F0`.
 - **Kanban:** board `native-renderer`; director comments on each card hold the diagnoses.
 
@@ -26,9 +26,9 @@ Format: status header (at most 15 lines), open items, then a dated log, newest f
 ## Log
 
 ### 2026-12-11 (r440-r452)
-- Frame-end stall root-caused: world frames are the job list 62 (begin, `RunInitialFrameSetup` at `06F684EA`) ... 64 (end); the native dispatcher skipped both. Fixed in steps: type 64 head cuts, null-context `RendererCopyRegion` on the active recording, grid-root copies via the root front, stock camera ops without a native primary, type 62 stock with the non-admitted begin.
+- Re-enabled jobs 62 and 64 with native copy and camera paths. r452a stopped inside job 62 before their pairing could be validated.
 - Kyty HLE import tracer (`tools/kyty/trace/svtrace_hle.py`, Kyty `src/trace`) used for the diagnosis; cdb snapshots retired for stalls.
-- Batch 2 (compute-item scope handoff, constants by return VA, slot-ref continuations, hair/decal regions, Scaleform mask) implemented and independently reviewed; open findings in [batch2-open-findings.md](docs/engine/boundary-coverage/batch2-open-findings.md).
+- Batch 2 includes partial work on compute scopes, constants, slot references, hair/decal and Scaleform masks. See [review findings](docs/engine/boundary-coverage/batch2-open-findings.md) for what remains.
 - Contracts: [null-ctx constants/release](docs/engine/boundary-coverage/contracts/null-ctx-constants-and-release.md), [hair 025FE830 + Scaleform mask](docs/engine/boundary-coverage/contracts/hair-025FE830-and-scaleform-mask-gaps.md).
 
 ### 2026-12-08 (r205 and later)

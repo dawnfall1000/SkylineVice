@@ -54,27 +54,21 @@ Status: diagnosis in progress (director). Supersedes the audio hypotheses in
   to log, over time, the holder set of row 84's bit and the selection scans (svtrace on
   000EFAC0 entry and on the 06696F90 acquire), not single snapshots.
 
-## Resolution (2026-12-11, boots r445h-r452a): the world frame is a job list our dispatcher skipped
+## Job 62 and 64 evidence (r445h through r452a)
 
-The scheduler/audio reads above were downstream symptoms. Root cause, from the Kyty HLE import
-tracer (r445h) and probes (r450b, r451a):
+The scheduler and audio observations above do not establish causality. The Kyty HLE trace and probes show a separate dispatcher defect:
 
 - In loading/menu mode each frame begins in the regular callback `0113C130` (admission word
   `0AFAEDF0` CAS 0->4, `RunInitialFrameSetup 0318C870` at `0113C923`) and ends in the regular
   wrapper `FinishRetailRegularFrameAndRunCpuTail 01A1E520` (1,372 calls in r451a, word = 4).
-- At world entry (~flip 1,280-1,600) the title switches: `0113C130` still runs every 33 ms but
-  exits before admission (word stays 0). The frame is now the render-job list published by
-  `PublishRetailSchedulerCallbackThird 064FE420`:
-  - **job type 62 = `RunHairKeyBankTransferCallback 06F684C0`** is first; its
-    `RunInitialFrameSetup` call at `06F684EA` is the world frame BEGIN;
+- r450b saw admission word 0 at the third callback's mode site, on the same thread as the regular callbacks. A callback-entry sample does not show whether it later acquired admission. r451a saw no native admission marker at finish. The proposed pairing is:
+  - **job type 62 = `RunHairKeyBankTransferCallback 06F684C0`** calls `RunInitialFrameSetup` at `06F684EA` (candidate world frame begin);
   - **job type 64 = `RunRetailSchedulerFrameCallbackThird 06F705E0`** is last and is the world
     frame END (Row189 template rotation + copy `06F70870`, `SelectAndActivateIndexedCamera
     01959330` at `06F70ACD`, finish mode `011F5120`, `RunSchedulerFrameCleanupTarget 01A1E5E0` x2,
     `FinishRetailFrameEnd 01A1D7F0` at `06F70B41`, `ProcessRetailDeferredStreamingReleases 002EDA50`).
 - The native frame-graph dispatcher (`SKYLINEVICE_NATIVE_JOBS=1`) logged both as "unowned render
-  job skipped", so from the switch on no frame begins or ends: flips stop, the title watchdog
-  `0847C55A` fires 30 s later. The audio slot-acquire rows and scheduler credits stall because
-  no frame end retires them.
+  job skipped". Re-enabling both has not yet shown a complete frame. r452a entered job 62 but stopped at `0131FDAA` before job 64. `064FE420` drains the scheduler before enqueuing job 64, so that invocation cannot supply the preceding drain credit. Whether earlier skipped jobs contributed to the watchdog at `0847C55A` remains open.
 
 Fixes (all native, no guards in front of stock CPU code):
 
@@ -102,7 +96,7 @@ root map/reader/teardown sites (`0131FDAA`, `01333C28`, `01334099`, `01208295/84
 `06F67EBF` + second/third teardown) and point the native consumers
 (`startup_output.rs` ~5442-5598, `native_rotating_rows.rs`) at the shared registry.
 
-## Open question (historical, superseded by the resolution above)
+## Earlier scheduler question (unresolved)
 
 Where the 13 released nodes went between release (`00796190` zero-count collection into
 `list+1112+528*lane`, then `EnqueueRetailSchedulerLaneEntry 00727720`) and the rings, given

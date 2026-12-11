@@ -107,12 +107,7 @@ This establishes a three-value domain for that **constructor-matched owner publi
 
 ## Gate and reproduction
 
-Run from this private worktree:
-
-```
-unset PYTHONPATH PYTHONHOME
-py -3.12 docs/engine/native-world-smh-input-domains/reproduce.py
-```
+The original worktree supplied this note but not its `reproduce.py` script. The following describes the intended extraction, not a reproducible check on the consolidated tree.
 
 This is a read-only source evidence extraction and integer-domain calculation, **not a test/build/boot**. It checks ELF identity, FDE boundaries, complete instruction decoding, concrete relocation targets, scalar constants, exact call sites and constructed witness arithmetic. It writes only the five permitted files in this directory (the JSON evidence output). Pseudo-C hashes are recorded separately and missing files stay explicit. Names are a queue, not canonical IDA edits.
 

@@ -1,8 +1,6 @@
 # Batch 2: state at the 2026-12-11 stop
 
-All batch-2 branches are merged to `main` (integration branch `integ/final`). Independent reviews
-(other model family than the author) left these findings open. They are the next work items; each
-is a finished diagnosis.
+These are review findings against the cited revisions. Later fixes are identified below. Successful integration does not certify runtime behavior.
 
 ## Compute-item scope (`t_44dcb2dd` -> `t_9035cb1c` 05c8836c -> `t_47b44aa2` 7863174b)
 
@@ -22,22 +20,19 @@ Open (deleg_87d50a15 task 2):
 ## Slot-ref continuations (`t_38861195` 1d09536c, fix card `t_e36e5291`)
 
 Verified: 333 windows match ELF + baseline PE; Unicorn equality over all 331 live continuations.
-Open: rejoin `02601B94` runs into console stores `02601BB6/02601BBD` (skip on the null arm, rejoin
-`02601BC3`); row 116 continues into decal stage selection `03187017` (hair/decal card); receipts
-must match the exact publication (no clear on generation mismatch; deferred CN-G receipt at
-successful drain); fallback CN-G clear must address the graphics bank only.
+`ea9be062` addressed row 81, receipt identity, deferred CN-G application and graphics-only clearing. The post-rejoin inventory still reports 223 open rows, including decal stage selection `03187017`. A clean window audit does not prove those continuations are safe.
 
 ## Transient constants (`t_acf60ba0` c679c719, fix card `t_89406ee2`)
 
 Verified: return-PC forwarding, 268-row table equals the ELF call sites, live context returns STOCK.
-Open: live-context C3 slot resolver (read stock cell in place: `ptr=[cell+0x18]`,
+Interrupted changes were preserved in `1ea5b703`. Revalidate these requirements on the merged tree: live-context C3 slot resolver (read stock cell in place: `ptr=[cell+0x18]`,
 `len=[cell+0x08]*16`); mixed/Unspecified sites publish into the scope's compute bank; producer-side
 validation; out-of-text return PC = named refusal; per-recording C3 bump allocator instead of a
 buffer per publish; contract §85 tests.
 
 ## Hair / world frame begin (`t_4d7717fa` a16e1fba)
 
-See [stall-frame-end.md](stall-frame-end.md#resolution-2026-12-11-boots-r445h-r452a-the-world-frame-is-a-job-list-our-dispatcher-skipped)
+See [stall-frame-end.md](stall-frame-end.md#job-62-and-64-evidence-r445h-through-r452a)
 ("Open" paragraph): `[ctx+0x12200]` at `06F6A442/06F6A47C`, inline C3 compares at
 `06F6E539/06F6E828/06F6E881`, decal cuts, `03182D66`, `08542A00` live replay, key-bank binding,
 and the post-default roots migration (`0131FDAA`).
@@ -47,7 +42,7 @@ and the post-default roots migration (`0131FDAA`).
 Decisions on the card: one native owner at `BindRetailRenderTargetBacking 022ED9F0`; shared
 `00515217` viewport tail for every caller (done); resized parent-depth fallback served as an
 independent native `D32_SFLOAT_S8_UINT` image (no aliasing); A8 -> R8 with alpha routed to R.
-Remaining: the 022ED9F0 owner, decision 4, and the trio arming.
+`b69e8bb0` implements independent depth backing. Content preservation and lifetime still require verification. The `022ED9F0` owner, A8 output behavior and mask trio are not certified.
 
 ## Boot status
 

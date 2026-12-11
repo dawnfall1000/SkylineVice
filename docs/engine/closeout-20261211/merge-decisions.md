@@ -1,0 +1,25 @@
+- 3241e5f7 wt/t_13332477: startup_prim_texfamily.rs cube/volume image create -> integ side (superset: volume + cube reject).
+- f44a07ad wt/t_c4499361: see commit msg (lifetime/texfamily which-8 rename -> integ superset; boundary_coverage.py rule model + svtext proof combined; tests both).
+- te3ff/draws: dispatch() ctx==0 compute-item route kept before block_policy; compute_descriptors uses classify_slot_in(..,false) (no graphics overlay for compute).
+- te3ff/mesh: composition retire both; emitters both; chokes use_image compute early-return + use_graphics_image split; classify_slot_in job overlay then state-block→title words (mesh), classify_slot pub.
+- te3ff/publish: attach_ps5_render_state_publish chains in front of integ owners of 00090520/00090C10/0023F890 (newer, all-context); installed after transient_constants; state-block contexts first.
+- gate fixes e4c92443: NativeBinding.dimensions initializers, ConsoleSite rename in tests, Raster.winding in sv-rt test; sv-vkcore->sv-core dep restored (pre-existing at ca196ddb).
+- wt/t_e3ff938e: classify_slot_in taken from branch (te3ff own draws+mesh integration, select_entry(block,..)); attach export tail integ + WORLD_MATERIAL/WORLD_ITEMS.
+- 29c9b299: stage_audit VERIFIED_OWNER_CHAINS for te3ff publisher chain (00090520/00090C10/0023F890) + CHECKED_PROLOGUE_DEPENDENCIES.
+- wt/t_b8d40a4a: add/add raster files kept integ (e95b42fd == eb7c3a9f by +/- lines). 258a1bad/5de1296d/d86dc2a5/5c2cf570 recorded with -s ours (all commits patch-equivalent).
+- t_ecf3cb67: passtables test path integ; world-list contract TSV rows integ (newer); proxies.md both closing paragraphs.
+- gate2 fixes: dup mod submission; world_raster InlineBuffer handled as Owner inline path; dimensions in chokes test.
+- wt/t_de95c756 (+3171fba4,3731e523,5e158745,32e0866f): RT dormant line; kept integ coherent-uplift for all RT files; NOT taken old host wiring (rt/startup_rt_scene_owner/read/debug_view, native_rtupdate job 37/78 registration, ph_g2 capture, renderer_resources/startup_output additions) per coherent-uplift.md; taken rt_shaders.py, AS notes, arch-policy arena->sv-rt edge.
+- wt/t_69241f05: NATIVE_AUDIO export appended. wt/t_f4f902a9: Kyty patch 0011-svtrace-hle renamed 0013 (audio 0011/0012 older); vendor_kyty check OK.
+- wt/t_69be67b9: 0013-audio-qa-build-support added; svtrace-hle -> 0014; vendor check OK.
+- wt/t_cd58d72d: native_lighting worklists.rs/_tests.rs took branch (newer superset; depth-bin compare corrected per C62F7606).
+- wt/t_733921fd: native_lighting passes.rs/tests.rs: integ Skip+preflight (newer) over branch Required rename; branch test kept with Skip.
+- gate4 fixes: native_lighting required()->skip(), tests 'R'->'S', dup mod worklists, dimensions.
+- t_005990f5: selected-post README+manifest from branch (only README paragraph/hash differ); lib.rs integ.
+- t_8c3ec636 -s ours (equiv). t_f5999ba5: world-resource README from branch (integ==branch base); texfamily seed tests both.
+- t_5586e7e1: kept integ compute.rs/mod.rs; NOT added history.rs/tuple.rs (integ FRONTIERS.md: obsolete; diagnosis README: tuple mapping wrong); docs merged.
+- t_76e9c8be: vk_device.rs ray_tracing + clip_distance fields both; test imports merged.
+- k/acffix(=t_89406ee2=t_acf60ba0): TransientSlice enum adapted in integ callers via ring() accessor; mutate(class,id,op); symbols union dup removed; ItemState fields deduped.
+- k/t3886fix(=t_e36e5291): slot_ref_release branch structure + integ NoBinding arm in finalize; tests via ring_slice().
+- wip/plugin-authoring: lib.rs modules both, smh_bridge stays removed; plugin_ui export appended; compiled without fixes.
+- slot-ref continuations: skip 8 windows inside whole-entry-cut bodies (02BB3BA0 decoration, 0196D630 camera binding) in the integrated attach.
