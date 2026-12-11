@@ -289,6 +289,9 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
         };
         let outcome = with_native_recording(request, || {
             let outcome = consumer.dispatcher.dispatch(&mut ctx);
+            // The job owner's compute-item entries leave the JobServices tables with the job
+            // (t_47b44aa2 finding 1): queued now, applied by the final drain below.
+            crate::startup_compute_item::release_job_owner();
             // The deferred drain is part of the job's recording scope.
             ctx.end_job();
             outcome
@@ -297,7 +300,12 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
     });
     let (violations, deferred_errors) = violations;
     for error in deferred_errors {
-        eprintln!("SkylineVice frame graph: deferred job op of a title function (r415 entry cut) failed: {error}");
+        if error.starts_with(crate::startup_compute_item::ITEM_BATCH_DISCARDED) {
+            // t_47b44aa2 finding 4: a named whole-batch discard, nothing of it was applied.
+            eprintln!("SkylineVice frame graph: {error}");
+        } else {
+            eprintln!("SkylineVice frame graph: deferred job op of a title function (r415 entry cut) failed: {error}");
+        }
     }
     for violation in violations {
         eprintln!(

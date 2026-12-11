@@ -45,6 +45,20 @@
 //!
 //! Nothing is ever written into title memory.
 //!
+//! # Owned publications and drain batches (t_47b44aa2, findings 1 and 4)
+//!
+//! * A CN-A publication copies its payload at the title call into an owned allocation
+//!   (`Bound::OwnedCpu`, an `Arc<[u8]>`) carried by the queued operation and by the binding it
+//!   creates; no pointer into item (or record) memory reaches a table. A dispatch that reads
+//!   the binding retains the allocation on its recording until that recording's fence.
+//! * An entry's `JobServices` operations are one batch. At drain the batch first validates the
+//!   recorder key (job context and the recording the entry ran on), then applies every
+//!   operation to a staged copy of the tables and publishes it only when all succeeded; any
+//!   failure discards the whole batch as the named error [`ItemBatchDiscarded`].
+//! * The slots a batch wrote are remembered per owner. Owner close (scope close, runner exit,
+//!   end of the job via [`release_job_owner`]) and a stale/foreign-recording drop queue their
+//!   removal from the `JobServices` tables (only where the slot still holds the item's binding).
+//!
 //! # Bind owner (t_9035cb1c, finding 4)
 //!
 //! The item's slot tables are the ones the scope advertises (`RecordingScope::bind_owner`):
@@ -72,12 +86,15 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use std::cell::{Cell, RefCell};
-use std::sync::Once;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Once};
 use sv_frame::FrameGeneration;
 use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
 use sv_frame::recording_scope::{self as scope, BindOwner, Domain, Producer, RecordingScope, ScopeRequest};
 use sv_frame::renderer_context::{self as lane, DispatchItem, SelectedProgram};
 use sv_prim::bind_tables::entries::bind_inline_cpu;
+use sv_prim::bind_tables::table::slot_of;
 use sv_prim::bind_tables::{self, BindTables, Bound, ContextKey, Route, SlotClass};
 
 use crate::native_mainview::services::ArenaBindTables;
@@ -103,6 +120,164 @@ pub(crate) enum ItemTables {
 /// One queued operation on the `JobServices` tables.
 type TableOp = Box<dyn FnOnce(&mut BindTables) -> Result<()>>;
 
+/// A queued `JobServices` operation and the compute-domain slot it stores (`None` = a read or a
+/// null store: nothing the item owns afterwards).
+struct QueuedOp {
+    target: Option<(SlotClass, u16)>,
+    apply: TableOp,
+}
+
+/// Stable name of [`ItemBatchDiscarded`] (log lines and the facade's deferred-error report).
+pub(crate) const ITEM_BATCH_DISCARDED: &str = "compute-item batch discarded";
+
+/// Named drain failure of one entry's `JobServices` batch: nothing of the batch was applied.
+#[derive(Debug)]
+pub(crate) struct ItemBatchDiscarded {
+    pub producer: Producer,
+    pub context_key: u32,
+    pub reason: String,
+}
+
+impl std::fmt::Display for ItemBatchDiscarded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{ITEM_BATCH_DISCARDED}: compute item of {:?} on job context {}: {}; the whole batch was discarded (no table write applied)",
+            self.producer, self.context_key, self.reason
+        )
+    }
+}
+
+impl std::error::Error for ItemBatchDiscarded {}
+
+static DISCARDED_BATCHES: AtomicU64 = AtomicU64::new(0);
+
+/// Batches discarded at drain so far (all threads).
+#[allow(dead_code)]
+pub(crate) fn discarded_batches() -> u64 {
+    DISCARDED_BATCHES.load(Ordering::Relaxed)
+}
+
+/// `JobServices` state of one item owner on this worker.
+#[derive(Default)]
+struct JobOwner {
+    /// Committed batches not yet drained.
+    pending: u32,
+    /// Compute-domain slots its applied batches wrote, with the binding they stored.
+    entries: Vec<(SlotClass, u16, Bound)>,
+}
+
+thread_local! {
+    static JOB_OWNERS: RefCell<HashMap<u64, JobOwner>> = RefCell::new(HashMap::new());
+}
+
+fn with_job_owner<T>(owner: u64, work: impl FnOnce(&mut JobOwner) -> T) -> T {
+    JOB_OWNERS.with_borrow_mut(|owners| work(owners.entry(owner).or_default()))
+}
+
+fn arena_binds<'a>(services: &'a mut JobServices<'_>) -> Option<&'a mut ArenaBindTables> {
+    services.binds.as_deref_mut().and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
+}
+
+/// Apply one entry's queued `JobServices` batch (t_47b44aa2 finding 4): recorder key first, then
+/// every operation on a staged copy, published only when all succeeded.
+fn apply_batch(
+    services: &mut JobServices<'_>,
+    context_key: u32,
+    owner: u64,
+    producer: Producer,
+    expected: Option<FrameGeneration>,
+    ops: Vec<QueuedOp>,
+) -> Result<()> {
+    with_job_owner(owner, |o| o.pending = o.pending.saturating_sub(1));
+    let discard = |reason: String| -> anyhow::Error {
+        DISCARDED_BATCHES.fetch_add(1, Ordering::Relaxed);
+        ItemBatchDiscarded { producer, context_key, reason }.into()
+    };
+    let me = sv_frame::renderer_context::thread_context_id();
+    if me != context_key {
+        return Err(discard(format!("drained on job context {me}")));
+    }
+    let now = active_frame();
+    if now != expected {
+        return Err(discard(format!("queued on recording {expected:?}, drained on {now:?}")));
+    }
+    let Some(binds) = arena_binds(services) else {
+        return Err(discard("the job context has no native S3 bind tables".into()));
+    };
+    let mut staged = binds.tables.clone();
+    let mut written = Vec::new();
+    for (index, op) in ops.into_iter().enumerate() {
+        if let Err(error) = (op.apply)(&mut staged) {
+            return Err(discard(format!("operation {index} failed: {error:#}")));
+        }
+        if let Some((class, id)) = op.target {
+            let bound = staged.domain(true).and_then(|d| d.get(class, slot_of(id))).filter(|b| !b.is_null());
+            if let Some(bound) = bound {
+                written.push((class, id, bound.clone()));
+            }
+        }
+    }
+    binds.tables = staged;
+    if !written.is_empty() {
+        with_job_owner(owner, |o| o.entries.extend(written));
+    }
+    Ok(())
+}
+
+/// Remove `owner`'s entries from the job's `JobServices` tables, queued on the running job after
+/// every batch the owner queued before (FIFO). A slot is cleared only while it still holds the
+/// binding the owner stored. `force` queues even when nothing is known yet (a drop or the end of
+/// the job: batches may still be queued); otherwise only when the owner has pending batches or
+/// entries. Without a running job the record is dropped (the tables ended with their job; any
+/// binding left there owns its bytes or names title memory, never item memory).
+fn release_job_entries(owner: u64, force: bool) {
+    let known = JOB_OWNERS.with_borrow(|owners| owners.get(&owner).map(|o| o.pending != 0 || !o.entries.is_empty()));
+    if !force && known != Some(true) {
+        JOB_OWNERS.with_borrow_mut(|owners| owners.remove(&owner));
+        return;
+    }
+    let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
+        let entries = JOB_OWNERS.with_borrow_mut(|owners| {
+            let Some(o) = owners.get_mut(&owner) else { return Vec::new() };
+            let entries = std::mem::take(&mut o.entries);
+            if o.pending == 0 {
+                owners.remove(&owner);
+            }
+            entries
+        });
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let Some(binds) = arena_binds(services) else { return Ok(()) };
+        for (class, id, bound) in entries {
+            let still = binds.tables.domain(true).and_then(|d| d.get(class, slot_of(id))).is_some_and(|b| b.same(&bound));
+            if still {
+                binds.tables.bind_null(Route::ComputeOnly, class, id)?;
+            }
+        }
+        Ok(())
+    }));
+    if defer_to_running_job(op).is_err() {
+        let left = JOB_OWNERS.with_borrow_mut(|owners| owners.remove(&owner)).map_or(0, |o| o.entries.len());
+        if left != 0 {
+            sv_core::startup_guard_log::observe_once("compute-item JobServices entries after the job", owner, || {
+                format!("compute item owner {owner}: {left} JobServices slot(s) left after its job ended (owned bindings, no item pointer)")
+            });
+        }
+    }
+}
+
+/// End of a native job (facade, before `JobCtx::end_job`): queue the release of the job owner's
+/// `JobServices` entries so the job's final drain applies it.
+pub(crate) fn release_job_owner() {
+    if let Some(scope) = scope::current_native_recording() {
+        if matches!(scope.bind_owner, BindOwner::JobServices { .. }) {
+            release_job_entries(scope.owner_generation, true);
+        }
+    }
+}
+
 /// The item of the current scope, handed to an entry's body.
 pub(crate) struct ItemCx {
     /// Mapped title image.
@@ -117,16 +292,21 @@ pub(crate) struct ItemCx {
     stale: Option<Option<FrameGeneration>>,
     /// The entry dropped the item state: a rollback must not resurrect it.
     dropped: Cell<bool>,
-    /// `JobServices` operations of this entry, queued on the job when the entry commits.
-    queued: RefCell<Vec<TableOp>>,
+    /// `JobServices` operations of this entry, queued on the job as one batch when the entry
+    /// commits.
+    queued: RefCell<Vec<QueuedOp>>,
 }
 
 static CLOSE_HOOK: Once = Once::new();
 
-/// Owner scope closed: drop its bind tables (the record itself is reset by sv-frame).
+/// Owner scope closed: drop its bind tables (the record itself is reset by sv-frame) and release
+/// its entries from the job's `JobServices` tables.
 fn close_owner(closed: &RecordingScope) {
     if let Some(key) = ContextKey::native(lane::compute_item_key(closed.owner_generation)) {
         bind_tables::context::retire(key);
+    }
+    if matches!(closed.bind_owner, BindOwner::JobServices { .. }) {
+        release_job_entries(closed.owner_generation, false);
     }
 }
 
@@ -197,13 +377,14 @@ fn item_tables(scope: &RecordingScope, key: ContextKey) -> Result<ItemTables> {
     }
 }
 
-/// Drop the uncommitted item state of `owner`: the record (selection, user dwords, constant
-/// copies, recording key) and, for thread-registry tables, the tables with their pending slots.
-/// `JobServices` tables belong to the job and are not touched.
+/// Drop the item state of `owner`: the record (selection, user dwords, constant copies,
+/// recording key) and its slots: the thread-registry tables, or the item's entries in the job's
+/// `JobServices` tables (queued after its earlier batches).
 fn drop_item_state(owner: u64, tables: ItemTables) {
     lane::with_compute_item(owner, |rec| rec.clear());
-    if let ItemTables::Thread(key) = tables {
-        bind_tables::context::retire(key);
+    match tables {
+        ItemTables::Thread(key) => bind_tables::context::retire(key),
+        ItemTables::Job { .. } => release_job_entries(owner, true),
     }
 }
 
@@ -267,30 +448,33 @@ impl ItemCx {
     }
 
     /// Apply `op` to the item's tables: now (thread registry) or queued for the job (FIFO).
-    fn on_tables(&self, op: impl FnOnce(&mut BindTables) -> Result<()> + 'static) -> Result<()> {
+    /// `target` = the compute-domain slot `op` stores (released with the item).
+    fn on_tables(&self, target: Option<(SlotClass, u16)>, op: impl FnOnce(&mut BindTables) -> Result<()> + 'static) -> Result<()> {
         match self.tables {
             ItemTables::Thread(key) => bind_tables::context::with_tables(key, true, op),
             ItemTables::Job { .. } => {
-                self.queued.borrow_mut().push(Box::new(op));
+                self.queued.borrow_mut().push(QueuedOp { target, apply: Box::new(op) });
                 Ok(())
             }
         }
     }
 
-    /// A table mutation of the item sequence.
-    fn mutate(&self, op: impl FnOnce(&mut BindTables) -> Result<()> + 'static) -> Result<()> {
+    /// A table mutation of the item sequence storing slot `(class, id)`.
+    fn mutate(&self, class: SlotClass, id: u16, op: impl FnOnce(&mut BindTables) -> Result<()> + 'static) -> Result<()> {
         self.note_mutation();
-        self.on_tables(op)
+        self.on_tables(Some((class, id)), op)
     }
 
     /// Read the item's tables through the scope's bind owner (a consumer: no mutation key).
     /// Thread tables are read now; `JobServices` tables when the job drains its queue, after
     /// every publication queued before this entry.
     pub fn read_tables(&self, read: impl FnOnce(&mut BindTables) -> Result<()> + 'static) -> Result<()> {
-        self.on_tables(read)
+        self.on_tables(None, read)
     }
 
-    /// Queue this entry's `JobServices` operations on the running job, in entry order.
+    /// Queue this entry's `JobServices` operations on the running job as one batch, in entry
+    /// order. Enqueue is not commit: the batch is validated and applied atomically at drain
+    /// ([`apply_batch`]).
     fn commit(&self) -> Result<()> {
         let ops = std::mem::take(&mut *self.queued.borrow_mut());
         if ops.is_empty() {
@@ -299,18 +483,16 @@ impl ItemCx {
         let ItemTables::Job { context_key } = self.tables else {
             bail!("compute item queued JobServices operations without a job bind owner")
         };
+        let owner = self.scope.owner_generation;
+        let producer = self.scope.producer;
+        let expected = self.active;
         let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
-            let binds = services
-                .binds
-                .as_deref_mut()
-                .and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>())
-                .with_context(|| format!("compute item: job context {context_key} has no native S3 bind tables"))?;
-            for op in ops {
-                op(&mut binds.tables)?;
-            }
-            Ok(())
+            apply_batch(services, context_key, owner, producer, expected, ops)
         }));
-        defer_to_running_job(op).map_err(|_| anyhow::anyhow!("compute item: the native job of context {context_key} ended before the entry committed"))
+        defer_to_running_job(op)
+            .map_err(|_| anyhow::anyhow!("compute item: the native job of context {context_key} ended before the entry committed"))?;
+        with_job_owner(owner, |o| o.pending += 1);
+        Ok(())
     }
 
     /// Drop the item state (a dispatch on a foreign recording); the entry's rollback keeps it dropped.
@@ -360,20 +542,20 @@ impl ItemCx {
     /// Bind an engine view record (identity; resolved natively at dispatch) to semantic `id` of
     /// `class`. `record == 0` clears the slot.
     pub fn bind(&self, class: SlotClass, id: u16, record: usize) -> Result<()> {
-        self.mutate(move |tables| tables.bind(Route::ComputeOnly, class, id, Bound::record(record)).map(drop))
+        self.mutate(class, id, move |tables| tables.bind(Route::ComputeOnly, class, id, Bound::record(record)).map(drop))
     }
 
     /// CPU array bind (`00933580(ctx, id, ptr, bytes, stride)`, `00936560` with `fmt`); the bytes are
     /// snapshotted when the dispatch resolves the slot.
     pub fn bind_inline(&self, id: u16, ptr: usize, bytes: u32, stride: u32, fmt: u8) -> Result<()> {
-        self.mutate(move |tables| bind_inline_cpu(tables, Route::ComputeOnly, id, ptr, bytes, stride, fmt).map(drop))
+        self.mutate(SlotClass::C0, id, move |tables| bind_inline_cpu(tables, Route::ComputeOnly, id, ptr, bytes, stride, fmt).map(drop))
     }
 
     /// 085425C0 class-3 bind of the item's embedded CPU constants cell: the slot reads `bytes` at
     /// `ptr` when the dispatch resolves it (the engine may refill it until then).
     pub fn bind_cpu_constants(&self, id: u16, ptr: usize, bytes: usize) -> Result<()> {
         ensure!(bytes != 0 && bytes <= lane::ITEM_MAX_CONSTANT_BYTES, "constants cell of {bytes} bytes");
-        self.mutate(move |tables| {
+        self.mutate(SlotClass::C3, id, move |tables| {
             for domain in tables.domains_mut(Route::ComputeOnly)? {
                 domain.bind_pending_cpu(SlotClass::C3, id, ptr, bytes as u16)?;
             }
@@ -389,18 +571,25 @@ impl ItemCx {
 
     /// CN-A: copy `payload` for class-3 semantic `id` into the record and publish it as the slot's
     /// pending CPU constants in the compute domain. An empty payload is the unpublish arm.
+    ///
+    /// The binding owns its bytes (t_47b44aa2 finding 1): the payload is copied here, at the
+    /// title call, into an `Arc<[u8]>` (zero-padded to 16 like the record's copy) that the queued
+    /// operation and the binding carry. Nothing in the tables points into the record.
     pub fn publish_constants(&self, id: u16, payload: &[u8]) -> Result<()> {
         let slot = usize::from(id >> 2);
         ensure!(slot < SlotClass::C3.slots(), "constant semantic id {id:#x} is outside the class-3 table");
         self.note_mutation();
         if payload.is_empty() {
             self.with_record(|rec| rec.unpublish_constant(id));
-            return self.on_tables(move |tables| tables.bind_null(Route::ComputeOnly, SlotClass::C3, id).map(drop));
+            return self.on_tables(None, move |tables| tables.bind_null(Route::ComputeOnly, SlotClass::C3, id).map(drop));
         }
-        let (ptr, len) = self.with_record(|rec| rec.publish_constant(id, payload))?;
-        self.on_tables(move |tables| {
+        let (_, len) = self.with_record(|rec| rec.publish_constant(id, payload))?;
+        let mut padded = vec![0u8; usize::from(len)];
+        padded[..payload.len()].copy_from_slice(payload);
+        let bytes: Arc<[u8]> = padded.into();
+        self.on_tables(Some((SlotClass::C3, id)), move |tables| {
             for domain in tables.domains_mut(Route::ComputeOnly)? {
-                domain.bind_pending_cpu(SlotClass::C3, id, ptr, len)?;
+                domain.bind_owned_cpu(SlotClass::C3, id, Arc::clone(&bytes), len)?;
             }
             Ok(())
         })
@@ -480,6 +669,7 @@ pub unsafe extern "sysv64" fn skylinevice_item_runner_exit(token: u64) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::native_mainview::services::ArenaBindTables;
     use sv_prim::startup_reader_draws::{SlotKey, Table};
 
     fn entry(key: ContextKey, slot: SlotKey) -> Option<bind_tables::SlotEntry> {
@@ -527,7 +717,11 @@ mod tests {
                 let owner = scope::current_native_recording().unwrap().owner_generation;
                 let (ptr, len, published) = lane::with_compute_item(owner, |rec| rec.constant(id)).unwrap();
                 let e = entry(key, f).expect("published");
-                assert_eq!((e.bound.word(), usize::from(e.pending), len, published), (ptr, 32, 32, 20));
+                assert_eq!((usize::from(e.pending), len, published), (32, 32, 20));
+                // The binding owns a copy: no pointer into the record (t_47b44aa2 finding 1).
+                let Bound::OwnedCpu { bytes, len: pending } = &e.bound else { panic!("owned binding, got {:?}", e.bound) };
+                assert_ne!(bytes.as_ptr() as usize, ptr);
+                assert_eq!((usize::from(*pending), &bytes[..20], &bytes[20..]), (32, &[9u8; 20][..], &[0u8; 12][..]));
                 assert_eq!(entry(key, a).map(|e| e.bound.word()), Some(0x5000));
                 // Graphics domain untouched.
                 let gfx = bind_tables::context::with_existing(key, |t| t.gfx.entry(f).map(|e| e.bound.word())).flatten();
@@ -719,6 +913,153 @@ mod tests {
                 assert_eq!(sv_prim::startup_reader_draws::compute_entry_in(tables, own).map(|e| e.bound.word()), Some(0x6000));
             });
             ctx.end_job();
+        })
+        .join()
+        .unwrap();
+    }
+
+    /// A native job context with S3 bind tables, a JobServices scope on it, and `body`.
+    fn in_job<R>(body: impl FnOnce(&mut sv_frame::frame_graph::JobCtx<'_>) -> R) -> R {
+        use crate::native_mainview::services::ArenaBindTables;
+        use sv_frame::frame_graph::{EngineGlobals, JobCtx, JobKey, JobRef, JobServices, RangeRecorder};
+        let mut arena = ArenaBindTables::new(true);
+        let gates = EngineGlobals::default();
+        let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
+        let job = JobRef { fn_va: 0x0120_59F0, job_type: 74, argument: 0, flags: 1, serial: 9 };
+        let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 74 }, &gates, &mut ranges)
+            .with_services(JobServices { declare: None, binds: Some(&mut arena), constants: None });
+        let context_key = sv_frame::renderer_context::thread_context_id();
+        let request = ScopeRequest {
+            image: 0x4000_0000,
+            frame: None,
+            domain: Domain::Unspecified,
+            bind_owner: BindOwner::JobServices { context_key },
+            producer: Producer::Job { fn_va: job.fn_va, serial: job.serial },
+        };
+        let out = scope::with_native_recording(request, || body(&mut ctx));
+        ctx.end_job();
+        out
+    }
+
+    fn job_entry(ctx: &mut sv_frame::frame_graph::JobCtx<'_>, slot: SlotKey) -> Option<bind_tables::SlotEntry> {
+        let tables = &ctx.binds::<ArenaBindTables>().unwrap().tables;
+        sv_prim::startup_reader_draws::compute_entry_in(tables, slot)
+    }
+
+    #[test]
+    fn job_publication_owns_its_bytes_and_leaves_the_job_tables_with_its_item() {
+        std::thread::spawn(|| {
+            let id: u16 = (7 << 2) | 1;
+            let f = SlotKey { stage: 0, table: Table::F, slot: 7, dword: 0 };
+            in_job(|ctx| {
+                // A runner owner publishes into the job's JobServices tables.
+                let token = unsafe { skylinevice_item_runner_enter(0x4000_0000, 0x0815_71D0) };
+                assert_ne!(token, 0);
+                let mut payload = vec![0x5Au8; 20];
+                run_entry(0x4000_0000, 0x0009_0520, Admission::Consume, |cx| cx.publish_constants(id, &payload)).unwrap();
+                // The caller's buffer is reused before the drain: the binding copied it at enqueue.
+                payload.fill(0xEE);
+                ctx.sync_deferred();
+                let held = job_entry(ctx, f).expect("slot in table");
+                let Bound::OwnedCpu { bytes, len } = &held.bound else { panic!("owned binding, got {:?}", held.bound) };
+                assert_eq!((usize::from(*len), &bytes[..20]), (32, &[0x5Au8; 20][..]));
+                // A consumer's lease (the recording that read it) outlives the item.
+                let lease = Arc::clone(bytes);
+                // The item ends (runner exit): its entry leaves the JobServices tables at the
+                // next drain, after everything it queued.
+                assert_eq!(unsafe { skylinevice_item_runner_exit(token) }, 1);
+                ctx.sync_deferred();
+                let after = job_entry(ctx, f).expect("slot in table");
+                assert!(after.bound.is_null(), "entry absent after the item closed: {:?}", after.bound);
+                assert_eq!(&lease[..20], &[0x5Au8; 20][..], "the retained copy is intact, never dangling");
+                assert!(ctx.take_deferred_errors().is_empty());
+            });
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_stale_drop_and_the_job_end_release_job_entries_but_not_foreign_ones() {
+        std::thread::spawn(|| {
+            let a = FrameGeneration::synthetic(3, 1);
+            let b = FrameGeneration::synthetic(3, 2);
+            let mine = SlotKey { stage: 0, table: Table::A, slot: 4, dword: 0 };
+            let other = SlotKey { stage: 0, table: Table::A, slot: 6, dword: 0 };
+            set_test_active_frame(Some(a));
+            in_job(|ctx| {
+                run_entry(0x4000_0000, 0x0854_25C0, Admission::Consume, |cx| cx.bind(SlotClass::C0, 4 << 2, 0x5000)).unwrap();
+                ctx.sync_deferred();
+                assert_eq!(job_entry(ctx, mine).map(|e| e.bound.word()), Some(0x5000));
+                // Recording rotates: the next entry drops A's state, including its job entry,
+                // and its own bind lands after the release (FIFO).
+                set_test_active_frame(Some(b));
+                run_entry(0x4000_0000, 0x0854_25C0, Admission::Consume, |cx| cx.bind(SlotClass::C0, 6 << 2, 0x6000)).unwrap();
+                ctx.sync_deferred();
+                assert!(job_entry(ctx, mine).unwrap().bound.is_null(), "A's entry released by the stale drop");
+                assert_eq!(job_entry(ctx, other).map(|e| e.bound.word()), Some(0x6000));
+                // A slot the item wrote but someone else overwrote since is not cleared.
+                let overwrite = DeferredJobOp::Services(Box::new(|services: &mut JobServices<'_>| {
+                    arena_binds(services).unwrap().tables.bind(Route::ComputeOnly, SlotClass::C0, 6 << 2, Bound::record(0x7000)).map(drop)
+                }));
+                assert!(defer_to_running_job(overwrite).is_ok());
+                ctx.sync_deferred();
+                // End of the job: the facade's release before the final drain.
+                release_job_owner();
+                ctx.sync_deferred();
+                assert_eq!(job_entry(ctx, other).map(|e| e.bound.word()), Some(0x7000), "foreign binding kept");
+            });
+            set_test_active_frame(None);
+            assert!(JOB_OWNERS.with_borrow(|owners| owners.is_empty()), "no owner record survives the job");
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn a_failing_mutation_discards_the_whole_drain_batch() {
+        std::thread::spawn(|| {
+            let first = SlotKey { stage: 0, table: Table::A, slot: 4, dword: 0 };
+            in_job(|ctx| {
+                let before = discarded_batches();
+                // Enqueue succeeds (enqueue is not commit); the second operation fails at drain
+                // (slot outside the class-0 table).
+                run_entry(0x4000_0000, 0x0854_25C0, Admission::Consume, |cx| {
+                    cx.bind(SlotClass::C0, 4 << 2, 0x5000)?;
+                    cx.bind(SlotClass::C0, u16::MAX & !3, 0x6000)
+                })
+                .unwrap();
+                ctx.sync_deferred();
+                assert!(job_entry(ctx, first).unwrap().bound.is_null(), "first mutation not visible");
+                let errors = ctx.take_deferred_errors();
+                assert_eq!(errors.len(), 1, "{errors:?}");
+                assert!(errors[0].starts_with(ITEM_BATCH_DISCARDED) && errors[0].contains("operation 1 failed"), "{}", errors[0]);
+                assert!(discarded_batches() > before);
+                // A later valid batch applies normally.
+                run_entry(0x4000_0000, 0x0854_25C0, Admission::Consume, |cx| cx.bind(SlotClass::C0, 4 << 2, 0x5000)).unwrap();
+                ctx.sync_deferred();
+                assert_eq!(job_entry(ctx, first).map(|e| e.bound.word()), Some(0x5000));
+            });
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn the_recorder_key_is_validated_before_any_mutation_of_the_batch() {
+        std::thread::spawn(|| {
+            let slot = SlotKey { stage: 0, table: Table::A, slot: 4, dword: 0 };
+            set_test_active_frame(Some(FrameGeneration::synthetic(4, 1)));
+            in_job(|ctx| {
+                run_entry(0x4000_0000, 0x0854_25C0, Admission::Consume, |cx| cx.bind(SlotClass::C0, 4 << 2, 0x5000)).unwrap();
+                // The worker's recording changes before the job drains the batch.
+                set_test_active_frame(Some(FrameGeneration::synthetic(4, 2)));
+                ctx.sync_deferred();
+                assert!(job_entry(ctx, slot).unwrap().bound.is_null());
+                let errors = ctx.take_deferred_errors();
+                assert!(errors.len() == 1 && errors[0].starts_with(ITEM_BATCH_DISCARDED) && errors[0].contains("drained on"), "{errors:?}");
+            });
+            set_test_active_frame(None);
         })
         .join()
         .unwrap();

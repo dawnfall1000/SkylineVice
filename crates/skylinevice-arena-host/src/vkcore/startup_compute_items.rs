@@ -522,7 +522,15 @@ fn record_route(
         })
         .with_context(|| format!("{} CS {} push values", route.name, route.id.ordinal))?;
     let mut writes = binds.writes;
-    run(&mut |rec| unsafe { record(rec, image, route, &mut writes, &push, groups) })
+    let leases = binds.leases;
+    run(&mut |rec| {
+        // Owned constant copies the dispatch read stay alive until this recording retires
+        // (t_47b44aa2 finding 1).
+        for lease in &leases {
+            (rec.retain)(lease.clone())?;
+        }
+        unsafe { record(rec, image, route, &mut writes, &push, groups) }
+    })
 }
 
 /// `(absolute push dword, stride)` for every kept stride field, from the typed buffer owner of

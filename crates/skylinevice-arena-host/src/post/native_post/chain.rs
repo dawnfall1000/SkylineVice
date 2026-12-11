@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use anyhow::{Result, bail};
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, RangeId};
-use sv_frame::recording_scope::Domain;
+use sv_frame::recording_scope::{self as scope, BindOwner, Domain, Producer, ScopeRequest};
 
 use super::table::{Missing, PASSES, PoDef, TEMPORAL_POINTS, pass_index, segments};
 use super::temporal::{self, Selection, TemporalTitle};
@@ -96,7 +96,10 @@ fn record_segment(
     last: u16,
 ) -> Result<bool> {
     if let Some(recorder) = recorder {
-        recorder.record(ctx, frame, first, last)?;
+        // t_47b44aa2 finding 5: the segment records inside the pass's own child scope, which
+        // declares its `po_domain` (an unknown id stays a mixed body).
+        let domain = po_domain(def.id).unwrap_or(Domain::Unspecified);
+        scope::with_child(domain, Producer::Pass(def.id), || recorder.record(ctx, frame, first, last))??;
         return Ok(true);
     }
     match def.missing {
@@ -237,6 +240,11 @@ pub(crate) fn po_domain(id: &str) -> Option<Domain> {
     })
 }
 
+/// Declared domain of the whole post chain `03837D00`: its PO list records both domains
+/// ([`po_domain`] has Compute and Graphics passes), so the chain is a mixed body and each
+/// segment declares its own narrower domain.
+pub(crate) const POST_CHAIN_DOMAIN: Domain = Domain::Unspecified;
+
 #[allow(dead_code)]
 pub(crate) fn passes() -> Vec<Arc<dyn NativePass>> {
     (0..PASSES.len()).map(|index| Arc::new(PostPass { index }) as Arc<dyn NativePass>).collect()
@@ -257,8 +265,29 @@ pub(crate) struct PostChain;
 impl PostChain {
     /// `PostChain::run(view)`: every PO segment in code order: gate, select its
     /// ranges, stock CPU effects of the pass, record.
-    pub(crate) fn run(view: i32, ctx: &mut JobCtx<'_>, title: &mut dyn TemporalTitle) -> Result<PostRunReport> {
-        Self::run_with(view, ctx, title, &recorder)
+    pub(crate) fn run(image: usize, view: i32, ctx: &mut JobCtx<'_>, title: &mut dyn TemporalTitle) -> Result<PostRunReport> {
+        Self::run_scoped(image, view, ctx, title, &recorder)
+    }
+
+    /// [`Self::run_with`] inside the post chain's own owner recording scope (t_47b44aa2 finding
+    /// 5): `03837D00` declares [`POST_CHAIN_DOMAIN`]; every segment then enters its pass's child
+    /// scope with its `po_domain`. The post entry runs on the frame thread without a job, so its
+    /// binds go to the active frame's tables.
+    pub(crate) fn run_scoped(
+        image: usize,
+        view: i32,
+        ctx: &mut JobCtx<'_>,
+        title: &mut dyn TemporalTitle,
+        lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
+    ) -> Result<PostRunReport> {
+        let request = ScopeRequest {
+            image,
+            frame: None,
+            domain: POST_CHAIN_DOMAIN,
+            bind_owner: BindOwner::ActiveFrame,
+            producer: Producer::Region(super::entry::RENDER_FRAME_WITH_TEMPORAL_RECONSTRUCTION),
+        };
+        scope::with_native_recording(request, || Self::run_with(view, ctx, title, lookup))
     }
 
     /// `run` over an explicit recorder lookup (tests use a local table).
