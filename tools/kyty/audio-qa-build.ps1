@@ -25,8 +25,18 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($ConfigureOnly) { exit 0 }
 # Build the configured aggregate, not just the upstream CI selection. Native
 # fixture execution is separate so hardware-dependent tests stay explicit.
-# svtrace_probe_tests is registered with CTest but is not in kyty_tests.
-$targets = @('kyty_emulator', 'kyty_tests', 'svtrace_probe_tests')
+# The aggregate omits registered psml, trace probes and several standalone tests.
+# Discover executable rules from the actual configured graph, not a stale list.
+$ninjaLine = Get-Content "$build/CMakeCache.txt" | Where-Object { $_ -match '^CMAKE_MAKE_PROGRAM:FILEPATH=' }
+$ninjaExe = $ninjaLine -replace '^CMAKE_MAKE_PROGRAM:FILEPATH=', ''
+$graph = & $ninjaExe -C $build -t targets all
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$testTargets = @($graph | ForEach-Object {
+    if ($_ -match '^(?:.*[/\\])?([^/\\:]+_tests)\.exe:\s') { $Matches[1] }
+} | Sort-Object -Unique)
+if ($testTargets.Count -eq 0) { throw 'No configured Windows test executables discovered' }
+$targets = @('kyty_emulator', 'kyty_tests') + $testTargets
+Write-Host "Building $($testTargets.Count) configured test executables"
 if ($Launcher) { $targets += @('launcher', 'launcher_game_views_tests', 'launcher_cheat_tests') }
 & cmake --build $build --target @targets --parallel $Jobs -- -k 0
 $result = $LASTEXITCODE
