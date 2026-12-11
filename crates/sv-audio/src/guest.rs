@@ -4,9 +4,13 @@
 //! entries at those exports. Guest structure layouts stay in [`crate::abi`].
 //!
 //! Every function runs on the calling title thread. None of them touches console state.
+//!
+//! Lifecycle: the owner and SDL audio start lazily on the first import call. The host ends
+//! them with [`shutdown`] on its normal clean-shutdown path (never from a DLL or thread-local
+//! destructor) and may start them again with [`initialize`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::abi::{
     AmbisonicsDecodeParam, Attribute, ContextParam, OK, PortParam, PortState, SpeakerArrayParam,
@@ -16,7 +20,7 @@ use crate::diag::Stats;
 use crate::haptics::Haptics;
 use crate::legacy::AudioOut;
 use crate::out2::{AudioOut2, RawAttr};
-use crate::sdl::SdlBackend;
+use crate::sdl::{self, SdlBackend};
 use crate::settings::Settings;
 use crate::speaker_array::{CreateParams, MAX_SPEAKERS, SpeakerArrays, memory_size};
 
@@ -30,9 +34,12 @@ pub struct Owner {
     pub arrays: SpeakerArrays,
 }
 
+static OWNER: OnceLock<Owner> = OnceLock::new();
+/// Serialises [`initialize`] and [`shutdown`] against each other.
+static LIFECYCLE: Mutex<()> = Mutex::new(());
+
 /// The owner, created on first use with settings from the environment.
 pub fn owner() -> &'static Owner {
-    static OWNER: OnceLock<Owner> = OnceLock::new();
     OWNER.get_or_init(|| {
         let settings = Arc::new(Settings::from_env());
         let stats = Arc::new(Stats::default());
@@ -47,6 +54,47 @@ pub fn owner() -> &'static Owner {
             backend,
         }
     })
+}
+
+/// What [`shutdown`] closed and released.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShutdownReport {
+    /// AudioOut2 contexts closed (with their ports and users).
+    pub contexts: usize,
+    /// Legacy `sceAudioOut` ports closed.
+    pub legacy_ports: usize,
+    /// What SDL audio released.
+    pub sdl: sdl::ShutdownReport,
+}
+
+/// Clean shutdown of the native audio owner, for the host's normal shutdown path: refuse
+/// new device streams, close every AudioOut2 context and legacy port (each waits for a push
+/// or output in flight under its own lock), then release SDL audio (streams still held, such
+/// as the controller's, are destroyed first; the event watch is removed before the
+/// subsystem reference is dropped). Idempotent; never creates the owner or starts SDL.
+///
+/// Title calls afterwards see unknown handles; contexts created afterwards run silent on the
+/// sample clock until [`initialize`]. Speaker arrays are guest memory records and are kept.
+pub fn shutdown() -> ShutdownReport {
+    let _serial = LIFECYCLE.lock().unwrap_or_else(PoisonError::into_inner);
+    sdl::begin_shutdown();
+    let (contexts, legacy_ports) = match OWNER.get() {
+        Some(owner) => (owner.out2.shutdown(), owner.legacy.shutdown()),
+        None => (0, 0),
+    };
+    let report = ShutdownReport { contexts, legacy_ports, sdl: sdl::shutdown() };
+    eprintln!(
+        "[audio-native] shutdown: {} context(s), {} legacy port(s), {} stream(s) force-closed, SDL released {}",
+        report.contexts, report.legacy_ports, report.sdl.streams_destroyed, report.sdl.released
+    );
+    report
+}
+
+/// Start SDL audio again after [`shutdown`] (or up front). Idempotent. Owners reopen their
+/// streams on their next push; the title may call `sceAudioOut2Initialize` again.
+pub fn initialize() -> Result<(), String> {
+    let _serial = LIFECYCLE.lock().unwrap_or_else(PoisonError::into_inner);
+    sdl::initialize()
 }
 
 /// Log the first call of an import, so a boot log shows which of them the title reached.

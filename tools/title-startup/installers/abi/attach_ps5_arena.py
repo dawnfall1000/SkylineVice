@@ -27,6 +27,7 @@ from installers.abi import attach_ps5_return_words as return_words
 from installers.ui import attach_ps5_bink_frames as bink_frames
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
 from installers.stream.attach_ps5_native_ampr import EXPORTS as NATIVE_AMPR, install_native_ampr
+from installers.av.attach_ps5_native_audio import EXPORTS as NATIVE_AUDIO, install_native_audio
 from installers.prim.attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
 from installers.sched.attach_ps5_row180_default_buffer import EXPORTS as ROW180_DEFAULT_BUFFER, install_row180_default_buffer
 from installers.sched.attach_ps5_row180_arena_consumers import EXPORTS as ROW180_ARENA_CONSUMERS, install_row180_arena_consumers
@@ -733,6 +734,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + RENDER_STATE_IMPORTS  # te3ff AGC PLT entries on the native thread render state (bounds, SetShRegisterRangeDirect, guard); append only
         + WORLD_MATERIAL  # te3ff native material binding; append only
         + WORLD_ITEMS  # te3ff native geometry item readers; append only
+        + NATIVE_AUDIO  # native SDL3 device output; all AudioOut/AudioOut2 PLTs together
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4147,6 +4149,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # r152: the title's libSceAmpr and libkernel APR-execution imports go to the native
     # provider (sv_stream_bridge::ampr_provider). The PLT entries are their only callers.
     install_native_ampr(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_native_audio(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     # The ordered UI renderer has an actual viewport descriptor and no legacy
     # GPU context. Keep the CPU clipping setup and its later stock predicates.

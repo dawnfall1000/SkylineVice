@@ -19,9 +19,12 @@
 #include "common/emulatorConfig.h"
 #include "common/file.h"
 #include "common/logging/log.h"
+#include "common/stringUtils.h"
 #include "common/virtualMemory.h"
 #include "kernel/fileSystem.h"
 #include "kernel/memory.h"
+#include "kernel/pthread.h"
+#include "libs/errno.h"
 #include "loader/elf.h"
 #include "loader/runtimeLinker.h"
 #include "loader/symbolDatabase.h"
@@ -37,7 +40,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -98,6 +103,31 @@ struct Plan {
 using NativeUserForPort = int32_t (*)(int32_t);
 std::atomic<NativeUserForPort> g_native_user_for_port {nullptr};
 
+#if defined(_WIN32)
+using NativeAudioInitialize = KYTY_MS_ABI int32_t (*)();
+using NativeAudioShutdown = KYTY_MS_ABI void (*)();
+std::atomic<NativeAudioShutdown> g_native_audio_shutdown {nullptr};
+
+using AudioWorkerBody = KYTY_MS_ABI void (*)(void*);
+struct AudioWorkerJob {
+	AudioWorkerBody body;
+	void* arg;
+};
+
+void* KYTY_SYSV_ABI RunAudioWorker(void* opaque) {
+	std::unique_ptr<AudioWorkerJob> job(static_cast<AudioWorkerJob*>(opaque));
+	const auto [body, arg] = *job;
+	job.reset();
+	body(arg);
+	return nullptr;
+}
+
+void* KYTY_SYSV_ABI RunAudioShutdown(void* opaque) {
+	(*static_cast<NativeAudioShutdown*>(opaque))();
+	return nullptr;
+}
+#endif
+
 std::atomic<uint64_t>  g_pe_base {0};
 std::atomic<uint64_t>  g_image_end {0};
 std::atomic<uint32_t>  g_tcb_gs_offset {0};
@@ -113,6 +143,86 @@ uint64_t Fnv1a64(const uint8_t* data, size_t size, uint64_t h = 0xCBF29CE4842223
 void Report(const std::string& text) {
 	Log::WriteToConsoleAndLog("SkylineVice: " + text + "\n");
 }
+
+#if defined(_WIN32)
+// Keep in sync with EXPORTS in installers/av/attach_ps5_native_audio.py.
+constexpr std::string_view kNativeAudioExports[] = {
+    "skylinevice_native_audio_out_open",
+    "skylinevice_native_audio_out_output",
+    "skylinevice_native_audio_out_close",
+    "skylinevice_native_audio_out_set_volume",
+    "skylinevice_native_audio_out_set_mix_level_pad_speaker",
+    "skylinevice_native_audio_out2_port_create",
+    "skylinevice_native_audio_out2_port_get_state",
+    "skylinevice_native_audio_out2_port_set_attributes",
+    "skylinevice_native_audio_out2_initialize",
+    "skylinevice_native_audio_out2_context_reset_param",
+    "skylinevice_native_audio_out2_context_query_memory",
+    "skylinevice_native_audio_out2_context_create",
+    "skylinevice_native_audio_out2_context_set_attributes",
+    "skylinevice_native_audio_out2_user_create",
+    "skylinevice_native_audio_out2_set_3d_latency",
+    "skylinevice_native_audio_out2_get_speaker_array_memory_size",
+    "skylinevice_native_audio_out2_speaker_array_create",
+    "skylinevice_native_audio_out2_user_destroy",
+    "skylinevice_native_audio_out2_context_destroy",
+    "skylinevice_native_audio_out2_speaker_array_destroy",
+    "skylinevice_native_audio_out2_context_advance",
+    "skylinevice_native_audio_out2_context_push",
+    "skylinevice_native_audio_out2_get_speaker_info",
+    "skylinevice_native_audio_out2_port_destroy",
+    "skylinevice_native_ajm_module_register",
+    "skylinevice_native_ajm_module_unregister",
+    "skylinevice_native_ajm_instance_create",
+    "skylinevice_native_ajm_instance_destroy",
+    "skylinevice_native_ajm_batch_job_decode",
+    "skylinevice_native_ajm_batch_job_initialize",
+    "skylinevice_native_ajm_batch_job_clear_context",
+    "skylinevice_native_ajm_batch_job_decode_split",
+    "skylinevice_native_ajm_batch_initialize",
+    "skylinevice_native_ajm_batch_start",
+    "skylinevice_native_ajm_batch_wait",
+    "skylinevice_native_ajm_initialize",
+    "skylinevice_native_ajm_finalize",
+    "skylinevice_native_acm_fft",
+    "skylinevice_native_acm_context_create",
+    "skylinevice_native_acm_context_destroy",
+    "skylinevice_native_acm_batch_wait",
+    "skylinevice_native_acm_batch_start_buffers",
+    "skylinevice_native_acm_conv_reverb_shared_input",
+    "skylinevice_native_avplayer_init_ex",
+    "skylinevice_native_avplayer_post_init",
+    "skylinevice_native_avplayer_stream_count",
+    "skylinevice_native_avplayer_get_stream_info",
+    "skylinevice_native_avplayer_enable_stream",
+    "skylinevice_native_avplayer_start",
+    "skylinevice_native_avplayer_stop",
+    "skylinevice_native_avplayer_close",
+    "skylinevice_native_avplayer_get_audio_data",
+    "skylinevice_native_avplayer_add_source",
+    "skylinevice_native_avplayer_is_active",
+    "skylinevice_native_avplayer_jump_to_time",
+    "skylinevice_native_avplayer_get_video_data_ex",
+    "skylinevice_native_avplayer_pause",
+    "skylinevice_native_avplayer_resume",
+    "skylinevice_native_voice_delete_port",
+    "skylinevice_native_voice_start",
+    "skylinevice_native_voice_get_bit_rate",
+};
+static_assert(std::size(kNativeAudioExports) == 61);
+
+bool CheckNativeAudioImports(const Plan& plan) {
+	for (const auto name: kNativeAudioExports) {
+		if (std::none_of(plan.imports.begin(), plan.imports.end(),
+		                 [name](const Import& imp) { return imp.name == name; })) {
+			Report(fmt::format("plan lacks native title audio import {}; regenerate the attach plan "
+			                   "(no Kyty HLE audio fallback)", name));
+			return false;
+		}
+	}
+	return true;
+}
+#endif
 
 const char* Env(const char* name) {
 	const char* value = std::getenv(name);
@@ -763,7 +873,8 @@ uint64_t MainProgramMapSize(uint64_t reserved_end) {
 bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint32_t tcb_gs_offset) {
 	const auto* plan = LoadedPlan();
 	if (plan == nullptr) {
-		return true; // inactive: stock Kyty
+		Report("no attach plan: title audio is unavailable (Kyty audio HLE is disabled)");
+		return true;
 	}
 #if !defined(_WIN32)
 	Report("the arena DLL attachment is Windows-only");
@@ -781,6 +892,9 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 	if (identity != plan->identity) {
 		Report(fmt::format("ELF identity {:016x} != plan {:016x}; load the retail ELF the plan was exported from",
 		                   identity, plan->identity));
+		return false;
+	}
+	if (!CheckNativeAudioImports(*plan)) {
 		return false;
 	}
 	if (program->instruction_trampoline_size != 0) {
@@ -856,6 +970,14 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 	    LoadLibraryExW(dll.c_str(), nullptr, std::filesystem::path(dll).is_absolute() ? LOAD_WITH_ALTERED_SEARCH_PATH : 0);
 	if (arena == nullptr) {
 		Report(fmt::format("LoadLibrary({}) failed: {}", std::filesystem::path(dll).string(), GetLastError()));
+		return false;
+	}
+	const auto audio_initialize = reinterpret_cast<NativeAudioInitialize>(
+	    GetProcAddress(arena, "skylinevice_native_audio_initialize"));
+	const auto audio_shutdown = reinterpret_cast<NativeAudioShutdown>(
+	    GetProcAddress(arena, "skylinevice_native_audio_shutdown"));
+	if (audio_initialize == nullptr || audio_shutdown == nullptr) {
+		Report("arena native audio lifecycle exports missing; refusing to attach");
 		return false;
 	}
 	const auto            span = SpanOf(arena);
@@ -976,8 +1098,49 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 		std::fflush(nullptr);
 		std::_Exit(bad == 0 ? 0 : 1);
 	}
+	// The image is attached and the loader lock is no longer held. No guest code has run.
+	const auto audio_result = audio_initialize();
+	if (audio_result != 0) {
+		Report(fmt::format("arena native audio initialization failed ({}); refusing to run the title",
+		                   audio_result));
+		return false;
+	}
+	g_native_audio_shutdown.store(audio_shutdown);
 	g_native_user_for_port.store(native_user_for_port);
 	return true;
+#endif
+}
+
+void ShutdownNativeAudio() {
+#if defined(_WIN32)
+	if (auto shutdown = g_native_audio_shutdown.exchange(nullptr); shutdown != nullptr) {
+		using namespace Libs::LibKernel;
+		if (PthreadSelfOrNull() != nullptr) {
+			shutdown();
+			return;
+		}
+		// AvPlayer frees title-owned frames here. Those allocators require guest TLS;
+		// KytyClose itself normally runs on the host main thread.
+		PthreadAttr attr = nullptr;
+		Pthread thread = nullptr;
+		int result = PthreadAttrInit(&attr);
+		if (result == 0) {
+			// Nonzero affinity avoids PthreadCreate inheriting from an absent guest parent.
+			result = PthreadAttrSetaffinity(&attr, 1);
+		}
+		if (result == 0) {
+			result = PthreadCreate(&thread, &attr, RunAudioShutdown, &shutdown, "SvAudioShutdown");
+		}
+		if (attr != nullptr) {
+			PthreadAttrDestroy(&attr);
+		}
+		if (result == 0) {
+			result = PthreadJoin(thread, nullptr);
+		}
+		if (result != 0) {
+			Report(fmt::format("native audio normal shutdown failed: {}", result));
+		}
+	}
 #endif
 }
 
@@ -989,6 +1152,61 @@ bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint
 #define SV_KYTY_EXPORT extern "C" __declspec(dllexport)
 #else
 #define SV_KYTY_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+#if defined(_WIN32)
+SV_KYTY_EXPORT int KYTY_MS_ABI skylinevice_kyty_audio_spawn(SkylineVice::Kyty::AudioWorkerBody body,
+                                                           void* arg, void** out) {
+	using namespace Libs::LibKernel;
+	using namespace SkylineVice::Kyty;
+	if (out == nullptr) {
+		return KERNEL_ERROR_EINVAL;
+	}
+	*out = nullptr;
+	if (body == nullptr || PthreadSelfOrNull() == nullptr) {
+		return KERNEL_ERROR_EINVAL;
+	}
+	auto job = std::unique_ptr<AudioWorkerJob>(new (std::nothrow) AudioWorkerJob {body, arg});
+	if (job == nullptr) {
+		return KERNEL_ERROR_ENOMEM;
+	}
+	// The callback can finish before PthreadCreate returns. A failed create starts no worker.
+	auto* transfer = job.release();
+	Pthread thread = nullptr;
+	const int result = PthreadCreate(&thread, nullptr, RunAudioWorker, transfer, "SvAudio");
+	if (result != 0) {
+		job.reset(transfer); // Reclaim the adapter, not the caller's opaque job.
+		return result;
+	}
+	*out = thread;
+	return 0;
+}
+
+SV_KYTY_EXPORT int KYTY_MS_ABI skylinevice_kyty_audio_join(void* thread) {
+	return Libs::LibKernel::PthreadJoin(static_cast<Libs::LibKernel::Pthread>(thread), nullptr);
+}
+
+// Resolves only; the caller opens the file. A size probe or short buffer does not write.
+SV_KYTY_EXPORT size_t KYTY_MS_ABI skylinevice_kyty_audio_resolve(const char* path, char* output,
+                                                               size_t capacity) {
+	if (path == nullptr || *path == '\0') {
+		return 0;
+	}
+	try {
+		const auto resolved = Libs::LibKernel::FileSystem::GetRealFilename(path);
+		if (resolved.empty()) {
+			return 0;
+		}
+		const auto utf8 = Common::PathToString(resolved);
+		const size_t required = utf8.size() + 1;
+		if (output != nullptr && capacity >= required) {
+			std::memcpy(output, utf8.c_str(), required);
+		}
+		return required;
+	} catch (...) {
+		return 0; // Do not unwind a path-conversion failure over the arena ABI.
+	}
+}
 #endif
 
 // Title layout for debuggers (tools/title-startup/ps5-survey.js kytyImage()): magic "SVKT",

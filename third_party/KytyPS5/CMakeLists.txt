@@ -524,8 +524,11 @@ add_executable(trophy_system_tests EXCLUDE_FROM_ALL
 target_link_libraries(trophy_system_tests common Vulkan::Headers)
 target_include_directories(trophy_system_tests PRIVATE ${inc_headers})
 
+add_kyty_full_emulator_test(audio_propagation_tests
+	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioPropagationTests.cpp")
+
 add_executable(avplayer_file_tests EXCLUDE_FROM_ALL
-	"${KYTY_TESTS_DIR}/AvPlayerFileTests.cpp"
+	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AvPlayerFileTests.cpp"
 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
 )
 target_link_libraries(avplayer_file_tests common FFmpeg::ffmpeg ZArchive::zarchive)
@@ -624,33 +627,33 @@ target_link_libraries(shader_structurize_tests common kyty_test_gtest)
 target_include_directories(shader_structurize_tests PRIVATE ${inc_headers})
 
 add_executable(audio_out2_port_tests EXCLUDE_FROM_ALL
-	"${KYTY_TESTS_DIR}/AudioOut2PortTests.cpp"
+	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioOut2PortTests.cpp"
 	"${KYTY_SOURCE_DIR}/libs/libAudio2.cpp"
 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
 )
 target_link_libraries(audio_out2_port_tests common fmt::fmt kyty_spatial_audio)
 target_include_directories(audio_out2_port_tests PRIVATE ${inc_headers})
 
-add_executable(audio_out_timing_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/AudioOutTimingTests.cpp")
+add_executable(audio_out_timing_tests EXCLUDE_FROM_ALL "${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioOutTimingTests.cpp")
 target_link_libraries(audio_out_timing_tests common fmt::fmt SDL3::SDL3-static kyty_spatial_audio)
 target_include_directories(audio_out_timing_tests PRIVATE ${inc_headers})
 
 add_executable(ngs2_sampler_tests EXCLUDE_FROM_ALL
-	"${KYTY_TESTS_DIR}/Ngs2SamplerTests.cpp"
+	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/Ngs2SamplerTests.cpp"
 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
 )
 target_link_libraries(ngs2_sampler_tests common fmt::fmt LibAtrac9)
 target_include_directories(ngs2_sampler_tests PRIVATE ${inc_headers})
 
 add_executable(ajm_resample_tests EXCLUDE_FROM_ALL
-	"${KYTY_TESTS_DIR}/AjmResampleTests.cpp"
+	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AjmResampleTests.cpp"
 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
 )
 target_link_libraries(ajm_resample_tests common fmt::fmt FFmpeg::ffmpeg LibAtrac9 opus)
 target_include_directories(ajm_resample_tests PRIVATE ${inc_headers})
 
 add_executable(pad_haptics_tests EXCLUDE_FROM_ALL
-	"${KYTY_TESTS_DIR}/PadHapticsTests.cpp"
+	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/PadHapticsTests.cpp"
 )
 target_link_libraries(pad_haptics_tests common fmt::fmt SDL3::SDL3-static opus kyty_spatial_audio)
 target_include_directories(pad_haptics_tests PRIVATE ${inc_headers})
@@ -712,7 +715,7 @@ target_link_libraries(rtc_tests common kyty_test_gtest)
 target_include_directories(rtc_tests PRIVATE ${inc_headers})
 
 add_executable(voice_tests EXCLUDE_FROM_ALL
-	"${KYTY_TESTS_DIR}/VoiceTests.cpp"
+	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/VoiceTests.cpp"
 	"${KYTY_SOURCE_DIR}/libs/libVoice.cpp"
 	"${KYTY_SOURCE_DIR}/loader/symbolDatabase.cpp"
 	"${KYTY_SOURCE_DIR}/loader/timer.cpp")

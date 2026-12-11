@@ -18,7 +18,6 @@
 #include "kernel/pthread.h"
 #include "kytyGitVersion.h"
 #include "libs/agc.h"
-#include "libs/audio.h"
 #include "libs/controller.h"
 #include "libs/libs.h"
 #include "libs/network.h"
@@ -61,6 +60,9 @@ static void PrintSystemInfo() {
 static void KytyClose() {
 	auto* rt = Common::Singleton<Loader::RuntimeLinker>::Instance();
 
+#if defined(SKYLINEVICE_KYTY_BRIDGE)
+	SkylineVice::Kyty::ShutdownNativeAudio();
+#endif
 	rt->Clear();
 
 	LOGF("done!\n");
@@ -113,7 +115,6 @@ static void Init(const Config::ConfigOptions& cfg, const std::filesystem::path& 
 	subsystems.Initialize<Libs::LibKernel::Memory::Lifecycle>();
 	subsystems.Initialize<Libs::LibKernel::FileSystem::Lifecycle>();
 	subsystems.Initialize<Libs::Controller::Lifecycle>();
-	subsystems.Initialize<Libs::Audio::Lifecycle>();
 	subsystems.Initialize<Libs::Graphics::Lifecycle>();
 }
 

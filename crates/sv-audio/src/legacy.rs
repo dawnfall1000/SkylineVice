@@ -5,7 +5,7 @@
 //! own rate and SDL resamples; `sceAudioOutOutput` blocks like an AudioOut2 push, and a null
 //! pointer waits until what was queued has played.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::abi::{OK, out};
 use crate::backend::{Backend, Sink, SinkKind, SinkSpec};
@@ -163,6 +163,20 @@ impl AudioOut {
             }
             None => out::INVALID_PORT,
         }
+    }
+
+    /// Close every port, as the host's clean shutdown does before SDL audio is released. Each
+    /// port's output lock is taken once, so an output in flight (including its pacing wait)
+    /// finishes first. Returns the number of ports closed.
+    pub fn shutdown(&self) -> usize {
+        let ports: Vec<Arc<Port>> = {
+            let mut table = self.ports.lock().unwrap_or_else(PoisonError::into_inner);
+            table.iter_mut().filter_map(Option::take).collect()
+        };
+        for port in &ports {
+            drop(port.io.lock());
+        }
+        ports.len()
     }
 
     /// Bytes one `sceAudioOutOutput` reads from the title, for the caller that reads guest
@@ -443,6 +457,22 @@ mod tests {
         }
         assert!(!backend.rumble.lock().unwrap().is_empty());
         assert!(backend.clock.now_nanos().abs_diff(8 * 5_333_333) < 1_000);
+    }
+
+    #[test]
+    fn shutdown_closes_every_port_and_releases_its_stream() {
+        let backend = FakeBackend::new(OutputType::Tv, false);
+        let (audio, ..) = owner(&backend);
+        let main = audio.open(0, TYPE_MAIN, 0, 256, 48_000, 1);
+        let pad = audio.open(0, TYPE_PADSPK, 0, 256, 48_000, 3);
+        assert_eq!(audio.output(main, Some(&vec![0; 256 * 4])), 256);
+        assert_eq!(audio.shutdown(), 2);
+        assert!(backend.sinks.lock().unwrap().iter().all(|sink| Arc::strong_count(sink) == 1));
+        assert_eq!(audio.output(main, None), out::INVALID_PORT);
+        assert_eq!(audio.close(pad), out::INVALID_PORT);
+        assert_eq!(audio.shutdown(), 0);
+        // Ports open again afterwards from the first handle.
+        assert_eq!(audio.open(0, TYPE_MAIN, 0, 256, 48_000, 1), 1);
     }
 
     #[test]

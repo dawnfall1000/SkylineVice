@@ -25,6 +25,10 @@ pub(crate) use sv_prim::startup_prim_agcdirect;
 mod sv_av_facade;
 #[path = "av/sv_audio_facade.rs"]
 mod sv_audio_facade;
+#[path = "av/sv_audio_services.rs"]
+mod sv_audio_services;
+#[path = "av/sv_audio_lifecycle.rs"]
+mod sv_audio_lifecycle;
 pub(crate) use sv_av::display;
 // Remap C entries (`sv_input_remap_*`); linking the module keeps them in the DLL's export table.
 pub use sv_input_remap::ffi as sv_input_remap_ffi;

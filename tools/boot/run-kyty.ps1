@@ -53,6 +53,8 @@ param(
     [string]$Kyty = 'target/kyty/build/kyty_emulator.exe',
     [string]$Plan = '',
     [string]$Arena = 'target/wk-r57/release/skylinevice_arena.dll',
+    # FFmpeg 7.x shared DLL directory for native AvPlayer; alternatively SV_FFMPEG_DIR.
+    [string]$Ffmpeg = '',
     [string]$Elf = '',
     [string]$Dump = '',
     # Game package mounted in place as /app0 (alternative to -Dump).
@@ -160,6 +162,13 @@ if ($Stock) {
     }
     # The arena DLL loads its title symbols from here; without it every sym! lookup refuses.
     $env:SKYLINEVICE_RUNTIME_SYMBOLS = $symbolSidecar
+    # Fail before title startup, not at the first movie, if native codecs were not staged.
+    if (-not $DryRun) {
+        $codecDir = Join-Path (Split-Path $Arena) 'audio-codecs'
+        $codecSource = if ($Ffmpeg) { Repo $Ffmpeg } elseif ($env:SV_FFMPEG_DIR) { $env:SV_FFMPEG_DIR } else { $codecDir }
+        & (Join-Path $PSScriptRoot '../kyty/stage-native-audio.ps1') -Source $codecSource -Destination $codecDir
+        $env:SV_FFMPEG_DIR = $codecDir
+    }
 }
 foreach ($prx in 'libc.prx', 'libSceNpCppWebApi.prx') {
     $item = Get-SkylineViceDumpItem $Dump "sce_module/$prx"

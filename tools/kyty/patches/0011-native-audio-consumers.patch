@@ -1,0 +1,550 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d6b1a309..a0f2e01d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -524,8 +524,11 @@ add_executable(trophy_system_tests EXCLUDE_FROM_ALL
+ target_link_libraries(trophy_system_tests common Vulkan::Headers)
+ target_include_directories(trophy_system_tests PRIVATE ${inc_headers})
+ 
++add_kyty_full_emulator_test(audio_propagation_tests
++	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioPropagationTests.cpp")
++
+ add_executable(avplayer_file_tests EXCLUDE_FROM_ALL
+-	"${KYTY_TESTS_DIR}/AvPlayerFileTests.cpp"
++	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AvPlayerFileTests.cpp"
+ 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
+ )
+ target_link_libraries(avplayer_file_tests common FFmpeg::ffmpeg ZArchive::zarchive)
+@@ -624,33 +627,33 @@ target_link_libraries(shader_structurize_tests common kyty_test_gtest)
+ target_include_directories(shader_structurize_tests PRIVATE ${inc_headers})
+ 
+ add_executable(audio_out2_port_tests EXCLUDE_FROM_ALL
+-	"${KYTY_TESTS_DIR}/AudioOut2PortTests.cpp"
++	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioOut2PortTests.cpp"
+ 	"${KYTY_SOURCE_DIR}/libs/libAudio2.cpp"
+ 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
+ )
+ target_link_libraries(audio_out2_port_tests common fmt::fmt kyty_spatial_audio)
+ target_include_directories(audio_out2_port_tests PRIVATE ${inc_headers})
+ 
+-add_executable(audio_out_timing_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/AudioOutTimingTests.cpp")
++add_executable(audio_out_timing_tests EXCLUDE_FROM_ALL "${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AudioOutTimingTests.cpp")
+ target_link_libraries(audio_out_timing_tests common fmt::fmt SDL3::SDL3-static kyty_spatial_audio)
+ target_include_directories(audio_out_timing_tests PRIVATE ${inc_headers})
+ 
+ add_executable(ngs2_sampler_tests EXCLUDE_FROM_ALL
+-	"${KYTY_TESTS_DIR}/Ngs2SamplerTests.cpp"
++	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/Ngs2SamplerTests.cpp"
+ 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
+ )
+ target_link_libraries(ngs2_sampler_tests common fmt::fmt LibAtrac9)
+ target_include_directories(ngs2_sampler_tests PRIVATE ${inc_headers})
+ 
+ add_executable(ajm_resample_tests EXCLUDE_FROM_ALL
+-	"${KYTY_TESTS_DIR}/AjmResampleTests.cpp"
++	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/AjmResampleTests.cpp"
+ 	"${KYTY_SOURCE_DIR}/loader/timer.cpp"
+ )
+ target_link_libraries(ajm_resample_tests common fmt::fmt FFmpeg::ffmpeg LibAtrac9 opus)
+ target_include_directories(ajm_resample_tests PRIVATE ${inc_headers})
+ 
+ add_executable(pad_haptics_tests EXCLUDE_FROM_ALL
+-	"${KYTY_TESTS_DIR}/PadHapticsTests.cpp"
++	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/PadHapticsTests.cpp"
+ )
+ target_link_libraries(pad_haptics_tests common fmt::fmt SDL3::SDL3-static opus kyty_spatial_audio)
+ target_include_directories(pad_haptics_tests PRIVATE ${inc_headers})
+@@ -712,7 +715,7 @@ target_link_libraries(rtc_tests common kyty_test_gtest)
+ target_include_directories(rtc_tests PRIVATE ${inc_headers})
+ 
+ add_executable(voice_tests EXCLUDE_FROM_ALL
+-	"${KYTY_TESTS_DIR}/VoiceTests.cpp"
++	"${KYTY_SOURCE_DIR}/libs/retired_audio_tests/VoiceTests.cpp"
+ 	"${KYTY_SOURCE_DIR}/libs/libVoice.cpp"
+ 	"${KYTY_SOURCE_DIR}/loader/symbolDatabase.cpp"
+ 	"${KYTY_SOURCE_DIR}/loader/timer.cpp")
+diff --git a/src/emulator.cpp b/src/emulator.cpp
+index c7dd5d96..e66e577d 100644
+--- a/src/emulator.cpp
++++ b/src/emulator.cpp
+@@ -18,7 +18,6 @@
+ #include "kernel/pthread.h"
+ #include "kytyGitVersion.h"
+ #include "libs/agc.h"
+-#include "libs/audio.h"
+ #include "libs/controller.h"
+ #include "libs/libs.h"
+ #include "libs/network.h"
+@@ -61,6 +60,9 @@ static void PrintSystemInfo() {
+ static void KytyClose() {
+ 	auto* rt = Common::Singleton<Loader::RuntimeLinker>::Instance();
+ 
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	SkylineVice::Kyty::ShutdownNativeAudio();
++#endif
+ 	rt->Clear();
+ 
+ 	LOGF("done!\n");
+@@ -113,7 +115,6 @@ static void Init(const Config::ConfigOptions& cfg, const std::filesystem::path&
+ 	subsystems.Initialize<Libs::LibKernel::Memory::Lifecycle>();
+ 	subsystems.Initialize<Libs::LibKernel::FileSystem::Lifecycle>();
+ 	subsystems.Initialize<Libs::Controller::Lifecycle>();
+-	subsystems.Initialize<Libs::Audio::Lifecycle>();
+ 	subsystems.Initialize<Libs::Graphics::Lifecycle>();
+ }
+ 
+diff --git a/src/launcher/src/titleSound.cpp b/src/launcher/src/titleSound.cpp
+index 57ab071f..4fad4727 100644
+--- a/src/launcher/src/titleSound.cpp
++++ b/src/launcher/src/titleSound.cpp
+@@ -1,46 +1,240 @@
+ #include "titleSound.h"
+ 
+ #include "gameContent.h"
+-#include "libs/ajm/atrac9_decoder.h"
+ 
+ #include <QDebug>
+ #include <QtConcurrentRun>
+ 
+ #include <SDL3/SDL.h>
+-#include <array>
++#include <algorithm>
++#include <cerrno>
++#include <cstdint>
++#include <cstring>
++#include <memory>
++
++extern "C" {
++#include <libavcodec/avcodec.h>
++#include <libavformat/avformat.h>
++#include <libavutil/channel_layout.h>
++#include <libavutil/error.h>
++#include <libavutil/mem.h>
++#include <libavutil/samplefmt.h>
++#include <libswresample/swresample.h>
++}
++
++namespace {
++
++struct MemoryReader {
++	const uint8_t* data = nullptr;
++	int64_t        size = 0;
++	int64_t        pos  = 0;
++};
++
++int ReadMemory(void* opaque, uint8_t* buf, int buf_size) {
++	auto*         reader = static_cast<MemoryReader*>(opaque);
++	const int64_t left   = reader->size - reader->pos;
++	if (left <= 0) {
++		return AVERROR_EOF;
++	}
++	const auto count = static_cast<int>(std::min<int64_t>(left, buf_size));
++	std::memcpy(buf, reader->data + reader->pos, static_cast<size_t>(count));
++	reader->pos += count;
++	return count;
++}
++
++int64_t SeekMemory(void* opaque, int64_t offset, int whence) {
++	auto* reader = static_cast<MemoryReader*>(opaque);
++	if ((whence & AVSEEK_SIZE) != 0) {
++		return reader->size;
++	}
++	int64_t target = 0;
++	switch (whence & ~AVSEEK_FORCE) {
++		case SEEK_SET: target = offset; break;
++		case SEEK_CUR: target = reader->pos + offset; break;
++		case SEEK_END: target = reader->size + offset; break;
++		default: return AVERROR(EINVAL);
++	}
++	if (target < 0 || target > reader->size) {
++		return AVERROR(EINVAL);
++	}
++	reader->pos = target;
++	return target;
++}
++
++struct AvioDeleter {
++	void operator()(AVIOContext* io) const {
++		if (io != nullptr) {
++			av_freep(&io->buffer);
++			avio_context_free(&io);
++		}
++	}
++};
++struct FormatDeleter {
++	void operator()(AVFormatContext* c) const { avformat_close_input(&c); }
++};
++struct CodecDeleter {
++	void operator()(AVCodecContext* c) const { avcodec_free_context(&c); }
++};
++struct PacketDeleter {
++	void operator()(AVPacket* p) const { av_packet_free(&p); }
++};
++struct FrameDeleter {
++	void operator()(AVFrame* f) const { av_frame_free(&f); }
++};
++struct SwrDeleter {
++	void operator()(SwrContext* s) const { swr_free(&s); }
++};
++
++} // namespace
+ 
+ TitleSound::Sound TitleSound::Decode(const QByteArray& data, const QPromise<Sound>& promise) {
+-	using namespace Libs::Audio::Ajm;
+-	AjmAt9Decoder                decoder(0, 0, AjmSampleEncoding::Float,
+-	                                     AJM_INSTANCE_FLAG_DEC_AT9_PARSE_RIFF_HEADER);
+-	AjmGaplessState              gapless;
+-	std::array<float, 16 * 1024> batch;
+-	Sound                        sound;
+-	size_t                       offset = 0;
+-	while (offset < static_cast<size_t>(data.size()) && !gapless.IsEnd()) {
+-		if (promise.isCanceled()) {
+-			return {};
++	constexpr size_t MaxSamples = (128u << 20u) / sizeof(float);
++	constexpr int    IoBufSize  = 32 * 1024;
++
++	MemoryReader reader {reinterpret_cast<const uint8_t*>(data.constData()), data.size(), 0};
++
++	// Declared in destruction-safe order: the format context is closed before the custom AVIO.
++	std::unique_ptr<AVIOContext, AvioDeleter>       io;
++	std::unique_ptr<AVFormatContext, FormatDeleter> format;
++	std::unique_ptr<AVCodecContext, CodecDeleter>   codec;
++	std::unique_ptr<SwrContext, SwrDeleter>         swr;
++	std::unique_ptr<AVPacket, PacketDeleter>        packet(av_packet_alloc());
++	std::unique_ptr<AVFrame, FrameDeleter>          frame(av_frame_alloc());
++	std::unique_ptr<AVFrame, FrameDeleter>          converted(av_frame_alloc());
++	if (!packet || !frame || !converted) {
++		return {};
++	}
++
++	auto* io_buffer = static_cast<uint8_t*>(av_malloc(IoBufSize));
++	if (io_buffer == nullptr) {
++		return {};
++	}
++	io.reset(avio_alloc_context(io_buffer, IoBufSize, 0, &reader, ReadMemory, nullptr,
++	                            SeekMemory));
++	if (!io) {
++		av_free(io_buffer);
++		return {};
++	}
++
++	AVFormatContext* raw_format = avformat_alloc_context();
++	if (raw_format == nullptr) {
++		return {};
++	}
++	raw_format->pb     = io.get();
++	raw_format->flags |= AVFMT_FLAG_CUSTOM_IO;
++	if (avformat_open_input(&raw_format, nullptr, nullptr, nullptr) < 0) {
++		return {}; // raw_format is freed by FFmpeg on failure
++	}
++	format.reset(raw_format);
++	if (avformat_find_stream_info(format.get(), nullptr) < 0) {
++		return {};
++	}
++	const int stream_index =
++	    av_find_best_stream(format.get(), AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
++	if (stream_index < 0) {
++		return {};
++	}
++	const AVCodecParameters* params  = format->streams[stream_index]->codecpar;
++	const AVCodec*           decoder = avcodec_find_decoder(params->codec_id);
++	if (decoder == nullptr) {
++		return {};
++	}
++	codec.reset(avcodec_alloc_context3(decoder));
++	if (!codec || avcodec_parameters_to_context(codec.get(), params) < 0 ||
++	    avcodec_open2(codec.get(), decoder, nullptr) < 0) {
++		return {};
++	}
++
++	Sound sound;
++	bool  failed = false;
++
++	// Converts one decoded frame (or flushes with nullptr) to packed float32 and appends it.
++	auto append = [&](const AVFrame* in) -> bool {
++		if (in != nullptr && !swr) {
++			SwrContext* raw_swr = nullptr;
++			AVChannelLayout layout {};
++			if (av_channel_layout_copy(&layout, &in->ch_layout) < 0) {
++				return false;
++			}
++			const int r = swr_alloc_set_opts2(&raw_swr, &layout, AV_SAMPLE_FMT_FLT, in->sample_rate,
++			                                  &in->ch_layout,
++			                                  static_cast<AVSampleFormat>(in->format),
++			                                  in->sample_rate, 0, nullptr);
++			av_channel_layout_uninit(&layout);
++			swr.reset(raw_swr);
++			if (r < 0 || swr_init(swr.get()) < 0) {
++				return false;
++			}
++			sound.channels = in->ch_layout.nb_channels;
++			sound.rate     = in->sample_rate;
+ 		}
+-		const auto result = decoder.Decode(data.constData() + offset, data.size() - offset,
+-		                                   batch.data(), sizeof(batch), true, &gapless);
+-		if ((result.result != 0 && result.result != AJM_RESULT_NOT_ENOUGH_ROOM) ||
+-		    result.input_consumed == 0) {
+-			return {};
++		if (!swr) {
++			return true;
++		}
++		av_frame_unref(converted.get());
++		converted->format      = AV_SAMPLE_FMT_FLT;
++		converted->sample_rate = sound.rate;
++		if (av_channel_layout_copy(&converted->ch_layout, &codec->ch_layout) < 0 ||
++		    (in != nullptr && av_channel_layout_copy(&converted->ch_layout, &in->ch_layout) < 0)) {
++			return false;
++		}
++		if (swr_convert_frame(swr.get(), converted.get(), in) < 0) {
++			return false;
++		}
++		if (converted->nb_samples <= 0) {
++			return true;
+ 		}
+-		const auto       samples    = result.output_written / sizeof(float);
+-		constexpr size_t MaxSamples = (128u << 20u) / sizeof(float);
++		const auto samples = static_cast<size_t>(converted->nb_samples) *
++		                     static_cast<size_t>(sound.channels);
+ 		if (samples > MaxSamples - sound.pcm.size()) {
++			return false;
++		}
++		const auto* pcm = reinterpret_cast<const float*>(converted->extended_data[0]);
++		sound.pcm.insert(sound.pcm.end(), pcm, pcm + samples);
++		return true;
++	};
++
++	auto drain = [&]() -> bool {
++		for (;;) {
++			const int r = avcodec_receive_frame(codec.get(), frame.get());
++			if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) {
++				return true;
++			}
++			if (r < 0) {
++				return false;
++			}
++			const bool ok = append(frame.get());
++			av_frame_unref(frame.get());
++			if (!ok) {
++				return false;
++			}
++		}
++	};
++
++	while (!failed) {
++		if (promise.isCanceled()) {
+ 			return {};
+ 		}
+-		sound.pcm.insert(sound.pcm.end(), batch.begin(), batch.begin() + samples);
+-		offset += result.input_consumed;
++		const int r = av_read_frame(format.get(), packet.get());
++		if (r < 0) {
++			break; // EOF or read error: flush what was decoded
++		}
++		if (packet->stream_index == stream_index) {
++			if (avcodec_send_packet(codec.get(), packet.get()) < 0 || !drain()) {
++				failed = true;
++			}
++		}
++		av_packet_unref(packet.get());
++	}
++	if (failed || promise.isCanceled()) {
++		return {};
++	}
++	if (avcodec_send_packet(codec.get(), nullptr) < 0 || !drain() || !append(nullptr)) {
++		return {};
+ 	}
+-	if (promise.isCanceled()) {
++	if (promise.isCanceled() || sound.pcm.empty() || sound.channels <= 0 || sound.rate <= 0) {
+ 		return {};
+ 	}
+-	const auto format = decoder.GetFormat();
+-	sound.channels    = static_cast<int>(format.channel_num);
+-	sound.rate        = static_cast<int>(format.sampling_frequency);
+ 	return sound;
+ }
+ 
+diff --git a/src/libs/controller.cpp b/src/libs/controller.cpp
+index 87fe5e1c..8198a86c 100644
+--- a/src/libs/controller.cpp
++++ b/src/libs/controller.cpp
+@@ -8,7 +8,6 @@
+ #include "common/stringUtils.h"
+ #include "common/threads.h"
+ #include "kernel/pthread.h"
+-#include "libs/dualSenseHaptics.h"
+ #include "libs/errno.h"
+ #include "libs/libs.h"
+ #include "libs/padData.h"
+@@ -477,7 +476,6 @@ void Shutdown() {
+ 
+ void EmergencyShutdown() {
+ 	Common::LockGuard lock(g_router_mutex);
+-	DualSenseHaptics::Shutdown();
+ 	std::vector<SDL_Gamepad*> pads;
+ 	for (const auto& [id, player]: g_pad_players) {
+ 		if (auto* pad = SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(id))) {
+@@ -879,12 +877,6 @@ void GameController::ApplyVibration() {
+ 	const auto scale       = duration != 0 ? GetSettingScale(Setting::VibrationIntensity) : 0.0f;
+ 	const auto large_motor = Scale(m_vibration[0], scale);
+ 	const auto small_motor = Scale(m_vibration[1], scale);
+-	// The DualSense haptics backend drives a single pad, so only player 1 uses it.
+-	if (m_player == 0 &&
+-	    DualSenseHaptics::SetVibration(m_active_id, large_motor, small_motor, duration)) {
+-		return;
+-	}
+-
+ 	if (m_active_id == HOST_INPUT_CONTROLLER_ID) {
+ 		return;
+ 	}
+@@ -1072,9 +1064,6 @@ static void RefreshPlayers() {
+ 	for (int player = 0; player < Config::MAX_PLAYERS; player++) {
+ 		const int previous = g_players[player]->GetActiveControllerId();
+ 		if (previous != active[player]) {
+-			if (player == 0) {
+-				(void)DualSenseHaptics::SetVibration(previous, 0, 0, 0);
+-			}
+ 			if (auto* pad = SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(previous))) {
+ 				StopHostPad(pad);
+ 			}
+diff --git a/src/libs/libs.cpp b/src/libs/libs.cpp
+index fc2b1bca..69dbcc5f 100644
+--- a/src/libs/libs.cpp
++++ b/src/libs/libs.cpp
+@@ -76,10 +76,6 @@ namespace LibRtc {
+ LIB_DEFINE(InitRtc_1);
+ } // namespace LibRtc
+ 
+-namespace LibVoice {
+-LIB_DEFINE(InitVoice_1);
+-} // namespace LibVoice
+-
+ namespace LibGen5 {
+ LIB_DEFINE(InitVideoOut_1);
+ namespace VrrStatus {
+@@ -88,7 +84,6 @@ LIB_DEFINE(InitVideoOutVrrStatus_1);
+ } // namespace LibGen5
+ 
+ LIB_DEFINE(InitAppContent_1);
+-LIB_DEFINE(InitAudio_1);
+ LIB_DEFINE(InitBluetoothHid_1);
+ LIB_DEFINE(InitConvertKeycode_1);
+ LIB_DEFINE(InitDbgAddressSanitizer_1);
+@@ -119,7 +114,7 @@ LIB_DEFINE(InitUserService_1);
+ LIB_DEFINE(InitWebBrowserDialog_1);
+ 
+ void InitAll(Loader::SymbolDatabase* s) {
+-	InitAudio_1(s);
++	// Title audio is provided by the SkylineVice attach plan, with no Kyty HLE fallback.
+ 	InitConvertKeycode_1(s);
+ 	LibAmpr::InitAmpr_1(s);
+ 	InitAppContent_1(s);
+@@ -167,7 +162,6 @@ void InitAll(Loader::SymbolDatabase* s) {
+ 	Vdecsw::InitVdecsw_1(s);
+ 	LibGen5::InitVideoOut_1(s);
+ 	LibGen5::VrrStatus::InitVideoOutVrrStatus_1(s);
+-	LibVoice::InitVoice_1(s);
+ 	InitWebBrowserDialog_1(s);
+ }
+ 
+diff --git a/tests/AjmResampleTests.cpp b/src/libs/retired_audio_tests/AjmResampleTests.cpp
+similarity index 100%
+rename from tests/AjmResampleTests.cpp
+rename to src/libs/retired_audio_tests/AjmResampleTests.cpp
+diff --git a/tests/AudioOut2PortTests.cpp b/src/libs/retired_audio_tests/AudioOut2PortTests.cpp
+similarity index 100%
+rename from tests/AudioOut2PortTests.cpp
+rename to src/libs/retired_audio_tests/AudioOut2PortTests.cpp
+diff --git a/tests/AudioOutTimingTests.cpp b/src/libs/retired_audio_tests/AudioOutTimingTests.cpp
+similarity index 100%
+rename from tests/AudioOutTimingTests.cpp
+rename to src/libs/retired_audio_tests/AudioOutTimingTests.cpp
+diff --git a/src/libs/retired_audio_tests/AudioPropagationTests.cpp b/src/libs/retired_audio_tests/AudioPropagationTests.cpp
+new file mode 100644
+index 00000000..ef55c833
+--- /dev/null
++++ b/src/libs/retired_audio_tests/AudioPropagationTests.cpp
+@@ -0,0 +1,27 @@
++#include "loader/symbolDatabase.h"
++
++#include <cstdio>
++#include <cstdlib>
++
++namespace Libs::LibAudioPropagation {
++void InitAudio_1_AudioPropagation(Loader::SymbolDatabase *symbols);
++}
++
++int main() {
++  Loader::SymbolDatabase symbols;
++  Libs::LibAudioPropagation::InitAudio_1_AudioPropagation(&symbols);
++  const auto* symbol = symbols.Find(
++      {"wkseM3LWPuc", "AudioPropagation", "AudioPropagation", Loader::SymbolType::Func});
++  if (symbol == nullptr) {
++    std::fprintf(stderr, "AudioPropagationTests: source destroy export does not resolve\n");
++    return EXIT_FAILURE;
++  }
++  const auto destroy =
++      reinterpret_cast<int32_t (KYTY_SYSV_ABI *)(uint64_t)>(symbol->vaddr);
++  if (destroy(1) != 0) {
++    std::fprintf(stderr, "AudioPropagationTests: source destroy rejected a source handle\n");
++    return EXIT_FAILURE;
++  }
++  std::puts("AudioPropagationTests: passed");
++  return EXIT_SUCCESS;
++}
+diff --git a/tests/AvPlayerFileTests.cpp b/src/libs/retired_audio_tests/AvPlayerFileTests.cpp
+similarity index 100%
+rename from tests/AvPlayerFileTests.cpp
+rename to src/libs/retired_audio_tests/AvPlayerFileTests.cpp
+diff --git a/tests/Ngs2SamplerTests.cpp b/src/libs/retired_audio_tests/Ngs2SamplerTests.cpp
+similarity index 100%
+rename from tests/Ngs2SamplerTests.cpp
+rename to src/libs/retired_audio_tests/Ngs2SamplerTests.cpp
+diff --git a/tests/PadHapticsTests.cpp b/src/libs/retired_audio_tests/PadHapticsTests.cpp
+similarity index 100%
+rename from tests/PadHapticsTests.cpp
+rename to src/libs/retired_audio_tests/PadHapticsTests.cpp
+diff --git a/tests/VoiceTests.cpp b/src/libs/retired_audio_tests/VoiceTests.cpp
+similarity index 100%
+rename from tests/VoiceTests.cpp
+rename to src/libs/retired_audio_tests/VoiceTests.cpp
+diff --git a/tests/KernelFileSystemTests.cpp b/tests/KernelFileSystemTests.cpp
+index edf8a6f0..abc4e96e 100644
+--- a/tests/KernelFileSystemTests.cpp
++++ b/tests/KernelFileSystemTests.cpp
+@@ -65,10 +65,6 @@ namespace Libs::LibAmpr {
+ void InitAmpr_1(Loader::SymbolDatabase *symbols);
+ }
+ 
+-namespace Libs::LibAudioPropagation {
+-void InitAudio_1_AudioPropagation(Loader::SymbolDatabase *symbols);
+-}
+-
+ namespace Libs::LibNet {
+ void InitNet_1_Net(Loader::SymbolDatabase *symbols);
+ }
+@@ -639,17 +635,6 @@ void TestSessionSignalingDescriptors() {
+         "terminate releases the library's descriptors");
+ }
+ 
+-void TestAudioPropagationSourceDestroyExport() {
+-  Loader::SymbolDatabase symbols;
+-  Libs::LibAudioPropagation::InitAudio_1_AudioPropagation(&symbols);
+-  const auto* symbol = symbols.Find(
+-      {"wkseM3LWPuc", "AudioPropagation", "AudioPropagation", Loader::SymbolType::Func});
+-  Check(symbol != nullptr, "AudioPropagation source destroy export resolves");
+-  const auto destroy =
+-      reinterpret_cast<int32_t (KYTY_SYSV_ABI *)(uint64_t)>(symbol->vaddr);
+-  Check(destroy(1) == 0, "AudioPropagation source destroy accepts a source handle");
+-}
+-
+ void TestSysmoduleReferences() {
+   Loader::SymbolDatabase symbols;
+   Libs::InitSysmodule_1(&symbols);
+@@ -3228,7 +3213,6 @@ int main(int argc, char** argv) {
+   CheckOpenFileCoherence(temporary.Path());
+   FileSystem::Initialize();
+   TestSysmoduleReferences();
+-  TestAudioPropagationSourceDestroyExport();
+   TestSystemServiceEntitlementEvents();
+   TestAddContent(temporary.Path());
+   TestRandomDevices();

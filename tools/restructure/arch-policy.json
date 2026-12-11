@@ -17,7 +17,8 @@
       "sv-quality",
       "sv-sched",
       "skylinevice-native-streaming",
-      "skylinevice-render-capture"
+      "skylinevice-render-capture",
+      "sv-audio"
     ],
     "sv-core": [],
     "sv-vkcore": [
@@ -92,6 +93,7 @@
       "sv-quality"
     ],
     "skylinevice-native-streaming": [],
-    "skylinevice-render-capture": []
+    "skylinevice-render-capture": [],
+    "sv-audio": []
   }
 }
