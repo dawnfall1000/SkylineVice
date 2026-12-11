@@ -9,7 +9,7 @@ pub(crate) struct ClassifierN1 {
     pub frame: FrameIdentity,
     pub(crate) identity: Arc<()>,
     numeric: RingSlice,
-    pub remap: RingSlice,
+    pub remap: Option<RingSlice>,
     pub count: RingSlice,
     /// Real unique resources, in native ordinal order, with normalized ranges.
     pub textures: Vec<Access>,
@@ -29,9 +29,9 @@ impl ClassifierN1 {
             .as_ref()
             .context("CS124 N1 needs the retained numeric publication")?;
         ensure!(
-            !texture0.is_empty()
-                && texture0.len() <= 384
-                && numeric.range == texture0.len() as u64 * 512,
+            texture0.len() <= 384
+                && if texture0.is_empty() { numeric.range >= 512 && numeric.range % 512 == 0 }
+                   else { numeric.range == texture0.len() as u64 * 512 },
             "CS124 numeric/remap namespace differs"
         );
         let mut textures: Vec<Access> = Vec::new();
@@ -102,7 +102,8 @@ impl ClassifierN1 {
         }
         let n = u32::try_from(textures.len())?;
         let bytes = stage_transform::cs124_n1::remap_bytes(&rows, n)?;
-        let remap = ring.write(&bytes, bytes.len() as u64)?;
+        let remap = if textures.is_empty() { None }
+            else { Some(ring.write(&bytes, bytes.len() as u64)?) };
         let count = ring.write(&n.to_le_bytes(), 4)?;
         Ok(Self {
             frame,
@@ -142,7 +143,7 @@ impl ClassifierN1 {
         let descriptors = pipeline.descriptors(0);
         let mut spans = vec![(sv_shader::ResourcePath::user(2, 0xb0), &self.numeric, 512)];
         if !self.textures.is_empty() {
-            spans.push((stage_transform::cs124_n1::remap_path(), &self.remap, 12));
+            spans.push((stage_transform::cs124_n1::remap_path(), self.remap.as_ref().context("missing actual remap")?, 12));
         }
         for (path, slice, stride) in spans {
             let d = descriptors

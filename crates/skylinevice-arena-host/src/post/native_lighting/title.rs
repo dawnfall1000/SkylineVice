@@ -17,6 +17,8 @@ pub const PE_BIAS: usize = sv_frame::frame_graph::gates::PE_BIAS;
 pub const LEGACY_SETTINGS_CELL: u32 = 0x0D70_00F0;
 /// [R 019850CE..D8] `vucomiss [r15+60h], 0; jbe 01986D53` (body skipped).
 pub const LEGACY_INTENSITY: u64 = 0x60;
+/// [R 019850A0:325] child body executes only when settings+120 == 1.
+pub const LEGACY_BODY_ENABLE: u64 = 0x78;
 
 /// [R 0369F971] `mov rdi,[0BED0AC8]; call RenderCascadeShadowPrepass`.
 pub const CASCADE_VIEW_CELL: u32 = 0x0BED_0AC8;
@@ -125,6 +127,8 @@ pub struct LaserManager {
 pub struct LightingSnapshot {
     /// `[[0D7000F0]+0x60]`; `None` when the settings object is null.
     pub legacy_intensity: Option<f32>,
+    /// Independent child-body gate, sampled with the same settings owner.
+    pub legacy_body_enable: u8,
     /// `[0BED0AC8]` (the prepass argument).
     pub cascade_view: u64,
     pub cascade_enable: u8,
@@ -152,6 +156,7 @@ impl LightingSnapshot {
         let settings = title.u64(Addr::Global(LEGACY_SETTINGS_CELL))?;
         if settings != 0 {
             s.legacy_intensity = Some(title.f32(Addr::Ptr(settings + LEGACY_INTENSITY))?);
+            s.legacy_body_enable = title.u8(Addr::Ptr(settings + LEGACY_BODY_ENABLE))?;
         }
         s.cascade_view = title.u64(Addr::Global(CASCADE_VIEW_CELL))?;
         if s.cascade_view != 0 {

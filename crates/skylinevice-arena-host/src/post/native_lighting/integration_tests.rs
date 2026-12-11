@@ -28,6 +28,8 @@ fn selection(expected: Vec<(Site, Kind)>) -> Selection {
         gi_selected: false,
         expected,
         unsupported: vec![],
+        processing: vec![],
+        directional_source: None,
     }
 }
 fn site(range: sv_frame::frame_graph::RangeId, sequence: u32) -> Site {
@@ -59,6 +61,7 @@ fn integrated_source_order_preserves_independent_legacy_and_tiled() {
     let mut s = selection(actual.clone());
     s.legacy = true;
     s.title.legacy_intensity = Some(1.);
+    s.title.legacy_body_enable = 1;
     assert!(validate_plan(&s, &actual).is_ok());
     assert!(validate_plan(&s, &actual[1..]).is_err());
     s.legacy = false;
@@ -116,7 +119,7 @@ fn integrated_selected_unsupported_is_not_documentation_only_completion() {
 #[test]
 fn integrated_directional_not_replaced_by_reveal_or_forced_off() {
     let mut actual = selected_sites();
-    actual[3] = (site(82, 274), Kind::Directional);
+    actual[3] = (site(82, 275), Kind::Directional);
     let mut s = selection(actual.clone());
     s.shadow = ShadowPath::AsyncOther;
     s.title.scene_flags = 1;
@@ -185,6 +188,8 @@ fn integrated_history_preflight_foreign_stale_and_abort_preserve_banks() {
 fn integrated_abort_does_not_commit_or_claim_recorded_work() {
     let mut transaction = PreparedFrame {
         selection: selection(vec![]),
+        accepted_state: Arc::new(()),
+        accepted_version: 0,
         cpu: None,
         dependencies: vec![],
         scene13: None,
@@ -194,6 +199,7 @@ fn integrated_abort_does_not_commit_or_claim_recorded_work() {
         arguments: None,
         receipts: vec![],
         shadow_outputs: vec![],
+        processing_outputs: vec![],
         legacy_outputs: vec![],
         infinite_count: None,
         poisoned: false,
@@ -331,7 +337,7 @@ fn review_lighting_registration_must_not_own_unrelated_gi_rows() {
 }
 
 #[test]
-#[ignore = "R2: snapshot omits legacy settings body gate at+120 decimal"]
+// Corrected required-behavior regression (parent executes).
 fn review_legacy_body_gate_must_not_be_replaced_by_intensity() {
     use super::super::title::{Addr, LightingSnapshot, fake::FakeTitle};
     let mut title = FakeTitle::default();
@@ -350,7 +356,7 @@ fn review_legacy_body_gate_must_not_be_replaced_by_intensity() {
 }
 
 #[test]
-#[ignore = "R3: source-off prepass/composite currently admit Processing"]
+// Corrected required-behavior regression (parent executes).
 fn review_source_off_ranges_must_reject_manufactured_processing() {
     for extra in [site(69, 34), site(71, 147)] {
         let mut actual = selected_sites();
@@ -366,7 +372,7 @@ fn review_source_off_ranges_must_reject_manufactured_processing() {
 }
 
 #[test]
-#[ignore = "R3: range71 classifier admits then fails after earlier recording"]
+// Corrected required-behavior regression (parent executes).
 fn review_classifier_wrong_hook_must_fail_whole_plan_admission() {
     let mut actual = selected_sites();
     actual[2].0 = site(71, 147);
@@ -378,7 +384,7 @@ fn review_classifier_wrong_hook_must_fail_whole_plan_admission() {
 }
 
 #[test]
-#[ignore = "R3: AsyncOther lacks initialization-before-classification preflight"]
+// Corrected required-behavior regression (parent executes).
 fn review_directional_plan_must_admit_argument_production_order() {
     let mut actual = selected_sites();
     actual[1].1 = Kind::Classify;

@@ -101,10 +101,21 @@ pub(crate) fn camera_equal(a: Camera, b: Camera) -> bool {
         && a.origin.map(f32::to_bits) == b.origin.map(f32::to_bits)
 }
 
+/// Ordinary nonempty/private path; an empty classifier must instead supply its
+/// real retained source owner through prepare_cpu_with_existing.
+pub(crate) fn prepare_cpu(
+    frame: FrameIdentity, camera: Camera, scene_resource_identity: u64,
+    gather: SortedGather<LightResource>, history: &LightHistory,
+    actual_readers: Vec<SelectedPass>, visibility: NumericVisibility, ring: &mut FrameRing,
+) -> Result<CpuFrame> {
+    prepare_cpu_with_existing(frame, camera, scene_resource_identity, gather, history,
+        actual_readers, visibility, ring, None)
+}
+
 /// `gather` comes from gather_and_sort under ProducerBorrow's real exclusion.
 /// The complete actual selected reader set is frozen before uploading N1.
 /// This does not publish shared bindings or mutate history.
-pub(crate) fn prepare_cpu(
+pub(crate) fn prepare_cpu_with_existing(
     frame: FrameIdentity,
     camera: Camera,
     scene_resource_identity: u64,
@@ -113,6 +124,7 @@ pub(crate) fn prepare_cpu(
     actual_readers: Vec<SelectedPass>,
     visibility: NumericVisibility,
     ring: &mut FrameRing,
+    existing: Option<record::uploads::ExistingNumeric>,
 ) -> Result<CpuFrame> {
     ensure!(
         frame == gather.frame && camera_equal(camera, gather.camera),
@@ -121,7 +133,10 @@ pub(crate) fn prepare_cpu(
     let batch = worklists::prepare_batch(gather, history, actual_readers)
         .map_err(|e| anyhow::anyhow!("lighting CPU producer: {e:?}"))?;
     validate_resources(&batch, scene_resource_identity)?;
-    let uploads = record::uploads::upload(ring, &batch, &batch.consumer_manifest, visibility)?;
+    let mut uploads = record::uploads::upload(ring, &batch, &batch.consumer_manifest, visibility)?;
+    if let Some(existing) = existing {
+        uploads.retain_empty_numeric(batch.numeric.len(), existing)?;
+    }
     let classifier = if batch
         .consumer_manifest
         .iter()

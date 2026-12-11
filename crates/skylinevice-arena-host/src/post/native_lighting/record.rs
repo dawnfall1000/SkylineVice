@@ -843,6 +843,54 @@ fn infinite_kernel(current: u32, previous: u32) -> Option<Kernel> {
     }
 }
 
+pub(super) fn require_bounds_reset(selected: bool, count: u32, kernels: &[Kernel]) -> Result<()> {
+    ensure!(kernels.iter().filter(|k| **k == Kernel::BoundsReset).count()
+        == usize::from(selected && count > 0), "source-selected bounds reset missing/extra");
+    Ok(())
+}
+
+fn same_access(a: &Access, b: &Access) -> bool {
+    if a.publication() != b.publication() || !Arc::ptr_eq(a.lease(), b.lease()) { return false; }
+    match (a, b) {
+        (Access::Buffer { info:a, stage:sa, access:aa, texel_view:va, .. },
+         Access::Buffer { info:b, stage:sb, access:ab, texel_view:vb, .. }) =>
+            a.buffer == b.buffer && a.offset == b.offset && a.range == b.range && sa == sb && aa == ab && va == vb,
+        (Access::Image { binding: NativeBinding::Image { image:a, view:va, range:ra, .. }, stage:sa, access:aa, layout:la, reads_old:oa, .. },
+         Access::Image { binding: NativeBinding::Image { image:b, view:vb, range:rb, .. }, stage:sb, access:ab, layout:lb, reads_old:ob, .. }) =>
+            a == b && va == vb && ra.aspect_mask == rb.aspect_mask && ra.base_mip_level == rb.base_mip_level
+            && ra.level_count == rb.level_count && ra.base_array_layer == rb.base_array_layer && ra.layer_count == rb.layer_count
+            && sa == sb && aa == ab && la == lb && oa == ob,
+        _ => false,
+    }
+}
+fn validate_service_reads(r: &FrameRequirements, steps: &[PreparedCompute], rasters: &[PreparedProxy], deps: &[ProducerDependency]) -> Result<()> {
+    if r.gi_selected { ensure!(r.service_reads.iter().any(|u| matches!(u.role, DependencyRole::GiOutput(_))), "selected GI has no recovered GPU read contract"); }
+    if r.ray_path != RayPath::OffByTitle { ensure!(r.service_reads.iter().any(|u| u.role == DependencyRole::RayScene(r.ray_path)), "selected ray scene has no supported actual GPU read contract"); }
+    for dep in deps {
+        ensure!(r.service_reads.iter().any(|u| u.role == dep.role && u.access.publication() == dep.resource
+            && Arc::ptr_eq(u.access.lease(), &dep.lease)), "role-only/unused service receipt");
+    }
+    for read in &r.service_reads {
+        read.access.validate(r.frame)?;
+        let flags = match &read.access { Access::Buffer { access, .. } | Access::Image { access, .. } => *access };
+        ensure!(flags.intersects(vk::AccessFlags2::UNIFORM_READ | vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_SAMPLED_READ), "service contract is not a GPU read");
+        ensure!(deps.iter().any(|d| d.role == read.role && d.resource == read.access.publication()
+            && Arc::ptr_eq(&d.lease, read.access.lease())), "selected service read lacks exact producer receipt");
+        let (pipeline, bindings, accesses) = match read.operation {
+            Operation::Compute(i) => { let s = steps.get(i).context("service compute index absent")?; (&s.pipeline, &s.bindings, &s.accesses) },
+            Operation::Raster(i) => { let s = rasters.get(i).context("service raster index absent")?; (&s.pipeline, &s.bindings, &s.accesses) },
+        };
+        ensure!(accesses.iter().any(|a| same_access(a, &read.access)), "service range/publication/lease is not an actual step access");
+        ensure!(read.stage < pipeline.selection.stages.len(), "service shader stage absent");
+        let descriptor = pipeline.descriptors(read.stage).iter().find(|d| d.source == read.path && !d.writable)
+            .context("service path is not a reflected read binding")?;
+        let stage = match pipeline.selection.stages[read.stage].family { 5 => vk::PipelineStageFlags2::COMPUTE_SHADER, 0 => vk::PipelineStageFlags2::VERTEX_SHADER, 1 => vk::PipelineStageFlags2::FRAGMENT_SHADER, _ => anyhow::bail!("unsupported service shader stage") };
+        ensure!(bindings.resources(read.stage).iter().any(|b| b.source == read.path && b.binding == descriptor.binding
+            && read.access.covers(b, descriptor, stage)), "service receipt is retained but not bound/read by selected step");
+    }
+    Ok(())
+}
+
 pub(crate) struct FrameRequirements {
     pub frame: FrameIdentity,
     pub legacy_selected: bool,
@@ -863,6 +911,8 @@ pub(crate) struct FrameRequirements {
     pub bounds_count: u32,
     pub proxy_counts: [u32; 4],
     pub portal_instances: u32,
+    /// Independent frozen source-selected service reads, not receipt role tags.
+    pub service_reads: Vec<ServiceRead>,
 }
 
 /// A real dependency receipt from the existing producer/frame owner. A label
@@ -873,6 +923,17 @@ pub(crate) enum DependencyRole {
     RayScene(RayPath),
     GiOutput(u32),
 }
+/// Actual GPU read expected by the recovered source-selected consumer.
+/// Source path/operation must come from the parent source plan, never inferred
+/// from whatever receipt happened to be available.
+pub(crate) struct ServiceRead {
+    pub role: DependencyRole,
+    pub operation: Operation,
+    pub stage: usize,
+    pub path: sv_shader::ResourcePath,
+    pub access: Access,
+}
+
 pub(crate) struct ProducerDependency {
     pub role: DependencyRole,
     pub resource: Publication,
@@ -935,7 +996,9 @@ impl PreparedLighting {
                 );
             }
         }
+        validate_service_reads(&requirements, &steps, &rasters, &dependencies)?;
         let kernels = &requirements.selected_kernels;
+        require_bounds_reset(requirements.tiled_selected, requirements.bounds_count, kernels)?;
         if requirements.tiled_selected {
             ensure!(
                 kernels

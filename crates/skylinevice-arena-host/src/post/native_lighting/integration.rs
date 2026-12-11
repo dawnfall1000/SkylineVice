@@ -58,6 +58,9 @@ pub(crate) struct Selection {
     pub expected: Vec<(Site, Kind)>,
     /// Any selected required service without an owner prevents preparation.
     pub unsupported: Vec<Unsupported>,
+    /// Original source choice and site for each selected processing writer.
+    pub processing: Vec<(Site, shadow::ProcessingSite)>,
+    pub directional_source: Option<shadow::DirectionalSource>,
 }
 
 /// Reserves selected CS280 content for whole-frame preparation without claiming
@@ -114,7 +117,7 @@ pub(crate) enum Operation {
     Classify(shadow::PreparedClassification),
     Reveal(shadow::PreparedReveal),
     Directional(shadow::PreparedDirectional),
-    Processing(shadow::PreparedCompute),
+    Processing(shadow::PreparedProcessing),
 }
 impl Operation {
     fn kind(&self) -> Kind {
@@ -202,14 +205,24 @@ fn validate_plan(selection: &Selection, actual: &[(Site, Kind)]) -> Result<()> {
     for (site, kind) in actual {
         ensure!(
             match kind {
-                Kind::Legacy => site.range == 68,
-                Kind::Tiled | Kind::Initialize => site.range == 70,
-                Kind::Classify => matches!(site.range, 70 | 71),
-                Kind::Reveal | Kind::Directional => site.range == 82,
-                Kind::Processing => matches!(site.range, 69 | 70 | 71 | 82),
+                Kind::Legacy => site.range == 68 && site.sequence == 20 && site.substep == 0,
+                Kind::Tiled => *site == (Site { range: 70, sequence: 86, substep: 0 }),
+                Kind::Initialize => site.range == 70 && site.sequence == 86 && site.substep == 1,
+                Kind::Classify => *site == (Site { range: 70, sequence: 87, substep: 0 }),
+                Kind::Reveal | Kind::Directional => site.range == 82 && site.sequence == 275 && site.substep == 0,
+                // No generic processing arm may occupy a source-off hook.
+                // Only explicitly source-selected range82 writers are supported.
+                Kind::Processing => site.range == 82 && site.sequence < 275
+                    && selection.processing.iter().filter(|(s, _)| s == site).count() == 1,
             },
             "selected native operation at wrong original range"
         );
+    }
+    ensure!(selection.processing.len() == count(Kind::Processing), "extra/missing selected processing sites");
+    if plan.classification {
+        let init = actual.iter().position(|(_, k)| *k == Kind::Initialize).context("missing init")?;
+        let classify = actual.iter().position(|(_, k)| *k == Kind::Classify).context("missing classifier")?;
+        ensure!(init < classify, "classification before initialization");
     }
     match selection.shadow {
         ShadowPath::OffByTitle => ensure!(
@@ -275,8 +288,32 @@ impl StageReceipt {
 }
 
 /// Not Clone: the pending CPU history can be committed only once.
+#[derive(Default)]
+pub(crate) struct AcceptedLightingState {
+    identity: Arc<()>,
+    version: u64,
+    infinite_count: u32,
+}
+impl AcceptedLightingState {
+    pub(crate) fn infinite_count(&self) -> u32 { self.infinite_count }
+}
+
+/// Count/parity exposed only after actual final submission/history acceptance.
+/// Parent routes native consumers or publishes these exact values to surviving
+/// stock CPU continuations; this object does not emulate renderer TLS/context.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct AcceptedCounts {
+    pub frame: FrameIdentity,
+    pub count: i32,
+    pub parity: u32,
+    pub history_version: u64,
+    pub infinite_count: u32,
+}
+
 pub(crate) struct PreparedFrame {
     selection: Selection,
+    accepted_state: Arc<()>,
+    accepted_version: u64,
     cpu: Option<Arc<CpuPayload>>,
     dependencies: Vec<ProducerDependency>,
     scene13: Option<Scene13Plan>,
@@ -286,6 +323,7 @@ pub(crate) struct PreparedFrame {
     arguments: Option<shadow::ArgumentsProduced>,
     receipts: Vec<StageReceipt>,
     shadow_outputs: Vec<shadow::ShadowResult>,
+    processing_outputs: Vec<shadow::ProcessingResult>,
     legacy_outputs: Vec<super::legacy::LegacyReceipt>,
     infinite_count: Option<u32>,
     poisoned: bool,
@@ -298,6 +336,7 @@ impl PreparedFrame {
         operations: Vec<(Site, Operation)>,
         dependencies: Vec<ProducerDependency>,
         scene13: Option<Scene13Plan>,
+        accepted_state: &AcceptedLightingState,
     ) -> Result<Self> {
         if let Some(plan) = &scene13 {
             ensure!(
@@ -390,10 +429,10 @@ impl PreparedFrame {
         });
         if let Some(classification) = classification {
             let init = initialization.context("classification lacks original init owner")?;
-            ensure!(
-                Arc::ptr_eq(init.owner(), classification.owner()),
-                "initialization and classification allocation differ"
-            );
+            classification.preflight_initialization(init)?;
+            ensure!(init.frame() == selection.frame, "foreign initialization frame");
+            ensure!(classification.selection().ray_counts == (selection.ray_path != RayPath::OffByTitle),
+                "classification ray branch differs from frozen scene selection");
             for (_, op) in &operations {
                 if let Operation::Reveal(reveal) = op {
                     reveal.join_classification(classification)?;
@@ -402,13 +441,15 @@ impl PreparedFrame {
         }
         // Every selected owner and cross-component numerical join is admitted
         // before publishing shared bindings or encoding the first command.
-        for (_, op) in &operations {
+        for (site, op) in &operations {
             match op {
                 Operation::Legacy(owner) => {
                     ensure!(owner.frame() == selection.frame, "foreign legacy frame")
                 }
                 Operation::Tiled(owner) => {
                     let requirements = owner.requirements();
+                    ensure!(requirements.previous_infinite_count == accepted_state.infinite_count,
+                        "previous infinite count differs from accepted persistent owner state");
                     ensure!(
                         requirements.frame == selection.frame
                             && requirements.legacy_selected == selection.legacy
@@ -448,7 +489,16 @@ impl PreparedFrame {
                         "reveal does not consume this selected CS280 source reservation"
                     );
                 }
-                _ => {}
+                Operation::Directional(owner) => owner.preflight_selection(
+                    selection.frame, selection.ray_path,
+                    selection.directional_source.context("missing frozen directional source choice")?,
+                )?,
+                Operation::Processing(owner) => {
+                    let source = selection.processing.iter().find(|(s, _)| s == site)
+                        .context("processing has no frozen source site")?.1;
+                    owner.preflight_selection(selection.frame, source)?;
+                }
+                Operation::Initialize(_) => {}
             }
         }
         let (cpu, history) = match cpu {
@@ -456,6 +506,8 @@ impl PreparedFrame {
             None => (None, None),
         };
         Ok(Self {
+            accepted_state: accepted_state.identity.clone(),
+            accepted_version: accepted_state.version,
             selection,
             cpu,
             dependencies,
@@ -466,6 +518,7 @@ impl PreparedFrame {
             arguments: None,
             receipts: Vec::new(),
             shadow_outputs: Vec::new(),
+            processing_outputs: Vec::new(),
             legacy_outputs: Vec::new(),
             infinite_count: None,
             poisoned: false,
@@ -491,6 +544,8 @@ impl PreparedFrame {
             HOOKS.get(self.next_hook) == Some(&hook),
             "missing/repeated/reordered MainView lighting hook"
         );
+        let selected = self.operations.iter().any(|(s, _)| hook.contains(*s));
+        ensure!(selected != self.source_off(hook), "source-off hook operation mismatch before commands");
         let mut commands = 0u32;
         while self
             .operations
@@ -536,6 +591,7 @@ impl PreparedFrame {
         &self,
         tables: &mut sv_prim::bind_tables::BindTables,
         slots: super::record::uploads::LightPublishSlots,
+        actual_complete_readers: &[super::interface::SelectedPass],
         footer_readers: &[super::interface::SelectedPass],
     ) -> Result<()> {
         ensure!(
@@ -544,7 +600,7 @@ impl PreparedFrame {
         );
         let cpu = self.cpu.as_ref().context("no selected CPU publication")?;
         cpu.uploads
-            .publish_shared(tables, slots, &cpu.batch.consumer_manifest, footer_readers)
+            .publish_shared(tables, slots, actual_complete_readers, footer_readers)
     }
 
     /// The caller queries real upstream submissions/queue dependencies against
@@ -651,7 +707,10 @@ impl PreparedFrame {
                 count
             }
             Operation::Processing(owner) => {
-                unsafe { shadow::record_processing(owner, rec, image_key, queue_family) }?
+                let output = unsafe { shadow::record_processing_outputs(owner, rec, image_key, queue_family) }?;
+                let commands = output.commands;
+                self.processing_outputs.push(output);
+                commands
             }
         };
         let receipt = StageReceipt {
@@ -681,6 +740,7 @@ impl PreparedFrame {
             &mut Recording<'_>,
             &[shadow::ShadowResult],
             &[super::legacy::LegacyReceipt],
+            &[shadow::ProcessingResult],
         ) -> Result<T>,
     ) -> Result<T> {
         ensure!(
@@ -716,7 +776,12 @@ impl PreparedFrame {
                 "legacy pending output is not on its actual writer segment"
             );
         }
-        consume(rec, &self.shadow_outputs, &self.legacy_outputs)
+        for result in &self.processing_outputs {
+            for output in &result.outputs {
+                output.written.require_image(rec, self.selection.frame, &output.image, family)?;
+            }
+        }
+        consume(rec, &self.shadow_outputs, &self.legacy_outputs, &self.processing_outputs)
     }
 
     /// Use only when the parent actually crossed command segments and queried
@@ -727,6 +792,9 @@ impl PreparedFrame {
         }
         if let Some(value) = &mut self.arguments {
             value.try_retire(owner)?;
+        }
+        for result in &self.processing_outputs {
+            for output in &result.outputs { output.written.mark_retired(owner)?; }
         }
         if let Some(plan) = &self.scene13 {
             if plan.dependency.is_produced() {
@@ -743,6 +811,7 @@ impl PreparedFrame {
         &mut self,
         owner: &mut FrameCommands,
         history: &mut LightHistory,
+        state: &mut AcceptedLightingState,
     ) -> Result<AcceptedFrame> {
         ensure!(
             !self.poisoned && self.operations.is_empty(),
@@ -764,6 +833,9 @@ impl PreparedFrame {
                 .validate_pending(prepared)
                 .map_err(|e| anyhow::anyhow!("history admission: {e:?}"))?;
         }
+        ensure!(Arc::ptr_eq(&state.identity, &self.accepted_state) && state.version == self.accepted_version,
+            "foreign/stale accepted lighting state");
+        let next_version = state.version.checked_add(1).context("accepted lighting version overflow")?;
         let worklists = self
             .history
             .take()
@@ -773,13 +845,19 @@ impl PreparedFrame {
                     .map_err(|e| anyhow::anyhow!("history commit: {e:?}"))
             })
             .transpose()?;
+        state.infinite_count = self.infinite_count.unwrap_or(state.infinite_count);
+        state.version = next_version;
+        let counts = AcceptedCounts { frame: self.selection.frame, count: history.count(),
+            parity: history.parity() as u32, history_version: history.version(), infinite_count: state.infinite_count };
         let accepted = AcceptedFrame {
+            counts,
             frame: self.selection.frame,
             worklists,
             infinite_count: self.infinite_count,
             receipts: std::mem::take(&mut self.receipts),
             shadow_outputs: std::mem::take(&mut self.shadow_outputs),
             legacy_outputs: std::mem::take(&mut self.legacy_outputs),
+            processing_outputs: std::mem::take(&mut self.processing_outputs),
         };
         self.poisoned = true; // single-use acceptance; it is not replayable
         Ok(accepted)
@@ -793,6 +871,7 @@ impl PreparedFrame {
         self.arguments.take();
         self.shadow_outputs.clear();
         self.legacy_outputs.clear();
+        self.processing_outputs.clear();
         // Never clear the native frame owner's retained resources or tracker:
         // an already submitted prefix may still be executing.
     }
@@ -860,12 +939,14 @@ fn require_accepted(status: GenerationStatus) -> Result<()> {
 }
 
 pub(crate) struct AcceptedFrame {
+    pub counts: AcceptedCounts,
     pub frame: FrameIdentity,
     pub worklists: Option<WorklistOutputs>,
     pub infinite_count: Option<u32>,
     pub receipts: Vec<StageReceipt>,
     pub shadow_outputs: Vec<shadow::ShadowResult>,
     pub legacy_outputs: Vec<super::legacy::LegacyReceipt>,
+    pub processing_outputs: Vec<shadow::ProcessingResult>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

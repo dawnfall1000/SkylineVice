@@ -79,11 +79,17 @@ pub enum LegacyLighting {
     NoSettings,
 }
 
+/// Settings/constants/binding work before byte+0x78 remains selected even
+/// when the child body is off. Parent must preserve that source continuation.
+pub fn legacy_prelude_selected(s: &LightingSnapshot) -> bool {
+    s.legacy_intensity.is_some_and(|v| v > 0.0)
+}
+
 pub fn legacy_lighting(s: &LightingSnapshot) -> LegacyLighting {
     match s.legacy_intensity {
         None => LegacyLighting::NoSettings,
         // `jbe` is taken for <= and unordered.
-        Some(intensity) if intensity > 0.0 => LegacyLighting::Run { intensity },
+        Some(intensity) if intensity > 0.0 && s.legacy_body_enable == 1 => LegacyLighting::Run { intensity },
         Some(intensity) => LegacyLighting::Off { intensity },
     }
 }
