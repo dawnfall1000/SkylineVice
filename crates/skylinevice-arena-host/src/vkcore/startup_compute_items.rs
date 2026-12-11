@@ -599,7 +599,7 @@ unsafe fn record(
                     };
                     (rec.retain)(lease.clone())?;
                     let layout = match layout_use {
-                        ImageUse::ComputeStorageReadWrite | ImageUse::ComputeStorageWrite | ImageUse::Storage => {
+                        ImageUse::ComputeStorageReadWrite | ImageUse::ComputeStorageWrite | ImageUse::Storage | ImageUse::ComputeSampledGeneral => {
                             vk::ImageLayout::GENERAL
                         }
                         _ => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,

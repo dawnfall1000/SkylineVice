@@ -253,7 +253,7 @@ impl DeferredLightingTarget {
     /// attachment's `AttachmentSpec` carries the one-mip extent; the chain length is the slot's.
     pub(crate) fn mip_binding(self: &Arc<Self>) -> NativeBinding {
         NativeBinding::Image {
-            owner: "deferred-lighting child",
+            owner: "deferred-lighting child", dimensions: (self.slot.mip_levels(), 1),
             role: ImageRole::Color,
             image: self.base.image,
             view: vk::ImageView::null(),

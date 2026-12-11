@@ -165,7 +165,7 @@ pub(crate) fn bind(
     };
     let lease: Lease = e.lease.clone();
     let binding = NativeBinding::Image {
-        owner: KEYED_SAMPLE_OWNER, role: ImageRole::Sampled,
+        owner: KEYED_SAMPLE_OWNER, role: ImageRole::Sampled, dimensions: (e.mips, e.layers),
         image: e.image, view, format: e.format, extent: e.extent,
         usage: e.usage, range, clear: None, lease: Arc::clone(&lease),
     };

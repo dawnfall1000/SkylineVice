@@ -589,7 +589,7 @@ pub(crate) fn zero_binding(image: usize, kind: &sv_shader::DescKind) -> Result<N
         vk::AccessFlags2::SHADER_SAMPLED_READ,
     )?;
     Ok(NativeBinding::Image {
-        owner: ZERO_IMAGE_OWNER,
+        owner: ZERO_IMAGE_OWNER, dimensions: (range.level_count, range.layer_count),
         role: ImageRole::Sampled,
         image: texture.image(),
         view: texture.sampled_view(),
@@ -670,7 +670,7 @@ mod tests {
             ensure!(live.get(&record) == Some(&generation), "Scaleform backing generation is no longer live ({at})");
             let lease: Lease = Arc::new(());
             Ok((lease.clone(), NativeBinding::Image {
-                owner: "test", role: ImageRole::Sampled, image: vk::Image::null(), view: vk::ImageView::null(),
+                owner: "test", role: ImageRole::Sampled, image: vk::Image::null(), view: vk::ImageView::null(), dimensions: (1, 1),
                 format: vk::Format::R8G8B8A8_UNORM, extent: vk::Extent3D { width: 1, height: 1, depth: 1 },
                 usage: vk::ImageUsageFlags::SAMPLED,
                 range: vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 },

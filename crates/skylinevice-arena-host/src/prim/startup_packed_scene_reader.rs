@@ -51,7 +51,7 @@ pub(crate) fn resolve(record: usize, field: Field) -> Result<Option<NativeBindin
     };
     let owner: &'static str = "packed-scene";
     Ok(Some(NativeBinding::Image {
-        owner,
+        owner, dimensions: (range.level_count, range.layer_count),
         role,
         image: *primary.image,
         view,

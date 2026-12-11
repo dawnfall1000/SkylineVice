@@ -454,7 +454,7 @@ unsafe fn route(
     let result_backing = atlas.backing;
     let atlas_image = atlas.image;
     let destination = NativeBinding::Image {
-        owner: "row181-bc1-compression",
+        owner: "row181-bc1-compression", dimensions: (1, 1),
         role: ImageRole::Sampled,
         image: atlas.image,
         view: dst_view,

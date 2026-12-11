@@ -990,7 +990,7 @@ impl CompositionPipeline {
                         dst.copy_from_slice(&value.to_le_bytes());
                     }
                     let image = NativeBinding::Image {
-                        owner: "regular composition", role: ImageRole::Sampled, image: sample.image,
+                        owner: "regular composition", role: ImageRole::Sampled, image: sample.image, dimensions: (1, 1),
                         view: sample.view, format: binding.format, extent: vk::Extent3D { width: sample.extent.width,
                             height: sample.extent.height, depth: 1 }, usage: vk::ImageUsageFlags::SAMPLED,
                         range: binding.range, clear: None, lease: Arc::new(source.clone()),

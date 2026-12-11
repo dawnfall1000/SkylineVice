@@ -449,7 +449,7 @@ pub(super) unsafe fn route_with(
             vk::DescriptorBufferInfo::default().buffer(scratch.buffer).offset(at as u64).range(len as u64)
         };
         let binding = NativeBinding::Image {
-            owner: "row181-terrain-indirection",
+            owner: "row181-terrain-indirection", dimensions: (mips, 1),
             role: ImageRole::Sampled,
             image: page.image,
             view: page.mip_views[0],

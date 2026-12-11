@@ -161,7 +161,7 @@ unsafe fn pixels(
             )?
         });
         Ok(NativeBinding::Image {
-            owner: "bink_fixture",
+            owner: "bink_fixture", dimensions: (1, 1),
             role,
             image: owner.image,
             view: owner.view,
@@ -234,7 +234,7 @@ unsafe fn pixels(
     };
     let alias = Arc::new(Alias(device.clone(), view, owner));
     let target = NativeBinding::Image {
-        owner: "bink_fixture_mutable_target",
+        owner: "bink_fixture_mutable_target", dimensions: (1, 1),
         role: ImageRole::Color,
         image: alias.2.image,
         view,
@@ -278,7 +278,7 @@ unsafe fn pixels(
         .context("missing white LUT fixture")?,
     );
     let lut = NativeBinding::Image {
-        owner: "bink_fixture_white_lut",
+        owner: "bink_fixture_white_lut", dimensions: (1, 1),
         role: ImageRole::Sampled,
         image: lut_owner.image(),
         view: lut_owner.sampled_view(),

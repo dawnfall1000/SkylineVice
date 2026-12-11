@@ -747,7 +747,8 @@ unsafe fn record_in_scope_inner(
                     let NativeBinding::Image { view, lease, .. } = binding else { bail!("buffer in an image descriptor") };
                     (rec.retain)(lease.clone())?;
                     let layout = match layout_use {
-                        ImageUse::Storage => vk::ImageLayout::GENERAL,
+                        ImageUse::Storage | ImageUse::ComputeStorageWrite | ImageUse::ComputeStorageReadWrite
+                            | ImageUse::ComputeSampledGeneral => vk::ImageLayout::GENERAL,
                         _ => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
                     };
                     images.push((write, vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout }));
@@ -1565,42 +1566,39 @@ fn compute_descriptors_with(
     Ok(out)
 }
 
-/// Layouts and dependencies of the images one compute dispatch reads/writes, on the active
-/// recording, outside any rendering scope. An image bound both sampled and as a storage image in
-/// the same dispatch is used in `GENERAL` throughout (every descriptor of it is rewritten to the
-/// storage use, which `record` maps to `GENERAL`); a storage image no tracked producer wrote is
-/// first taken to `GENERAL` as a write (its prior contents are undefined to the program, as on
-/// first use of a fresh target), then ordered as read/write.
+/// Prepare exact compute view regions on the active recording. GENERAL is a
+/// layout decision only: sampled descriptors retain sampled access and first-read
+/// initialization, including when another view writes the same backing.
 pub fn prepare_compute_images(rec: &mut Recording<'_>, image: usize, writes: &mut [DescriptorWrite]) -> Result<()> {
+    use chokes::image_access::{ViewUse, compute_plan};
     ensure!(!rec.dynamic_rendering, "compute image layouts inside a rendering scope");
-    let handle = |w: &DescriptorWrite| match &w.resource {
-        DescriptorResource::Image { binding: NativeBinding::Image { image: i, .. }, .. } => Some(*i),
-        _ => None,
-    };
-    let storage_images: Vec<vk::Image> = writes
-        .iter()
-        .filter(|w| matches!(w.resource, DescriptorResource::Image { layout_use: ImageUse::ComputeStorageReadWrite, .. }))
-        .filter_map(handle)
-        .collect();
-    for w in writes.iter_mut() {
-        if let (Some(i), DescriptorResource::Image { layout_use, .. }) = (handle(w), &mut w.resource) {
-            if *layout_use == ImageUse::ComputeSampled && storage_images.contains(&i) {
-                *layout_use = ImageUse::ComputeStorageReadWrite;
-            }
-        }
+    let mut indices = Vec::new();
+    let mut views = Vec::new();
+    for (index, w) in writes.iter().enumerate() {
+        let DescriptorResource::Image { binding, .. } = &w.resource else { continue };
+        let NativeBinding::Image { image, range, dimensions, .. } = binding else { bail!("buffer in an image descriptor") };
+        let range = chokes::image_access::resolve_range(*range, *dimensions)?;
+        let storage = w.ty == vk::DescriptorType::STORAGE_IMAGE;
+        ensure!(storage || matches!(w.ty, vk::DescriptorType::SAMPLED_IMAGE | vk::DescriptorType::COMBINED_IMAGE_SAMPLER),
+            "unexpected compute image descriptor type {:?}", w.ty);
+        indices.push(index);
+        views.push(ViewUse { image: *image, range, sampled: !storage, storage });
     }
-    let mut done: Vec<(vk::Image, ImageUse)> = Vec::new();
-    for w in writes.iter() {
-        let DescriptorResource::Image { binding, layout_use } = &w.resource else { continue };
-        let NativeBinding::Image { image: vk_image, .. } = binding else { bail!("buffer in an image descriptor") };
-        if done.contains(&(*vk_image, *layout_use)) {
-            continue;
-        }
-        if *layout_use == ImageUse::ComputeStorageReadWrite && !chokes::image_tracked(image, *vk_image)? {
-            chokes::use_image(rec, image, binding, ImageUse::ComputeStorageWrite)?;
-        }
-        chokes::use_image(rec, image, binding, *layout_use)?;
-        done.push((*vk_image, *layout_use));
+    let plan = compute_plan(&views)?;
+    for region in &plan.regions {
+        let DescriptorResource::Image { binding, .. } = &writes[indices[region.source]].resource else { unreachable!() };
+        let mut binding = binding.clone();
+        let NativeBinding::Image { range, .. } = &mut binding else { unreachable!() };
+        *range = region.range;
+        chokes::use_compute_image(rec, image, &binding, region.state, region.sampled)?;
+    }
+    // Publish descriptor layouts only after preparation succeeded. Keep the
+    // selected sampled/storage semantics separate from descriptor imageLayout.
+    for (i, &index) in indices.iter().enumerate() {
+        let DescriptorResource::Image { layout_use, .. } = &mut writes[index].resource else { unreachable!() };
+        *layout_use = if views[i].storage { ImageUse::ComputeStorageReadWrite }
+            else if plan.general[i] { ImageUse::ComputeSampledGeneral }
+            else { ImageUse::ComputeSampled };
     }
     Ok(())
 }
@@ -1657,7 +1655,7 @@ mod owners {
             };
             return Ok(Some(CopyImage {
                 binding: NativeBinding::Image {
-                    owner: "texfamily",
+                    owner: "texfamily", dimensions: (img.mips, img.layers),
                     role,
                     image: img.image,
                     view: vk::ImageView::null(),
