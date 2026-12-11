@@ -20,7 +20,9 @@ from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 EXPORTS = (b"skylinevice_row181_terrain_copy", b"skylinevice_dispatch_texture_compression")
 # r53-g5: 0354CEE6 is the per-frame BA20 compression call (three page sources per frame inside
 # UpdateTerrainVirtualTextureState); it shares the register convention rdi=job rsi=src edx=mip rcx=override.
-COMPRESSION = ((sym("CallTextureCompressionMipZeroForTerrainWarmup"), "e8a5070000"), (sym("CallRunTextureCompressionMipComputeJob_DecorationList"), "e864e7b800"), (sym("Row181TerrainCopyCompressionAnchor4"), "e8f58d1f00"))
+# r393: 02BB7577 (CallRunTextureCompressionMipComputeJob_DecorationList) is inside
+# ProcessRetailDecorationSceneLists, behind its native entry cut; no longer patched.
+COMPRESSION = ((sym("CallTextureCompressionMipZeroForTerrainWarmup"), "e8a5070000"), (sym("Row181TerrainCopyCompressionAnchor4"), "e8f58d1f00"))
 WARMUP = ((sym("Row181TerrainConsumersAnchorsAnchor23"), "e8da51b2fc"), (sym("Row181TerrainCopyWarmupAnchor6"), "e8574cb2fc"))
 FRAME = (sym("CopyTerrainAtlasJobRegionsCall"), "e8c2d7d1fc")
 WINDOWS = WARMUP + (FRAME,)

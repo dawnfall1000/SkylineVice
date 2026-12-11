@@ -24,6 +24,15 @@ fn s(raw: u32, lit: Option<u32>) -> String {
     }
 }
 
+/// Source 0 / VSRC1 of a DPP or SDWA form. r388: SDWA (tag 249) S0 (bit 23) / S1 (bit 31) select an SGPR (or
+/// constant) source instead of a VGPR; `regs::access` already decodes them this way.
+fn sdwa_src(i: &Inst, k: usize) -> String {
+    let w1 = i.w[1];
+    let sdwa = i.dpp_sdwa().is_some_and(|(t, _)| t == 249);
+    let (raw, scalar) = if k == 0 { (w1 & 0xff, sdwa && (w1 >> 23) & 1 == 1) } else { ((i.w[0] >> 9) & 0xff, sdwa && (w1 >> 31) & 1 == 1) };
+    if scalar { s(raw, None) } else { format!("v{raw}") }
+}
+
 fn ops(i: &Inst) -> String {
     let w0 = i.w[0];
     let lit = i.lit();
@@ -42,7 +51,7 @@ fn ops(i: &Inst) -> String {
         Enc::SMEM => format!("s{}, s[{}], off {:#x} soff {}", (w0 >> 6) & 0x7f, (w0 & 0x3f) * 2, i.w[1] & 0x1f_ffff, i.w[1] >> 25),
         Enc::VOP1 => {
             let d = i.dpp_sdwa().map_or(String::new(), |(t, c)| format!(" dpp{t}:{c:08x}"));
-            let src = if i.dpp_sdwa().is_some() { format!("v{}", i.w[1] & 0xff) } else { s(w0 & 0x1ff, lit) };
+            let src = if i.dpp_sdwa().is_some() { sdwa_src(i, 0) } else { s(w0 & 0x1ff, lit) };
             if i.name == "v_readfirstlane_b32" {
                 format!("s{}, {src}{d}", (w0 >> 17) & 0xff)
             } else {
@@ -51,13 +60,13 @@ fn ops(i: &Inst) -> String {
         }
         Enc::VOP2 => {
             let d = i.dpp_sdwa().map_or(String::new(), |(t, c)| format!(" dpp{t}:{c:08x}"));
-            let src = if i.dpp_sdwa().is_some() { format!("v{}", i.w[1] & 0xff) } else { s(w0 & 0x1ff, lit) };
+            let src = if i.dpp_sdwa().is_some() { sdwa_src(i, 0) } else { s(w0 & 0x1ff, lit) };
             let k = if matches!(i.op, 0x20 | 0x21 | 0x2c | 0x2d) { format!(", {:#x}", i.w[i.nw as usize - 1]) } else { String::new() };
-            format!("v{}, {src}, v{}{k}{d}", (w0 >> 17) & 0xff, (w0 >> 9) & 0xff)
+            format!("v{}, {src}, {}{k}{d}", (w0 >> 17) & 0xff, sdwa_src(i, 1))
         }
         Enc::VOPC => {
-            let src = if i.dpp_sdwa().is_some() { format!("v{}", i.w[1] & 0xff) } else { s(w0 & 0x1ff, lit) };
-            format!("{}, {src}, v{}", if i.name.starts_with("v_cmpx") { "exec" } else { "vcc" }, (w0 >> 9) & 0xff)
+            let src = if i.dpp_sdwa().is_some() { sdwa_src(i, 0) } else { s(w0 & 0x1ff, lit) };
+            format!("{}, {src}, {}", if i.name.starts_with("v_cmpx") { "exec" } else { "vcc" }, sdwa_src(i, 1))
         }
         Enc::VOP3 | Enc::VOP3P => {
             let n = (0..3).map(|k| {

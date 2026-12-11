@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "task": "t_f72de62d",
+  "source_revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+  "status": "partial-not-gameplay-accepted",
+  "title_boot_performed": false,
+  "title_gameplay_observed": false,
+  "title_producers_installed": false,
+  "new_service_sources": {
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_material.rs": "645d8513d0d406395068c264ede96acb5da6308a400bed4618ddcf0d719b7663",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_material/tests.rs": "022091b4e47e6720e887e858ffd70bb659b06594afdd5ce1bb61c1a6182b3230",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_item.rs": "84af77f468340776b49343be520e740061e2b1e419fe9646292d7d8e77ba78a9",
+    "crates/skylinevice-arena-host/src/prim/native_geometry/world_item/tests.rs": "68c5d00472d6fce65fd25d6222a474a060cc0aa54cf4c1ef14858381f77ad481",
+    "crates/sv-prim/src/bind_tables/table.rs": "7f713a42aec3b8835eea1859f082ae8bef386427e6cf64f2e27923df01eed915"
+  },
+  "baseline": "b8e25a5d46158c36aa9f805bad4f1ebe73f5299b",
+  "native_context_mirror_imported": false,
+  "stage": {
+    "pe_sha256": "fc5af48d2deda930102f0b501949b6f50883b2b2f2f111543508f78c4c51f41a",
+    "arena_sha256": "aa1b5233ab226a11a4aabb4a1a8a147209031cd53ea8359f9275e01b6ebf6774",
+    "retarget_rows": 2902,
+    "stock_byte_mismatches": 0,
+    "unmapped_elf": 0,
+    "staged_patch_mismatches": 0,
+    "unresolved_imports": [],
+    "fresh_census": {
+      "uncovered_candidates": 2414,
+      "renderer_entries": 274,
+      "contains_known_inside_cut_false_positives": true,
+      "milestone_closed": false
+    }
+  },
+  "fixture": {
+    "kind": "authored offscreen native raster, NOT title",
+    "device": "NVIDIA GeForce RTX 5080",
+    "frames": 2,
+    "pixel_assertions": 28,
+    "validation_errors_including_teardown": 0,
+    "non_error_validation_messages": 12,
+    "actual_readback_sha256": "d7f1ed11f3540d994309f756410017f8fbeba0bb0548fda24ca3ad682726b48e"
+  },
+  "save_preparation": {
+    "state": "prepared-only",
+    "slot": "SARC0001",
+    "bytes": 645008,
+    "container_sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+    "source_matches_copy": true,
+    "only_story_directory": "SAVEDATASARC0001",
+    "user": 1000,
+    "profiles_verified": [
+      {
+        "profile": "SAVEDATAPlayer",
+        "relative": "Player",
+        "sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79"
+      },
+      {
+        "profile": "SAVEDATAPlayer",
+        "relative": "sce_sys\\blocks.bin",
+        "sha256": "4779cee98e83f1a1592de4f293107545fabab96772e43de89f3437b35f08938f"
+      },
+      {
+        "profile": "SAVEDATAPlayer",
+        "relative": "sce_sys\\icon0.png",
+        "sha256": "7b0fd52e35b0714923ac133d8408ded326ae71d4045c1a6d8608144fd6de8b20"
+      },
+      {
+        "profile": "SAVEDATAPlayer",
+        "relative": "sce_sys\\keystone",
+        "sha256": "71712a261c8f2fbd74232b90de76ac786debdc5d2ecbcbf5414910acd703135b"
+      },
+      {
+        "profile": "SAVEDATAPlayer",
+        "relative": "sce_sys\\param.bin",
+        "sha256": "cc48b8cd955da2956c5341c4ebf751a607247011e061469285b69979b7895da8"
+      },
+      {
+        "profile": "SAVEDATAPlayer",
+        "relative": "sce_sys\\param.sfo",
+        "sha256": "b5c7f3ce9b63ad58c7e9349f70e40731990e9ef481fb22b504becadc301961a1"
+      },
+      {
+        "profile": "SAVEDATASettingsProfileSettings",
+        "relative": "SettingsProfileSettings",
+        "sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84"
+      },
+      {
+        "profile": "SAVEDATASettingsProfileSettings",
+        "relative": "sce_sys\\blocks.bin",
+        "sha256": "4779cee98e83f1a1592de4f293107545fabab96772e43de89f3437b35f08938f"
+      },
+      {
+        "profile": "SAVEDATASettingsProfileSettings",
+        "relative": "sce_sys\\icon0.png",
+        "sha256": "7b0fd52e35b0714923ac133d8408ded326ae71d4045c1a6d8608144fd6de8b20"
+      },
+      {
+        "profile": "SAVEDATASettingsProfileSettings",
+        "relative": "sce_sys\\keystone",
+        "sha256": "71712a261c8f2fbd74232b90de76ac786debdc5d2ecbcbf5414910acd703135b"
+      },
+      {
+        "profile": "SAVEDATASettingsProfileSettings",
+        "relative": "sce_sys\\param.bin",
+        "sha256": "a7c116593119c220907d226a57049d545a4d7c2c34512809673a4d7faa310516"
+      },
+      {
+        "profile": "SAVEDATASettingsProfileSettings",
+        "relative": "sce_sys\\param.sfo",
+        "sha256": "3fa2a547e9fdac8bed41cbf58ff26dbfea753fae0288d3f5a09a3f2b34fe25bb"
+      }
+    ],
+    "title_load_observed": false
+  },
+  "logs": {
+    "producers-final.log": {
+      "sha256": "f4d8d87ab968c2a08f9c7b964d32802d70c2a1a4050f818987ac3172a053fe8d",
+      "test_results": [
+        "ok. 27 passed; 0 failed; 0 ignored; 0 measured; 775 filtered out; finished in 0.00s"
+      ],
+      "unittest": []
+    },
+    "raster-cpu.log": {
+      "sha256": "54ede72d5d8dda01da8e454252a5aa174692f98bb59c80b688cddfd5fbbb6e93",
+      "test_results": [
+        "ok. 28 passed; 0 failed; 0 ignored; 0 measured; 265 filtered out; finished in 0.00s"
+      ],
+      "unittest": []
+    },
+    "submission-cpu.log": {
+      "sha256": "1a5b1d5f549487d1e2f66794c92eafe2f99a3277d75744dc47e17a1c1cd3fb38",
+      "test_results": [
+        "ok. 4 passed; 0 failed; 0 ignored; 0 measured; 798 filtered out; finished in 0.00s"
+      ],
+      "unittest": []
+    },
+    "txd-oracle.log": {
+      "sha256": "c41d6be58f3c1155882b221511230cc241cf9e324ce6094838b86031efa95690",
+      "test_results": [
+        "ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.33s"
+      ],
+      "unittest": []
+    },
+    "streamed-cpu.log": {
+      "sha256": "62d9f745d3e3f2b576cd9ecd3ab275295d10e4d7ad2451e340bec635deaf89ae",
+      "test_results": [
+        "ok. 19 passed; 0 failed; 0 ignored; 0 measured; 274 filtered out; finished in 0.01s"
+      ],
+      "unittest": []
+    },
+    "streamed-resources.log": {
+      "sha256": "83da40fc8b7edc813fdd05f0f71094ae3bcdbaaabbb0d6932b53217c026681d4",
+      "test_results": [
+        "ok. 12 passed; 0 failed; 0 ignored; 0 measured; 296 filtered out; finished in 0.16s"
+      ],
+      "unittest": []
+    },
+    "entity-assets.log": {
+      "sha256": "c4bd25d0bb94a89baa1246d8270c9fb1aee5535bf91fa3648a0752ce1e80ee81",
+      "test_results": [
+        "ok. 1 passed; 0 failed; 0 ignored; 0 measured; 307 filtered out; finished in 0.13s",
+        "ok. 10 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 0.16s"
+      ],
+      "unittest": []
+    },
+    "raster-device.log": {
+      "sha256": "56c9993106ef783630ad7fc066a232b9eac56228e166113ae781f4d6d9827bbd",
+      "test_results": [
+        "ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s"
+      ],
+      "unittest": []
+    },
+    "save-launch-tests.log": {
+      "sha256": "d7344e332dbbdeb2bb71d05c0b8729fa70e98e465312fe23699138d9a5aaf264",
+      "test_results": [],
+      "unittest": [
+        "16"
+      ]
+    },
+    "save-verify-tests.log": {
+      "sha256": "206ef4df3d3749e02908d02753579842a942c7311d489cc53e03b374b45cb064",
+      "test_results": [],
+      "unittest": [
+        "9"
+      ]
+    },
+    "stage-gate.log": {
+      "sha256": "19b4ed398b8a2753caf0fd67cecc3a2b169f185011059aad774ce4f10a256d69",
+      "test_results": [],
+      "unittest": []
+    }
+  },
+  "remaining_gates": [
+    "Native opaque proxy/list dispatch and 0009B250/00301320 selectors/renderer recuts",
+    "FXDB reflection/slot/scalar/vertex join to real RasterPipeline and DrawSpec",
+    "Native camera/material/item producer scope installed at live engine boundary",
+    "T2 lighting/shadows and required T5 post output recorders",
+    "Terrain nonempty page and selected-scene unsupported resources",
+    "B1-B8 title load/camera/input/present/reload/soak witnesses"
+  ]
+}

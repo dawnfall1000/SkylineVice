@@ -984,6 +984,21 @@ pub fn sampler_spec(image: usize, slot: u32) -> Result<Option<SamplerSpec>> {
     })
 }
 
+/// Coherent CPU snapshot of all published sampler specs. The caller owns any
+/// Vulkan samplers it materializes from these values; no registry handle escapes.
+pub fn sampler_specs(image: usize) -> Result<Vec<SamplerSpec>> {
+    with_registry(image, |r| {
+        (0..SAMPLER_SLOTS).map(|slot| {
+            let entry = r.slots.get(&slot)
+                .with_context(|| format!("global sampler bank slot {slot} not published"))?;
+            let mut spec = entry.spec.clone().map_err(|e| anyhow::anyhow!("{e}"))?;
+            // Global-bank binder rejects Dref instructions; compare use is not inferred.
+            spec.compare = None;
+            Ok(spec)
+        }).collect()
+    })
+}
+
 /// Vulkan sampler of engine slot `slot`. The binding, not the packed compare
 /// bits, determines whether the shader performs depth comparison. Dedup is by
 /// the effective description (including compare use) and the Vulkan device.

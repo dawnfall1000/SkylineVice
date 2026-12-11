@@ -27,7 +27,7 @@
 //!
 //! # Native contract
 //!
-//! sv-shader lowers binding 1 as `RuntimeSampledImageArray { entry_bytes: 32 }` (element `i` = the
+//! sv-shader lowers binding 1 as `RuntimeSampledImageArray { entry_bytes: 32, dim: D2 }` (element `i` = the
 //! engine view of table slot `i`) and binding 6 as `RuntimeSampledImageCount` (indices `>= count`
 //! select element 0 and are not live; `mem/bindless.rs::select_image`). Stock heap indices of
 //! native views are registry tokens `>> 5` (r53-z1), far beyond any descriptor array. The bank
@@ -280,7 +280,7 @@ pub(crate) fn claim(plan: &BindPlan, user: &PassUserData, pixel: &[Descriptor]) 
     let array = arrays.next().ok_or_else(|| anyhow::anyhow!("PS 6100 has no runtime sampled-image array"))?;
     ensure!(arrays.next().is_none(), "PS 6100 has more than one runtime sampled-image array");
     ensure!(
-        array.detail == (BindingDetail::RuntimeSampledImageArray { entry_bytes: 32 })
+        array.detail == (BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: sv_shader::ImageDim::D2 })
             && matches!(array.kind, DescKind::SampledImage { .. })
             && array.source.user_sgpr == global_dword
             && array.source.chain.as_slice() == [(TABLE_HOP, true)]

@@ -58,6 +58,19 @@ pub struct Effect {
     pub parameters: Range<usize>,
     /// Registration order is primary, then the optional inline secondary table.
     pub semantic_declarations: [Vec<SemanticDeclaration>; 2],
+    /// Constant-buffer record items in the order `DeserializeFxdbEffect`
+    /// (0851E830) consumes them (item index = position).
+    pub cbuffer_items: Vec<CbufferItem>,
+}
+
+/// One effect constant-buffer record item (0851F0A1: `len == 0x80000000` is a
+/// reference by key; anything else is an inline record of `len` bytes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CbufferItem {
+    /// Registry lookup only (0851F0B1..0851F24B); never writes the registry.
+    Reference { key: u32 },
+    /// Inline record bytes (without the u32 length prefix).
+    Inline(Range<usize>),
 }
 
 pub struct SemanticDeclaration {
@@ -77,6 +90,9 @@ pub struct EffectCatalog {
     pub stages: [Vec<Stage>; FAMILY_COUNT],
     pub shared_block: Range<usize>,
     pub side_records: BTreeMap<u32, Range<usize>>,
+    /// SGD side records in file order, duplicates retained, as the stock loop
+    /// 08548EC8..08548FB4 consumes them: (key at +0x10, bytes without the u32 size).
+    pub side_record_order: Vec<(u32, Range<usize>)>,
     pub declarations: Vec<SemanticDeclaration>,
     pub parsed_len: usize,
 }
@@ -324,6 +340,10 @@ fn effect(
     if count > (reader.bytes.len() - reader.at) / 4 {
         return Err(reader.error("effect side-record count exceeds remaining stream"));
     }
+    let mut cbuffer_items = Vec::new();
+    cbuffer_items
+        .try_reserve_exact(count)
+        .map_err(|_| reader.error("cannot allocate effect side-record items"))?;
     for _ in 0..count {
         let len = reader.word()?;
         if len == SHARED_REFERENCE {
@@ -331,8 +351,9 @@ fn effect(
             if !side_records.contains_key(&key) {
                 return Err(reader.error("effect references an unresolved side record"));
             }
+            cbuffer_items.push(CbufferItem::Reference { key });
         } else {
-            reader.take(len as usize)?;
+            cbuffer_items.push(CbufferItem::Inline(reader.take(len as usize)?));
         }
     }
     let technique_names = reader.sized()?;
@@ -371,6 +392,7 @@ fn effect(
         technique_names,
         parameters,
         semantic_declarations: [primary, local_shared],
+        cbuffer_items,
     })
 }
 
@@ -504,12 +526,17 @@ fn decode_member(
     let header_words = [reader.word()?, reader.word()?];
     let count = reader.count(24)?;
     let mut side_records = BTreeMap::<u32, Range<usize>>::new();
+    let mut side_record_order = Vec::new();
+    side_record_order
+        .try_reserve_exact(count)
+        .map_err(|_| reader.error("cannot allocate side-record order"))?;
     for _ in 0..count {
         let record = reader.sized()?;
         if record.len() < 20 {
             return Err(reader.error("side record lacks its lookup key"));
         }
         let key = u32_at(bytes, record.start + 0x10);
+        side_record_order.push((key, record.clone()));
         if let Some(previous) = side_records.get(&key) {
             if bytes[previous.clone()] != bytes[record] {
                 return Err(reader.error("conflicting duplicate side record"));
@@ -556,6 +583,7 @@ fn decode_member(
         stages,
         shared_block,
         side_records,
+        side_record_order,
         declarations,
         parsed_len,
     })

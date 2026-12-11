@@ -326,22 +326,6 @@ unsafe fn route(
         return Ok(0); // caller replays stock, including the original return word.
     }
     ensure!(image != 0 && dst != 0, "null compression job");
-    if caller == (sv_core::sym!("TextureCompressionDispatchStockCompressionReturn02BB757C")) as u32
-    {
-        // 03745D0C..D1B tests these CPU job fields before touching the
-        // source view. An unallocated non-external job returns null even
-        // with native texturecompression mounted. Do not apply this to
-        // BA20: its null internal final slot is deliberate.
-        if unsafe { get::<usize>(dst + 0x18) == 0 && get::<u8>(dst + 0x58) == 0 } {
-            return Ok(1);
-        }
-        anyhow::bail!(
-            "material compression job {dst:#x} mip={mip} src={src:#x} override={override_extent:#x} has no native output mapping (selector={}, fast={}, external={})",
-            unsafe { get::<u32>(dst + 0x10) },
-            unsafe { get::<u8>(dst + 0x59) },
-            unsafe { get::<u8>(dst + 0x58) },
-        );
-    }
     ensure!(src != 0, "null compression source");
     let at = |va| image + SHIFT + va;
     // r53-g5: 0354CEE6 is the per-frame caller in UpdateTerrainVirtualTextureState (three page sources

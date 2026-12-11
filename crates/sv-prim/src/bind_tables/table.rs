@@ -1,0 +1,659 @@
+//! S3 §2.1 / F1: the native per-context bind tables and the bind idiom.
+//!
+//! Three slot classes, keyed by the engine's u16 semantic id (`slot = id >> 2`,
+//! `lane = id & 3`), with the dirty-bit layout of the title's `ctx+0x20`:
+//!
+//! | class | title table      | slots | dirty bit        | pending-len cell      |
+//! |-------|------------------|-------|------------------|-----------------------|
+//! | C0    | `ctx+0x40`       | 1840  | `1 << lane`      | `ctx+0x6200+2*slot`   |
+//! | C12   | `ctx+0x39C0`     | 880   | `0x10 << lane`   | (never read)          |
+//! | C3    | `ctx+0x5540`     | 408   | `0x1000 << lane` | `ctx+0x7080+2*slot`   |
+//!
+//! No console word is ever stored: a slot holds a [`Bound`] (pointer identity of a
+//! title view record, a CPU inline buffer, a pending CPU constant source, a
+//! transient ring slice or a native token). Dirty bits are an optimisation only.
+
+use std::num::NonZeroUsize;
+use std::sync::Arc;
+
+use anyhow::{Result, bail, ensure};
+
+use super::ring::RingSlice;
+use crate::startup_ctx_inline_buffer::InlineBuffer;
+use crate::startup_reader_draws::{SlotKey, Table};
+
+pub const C0_SLOTS: usize = 1840;
+pub const C12_SLOTS: usize = 880;
+pub const C3_SLOTS: usize = 408;
+/// `013518C0` / `01202760`: the "worker" bit 40 of `ctx+0x20`.
+pub const WORKER_DIRTY_BIT: u64 = 1 << 40;
+/// `01202760`: lane 0 of class 0, 1/2 and 3.
+pub const FRAME_DIRTY_BITS: u64 = 0x1011;
+/// Sampler side cell value of a slot without a BN-D sampler index.
+pub const NO_SAMPLER: u8 = 0xFF;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SlotClass {
+    /// `ctx+0x40`: pass tables A (16 B V#) and B (32 B T#).
+    C0,
+    /// `ctx+0x39C0`: pass tables C and D.
+    C12,
+    /// `ctx+0x5540`: pass table F (addresses / constants) + the 64 B record cells at `ctx+0x73C0`.
+    C3,
+}
+
+impl SlotClass {
+    pub const fn slots(self) -> usize {
+        match self {
+            SlotClass::C0 => C0_SLOTS,
+            SlotClass::C12 => C12_SLOTS,
+            SlotClass::C3 => C3_SLOTS,
+        }
+    }
+
+    pub const fn dirty_base(self) -> u64 {
+        match self {
+            SlotClass::C0 => 0x1,
+            SlotClass::C12 => 0x10,
+            SlotClass::C3 => 0x1000,
+        }
+    }
+
+    /// Dirty bit of semantic `id`: `base << (id & 3)`.
+    pub const fn dirty_bit(self, id: u16) -> u64 {
+        self.dirty_base() << (id & 3)
+    }
+
+    /// Title table offset (documentation and the transitional title-memory adapter only).
+    pub const fn title_offset(self) -> usize {
+        match self {
+            SlotClass::C0 => 0x40,
+            SlotClass::C12 => 0x39C0,
+            SlotClass::C3 => 0x5540,
+        }
+    }
+
+    /// Pass table → class (what `CTX_SLOTS_AB / CD / F` selected in `classify_slot`).
+    pub const fn of_table(table: Table) -> Self {
+        match table {
+            Table::A | Table::B => SlotClass::C0,
+            Table::C | Table::D => SlotClass::C12,
+            Table::F => SlotClass::C3,
+        }
+    }
+}
+
+/// Whether the stock flush tests the pending CPU-constant cell for this pass table
+/// (`0008E4E4` for A, `0008EB66` for F).
+pub const fn table_has_pending(table: Table) -> bool {
+    matches!(table, Table::A | Table::F)
+}
+
+pub const fn slot_of(id: u16) -> usize {
+    (id >> 2) as usize
+}
+
+pub const fn lane_of(id: u16) -> u8 {
+    (id & 3) as u8
+}
+
+/// Engine-typed view of a transient slice (CN-G): element stride and native texel format
+/// (`None` = raw bytes, engine format 0x27).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TexelView {
+    pub stride: u32,
+    pub format: Option<ash::vk::Format>,
+}
+
+/// A constant or typed-buffer publish copied into the frame ring at call time (CN-A / CN-G).
+#[derive(Clone)]
+pub struct TransientConst {
+    pub slice: RingSlice,
+    /// Vector count the title recorded (`bytes >> 4`, record `+0x08`).
+    pub vec4: u32,
+    /// Bytes the caller published (the slice range is rounded up to 16).
+    pub bytes: u32,
+    /// Publish generation (the token is `generation << 1 | 1`).
+    pub generation: u64,
+    pub view: Option<TexelView>,
+}
+
+/// What one slot holds.
+#[derive(Clone)]
+pub enum Bound {
+    Null,
+    /// Title view record pointer (identity), resolved lazily through `reader_chokes::resolve_binding`.
+    Record(NonZeroUsize),
+    /// `00933580` / `009252B0` / `00936560` CPU array; bytes snapshotted at resolve.
+    Inline(InlineBuffer),
+    /// Pending CPU constants (`SlotView::Cpu`): source pointer and the pending-len value.
+    PendingCpu { ptr: usize, len: u16 },
+    /// Copied at publish (CN-A / CN-G).
+    Transient(Arc<TransientConst>),
+    /// `bind_graphics_storage` / owner-registered tokens; resolved through `SLOT_RESOLVERS`.
+    NativeToken(NonZeroUsize),
+}
+
+impl std::fmt::Debug for Bound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Bound::Null => write!(f, "Null"),
+            Bound::Record(p) => write!(f, "Record({:#x})", p.get()),
+            Bound::Inline(b) => write!(f, "Inline({b:?})"),
+            Bound::PendingCpu { ptr, len } => write!(f, "PendingCpu({ptr:#x}, {len})"),
+            Bound::Transient(t) => write!(f, "Transient(generation {} vec4 {} {:?})", t.generation, t.vec4, t.view),
+            Bound::NativeToken(t) => write!(f, "NativeToken({:#x})", t.get()),
+        }
+    }
+}
+
+impl Bound {
+    pub fn record(ptr: usize) -> Self {
+        NonZeroUsize::new(ptr).map_or(Bound::Null, Bound::Record)
+    }
+
+    pub fn is_null(&self) -> bool {
+        matches!(self, Bound::Null)
+    }
+
+    /// The F1 change filter: identity comparison (`V != ctx.tbl[slot]`).
+    pub fn same(&self, other: &Bound) -> bool {
+        match (self, other) {
+            (Bound::Null, Bound::Null) => true,
+            (Bound::Record(a), Bound::Record(b)) => a == b,
+            (Bound::Inline(a), Bound::Inline(b)) => a == b,
+            (Bound::PendingCpu { ptr: a, len: x }, Bound::PendingCpu { ptr: b, len: y }) => a == b && x == y,
+            (Bound::Transient(a), Bound::Transient(b)) => a.generation == b.generation,
+            (Bound::NativeToken(a), Bound::NativeToken(b)) => a == b,
+            _ => false,
+        }
+    }
+
+    /// The pointer word the title slot would hold for owner matching and the pending rule.
+    /// Inline buffers and transient slices have no title word (0).
+    pub fn word(&self) -> usize {
+        match self {
+            Bound::Record(p) | Bound::NativeToken(p) => p.get(),
+            Bound::PendingCpu { ptr, .. } => *ptr,
+            Bound::Null | Bound::Inline(_) | Bound::Transient(_) => 0,
+        }
+    }
+}
+
+/// One slot as the reader sees it.
+#[derive(Clone, Debug)]
+pub struct SlotEntry {
+    pub bound: Bound,
+    /// The pending-len cell (`0x6200` / `0x7080`); only tables A and F read it.
+    pub pending: u16,
+    /// BN-D sampler index side cell ([`NO_SAMPLER`] when absent).
+    pub sampler: u8,
+}
+
+impl SlotEntry {
+    pub fn null() -> Self {
+        SlotEntry { bound: Bound::Null, pending: 0, sampler: NO_SAMPLER }
+    }
+}
+
+pub struct SlotTable {
+    v: Vec<Bound>,
+    pending_len: Vec<u16>,
+    sampler: Vec<u8>,
+}
+
+impl SlotTable {
+    fn new(n: usize) -> Self {
+        SlotTable { v: vec![Bound::Null; n], pending_len: vec![0; n], sampler: vec![NO_SAMPLER; n] }
+    }
+
+    pub fn len(&self) -> usize {
+        self.v.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.v.is_empty()
+    }
+
+    fn clear(&mut self) {
+        self.v.iter_mut().for_each(|b| *b = Bound::Null);
+        self.pending_len.iter_mut().for_each(|p| *p = 0);
+        self.sampler.iter_mut().for_each(|s| *s = NO_SAMPLER);
+    }
+}
+
+/// The 64-byte record cell `ctx+0x73C0+0x40*slot` kept as native fields (CN-A F4).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ConstRecord {
+    /// `+0x08`: `bytes >> 4`.
+    pub vec4: u32,
+    /// `+0x0C`: `old & 0xF000 | 0x10`.
+    pub flags: u16,
+    /// Generation of the published slice (`+0x18` address), 0 = none.
+    pub generation: u64,
+}
+
+/// One domain (graphics = the thread context, compute = the mode-zero companion, F2).
+pub struct Domain {
+    c0: SlotTable,
+    c12: SlotTable,
+    c3: SlotTable,
+    records: Vec<ConstRecord>,
+    /// Same bit layout as `ctx+0x20`.
+    pub dirty: u64,
+    /// Dirty bit 40 (`013518C0`, `01202760`, `00328B00`).
+    pub frame_dirty_worker: bool,
+    /// CN-C sticky user-data shadow (what `ctx+0x1E248` / `+0x1E728` held).
+    pub user_data: super::constants::UserDataShadow,
+}
+
+impl Default for Domain {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Domain {
+    pub fn new() -> Self {
+        Domain {
+            c0: SlotTable::new(C0_SLOTS),
+            c12: SlotTable::new(C12_SLOTS),
+            c3: SlotTable::new(C3_SLOTS),
+            records: vec![ConstRecord::default(); C3_SLOTS],
+            dirty: 0,
+            frame_dirty_worker: false,
+            user_data: Default::default(),
+        }
+    }
+
+    fn table(&self, class: SlotClass) -> &SlotTable {
+        match class {
+            SlotClass::C0 => &self.c0,
+            SlotClass::C12 => &self.c12,
+            SlotClass::C3 => &self.c3,
+        }
+    }
+
+    fn table_mut(&mut self, class: SlotClass) -> &mut SlotTable {
+        match class {
+            SlotClass::C0 => &mut self.c0,
+            SlotClass::C12 => &mut self.c12,
+            SlotClass::C3 => &mut self.c3,
+        }
+    }
+
+    fn checked_slot(class: SlotClass, id: u16) -> Result<usize> {
+        let slot = slot_of(id);
+        ensure!(slot < class.slots(), "semantic id {id:#x} (slot {slot}) is outside the {class:?} table ({} slots)", class.slots());
+        Ok(slot)
+    }
+
+    /// F1 idiom: change filter → store → dirty bit → clear the pending-len cell. `id == 0` is
+    /// "absent" and skipped. Returns whether the slot changed. Null form included: a null bind
+    /// dirties only when the slot was non-null.
+    pub fn bind(&mut self, class: SlotClass, id: u16, bound: Bound) -> Result<bool> {
+        if id == 0 {
+            return Ok(false);
+        }
+        let slot = Self::checked_slot(class, id)?;
+        Ok(self.store(class, slot, id, bound))
+    }
+
+    fn store(&mut self, class: SlotClass, slot: usize, id: u16, bound: Bound) -> bool {
+        let table = self.table_mut(class);
+        if table.v[slot].same(&bound) {
+            return false;
+        }
+        table.v[slot] = bound;
+        table.pending_len[slot] = 0;
+        table.sampler[slot] = NO_SAMPLER;
+        self.dirty |= class.dirty_bit(id);
+        true
+    }
+
+    pub fn bind_null(&mut self, class: SlotClass, id: u16) -> Result<bool> {
+        self.bind(class, id, Bound::Null)
+    }
+
+    /// `bind_graphics_storage` semantics: class 0, rewrite when the token differs or the
+    /// pending cell is set (an ordinary engine rebinding of the slot supersedes it).
+    pub fn bind_token(&mut self, id: u16, token: NonZeroUsize) -> Result<bool> {
+        if id == 0 {
+            return Ok(false);
+        }
+        let slot = Self::checked_slot(SlotClass::C0, id)?;
+        let bound = Bound::NativeToken(token);
+        let t = &mut self.c0;
+        if t.v[slot].same(&bound) && t.pending_len[slot] == 0 {
+            return Ok(false);
+        }
+        t.v[slot] = bound;
+        t.pending_len[slot] = 0;
+        t.sampler[slot] = NO_SAMPLER;
+        self.dirty |= SlotClass::C0.dirty_bit(id);
+        Ok(true)
+    }
+
+    /// `00933580` (BN-C): the slot names a new CPU array; stored unconditionally (the bytes
+    /// behind the same pointer may have changed), pending cell cleared, dirty set.
+    pub fn bind_inline(&mut self, id: u16, bound: Bound) -> Result<()> {
+        if id == 0 {
+            return Ok(());
+        }
+        let slot = Self::checked_slot(SlotClass::C0, id)?;
+        let t = &mut self.c0;
+        t.v[slot] = bound;
+        t.pending_len[slot] = 0;
+        t.sampler[slot] = NO_SAMPLER;
+        self.dirty |= SlotClass::C0.dirty_bit(id);
+        Ok(())
+    }
+
+    /// A CPU constant source with a nonzero pending length (`SlotView::Cpu` at resolve).
+    pub fn bind_pending_cpu(&mut self, class: SlotClass, id: u16, ptr: usize, len: u16) -> Result<()> {
+        ensure!(class != SlotClass::C12, "pending CPU constants exist only for class 0 and class 3 tables");
+        if id == 0 {
+            return Ok(());
+        }
+        let slot = Self::checked_slot(class, id)?;
+        let t = self.table_mut(class);
+        t.v[slot] = Bound::PendingCpu { ptr, len };
+        t.pending_len[slot] = len;
+        t.sampler[slot] = NO_SAMPLER;
+        self.dirty |= class.dirty_bit(id);
+        Ok(())
+    }
+
+    /// Store with a sampler side cell (BN-D plane binds).
+    pub fn bind_with_sampler(&mut self, class: SlotClass, id: u16, bound: Bound, sampler: u8) -> Result<bool> {
+        let changed = self.bind(class, id, bound)?;
+        if id != 0 {
+            let slot = slot_of(id);
+            self.table_mut(class).sampler[slot] = sampler;
+        }
+        Ok(changed)
+    }
+
+    /// CN-A publish of slot `slot` (no id-0 skip: `00090520` publishes whatever slot it is given).
+    pub(crate) fn publish_c3(&mut self, id: u16, t: Arc<TransientConst>) -> Result<()> {
+        let slot = Self::checked_slot(SlotClass::C3, id)?;
+        let rec = &mut self.records[slot];
+        rec.vec4 = t.vec4;
+        rec.flags = (rec.flags & 0xF000) | 0x10;
+        rec.generation = t.generation;
+        self.c3.v[slot] = Bound::Transient(t);
+        self.dirty |= SlotClass::C3.dirty_bit(id);
+        Ok(())
+    }
+
+    /// CN-A with `bytes == 0`: clears a bound class-3 slot (and its pending cell); a null slot
+    /// is left untouched (no dirty bit). Returns whether the slot changed.
+    pub(crate) fn unpublish_c3(&mut self, id: u16) -> Result<bool> {
+        let slot = Self::checked_slot(SlotClass::C3, id)?;
+        if self.c3.v[slot].is_null() {
+            return Ok(false);
+        }
+        self.c3.v[slot] = Bound::Null;
+        self.c3.pending_len[slot] = 0;
+        self.dirty |= SlotClass::C3.dirty_bit(id);
+        Ok(true)
+    }
+
+    /// The callers' `len_b[slot] = 0` after a publish (`retain_slot_token`).
+    pub(crate) fn clear_pending(&mut self, class: SlotClass, slot: usize) -> Result<()> {
+        ensure!(slot < class.slots(), "slot {slot} outside the {class:?} table");
+        self.table_mut(class).pending_len[slot] = 0;
+        Ok(())
+    }
+
+    pub fn get(&self, class: SlotClass, slot: usize) -> Option<&Bound> {
+        self.table(class).v.get(slot)
+    }
+
+    pub fn pending_len(&self, class: SlotClass, slot: usize) -> Option<u16> {
+        self.table(class).pending_len.get(slot).copied()
+    }
+
+    pub fn record(&self, slot: usize) -> Option<ConstRecord> {
+        self.records.get(slot).copied()
+    }
+
+    /// The entry a pass key reads. `None` = slot index outside the native table.
+    pub fn entry(&self, key: SlotKey) -> Option<SlotEntry> {
+        let class = SlotClass::of_table(key.table);
+        let t = self.table(class);
+        let slot = usize::from(key.slot);
+        (slot < t.len()).then(|| SlotEntry { bound: t.v[slot].clone(), pending: t.pending_len[slot], sampler: t.sampler[slot] })
+    }
+
+    /// Immutable per-draw/dispatch copy of the slots a pass reads (`snapshot(domain)`).
+    pub fn snapshot(&self, keys: &[SlotKey]) -> Snapshot {
+        Snapshot {
+            dirty: self.dirty,
+            entries: keys.iter().map(|&k| (k, self.entry(k))).collect(),
+        }
+    }
+
+    pub fn mark_frame_dirty(&mut self) {
+        self.dirty |= FRAME_DIRTY_BITS;
+        self.frame_dirty_worker = true;
+    }
+
+    pub fn mark_worker_dirty(&mut self) {
+        self.frame_dirty_worker = true;
+    }
+
+    /// The recorder consumed the dirty state (never semantics: it only lets a rewrite be skipped).
+    pub fn take_dirty(&mut self) -> (u64, bool) {
+        let out = (self.dirty, self.frame_dirty_worker);
+        self.dirty = 0;
+        self.frame_dirty_worker = false;
+        out
+    }
+
+    /// Captures exactly the requested `(class, semantic id)` slots (bound value, pending-len cell,
+    /// sampler cell and, for class 3, the record cell) plus the dirty bits. Only those slots are
+    /// copied (`Bound` clones share their `Arc`s); the tables are not cloned. A duplicate slot is
+    /// captured once. `id == 0` names slot 0 like [`Domain::publish_c3`]; ranges are checked.
+    pub fn checkpoint(&self, slots: &[(SlotClass, u16)]) -> Result<DomainCheckpoint> {
+        let mut saved: Vec<SlotCheckpoint> = Vec::with_capacity(slots.len());
+        for &(class, id) in slots {
+            let slot = Self::checked_slot(class, id)?;
+            if saved.iter().any(|s| s.class == class && s.slot == slot) {
+                continue;
+            }
+            let t = self.table(class);
+            saved.push(SlotCheckpoint {
+                class,
+                slot,
+                entry: SlotEntry { bound: t.v[slot].clone(), pending: t.pending_len[slot], sampler: t.sampler[slot] },
+                record: (class == SlotClass::C3).then(|| self.records[slot]),
+            });
+        }
+        Ok(DomainCheckpoint { slots: saved, dirty: self.dirty, frame_dirty_worker: self.frame_dirty_worker })
+    }
+
+    /// Puts every checkpointed slot, record cell and the dirty/frame bits back exactly as captured.
+    /// Best effort: every slot is attempted; the first failure is returned afterwards.
+    pub fn restore(&mut self, checkpoint: &DomainCheckpoint) -> Result<()> {
+        let mut first: Option<anyhow::Error> = None;
+        for s in &checkpoint.slots {
+            if s.slot >= s.class.slots() {
+                first.get_or_insert_with(|| anyhow::anyhow!("checkpoint slot {} is outside the {:?} table", s.slot, s.class));
+                continue;
+            }
+            let t = self.table_mut(s.class);
+            t.v[s.slot] = s.entry.bound.clone();
+            t.pending_len[s.slot] = s.entry.pending;
+            t.sampler[s.slot] = s.entry.sampler;
+            if let Some(record) = s.record {
+                self.records[s.slot] = record;
+            }
+        }
+        self.dirty = checkpoint.dirty;
+        self.frame_dirty_worker = checkpoint.frame_dirty_worker;
+        first.map_or(Ok(()), Err)
+    }
+
+    /// Every table and record cleared (UI-domain discard).
+    pub fn clear(&mut self) {
+        self.c0.clear();
+        self.c12.clear();
+        self.c3.clear();
+        self.records.iter_mut().for_each(|r| *r = ConstRecord::default());
+        self.dirty = 0;
+        self.frame_dirty_worker = false;
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SlotCheckpoint {
+    class: SlotClass,
+    slot: usize,
+    entry: SlotEntry,
+    /// Class 3 only: the 64-byte record cell.
+    record: Option<ConstRecord>,
+}
+
+/// Saved state of a few slots of one [`Domain`] (see [`Domain::checkpoint`]).
+#[derive(Clone, Debug)]
+pub struct DomainCheckpoint {
+    slots: Vec<SlotCheckpoint>,
+    dirty: u64,
+    frame_dirty_worker: bool,
+}
+
+/// Saved state of the routed domains of a [`BindTables`] (see [`BindTables::checkpoint`]).
+#[derive(Clone, Debug)]
+pub struct TablesCheckpoint {
+    gfx: Option<DomainCheckpoint>,
+    compute: Option<DomainCheckpoint>,
+}
+
+/// An immutable copy of the slots one draw/dispatch reads.
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub dirty: u64,
+    /// `None` = key outside the native table (a named refusal at resolve).
+    pub entries: Vec<(SlotKey, Option<SlotEntry>)>,
+}
+
+/// Which domains an entry writes (F2 / §2.2 domain selection).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// Graphics path: the thread context, and the companion when it exists (`[fs:0]-0x3F0`).
+    Graphics,
+    /// Graphics context only (`012DE4A0`, `00090520`, `01A22D20`).
+    GraphicsOnly,
+    /// ACB wrapper table / ACB forms (`000E70B0`, `003EDA30`): the compute domain only.
+    ComputeOnly,
+}
+
+/// Per renderer-context identity (thread/job context) state: graphics and compute domains.
+pub struct BindTables {
+    pub gfx: Domain,
+    pub compute: Option<Domain>,
+}
+
+impl BindTables {
+    /// `companion` = the mode-zero compute twin exists (`RendererPostDeviceFlag == 1`).
+    pub fn new(companion: bool) -> Self {
+        BindTables { gfx: Domain::new(), compute: companion.then(Domain::new) }
+    }
+
+    pub fn has_companion(&self) -> bool {
+        self.compute.is_some()
+    }
+
+    pub fn domains_mut(&mut self, route: Route) -> Result<Vec<&mut Domain>> {
+        Ok(match route {
+            Route::Graphics => {
+                let mut out = vec![&mut self.gfx];
+                if let Some(c) = self.compute.as_mut() {
+                    out.push(c);
+                }
+                out
+            }
+            Route::GraphicsOnly => vec![&mut self.gfx],
+            Route::ComputeOnly => match self.compute.as_mut() {
+                Some(c) => vec![c],
+                None => bail!("compute-domain bind without a mode-zero companion context"),
+            },
+        })
+    }
+
+    pub fn domain(&self, compute: bool) -> Option<&Domain> {
+        if compute { self.compute.as_ref() } else { Some(&self.gfx) }
+    }
+
+    /// F1 on every routed domain. Returns whether any domain changed.
+    pub fn bind(&mut self, route: Route, class: SlotClass, id: u16, bound: Bound) -> Result<bool> {
+        let mut changed = false;
+        for d in self.domains_mut(route)? {
+            changed |= d.bind(class, id, bound.clone())?;
+        }
+        Ok(changed)
+    }
+
+    pub fn bind_null(&mut self, route: Route, class: SlotClass, id: u16) -> Result<bool> {
+        self.bind(route, class, id, Bound::Null)
+    }
+
+    /// Captures the requested slots on every domain `route` writes. Take it before the first
+    /// write of a transaction; it never touches the frame ring (published slices stay owned by
+    /// whoever recorded them).
+    pub fn checkpoint(&self, route: Route, slots: &[(SlotClass, u16)]) -> Result<TablesCheckpoint> {
+        let gfx = match route {
+            Route::Graphics | Route::GraphicsOnly => Some(self.gfx.checkpoint(slots)?),
+            Route::ComputeOnly => None,
+        };
+        let compute = match route {
+            Route::GraphicsOnly => None,
+            Route::Graphics => self.compute.as_ref().map(|d| d.checkpoint(slots)).transpose()?,
+            Route::ComputeOnly => match self.compute.as_ref() {
+                Some(d) => Some(d.checkpoint(slots)?),
+                None => bail!("compute-domain checkpoint without a mode-zero companion context"),
+            },
+        };
+        Ok(TablesCheckpoint { gfx, compute })
+    }
+
+    /// Restores a [`TablesCheckpoint`] on every domain it captured; best effort, first error returned.
+    pub fn restore(&mut self, checkpoint: &TablesCheckpoint) -> Result<()> {
+        let mut first: Option<anyhow::Error> = None;
+        if let Some(saved) = &checkpoint.gfx {
+            if let Err(e) = self.gfx.restore(saved) {
+                first.get_or_insert(e);
+            }
+        }
+        if let Some(saved) = &checkpoint.compute {
+            match self.compute.as_mut() {
+                Some(d) => {
+                    if let Err(e) = d.restore(saved) {
+                        first.get_or_insert(e);
+                    }
+                }
+                None => {
+                    first.get_or_insert_with(|| anyhow::anyhow!("checkpointed compute domain no longer exists"));
+                }
+            }
+        }
+        first.map_or(Ok(()), Err)
+    }
+
+    /// `01202760` FlushRenderPhaseFrameConstants: `dirty |= 0x1011` and the worker bit on both domains.
+    pub fn mark_frame_dirty(&mut self) {
+        self.gfx.mark_frame_dirty();
+        if let Some(c) = self.compute.as_mut() {
+            c.mark_frame_dirty();
+        }
+    }
+
+    /// `013518C0` (CN-F) / `00328B00`: the worker bit on both domains.
+    pub fn mark_worker_dirty(&mut self) {
+        self.gfx.mark_worker_dirty();
+        if let Some(c) = self.compute.as_mut() {
+            c.mark_worker_dirty();
+        }
+    }
+}
