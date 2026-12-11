@@ -115,6 +115,12 @@ pub trait NativeJob: Send + Sync {
     fn name(&self) -> &'static str;
     /// Replaces the body: `fn(arg, flags)`. Must open/close its own `JobScope`.
     fn run(&self, ctx: &mut JobCtx<'_>) -> Result<()>;
+    /// Renderer domain of the whole job body (recording scope). Default: a deliberately
+    /// unspecified mixed body whose passes declare their own domain. A job that records only
+    /// compute (or only graphics) declares it.
+    fn domain(&self) -> crate::recording_scope::Domain {
+        crate::recording_scope::Domain::Unspecified
+    }
 }
 
 /// Job bodies that stay stock: the GAME-CORE side per boundary.tsv (S5 D1), and renderer jobs whose
@@ -305,7 +311,15 @@ impl JobDispatcher {
         self.batch.push((job.job_type, job.fn_va));
         let row = job_row(job.fn_va);
         match self.registry.route(job.fn_va) {
-            Route::Owned(owner) => match owner.run(ctx) {
+            // The owner runs in a child scope of the job's recording scope that declares the
+            // job's domain (a no-op without a scope; an inadmissible domain is the owner's error).
+            Route::Owned(owner) => match crate::recording_scope::with_child(
+                owner.domain(),
+                crate::recording_scope::Producer::Job { fn_va: job.fn_va, serial: job.serial },
+                || owner.run(ctx),
+            )
+            .and_then(|result| result)
+            {
                 Ok(()) => {
                     self.stats.native += 1;
                     Outcome::RanNative

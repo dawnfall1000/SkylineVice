@@ -110,6 +110,12 @@ impl NativeJob for GbufferFillJob {
         "type 74 RunDeferredGbufferFillComputeJob (native geometry T1)"
     }
 
+    /// Job 74 records compute only: the count dispatch, the deferred-to-G-buffer fill and the
+    /// `EmitRetailComputeDispatchStateFlush_AF2A0` pass lists (t_9035cb1c).
+    fn domain(&self) -> sv_frame::recording_scope::Domain {
+        sv_frame::recording_scope::Domain::Compute
+    }
+
     fn run(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
         let mut mem = ImageMemory::live()?;
         let tls_base = guest_tls();

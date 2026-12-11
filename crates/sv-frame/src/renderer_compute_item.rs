@@ -26,11 +26,12 @@
 //! [`compute_item_key`]`(owner_generation)` (the owner in the arena host holds both; this crate
 //! cannot name `sv_prim` types).
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ops::Range;
 use std::sync::Arc;
+
+use crate::FrameGeneration;
 use sv_effects::startup_effect_readiness::{EffectReadiness, StageId};
 
 /// Compute user-data dwords of a scheduled item (the stock compute mirror `ctx+0x1E6A8`).
@@ -79,16 +80,10 @@ impl PartialEq for SelectedProgram {
     }
 }
 
-impl SelectedProgram {
-    /// Reflected user-data dword range of the selected stage (what stock reads as `[stage+0xF6]`
-    /// and the range at `[[stage+0x108]+7]`), from the retained readiness.
-    pub fn user_data(&self) -> Result<Range<usize>> {
-        let stage = self.ready.stage(self.stage).with_context(|| format!("{self:?}: stage left the retained readiness"))?;
-        let program = stage.program.as_ref().with_context(|| format!("{self:?}: stage has no native program"))?;
-        let range = &program.reflection.user_data_dwords;
-        Ok(usize::from(range.start)..usize::from(range.end))
-    }
-}
+// The CN-C scalar base of a selected program (stock `[stage+0xF6]`) is the *linked* value base
+// the stock linker `0851FA08` lays out after the descriptor-table and inline-pointer dwords. It is
+// answered by the arena's native linker (`startup_native_pass_slots::compute_scalar_window`),
+// never by the lowered program's reflected hardware-register span (t_9035cb1c, finding 1).
 
 /// One published constant payload: owned, zero-padded to 16 bytes.
 #[derive(Debug)]
@@ -107,6 +102,9 @@ pub struct ItemState {
     user_valid: u16,
     /// Shared with dispatch snapshots and checkpoints; the bind tables hold their addresses.
     constants: Vec<Arc<PendingConstant>>,
+    /// The recording that was active at the first mutation of the logical item sequence
+    /// (t_9035cb1c, finding 2). `Some(None)` = mutated with no active native recording.
+    frame: Option<Option<FrameGeneration>>,
 }
 
 /// What one dispatch consumes: an owned snapshot of the sticky state (the record keeps it).
@@ -208,6 +206,24 @@ impl ComputeItemRecord {
         self.state.selected.is_none() && self.state.user_valid == 0 && self.state.constants.is_empty()
     }
 
+    /// Key the logical item sequence to the recording active at its first mutation
+    /// (publication, bind, select, scalar write). Later mutations keep the first key.
+    pub fn note_mutation(&mut self, active: Option<FrameGeneration>) {
+        self.state.frame.get_or_insert(active);
+    }
+
+    /// The recording of the first mutation: `None` = not mutated since the last reset;
+    /// `Some(None)` = mutated with no active native recording.
+    pub fn frame(&self) -> Option<Option<FrameGeneration>> {
+        self.state.frame
+    }
+
+    /// Drop the whole uncommitted state (selection, user dwords, constant copies, frame key).
+    /// Dispatch snapshots already taken keep their own copies.
+    pub fn clear(&mut self) {
+        self.state = ItemState::default();
+    }
+
     /// Owned snapshot for one dispatch; the sticky state stays.
     pub fn snapshot(&self) -> DispatchItem {
         DispatchItem {
@@ -281,6 +297,25 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    #[test]
+    fn frame_key_is_set_at_the_first_mutation_and_cleared_with_the_state() {
+        let a = FrameGeneration::synthetic(1, 10);
+        let b = FrameGeneration::synthetic(1, 11);
+        let mut rec = ComputeItemRecord::default();
+        assert_eq!(rec.frame(), None);
+        let saved = rec.checkpoint();
+        rec.note_mutation(Some(a));
+        rec.publish_constant(4, &[1; 16]).unwrap();
+        rec.note_mutation(Some(b));
+        assert_eq!(rec.frame(), Some(Some(a)), "first mutation keeps its recording");
+        rec.restore(saved);
+        assert_eq!(rec.frame(), None, "a rolled-back entry leaves no key");
+        rec.note_mutation(Some(b));
+        rec.publish_constant(4, &[1; 16]).unwrap();
+        rec.clear();
+        assert!(rec.is_empty() && rec.frame().is_none());
     }
 
     #[test]

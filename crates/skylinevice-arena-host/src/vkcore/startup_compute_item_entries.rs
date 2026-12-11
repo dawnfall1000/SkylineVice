@@ -31,6 +31,7 @@
 //! to fall through to.
 
 use crate::startup_compute_item::{Admission, ItemCx, run_entry};
+use crate::startup_native_pass_slots::{USER_LAYOUT_BYTES, compute_stage_layout, linked_scalar_window};
 use crate::startup_output::startup_row180_passtables::{native_compute_stage, owned_compute_program};
 use anyhow::{Context, Result, bail, ensure};
 use std::sync::Arc;
@@ -208,12 +209,19 @@ unsafe fn bind_targets(cx: &ItemCx, item_object: usize, image: usize) -> Result<
     Ok(())
 }
 
-/// Absolute first dword and the number of `count` values that fit the selected stage's reflected
-/// user-data range (stock: `base + [stage+0xF6]`, clamped to `[[stage+0x108]+7]`).
-fn scalar_window(user: std::ops::Range<usize>, base: usize, count: usize) -> (usize, usize) {
-    let first = base.saturating_add(user.start);
-    let fit = user.end.min(ITEM_USER_DWORDS).saturating_sub(first).min(count);
-    (first, fit)
+/// Absolute first dword and the number of `count` values that fit, for a CN-C write at `base`
+/// into a stage whose linked user layout is `layout` (t_9035cb1c, finding 1). Stock adds the
+/// *linked* value base `[stage+0xF6]` (`0851FA08` places it after the descriptor-table pointers
+/// and inline-pointer ranges; [`linked_scalar_window`]) to `base`; the values the program reads
+/// are the `[stage+0xF7]` dwords from there, inside the 16 user dwords. `Err` = the stage links
+/// no value dwords (stock would offset by 0xFF).
+fn scalar_window(layout: &[u8; USER_LAYOUT_BYTES], base: usize, count: usize) -> Result<(usize, usize)> {
+    let (value_base, values) = linked_scalar_window(layout).with_context(|| {
+        format!("the selected stage links no value dwords (layout {layout:02x?}): no [stage+0xF6] base for a scalar write")
+    })?;
+    let first = base.saturating_add(usize::from(value_base));
+    let end = (usize::from(value_base) + usize::from(values)).min(ITEM_USER_DWORDS);
+    Ok((first, end.saturating_sub(first).min(count)))
 }
 
 /// CN-C `WriteComputeScalarArguments 001537B0` / `SetAcbShUserDataRangeShadowed 00855100`
@@ -241,11 +249,12 @@ pub unsafe extern "sysv64" fn skylinevice_item_scalar_args(ctx: usize, values: *
             let program = cx
                 .selected()
                 .context("scalar arguments before the item selected a program (stock offsets by the selected stage)")?;
-            let user = program.user_data()?;
-            let (first, fit) = scalar_window(user.clone(), base as usize, all.len());
+            let layout = compute_stage_layout(image, &program.ready, program.name, program.stage)
+                .with_context(|| format!("{program:?}: no native link for the scalar base"))?;
+            let (first, fit) = scalar_window(&layout, base as usize, all.len())?;
             if fit < all.len() {
                 sv_core::startup_guard_log::observe_once("compute-item scalars clamped", (first as u64) << 32 | all.len() as u64, || {
-                    format!("{program:?}: scalar write {first}+{} exceeds the reflected user data {user:?}: clamped to {fit}", all.len())
+                    format!("{program:?}: scalar write {first}+{} exceeds the linked value window {:?}: clamped to {fit}", all.len(), linked_scalar_window(&layout))
                 });
             }
             cx.set_user_dwords(first, &all[..fit])
@@ -414,13 +423,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scalar_window_follows_the_reflected_range() {
-        // Reflected user data 2..6, base 1: first absolute dword 3, three of five values fit.
-        assert_eq!(scalar_window(2..6, 1, 5), (3, 3));
-        // A base past the range writes nothing.
-        assert_eq!(scalar_window(2..6, 9, 2), (11, 0));
-        // Never past the 16 compute user dwords.
-        assert_eq!(scalar_window(0..40, 14, 4), (14, 2));
+    fn scalar_offsets_are_the_linkers_value_base_after_descriptors_and_inline_pointers() {
+        use crate::startup_native_pass_slots::user_layout;
+        // A stage with descriptor tables 0 and 2, inline range A (1 qword), inline range B
+        // (2 qwords) and 3 value dwords: 0851FA08 lays out t0 @0, t2 @2, A @4..6, B @6..10,
+        // values @10..13. The scalar base is the linked value base, not dword 0 of the
+        // hardware user-data span.
+        let flags = (3u64 << 58) | (1 << 53) | (2 << 47);
+        let layout = user_layout(&[flags], [true, false, true, false]);
+        assert_eq!(linked_scalar_window(&layout), Some((10, 3)), "the linker's value window");
+        assert_eq!(scalar_window(&layout, 0, 3).unwrap(), (10, 3));
+        assert_eq!(scalar_window(&layout, 1, 2).unwrap(), (11, 2), "base adds to the linked value base");
+        assert_eq!(scalar_window(&layout, 1, 5).unwrap(), (11, 2), "clamped to the linked value window");
+        assert_eq!(scalar_window(&layout, 4, 1).unwrap(), (14, 0), "past the window writes nothing");
+        // Bank pair + one table, values only: base 4 (bank @0, t1 @2).
+        let layout = user_layout(&[(1u64 << 62) | (4 << 58)], [false, true, false, false]);
+        assert_eq!(scalar_window(&layout, 0, 4).unwrap(), (4, 4));
+        // A stage without values has no scalar base: refused, never offset 0xFF or 0.
+        let layout = user_layout(&[0], [true, false, false, false]);
+        assert!(scalar_window(&layout, 0, 1).is_err());
     }
 
     #[test]

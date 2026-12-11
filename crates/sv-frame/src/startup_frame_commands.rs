@@ -17,6 +17,13 @@ pub struct FrameGeneration {
 }
 
 impl FrameGeneration {
+    /// A recording identity no frame owner minted, for host-only unit tests of consumers that
+    /// compare keys (compute-item recording checks). Never handed to a recorder.
+    #[doc(hidden)]
+    pub const fn synthetic(owner: u64, generation: u64) -> Self {
+        Self { owner, epoch: 0, slot: 0, generation }
+    }
+
     pub fn epoch(self) -> u32 {
         self.epoch
     }

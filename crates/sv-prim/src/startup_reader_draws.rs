@@ -1463,6 +1463,29 @@ pub fn compute_descriptors_native(
     compute_descriptors_with(image, keys, targets, &mut |key| classify_native(image, tables, key))
 }
 
+/// [`compute_descriptors_native`] over tables the caller holds (a native job's `JobServices`
+/// tables, t_9035cb1c): the same classification of the compute domain, no registry lookup.
+pub fn compute_descriptors_in(
+    image: usize,
+    tables: &bind_tables::BindTables,
+    keys: &[SlotKey],
+    targets: &[(SlotKey, SlotTarget)],
+) -> Result<ComputeBinds> {
+    compute_descriptors_with(image, keys, targets, &mut |key| {
+        let entry = compute_entry_in(tables, key);
+        classified(bind_tables::resolve(&NativeResolver { image }, key, entry.as_ref()))
+    })
+}
+
+/// Slot entry of the compute domain of `tables` (no compute domain = nothing bound: null;
+/// `None` = slot outside the table).
+pub fn compute_entry_in(tables: &bind_tables::BindTables, key: SlotKey) -> Option<bind_tables::SlotEntry> {
+    match tables.domain(true) {
+        None => Some(bind_tables::SlotEntry::null()),
+        Some(domain) => domain.entry(key),
+    }
+}
+
 /// Slot entry of the native compute domain of `tables` (`None` = slot outside the table).
 fn native_compute_entry(tables: bind_tables::ContextKey, key: SlotKey) -> Option<bind_tables::SlotEntry> {
     match bind_tables::context::with_existing(tables, |t| t.domain(true).map(|d| d.entry(key))) {

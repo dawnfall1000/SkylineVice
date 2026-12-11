@@ -230,6 +230,19 @@ def main(path, baseline=None):
     assert len(enter) == 1 and len(leave) == 1, (enter, leave)
     body = code.index(bytes.fromhex(m.DISPATCH[1]), enter[0])
     assert enter[0] < body < leave[0], "enter, stock body call, exit"
+    # t_9035cb1c token protocol: _enter's rax is kept as the token and pushed (twice, alignment)
+    # right before the body; after it the token is reloaded from that slot and _exit is called
+    # only when it is nonzero; the slot is dropped before the tail.
+    keep = code.index(bytes.fromhex("4c8b9c240002000049894340"), enter[0])
+    assert enter[0] < keep < body, "token kept in the saved rax"
+    assert code[body - 2:body] == bytes.fromhex("5050"), "token slot pushed right before the body"
+    reload = code.index(bytes.fromhex(m.SCOPE_TOKEN_RELOAD + "4885ff0f84"), body)
+    assert body < reload < leave[0], "token reloaded and tested before the exit call"
+    je = reload + len(m.SCOPE_TOKEN_RELOAD) // 2 + 3
+    skip = je + 6 + struct.unpack_from("<i", code, je + 2)[0]
+    assert skip == leave[0] + 6, "a zero token skips exactly the exit call"
+    assert code.index(bytes.fromhex(m.SCOPE_DROP_SLOT), leave[0]) > leave[0], "slot dropped after the exit"
+    assert m.SCOPE_DROP_SLOT == "488d642410" and m.SCOPE_TOKEN_RELOAD.endswith("498bbbd0000000")
     assert code.count(bytes.fromhex(m.DISPATCH[1])) == 2, "bracketed stock body + unbracketed disarmed replay"
     replay = code.rindex(bytes.fromhex(m.DISPATCH[1]))
     assert replay > leave[0] and code[replay + 15] == 0xE9, "disarmed replay resumes at 08BD23BF unbracketed"

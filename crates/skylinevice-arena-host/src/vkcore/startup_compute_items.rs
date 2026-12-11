@@ -50,9 +50,10 @@
 //!   console V# the caller writes into the ctx and its `a2` handle meaning is unrecovered; logged
 //!   once and skipped.
 
-use crate::startup_compute_item::{Admission, ItemCx, run_entry};
+use crate::startup_compute_item::{Admission, ItemCx, ItemTables, run_entry};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use sv_frame::renderer_context::SelectedProgram;
+use sv_frame::FrameGeneration;
+use sv_frame::renderer_context::{DispatchItem, SelectedProgram};
 use crate::startup_native_pass_slots::{engine_semantic_id, link_compute_stage};
 use crate::startup_output::startup_row180_passtables::native_compute_stage;
 use crate::startup_reader_chokes::{ImageUse, Lease, Recording};
@@ -409,6 +410,10 @@ fn admit(name: &'static str, id: StageId, shell: bool, groups: [u32; 3]) -> bool
 /// frame generation. `Err` = nothing recorded (the calling entry rolls back its own mutations; the
 /// item itself is not consumed).
 pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
+    // t_9035cb1c finding 2: state found stale at entry was dropped; refuse by name first.
+    if cx.stale().is_some() {
+        cx.check_recording()?;
+    }
     let item = cx.snapshot();
     let selected = item
         .selected
@@ -422,13 +427,31 @@ pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
         // 00920B80 with an empty grid emits nothing.
         return Ok(());
     }
-    let active = crate::startup_output::active_frame_generation().context("compute item without an active native recording on this worker")?;
+    ensure!(cx.active.is_some(), "compute item without an active native recording on this worker");
+    // The item belongs to the recording of its first mutation; another one refuses by name and
+    // drops the item (nothing consumed).
+    let active = cx.check_recording()?;
     sv_frame::recording_scope::bind_frame(active)?;
-    let binds = crate::startup_reader_draws::compute_descriptors_native(cx.image, cx.key, &route.keys, &route.plan.slots)?;
     let image = cx.image;
-    let recorded = record_route(image, &route, binds, &|dword| item.user_dword(dword), groups, &mut |work| {
+    match cx.tables {
+        ItemTables::Thread(key) => {
+            let binds = crate::startup_reader_draws::compute_descriptors_native(image, key, &route.keys, &route.plan.slots)?;
+            record_item(image, &route, binds, &item, groups, active)
+        }
+        // The job's JobServices tables: resolved and recorded when the job drains its FIFO
+        // queue, after every publication queued before this dispatch (t_9035cb1c finding 4).
+        ItemTables::Job { .. } => cx.read_tables(move |tables| {
+            let binds = crate::startup_reader_draws::compute_descriptors_in(image, tables, &route.keys, &route.plan.slots)?;
+            record_item(image, &route, binds, &item, groups, active)
+        }),
+    }
+}
+
+/// Record one resolved item dispatch on this worker's active recording, which must be `active`.
+fn record_item(image: usize, route: &Arc<Route>, binds: ComputeBinds, item: &DispatchItem, groups: [u32; 3], active: FrameGeneration) -> Result<()> {
+    let recorded = record_route(image, route, binds, &|dword| item.user_dword(dword), groups, &mut |work| {
         crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
-            ensure!(rec.key == Some(active), "compute item scope records into {active:?}, the worker's recorder handed {:?}", rec.key);
+            ensure!(rec.key == Some(active), "compute item state of recording {active:?} handed recording {:?}", rec.key);
             work(rec)
         })
     })?;

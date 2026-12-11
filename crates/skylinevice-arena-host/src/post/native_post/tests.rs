@@ -324,3 +324,18 @@ fn entry_claims_only_the_regular_main_view() {
     let status = unsafe { entry::skylinevice_native_post_frame(std::ptr::null(), -1, 0) };
     assert_eq!(status, 0);
 }
+
+#[test]
+fn every_post_pass_declares_a_domain_and_compute_only_spans_are_compute() {
+    use sv_frame::recording_scope::Domain;
+    for def in PASSES.iter() {
+        assert!(super::chain::po_domain(def.id).is_some(), "{} has no declared domain", def.id);
+    }
+    assert_eq!(super::chain::po_domain("PO-02"), Some(Domain::Compute));
+    assert_eq!(super::chain::po_domain("PO-05"), Some(Domain::Compute));
+    assert_eq!(super::chain::po_domain("PO-07"), Some(Domain::Graphics));
+    assert_eq!(super::chain::po_domain("PO-13"), Some(Domain::Unspecified), "mixed: TAA2 compute + TAA draws");
+    assert_eq!(super::chain::po_domain("PO-99"), None);
+    let passes = super::chain::passes();
+    assert_eq!(passes[1].domain(), Domain::Compute);
+}

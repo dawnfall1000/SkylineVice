@@ -24,7 +24,7 @@ use std::cell::RefCell;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::FrameGeneration;
 use crate::renderer_context::thread_context_id;
@@ -197,6 +197,54 @@ pub fn exit(token: ScopeToken) -> Result<()> {
     pop(token)
 }
 
+impl ScopeToken {
+    /// Nonzero wire form for a guest thunk (the scope's unique producer invocation); 0 is
+    /// reserved for "not entered".
+    pub fn raw(self) -> u64 {
+        self.producer_invocation
+    }
+}
+
+/// The live token of the scope whose wire form is `raw` on this thread, if any.
+pub fn token_from_raw(raw: u64) -> Option<ScopeToken> {
+    if raw == 0 {
+        return None;
+    }
+    STACK.with_borrow(|stack| {
+        stack
+            .iter()
+            .position(|s| s.producer_invocation == raw)
+            .map(|at| ScopeToken { depth: at + 1, producer_invocation: raw })
+    })
+}
+
+/// [`exit`] by wire form: pops exactly the scope `raw` names (and anything left open above it,
+/// reported as an error after closing). Unknown or 0 = error, nothing popped.
+pub fn exit_raw(raw: u64) -> Result<()> {
+    let token = token_from_raw(raw).with_context(|| format!("recording scope {raw} is not on this thread's stack"))?;
+    pop(token)
+}
+
+/// Open a new **owner** scope (fresh owner generation: its own compute-item state) for one
+/// logical producer runner inside the current scope. It inherits image, frame and bind owner
+/// of the current scope (or takes `orphan` when there is none) and declares `domain`, which the
+/// current scope must admit. Pair with [`exit`].
+pub fn enter_owner_child(domain: Domain, producer: Producer, orphan: ScopeRequest) -> Result<ScopeToken> {
+    let request = match current_native_recording() {
+        Some(parent) => {
+            ensure!(
+                parent.domain.admits(domain),
+                "{producer:?} declares {domain:?} inside a {:?} scope of {:?}",
+                parent.domain,
+                parent.producer
+            );
+            ScopeRequest { image: parent.image, frame: parent.frame, domain, bind_owner: parent.bind_owner, producer }
+        }
+        None => ScopeRequest { domain, producer, ..orphan },
+    };
+    Ok(enter(request))
+}
+
 /// Pops on drop, so unwinding restores the previous scope.
 struct Guard(ScopeToken);
 
@@ -310,6 +358,38 @@ mod tests {
             let _inner = enter(request(Domain::Compute));
             assert!(exit(outer).is_err());
             assert_eq!(depth(), 0);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn raw_tokens_pop_exactly_their_scope_and_owner_children_inherit() {
+        std::thread::spawn(|| {
+            assert!(exit_raw(0).is_err() && token_from_raw(0).is_none(), "0 = not entered");
+            let job = ScopeRequest { bind_owner: BindOwner::JobServices { context_key: 7 }, ..request(Domain::Unspecified) };
+            let outer = enter(job);
+            let parent = current_native_recording().unwrap();
+            let runner = enter_owner_child(Domain::Compute, Producer::Region(0x06F6_D5CF), request(Domain::Compute)).unwrap();
+            let inner = current_native_recording().unwrap();
+            assert_ne!(inner.owner_generation, parent.owner_generation, "a runner is its own owner");
+            assert_eq!(inner.bind_owner, BindOwner::JobServices { context_key: 7 }, "bind owner inherited");
+            assert_eq!(inner.domain, Domain::Compute);
+            assert!(runner.raw() != 0 && token_from_raw(runner.raw()) == Some(runner));
+            exit_raw(runner.raw()).unwrap();
+            assert_eq!(current_native_recording(), Some(parent));
+            assert!(exit_raw(runner.raw()).is_err(), "popped tokens are gone");
+            // A stale inner scope is closed by its parent's raw exit (reported).
+            let _stale = enter(request(Domain::Compute));
+            assert!(exit_raw(outer.raw()).is_err());
+            assert_eq!(depth(), 0);
+            // No parent: the orphan request is used; a Graphics parent refuses a compute runner.
+            let orphan = enter_owner_child(Domain::Compute, Producer::Region(1), request(Domain::Unspecified)).unwrap();
+            assert_eq!(current_native_recording().unwrap().bind_owner, BindOwner::ActiveFrame);
+            exit(orphan).unwrap();
+            with_native_recording(request(Domain::Graphics), || {
+                assert!(enter_owner_child(Domain::Compute, Producer::Region(2), request(Domain::Compute)).is_err());
+            });
         })
         .join()
         .unwrap();

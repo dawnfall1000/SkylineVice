@@ -17,6 +17,25 @@ The scalar writers take ctx in rdi: a live context replays the stock body, null 
 The 02499A20 region cut keeps the stock CPU prologue of each mip iteration and replaces the
 context half (0249A05D..0249A433, resume 0249A434); r15 (the loaded ctx) != 0 replays stock.
 No window sits on a converter TLS shim (mov reg, fs:[0]).
+
+Logical runner scopes (t_9035cb1c): the item sequences the title runs directly, outside the
+entries above, get their own runner scope (arena vkcore/startup_compute_item.rs
+skylinevice_item_runner_enter / _exit: a new owner generation, Compute domain, inheriting the
+caller's frame and bind owner) so their item state is neither orphaned nor the enclosing stock
+job's:
+
+  06F6D5CC..06F6D5ED  hair callback pair 085425C0 (06F6D5CF) -> 08542770 (06F6D5E8), rejoin 06F6D5ED
+  06F6EBC7..06F6EBEB  hair callback pair 085425C0 (06F6EBCA) -> 08542770 (06F6EBE6), rejoin 06F6EBEB
+  031840D0..031840D5  decal job call of UpdateProjDecalTrails 081571D0 (both of its 085425C0 /
+                      08542770 pairs and its item dispatches run inside), rejoin 031840D5
+
+Each window is whole instructions (byte-checked), has no inbound branch into its interior (only
+to its start, which the jmp keeps), and sits at a call site (rsp 16-aligned, rax dead: the first
+call clobbers it). The thunk saves everything, calls _enter(image, region) and keeps the token in
+rax, pushes it twice (alignment kept) and replays the window with its rel32 calls relocated, so
+the stock callees see the stock ABI and return words. After the last call it saves everything,
+reloads the token from its stack slot and calls _exit(token) only when the token is nonzero,
+restores, drops the slot and resumes at the rejoin.
 """
 from pathlib import Path as _P
 import sys as _sys
@@ -25,9 +44,12 @@ _START = next(p / "tools/title-startup" for p in _P(__file__).resolve().parents
 if str(_START) not in _sys.path:
     _sys.path.insert(0, str(_START))
 
+import struct
+
 from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _Light
+from installers.prim.attach_ps5_txd_views import _SAVE
 
 EXPORTS = (
     b"skylinevice_item_select_dispatch",
@@ -48,6 +70,73 @@ REGION = "HairMipItemRegion"
 REGION_ORIGINAL = "4b8b04f4488b5008"
 REGION_END = "HairMipItemRegionEnd"
 REGION_END_BYTES = "488b7b38448b4318"
+
+# t_9035cb1c: runner-scope exports. Separate tuple so the arena export list keeps its order
+# (appended at its end).
+RUNNER_EXPORTS = (
+    b"skylinevice_item_runner_enter",
+    b"skylinevice_item_runner_exit",
+)
+# symbol, whole-instruction stock window, offsets of its rel32 calls, rejoin symbol, region VA.
+RUNNERS = (
+    ("HairDirectItemRunnerA",
+     "4889dfe8ec4f5d010fb653304889dfbe01000000b9020000004531c0e883515d01",
+     (3, 28), "HairDirectItemRunnerARejoin", 0x06F6D5CF),
+    ("HairDirectItemRunnerB",
+     "4889dfe8f1395d010fb653304889dfbe01000000b90300000041b801000000e8853b5d01",
+     (3, 31), "HairDirectItemRunnerBRejoin", 0x06F6EBCA),
+    ("DecalTrailRunnerCall", "e8fb30fd04", (0,), "DecalTrailRunnerReturn", 0x081571D0),
+)
+# Callees the replayed calls must reach (receipt): bind block, select/dispatch, trail updater.
+RUNNER_CALLEES = {
+    "HairDirectItemRunnerA": (0x085425C0, 0x08542770),
+    "HairDirectItemRunnerB": (0x085425C0, 0x08542770),
+    "DecalTrailRunnerCall": (0x081571D0,),
+}
+# r11 = pre-alignment rsp of _SAVE (its spill pointer at [rsp+0x200]); the token pushed before
+# the replay sits 0xD0 above it (0x80 red zone + flags + nine registers).
+RUNNER_TOKEN_RELOAD = "4c8b9c2400020000" + "498bbbd0000000"  # mov r11,[rsp+200h]; mov rdi,[r11+0D0h]
+RUNNER_DROP_SLOT = "488d642410"  # lea rsp,[rsp+10h] (flags untouched)
+
+
+def call_targets(elf, original, offsets):
+    """ELF targets of the window's rel32 calls (each offset is an e8 opcode)."""
+    raw = bytes.fromhex(original)
+    out = []
+    for at in offsets:
+        if raw[at] != 0xE8:
+            raise ValueError(f"runner window {elf:#010x}+{at:#x} is not a rel32 call")
+        out.append(elf + at + 5 + struct.unpack_from("<i", raw, at + 1)[0])
+    return tuple(out)
+
+
+def runner_thunk(base, runner, iats):
+    symbol, original, offsets, rejoin, region = runner
+    elf = sym(symbol)
+    raw = bytes.fromhex(original)
+    t = _Thunk(base, _pe(elf), original, iats)
+    t.image()                                  # rdi = image
+    t.emit("be" + struct.pack("<I", region).hex())  # esi = region VA
+    t.call("runner_enter")
+    t.keep_result()                            # saved rax = token (rax is dead at the window)
+    t.restore()
+    t.emit("5050")                             # push token twice: rsp stays 16-aligned
+    at = 0
+    for offset, target in zip(offsets, call_targets(elf, original, offsets)):
+        t.emit(raw[at:offset])
+        t.rel("e8", _pe(target))               # stock callee, stock return word into the thunk
+        at = offset + 5
+    t.emit(raw[at:])
+    t.emit(_SAVE)
+    t.emit(RUNNER_TOKEN_RELOAD)
+    t.emit("4885ff")                           # test rdi,rdi: 0 = not entered
+    t.rel("0f84", "no_scope")
+    t.call("runner_exit")
+    t.at("no_scope")
+    t.restore()
+    t.emit(RUNNER_DROP_SLOT)
+    t.resume(sym(rejoin))
+    return t.finish()
 
 
 def light_thunk(base, lea, iat):
@@ -108,6 +197,14 @@ def install_hair_compute_items(scene_code, scene_code_rva, export_iat_rva, app_r
         va = sym(symbol)
         if read_instructions(_pe(va), len(original) // 2) != bytes.fromhex(original):
             raise ValueError(f"Unexpected hair mip-item bytes at ELF {va:#010x}")
+    for symbol, original, offsets, rejoin, _ in RUNNERS:
+        va = sym(symbol)
+        if read_instructions(_pe(va), len(original) // 2) != bytes.fromhex(original):
+            raise ValueError(f"Unexpected compute-item runner window bytes at ELF {va:#010x}")
+        if va + len(original) // 2 != sym(rejoin):
+            raise ValueError(f"runner window {va:#010x} does not end at its rejoin {sym(rejoin):#010x}")
+        if call_targets(va, original, offsets) != RUNNER_CALLEES[symbol]:
+            raise ValueError(f"runner window {va:#010x} calls {call_targets(va, original, offsets)}")
     count = 0
     for symbol, original, export, lea in LIGHT:
         code = light_thunk(scene_code_rva + len(scene_code), lea, export_iat_rva(export))
@@ -124,4 +221,12 @@ def install_hair_compute_items(scene_code, scene_code_rva, export_iat_rva, app_r
     code = region_thunk(base, export_iat_rva(EXPORTS[4]))
     app_retarget(_pe(sym(REGION)), REGION_ORIGINAL, base, b"\xe9")
     scene_code.extend(code)
-    return count + 1
+    count += 1
+    runner_iats = {"runner_enter": export_iat_rva(RUNNER_EXPORTS[0]), "runner_exit": export_iat_rva(RUNNER_EXPORTS[1])}
+    for runner in RUNNERS:
+        base = scene_code_rva + len(scene_code)
+        code = runner_thunk(base, runner, runner_iats)
+        app_retarget(_pe(sym(runner[0])), runner[1], base, b"\xe9")
+        scene_code.extend(code)
+        count += 1
+    return count

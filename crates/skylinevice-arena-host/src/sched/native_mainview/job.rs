@@ -206,6 +206,10 @@ impl NativeJob for MainViewJob {
         "native MainViewRenderPhase_ExecuteJob (T0)"
     }
 
+    // `domain` stays the default `Unspecified`: the MainView body is genuinely mixed (graphics
+    // passes MV-07/09/15, compute passes MV-08 classification/MV-16, mixed MV-05/06/08 and the
+    // PO chain); every registered pass declares its own domain through `record_scoped`.
+
     fn run(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
         let env = job_env()?;
         let phase = ctx.job.argument as usize;

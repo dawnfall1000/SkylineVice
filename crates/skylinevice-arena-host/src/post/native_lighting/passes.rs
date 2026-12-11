@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, RangeId};
+use sv_frame::recording_scope::Domain;
 
 use super::decl::{self, Step as DeclStep};
 use super::select::{
@@ -80,6 +81,9 @@ pub trait LightingPass: Send + Sync {
         Gate::Run
     }
     fn plan(&self, globals: &EngineGlobals, snapshot: &LightingSnapshot) -> Vec<StepPlan>;
+    /// Renderer domain of the stock work the pass replaces (recording scope, t_9035cb1c).
+    /// `Unspecified` only for a genuinely mixed pass, with the mixed branches named at the impl.
+    fn domain(&self) -> Domain;
 }
 
 /// Runs a plan: native steps through `backend`, the rest logged once.
@@ -152,6 +156,9 @@ impl<P: LightingPass> NativePass for Native<P> {
     fn range(&self) -> RangeId {
         self.0.range()
     }
+    fn domain(&self) -> Domain {
+        self.0.domain()
+    }
     fn gate(&self, globals: &EngineGlobals) -> Gate {
         self.0.gate(globals)
     }
@@ -197,6 +204,11 @@ impl LightingPass for LegacyDeferredLighting {
     fn range(&self) -> RangeId {
         68
     }
+    /// Mixed: DrawDeferredLightingComposition x3 (graphics draws) and
+    /// GenerateTextureMips_ImCompute (compute) over the G-buffer.
+    fn domain(&self) -> Domain {
+        Domain::Unspecified
+    }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).legacy {
             LegacyLighting::Run { intensity } => vec![skip(
@@ -227,6 +239,11 @@ impl LightingPass for CascadeShadowPrepass {
     }
     fn range(&self) -> RangeId {
         69
+    }
+    /// Mixed: SelectRenderPhaseColorTargets + depth target + PrepareSelectedRenderTargets
+    /// (graphics targets) and the cascadeshadows per-cascade pass list via 000AF2A0 kind 1 (compute).
+    fn domain(&self) -> Domain {
+        Domain::Unspecified
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).prepass {
@@ -262,6 +279,11 @@ impl LightingPass for DeferredTiledFrameLighting {
     }
     fn range(&self) -> RangeId {
         70
+    }
+    /// Mixed: CS_ResetTilesMask / bounds reset / cluster selection (compute) and the
+    /// RendererCopyRegion copies, portal draw 062FB4BA and four proxy draws (graphics).
+    fn domain(&self) -> Domain {
+        Domain::Unspecified
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         let plan = LightingPlan::select(g, s);
@@ -317,6 +339,10 @@ impl LightingPass for CascadeShadowTileClassification {
     fn range(&self) -> RangeId {
         70
     }
+    /// DispatchCascadeShadowClassifierWork x3 + DispatchCascadeShadowMinMax x2: compute only.
+    fn domain(&self) -> Domain {
+        Domain::Compute
+    }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         if LightingPlan::select(g, s).classification {
             vec![skip(
@@ -345,6 +371,10 @@ impl LightingPass for CascadeShadowComposite {
     }
     fn range(&self) -> RangeId {
         71
+    }
+    /// DrawTintedCascadeShadowVariant x2 + ApplyRetailRectanglePassAndDrawState x3: draws only.
+    fn domain(&self) -> Domain {
+        Domain::Graphics
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).resolve {
@@ -375,6 +405,11 @@ impl LightingPass for DeferredLightingContextBlock {
     }
     fn range(&self) -> RangeId {
         81
+    }
+    /// im records + SubmitDeferredLightingFullscreenHelper x2 (DW-2 indexed draws); the GPU
+    /// timer writes record nothing natively.
+    fn domain(&self) -> Domain {
+        Domain::Graphics
     }
     /// [R 036B7B6C] `cmp dword [0BDAF814], 0; je 036B9071`.
     fn gate(&self, globals: &EngineGlobals) -> Gate {
@@ -415,6 +450,10 @@ impl LightingPass for ShadowRevealTiles {
     }
     fn range(&self) -> RangeId {
         82
+    }
+    /// Compute Shadow Reveal tiles (DcbDispatchIndirectWithStateFlush): compute only.
+    fn domain(&self) -> Domain {
+        Domain::Compute
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).resolve {
