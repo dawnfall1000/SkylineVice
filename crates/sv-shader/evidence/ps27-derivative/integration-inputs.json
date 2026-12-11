@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "task": "t_e41483b0",
+  "shader_acceptance": false,
+  "inputs": [
+    {
+      "role": "public",
+      "commit": "e7e88fdeb44ebb69a052645da58618ceb4622b00",
+      "directory": "crates/sv-shader/evidence/ps27-public-opcode/",
+      "files": [
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/.gitattributes",
+          "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9",
+          "bytes": 14
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/.gitignore",
+          "sha256": "046032151fe6113c18a8d7d9971c557e81129ca1ba244e5263d54b7e0e6f9643",
+          "bytes": 21
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/README.md",
+          "sha256": "c5ea51c88e5b20fe7a8997e9170692eb60c3ba452992ab80de64d3d5b98951c5",
+          "bytes": 7811
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/collect.py",
+          "sha256": "740a5fc9632250a0d99f140a0056987bd0eab06fa71dce82c237e863398d4d1c",
+          "bytes": 9418
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/contract.json",
+          "sha256": "03faa004405fe16eceb598644beb2b994bffac4a94630ba0aab9a05546291853",
+          "bytes": 23121
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/history-receipt.json",
+          "sha256": "18d83593f4ea5dd8129d14df1ad6923e0ffddca7cb115a65acf408abc8948285",
+          "bytes": 31704
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/sources.json",
+          "sha256": "274cdfe03f5e2e2c61e6c53d63110451ff402e312735e516dad5c07ad9fb116b",
+          "bytes": 8853
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-public-opcode/tool-receipt.json",
+          "sha256": "a8330d82d65b87b9e309c9a722d12f020bd185ad33d268a1fa0650c22c4c2b7c",
+          "bytes": 18276
+        }
+      ]
+    },
+    {
+      "role": "local",
+      "commit": "ecff1b541f4d98407b428a1be17be716118fe311",
+      "directory": "crates/sv-shader/evidence/ps27-local-toolchain/",
+      "files": [
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/.gitattributes",
+          "sha256": "5ca8cb6a213c6974998cb5a56bb0815c8d0a89d28cbc7730cbbc16683d6ff06b",
+          "bytes": 72
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/README.md",
+          "sha256": "9a07348a0b5942cb2c732a02b5247b18f3a93bcd7b068156b53549669a3b7189",
+          "bytes": 9182
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/binary/README.md",
+          "sha256": "2b45943822525397ccd37fbd203771fb580bebde4d2bef04e183a052f372cc4a",
+          "bytes": 11303
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/binary/artifacts.tsv",
+          "sha256": "1a2f5ba6e5fa66c91ff70a373315985a226e97c4a4bb65127ae75f94f0583453",
+          "bytes": 1937
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/binary/recover.py",
+          "sha256": "1a34598535604ba11560375c5958db4745ca4b037e3bbf9c9c6178843533faaa",
+          "bytes": 5609
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/binary/static-receipt.json",
+          "sha256": "9cd929bd9e0baba5a37272088b58821e9ab7d52436377b31d30712a268b0d3f8",
+          "bytes": 78197
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/contract.json",
+          "sha256": "66c4c28ed284410b6cf62d7ca06e176069cd7f43af2535d19215db472b200111",
+          "bytes": 17674
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/inventory.json",
+          "sha256": "1fec3118c7502fe20e766b6cba789952982a0b6c46e7aea15a1aec0a11da11f2",
+          "bytes": 564081
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/inventory.py",
+          "sha256": "9fce81320f24311307c96bb433f562cd8f4553eb5f91d5f4ff870921b90fd6fc",
+          "bytes": 3908
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-local-toolchain/make_contract.py",
+          "sha256": "51fc6745565ae1d71062a9a7afcf5d70c4fd0724d9783a56c5f0ac86ac97e6bb",
+          "bytes": 9407
+        }
+      ]
+    },
+    {
+      "role": "mechanism",
+      "commit": "51a953848fea98680bcf7cf6b1f06ab7a9a885b3",
+      "directory": "crates/sv-shader/evidence/ps27-texture-semantics/",
+      "files": [
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/.gitignore",
+          "sha256": "4d4b4044c26d8e6dcfe394bf251bfed41ef21fc33ff1ca8cdd952f1ce19568a3",
+          "bytes": 21
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/README.md",
+          "sha256": "a00c125b1f65acc5cbc378b082d020ce9872693d96db8560b9647513e452cdad",
+          "bytes": 13960
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/collect_sources.py",
+          "sha256": "e9b3ce1e823aba08758f4fbf45d729b00837e1da01f61245b90e935228335ac4",
+          "bytes": 5826
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/conditional-components.tsv",
+          "sha256": "df22556acb82ea3fe58d4a1f606f10f7ee6fd373756b22f498a541af9edcc342",
+          "bytes": 39963
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/contract.json",
+          "sha256": "103e49c07eefc943d5efdfa5a4938612f0fc9623de6782f7b1a2a34f0dd52bfe",
+          "bytes": 26341
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/sources.json",
+          "sha256": "8eb98a8ac3dbfb21e9af5b3031b0c355b02b11cdf680725c1d54c47dd2180b9a",
+          "bytes": 5800
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/symbolic-receipt.json",
+          "sha256": "ac98e57b3a81bddb147c5b061a2707b6f4cfdbe2a5e154c5925cbf4d0831defc",
+          "bytes": 5703
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-texture-semantics/symbolic_obligations.py",
+          "sha256": "8c539bad5af5d6695db2c35357208514e9d20d87a57216149c41ef42d07944f9",
+          "bytes": 8048
+        }
+      ]
+    },
+    {
+      "role": "source",
+      "commit": "676dc2f4e9cc359a54f6fe8b18eb61ace13251d8",
+      "directory": "crates/sv-shader/evidence/ps27-source-closure/",
+      "files": [
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/README.md",
+          "sha256": "b61d075673b285abff3f2496a7990efe5dc18ebc0135d8473c6a067aabd30c59",
+          "bytes": 16148
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/blur-producer-calls.tsv",
+          "sha256": "0dad5a4a1f6708048bc61a457a5c4defb21d3e9071e9df3d519fe902396bcb90",
+          "bytes": 17168
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/collect.py",
+          "sha256": "c951913fc78156b9675cfe4e8e551c6fefe7205726c7a917c1b34f02ad24e55e",
+          "bytes": 7294
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/contract.json",
+          "sha256": "c6998f0e21a8e991e49a300597bb38c8fef4eb4fe6972dbe1efc4b80b440e090",
+          "bytes": 8951
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/cpu-excerpts.txt",
+          "sha256": "a299028b0ae427a052df217387203d0bc65eaa354f1aed8ee3b92f43a0960e33",
+          "bytes": 41097
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/local-reference-receipt.json",
+          "sha256": "3a55c4d60fbbc1e420faa99e21f0d05f34017a7c7e1af782a72f06533b4aca59",
+          "bytes": 2784
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/root-references.tsv",
+          "sha256": "d672d0a334c9a37690c8a04c05185ca5524f56265f42cc89aaa9061bff5c73af",
+          "bytes": 4755
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/selected-producers.tsv",
+          "sha256": "5af315cb685717c8a5224c34484a670def1e05245bb127d09492ec0cbe08bc84",
+          "bytes": 2989
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-source-closure/source-receipt.json",
+          "sha256": "2ad2d27359b2eadf0488f50bbc0de3e11f9a9f84a83856dda3d7d5bfe4e9429d",
+          "bytes": 6371
+        }
+      ]
+    }
+  ]
+}

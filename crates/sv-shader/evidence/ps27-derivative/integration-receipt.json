@@ -1,0 +1,302 @@
+{
+  "schema_version": 1,
+  "task": "t_e41483b0",
+  "status": "INCOMPLETE_PS5_SOURCE_CONTRACT_MASK_PRODUCER_PREREQUISITE_ACTIVE",
+  "shader_acceptance": false,
+  "source_pairing_proven": false,
+  "ps5_adjust_semantics_proven": false,
+  "source_only_independence_proven": false,
+  "integration_manifest_sha256": "6a3ddef3aab86b2add18cb36e9ae504a761c934f10b7437b09440704e2f49df6",
+  "inputs": [
+    {
+      "role": "public",
+      "commit": "e7e88fdeb44ebb69a052645da58618ceb4622b00",
+      "verified_blobs": 8,
+      "contract_sha256": "03faa004405fe16eceb598644beb2b994bffac4a94630ba0aab9a05546291853"
+    },
+    {
+      "role": "local",
+      "commit": "ecff1b541f4d98407b428a1be17be716118fe311",
+      "verified_blobs": 10,
+      "contract_sha256": "66c4c28ed284410b6cf62d7ca06e176069cd7f43af2535d19215db472b200111"
+    },
+    {
+      "role": "mechanism",
+      "commit": "51a953848fea98680bcf7cf6b1f06ab7a9a885b3",
+      "verified_blobs": 8,
+      "contract_sha256": "103e49c07eefc943d5efdfa5a4938612f0fc9623de6782f7b1a2a34f0dd52bfe"
+    },
+    {
+      "role": "source",
+      "commit": "676dc2f4e9cc359a54f6fe8b18eb61ace13251d8",
+      "verified_blobs": 9,
+      "contract_sha256": "c6998f0e21a8e991e49a300597bb38c8fef4eb4fe6972dbe1efc4b80b440e090"
+    }
+  ],
+  "verified_git_blobs": 35,
+  "internal_reference_hashes": {
+    "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+    "local:inventory.json": "1fec3118c7502fe20e766b6cba789952982a0b6c46e7aea15a1aec0a11da11f2",
+    "local:binary/static-receipt.json": "9cd929bd9e0baba5a37272088b58821e9ab7d52436377b31d30712a268b0d3f8",
+    "local:binary/README.md": "2b45943822525397ccd37fbd203771fb580bebde4d2bef04e183a052f372cc4a",
+    "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/provenance.json": "24d2ced18074f407aa944717ef6b6817a55a9879cb51cfff2ecab5329f08131a",
+    "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/README.md": "4582986e1afacb0007c1b1c2319a9039d285c2ec1a8c2a9d5285ad97fa9b396b"
+  },
+  "evidence_reference_counts": {
+    "internal_reference_occurrences_verified": 26,
+    "url_reference_occurrences_not_replayed": 62,
+    "local_artifact_reference_occurrences_verified": 5
+  },
+  "fact_status_counts": {
+    "public": [
+      {
+        "status": "inferred",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": false,
+        "count": 15
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "unknown",
+        "applies_to_ps5": true,
+        "count": 3
+      }
+    ],
+    "local": [
+      {
+        "status": "inferred",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": false,
+        "count": 6
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": true,
+        "count": 1
+      },
+      {
+        "status": "unknown",
+        "applies_to_ps5": true,
+        "count": 1
+      }
+    ],
+    "mechanism": [
+      {
+        "status": "inferred",
+        "applies_to_ps5": false,
+        "count": 1
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": false,
+        "count": 10
+      },
+      {
+        "status": "proved",
+        "applies_to_ps5": true,
+        "count": 3
+      },
+      {
+        "status": "unknown",
+        "applies_to_ps5": false,
+        "count": 8
+      }
+    ],
+    "source": {
+      "scope": "No fact ledger in this schema; source content pinned by blob hash only."
+    }
+  },
+  "conditional_components": {
+    "rows": 512,
+    "models": {
+      "coarse-comparison": 256,
+      "fine-comparison": 256
+    },
+    "zero_trip_excluded": 296,
+    "not_excluded": 216,
+    "parked_snapshot_rows_verified": 233,
+    "table_sha256": "df22556acb82ea3fe58d4a1f606f10f7ee6fd373756b22f498a541af9edcc342",
+    "source_pairing_not_proved": true,
+    "not_excluded_is_not_reachability": true
+  },
+  "current_local_artifacts": [
+    {
+      "relative_to_GXDK": "bin/Scarlett/dxcompiler_xs.dll",
+      "sha256": "61fffff7b69a28dd152c876681c8f2afc426af596569494f5c954544537dd899",
+      "bytes": 18594616
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/dxcompiler_xs.dll",
+      "sha256": "740ce0a689c9622c74c178b40f657a0d96803638627fcd03c2f23aabd344f260",
+      "bytes": 18597176
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/dxcompiler_xs.pdb",
+      "sha256": "1fee9f9a46b72ba5068fd83e48e55858c7cf7a2bd40a06dfddd27c39a289949d",
+      "bytes": 211619840
+    },
+    {
+      "relative_to_GXDK": "toolKit/symbols/Scarlett/dxcompiler_xs.pdb",
+      "sha256": "332a3196bcac41732bb2b89432a9138d1edd0dfc60662567d7faec2a1ff6b06d",
+      "bytes": 211349504
+    },
+    {
+      "relative_to_GXDK": "bin/Scarlett/xbsc_xs.dll",
+      "sha256": "c89bacb11863b38267a527093037dec39a125ec88c67fd37ada7c3a0adfd3585",
+      "bytes": 16802144
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/xbsc_xs.dll",
+      "sha256": "c9bda76bf7aa3fdc967b9f4a3bb02ef3469838cacad173d4d1822a5e0b8fc4b7",
+      "bytes": 4000536
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/xbsc_xs.pdb",
+      "sha256": "1bd813bfb6e45629fc8ff281fb48e75257848f1250ab6031103c40208866f240",
+      "bytes": 47501312
+    },
+    {
+      "relative_to_GXDK": "toolKit/symbols/Scarlett/xbsc_xs.pdb",
+      "sha256": "b7f73b3b31f4788a26ae5a37a6c4d066f07ce82b09558053a2ebc96baee77f73",
+      "bytes": 51294208
+    },
+    {
+      "relative_to_GXDK": "bin/Scarlett/newbe_xs.dll",
+      "sha256": "fd286945bca84385303b47115e89f4e754443da45c876bd464061fa3b813be84",
+      "bytes": 26851168
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/newbe_xs.dll",
+      "sha256": "bfea77e52b386c884cfe390044e14bdbd431b2cde48df670a00654ba3a89a2f6",
+      "bytes": 26853216
+    },
+    {
+      "relative_to_GXDK": "gameKit/symbols/Scarlett/newbe_xs.pdb",
+      "sha256": "39c3730e8dd2ad79f3802d1acc9fac0333edd342ef5f30e284f69c06d474afc4",
+      "bytes": 262893568
+    },
+    {
+      "relative_to_GXDK": "toolKit/symbols/Scarlett/newbe_xs.pdb",
+      "sha256": "9effe3088a48ebe982ac1138eebc2d2c26ca6ed1b5deb838311504bf1e79c65f",
+      "bytes": 262582272
+    }
+  ],
+  "current_source_archive": {
+    "path": "F:/GTAVIPS5/shaders.rpf",
+    "bytes": 246563760,
+    "sha256": "c580dff0b45d139e147196f571cb6c103cc824c9320b5f154a774d14e7f0e788"
+  },
+  "remaining_gap_routes": {
+    "PS27-A0-OPERAND-CONTRACT": [
+      {
+        "role": "public",
+        "status": "listed_unresolved_without_status_field"
+      }
+    ],
+    "PS27-PARTIAL-EXEC-LANE-PAIRING": [
+      {
+        "role": "public",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "mechanism",
+        "status": "open"
+      },
+      {
+        "role": "source",
+        "status": "open_blocking"
+      }
+    ],
+    "PS27-A-DISABLED-UNDEFINED-GRADIENT": [
+      {
+        "role": "public",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      },
+      {
+        "role": "mechanism",
+        "status": "open"
+      },
+      {
+        "role": "source",
+        "status": "open_blocking"
+      }
+    ],
+    "PS5-A0-AUTHORITY-BRIDGE": [
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      }
+    ],
+    "ENABLE-MATRIX-PACKING": [
+      {
+        "role": "local",
+        "status": "listed_unresolved_without_status_field"
+      }
+    ],
+    "PS5-APPLICATION": [
+      {
+        "role": "mechanism",
+        "status": "open"
+      }
+    ],
+    "CONFIG8-ALL-SOURCE-RANGES": [
+      {
+        "role": "source",
+        "status": "partial_not_acceptance"
+      }
+    ],
+    "CONFIG8-QUAD-UNIFORM-MASK": [
+      {
+        "role": "source",
+        "status": "not_established"
+      }
+    ]
+  },
+  "next_prerequisite": {
+    "task": "t_40e45da7",
+    "route": "Original spatial-mask writers/content and sampled-quad participation",
+    "mask_semantic": "0E3738BB",
+    "stage_path": "USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0",
+    "distinction": "Not CA9160AC colour-range/mip search and not another emulator alias",
+    "gate": "Must prove every selected admitted route or remain unknown; a negative result is not shader acceptance"
+  },
+  "parent_policy_declared_not_replayed": {
+    "existing_fullquad_refusal": true,
+    "parked_coordinates": "last source-written bits",
+    "outer_never_written": "No source-authorized initialization model recovered",
+    "no_fixed_lod": true,
+    "no_zero_seed": true,
+    "no_config8_skip": true
+  },
+  "replay_scope": "Immutable evidence integrity, conditional table arithmetic and local artifact identities only; exact citation spans are pinned, not independently reinterpreted here. URL content, current shader code/refusal behavior and texture execution semantics not replayed or newly established.",
+  "not_executed": [
+    "tests",
+    "builds",
+    "compiler targets",
+    "GPU",
+    "window",
+    "title",
+    "downloaded code"
+  ],
+  "runtime_changed": false
+}

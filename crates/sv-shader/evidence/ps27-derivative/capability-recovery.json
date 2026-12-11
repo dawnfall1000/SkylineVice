@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
-  "status": "ACTIVE_CAPABILITY_RECOVERY_PREREQUISITES",
+  "status": "DELIVERIES_JOINED_ORIGINAL_MASK_SOURCE_PREREQUISITE_ACTIVE",
+  "integration_receipt": "integration-receipt.json",
+  "integration_report": "INTEGRATION.md",
   "shader_acceptance": false,
   "proof_task": "t_e41483b0",
   "evidence_checkpoint": "7e9e7b931de5099160537e1f0b61fc58fedc67d0",
@@ -14,21 +16,40 @@
   "prerequisites": [
     {
       "task_id": "t_94f020a2",
+      "evidence_status": "delivered_semantics_open",
+      "commit": "ecff1b541f4d98407b428a1be17be716118fe311",
+      "shader_acceptance": false,
       "route": "authorized local compiler/driver/tool binary analysis",
       "directory": "crates/sv-shader/evidence/ps27-local-toolchain",
       "scope_exclusion": "Public emulator lineage and AMD patent mechanism belong to siblings. No leaked SDK acquisition."
     },
     {
       "task_id": "t_1a8ea4d1",
+      "evidence_status": "delivered_semantics_open",
+      "commit": "e7e88fdeb44ebb69a052645da58618ceb4622b00",
+      "shader_acceptance": false,
       "route": "primary public PS5 compiler/disassembler/emulator implementation provenance",
       "directory": "crates/sv-shader/evidence/ps27-public-opcode",
       "scope_exclusion": "Local proprietary tool inventory and AMD patent mechanism belong to siblings. Emulator assumptions are not console observations."
     },
     {
       "task_id": "t_e524a889",
+      "evidence_status": "delivered_semantics_open",
+      "commit": "51a953848fea98680bcf7cf6b1f06ab7a9a885b3",
+      "shader_acceptance": false,
       "route": "AMD primary texture hardware algorithms and adjustment mechanisms",
       "directory": "crates/sv-shader/evidence/ps27-texture-semantics",
       "scope_exclusion": "Compiler binary inventory and emulator provenance belong to siblings. Patent possibilities are not proof of implementation."
+    },
+    {
+      "task_id": "t_40e45da7",
+      "route": "original spatial-mask pixel writers and quad-participation invariant",
+      "directory": "crates/sv-shader/evidence/ps27-mask-producers",
+      "mask_semantic": "0E3738BB",
+      "stage_path": "USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0",
+      "evidence_status": "running_at_integration_checkpoint",
+      "shader_acceptance": false,
+      "scope_exclusion": "Not the completed CA9160AC colour-range/mip proof, not another public emulator or patent search. Must cover original pixel writers and every selected mode/kind route."
     }
   ],
   "common_evidence_schema": {
