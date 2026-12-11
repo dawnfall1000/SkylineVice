@@ -22,9 +22,11 @@
 
 pub mod decl;
 pub mod passes;
+
 pub mod select;
 pub mod shadow_draws;
 pub mod title;
+pub mod worklists;
 
 #[cfg(test)]
 mod tests;
@@ -37,7 +39,9 @@ use sv_frame::frame_graph::{NativeJob, NativePass};
 
 /// B2 implements and registers these (`prim/native_geometry`).
 #[allow(unused_imports)]
-pub use shadow_draws::{DepthDrawOutcome, ShadowDepthDraws, ShadowPhase, register_shadow_depth_draws};
+pub use shadow_draws::{
+    DepthDrawOutcome, ShadowDepthDraws, ShadowPhase, register_shadow_depth_draws,
+};
 
 /// Wave 2-B registry entry point (B1 `sched/native_mainview`).
 pub fn native_passes() -> Vec<Arc<dyn NativePass>> {

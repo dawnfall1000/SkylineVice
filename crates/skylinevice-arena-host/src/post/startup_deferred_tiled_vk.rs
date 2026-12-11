@@ -944,9 +944,14 @@ impl TiledPipeline {
         bindings: &StageBindings<'_>,
         groups: [u32; 3],
     ) -> Result<()> {
+        // `Recording::dynamic_rendering` describes device capability, not an
+        // open rendering scope (the active frame recorder sets it to true).
+        // Scope exclusion is the unsafe caller's contract above: the frame
+        // owner closes native raster scopes before returning across a guest
+        // cut or invoking the next context-free pass. Testing this capability
+        // flag here incorrectly refused every compute dispatch on that owner.
         ensure!(
             self.point == vk::PipelineBindPoint::COMPUTE
-                && !rec.dynamic_rendering
                 && rec.device.handle() == self.device.handle(),
             "tiled dispatch is not on its owning compute recording"
         );

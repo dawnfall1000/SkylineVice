@@ -2,21 +2,21 @@
 //!
 //! Each pass turns the frame's gate snapshot and title snapshot into an
 //! ordered list of stock sub-steps ([`StepPlan`]) and executes it: a native
-//! sub-step records Vulkan work through its existing owner, an unimplemented
-//! one is logged once and skipped (no later implemented sub-step in these
-//! passes reads its output, so none is a refusal), an inactive one is logged
-//! once as off. `plan` is pure and is what the GPU-free tests check.
+//! sub-step records Vulkan work through its existing owner. A selected missing
+//! owner is an error, never successful no-work: later title consumers still
+//! require those outputs even when those consumers are not implemented here.
+//! Inactive arms are distinct. `plan` is pure and GPU-free.
 
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, RangeId};
 use sv_frame::recording_scope::Domain;
 
 use super::decl::{self, Step as DeclStep};
 use super::select::{
-    CascadePrepass, ContextBlock, LaserArm, LegacyLighting, LightingPlan, ShadowResolve, TiledVariation,
-    context_block_gate,
+    CascadePrepass, ContextBlock, LaserArm, LegacyLighting, LightingPlan, ShadowResolve,
+    TiledVariation, context_block_gate,
 };
 use super::title::{LightingSnapshot, LiveTitle, TitleRead};
 use super::{bound_image, log_once};
@@ -36,7 +36,8 @@ pub enum NativeStep {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Action {
     Native(NativeStep),
-    /// Stock work that is not native yet: logged once, skipped.
+    /// Selected work without a native owner. Historical variant name retained
+    /// for planner compatibility; execution refuses it before any GPU work.
     Skip(String),
     /// Stock would not run it this frame.
     Off(String),
@@ -49,13 +50,22 @@ pub struct StepPlan {
 }
 
 fn native(step: &'static str, n: NativeStep) -> StepPlan {
-    StepPlan { step, action: Action::Native(n) }
+    StepPlan {
+        step,
+        action: Action::Native(n),
+    }
 }
 fn skip(step: &'static str, why: impl Into<String>) -> StepPlan {
-    StepPlan { step, action: Action::Skip(why.into()) }
+    StepPlan {
+        step,
+        action: Action::Skip(why.into()),
+    }
 }
 fn off(step: &'static str, why: impl Into<String>) -> StepPlan {
-    StepPlan { step, action: Action::Off(why.into()) }
+    StepPlan {
+        step,
+        action: Action::Off(why.into()),
+    }
 }
 
 /// Executes native sub-steps (Vulkan owners live, fakes in tests).
@@ -86,7 +96,24 @@ pub trait LightingPass: Send + Sync {
     fn domain(&self) -> Domain;
 }
 
-/// Runs a plan: native steps through `backend`, the rest logged once.
+/// Refuse the entire selected plan before recording any of its substeps.
+/// Registration or a reset alone is not the required lighting publication.
+pub fn preflight(plan: &[StepPlan]) -> Result<()> {
+    if let Some(step) = plan
+        .iter()
+        .find(|step| matches!(step.action, Action::Skip(_)))
+    {
+        if let Action::Skip(why) = &step.action {
+            bail!(
+                "required lighting step {} has no native owner: {why}",
+                step.step
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Runs a fully supported plan: native steps through `backend`, off arms logged.
 /// Returns the number of native steps that recorded GPU work.
 pub fn execute(
     pass: &dyn LightingPass,
@@ -96,15 +123,22 @@ pub fn execute(
     image: usize,
     backend: &mut dyn LightingBackend,
 ) -> Result<u32> {
+    preflight(plan).with_context(|| format!("{} {}", pass.id().0, pass.name()))?;
     let mut recorded = 0;
     for step in plan {
         match &step.action {
             Action::Off(why) => log_once(&format!("{}:{}:off", pass.name(), step.step), || {
-                format!("{} {} [{}]: off: {why}", pass.id().0, pass.name(), step.step)
+                format!(
+                    "{} {} [{}]: off: {why}",
+                    pass.id().0,
+                    pass.name(),
+                    step.step
+                )
             }),
-            Action::Skip(why) => log_once(&format!("{}:{}:skip", pass.name(), step.step), || {
-                format!("{} {} [{}]: not native, skipped: {why}", pass.id().0, pass.name(), step.step)
-            }),
+            Action::Skip(why) => bail!(
+                "required lighting step {} has no native owner: {why}",
+                step.step
+            ),
             Action::Native(NativeStep::GpuTimerBegin) => {
                 log_once(&format!("{}:{}:timer", pass.name(), step.step), || {
                     format!(
@@ -128,9 +162,12 @@ pub fn execute(
                         )
                     });
                 }
-                other => log_once(&format!("{}:{}:{other:?}", pass.name(), step.step), || {
-                    format!("{} {} [{}]: native reset not recorded: {other:?}", pass.id().0, pass.name(), step.step)
-                }),
+                other => bail!(
+                    "{} {} [{}]: required native reset not recorded: {other:?}",
+                    pass.id().0,
+                    pass.name(),
+                    step.step
+                ),
             },
         }
     }
@@ -139,7 +176,12 @@ pub fn execute(
 
 /// S1 declarations of a native sub-step; a missing S1 service is reported,
 /// not fatal (the native owner records its own barriers).
-fn emit_declarations(ctx: &mut JobCtx<'_>, title: &dyn TitleRead, image: usize, step: DeclStep) -> String {
+fn emit_declarations(
+    ctx: &mut JobCtx<'_>,
+    title: &dyn TitleRead,
+    image: usize,
+    step: DeclStep,
+) -> String {
     match decl::emit(ctx, title, image, &decl::TILED, step) {
         Ok(n) => format!("{n} title-owned declarations"),
         Err(error) => format!("declarations not emitted: {error:#}"),
@@ -163,22 +205,10 @@ impl<P: LightingPass> NativePass for Native<P> {
         self.0.gate(globals)
     }
     fn record(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
-        let Some(image) = bound_image() else {
-            log_once("no-image", || {
-                "no title image bound (native_lighting::bind_title_image), lighting passes skipped".into()
-            });
-            return Ok(());
-        };
+        let image = bound_image().context("required lighting pass has no bound title image")?;
         let title = LiveTitle { image };
-        let snapshot = match LightingSnapshot::capture(&title) {
-            Ok(snapshot) => snapshot,
-            Err(error) => {
-                log_once(&format!("{}:snapshot", self.0.name()), || {
-                    format!("{} {}: title snapshot unreadable, skipped: {error:#}", self.0.id().0, self.0.name())
-                });
-                return Ok(());
-            }
-        };
+        let snapshot = LightingSnapshot::capture(&title)
+            .with_context(|| format!("{}: required lighting snapshot unreadable", self.0.name()))?;
         let plan = self.0.plan(ctx.gates, &snapshot);
         execute(&self.0, &plan, ctx, &title, image, &mut LiveBackend)?;
         Ok(())
@@ -214,15 +244,19 @@ impl LightingPass for LegacyDeferredLighting {
             LegacyLighting::Run { intensity } => vec![skip(
                 "composition",
                 format!(
-                    "intensity {intensity}: DrawDeferredLightingComposition x3 + GenerateTextureMips_ImCompute \
-                     (deferred_lighting 0B3EF9D0) over the main-view G-buffer; targets exist \
-                     (startup_deferred_lighting_targets), no native composition pipeline"
+                    "intensity {intensity}: selected legacy six-vertex-per-item streams, separate \
+                     three-vertex prepass and two mip chains; native targets exist but selected draws do not"
                 ),
             )],
             LegacyLighting::Off { intensity } => {
-                vec![off("composition", format!("[[0D7000F0]+0x60] = {intensity} <= 0 (019850D8 jbe)"))]
+                vec![off(
+                    "composition",
+                    format!("[[0D7000F0]+0x60] = {intensity} <= 0 (019850D8 jbe)"),
+                )]
             }
-            LegacyLighting::NoSettings => vec![off("composition", "settings object [0D7000F0] is null")],
+            LegacyLighting::NoSettings => {
+                vec![off("composition", "settings object [0D7000F0] is null")]
+            }
         }
     }
 }
@@ -248,7 +282,10 @@ impl LightingPass for CascadeShadowPrepass {
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).prepass {
             CascadePrepass::NoView => vec![off("cascades", "cascade view [0BED0AC8] is null")],
-            CascadePrepass::Disabled => vec![off("cascades", "cascade enable view+0x49F8 == 0 and +0x49F7 != 1")],
+            CascadePrepass::Disabled => vec![off(
+                "cascades",
+                "cascade enable view+0x49F8 == 0 and +0x49F7 != 1",
+            )],
             CascadePrepass::Enabled { cascades } => vec![
                 skip(
                     "targets",
@@ -305,10 +342,13 @@ impl LightingPass for DeferredTiledFrameLighting {
         vec![
             skip(
                 "worklists",
-                "BuildDeferredTiledCpuWorkLists 062FBA30 fills stack-local lists of 062F6D30 from \
-                 dword_B536D20[thread]; no native producer, light count unknown",
+                "inline 062F6D30 gathers; 062FBA30 only sorts. Sorted-input bins/flags/history kernels \
+                 exist but gather/sort/proxy and C90510 shader ABI are not installed",
             ),
-            skip("copies", "RendererCopyRegion x3 into [0D6FF2E8]/[0B9AAB20]/[0B9AAB28] after the worklists"),
+            skip(
+                "copies",
+                "D6FF2F0 count*512 mapped light records; separate D6FF2E8 0x1002-byte bins/footer and two 0x30-byte masks",
+            ),
             laser,
             native("mask reset", NativeStep::TileMaskReset),
             skip(
@@ -318,10 +358,19 @@ impl LightingPass for DeferredTiledFrameLighting {
                     TiledVariation::ResetScreenBounds as u32
                 ),
             ),
-            skip("clusters", "SelectRetailTiledDerivedLightClusters 062FA67D over the G-buffer: not native"),
+            skip(
+                "clusters",
+                "SelectRetailTiledDerivedLightClusters 062FA67D over the G-buffer: not native",
+            ),
             skip("shadow mask", "shadow-mask records: not native"),
-            skip("portal draw", "062FB4BA: TiledPipeline::draw_portal exists, portal stream producer not native"),
-            skip("proxy draws", "4 proxy draws: TiledPipeline::draw_proxy exists, proxy instance records not native"),
+            skip(
+                "portal draw",
+                "062FB4BA: TiledPipeline::draw_portal exists, portal stream producer not native",
+            ),
+            skip(
+                "proxy draws",
+                "4 proxy draws: TiledPipeline::draw_proxy exists, proxy instance records not native",
+            ),
         ]
     }
 }
@@ -413,7 +462,11 @@ impl LightingPass for DeferredLightingContextBlock {
     }
     /// [R 036B7B6C] `cmp dword [0BDAF814], 0; je 036B9071`.
     fn gate(&self, globals: &EngineGlobals) -> Gate {
-        if context_block_gate(globals) { Gate::Run } else { Gate::Skip }
+        if context_block_gate(globals) {
+            Gate::Run
+        } else {
+            Gate::Skip
+        }
     }
     fn plan(&self, g: &EngineGlobals, s: &LightingSnapshot) -> Vec<StepPlan> {
         match LightingPlan::select(g, s).context {
@@ -426,7 +479,9 @@ impl LightingPass for DeferredLightingContextBlock {
                 native("timer begin", NativeStep::GpuTimerBegin),
                 skip(
                     "im records",
-                    format!("{records} im records at [0BDAF818] (stride 0x60, im effect 0BDAF828): not native"),
+                    format!(
+                        "{records} im records at [0BDAF818] (stride 0x60, im effect 0BDAF828): not native"
+                    ),
                 ),
                 native("timer begin 2", NativeStep::GpuTimerBegin),
                 skip(
@@ -462,7 +517,10 @@ impl LightingPass for ShadowRevealTiles {
                 "Compute Shadow Reveal tiles (DcbDispatchIndirectWithStateFlush, [0BF1A4A0]): not native",
             )],
             ShadowResolve::AsyncOther => {
-                vec![skip("reveal", "async classifier without scene flag 4: 036BA9B9 arm not mapped")]
+                vec![skip(
+                    "reveal",
+                    "async classifier without scene flag 4: 036BA9B9 arm not mapped",
+                )]
             }
             ShadowResolve::Composite => vec![off("reveal", "composite path selected in range 71")],
         }

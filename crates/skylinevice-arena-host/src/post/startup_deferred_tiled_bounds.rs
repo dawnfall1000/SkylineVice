@@ -23,7 +23,7 @@ use crate::startup_deferred_tiled_vk::{
 };
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::effect_readiness;
-use crate::startup_reader_chokes::{Lease, Recording, startup_reader_deferred};
+use crate::startup_reader_chokes::{Lease, Recording, startup_reader_deferred, try_with_recording};
 use crate::startup_row180_mode2_buffers::{Row180Mode2Buffer, acquire};
 use crate::vk_device::lock_renderer_pool;
 use anyhow::{Context, Result, bail, ensure};
@@ -33,14 +33,19 @@ use sv_shader::{BindingDetail, DescKind, ResourcePath};
 
 const PE_SHIFT: usize = 0x10000;
 const OWNER_SELECTION: usize = 0x0B9A_AE58 + PE_SHIFT;
+const WORKGROUP: u32 = 64;
 static VIEW_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Mode2BuffersCell0B9AAD30"));
 const DIRTY_MASK: usize = 0x09AB_6820 + PE_SHIFT;
 /// job+108: the alias selected at 062F89AD.
 const JOB_ALIAS: usize = 0x108;
 /// The two whole-range alias cuts that share `skylinevice_tiled_bounds_range`.
-static RANGE_SITES: std::sync::LazyLock<[u32; 2]> =
-    std::sync::LazyLock::new(|| [sv_core::sym!("DeferredTiledBoundsFirstRange") as u32, sv_core::sym!("DeferredTiledBoundsTail") as u32]);
+static RANGE_SITES: std::sync::LazyLock<[u32; 2]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("DeferredTiledBoundsFirstRange") as u32,
+        sv_core::sym!("DeferredTiledBoundsTail") as u32,
+    ]
+});
 type Prepared = (usize, std::result::Result<Arc<TiledPipeline>, String>);
 static PIPELINE: Mutex<Option<Prepared>> = Mutex::new(None);
 
@@ -49,7 +54,7 @@ fn build() -> Result<Arc<TiledPipeline>> {
     let code = lower_pass(&db, TiledPass::Classification(3))?;
     let cs = &code[0];
     ensure!(
-        cs.workgroup == Some([64, 1, 1]),
+        cs.workgroup == Some([WORKGROUP, 1, 1]),
         "screen bounds workgroup changed"
     );
     ensure!(
@@ -210,8 +215,8 @@ unsafe fn selected_native(image: usize, job: usize) -> Result<Option<Arc<Row180M
     if unsafe { read::<usize>(job, JOB_ALIAS) } != 0 {
         return Ok(None);
     }
-    let owner = acquire(image, *VIEW_CELL)?
-        .context("null screen bounds alias without a native owner")?;
+    let owner =
+        acquire(image, *VIEW_CELL)?.context("null screen bounds alias without a native owner")?;
     let selector = unsafe { read::<u32>(image, OWNER_SELECTION) };
     ensure!(
         selector == 0,
@@ -347,43 +352,108 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_screen_bounds(
             unsafe { read::<u32>(ctx, 0x1E6A0) } & 1 != 0,
             "screen bounds compute emission is disabled; legacy barrier-only path not admitted"
         );
-        let (capacity, stride) = owner.geometry();
-        let groups = count.div_ceil(64);
+        let (_, mut work) = reset_work(image, count, owner)?;
         ensure!(
-            stride == 8 && groups <= capacity / 64,
-            "screen bounds reset exceeds native 8-byte record span"
-        );
-        let pipeline = pipeline(image)?;
-        let info = owner.binding();
-        let lease: Lease = owner;
-        let bindings = [Binding {
-            source: ResourcePath::user(0, 0),
-            binding: 0,
-            resource: Resource::Buffer(info),
-            lease,
-        }];
-        // s0:s1 stay zero (console pointer pair); buffer_stride_0 comes only
-        // from the typed AD30 owner geometry checked above.
-        let stage = StageBindings {
-            bindings: &bindings,
-            push: &[0, 0, stride],
-        };
-        ensure!(
-            startup_reader_deferred::record(image, ctx, &mut |rec| {
-                barrier(rec, info, true);
-                // SAFETY: this is the ordered frame's compute encoder, with the
-                // exact owner range and prior dependency established above.
-                unsafe {
-                    pipeline.dispatch(rec, &stage, [groups, 1, 1])?;
-                }
-                barrier(rec, info, false);
-                Ok(())
-            })?,
+            startup_reader_deferred::record(image, ctx, &mut work)?,
             "screen bounds has no owning recorder"
         );
         Ok(1)
     })
     .unwrap_or(2)
+}
+
+fn bounds_groups(count: u32, capacity: u32, stride: u32) -> Result<u32> {
+    let groups = count.div_ceil(WORKGROUP);
+    // CS 5-278 has no count push; the full rounded grid must fit.
+    ensure!(
+        stride == 8 && groups <= capacity / WORKGROUP,
+        "screen bounds reset exceeds native 8-byte record span"
+    );
+    Ok(groups)
+}
+
+/// Prepare the same CS 5-278 recording for the guest cut and native pass.
+fn reset_work(
+    image: usize,
+    count: u32,
+    owner: Arc<Row180Mode2Buffer>,
+) -> Result<(u32, impl FnMut(&mut Recording<'_>) -> Result<()>)> {
+    let (capacity, stride) = owner.geometry();
+    let groups = bounds_groups(count, capacity, stride)?;
+    let pipeline = pipeline(image)?;
+    let info = owner.binding();
+    let lease: Lease = owner;
+    let bindings = [Binding {
+        source: ResourcePath::user(0, 0),
+        binding: 0,
+        resource: Resource::Buffer(info),
+        lease,
+    }];
+    // s0:s1 stay zero (console pointer pair); buffer_stride_0 comes only
+    // from the typed AD30 owner geometry checked above.
+    let push = [0, 0, stride];
+    Ok((groups, move |rec: &mut Recording<'_>| {
+        let stage = StageBindings {
+            bindings: &bindings,
+            push: &push,
+        };
+        // The barrier itself refers to this buffer even if descriptor binding
+        // or dispatch validation later fails. Pin it before the first command.
+        (rec.retain)(bindings[0].lease.clone())?;
+        barrier(rec, info, true);
+        // SAFETY: the frame owner has closed rendering at both entry points;
+        // the prior dependency and retained binding cover the exact owner range.
+        unsafe {
+            pipeline.dispatch(rec, &stage, [groups, 1, 1])?;
+        }
+        barrier(rec, info, false);
+        Ok(())
+    }))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NativeBoundsReset {
+    Recorded {
+        groups: u32,
+    },
+    NoWork,
+    EffectNotMounted,
+    /// The selected AD30 alias cell (ELF address) has no native owner.
+    AliasNotOwned(usize),
+    NoRecording,
+}
+
+/// Record the bounds reset on the frame owner's ordered native recording,
+/// outside rendering. `count` is the distinct shadow-slot count (job+0x28
+/// in the guest cut), not the selected-light count.
+pub(crate) fn record_native_bounds_reset(image: usize, count: u32) -> Result<NativeBoundsReset> {
+    if count == 0 {
+        return Ok(NativeBoundsReset::NoWork);
+    }
+    let Some(_effect) = deferred_tiled(image)? else {
+        return Ok(NativeBoundsReset::EffectNotMounted);
+    };
+    // SAFETY: the mounted effect validated this live retail image identity.
+    let selector = unsafe { read::<u32>(image, OWNER_SELECTION) };
+    let cell = *VIEW_CELL;
+    if selector != 0 {
+        return Ok(NativeBoundsReset::AliasNotOwned(
+            cell + selector as usize * 8,
+        ));
+    }
+    let Some(owner) = acquire(image, cell)? else {
+        return Ok(NativeBoundsReset::AliasNotOwned(cell));
+    };
+    ensure!(
+        unsafe { read::<usize>(image, PE_SHIFT + cell) } == 0,
+        "mixed native and guest screen bounds alias"
+    );
+    let (groups, mut work) = reset_work(image, count, owner)?;
+    Ok(if try_with_recording(image, &mut work)? {
+        NativeBoundsReset::Recorded { groups }
+    } else {
+        NativeBoundsReset::NoRecording
+    })
 }
 
 #[cfg(test)]
@@ -394,6 +464,27 @@ mod tests {
     use crate::startup_reader_draws::{SlotKey, Table};
     use crate::startup_sv_pixel_binding::binder::{self, PassUserData, StageProgram};
     use std::io::{Read, Seek, SeekFrom};
+
+    #[test]
+    fn bounds_reset_rounds_distinct_shadow_slots_up() -> Result<()> {
+        assert_eq!(bounds_groups(1, 64, 8)?, 1);
+        assert_eq!(bounds_groups(64, 64, 8)?, 1);
+        assert_eq!(bounds_groups(65, 128, 8)?, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn bounds_reset_requires_capacity_for_all_rounded_lanes() {
+        assert!(bounds_groups(65, 127, 8).is_err());
+        assert!(bounds_groups(1, 64, 4).is_err());
+        assert!(bounds_groups(u32::MAX, u32::MAX, 8).is_err());
+    }
+
+    #[test]
+    fn native_bounds_reset_zero_does_not_require_mounted_state() -> Result<()> {
+        assert_eq!(record_native_bounds_reset(0, 0)?, NativeBoundsReset::NoWork);
+        Ok(())
+    }
 
     #[test]
     fn deferred_tiled_selects_only_proven_job() -> Result<()> {
@@ -408,7 +499,9 @@ mod tests {
 
         // Exercise the real lowerer and shared binder on the exact mounted
         // classification row; no Vulkan device or title is involved.
-        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else { return Ok(()) };
+        let Some(mut file) = sv_core::dump::open_shaders_rpf_for_test() else {
+            return Ok(());
+        };
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;
@@ -423,8 +516,12 @@ mod tests {
             bytes,
         )?;
         let db = EffectReadiness::build_for_effect(Arc::new(catalog), false, "deferred_tiled")?;
-        let effect = db.effect("deferred_tiled").context("missing deferred_tiled")?;
-        let row = effect.pass(1, 3).context("missing classification variation 3")?;
+        let effect = db
+            .effect("deferred_tiled")
+            .context("missing deferred_tiled")?;
+        let row = effect
+            .pass(1, 3)
+            .context("missing classification variation 3")?;
         let id = StageId {
             family: 5,
             ordinal: 278,
@@ -516,7 +613,14 @@ mod tests {
         }
         // Only the two whole-range cuts share this export.
         assert_eq!(
-            unsafe { skylinevice_tiled_bounds_range(0, j, 0, sv_core::sym!("SelectRetailTiledResetShadowMaskScreenBounds") as u32) },
+            unsafe {
+                skylinevice_tiled_bounds_range(
+                    0,
+                    j,
+                    0,
+                    sv_core::sym!("SelectRetailTiledResetShadowMaskScreenBounds") as u32,
+                )
+            },
             2
         );
     }
