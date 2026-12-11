@@ -234,7 +234,7 @@ from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT,
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
 from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion
 from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders
-from installers.frame.attach_ps5_frame_graph_jobs import EXPORTS as FRAME_GRAPH_JOBS, install_frame_graph_jobs
+from installers.frame.attach_ps5_frame_graph_jobs import EXPORTS as FRAME_GRAPH_JOBS, SCOPE_EXPORTS as FRAME_GRAPH_JOB_SCOPE, install_frame_graph_jobs
 from installers.sched.attach_ps5_resource_access import EXPORTS as RESOURCE_ACCESS, install_resource_access
 from installers.post.attach_ps5_native_post import EXPORTS as NATIVE_POST, install_native_post
 # Available to fixtures; not added to names or run in the retail attach.
@@ -717,6 +717,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + BOUNDARY_CONSTANT_UPLOAD  # bc-constants CN-G 00090C10 entry cut; append only
         + BOUNDARY_FRAME_FLUSH  # bc-constants CN-D 01202760 entry cut; append only
         + BOUNDARY_UI_CONSTANTS  # bc-constants CN-E 009210C0: no export until its draw owners land; append only
+        + FRAME_GRAPH_JOB_SCOPE  # t_44dcb2dd stock-replayed job recording-scope bracket (08BD23B0 stock_body); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")

@@ -11620,6 +11620,7 @@ RendererResourceRegistryCapacity	global	0x0e7bbc50	0		bc-hair u16 limit of the (
 VfxTriangleClipEffect	global	0x0d173b58	0		bc-hair g_VfxTriangleClipEffect (082043C0 effect object)
 VfxTriangleClipTechnique	global	0x0d173b60	0		bc-hair byte_D173B60 technique index of 082043C0
 VfxTriangleClipBufferSemantic	global	0x0d173b68	0		bc-hair WORD3(xmmword_D173B62): structured-buffer semantic id of 082043C0
+VolumeAtlasUtilsEffect	global	0x0bf04ed8	0		t_44dcb2dd volume_atlas_utils effect object stored by InitVolumeAtlasUtilsEffect 0299CE70 at 0299CF0C (hair mip item program)
 HairComputeItemSelectEntry	site	0x08542770	6	554889e54157	bc-hair 08542770 entry (whole instructions; clean prologue, no TLS shim)
 HairComputeItemTriangleClipEntry	site	0x082043c0	6	554889e54157	bc-hair 082043C0 entry (TLS read is at +0x23, outside the cut)
 HairComputeItemBindEntry	site	0x085425c0	6	554889e54157	bc-hair 085425C0 entry (TLS read is at +0xA, outside the cut)

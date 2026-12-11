@@ -51,6 +51,14 @@ Two thunks, both gated on the exported byte `skylinevice_native_jobs_enabled`
   (ctx+0x49065/66, 0219AC80, 0256D650). Armed (bit 0) -> straight to the je
   target 08BD1F89 / 08BD274C; otherwise the test and a rel32 je are replayed.
 
+* SCOPE (t_44dcb2dd, inside DISPATCH `stock_body`): an armed stock-replayed body is bracketed by
+  `skylinevice_stock_job_scope_enter(image, r12)` before `call [r12+8]` and
+  `skylinevice_stock_job_scope_exit(image)` right after it returns, each between a full
+  register/flag/vector save and restore, so the body sees the stock entry state and the tail
+  sees the body's state (its return value is not read by the tail). The scope is the job's
+  native recording scope (contract null-ctx-constants-and-release.md section 1); the disarmed
+  `stock` arm and the observe mode are not bracketed.
+
 No other byte of the consumer changes. Windows are disjoint from every other
 installer (no existing symbol in 08BD1BD3..08BD1BDC, 08BD1FD1..08BD1FDA or
 08BD23B0..08BD23BF).
@@ -71,6 +79,7 @@ if str(_SV_START) not in _SV_sys.path:
 
 from installers.symbols import ANYPS5_TLS_INDEX_RVA, sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.prim.attach_ps5_txd_views import _SAVE
 
 _NAMES = {
     "enabled": b"skylinevice_native_jobs_enabled",
@@ -78,6 +87,13 @@ _NAMES = {
     "prologue": b"skylinevice_render_job_prologue",
 }
 EXPORTS = tuple(_NAMES.values())
+# t_44dcb2dd: stock-replay recording-scope bracket. Separate tuple so the arena export list keeps
+# its order (appended at its end).
+_SCOPE_NAMES = {
+    "scope_enter": b"skylinevice_stock_job_scope_enter",
+    "scope_exit": b"skylinevice_stock_job_scope_exit",
+}
+SCOPE_EXPORTS = tuple(_SCOPE_NAMES.values())
 
 # mov rdi,[r12+10h] ; mov esi,[r12+18h] ; call [r12+8]   (no RIP-relative bytes)
 DISPATCH = (sym("RenderJobWorkerCallJobBody"), "498b7c2410418b74241841ff542408")
@@ -185,9 +201,20 @@ def emit_dispatch(base, iats, hook):
     # runs as stock calls it, then the same native tail as status 1.
     t.at("stock_body")
     t.restore()
+    # t_44dcb2dd: recording scope of the stock-replayed body, opened with the stock entry state
+    # saved and restored around the export call.
+    t.emit(_SAVE)
+    t.emit("4c89e6")            # rsi = r12 (popped record)
+    t.image()                   # rdi = image base
+    t.call("scope_enter")
+    t.restore()
     t.emit("498b7c2410")        # mov rdi,[r12+10h]
     t.emit("418b742418")        # mov esi,[r12+18h]
     t.emit("41ff542408")        # call [r12+8]
+    t.emit(_SAVE)
+    t.image()                   # rdi = image base
+    t.call("scope_exit")
+    t.restore()
     t.at("tail")
     t.rel("48833d", cell - 1)   # cmp qword [0A3E9D68],0  (imm8 after disp32)
     t.emit("00")
@@ -283,7 +310,7 @@ def install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_ret
     prologue_weak = prologue_hook(read_instructions)
     if read_instructions(_pe(PROLOGUE[0]), 7) != bytes.fromhex(prologue_original):
         raise ValueError(f"Unexpected render-job prologue bytes at ELF {PROLOGUE[0]:#010x}")
-    iats = {key: export_iat_rva(name) for key, name in _NAMES.items()}
+    iats = {key: export_iat_rva(name) for key, name in {**_NAMES, **_SCOPE_NAMES}.items()}
     for window, emit in ((FANOUT, emit_fanout), (DISPATCH, lambda b, i: emit_dispatch(b, i, hook))):
         elf, original = window
         base = scene_code_rva + len(scene_code)

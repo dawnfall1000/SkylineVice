@@ -194,7 +194,7 @@ def main(path, baseline=None):
         scene, SCENE, lambda name: iats.setdefault(name, IAT + 8 * len(iats)), patch, read_pe)
     assert n == 5 and set(patches) == {m.DISPATCH[0] + PE, m.FANOUT[0] + PE, m.PROLOGUE[0] + PE,
                                         m.RESTART[0] + PE, m.DRAIN[0] + PE}
-    assert set(iats) == set(m.EXPORTS)
+    assert set(iats) == set(m.EXPORTS) | set(m.SCOPE_EXPORTS)
 
     def span(site):
         start = patches[site]
@@ -218,6 +218,21 @@ def main(path, baseline=None):
     assert patches[site] + cmp + 8 + struct.unpack_from("<i", code, cmp + 3)[0] == cell
     assert code[cmp + 7:cmp + 10] == bytes.fromhex("007405") and code[cmp + 10] == 0xE8
     assert code[cmp + 15:cmp + 18] == bytes.fromhex("4d89ef"), "mov r15,r13 after the hook"
+    # t_44dcb2dd: the armed stock body (status 0) is bracketed by the recording-scope exports;
+    # the disarmed stock replay (the original three instructions + resume) is not.
+    def iat_calls(name):
+        out = []
+        for i in range(len(code) - 6):
+            if code[i:i + 2] == b"\xff\x15" and patches[site] + i + 6 + struct.unpack_from("<i", code, i + 2)[0] == iats[name]:
+                out.append(i)
+        return out
+    enter, leave = iat_calls(b"skylinevice_stock_job_scope_enter"), iat_calls(b"skylinevice_stock_job_scope_exit")
+    assert len(enter) == 1 and len(leave) == 1, (enter, leave)
+    body = code.index(bytes.fromhex(m.DISPATCH[1]), enter[0])
+    assert enter[0] < body < leave[0], "enter, stock body call, exit"
+    assert code.count(bytes.fromhex(m.DISPATCH[1])) == 2, "bracketed stock body + unbracketed disarmed replay"
+    replay = code.rindex(bytes.fromhex(m.DISPATCH[1]))
+    assert replay > leave[0] and code[replay + 15] == 0xE9, "disarmed replay resumes at 08BD23BF unbracketed"
     # Fan-out thunk: armed resumes inline, disarmed replays cmp + jno fan-out.
     site = m.FANOUT[0] + PE
     start = patches[site] - SCENE

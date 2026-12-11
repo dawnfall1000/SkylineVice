@@ -5,6 +5,7 @@ use anyhow::Result;
 use super::ctx::JobCtx;
 use super::gates::{EngineGlobals, Gate};
 use super::ranges::RangeId;
+use crate::recording_scope::{Domain, Producer, with_child};
 
 /// Stable pass id, e.g. `MV-06` or `PO-20`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -17,6 +18,17 @@ pub trait NativePass: Send + Sync {
     /// Pure function of the title snapshot.
     fn gate(&self, globals: &EngineGlobals) -> Gate;
     fn record(&self, ctx: &mut JobCtx<'_>) -> Result<()>;
+    /// Renderer domain of the pass's operation (recording scope, t_44dcb2dd). The default is a
+    /// deliberately unspecified mixed body: producers inside it declare their own narrower scope.
+    fn domain(&self) -> Domain {
+        Domain::Unspecified
+    }
+}
+
+/// Record `pass` inside a child recording scope of the running job (same recorder, owner and
+/// frame; the pass's declared domain).
+pub fn record_scoped(pass: &dyn NativePass, ctx: &mut JobCtx<'_>) -> Result<()> {
+    with_child(pass.domain(), Producer::Pass(pass.id().0), || pass.record(ctx))?
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -34,7 +46,7 @@ pub fn run_passes(passes: &[&dyn NativePass], ctx: &mut JobCtx<'_>) -> Result<Pa
             continue;
         }
         ctx.select_range(pass.range())?;
-        pass.record(ctx)?;
+        record_scoped(*pass, ctx)?;
         stats.recorded += 1;
     }
     Ok(stats)

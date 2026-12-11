@@ -656,6 +656,60 @@ pub(crate) fn native_compute_stage(
     None
 }
 
+/// t_44dcb2dd: the typed compute program the stock inlined technique select picks on an owned
+/// effect object, resolved in that object's retained readiness (no guest dereference, no stage
+/// bytes). Stock arithmetic (`08542770`, `0299CE70`): pass ordinal = `(C68[technique] >> 15 &
+/// 0x1FF) + variation` = `technique.passes.start + variation` (the builder checks that every
+/// `+C68` word encodes exactly that range). Returns (registered name, readiness, pass ordinal,
+/// compute stage). Errors name an unowned effect, a technique or pass outside the effect, and a
+/// pass that is graphics or unlowered.
+pub(crate) fn owned_compute_program(
+    image: usize,
+    effect: usize,
+    technique: usize,
+    variation: usize,
+) -> Result<(&'static str, Arc<EffectReadiness>, usize, StageId)> {
+    let (name, ready, ordinal) = {
+        let owner = OWNER
+            .lock()
+            .map_err(|_| anyhow::anyhow!("pass table owner poisoned"))?;
+        let ((_, name), tables) = owner
+            .effects
+            .iter()
+            .find(|((base, _), t)| *base == image && t.address() == effect)
+            .with_context(|| format!("effect object {effect:#x} is not an owned native effect"))?;
+        (*name, Arc::clone(&tables.ready), tables.effect)
+    };
+    let e = ready
+        .effects()
+        .iter()
+        .find(|e| e.ordinal == ordinal)
+        .with_context(|| format!("{name}: effect left its readiness"))?;
+    let t = e
+        .techniques
+        .get(technique)
+        .with_context(|| format!("{name}: technique {technique} outside its {} techniques", e.techniques.len()))?;
+    let pass = t.passes.start + variation;
+    if variation >= t.passes.len() {
+        // Stock indexes the row without a bound; a row past the technique belongs to the next one.
+        sv_core::startup_guard_log::observe_once(
+            "compute program past its technique",
+            (technique as u64) << 32 | variation as u64,
+            || format!("{name}: technique {technique} variation {variation} reads pass {pass} past its range {:?} (stock arithmetic kept)", t.passes),
+        );
+    }
+    let row = e
+        .passes
+        .get(pass)
+        .with_context(|| format!("{name}: pass {pass} outside its {} passes", e.passes.len()))?;
+    let stage = match row.stages {
+        PassStages::Compute(id) => id,
+        PassStages::Unlowered(reason) => anyhow::bail!("{name} pass {pass}: unlowered ({reason})"),
+        PassStages::Graphics { .. } => anyhow::bail!("{name} pass {pass} is a graphics pass, not a compute program"),
+    };
+    Ok((name, ready, pass, stage))
+}
+
 /// Name an owned effect object was registered under (no guest dereference).
 pub(crate) fn owned_effect_name(image: usize, effect: usize) -> Option<&'static str> {
     let owner = OWNER.lock().ok()?;

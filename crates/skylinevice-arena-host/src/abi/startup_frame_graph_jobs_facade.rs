@@ -11,6 +11,14 @@
 //! span close 08BD23CE..08BD24E2 and resumes the stock bookkeeping at 08BD24E9
 //! (TLS clears, freelist return); 2 stops at the focused UD2 after the named
 //! log line. The context restarts at 08BD1F48 / 08BD270F are skipped while armed.
+//!
+//! Recording scope (t_44dcb2dd, contract null-ctx-constants-and-release.md section 1): a native
+//! job's body and its deferred drain run inside an owner scope (`Producer::Job`, bind owner = the
+//! job context's `JobServices`); an armed stock-replayed body (status 0 on an armed consumer) is
+//! bracketed by the `stock_body` thunk through `skylinevice_stock_job_scope_enter` / `_exit`
+//! (`Producer::StockJob`, bind owner = the worker's active frame: the facade's `JobServices` have
+//! ended by then). Unarmed and observe replays advertise no recorder. The frame generation binds
+//! lazily at the first consumer that records; no frame is begun for a refusal or a CPU-only body.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -23,6 +31,54 @@ use sv_frame::frame_graph::{
 };
 
 use crate::native_mainview::services::{ArenaDeclare, ContextServices, FrameSegments, JobEnv, with_job_env};
+use sv_frame::recording_scope::{self as recording_scope, BindOwner, Domain, Producer, ScopeRequest, ScopeToken, with_native_recording};
+
+thread_local! {
+    /// Scopes the `stock_body` bracket opened on this worker (LIFO; a stock body never pops a job).
+    static STOCK_JOB_SCOPES: std::cell::RefCell<Vec<ScopeToken>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// `stock_body` bracket entry (08BD23B0 thunk, armed consumer, status 0): open the recording scope
+/// of the stock-replayed job body `call [r12+8]` (original 08BD23BA). Returns 1 when a scope was
+/// opened, 0 when none is advertised (consumer disarmed/observe, no image or record).
+///
+/// # Safety
+/// `image` is the mapped title image; `record` the popped 48-byte job record (`r12`).
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_stock_job_scope_enter(image: *const u8, record: *const JobRecord) -> u32 {
+    if skylinevice_native_jobs_enabled.load(Ordering::Acquire) & 1 == 0 || image.is_null() || record.is_null() {
+        return 0;
+    }
+    let record = unsafe { record.read_unaligned() };
+    let Ok(job) = JobRef::from_record(&record, image as usize) else {
+        eprintln!("SkylineVice frame graph: stock job scope for a body outside the image ({:#x})", record.function);
+        return 0;
+    };
+    let token = recording_scope::enter(ScopeRequest {
+        image: image as usize,
+        frame: None,
+        domain: Domain::Unspecified,
+        bind_owner: BindOwner::ActiveFrame,
+        producer: Producer::StockJob { fn_va: job.fn_va, serial: job.serial },
+    });
+    STOCK_JOB_SCOPES.with_borrow_mut(|scopes| scopes.push(token));
+    1
+}
+
+/// `stock_body` bracket exit, right after the stock body returned: close the scope the paired
+/// entry opened (its close resets the scope's compute item and bind tables). Returns 1 when one
+/// was closed.
+///
+/// # Safety
+/// Called by the 08BD23B0 thunk only, after `skylinevice_stock_job_scope_enter`.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_stock_job_scope_exit(_image: *const u8) -> u32 {
+    let Some(token) = STOCK_JOB_SCOPES.with_borrow_mut(Vec::pop) else { return 0 };
+    if let Err(error) = recording_scope::exit(token) {
+        eprintln!("SkylineVice frame graph: stock job scope: {error:#}");
+    }
+    1
+}
 
 /// 1 while native jobs are armed; read by both thunks through the IAT.
 #[unsafe(no_mangle)]
@@ -178,8 +234,19 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_render_job(image: *const u8, 
             .with_services(services);
         // Stock worker context reset before every job (08BD2200..08BD2368).
         ctx.reset_for_job();
-        let outcome = consumer.dispatcher.dispatch(&mut ctx);
-        ctx.end_job();
+        let request = ScopeRequest {
+            image: image as usize,
+            frame: None,
+            domain: Domain::Unspecified,
+            bind_owner: BindOwner::JobServices { context_key },
+            producer: Producer::Job { fn_va: job.fn_va, serial: job.serial },
+        };
+        let outcome = with_native_recording(request, || {
+            let outcome = consumer.dispatcher.dispatch(&mut ctx);
+            // The deferred drain is part of the job's recording scope.
+            ctx.end_job();
+            outcome
+        });
         (outcome, (ctx.take_violations(), ctx.take_deferred_errors()))
     });
     let (violations, deferred_errors) = violations;
@@ -247,6 +314,19 @@ unsafe fn observe(image: *const u8, record: JobRecord) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stock_job_scope_is_advertised_only_while_armed() {
+        std::thread::spawn(|| {
+            let record = JobRecord::default();
+            // Disarmed: no recorder advertised, exit is a no-op.
+            assert_eq!(unsafe { skylinevice_stock_job_scope_enter(0x1000 as *const u8, &record) }, 0);
+            assert!(recording_scope::current_native_recording().is_none());
+            assert_eq!(unsafe { skylinevice_stock_job_scope_exit(std::ptr::null()) }, 0);
+        })
+        .join()
+        .unwrap();
+    }
 
     #[test]
     fn disarmed_dispatch_replays_stock() {

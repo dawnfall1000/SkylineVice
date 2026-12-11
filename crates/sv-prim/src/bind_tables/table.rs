@@ -196,6 +196,7 @@ impl SlotEntry {
     }
 }
 
+#[derive(Clone)]
 pub struct SlotTable {
     v: Vec<Bound>,
     pending_len: Vec<u16>,
@@ -234,6 +235,7 @@ pub struct ConstRecord {
 }
 
 /// One domain (graphics = the thread context, compute = the mode-zero companion, F2).
+#[derive(Clone)]
 pub struct Domain {
     c0: SlotTable,
     c12: SlotTable,
@@ -482,6 +484,7 @@ pub enum Route {
 }
 
 /// Per renderer-context identity (thread/job context) state: graphics and compute domains.
+#[derive(Clone)]
 pub struct BindTables {
     pub gfx: Domain,
     pub compute: Option<Domain>,

@@ -303,7 +303,7 @@ impl MainViewJob {
                             continue;
                         }
                         ctx.select_range(pass.range())?;
-                        pass.record(ctx).with_context(|| format!("native pass {} ({:?}) at row {seq}", id.0, registered.source))?;
+                        sv_frame::frame_graph::record_scoped(&**pass, ctx).with_context(|| format!("native pass {} ({:?}) at row {seq}", id.0, registered.source))?;
                     }
                 }
                 Step::Unowned { seq } => {

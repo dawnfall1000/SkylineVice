@@ -21,17 +21,20 @@
 //! * user values: the compute mirror at `ctx+0x1E6A8` (16 dwords).
 //! * groups: `a2, a3, a4` of `00920B80`.
 //!
-//! # Null renderer context (t_c2645562)
+//! # Null renderer context (t_c2645562, t_44dcb2dd)
 //!
 //! In world the context is null (`docs/design/renderer-context.md`): every field above lives in
-//! the lane's native compute-item record instead, built by the item entry cuts through
-//! `startup_compute_item` (API: `set_stage`, `bind`, `bind_inline`, `set_user_dwords`,
-//! `publish_constants`, `dispatch`; see that module's header). [`dispatch`] with `ctx == 0`
-//! takes the record: the stage comes from the record's selected stage object, the binds from the
-//! lane's `BindTables` compute domain (`startup_reader_draws::compute_descriptors_native`), the
-//! user values from the record's user dwords (a dword the program reads that the item never set
-//! is a refusal), and the work is recorded on the active native frame recording. The record and
-//! its domain are consumed by the dispatch. With a context (menu / decal routes) nothing changed.
+//! the native compute item of the current recording scope instead, built by the item entry cuts
+//! through `startup_compute_item` (see that module's header for ownership and lifetime).
+//! [`dispatch_item`] records one dispatch from an owned snapshot of that item: the **typed**
+//! selected program (`SelectedProgram`: retained readiness + compute `StageId`, never a stage
+//! address), the binds of the owner's `BindTables` compute domain
+//! (`startup_reader_draws::compute_descriptors_native`), the user values from the item's user
+//! dwords (a dword the program reads that the item never set is a refusal), on the calling
+//! thread's active native frame recording, checked against the scope's frame generation. The
+//! item stays (stock retains stage and binds across dispatches). [`dispatch`] with `ctx == 0`
+//! (stock `00920B80` callers) dispatches the current scope's item the same way. With a context
+//! (menu / decal routes) nothing changed.
 //!
 //! The stage is lowered by `sv-shader` (`binder::lower_pass`), joined with its FXDB slot link
 //! (`link_compute_stage`) by the shared binder (`binder::plan`) and recorded as one native Vulkan
@@ -47,7 +50,9 @@
 //!   console V# the caller writes into the ctx and its `a2` handle meaning is unrecovered; logged
 //!   once and skipped.
 
+use crate::startup_compute_item::{Admission, ItemCx, run_entry};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_frame::renderer_context::SelectedProgram;
 use crate::startup_native_pass_slots::{engine_semantic_id, link_compute_stage};
 use crate::startup_output::startup_row180_passtables::native_compute_stage;
 use crate::startup_reader_chokes::{ImageUse, Lease, Recording};
@@ -69,7 +74,7 @@ const USER_DWORDS: usize = 16;
 /// (`retain_effect_stubbed`) by every path that publishes them, including the effect registry.
 /// Their compute stages are selected by inlined technique selects that compare stage objects
 /// (`08542770`, `02499A20`, `082043C0`, `063EE530`, the decal readers).
-pub(crate) const STUBBED_EFFECTS: [&str; 5] = [
+pub(crate) const STUBBED_EFFECTS: [&str; 6] = [
     "vfx_proj_decal_hit_detection",
     "vfx_proj_decal_trail",
     "vfx_proj_decal_vbuffer",
@@ -77,6 +82,10 @@ pub(crate) const STUBBED_EFFECTS: [&str; 5] = [
     "vfx_triangleClip",
     // AggregateComputePassObjectFamily 0BDB0488 (store after 03948FC0 at 0299420E).
     "meshlet_culling",
+    // InitVolumeAtlasUtilsEffect 0299CE70 (store at 0299CF0C into 0BF04ED8): its +C60 stages are
+    // copied into the hair key-bank mip item (item+1C8/+1D0) the native mip region selects by
+    // its typed tuple; no Rust stage address goes into the title item.
+    "volume_atlas_utils",
 ];
 
 /// Effects whose items reach `00920B80` with inputs the owner cannot recover (logged, skipped).
@@ -217,6 +226,13 @@ pub(crate) fn check_route(image: usize, name: &'static str, ready: &Arc<EffectRe
     route(image, name, ready, id).map(drop)
 }
 
+/// Preflight of a selected item program before any item mutation: the program lowers and its
+/// reflected descriptor plan is one the generic recorder serves. A named refusal otherwise.
+pub(crate) fn preflight(image: usize, program: &SelectedProgram) -> Result<()> {
+    route(image, program.name, &program.ready, program.stage).with_context(|| format!("{program:?}: descriptor plan unsupported by the compute-item recorder"))?;
+    Ok(())
+}
+
 pub(crate) fn float_modes_supported(spirv: &[u32], fp: &vk::PhysicalDeviceFloatControlsProperties<'_>) -> Result<()> {
     let mut at = 5;
     while at < spirv.len() {
@@ -347,9 +363,13 @@ fn log_key(name: &str, id: StageId) -> u64 {
 /// `ctx` is the live renderer context of the calling thread; `image` the mapped title image.
 pub(crate) unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
     if ctx == 0 {
-        // No renderer context: the item lives in the lane's native record.
-        let epoch = crate::startup_compute_item::frame_epoch(image)?;
-        return crate::startup_compute_item::consume_at(epoch, |item, tables| dispatch_item(image, item, tables, groups));
+        // No renderer context: the item of the current recording scope (a named skip without one).
+        if let Err(error) = run_entry(image, 0x0092_0B80, Admission::Consume, |cx| dispatch_item(cx, groups)) {
+            sv_core::startup_guard_log::observe_once("compute-item null-context dispatch skipped", u64::from(groups[0]) << 32 | u64::from(groups[2]), || {
+                format!("00920B80 without renderer context: dispatch {groups:?} skipped (no console context to fall through to): {error:#}")
+            });
+        }
+        return Ok(NATIVE);
     }
     let stage = unsafe { rd::<usize>(ctx + CTX_STAGE) };
     let Some((name, ready, id, shell)) = native_compute_stage(image, stage) else {
@@ -384,58 +404,35 @@ fn admit(name: &'static str, id: StageId, shell: bool, groups: [u32; 3]) -> bool
     true
 }
 
-/// `ctx == 0` dispatch of the lane's record (`item`, binds in `tables`). Always `NATIVE`: there is
-/// no context a stock emitter could use, so an unservable item is a named log-once skip.
-fn dispatch_item(
-    image: usize,
-    item: &sv_frame::renderer_context::TakenItem,
-    tables: sv_prim::bind_tables::ContextKey,
-    groups: [u32; 3],
-) -> u32 {
-    let Some(selected) = item.stage else {
-        sv_core::startup_guard_log::observe_once("compute-item without stage", 0, || {
-            format!("00920B80 without renderer context: dispatch {groups:?} of a compute item that selected no stage; skipped")
-        });
-        return NATIVE;
-    };
-    let Some((name, ready, id, shell)) = native_compute_stage(image, selected.stage) else {
-        sv_core::startup_guard_log::observe_once("compute-item stage not native", selected.stage as u64, || {
-            format!(
-                "00920B80 without renderer context: stage {:#x} (effect {:#x} technique {} pass {}) is not a native effect stage; dispatch {groups:?} skipped (no console context to fall through to)",
-                selected.stage, selected.effect, selected.technique, selected.pass
-            )
-        });
-        return NATIVE;
-    };
-    if !admit(name, id, shell, groups) {
-        return NATIVE;
+/// `ctx == 0` dispatch of the current scope's item (`cx`): an owned snapshot of the sticky item,
+/// recorded synchronously on this worker's active native recording, which must be the scope's
+/// frame generation. `Err` = nothing recorded (the calling entry rolls back its own mutations; the
+/// item itself is not consumed).
+pub(crate) fn dispatch_item(cx: &ItemCx, groups: [u32; 3]) -> Result<()> {
+    let item = cx.snapshot();
+    let selected = item
+        .selected
+        .clone()
+        .with_context(|| format!("dispatch {groups:?} of a compute item that selected no program"))?;
+    if let Some((_, why)) = OUT_OF_SCOPE.iter().find(|(n, _)| *n == selected.name) {
+        bail!("{selected:?} dispatch {groups:?} out of scope: {why}");
     }
-    if let Err(error) = serve_item(image, item, tables, name, &ready, id, groups) {
-        sv_core::startup_guard_log::observe_once("compute-item skipped", log_key(name, id), || {
-            format!("{name} CS {} record dispatch {groups:?} skipped (no renderer context): {error:#}", id.ordinal)
-        });
-    }
-    NATIVE
-}
-
-fn serve_item(
-    image: usize,
-    item: &sv_frame::renderer_context::TakenItem,
-    tables: sv_prim::bind_tables::ContextKey,
-    name: &'static str,
-    ready: &Arc<EffectReadiness>,
-    id: StageId,
-    groups: [u32; 3],
-) -> Result<()> {
-    let route = route(image, name, ready, id)?;
+    let route = route(cx.image, selected.name, &selected.ready, selected.stage)?;
     if groups.contains(&0) {
+        // 00920B80 with an empty grid emits nothing.
         return Ok(());
     }
-    let binds = crate::startup_reader_draws::compute_descriptors_native(image, tables, &route.keys, &route.plan.slots)?;
+    let active = crate::startup_output::active_frame_generation().context("compute item without an active native recording on this worker")?;
+    sv_frame::recording_scope::bind_frame(active)?;
+    let binds = crate::startup_reader_draws::compute_descriptors_native(cx.image, cx.key, &route.keys, &route.plan.slots)?;
+    let image = cx.image;
     let recorded = record_route(image, &route, binds, &|dword| item.user_dword(dword), groups, &mut |work| {
-        crate::startup_reader_chokes::try_with_recording(image, work)
+        crate::startup_reader_chokes::try_with_recording(image, &mut |rec| {
+            ensure!(rec.key == Some(active), "compute item scope records into {active:?}, the worker's recorder handed {:?}", rec.key);
+            work(rec)
+        })
     })?;
-    ensure!(recorded, "compute item without renderer context has no active native recording");
+    ensure!(recorded, "compute item has no active native recording on this worker");
     Ok(())
 }
 
@@ -532,7 +529,10 @@ unsafe fn record(
     push: &[(vk::ShaderStageFlags, u32, Vec<u8>)],
     groups: [u32; 3],
 ) -> Result<()> {
-    ensure!(!rec.dynamic_rendering, "compute item inside a rendering scope");
+    // `Recording::dynamic_rendering` is the recorder's capability flag (the frame recorder always
+    // sets it); native passes open and close their own rendering scope inside one call, so none is
+    // open here (same as `prepare_compute_images`, r443a 0287118D). Refusing on it refused every
+    // null-context item dispatch.
     let gpu = gpu(route, rec.device)?;
     ensure!(
         groups.into_iter().zip(gpu.max_groups).all(|(g, max)| g <= max),
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn stubbed_effects_cover_decals_and_item_effects() {
-        for name in ["vfx_proj_decal_hit_detection", "vfx_proj_decal_trail", "vfx_proj_decal_vbuffer", "vfx_triangleClip", "meshlet_culling"] {
+        for name in ["vfx_proj_decal_hit_detection", "vfx_proj_decal_trail", "vfx_proj_decal_vbuffer", "vfx_triangleClip", "meshlet_culling", "volume_atlas_utils"] {
             assert!(stub_compute(name), "{name}");
         }
         assert!(!stub_compute("ShallowWaterSim"));
@@ -698,21 +698,25 @@ mod tests {
     }
 
     #[test]
-    fn null_context_dispatch_routes_to_the_lane_record() {
+    fn null_context_dispatch_without_scope_or_program_is_a_named_skip() {
         use crate::startup_compute_item as item;
-        use sv_frame::renderer_context::ItemStage;
+        use sv_frame::recording_scope::{BindOwner, Domain, Producer, ScopeRequest, with_native_recording};
         std::thread::spawn(|| {
-            // No stage selected: a named skip, never STOCK (there is no context to fall to).
-            assert_eq!(item::consume_at(5, |i, k| dispatch_item(0x4000_0000, i, k, [1, 1, 1])).unwrap(), NATIVE);
-            // A stage no native owner published: skipped, record and binds consumed.
-            let stage = ItemStage { effect: 0x10, technique: 0, pass: 0, cell: 0x20, stage: 0x30 };
-            item::set_stage_at(5, stage).unwrap();
-            item::publish_constants_at(5, 4 << 2, &[1; 16]).unwrap();
-            let seen = item::consume_at(5, |i, k| (i.stage, dispatch_item(0x4000_0000, i, k, [2, 1, 1]))).unwrap();
-            assert_eq!(seen, (Some(stage), NATIVE));
-            assert!(sv_frame::renderer_context::with_compute_item(|r| r.is_empty()));
-            let key = item::tables_key().unwrap();
-            assert!(sv_prim::bind_tables::context::with_existing(key, |_| ()).is_none());
+            // No scope: NATIVE (never STOCK, there is no context to fall to), nothing created.
+            assert_eq!(unsafe { dispatch(0x4000_0000, 0, [1, 1, 1]) }.unwrap(), NATIVE);
+            let request = ScopeRequest {
+                image: 0x4000_0000,
+                frame: None,
+                domain: Domain::Unspecified,
+                bind_owner: BindOwner::ActiveFrame,
+                producer: Producer::StockJob { fn_va: 0x0318_0380, serial: 1 },
+            };
+            with_native_recording(request, || {
+                // In a scope but no program selected: an error for the entry, NATIVE for the cut.
+                let err = item::run_entry(0x4000_0000, 0x0854_2770, item::Admission::Consume, |cx| dispatch_item(cx, [2, 1, 1])).unwrap_err();
+                assert!(format!("{err:#}").contains("selected no program"), "{err:#}");
+                assert_eq!(unsafe { dispatch(0x4000_0000, 0, [2, 1, 1]) }.unwrap(), NATIVE);
+            });
         })
         .join()
         .unwrap();
