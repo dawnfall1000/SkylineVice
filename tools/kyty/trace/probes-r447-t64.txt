@@ -1,0 +1,1 @@
+t64_copy main:06F7086D limit=8 when=always src=r14 dst=r15 src18=u64[r14+0x18] dst18=u64[r15+0x18] src8=u64[r14+0x8] dst8=u64[r15+0x8] src0=u64[r14] dst0=u64[r15] tog=u32[0x90E77CDB8] e774b28=u64[0x90E774B28] e774b30=u64[0x90E774B30] e77bb90=u64[0x90E77BB90]

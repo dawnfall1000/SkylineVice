@@ -1,4 +1,4 @@
-//! Engine-thread rendezvous for overlay quality edits. UI never receives a guest pointer.
+//! Engine-thread rendezvous for overlay and plugin quality edits.
 use crate::startup_output_state::AppOutputFacts;
 use std::{
     sync::Mutex,
@@ -16,6 +16,8 @@ static COPY_SETTINGS: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("QualityLiveCopySettings") + 0x10000);
 static TRINITY: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_hasTrinityMode") + 0x10000);
+#[path = "plugin_clock.rs"]
+mod plugin_clock;
 const CURRENT: usize = 0x808;
 const STAGED: usize = 0xea8;
 const COLLECTION: usize = 0x410;
@@ -31,13 +33,13 @@ struct Queue {
 }
 
 impl Queue {
-    fn enqueue(&mut self, request: Request) {
+    fn enqueue(&mut self, request: Request) -> bool {
         if request.values.is_empty() {
-            return;
+            return false;
         }
         if request.validated().is_none() {
             self.status = "Invalid live edit";
-            return;
+            return false;
         }
         let mut values = self
             .pending
@@ -52,6 +54,26 @@ impl Queue {
             values: values.into_iter().collect(),
         });
         self.status = "Queued on the engine thread";
+        true
+    }
+
+    fn enqueue_host(&mut self, request: Request) -> Result<(), HostEnqueueError> {
+        // Overlay profile changes can carry a Pro requirement; never downgrade
+        // one or overwrite a pending value on behalf of a plugin.
+        if self.pending.as_ref().is_some_and(|prior| {
+            prior.requires_pro != request.requires_pro
+                || prior.values.iter().any(|(key, value)| {
+                    request
+                        .values
+                        .iter()
+                        .any(|(new_key, new_value)| new_key == key && new_value != value)
+                })
+        }) {
+            return Err(HostEnqueueError::NotReady);
+        }
+        self.enqueue(request)
+            .then_some(())
+            .ok_or(HostEnqueueError::BadValue)
     }
 
     fn take_ready(&mut self, free: bool, pro: bool) -> Option<Request> {
@@ -88,6 +110,25 @@ struct Owner {
     engine_thread: Option<ThreadId>,
 }
 static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum HostEnqueueError {
+    BadValue,
+    NotReady,
+}
+
+/// Submit a live edit without accessing the guest. The recurring engine tick
+/// remains responsible for rechecking the owner and applying the request.
+pub(crate) fn enqueue_host(request: Request) -> Result<(), HostEnqueueError> {
+    let owner = *OWNER.lock().map_err(|_| HostEnqueueError::NotReady)?;
+    if !owner.is_some_and(|owner| owner.engine_thread.is_some()) {
+        return Err(HostEnqueueError::NotReady);
+    }
+    QUEUE
+        .lock()
+        .map_err(|_| HostEnqueueError::NotReady)?
+        .enqueue_host(request)
+}
 
 pub(crate) fn mount_ui(overlay: &mut Overlay) {
     overlay.enable_retail_quality();
@@ -197,6 +238,7 @@ pub unsafe extern "sysv64" fn skylinevice_retail_quality_tick(
             }
             return;
         }
+        plugin_clock::service(image);
         let load = |offset| unsafe { app.add(offset).read_volatile() };
         let free = load(PENDING) == 0 && load(DEFERRED) == 0 && load(RESTORE) == 0;
         let pro = unsafe { image.add(*TRINITY).read_volatile() } == 1;
@@ -294,6 +336,39 @@ mod tests {
         q.finish("applied");
         assert!(q.take_ready(true, false).is_none());
         assert!(q.take_ready(true, true).is_some());
+    }
+
+    #[test]
+    fn host_edit_preserves_pending_overlay_values_and_pro_requirement() {
+        let tree = "advancedGraphics.treeQuality";
+        let sharpen = "advancedGraphics.sharpenEnabled";
+        let request = |key, value, requires_pro| Request {
+            values: vec![(key, value)],
+            requires_pro,
+        };
+        let mut q = Queue::default();
+        q.enqueue(request(tree, 1, true));
+        assert_eq!(
+            q.enqueue_host(request(sharpen, 0, false)),
+            Err(HostEnqueueError::NotReady)
+        );
+        assert_eq!(q.take_ready(true, true), Some(request(tree, 1, true)));
+        q.finish("applied");
+
+        q.enqueue(request(tree, 2, false));
+        assert_eq!(
+            q.enqueue_host(request(tree, 3, false)),
+            Err(HostEnqueueError::NotReady)
+        );
+        assert_eq!(
+            q.enqueue_host(request(sharpen, 2, false)),
+            Err(HostEnqueueError::BadValue)
+        );
+        assert_eq!(q.enqueue_host(request(sharpen, 0, false)), Ok(()));
+        assert_eq!(
+            q.take_ready(true, false).unwrap().values,
+            vec![(sharpen, 0), (tree, 2)]
+        );
     }
 
     #[test]
