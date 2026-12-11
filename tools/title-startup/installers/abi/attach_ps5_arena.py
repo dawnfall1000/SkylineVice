@@ -162,6 +162,7 @@ from installers.sched import attach_ps5_scheduler_mode as scheduler_mode
 from installers.effects.attach_ps5_trail_geometry import EXPORTS as TRAIL_GEOMETRY, install_trail_intersect_geometry
 from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_SCENE_LISTS, install_decoration_scene_lists
 from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHASE_CUTS, install_render_phase_cuts
+from installers.frame.attach_ps5_camera_cache_cuts import EXPORTS as CAMERA_CACHE_CUTS, install_camera_cache_cuts
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
@@ -689,6 +690,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROTATING_ROWS_CUT  # r422 rotating-row family 01207AB0/012094F0/01209740/01208090/0120ACB0/0249F9E0 entry cuts; append only
         + TERRAIN_VT_CUT  # r425 UpdateTerrainVirtualTextureState 0354A0F0 block cuts (W/F/A/P+C/I+E); append only
         + ALTERNATE_OUTPUT  # r436 S8 FinishRetailAlternateOutputRenderCallback 05308C40 cuts K0..K9 + selection probes; append only
+        + CAMERA_CACHE_CUTS  # bc-camera: CPU camera stores + native mirror cuts; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4391,6 +4393,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # r415: entry cuts of SwitchRetailLegacyCommandRange / ResetCameraAndDefaultConstantBinding /
     # UpdateCameraConstantBinding for every caller no other installer retargets (null renderer context).
     install_renderer_context_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_camera_cache_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r420: entry cut of BindRegularFrameRotatingConstants 01140C00 (both callers; null renderer context).
     install_rotating_constants_cut(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r422: entry cuts of the rotating-frame-constant-row family (leaves and three wrappers, every caller).

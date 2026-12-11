@@ -1,0 +1,9 @@
+va	name	kind	comment
+002EB38C	CameraSetNativeCacheCut	site	CPU matrices complete; 7-byte LEA cut after converter TLS shim, native T/P touch then common K tail 002EB510
+002EB510	CameraSetConstantTail	site	Preserve dirty/last/enabled gate into native UpdateCameraConstantBinding; not-active exit is 002EB52F
+0366444C	CameraRefreshNativeCacheCut	site	13-byte cmp/jne after TLS shim: active camera -> 036645E1, other -> 03664600; retain rdi camera and r8 guard
+036645E1	CameraRefreshConstantTail	site	Common active-camera K gate; context mirror skipped, no force-not-active substitution
+03664600	CameraRefreshNotActiveTail	site	Stock not-active return path; r8 guard remains live
+0198CBE8	ActiveCameraNativeCacheCut	site	7-byte LEA after TLS shim; context mirrors only -> 0198CD6A, retain rbx camera/r12 guard
+0198CD6A	ActiveCameraConstantTail	site	Common K tail then 0198CA22 byte camera+715=1 and r12 guard check
+040A7040	CameraActivationContextOnlyEntry	site	Context-only body; log and return, all supplied callers ignore rax

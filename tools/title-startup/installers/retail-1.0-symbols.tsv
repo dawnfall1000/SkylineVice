@@ -11598,3 +11598,11 @@ AltOutputCutK9ImSlot	site	0x053093f1	12	0fb7053a1dc1064885c07456	r436 S8 K9 opti
 AltOutputCutK8aHdrBlend	site	0x05309677	5	e8445ac5fd	r436 S8 K8a call 02F5F0C0 BlendSeparateUiIntoHdrScene (rejoin 0530967C)
 AltOutputCutK8bHdrToPrimary	site	0x05309686	5	e8b5431f01	r436 S8 K8b call 064FDA40 TransformCompositedHdrSceneToPrimary (rejoin 0530968B)
 RetailUiPassEndFrameFloat	global	0x09c7a2dc	0		r436 S8 f32 passed in xmm0 by 011EE4D0 to 011FF620 / 0260E610 (RetailFrameBitZeroConstantSource +0x0/+0xC)
+CameraSetNativeCacheCut	site	0x002eb38c	7	488d355d500e0e	bc-camera native T/P touch, preserve CPU stores and conditional K tail
+CameraSetConstantTail	site	0x002eb510	7	83bfc406000000	bc-camera retained K dirty/mask comparison
+CameraRefreshNativeCacheCut	site	0x0366444c	13	4839b8e0ffffff0f85a7010000	bc-camera active -> common K tail; not-active -> stock not-active tail
+CameraRefreshConstantTail	site	0x036645e1	0		bc-camera active-camera common K tail
+CameraRefreshNotActiveTail	site	0x03664600	0		bc-camera stock not-active return path; r8 stack guard retained
+ActiveCameraNativeCacheCut	site	0x0198cbe8	7	488d350138a40c	bc-camera skip context-only mirror, retain K tail and camera+715 store
+ActiveCameraConstantTail	site	0x0198cd6a	0		bc-camera common K tail, rbx camera and r12 stack guard retained
+CameraActivationContextOnlyEntry	func	0x040a7040	6	554889e54157	bc-camera context-only activation body, log and return; callers ignore rax
