@@ -1,0 +1,78 @@
+{
+  "errors": [],
+  "inventory_git_blob_sha256": "1fec3118c7502fe20e766b6cba789952982a0b6c46e7aea15a1aec0a11da11f2",
+  "positives": [
+    {
+      "bytes": 201185808,
+      "hits": {
+        "sl00": {
+          "count": 1,
+          "first_offsets": [
+            "0x2a9687f"
+          ]
+        }
+      },
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Extracted\\2026.10-GDKX-10.0.26100.9661\\Installers\\ec163c611371bb6e070ef4ce741be6d5.cab",
+      "sha256": "155cc657632d271c4b03943e7759cfc985acf1d195bec13178cb717953411ece"
+    },
+    {
+      "bytes": 6787992902,
+      "hits": {
+        "sl00": {
+          "count": 3,
+          "first_offsets": [
+            "0x11b104601",
+            "0x135ad0de7",
+            "0x13f262272"
+          ]
+        }
+      },
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Files\\2026.10-GDKX-10.0.26100.9661.ZIP",
+      "sha256": "67d26326187d50fff2b5b5675922ce2a9209ddd3152d849b2c7aae2780c19026"
+    },
+    {
+      "bytes": 6390070036,
+      "hits": {
+        "sl00": {
+          "count": 2,
+          "first_offsets": [
+            "0x5b288a59",
+            "0x81178841"
+          ]
+        }
+      },
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Files\\2026.10-GDKX-ExtractedforBuildSystems.ZIP",
+      "sha256": "d05658986eb767d65f82f3e236ee94124a89074d61c37f16dba53c5babb2eba7"
+    },
+    {
+      "bytes": 2841511282,
+      "hits": {
+        "sl00": {
+          "count": 2,
+          "first_offsets": [
+            "0x9fa68aed",
+            "0xa066da6e"
+          ]
+        }
+      },
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Files\\2026.10-GDKX-SamplesOnly.ZIP",
+      "sha256": "eeba6121dde0c9a93412bd5647d54144da579394658c92983d83bfefbb07a07c"
+    },
+    {
+      "bytes": 2376234526,
+      "hits": {
+        "sl00": {
+          "count": 1,
+          "first_offsets": [
+            "0x6b5b98b4"
+          ]
+        }
+      },
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Files\\2026.10-GDKX-ToolsOnly.ZIP",
+      "sha256": "c97f4eb88a872c11a8e70fd418cbaa0d36aadce9fba009a380a122cebb8dce28"
+    }
+  ],
+  "scanned": 1976,
+  "scope": "all 1976 immutable extension-inventory candidates, entire stored contents; no archive expansion, no name filter, no size skip; ASCII/UTF16LE exact markers only, not all possible numeric predicates",
+  "total_bytes": 45503261656
+}
