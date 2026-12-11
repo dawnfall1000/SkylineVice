@@ -1,7 +1,7 @@
 """One-off investigation helper (template, layout and addresses of the retail ELF at round r77): Process reader: loader children list of a running Kyty process. usage: kids.py <pid> <hex loader address>.
 Needs ../scan.py next to it."""
 import os
-import subprocess, sys, struct
+import subprocess, sys
 pid=sys.argv[1]; loader=int(sys.argv[2],16)
 def rd(a,n):
     out=subprocess.check_output([sys.executable,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','scan.py'),pid,'dump',f'{a:X}',str(n)],text=True)

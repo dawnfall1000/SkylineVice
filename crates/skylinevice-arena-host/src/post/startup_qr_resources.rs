@@ -127,13 +127,6 @@ fn writer_cursor(previous: u64, serial: u32) -> u64 {
     }
 }
 
-/// The returned Vulkan view is valid only for the published prefix and while
-/// the draw owns the Arc, including in its submission retirement list.
-pub(crate) struct QrDataRead {
-    pub(crate) buffer: Arc<QrDataBuffer>,
-    pub(crate) initialized_bytes: usize,
-}
-
 impl QrDataBuffer {
     pub(crate) fn view(&self) -> vk::BufferView {
         self.view
@@ -142,46 +135,6 @@ impl QrDataBuffer {
     pub(crate) fn buffer(&self) -> vk::Buffer {
         self.buffer.handle()
     }
-}
-
-/// Non-advancing consumer selection in 0647F440, for the native mode-one/two-
-/// lane shell only. The caller supplies the same title serial selection as
-/// the engine draw's TLS branch; the owner never treats it as a Vulkan fence.
-/// # Safety
-/// `image` must be the current mapped retail image.
-pub(crate) unsafe fn startup_qr_data_for_draw(image: *const u8, serial: u32) -> Result<QrDataRead> {
-    let resources = RESOURCES
-        .lock()
-        .ok()
-        .context("QR resources lock poisoned")?;
-    let owner = resources.as_ref().context("missing QR upload owner")?;
-    ensure!(
-        owner.image == image.addr(),
-        "QR draw belongs to another image"
-    );
-    let shell = unsafe { image.add((*ROOT_RVA)).cast::<*const u8>().read_unaligned() };
-    ensure!(!shell.is_null(), "missing QR draw shell");
-    if shell.addr() != owner.shell {
-        sv_core::startup_guard_log::observe_once("QR draw shell", shell.addr() as u64, || {
-            format!("QR draw through shell {shell:p}, native lanes were created for {:#x}; drawing from the native lanes", owner.shell)
-        });
-    }
-    ensure!(
-        unsafe { shell.add(0x18).cast::<u32>().read_unaligned() } == 1,
-        "unsupported QR shell rotation mode"
-    );
-    let packed = unsafe { shell.add(0x20).cast::<u64>().read_unaligned() };
-    let lane = (packed as u32).wrapping_add(u32::from((packed >> 32) as u32 > serial));
-    let lanes = owner.data.as_ref().context("QR data allocation failed")?;
-    let data = &lanes[(lane & 1) as usize];
-    ensure!(
-        !data.initialized.is_empty(),
-        "QR draw precedes its data upload"
-    );
-    Ok(QrDataRead {
-        buffer: Arc::clone(&data.buffer),
-        initialized_bytes: data.initialized.len(),
-    })
 }
 
 /// 0 replays the stock writer, 1 takes the original post-copy continuation,
@@ -441,37 +394,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_target(
         Ok(u32::from(success))
     })
     .unwrap_or(2)
-}
-
-/// Resolve the exact procedural dictionary/name pair carried by the menu.
-/// Keep the returned lease with the recorded work, through GPU completion.
-/// The pass that samples the image orders it after QR target rendering.
-pub(crate) fn startup_qr_dictionary_view(
-    name: u64,
-    texture_hash: u32,
-) -> Result<Option<Arc<SceneAttachment>>> {
-    if texture_hash != TEXTURE_HASH {
-        return Ok(None);
-    }
-    let resources = RESOURCES
-        .lock()
-        .ok()
-        .context("QR resources lock poisoned")?;
-    let Some(owner) = resources.as_ref() else {
-        return Ok(None);
-    };
-    let Some(dictionary) = owner
-        .dictionary
-        .as_ref()
-        .filter(|owner| owner.name == name && owner.registered_id.is_some())
-    else {
-        return Ok(None);
-    };
-    Ok(Some(Arc::clone(
-        owner.targets[dictionary.target]
-            .as_ref()
-            .context("missing linked QR target")?,
-    )))
 }
 
 /// 0 runs the legacy link, 1 resumes at ELF 03023A45 after replaying the

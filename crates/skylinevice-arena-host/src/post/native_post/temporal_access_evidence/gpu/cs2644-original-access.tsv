@@ -1,0 +1,9 @@
+pc	operation	dmask	ResourcePath	semantic	descriptor_load_pc	predicate
+00080	image_load	1	USER[2]+0x20	84723D23	00018	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+000F0	image_load	3	USER[2]+0x40	3AE52223	000CC	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+001FC	image_gather4_lz	8	USER[0]+0x140	FE00AECB	00110	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00204	image_gather4_lz	8	USER[0]+0x140	FE00AECB	00110	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00284	image_gather4_lz	1	USER[2]+0x60	65AC3DF4	000CC	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00368	image_sample_lz	1	USER[2]+0x80	B42B10EF	001EC	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00428	image_store	F	USER[2]+0xa0	942230F4	001EC	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00454	image_store	1	USER[2]+0xc0	0EC22E09	00210	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)

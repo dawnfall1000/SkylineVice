@@ -1,0 +1,489 @@
+family	copies	sites_claimed
+F1	106	631
+F1b	10	60
+F2	11	19
+F3	200	321
+F4	65	0
+F5	3112	0
+
+func	func_name	F1	F2	F3	F4	F5	residual_sites
+00001340	InitAgcToolkitProgramBank	0	0	0	0	0	125
+000115B0	EmitRetailDrawIndirectStateFlush_115B0	5	0	9	2	0	0
+00014620	EmitRetailDrawIndirectStateFlush_14620	5	0	9	2	0	0
+0001F280	DrawRetailDirectIndexAuto	5	0	9	2	0	0
+000227E0	ProcessDeferredRendererOperations	0	0	4	0	0	117
+000500F0	EmitRetailComputeDispatchStateFlush_500F0	4	1	2	2	2	0
+0006B7D0	EmitRetailDrawIndirectStateFlush_6B7D0	5	0	9	2	0	0
+0006E830	RendererDrawAuto	5	0	9	2	0	0
+00071980	EmitRetailDrawIndexIndirectStateFlush_71980	5	0	9	2	0	0
+00074A50	ApplyRetailRectanglePassAndDrawState	5	0	9	2	0	0
+0008DF30	RendererDrawIndexed	3	0	9	2	0	0
+00090520	PublishTransientShaderConstantRecord	1	0	0	1	0	0
+00090C10	UploadAndBindTransientBufferViewDcb	1	0	0	1	0	0
+0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	14	2	37	8	2	19
+000AF000	AcquireDcbCommandSegment	0	0	0	0	0	1
+000AF150	AcquireAcbCommandSegment	0	0	0	0	0	1
+000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	3	0	0	2	5	0
+000B44E0	SubmitRendererCommandSpan	0	0	0	0	0	5
+000B4DF0	DcbIf_PublishTransientConstantRecord	1	0	0	1	0	0
+000B55E0	RunRetailRegularPostAdmissionOwner	3	1	3	2	14	0
+000E70B0	AcbIf_PublishTransientConstantRecord	0	0	0	1	0	0
+000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	6	2	4	4	38	0
+000FC310	ReserveRetailTransientVertexStream	1	0	0	0	0	0
+001236D0	EmitRetailComputeDispatchStateFlush_1236D0	3	1	1	2	0	1
+001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	3	0	1	2	0	0
+00129840	EmitShUserDataRangeFromShadow	0	0	1	0	0	1
+00129BB0	FlushRetailPendingDrawState	0	0	0	1	2	0
+0012B530	EmitRetailDrawIndexedWithCameraStateFlush	3	0	10	2	0	0
+001399A0	DcbOutOfSpaceCallback	1	0	0	0	0	0
+0013AA30	RolloverDcbCommandSegment	1	0	0	0	0	0
+00147360	sub_147360	2	0	0	0	0	0
+0014D220	EmitRetailComputeDispatchStateFlush_14D220	3	1	0	2	53	0
+001537B0	WriteComputeScalarArguments	0	0	0	0	0	1
+001945B0	MaterializeColorTargetClear	0	0	0	0	0	3
+00219990		0	0	0	0	2	0
+00219B00		0	0	0	0	3	0
+0021ECF0		0	0	0	0	3	0
+002255E0		0	0	0	0	1	0
+00226E30	RetailGfxContextDispatch	0	0	0	0	0	1
+002273D0		0	0	0	0	11	0
+00227890		0	0	0	0	5	0
+00227A90		0	0	0	0	1	0
+00227B60		0	0	0	0	2	0
+00227D50		0	0	0	0	16	0
+002282F0		0	0	0	0	10	0
+00228690		0	0	0	0	2	0
+00228780		0	0	0	0	16	0
+00228CA0		0	0	0	0	5	0
+00228E70		0	0	0	0	7	0
+002290D0		0	0	0	0	6	0
+002292D0		0	0	0	0	17	0
+002299C0		0	0	0	0	4	0
+0022AA90		0	0	0	0	1	0
+0023B280		0	0	0	0	6	0
+0023C100		0	0	0	0	5	0
+0023F5A0		0	0	0	0	2	0
+00253390	FlushScheduledComputeDeferredRecords_Acb	0	0	0	0	0	2
+002546C0	CommandBufferOverflowDefaultCallback	0	0	0	0	0	1
+002546E0	FinalizeRendererContextPendingWork	1	0	0	0	0	7
+00255F60		0	0	0	0	6	0
+00256170		0	0	0	0	16	0
+00257270	sub_257270	1	0	0	0	2	0
+00259DA0	FlushDeferredOpsAndSignalTicketLabel	0	0	0	0	0	1
+0025B260	sub_25B260	0	0	0	0	0	1
+00265880		0	0	0	0	4	0
+00265CF0	EmitScheduledComputeJobWait_Acb	0	0	0	0	0	1
+00267740		0	0	0	0	8	0
+0026A4F0		0	0	0	0	1	0
+0026A660		0	0	0	0	2	0
+0026A7A0		0	0	0	0	2	0
+0026A900	RendererCopyRegion	0	0	0	1	2	12
+002C73E0	sub_2C73E0	0	0	1	0	0	0
+002D7A50	sub_2D7A50	0	0	0	0	0	6
+002DD270	sub_2DD270	0	0	2	0	2	4
+002E2040	RunRetailPassDrawIndirectAndDispatch_2E2040	3	1	13	2	2	0
+002E88C0	ProcessDrawableModelVirtualOperation	0	0	0	0	0	2
+002EBB00	sub_2EBB00	0	0	0	0	0	2
+002F0E30	sub_2F0E30	0	0	0	0	0	4
+002F7270	CloseAndSubmitRetailTlsSharedBatch	0	0	0	0	0	13
+002F9C70	sub_2F9C70	0	0	1	0	1	0
+002FBCF0	sub_2FBCF0	0	0	1	0	1	0
+002FC2C0	sub_2FC2C0	0	0	0	0	0	2
+002FE400	ProcessRetailMeshVisibilityIndirectByPhase	0	0	1	0	1	0
+00300190	EmitRetailInstancedIndexedDraw	0	0	1	0	0	0
+00301320	RunRetailPassDrawIndirectAndDispatch_301320	3	1	17	2	2	1
+00312A10		0	0	0	0	7	0
+00313920	DrawModelGeometryRanges	0	0	1	0	1	2
+0032AF00		0	0	0	0	2	0
+003E85D0		0	0	0	0	2	0
+003EDA30	PublishTransientShaderConstantRecordAcb	0	0	0	1	0	0
+00820AE0	sub_820AE0	0	0	0	1	0	0
+00855100	SetAcbShUserDataRangeShadowed	0	0	0	0	0	1
+0091B310		0	0	0	0	27	0
+0091CF40		0	0	0	0	1	0
+0091DCB0		0	0	0	0	1	0
+0091F4A0		0	0	0	0	5	0
+00920B80	RecordScheduledItemComputeDispatch	0	0	0	0	0	1
+00920E20	sub_920E20	0	0	0	0	0	2
+00921860	RecordRetailSrPrepassCompute	0	0	0	0	29	2
+00923CB0	DcbDispatchIndirectWithStateFlush	0	0	1	0	0	0
+00929050		0	0	0	0	1	0
+0092A540		0	0	0	0	1	0
+0092EC40		0	0	0	0	2	0
+00932D30		0	0	0	0	1	0
+00B6B620		0	0	0	0	1	0
+00B724D0	sub_B724D0	0	0	1	1	0	1
+00B76890	RetailAcbCondExecHelper_B76890	0	0	3	2	0	0
+00B77B70		0	0	0	0	2	0
+00B7DE20	sub_B7DE20	0	0	0	1	0	2
+00BD5FD0	sub_BD5FD0	0	0	0	1	0	0
+010D8140		0	0	0	0	1	0
+0113C130		0	0	0	0	2	0
+011DB0C0		0	0	0	0	3	0
+011DE920		0	0	0	0	6	0
+011E1150	sub_11E1150	0	0	0	0	3	6
+011E9820		0	0	0	0	9	0
+011EA170		0	0	0	0	1	0
+011EA2A0		0	0	0	0	1	0
+011EC1B0		0	0	0	0	1	0
+011EC600		0	0	0	0	2	0
+011ED730		0	0	0	0	1	0
+011EEE70	RenderPhaseType22_ExecuteJob	0	0	0	0	0	1
+011F1A40	sub_11F1A40	0	0	0	0	0	2
+011F2AD0		0	0	0	0	2	0
+011F3230	DcbWaitFrameEpochAndTicket	0	0	0	0	0	1
+011F3450		0	0	0	0	6	0
+011F4AD0		0	0	0	0	1	0
+011F5120	SwitchRetailLegacyCommandRange	0	0	0	0	0	5
+011F5720		0	0	0	0	2	0
+011F5B30		0	0	0	0	2	0
+011F5EA0		0	0	0	0	2	0
+011F7C30		0	0	0	0	2	0
+011F9BC0		0	0	0	0	2	0
+011F9F10	sub_11F9F10	0	0	0	0	1	1
+011FC350	sub_11FC350	0	0	0	0	0	1
+011FC9A0		0	0	0	0	2	0
+011FCAF0	sub_11FCAF0	0	0	0	0	0	1
+011FD3C0	sub_11FD3C0	0	0	0	0	0	1
+011FDA10	sub_11FDA10	0	0	0	0	0	1
+011FE0F0		0	0	0	0	1	0
+011FE4A0	sub_11FE4A0	0	0	0	0	0	1
+011FEE30		0	0	0	0	1	0
+01200FF0	sub_1200FF0	0	0	0	0	0	1
+01201E90	sub_1201E90	0	0	0	0	1	1
+012059F0	sub_12059F0	0	0	0	0	8	1
+01207AB0		0	0	0	0	1	0
+0120B340		0	0	0	0	15	0
+0120F290		0	0	0	0	3	0
+0120FF40		0	0	0	0	6	0
+012DDEE0		0	0	0	0	1	0
+012DE4A0		0	0	0	0	1	0
+012DE5A0		0	0	0	0	1	0
+01315AA0	SubmitAndRolloverRendererCommandSpanAlt	0	0	0	0	0	9
+01316EF0	SubmitAcbSpanAndReserveTicket	0	0	0	0	0	3
+013175E0		0	0	0	0	1	0
+01317B80		0	0	0	0	4	0
+013190B0		0	0	0	0	1	0
+01319F00		0	0	0	0	6	0
+0131B650		0	0	0	0	1	0
+0131FD30		0	0	0	0	5	0
+013397C0		0	0	0	0	10	0
+0133D0E0		0	0	0	0	1	0
+013444E0		0	0	0	0	6	0
+0134A7D0		0	0	0	0	4	0
+0134ECF0		0	0	0	0	4	0
+0134EF90		0	0	0	0	10	0
+01351EC0	sub_1351EC0	0	0	0	0	0	2
+01352640		0	0	0	0	11	0
+013541B0		0	0	0	0	1	0
+0135EBB0	DcbIf_PublishTransientBufferView	1	0	0	1	0	0
+0135F430	AcbIf_PublishTransientBufferView	0	0	0	1	0	0
+01361760		0	0	0	0	14	0
+01367FE0		0	0	0	0	72	0
+01374F10	UploadAndBindTransientTypedBufferViewAcb	0	0	0	0	0	6
+016707F0	PatchLargeDrawSpanConditionalFlow	1	0	0	0	2	0
+018E4F80		0	0	0	0	3	0
+0195C5F0		0	0	0	0	1	0
+0195D300	ComputeLaneSetFourShaderUserWords	0	0	0	0	0	1
+0195D440	RetailGfxContextWrapper_SetShUserData4_Graphics	0	0	0	0	0	1
+01972560		0	0	0	0	6	0
+01984EA0	PrepareDeferredLightingContextWork	0	0	0	0	0	2
+019850A0	RunDeferredLightingFramePass	0	0	0	0	2	3
+01988680	SetupInitialFrameTargets	0	0	0	0	2	3
+019889D0	BeginRendererFrameRecording	0	0	0	0	0	3
+01989580	PrepareSelectedRenderTargets	0	0	0	0	2	2
+0198D4A0		0	0	0	0	1	0
+01A1AFD0	MaterializeRetailScaleformTextureBacking	0	0	0	0	0	1
+01A1D7F0	FinishRetailFrameEnd	0	0	0	0	0	3
+01A1FFA0	DrawRetailUiPreparedPrimitiveBatches	0	0	0	0	0	2
+01A22D20		0	0	0	0	1	0
+01FED3A0		0	0	0	0	2	0
+01FEE1D0		0	0	0	0	1	0
+02080EC0		0	0	0	0	1	0
+02083D80	sub_2083D80	0	0	0	0	0	2
+021E4BC0		0	0	0	0	3	0
+022ED9F0		0	0	0	0	1	0
+022EDB90		0	0	0	0	2	0
+024451E0		0	0	0	0	2	0
+02495790		0	0	0	0	6	0
+02499A20		0	0	0	0	1	0
+0249A640	RenderPhaseType17_ExecuteJob	0	0	0	0	2	2
+0249FEF0	AcbIf_ReleaseFrameEpochLabel	0	0	0	0	0	1
+024A0070	RunScheduledComputeItemJob	0	0	0	0	0	2
+024A0420	BuildScheduledComputeItemBatches	0	0	0	0	3	2
+025E9DE0		0	0	0	0	14	0
+026002B0		0	0	0	0	1	0
+026044D0		0	0	0	0	2	0
+0260DB10		0	0	0	0	2	0
+026116C0		0	0	0	0	4	0
+0286E940	RecordPsrAcbBuildAndRefitBatch	0	0	0	0	0	43
+028710B0		0	0	0	0	2	0
+02AB5370		0	0	0	0	3	0
+02ADE720		0	0	0	0	7	0
+02AE2CD0		0	0	0	0	7	0
+02B1B870		0	0	0	0	5	0
+02B90380	FinalizePsrAcbBuildHeaders	0	0	0	0	0	76
+02BB3BA0	ProcessRetailDecorationSceneLists	0	0	0	0	16	1
+02D3BE40		0	0	0	0	3	0
+02D47B30		0	0	0	0	4	0
+02D73FC0	sub_2D73FC0	0	0	0	0	22	1
+02DA4F70	sub_2DA4F70	0	0	0	0	3	1
+02DA9560		0	0	0	0	9	0
+02E33470	sub_2E33470	3	1	2	2	6	0
+02E39BA0		0	0	0	0	13	0
+02E51B10		0	0	0	0	26	0
+02F44F20		0	0	0	0	3	0
+02F46AF0		0	0	0	0	5	0
+02F5F0C0		0	0	0	0	2	0
+02F902E0		0	0	0	0	34	0
+02F921C0		0	0	0	0	30	0
+03073BE0		0	0	0	0	19	0
+030F2970	sub_30F2970	0	0	0	0	0	4
+03141710		0	0	0	0	13	0
+0315CB80	sub_315CB80	0	0	0	0	39	7
+03180380	ProcessDecalHitDetectionPass_Candidate	0	0	0	0	43	3
+0318C870	RunInitialFrameSetup	0	0	0	0	1	2
+031D86A0		0	0	0	0	22	0
+031DD2E0	DispatchToolkitComputeWithBufferView	0	0	0	0	0	15
+0322A1F0		0	0	0	0	4	0
+032325E0	RunRetailRendererFrameWithRtUpdate	0	0	0	0	11	3
+03256CB0	sub_3256CB0	0	0	0	0	54	2
+0354A0F0		0	0	0	0	39	0
+035AAAC0		0	0	0	0	8	0
+0369E590	MainViewRenderPhase_ExecuteJob	0	0	0	0	354	31
+03745390		0	0	0	0	11	0
+03745CE0		0	0	0	0	3	0
+03837D00	RenderFrameWithTemporalReconstruction	0	0	0	0	159	7
+0387B340		0	0	0	0	1	0
+03E47C10	CacheDcbEventPacketSizes	0	0	0	0	0	4
+03E47C60	CacheDcbPacketSizes	0	0	0	0	0	6
+04016B60		0	0	0	0	2	0
+04044160		0	0	0	0	2	0
+0406A280		0	0	0	0	2	0
+0411B0F0	VideoOutLatencyPredicate	0	0	0	0	0	2
+0417C020	PopulateDisplayCapabilities	0	0	0	0	0	3
+044A2E60	RecreateRetailDisplayOutputSlotBanks	0	0	0	0	0	9
+051D8670		0	0	0	0	1	0
+053085E0		0	0	0	0	1	0
+05309730		0	0	0	0	1	0
+0532BED0		0	0	0	0	2	0
+053C3D40	sub_53C3D40	0	0	0	0	0	2
+06157570		0	0	0	0	2	0
+06158420		0	0	0	0	2	0
+0629EFB0		0	0	0	0	5	0
+062A0350		0	0	0	0	1	0
+062A0E40		0	0	0	0	1	0
+062A0F50		0	0	0	0	16	0
+062A3DF0		0	0	0	0	48	0
+062A6CB0		0	0	0	0	2	0
+062A6E00		0	0	0	0	15	0
+062A83B0		0	0	0	0	2	0
+062AA3C0		0	0	0	0	1	0
+062AA570		0	0	0	0	18	0
+062AFED0		0	0	0	0	1	0
+062B0040		0	0	0	0	1	0
+062B0FD0		0	0	0	0	1	0
+062B5900		0	0	0	0	1	0
+062B7920		0	0	0	0	1	0
+062B9560		0	0	0	0	2	0
+062BADF0		0	0	0	0	1	0
+062BC2C0		0	0	0	0	1	0
+062BC6C0		0	0	0	0	5	0
+062C5100		0	0	0	0	11	0
+062C5990		0	0	0	0	6	0
+062C8CB0		0	0	0	0	2	0
+062CBCD0		0	0	0	0	10	0
+062CCE30		0	0	0	0	13	0
+062CE1B0		0	0	0	0	9	0
+062CED50		0	0	0	0	4	0
+062CF030		0	0	0	0	2	0
+062CF3B0		0	0	0	0	6	0
+062D0820		0	0	0	0	2	0
+062D1250		0	0	0	0	2	0
+062D17A0		0	0	0	0	3	0
+062D1EC0		0	0	0	0	2	0
+062D2500		0	0	0	0	2	0
+062D5C50		0	0	0	0	1	0
+062D79C0		0	0	0	0	8	0
+062D9FD0		0	0	0	0	4	0
+062DAE60		0	0	0	0	1	0
+062DCB80		0	0	0	0	1	0
+062DDBF0		0	0	0	0	3	0
+062E1870		0	0	0	0	1	0
+062E6C60		0	0	0	0	6	0
+062EA5B0		0	0	0	0	1	0
+062EADE0		0	0	0	0	24	0
+062ED320		0	0	0	0	2	0
+062F6C70		0	0	0	0	40	0
+062FD800		0	0	0	0	2	0
+062FDE60		0	0	0	0	1	0
+06303FF0		0	0	0	0	67	0
+063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	0	0	0	0	0	7
+06308CA0	DispatchIndirectDiffuseScreenProbePasses	0	0	0	0	39	6
+0630C720	EmitIndirectDiffuseFinalGatherFromLists	0	0	0	0	0	1
+0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	0	0	0	0	25	1
+063129F0	sub_63129F0	0	0	0	0	28	2
+06313790	sub_6313790	0	0	0	0	1	1
+063144E0	sub_63144E0	0	0	0	0	67	5
+06318370	sub_6318370	0	0	0	0	0	1
+06318840	sub_6318840	0	0	0	0	27	2
+063195A0	sub_63195A0	0	0	0	0	0	1
+06319F50	sub_6319F50	0	0	0	0	0	1
+0631A4D0	sub_631A4D0	0	0	0	0	48	1
+0631D1A0	sub_631D1A0	0	0	0	0	0	1
+0631E720	sub_631E720	0	0	0	0	47	1
+06321410		0	0	0	0	8	0
+06321EC0	sub_6321EC0	0	0	0	0	60	5
+0632BC00		0	0	0	0	2	0
+0632D750	RecordRetailSrComputeSequence	0	0	0	0	21	1
+0632EAF0		0	0	0	0	71	0
+0632F110	RecordRetailSrTraceComputeSequence	0	0	0	0	0	1
+06333430	RecordRetailSrDenoiseAndUpscale	0	0	0	0	0	2
+06335040		0	0	0	0	3	0
+06335820		0	0	0	0	34	0
+06335980	RecordRetailSrLightDependentCompute	0	0	0	0	0	1
+063374A0	RecordRetailSrPostTraceCompute	0	0	0	0	2	1
+06339580		0	0	0	0	12	0
+0633AA60		0	0	0	0	43	0
+0633B210	RunRetailWeatheringFramePass_Candidate	0	0	0	0	0	1
+0633FF90	sub_633FF90	2	0	0	0	0	0
+0634E710	AcbDispatchScheduledComputeBatch	0	0	0	0	0	2
+063509E0		0	0	0	0	1	0
+06382980		0	0	0	0	16	0
+06383810		0	0	0	0	3	0
+06387110		0	0	0	0	2	0
+06388B80		0	0	0	0	1	0
+063C44F0		0	0	0	0	6	0
+063D0820		0	0	0	0	7	0
+063D34F0		0	0	0	0	11	0
+063D3C80		0	0	0	0	15	0
+063D4560		0	0	0	0	1	0
+063D4860		0	0	0	0	4	0
+063EE7A0	sub_63EE7A0	0	0	0	0	0	1
+063EF070	SetTlsContextShUserDataWord	0	0	0	0	0	2
+063EF260	ClearTlsContextShUserDataWord	0	0	0	0	0	2
+064137D0		0	0	0	0	3	0
+06424CC0		0	0	0	0	9	0
+06427070		0	0	0	0	9	0
+06429F00		0	0	0	0	5	0
+0642A860		0	0	0	0	11	0
+0643AC90		0	0	0	0	26	0
+06445EB0		0	0	0	0	1	0
+0644AFF0		0	0	0	0	28	0
+0644C660		0	0	0	0	15	0
+06459700		0	0	0	0	4	0
+0645D930		0	0	0	0	6	0
+06462230		0	0	0	0	13	0
+0646C7E0		0	0	0	0	1	0
+064729A0		0	0	0	0	14	0
+06476730		0	0	0	0	3	0
+06477550		0	0	0	0	3	0
+06477930		0	0	0	0	6	0
+06479FC0		0	0	0	0	1	0
+0647AF00		0	0	0	0	16	0
+0647EB10		0	0	0	0	1	0
+0647F440		0	0	0	0	1	0
+06492830		0	0	0	0	3	0
+064939E0		0	0	0	0	5	0
+06495C20		0	0	0	0	13	0
+064A5640		0	0	0	0	2	0
+064A9C80		0	0	0	0	1	0
+064AAB50		0	0	0	0	7	0
+064AAE50		0	0	0	0	11	0
+064ABF40		0	0	0	0	13	0
+064ACBD0		0	0	0	0	7	0
+064AD440		0	0	0	0	3	0
+064AFF00		0	0	0	0	2	0
+064FD830		0	0	0	0	1	0
+065054A0		0	0	0	0	6	0
+06506980		0	0	0	0	11	0
+06507840		0	0	0	0	3	0
+065086E0		0	0	0	0	13	0
+06508F40		0	0	0	0	1	0
+06509020		0	0	0	0	2	0
+06511770		0	0	0	0	9	0
+06511AC0	sub_6511AC0	0	0	0	0	0	1
+065153B0	sub_65153B0	0	0	0	0	10	2
+06519E20		0	0	0	0	3	0
+06519FF0	sub_6519FF0	0	0	0	0	30	3
+06526500		0	0	0	0	9	0
+06F663F0		0	0	0	0	44	0
+06F705E0		0	0	0	0	2	0
+0814B900		0	0	0	0	1	0
+0814BB40		0	0	0	0	2	0
+0814CC10		0	0	0	0	5	0
+08156CB0		0	0	0	0	29	0
+08167A30		0	0	0	0	8	0
+0816D650		0	0	0	0	2	0
+081A8A40		0	0	0	0	1	0
+08212930		0	0	0	0	3	0
+08214DF0		0	0	0	0	2	0
+08226EB0		0	0	0	0	1	0
+085058A0	LoadEffectStageFamily0VertexProgram	0	0	0	0	0	1
+0850EF30	LoadEffectStageFamily1PixelProgram	0	0	0	0	0	1
+0850FEF0	LoadEffectStageFamily2Program	0	0	0	0	0	1
+08510CB0	LoadEffectStageFamily3Program	0	0	0	0	0	1
+08511CA0	LoadEffectStageFamily4Program	0	0	0	0	0	1
+08512C90	LoadEffectStageFamily5ComputeProgram	0	0	0	0	0	1
+08514DC0	InternShaderStageCombination	0	0	0	0	0	4
+08515FC0	BuildRetailLinkedPassInterpolantAndPrimitiveState	0	0	0	0	0	2
+08517CA0	InitializeAgcDeviceState	0	0	0	0	0	19
+0851D9B0	CacheAcbPacketSizes	0	0	0	0	0	6
+0851D9F0	InitializeCommandSegmentPool	0	0	0	0	0	11
+0851DEB0	BuildAndRegisterOutputSlotBanks	0	0	0	0	0	6
+0851E1F0	RunRetailFlipEventPacingThread	0	0	0	0	0	2
+08521C10	RecordPacingTimestampRelease	0	0	0	0	0	6
+08521F70	FinalizeRetailPrimaryOutputFrame	0	0	0	0	0	5
+08524480	AcbOutOfSpaceCallback	0	0	0	0	0	0
+08524CC0	SubmitAggregateAcbWithEndOfPipeAction	0	0	0	0	0	4
+08525430		0	0	0	0	1	0
+08526AE0	EmitDcbCondExecJumpPatch	1	0	0	1	0	0
+08527130	EmitDcbCondExecJumpPatchVariant	1	0	0	1	0	0
+08532030	StopAndReleaseLegacyAgcOutputs	0	0	0	0	0	2
+08534F70	DrawAgcToolkitPrimitivePass	0	0	1	0	0	6
+08535A00	RecordContextIndirectComputeDispatch	0	0	1	0	0	0
+08535B30	UploadAndBindTransientTypedBufferViewDcb	1	0	0	0	0	0
+08536C80	FlushDeferredOpsAndReleaseFrameEpochDcb	0	0	0	0	0	1
+08536DA0	RecordPsrDcbBuildAndRefitBatch	0	0	2	0	0	39
+0853A360	RecordPsrAcbBottomLevelBuild	0	0	0	0	0	12
+0853AF10	FinalizePsrDcbBuildHeaders	0	0	5	0	0	68
+0853D5F0	WriteRetailRtComputeShaderRegisterBatch	0	0	0	0	0	2
+08540930		0	0	0	0	2	0
+085425C0		0	0	0	0	2	0
+08542770		0	0	0	0	11	0
+0854F7D0	AcbIf_SetShUserDataDword	0	0	0	0	0	1
+0854F8E0	AcbIf_SetShUserDataDwordPair	0	0	0	0	0	1
+08550420	AcbIf_DispatchIndirect	0	0	0	0	0	1
+08550E80	AcbIf_WriteFrameRecordingLabel	0	0	0	0	0	1
+085513A0	DcbIf_SetShUserDataDwordPair	0	0	0	0	0	1
+085526D0	DcbIf_WaitFrameEpochAndTicket	0	0	0	0	0	1
+085534D0	DcbIf_WriteFrameRecordingLabel	0	0	0	0	0	1
+08553540	RecordPsrGraphicsContextBuildBatch	0	0	0	0	0	2
+08BBCF30	RunRetailModeZeroWorkerChild	0	0	0	0	0	6
+08C7B3C0		0	0	0	0	3	0
+08C82160		0	0	0	0	1	0
+08C82C00		0	0	0	0	1	0
+08C83F00		0	0	0	0	3	0
+08CF9770		0	0	0	0	2	0
+08D2C4B0	BuildRetailSceneReconstructionRowPassBindings	0	0	0	0	0	4
+08F24EB0	FlushCxRegIndirectPatchBlock	0	0	0	0	0	3
+08F25010	FlushUcRegIndirectPatchBlock	0	0	0	0	0	3
+08F25170	AcbWaitIdleAndInvalidateCaches	0	0	0	0	0	2
+08F26700	DispatchAgcToolkitComputeKernel	0	0	0	0	0	3
+08F2F5A0	RecordPsrDcbCaptureMemory	0	0	0	0	0	4
+08F2F7D0	RecordPsrAcbCaptureMemory	0	0	0	0	0	4
+08F2FA00	ReplayPsrDcbPreparedBuildCommands	0	0	1	0	0	12
+08F30930	ReplayPsrAcbPreparedBuildCommands	0	0	0	0	0	13
+08F36F90	BuildPsrTrinityTopLevel	0	0	2	0	0	29
+08F3AC10	BuildPsrClassicTopLevel	0	0	0	0	0	29
+08F44F50	BuildPsrClassicBottomLevelVariantA	0	0	4	0	0	97
+08F4E260	RecordPsrDcbClassicAabbNodes	0	0	2	0	0	26
+08F515B0	BuildPsrClassicBottomLevelVariantB	0	0	0	0	0	96
+08F573A0	RecordPsrAcbClassicAabbNodes	0	0	0	0	0	28
+08F58810	RecordPsrDcbBottomLevelBuild	0	0	1	0	0	12
+08F59060	RecordPsrDcbBvhCompactCopy	0	0	1	0	0	13
+08F59A10	RecordPsrAcbBvhCompactCopy	0	0	0	0	0	14
+08F59F20	BuildPsrTrinityBottomLevelVariantA	0	0	0	0	0	18
+08F5BCA0	BuildPsrTrinityBottomLevelVariantB	0	0	0	0	0	18
+08F5DA20	RecordPsrDcbTrinityBuildStages	0	0	0	0	0	13
+08F638F0	RecordPsrAcbTrinityBuildStages	0	0	0	0	0	13

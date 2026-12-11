@@ -2,7 +2,6 @@
 usage: threads.py <pid> [<hex address prefix filter>]   (guest image base 0x900000000 is hard-coded below)"""
 import ctypes, sys, struct
 from ctypes import wintypes as w
-from collections import Counter
 k=ctypes.WinDLL('kernel32',use_last_error=True)
 pid=int(sys.argv[1])
 class TE(ctypes.Structure):

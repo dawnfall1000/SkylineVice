@@ -1,0 +1,10 @@
+{
+  "va": "06389180",
+  "name": "j_DestroyAlternateProxyBody",
+  "original_bytes": "e93b038ffbcccccccccccccccccccccc",
+  "offset": 104386944,
+  "targets": [
+    "01C794C0"
+  ],
+  "flags": 21696
+}

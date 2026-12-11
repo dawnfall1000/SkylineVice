@@ -346,8 +346,7 @@ mod tests {
 
     #[test]
     fn mounted_unlit_resolves_to_real_graphics_configurations() -> Result<()> {
-        let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
-            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let file = sv_core::dump::ui_fixture_fxdb_path();
         let bytes = std::fs::read(file)?;
         let member = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
         let catalog = Arc::new(decode_mode_zero(

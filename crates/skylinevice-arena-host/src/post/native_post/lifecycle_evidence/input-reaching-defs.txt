@@ -1,0 +1,15 @@
+instructions 26199 last 0x3859a8a
+REACH 03842205 reg12
+0383E816: mov r12, qword ptr [rsp + 0x40]
+03840656: mov r12, qword ptr [rsp + 0x40]
+03840B95: mov r12, qword ptr [rsp + 0x40]
+0384140E: mov r12, qword ptr [rsp + 0x40]
+03841A23: mov r12, qword ptr [rsp + 0x40]
+03841CB2: mov r12, qword ptr [rsp + 0x40]
+03841CB9: mov r12, qword ptr [rsp + 0x40]
+03842657: mov r12, qword ptr [rsp + 0x40]
+038426CD: mov r12, qword ptr [rsp + 0x40]
+REACH 03841CB9 stack40
+0383CB43: mov qword ptr [rsp + 0x40], r12
+REACH 03842205 stack40
+0383CB43: mov qword ptr [rsp + 0x40], r12

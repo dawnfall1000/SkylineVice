@@ -819,7 +819,6 @@ dependencies = [
  "png",
  "sdl3",
  "skylinevice-color-picker",
- "skylinevice-native-streaming",
  "skylinevice-render-capture",
  "sv-av",
  "sv-core",
@@ -983,7 +982,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ash",
- "sv-core",
 ]
 
 [[package]]

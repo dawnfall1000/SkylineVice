@@ -1,0 +1,28 @@
+consumer_va	identity	resources	operation	evidence	limits
+0091E330	pair sampled-buffer binder	+38[j],+38[1-j]	C036B20/C036B22	P0091E330:59-68,183-195	binding is not shader read; retain pair leases for actual selected draws
+0091E010	nullable pair binding wrapper	both roots	0091E330(0)	P0091E010:4-6	selected only if both roots nonnull
+0092AC80	post/scene binding wrapper	both roots	0091E330(0)	P0092AC80:18-24	same condition
+01140C00	ordinary frame constants binder	both roots	0091E330(0)	P01140C00:51-52;IDA reader index	actual downstream shaders carry leases
+00207390	resource visitor	+38[j]	callback resource enumeration	P00207390:402-407	not proof of a GPU read
+062C93B0	resource visitor	both roots	callback resource enumeration	P062C93B0:324-347	not proof of GPU completion
+0369E590	main-view job	pair resources via BF03728 and BF03ABC	binding/access path	IDA xrefs036A08D5/036A08E1/036BD76F/036BD77E	actual chosen mainview stages required for access set
+03837D00	normal automatic exposure final feedback kernel	+38[j] ->+48[1-j]	avgLuminance recipe16 CS49 PC44 read / PCCC write	ELF03856CC7..03857016;selected-stages.json	mode6 recipe15 CS48 does not read old exposure
+03837D00	explicit exposure kernel	+48[1-j]	avgLuminance recipe18 CS51 PC40 write	ELF03856948/0385875E..03858952->common dispatch	view+210 ordered>0; no old exposure read
+03180380	phase36 one-time explicit exposure writer	+48[j]	recipe18, not post opposite-index destination	P03180380:894-1057	BED2284==0; publishesBED2284=1
+03837D00	legacy mode<2 input collection	+38[1-j]	registry accessor/legacy temporal input	ELF03842045->038422BE->03842375..0384261x	not normal mode>=2 input68
+01FED3A0	LUT bake	2x2 image+08[scheduler idx]	postfx_lut sampled history	P01FED3A0:586-743	not16-byte buffer exposure feedback
+000F22A0	color history image writer	2x2 image+18[scheduler idx] and opposite+08 root	avgLuminance recipe23	P000F22A0:7561-7806	scheduler index+58/+5C independent of BF03ABC
+0164DB80	pair sampled-buffer binder	+38[j] and+38[1-j]	direct C036B20/C036B22 binding	P0164DB80:1993-1999 onward	actual selected shader read liveness not inferred from binder alone
+0021A680	resource binder	+38[j]	root+40 descriptor	P0021A680:496	retain selected draw lease
+0021F2D0	resource binder	+38[j]	root+40 descriptor	P0021F2D0:614	retain selected draw lease
+011F5B30	secondary temporal job	+38[j]	sampled access131 before secondary post	P011F5B30:55-70	independent command segment can outlive ordinary post
+06F684C0	hair transfer callback	+38[j]	resource access/binding	P06F684C0:857;IDA06F686D0	do not retire before this recording completes
+0322A1F0	explicit override binder	+58 singleton override	0091E330(root)	P0322A1F0:437	not pair bank
+06490FE0	explicit override binder	+58 singleton override	0091E330(root)	P06490FE0:35	not pair bank
+064914A0	explicit override binder	+58 singleton override	0091E330(root)	P064914A0:11	not pair bank
+038428E7	normal temporal opposite exposure read declaration	+38[1-j]	23F890 read131 before both call arms	normal-temporal-exposure-read.asm	conservative read through associated native recording
+062EAE60/CS2646:12FC	TAA2U previous exposure numeric reader	+38[1-j] bytes0..4	common side1 hash38166770 SRT0+70	shader-access-snippets.json;common-side-record.json	normal recipe0 only
+062EAE60/CS2646:00C4	TAA2U current exposure numeric reader	+38[j] bytes0..8	common side1 hashDAAF2AC8 SRT0+40	shader-access-snippets.json;common-side-record.json	normal recipe0 only
+062EAE60/CS2640:07D8	TAA2 previous exposure numeric reader	+38[1-j] bytes0..4	common side1 hash38166770 SRT0+70	shader-access-snippets.json;common-side-record.json	equal-extent effect selection
+062EAE60/CS2640:0090,16A8	TAA2 current exposure numeric readers	+38[j] bytes0..8	common side1 hashDAAF2AC8 SRT0+40	shader-access-snippets.json;common-side-record.json	equal-extent effect selection
+064B3553	full shutdown release	entire exposure bank and TAA owner	062B4570(callback064B0930) immediately calls thunk at tail	mode-reset-ida.txt:1701-1709,2964-2966;release-thunk.asm	not queued; retain old references through native completion

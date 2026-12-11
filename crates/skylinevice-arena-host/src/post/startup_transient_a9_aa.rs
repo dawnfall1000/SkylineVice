@@ -5,7 +5,7 @@ use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::publish_transient_texture;
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
-use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
+use sv_vkcore::startup_targets::TitleAttachmentDesc;
 use sv_vkcore::vk_targets::StartupClear;
 use crate::startup_prim_keyedtarget::{TextureRecipe, create_texture};
 use anyhow::{Context, Result, ensure};

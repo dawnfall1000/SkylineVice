@@ -39,7 +39,6 @@ pub const KNOB: Color32 = Color32::from_rgb(0xcf, 0xd5, 0xdc);
 /// Something to read before believing the rest of the panel.
 pub const AMBER: Color32 = Color32::from_rgb(0xf5, 0xc8, 0x62);
 pub const AMBER_DOT: Color32 = Color32::from_rgb(0xf0, 0xb4, 0x3c);
-pub const AMBER_FILL: Color32 = Color32::from_rgb(0x4a, 0x3a, 0x14);
 pub const AMBER_TEXT: Color32 = Color32::from_rgb(0xff, 0xe2, 0xa3);
 pub const WARN_FILL: Color32 = Color32::from_rgb(0x2e, 0x25, 0x10);
 pub const WARN_LINE: Color32 = Color32::from_rgb(0x6b, 0x54, 0x20);

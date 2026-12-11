@@ -298,19 +298,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sweep(
     }).unwrap_or(2)
 }
 
-pub(super) fn telescopic_sight_sweep_inputs(
-    image: usize,
-    receiver: usize,
-) -> Option<Arc<SweepInputs>> {
-    let slot = BINDING.lock().ok()?;
-    let binding = slot.as_ref().filter(|binding| binding.image == image)?;
-    binding
-        .sweep
-        .as_ref()
-        .filter(|sweep| sweep.receiver == receiver)
-        .cloned()
-}
-
 /// ELF 02527821. 0 replays the original required lookup. 1 uses the native
 /// CPU declaration and rejoins after the original temporary scope pop.
 /// 2 diagnoses invalid inputs at the hook.
@@ -423,23 +410,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_recipes(
         skylinevice_startup_telescopic_recipes_native.store(1, Ordering::Release);
         Ok(1)
     }).unwrap_or(2)
-}
-
-/// These leases hand the mounted CPU data to a selected draw.
-pub(super) fn telescopic_sight_effect_inputs(image: usize) -> Option<Arc<EffectInputs>> {
-    let slot = BINDING.lock().ok()?;
-    slot.as_ref()
-        .filter(|binding| binding.image == image)?
-        .effect
-        .clone()
-}
-
-pub(super) fn telescopic_sight_blur_inputs(image: usize) -> Option<Arc<BlurInputs>> {
-    let slot = BINDING.lock().ok()?;
-    slot.as_ref()
-        .filter(|binding| binding.image == image)?
-        .blur
-        .clone()
 }
 
 /// ELF 064B31D2. Retire the native links before continuing to the original

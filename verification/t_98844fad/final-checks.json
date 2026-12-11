@@ -1,0 +1,63 @@
+{
+  "saves": [
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\sce_sdmemory\\1000\\memory.dat",
+      "sha256": "37c6981e416108ed822985f983a0a0891aeccdfef0ea078e6809777b6c6a71ff",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATASARC0001\\SARC0001",
+      "sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATASARC0000\\SARC0000",
+      "sha256": "fc48b4f51f580df358df554993820de6d9cd8d9a9c2cb77132e67543194b80bc",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATAPlayer\\Player",
+      "sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500\\SAVEDATASettingsProfileSettings\\SettingsProfileSettings",
+      "sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\sce_sdmemory\\1000\\memory.dat",
+      "sha256": "8ce269ec8627cfc22d89bccadae9818cbc9202740ef681f571497d4182ab7c1b",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATASARC0001\\SARC0001",
+      "sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATASARC0000\\SARC0000",
+      "sha256": "fc48b4f51f580df358df554993820de6d9cd8d9a9c2cb77132e67543194b80bc",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATAPlayer\\Player",
+      "sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500\\SAVEDATASettingsProfileSettings\\SettingsProfileSettings",
+      "sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+      "unchanged": true
+    }
+  ],
+  "build_dll": {
+    "path": "D:\\SkylineVice\\.worktrees\\t_98844fad\\target\\verification-clean\\release\\skylinevice_arena.dll",
+    "size": 23972352,
+    "sha256": "1b5faa22a7a247ccb9d47dcef860356b6fda6de95094859d91787be954f435b4"
+  },
+  "gate": {
+    "uncovered_edges": 2414,
+    "uncovered_entries": 274
+  }
+}

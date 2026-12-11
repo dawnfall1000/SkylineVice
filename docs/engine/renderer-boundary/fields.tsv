@@ -1,0 +1,84 @@
+offset_lo	offset_hi	name_meaning	class	reader_functions	writer_functions	read_accesses	write_accesses	stock_constructor_value	native_renderer_plan	evidence
+0	8	vptr	engine	116	28	493	60	BaseRendererContextVtable 0A398FA8 (ctor 03B2A6F0); then DerivedRendererContextVtable 0A399028 (03B2A590/03B2A640); companion: 0A3990A8 then RetailModeZeroCompanionRendererContextVtable 0A398FE8	none: object identity only	[R] 03B2A590,03B2A640,03B2A6F0,03B2A240,03B2A3D0
+8	C	command-backing id (dword)	unknown	60	15	113	23	-1 (InitializeRetailRendererContextCommandBacking 02C1FFD0)	drops with command backing	[R] 02C1FFD0 `[a1+8]=-1`; slot +0x28/+0x30 of wrapper compare it [I]
+C	D	event/"worker active" byte	unknown	13	5	22	9	0 (02C20100 `[a1+12]=0`)	native frame-owner flag if a title reader remains	[R] set 0 by 02C20100; reader at 01988680 tests it (docs/history/ps5-renderer-tls-owner.md)
+10	18	current state/program (compute stage) pointer	engine	165	148	513	446	0	native bound technique/pass state	[R] top-grcore.md; 002E08E0 `p=[ctx+0x10]`; flush copies `[ctx+0x18]=[ctx+0x10]`
+18	20	last-flushed state pointer	engine	24	30	34	47	0	native	[R] F2 skeleton step 3 (families.md)
+20	28	dirty mask 1 (u64; bit lane = id&3, 0x1000<<lane = class-3 route, bit 24/18 UI primitive, bit 40 worker)	engine	650	640	4257	4214	0	native dirty tracking per bind class	[R] top-grcore.md; 08BD11F6 sets bit 40; F2 `d=[ctx+0x20]; [ctx+0x20]=0`
+28	40	unknown small cells (0x24 dword written by 02083D80,02BDBEB0)	unknown	25	6	81	10	0		[I]
+40	39C0	class-0 bound-pointer table (index id>>2, 8 B)	engine	522	522	2826	2452	0 (03B2A2D0 zeroes +0x40..+0x50 only)	native bind table keyed by semantic id	[R] top-grcore.md; 9,564 accesses; extent to next table [I]
+39C0	5540	class-1/2 bound-pointer table (written together with +0x40 and +0x20 by binders)	engine	167	162	1049	1033	0	native bind table	[I] 2,080 accesses, always beside 0x40/0x20 writes; no doc names it
+5540	6200	class-3 bound-pointer table (index id>>2)	engine	141	185	234	315	0	native bind table	[R] top-grcore.md; F4a `[ctx+8*id+0x5540]=ctx+64*id+0x73C0`
+6200	7080	per-slot length cells A (zeroed on every bind)	engine	29	491	41	2202	0	native	[R] top-grcore.md
+7080	73C0	per-slot length cells B	engine	33	299	49	575	0	native	[R] top-grcore.md
+73C0	D9C0	raw-range / camera-constant resource records, 408 x 64 B (vptr CameraConstantResourceRecordVtable at +0 of each)	engine	63	14	132	48	zero + vptr 0A3DB3B0 (03B2A6F0 loop 0x73C0..0xD9C0)	native constant-record registry	[R] 03B2A6F0 loop; ReleaseCameraConstantResourceRecordBacking 0330C590
+D9C0	DAC0	unknown (0xD9C0/0xD9E0 written by 02D3BE40)	unknown	43	21	150	78	0		[I]
+DAC0	E780	previous-record table (F4c republish, 8 B per slot)	engine	90	90	148	143	0	native	[R] families.md F4c
+E780	12100	per-slot record table (F4b republish, 8 B per slot) and shadow words	engine	153	147	466	413	0	native	[R] families.md F4b `[rdi+rsi*8+0xE780]`; upper extent [I]
+12100	12108	context-interface hook pointer (stock: sub_853D700; previous value saved in qE3CF3E0[id])	console-object	66	57	110	101	0 -> 0853D700 by GetOrCreateRetailContextInterfaceWrapper 03E95CD0	none	[R] 03E95CD0
+12108	12110	context chain link (parent/neighbour ctx; ctor links child into parent +0x12108)	engine	61	10	157	11	0 / parent ctx (ConstructRetailCompanionBaseContext a2)	native owner identity	[R] 03B2A6F0, 03B2A460; deleting dtor 0854EC40 unlinks
+1210C	1210D	flag byte set by ctx-iface slot +0x50	engine	1	0	1	0	0	native	[R] ctx-interface-slots.tsv +0x050
+12110	12114	context id (lowest set bit of RendererContextFreeIdBitmap 0E3CF388, seeded 0x03FF)	engine	208	10	767	10	claimed index 0..9	native per-thread id	[R] 03B2A6F0 `[a1+74000]`; indexes g_RetailContextInterfaceWrappers and per-context tables
+12114	12118	context generation / retire counter	engine	79	2	165	3	0 (0851C38A writes 0)	native	[R] 0851C38A; read 0195A46C
+12118	12120	pointer to packed submission-accounting word (stock: &0E384150)	console-object	472	4	1659	5	&0E384150 at 0851BEE2 (main ctx); worker ctx: set by 08BBCF30 path [I]	none (native sync owner)	[R] 0851BEE2; read in rollover 011F786A and every segment wait loop
+12120	12124	rollover counter (u32)	console-cmd	8	6	15	9	0	none	[R] 011F71B6 +1 (crates abi/startup_command_span.rs mirrors it)
+12124	12125	resource-access bookkeeping flag ("work recorded") set before every RecordResourceAccessBookkeeping call	engine	51	501	147	4429	0	native: set when a pass declares access	[R] census F5: 3,106 stores; reader 000E759C (AcbIf_PublishTransientConstantRecord) and 0023F890
+12130	12160	command backing / cursor block (backing ptr 0x12130, size dword 0x12138, 0x12140=4, 0x12150/58 zero)	console-cmd	451	43	4798	183	backing = RetailTlsAllocatorAllocate(dword_E7BBB1C,4) (02C20100); 0x12140=4	none	[R] 02C20100, 03B2A6F0
+12160	12168	kernel semaphore handle (+1) created by sceKernelCreateSema	console-object	9	2	10	2	sema(1,0,0x7FFF) or 0	none (worker semaphore wait is plumbing)	[R] 03B2A6F0 imports sceKernelCreateSema
+12168	12170	byte flag (0 at ctor, 1 after command owner allocate)	console-cmd	9	4	9	4	0 / 1		[R] 03B2A6F0, 02C20100
+12170	12178	unknown	unknown	12	10	30	14			[I]
+12178	12190	segment release-list head/tail/count (0x12178 head, 0x12180 tail, 0x12188 count)	console-cmd	329	310	2455	2486	0 (xmm zero at +0x12178)	none	[R] families.md F1 block R2; 2,192 accesses at 0x12180
+12190	12198	flag bytes: 0x1218C=1 (read by 0023F890), 0x1218D, 0x12191, 0x12192 context mode (4 base; 1 main/mode-one; 2 worker; 0 companion)	console-cmd	146	48	563	208	0x12192=4 (03B2A6F0), 0x1218C=1, then mode byte = 2-a2	native mode identity	[R] 03B2A6F0, 02C20100, 03E95CD0 (mode byte picks wrapper vtable)
+12198	121B0	unknown cells written with 0x20/0x10 (0x12198 by binders 01FED3A0, 028710B0 ...)	unknown	43	146	116	462	0		[I]
+121B0	121B4	ACB command slot index (bitmap RendererContextCommandSlotBitmap 0E3BD3E0; -1 for mode one)	console-object	99	13	314	14	-1 or claimed bit (02C1FFD0)	none	[R] 02C1FFD0 `[a1+74160]`; released at teardown 08533F98
+121B4	121C0	ACB sub-object head (families.md puts the ACB writer at +0x121B0/0x121C0; offsets inconsistent between docs)	console-cmd	2	12	2	13	0	none	[I] families.md vs top-grcore.md disagree
+121C0	121D0	bytes set to four ones by the worker init (+0x121C0), cached compare cells	engine	105	16	434	55	0 -> 1	native	[R] docs/history/ps5-renderer-tls-owner.md
+121D0	121D8	vertex declaration pointer	engine	164	170	319	338	0	native vertex input state	[R] top-grcore.md
+121D8	121E0	linked pass (native: PassHandle)	engine	54	33	148	56	0	native pass handle	[R] top-grcore.md; prim/startup_config_bind.rs
+121E0	121E8	render configuration record = pipeline key (top-grcore) AND ACB reserve word (families.md F1b `mov dword [ctx+0x121E0],0`)	unknown	101	89	186	191	0	native pipeline key	[R] both; conflict unresolved
+121E8	12200	viewport: origin (0x121E8), extent+depth (0x121F0, 16 B) 	engine	127	14	1103	33	origin (0,0); (f32 w, f32 h, 0.0, 1.0) written at 0854432F from title config	native viewport state (sv-frame renderer_context.rs)	[R] docs/history/ps5-renderer-tls-owner.md 085442D8..
+12200	12210	adjacent default qword (zero) / scissor cache	engine	74	14	354	28	0	native	[R] same
+12210	12250	cached render state words (0x12210 all ones, 0x12218 0xFF, 0x1221C/E title defaults, 0x12228 default id, 0x1222A/0x1222C toggle, 0x1222D primitive id, 0x12230 compare cache)	engine	437	429	4149	4189	zero; set at worker init	native state cache	[R] docs/history/ps5-renderer-tls-owner.md; 2003 UI code
+12250	122A0	cached state compare words (0x12258/0x12268 compared by flush; 0x12288/0x1228C/0x1228E)	engine	407	16	2752	111	0 (0x12250 cleared by 03B2A590)	native	[R] 03B2A590 clears +0x12250; rollover 011F7A83 updates [I]
+122A0	122B0	per-slot mode bytes (+0x122A0), 0x122A8 byte, 0x1229D byte	engine	0	24	0	59	0 (03B2A590 clears 0x122A0,0x122A8)	native	[R] 03B2A590
+122B0	123B0	state shadow arrays (8 x 32 B at 0x122F0..0x12390 and 0x123E8..0x12488 strides) and cached pointers	engine	140	75	1491	126	0	native shadow state	[I] stride-0x20 patterns, 169 accesses each
+123B0	123B4	dirty mask 2 (u32): bit 22 (0x400000) colour targets, bits 19/20/25/26 cache invalidation	engine	500	506	5012	5077	0	native	[R] top-grcore.md + tls-owner doc; 5,657 accesses
+123B4	123B8	dirty-mask-2 high bytes (0x123B2: 0x20/0x40 bits, 0x123B3)	engine	19	19	41	41	0	native	[R] 4,426 byte accesses
+123B8	123C0	pending dirty merge word (F2 `v=[ctx+0x123B8]|d; [ctx+0x123B8]=0`)	engine	38	43	115	108	0	native	[R] families.md F2
+123C0	124D0	unknown tables (0x123C0/0x123C8 stride, 0x123E8..0x12488 stride 0x20)	unknown	153	186	1787	556	0		[I]
+124D0	12510	bound colour view array (8 x 8 B)	engine	70	8	175	28	0 (no attachment)	native attachment set	[R] top-grcore.md; startup_reader_chokes.rs
+12510	12518	bound depth view	engine	64	22	131	45	0	native	[R] same
+12518	1251C	depth bound byte (+0x12518)	engine	52	19	104	41	0	native	[R]
+1251C	12520	colour attachment count	engine	39	6	77	9	0	native	[R]
+12528	12530	embedded RetailVertexBufferOwner vptr (0A3DB270) -> count/stride buffer backing 0x20000 B created by InitializeRetailCountStrideBufferBacking(ctx+0x12528)	console-object	6	2	8	2	vptr 0A3DB270; backing created in 02C1FFD0	native vertex-stream owner	[R] 03B2A590 `_R14[9381]`; 02C1FFD0
+12530	12560	cleared 32 B pairs at 0x12530 and 0x12548	engine	40	33	115	114	0 (ymm zero in 03B2A590)	native	[R]
+12560	125D0	derived extents/reciprocals (0x12574/0x12578 .. 0x12583), target-derived values read by UI/game code	engine	116	63	356	165	0	native attachment metrics	[R] tls-owner doc; read-only users 04066CC0,06EEE890
+125D0	12610	recipe row pointer (0x125D8), mode bytes 0x125D1/0x125D2, recipe cache 0x125E0..0x125E8	engine	218	265	1646	1382	0	native	[R] top-grcore.md; 654 accesses at 0x125D8
+12610	12620	DCB sub-object: begin (0x12610), end (0x12618)	console-cmd	153	38	452	225	0 (sub_3B2A2D0 / rollover R4 sets base/end)	none (native recording)	[R] families.md F1
+12620	12630	DCB cursor (0x12620 cur, 0x12628 top-down reserve tail)	console-cmd	45	47	640	465	0	none	[R] reserve idiom: p=([+0x12628]-size)&~0xF; p<[+0x12620]+4*[+0x12640] -> rollover
+12630	12640	DCB out-of-space callback (0x12630) and its ctx (0x12638); default CommandBufferOverflowDefaultCallback	console-cmd	11	39	20	438	DcbOutOfSpaceCallback 001399A0 after first segment	none	[R] families.md R1/R4
+12640	12650	DCB reserve dword (0x12640 = DcbJumpPacketSize>>2 after publish; 0 on close) and padding	console-cmd	42	41	221	338	0	none	[R] families.md signature store
+12650	12660	current segment record pointer (0x12650), next-jump record (0x12658)	console-cmd	45	40	238	235	0	none	[R]
+12660	12690	last-jump patch position (0x12660), flag byte 0x12668, CondExec predicate 0x12670, CondExec pos 0x12678, descriptor bank cursor 0x12680 (= g_retailLegacyRendererContextDescriptorBank + 32*[ctx+0x12110], +0x12688 dword)	console-cmd	41	43	564	351	0 / bank cursor (InitializeRendererContextDescriptorSubobject)	none	[R] families.md; 03B2A820 -> 08513E50 pseudo-C
+12690	1E690	deferred-operation record array (2,048 x 24 B: word0>>30 = group; sorted by SortRetailDeferredOperationRecords 00250B00)	console-cmd	100	62	876	498	zeroed by sub_3B2A2D0 (stride 24, 0x12610+144..)	native resource-access / barrier list	[R] 002E08E0, 08513E50
+1E690	1E698	deferred-operation count (u32)	console-cmd	38	38	83	127	0	native	[R] F2 skeleton
+1E698	1E6A0	deferred-operation cursor/aux (u64)	console-cmd	1	38	1	84	0	native	[R] F2
+1E6A0	1E6A8	dispatch flag word (bit0 -> CbDispatch at flush tail)	engine	14	11	16	13	0	native: dispatch pending	[R] F2 step 3/6
+1E6A8	1E728	user-data slot pointer tables (0x1E6A8+8*(slot>>1)), per-lane block pointers (0x1E6E8..)	engine	39	37	273	210	0	native	[R] families.md F2 step 4
+1E728	1E760	slot-valid ymm (0x1E728) and min word (0x1E748), 0x1E720	engine	50	52	786	288	0	native	[R] F2
+1E760	1E848	links into in-object backing (0x1E798 -> ctx+0x49070, 0x1E7A8 -> ctx+0x49078), descriptor-sub-object cells	console-object	114	19	276	51	set by 03B2A820	none	[R] 03B2A820 `[a1+124824]`, `[a1+124840]`
+1E848	2CC48	legacy sampled-descriptor array, 1,840 x 32 B (entry vptr RetailTextureSampledAuxiliaryVtable; type word 532)	console-object	60	10	639	112	vptr/type words set by sub_3B2A2D0; free-list links by 08513E50	native descriptor registry	[R] sub_3B2A2D0 loop j; 08513E50
+2CC48	2CE40	unknown gap between descriptor arrays	unknown	0	0	0	0			[I]
+2CE40	33B40	legacy texture-view array, 880 x 32 B (entry vptr RetailTextureViewVtable; type word 788)	console-object	36	4	132	59	vptr/type words set by sub_3B2A2D0	native descriptor registry	[R] sub_3B2A2D0 loop k
+33B40	49040	unknown (not touched by the constructors)	unknown	22	12	53	25	0		[I]
+49040	49070	hardware-state cache (rollover zeroes +0x49040 16 B, +0x49067 byte; +0x49065 word cleared in 03B2A820)	console-cmd	30	37	63	152	0	none	[R] startup_command_span.rs mirrors 011F7A20..
+49070	49080	in-object backing for descriptor links (target of 0x1E798/0x1E7A8)	console-object	1	1	2	2	0	none	[R] 03B2A820
+49080	490A8	zeroed block (0x49080 16 B, 0x49090) and AGC-derived pointers (0x49098=qword_ABD5AF8, 0x490A0=qword_ABD5AC0)	console-object	3	3	8	10	qword_ABD5AF8 / qword_ABD5AC0 (AGC-derived globals written by device init)	none	[R] 03B2A820
+490A8	490C8	unknown	unknown	21	21	42	42			[I]
+490C8	490D0	atomic claim counter (0x7F in derived ctor; CAS add in 03B2A820 with 0x4000000000 or 0x10000000000 by mode)	console-cmd	7	2	43	2	0x7F	none	[R] 03B2A590 `_R14[37401]=127`; 03B2A820 CAS loop
+490D0	490D8	dword 0	unknown	6	7	12	7	0		[R] 03B2A820
+490D8	490E0	command backing block (alloc from RenderConfigurationBucketAllocator, size from Dcb Rewind+Jump+EOP packet-size globals)	console-object	9	1	11	1	allocated (needs DcbRewindPacketSize etc.)	none	[R] 03B2A820; freed at teardown 08533F98
+490E0	490E8	zeroed scratch block (512 B mode 0 / 2,048 B mode 1) from the tail allocator; freed in StopAndReleaseLegacyAgcOutputs before ctx->vt[1]	console-object	9	1	17	1	allocated + memset 0	none	[R] 03B2A820; 08532030
+490E8	49100	tail dword 0	unknown	6	7	10	10	0		[R] 03B2A820
+D	E	UNMAPPED cluster (no curated name)	unknown	?	?	23	?			[I] seen only in ELF scan
+12520	12525	UNMAPPED cluster (no curated name)	unknown	?	?	4	?			[I] seen only in ELF scan

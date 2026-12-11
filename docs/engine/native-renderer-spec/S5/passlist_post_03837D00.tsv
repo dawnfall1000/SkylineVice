@@ -1,0 +1,215 @@
+seq	first_call_va	last_call_va	callee	repeat	cmd_range	effect_cells	gate_globals_preceding	bookkeeping_calls_between
+1	03837EFF	03837EFF	SelectPostFxFrameRecordingBank	1	137			agc:CbReleaseMem_8f68f40x2;SwitchRetailLegacyCommandRangex1
+2	0383802A	0383802A	UpdatePostFxExposureAndTonemapConstants	1	137			sub_120ACB0x1
+3	038384AA	038384AA	UploadAndBindTransientBufferViewDcb	1	137	postfx_aces	gB3CFB48==0x1 ; gB3CFB40==0x2	RecordResourceAccessBookkeepingx2;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+4	03838647	03838647	RecordScheduledItemComputeDispatch	1	137	postfx_aces		ReplaceLegacyTextureSlotRefAndReleasex1
+5	03838700	03838700	sub_937800	1	137			
+6	0383881C	0383881C	sub_26A7A0	1	137		gC62C3EC==0x1 ; gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10	
+7	0383885E	0383885E	sub_16478C0	1	137			plt_memset_8f67830x1;sub_12DE9B0x1
+8	038388E3	03838904	RecordRetailSrAttachmentAndComputePass	2	137		gBF0C5F1==0x1	FlushRenderPhaseFrameConstantsx2
+9	03838B6F	03838B6F	SelectPostFxHdrOutputParameters	1	137			sub_120ACB0x1;RecordResourceAccessBookkeepingx1;BindClassedDictionaryTextureBackingx1
+10	03838D48	03838D48	RendererCopyRegion	1	137		gA3E9C98==0x0	RecordResourceAccessBookkeepingx1
+11	038391C1	038391C1	RecordScheduledItemComputeDispatch	1	137	taa_utilities	gB3D1848==0x0	RecordResourceAccessBookkeepingx3;ReplaceLegacyTextureSlotRefAndReleasex2;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;PrepareSelectedRenderTargetsx1
+12	03839817	03839817	RecordScheduledItemComputeDispatch	1	137	taa_utilities		RecordResourceAccessBookkeepingx6;ReplaceLegacyTextureSlotRefAndReleasex5;ReplaceLegacyConstantSlotRefAndReleasex1
+13	0383992A	0383992A	sub_13397C0	1	137	DOF_recv		sub_12DE9B0x1
+14	03839B74	03839B74	BindDepthOfFieldConstants	1	137	DOF_recv	gA3E9C98==0x0	
+15	03839C27	03839C27	RendererCopyRegion	1	137			RecordResourceAccessBookkeepingx1
+16	0383A412	0383A412	RecordScheduledItemComputeDispatch	1	137	taa_utilities	gB3D1808==0x1	RecordResourceAccessBookkeepingx10;ReplaceLegacyTextureSlotRefAndReleasex5
+17	0383A776	0383A776	RecordScheduledItemComputeDispatch	1	137	taa_utilities	gB3D1808==0x1	RecordResourceAccessBookkeepingx2;ReplaceLegacyTextureSlotRefAndReleasex1
+18	0383AA50	0383AA50	RecordScheduledItemComputeDispatch	1	137	taa_utilities		RecordResourceAccessBookkeepingx2;ReplaceLegacyTextureSlotRefAndReleasex1
+19	0383B106	0383B106	RendererDrawAuto	1	137	HeatHaze	gA3E9C98==0x0	RecordResourceAccessBookkeepingx2;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1;ReplaceLegacyTextureSlotRefAndReleasex1;SelectRenderPhaseColorTargetsx1
+20	0383B4B3	0383B4B3	RendererDrawAuto	1	137	HeatHaze		RecordResourceAccessBookkeepingx1;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;ReplaceLegacyTextureSlotRefAndReleasex1;BindRenderConfigurationToContextx1
+21	0383B878	0383B878	RendererDrawAuto	1	137	HeatHaze		RecordResourceAccessBookkeepingx1;ReplaceLegacyTextureSlotRefAndReleasex1;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;BindRenderConfigurationToContextx1
+22	0383BC5E	0383BD05	BindDepthOfFieldConstants	2	137	DOF_recv	gA3E9C98==0x0	sub_12DE9B0x1
+23	0383BD10	0383BD10	RecordDepthOfFieldComputeStage	1	137			
+24	0383BD7F	0383BD7F	RecordDepthOfFieldTileStages	1	137			RecordResourceAccessBookkeepingx1
+25	0383BE23	0383BE23	RecordPostFxComputeStageA	1	137			FlushRenderPhaseFrameConstantsx1
+26	0383BE4D	0383BE4D	RecordPostFxComputeStageB	1	137			
+27	0383BE71	0383BE71	RecordPostFxComputeStageA	1	137			FlushRenderPhaseFrameConstantsx1
+28	0383BE9B	0383BE9B	RecordPostFxComputeStageB	1	137			
+29	0383C6F9	0383C6F9	sub_133D0E0	1	137		gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1	WaitRendererWorkerSemaphoreOncex9;RolloverRendererCommandContextx9;plt___cxa_guard_acquire_8f66530x2;sub_3E53970x2;plt___cxa_guard_release_8f66540x2
+30	0383C73E	0383C73E	CopyPostFxTarget	1	137			
+31	0383C7AA	0383C7AA	sub_133D0E0	1	137			
+32	0383C88C	0383C88C	CopyPostFxTarget	1	137			
+33	0383C9A4	0383C9A4	sub_133D0E0	1	137			
+34	0383C9EC	0383C9EC	CopyPostFxTarget	1	137			
+35	0383D194	0383D194	Row180InternAltImBind	1	139		gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1	plt_powf_8f68940x4;ReplaceLegacyTextureSlotRefAndReleasex3;SwitchRetailLegacyCommandRangex1;plt_scePthreadSelf_8f67680x1;SelectRenderPhaseColorTargetsx1
+36	0383D2CB	0383D2CB	RendererDrawAuto	1	139	TrailIntersect		ResolveRetailTechniquePassAndRecipex2
+37	0383D641	0383D641	Row180InternAltImBind	1	139			PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+38	0383D69B	0383D69B	sub_11DE310	1	139	TrailIntersect		ResolveRetailTechniquePassAndRecipex1
+39	0383D762	0383D762	RendererDrawIndexed	1	139			
+40	0383D7D2	0383D7D2	sub_11DE310	1	139			
+41	0383D899	0383D899	RendererDrawIndexed	1	139			
+42	0383D915	0383D915	sub_11DE310	1	139			
+43	0383D9DC	0383D9DC	RendererDrawIndexed	1	139			
+44	0383DB2A	0383DB2A	Row180InternAltImBind	1	139			
+45	0383DB80	0383DB80	sub_11DE310	1	139	TrailIntersect		ResolveRetailTechniquePassAndRecipex1
+46	0383DC44	0383DC44	RendererDrawIndexed	1	139			
+47	0383DCB8	0383DCB8	sub_11DE310	1	139			
+48	0383DD7C	0383DD7C	RendererDrawIndexed	1	139			
+49	0383DDF0	0383DDF0	sub_11DE310	1	139			
+50	0383DEB4	0383DEB4	RendererDrawIndexed	1	139			
+51	0383E1B3	0383E1B3	Row180InternAltImBind	1	139			
+52	0383E2EA	0383E2EA	RendererDrawAuto	1	139	TrailIntersect		ResolveRetailTechniquePassAndRecipex2
+53	0383F04F	03840453	RendererDrawAuto	4	139		gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1	WaitRendererWorkerSemaphoreOncex10;RolloverRendererCommandContextx10;ResolveRetailTechniquePassAndRecipex8;PublishTransientShaderConstantRecordx4;ReplaceLegacyConstantSlotRefAndReleasex4
+54	0384072A	0384072A	PrepareBlurFiltersPyramidLevels	1	143			WaitRendererWorkerSemaphoreOncex1;RolloverRendererCommandContextx1;RecordResourceAccessBookkeepingx1;SwitchRetailLegacyCommandRangex1
+55	0384074A	0384074A	RecordBlurFiltersPyramid	1	143			
+56	03840797	03840797	PrepareBlurFiltersPyramidLevels	1	143			SwitchRetailLegacyCommandRangex1
+57	038407B7	038407B7	RecordBlurFiltersPyramid	1	143			
+58	038408DF	038408DF	RecordPostFxBinkFootageRectangle	1	145			SwitchRetailLegacyCommandRangex1;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;PrepareSelectedRenderTargetsx1
+59	03840B2E	03840B2E	Row180InternAltImBind	1	145			PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1;RecordResourceAccessBookkeepingx1;ReplaceLegacyTextureSlotRefAndReleasex1;SelectRenderPhaseColorTargetsx1
+60	03840C6E	03840C6E	RendererDrawAuto	1	145			ResolveRetailTechniquePassAndRecipex1
+61	03841072	03841072	RecordDepthOfField	1	145	DOF_recv	gA3E9C98==0x0	sub_12DE9B0x1;BindClassedDictionaryTextureBackingx1
+62	038414CA	038414CA	RendererDrawAuto	1	145	TemporalAA,ScreenTrail	gE3BDD41==0x0 ; gB3D2128==0x0 ; SelectedTemporalReconstructionMode@B3D2130==0x2	RecordResourceAccessBookkeepingx2;ReplaceLegacyTextureSlotRefAndReleasex2;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;PublishTransientShaderConstantRecordx1
+63	03841AA2	03841B02	QueryTemporalReconstructionCapabilityFlags	2	145		gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	WaitRendererWorkerSemaphoreOncex3;RolloverRendererCommandContextx3;SelectRenderPhaseColorTargetsx1;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+64	03841E80	03841E80	RendererDrawAuto	1	145	EntityMask	gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1	SelectRenderPhaseColorTargetsx3;BindRenderConfigurationToContextx2;SelectRenderPhaseDepthTargetx1
+65	0384262E	0384262E	QueryTemporalReconstructionCapabilityFlags	1	145		gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	RecordResourceAccessBookkeepingx1;WaitRendererWorkerSemaphoreOncex1;RolloverRendererCommandContextx1
+66	038426A0	038426E7	QueryTemporalReconstructionCapabilityFlags	3	145		g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	plt___cxa_guard_acquire_8f66530x1;plt_sceKernelHasTrinityMode_8f67550x1;plt___cxa_guard_release_8f66540x1
+67	03842D51	03842D51	DispatchNestedTaa2Compute	1	145		gB3D2140==0x0	RecordResourceAccessBookkeepingx5;ReplaceLegacyTextureSlotRefAndReleasex2;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+68	03843055	03843055	sub_13397C0	1	145		gBED1F81==0x0 ; gBED1F80==0x0 ; gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0	
+69	03844393	03844393	RecordScheduledItemComputeDispatch	1	145	TemporalAA	gBF0E450==0x1 ; gA3E9CC8==0x0 ; gBF0E53E==0x0 ; RetailTaaEnabled@BF0E388==0x1 ; gBF0E310==0x0	plt_expf_8f68870x6;ReplaceLegacyTextureSlotRefAndReleasex6;RecordResourceAccessBookkeepingx4;agc:CbReleaseMem_8f68f40x1;sub_12DDEE0x1
+70	03844E44	03844E44	RecordScheduledItemComputeDispatch	1	145	TemporalAA	gBF0E310==0x0 ; gBF0E556==0x0 ; gBF0E480==0x1	ReplaceLegacyTextureSlotRefAndReleasex13;RecordResourceAccessBookkeepingx9
+71	038451DD	038451DD	RendererDrawAuto	1	145	TemporalAA	gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10 ; gBF6DF1D==0x1	SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;BindRenderConfigurationToContextx1
+72	038456D8	038456D8	RendererDrawAuto	1	145	TemporalAA	gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10	SelectRenderPhaseColorTargetsx2;RecordResourceAccessBookkeepingx2;ReplaceLegacyTextureSlotRefAndReleasex2;SelectRenderPhaseDepthTargetx1;BindRenderConfigurationToContextx1
+73	03845F76	03845F76	SetRetailImDrawModeAndInputs	1	145		gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1	WaitRendererWorkerSemaphoreOncex4;RolloverRendererCommandContextx4;SelectRenderPhaseColorTargetsx2;plt___cxa_guard_acquire_8f66530x2;sub_3E53970x2
+74	03846033	03846033	ReserveRetailTransientVertexStream	1	145			
+75	038460A2	038460A2	DrawRetailRectangleAndReleaseTransientVertices	1	145			
+76	038460AF	038460AF	sub_11ED530	1	145			
+77	0384619D	0384619D	RecordPostFxImRectangleLayer	1	147		gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10	RecordResourceAccessBookkeepingx1;SwitchRetailLegacyCommandRangex1
+78	0384622B	0384622B	sub_647AF00	1	147		gBF032F6==0x1 ; gBF0332E==0x1 ; gBF0332F==0x1 ; gC2FD0A0	
+79	038463B0	038463B0	PreparePostFxFrameConstants	1	148			SwitchRetailLegacyCommandRangex1;sub_12DDEE0x1;sub_12DE9B0x1
+80	038463DA	038463DA	RecordBloomPass	1	148			
+81	03846D0D	03846D0D	RecordMotionBlurTilePass	1	148		gA3E9C98==0x0 ; gC62C419==0x1	RecordResourceAccessBookkeepingx10;ReplaceLegacyTextureSlotRefAndReleasex6;BindClassedDictionaryTextureBackingx1;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1
+82	03846DCB	0384717A	RecordMotionBlurPass	2	148			RecordResourceAccessBookkeepingx5;SelectRenderPhaseColorTargetsx3;SelectRenderPhaseDepthTargetx3;PrepareSelectedRenderTargetsx3;ReplaceLegacyTextureSlotRefAndReleasex1
+83	038472B1	038472B1	RecordMotionBlurTilePass	1	148			RecordResourceAccessBookkeepingx3
+84	038474F9	038476E4	RecordMotionBlurPass	2	148			RecordResourceAccessBookkeepingx6;ReplaceLegacyTextureSlotRefAndReleasex2;sub_12DE9B0x1
+85	038477C8	038477C8	EmitRetailComputeDispatchStateFlush_F22A0	1	148		gADB8DD0==0x0 ; gD826A14==0xc	RecordResourceAccessBookkeepingx1
+86	03847848	03847848	RecordBloomPass	1	148			RecordResourceAccessBookkeepingx1
+87	03847A92	03847A92	sub_12DE850	1	148		gBF0E700==0x2 ; gBF0D450==0x1	RecordResourceAccessBookkeepingx2;sub_12DDEE0x1;sub_12DE9B0x1
+88	03847C06	03847C06	RecordLensFlares	1	148			RecordResourceAccessBookkeepingx2
+89	03847D8C	03847E2B	RecordBloomMipPass	7	148			
+90	03847EDF	03847EDF	PreparePostFxFrameConstants	1	152			SwitchRetailLegacyCommandRangex3
+91	03847EF8	03847EF8	RecordPostFxTonemapOverlay	1	152			
+92	03847F8C	03847FC9	RecordPostFxPhaseComputePass	2	152		gA3E9C98==0x0	FlushRenderPhaseFrameConstantsx2
+93	0384814C	0384814C	RecordExposureAdaptationCompute	1	156		gA3E9C98==0x0	SwitchRetailLegacyCommandRangex2;sub_120ACB0x1;RecordResourceAccessBookkeepingx1
+94	03848176	03848269	RecordPostFxLutBake	9	156			
+95	03848289	03848289	RecordPostFxCompositeLayers	1	156			
+96	038482AB	038482AB	RecordTurbulentDisplaceComposite	1	156			
+97	03848385	03848385	PreparePostFxFrameConstants	1	157		gBF0D600==0x1 ; gB3CF8F8==0x1 ; gB3CF8F9==0x1	SwitchRetailLegacyCommandRangex1
+98	03848397	03848397	RecordPostFxTonemapOverlay	1	157			
+99	03848B30	03848B30	RecordScheduledItemComputeDispatch	1	157	BilateralGrid	gB3CF8B8 ; gB3CF8BC ; gB3CF8C0 ; gB3CF8C4 ; gB3CED88==0x2	RecordResourceAccessBookkeepingx5;ReplaceLegacyTextureSlotRefAndReleasex3;plt_memcpy_8f67840x1;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+100	03848DE9	03848DE9	RendererDrawAuto	1	157	LocalExposure	gB3CF980==0x2	ReplaceLegacyTextureSlotRefAndReleasex1;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;BindRenderConfigurationToContextx1
+101	03849056	03849077	RecordBlurFiltersPass	2	157			
+102	038490E3	038490E3	BuildRetailRegularContextConstantPayloads	1	157			
+103	038493D1	038493D1	SelectPostFxHdrOutputParameters	1	157		gB3CF8F8==0x1 ; gBF0D600==0x0	BindClassedDictionaryTextureBackingx4;RecordResourceAccessBookkeepingx3
+104	03849905	03849917	RecordPostFxTonemapOverlay	2	157		gA3E9C98==0x0 ; gBF0E798==0x0 ; gBF0E700==0x2	BindClassedDictionaryTextureBackingx2;RecordResourceAccessBookkeepingx1;ReplaceLegacyTextureSlotRefAndReleasex1
+105	03849927	03849927	PreparePostFxFrameConstants	1	157			
+106	0384A51A	0384A51A	RendererDrawAuto	1	163		gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1	BindClassedDictionaryTextureBackingx14;SwitchRetailLegacyCommandRangex5;WaitRendererWorkerSemaphoreOncex2;RolloverRendererCommandContextx2;RecordResourceAccessBookkeepingx2
+107	0384A6B1	0384A6B1	RecordPostFxCompositeCompute	1	163			RecordResourceAccessBookkeepingx1
+108	0384A83D	0384A83D	sub_12DE5A0	1	163			BindClassedDictionaryTextureBackingx3
+109	0384AB9C	0384AB9C	RecordPostFxImRectangleLayer	1	163			RecordResourceAccessBookkeepingx3;BindClassedDictionaryTextureBackingx3;ReplaceLegacyTextureSlotRefAndReleasex1;agc:CbReleaseMem_8f68f40x1;sub_12DE9B0x1
+110	0384AD23	0384AD23	sub_12DE850	1	163		gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10 ; gBF6DF1D==0x1	
+111	0384AE52	0384AE52	RecordPostFxBinkFootageRectangle	1	163		gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10	RecordResourceAccessBookkeepingx1
+112	0384AFE4	0384AFE4	RendererCopyRegion	1	165		gD6FF360 ; RetailRegularTailExpectedSecondDepthExtent@D6FABB4	RecordResourceAccessBookkeepingx2;SwitchRetailLegacyCommandRangex1
+113	0384B53D	0384B53D	RecordScheduledItemComputeDispatch	1	165	postfx	gBF0E700==0x2	RecordResourceAccessBookkeepingx3;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1;ReplaceLegacyTextureSlotRefAndReleasex1
+114	0384B677	0384B6E2	sub_82129A0	2	165			SelectRenderPhaseColorTargetsx2;SelectRenderPhaseDepthTargetx2;RecordResourceAccessBookkeepingx1
+115	0384B722	0384B722	sub_8167A30	1	165		gD42AE18==0x0 ; gCD25CD8==0x0 ; gCD26168==0x0	
+116	0384B7B6	0384B7B6	RecordPostFxTechniqueFullscreenDraw	1	165			
+117	0384BAF6	0384BAF6	Row180InternAltImBind	1	165		gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1	WaitRendererWorkerSemaphoreOncex2;RolloverRendererCommandContextx2
+118	0384BC42	0384BC42	RecordPostFxTechniqueRectangleB	1	165			
+119	0384BF4F	0384BF4F	RecordPostFxTechniqueRectangle	1	165		gBED1F81==0x0 ; gBED1F80==0x0 ; gBED1F82==0x0 ; gBED1F83==0x0 ; gBED1F84==0x0	plt_memcpy_8f67840x1
+120	0384C07B	0384C07B	RendererCopyRegion	1	165		g_retailHdrOutputEnable@E7BBBB4==0x1	RecordResourceAccessBookkeepingx1
+121	0384C101	0384C101	RecordPostFxTechniqueRectangle	1	165			RecordResourceAccessBookkeepingx1
+122	0384C21F	0384C21F	RecordPostFxTechniqueFullscreenDraw	1	165		gA3E9C98==0x0	
+123	0384C45C	0384C45C	RecordPostFxImRectangleLayer	1	169		SelectedTemporalReconstructionMode@B3D2130==0x1 ; RetailSharpenEnabled@BF0E53F==0x1 ; gBF0E541==0x1 ; RetailTaaEnabled@BF0E388==0x1 ; SelectedTemporalReconstructionMode@B3D2130==0x2	SwitchRetailLegacyCommandRangex2
+124	0384C4A4	0384C4C3	RecordLegacyTemporalAaResolve	2	169			
+125	0384C80A	0384C80A	RendererDrawAuto	1	169	TemporalAA	gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10 ; gBF6DF1D==0x1	SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;BindRenderConfigurationToContextx1
+126	0384CA62	0384CA62	RecordPostFxImRectangleLayer	1	169		gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10	
+127	0384CA8D	0384CA8D	RecordPostFxFullscreenDraw	1	169			
+128	0384CCC3	0384CCC3	RecordPostFxComposite	1	171			SelectRenderPhaseColorTargetsx2;SwitchRetailLegacyCommandRangex1
+129	0384CF75	0384CF75	RecordTurbulentDisplaceComposite	1	171			
+130	0384CFB6	0384CFB6	PrepareBlurFiltersPyramidLevels	1	171			
+131	0384D044	0384D044	RecordBlurFiltersPyramid	1	171			
+132	0384D064	0384D064	RecordPostFxFullscreenDrawWithConstants	1	171			
+133	0384D16B	0384D3ED	RendererCopyRegion	3	171			RecordResourceAccessBookkeepingx5
+134	0384D7D4	0384D7D4	sub_12DE850	1	171		gA3E9C98==0x0 ; gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10 ; gBF6DF1D==0x1	RecordResourceAccessBookkeepingx2;BindClassedDictionaryTextureBackingx1
+135	0384D84E	0384D84E	RecordPostFxImRectangleLayer	1	171		gBF6DF00==0x0 ; gBF6DF11==0x1 ; gBF6DF10	
+136	0384D8CC	0384D8CC	RecordTurbulentDisplacePass	1	171			
+137	0384D903	0384D903	RecordMosaicPass	1	171			
+138	0384D99F	0384D9F1	RecordPostFxComposite	2	171			
+139	0384DCF4	0384DCF4	RendererDrawAuto	1	171	BlurredEdges		BindRenderConfigurationToContextx2;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;RecordResourceAccessBookkeepingx1;ReplaceLegacyTextureSlotRefAndReleasex1
+140	0384E226	0384E226	RendererDrawAuto	1	171	BlurredEdges		SelectRenderPhaseColorTargetsx3;BindRenderConfigurationToContextx2;RecordResourceAccessBookkeepingx1;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+141	0384E774	0384E774	RendererDrawAuto	1	171	BlurredEdges		SelectRenderPhaseColorTargetsx3;BindRenderConfigurationToContextx2;RecordResourceAccessBookkeepingx1;SelectRenderPhaseDepthTargetx1;ReplaceLegacyTextureSlotRefAndReleasex1
+142	0384EAB6	0384EAF8	RecordBlurFiltersPass	3	171			SelectRenderPhaseColorTargetsx2;RecordResourceAccessBookkeepingx1
+143	0384EE2A	0384EE2A	RendererDrawAuto	1	171	BlurredEdges		BindRenderConfigurationToContextx2;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;RecordResourceAccessBookkeepingx1;ReplaceLegacyTextureSlotRefAndReleasex1
+144	0384F280	0384F280	SetRetailImDrawModeAndInputs	1	171			SelectRenderPhaseColorTargetsx3;RecordResourceAccessBookkeepingx1;SelectRenderPhaseDepthTargetx1
+145	0384F33A	0384F33A	ReserveRetailTransientVertexStream	1	171			
+146	0384F507	0384F507	DrawRetailRectangleAndReleaseTransientVertices	1	171			
+147	0384F513	0384F513	sub_11ED530	1	171			
+148	0384F5AC	0384F5AC	DrawRetailRectangleAndReleaseTransientVertices	1	171			
+149	0384F5B8	0384F5B8	sub_11ED530	1	171			
+150	0384F879	0384F879	RendererDrawAuto	1	171	BlurredEdges		BindRenderConfigurationToContextx2;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;RecordResourceAccessBookkeepingx1;ReplaceLegacyTextureSlotRefAndReleasex1
+151	0384FC00	0384FC00	sub_3FE7920	1	171			SelectRenderPhaseColorTargetsx2;RecordResourceAccessBookkeepingx1
+152	0384FC32	0384FC32	sub_695730	1	171			
+153	0385098F	0385098F	RendererDrawAuto	1	171	TelescopicSight	gA3E9C98==0x0	BindRenderConfigurationToContextx2;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1
+154	03850C4A	03850C4A	RecordTemporalReconstructionInputCopy	1	171			SelectRenderPhaseColorTargetsx1
+155	03851024	03851024	RendererDrawAuto	1	171	TelescopicSight		RecordResourceAccessBookkeepingx2;BindRenderConfigurationToContextx2;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;ReplaceLegacyTextureSlotRefAndReleasex1
+156	038514DE	038514DE	RecordBlurFiltersPass	1	171		gD74921C==0x0	SelectRenderPhaseColorTargetsx2;RecordResourceAccessBookkeepingx1
+157	0385182E	0385182E	RendererDrawAuto	1	171	TelescopicSight	gD74921C	BindRenderConfigurationToContextx2;SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1;RecordResourceAccessBookkeepingx1;ReplaceLegacyTextureSlotRefAndReleasex1
+158	03851B81	03851B81	RecordTemporalReconstructionInputCopy	1	171			SelectRenderPhaseColorTargetsx2;RecordResourceAccessBookkeepingx1
+159	038522F2	038522F2	RendererDrawAuto	1	171	TelescopicSight		ReplaceLegacyTextureSlotRefAndReleasex4;BindRenderConfigurationToContextx2;RecordResourceAccessBookkeepingx1;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+160	038526CB	038526CB	RecordBlurFiltersCopy	1	171			SelectRenderPhaseColorTargetsx1
+161	0385272A	0385272A	RecordBlurFiltersPass	1	171		gD749218==0x0 ; g_retailHdrOutputEnable@E7BBBB4==0x0	
+162	038527A0	038527A0	RecordBlurFiltersHdrCopy	1	171		gD749218	
+163	03852807	038528A7	RecordBlurFiltersSeparablePass	4	171			
+164	0385298F	0385298F	RecordPostFxFullscreenDraw	1	171			
+165	038529C1	038529C1	DrawPostFxImRectangle	1	171			
+166	03852A20	03852A20	BuildRetailRegularContextConstantPayloads	1	173			SwitchRetailLegacyCommandRangex2
+167	03852B7E	03852B7E	RecordPostFxComposite	1	173			
+168	03852E35	03852E35	RecordTurbulentDisplaceComposite	1	173			
+169	03852F11	03852F11	PrepareBlurFiltersPyramidLevels	1	173			
+170	03852F7F	03852F7F	RecordBlurFiltersPyramid	1	173			
+171	03853104	03853104	RecordBlurFiltersPass	1	173			plt_memcpy_8f67840x1
+172	03853183	038531A4	RecordPostFxLutBake	2	174			SwitchRetailLegacyCommandRangex1
+173	038531C4	038531C4	RecordPostFxCompositeLayers	1	174			
+174	038531DA	038531DA	RecordTurbulentDisplaceComposite	1	174			
+175	038531F1	038531F1	RecordPostFxTonemapOverlay	1	174			
+176	0385336F	0385336F	RecordPostFxCompositeCompute	1	174			
+177	03853463	03853463	sub_12DE6D0	1	174			RecordResourceAccessBookkeepingx1
+178	038534E4	038534E4	RecordTurbulentDisplacePass	1	174			
+179	03853532	03853532	RecordPostFxComposite	1	174			
+180	0385356D	0385356D	RecordMosaicPass	1	174			
+181	038539D9	038539D9	EvaluateRetailCameraAgainstTlsActiveCamera	1	174		gA3E9C98==0x0 ; gA3E9CC8==0x0	SelectRenderPhaseColorTargetsx2;SelectRenderPhaseDepthTargetx1;PrepareSelectedRenderTargetsx1;plt_memcpy_8f67840x1
+182	03853BBB	03853BBB	ActivateCameraForRendererWorker	1	174		gA3E9CC8==0x0	
+183	038549B8	038549B8	DrawDrawableModelLod	1	174		g_retailHdrOutputEnable@E7BBBB4==0x1	ReplaceLegacyTextureSlotRefAndReleasex2;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+184	03854A21	03854A21	SelectRotatingRootChildByLiveSerial	1	174			
+185	03855316	03855316	ApplyRetailRectanglePassAndDrawState	1	174	radar	gA3E9C98==0x0 ; gA3E9CC8==0x0	plt_memcpy_8f67840x1;RecordResourceAccessBookkeepingx1;plt_memset_8f67830x1;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+186	03855508	03855508	ActivateViewportCameraConstants	1	174			
+187	038555B7	038555B7	ActivateCameraForRendererWorker	1	174			WaitRendererWorkerSemaphoreOncex1;RolloverRendererCommandContextx1
+188	03855613	03855613	RecordPostFxFullscreenDraw	1	174			
+189	0385563D	0385563D	RecordPostFxFullscreenDrawWithConstants	1	174			
+190	0385566A	0385566A	DrawPostFxImRectangle	1	174			
+191	0385598A	0385598A	DrawRetailBinkMovieToSelectedTarget	1	174			
+192	03855EA6	03855EA6	sub_65272F0	1	174		gC061984==0x0 ; gC05FDAC==0x0 ; gC062224==0x0 ; gC062990==0x0 ; gC0630A0==0x0	RecordResourceAccessBookkeepingx1
+193	038563E1	038563E1	sub_12DE6D0	1	174		g_retailHdrOutputEnable@E7BBBB4==0x0	RecordResourceAccessBookkeepingx4;agc:CbReleaseMem_8f68f40x2
+194	0385674F	0385674F	BuildMenuPostfxConstantsAndBindings	1	174	postfx		BindClassedDictionaryTextureBackingx3;RecordResourceAccessBookkeepingx1;sub_12DE9B0x1;agc:CbReleaseMem_8f68f40x1;SelectRenderPhaseColorTargetsx1
+195	0385681B	038568E4	sub_12DE6D0	2	174			RecordResourceAccessBookkeepingx2
+196	03857016	03857016	RecordScheduledItemComputeDispatch	1	174		gE3BDD41==0x0 ; gB3D2128==0x0 ; SelectedTemporalReconstructionMode@B3D2130==0x2 ; SelectedTemporalReconstructionMode@B3D2130==0x6 ; SelectedTemporalReconstructionMode@B3D2130==0x5	RecordResourceAccessBookkeepingx4;ReplaceLegacyTextureSlotRefAndReleasex3;PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1
+197	03857754	03857754	RecordPostFxFootage	1	174		gE3BDD41==0x0 ; gB3D2128==0x0 ; SelectedTemporalReconstructionMode@B3D2130==0x5 ; RetailPostCameraFirstWeakCell@A3E9CD0==0x0 ; RendererConfiguredSecondaryOutputEnable@E7BBAAC==0x1	RecordResourceAccessBookkeepingx2;FlushRenderPhaseFrameConstantsx2;SelectRenderPhaseColorTargetsx2;SelectRenderPhaseDepthTargetx2;PrepareSelectedRenderTargetsx2
+198	038579F8	038579F8	BuildRetailRegularContextConstantPayloads	1	174			SelectRenderPhaseColorTargetsx1;SelectRenderPhaseDepthTargetx1
+199	03857A62	03857A62	SetRetailImDrawModeAndInputs	1	174		g_retailHdrOutputEnable@E7BBBB4==0x0	
+200	03857BF8	03857BF8	ReserveRetailTransientVertexStream	1	174			
+201	03857C82	03857C82	DrawRetailRectangleAndReleaseTransientVertices	1	174			
+202	03857C8F	03857C8F	sub_11ED530	1	174			
+203	03857CD3	03857CD3	sub_6527290	1	174			
+204	03857EA5	03857EA5	BuildHdrPaperWhiteConstants	1	174			WaitRendererWorkerSemaphoreOncex8;RolloverRendererCommandContextx8;plt___cxa_guard_acquire_8f66530x1
+205	0385810D	0385810D	QueryTemporalReconstructionCapabilityFlags	1	174		g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	WaitRendererWorkerSemaphoreOncex3;RolloverRendererCommandContextx3;plt___cxa_guard_release_8f66540x1;plt___stack_chk_fail_8f68a00x1
+206	038581B4	038581B4	QueryTemporalReconstructionCapabilityFlags	1	174		g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	plt___cxa_guard_acquire_8f66530x1;plt___cxa_guard_release_8f66540x1
+207	0385821C	0385821C	QueryTemporalReconstructionCapabilityFlags	1	174		g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	plt___cxa_guard_acquire_8f66530x1;plt_sceKernelHasTrinityMode_8f67550x1;plt___cxa_guard_release_8f66540x1
+208	03858270	03858270	QueryTemporalReconstructionCapabilityFlags	1	174		g_hasTrinityMode@E0E7650==0x1 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x10 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	
+209	038583AE	038583AE	QueryTemporalReconstructionCapabilityFlags	1	174		g_hasTrinityMode@E0E7650==0x1 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x10 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	
+210	038583FC	038584C7	QueryTemporalReconstructionCapabilityFlags	7	174		g_hasTrinityMode@E0E7650==0x1 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x10 ; g_TemporalReconstructionCapabilityFlags@B3D212C==0x0	plt___cxa_guard_acquire_8f66530x1;plt_sceKernelHasTrinityMode_8f67550x1;plt___cxa_guard_release_8f66540x1
+211	03858619	03858711	RendererCopyRegion	2	174		RetailTransientRendererMode@E384158==0x1 ; gA3E9DB8==0x0	RecordResourceAccessBookkeepingx2
+212	03858C7F	03858C7F	RecordBlurFiltersPass	1	174		RetailPostCameraFirstWeakCell@A3E9CD0==0x0	PublishTransientShaderConstantRecordx1;ReplaceLegacyConstantSlotRefAndReleasex1;RecordResourceAccessBookkeepingx1
+213	03858E4E	03858E4E	RecordScheduledItemComputeDispatch	1	174			RecordResourceAccessBookkeepingx1;BindClassedDictionaryTextureBackingx1
+214	03859A27	03859A27	RecordBlurFiltersPass	1	174		gBED1F84==0x0 ; gBED1F85==0x0 ; gBED1F86==0x1 ; RetailTransientRendererMode@E384158==0x1 ; gA3E9DB8==0x0	plt___cxa_guard_acquire_8f66530x6;plt___cxa_guard_release_8f66540x6;plt_sceKernelHasTrinityMode_8f67550x5;plt_scePthreadSelf_8f67680x2;ReplaceLegacyTextureSlotRefAndReleasex2

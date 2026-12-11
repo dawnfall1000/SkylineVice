@@ -1,0 +1,37 @@
+{
+  "tail": {
+    "pc": "00044",
+    "opcode": 9,
+    "raw_words": [
+      "F0243108",
+      "00020004"
+    ],
+    "name": "image_store_mip",
+    "dmask": 1,
+    "dimension": 1,
+    "vaddr": 4,
+    "vdata": 0,
+    "srsrc": 8,
+    "d16": false,
+    "a16": false,
+    "next_pc": "0004C",
+    "next_word": "BF810000",
+    "source": "pinned Kyty ImageOps.cpp DecodeMimgOpcode / DecodeMimg / operand extraction; shared disasm output stops at44"
+  },
+  "workgroup": [
+    8,
+    8,
+    1
+  ],
+  "specials": {
+    "header_field_offset": "28",
+    "field_relative_value": "38",
+    "resolved_header_offset": "60",
+    "dispatch_modifier_offset": "70",
+    "dispatch_modifier": 33,
+    "enabled_bit0": true
+  },
+  "shader_executable_end": "00050",
+  "code_carrier_sha256": "2ddf2ca40737f90dce18fb33366d4b262561aeb78fff620db0f9ea522d57e6a2",
+  "data_bitpath": "load source R32UInt X -> same VGPR0 -> store destination R32UInt X; no FP arithmetic or destination read"
+}

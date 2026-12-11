@@ -1,0 +1,34 @@
+{
+  "canonical_and_derived_readback": "PASS via verify_receipt.py (459 records, 1199 proposal rows, 30 blobs, 2024 pseudo-C files, eight pool hashes)",
+  "retained_body_rebinding": "PASS restore_retained_bodies.py; authentic original body hashes and token replacements verified",
+  "scoped_markdown_links": {
+    "checked": 104,
+    "broken": []
+  },
+  "export_preservation": {
+    "old_names": 268231,
+    "new_names": 268609,
+    "old_comments": 358761,
+    "new_comments": 359158,
+    "old_comment_keys_preserved": true,
+    "old_comment_prefixes_preserved": true,
+    "meaningful_names_preserved": true,
+    "types_identical": true,
+    "prototypes_identical": true
+  },
+  "git_diff_check": "PASS staged task files",
+  "whole_repository_doc_link_gate": {
+    "result": "FAIL",
+    "pre_new_file_staging_broken": 26,
+    "reason": "pre-existing stale AGENTS links and links to retained/unmerged branch documentation; source-provenance receipt paths are not live documentation links",
+    "final_exit_code": 1,
+    "final_summary": "checked 3832 references, 1864 broken",
+    "log": "D:\\SkylineVice\\target\\metadata-reconciliation-t_772cce38\\doc-link-gate-final.txt",
+    "note": "Includes immutable source-path provenance pointing at retained Git blobs, not only live main paths; 104 actual scoped Markdown links independently resolve"
+  },
+  "independent_review": "no canonical blocker; report and retained-body corrections addressed; point-in-time review retained",
+  "owner_dirty_files_preserved": 20,
+  "runtime_build_or_tests": "not run; no runtime source changed",
+  "complete_repository_sync": false,
+  "export_commit": "3b20d5177e09205d0b069d39005b1b10df553a89"
+}

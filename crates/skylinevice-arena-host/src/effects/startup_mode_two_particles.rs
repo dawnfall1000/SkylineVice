@@ -113,15 +113,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_mode_two_particle_mark
     .unwrap_or(2)
 }
 
-pub(crate) fn particle_completion_recipe(
-    image: usize,
-    index: usize,
-) -> Option<Arc<CompletionRecipe>> {
-    let active = PARTICLES.lock().ok()?;
-    let owner = active.as_ref().filter(|owner| owner.image == image)?;
-    owner.markers.get(index)?.clone()
-}
-
 /// At 081E3C1B, before stock bank and pair cleanup (labels only). Returns 0 (stock), 1
 /// (retired), or 2 (identity mismatch). Outstanding work retains its leases.
 ///

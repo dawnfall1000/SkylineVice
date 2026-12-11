@@ -3,7 +3,7 @@ Independent ground truth for the Rust CPU reference: it executes the original in
 words (SDWA, VOP3, SOP2 masks, branches). Inputs: v0..v2 = rgb sums, v3 = count total (after
 the row-15 add), v4..v6 = fallback colour (as computed at 0x478..0x4A4), the 9-dword record.
 """
-import struct, sys
+import struct
 import numpy as np
 f32 = np.float32
 np.seterr(all='ignore')

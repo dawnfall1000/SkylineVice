@@ -1,0 +1,70 @@
+function	site	global	size	capstone_access	instruction
+outer	038389B7	0BF1A3A0	8	1	mov rdi, qword ptr [rip + 0x86e19e2]
+outer	038389BE	0BF1A3A8	8	1	mov rcx, qword ptr [rip + 0x86e19e3]
+outer	038389C5	0BF0F148	8	1	mov rdx, qword ptr [rip + 0x86d677c]
+outer	038389CC	0BF0F150	8	1	mov rsi, qword ptr [rip + 0x86d677d]
+outer	03839CF1	0BF1A3A0	8	1	mov rax, qword ptr [rip + 0x86e06a8]
+outer	03839D30	0BF1A3A0	8	1	mov rax, qword ptr [rip + 0x86e0669]
+outer	0384091F	0BF1A3A0	8	1	mov r12, qword ptr [rip + 0x86d9a7a]
+outer	038490F8	0CD4E250	8	1	mov rax, qword ptr [rip + 0x9505151]
+outer	0384A1D3	0BF0E1D0	8	1	mov r12, qword ptr [rip + 0x86c3ff6]
+outer	0384AE3A	0CD4E250	8	1	mov rsi, qword ptr [rip + 0x950340f]
+outer	0384BF41	0CD4E250	8	1	mov rsi, qword ptr [rip + 0x9502308]
+outer	0384BF79	0E7BBB58	8	1	add rax, qword ptr [rip + 0xaf6fbd8]
+outer	0384C0F3	0CD4E250	8	1	mov rdi, qword ptr [rip + 0x9502156]
+outer	0384C2AE	0E7BBB58	8	1	add rax, qword ptr [rip + 0xaf6f8a3]
+outer	0384C2BE	0E7BBB60	8	1	mov rcx, qword ptr [rip + 0xaf6f89b]
+outer	0384C2F4	0BF1A620	8	1	mov rax, qword ptr [rip + 0x86ce325]
+outer	0384C34E	0CD26080	8	1	mov rdx, qword ptr [rip + 0x94d9d2b]
+outer	0384C355	0BF0F210	8	1	mov rsi, qword ptr [rip + 0x86c2eb4]
+outer	0384CC11	0BF0E1D0	8	1	mov r15, qword ptr [rip + 0x86c15b8]
+outer	0384CF63	0BF0E1D0	8	1	mov rbx, qword ptr [rip + 0x86c1266]
+outer	0384CFC6	0BF0F220	32	1	vmovups ymm0, ymmword ptr [rip + 0x86c2252]
+outer	0384CFCE	0BF0F250	32	1	vmovups ymm1, ymmword ptr [rip + 0x86c227a]
+outer	03852526	0B3D1240	16	1	vmovups xmm0, xmmword ptr [rip + 0x7b7ed12]
+outer	03852ACC	0BF0E1D0	8	1	mov r15, qword ptr [rip + 0x86bb6fd]
+outer	03852E28	0BF0E1D0	8	1	mov rbx, qword ptr [rip + 0x86bb3a1]
+outer	03852EE2	0BF0E1D0	8	1	mov rcx, qword ptr [rip + 0x86bb2e7]
+outer	03852F1A	0BF0F2E0	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc3be]
+outer	03852F58	0BF0F310	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc3b0]
+outer	03853074	0BF0F2E0	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc264]
+outer	03853098	0BF0F310	32	1	vmovups ymm0, ymmword ptr [rip + 0x86bc270]
+outer	03858517	0BF1A5B0	8	1	lea rax, [rip + 0x86c2092]
+outer	038598FF	0BF1A5B0	8	1	lea rax, [rip + 0x86c0caa]
+blur_layers	062B344A	0B3D1240	16	1	vmovups xmm0, xmmword ptr [rip + 0x511ddee]
+post_targets	03FD0D3D	0BF0F220	8	1	lea r12, [rip + 0x7f3e4dc]
+post_targets	03FD0DC3	0BF0F250	8	1	lea rcx, [rip + 0x7f3e486]
+post_targets	03FD0E2B	0BF0F2E0	8	1	lea r12, [rip + 0x7f3e4ae]
+post_targets	03FD0E32	0BF0F250	8	1	lea rcx, [rip + 0x7f3e417]
+post_targets	03FD0E7E	0BF0F310	8	1	lea rcx, [rip + 0x7f3e48b]
+post_targets	03FD0EE5	0BF0F310	8	1	lea rcx, [rip + 0x7f3e424]
+post_targets	03FD1073	0B3D1240	8	1	mov rsi, qword ptr [rip + 0x74001c6]
+post_targets	03FD10D5	0B3D1240	8	2	mov qword ptr [rip + 0x7400164], rax
+post_targets	03FD10E5	0B3D1248	8	1	mov rsi, qword ptr [rip + 0x740015c]
+post_targets	03FD111D	0B3D1248	8	2	mov qword ptr [rip + 0x7400124], rax
+post_targets	03FD1282	0BF0F148	8	1	mov rsi, qword ptr [rip + 0x7f3debf]
+post_targets	03FD12D4	0BF0F148	8	2	mov qword ptr [rip + 0x7f3de6d], rax
+post_targets	03FD12DB	0BF0F150	8	1	mov rdx, qword ptr [rip + 0x7f3de6e]
+post_targets	03FD132B	0BF0F150	8	2	mov qword ptr [rip + 0x7f3de1e], rax
+post_targets	03FD133F	0CD26080	8	1	mov rsi, qword ptr [rip + 0x8d54d3a]
+post_targets	03FD13B4	0CD26080	8	2	mov qword ptr [rip + 0x8d54cc5], rax
+post_targets	03FD13BB	0BF0F210	8	1	mov rdx, qword ptr [rip + 0x7f3de4e]
+post_targets	03FD1405	0BF0F210	8	2	mov qword ptr [rip + 0x7f3de04], rax
+scene_targets	04236C6D	0BF1A3A0	8	1	mov r14, qword ptr [rip + 0x7ce372c]
+scene_targets	04236D58	0BF1A3A0	8	2	mov qword ptr [rip + 0x7ce3641], r14
+scene_targets	04236D5F	0BF1A3A8	8	1	mov rdx, qword ptr [rip + 0x7ce3642]
+scene_targets	04236DAF	0BF1A3A0	8	1	cmp qword ptr [rip + 0x7ce35e9], 0
+scene_targets	04236DB7	0BF1A3A8	8	2	mov qword ptr [rip + 0x7ce35ea], rax
+scene_targets	04238B0B	0CD4E250	8	1	mov rsi, qword ptr [rip + 0x8b1573e]
+scene_targets	04238B49	0CD4E250	8	2	mov qword ptr [rip + 0x8b15700], rax
+scene_targets	04238B50	0BF1A620	8	1	mov rdx, qword ptr [rip + 0x7ce1ac9]
+scene_targets	04238BB6	0BF1A620	8	2	mov qword ptr [rip + 0x7ce1a63], rax
+scene_targets	04238D07	0BF1A5B0	8	1	mov rsi, qword ptr [rip + 0x7ce18a2]
+scene_targets	04238D36	0BF1A5B0	8	2	mov qword ptr [rip + 0x7ce1873], rax
+working_lifecycle	03864E0D	0BF0E1D0	8	1	lea rcx, [rip + 0x86a93bc]
+output_banks	0851DF53	0E7BBB58	8	1	mov rdx, qword ptr [rip + 0x629dbfe]
+output_banks	0851DF5A	0E7BBB60	8	1	mov rcx, qword ptr [rip + 0x629dbff]
+ui_blur	018E5075	0E7BBB58	8	1	add r13, qword ptr [rip + 0xced6adc]
+ui_blur	018E5117	0BF0E1D0	8	1	mov rax, qword ptr [rip + 0xa6290b2]
+ui_blur	018E5360	0BF0E1D0	8	1	mov rcx, qword ptr [rip + 0xa628e69]
+ui_blur	018E61BD	0BF1A5B0	8	1	lea r13, [rip + 0xa6343ec]

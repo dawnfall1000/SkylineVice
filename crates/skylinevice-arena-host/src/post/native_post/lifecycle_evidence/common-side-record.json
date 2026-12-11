@@ -1,0 +1,226 @@
+{
+  "slice_sha256": "e2d6d8bb53391c4c4586fd51072db59d0a9f10f4cee0b7931429d1073d7d2ce9",
+  "record": {
+    "index": 1,
+    "span": [
+      3040,
+      3288
+    ],
+    "keys": [
+      {
+        "table": "A",
+        "hash": "D00E950B",
+        "kind": 7,
+        "flags": 4,
+        "dword": 0
+      },
+      {
+        "table": "A",
+        "hash": "4DC1BCCC",
+        "kind": 1,
+        "flags": 4,
+        "dword": 2
+      },
+      {
+        "table": "A",
+        "hash": "06AD2A7A",
+        "kind": 5,
+        "flags": 4,
+        "dword": 4
+      },
+      {
+        "table": "A",
+        "hash": "669A6134",
+        "kind": 5,
+        "flags": 4,
+        "dword": 6
+      },
+      {
+        "table": "A",
+        "hash": "DAAF2AC8",
+        "kind": 5,
+        "flags": 4,
+        "dword": 8
+      },
+      {
+        "table": "A",
+        "hash": "0048742C",
+        "kind": 5,
+        "flags": 4,
+        "dword": 10
+      },
+      {
+        "table": "A",
+        "hash": "6E8725E4",
+        "kind": 5,
+        "flags": 4,
+        "dword": 12
+      },
+      {
+        "table": "A",
+        "hash": "38166770",
+        "kind": 5,
+        "flags": 4,
+        "dword": 14
+      },
+      {
+        "table": "A",
+        "hash": "2618E66D",
+        "kind": 1,
+        "flags": 4,
+        "dword": 16
+      },
+      {
+        "table": "A",
+        "hash": "C44BE1D8",
+        "kind": 1,
+        "flags": 4,
+        "dword": 18
+      },
+      {
+        "table": "B",
+        "hash": "856ACFEF",
+        "kind": 2,
+        "flags": 1,
+        "dword": 20
+      },
+      {
+        "table": "B",
+        "hash": "AAB0CCB1",
+        "kind": 2,
+        "flags": 1,
+        "dword": 24
+      },
+      {
+        "table": "B",
+        "hash": "D9068683",
+        "kind": 2,
+        "flags": 129,
+        "dword": 28
+      },
+      {
+        "table": "B",
+        "hash": "B806F47F",
+        "kind": 2,
+        "flags": 1,
+        "dword": 32
+      },
+      {
+        "table": "B",
+        "hash": "30940D63",
+        "kind": 2,
+        "flags": 129,
+        "dword": 36
+      },
+      {
+        "table": "B",
+        "hash": "FE00AECB",
+        "kind": 2,
+        "flags": 1,
+        "dword": 40
+      },
+      {
+        "table": "B",
+        "hash": "BFBD3BEC",
+        "kind": 2,
+        "flags": 3,
+        "dword": 44
+      },
+      {
+        "table": "B",
+        "hash": "8FDE7540",
+        "kind": 2,
+        "flags": 1,
+        "dword": 48
+      },
+      {
+        "table": "B",
+        "hash": "7C60DB1D",
+        "kind": 2,
+        "flags": 1,
+        "dword": 52
+      },
+      {
+        "table": "B",
+        "hash": "4CE94B63",
+        "kind": 2,
+        "flags": 1,
+        "dword": 56
+      },
+      {
+        "table": "B",
+        "hash": "0F0A6594",
+        "kind": 2,
+        "flags": 1,
+        "dword": 60
+      },
+      {
+        "table": "B",
+        "hash": "12A7C75B",
+        "kind": 2,
+        "flags": 129,
+        "dword": 64
+      },
+      {
+        "table": "B",
+        "hash": "AC75A013",
+        "kind": 2,
+        "flags": 1,
+        "dword": 68
+      },
+      {
+        "table": "B",
+        "hash": "25CDC3C1",
+        "kind": 2,
+        "flags": 1,
+        "dword": 72
+      },
+      {
+        "table": "B",
+        "hash": "C4902CCD",
+        "kind": 2,
+        "flags": 1,
+        "dword": 76
+      },
+      {
+        "table": "B",
+        "hash": "BD3F4DCB",
+        "kind": 2,
+        "flags": 1,
+        "dword": 80
+      },
+      {
+        "table": "C",
+        "hash": "E75C234D",
+        "kind": 4,
+        "flags": 4,
+        "dword": 84
+      },
+      {
+        "table": "C",
+        "hash": "37C686A1",
+        "kind": 4,
+        "flags": 4,
+        "dword": 86
+      }
+    ]
+  },
+  "offset_unit": "qwords",
+  "effects_using_as_index1": [
+    "TAA2",
+    "TAA2U"
+  ],
+  "common_pair_semantics": {
+    "DAAF2AC8": {
+      "cell": "C036B20",
+      "buffer_index": "j",
+      "byte_offset": 64
+    },
+    "38166770": {
+      "cell": "C036B22",
+      "buffer_index": "1-j",
+      "byte_offset": 112
+    }
+  },
+  "registration_evidence": "P0654D070:1493-1496;P0091E330:59-68,183-195"
+}

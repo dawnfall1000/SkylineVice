@@ -11,7 +11,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 
-use super::controls;
+use super::controls::{self, banner};
 use super::model::{HostStats, Timing, format_bytes};
 use super::options::{Corner, CustomKind, HudDetail, PanelSize, Settings, Side};
 use super::theme::*;
@@ -1017,27 +1017,6 @@ fn chip(ui: &mut Ui, tag: &str, text: &str, color: Color32) {
             .galley(rect.min + vec2(9.0, 4.0), galley, color);
         ui.label(RichText::new(text).size(FONT_NOTE).color(color));
     });
-}
-
-fn banner(ui: &mut Ui, title: &str, detail: &str) {
-    egui::Frame::new()
-        .fill(WARN_FILL)
-        .stroke(Stroke::new(1.0, WARN_LINE))
-        .corner_radius(CONTROL_RADIUS)
-        .inner_margin(12.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 4.0;
-            ui.label(RichText::new(title).size(14.5).strong().color(AMBER_TEXT));
-            ui.add(
-                Label::new(
-                    RichText::new(detail)
-                        .size(FONT_NOTE)
-                        .color(Color32::from_rgb(0xe8, 0xd6, 0xab)),
-                )
-                .wrap(),
-            );
-        });
 }
 
 fn frame_graph(ui: &mut Ui, view: &View<'_>) {

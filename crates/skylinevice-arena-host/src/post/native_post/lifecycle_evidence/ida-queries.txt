@@ -1,0 +1,169 @@
+===== d:0626AB70
+function 0626AB70..0626AC24 sub_626AB70
+char sub_626AB70()
+{
+  int v0; // eax
+  __int64 v1; // rax
+  int v2; // ecx
+
+  v0 = dword_BF0E350;
+  LOBYTE(dword_BED0A50) = dword_BED0A50 ^ 1;
+  LOBYTE(dword_C313E20) = dword_C313E20 ^ 1;
+  LOBYTE(dword_BF0D488) = dword_BF0D488 ^ 1;
+  LOBYTE(AmbientLiveUploadRingIndex) = AmbientLiveUploadRingIndex ^ 1;
+  byte_D749250 ^= 1u;
+  dword_BF0E350 = 1 - dword_BF0E350;
+  dword_BF0E354 = v0;
+  byte_BF0E53E = byte_BF0E53D;
+  if ( ActiveReconstructionOwner && !byte_B3D2140 )
+    (*(void (**)(void))(*(_QWORD *)ActiveReconstructionOwner + 136LL))();
+  byte_B3D18C5 = byte_B3D18C4;
+  byte_B3D18C4 = 1 - byte_B3D18C4;
+  if ( !byte_E799700 && !byte_E7586B2 && !byte_E799701 )
+  {
+    v1 = qword_D79FF00;
+    v2 = *(_DWORD *)(qword_D79FF00 + 8);
+    *(_DWORD *)(qword_D79FF00 + 12) = v2;
+    *(_DWORD *)(v1 + 8) = (v2 & 1) == 0;
+  }
+  return 1;
+}
+
+===== x:0626AB70
+0626AB70 55 push    rbp [sub_626AB70, 0626AB70]
+   1 042D704C 488d051d3bf901 lea     rax, sub_626AB70 [sub_42CE490, 042CE490]
+===== x:0BF03ABC
+0BF03ABC ffffffff dd ? [, 00000000]
+   3 002077BB 486305fac2cf0b movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_207390, 00207390]
+   3 0021AA8B 4863052a90ce0b movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_21A680, 0021A680]
+   3 0021FCC3 486305f23dce0b movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_21F2D0, 0021F2D0]
+   3 0091E014 486305a15a5e0b movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_91E010, 0091E010]
+   3 0091E346 4863056f575e0b movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_91E330, 0091E330]
+   3 0092AC87 4863052e8e5d0b movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_92AC80, 0092AC80]
+   3 01140C75 486305402edc0a movsxd  rax, cs:AmbientLiveUploadRingIndex [BindRegularFrameRotatingConstants, 01140C00]
+   3 011F5BDA 486305dbded00a movsxd  rax, cs:AmbientLiveUploadRingIndex [RunRetailSecondaryTemporalReconstruction, 011F5B30]
+   3 0164EBE8 486305cd4e8b0a movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_164DB80, 0164DB80]
+   3 0318052A 4863058b35d808 movsxd  rax, cs:AmbientLiveUploadRingIndex [ProcessDecalHitDetectionPass_Candidate, 03180380]
+   3 031805B5 48630d0035d808 movsxd  rcx, cs:AmbientLiveUploadRingIndex [ProcessDecalHitDetectionPass_Candidate, 03180380]
+   3 031807FE 486305b732d808 movsxd  rax, cs:AmbientLiveUploadRingIndex [ProcessDecalHitDetectionPass_Candidate, 03180380]
+   3 036A08D5 48630de0318608 movsxd  rcx, cs:AmbientLiveUploadRingIndex [MainViewRenderPhase_ExecuteJob, 0369E590]
+   3 036BD76F 48630546638408 movsxd  rax, cs:AmbientLiveUploadRingIndex [MainViewRenderPhase_ExecuteJob, 0369E590]
+   3 0384237C 48633539176c08 movsxd  rsi, cs:AmbientLiveUploadRingIndex [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 0384288F 48630d26126c08 movsxd  rcx, cs:AmbientLiveUploadRingIndex [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03856CC7 486305eecd6a08 movsxd  rax, cs:AmbientLiveUploadRingIndex [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03856DB5 48630500cd6a08 movsxd  rax, cs:AmbientLiveUploadRingIndex [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03856E25 48630d90cc6a08 movsxd  rcx, cs:AmbientLiveUploadRingIndex [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03858839 4863057cb26a08 movsxd  rax, cs:AmbientLiveUploadRingIndex [RenderFrameWithTemporalReconstruction, 03837D00]
+   2 0626AB94 8035218fc90501 xor     byte ptr cs:AmbientLiveUploadRingIndex, 1 [sub_626AB70, 0626AB70]
+   3 062C963A 4863057ba4c305 movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_62C93B0, 062C93B0]
+   3 062C9690 48630525a4c305 movsxd  rax, cs:AmbientLiveUploadRingIndex [sub_62C93B0, 062C93B0]
+   2 064875B0 891d06c5a705 mov     cs:AmbientLiveUploadRingIndex, ebx [sub_6486730, 06486730]
+   3 06F686D0 486305e5b3f904 movsxd  rax, cs:AmbientLiveUploadRingIndex [RunHairKeyBankTransferCallback, 06F684C0]
+===== x:0BF03728
+0BF03728 ffff dw ? [, 00000000]
+   3 000F22F2 0fb7352f14e10b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F280C 0fb735150fe10b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F35BC 0fb7356501e10b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3AE3 488d353efce00b lea     rsi, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3C0C 488d0d15fbe00b lea     rcx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3CD2 488d0d4ffae00b lea     rcx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3DEF 488d0532f9e00b lea     rax, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3E55 488d05ccf8e00b lea     rax, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3F25 488d15fcf7e00b lea     rdx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3F82 488d159ff7e00b lea     rdx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F3FE0 488d0541f7e00b lea     rax, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F4195 0fb7358cf5e00b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F5E47 488d15dad8e00b lea     rdx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F5ECD 488d1554d8e00b lea     rdx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F61AF 488d0572d5e00b lea     rax, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F61FD 488d0d24d5e00b lea     rcx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F628A 488d0d97d4e00b lea     rcx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F6559 488d05c8d1e00b lea     rax, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F70D4 0fb7354dc6e00b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F7C3F 0fb735e2bae00b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F8211 0fb73510b5e00b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F87C8 0fb73559afe00b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000F8AB0 488d3571ace00b lea     rsi, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F8CEE 0fb73533aae00b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000FAAE0 488d05418ce00b lea     rax, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 000FAB45 488d15dc8be00b lea     rdx, TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000FAE6A 0fb735b788e00b movzx   esi, cs:TemporalReconstructionSlotCodeTable [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   1 002077C2 488d0d5fbfcf0b lea     rcx, TemporalReconstructionSlotCodeTable [sub_207390, 00207390]
+   1 0021AA92 488d0d8f8cce0b lea     rcx, TemporalReconstructionSlotCodeTable [sub_21A680, 0021A680]
+   1 0021FCCA 488d0d573ace0b lea     rcx, TemporalReconstructionSlotCodeTable [sub_21F2D0, 0021F2D0]
+   1 0091E01B 488d0d06575e0b lea     rcx, TemporalReconstructionSlotCodeTable [sub_91E010, 0091E010]
+   1 0091E352 488d0dcf535e0b lea     rcx, TemporalReconstructionSlotCodeTable [sub_91E330, 0091E330]
+   1 0092AC8E 488d0d938a5d0b lea     rcx, TemporalReconstructionSlotCodeTable [sub_92AC80, 0092AC80]
+   1 01140C60 488d0dc12adc0a lea     rcx, TemporalReconstructionSlotCodeTable [BindRegularFrameRotatingConstants, 01140C00]
+   1 011F5BC5 488d0d5cdbd00a lea     rcx, TemporalReconstructionSlotCodeTable [RunRetailSecondaryTemporalReconstruction, 011F5B30]
+   1 0164EBF4 488d152d4b8b0a lea     rdx, TemporalReconstructionSlotCodeTable [sub_164DB80, 0164DB80]
+   1 01FED8DE 4c8d2d435ef109 lea     r13, TemporalReconstructionSlotCodeTable [RecordExposureAdaptationCompute, 01FED3A0]
+   1 02522620 488d0d01119e09 lea     rcx, TemporalReconstructionSlotCodeTable [WarmPostFxRenderConfigurations, 02522580]
+   3 031804CB 0fb7355632d808 movzx   esi, cs:TemporalReconstructionSlotCodeTable [ProcessDecalHitDetectionPass_Candidate, 03180380]
+   1 03180531 4c8d25f031d808 lea     r12, TemporalReconstructionSlotCodeTable [ProcessDecalHitDetectionPass_Candidate, 03180380]
+   1 036A08E1 488d05402e8608 lea     rax, TemporalReconstructionSlotCodeTable [MainViewRenderPhase_ExecuteJob, 0369E590]
+   1 036BD77E 488d05a35f8408 lea     rax, TemporalReconstructionSlotCodeTable [MainViewRenderPhase_ExecuteJob, 0369E590]
+   3 0384093E 0fb735e32d6c08 movzx   esi, cs:TemporalReconstructionSlotCodeTable [RenderFrameWithTemporalReconstruction, 03837D00]
+   1 038423CF 488d0552136c08 lea     rax, TemporalReconstructionSlotCodeTable [RenderFrameWithTemporalReconstruction, 03837D00]
+   1 0384289B 488d05860e6c08 lea     rax, TemporalReconstructionSlotCodeTable [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03856A39 0fb735e8cc6a08 movzx   esi, cs:TemporalReconstructionSlotCodeTable [RenderFrameWithTemporalReconstruction, 03837D00]
+   1 03856CE6 4c8d253bca6a08 lea     r12, TemporalReconstructionSlotCodeTable [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 038587E8 0fb73539af6a08 movzx   esi, cs:TemporalReconstructionSlotCodeTable [RenderFrameWithTemporalReconstruction, 03837D00]
+   1 03858858 4c8d25c9ae6a08 lea     r12, TemporalReconstructionSlotCodeTable [RenderFrameWithTemporalReconstruction, 03837D00]
+   1 03864E14 4c8d050de96908 lea     r8, TemporalReconstructionSlotCodeTable [sub_3864D90, 03864D90]
+   1 03865BCA 4c8d3d57db6908 lea     r15, TemporalReconstructionSlotCodeTable [sub_3865B70, 03865B70]
+   1 03865C63 4c8d3dbeda6908 lea     r15, TemporalReconstructionSlotCodeTable [sub_3865B70, 03865B70]
+   1 03865CFC 4c8d3d25da6908 lea     r15, TemporalReconstructionSlotCodeTable [sub_3865B70, 03865B70]
+   1 03865D95 4c8d3d8cd96908 lea     r15, TemporalReconstructionSlotCodeTable [sub_3865B70, 03865B70]
+   3 062B07F9 0fb735282fc505 movzx   esi, cs:TemporalReconstructionSlotCodeTable [sub_62B0460, 062B0460]
+   1 062C9641 4c8d35e0a0c305 lea     r14, TemporalReconstructionSlotCodeTable [sub_62C93B0, 062C93B0]
+   1 06F686D7 488d0d4ab0f904 lea     rcx, TemporalReconstructionSlotCodeTable [RunHairKeyBankTransferCallback, 06F684C0]
+===== x:0BF03760
+0BF03760 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ymmword 0 [, 00000000]
+   3 03865F3A 488b3d1fd86908 mov     rdi, qword ptr cs:ymmword_BF03760 [sub_3865E40, 03865E40]
+   2 038660A5 48c705b0d6690800000000 mov     qword ptr cs:ymmword_BF03760, 0 [sub_3865E40, 03865E40]
+   2 064875BE c5fc11059ac1a705 vmovups cs:ymmword_BF03760, ymm0 [sub_6486730, 06486730]
+===== x:0BF03780
+0BF03780 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ymmword 0 [, 00000000]
+   3 0322A68A 488b3def90cd08 mov     rdi, qword ptr cs:ymmword_BF03780 [sub_322A1F0, 0322A1F0]
+   3 03865F6A 488b3d0fd86908 mov     rdi, qword ptr cs:ymmword_BF03780 [sub_3865E40, 03865E40]
+   2 038660E4 48c70591d6690800000000 mov     qword ptr cs:ymmword_BF03780, 0 [sub_3865E40, 03865E40]
+   2 0648758C c5fc1105ecc1a705 vmovups cs:ymmword_BF03780, ymm0 [sub_6486730, 06486730]
+   3 0649107F 488b3dfa26a705 mov     rdi, qword ptr cs:ymmword_BF03780 [sub_6490FE0, 06490FE0]
+   3 064914CC 488b3dad22a705 mov     rdi, qword ptr cs:ymmword_BF03780 [sub_64914A0, 064914A0]
+===== x:0BF03730
+0BF03730 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ymmword 0 [, 00000000]
+   3 03865ECA 488b1d5fd86908 mov     rbx, qword ptr cs:ymmword_BF03730 [sub_3865E40, 03865E40]
+   2 03865EF3 48890536d86908 mov     qword ptr cs:ymmword_BF03730, rax [sub_3865E40, 03865E40]
+   2 064875B6 c5fc110572c1a705 vmovups cs:ymmword_BF03730, ymm0 [sub_6486730, 06486730]
+===== x:0BF03750
+0BF03750 ffffffffffffffffffffffffffffffff xmmword ? [, 00000000]
+   3 000F61E0 488b0569d5e00b mov     rax, qword ptr cs:xmmword_BF03750 [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 000F74AE 488b0d9bc2e00b mov     rcx, qword ptr cs:xmmword_BF03750 [EmitRetailComputeDispatchStateFlush_F22A0, 000F22A0]
+   3 012DE0BE 4c8b258b56c20a mov     r12, qword ptr cs:xmmword_BF03750 [sub_12DDEE0, 012DDEE0]
+   3 012DE435 4c8b251453c20a mov     r12, qword ptr cs:xmmword_BF03750 [sub_12DDEE0, 012DDEE0]
+   3 038477DC 488b056dbf6b08 mov     rax, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 0384782C 488b051dbf6b08 mov     rax, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 0384833A 488b150fb46b08 mov     rdx, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03848477 488b05d2b26b08 mov     rax, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 038490FF 488b1d4aa66b08 mov     rbx, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 038496C4 488b0d85a06b08 mov     rcx, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 0384A987 488b1dc28d6b08 mov     rbx, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03856AA0 488b0da9cc6a08 mov     rcx, qword ptr cs:xmmword_BF03750 [RenderFrameWithTemporalReconstruction, 03837D00]
+   3 03865E9E 488b1dabd86908 mov     rbx, qword ptr cs:xmmword_BF03750 [sub_3865E40, 03865E40]
+   2 03865EC2 c5f8110586d86908 vmovups cs:xmmword_BF03750, xmm0 [sub_3865E40, 03865E40]
+   2 06487564 c5f81105e4c1a705 vmovups cs:xmmword_BF03750, xmm0 [sub_6486730, 06486730]
+===== d:062ED4E0
+function 062ED4E0..062ED4F7 SwapTaa2HistoryIndex
+// rmap r63: rmap[post|verified] render.post: vslot17: toggles +464/+465 (Taa2ReconstructionVtable 0xA34C4E0) (evidence: RELA vtable 0xA34C4E0 slot; decompiled body)
+// rmap[sweep-60|verified] render.post: Rotate binary TAA2 history index bytes (evidence: 0A34C568 vslot; +0x1D0 becomes 1 - old, +0x1D1 tracks old; data slots 0A34C568; ELF FDE 0965F020, IDA end 062ED4F7; [062ED4E0,062ED4F7); 6 decoded instructions)
+// rmap alt names: RotateTaa2HistoryIndexBytes
+char __fastcall SwapTaa2HistoryIndex(__int64 a1)
+{
+  char result; // al
+
+  result = *(_BYTE *)(a1 + 464);
+  *(_BYTE *)(a1 + 464) = 1 - result;
+  *(_BYTE *)(a1 + 465) = result;
+  return result;
+}

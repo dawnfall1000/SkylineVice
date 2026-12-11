@@ -1,0 +1,65 @@
+{
+  "schema": "skylinevice.ps27-source-closure.v1",
+  "task": "t_0570989b",
+  "base_revision": "55a2471e",
+  "coherent_ancestor": "7cefa165",
+  "status": "source_facts_recovered_semantic_gap_open",
+  "shader_acceptance": false,
+  "shader_implementation_changed": false,
+  "stage": {"archive_member_base": "0x40000", "effect": "BlurFilters", "configuration": 8, "catalogue_selector": 2, "pixel_ordinal": 27, "key": "734c34ed9656097d", "sample_site": "0x1d0", "opcode": "0xa0"},
+  "source_selection": {
+    "tuple": ["A", "B", "C", "D", "E", "F", "G"],
+    "wrapper": "G != null ? G : A",
+    "sampled_record": "G != null ? backing(G).default_sampled_record : (C != null ? C : backing(A).default_sampled_record)",
+    "evidence": ["062A1330..062A1347", "062A1F35..062A1F5C", "062A24A6..062A24AF"],
+    "semantic": "CA9160AC",
+    "stage_path": "USER[0]+0x40 -> s_load_dwordx8@0xd0 -> s[0:7] -> sample@0x10c and sample_a@0x1d0",
+    "mask_stage_path": "0E3738BB at USER[0]+0x0 -> s_load_dwordx8@0x34 -> s[4:11] -> sample_lz@0x84",
+    "publication": "P(A,B,C,D,E,F,G)=(D,E,F,A,B,C,0)",
+    "publication_timing": "original unconditionally swaps after draw call returns, with no caller success-result test; native recording failure must not fabricate output initialization",
+    "prepass": "raw1 and params+0x80 bit0 -> config9 -> P -> rebind CA9160AC -> config8 when params+0xa8 != null",
+    "prepass_evidence": ["062A23D1..062A24A6", "062A2A28..062A2AF6"],
+    "configuration_admission": "raw technique 1 and nonnull mask; no mask content/quad-uniformity predicate"
+  },
+  "sampler": {
+    "words_hex": ["00000092", "00fff000", "06500000", "00000000"],
+    "isa_setup": ["0x44..0x70", "0x1d0 uses s[12:15]"],
+    "fields_using_local_pal_layout": {"clamp_xyz": [2,2,2], "max_aniso_ratio": 0, "min_lod_raw": 0, "max_lod_raw": 4095, "xy_mag_filter": 1, "xy_min_filter": 1, "mip_filter": 1, "deriv_adjust_en": 0, "deriv_adjust_values": 0},
+    "filter_interpretation": "min/mag bilinear; mip point; no anisotropy",
+    "authority_limit": "PAL field layout is not a PS5 opcode semantics contract"
+  },
+  "original_resource_facts": [
+    {"root": "0BF1A3A0", "role": "scene tuple initial A", "creator": "04236C7B..04236D58", "engine_format": "0x0a", "mips": 1, "layers": 1, "kind": 1, "usage": "0x1a8", "default_t_base_last": [0,0], "range_status": "derived_from_original_description_and_normalized_default_view", "content_uniformity": "not_proved"},
+    {"root": "0BF0F148", "role": "scene tuple initial D, later A after P", "creator": "03FD1253..03FD12D4", "engine_format": "0x0a", "mips": 1, "layers": 1, "kind": 1, "usage": "0xa8", "default_t_base_last": [0,0], "range_status": "derived_from_original_description_and_normalized_default_view", "content_uniformity": "not_proved"},
+    {"root": "0CD4E250", "role": "staging initial A / tail primary", "creator": "04238ACE..04238B49", "engine_format": "0x18 | (2 * HDR)", "mips": 1, "layers": 1, "kind": 1, "usage": "0xa8", "default_t_base_last": [0,0], "range_status": "derived_for_the_admitted_HDR_0_or_1_description", "content_uniformity": "not_proved"},
+    {"root": "0CD26080", "role": "resize-arm staging D", "creator": "03FD1332..03FD13B4", "engine_format": "0x18 | (2 * HDR)", "mips": 1, "layers": 1, "kind": 1, "usage": "0xa8", "default_t_base_last": [0,0], "range_status": "derived_for_the_admitted_HDR_0_or_1_description", "content_uniformity": "not_proved"},
+    {"root": "0B3D1240,0B3D1248", "role": "private mode1/2 working ping-pong targets", "creator": "03FD0BE8..03FD0C0D;03FD1069..03FD111D", "engine_format": "0x18 | (2 * HDR)", "mips": 1, "layers": 1, "kind": 1, "usage": "0x28", "default_t_base_last": [0,0], "range_status": "derived_for_the_admitted_HDR_0_or_1_description", "content_uniformity": "not_proved"},
+    {"root": "0BF0E1D0", "role": "working override loaded into G", "creator": "03864E0D..03864E2E passes &0BF0E1D0 -> 03868C82..03868C8A -> 03868D10..03868DB5", "key": "0x00b900a3", "engine_format": "0x18 | (2 * HDR)", "mips": 1, "layers": 1, "kind": 1, "usage": "0x28", "default_t_base_last": [0,0], "range_status": "derived_from_original_description_and_normalized_default_view", "content_uniformity": "not_proved"},
+    {"root": "selected primary E7BBB58[index]", "role": "staging initial D; can become A", "creator": "0851DEFA..0851DF74 -> 08521951..08521998", "engine_format": "RendererConfiguredPrimaryColorFormat (E7BBA94)", "mips": 1, "default_t_base_last": [0,0], "range_status": "derived_from_original_description_and_normalized_default_view", "content_uniformity": "not_proved"},
+    {"root": "0BF1A5B0", "role": "HDR/transient selected-primary override", "creator": "04238C89..04238D36", "engine_format": "0x1a", "mips": 1, "layers": 1, "kind": 1, "usage": "0xa8", "default_t_base_last": [0,0], "range_status": "derived_from_original_description_and_normalized_default_view", "content_uniformity": "not_proved"},
+    {"root": "C, E, F and by-reference temporal aliases", "role": "caller-supplied sampled override and propagated companions", "range_status": "use_actual_original_view_request; no universal_literal_T_words", "mips": null, "default_t_base_last": null, "content_uniformity": "not_proved"}
+  ],
+  "range_producer": {
+    "description_copy": "01BCC370 stores desc at backing+56; desc+10 becomes backing+66",
+    "default_request": "base mip0, count15, first layer0, count4095, residency/base override0",
+    "default_seed_literals": ["09AB89A0", "09AB0C60"],
+    "normalization": "01BCABF0 clamps requested base/count to backing+66",
+    "t_base": "max(normalized_request.base_mip, request.u32(+0x14)) in bits12..15 of T word3",
+    "t_last": "normalized_request.base_mip + normalized_request.level_count - 1 in bits16..19 of T word3",
+    "encoder_span": "01BCB047..01BCB092; guard skips type14/15, not the original single-sample one-layer kind1 default type9",
+    "limit": "range is derived; dynamic GPU address, pitch, residency/materialization and full T words are not observed"
+  },
+  "initialization": {
+    "metadata": "zero RGBA initializer supplied to the mapped creators; 01BCC370 records logical colour for usage&0x60",
+    "pixel_contents": "logical clear data, allocation and view creation alone do not prove an executed clear or initialized image coverage",
+    "first_frame_rule": "retain actual successful preceding writer/clear and source generation for each selected event; a native single-level allocation or a tuple swap alone is not source proof",
+    "quad_uniformity": "no recovered producer predicate forces arbitrary mask samples equal within each quad"
+  },
+  "remaining_gaps": [
+    {"id": "PS27-A-DISABLED-UNDEFINED-GRADIENT", "status": "open_blocking", "required_fact": "Authoritative PS5 opcode0xa0 result/LOD semantics with derivative adjustment disabled, T base=last=0, identical min/mag bilinear filters and arbitrary inactive or never-written neighbor operands including NaN/Inf.", "why_source_fact_insufficient": "A one-level range only removes finite ordinary mip selection; it does not itself specify the undocumented opcode result for undefined/NaN derived gradients.", "accepted_evidence": ["authorized PS5 compiler/SDK description", "explicitly authorized PS5 hardware result contract of equivalent authority"], "not_accepted": ["Scarlett matrix equivalence", "PC gfx1036 sample0 texel check", "finite LOD clamp reasoning", "fixed LOD replacement"]},
+    {"id": "PS27-PARTIAL-EXEC-LANE-PAIRING", "status": "open_blocking", "required_fact": "Complete PS5 opcode0xa0 address operand count/layout and quad lane ordering, then which lanes contribute each implicit derivative component and how inactive never-written VGPR operands are consumed; retain the defined parked values of lanes that retired after a sample. The existing decoder's v6/v7 base-op interpretation is not primary PS5 operand-layout evidence.", "not_accepted": ["zero seeding", "recomputing parked coordinates", "WQM hoisting that changes the original VGPR writes"]},
+    {"id": "CONFIG8-ALL-SOURCE-RANGES", "status": "partial_not_acceptance", "required_fact": "If pursuing the source-only route, join every selected event including explicit C/temporal aliases and ordered-UI external source to its actual original request, generation and first successful writer; the mapped root families alone do not prove all caller-provided aliases/content.", "dominated_by": "PS27-A-DISABLED-UNDEFINED-GRADIENT"},
+    {"id": "CONFIG8-QUAD-UNIFORM-MASK", "status": "not_established", "required_fact": "A producer invariant that makes mask-driven f0 branch quad-uniform for every admitted config8 event, including loop participation/retirement; nonnull mask and scalar strength are insufficient."}
+  ],
+  "required_parent_action": "Keep the fullquad-seed refusal and PS27 acceptance gate. Consume the recovered source facts, not an authorization to lower PS27. This evidence task is complete with an explicit remaining gap; the shader proof is not complete."
+}

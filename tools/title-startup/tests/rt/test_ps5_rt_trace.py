@@ -18,8 +18,6 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 import argparse
-import os
-import re
 import subprocess
 import sys
 from pathlib import Path

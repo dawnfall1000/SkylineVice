@@ -1,0 +1,288 @@
+{
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "unequal_prerequisite": "3e63b08d6546b308604b3bed14ff0508b05de35f",
+  "sources": [
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\query-copy.txt",
+      "sha256": "d2c5e10f5571d71c6d56a65a7d03ade052271c2ac8b826fee2194aab8a3948a3",
+      "published": "pooled-copy.txt"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\query-deserialize.txt",
+      "sha256": "bc583800a84ccaf8e0799e9f20b824854770365f5d6d3254d8fdd4faa401ce05",
+      "published": "pooled-deserialize.txt"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\0026A900.c",
+      "sha256": "6264eb4c02ecf8ac7794eb18237338afe8d455266766c06b4884fb81573cf108",
+      "published": "0026A900.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\00219770.c",
+      "sha256": "b918867fd5e8f83b59c04b108181e3321ee556883d662e7290869b74f1fa73d9",
+      "published": "00219770.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\01342F90.c",
+      "sha256": "a30f639394a6fff7498711ddac05e682f8585739b2d16cba3e8da2c63301bec2",
+      "published": "01342F90.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03949ED0.c",
+      "sha256": "60e29229eb250ee689ba8b9575ac9da652a47bafefe09d01e807c8c6c960e9d7",
+      "published": "03949ED0.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\08\\08512C90.c",
+      "sha256": "383792bb70add39ef013236b4bf3368b2bfc62c467282bc6fe4ff1ce6d5c6270",
+      "published": "08512C90.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\08\\08516CB0.c",
+      "sha256": "6e148d534c4c4c538bee37f1166bba3deb41ba06cc08a99ca652c5e32640a3a0",
+      "published": "08516CB0.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\00256670.c",
+      "sha256": "38bbdfca5fc98b4cab1a44b4677fa46bbbc8223265421a6bc5e44730c21c3c07",
+      "published": "00256670.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\01BCC4E0.c",
+      "sha256": "00e7358d7c1ffad874bfcfa5db517a7d6266c55008938afbe7cd07da8d4cbfe0",
+      "published": "01BCC4E0.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\01BCC370.c",
+      "sha256": "a36913a360d23318133ace5c9023827d5e3f8c51e488589d6c4bf9db9fce09c5",
+      "published": "01BCC370.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\0386A690.c",
+      "sha256": "adc04032e4a703898297551bb433ce53e9834aa533df3dab685d57da6010798a",
+      "published": "0386A690.c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\04\\040D4180.c",
+      "sha256": "07b72634c5055590873cc3ab0632ebcb532d390deada1c024d959aa27bff72fc",
+      "published": "040D4180.c"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "crates/skylinevice-arena-host/src/startup_output.rs",
+      "blob": "18a59966fd611ace921cc2414f0348290dd9957d",
+      "sha256": "264e21e358cea43b551db1ea0db355d9b3370d73b6608a13bf8a12f71762d523",
+      "worktree_sha256": "175d31368900e5cbaf6c848d1c3a6524ca1ffbb9d83f9849d8e2193a446e00f3",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "crates/skylinevice-arena-host/src/post/startup_display_direct_suffix.rs",
+      "blob": "fbb4c77da54b67f507290c008dad48a3cc5bac24",
+      "sha256": "9d32a118cda6dab4c3a51480708925ca9c094edabc5fba7ec7c406b5c4c9b818",
+      "worktree_sha256": "9d32a118cda6dab4c3a51480708925ca9c094edabc5fba7ec7c406b5c4c9b818",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "crates/sv-shader/src/decode.rs",
+      "blob": "c21326dadc8f9e77eab7c09d3a69fdf1566477aa",
+      "sha256": "656edb13ffb5217168aaf5baffc9294fe30313d35cdcb370e74f3a7c817df61d",
+      "worktree_sha256": "656edb13ffb5217168aaf5baffc9294fe30313d35cdcb370e74f3a7c817df61d",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "crates/sv-shader/src/optab_ext.inc",
+      "blob": "df17ea1e2068f3e309b9d21af8ecd833f08b02e8",
+      "sha256": "84dc2cc75c70f09063db396936622f822d015c55849e528df8331d2b674158ca",
+      "worktree_sha256": "84dc2cc75c70f09063db396936622f822d015c55849e528df8331d2b674158ca",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "third_party/KytyPS5/src/graphics/shader/recompiler/frontend/decode/ImageOps.cpp",
+      "blob": "72ea709c507ea39d45d39e321bd645503e535fd4",
+      "sha256": "a9e82cf4ff99da9478671de053a846a8e3b69d1089d520fde9788421d5737e43",
+      "worktree_sha256": "a9e82cf4ff99da9478671de053a846a8e3b69d1089d520fde9788421d5737e43",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "third_party/KytyPS5/src/graphics/guest_gpu/gpu_defs.h",
+      "blob": "2198fd2675c6281ec81f77c91a6c6bb4ecdbefa2",
+      "sha256": "b086336660be6d5c0b2f49a656420f12ca6101223537a2d57baafa83db56033d",
+      "worktree_sha256": "b086336660be6d5c0b2f49a656420f12ca6101223537a2d57baafa83db56033d",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "third_party/KytyPS5/src/libs/agc.cpp",
+      "blob": "cd98f97e1827ae7e80b15457e80fb414920ca609",
+      "sha256": "f9882ff5e8296b06bae1ec982fe6c08586155c8a49e6b2d56f2adbfce3470306",
+      "worktree_sha256": "f9882ff5e8296b06bae1ec982fe6c08586155c8a49e6b2d56f2adbfce3470306",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+      "path": "third_party/KytyPS5/src/graphics/shader/shader.h",
+      "blob": "aa80d56a49ea37ad1ce0a4023b5ea81736d3b335",
+      "sha256": "df3e6a990dc3e8da80cd7fb286318b95d934fdcfe3797b4678799efa55bed603",
+      "worktree_sha256": "df3e6a990dc3e8da80cd7fb286318b95d934fdcfe3797b4678799efa55bed603",
+      "comparison": "identical after CRLF normalization"
+    },
+    {
+      "revision": "3e63b08d6546b308604b3bed14ff0508b05de35f",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/output_initialization_evidence/CONTRACT.md",
+      "blob": "bdb0a13942ab341377acb5447cb8870526805482",
+      "sha256": "096367aab74f2fa503936545b28750355fd045a07535fea83fbc5c5e4feae3ef"
+    },
+    {
+      "revision": "3e63b08d6546b308604b3bed14ff0508b05de35f",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/output_initialization_evidence/depth_resolve.vert",
+      "blob": "826ed1c87656cca082b14acbc18f63f733953b6d",
+      "sha256": "deef5c40ccce7acc991a532d896ef0ce6955bb082ef602c2e749c7b53b5b9683"
+    },
+    {
+      "revision": "3e63b08d6546b308604b3bed14ff0508b05de35f",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/output_initialization_evidence/depth_resolve.frag",
+      "blob": "11c1c669d3be7f13891c1f82bd1652d9383ca451",
+      "sha256": "f2310e2df6f71106654d23caad0aec6c29f00fe339a463bb673c294c91507d5c"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.vert.spv",
+      "sha256": "d0c68b816ca9453d8a80fbea713114ffa7ceee215dfa45aa462cdbf3d956a034",
+      "payload": "private target only"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.frag.spv",
+      "sha256": "cea4b7b0ff7cb4ba4a921f0f0ac23f59786c657add61620310b44bc03cc445fe",
+      "payload": "private target only"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/images.adoc",
+      "sha256": "575092063ee89a973e013005eab6cebb37f2d4d89a90d34f2c4b138463cbe37d",
+      "authority": "official Khronos Vulkan-Docs source; spec main commit pinned; downloaded source not hardware observation"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/fragops.adoc",
+      "sha256": "fdb0a07fdc8f495c5b50d31bb4a96d6d1fa1f54c959efadc05663399806c8dec",
+      "authority": "official Khronos Vulkan-Docs source; spec main commit pinned; downloaded source not hardware observation"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/5adf3d5f0c06dabf6c532aa263d2dcade334341a/appendices/spirvenv.adoc",
+      "sha256": "ec4b4b9e3127e566301514c1f02c3d9d80df0a93ed9c374b06bbe3543d2c8065",
+      "authority": "official Khronos Vulkan-Docs source; spec main commit pinned; downloaded source not hardware observation"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/renderpass.adoc",
+      "sha256": "0f2424832cfde22aba64e7c6401116809ffaa6add9bb9c723a5576c4d3e63977",
+      "authority": "official Khronos Vulkan-Docs source; spec main commit pinned; downloaded source not hardware observation"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/copies.adoc",
+      "sha256": "3a90c90b459a6fcc26dba43a040f39d4057b56d23e641e861e7650838eb568f8",
+      "authority": "official Khronos Vulkan-Docs source; spec main commit pinned; downloaded source not hardware observation"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/formats.adoc",
+      "sha256": "a57a5e7d399dd518f6b771faa95d24d08ec2137cc52603ac1fbb1658951d9cec",
+      "authority": "official Khronos Vulkan-Docs source; spec main commit pinned; downloaded source not hardware observation"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/5adf3d5f0c06dabf6c532aa263d2dcade334341a/chapters/textures.adoc",
+      "sha256": "c2e835cae37aeccf75bb688ba73351a6ef453c6fcb974065eea0187c8a8c5aec",
+      "authority": "official Khronos Vulkan-Docs source; spec main commit pinned; downloaded source not hardware observation"
+    }
+  ],
+  "commands": [
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\glslangValidator.exe",
+        "-V",
+        "--target-env",
+        "vulkan1.3",
+        "-S",
+        "vert",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.vert.spv",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.vert"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.vert\n"
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.vert.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-dis.exe",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.vert.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "retained as helper-vert.spvasm",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\glslangValidator.exe",
+        "-V",
+        "--target-env",
+        "vulkan1.3",
+        "-S",
+        "frag",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.frag.spv",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.frag"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.frag\n"
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.frag.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "D:\\VulkanSDK\\1.4.363.1\\Bin\\spirv-dis.exe",
+        "D:\\SkylineVice\\.worktrees\\t_40b5380a\\target\\depth-copy\\depth_resolve.frag.spv"
+      ],
+      "exit_code": 0,
+      "stdout": "retained as helper-frag.spvasm",
+      "stderr": ""
+    }
+  ],
+  "scope": "static diagnosis, not native runtime implementation or acceptance",
+  "checks": {
+    "elf_decode": "eight whole ranges decoded; see receipt.json",
+    "program_join_rows": 125,
+    "selected_index": 120,
+    "selected_stage": 120,
+    "shader_tail": "manual exact operand decode corroborated by pinned Kyty decoder",
+    "reference_helper": "VS/FS freshly compiled and spirv-val pass, not executed",
+    "tests_executed": false,
+    "GPU_window_title_executed": false,
+    "canonical_modified": false,
+    "runtime_implementation_claimed": false,
+    "shared_cache_used": false,
+    "names_queued": 9
+  },
+  "published_text_normalization": "Generated evidence text uses LF, strips trailing horizontal whitespace and excess final blank lines; source_sha256 entries hash original inputs before normalization."
+}

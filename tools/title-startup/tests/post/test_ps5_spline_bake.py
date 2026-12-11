@@ -1,6 +1,5 @@
 """GPU-free x64 fixture for the checked spline-bake thunk at ELF 0287118D."""
 from pathlib import Path
-import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))

@@ -1,0 +1,28 @@
+offset_hex	bytes	type	source	evidence
+00	8	source wrapper	tuple.G ?: tuple.A	038420B4..038420E5
+08	8	depth wrapper	[BF1A428]	038420D7/038420FD
+10	8	sampled depth view	[D6FABF8]	038420DE/03842105
+18	8	registry	[[D6FABC0]+8]; earlier stack1B0	038387BE..038387F2;0384210D/1D
+20	8	registry	[[B3D1858]+8]; earlier stackF8	03839886..03839A92;03842115/25
+28	8	motion wrapper	[D6FABE0], not backing	03842134/47
+30	8	registry	prior BF0DE50 bit0 ? [[BF0E718]+8] : [E769EF0]	038386E5..F9;0384212D..69
+38	4	f32	f32([E79118C]) * 1000.0f32 (ELF09C7A08C=447A0000)	038420ED/F5;03842178
+3C	1	raw byte	byte at [AFAB5B0]+10+(pthread_self != qword[[AFAB5B0]]); saved outer stackD0; stored as B3D2140	038386AC..86F2,0383C3E9..C405,03842081/BC,03842910
+3D	1	raw byte	BF0E5F2[view_idx] xor1; copied reset may be forced by ordered delta comparison	03842171..87;062EAEC5..062EAF43
+3E	1	raw byte	BF0E5F0[view_idx]	0384218E..0384219C
+3F	1	padding	zero from memset-like vector stores	0384208C
+40	8	two raw f32 lanes	DCC8350[scheduler_idx*730+6D0]	038421A3..038421B3
+48	4	f32	f32(DCC8350[scheduler_idx*730+6D8]) * f32(0x3C8EFA35) from ELF09C7E294	038421BC..038421CD;038421EC
+4C	4	padding	zero	0384208C
+50	16	raw f32 vector	BF0E0F0[view_idx*10]; includes preserved fourth lane	038421D8/F5
+60	1	raw byte	outer stack60 low byte: if stack160 low byte==0 then 0; otherwise 1, except if stack3E==0, E3BDD41==0 and B3D2128!=0 then unsigned(B3D2130)>=2; capability slow arm leaves seeded 1. stack160 is set on the same eligible-row branch as +68/+80; stack3E here is a distinct stack byte initialized from BF0E388, NOT input176+3E	0383C4BD..C4D6/383C5FF/383C65A;03838705/16;03841697/169F→038417C6/17CE;03841FE8..42024;03842697..426F2,0385979F..97CD;038421D4/FE
+61	7	padding	zero	038420A7
+68	8	optional registry	scheduler row BED1F90[index*38+10]!=0 && [D4E5ED8]+753==1 ? [[D6FF320]+8] :0; saved rsp40	0383C4A7..C657;0383CB43;03842205;input-reaching-defs.txt
+70	8	wrapper	[BF6DF20]	038421DD/0384220D
+78	8	companion	[BF6DF28]	0384215A/03842215
+80	8	optional registry	stackE0=[[BF6DD28]+8] on same producer gate as +68, else 0; backing registry, not writable alias	0383C4BD..C4D6/0383C57D..C590/0383C64B;038421E4/221D; root0386A1FC/020F
+88	8	wrapper	[BF6DF30]	03842225/33
+90	8	companion	[BF6DF38]	0384222C/3B
+98	8	optional sampled view	input60==0 gives 0. Otherwise normal weak-null route: if TLS flags&06==0, use [BF6DF40] iff any BED1F80..85 byte!=0 or BED1F86==1; if TLS flags&06!=0, use [BF6DF40] iff BED1F90[scheduler_idx*38+10]!=0. The weak callback route resamples flags and goes to same tests; per-row index uses record E6B6F90+58 when post-hook flags&26==0 and +5C otherwise. Else 0.	03842243..22B9;03842331..233F;0384279A..42810; depth view creator0386A5A8/0386A5BC
+A0	4	u32 bit mask	if input60==0, zero; otherwise bit i set iff signed dword at view+(4C54/54F4/5D94/6634/6ED4/7774)[i] >0, bits0..5 only	03842331/233F→03842879/2881 or tests0384281A..2877, then03842881
+A4	12	padding	zero; no invented inputs	03842095

@@ -1,0 +1,32 @@
+[
+  {
+    "path": "Cargo.lock",
+    "exists": true,
+    "sha256": "46678c447752cd86bf1b10e13f43ce1a3c6994946c6b068f15051e4593225fda",
+    "mtime": "2026-12-10T17:21:20.037130+00:00"
+  },
+  {
+    "path": "D:\\SkylineVice\\target\\ps5-boot-current\\retail.exe",
+    "exists": true,
+    "sha256": "f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4",
+    "mtime": "2026-12-04T02:44:32.173839+00:00"
+  },
+  {
+    "path": "D:\\SkylineVice\\target\\stage\\retail.exe",
+    "exists": true,
+    "sha256": "fc5af48d2deda930102f0b501949b6f50883b2b2f2f111543508f78c4c51f41a",
+    "mtime": "2026-12-10T08:49:28.017736+00:00"
+  },
+  {
+    "path": "D:\\SkylineVice\\.worktrees\\t_a185022c\\docs\\ingame-recon.md",
+    "exists": true,
+    "sha256": "6d1969bd872a69d01cfccec6863088fb3ed06245194ed70694c6686d4f4c215a",
+    "mtime": "2026-12-10T08:21:39.712832+00:00"
+  },
+  {
+    "path": "D:\\SkylineVice-wt\\integ\\docs\\engine\\renderer-boundary\\boundary_edges.tsv",
+    "exists": false,
+    "sha256": null,
+    "mtime": null
+  }
+]

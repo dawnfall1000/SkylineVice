@@ -104,32 +104,9 @@ impl Kind {
     }
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> isize;
-    fn ReadProcessMemory(
-        process: isize,
-        address: *const u8,
-        buffer: *mut u8,
-        len: usize,
-        read: *mut usize,
-    ) -> i32;
-}
-
 fn read_guest(address: usize, output: &mut [u8]) -> Result<()> {
-    let mut read = 0;
-    // ReadProcessMemory checks readability; `output` is writable for its length.
-    let ok = unsafe {
-        ReadProcessMemory(
-            GetCurrentProcess(),
-            address as *const u8,
-            output.as_mut_ptr(),
-            output.len(),
-            &mut read,
-        )
-    };
     ensure!(
-        ok != 0 && read == output.len(),
+        sv_core::startup_title_memory::copy_title_span(address, output),
         "unreadable raw buffer title span at {address:#x}"
     );
     Ok(())

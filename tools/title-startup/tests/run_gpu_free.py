@@ -2,6 +2,7 @@
 
 Usage (from the repo root): py -3.12 tools/title-startup/tests/run_gpu_free.py [timeout_s] [name-substring ...]
 Writes target/gpu-free-results.json and prints pass count plus the last line of each failure.
+Tests run in parallel, one interpreter each: SV_TEST_JOBS sets the worker count (default: logical CPU count).
 Inputs resolve through ROOT = repo root: _decomp/ps5-retail/eboot.elf, target/ps5-boot-current/retail.exe (stock),
 target/wk-integ-r21/retail.exe (integrated stage). In a worktree, junction those into the worktree first.
 """
@@ -28,7 +29,8 @@ def run(f):
         return f, 'TIMEOUT', []
 
 
-with cf.ThreadPoolExecutor(4) as ex:
+jobs = int(os.environ.get('SV_TEST_JOBS') or os.cpu_count() or 4)
+with cf.ThreadPoolExecutor(jobs) as ex:
     res = list(ex.map(run, files))
 out = {os.path.relpath(f, HERE).replace('\\', '/'): [rc, tail] for f, rc, tail in res}
 (ROOT / 'target').mkdir(exist_ok=True)

@@ -1413,7 +1413,8 @@ fn separator(ui: &mut Ui) {
         .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, LINE));
 }
 
-fn banner(ui: &mut Ui, title: &str, detail: &str) {
+/// Amber warning box shared by the controls page and the panel.
+pub(super) fn banner(ui: &mut Ui, title: &str, detail: &str) {
     egui::Frame::new()
         .fill(WARN_FILL)
         .stroke(Stroke::new(1.0, WARN_LINE))

@@ -1,0 +1,484 @@
+func	name	bytes	class	evidence	rmap	F1	F1b	F2	F3	F4	F5	import_sites	site_families	callers_total	callers_in_set	callers_outside_ctx_user	callers_outside_no_ctx	data_refs	boundary_entry	outside_callers_sample
+00001340	InitAgcToolkitProgramBank	5775	R-init	only creation/device-init/size-getter imports	grcore.shader/sdk	0	0	0	0	0	0	125	F15-resource-creation=125	5	5	0	0	0	no	
+000115B0	EmitRetailDrawIndirectStateFlush_115B0	12319	R-ctx	uses renderer ctx: F-copies F1:5,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	5	0	0	9	2	0	43	F1=30 F3=13	5	3	2	0	0	yes	002E0580 00300380
+00014620	EmitRetailDrawIndirectStateFlush_14620	12416	R-ctx	uses renderer ctx: F-copies F1:5,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	5	0	0	9	2	0	43	F1=30 F3=13	2	0	2	0	0	yes	001AD5D0 0650A540
+0001F280	DrawRetailDirectIndexAuto	12367	R-ctx	uses renderer ctx: F-copies F1:5,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	5	0	0	9	2	0	43	F1=30 F3=13	7	4	3	0	0	yes	001AD5D0 002FBA00 00300380
+000227E0	ProcessDeferredRendererOperations	184879	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	4	0	0	126	F9-PDO=117 F3=9	41	34	4	3	0	yes	001FDB60 00208620 0023B010 00240EF0 00022720 027E91A0
+000500F0	EmitRetailComputeDispatchStateFlush_500F0	24895	R-ctx	uses renderer ctx: F-copies F1:4,F2:1,F4:2,F5:2 ctxscan(strong=True,tls=7)	grcore.context/pass	4	0	1	2	2	2	29	F1=24 F3=3 F2=2	2	2	0	0	0	no	
+0006B7D0	EmitRetailDrawIndirectStateFlush_6B7D0	12383	R-ctx	uses renderer ctx: F-copies F1:5,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	5	0	0	9	2	0	44	F1=30 F3=14	14	10	4	0	0	yes	062AAAC0 063D4AED 0633D990 08246FC0
+0006E830	RendererDrawAuto	12447	R-ctx	uses renderer ctx: F-copies F1:5,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	5	0	0	9	2	0	45	F1=30 F3=15	78	41	37	0	0	yes	00921310 011D9140 0120E120 01A1F3F0 019784F0 0197B3A0
+00071980	EmitRetailDrawIndexIndirectStateFlush_71980	12496	R-ctx	uses renderer ctx: F-copies F1:5,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	5	0	0	9	2	0	46	F1=30 F3=16	3	1	2	0	0	yes	001AD5D0 0650A540
+00074A50	ApplyRetailRectanglePassAndDrawState	12607	R-ctx	uses renderer ctx: F-copies F1:5,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	5	0	0	9	2	0	45	F1=30 F3=15	42	20	22	0	0	yes	011D9810 011ED3A0 0134DE60 0197AB70 02003AA0 02607970
+0008DF30	RendererDrawIndexed	9711	R-ctx	uses renderer ctx: F-copies F1:3,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	3	0	0	9	2	0	32	F1=18 F3=14	18	12	6	0	0	yes	01987310 0814DAE5 084E0980 084E3BD0 089E2A50 08CF807B
+00090520	PublishTransientShaderConstantRecord	1775	R-ctx	uses renderer ctx: F-copies F1:1,F4:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	1	0	0	0	1	0	6	F1=6	144	78	63	3	0	yes	009210C0 002EC5A0 011D9810 011EC970 0134DE60 0196D630
+00090C10	UploadAndBindTransientBufferViewDcb	2575	R-ctx	uses renderer ctx: F-copies F1:1,F4:1 ctxscan(strong=True,tls=0)	grcore.context/resource	1	0	0	0	1	0	6	F1=6	36	19	16	1	0	yes	02601860 02609760 02BDA8A0 051DD760 062A1300 062A3EE0
+0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	81327	R-ctx	uses renderer ctx: F-copies F1:14,F2:2,F4:8,F5:2 ctxscan(strong=True,tls=74)	grcore.context/pass	14	0	2	37	8	2	152	F1=84 F3=47 F6=11 F7-sync-label=3 F14-segment-submit=3 F11-draw-dispatch=2 F2=2	4	0	2	2	0	yes	00309B60 003127D0 00316860 0031CB40
+000AF000	AcquireDcbCommandSegment	335	R-init	only creation/device-init/size-getter imports	grcore.context/frame	0	0	0	0	0	0	1	F12-sizegetter=1	6	5	1	0	0	yes	03DA6050
+000AF150	AcquireAcbCommandSegment	335	R-init	only creation/device-init/size-getter imports	grcore.context/sdk	0	0	0	0	0	0	1	F12-sizegetter=1	5	5	0	0	0	no	
+000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	21055	R-ctx	uses renderer ctx: F-copies F1:3,F4:2,F5:5 ctxscan(strong=True,tls=13)	grcore.context/ctx	3	0	0	0	2	5	37	REF=19 F1=18	42	21	13	8	0	yes	011E5B70 011F3EE0 011FBAB0 01200460 012031A0 021E5EE0
+000B44E0	SubmitRendererCommandSpan	2271	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=5)	grcore.context/frame	0	0	0	0	0	0	5	F14-segment-submit=5	7	6	1	0	0	yes	08BD10E0
+000B4DF0	DcbIf_PublishTransientConstantRecord	2031	R-ctx	uses renderer ctx: F-copies F1:1,F4:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	1	0	0	0	1	0	6	F1=6	3	3	0	0	1	yes	
+000B55E0	RunRetailRegularPostAdmissionOwner	13487	R-ctx	uses renderer ctx: F-copies F1:3,F2:1,F4:2,F5:14 ctxscan(strong=True,tls=6)	grcore.context/pass	3	0	1	3	2	14	24	F1=18 F3=4 F2=2	3	2	1	0	0	yes	05308C40
+000E70B0	AcbIf_PublishTransientConstantRecord	2095	R-ctx	uses renderer ctx: F-copies F1b:1,F4:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	0	1	0	0	1	0	6	F1b=6	1	0	1	0	1	yes	08210420
+000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	40815	R-ctx	uses renderer ctx: F-copies F1:6,F2:2,F4:4,F5:38 ctxscan(strong=True,tls=117)	render.post/pass	6	0	2	4	4	38	46	F1=36 F3=6 F2=4	1	1	0	0	0	no	
+000FC310	ReserveRetailTransientVertexStream	2112	R-ctx	uses renderer ctx: F-copies F1:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	1	0	0	0	0	0	6	F1=6	56	27	29	0	0	yes	011D9140 011DEBB0 011ECD00 011EEB60 0197AB70 019874A0
+001236D0	EmitRetailComputeDispatchStateFlush_1236D0	16287	R-ctx	uses renderer ctx: F-copies F1:3,F2:1,F4:2 ctxscan(strong=True,tls=14)	render.drawlist/phase job/pass	3	0	1	1	2	0	22	F1=18 F2=2 F3=1 F7-sync-label=1	0	0	0	0	0	no-callers-found	
+001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	7807	R-ctx	uses renderer ctx: F-copies F1:3,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	3	0	0	1	2	0	23	F1=18 F3=5	4	3	1	0	0	yes	062A4030
+00129840	EmitShUserDataRangeFromShadow	367	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/ctx	0	0	0	1	0	0	3	F3=2 F8-regwrite=1	8	7	1	0	0	yes	002EC680
+001299B0	EmitShUserDataInlineTail	511	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/ctx	0	0	0	0	0	0	1	REF=1	3	2	1	0	0	yes	002EC680
+00129BB0	FlushRetailPendingDrawState	6528	R-ctx	uses renderer ctx: F-copies F4:1,F5:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	1	2	18	REF=18	20	20	0	0	0	no	
+0012B530	EmitRetailDrawIndexedWithCameraStateFlush	46447	R-ctx	uses renderer ctx: F-copies F1:3,F4:2 ctxscan(strong=True,tls=61)	render.phase/pass	3	0	0	10	2	0	32	F1=18 F3=14	1	0	1	0	0	yes	08D39F90
+001399A0	DcbOutOfSpaceCallback	1407	R-ctx	uses renderer ctx: F-copies F1:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	1	0	0	0	0	0	6	F1=6	11	6	4	1	0	yes	00139910 022EDE80 085267F0 08550F60 08551530
+0013AA30	RolloverDcbCommandSegment	1551	R-ctx	uses renderer ctx: F-copies F1:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	1	0	0	0	0	0	6	F1=6	1	1	0	0	0	no	
+00147360	sub_147360	10863	R-ctx	uses renderer ctx: F-copies F1:2 ctxscan(strong=True,tls=20)	render.context/ctx	2	0	0	0	0	0	12	F1=12	2	0	2	0	0	yes	02605850 05C4D420
+0014D220	EmitRetailComputeDispatchStateFlush_14D220	25919	R-ctx	uses renderer ctx: F-copies F1:3,F2:1,F4:2,F5:53 ctxscan(strong=True,tls=97)	render.particles(weatherparticle)/ctx	3	0	1	0	2	53	20	F1=18 F2=2	1	0	1	0	0	yes	01202680
+001537B0	WriteComputeScalarArguments	527	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F8-regwrite=1	62	49	10	3	0	yes	001FCD50 00153760 001539C0 028A9160 06413A30 06413F30
+001945B0	MaterializeColorTargetClear	5423	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.state/resource	0	0	0	0	0	0	3	F8-regwrite=2 F11-draw-dispatch=1	2	2	0	0	0	no	
+00219990	sub_219990	367	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=3)		0	0	0	0	0	2	0		2	2	0	0	0	no	
+00219B00	sub_219B00	623	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=5)		0	0	0	0	0	3	0		1	0	1	0	0	yes	06F684C0
+0021ECF0	sub_21ECF0	463	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=3)		0	0	0	0	0	3	0		3	3	0	0	0	no	
+002255E0	sub_2255E0	463	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		2	1	1	0	0	yes	02609760
+00226E30	RetailGfxContextDispatch	447	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F11-draw-dispatch=1	0	0	0	0	1	yes	
+002273D0	sub_2273D0	1215	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=1)		0	0	0	0	0	11	0		1	1	0	0	0	no	
+00227890	sub_227890	511	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=1)		0	0	0	0	0	5	0		2	1	1	0	0	yes	0644C9C0
+00227A90	sub_227A90	207	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+00227B60	sub_227B60	495	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		3	3	0	0	0	no	
+00227D50	sub_227D50	1439	R-ctx	uses renderer ctx: F-copies F5:16 ctxscan(strong=True,tls=1)		0	0	0	0	0	16	0		1	1	0	0	0	no	
+002282F0	sub_2282F0	927	R-ctx	uses renderer ctx: F-copies F5:10 ctxscan(strong=True,tls=1)		0	0	0	0	0	10	0		1	1	0	0	0	no	
+00228690	sub_228690	239	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=0)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+00228780	sub_228780	1311	R-ctx	uses renderer ctx: F-copies F5:16 ctxscan(strong=True,tls=1)		0	0	0	0	0	16	0		1	1	0	0	0	no	
+00228CA0	sub_228CA0	463	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=0)		0	0	0	0	0	5	0		1	1	0	0	0	no	
+00228E70	sub_228E70	607	R-ctx	uses renderer ctx: F-copies F5:7 ctxscan(strong=True,tls=1)		0	0	0	0	0	7	0		1	1	0	0	0	no	
+002290D0	sub_2290D0	511	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=0)		0	0	0	0	0	6	0		1	0	1	0	0	yes	064252B0
+002292D0	sub_2292D0	1775	R-ctx	uses renderer ctx: F-copies F5:17 ctxscan(strong=True,tls=1)		0	0	0	0	0	17	0		3	3	0	0	0	no	
+002299C0	sub_2299C0	703	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=1)		0	0	0	0	0	4	0		3	3	0	0	0	no	
+0022AA90	InterpretRendererCommandSpanBody	66927	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+0023B280	sub_23B280	927	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=7)		0	0	0	0	0	6	0		3	3	0	0	0	no	
+0023C100	sub_23C100	607	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=6)		0	0	0	0	0	5	0		1	1	0	0	0	no	
+0023F5A0	sub_23F5A0	431	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=2)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+00253390	FlushScheduledComputeDeferredRecords_Acb	2207	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/ctx	0	0	0	0	0	0	2	F7-sync-label=2	9	2	6	1	0	yes	00252080 00265A60 00265D70 00267450 021622F0 0249FFB0
+002546C0	CommandBufferOverflowDefaultCallback	31	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/ctx	0	0	0	0	0	0	1	F17-other=1	6	6	0	0	0	no	
+002546E0	FinalizeRendererContextPendingWork	5600	R-ctx	uses renderer ctx: F-copies F1:1 ctxscan(strong=True,tls=0)	grcore.context/frame	1	0	0	0	0	0	8	F6=4 F7-sync-label=3 F1=1	4	3	1	0	0	yes	08BD10E0
+00255F60	sub_255F60	527	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=0)		0	0	0	0	0	6	0		1	0	1	0	0	yes	064252B0
+00256170	sub_256170	1279	R-ctx	uses renderer ctx: F-copies F5:16 ctxscan(strong=True,tls=1)		0	0	0	0	0	16	0		1	1	0	0	0	no	
+00257270	sub_257270	7615	R-ctx	uses renderer ctx: F-copies F1:1,F5:2 ctxscan(strong=True,tls=2)	grcore.context/pass	1	0	0	0	0	2	6	F1=6	0	0	0	0	2	yes	
+00259DA0	FlushDeferredOpsAndSignalTicketLabel	847	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/frame	0	0	0	0	0	0	1	F7-sync-label=1	8	7	1	0	0	yes	08210420
+0025B260	sub_25B260	7712	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	grcore.context/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+00265880	sub_265880	479	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=5)		0	0	0	0	0	4	0		1	1	0	0	0	no	
+00265CF0	EmitScheduledComputeJobWait_Acb	127	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	2	yes	
+00267740	sub_267740	2687	R-ctx	uses renderer ctx: F-copies F5:8 ctxscan(strong=True,tls=15)		0	0	0	0	0	8	0		3	1	2	0	0	yes	05308C40 06F684C0
+0026A4F0	sub_26A4F0	367	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+0026A660	RecordHairKeyBankUpload	319	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=0)		0	0	0	0	0	2	0		1	0	1	0	0	yes	06F684C0
+0026A7A0	sub_26A7A0	351	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		6	5	1	0	0	yes	011ECD00
+0026A900	RendererCopyRegion	6431	R-ctx	uses renderer ctx: F-copies F4:1,F5:2 ctxscan(strong=True,tls=0)	grcore.context/resource	0	0	0	0	1	2	12	F8-regwrite=7 F11-draw-dispatch=4 F7-sync-label=1	40	31	9	0	0	yes	02547DA0 063D2850 06526271 062EAE60 062F6D30 06304050
+002C73E0	sub_2C73E0	415	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	1	0	0	3	F3=3	2	1	1	0	0	yes	001AD5D0
+002D7A50	sub_2D7A50	22559	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=22)	grcore.context/pass	0	0	0	0	0	0	6	F8-regwrite=6	8	1	3	4	0	yes	0031E420 00324390 0032ACB0 03236FD0 06345080 063A78FD
+002DD270	sub_2DD270	11919	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=39)	grcore.context/pass	0	0	0	2	0	2	8	F3=4 F8-regwrite=3 F11-draw-dispatch=1	2	2	0	0	0	no	
+002E08E0	sub_2E08E0	1616	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	REF=1	4	4	0	0	0	no	
+002E2040	RunRetailPassDrawIndirectAndDispatch_2E2040	25679	R-ctx	uses renderer ctx: F-copies F1:3,F2:1,F4:2,F5:2 ctxscan(strong=True,tls=51)	grcore.context/pass	3	0	1	13	2	2	35	F1=18 F3=15 F2=2	4	2	1	1	0	yes	002E0F30 085038C0
+002E88C0	ProcessDrawableModelVirtualOperation	10175	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=14)	grcore.context/pass	0	0	0	0	0	0	2	F8-regwrite=2	6	0	5	1	4	yes	02605850 05C4E501 06345080 06354370 0636E880 063A78FD
+002EBB00	sub_2EBB00	2719	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	2	F8-regwrite=2	12	3	9	0	0	yes	001AD5D0 002E8490 035BAF40 063487D0 0638F950 084E1C10
+002F0E30	sub_2F0E30	4751	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=17)	grcore.context/pass	0	0	0	0	0	0	4	F8-regwrite=4	0	0	0	0	1	yes	
+002F7270	CloseAndSubmitRetailTlsSharedBatch	10752	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=6)	grcore.context/frame	0	0	0	0	0	0	13	F6=10 F7-sync-label=3	9	6	3	0	0	yes	002F2AC0 002F4EF0 084E1320
+002F9C70	sub_2F9C70	7567	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=28)	grcore.context/pass	0	0	0	1	0	1	2	F3=2	1	0	1	0	0	yes	05C84440
+002FBCF0	sub_2FBCF0	1487	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=3)	grcore.context/ctx	0	0	0	1	0	1	2	F3=2	7	3	4	0	0	yes	035BB230 084E0980 084E0CC0 084E1F44
+002FC2C0	sub_2FC2C0	8511	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=17)	grcore.context/pass	0	0	0	0	0	0	2	F8-regwrite=2	1	0	0	1	0	yes	063BFBD0
+002FE400	ProcessRetailMeshVisibilityIndirectByPhase	7151	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=28)	render.scene/pass	0	0	0	1	0	1	2	F3=2	3	1	1	1	0	yes	063487D0 06391AC0
+00300190	EmitRetailInstancedIndexedDraw	495	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	1	0	0	3	F3=3	16	5	11	0	0	yes	001AD5D0 035BB230 06464050 063C771A 06424640 062FCD80
+00301320	RunRetailPassDrawIndirectAndDispatch_301320	33855	R-ctx	uses renderer ctx: F-copies F1:3,F2:1,F4:2,F5:2 ctxscan(strong=True,tls=64)	grcore.context/pass	3	0	1	17	2	2	40	F3=20 F1=18 F11-draw-dispatch=1 F2=1	3	0	2	1	0	yes	00309B60 00312650 00316860
+00312A10	PrepareGeometryMeshletDispatch	3855	R-ctx	uses renderer ctx: F-copies F5:7 ctxscan(strong=True,tls=25)		0	0	0	0	0	7	0		5	0	2	3	0	yes	00309B60 00312650 003127D0 00316860 0031CB40
+00313920	DrawModelGeometryRanges	11487	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=31)	grcore.context/pass	0	0	0	1	0	1	4	F8-regwrite=2 F3=2	3	0	1	2	0	yes	00309B60 003292E0 08502F30
+0032AF00	sub_32AF00	22351	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=19)		0	0	0	0	0	2	0		0	0	0	0	10	yes	
+003E85D0	sub_3E85D0	18287	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=36)		0	0	0	0	0	2	0		2	0	1	1	1	yes	003E81B0 012039F0
+003EDA30	PublishTransientShaderConstantRecordAcb	1663	R-ctx	uses renderer ctx: F-copies F1b:1,F4:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	0	1	0	0	1	0	6	F1b=6	2	1	1	0	0	yes	003ED480
+00820AE0	sub_820AE0	17359	R-ctx	uses renderer ctx: F-copies F1b:1,F4:1 ctxscan(strong=True,tls=7)	grcore.context/pass	0	1	0	0	1	0	6	F1b=6	3	1	1	1	0	yes	0820E130 08210420
+00855100	SetAcbShUserDataRangeShadowed	527	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F8-regwrite=1	4	2	0	2	0	yes	008550A0 008550F0
+0091B310	sub_91B310	6543	R-ctx	uses renderer ctx: F-copies F5:27 ctxscan(strong=True,tls=8)		0	0	0	0	0	27	0		1	1	0	0	0	no	
+0091CF40	sub_91CF40	1471	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=4)		0	0	0	0	0	1	0		13	11	2	0	0	yes	0091CCA0 062F6D30
+0091DCB0	sub_91DCB0	863	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		10	1	6	3	0	yes	0092AC80 01888DB0 02077E80 023FD850 0648E8A0 064910D0
+0091F4A0	BillboardDepthRenderPhase_Job72	5855	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=43)	render.drawlist/phase job/pass	0	0	0	0	0	5	0		0	0	0	0	0	no-callers-found	
+00920B80	RecordScheduledItemComputeDispatch	287	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F11-draw-dispatch=1	120	86	34	0	0	yes	001FCD50 002272E0 019784F0 028A9160 0629F530 062A7CD0
+00920E20	sub_920E20	671	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	2	F8-regwrite=2	44	30	14	0	0	yes	009210C0 009214C0 002E0580 00300380 0134DE60 02607970
+00921860	RecordRetailSrPrepassCompute	9295	R-ctx	uses renderer ctx: F-copies F5:29 ctxscan(strong=True,tls=4)	render.rt/pass	0	0	0	0	0	29	2	F7-sync-label=2	3	3	0	0	0	no	
+00923CB0	DcbDispatchIndirectWithStateFlush	287	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	1	0	0	2	F3=2	44	34	10	0	0	yes	062A7AD0 062A9C40 062D27D4 062D30A0 0643D350 06332F60
+00929050	sub_929050	911	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		22	2	19	1	0	yes	0091E010 009296F0 0092AC80 0092B210 0092B890 0092C0E0
+0092A540	sub_92A540	1087	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		13	0	10	3	0	yes	009296F0 0092A480 0092AC80 01888DB0 01CD5860 02077E80
+0092EC40	sub_92EC40	2975	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=7)		0	0	0	0	0	2	0		7	5	2	0	0	yes	003ED480 06336160
+00932D30	sub_932D30	1119	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		3	2	1	0	0	yes	028AC9A0
+00B6B620	sub_B6B620	28335	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		2	2	0	0	1	yes	
+00B724D0	sub_B724D0	17343	R-ctx	uses renderer ctx: F-copies F1b:1,F4:1 ctxscan(strong=True,tls=18)	grcore.context/pass	0	1	0	1	1	0	8	F1b=6 F3=1 F11-draw-dispatch=1	1	1	0	0	0	no	
+00B76890	RetailAcbCondExecHelper_B76890	4831	R-ctx	uses renderer ctx: F-copies F1b:1,F4:2 ctxscan(strong=True,tls=0)	grcore.context/ctx	0	1	0	3	2	0	10	F1b=6 F3=4	9	9	0	0	0	no	
+00B77B70	sub_B77B70	25263	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=0)		0	0	0	0	0	2	0		2	2	0	0	1	yes	
+00B7DE20	sub_B7DE20	31295	R-ctx	uses renderer ctx: F-copies F1b:2,F4:1 ctxscan(strong=True,tls=28)	render.particles/pass	0	2	0	0	1	0	14	F1b=12 F11-draw-dispatch=2	1	0	1	0	0	yes	08210420
+00BD5FD0	sub_BD5FD0	19759	R-ctx	uses renderer ctx: F-copies F1b:1,F4:1 ctxscan(strong=True,tls=12)	grcore.context/pass	0	1	0	0	1	0	6	F1b=6	1	0	1	0	1	yes	00BD2D00
+010D8140	sub_10D8140	207	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		3	2	0	1	0	yes	010D8130
+0113C130	RenderRetailRegularCallback	6991	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=24)	render.ui/frame	0	0	0	0	0	2	0		1	0	0	1	0	yes	0113C110
+011DB0C0	BillboardDepthRenderPhase_Job81	12239	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=73)	render.drawlist/phase job/pass	0	0	0	0	0	3	0		0	0	0	0	0	no-callers-found	
+011DE920	sub_11DE920	655	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=7)		0	0	0	0	0	6	0		1	1	0	0	0	no	
+011E1150	sub_11E1150	7407	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=20)	unknown-renderer/pass	0	0	0	0	0	3	6	F6=6	19	15	4	0	0	yes	012031A0 01203BA0 01205290 026A4070
+011E9820	BillboardDepthRenderPhase_Job79	2383	R-ctx	uses renderer ctx: F-copies F5:9 ctxscan(strong=True,tls=12)	render.drawlist/phase job/pass	0	0	0	0	0	9	0		0	0	0	0	0	no-callers-found	
+011EA170	sub_11EA170	303	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		2	2	0	0	0	no	
+011EA2A0	sub_11EA2A0	975	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		2	1	1	0	0	yes	06459850
+011EC1B0	sub_11EC1B0	687	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+011EC600	sub_11EC600	879	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=2)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+011ED730	RenderPhaseType7_ExecuteJob	3487	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=9)	render.drawlist/phase job/pass	0	0	0	0	0	1	0		0	0	0	0	0	no-callers-found	
+011EEE70	RenderPhaseType22_ExecuteJob	9471	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=55)	unknown-renderer/pass	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+011F1A40	sub_11F1A40	4239	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=11)	unknown-renderer/ctx	0	0	0	0	0	0	2	F8-regwrite=2	6	4	2	0	0	yes	021E5EE0 0646E570
+011F2AD0	sub_11F2AD0	1887	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=8)		0	0	0	0	0	2	0		1	0	1	0	0	yes	011F3EE0
+011F3230	DcbWaitFrameEpochAndTicket	543	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	unknown-renderer/ctx	0	0	0	0	0	0	1	F7-sync-label=1	17	10	7	0	0	yes	011D8740 011E2EE0 06456190 06472930 06476396 0820EBCF
+011F3450	ShadowPhaseCompositeJob	1279	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=12)	render.drawlist/phase job/pass	0	0	0	0	0	6	0		0	0	0	0	0	no-callers-found	
+011F4AD0	sub_11F4AD0	527	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		1	0	1	0	0	yes	011F4CE0
+011F5120	SwitchRetailLegacyCommandRange	1535	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	unknown-renderer/frame	0	0	0	0	0	0	5	F6=5	51	31	20	0	0	yes	011D8740 011D89B0 011E5B70 011E6B30 011F3EE0 011F4CE0
+011F5720	DispatchRetailSecondaryFrameCompanionWork	1040	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=2)	render.drawlist/phase job/pass	0	0	0	0	0	2	0		0	0	0	0	0	no-callers-found	
+011F5B30	RunRetailSecondaryTemporalReconstruction	879	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=6)	render.drawlist/phase job/pass	0	0	0	0	0	2	0		0	0	0	0	0	no-callers-found	
+011F5EA0	CopyRegionRenderPhase_ExecuteJob	431	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=3)		0	0	0	0	0	2	0		0	0	0	0	0	no-callers-found	
+011F7180	RolloverRendererCommandContext	2735	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	unknown-renderer/frame	0	0	0	0	0	0	8	REF=8	440	193	244	3	0	yes	003C10B0 001A8C70 001AD5D0 0091E060 0091E330 0091E8E0
+011F7C30	RenderPhaseType6_ExecuteJob	2367	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=2)	render.drawlist/phase job/pass	0	0	0	0	0	2	0		0	0	0	0	0	no-callers-found	
+011F9BC0	sub_11F9BC0	847	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=4)		0	0	0	0	0	2	0		4	1	3	0	0	yes	011F6070 011F8700 06454CF0
+011F9F10	sub_11F9F10	7072	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=44)	unknown-renderer/pass	0	0	0	0	0	1	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+011FC350	sub_11FC350	1616	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=12)	render.drawlist/phase job/pass	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+011FC9A0	sub_11FC9A0	335	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		6	4	2	0	0	yes	062CA910 0633B760
+011FCAF0	sub_11FCAF0	2255	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=18)	render.drawlist/phase job/pass	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+011FD3C0	sub_11FD3C0	1615	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=12)	render.drawlist/phase job/pass	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+011FDA10	sub_11FDA10	1759	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=12)	render.drawlist/phase job/pass	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+011FE0F0	BeginRetailVisibilityPhaseTwo	304	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		16	8	3	5	0	yes	012031A0 026A4470 06454F20 06455190 064553FE 06455680
+011FE4A0	sub_11FE4A0	1647	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=12)	render.drawlist/phase job/pass	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+011FEE30	sub_11FEE30	2031	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=17)		0	0	0	0	0	1	0		4	4	0	0	0	no	
+01200FF0	sub_1200FF0	1615	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=12)	render.drawlist/phase job/pass	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+01201E90	sub_1201E90	2031	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=13)	render.drawlist/phase job/pass	0	0	0	0	0	1	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+012059F0	sub_12059F0	7903	R-ctx	uses renderer ctx: F-copies F5:8 ctxscan(strong=True,tls=28)	render.drawlist/phase job/pass	0	0	0	0	0	8	1	F7-sync-label=1	0	0	0	0	0	no-callers-found	
+01207AB0	UploadRetailRotatingFrameConstantRows	1503	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		7	2	5	0	0	yes	01140C00 01208090 01209E40 0120ACB0 0249F9E0
+0120B340	RenderPhaseType14_ExecuteJob	11744	R-ctx	uses renderer ctx: F-copies F5:15 ctxscan(strong=True,tls=65)	render.drawlist/phase job/pass	0	0	0	0	0	15	0		0	0	0	0	0	no-callers-found	
+0120F290	sub_120F290	3247	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=14)		0	0	0	0	0	3	0		1	1	0	0	0	no	
+0120FF40	sub_120FF40	2751	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=11)		0	0	0	0	0	6	0		1	1	0	0	0	no	
+012DDEE0	sub_12DDEE0	1471	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=8)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+012DE4A0	BindClassedDictionaryTextureBacking	255	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		3	2	1	0	0	yes	012DE6D0
+012DE5A0	sub_12DE5A0	303	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		2	2	0	0	0	no	
+01315AA0	SubmitAndRolloverRendererCommandSpanAlt	5199	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	unknown-renderer/frame	0	0	0	0	0	0	9	F6=7 F7-sync-label=2	6	3	3	0	0	yes	012031A0 026A4470 08217F40
+01316EF0	SubmitAcbSpanAndReserveTicket	1775	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	unknown-renderer/frame	0	0	0	0	0	0	3	F14-segment-submit=2 F7-sync-label=1	52	21	31	0	0	yes	00925FE0 00930790 003ECD40 00B85860 00226090 00226C60
+013175E0	sub_13175E0	1439	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=7)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+01317B80	RasterizeAndReduceQueuedColorPickerRequests	5424	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=24)	render.drawlist/phase job/pass	0	0	0	0	0	4	0		0	0	0	0	0	no-callers-found	
+013190B0	sub_13190B0	255	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		2	2	0	0	0	no	
+01319F00	RecordDoubleBufferedAggregateComputeBatch	5967	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=32)		0	0	0	0	0	6	0		3	1	2	0	0	yes	00300380 011F8700
+0131B650	sub_131B650	18143	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=43)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+0131FD30	sub_131FD30	91551	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=240)		0	0	0	0	0	5	0		1	0	1	0	0	yes	06F684C0
+013397C0	sub_13397C0	4991	R-ctx	uses renderer ctx: F-copies F5:10 ctxscan(strong=True,tls=5)		0	0	0	0	0	10	0		1	1	0	0	0	no	
+0133D0E0	sub_133D0E0	335	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+013444E0	sub_13444E0	4863	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=1)		0	0	0	0	0	6	0		2	1	1	0	0	yes	01343610
+0134A7D0	WaterSurfaceDetailDrawPass	4015	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=3)		0	0	0	0	0	4	0		1	1	0	0	0	no	
+0134ECF0	sub_134ECF0	671	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=6)		0	0	0	0	0	4	0		1	1	0	0	0	no	
+0134EF90	RenderBillboardBatchesFrameJob	10543	R-ctx	uses renderer ctx: F-copies F5:10 ctxscan(strong=True,tls=55)	render.drawlist/phase job/pass	0	0	0	0	0	10	0		0	0	0	0	0	no-callers-found	
+01351EC0	sub_1351EC0	1919	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	unknown-renderer/ctx	0	0	0	0	0	0	2	F8-regwrite=2	4	3	0	1	0	yes	089E2F10
+01352640	sub_1352640	3151	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=1)		0	0	0	0	0	11	0		3	3	0	0	0	no	
+013541B0	sub_13541B0	9391	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=12)		0	0	0	0	0	1	0		2	2	0	0	0	no	
+0135EBB0	DcbIf_PublishTransientBufferView	2175	R-ctx	uses renderer ctx: F-copies F1:1,F4:1 ctxscan(strong=True,tls=0)	unknown-renderer/resource	1	0	0	0	1	0	6	F1=6	0	0	0	0	1	yes	
+0135F430	AcbIf_PublishTransientBufferView	2351	R-ctx	uses renderer ctx: F-copies F1b:1,F4:1 ctxscan(strong=True,tls=0)	unknown-renderer/resource	0	1	0	0	1	0	6	F1b=6	0	0	0	0	1	yes	
+01361760	RenderPhaseType44_ExecuteJob	11455	R-ctx	uses renderer ctx: F-copies F5:14 ctxscan(strong=True,tls=72)	render.drawlist/phase job/pass	0	0	0	0	0	14	0		0	0	0	0	0	no-callers-found	
+01367FE0	sub_1367FE0	52896	R-ctx	uses renderer ctx: F-copies F5:72 ctxscan(strong=True,tls=315)		0	0	0	0	0	72	0		1	0	0	1	0	yes	01367ED0
+01374F10	UploadAndBindTransientTypedBufferViewAcb	2095	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	unknown-renderer/resource	0	0	0	0	0	0	6	F6=6	4	0	4	0	0	yes	01374E80 0854FC40 0854FCD0 0854FF50
+016707F0	PatchLargeDrawSpanConditionalFlow	7567	R-ctx	uses renderer ctx: F-copies F1:1,F5:2 ctxscan(strong=True,tls=2)	grcore.context/ctx	1	0	0	0	0	2	6	F1=6	3	0	0	3	0	yes	01670790 016707C0 063DFAD0
+018E4F80	CompositeRetailOrderedUiHdrOutput	4719	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=31)		0	0	0	0	0	3	0		2	0	1	1	0	yes	018E4600 031B6BA0
+0195C5F0	WaterWmgOrthographicSetup	2847	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=7)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+0195D300	ComputeLaneSetFourShaderUserWords	319	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.scene/ctx	0	0	0	0	0	0	1	F8-regwrite=1	0	0	0	0	1	yes	
+0195D440	RetailGfxContextWrapper_SetShUserData4_Graphics	335	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.scene/ctx	0	0	0	0	0	0	1	F8-regwrite=1	0	0	0	0	1	yes	
+01972560	sub_1972560	20383	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=11)		0	0	0	0	0	6	0		1	1	0	0	0	no	
+01984EA0	PrepareDeferredLightingContextWork	511	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.phase/ctx	0	0	0	0	0	0	2	F7-sync-label=1 F8-regwrite=1	2	2	0	0	0	no	
+019850A0	RunDeferredLightingFramePass	8815	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=18)	render.phase/pass	0	0	0	0	0	2	3	F7-sync-label=2 F8-regwrite=1	1	1	0	0	0	no	
+01988680	SetupInitialFrameTargets	847	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=5)	render.phase/frame	0	0	0	0	0	2	3	F7-sync-label=2 F8-regwrite=1	1	1	0	0	2	yes	
+019889D0	BeginRendererFrameRecording	2991	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=5)	render.phase/frame	0	0	0	0	0	0	3	F7-sync-label=2 F6=1	2	1	1	0	0	yes	08BD10E0
+01989580	PrepareSelectedRenderTargets	13391	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=0)	grcore.state/ctx	0	0	0	0	0	2	2	F7-sync-label=2	62	38	24	0	0	yes	011D8740 011E5B70 011EB170 011EC460 011F3EE0 01361680
+0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	10255	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=103)	render.drawlist/phase job/pass	0	0	0	0	0	1	0		0	0	0	0	0	no-callers-found	
+01A1AFD0	MaterializeRetailScaleformTextureBacking	1455	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=1)	render.ui/resource	0	0	0	0	0	0	1	F7-sync-label=1	3	1	0	2	1	yes	01A1AB30 01A1AE40
+01A1D7F0	FinishRetailFrameEnd	1375	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=5)	render.present/frame	0	0	0	0	0	0	3	F7-sync-label=2 F8-regwrite=1	3	1	2	0	2	yes	01A1E520 06F64750
+01A1FFA0	DrawRetailUiPreparedPrimitiveBatches	11647	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.ui/pass	0	0	0	0	0	0	2	F8-regwrite=2	7	0	0	7	2	yes	005126D0 00513D50 01A1FDF0 08ED7750 08ED7980 08ED7B90
+01A22D20	BindRetailScaleformTexturePlanes	1503	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=3)	render.ui/resource	0	0	0	0	0	1	0		15	1	5	9	1	yes	01A1F850 01A1FA70 08CF5410 08CF5660 08CF5790 08CF5B90
+01FED3A0	RecordExposureAdaptationCompute	3631	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=5)	render.post/pass	0	0	0	0	0	2	0		2	2	0	0	0	no	
+01FEE1D0	sub_1FEE1D0	1712	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+02080EC0	sub_2080EC0	4031	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=26)		0	0	0	0	0	1	0		4	0	0	4	0	yes	0093C170 02080E80 02080EA0 064910A0
+02083D80	sub_2083D80	2431	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=5)	render.drawlist/phase job/pass	0	0	0	0	0	0	2	F7-sync-label=2	0	0	0	0	0	no-callers-found	
+021E4BC0	sub_21E4BC0	2735	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=9)		0	0	0	0	0	3	0		1	0	0	1	0	yes	011F9700
+022ED9F0	BindRetailRenderTargetBacking	415	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		3	0	1	2	1	yes	0050C0F0 00510D00 02588A20
+022EDB90	ClearRetailBoundRenderTargets	751	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=0)		0	0	0	0	0	2	0		16	7	9	0	0	yes	02D20AC0 051E2440 05308C40 05309A50 06459850 064AF490
+024451E0	sub_24451E0	2351	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		1	0	0	1	0	yes	024451D0
+02495790	ShallowWaterV39V44DrawPass	16847	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=26)	render.water/pass	0	0	0	0	0	6	0		1	1	0	0	0	no	
+02499A20	sub_2499A20	3103	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		3	1	1	1	0	yes	064A6FF0 06F684C0
+0249A640	RenderPhaseType17_ExecuteJob	9839	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=40)	render.water/pass	0	0	0	0	0	2	2	F7-sync-label=2	0	0	0	0	0	no-callers-found	
+0249FEF0	AcbIf_ReleaseFrameEpochLabel	191	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	2	yes	
+024A0070	RunScheduledComputeItemJob	943	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.scene/pass	0	0	0	0	0	0	2	F7-sync-label=2	0	0	0	0	0	no-callers-found	
+024A0420	BuildScheduledComputeItemBatches	13519	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=6)	render.scene / render.drawlist/pass	0	0	0	0	0	3	2	F11-draw-dispatch=2	1	1	0	0	0	no	
+025E9DE0	sub_25E9DE0	4143	R-ctx	uses renderer ctx: F-copies F5:14 ctxscan(strong=True,tls=3)		0	0	0	0	0	14	0		12	7	5	0	0	yes	00925FE0 023FD850 062DC700 0648E920 0648FED2
+026002B0	sub_26002B0	719	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+026044D0	sub_26044D0	1920	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		8	2	5	1	0	yes	003324B0 018E93A0 02605850 028AC9A0 05C4D420 063487D0
+0260DB10	sub_260DB10	2815	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=4)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+026116C0	sub_26116C0	671	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=0)		0	0	0	0	0	4	0		1	1	0	0	0	no	
+0286E940	RecordPsrAcbBuildAndRefitBatch	8703	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context / render.rt/pass	0	0	0	0	0	0	43	F8-regwrite=29 F7-sync-label=8 F11-draw-dispatch=6	1	0	1	0	0	yes	0286E8C0
+028710B0	DrainRetailPostfxSplineBakeRequests	1887	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		2	2	0	0	0	no	
+02AB5370	sub_2AB5370	3087	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=4)		0	0	0	0	0	3	0		2	1	1	0	0	yes	06459850
+02ADE720	CopyShadowCacheTargetDepth	6767	R-ctx	uses renderer ctx: F-copies F5:7 ctxscan(strong=True,tls=4)	render.shadow/pass	0	0	0	0	0	7	0		2	0	1	1	0	yes	011F8700 011F9700
+02AE2CD0	sub_2AE2CD0	3231	R-ctx	uses renderer ctx: F-copies F5:7 ctxscan(strong=True,tls=16)		0	0	0	0	0	7	0		1	1	0	0	0	no	
+02B1B870	sub_2B1B870	3439	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=31)		0	0	0	0	0	5	0		1	1	0	0	0	no	
+02B90380	FinalizePsrAcbBuildHeaders	7567	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context / render.rt/pass	0	0	0	0	0	0	76	F8-regwrite=41 F7-sync-label=22 F11-draw-dispatch=13	1	0	0	1	0	yes	02B90360
+02BB3BA0	ProcessRetailDecorationSceneLists	16591	R-ctx	uses renderer ctx: F-copies F5:16 ctxscan(strong=True,tls=26)	render.ui/pass	0	0	0	0	0	16	1	F7-sync-label=1	3	1	1	1	0	yes	02BB3B70 05308C40
+02D3BE40	sub_2D3BE40	6175	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=41)		0	0	0	0	0	3	0		1	1	0	0	0	no	
+02D47B30	sub_2D47B30	1663	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=1)		0	0	0	0	0	4	0		4	4	0	0	0	no	
+02D73FC0	sub_2D73FC0	13408	R-ctx	uses renderer ctx: F-copies F5:22 ctxscan(strong=True,tls=24)	render.drawlist/phase job/pass	0	0	0	0	0	22	1	F7-sync-label=1	1	0	0	1	0	yes	02D73FB0
+02DA4F70	sub_2DA4F70	13711	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=87)	render.drawlist/phase job/pass	0	0	0	0	0	3	1	F7-sync-label=1	1	0	0	1	0	yes	02DA4F60
+02DA9560	sub_2DA9560	6911	R-ctx	uses renderer ctx: F-copies F5:9 ctxscan(strong=True,tls=13)		0	0	0	0	0	9	0		1	1	0	0	0	no	
+02E33470	sub_2E33470	15679	R-ctx	uses renderer ctx: F-copies F1:3,F2:1,F4:2,F5:6 ctxscan(strong=True,tls=52)	render.drawlist/phase job/pass	3	0	1	2	2	6	23	F1=18 F3=3 F2=2	1	0	0	1	0	yes	02E33460
+02E39BA0	sub_2E39BA0	5455	R-ctx	uses renderer ctx: F-copies F5:13 ctxscan(strong=True,tls=8)		0	0	0	0	0	13	0		1	1	0	0	0	no	
+02E51B10	RenderPhaseType13_ParticleJob	16159	R-ctx	uses renderer ctx: F-copies F5:26 ctxscan(strong=True,tls=83)	render.drawlist/phase job/pass	0	0	0	0	0	26	0		1	0	0	1	0	yes	02E51B00
+02F44F20	sub_2F44F20	4847	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=28)		0	0	0	0	0	3	0		2	2	0	0	0	no	
+02F46AF0	sub_2F46AF0	847	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=1)		0	0	0	0	0	5	0		2	2	0	0	0	no	
+02F5F0C0	CompositeRetailSelectedColorIntoOutput	2751	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=14)	render.scene/pass	0	0	0	0	0	2	0		4	2	2	0	0	yes	018E4600 05308C40
+02F902E0	sub_2F902E0	7568	R-ctx	uses renderer ctx: F-copies F5:34 ctxscan(strong=True,tls=1)		0	0	0	0	0	34	0		1	1	0	0	0	no	
+02F921C0	RenderProjDecalVbuffer_Candidate	11071	R-ctx	uses renderer ctx: F-copies F5:30 ctxscan(strong=True,tls=93)		0	0	0	0	0	30	0		1	1	0	0	0	no	
+03073BE0	sub_3073BE0	12991	R-ctx	uses renderer ctx: F-copies F5:19 ctxscan(strong=True,tls=41)		0	0	0	0	0	19	0		1	1	0	0	0	no	
+030F2970	sub_30F2970	14511	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=3)	grcore.context/pass	0	0	0	0	0	0	4	F7-sync-label=4	1	1	0	0	0	no	
+03141710	sub_3141710	7359	R-ctx	uses renderer ctx: F-copies F5:13 ctxscan(strong=True,tls=2)		0	0	0	0	0	13	0		2	1	1	0	0	yes	06459850
+0315CB80	sub_315CB80	31279	R-ctx	uses renderer ctx: F-copies F5:39 ctxscan(strong=True,tls=80)	render.sky(mislabeled: lighting+weathering)/pass	0	0	0	0	0	39	7	F7-sync-label=6 F11-draw-dispatch=1	1	0	0	1	0	yes	0315CB70
+03180380	ProcessDecalHitDetectionPass_Candidate	31855	R-ctx	uses renderer ctx: F-copies F5:43 ctxscan(strong=True,tls=86)	render.drawlist/phase job/pass	0	0	0	0	0	43	3	F7-sync-label=3	1	0	0	1	0	yes	03180370
+0318C870	RunInitialFrameSetup	4447	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=7)	render.phase/frame	0	0	0	0	0	1	2	F7-sync-label=2	5	1	4	0	0	yes	05308C40 05309A50 06F64750 06F684C0
+031D86A0	sub_31D86A0	10735	R-ctx	uses renderer ctx: F-copies F5:22 ctxscan(strong=True,tls=90)		0	0	0	0	0	22	0		2	2	0	0	0	no	
+031DD2E0	DispatchToolkitComputeWithBufferView	2479	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/sdk	0	0	0	0	0	0	15	F10-toolkit-use=15	5	3	0	2	0	yes	02CF6030 08F26510
+0322A1F0	sub_322A1F0	17711	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=94)		0	0	0	0	0	4	0		1	1	0	0	0	no	
+032325E0	RunRetailRendererFrameWithRtUpdate	17823	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=3)	render.scene/pass	0	0	0	0	0	11	3	F7-sync-label=3	1	0	1	0	0	yes	011E6B30
+03256CB0	sub_3256CB0	39215	R-ctx	uses renderer ctx: F-copies F5:54 ctxscan(strong=True,tls=204)	render.post/pass	0	0	0	0	0	54	2	F7-sync-label=2	1	0	0	1	0	yes	03256CA0
+0354A0F0	UpdateTerrainVirtualTextureState	21455	R-ctx	uses renderer ctx: F-copies F5:39 ctxscan(strong=True,tls=90)		0	0	0	0	0	39	0		1	0	1	0	0	yes	011F5060
+035AAAC0	SelectRetailImRectangleFallback	26447	R-ctx	uses renderer ctx: F-copies F5:8 ctxscan(strong=True,tls=131)		0	0	0	0	0	8	0		1	0	1	0	0	yes	011F4CE0
+0369E590	MainViewRenderPhase_ExecuteJob	139215	R-ctx	uses renderer ctx: F-copies F5:354 ctxscan(strong=True,tls=424)	render.scene/pass	0	0	0	0	0	354	31	F7-sync-label=28 F8-regwrite=3	1	0	0	1	0	yes	0369E580
+03745390	RunTerrainWarmup	2383	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=21)		0	0	0	0	0	11	0		1	1	0	0	0	no	
+03745CE0	RunTextureCompressionMipComputeJob	1615	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=1)		0	0	0	0	0	3	0		3	3	0	0	0	no	
+03837D00	RenderFrameWithTemporalReconstruction	138639	R-ctx	uses renderer ctx: F-copies F5:159 ctxscan(strong=True,tls=507)	render.post/pass	0	0	0	0	0	159	7	F7-sync-label=7	3	3	0	0	0	no	
+0387B340	sub_387B340	847	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=5)		0	0	0	0	0	1	0		0	0	0	0	0	no-callers-found	
+03E47C10	CacheDcbEventPacketSizes	79	R-init	only creation/device-init/size-getter imports	grcore.context/sdk	0	0	0	0	0	0	4	F12-sizegetter=4	1	1	0	0	0	no	
+03E47C60	CacheDcbPacketSizes	79	R-init	only creation/device-init/size-getter imports	grcore.context/sdk	0	0	0	0	0	0	6	F12-sizegetter=6	1	1	0	0	0	no	
+04016B60	sub_4016B60	511	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=3)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+04044160	sub_4044160	591	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=3)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+0406A280	sub_406A280	703	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=3)		0	0	0	0	0	2	0		1	0	1	0	0	yes	06F684C0
+0411B0F0	VideoOutLatencyPredicate	783	PRES	only VideoOut imports	render.present/frame	0	0	0	0	0	0	2	F13-videoout=2	3	1	1	1	0	yes	01848C70 0411B010
+0417C020	PopulateDisplayCapabilities	1951	PRES	only VideoOut imports	render.present/other	0	0	0	0	0	0	3	F13-videoout=3	1	0	0	1	0	yes	0417BF80
+044A2E60	RecreateRetailDisplayOutputSlotBanks	4559	PRES	only VideoOut imports	render.present/frame	0	0	0	0	0	0	9	F13-videoout=9	0	0	0	0	0	no-callers-found	
+051D8670	UpdateRetailUiVideoLayerMovie	2959	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		0	0	0	0	2	yes	
+053085E0	sub_53085E0	1487	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=9)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+05309730	sub_5309730	5487	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		9	0	0	9	0	yes	0449A460 0449C360 044A4F67 05357B00 055981D0 06590450
+0532BED0	sub_532BED0	3567	R-ctx	uses renderer ctx: F-copies F5:2		0	0	0	0	0	2	0		0	0	0	0	1	yes	
+053C3D40	sub_53C3D40	2255	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=3)	unclassified/frame	0	0	0	0	0	0	2	F7-sync-label=2	2	2	0	0	0	no	
+06157570	ShallowWaterV27DrawPass	3759	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=4)	render.water/pass	0	0	0	0	0	2	0		1	1	0	0	0	no	
+06158420	RenderShallowWaterSimulationPass	11375	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=35)	render.water/pass	0	0	0	0	0	2	0		1	1	0	0	0	no	
+0629EFB0	RecordBloomPass	5023	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=9)	render.post/pass	0	0	0	0	0	5	0		1	1	0	0	0	no	
+062A0350	RecordBloomMipPass	1583	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=8)	render.post/pass	0	0	0	0	0	1	0		1	1	0	0	0	no	
+062A0E40	RecordBlurFiltersCopy	271	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)	render.post/pass	0	0	0	0	0	1	0		2	1	1	0	0	yes	062B3420
+062A0F50	RecordBlurFiltersHdrCopy	10303	R-ctx	uses renderer ctx: F-copies F5:16 ctxscan(strong=True,tls=0)	render.post/pass	0	0	0	0	0	16	0		2	1	1	0	0	yes	062B3420
+062A3DF0	ConstructDepthOfFieldReceiver	11087	R-ctx	uses renderer ctx: F-copies F5:48		0	0	0	0	0	48	0		1	0	0	1	0	yes	04025280
+062A6CB0	RecordDepthOfFieldComputeStage	335	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=0)	render.post/pass	0	0	0	0	0	2	0		2	1	1	0	0	yes	062A4030
+062A6E00	RecordDepthOfFieldTileStages	2880	R-ctx	uses renderer ctx: F-copies F5:15 ctxscan(strong=True,tls=0)	render.post/pass	0	0	0	0	0	15	0		2	1	1	0	0	yes	062A4030
+062A83B0	sub_62A83B0	3391	R-ctx	uses renderer ctx: F-copies F5:2		0	0	0	0	0	2	0		1	0	0	1	0	yes	00B894C0
+062AA3C0	RecordLensFlaresPrepass	431	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)		0	0	0	0	0	1	0		1	0	1	0	0	yes	062AAAC0
+062AA570	RecordLensFlaresComposite	22607	R-ctx	uses renderer ctx: F-copies F5:18 ctxscan(strong=True,tls=3)		0	0	0	0	0	18	0		1	0	1	0	0	yes	062AAAC0
+062AFED0	CopyPostFxTarget	367	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=0)	render.post/pass	0	0	0	0	0	1	0		3	3	0	0	0	no	
+062B0040	sub_62B0040	3439	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		1	0	1	0	0	yes	064B3F50
+062B0FD0	RecordMosaicPass	1455	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)	render.post/pass	0	0	0	0	0	1	0		2	2	0	0	0	no	
+062B5900	RecordBlurFiltersSeparablePass	4543	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=9)	render.post/pass	0	0	0	0	0	1	0		1	1	0	0	0	no	
+062B7920	UpdateLegacyTemporalAaJitter	2431	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		1	0	0	1	0	yes	01972480
+062B9560	sub_62B9560	5759	R-ctx	uses renderer ctx: F-copies F5:2		0	0	0	0	0	2	0		2	0	1	1	0	yes	05E74740 05E760AF
+062BADF0	RecordTurbulentDisplaceComposite	1343	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=4)	render.post/pass	0	0	0	0	0	1	0		1	1	0	0	0	no	
+062BC2C0	DrawPostFxFootageQuad	1024	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		2	1	1	0	0	yes	062BBE30
+062BC6C0	RecordPostFxFootageBlurred	3887	R-ctx	uses renderer ctx: F-copies F5:5	render.post/pass	0	0	0	0	0	5	0		1	0	1	0	0	yes	062BBE30
+062C5100	sub_62C5100	2191	R-ctx	uses renderer ctx: F-copies F5:11		0	0	0	0	0	11	0		1	0	0	1	0	yes	062C4E70
+062C5990	RecordReconstructionInputPrepassB	959	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=1)		0	0	0	0	0	6	0		2	1	1	0	0	yes	062EAE60
+062C8CB0	sub_62C8CB0	1791	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+062CBCD0	sub_62CBCD0	2975	R-ctx	uses renderer ctx: F-copies F5:10 ctxscan(strong=True,tls=7)		0	0	0	0	0	10	0		1	1	0	0	0	no	
+062CCE30	sub_62CCE30	4991	R-ctx	uses renderer ctx: F-copies F5:13 ctxscan(strong=True,tls=2)		0	0	0	0	0	13	0		2	2	0	0	0	no	
+062CE1B0	sub_62CE1B0	2975	R-ctx	uses renderer ctx: F-copies F5:9 ctxscan(strong=True,tls=2)		0	0	0	0	0	9	0		2	2	0	0	0	no	
+062CED50	sub_62CED50	735	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=1)		0	0	0	0	0	4	0		6	5	1	0	0	yes	062CFC6E
+062CF030	sub_62CF030	895	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		6	5	1	0	0	yes	062DC700
+062CF3B0	sub_62CF3B0	2991	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=2)		0	0	0	0	0	6	0		2	2	0	0	0	no	
+062D0820	sub_62D0820	2607	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=3)		0	0	0	0	0	2	0		2	1	1	0	0	yes	062D27D4
+062D1250	sub_62D1250	1359	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=7)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+062D17A0	sub_62D17A0	1823	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=10)		0	0	0	0	0	3	0		1	1	0	0	0	no	
+062D1EC0	sub_62D1EC0	1599	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=8)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+062D2500	sub_62D2500	2975	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=2)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+062D5C50	sub_62D5C50	1263	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		1	1	0	0	1	yes	
+062D79C0	sub_62D79C0	9455	R-ctx	uses renderer ctx: F-copies F5:8 ctxscan(strong=True,tls=9)		0	0	0	0	0	8	0		0	0	0	0	1	yes	
+062D9FD0	sub_62D9FD0	3727	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=11)		0	0	0	0	0	4	0		0	0	0	0	1	yes	
+062DAE60	sub_62DAE60	7455	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=3)		0	0	0	0	0	1	0		2	1	1	0	0	yes	062DC700
+062DCB80	sub_62DCB80	4207	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=4)		0	0	0	0	0	1	0		0	0	0	0	1	yes	
+062DDBF0	sub_62DDBF0	2911	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=5)		0	0	0	0	0	3	0		0	0	0	0	1	yes	
+062E1870	sub_62E1870	13791	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		1	0	0	1	0	yes	062E5710
+062E6C60	RecordPsmlReconstruction	4303	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=6)	render.post/pass	0	0	0	0	0	6	0		0	0	0	0	1	yes	
+062EA5B0	RecordTaa2ResolveBlit	1503	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=3)		0	0	0	0	0	1	0		2	1	0	1	0	yes	062EA570
+062EADE0	ResolveTaa2ScaledExtent	8431	R-ctx	uses renderer ctx: F-copies F5:24		0	0	0	0	0	24	0		0	0	0	0	1	yes	
+062ED320	RecordTaa2OutputCopy	447	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		0	0	0	0	1	yes	
+062F6C70	BindAttachmentPairWithOptionalDepth	19903	R-ctx	uses renderer ctx: F-copies F5:40 ctxscan(strong=True,tls=0)		0	0	0	0	0	40	0		1	0	1	0	0	yes	011D9810
+062FD800	TransformDeferredTiledCpuWorkListEntries	1567	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=False,tls=0)	render.lighting/other	0	0	0	0	0	2	0		1	0	1	0	0	yes	062FBA30
+062FDE60	sub_62FDE60	1567	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=7)		0	0	0	0	0	1	0		1	0	1	0	0	yes	06476396
+06303FF0	UpdateRendererContextTextureAliasSlot	19631	R-ctx	uses renderer ctx: F-copies F5:67 ctxscan(strong=False,tls=0)		0	0	0	0	0	67	0		1	1	0	0	0	no	
+063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	19631	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	render.lighting/pass	0	0	0	0	0	0	7	F7-sync-label=7	1	1	0	0	0	no	
+06308CA0	DispatchIndirectDiffuseScreenProbePasses	14975	R-ctx	uses renderer ctx: F-copies F5:39 ctxscan(strong=True,tls=4)	render.lighting/pass	0	0	0	0	0	39	6	F7-sync-label=6	1	1	0	0	0	no	
+0630C720	EmitIndirectDiffuseFinalGatherFromLists	2735	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=1)	render.lighting/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	5967	R-ctx	uses renderer ctx: F-copies F5:25 ctxscan(strong=True,tls=1)	render.lighting/pass	0	0	0	0	0	25	1	F7-sync-label=1	1	1	0	0	0	no	
+063129F0	sub_63129F0	3487	R-ctx	uses renderer ctx: F-copies F5:28 ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	28	2	F7-sync-label=2	1	1	0	0	0	no	
+06313790	sub_6313790	3407	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)	grcore.context/pass	0	0	0	0	0	1	1	F7-sync-label=1	1	1	0	0	0	no	
+063144E0	sub_63144E0	17247	R-ctx	uses renderer ctx: F-copies F5:67 ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	67	5	F7-sync-label=5	1	1	0	0	0	no	
+06318370	sub_6318370	17247	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+06318840	sub_6318840	3423	R-ctx	uses renderer ctx: F-copies F5:27 ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	27	2	F7-sync-label=2	1	1	0	0	0	no	
+063195A0	sub_63195A0	2479	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	grcore.context/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+06319F50	sub_6319F50	1407	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+0631A4D0	sub_631A4D0	16975	R-ctx	uses renderer ctx: F-copies F5:48 ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	48	1	F7-sync-label=1	1	1	0	0	0	no	
+0631D1A0	sub_631D1A0	16975	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	grcore.context/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+0631E720	sub_631E720	11503	R-ctx	uses renderer ctx: F-copies F5:47 ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	47	1	F7-sync-label=1	1	1	0	0	0	no	
+06321410	sub_6321410	2735	R-ctx	uses renderer ctx: F-copies F5:8 ctxscan(strong=True,tls=1)		0	0	0	0	0	8	0		1	1	0	0	0	no	
+06321EC0	sub_6321EC0	13759	R-ctx	uses renderer ctx: F-copies F5:60 ctxscan(strong=True,tls=3)	grcore.context/pass	0	0	0	0	0	60	5	F7-sync-label=5	1	1	0	0	0	no	
+0632BC00	PrepareRetailSrCameraConstants	6991	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=3)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+0632D750	RecordRetailSrComputeSequence	5023	R-ctx	uses renderer ctx: F-copies F5:21 ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	21	1	F7-sync-label=1	3	3	0	0	0	no	
+0632EAF0	RecordRetailSrSingleComputePass	18751	R-ctx	uses renderer ctx: F-copies F5:71 ctxscan(strong=True,tls=1)		0	0	0	0	0	71	0		3	3	0	0	0	no	
+0632F110	RecordRetailSrTraceComputeSequence	18751	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	grcore.context/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+06333430	RecordRetailSrDenoiseAndUpscale	6943	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=4)	grcore.context/pass	0	0	0	0	0	0	2	F7-sync-label=2	3	3	0	0	0	no	
+06335040	RecordRetailSrAttachmentAndComputePass	2015	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=8)	render.rt/pass	0	0	0	0	0	3	0		1	1	0	0	0	no	
+06335820	RecordRetailSrTraceComputeIfEnabled	7295	R-ctx	uses renderer ctx: F-copies F5:34 ctxscan(strong=False,tls=1)		0	0	0	0	0	34	0		3	3	0	0	0	no	
+06335980	RecordRetailSrLightDependentCompute	7295	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=1)	grcore.context/pass	0	0	0	0	0	0	1	F7-sync-label=1	3	3	0	0	0	no	
+063374A0	RecordRetailSrPostTraceCompute	7839	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=6)	grcore.context/pass	0	0	0	0	0	2	1	F7-sync-label=1	3	3	0	0	0	no	
+06339580	BeginRetailVisibilityPhaseOne	2719	R-ctx	uses renderer ctx: F-copies F5:12 ctxscan(strong=True,tls=3)		0	0	0	0	0	12	0		6	0	2	4	0	yes	06454CF0 06455070 064552E0 064553FE 064557D0 06455A40
+0633AA60	DispatchRetailWeatheringCompute_Candidate	12079	R-ctx	uses renderer ctx: F-copies F5:43 ctxscan(strong=True,tls=1)	render.scene/pass	0	0	0	0	0	43	0		1	1	0	0	0	no	
+0633B210	RunRetailWeatheringFramePass_Candidate	12079	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=1)	render.sky(mislabeled: weathering)/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+0633FF90	sub_633FF90	4591	R-ctx	uses renderer ctx: F-copies F1:2 ctxscan(strong=True,tls=3)	unknown-renderer/ctx	2	0	0	0	0	0	12	F1=12	2	1	1	0	0	yes	028AC9A0
+0634E710	AcbDispatchScheduledComputeBatch	5951	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	unknown-renderer/ctx	0	0	0	0	0	0	2	F11-draw-dispatch=2	1	1	0	0	0	no	
+063509E0	sub_63509E0	3023	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=10)		0	0	0	0	0	1	0		0	0	0	0	1	yes	
+06382980	sub_6382980	3727	R-ctx	uses renderer ctx: F-copies F5:16 ctxscan(strong=True,tls=30)		0	0	0	0	0	16	0		1	1	0	0	0	no	
+06383810	sub_6383810	14591	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=6)		0	0	0	0	0	3	0		1	1	0	0	0	no	
+06387110	sub_6387110	6207	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=29)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+06388B80	sub_6388B80	463	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		1	0	1	0	0	yes	06383A6F
+063C44F0	sub_63C44F0	3183	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=False,tls=1)		0	0	0	0	0	6	0		2	1	1	0	0	yes	063C45EA
+063D0820	ReleaseTiledLightingDisplayResources	11471	R-ctx	uses renderer ctx: F-copies F5:7		0	0	0	0	0	7	0		1	0	1	0	0	yes	063D2850
+063D34F0	sub_63D34F0	1935	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=1)		0	0	0	0	0	11	0		2	2	0	0	0	no	
+063D3C80	sub_63D3C80	2271	R-ctx	uses renderer ctx: F-copies F5:15 ctxscan(strong=True,tls=2)		0	0	0	0	0	15	0		1	0	1	0	0	yes	0643B392
+063D4560	sub_63D4560	767	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+063D4860	sub_63D4860	11599	R-ctx	uses renderer ctx: F-copies F5:4 ctxscan(strong=True,tls=1)		0	0	0	0	0	4	0		1	1	0	0	0	no	
+063EE7A0	sub_63EE7A0	783	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	unknown-renderer/ctx	0	0	0	0	0	0	1	F11-draw-dispatch=1	2	2	0	0	0	no	
+063EF070	SetTlsContextShUserDataWord	2367	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=3)	unknown-renderer/ctx	0	0	0	0	0	0	2	F8-regwrite=2	1	0	1	0	0	yes	001AD5D0
+063EF260	ClearTlsContextShUserDataWord	2367	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=3)	unknown-renderer/ctx	0	0	0	0	0	0	2	F8-regwrite=2	1	0	1	0	0	yes	001AD5D0
+064137D0	PrepareRetailRtSceneResourceAccess	1887	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=4)		0	0	0	0	0	3	0		3	2	0	1	0	yes	011F3A70
+06424CC0	sub_6424CC0	7263	R-ctx	uses renderer ctx: F-copies F5:9 ctxscan(strong=True,tls=0)		0	0	0	0	0	9	0		3	0	2	1	0	yes	06424640 082476D9 089E2F10
+06427070	sub_6427070	9855	R-ctx	uses renderer ctx: F-copies F5:9 ctxscan(strong=True,tls=1)		0	0	0	0	0	9	0		2	0	2	0	0	yes	01652EC0 0648F0C0
+06429F00	RecordPostFxComputeStageA	2399	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=1)	render.post/pass	0	0	0	0	0	5	0		1	1	0	0	0	no	
+0642A860	RecordPostFxComputeStageB	4047	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=1)	render.post/pass	0	0	0	0	0	11	0		1	1	0	0	0	no	
+0643AC90	DispatchCascadeShadowClassifierWork	9919	R-ctx	uses renderer ctx: F-copies F5:26 ctxscan(strong=True,tls=0)	render.shadow/pass	0	0	0	0	0	26	0		1	1	0	0	0	no	
+06445EB0	sub_6445EB0	879	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=5)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+0644AFF0	RunCascadeShadowTileClassification	5743	R-ctx	uses renderer ctx: F-copies F5:28 ctxscan(strong=True,tls=11)	render.shadow/pass	0	0	0	0	0	28	0		2	1	1	0	0	yes	0644C9C0
+0644C660	DispatchCascadeShadowMinMax	24575	R-ctx	uses renderer ctx: F-copies F5:15 ctxscan(strong=True,tls=0)	render.shadow/pass	0	0	0	0	0	15	0		1	1	0	0	0	no	
+06459700	RenderPhaseType43_BuildDrawList	10511	R-ctx	uses renderer ctx: F-copies F5:4		0	0	0	0	0	4	0		0	0	0	0	1	yes	
+0645D930	RenderPhaseType60_ExecuteJob	18559	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=130)	render.drawlist/phase job/pass	0	0	0	0	0	6	0		1	0	0	1	0	yes	06469BE0
+06462230	sub_6462230	7711	R-ctx	uses renderer ctx: F-copies F5:13		0	0	0	0	0	13	0		0	0	0	0	0	no-callers-found	
+0646C7E0	sub_646C7E0	2911	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=2)		0	0	0	0	0	1	0		4	0	3	1	0	yes	018E93A0 02607970 063798ED 0638A060
+064729A0	sub_64729A0	15759	R-ctx	uses renderer ctx: F-copies F5:14 ctxscan(strong=True,tls=60)		0	0	0	0	0	14	0		1	1	0	0	0	no	
+06476730	sub_6476730	1871	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=3)		0	0	0	0	0	3	0		2	1	1	0	0	yes	06476396
+06477550	sub_6477550	991	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=6)		0	0	0	0	0	3	0		1	1	0	0	0	no	
+06477930	sub_6477930	7887	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=25)		0	0	0	0	0	6	0		1	1	0	0	0	no	
+06479FC0	sub_6479FC0	2863	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		0	0	0	0	0	no-callers-found	
+0647AF00	sub_647AF00	8079	R-ctx	uses renderer ctx: F-copies F5:16 ctxscan(strong=True,tls=5)		0	0	0	0	0	16	0		2	2	0	0	0	no	
+0647EB10	RecordPostFxImRectangleLayer	2271	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=13)	render.post/pass	0	0	0	0	0	1	0		1	1	0	0	0	no	
+0647F440	DrawRetailQrCode	2383	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=14)		0	0	0	0	0	1	0		2	1	0	1	0	yes	031B6BA0
+06492830	RecordPostFxLutBake	4527	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=16)	render.post/pass	0	0	0	0	0	3	0		3	2	0	1	0	yes	062BC920
+064939E0	RecordPostFxCompositeLayers	8143	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=3)	render.post/pass	0	0	0	0	0	5	0		1	1	0	0	0	no	
+06495C20	RecordPostFxCompositeCompute	4000	R-ctx	uses renderer ctx: F-copies F5:13 ctxscan(strong=True,tls=31)	render.post/pass	0	0	0	0	0	13	0		2	2	0	0	0	no	
+064A5640	sub_64A5640	4527	R-ctx	uses renderer ctx: F-copies F5:2		0	0	0	0	0	2	0		0	0	0	0	0	no-callers-found	
+064A9C80	RecordPostFxTechniqueRectangle	1855	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=13)	render.post/pass	0	0	0	0	0	1	0		1	1	0	0	0	no	
+064AAB50	sub_64AAB50	767	R-ctx	uses renderer ctx: F-copies F5:7 ctxscan(strong=True,tls=8)		0	0	0	0	0	7	0		2	1	1	0	0	yes	06459850
+064AAE50	sub_64AAE50	3343	R-ctx	uses renderer ctx: F-copies F5:11		0	0	0	0	0	11	0		1	0	0	1	0	yes	0396B030
+064ABF40	sub_64ABF40	3215	R-ctx	uses renderer ctx: F-copies F5:13 ctxscan(strong=True,tls=1)		0	0	0	0	0	13	0		2	2	0	0	0	no	
+064ACBD0	sub_64ACBD0	2159	R-ctx	uses renderer ctx: F-copies F5:7 ctxscan(strong=True,tls=1)		0	0	0	0	0	7	0		2	2	0	0	0	no	
+064AD440	sub_64AD440	7679	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=3)		0	0	0	0	0	3	0		2	2	0	0	0	no	
+064AFF00	sub_64AFF00	1759	R-ctx	uses renderer ctx: F-copies F5:2		0	0	0	0	0	2	0		0	0	0	0	0	no-callers-found	
+064FD830	sub_64FD830	2159	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		4	0	0	4	0	yes	03F78960 04186950 04D42990 0819EEA2
+065054A0	sub_65054A0	5343	R-ctx	uses renderer ctx: F-copies F5:6 ctxscan(strong=True,tls=14)		0	0	0	0	0	6	0		1	1	0	0	0	no	
+06506980	sub_6506980	3775	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=18)		0	0	0	0	0	11	0		1	1	0	0	0	no	
+06507840	sub_6507840	3743	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=4)		0	0	0	0	0	3	0		1	1	0	0	0	no	
+065086E0	RunWeatheringContext3DAliasAccess	1119	R-ctx	uses renderer ctx: F-copies F5:13 ctxscan(strong=True,tls=1)		0	0	0	0	0	13	0		1	1	0	0	0	no	
+06508F40	sub_6508F40	223	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=1)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+06509020	sub_6509020	2607	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=9)		0	0	0	0	0	2	0		1	1	0	0	0	no	
+06511770	sub_6511770	15423	R-ctx	uses renderer ctx: F-copies F5:9 ctxscan(strong=True,tls=3)		0	0	0	0	0	9	0		2	2	0	0	0	no	
+06511AC0	sub_6511AC0	15423	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=60)	unknown-renderer/pass	0	0	0	0	0	0	1	F7-sync-label=1	1	1	0	0	0	no	
+065153B0	sub_65153B0	19055	R-ctx	uses renderer ctx: F-copies F5:10 ctxscan(strong=True,tls=70)	unknown-renderer/pass	0	0	0	0	0	10	2	F7-sync-label=2	1	1	0	0	0	no	
+06519E20	sub_6519E20	367	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=1)		0	0	0	0	0	3	0		3	2	1	0	0	yes	0633B760
+06519FF0	sub_6519FF0	41599	R-ctx	uses renderer ctx: F-copies F5:30 ctxscan(strong=True,tls=96)	unknown-renderer/pass	0	0	0	0	0	30	3	F7-sync-label=3	1	1	0	0	0	no	
+06526500	sub_6526500	2303	R-ctx	uses renderer ctx: F-copies F5:9 ctxscan(strong=True,tls=9)		0	0	0	0	0	9	0		1	1	0	0	1	yes	
+06F663F0	sub_6F663F0	41455	R-ctx	uses renderer ctx: F-copies F5:44		0	0	0	0	0	44	0		2	0	0	2	0	yes	0183A540 04498740
+06F705E0	RunRetailSchedulerFrameCallbackThird	2303	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=4)	render.present/frame	0	0	0	0	0	2	0		0	0	0	0	0	no-callers-found	
+0814B900	sub_814B900	575	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=6)		0	0	0	0	0	1	0		3	2	1	0	0	yes	0814DAE5
+0814BB40	sub_814BB40	4303	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=18)		0	0	0	0	0	2	0		2	2	0	0	0	no	
+0814CC10	sub_814CC10	6623	R-ctx	uses renderer ctx: F-copies F5:5 ctxscan(strong=True,tls=31)		0	0	0	0	0	5	0		3	3	0	0	0	no	
+08156CB0	sub_8156CB0	14463	R-ctx	uses renderer ctx: F-copies F5:29		0	0	0	0	0	29	0		2	0	0	2	0	yes	05C79E89 05E45AC0
+08167A30	sub_8167A30	17535	R-ctx	uses renderer ctx: F-copies F5:8 ctxscan(strong=True,tls=113)		0	0	0	0	0	8	0		1	1	0	0	0	no	
+0816D650	sub_816D650	10335	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=28)		0	0	0	0	0	2	0		4	4	0	0	0	no	
+081A8A40	DrawRetailBinkScriptTexturedQuad	1743	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=10)		0	0	0	0	0	1	0		2	0	2	0	0	yes	051D9200 06E38DA2
+08212930	sub_8212930	9407	R-ctx	uses renderer ctx: F-copies F5:3		0	0	0	0	0	3	0		1	0	0	1	0	yes	00B55740
+08214DF0	sub_8214DF0	5839	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=17)		0	0	0	0	0	2	0		1	0	1	0	0	yes	0821299F
+08226EB0	sub_8226EB0	1903	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=15)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+085058A0	LoadEffectStageFamily0VertexProgram	6047	CORE-direct	effect/material program load calls console CreateShader directly; no ctx use	unknown-renderer/resource	0	0	0	0	0	0	1	F15-resource-creation=1	2	0	0	2	0	yes	0851E830 08547EE0
+0850EF30	LoadEffectStageFamily1PixelProgram	4031	CORE-direct	effect/material program load calls console CreateShader directly; no ctx use	unknown-renderer/resource	0	0	0	0	0	0	1	F15-resource-creation=1	2	0	0	2	0	yes	0851E830 08547EE0
+0850FEF0	LoadEffectStageFamily2Program	3520	CORE-direct	effect/material program load calls console CreateShader directly; no ctx use	unknown-renderer/resource	0	0	0	0	0	0	1	F15-resource-creation=1	2	0	0	2	0	yes	0851E830 08547EE0
+08510CB0	LoadEffectStageFamily3Program	12703	CORE-direct	effect/material program load calls console CreateShader directly; no ctx use	unknown-renderer/resource	0	0	0	0	0	0	1	F15-resource-creation=1	2	0	0	2	0	yes	0851E830 08547EE0
+08511CA0	LoadEffectStageFamily4Program	12703	CORE-direct	effect/material program load calls console CreateShader directly; no ctx use	unknown-renderer/resource	0	0	0	0	0	0	1	F15-resource-creation=1	2	0	0	2	0	yes	0851E830 08547EE0
+08512C90	LoadEffectStageFamily5ComputeProgram	12703	CORE-direct	effect/material program load calls console CreateShader directly; no ctx use	unknown-renderer/resource	0	0	0	0	0	0	1	F15-resource-creation=1	2	0	0	2	0	yes	0851E830 08547EE0
+08514DC0	InternShaderStageCombination	4608	R-init	only creation/device-init/size-getter imports	unknown-renderer/resource	0	0	0	0	0	0	4	F15-resource-creation=4	4	1	1	2	0	yes	0363C5A0 0851E830 085434B0
+08515FC0	BuildRetailLinkedPassInterpolantAndPrimitiveState	1535	R-init	only creation/device-init/size-getter imports	grcore.shader/resource	0	0	0	0	0	0	2	F15-resource-creation=2	1	1	0	0	0	no	
+08517CA0	InitializeAgcDeviceState	25087	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=1)	render.present/frame	0	0	0	0	0	0	19	F13-videoout=9 F16-device-init=6 F15-resource-creation=3 F12-sizegetter=1	1	0	1	0	0	yes	085434B0
+0851D9B0	CacheAcbPacketSizes	63	R-init	only creation/device-init/size-getter imports	grcore.device/ctx	0	0	0	0	0	0	6	F12-sizegetter=6	1	1	0	0	0	no	
+0851D9F0	InitializeCommandSegmentPool	1216	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/frame	0	0	0	0	0	0	11	F7-sync-label=7 F12-sizegetter=2 F14-segment-submit=2	1	1	0	0	0	no	
+0851DEB0	BuildAndRegisterOutputSlotBanks	831	PRES	only VideoOut imports	render.present/resource	0	0	0	0	0	0	6	F13-videoout=6	2	2	0	0	0	no	
+0851E1F0	RunRetailFlipEventPacingThread	7183	PRES	only VideoOut imports	render.present/other	0	0	0	0	0	0	2	F13-videoout=2	0	0	0	0	0	no-callers-found	
+08521C10	RecordPacingTimestampRelease	1231	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	render.present/frame	0	0	0	0	0	0	6	F7-sync-label=4 F8-regwrite=2	2	2	0	0	0	no	
+08521F70	FinalizeRetailPrimaryOutputFrame	4479	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=2)	render.present/frame	0	0	0	0	0	0	5	F7-sync-label=2 F13-videoout=2 F14-segment-submit=1	2	1	1	0	0	yes	08BD10E0
+08524480	AcbOutOfSpaceCallback	1407	R-ctx	uses renderer ctx: F-copies F1b:1 ctxscan(strong=True,tls=0)	grcore.context/ctx	0	1	0	0	0	0	6	F1b=6	4	1	3	0	0	yes	0854F200 0854F290 0854FA70
+08524CC0	SubmitAggregateAcbWithEndOfPipeAction	1423	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/frame	0	0	0	0	0	0	4	F14-segment-submit=3 F12-sizegetter=1	3	1	0	2	0	yes	0158DA20 08524B60
+08525430	ResolveResourceAccessForCommand	2879	R-ctx	uses renderer ctx: F-copies F5:1		0	0	0	0	0	1	0		0	0	0	0	1	yes	
+08526AE0	EmitDcbCondExecJumpPatch	1615	R-ctx	uses renderer ctx: F-copies F1:1,F4:1	grcore.context/ctx	1	0	0	0	1	0	6	F1=6	3	0	2	1	0	yes	01208090 012094F0 085267F0
+08527130	EmitDcbCondExecJumpPatchVariant	1663	R-ctx	uses renderer ctx: F-copies F1:1,F4:1	grcore.context/ctx	1	0	0	0	1	0	6	F1=6	3	0	2	1	0	yes	01208090 012094F0 085267F0
+08532030	StopAndReleaseLegacyAgcOutputs	9743	PRES	only VideoOut imports	render.present/other	0	0	0	0	0	0	2	F13-videoout=2	1	0	1	0	0	yes	084E4DA0
+08534F70	DrawAgcToolkitPrimitivePass	2703	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	1	0	0	9	F3=3 F7-sync-label=2 F15-resource-creation=2 F10-toolkit-use=2	2	1	1	0	0	yes	06459850
+08535A00	RecordContextIndirectComputeDispatch	287	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	1	0	0	2	F3=2	2	2	0	0	0	no	
+08535B30	UploadAndBindTransientTypedBufferViewDcb	3935	R-ctx	uses renderer ctx: F-copies F1:1	grcore.context/resource	1	0	0	0	0	0	6	F1=6	6	0	6	0	0	yes	0637D800 08551760 085517F0 08551A10 08551AA0 08D37E2D
+08536C80	FlushDeferredOpsAndReleaseFrameEpochDcb	287	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/frame	0	0	0	0	0	0	1	F7-sync-label=1	1	0	1	0	0	yes	08552570
+08536DA0	RecordPsrDcbBuildAndRefitBatch	16751	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.rt/ctx	0	0	0	2	0	0	53	F8-regwrite=29 F3=14 F7-sync-label=8 F11-draw-dispatch=2	1	1	0	0	0	no	
+0853A360	RecordPsrAcbBottomLevelBuild	16751	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.rt/ctx	0	0	0	0	0	0	12	F7-sync-label=10 F8-regwrite=2	1	1	0	0	0	no	
+0853AF10	FinalizePsrDcbBuildHeaders	9952	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/ctx	0	0	0	5	0	0	86	F8-regwrite=41 F7-sync-label=22 F3=18 F11-draw-dispatch=5	1	0	0	1	0	yes	08553600
+0853D5F0	WriteRetailRtComputeShaderRegisterBatch	271	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.rt/ctx	0	0	0	0	0	0	2	F8-regwrite=2	3	3	0	0	0	no	
+08540930	GenerateMipsLibraryArm	1183	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=1)		0	0	0	0	0	2	0		2	1	1	0	0	yes	01987B40
+085425C0	sub_85425C0	431	R-ctx	uses renderer ctx: F-copies F5:2 ctxscan(strong=True,tls=4)		0	0	0	0	0	2	0		4	1	3	0	0	yes	06F684C0 081571D0 085429F6
+08542770	sub_8542770	2847	R-ctx	uses renderer ctx: F-copies F5:11 ctxscan(strong=True,tls=2)		0	0	0	0	0	11	0		3	0	3	0	0	yes	06F684C0 081571D0 085429F6
+0854F7D0	AcbIf_SetShUserDataDword	271	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F8-regwrite=1	0	0	0	0	1	yes	
+0854F8E0	AcbIf_SetShUserDataDwordPair	303	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F8-regwrite=1	0	0	0	0	1	yes	
+08550420	AcbIf_DispatchIndirect	431	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F11-draw-dispatch=1	0	0	0	0	1	yes	
+08550E80	AcbIf_WriteFrameRecordingLabel	159	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/frame	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	1	yes	
+085513A0	DcbIf_SetShUserDataDwordPair	319	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/ctx	0	0	0	0	0	0	1	F8-regwrite=1	0	0	0	0	1	yes	
+085526D0	DcbIf_WaitFrameEpochAndTicket	383	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/frame	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	2	yes	
+085534D0	DcbIf_WriteFrameRecordingLabel	111	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	grcore.context/frame	0	0	0	0	0	0	1	F7-sync-label=1	0	0	0	0	1	yes	
+08553540	RecordPsrGraphicsContextBuildBatch	159	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=0)	render.rt/ctx	0	0	0	0	0	0	2	F7-sync-label=2	0	0	0	0	1	yes	
+08BBCF30	RunRetailModeZeroWorkerChild	29200	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=4)	grcore.context/frame	0	0	0	0	0	0	6	F14-segment-submit=4 F12-sizegetter=1 F7-sync-label=1	0	0	0	0	0	no-callers-found	
+08C7B3C0	sub_8C7B3C0	28063	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=0)		0	0	0	0	0	3	0		1	0	1	0	0	yes	08C88AB0
+08C82160	PrepareMapRenderTargetParameters	1663	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=9)		0	0	0	0	0	1	0		2	1	1	0	0	yes	08C8498F
+08C82C00	sub_8C82C00	4863	R-ctx	uses renderer ctx: F-copies F5:1 ctxscan(strong=True,tls=33)		0	0	0	0	0	1	0		1	1	0	0	0	no	
+08C83F00	BuildRetailImTransientRectangle	14383	R-ctx	uses renderer ctx: F-copies F5:3 ctxscan(strong=True,tls=8)		0	0	0	0	0	3	0		3	1	2	0	0	yes	08C7B4F0 08C827E0
+08CF9770	sub_8CF9770	927	R-ctx	uses renderer ctx: F-copies F5:2		0	0	0	0	0	2	0		0	0	0	0	1	yes	
+08D2C4B0	BuildRetailSceneReconstructionRowPassBindings	32687	R-ctx	uses renderer ctx:  ctxscan(strong=True,tls=19)	render.particles(GpuParticleCollision)/pass	0	0	0	0	0	0	4	F8-regwrite=2 F11-draw-dispatch=2	1	0	1	0	0	yes	08210420
+08F24EB0	FlushCxRegIndirectPatchBlock	351	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.texture/sdk	0	0	0	0	0	0	3	F8-regwrite=3	1	1	0	0	0	no	
+08F25010	FlushUcRegIndirectPatchBlock	351	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.texture/sdk	0	0	0	0	0	0	3	F8-regwrite=3	1	1	0	0	0	no	
+08F25170	AcbWaitIdleAndInvalidateCaches	2575	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.texture/ctx	0	0	0	0	0	0	2	F7-sync-label=2	1	0	1	0	0	yes	0286E8C0
+08F26700	DispatchAgcToolkitComputeKernel	1791	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.texture/sdk	0	0	0	0	0	0	3	F10-toolkit-use=3	2	1	0	1	0	yes	03149700
+08F2F5A0	RecordPsrDcbCaptureMemory	559	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	4	F8-regwrite=3 F11-draw-dispatch=1	3	3	0	0	0	no	
+08F2F7D0	RecordPsrAcbCaptureMemory	559	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	4	F8-regwrite=3 F11-draw-dispatch=1	3	3	0	0	0	no	
+08F2FA00	ReplayPsrDcbPreparedBuildCommands	3887	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	1	0	0	14	F8-regwrite=6 F7-sync-label=5 F3=2 F11-draw-dispatch=1	3	3	0	0	0	no	
+08F30930	ReplayPsrAcbPreparedBuildCommands	8943	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	13	F8-regwrite=6 F7-sync-label=5 F11-draw-dispatch=2	3	3	0	0	0	no	
+08F36F90	BuildPsrTrinityTopLevel	33855	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	2	0	0	31	F7-sync-label=26 F8-regwrite=3 F3=2	1	1	0	0	0	no	
+08F3AC10	BuildPsrClassicTopLevel	33855	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	29	F7-sync-label=26 F8-regwrite=3	1	1	0	0	0	no	
+08F44F50	BuildPsrClassicBottomLevelVariantA	29455	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	4	0	0	102	F8-regwrite=50 F7-sync-label=39 F11-draw-dispatch=8 F3=5	1	1	0	0	0	no	
+08F4E260	RecordPsrDcbClassicAabbNodes	6863	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	2	0	0	30	F8-regwrite=21 F11-draw-dispatch=5 F3=4	1	1	0	0	0	no	
+08F515B0	BuildPsrClassicBottomLevelVariantB	25311	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	96	F8-regwrite=48 F7-sync-label=39 F11-draw-dispatch=9	1	1	0	0	0	no	
+08F573A0	RecordPsrAcbClassicAabbNodes	5231	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	28	F8-regwrite=21 F11-draw-dispatch=7	1	1	0	0	0	no	
+08F58810	RecordPsrDcbBottomLevelBuild	2127	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	1	0	0	13	F7-sync-label=10 F8-regwrite=2 F3=1	1	1	0	0	0	no	
+08F59060	RecordPsrDcbBvhCompactCopy	2479	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	1	0	0	16	F8-regwrite=8 F7-sync-label=4 F3=3 F11-draw-dispatch=1	1	0	0	1	0	yes	0853AC30
+08F59A10	RecordPsrAcbBvhCompactCopy	16399	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	14	F8-regwrite=8 F7-sync-label=4 F11-draw-dispatch=2	1	0	1	0	0	yes	024635D0
+08F59F20	BuildPsrTrinityBottomLevelVariantA	16399	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	18	F7-sync-label=14 F8-regwrite=3 F11-draw-dispatch=1	1	1	0	0	0	no	
+08F5BCA0	BuildPsrTrinityBottomLevelVariantB	16399	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	18	F7-sync-label=14 F8-regwrite=3 F11-draw-dispatch=1	1	1	0	0	0	no	
+08F5DA20	RecordPsrDcbTrinityBuildStages	2623	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	render.rt/sdk	0	0	0	0	0	0	13	F8-regwrite=11 F11-draw-dispatch=2	1	1	0	0	0	no	
+08F638F0	RecordPsrAcbTrinityBuildStages	3087	R-cb	encodes into a caller-supplied command buffer (no ctx access found)	grcore.context/sdk	0	0	0	0	0	0	13	F8-regwrite=11 F11-draw-dispatch=2	1	1	0	0	0	no	

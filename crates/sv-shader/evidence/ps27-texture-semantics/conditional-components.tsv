@@ -1,0 +1,513 @@
+model	states_0123	active_lane	zero_trip_excluded	dx_u	dx_v	dy_u	dy_v	dx_endpoints	dy_endpoints	parked_endpoint_tokens	sample_result
+coarse-comparison	AAAA	0	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAA	0	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAAA	1	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAA	1	0	1	1	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAAA	2	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAA	2	0	1	1	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AAAA	3	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAA	3	0	1	1	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AAAP	0	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAP	0	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAAP	1	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAP	1	0	1	1	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAAP	2	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAP	2	0	1	1	1	1	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAAO	0	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAO	0	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAAO	1	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAO	1	0	1	1	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAAO	2	0	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAO	2	0	0	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AAAZ	0	1	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAZ	0	1	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAAZ	1	1	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAZ	1	1	1	1	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAAZ	2	1	1	1	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAAZ	2	1	1	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AAPA	0	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPA	0	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAPA	1	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPA	1	0	1	1	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAPA	3	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPA	3	0	1	1	1	1	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAPP	0	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPP	0	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAPP	1	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPP	1	0	1	1	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAPO	0	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPO	0	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAPO	1	0	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPO	1	0	1	1	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAPZ	0	1	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPZ	0	1	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAPZ	1	1	1	1	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AAPZ	1	1	1	1	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAOA	0	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOA	0	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAOA	1	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOA	1	0	1	1	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAOA	3	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOA	3	0	0	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AAOP	0	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOP	0	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAOP	1	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOP	1	0	1	1	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAOO	0	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOO	0	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAOO	1	0	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOO	1	0	1	1	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAOZ	0	1	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOZ	0	1	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAOZ	1	1	1	1	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAOZ	1	1	1	1	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAZA	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZA	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAZA	1	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZA	1	1	1	1	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAZA	3	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZA	3	1	1	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AAZP	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZP	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAZP	1	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZP	1	1	1	1	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AAZO	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZO	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAZO	1	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZO	1	1	1	1	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	AAZZ	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZZ	0	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AAZZ	1	1	1	1	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AAZZ	1	1	1	1	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	APAA	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAA	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APAA	2	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAA	2	0	1	1	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	APAA	3	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAA	3	0	1	1	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APAP	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAP	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APAP	2	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAP	2	0	1	1	1	1	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APAO	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAO	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APAO	2	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAO	2	0	0	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	APAZ	0	1	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAZ	0	1	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APAZ	2	1	1	1	1	1	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APAZ	2	1	1	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	APPA	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APPA	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APPA	3	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APPA	3	0	1	1	1	1	3-2	3-1	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APPP	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APPP	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APPO	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APPO	0	0	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APPZ	0	1	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APPZ	0	1	1	1	1	1	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APOA	0	0	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APOA	0	0	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APOA	3	0	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APOA	3	0	0	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APOP	0	0	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APOP	0	0	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APOO	0	0	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APOO	0	0	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APOZ	0	1	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APOZ	0	1	1	1	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APZA	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APZA	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APZA	3	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APZA	3	1	1	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APZP	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APZP	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APZO	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APZO	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	APZZ	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	APZZ	0	1	1	1	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AOAA	0	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAA	0	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOAA	2	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAA	2	0	1	1	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AOAA	3	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAA	3	0	1	1	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AOAP	0	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAP	0	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOAP	2	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAP	2	0	1	1	1	1	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AOAO	0	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAO	0	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOAO	2	0	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAO	2	0	0	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AOAZ	0	1	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAZ	0	1	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOAZ	2	1	0	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOAZ	2	1	1	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AOPA	0	0	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AOPA	0	0	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AOPA	3	0	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AOPA	3	0	1	1	0	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AOPP	0	0	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AOPP	0	0	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AOPO	0	0	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AOPO	0	0	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AOPZ	0	1	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AOPZ	0	1	0	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AOOA	0	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOOA	0	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOOA	3	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOOA	3	0	0	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AOOP	0	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOOP	0	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOOO	0	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOOO	0	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOOZ	0	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOOZ	0	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOZA	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOZA	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOZA	3	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOZA	3	1	1	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AOZP	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOZP	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOZO	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOZO	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AOZZ	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AOZZ	0	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZAA	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAA	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZAA	2	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAA	2	1	1	1	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AZAA	3	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAA	3	1	1	1	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AZAP	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAP	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZAP	2	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAP	2	1	1	1	1	1	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AZAO	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAO	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZAO	2	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAO	2	1	0	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AZAZ	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAZ	0	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZAZ	2	1	1	0	1	1	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZAZ	2	1	1	0	1	1	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	AZPA	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AZPA	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AZPA	3	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AZPA	3	1	1	1	1	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AZPP	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AZPP	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AZPO	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AZPO	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AZPZ	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	AZPZ	0	1	1	0	1	1	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	AZOA	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZOA	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZOA	3	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZOA	3	1	0	0	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AZOP	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZOP	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZOO	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZOO	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZOZ	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZOZ	0	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZZA	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZZA	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZZA	3	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZZA	3	1	1	0	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	AZZP	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZZP	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZZO	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZZO	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	AZZZ	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	AZZZ	0	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+coarse-comparison	PAAA	1	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAA	1	0	1	1	1	1	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAAA	2	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAA	2	0	1	1	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAAA	3	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAA	3	0	1	1	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	PAAP	1	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAP	1	0	1	1	1	1	1-0	3-1	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAAP	2	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAP	2	0	1	1	1	1	3-2	2-0	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAAO	1	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAO	1	0	1	1	0	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAAO	2	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAO	2	0	0	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAAZ	1	1	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAZ	1	1	1	1	1	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAAZ	2	1	1	1	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAAZ	2	1	1	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAPA	1	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAPA	1	0	1	1	1	1	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAPA	3	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAPA	3	0	1	1	1	1	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAPP	1	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAPP	1	0	1	1	1	1	1-0	3-1	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAPO	1	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAPO	1	0	1	1	0	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAPZ	1	1	1	1	1	1	1-0	2-0	u0_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAPZ	1	1	1	1	1	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAOA	1	0	1	1	0	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAOA	1	0	1	1	1	1	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAOA	3	0	1	1	0	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAOA	3	0	0	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	PAOP	1	0	1	1	0	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAOP	1	0	1	1	1	1	1-0	3-1	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAOO	1	0	1	1	0	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAOO	1	0	1	1	0	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAOZ	1	1	1	1	0	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAOZ	1	1	1	1	1	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAZA	1	1	1	1	1	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAZA	1	1	1	1	1	1	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAZA	3	1	1	1	1	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAZA	3	1	1	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	PAZP	1	1	1	1	1	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAZP	1	1	1	1	1	1	1-0	3-1	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAZO	1	1	1	1	1	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAZO	1	1	1	1	0	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PAZZ	1	1	1	1	1	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PAZZ	1	1	1	1	1	0	1-0	3-1	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPAA	2	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPAA	2	0	1	1	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPAA	3	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPAA	3	0	1	1	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPAP	2	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPAP	2	0	1	1	1	1	3-2	2-0	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPAO	2	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPAO	2	0	0	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPAZ	2	1	1	1	1	1	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPAZ	2	1	1	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPPA	3	0	1	1	1	1	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPPA	3	0	1	1	1	1	3-2	3-1	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPOA	3	0	1	1	0	0	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPOA	3	0	0	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PPZA	3	1	1	1	1	0	1-0	2-0	u0_last_sample_bits,u1_last_sample_bits,v0_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PPZA	3	1	1	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	POAA	2	0	0	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POAA	2	0	1	1	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	POAA	3	0	0	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POAA	3	0	1	1	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	POAP	2	0	0	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POAP	2	0	1	1	1	1	3-2	2-0	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	POAO	2	0	0	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POAO	2	0	0	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	POAZ	2	1	0	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POAZ	2	1	1	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	POPA	3	0	0	0	1	1	1-0	2-0	u0_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POPA	3	0	1	1	0	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	POOA	3	0	0	0	0	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POOA	3	0	0	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	POZA	3	1	0	0	1	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	POZA	3	1	1	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	PZAA	2	1	1	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZAA	2	1	1	1	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PZAA	3	1	1	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZAA	3	1	1	1	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	PZAP	2	1	1	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZAP	2	1	1	1	1	1	3-2	2-0	u0_last_sample_bits,u3_last_sample_bits,v0_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PZAO	2	1	1	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZAO	2	1	0	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PZAZ	2	1	1	0	1	1	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZAZ	2	1	1	0	1	1	3-2	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PZPA	3	1	1	0	1	1	1-0	2-0	u0_last_sample_bits,u2_last_sample_bits,v0_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZPA	3	1	1	1	1	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	PZOA	3	1	1	0	0	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZOA	3	1	0	0	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	PZZA	3	1	1	0	1	0	1-0	2-0	u0_last_sample_bits,v0_last_sample_bits	NOT_CONCLUDED
+fine-comparison	PZZA	3	1	1	0	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OAAA	1	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAA	1	0	0	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAAA	2	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAA	2	0	1	1	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OAAA	3	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAA	3	0	1	1	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OAAP	1	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAP	1	0	0	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OAAP	2	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAP	2	0	1	1	0	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OAAO	1	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAO	1	0	0	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAAO	2	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAO	2	0	0	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OAAZ	1	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAZ	1	1	0	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAAZ	2	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAAZ	2	1	1	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OAPA	1	0	0	0	0	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OAPA	1	0	0	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAPA	3	0	0	0	0	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OAPA	3	0	1	1	1	1	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OAPP	1	0	0	0	0	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OAPP	1	0	0	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OAPO	1	0	0	0	0	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OAPO	1	0	0	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAPZ	1	1	0	0	0	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OAPZ	1	1	0	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAOA	1	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAOA	1	0	0	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAOA	3	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAOA	3	0	0	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OAOP	1	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAOP	1	0	0	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OAOO	1	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAOO	1	0	0	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAOZ	1	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAOZ	1	1	0	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAZA	1	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAZA	1	1	0	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAZA	3	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAZA	3	1	1	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OAZP	1	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAZP	1	1	0	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OAZO	1	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAZO	1	1	0	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OAZZ	1	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OAZZ	1	1	0	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	OPAA	2	0	0	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPAA	2	0	1	1	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OPAA	3	0	0	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPAA	3	0	1	1	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OPAP	2	0	0	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPAP	2	0	1	1	0	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OPAO	2	0	0	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPAO	2	0	0	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OPAZ	2	1	0	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPAZ	2	1	1	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OPPA	3	0	0	0	0	0	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPPA	3	0	1	1	1	1	3-2	3-1	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OPOA	3	0	0	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPOA	3	0	0	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OPZA	3	1	0	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OPZA	3	1	1	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OOAA	2	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OOAA	2	0	1	1	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OOAA	3	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OOAA	3	0	1	1	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OOAP	2	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OOAP	2	0	1	1	0	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OOAO	2	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OOAO	2	0	0	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OOAZ	2	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OOAZ	2	1	1	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OOPA	3	0	0	0	0	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OOPA	3	0	1	1	0	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OOOA	3	0	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OOOA	3	0	0	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OOZA	3	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OOZA	3	1	1	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OZAA	2	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OZAA	2	1	1	1	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OZAA	3	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OZAA	3	1	1	1	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OZAP	2	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OZAP	2	1	1	1	0	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OZAO	2	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OZAO	2	1	0	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OZAZ	2	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OZAZ	2	1	1	0	0	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	OZPA	3	1	0	0	0	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	OZPA	3	1	1	1	1	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	OZOA	3	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OZOA	3	1	0	0	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	OZZA	3	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	OZZA	3	1	1	0	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZAAA	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAA	1	1	1	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAAA	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAA	2	1	1	1	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZAAA	3	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAA	3	1	1	1	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZAAP	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAP	1	1	1	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZAAP	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAP	2	1	1	1	1	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZAAO	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAO	1	1	1	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAAO	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAO	2	1	0	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZAAZ	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAZ	1	1	1	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAAZ	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAAZ	2	1	1	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZAPA	1	1	1	0	1	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZAPA	1	1	1	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAPA	3	1	1	0	1	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZAPA	3	1	1	1	1	1	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZAPP	1	1	1	0	1	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZAPP	1	1	1	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZAPO	1	1	1	0	1	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZAPO	1	1	1	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAPZ	1	1	1	0	1	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZAPZ	1	1	1	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAOA	1	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAOA	1	1	1	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAOA	3	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAOA	3	1	0	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZAOP	1	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAOP	1	1	1	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZAOO	1	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAOO	1	1	1	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAOZ	1	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAOZ	1	1	1	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAZA	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAZA	1	1	1	0	1	1	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAZA	3	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAZA	3	1	1	0	1	1	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZAZP	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAZP	1	1	1	0	1	1	1-0	3-1	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZAZO	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAZO	1	1	1	0	0	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZAZZ	1	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZAZZ	1	1	1	0	1	0	1-0	3-1		NOT_CONCLUDED
+coarse-comparison	ZPAA	2	1	1	0	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPAA	2	1	1	1	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZPAA	3	1	1	0	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPAA	3	1	1	1	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZPAP	2	1	1	0	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPAP	2	1	1	1	1	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZPAO	2	1	1	0	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPAO	2	1	0	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZPAZ	2	1	1	0	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPAZ	2	1	1	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZPPA	3	1	1	0	1	0	1-0	2-0	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPPA	3	1	1	1	1	1	3-2	3-1	u1_last_sample_bits,u2_last_sample_bits,v1_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZPOA	3	1	1	0	0	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPOA	3	1	0	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZPZA	3	1	1	0	1	0	1-0	2-0	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZPZA	3	1	1	0	1	1	3-2	3-1	u1_last_sample_bits,v1_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZOAA	2	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZOAA	2	1	1	1	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZOAA	3	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZOAA	3	1	1	1	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZOAP	2	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZOAP	2	1	1	1	1	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZOAO	2	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZOAO	2	1	0	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZOAZ	2	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZOAZ	2	1	1	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZOPA	3	1	0	0	1	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZOPA	3	1	1	1	0	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZOOA	3	1	0	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZOOA	3	1	0	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZOZA	3	1	0	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZOZA	3	1	1	0	0	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZZAA	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZZAA	2	1	1	1	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZZAA	3	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZZAA	3	1	1	1	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZZAP	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZZAP	2	1	1	1	1	0	3-2	2-0	u3_last_sample_bits,v3_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZZAO	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZZAO	2	1	0	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZZAZ	2	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZZAZ	2	1	1	0	1	0	3-2	2-0		NOT_CONCLUDED
+coarse-comparison	ZZPA	3	1	1	0	1	0	1-0	2-0	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+fine-comparison	ZZPA	3	1	1	1	1	0	3-2	3-1	u2_last_sample_bits,v2_last_sample_bits	NOT_CONCLUDED
+coarse-comparison	ZZOA	3	1	1	0	0	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZZOA	3	1	0	0	1	0	3-2	3-1		NOT_CONCLUDED
+coarse-comparison	ZZZA	3	1	1	0	1	0	1-0	2-0		NOT_CONCLUDED
+fine-comparison	ZZZA	3	1	1	0	1	0	3-2	3-1		NOT_CONCLUDED

@@ -1,0 +1,1322 @@
+subsystem	entry_va	name	direct_callers_total	game_side_caller_functions	game_side_call_sites	note	vtable_reloc_locations
+binds	0092A310	BindRetailTextureSampledSemanticFromAuxiliary	29	7	31		
+binds	01A22D20	BindRetailScaleformTexturePlanes	15	6	8		A3E5CC0
+binds	00931B10	sub_931B10	5	5	6		
+binds	011FE0F0	BeginRetailVisibilityPhaseTwo	16	5	5		
+binds	00926570	sub_926570	5	4	4		
+binds	02080EC0	sub_2080EC0	4	4	4		
+binds	023FD850	sub_23FD850	5	4	4		
+binds	00929C60	sub_929C60	18	3	5		
+binds	01888DB0	sub_1888DB0	3	3	3		
+binds	02077E80	sub_2077E80	3	3	3		
+binds	038B01D0	sub_38B01D0	8	3	5		
+binds	009289C0	sub_9289C0	8	2	2		
+binds	009296F0	sub_9296F0	2	2	2		
+binds	0092B890	sub_92B890	2	2	2		
+binds	0092C0E0	sub_92C0E0	2	2	2		
+binds	0092E220	sub_92E220	11	2	2		
+binds	0092E5C0	sub_92E5C0	11	2	2		
+binds	009339C0	sub_9339C0	12	2	2		
+binds	0093C190	sub_93C190	5	2	2		
+binds	012DE6D0	sub_12DE6D0	4	2	5		
+binds	0164B6B0	sub_164B6B0	2	2	2		
+binds	02349940	sub_2349940	2	2	2		
+binds	0323F010	sub_323F010	2	2	2		
+binds	06491C80	sub_6491C80	2	2	2		
+binds	085425C0	sub_85425C0	4	2	9		
+binds	003ECF30	sub_3ECF30	3	1	1		
+binds	0091CCA0	sub_91CCA0	2	1	4		
+binds	0091CF40	sub_91CF40	13	1	6		
+binds	0091F1A0	sub_91F1A0	3	1	1		
+binds	0092CA40	sub_92CA40	6	1	1		
+binds	0092E340	sub_92E340	9	1	1		
+binds	0092F7E0	sub_92F7E0	15	1	1		
+binds	009327F0	sub_9327F0	8	1	1		
+binds	00938B10	sub_938B10	15	1	1		
+binds	0093F120	sub_93F120	10	1	1		
+binds	010D8140	sub_10D8140	3	1	1		
+binds	011F3950	sub_11F3950	2	1	2		
+binds	011F3D80	sub_11F3D80	12	1	4		
+binds	01209740	SelectRetailFrameRotatingRootBindings	6	1	1		
+binds	012DDEE0	sub_12DDEE0	1	1	3		
+binds	012DE4A0	BindClassedDictionaryTextureBacking	3	1	34		
+binds	012DE5A0	sub_12DE5A0	2	1	1		
+binds	0197AF70	BuildMenuPostfxConstantsAndBindings	2	1	1		
+binds	01CD5860	sub_1CD5860	1	1	1		
+binds	0252AE50	update_optional_im_predecessor_context_binding	1	1	1		
+binds	026044D0	sub_26044D0	8	1	1		
+binds	02F5F0C0	CompositeRetailSelectedColorIntoOutput	4	1	2		
+binds	059AB4B0	sub_59AB4B0	1	1	1		
+binds	0616FA20	sub_616FA20	9	1	1		
+binds	06414250	BindRetailRtScenePassInputs	5	1	1		
+binds	06458AE0	sub_6458AE0	2	1	3		
+binds	06491940	sub_6491940	1	1	2		
+binds	06556C10	sub_6556C10	1	1	1		
+binds	07D12840	sub_7D12840	1	1	3		
+binds	08210420	RowPassBindBlockBuilder_08210420	3	1	1		
+binds	00127670	sub_127670	3	0	0		A3DC6C0
+binds	00127800	sub_127800	0	0	0	vtable-only (no direct caller)	A3DC6B0
+binds	001470D0	sub_1470D0	2	0	0		
+binds	001539C0	sub_1539C0	0	0	0	vtable-only (no direct caller)	A3DC658
+binds	00226090	sub_226090	0	0	0	vtable-only (no direct caller)	A3DC3A0
+binds	00226C20	RetailGfxContextBindStorageView	0	0	0	vtable-only (no direct caller)	A3DC360,A3DC680
+binds	00226C60	BindRetailViewAddressAndRetirePriorTransientSpan	0	0	0	vtable-only (no direct caller)	A3DC410
+binds	003ECE80	sub_3ECE80	2	0	0		
+binds	003ED480	sub_3ED480	2	0	0		
+binds	003ED8E0	sub_3ED8E0	1	0	0		
+binds	009252F0	sub_9252F0	0	0	0	no caller found	
+binds	00925430	sub_925430	8	0	0		
+binds	00925640	sub_925640	2	0	0		
+binds	00926700	sub_926700	7	0	0		
+binds	00927E20	sub_927E20	7	0	0		
+binds	00928D20	sub_928D20	16	0	0		
+binds	0092AC80	sub_92AC80	0	0	0	vtable-only (no direct caller)	9ED2B58
+binds	0092AE80	sub_92AE80	7	0	0		
+binds	0092B060	sub_92B060	3	0	0		
+binds	0092B210	sub_92B210	0	0	0	vtable-only (no direct caller)	9ED2C50
+binds	0092B6C0	sub_92B6C0	7	0	0		
+binds	0092BC00	sub_92BC00	8	0	0		
+binds	0092BDF0	sub_92BDF0	4	0	0		
+binds	0092C760	sub_92C760	11	0	0		
+binds	0092C890	sub_92C890	6	0	0		
+binds	0092CD20	sub_92CD20	0	0	0	vtable-only (no direct caller)	A3DC730
+binds	0092CD90	sub_92CD90	7	0	0		
+binds	0092D0E0	sub_92D0E0	2	0	0		
+binds	0092E7F0	sub_92E7F0	5	0	0		
+binds	0092E930	sub_92E930	0	0	0	vtable-only (no direct caller)	A3DC738
+binds	0092E990	sub_92E990	4	0	0		
+binds	0092F9B0	sub_92F9B0	6	0	0		
+binds	00932710	sub_932710	3	0	0		
+binds	009329F0	sub_9329F0	7	0	0		
+binds	00932BB0	sub_932BB0	3	0	0		
+binds	009331C0	sub_9331C0	3	0	0		
+binds	00933940	sub_933940	0	0	0	vtable-only (no direct caller)	A3B7FB0
+binds	00934070	sub_934070	0	0	0	vtable-only (no direct caller)	9ED2CA8
+binds	009341E0	sub_9341E0	15	0	0		
+binds	009345D0	sub_9345D0	0	0	0	vtable-only (no direct caller)	9ED2CB8
+binds	009347A0	sub_9347A0	0	0	0	vtable-only (no direct caller)	9ED2C30
+binds	00935220	sub_935220	7	0	0		
+binds	00935E70	sub_935E70	7	0	0		
+binds	00936A50	sub_936A50	7	0	0		
+binds	00936D50	sub_936D50	6	0	0		
+binds	00937290	sub_937290	6	0	0		
+binds	009389A0	sub_9389A0	0	0	0	vtable-only (no direct caller)	9ED2C98
+binds	00939C00	sub_939C00	1	0	0		
+binds	00BD1AB0	sub_BD1AB0	0	0	0	vtable-only (no direct caller)	A3DC390
+binds	00BD1CA0	sub_BD1CA0	0	0	0	vtable-only (no direct caller)	A3DC688
+binds	00BD1E40	sub_BD1E40	0	0	0	vtable-only (no direct caller)	A3DC6B8,A3DC728
+binds	00BD2650	sub_BD2650	0	0	0	vtable-only (no direct caller)	A3DC398
+binds	00BD2970	sub_BD2970	0	0	0	vtable-only (no direct caller)	A3DC368
+binds	00BD2B30	sub_BD2B30	0	0	0	vtable-only (no direct caller)	A3DC408
+binds	011EE4D0	sub_11EE4D0	3	0	0		
+binds	011F3450	sub_11F3450	0	0	0	no caller found	
+binds	0120A820	sub_120A820	5	0	0		
+binds	0120FF40	sub_120FF40	1	0	0		
+binds	013156B0	sub_13156B0	0	0	0	vtable-only (no direct caller)	A3DC418
+binds	013158D0	sub_13158D0	0	0	0	vtable-only (no direct caller)	A3DC378
+binds	013175E0	sub_13175E0	1	0	0		
+binds	013190B0	sub_13190B0	2	0	0		
+binds	013394F0	BindColorPickerTableGraphics	6	0	0		
+binds	0134ECF0	sub_134ECF0	1	0	0		
+binds	0135FD60	sub_135FD60	0	0	0	vtable-only (no direct caller)	A3DC3C8
+binds	01360000	sub_1360000	0	0	0	vtable-only (no direct caller)	A3DC3C0
+binds	01361200	sub_1361200	0	0	0	vtable-only (no direct caller)	A3DC720
+binds	01361270	sub_1361270	0	0	0	vtable-only (no direct caller)	A3DC718
+binds	022512E0	sub_22512E0	0	0	0	vtable-only (no direct caller)	A3DC698
+binds	025E9DE0	sub_25E9DE0	12	0	0		
+binds	026116C0	sub_26116C0	1	0	0		
+binds	02DE7D70	sub_2DE7D70	0	0	0	vtable-only (no direct caller)	9ED2CA0
+binds	02F46AF0	sub_2F46AF0	2	0	0		
+binds	0369DE30	sub_369DE30	2	0	0		
+binds	0391E7F0	sub_391E7F0	0	0	0	vtable-only (no direct caller)	A3DC6E0
+binds	03BA1D80	sub_3BA1D80	9	0	0		
+binds	0449FFC0	sub_449FFC0	0	0	0	no caller found	
+binds	05308C40	FinishRetailAlternateOutputRenderCallback	0	0	0	no caller found	
+binds	05C74B50	BindOptionalComputeWorkspacePair	2	0	0		
+binds	06037580	sub_6037580	1	0	0		
+binds	0629EE60	sub_629EE60	1	0	0		
+binds	062A3EE0	BindDepthOfFieldSceneInputs	0	0	0	no caller found	
+binds	062CED50	sub_62CED50	6	0	0		
+binds	062CF030	sub_62CF030	6	0	0		
+binds	062D0B7C	gap_after_sub_62D0820	0	0	0	no caller found	
+binds	062D9EB0	sub_62D9EB0	0	0	0	vtable-only (no direct caller)	A34E180
+binds	062D9FD0	sub_62D9FD0	0	0	0	vtable-only (no direct caller)	A34E188
+binds	062DAE60	sub_62DAE60	2	0	0		
+binds	062E1AD0	gap_after_sub_62E1870	1	0	0		
+binds	062F4110	AmbientPass12SharedBinder	1	0	0		
+binds	06303FF0	UpdateRendererContextTextureAliasSlot	1	0	0		
+binds	0633FC60	sub_633FC60	0	0	0	vtable-only (no direct caller)	A1B8268
+binds	06343260	sub_6343260	2	0	0		
+binds	06348130	sub_6348130	0	0	0	no caller found	
+binds	06348480	sub_6348480	0	0	0	no caller found	
+binds	06355C70	sub_6355C70	2	0	0		
+binds	0637C7F0	sub_637C7F0	0	0	0	vtable-only (no direct caller)	A1B8F48
+binds	0637D800	gap_after_sub_637C7F0	0	0	0	vtable-only (no direct caller)	A34CA90
+binds	06383810	sub_6383810	1	0	0		
+binds	063C44F0	sub_63C44F0	2	0	0		
+binds	063D34F0	sub_63D34F0	2	0	0		
+binds	063D3C80	sub_63D3C80	1	0	0		
+binds	063D4860	sub_63D4860	1	0	0		
+binds	064136C0	BindRetailRtAuxiliaryPassViews	1	0	0		
+binds	06427070	sub_6427070	2	0	0		
+binds	064397F5	gap_after_sub_6438B50	0	0	0	no caller found	
+binds	064564A4	gap_after_sub_64562C0	0	0	0	no caller found	
+binds	064589C0	sub_64589C0	0	0	0	no caller found	
+binds	0648E920	sub_648E920	0	0	0	vtable-only (no direct caller)	9ED2B10
+binds	0648F0C0	sub_648F0C0	0	0	0	vtable-only (no direct caller)	9ED2B18
+binds	0648FB60	sub_648FB60	0	0	0	vtable-only (no direct caller)	9ED2BA8
+binds	0648FED2	gap_after_sub_648FB60	0	0	0	no caller found	
+binds	06490FE0	sub_6490FE0	0	0	0	vtable-only (no direct caller)	9ED2BE0
+binds	064959B0	sub_64959B0	1	0	0		
+binds	06508B40	sub_6508B40	1	0	0		
+binds	06509C6D	gap_after_sub_6509C30	0	0	0	no caller found	
+binds	0651D2FB	gap_after_sub_6519FF0	0	0	0	no caller found	
+binds	06526E00	sub_6526E00	1	0	0		A34E3F0
+binds	0653AA10	sub_653AA10	1	0	0		
+binds	0653C670	sub_653C670	3	0	0		
+binds	06540230	sub_6540230	1	0	0		
+binds	06559F5C	gap_after_sub_65597C0	0	0	0	no caller found	
+binds	0655A690	sub_655A690	1	0	0		
+binds	07D1B06F	gap_after_sub_7D1AFC0	0	0	0	no caller found	
+binds	0814B900	sub_814B900	3	0	0		
+binds	0816BEB0	sub_816BEB0	1	0	0		
+binds	0853D770	sub_853D770	0	0	0	vtable-only (no direct caller)	A3DC400
+binds	0853D930	gap_after_sub_853D770	0	0	0	vtable-only (no direct caller)	A3DC3F8
+binds	08541B50	gap_after_sub_8541A40	0	0	0	vtable-only (no direct caller)	A3DC4E0
+binds	0854FA10	sub_854FA10	0	0	0	vtable-only (no direct caller)	A3DC370
+binds	0854FA70	sub_854FA70	0	0	0	vtable-only (no direct caller)	A3DC388
+binds	0854FBE7	gap_after_sub_854FA70	0	0	0	no caller found	
+binds	0854FBF0	gap_after_sub_854FA70	0	0	0	vtable-only (no direct caller)	A3DC3A8
+binds	0854FD40	sub_854FD40	0	0	0	vtable-only (no direct caller)	A3DC3D0
+binds	0854FDC0	sub_854FDC0	0	0	0	vtable-only (no direct caller)	A3DC3D8
+binds	08550A00	sub_8550A00	0	0	0	vtable-only (no direct caller)	A3DC508
+binds	08550A80	sub_8550A80	0	0	0	vtable-only (no direct caller)	A3DC510
+binds	08550B10	sub_8550B10	0	0	0	vtable-only (no direct caller)	A3DC518
+binds	085514E0	sub_85514E0	0	0	0	vtable-only (no direct caller)	A3DC670
+binds	08551530	BindCtxClass3PointerBySemantic_Dcb	0	0	0	vtable-only (no direct caller)	A3DC690
+binds	08551590	BindCtxClass3PointerBySemantic_Dcb	0	0	0	vtable-only (no direct caller)	A3DC6A8
+binds	08551710	sub_8551710	0	0	0	vtable-only (no direct caller)	A3DC6C8
+binds	08551860	BuildCtxStructuredBufferVsharpAndBind	0	0	0	vtable-only (no direct caller)	A3DC6E8
+binds	08551940	BuildCtxTypedBufferVsharpAndBind	0	0	0	vtable-only (no direct caller)	A3DC6F0
+binds	085519C0	BuildCtxTypedBufferVsharpAndBind	0	0	0	vtable-only (no direct caller)	A3DC6F8
+binds	085524F0	sub_85524F0	0	0	0	vtable-only (no direct caller)	A3DC800
+binds	08552850	sub_8552850	0	0	0	vtable-only (no direct caller)	A3DC828
+binds	085528D0	gap_after_sub_8552850	0	0	0	vtable-only (no direct caller)	A3DC830
+binds	08552960	gap_after_sub_8552850	0	0	0	vtable-only (no direct caller)	A3DC838
+binds	08C9E650	sub_8C9E650	0	0	0	no caller found	
+binds	08D2C4B0	BuildRetailSceneReconstructionRowPassBindings	1	0	0		
+binds	08D37E2D	gap_after_sub_8D37DD0	0	0	0	no caller found	
+command-plumbing	011F7180	RolloverRendererCommandContext	440	28	191		
+command-plumbing	000012D0	NullVirtual_ret	14	14	29		9ECC7F0,9ECC818,9ECC8C0
+command-plumbing	0092E0D0	sub_92E0D0	363	14	268		
+command-plumbing	009308D0	sub_9308D0	230	14	73		
+command-plumbing	011F5120	SwitchRetailLegacyCommandRange	51	14	75		
+command-plumbing	002EB080	sub_2EB080	22	11	23		
+command-plumbing	003C10B0	sub_3C10B0	11	11	25		
+command-plumbing	011DE310	sub_11DE310	16	6	14		
+command-plumbing	00330780	sub_330780	8	5	5		A38AAA0,A38AC20,A38ADA0
+command-plumbing	01316EF0	SubmitAcbSpanAndReserveTicket	52	4	7		
+command-plumbing	040A7040	sub_40A7040	11	4	4		
+command-plumbing	06339580	BeginRetailVisibilityPhaseOne	6	4	4		
+command-plumbing	002E0F30	sub_2E0F30	8	3	4		
+command-plumbing	0091DCB0	sub_91DCB0	10	3	3		
+command-plumbing	0091E330	sub_91E330	10	3	3		
+command-plumbing	00927560	sub_927560	10	3	3		
+command-plumbing	00928100	sub_928100	14	3	3		
+command-plumbing	009293E0	sub_9293E0	19	3	3		
+command-plumbing	00929D80	sub_929D80	15	3	3		
+command-plumbing	0092A540	sub_92A540	13	3	13		
+command-plumbing	0092A980	sub_92A980	15	3	3		
+command-plumbing	00C94A80	sub_C94A80	3	3	3		
+command-plumbing	011F3230	DcbWaitFrameEpochAndTicket	17	3	3		
+command-plumbing	0120ACB0	sub_120ACB0	24	3	17		
+command-plumbing	016707F0	PatchLargeDrawSpanConditionalFlow	3	3	3		
+command-plumbing	08541E80	BuildObjectArrayWithFactoryCallback	3	3	3		
+command-plumbing	001FDB60	sub_1FDB60	6	2	7		
+command-plumbing	0023CC20	sub_23CC20	6	2	2		
+command-plumbing	00929050	sub_929050	22	2	3		
+command-plumbing	00930790	sub_930790	46	2	3		
+command-plumbing	00930C20	sub_930C20	7	2	2		
+command-plumbing	009318B0	sub_9318B0	9	2	2		
+command-plumbing	01360850	sub_1360850	11	2	2		
+command-plumbing	01FED3A0	sub_1FED3A0	2	2	2		
+command-plumbing	02499A20	sub_2499A20	3	2	4		
+command-plumbing	03CF16F0	RolloverRetailCommandContextAndWaitForReceipt	2	2	2		
+command-plumbing	0647AF00	sub_647AF00	2	2	2		
+command-plumbing	0816D650	sub_816D650	4	2	5		
+command-plumbing	08542770	sub_8542770	3	2	5		
+command-plumbing	00149DD0	sub_149DD0	2	1	1		
+command-plumbing	001FCD50	sub_1FCD50	5	1	1		
+command-plumbing	00208620	sub_208620	5	1	2		
+command-plumbing	00220730	sub_220730	1	1	6		
+command-plumbing	0023E560	sub_23E560	2	1	1		
+command-plumbing	002546E0	FinalizeRendererContextPendingWork	4	1	1		
+command-plumbing	00259DA0	FlushDeferredOpsAndSignalTicketLabel	8	1	1		
+command-plumbing	002EC680	sub_2EC680	11	1	1		
+command-plumbing	002F7270	CloseAndSubmitRetailTlsSharedBatch	9	1	1		
+command-plumbing	003A4C80	sub_3A4C80	1	1	1		9F17938,9F17998,9F179C8
+command-plumbing	0091B310	sub_91B310	1	1	2		
+command-plumbing	0091E060	sub_91E060	3	1	1		
+command-plumbing	00927180	sub_927180	13	1	1		
+command-plumbing	0092A090	sub_92A090	5	1	1		
+command-plumbing	0092EC40	sub_92EC40	7	1	2		
+command-plumbing	009335C0	sub_9335C0	7	1	4		
+command-plumbing	00934900	sub_934900	14	1	1		
+command-plumbing	0093F9B0	sub_93F9B0	12	1	1		
+command-plumbing	00B76890	RetailAcbCondExecHelper_B76890	9	1	2		
+command-plumbing	00B85860	sub_B85860	4	1	1		
+command-plumbing	00C8C3A0	sub_C8C3A0	1	1	1		
+command-plumbing	011EE9E0	sub_11EE9E0	23	1	6		
+command-plumbing	01209E40	sub_1209E40	19	1	1		
+command-plumbing	013397C0	sub_13397C0	1	1	2		
+command-plumbing	0164DB80	sub_164DB80	19	1	1		
+command-plumbing	01652EC0	sub_1652EC0	15	1	1		
+command-plumbing	01987310	SubmitDeferredLightingFullscreenHelper	2	1	2		
+command-plumbing	0198C9D0	sub_198C9D0	3	1	1		
+command-plumbing	02003AA0	sub_2003AA0	2	1	1		
+command-plumbing	025FE830	sub_25FE830	13	1	2		
+command-plumbing	028710B0	sub_28710B0	2	1	1		
+command-plumbing	028A9160	sub_28A9160	2	1	1		
+command-plumbing	02D20AC0	sub_2D20AC0	3	1	1		
+command-plumbing	02D47B30	sub_2D47B30	4	1	2		
+command-plumbing	02E33470	sub_2E33470	1	1	1		
+command-plumbing	02E379D0	sub_2E379D0	3	1	1		
+command-plumbing	02E51B10	sub_2E51B10	1	1	1		
+command-plumbing	036640F0	sub_36640F0	3	1	1		
+command-plumbing	03664810	sub_3664810	3	1	1		
+command-plumbing	0401AE80	sub_401AE80	1	1	1		
+command-plumbing	0401D960	sub_401D960	1	1	1		
+command-plumbing	040CE830	sub_40CE830	1	1	1		
+command-plumbing	053085E0	sub_53085E0	1	1	1		
+command-plumbing	063D4560	sub_63D4560	1	1	2		
+command-plumbing	063EE530	sub_63EE530	2	1	1		
+command-plumbing	064241B0	sub_64241B0	1	1	2		
+command-plumbing	06429F00	sub_6429F00	1	1	2		
+command-plumbing	0642A860	sub_642A860	1	1	2		
+command-plumbing	06445EB0	sub_6445EB0	1	1	2		
+command-plumbing	0647EB10	sub_647EB10	1	1	5		
+command-plumbing	06491530	sub_6491530	2	1	1		
+command-plumbing	064A9C80	sub_64A9C80	1	1	2		
+command-plumbing	064ABB60	sub_64ABB60	1	1	30		
+command-plumbing	064ABF40	sub_64ABF40	2	1	2		
+command-plumbing	064ACBD0	sub_64ACBD0	2	1	2		
+command-plumbing	064AD440	sub_64AD440	2	1	2		
+command-plumbing	06548E70	sub_6548E70	2	1	2		
+command-plumbing	08167A30	sub_8167A30	1	1	1		
+command-plumbing	082043C0	sub_82043C0	1	1	2		
+command-plumbing	084E0CC0	sub_84E0CC0	2	1	1		
+command-plumbing	084E1320	sub_84E1320	3	1	1		
+command-plumbing	08521F70	FinalizeRetailPrimaryOutputFrame	2	1	1		
+command-plumbing	085230F0	ClearRetailRendererContextCacheLines	4	1	1		
+command-plumbing	08C82C00	sub_8C82C00	1	1	2		
+command-plumbing	08C83F00	BuildRetailImTransientRectangle	3	1	11		
+command-plumbing	000B44E0	SubmitRendererCommandSpan	7	0	0		
+command-plumbing	000BA560	sub_BA560	22	0	0		
+command-plumbing	000BABD0	sub_BABD0	0	0	0	no caller found	
+command-plumbing	000BAD50	sub_BAD50	0	0	0	no caller found	
+command-plumbing	000BAEF0	sub_BAEF0	0	0	0	no caller found	
+command-plumbing	00139910	DcbIf_AllocateTail	0	0	0	vtable-only (no direct caller)	A3DC600
+command-plumbing	001399A0	DcbOutOfSpaceCallback	11	0	0		
+command-plumbing	0013AA30	RolloverDcbCommandSegment	1	0	0		
+command-plumbing	00147360	sub_147360	2	0	0		
+command-plumbing	001A8C70	sub_1A8C70	2	0	0		
+command-plumbing	001AD5D0	sub_1AD5D0	3	0	0		
+command-plumbing	00220E40	sub_220E40	1	0	0		
+command-plumbing	00229C80	sub_229C80	3	0	0		
+command-plumbing	0022AA90	InterpretRendererCommandSpanBody	1	0	0		
+command-plumbing	0023B620	sub_23B620	1	0	0		
+command-plumbing	00257270	sub_257270	0	0	0	vtable-only (no direct caller)	A38C038,A38C1F8
+command-plumbing	00264D60	sub_264D60	17	0	0		
+command-plumbing	00265CF0	EmitScheduledComputeJobWait_Acb	0	0	0	vtable-only (no direct caller)	A3DC4F8,A3DC500
+command-plumbing	002681C0	sub_2681C0	1	0	0		
+command-plumbing	002F2AC0	sub_2F2AC0	1	0	0		
+command-plumbing	002F4EF0	sub_2F4EF0	2	0	0		
+command-plumbing	0032AF00	sub_32AF00	0	0	0	vtable-only (no direct caller)	A38AAC0,A38AC40,A38ADC0
+command-plumbing	003E85D0	sub_3E85D0	2	0	0		A34D220
+command-plumbing	003ECD40	sub_3ECD40	11	0	0		
+command-plumbing	0091E8E0	sub_91E8E0	2	0	0		
+command-plumbing	0091F4A0	sub_91F4A0	0	0	0	no caller found	
+command-plumbing	00921310	sub_921310	0	0	0	vtable-only (no direct caller)	A398A90
+command-plumbing	009214C0	sub_9214C0	3	0	0		
+command-plumbing	00924760	sub_924760	0	0	0	vtable-only (no direct caller)	9ED2C78
+command-plumbing	00925A50	sub_925A50	5	0	0		
+command-plumbing	00925FE0	sub_925FE0	9	0	0		
+command-plumbing	00927F90	sub_927F90	7	0	0		
+command-plumbing	00930A20	sub_930A20	12	0	0		
+command-plumbing	00930E30	sub_930E30	12	0	0		
+command-plumbing	009316C0	sub_9316C0	7	0	0		
+command-plumbing	00932D30	sub_932D30	3	0	0		
+command-plumbing	00BD2D00	sub_BD2D00	1	0	0		A2CD018
+command-plumbing	00C3F530	sub_C3F530	2	0	0		
+command-plumbing	00D0A340	sub_D0A340	0	0	0	vtable-only (no direct caller)	A3950A0
+command-plumbing	011D9140	sub_11D9140	2	0	0		
+command-plumbing	011D9810	sub_11D9810	1	0	0		
+command-plumbing	011DB0C0	sub_11DB0C0	0	0	0	no caller found	
+command-plumbing	011DEBB0	sub_11DEBB0	1	0	0		
+command-plumbing	011E1150	sub_11E1150	19	0	0		
+command-plumbing	011ECD00	sub_11ECD00	2	0	0		
+command-plumbing	011EEB60	sub_11EEB60	1	0	0		
+command-plumbing	011F2AD0	sub_11F2AD0	1	0	0		
+command-plumbing	011F50E0	SwitchRangeAndResetRetailCameraBindings	0	0	0	no caller found	
+command-plumbing	0120B340	sub_120B340	0	0	0	no caller found	
+command-plumbing	0120E120	gfx_bind_vertex_record_and_draw	2	0	0		
+command-plumbing	0120F290	sub_120F290	1	0	0		
+command-plumbing	01315AA0	SubmitAndRolloverRendererCommandSpanAlt	6	0	0		
+command-plumbing	0134A520	sub_134A520	15	0	0		
+command-plumbing	0134DE60	sub_134DE60	2	0	0		
+command-plumbing	0134EF90	RenderBillboardBatchesFrameJob	0	0	0	no caller found	
+command-plumbing	01352640	sub_1352640	3	0	0		
+command-plumbing	013612E0	sub_13612E0	6	0	0		
+command-plumbing	01367FE0	sub_1367FE0	1	0	0		
+command-plumbing	01623510	sub_1623510	0	0	0	vtable-only (no direct caller)	A3DC928
+command-plumbing	01651AD0	sub_1651AD0	5	0	0		
+command-plumbing	016523F0	sub_16523F0	3	0	0		
+command-plumbing	019784F0	sub_19784F0	4	0	0		
+command-plumbing	0197AB70	sub_197AB70	1	0	0		
+command-plumbing	0197B3A0	ConsumeColdRetailImPositionRecipeAndAggregate	2	0	0		
+command-plumbing	019889D0	BeginRendererFrameRecording	2	0	0		
+command-plumbing	01FEE1D0	sub_1FEE1D0	1	0	0		
+command-plumbing	0249F9E0	sub_249F9E0	8	0	0		
+command-plumbing	0249FEF0	AcbIf_ReleaseFrameEpochLabel	0	0	0	vtable-only (no direct caller)	A3DC4E8,A3DC4F0
+command-plumbing	025FF4E0	sub_25FF4E0	8	0	0		
+command-plumbing	026002B0	sub_26002B0	1	0	0		
+command-plumbing	02600580	sub_2600580	2	0	0		
+command-plumbing	02601C90	sub_2601C90	2	0	0		
+command-plumbing	02603360	sub_2603360	4	0	0		
+command-plumbing	02607970	sub_2607970	2	0	0		
+command-plumbing	0260C370	sub_260C370	1	0	0		
+command-plumbing	02AB5370	sub_2AB5370	2	0	0		
+command-plumbing	02AE2CD0	sub_2AE2CD0	1	0	0		
+command-plumbing	02B1B870	sub_2B1B870	1	0	0		
+command-plumbing	02D3BE40	sub_2D3BE40	1	0	0		
+command-plumbing	02DA9560	sub_2DA9560	1	0	0		
+command-plumbing	02E39BA0	sub_2E39BA0	1	0	0		
+command-plumbing	02F44F20	sub_2F44F20	2	0	0		
+command-plumbing	02F902E0	sub_2F902E0	1	0	0		
+command-plumbing	02F921C0	RenderProjDecalVbuffer_Candidate	1	0	0		
+command-plumbing	03073BE0	sub_3073BE0	1	0	0		
+command-plumbing	03141710	sub_3141710	2	0	0		
+command-plumbing	031D86A0	sub_31D86A0	2	0	0		
+command-plumbing	0322A1F0	sub_322A1F0	1	0	0		
+command-plumbing	0390F0C0	sub_390F0C0	1	0	0		A2CD020
+command-plumbing	03B2A3D0	sub_3B2A3D0	1	0	0		
+command-plumbing	03BA1640	sub_3BA1640	1	0	0		A1B8110
+command-plumbing	03DA6050	sub_3DA6050	3	0	0		
+command-plumbing	04564280	sub_4564280	0	0	0	vtable-only (no direct caller)	A3950A8
+command-plumbing	0532BF8C	gap_after_sub_532BED0	0	0	0	no caller found	
+command-plumbing	05C4D420	sub_5C4D420	1	0	0		
+command-plumbing	0626C080	sub_626C080	0	0	0	no caller found	
+command-plumbing	062CBCD0	sub_62CBCD0	1	0	0		
+command-plumbing	062CCE30	sub_62CCE30	2	0	0		
+command-plumbing	062CDC75	gap_after_sub_62CCE30	0	0	0	no caller found	
+command-plumbing	062CE1B0	sub_62CE1B0	2	0	0		
+command-plumbing	062CF3B0	sub_62CF3B0	2	0	0		
+command-plumbing	062CFC6E	gap_after_sub_62CF3B0	0	0	0	no caller found	
+command-plumbing	062D0820	sub_62D0820	2	0	0		
+command-plumbing	062D1250	sub_62D1250	1	0	0		
+command-plumbing	062D17A0	sub_62D17A0	1	0	0		
+command-plumbing	062D1EC0	sub_62D1EC0	1	0	0		
+command-plumbing	062D27D4	gap_after_sub_62D2500	0	0	0	no caller found	
+command-plumbing	062D30A0	sub_62D30A0	1	0	0		
+command-plumbing	062D79C0	sub_62D79C0	0	0	0	vtable-only (no direct caller)	A34E150
+command-plumbing	062DDBF0	sub_62DDBF0	0	0	0	vtable-only (no direct caller)	A34E198
+command-plumbing	062FDE60	sub_62FDE60	1	0	0		
+command-plumbing	06317AC8	gap_after_sub_63144E0	0	0	0	no caller found	
+command-plumbing	06321410	sub_6321410	1	0	0		
+command-plumbing	0633FF90	sub_633FF90	2	0	0		
+command-plumbing	063424B7	gap_after_sub_6342480	0	0	0	no caller found	
+command-plumbing	06380B70	sub_6380B70	2	0	0		
+command-plumbing	06382980	sub_6382980	1	0	0		
+command-plumbing	06383A6F	gap_after_sub_6383810	0	0	0	no caller found	
+command-plumbing	06387110	sub_6387110	1	0	0		
+command-plumbing	06388950	sub_6388950	1	0	0		
+command-plumbing	0638F950	sub_638F950	0	0	0	vtable-only (no direct caller)	A1B90E8
+command-plumbing	06390E3B	gap_after_sub_6390DA0	0	0	0	no caller found	
+command-plumbing	063C45EA	gap_after_sub_63C44F0	0	0	0	no caller found	
+command-plumbing	063C771A	gap_after_sub_63C6AD0	0	0	0	no caller found	
+command-plumbing	063D4AED	gap_after_sub_63D4860	0	0	0	no caller found	
+command-plumbing	06424CC0	sub_6424CC0	3	0	0		
+command-plumbing	06426CB0	sub_6426CB0	1	0	0		
+command-plumbing	06427780	gap_after_sub_6427070	1	0	0		
+command-plumbing	0642B830	sub_642B830	1	0	0		
+command-plumbing	0643B392	gap_after_DispatchCascadeShadowClassifierWork	0	0	0	no caller found	
+command-plumbing	0646223C	gap_after_sub_6462230	0	0	0	no caller found	
+command-plumbing	06464050	sub_6464050	1	0	0		
+command-plumbing	064729A0	sub_64729A0	1	0	0		
+command-plumbing	06476730	sub_6476730	2	0	0		
+command-plumbing	06477930	sub_6477930	1	0	0		
+command-plumbing	064A98F9	gap_after_sub_64A9850	0	0	0	no caller found	
+command-plumbing	064AB0E9	gap_after_sub_64AAE50	0	0	0	no caller found	
+command-plumbing	064FDA31	gap_after_sub_64FD830	0	0	0	no caller found	
+command-plumbing	06507840	sub_6507840	1	0	0		
+command-plumbing	06507D51	gap_after_sub_6507840	0	0	0	no caller found	
+command-plumbing	065096FD	gap_after_sub_6509020	0	0	0	no caller found	
+command-plumbing	0652BF90	sub_652BF90	0	0	0	no caller found	
+command-plumbing	06548E2D	gap_after_LoadAndPublishRetailStartupEffects	0	0	0	no caller found	
+command-plumbing	065492A0	sub_65492A0	0	0	0	no caller found	
+command-plumbing	0654ABE0	sub_654ABE0	0	0	0	no caller found	
+command-plumbing	06552CB0	sub_6552CB0	1	0	0		
+command-plumbing	066FF840	sub_66FF840	3	0	0		
+command-plumbing	066FF9E0	sub_66FF9E0	3	0	0		
+command-plumbing	06E38DA2	gap_after_sub_6E38D80	0	0	0	no caller found	
+command-plumbing	07D15DC0	sub_7D15DC0	1	0	0		A38ABA0,A38B1C0,A38B340
+command-plumbing	07D17740	sub_7D17740	0	0	0	vtable-only (no direct caller)	A38AD20,A38B040
+command-plumbing	07D18F30	sub_7D18F30	0	0	0	vtable-only (no direct caller)	A38AEA0
+command-plumbing	0814BB40	sub_814BB40	2	0	0		
+command-plumbing	0814CC10	sub_814CC10	3	0	0		
+command-plumbing	0814DAE5	gap_after_sub_814CC10	0	0	0	no caller found	
+command-plumbing	08162460	sub_8162460	2	0	0		
+command-plumbing	081658F0	sub_81658F0	1	0	0		
+command-plumbing	0816C793	gap_after_sub_816BEB0	0	0	0	no caller found	
+command-plumbing	081A8A40	sub_81A8A40	2	0	0		
+command-plumbing	08209110	sub_8209110	1	0	0		
+command-plumbing	0821299F	gap_after_sub_8212930	0	0	0	no caller found	
+command-plumbing	08214DF0	sub_8214DF0	1	0	0		
+command-plumbing	08216EC4	gap_after_sub_8216DB0	0	0	0	no caller found	
+command-plumbing	08226EB0	sub_8226EB0	1	0	0		
+command-plumbing	082476D9	gap_after_PrepareParticleComputeUsingPackedTable	0	0	0	no caller found	
+command-plumbing	084E1F44	gap_after_sub_84E1C10	0	0	0	no caller found	
+command-plumbing	084E3BD0	sub_84E3BD0	1	0	0		
+command-plumbing	08521C10	RecordPacingTimestampRelease	2	0	0		
+command-plumbing	08524480	AcbOutOfSpaceCallback	4	0	0		
+command-plumbing	0852FA50	ResetTransientRendererMappings	1	0	0		A295E30
+command-plumbing	08534690	sub_8534690	3	0	0		
+command-plumbing	08534C3F	gap_after_sub_8534BC0	0	0	0	no caller found	
+command-plumbing	085429F6	gap_after_sub_8542770	0	0	0	no caller found	
+command-plumbing	0854F1C0	AcbIf_AllocateTailNoGrow	0	0	0	vtable-only (no direct caller)	A3DC2D8
+command-plumbing	0854F200	AcbIf_AllocateTail	0	0	0	vtable-only (no direct caller)	A3DC2E0
+command-plumbing	0854F290	AcbIf_AllocateTailRetainSegment	0	0	0	vtable-only (no direct caller)	A3DC2E8
+command-plumbing	0854F344	gap_after_AcbIf_AllocateTailRetainSegment	0	0	0	no caller found	
+command-plumbing	0854F350	gap_after_AcbIf_AllocateTailRetainSegment	0	0	0	vtable-only (no direct caller)	A3DC2F0,A3DC610
+command-plumbing	0854F380	gap_after_AcbIf_AllocateTailRetainSegment	0	0	0	vtable-only (no direct caller)	A3DC2F8
+command-plumbing	0854F3F0	sub_854F3F0	0	0	0	vtable-only (no direct caller)	A3DC300,A3DC620
+command-plumbing	0854F440	sub_854F440	0	0	0	vtable-only (no direct caller)	A3DC308
+command-plumbing	0854F500	sub_854F500	0	0	0	vtable-only (no direct caller)	A3DC310
+command-plumbing	0854F750	sub_854F750	0	0	0	vtable-only (no direct caller)	A3DC318,A3DC638
+command-plumbing	0854F760	gap_after_sub_854F750	0	0	0	vtable-only (no direct caller)	A3DC320
+command-plumbing	0854FFE0	gap_after_AcbIf_BindTransientTypedBufferViewAlt	0	0	0	vtable-only (no direct caller)	A3DC420
+command-plumbing	08550E80	AcbIf_WriteFrameRecordingLabel	0	0	0	vtable-only (no direct caller)	A3DC5A8
+command-plumbing	08550F20	DcbIf_AllocateTailNoGrow	0	0	0	vtable-only (no direct caller)	A3DC5F8
+command-plumbing	08550F60	DcbIf_AllocateTailRetainSegment	0	0	0	vtable-only (no direct caller)	A3DC608
+command-plumbing	08551020	sub_8551020	0	0	0	vtable-only (no direct caller)	A3DC618
+command-plumbing	08551090	gap_after_sub_8551020	0	0	0	vtable-only (no direct caller)	A3DC628
+command-plumbing	08551120	gap_after_sub_8551020	0	0	0	vtable-only (no direct caller)	A3DC630
+command-plumbing	08551330	sub_8551330	0	0	0	vtable-only (no direct caller)	A3DC640
+command-plumbing	08551B30	sub_8551B30	0	0	0	vtable-only (no direct caller)	A3DC740
+command-plumbing	08552570	DcbIf_ReleaseFrameEpochLabel	0	0	0	vtable-only (no direct caller)	A3DC808,A3DC810
+command-plumbing	085526D0	DcbIf_WaitFrameEpochAndTicket	0	0	0	vtable-only (no direct caller)	A3DC818,A3DC820
+command-plumbing	08553163	gap_after_sub_8552F10	0	0	0	no caller found	
+command-plumbing	08553420	sub_8553420	0	0	0	vtable-only (no direct caller)	A3DC8C0
+command-plumbing	085534D0	DcbIf_WriteFrameRecordingLabel	0	0	0	vtable-only (no direct caller)	A3DC8C8
+command-plumbing	08B2606E	gap_after_sub_8B25E60	0	0	0	no caller found	
+command-plumbing	08BD10E0	FrameMarkerWorkerThreadEntry	0	0	0	no caller found	
+command-plumbing	08C8498F	gap_after_BuildRetailImTransientRectangle	0	0	0	no caller found	
+command-plumbing	08D3A4E0	sub_8D3A4E0	0	0	0	vtable-only (no direct caller)	A2CD0E0
+constants	00090520	PublishTransientShaderConstantRecord	144	9	51		
+constants	001537B0	WriteComputeScalarArguments	62	8	28		
+constants	000FC310	ReserveRetailTransientVertexStream	56	7	11		
+constants	01202760	FlushRenderPhaseFrameConstants	137	7	78		
+constants	00090C10	UploadAndBindTransientBufferViewDcb	36	5	9		
+constants	01208090	BindRetailRotatingFrameConstantRows_1208090	110	4	62		
+constants	009210C0	PackAndPublishUiStageConstantsAndRegisterDrawState	10	2	2		
+constants	00855100	SetAcbShUserDataRangeShadowed	4	1	2		
+constants	01140C00	BindRegularFrameRotatingConstants	2	1	1		
+constants	01207AB0	UploadRetailRotatingFrameConstantRows	7	1	1		
+constants	062A6940	BindDepthOfFieldConstants	2	1	3		
+constants	000B4DF0	DcbIf_PublishTransientConstantRecord	3	0	0		A3DC6A0
+constants	000E70B0	AcbIf_PublishTransientConstantRecord	1	0	0		A3DC380
+constants	00153760	DcbIf_SetShUserDataDword	0	0	0	vtable-only (no direct caller)	A3DC660
+constants	003EDA30	PublishTransientShaderConstantRecordAcb	2	0	0		
+constants	008550A0	RetailGfxContextWrapper_SetAcbShUserData3	0	0	0	vtable-only (no direct caller)	A3DC350
+constants	008550F0	RetailGfxContextWrapper_SetAcbShUserDataN	0	0	0	vtable-only (no direct caller)	A3DC338
+constants	012094F0	BindRetailRotatingFrameConstantRowsSmall_12094F0	5	0	0		
+constants	0135EBB0	DcbIf_PublishTransientBufferView	0	0	0	vtable-only (no direct caller)	A3DC700
+constants	0135F430	AcbIf_PublishTransientBufferView	0	0	0	vtable-only (no direct caller)	A3DC3E0
+constants	01374E80	AcbIf_BindTransientTypedBufferViewAlt2	0	0	0	vtable-only (no direct caller)	A3DC3F0
+constants	0195D300	ComputeLaneSetFourShaderUserWords	0	0	0	vtable-only (no direct caller)	A3DC678
+constants	0195D440	RetailGfxContextWrapper_SetShUserData4_Graphics	0	0	0	vtable-only (no direct caller)	A3DC358
+constants	0249ED70	RenderPhase_BindFrameConstantsEnd	0	0	0	vtable-only (no direct caller)	A1BA980,A1BAB30,A1BADC0
+constants	0249F880	RenderPhaseType44_BindFrameConstantsBegin	0	0	0	vtable-only (no direct caller)	A1BBD18
+constants	0249F930	RenderPhase_BindFrameConstantsBegin	0	0	0	vtable-only (no direct caller)	A1BA978,A1BAB28,A1BADB8
+constants	024A38F0	ColorPickerRenderPhase_BindFrameConstantsBegin	0	0	0	vtable-only (no direct caller)	A1BAE98
+constants	024A3950	ColorPickerRenderPhase_BindFrameConstantsEnd	0	0	0	vtable-only (no direct caller)	A1BAEA0
+constants	062BABE0	BindTurbulentDisplaceConstants	3	0	0		
+constants	063EF070	SetTlsContextShUserDataWord	1	0	0		
+constants	06479800	RenderPhaseType18_BindFrameConstantsBegin	0	0	0	vtable-only (no direct caller)	A1BB678
+constants	064798B0	RenderPhaseType18_BindFrameConstantsEnd	0	0	0	vtable-only (no direct caller)	A1BB680
+constants	0854F7D0	AcbIf_SetShUserDataDword	0	0	0	vtable-only (no direct caller)	A3DC340
+constants	0854F8E0	AcbIf_SetShUserDataDwordPair	0	0	0	vtable-only (no direct caller)	A3DC348
+constants	0854FC40	AcbIf_BindTransientTypedBufferView	0	0	0	vtable-only (no direct caller)	A3DC3B0
+constants	0854FCD0	AcbIf_BindTransientTypedBufferViewNoCheck	0	0	0	vtable-only (no direct caller)	A3DC3B8
+constants	0854FF50	AcbIf_BindTransientTypedBufferViewAlt	0	0	0	vtable-only (no direct caller)	A3DC3E8
+constants	08550100	gap_after_AcbIf_BindTransientTypedBufferViewAlt	0	0	0	vtable-only (no direct caller)	A3DC428
+constants	085513A0	DcbIf_SetShUserDataDwordPair	0	0	0	vtable-only (no direct caller)	A3DC668
+constants	08551760	DcbIf_BindTransientTypedBufferView	0	0	0	vtable-only (no direct caller)	A3DC6D0
+constants	085517F0	DcbIf_BindTransientTypedBufferViewNoCheck	0	0	0	vtable-only (no direct caller)	A3DC6D8
+constants	08551A10	DcbIf_BindTransientTypedBufferViewAlt	0	0	0	vtable-only (no direct caller)	A3DC708
+constants	08551AA0	DcbIf_BindTransientTypedBufferViewAlt2	0	0	0	vtable-only (no direct caller)	A3DC710
+constants	08551C30	sub_8551C30	0	0	0	vtable-only (no direct caller)	A3DC748
+copy-clear	0026A900	RendererCopyRegion	40	13	27		
+copy-clear	022EDB90	ClearRetailBoundRenderTargets	16	3	4		
+copy-clear	03745CE0	RunTextureCompressionMipComputeJob	3	3	3		
+copy-clear	01987BE0	GenerateMipsComputeArm	2	1	1		
+copy-clear	062A0E40	RecordBlurFiltersCopy	2	1	1		
+copy-clear	062A0F50	RecordBlurFiltersHdrCopy	2	1	1		
+copy-clear	062B6420	RecordTemporalReconstructionInputCopy	1	1	2		
+copy-clear	08540930	GenerateMipsLibraryArm	2	1	1		
+copy-clear	011F5EA0	CopyRegionRenderPhase_ExecuteJob	0	0	0	no caller found	
+copy-clear	01987B40	GenerateTextureMips_ImCompute	4	0	0		
+copy-clear	022EDE80	RecordDefaultClearDraw	2	0	0		
+copy-clear	024635B0	RecordPsrComputeContextCompactCopy	0	0	0	vtable-only (no direct caller)	A3DC5B8
+copy-clear	02846300	CopyRetailWaterReadbackTripleToOwner	1	0	0		
+copy-clear	02ADE720	CopyShadowCacheTargetDepth	2	0	0		
+copy-clear	062ED320	RecordTaa2OutputCopy	0	0	0	vtable-only (no direct caller)	A34C560
+copy-clear	063EF260	ClearTlsContextShUserDataWord	1	0	0		
+copy-clear	06495670	DrawRetailFootageClearRectangle_Candidate	2	0	0		
+copy-clear	0854F7A0	gap_after_sub_854F750	0	0	0	vtable-only (no direct caller)	A3DC328
+copy-clear	08551370	sub_8551370	0	0	0	vtable-only (no direct caller)	A3DC648
+copy-clear	085535E0	RecordPsrGraphicsContextCompactCopy	0	0	0	vtable-only (no direct caller)	A3DC8D8
+draw-dispatch	00920B80	RecordScheduledItemComputeDispatch	120	10	69		
+draw-dispatch	000AF2A0	EmitRetailComputeDispatchStateFlush_AF2A0	42	9	14		
+draw-dispatch	01A1FFA0	DrawRetailUiPreparedPrimitiveBatches	7	7	7		A3E6278,A3E6638
+draw-dispatch	0006E830	RendererDrawAuto	78	5	39		
+draw-dispatch	00074A50	ApplyRetailRectanglePassAndDrawState	42	5	6		
+draw-dispatch	00312A10	PrepareGeometryMeshletDispatch	5	5	38		
+draw-dispatch	0008DF30	RendererDrawIndexed	18	4	9		
+draw-dispatch	0009B250	RunRetailPassDrawIndirectAndDispatch_9B250	4	4	21		
+draw-dispatch	011ED3A0	DrawRetailRectangleAndReleaseTransientVertices	31	4	7		
+draw-dispatch	002D7A50	sub_2D7A50	8	3	4		
+draw-dispatch	00301320	RunRetailPassDrawIndirectAndDispatch_301320	3	3	19		
+draw-dispatch	00313920	DrawModelGeometryRanges	3	3	14		
+draw-dispatch	002EBB00	sub_2EBB00	12	2	5		
+draw-dispatch	002FBCF0	sub_2FBCF0	7	2	2		
+draw-dispatch	00300190	EmitRetailInstancedIndexedDraw	16	2	3		
+draw-dispatch	00920E20	sub_920E20	44	2	3		
+draw-dispatch	00923CB0	DcbDispatchIndirectWithStateFlush	44	2	20		
+draw-dispatch	0006B7D0	EmitRetailDrawIndirectStateFlush_6B7D0	14	1	1		
+draw-dispatch	00071980	EmitRetailDrawIndexIndirectStateFlush_71980	3	1	2		
+draw-dispatch	000F22A0	EmitRetailComputeDispatchStateFlush_F22A0	1	1	1		
+draw-dispatch	00129BB0	FlushRetailPendingDrawState	20	1	1		
+draw-dispatch	002C73E0	sub_2C73E0	2	1	1		
+draw-dispatch	002DD270	sub_2DD270	2	1	1		
+draw-dispatch	002E2040	RunRetailPassDrawIndirectAndDispatch_2E2040	4	1	1		
+draw-dispatch	002FC2C0	sub_2FC2C0	1	1	2		
+draw-dispatch	00820AE0	sub_820AE0	3	1	1		
+draw-dispatch	018E4600	DrawOrderedUiRecordBanks	2	1	1		
+draw-dispatch	01A1F0B0	DrawRetailScaleformRectGeometry	2	1	1		A3E63C0,A3E6780
+draw-dispatch	01A1F3F0	SubmitRetailScaleformNonIndexedBatch	13	1	1		A3E6458
+draw-dispatch	02D73FC0	sub_2D73FC0	1	1	1		
+draw-dispatch	02DA4F70	sub_2DA4F70	1	1	1		
+draw-dispatch	0315CB80	sub_315CB80	1	1	1		
+draw-dispatch	03256CB0	sub_3256CB0	1	1	1		
+draw-dispatch	051E2440	ResolveRetailWrappedUiMovieDrawPayload	2	1	1		
+draw-dispatch	051E26F0	RestoreRetailWrappedUiMovieDrawState	2	1	1		
+draw-dispatch	051E4710	DrawRetailUiImLayerRecordW	1	1	1		A31D9F8
+draw-dispatch	062A7CD0	DispatchPostFxComputeScheduled	3	1	1		
+draw-dispatch	062A8550	RecordPostFxFullscreenDraw	1	1	3		
+draw-dispatch	062A8B60	RecordPostFxFullscreenDrawWithConstants	2	1	2		
+draw-dispatch	062A90F0	DrawPostFxImRectangle	2	1	2		
+draw-dispatch	062BB350	DispatchNestedTaa2Compute	3	1	1		
+draw-dispatch	06304050	DispatchIndirectDiffuseFrameSetup	1	1	2		
+draw-dispatch	063051F0	DispatchIndirectDiffuseRayBinsAndScreenProbeInputs	1	1	1		
+draw-dispatch	06308CA0	DispatchIndirectDiffuseScreenProbePasses	1	1	2		
+draw-dispatch	0630C720	EmitIndirectDiffuseFinalGatherFromLists	1	1	2		
+draw-dispatch	0630D1D0	DispatchBentConeDilateAndIndirectDiffuseTail	1	1	2		
+draw-dispatch	063129F0	sub_63129F0	1	1	2		
+draw-dispatch	06313790	sub_6313790	1	1	2		
+draw-dispatch	063144E0	sub_63144E0	1	1	1		
+draw-dispatch	06318370	RecordIndirectProbeDispatch280	1	1	2		
+draw-dispatch	06318840	sub_6318840	1	1	2		
+draw-dispatch	063195A0	sub_63195A0	1	1	2		
+draw-dispatch	06319F50	sub_6319F50	1	1	2		
+draw-dispatch	0631A4D0	sub_631A4D0	1	1	3		
+draw-dispatch	0631E720	sub_631E720	1	1	1		
+draw-dispatch	06321EC0	sub_6321EC0	1	1	1		
+draw-dispatch	0633AA60	DispatchRetailWeatheringCompute_Candidate	1	1	2		
+draw-dispatch	0634E710	AcbDispatchScheduledComputeBatch	1	1	2		
+draw-dispatch	063EE7A0	sub_63EE7A0	2	1	1		
+draw-dispatch	0643D350	DispatchShadowRevealTiles	2	1	1		
+draw-dispatch	0646CA00	RecordPostFxTechniqueFullscreenDraw	1	1	2		
+draw-dispatch	0647F440	DrawRetailQrCode	2	1	1		
+draw-dispatch	06519FF0	sub_6519FF0	1	1	1		
+draw-dispatch	08C10070	RetailFadeDraw	2	1	1		
+draw-dispatch	08C7B4F0	DrawRetailExteriorMapCandidates	1	1	1		
+draw-dispatch	08C81580	DrawRetailInteriorMapCandidates	2	1	2		
+draw-dispatch	000115B0	EmitRetailDrawIndirectStateFlush_115B0	5	0	0		
+draw-dispatch	00014620	EmitRetailDrawIndirectStateFlush_14620	2	0	0		
+draw-dispatch	0001F280	DrawRetailDirectIndexAuto	7	0	0		
+draw-dispatch	000500F0	EmitRetailComputeDispatchStateFlush_500F0	2	0	0		
+draw-dispatch	001236D0	EmitRetailComputeDispatchStateFlush_1236D0	0	0	0	no caller found	
+draw-dispatch	001279C0	EmitRetailDrawIndexIndirectStateFlush_1279C0	4	0	0		
+draw-dispatch	0014D220	EmitRetailComputeDispatchStateFlush_14D220	1	0	0		
+draw-dispatch	00226E30	RetailGfxContextDispatch	0	0	0	vtable-only (no direct caller)	A3DC430
+draw-dispatch	002272E0	RetailComputeContextDispatch	0	0	0	vtable-only (no direct caller)	A3DC750
+draw-dispatch	0025B260	sub_25B260	1	0	0		
+draw-dispatch	002E08E0	sub_2E08E0	4	0	0		
+draw-dispatch	002F0E30	sub_2F0E30	0	0	0	vtable-only (no direct caller)	A398B10
+draw-dispatch	002F9C70	sub_2F9C70	1	0	0		
+draw-dispatch	00B724D0	sub_B724D0	1	0	0		
+draw-dispatch	00B7DE20	sub_B7DE20	1	0	0		
+draw-dispatch	00BD5FD0	sub_BD5FD0	1	0	0		A3DC920
+draw-dispatch	011F1A40	sub_11F1A40	6	0	0		
+draw-dispatch	011F9F10	sub_11F9F10	0	0	0	no caller found	
+draw-dispatch	011FC350	sub_11FC350	0	0	0	no caller found	
+draw-dispatch	011FCAF0	sub_11FCAF0	0	0	0	no caller found	
+draw-dispatch	011FD3C0	sub_11FD3C0	0	0	0	no caller found	
+draw-dispatch	011FDA10	sub_11FDA10	0	0	0	no caller found	
+draw-dispatch	011FE4A0	sub_11FE4A0	0	0	0	no caller found	
+draw-dispatch	01200FF0	sub_1200FF0	0	0	0	no caller found	
+draw-dispatch	01201E90	sub_1201E90	0	0	0	no caller found	
+draw-dispatch	012059F0	sub_12059F0	0	0	0	no caller found	
+draw-dispatch	013191B0	DrawColorPickerRequestMaterialLanes	1	0	0		
+draw-dispatch	0134A7D0	WaterSurfaceDetailDrawPass	1	0	0		
+draw-dispatch	01351EC0	sub_1351EC0	4	0	0		
+draw-dispatch	019874A0	DrawDeferredLightingComposition	1	0	0		
+draw-dispatch	02083D80	sub_2083D80	0	0	0	no caller found	
+draw-dispatch	02495790	ShallowWaterV39V44DrawPass	1	0	0		
+draw-dispatch	030F2970	sub_30F2970	1	0	0		
+draw-dispatch	051D8D30	DrawRetailUiVideoLayerFallbackRect	1	0	0		
+draw-dispatch	051DD760	DrawRetailUiImLayerRecordY	1	0	0		A31D998
+draw-dispatch	05210900	DrawRetailUiVideoLayerRecord	0	0	0	vtable-only (no direct caller)	A31D8B8
+draw-dispatch	053C3D40	sub_53C3D40	2	0	0		
+draw-dispatch	06157570	ShallowWaterV27DrawPass	1	0	0		
+draw-dispatch	062A0980	DrawBlurFiltersQuad	3	0	0		
+draw-dispatch	062A7AD0	DispatchDepthOfFieldIndirect	1	0	0		
+draw-dispatch	062A7ED0	DrawDepthOfFieldComposite	1	0	0		
+draw-dispatch	062A9C40	DispatchLensFlaresCompute	1	0	0		
+draw-dispatch	062BC2C0	DrawPostFxFootageQuad	2	0	0		
+draw-dispatch	062FCD80	DeferredTiled_DrawLightProxies	1	0	0		
+draw-dispatch	063487D0	TranslateBillboardDrawRecord	0	0	0	vtable-only (no direct caller)	A34D7A8,A34D988
+draw-dispatch	063EEB00	PrepareTlsBufferedComputeDispatchArguments	3	0	0		
+draw-dispatch	06424640	ScatteringTransmittance_DrawBoxes	1	0	0		
+draw-dispatch	0643AC90	DispatchCascadeShadowClassifierWork	1	0	0		
+draw-dispatch	0644A5E0	DrawTintedCascadeShadowVariant	1	0	0		
+draw-dispatch	0644C660	DispatchCascadeShadowMinMax	1	0	0		
+draw-dispatch	0650A540	DrawRetailBillboardIndirectByItemMode	1	0	0		
+draw-dispatch	065153B0	sub_65153B0	1	0	0		
+draw-dispatch	08534F70	DrawAgcToolkitPrimitivePass	2	0	0		
+draw-dispatch	08535A00	RecordContextIndirectComputeDispatch	2	0	0		
+draw-dispatch	08550420	AcbIf_DispatchIndirect	0	0	0	vtable-only (no direct caller)	A3DC438
+draw-dispatch	08551F30	DcbIf_DispatchIndirect	0	0	0	vtable-only (no direct caller)	A3DC758
+draw-dispatch	089E0AB0	DrawRetailBinkDecodedFrame	2	0	0		
+draw-dispatch	08CF8180	SubmitRetailScaleformInstancedIndexedBatch	1	0	0		A3E6468
+draw-dispatch	08D091C0	DrawRetailTypedSurfaceQuad	1	0	0		A3E6310,A3E66D0
+lifecycle	03B2A590	AllocateAndConstructRendererContext	1	1	1		
+lifecycle	03B2A820	ConfigureRendererContextAndCommandBacking	2	1	1		
+lifecycle	08532030	StopAndReleaseLegacyAgcOutputs	1	1	1		
+lifecycle	0219AC80	BeginOriginalRendererContextCommandStorage	3	0	0		
+lifecycle	02C1FFD0	InitializeRetailRendererContextCommandBacking	1	0	0		
+lifecycle	02C20100	AllocateRetailRendererContextCommandOwner	1	0	0		
+lifecycle	03B2A460	ConstructRetailCompanionBaseContext	1	0	0		
+lifecycle	03B2A640	ConstructSiblingRendererWorkerContext	1	0	0		
+lifecycle	03B2A6F0	ConstructBaseRendererContext	2	0	0		
+lifecycle	03E95CD0	GetOrCreateRetailContextInterfaceWrapper	2	0	0		
+lifecycle	08526680	DestroyBaseRendererContext	0	0	0	vtable-only (no direct caller)	A398FA8,A3990A8
+lifecycle	08526730	DeleteBaseRendererContext	0	0	0	vtable-only (no direct caller)	A398FB0,A3990B0
+lifecycle	08536A90	DestroyRetailModeZeroCompanionRendererContext	0	0	0	vtable-only (no direct caller)	A398FE8
+lifecycle	0854EB60	DestroyDerivedRendererContext	0	0	0	vtable-only (no direct caller)	A399028
+lifecycle	0854EC40	DeleteDerivedRendererContext	0	0	0	vtable-only (no direct caller)	A399030
+lifecycle	0854ED30	DestroyRetailRendererContextIntermediate	0	0	0	vtable-only (no direct caller)	A399068
+phase-job	002CDFE0	sub_2CDFE0	49	40	63		
+phase-job	06455FF0	sub_6455FF0	11	8	9		
+phase-job	002C7050	sub_2C7050	27	5	6		
+phase-job	0164BE20	sub_164BE20	17	5	6		
+phase-job	036DD280	sub_36DD280	7	5	5		
+phase-job	01203FF0	sub_1203FF0	27	4	4		
+phase-job	016478C0	sub_16478C0	13	4	4		
+phase-job	00331EB0	sub_331EB0	4	3	3		
+phase-job	011FF620	FinishRenderPhaseComputePass	32	3	5		
+phase-job	0120EC70	sub_120EC70	16	3	3		
+phase-job	0164B890	sub_164B890	11	3	4		
+phase-job	0164CC00	sub_164CC00	12	3	3		
+phase-job	0260C740	sub_260C740	19	3	3		
+phase-job	02611960	sub_2611960	21	3	11		
+phase-job	036DD1C0	sub_36DD1C0	4	3	3		
+phase-job	00267740	sub_267740	3	2	2		
+phase-job	002FBA00	sub_2FBA00	7	2	3		
+phase-job	00937800	sub_937800	10	2	4		
+phase-job	011DF080	sub_11DF080	7	2	2		
+phase-job	011FC9A0	sub_11FC9A0	6	2	4		
+phase-job	013363E0	sub_13363E0	9	2	2		
+phase-job	0196DC80	sub_196DC80	2	2	2		
+phase-job	0197B560	sub_197B560	3	2	2		
+phase-job	038B07D0	sub_38B07D0	2	2	2		
+phase-job	062A1300	RecordBlurFiltersPass	4	2	11		
+phase-job	06344070	sub_6344070	3	2	2		
+phase-job	064337A0	sub_64337A0	3	2	2		
+phase-job	06519E20	sub_6519E20	3	2	4		
+phase-job	065597C0	sub_65597C0	4	2	2		
+phase-job	06720450	sub_6720450	2	2	2		
+phase-job	000B55E0	RunRetailRegularPostAdmissionOwner	3	1	1		
+phase-job	00139F20	sub_139F20	2	1	1		
+phase-job	00219B00	sub_219B00	1	1	2		
+phase-job	002273D0	sub_2273D0	1	1	2		
+phase-job	00227890	sub_227890	2	1	1		
+phase-job	00227D50	sub_227D50	1	1	2		
+phase-job	002282F0	sub_2282F0	1	1	2		
+phase-job	00228780	sub_228780	1	1	2		
+phase-job	00228E70	sub_228E70	1	1	2		
+phase-job	002292D0	sub_2292D0	3	1	1		
+phase-job	002299C0	sub_2299C0	3	1	2		
+phase-job	00256170	sub_256170	1	1	2		
+phase-job	0026A4F0	sub_26A4F0	1	1	2		
+phase-job	0026A7A0	sub_26A7A0	6	1	1		
+phase-job	0091D500	sub_91D500	6	1	1		
+phase-job	00921860	RecordRetailSrPrepassCompute	3	1	1		
+phase-job	00B6ABD0	sub_B6ABD0	8	1	1		
+phase-job	011E47F0	sub_11E47F0	9	1	1		
+phase-job	011F3BF0	sub_11F3BF0	2	1	4		
+phase-job	012DE850	sub_12DE850	2	1	3		
+phase-job	012DE9B0	sub_12DE9B0	2	1	9		
+phase-job	0131FD30	sub_131FD30	1	1	1		
+phase-job	013444E0	sub_13444E0	2	1	1		
+phase-job	013603F0	sub_13603F0	20	1	1		
+phase-job	01648150	sub_1648150	10	1	1		
+phase-job	01649DC0	sub_1649DC0	11	1	1		
+phase-job	018E4F80	CompositeRetailOrderedUiHdrOutput	2	1	1		
+phase-job	0196EFE0	sub_196EFE0	4	1	1		
+phase-job	01970AE0	sub_1970AE0	4	1	1		
+phase-job	0197DD10	sub_197DD10	1	1	1		
+phase-job	01984EA0	PrepareDeferredLightingContextWork	2	1	2		
+phase-job	019850A0	RunDeferredLightingFramePass	1	1	2		
+phase-job	024451E0	sub_24451E0	1	1	1		
+phase-job	02557720	sub_2557720	13	1	1		
+phase-job	02601140	sub_2601140	1	1	1		
+phase-job	026014B0	sub_26014B0	1	1	1		
+phase-job	02603D00	sub_2603D00	12	1	1		
+phase-job	02606350	sub_2606350	16	1	1		
+phase-job	026092C0	sub_26092C0	2	1	1		
+phase-job	0260E610	sub_260E610	14	1	1		
+phase-job	0260EEA0	sub_260EEA0	5	1	1		
+phase-job	02611150	sub_2611150	8	1	1		
+phase-job	02F67D50	sub_2F67D50	9	1	1		
+phase-job	02F98FD0	sub_2F98FD0	1	1	2		
+phase-job	03180380	ProcessDecalHitDetectionPass_Candidate	1	1	1		
+phase-job	03519030	sub_3519030	8	1	1		
+phase-job	035A8B10	sub_35A8B10	8	1	1		
+phase-job	035E2600	sub_35E2600	8	1	1		
+phase-job	03954E50	TransformRetailPostDefaultContextCpuTables	1	1	1		
+phase-job	0395AD50	sub_395AD50	5	1	2		
+phase-job	04016B60	sub_4016B60	1	1	2		
+phase-job	04044160	sub_4044160	1	1	2		
+phase-job	0406A280	sub_406A280	1	1	1		
+phase-job	0468DF30	sub_468DF30	1	1	1		A2E8588
+phase-job	05251F00	sub_5251F00	2	1	1		
+phase-job	05E78140	sub_5E78140	1	1	2		
+phase-job	0629EFB0	RecordBloomPass	1	1	2		
+phase-job	062A0350	RecordBloomMipPass	1	1	7		
+phase-job	062A4030	RecordDepthOfField	1	1	1		
+phase-job	062A6E00	RecordDepthOfFieldTileStages	2	1	1		
+phase-job	062AAAC0	RecordLensFlares	1	1	1		
+phase-job	062B0FD0	RecordMosaicPass	2	1	2		
+phase-job	062B17B0	RecordMotionBlurTilePass	1	1	2		
+phase-job	062B1A20	RecordMotionBlurPass	1	1	4		
+phase-job	062B3420	RecordBlurFiltersPyramid	3	1	4		
+phase-job	062B5900	RecordBlurFiltersSeparablePass	1	1	4		
+phase-job	062B79C0	RecordLegacyTemporalAaResolve	1	1	2		
+phase-job	062BA480	RecordTurbulentDisplacePass	2	1	2		
+phase-job	062BADF0	RecordTurbulentDisplaceComposite	1	1	4		
+phase-job	062BB670	RecordPostFxTonemapOverlay	2	1	5		
+phase-job	062BBE30	RecordPostFxFootage	2	1	1		
+phase-job	062EA5B0	RecordTaa2ResolveBlit	2	1	1		
+phase-job	062F6D30	DeferredTiled_FrameLighting	1	1	1		
+phase-job	0631D1A0	RecordLaserProbeGridCompute	1	1	2		
+phase-job	0632D750	RecordRetailSrComputeSequence	3	1	1		
+phase-job	0632EAF0	RecordRetailSrSingleComputePass	3	1	1		
+phase-job	06333430	RecordRetailSrDenoiseAndUpscale	3	1	1		
+phase-job	06335040	RecordRetailSrAttachmentAndComputePass	1	1	2		
+phase-job	06335820	RecordRetailSrTraceComputeIfEnabled	3	1	1		
+phase-job	06335980	RecordRetailSrLightDependentCompute	3	1	1		
+phase-job	06336160	RecordRetailSrSceneBoundCompute	3	1	1		
+phase-job	063374A0	RecordRetailSrPostTraceCompute	3	1	1		
+phase-job	06345080	sub_6345080	1	1	1		
+phase-job	06345A20	sub_6345A20	4	1	1		
+phase-job	063F4480	RecordRendererAccelerationStructureBuilds	1	1	2		
+phase-job	06413A30	RecordRetailRtSceneComputePrep	4	1	2		
+phase-job	06413F30	RecordRetailRtSceneAuxiliaryCompute	4	1	2		
+phase-job	0642FBE0	sub_642FBE0	1	1	1		
+phase-job	064325E0	sub_64325E0	1	1	1		
+phase-job	0644AFF0	RunCascadeShadowTileClassification	2	1	1		
+phase-job	0644C9C0	RenderCascadeShadowComposite	2	1	1		
+phase-job	0644F760	RenderCascadeShadowPrepass	2	1	1		
+phase-job	0645D930	RenderPhaseType60_ExecuteJob	1	1	1		
+phase-job	06463960	RecordPostFxTechniqueRectangleB	2	1	1		
+phase-job	0646C7E0	sub_646C7E0	4	1	1		
+phase-job	06479FE0	RecordPostFxPhaseComputePass	1	1	2		
+phase-job	06492830	RecordPostFxLutBake	3	1	11		
+phase-job	064939E0	RecordPostFxCompositeLayers	1	1	2		
+phase-job	06493D50	RecordPostFxComposite	6	1	5		
+phase-job	06495C20	RecordPostFxCompositeCompute	2	1	2		
+phase-job	064A5730	RecordPostFxBinkFootageRectangle	1	1	2		
+phase-job	064AAB50	sub_64AAB50	2	1	1		
+phase-job	06511AC0	RecordMainViewTargetSubpasses	1	1	1		
+phase-job	065272F0	sub_65272F0	1	1	1		
+phase-job	06527AB0	sub_6527AB0	1	1	2		
+phase-job	06554720	sub_6554720	5	1	1		
+phase-job	06557440	sub_6557440	3	1	1		
+phase-job	0671D290	sub_671D290	2	1	1		
+phase-job	069966C0	sub_69966C0	2	1	1		
+phase-job	06ABC670	sub_6ABC670	1	1	1		
+phase-job	0853E3E0	sub_853E3E0	3	1	1		
+phase-job	08C82160	PrepareMapRenderTargetParameters	2	1	1		
+phase-job	00219990	sub_219990	2	0	0		
+phase-job	0021ECF0	sub_21ECF0	3	0	0		
+phase-job	002255E0	sub_2255E0	2	0	0		
+phase-job	002266F0	SetRendererComputeStageAndUpdateDirtyGroups	0	0	0	vtable-only (no direct caller)	A3DC330,A3DC650
+phase-job	00227B60	sub_227B60	3	0	0		
+phase-job	0022AA50	RecordBoundRetailResourceReadIfTracked	0	0	0	vtable-only (no direct caller)	A3DC890
+phase-job	0023B280	sub_23B280	3	0	0		
+phase-job	0023C100	sub_23C100	1	0	0		
+phase-job	0023F5A0	sub_23F5A0	1	0	0		
+phase-job	00265880	sub_265880	1	0	0		
+phase-job	002C53F0	sub_2C53F0	3	0	0		A285600
+phase-job	002C7580	sub_2C7580	6	0	0		
+phase-job	002E0580	sub_2E0580	2	0	0		
+phase-job	00300380	sub_300380	5	0	0		
+phase-job	00309760	sub_309760	7	0	0		
+phase-job	00329990	sub_329990	2	0	0		
+phase-job	003E81B0	sub_3E81B0	0	0	0	no caller found	
+phase-job	00923DD0	sub_923DD0	6	0	0		
+phase-job	00926920	sub_926920	5	0	0		
+phase-job	00933190	sub_933190	0	0	0	vtable-only (no direct caller)	9ED2CC0
+phase-job	00934B30	sub_934B30	4	0	0		
+phase-job	00937C40	BillboardDepthRenderPhase_Slot9	0	0	0	vtable-only (no direct caller)	A1BAAD8
+phase-job	00939FE0	sub_939FE0	8	0	0		
+phase-job	00BD1FF0	sub_BD1FF0	1	0	0		A2CD0E8
+phase-job	0112C790	sub_112C790	0	0	0	vtable-only (no direct caller)	9ECD190
+phase-job	011D8740	sub_11D8740	0	0	0	no caller found	
+phase-job	011DE920	sub_11DE920	1	0	0		
+phase-job	011E2EE0	sub_11E2EE0	2	0	0		
+phase-job	011E5B70	RenderPhaseType22_ExecuteJobAlt	0	0	0	no caller found	
+phase-job	011E66E0	sub_11E66E0	3	0	0		
+phase-job	011EA170	sub_11EA170	2	0	0		
+phase-job	011EA2A0	sub_11EA2A0	2	0	0		
+phase-job	011EA890	sub_11EA890	3	0	0		
+phase-job	011EB170	sub_11EB170	2	0	0		
+phase-job	011EB3F0	sub_11EB3F0	2	0	0		
+phase-job	011EB4F0	sub_11EB4F0	4	0	0		
+phase-job	011EBC30	sub_11EBC30	3	0	0		
+phase-job	011EC1B0	sub_11EC1B0	1	0	0		
+phase-job	011EC460	sub_11EC460	1	0	0		
+phase-job	011EC600	sub_11EC600	1	0	0		
+phase-job	011ED730	RenderPhaseType7_ExecuteJob	0	0	0	no caller found	
+phase-job	011EEE70	RenderPhaseType22_ExecuteJob	0	0	0	no caller found	
+phase-job	011F1370	sub_11F1370	7	0	0		
+phase-job	011F3EE0	RenderPhaseType42_ExecuteJob	0	0	0	no caller found	
+phase-job	011F4AD0	sub_11F4AD0	1	0	0		
+phase-job	011F4CE0	RunImmediateRectangleFallbackBranches	1	0	0		
+phase-job	011F4F10	RenderPhaseType8_ExecuteJob	0	0	0	no caller found	
+phase-job	011F7C30	RenderPhaseType6_ExecuteJob	0	0	0	no caller found	
+phase-job	011F8570	sub_11F8570	2	0	0		
+phase-job	011F8700	ShadowMapRenderPhase_ExecuteJob	0	0	0	no caller found	
+phase-job	011F9BC0	sub_11F9BC0	4	0	0		
+phase-job	011FBAB0	sub_11FBAB0	2	0	0		
+phase-job	011FE220	sub_11FE220	2	0	0		
+phase-job	011FFE10	sub_11FFE10	5	0	0		
+phase-job	01200460	sub_1200460	2	0	0		
+phase-job	01200E10	sub_1200E10	12	0	0		
+phase-job	01202680	RenderPhaseType40_ExecuteJob	0	0	0	no caller found	
+phase-job	01203830	sub_1203830	0	0	0	no caller found	
+phase-job	012078D0	sub_12078D0	5	0	0		
+phase-job	0120AF80	sub_120AF80	2	0	0		
+phase-job	0120E2A0	sub_120E2A0	3	0	0		
+phase-job	0120E670	sub_120E670	3	0	0		
+phase-job	01319870	sub_1319870	1	0	0		
+phase-job	01319F00	RecordDoubleBufferedAggregateComputeBatch	3	0	0		
+phase-job	0131B650	sub_131B650	1	0	0		
+phase-job	013541B0	sub_13541B0	2	0	0		
+phase-job	01361580	sub_1361580	1	0	0		
+phase-job	01361680	sub_1361680	1	0	0		
+phase-job	01361760	RenderPhaseType44_ExecuteJob	0	0	0	no caller found	
+phase-job	0164B270	sub_164B270	2	0	0		
+phase-job	0194E320	sub_194E320	1	0	0		
+phase-job	0195C5F0	WaterWmgOrthographicSetup	1	0	0		
+phase-job	01972560	sub_1972560	1	0	0		
+phase-job	01977D90	sub_1977D90	2	0	0		
+phase-job	0198D4A0	TopDownCascadeRenderPhase_ExecuteJob	0	0	0	no caller found	
+phase-job	0198FCB0	sub_198FCB0	2	0	0		
+phase-job	021E4BC0	sub_21E4BC0	1	0	0		
+phase-job	021E5670	sub_21E5670	5	0	0		
+phase-job	02499960	sub_2499960	1	0	0		
+phase-job	0249A640	RenderPhaseType17_ExecuteJob	0	0	0	no caller found	
+phase-job	0249CCB0	sub_249CCB0	1	0	0		
+phase-job	0249DBE0	sub_249DBE0	1	0	0		A1BC1F8
+phase-job	0249EE20	sub_249EE20	5	0	0		
+phase-job	0249EF50	sub_249EF50	23	0	0		
+phase-job	025FF4A0	sub_25FF4A0	0	0	0	vtable-only (no direct caller)	9ED2C20
+phase-job	02604C50	sub_2604C50	2	0	0		
+phase-job	02605250	sub_2605250	2	0	0		
+phase-job	02609540	sub_2609540	1	0	0		A284498,A2844D8
+phase-job	0260C120	sub_260C120	16	0	0		
+phase-job	0260DB10	sub_260DB10	1	0	0		
+phase-job	0260FDA0	sub_260FDA0	3	0	0		
+phase-job	02644860	sub_2644860	1	0	0		
+phase-job	026A4470	sub_26A4470	1	0	0		
+phase-job	0286E8C0	RecordPsrComputeContextBuildBatch	0	0	0	vtable-only (no direct caller)	A3DC5B0
+phase-job	02B90360	FinalizePsrComputeContextHeaders	0	0	0	vtable-only (no direct caller)	A3DC5C0
+phase-job	03231450	sub_3231450	8	0	0		
+phase-job	033F70A0	sub_33F70A0	1	0	0		
+phase-job	035BB230	sub_35BB230	3	0	0		
+phase-job	037B1660	sub_37B1660	0	0	0	vtable-only (no direct caller)	A38B050
+phase-job	0387B340	sub_387B340	0	0	0	no caller found	
+phase-job	0395A9F0	sub_395A9F0	1	0	0		
+phase-job	0472C9B0	sub_472C9B0	0	0	0	no caller found	
+phase-job	051D9200	sub_51D9200	1	0	0		
+phase-job	052067D8	gap_after_sub_5204AD0	0	0	0	no caller found	
+phase-job	05208208	gap_after_sub_5208200	0	0	0	no caller found	
+phase-job	05323980	sub_5323980	0	0	0	vtable-only (no direct caller)	A0E9950
+phase-job	053239A9	gap_after_sub_5323980	0	0	0	no caller found	
+phase-job	05C84440	sub_5C84440	0	0	0	vtable-only (no direct caller)	A398988,A398990
+phase-job	06158420	RenderShallowWaterSimulationPass	1	0	0		
+phase-job	061B6C70	sub_61B6C70	0	0	0	no caller found	
+phase-job	061E8060	sub_61E8060	0	0	0	no caller found	
+phase-job	0621BDA0	sub_621BDA0	0	0	0	no caller found	
+phase-job	0626F340	sub_626F340	0	0	0	no caller found	
+phase-job	06289B97	gap_after_CloseHairKeyMapsAndReadGlobalGeometry	0	0	0	no caller found	
+phase-job	0629F530	RecordBloomDownsampleChain	1	0	0		
+phase-job	0629FC30	RecordBloomUpsampleChain	1	0	0		
+phase-job	062AA3C0	RecordLensFlaresPrepass	1	0	0		
+phase-job	062AA570	RecordLensFlaresComposite	1	0	0		
+phase-job	062BCA50	RecordAnimImgFilterComposite	1	0	0		
+phase-job	062C5200	RecordReconstructionInputPrepass	2	0	0		
+phase-job	062C5990	RecordReconstructionInputPrepassB	2	0	0		
+phase-job	062C8CB0	sub_62C8CB0	1	0	0		
+phase-job	062CA910	sub_62CA910	2	0	0		
+phase-job	062CC870	sub_62CC870	1	0	0		
+phase-job	062D2500	sub_62D2500	1	0	0		
+phase-job	062D5C50	sub_62D5C50	1	0	0		A34DFD8
+phase-job	062DC700	WaterGridTileSamplePass	0	0	0	vtable-only (no direct caller)	A34E190
+phase-job	062E6C60	RecordPsmlReconstruction	0	0	0	vtable-only (no direct caller)	A34C4A8
+phase-job	062EAE60	RecordTaa2Reconstruction	0	0	0	vtable-only (no direct caller)	A34C548
+phase-job	062F4FA0	sub_62F4FA0	5	0	0		
+phase-job	062F5490	sub_62F5490	1	0	0		
+phase-job	0632F110	RecordRetailSrTraceComputeSequence	1	0	0		
+phase-job	06332F60	RecordRetailSrConditionalComputePass	2	0	0		
+phase-job	06339370	sub_6339370	2	0	0		
+phase-job	063411F0	sub_63411F0	0	0	0	vtable-only (no direct caller)	A1B8270
+phase-job	063433C0	sub_63433C0	1	0	0		
+phase-job	0634FD60	sub_634FD60	0	0	0	vtable-only (no direct caller)	A1B8218,A1B8708,A1B8D88
+phase-job	063539FF	gap_after_sub_6353650	0	0	0	no caller found	
+phase-job	06354370	sub_6354370	0	0	0	vtable-only (no direct caller)	A34C8F0
+phase-job	0636E880	sub_636E880	0	0	0	vtable-only (no direct caller)	A38C958
+phase-job	063798ED	gap_after_sub_6378610	0	0	0	no caller found	
+phase-job	0637BE10	sub_637BE10	0	0	0	vtable-only (no direct caller)	A1B9C98
+phase-job	06388B80	sub_6388B80	1	0	0		
+phase-job	06391B10	sub_6391B10	0	0	0	vtable-only (no direct caller)	A38BE70,A38C030,A38C1F0
+phase-job	063A78FD	gap_after_sub_6394690	0	0	0	no caller found	
+phase-job	063CE93F	gap_after_sub_63CE900	0	0	0	no caller found	
+phase-job	063E0EB0	sub_63E0EB0	0	0	0	vtable-only (no direct caller)	A1B9EB0
+phase-job	064252B0	RunParticleAmbientShellCompute	1	0	0		
+phase-job	064296F0	sub_64296F0	2	0	0		
+phase-job	064362C8	gap_after_sub_64337A0	0	0	0	no caller found	
+phase-job	06454CF0	RenderPhaseType66_ThinJob	0	0	0	no caller found	
+phase-job	06455BD7	gap_after_sub_6455A40	0	0	0	no caller found	
+phase-job	06456190	sub_6456190	0	0	0	no caller found	
+phase-job	064562C0	sub_64562C0	0	0	0	no caller found	
+phase-job	06459850	RenderPhaseType43_ExecuteJob	0	0	0	no caller found	
+phase-job	06472930	sub_6472930	0	0	0	no caller found	
+phase-job	06476396	gap_after_sub_64729A0	0	0	0	no caller found	
+phase-job	06476E80	sub_6476E80	0	0	0	no caller found	
+phase-job	06477550	sub_6477550	1	0	0		
+phase-job	0648E750	sub_648E750	0	0	0	no caller found	
+phase-job	064AA9B0	sub_64AA9B0	1	0	0		
+phase-job	064AF490	sub_64AF490	1	0	0		
+phase-job	064AF65C	gap_after_sub_64AF490	0	0	0	no caller found	
+phase-job	064AFA80	sub_64AFA80	1	0	0		
+phase-job	064E9070	sub_64E9070	1	0	0		
+phase-job	06501601	gap_after_sub_6501320	0	0	0	no caller found	
+phase-job	065054A0	sub_65054A0	1	0	0		
+phase-job	065086E0	RunWeatheringContext3DAliasAccess	1	0	0		
+phase-job	06508F40	sub_6508F40	1	0	0		
+phase-job	06511770	sub_6511770	2	0	0		
+phase-job	06526271	gap_after_sub_6525FE0	0	0	0	no caller found	
+phase-job	06526500	sub_6526500	1	0	0		A34E380
+phase-job	0652728B	gap_after_sub_6526F50	0	0	0	no caller found	
+phase-job	0654F7F0	sub_654F7F0	1	0	0		
+phase-job	0654FFC0	sub_654FFC0	1	0	0		
+phase-job	06550BE0	sub_6550BE0	2	0	0		
+phase-job	0655122B	gap_after_sub_6550BE0	0	0	0	no caller found	
+phase-job	065524C0	sub_65524C0	4	0	0		
+phase-job	065525D0	sub_65525D0	2	0	0		
+phase-job	06552EC0	sub_6552EC0	1	0	0		
+phase-job	065534B4	gap_after_sub_6552EC0	0	0	0	no caller found	
+phase-job	065540E0	sub_65540E0	1	0	0		
+phase-job	06554D20	sub_6554D20	1	0	0		
+phase-job	06555320	sub_6555320	2	0	0		
+phase-job	0655593C	gap_after_sub_6555320	0	0	0	no caller found	
+phase-job	06556540	sub_6556540	2	0	0		
+phase-job	0655A790	sub_655A790	1	0	0		
+phase-job	06B82E20	sub_6B82E20	0	0	0	no caller found	
+phase-job	06B85127	gap_after_sub_6B850E0	0	0	0	no caller found	
+phase-job	06B89D90	sub_6B89D90	0	0	0	no caller found	
+phase-job	06DC432E	gap_after_sub_6DC4270	0	0	0	no caller found	
+phase-job	08162600	RestoreFrameJobContextScalars	0	0	0	no caller found	
+phase-job	08162C79	gap_after_sub_8162760	0	0	0	no caller found	
+phase-job	081662EB	gap_after_sub_81658F0	0	0	0	no caller found	
+phase-job	081D4BA0	sub_81D4BA0	0	0	0	no caller found	
+phase-job	0820A164	gap_after_sub_820A0A0	0	0	0	no caller found	
+phase-job	0820AE20	sub_820AE20	2	0	0		A285618
+phase-job	0820EA90	sub_820EA90	0	0	0	no caller found	
+phase-job	08217910	sub_8217910	1	0	0		
+phase-job	08217F40	sub_8217F40	1	0	0		
+phase-job	082180E0	sub_82180E0	0	0	0	no caller found	
+phase-job	08218160	sub_8218160	0	0	0	no caller found	
+phase-job	08246FC0	PrepareParticleComputeUsingPackedTable	3	0	0		
+phase-job	08248A50	sub_8248A50	1	0	0		A285678
+phase-job	0853A360	RecordPsrAcbBottomLevelBuild	1	0	0		
+phase-job	08540390	PrepareRetailMipmapPassParameters	1	0	0		
+phase-job	08553540	RecordPsrGraphicsContextBuildBatch	0	0	0	vtable-only (no direct caller)	A3DC8D0
+phase-job	08553600	FinalizePsrGraphicsContextHeaders	0	0	0	vtable-only (no direct caller)	A3DC8E0
+phase-job	08CF978A	gap_after_sub_8CF9770	0	0	0	no caller found	
+phase-job	08D234F4	gap_after_sub_8D234C0	0	0	0	no caller found	
+phase-job	08D39100	sub_8D39100	0	0	0	no caller found	
+phase-job	08D39F90	sub_8D39F90	0	0	0	vtable-only (no direct caller)	A2CD010
+resource-access	0023F890	RecordResourceAccessBookkeeping	361	28	739		
+resource-access	00240C50	ProjectRetailRegistryAccessIntoContext	19	3	6		
+resource-access	062FDC60	TrackWeatheringTileResourceAccess	2	1	1		
+resource-access	064137D0	PrepareRetailRtSceneResourceAccess	3	1	1		
+resource-access	00226250	sub_226250	0	0	0	vtable-only (no direct caller)	A3DC458
+resource-access	0023C0A0	sub_23C0A0	0	0	0	vtable-only (no direct caller)	A3DC788
+resource-access	0023C360	sub_23C360	0	0	0	vtable-only (no direct caller)	A3DC580
+resource-access	0023C620	sub_23C620	0	0	0	vtable-only (no direct caller)	A3DC8B0
+resource-access	0023C660	sub_23C660	0	0	0	vtable-only (no direct caller)	A3DC470
+resource-access	0023C6C0	sub_23C6C0	0	0	0	vtable-only (no direct caller)	A3DC578
+resource-access	0023C730	sub_23C730	0	0	0	vtable-only (no direct caller)	A3DC468
+resource-access	0023C950	sub_23C950	0	0	0	vtable-only (no direct caller)	A3DC460
+resource-access	0023E510	sub_23E510	0	0	0	vtable-only (no direct caller)	A3DC448
+resource-access	0023F290	sub_23F290	0	0	0	vtable-only (no direct caller)	A3DC478
+resource-access	0023F750	RecordRetailTrackedViewRangeRead	0	0	0	vtable-only (no direct caller)	A3DC778
+resource-access	0023F7B0	RecordRetailTrackedBackingWholeRead	0	0	0	vtable-only (no direct caller)	A3DC770
+resource-access	0023F810	RecordRetailTrackedViewRangeWrite	0	0	0	vtable-only (no direct caller)	A3DC8A8
+resource-access	0023F850	RecordRetailTrackedBackingRangeRead	0	0	0	vtable-only (no direct caller)	A3DC878
+resource-access	00240EF0	ApplyRendererBackingOperation	34	0	0		
+resource-access	00256FD0	sub_256FD0	0	0	0	vtable-only (no direct caller)	A3DC550
+resource-access	00259030	sub_259030	0	0	0	vtable-only (no direct caller)	A3DC8A0
+resource-access	0025A160	sub_25A160	1	0	0		A3DC798
+resource-access	00262D00	sub_262D00	0	0	0	vtable-only (no direct caller)	A3DC898
+resource-access	002636D0	sub_2636D0	0	0	0	vtable-only (no direct caller)	A3DC880
+resource-access	002640E0	sub_2640E0	0	0	0	vtable-only (no direct caller)	A3DC870
+resource-access	00264700	sub_264700	0	0	0	vtable-only (no direct caller)	A3DC888
+resource-access	002650E0	sub_2650E0	0	0	0	vtable-only (no direct caller)	A3DC780
+resource-access	0026A310	sub_26A310	0	0	0	vtable-only (no direct caller)	A3DC450
+resource-access	00B6B620	sub_B6B620	2	0	0		A3DC570
+resource-access	00B77B70	sub_B77B70	2	0	0		A3DC568
+resource-access	0195D2A0	sub_195D2A0	0	0	0	vtable-only (no direct caller)	A3DC790
+resource-access	02162290	sub_2162290	0	0	0	vtable-only (no direct caller)	A3DC488
+resource-access	021622C0	sub_21622C0	0	0	0	vtable-only (no direct caller)	A3DC480
+resource-access	027E90D0	sub_27E90D0	0	0	0	vtable-only (no direct caller)	A3DC7A0
+resource-access	085505D0	sub_85505D0	0	0	0	vtable-only (no direct caller)	A3DC440
+resource-access	08550620	sub_8550620	0	0	0	vtable-only (no direct caller)	A3DC490
+resource-access	08550680	sub_8550680	0	0	0	vtable-only (no direct caller)	A3DC498
+resource-access	085506E0	gap_after_sub_8550680	0	0	0	vtable-only (no direct caller)	A3DC4A0
+resource-access	08550750	gap_after_sub_8550680	0	0	0	vtable-only (no direct caller)	A3DC4A8
+resource-access	085507C0	sub_85507C0	0	0	0	vtable-only (no direct caller)	A3DC4B0
+resource-access	08550830	sub_8550830	0	0	0	vtable-only (no direct caller)	A3DC4B8
+resource-access	085508A0	sub_85508A0	0	0	0	vtable-only (no direct caller)	A3DC4C0
+resource-access	08550910	sub_8550910	0	0	0	vtable-only (no direct caller)	A3DC4C8
+resource-access	08550990	gap_after_sub_8550910	0	0	0	vtable-only (no direct caller)	A3DC4D0
+resource-access	085509D0	gap_after_sub_8550910	0	0	0	vtable-only (no direct caller)	A3DC4D8
+resource-access	08550BB0	sub_8550BB0	0	0	0	vtable-only (no direct caller)	A3DC520
+resource-access	08550D30	sub_8550D30	0	0	0	vtable-only (no direct caller)	A3DC558
+resource-access	08550D70	sub_8550D70	0	0	0	vtable-only (no direct caller)	A3DC560
+resource-access	08550DB0	sub_8550DB0	0	0	0	vtable-only (no direct caller)	A3DC588
+resource-access	08550DF0	gap_after_sub_8550DB0	0	0	0	vtable-only (no direct caller)	A3DC590
+resource-access	08550E30	gap_after_sub_8550DB0	0	0	0	vtable-only (no direct caller)	A3DC598
+resource-access	08552020	DeclareCtxTrackedResourceAccess	0	0	0	vtable-only (no direct caller)	A3DC760
+resource-access	08552070	sub_8552070	0	0	0	vtable-only (no direct caller)	A3DC768
+resource-access	085520C0	sub_85520C0	0	0	0	vtable-only (no direct caller)	A3DC7A8
+resource-access	08552100	sub_8552100	0	0	0	vtable-only (no direct caller)	A3DC7B0
+resource-access	08552160	sub_8552160	0	0	0	vtable-only (no direct caller)	A3DC7B8
+resource-access	085521C0	gap_after_sub_8552160	0	0	0	vtable-only (no direct caller)	A3DC7C0
+resource-access	08552230	gap_after_sub_8552160	0	0	0	vtable-only (no direct caller)	A3DC7C8
+resource-access	085522A0	sub_85522A0	0	0	0	vtable-only (no direct caller)	A3DC7D0
+resource-access	08552310	sub_8552310	0	0	0	vtable-only (no direct caller)	A3DC7D8
+resource-access	08552380	sub_8552380	0	0	0	vtable-only (no direct caller)	A3DC7E0
+resource-access	085523F0	sub_85523F0	0	0	0	vtable-only (no direct caller)	A3DC7E8
+resource-access	08552470	gap_after_sub_85523F0	0	0	0	vtable-only (no direct caller)	A3DC7F0
+resource-access	085524B0	gap_after_sub_85523F0	0	0	0	vtable-only (no direct caller)	A3DC7F8
+resource-access	08552A00	sub_8552A00	0	0	0	vtable-only (no direct caller)	A3DC840
+resource-access	085533D0	gap_after_sub_8552F10	0	0	0	vtable-only (no direct caller)	A3DC8B8
+resource-lifecycle	00C87990	ReleaseTextureBackingReference	96	93	373		
+resource-lifecycle	00C95770	ReleaseRetailBufferRoot	92	86	859		
+resource-lifecycle	0330C590	ReleaseCameraConstantResourceRecordBacking	54	43	81		A3DB2B0
+resource-lifecycle	01BCBCD0	CreateRetailTextureBacking	33	31	47		
+resource-lifecycle	01BC7E10	CreateColorTargetBacking	25	24	71		
+resource-lifecycle	002F20C0	DestroyRetailBufferWithOwnedVertexLayout	23	18	28		A3DB238
+resource-lifecycle	0386BC10	CreateKeyedTransientBuffer	17	17	108		
+resource-lifecycle	002F0BE0	DestroyRetailTypedGridRootDefault	12	12	25		A3DB2F8
+resource-lifecycle	040D4180	InitTransientTextureBackingNode	8	8	15		
+resource-lifecycle	01A1AFD0	MaterializeRetailScaleformTextureBacking	3	2	2		A3E5C60
+resource-lifecycle	03E935A0	RemoveTransientPhysicalBackingRequest	1	1	1		
+resource-lifecycle	063D2850	ReleaseDeferredTiledResourceBanks	1	1	1		
+resource-lifecycle	08536B80	DestroyRetailModeZeroDerivedCompanion	1	1	1		A398FF0
+resource-lifecycle	044A2E60	RecreateRetailDisplayOutputSlotBanks	0	0	0	no caller found	
+state-targets	00136AE0	ActivateCameraForRendererWorker	73	17	33		
+state-targets	011EBD40	SelectRenderPhaseColorTargets	159	14	130		
+state-targets	011EB9D0	SelectRenderPhaseDepthTarget	155	12	87		
+state-targets	0196D630	UpdateCameraConstantBinding	28	10	19		
+state-targets	011F6070	BeginRenderPhaseJob	33	9	9		
+state-targets	011F61E0	EndRenderPhaseJob	55	9	9		
+state-targets	01989580	PrepareSelectedRenderTargets	62	8	22		
+state-targets	011E6BB0	BindRenderPhaseDefaultState	39	5	8		
+state-targets	011EC970	SetRetailImDrawModeAndInputs	23	3	5		
+state-targets	011ED530	sub_11ED530	23	3	6		
+state-targets	003324B0	sub_3324B0	6	2	2		
+state-targets	011DA9C0	PopRendererStateStack	25	2	2		
+state-targets	011E0630	ResetCameraAndDefaultConstantBinding	16	2	2		
+state-targets	022ED9F0	BindRetailRenderTargetBacking	3	2	3		A3E6378
+state-targets	02601860	sub_2601860	15	2	4		
+state-targets	040094A0	sub_40094A0	15	2	2		
+state-targets	053084E0	BindRetailRegularCallbackTargets	2	2	6		
+state-targets	0648E6C0	PushRendererStateStack	4	2	3		
+state-targets	084E2CB0	sub_84E2CB0	2	2	3		
+state-targets	08ED15A0	SetRetailUiBlendMode	2	2	2		
+state-targets	002E8490	sub_2E8490	1	1	1		
+state-targets	01988680	SetupInitialFrameTargets	1	1	1		A398B68,A398BE8
+state-targets	02609760	draw_row181_sphere_record0	2	1	1		
+state-targets	0632BC00	PrepareRetailSrCameraConstants	1	1	2		
+state-targets	0633A020	sub_633A020	2	1	1		
+state-targets	0638A060	sub_638A060	2	1	1		A38C098
+state-targets	0645C010	sub_645C010	2	1	1		
+state-targets	085277B0	BuildTargetBindingRecords	3	1	2		
+state-targets	08C827E0	sub_8C827E0	1	1	2		
+state-targets	08C87730	sub_8C87730	2	1	1		
+state-targets	08D55630	sub_8D55630	1	1	1		
+state-targets	0012B530	EmitRetailDrawIndexedWithCameraStateFlush	1	0	0		
+state-targets	00300000	SetRetailContextSlotAndRetirePriorTransientSpan	0	0	0	no caller found	
+state-targets	011D89B0	sub_11D89B0	1	0	0		
+state-targets	011E3040	sub_11E3040	3	0	0		
+state-targets	011E3B20	sub_11E3B20	3	0	0		
+state-targets	011E6830	sub_11E6830	2	0	0		
+state-targets	011E9820	sub_11E9820	0	0	0	no caller found	
+state-targets	011EA670	sub_11EA670	2	0	0		
+state-targets	011FEE30	sub_11FEE30	4	0	0		
+state-targets	01200C70	sub_1200C70	12	0	0		
+state-targets	01201640	sub_1201640	13	0	0		
+state-targets	012031A0	sub_12031A0	0	0	0	no caller found	
+state-targets	01203BA0	sub_1203BA0	0	0	0	no caller found	
+state-targets	01205290	sub_1205290	0	0	0	no caller found	
+state-targets	01317B80	RasterizeAndReduceQueuedColorPickerRequests	0	0	0	no caller found	
+state-targets	021E5EE0	sub_21E5EE0	1	0	0		
+state-targets	02605850	sub_2605850	0	0	0	vtable-only (no direct caller)	A34D578
+state-targets	026A4070	sub_26A4070	0	0	0	no caller found	
+state-targets	028AC9A0	sub_28AC9A0	3	0	0		A1B8408,A1B85C0,A1B8758
+state-targets	035BAF40	sub_35BAF40	1	0	0		
+state-targets	062DB7A9	gap_after_sub_62DAE60	0	0	0	no caller found	
+state-targets	062DCB80	sub_62DCB80	0	0	0	vtable-only (no direct caller)	A34E178
+state-targets	062F6C70	BindAttachmentPairWithOptionalDepth	1	0	0		
+state-targets	06339D89	gap_after_BeginRetailVisibilityPhaseOne	0	0	0	no caller found	
+state-targets	0634FAA9	gap_after_sub_634FA80	0	0	0	no caller found	
+state-targets	063509E0	sub_63509E0	0	0	0	vtable-only (no direct caller)	A34DB48
+state-targets	0635409B	gap_after_sub_6353FE0	0	0	0	no caller found	
+state-targets	0638B780	sub_638B780	1	0	0		
+state-targets	063DFAF2	gap_after_sub_63DFAD0	0	0	0	no caller found	
+state-targets	063DFD20	sub_63DFD20	0	0	0	vtable-only (no direct caller)	A38C258
+state-targets	06455A40	sub_6455A40	0	0	0	vtable-only (no direct caller)	9ED2A00
+state-targets	0645C430	sub_645C430	1	0	0		
+state-targets	0646D340	sub_646D340	2	0	0		
+state-targets	0646DC80	sub_646DC80	1	0	0		
+state-targets	0646E570	sub_646E570	1	0	0		
+state-targets	064A88A0	sub_64A88A0	2	0	0		
+state-targets	06506980	sub_6506980	1	0	0		
+state-targets	06509020	sub_6509020	1	0	0		
+state-targets	06560540	sub_6560540	0	0	0	no caller found	
+state-targets	06560580	sub_6560580	0	0	0	no caller found	
+state-targets	06577140	sub_6577140	0	0	0	vtable-only (no direct caller)	A34EC20
+state-targets	06583400	sub_6583400	0	0	0	vtable-only (no direct caller)	A34EC60
+state-targets	065C1D80	sub_65C1D80	0	0	0	vtable-only (no direct caller)	A1BDD28
+state-targets	0819E310	sub_819E310	0	0	0	vtable-only (no direct caller)	A284458
+state-targets	081B4040	sub_81B4040	0	0	0	no caller found	
+state-targets	081B4100	sub_81B4100	0	0	0	no caller found	
+state-targets	081B41C0	sub_81B41C0	0	0	0	no caller found	
+state-targets	081B426A	gap_after_sub_81B41C0	0	0	0	no caller found	
+state-targets	081D2BF0	sub_81D2BF0	0	0	0	no caller found	
+state-targets	081D2C70	sub_81D2C70	0	0	0	no caller found	
+state-targets	0821818C	gap_after_sub_8218160	0	0	0	no caller found	
+state-targets	084E1C10	sub_84E1C10	2	0	0		
+state-targets	08541C10	sub_8541C10	0	0	0	vtable-only (no direct caller)	A3DC528
+state-targets	08550C40	gap_after_sub_8550BB0	0	0	0	vtable-only (no direct caller)	A3DC530
+state-targets	08550C90	gap_after_sub_8550BB0	0	0	0	vtable-only (no direct caller)	A3DC538
+state-targets	08550CE0	sub_8550CE0	0	0	0	vtable-only (no direct caller)	A3DC540
+state-targets	08552A90	sub_8552A90	0	0	0	vtable-only (no direct caller)	A3DC848
+state-targets	08552CE0	sub_8552CE0	0	0	0	vtable-only (no direct caller)	A3DC850
+state-targets	08552F10	sub_8552F10	0	0	0	vtable-only (no direct caller)	A3DC858
+state-targets	08553170	gap_after_sub_8552F10	0	0	0	vtable-only (no direct caller)	A3DC860
+state-targets	089E2A50	sub_89E2A50	1	0	0		
+technique-pass	011DE090	ResolveRetailTechniquePassAndRecipe	76	6	40		
+technique-pass	0197A7F0	BindRenderConfigurationToContext	70	5	51		
+technique-pass	0633D990	BindWeatheringVariantRenderConfig	1	1	64		
+technique-pass	062B0250	WarmPostFxRenderConfigurationsA	0	0	0	no caller found	
+unknown	02588A20	sub_2588A20	3	3	3		A3E6288,A3E6648,A3E6A08
+unknown	034EC500	sub_34EC500	3	3	4		9FAA5C0
+unknown	0523A240	sub_523A240	3	3	3		
+unknown	00265D70	sub_265D70	3	2	2		
+unknown	03636900	sub_3636900	2	2	8		
+unknown	04B74A10	sub_4B74A10	2	2	4		
+unknown	0021C160	sub_21C160	2	1	6		
+unknown	0050E380	sub_50E380	1	1	1		A3E6160
+unknown	01170AE0	sub_1170AE0	1	1	1		
+unknown	0158E010	sub_158E010	1	1	1		
+unknown	01A1DD50	sub_1A1DD50	1	1	1		A3E6298,A3E6658,A3E6A18
+unknown	01A1E140	sub_1A1E140	1	1	1		A3E6290,A3E6650,A3E6A10
+unknown	024956A0	sub_24956A0	3	1	1		
+unknown	02600270	sub_2600270	31	1	1		
+unknown	02BDBEB0	sub_2BDBEB0	2	1	7		
+unknown	04B73590	sub_4B73590	1	1	2		
+unknown	0524DD80	sub_524DD80	1	1	1		A0D2230
+unknown	0853D5F0	WriteRetailRtComputeShaderRegisterBatch	3	1	2		
+unknown	08CF7FA0	sub_8CF7FA0	1	1	1		A3E6430
+unknown	08ED6CB0	sub_8ED6CB0	1	1	1		A3E4F40
+unknown	08EDA8D0	sub_8EDA8D0	1	1	1		A3E5080
+unknown	08EE8230	sub_8EE8230	6	1	1		A3E6388,A3E6748,A3E6B08
+unknown	002205B0	sub_2205B0	2	0	0		
+unknown	00267450	sub_267450	0	0	0	no caller found	
+unknown	0050DFB0	sub_50DFB0	1	0	0		A3E6520,A3E68E0
+unknown	0050E320	sub_50E320	0	0	0	vtable-only (no direct caller)	A3E6390
+unknown	011EB7F0	sub_11EB7F0	1	0	0		
+unknown	011EB8D0	sub_11EB8D0	3	0	0		
+unknown	011EC030	sub_11EC030	2	0	0		
+unknown	04B72FEF	gap_after_sub_4B72BF0	0	0	0	no caller found	
+unknown	04B74FA7	gap_after_sub_4B74DA0	0	0	0	no caller found	
+unknown	062F55F0	sub_62F55F0	2	0	0		
+unknown	064245E0	sub_64245E0	5	0	0		
+unknown	06452690	sub_6452690	1	0	0		
+unknown	081D2CF0	sub_81D2CF0	1	0	0		
+unknown	0820E050	sub_820E050	1	0	0		
+unknown	08534640	sub_8534640	19	0	0		
+unknown	0854EDEE	gap_after_DestroyRetailRendererContextIntermediate	0	0	0	no caller found	
+unknown	0854FFDB	gap_after_AcbIf_BindTransientTypedBufferViewAlt	0	0	0	no caller found	
+unknown	08550C32	gap_after_sub_8550BB0	0	0	0	no caller found	
+unknown	08551084	gap_after_sub_8551020	0	0	0	no caller found	
+unknown	08CF78E9	gap_after_sub_8CF78E0	0	0	0	no caller found	
+unknown	08CF7AB0	RestoreRetailScaleformSavedPrimitive	0	0	0	vtable-only (no direct caller)	A3E6168
+unknown	08CF7C4F	gap_after_sub_8CF7BC0	0	0	0	no caller found	
+unknown	08CF7DF0	sub_8CF7DF0	0	0	0	vtable-only (no direct caller)	A3E63F8
+unknown	08CF7E40	sub_8CF7E40	0	0	0	vtable-only (no direct caller)	A3E6418
+unknown	08CF7E90	sub_8CF7E90	1	0	0		A3E6428
+unknown	08CF807B	gap_after_sub_8CF7FA0	0	0	0	no caller found	
+unknown	08D05146	gap_after_sub_8D05140	0	0	0	no caller found	
+unknown	08D06F3D	gap_after_sub_8D06CA0	0	0	0	no caller found	
+unknown	08D07770	sub_8D07770	0	0	0	vtable-only (no direct caller)	A3E62A8,A3E6668
+unknown	08D08540	sub_8D08540	0	0	0	vtable-only (no direct caller)	A3E62E0,A3E66A0
+unknown	08D08860	sub_8D08860	0	0	0	vtable-only (no direct caller)	A3E62E8,A3E66A8
+unknown	08D08976	gap_after_sub_8D08860	0	0	0	no caller found	
+unknown	08D08B20	sub_8D08B20	0	0	0	vtable-only (no direct caller)	A3E6300,A3E66C0
+unknown	08D08C80	sub_8D08C80	0	0	0	vtable-only (no direct caller)	A3E6308,A3E66C8
+unknown	08D094D0	sub_8D094D0	0	0	0	vtable-only (no direct caller)	A3E63A0,A3E6760
+unknown	08D09C60	sub_8D09C60	0	0	0	vtable-only (no direct caller)	A3E63E0,A3E67A0
+unknown	08D0AC70	gap_after_sub_8D0AA10	1	0	0		A3E63E8,A3E67A8
+unknown	08D0B8D0	sub_8D0B8D0	2	0	0		A3E6470,A3E6830
+unknown	08D0C750	sub_8D0C750	1	0	0		A3E6478,A3E6838
+unknown	08ECE39F	gap_after_sub_8ECE250	0	0	0	no caller found	
+unknown	08ED3BC0	sub_8ED3BC0	0	0	0	vtable-only (no direct caller)	A3E4E78
+unknown	08ED5290	sub_8ED5290	0	0	0	vtable-only (no direct caller)	A3E5198
+unknown	08ED5EE1	gap_after_sub_8ED5E10	0	0	0	no caller found	
+unknown	08ED6E10	sub_8ED6E10	0	0	0	vtable-only (no direct caller)	A2DDB78
+unknown	08EDA0AD	gap_after_sub_8ED9CF0	0	0	0	no caller found	
+unknown	08EDA380	sub_8EDA380	0	0	0	vtable-only (no direct caller)	A3E4EA0
+unknown	08EDA79E	gap_after_sub_8EDA6D0	0	0	0	no caller found	
+unknown	08EDABE0	sub_8EDABE0	0	0	0	vtable-only (no direct caller)	A3E51C0
+unknown	08EE84D0	sub_8EE84D0	0	0	0	vtable-only (no direct caller)	A3E6A20
+unknown	08EE8620	sub_8EE8620	0	0	0	vtable-only (no direct caller)	A3E6A28
+unknown	08EE8A61	gap_after_sub_8EE8820	0	0	0	no caller found	

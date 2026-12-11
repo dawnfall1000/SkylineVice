@@ -1,0 +1,9 @@
+{
+  "elf_ranges": 7,
+  "original_lower": "pass",
+  "original_spirv_val": "pass",
+  "diagnostic_r32f_spirv_val": "pass",
+  "native_resolve_modules": "both compiled and validated",
+  "original_spv_matches_prior": true,
+  "output": "D:\\SkylineVice\\.worktrees\\t_b326b207\\target\\depth-static\\receipt.json"
+}

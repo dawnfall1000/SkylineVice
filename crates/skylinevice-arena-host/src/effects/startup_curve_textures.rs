@@ -28,23 +28,6 @@ static CURVE_BANK: Mutex<Option<CurveBank>> = Mutex::new(None);
 #[unsafe(no_mangle)]
 pub static skylinevice_startup_curve_ready_mask: AtomicU32 = AtomicU32::new(0);
 
-/// Resolve the original index selected by an engine consumer. Retain the
-/// returned lease until the recording aborts or its GPU use completes.
-pub(crate) fn startup_curve(owner: usize, index: usize) -> Result<Arc<DefaultTexture>> {
-    let bank = CURVE_BANK
-        .lock()
-        .map_err(|_| anyhow::anyhow!("startup curve bank lock poisoned"))?;
-    let bank = bank
-        .as_ref()
-        .filter(|bank| bank.title_owner == owner)
-        .context("missing native startup curve owner")?;
-    bank.curves
-        .get(index)
-        .and_then(Option::as_ref)
-        .cloned()
-        .with_context(|| format!("startup curve {index} is unavailable"))
-}
-
 /// Replaces the sampled-image operation at ELF 0x0408F826..0x0408F847.
 /// The original function generates the samples with the actual callback for
 /// the current slot before this cut. Successful native publication rejoins the

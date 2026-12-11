@@ -1,0 +1,8 @@
+{
+  "canonical_blockers": 0,
+  "checks_file": "checks.json created and readback validator passed",
+  "publication": "export committed 3b20d5177e09205d0b069d39005b1b10df553a89; documentation commit follows",
+  "timed_out_prior_bodies": "retained authentic prior body with verified identifier-only rebind; not fresh Hex-Rays",
+  "ctx_field_map": "matrix corrected to historical-non-address-layout",
+  "other_limits": "camera-hook singleton evidence, qualifier substring behavior, source-order aliases, thunk flag delta, all-ref cutoff and header-format difference explicitly disclosed"
+}

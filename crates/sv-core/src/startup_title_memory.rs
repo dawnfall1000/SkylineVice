@@ -14,19 +14,27 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-pub fn read_title_memory(address: *const u8, output: &mut [u8]) -> Result<()> {
+/// Copies `output.len()` bytes of title memory at `address` into `output`.
+/// Returns `false` when any byte of the span is unreadable; the OS validates the source, so no
+/// Rust reference to the foreign span is formed. Callers attach their own error context.
+pub fn copy_title_span(address: usize, output: &mut [u8]) -> bool {
     let mut read = 0;
+    // SAFETY: ReadProcessMemory checks readability of the source; `output` is writable for its length.
     let success = unsafe {
         ReadProcessMemory(
             GetCurrentProcess(),
-            address,
+            address as *const u8,
             output.as_mut_ptr(),
             output.len(),
             &mut read,
         )
     };
+    success != 0 && read == output.len()
+}
+
+pub fn read_title_memory(address: *const u8, output: &mut [u8]) -> Result<()> {
     ensure!(
-        success != 0 && read == output.len(),
+        copy_title_span(address as usize, output),
         "unreadable title span at {address:p}"
     );
     Ok(())

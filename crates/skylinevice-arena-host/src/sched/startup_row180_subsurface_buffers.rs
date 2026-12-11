@@ -126,44 +126,6 @@ pub(crate) fn table_binding(
     Ok(info)
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum DispatchPair {
-    First,
-    Second,
-}
-
-/// Bind `writable_bytes` as a storage texel buffer on the selected compute
-/// pass. Wait on `initialized` or preserve ordering on the renderer queue.
-/// Before dispatching at offset zero, make compute writes visible to
-/// DRAW_INDIRECT / INDIRECT_COMMAND_READ. The caller owns pass ordering.
-pub(crate) struct DispatchBindings {
-    pub(crate) writable_bytes: vk::BufferView,
-    pub(crate) arguments: vk::Buffer,
-    pub(crate) initialized: UploadPoint,
-}
-
-pub(crate) fn dispatch_bindings(
-    image: usize,
-    pair: DispatchPair,
-    frames: &mut FrameCommands,
-    frame: FrameGeneration,
-) -> Result<DispatchBindings> {
-    let index = match pair {
-        DispatchPair::First => 2,
-        DispatchPair::Second => 4,
-    };
-    let Resource::View(view) = acquire(image, index)? else {
-        anyhow::bail!("subsurface dispatch operand is not a view");
-    };
-    let bindings = DispatchBindings {
-        writable_bytes: view.view,
-        arguments: view.root.backing.handle(),
-        initialized: view.root.upload.context("missing subsurface seed upload")?,
-    };
-    frames.retain(frame, view)?;
-    Ok(bindings)
-}
-
 fn make_table() -> Result<Resource> {
     with_startup_device(|instance, physical, device| {
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;

@@ -1,0 +1,53 @@
+{
+  "processes": [],
+  "files": [
+    {
+      "slot": 0,
+      "file": "retail-ro.id0",
+      "sha256": "c8ca49751aa06685846a23fd3964d3c4651acc29c8e57552a0774b91d2c2cbf7",
+      "bytes": 582164480
+    },
+    {
+      "slot": 0,
+      "file": "retail-ro.nam",
+      "sha256": "f75e08edb1f6e6e0acd554f3bc892af480f3afdc9d7f7388c03daf42dafc2002",
+      "bytes": 2211840
+    },
+    {
+      "slot": 0,
+      "file": "retail-ro.til",
+      "sha256": "806d82c5285afeb6670be06536813a79cdb9319b8fb24111b74f14568f94692a",
+      "bytes": 1917
+    },
+    {
+      "slot": 0,
+      "file": "retail-ro.id1",
+      "sha256": "cdea38ebca976c1678996d7349f4e24ccd6c7eb7a74aa01f1abc14a4a36e9bf1",
+      "bytes": 1031946240
+    },
+    {
+      "slot": 1,
+      "file": "retail-ro.nam",
+      "sha256": "f75e08edb1f6e6e0acd554f3bc892af480f3afdc9d7f7388c03daf42dafc2002",
+      "bytes": 2211840
+    },
+    {
+      "slot": 1,
+      "file": "retail-ro.til",
+      "sha256": "806d82c5285afeb6670be06536813a79cdb9319b8fb24111b74f14568f94692a",
+      "bytes": 1917
+    },
+    {
+      "slot": 1,
+      "file": "retail-ro.id0",
+      "sha256": "73fb511979d1eca354796fb5fd786b742447d5686b0eac8b67b5db3bb322d44a",
+      "bytes": 580444160
+    },
+    {
+      "slot": 1,
+      "file": "retail-ro.id1",
+      "sha256": "4455696f5a9827fab34fa01f558027b0d60bfb92299bd1d7c695ae652a22591a",
+      "bytes": 1031946240
+    }
+  ]
+}

@@ -41,7 +41,6 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 from installers.symbols import sym
-import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 

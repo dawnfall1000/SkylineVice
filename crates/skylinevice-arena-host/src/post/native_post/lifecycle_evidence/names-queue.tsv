@@ -1,0 +1,10 @@
+va	name	kind	comment
+0626AB70	AdvancePostTemporalBanksAtEngineCallback	function	Verified ELF0626AB94 exposure index byte XOR independent of gated active-owner vslot17 call0626ABD4; registered042D704C/708A hashFD6B9B27. Never submit-time rotation.
+0626ABD4	CallSelectedReconstructionBankAdvance	site	NonnullB3D2138 && B3D2140==0. TAA2 slot17=062ED4E0; preserve other owner dispatch and unrelated callback scalars.
+029936B0	InitAvgLuminanceComputeEffect	function	Preserve existing name. ReceiverBF03728 on ordinary path; exposure16B roots+38/+40 startzero, alias+48/+50. Separate2x2 history, summary, histograms and mode5 auxiliaries. Native policy selection not title mode mutation.
+03865E40	ReleaseAvgLuminanceResourceBank	function	Full luminance/exposure bank teardown; reached via03865B70(nonzero), including unconditional shutdown064B3553->062B4570 immediatecallback064B0930->03865290(0). Native leases outlive CPU release.
+03857016	DispatchNextExposureBufferProducer	site	AvgLuminance recipe15/16/17 auto or18 explicit; writes16B alias+48[1-BF03ABC]. Native6 selects15, no PSSR. Temporal prior exposure readers require WAR before write.
+038428E7	DeclarePreviousExposureReadBeforeTemporal	site	Normal join read131 of bank+38[1-j] before copy/record arms. TAA2U selectedCS2646 actual numericreadPC12FC; TAA2CS2640 PC07D8, common side1 hash38166770.
+0C036B20	word_C036B20	global	Preserve name; class0 hashDAAF2AC8, current exposure rootj, common side qword8. Not generic ambient upload.
+0C036B22	word_C036B22	global	Preserve name; class0 hash38166770, previous exposure root1-j, common side qword14. ActualTAA2/TAA2U shader consumer.
+01FED3A0	RecordExposureAdaptationCompute	function	Preserve historical meaningful name as alias only: body selects postfx_lut (029A0700),33cube LUT root+40648/alias+40656 from03F709C0; CD260F8 is LUT backing, not exposure16B feedback.

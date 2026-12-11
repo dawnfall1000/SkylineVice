@@ -44,6 +44,23 @@ bash tools/boot/integrate-boot.sh <prefix> ["branch1 branch2"] ["crate:filter ..
 
 Where logs land (all under `target/`): `<prefix>-gate.txt`, `<prefix>-plan.log`, `<prefix>-run.txt`, `ps5-kyty-<prefix>.log` (stdout) and `.log.err` (stderr, arena DLL output), `<prefix>-frame.png` (window capture at `SHOT_AT` seconds), `kyty-plan/<prefix>.svkp` and `-arena.dll`, `stage/cycles/<prefix>/` (gate logs).
 
+## Checks
+
+Run from the repo root in Git Bash, with `CARGO_TARGET_DIR` set to an existing cargo target directory (a fresh one fails building `sdl3-sys`).
+
+```bash
+cargo check --workspace --locked --message-format=short
+cargo clippy --workspace --locked --message-format=short -- --cap-lints warn   # plain clippy stops on a deny-by-default lint
+cargo test --workspace --locked --release --lib --no-fail-fast                  # opens Vulkan devices; run one at a time
+unset PYTHONPATH PYTHONHOME; py -3.12 tools/title-startup/tests/run_gpu_free.py 120
+bash tools/boot/stage-gate.sh --label <name> [--stage <dir>]
+```
+
+- The Python runner needs the local ELF and stock PE under the repo root (see Prerequisites); without them most tests fail on a missing file. It starts one worker per logical CPU; `SV_TEST_JOBS=<n>` sets the count.
+- `stage-gate.sh` builds with all cores; set `CARGO_BUILD_JOBS=<n>` to cap it.
+- `SKYLINEVICE_UI_FIXTURE_FXDB` points the UI fixture tests at a mounted `sga_ps5_final_init.fxdb` capture (default path: `sv_core::dump`).
+- Reference results and what was cleaned up on 2026-12-10: [CLEANUP_SUMMARY.md](CLEANUP_SUMMARY.md); the audit behind it: [CLEANUP_AUDIT.md](CLEANUP_AUDIT.md).
+
 ## Contributing
 
 Read [AGENTS.md](AGENTS.md) first. In short: implement rendering and memory operations at their engine producers with one native owner per primitive, let the game's code run, boot once per integrated batch, and write findings to the docs, PROGRESS.md and the canonical IDA database, never only to `target/`.

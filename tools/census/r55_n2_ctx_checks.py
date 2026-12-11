@@ -1,7 +1,6 @@
 """Offline ELF/PE, generated thunk ABI and mounted-FXDB checks. Never runs guest code."""
 
 import argparse
-import mmap
 import struct
 import sys
 from pathlib import Path

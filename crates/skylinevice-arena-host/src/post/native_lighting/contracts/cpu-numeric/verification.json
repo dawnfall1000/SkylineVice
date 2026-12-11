@@ -1,0 +1,102 @@
+{
+  "source_elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "source_range_sha256": "727af20129f20b9e0f082945c190b03eb07e38a7c259bb71ade5083a4d4d230a",
+  "original_instructions": 2336,
+  "output_store_sites": 65,
+  "initialized_bytes": 512,
+  "callback_marker_rip_candidates": 5460,
+  "callback_writers_or_address_publications": 0,
+  "callback_cell_or_function_relocations": 0,
+  "checks": {
+    "all_original_bytes_decoded": true,
+    "all_output_writes_in_512": true,
+    "all_512_bytes_initialized": true,
+    "both_30_store_arms_N1": true,
+    "no_native_calls_guest_TLS_SSE4a": true,
+    "no_resource0_1_argument_reads": true,
+    "engine_slot_CPU_leaf": true,
+    "static_vector_masks_and_exact_halfs": true
+  },
+  "compile": {
+    "native_assembly": {
+      "command": [
+        "clang",
+        "-c",
+        "-mavx2",
+        "-mfma",
+        "-mf16c",
+        "-mbmi",
+        "-mbmi2",
+        "D:\\SkylineVice\\.worktrees\\t_8c3ec636\\crates\\skylinevice-arena-host\\src\\post\\native_lighting\\contracts\\cpu-numeric\\numeric_recipe.S",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_8c3ec636\\crates\\skylinevice-arena-host\\src\\post\\native_lighting\\contracts\\cpu-numeric\\numeric_recipe.obj"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "Rust_API": {
+      "command": [
+        "rustc",
+        "--edition",
+        "2024",
+        "-D",
+        "warnings",
+        "--crate-type",
+        "lib",
+        "--crate-name",
+        "lighting_numeric_contract",
+        "D:\\SkylineVice\\.worktrees\\t_8c3ec636\\crates\\skylinevice-arena-host\\src\\post\\native_lighting\\contracts\\cpu-numeric\\api.rs",
+        "-o",
+        "D:\\SkylineVice\\.worktrees\\t_8c3ec636\\crates\\skylinevice-arena-host\\src\\post\\native_lighting\\contracts\\cpu-numeric\\numeric_contract.rlib"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "execution": {
+    "tests": false,
+    "original_helpers": false,
+    "numeric_reference": false,
+    "title_GPU_window": false
+  },
+  "remaining_static_numeric_frontiers": [],
+  "production_owner_installed": false,
+  "lighting_complete": false,
+  "files_sha256": {
+    "00000000-00000010.asm": "e8208b41d1809eb8e89f04aa0b2538e3812f0177280d4273e6bafbe4a3145e18",
+    "00697B90-helper.asm": "79c7a003c3e56f6db03d22cec89bfc6e986fa07b9ded30ee3af5b4bf533f2783",
+    "00E414F0-helper.asm": "53151c357127dc7689d84757b6a396461557f41f864fae83125be51d5c21b59d",
+    "0148C4D0-0148C52F.asm": "12ab70821391ab5bf2ef4a64b2713799d08f2e353ccaecaf4568b4b1d6a7c552",
+    "014A2AA0-014A2D1C.asm": "054b4112e71bb28886b580e0cb2baf247bc9b1e989675aa084409b075d50daf4",
+    "01FA93A0-helper.asm": "5d84289eeadac84d3e3e6fd658ce448aee2dce3d32b730bddfde547d926cc2ff",
+    "062F7526-062F76E3.asm": "c6099e1c8016a5e51bb5941508a48cf9772c2cc4a951a4d896b0c7252a7aaef2",
+    "062F76DB-062F77A3.asm": "00dcb9fdc8f0ab9f1b7811dc72657b1e3126ce70f409e66b39fb5b447c9ddcd4",
+    "062F77A3-062F79A3.asm": "0d67be79c97351db126a2c1633025c88512a2ce285cfc9af159e0bfe138753d2",
+    "0642F400-0642F417.asm": "7286d476caf4df27266163f76a08981f832edeff5d7e058343076b950945d3e3",
+    "06438F90-06439030.asm": "be88c7c853559cce9eca61e300ffab4d2d5f37dbfff8420cf5ef2dd5f7bb6fc6",
+    "064E3544-064E354F.asm": "6553f9e49581795710e01b85e2bb21b8266d659bc92545194bb06ec03a6caeb9",
+    "api.rs": "c35bd72abf2a043fe0a47322b78d8698e36533a9d21ea8728b87002e43aea3b9",
+    "audit.py": "6ebe88f59ead3d9fcd3ad2219d3b4814946192d4f2be83d291ae094bc1804828",
+    "byte-coverage.tsv": "b3219d5897066b4b6b6ec14f36fb69057058d1a2b4305a113a338c2181ab6b0a",
+    "C90510.asm": "54e2804bbd96589319231999fba71ee45b8484f67c234e805033967f016bad82",
+    "callback.md": "33bf34c2cc558ab6e6936dc93c8dfed6df90b4d28d071b0643202b194270176c",
+    "edits.tsv": "8e181c49db67c71524408cd2e7d082f38d5b9cc64446fb5ee63c37f02a93292f",
+    "extract.py": "0d56d30a4b0809042296179af11286f3a3c82df8c4e36062c77962159a97ac96",
+    "fields.md": "90998a2ff4000172148b6ce205d0846c9e2ee76eadb9b99d11b350ed9447f9ca",
+    "fixtures.md": "06d377a55a29cfabb2290393e33a63f9fa8416207ccbdf250b75c79bfb6d0ca1",
+    "global-operands.tsv": "441904329d1930ba4eb900f87ff0d5d36f4936f2519d176983cc69f0df97067b",
+    "inputs.md": "e4056668987789c19389597a7741c5af4310b483e4fb9c0789b78a318ead6e72",
+    "inventory.py": "95104f661bc5b090ed978a9d0a374bfa6cf29f7be604c028eadbb30bc8b28566",
+    "make_recipe.py": "c3f0eb68ac1ab1a8c6347c000c6b5b1211ef090f08c6f30f5f7a12a76b6b8dc1",
+    "names-queue.tsv": "c1fb021f4f54a6718fee12c659c12f4c5584f48606f06cfea1edd4f6bbc34b7f",
+    "numeric_recipe.S": "ae8c7a2e62c6825a2a05fc1b5e271c81e11125c608fd3cbf7677077ed35d3268",
+    "output-stores.tsv": "d25f77b8c07a7b533002828b243348ef7406e601fffe783b831d3d127275c574",
+    "README.md": "7b5678c09bd6e7c4dfed8ab0d5c817c2be4269d7994a6e336adb5acc58ffa613",
+    "resource2.md": "9f5601d4d333e7de056a493c67873bb3123c3b23f22735a1e4947bb504516a2b",
+    "review.md": "e77c2f9c2c090d2d9b07880d74b606f870a6a2b83c3a220ef8c523a11b6f1bac",
+    "scan_refs.py": "867097c925f0bc9a05b73e942732e5890081d51b71e0623618bd93d26c6480f8",
+    "span.py": "09cd61819137db7f79b182c4b55918b675568c76333eedaff9fd791dbfbce94f"
+  }
+}

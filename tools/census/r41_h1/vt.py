@@ -1,4 +1,4 @@
-import sys, struct
+import sys
 args=sys.argv[1:]
 sys.path.insert(0, 'D:/SkylineVice/target/wk-r40-g1')
 import io, contextlib

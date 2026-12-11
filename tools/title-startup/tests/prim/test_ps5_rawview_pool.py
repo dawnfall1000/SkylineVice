@@ -30,7 +30,6 @@ if str(_SV_START) not in _SV_sys.path:
 import argparse
 import ctypes as C
 import hashlib
-import json
 import os
 import random
 import struct

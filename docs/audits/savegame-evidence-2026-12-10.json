@@ -1,0 +1,326 @@
+{
+  "audit_utc": "2026-12-10T17:28:04.265044+00:00",
+  "roots": {
+    "live": {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData\\PPSA38500",
+      "files": [
+        {
+          "relative_path": "SAVEDATASARC0000/SARC0000",
+          "file_bytes": 376000,
+          "sha256": "fc48b4f51f580df358df554993820de6d9cd8d9a9c2cb77132e67543194b80bc",
+          "kind": 1,
+          "revision": 3,
+          "display_name": "Recalibration",
+          "slot": "SARC0000",
+          "timestamp_utc": "2026-11-21T23:46:42+00:00",
+          "stored_bytes": 376000,
+          "field_1c_not_world_size": 1285872,
+          "header_hash": "8c13a3a5",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": {
+            "status": "rejected",
+            "error": "Error -3 while decompressing data: incorrect header check"
+          },
+          "world_expectations": {
+            "map_dimensions": null,
+            "entity_counts_by_type": null,
+            "player_position": null,
+            "reason": "Story body not semantically decoded; ASAV header is not a world summary."
+          }
+        },
+        {
+          "relative_path": "SAVEDATASARC0001/SARC0001",
+          "file_bytes": 645008,
+          "sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+          "kind": 1,
+          "revision": 3,
+          "display_name": "Blood Sweat and Gear",
+          "slot": "SARC0001",
+          "timestamp_utc": "2026-12-06T22:25:23+00:00",
+          "stored_bytes": 645008,
+          "field_1c_not_world_size": 1965872,
+          "header_hash": "8540a5a0",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": {
+            "status": "rejected",
+            "error": "Error -3 while decompressing data: incorrect header check"
+          },
+          "world_expectations": {
+            "map_dimensions": null,
+            "entity_counts_by_type": null,
+            "player_position": null,
+            "reason": "Story body not semantically decoded; ASAV header is not a world summary."
+          }
+        },
+        {
+          "relative_path": "sce_sdmemory/1000/memory.dat",
+          "file_bytes": 2097152,
+          "sha256": "37c6981e416108ed822985f983a0a0891aeccdfef0ea078e6809777b6c6a71ff",
+          "kind": 1,
+          "revision": 3,
+          "display_name": "(Autosave) Blood Sweat and Gear",
+          "slot": "SARC0015",
+          "timestamp_utc": "2026-12-10T11:23:30+00:00",
+          "stored_bytes": 626928,
+          "field_1c_not_world_size": 1934816,
+          "header_hash": "f4623efe",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": {
+            "status": "rejected",
+            "error": "Error -3 while decompressing data: incorrect header check"
+          },
+          "world_expectations": {
+            "map_dimensions": null,
+            "entity_counts_by_type": null,
+            "player_position": null,
+            "reason": "Story body not semantically decoded; ASAV header is not a world summary."
+          }
+        },
+        {
+          "relative_path": "SAVEDATAPlayer/Player",
+          "file_bytes": 2012,
+          "sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+          "kind": 3,
+          "revision": 1,
+          "display_name": "Player",
+          "slot": "Player",
+          "timestamp_utc": "2026-12-06T22:25:26+00:00",
+          "stored_bytes": 2012,
+          "field_1c_not_world_size": 2012,
+          "header_hash": "9ef8fd47",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": null,
+          "world_expectations": null
+        },
+        {
+          "relative_path": "SAVEDATASettingsProfileSettings/SettingsProfileSettings",
+          "file_bytes": 7520,
+          "sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+          "kind": 2,
+          "revision": 1,
+          "display_name": "Profile Settings",
+          "slot": "SettingsProfileSettings",
+          "timestamp_utc": "2026-12-06T13:48:43+00:00",
+          "stored_bytes": 7520,
+          "field_1c_not_world_size": 7520,
+          "header_hash": "40fe178a",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": null,
+          "world_expectations": null
+        }
+      ]
+    },
+    "original": {
+      "path": "D:\\SkylineVice\\target\\kyty-run\\_SaveData.own-full\\PPSA38500",
+      "files": [
+        {
+          "relative_path": "SAVEDATASARC0000/SARC0000",
+          "file_bytes": 376000,
+          "sha256": "fc48b4f51f580df358df554993820de6d9cd8d9a9c2cb77132e67543194b80bc",
+          "kind": 1,
+          "revision": 3,
+          "display_name": "Recalibration",
+          "slot": "SARC0000",
+          "timestamp_utc": "2026-11-21T23:46:42+00:00",
+          "stored_bytes": 376000,
+          "field_1c_not_world_size": 1285872,
+          "header_hash": "8c13a3a5",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": {
+            "status": "rejected",
+            "error": "Error -3 while decompressing data: incorrect header check"
+          },
+          "world_expectations": {
+            "map_dimensions": null,
+            "entity_counts_by_type": null,
+            "player_position": null,
+            "reason": "Story body not semantically decoded; ASAV header is not a world summary."
+          }
+        },
+        {
+          "relative_path": "SAVEDATASARC0001/SARC0001",
+          "file_bytes": 645008,
+          "sha256": "6c9429c841b8afd4e4eddc35b54523f7c8eb3da1c49c39d3da3c36c86add01bf",
+          "kind": 1,
+          "revision": 3,
+          "display_name": "Blood Sweat and Gear",
+          "slot": "SARC0001",
+          "timestamp_utc": "2026-12-06T22:25:23+00:00",
+          "stored_bytes": 645008,
+          "field_1c_not_world_size": 1965872,
+          "header_hash": "8540a5a0",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": {
+            "status": "rejected",
+            "error": "Error -3 while decompressing data: incorrect header check"
+          },
+          "world_expectations": {
+            "map_dimensions": null,
+            "entity_counts_by_type": null,
+            "player_position": null,
+            "reason": "Story body not semantically decoded; ASAV header is not a world summary."
+          }
+        },
+        {
+          "relative_path": "sce_sdmemory/1000/memory.dat",
+          "file_bytes": 2097152,
+          "sha256": "8ce269ec8627cfc22d89bccadae9818cbc9202740ef681f571497d4182ab7c1b",
+          "kind": 1,
+          "revision": 3,
+          "display_name": "(Autosave) Blood Sweat and Gear",
+          "slot": "SARC0015",
+          "timestamp_utc": "2026-12-06T22:25:17+00:00",
+          "stored_bytes": 645168,
+          "field_1c_not_world_size": 1965872,
+          "header_hash": "3dc59d11",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": {
+            "status": "rejected",
+            "error": "Error -3 while decompressing data: incorrect header check"
+          },
+          "world_expectations": {
+            "map_dimensions": null,
+            "entity_counts_by_type": null,
+            "player_position": null,
+            "reason": "Story body not semantically decoded; ASAV header is not a world summary."
+          }
+        },
+        {
+          "relative_path": "SAVEDATAPlayer/Player",
+          "file_bytes": 2012,
+          "sha256": "0f19409d3af5945f2bfea838e7d3af65093a5079e79396171865b026bea15c79",
+          "kind": 3,
+          "revision": 1,
+          "display_name": "Player",
+          "slot": "Player",
+          "timestamp_utc": "2026-12-06T22:25:26+00:00",
+          "stored_bytes": 2012,
+          "field_1c_not_world_size": 2012,
+          "header_hash": "9ef8fd47",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": null,
+          "world_expectations": null
+        },
+        {
+          "relative_path": "SAVEDATASettingsProfileSettings/SettingsProfileSettings",
+          "file_bytes": 7520,
+          "sha256": "6fd788003eb9287195eb97c91b91e831bf4db84792d029b02d38b11bd8e5ab84",
+          "kind": 2,
+          "revision": 1,
+          "display_name": "Profile Settings",
+          "slot": "SettingsProfileSettings",
+          "timestamp_utc": "2026-12-06T13:48:43+00:00",
+          "stored_bytes": 7520,
+          "field_1c_not_world_size": 7520,
+          "header_hash": "40fe178a",
+          "checks": {
+            "magic": true,
+            "kind_revision": true,
+            "reserved_zero": true,
+            "header_hash": true,
+            "header_size": true,
+            "stored_length_in_file": true
+          },
+          "zlib_at_170": null,
+          "world_expectations": null
+        }
+      ]
+    }
+  },
+  "differences": [
+    {
+      "relative_path": "SAVEDATASARC0000/SARC0000",
+      "same_complete_file": true,
+      "live_time": "2026-11-21T23:46:42+00:00",
+      "original_time": "2026-11-21T23:46:42+00:00"
+    },
+    {
+      "relative_path": "SAVEDATASARC0001/SARC0001",
+      "same_complete_file": true,
+      "live_time": "2026-12-06T22:25:23+00:00",
+      "original_time": "2026-12-06T22:25:23+00:00"
+    },
+    {
+      "relative_path": "sce_sdmemory/1000/memory.dat",
+      "same_complete_file": false,
+      "live_time": "2026-12-10T11:23:30+00:00",
+      "original_time": "2026-12-06T22:25:17+00:00"
+    },
+    {
+      "relative_path": "SAVEDATAPlayer/Player",
+      "same_complete_file": true,
+      "live_time": "2026-12-06T22:25:26+00:00",
+      "original_time": "2026-12-06T22:25:26+00:00"
+    },
+    {
+      "relative_path": "SAVEDATASettingsProfileSettings/SettingsProfileSettings",
+      "same_complete_file": true,
+      "live_time": "2026-12-06T13:48:43+00:00",
+      "original_time": "2026-12-06T13:48:43+00:00"
+    }
+  ],
+  "all_headers_accepted": true
+}

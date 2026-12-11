@@ -1,0 +1,3 @@
+pc	instruction	fallthrough	taken	condition_producer
+0008C	s_cbranch_scc0	00090	000B8	00068 s_cmp_ge_i32 vcc_lo, 0
+00120	s_cbranch_scc0	00124	00144	0011C s_cmp_ge_i32 vcc_lo, 0

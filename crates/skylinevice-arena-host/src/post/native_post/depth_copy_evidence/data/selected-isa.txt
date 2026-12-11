@@ -1,0 +1,13 @@
+   0 00000 s_inst_prefetch          0x1
+   1 00004 v_lshl_add_u32           v4, s8, 3, v0
+   2 0000c v_lshl_add_u32           v5, s9, 3, v1
+   3 00014 v_mov_b32                v2, s7
+   4 00018 s_load_dwordx16          s8, s[0], off 0x0 soff 125
+   5 00020 v_mov_b32                v6, s6
+   6 00024 v_add_nc_u32             v0, s4, v4
+   7 00028 v_add_nc_u32             v1, s5, v5
+   8 0002c v_add_nc_u32             v4, s2, v4
+   9 00030 v_add_nc_u32             v5, s3, v5
+  10 00034 s_waitcnt                0xc07f
+  11 00038 image_load_mip           f0043108 00040000   ; sr[16,17,18,19,20,21,22,23,126,127] sw[]
+  12 00040 s_waitcnt                0x3f70

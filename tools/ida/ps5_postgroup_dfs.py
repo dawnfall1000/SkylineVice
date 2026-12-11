@@ -10,7 +10,7 @@ indirect-candidates.tsv has 1..2 high/medium candidates. A function is visited o
 sites, '#EXT' import/outside targets, '#SKIP' functions deliberately not entered.
 """
 
-import idaapi, idc, idautils, ida_funcs, ida_auto, ida_bytes, ida_nalt, json, csv, sys, collections
+import idaapi, idc, idautils, ida_funcs, ida_auto, ida_bytes, ida_nalt, json, csv
 ida_auto.auto_wait()
 W = idc.ARGV[1].rstrip("/\\") + "/"   # work dir holding dfs_cfg.json; dfs_order.tsv is written there
 CEN = idc.ARGV[2].rstrip("/\\") + "/"   # target/census
