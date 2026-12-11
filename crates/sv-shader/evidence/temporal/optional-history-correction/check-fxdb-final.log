@@ -1,0 +1,5 @@
+    Checking sv-shader v0.1.0 (D:\SkylineVice\.worktrees\t_d6dd10b6\crates\sv-shader)
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\D:\SkylineVice\.worktrees\t_d6dd10b6\target\optional-history-correction\build\debug\incremental\temporal_access-0ey9wnhx9jobh\s-hoz3t2j61e-1j2l9np-working`
+
+warning: `sv-shader` (test "temporal_access") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s

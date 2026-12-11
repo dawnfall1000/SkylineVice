@@ -10,7 +10,7 @@ use std::{
     sync::Arc,
 };
 
-pub const TRANSFORM: &str = "taa2-original-cfg-typed-v1";
+pub const TRANSFORM: &str = "taa2-original-cfg-typed-v2";
 fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -126,6 +126,12 @@ pub enum ViewFormatRequirement {
     PrimaryHistoryFloat,
     PrimaryOutputFloat,
     StencilAspectUint,
+    /// Float sampling only, NOT permission to bind an arbitrary Float-compatible view.
+    /// The recorder must match the actual source-selected owner lease, format, generation,
+    /// initialization and lifetime. Main USER2+0x50 selects the real R8_UNORM history bank
+    /// or, on reset, the existing opaque-black default owner (never a fabricated image).
+    /// That selection follows fresh raw A64 / effective copied input3D, even when entity
+    /// disabling canonicalizes packed_history_black away and reset/live share a pipeline.
     SourceSelectedFloat,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -253,6 +259,9 @@ impl SelectedTemporalProgram {
         Ok(())
     }
     /// Use for a cached pipeline and freshly published A. Raw numeric lanes are never rewritten.
+    /// This checks the packed-history route only, not optional sampled USER2+0x50's owner.
+    /// The recorder must independently prove that source selection for every fresh A/publication,
+    /// including entity-disabled reset/live cache hits; see SourceSelectedFloat.
     pub fn verify_variant(&self, a: &[u8], publication: &TemporalBindingPublication) -> Result<()> {
         ensure!(
             self.recipe.main(),
@@ -671,6 +680,9 @@ fn proof(recipe: Recipe, descriptor: &Descriptor, r: &ReflectOptions) -> Option<
             }
             (2, 0x1b0) => "Float previous primary; integer mode RGB9E5 sampled alias, not Uint",
             (2, 0x150) => "R8_UNORM scene gather; misleading Uint symbol stays Float",
+            (2, 0x50) => {
+                "Float optional history X; consumer must match actual real R8_UNORM history or reset existing opaque-black default owner lease using fresh raw A64, independently of entity canonicalization"
+            }
             (2, 0x1f0) => "RG8_UNORM unconditional last-binder nested output",
             (2, 0x230) => "R8_UNORM optional history output",
             _ => "unchanged source-selected Float image; consumer proves exact effective format",
@@ -696,7 +708,11 @@ fn proof(recipe: Recipe, descriptor: &Descriptor, r: &ReflectOptions) -> Option<
             (0, 0xc0) | (2, 0x10) => V::StencilAspectUint,
             (2, 0x30) => V::Exact(F::R16Uint),
             (2, 0xf0) => V::Exact(F::R8Uint),
-            (2, 0x150) | (2, 0x190) | (2, 0x50) => V::Exact(F::R8Unorm),
+            (2, 0x150) | (2, 0x190) => V::Exact(F::R8Unorm),
+            // This sampled source can be the existing opaque-black default on reset.
+            // Storage230 is still exactly R8_UNORM via storage_formats above. Universal
+            // source-selection proof avoids losing raw A64 when entity is disabled.
+            (2, 0x50) => V::SourceSelectedFloat,
             (2, 0x90) | (2, 0x170) | (2, 0x1d0) => V::Rgba8Unorm,
             (2, 0xb0) => V::Exact(F::Rg8Unorm),
             (2, 0x270) => V::Rgba16Float,
@@ -1115,6 +1131,58 @@ pub fn adapt(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn optional_sampled_history_is_source_selected_but_storage_stays_exact_r8() {
+        for recipe in [Recipe::Resolve, Recipe::Upscale] {
+            let reflection = format_options(recipe);
+            let sampled = Descriptor {
+                set: 0,
+                binding: 0,
+                kind: DescKind::SampledImage {
+                    dim: crate::ImageDim::D2,
+                    arrayed: false,
+                    ms: false,
+                    comp: Comp::Float,
+                },
+                source: ResourcePath::user(2, 0x50),
+                writable: false,
+                detail: crate::BindingDetail::Single,
+            };
+            let sampled_proof = proof(recipe, &sampled, &reflection).unwrap();
+            assert_eq!(sampled_proof.comp, Comp::Float);
+            assert_eq!(sampled_proof.storage_format, None);
+            assert_eq!(
+                sampled_proof.effective_view,
+                ViewFormatRequirement::SourceSelectedFloat
+            );
+            assert!(sampled_proof.role.contains("actual real R8_UNORM history"));
+            assert!(
+                sampled_proof
+                    .role
+                    .contains("existing opaque-black default owner lease")
+            );
+            assert!(sampled_proof.role.contains("fresh raw A64"));
+            let storage = Descriptor {
+                kind: DescKind::StorageImage {
+                    dim: crate::ImageDim::D2,
+                    arrayed: false,
+                    comp: Comp::Float,
+                },
+                source: ResourcePath::user(2, 0x230),
+                writable: true,
+                ..sampled
+            };
+            let storage_proof = proof(recipe, &storage, &reflection).unwrap();
+            assert_eq!(
+                storage_proof.storage_format,
+                Some(StorageImageFormat::R8Unorm)
+            );
+            assert_eq!(
+                storage_proof.effective_view,
+                ViewFormatRequirement::Exact(StorageImageFormat::R8Unorm)
+            );
+        }
+    }
     #[test]
     fn variants_preserve_raw_numeric_and_canonicalize_irrelevant_fields() {
         let mut a = [0; 208];
