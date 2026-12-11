@@ -1,0 +1,11 @@
+va	name	kind	comment
+05C63A80	RebuildCompositeSourceSmhAndAttachments	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+0423A150	AttachAssetSourceLaneOrSmhInstance	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+0899F500	PackSourceMode7DualQuaternionAndByteStreams	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+08B48560	RefreshSourceMode7RangesFromInstanceRows	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+0625AA20	ReclaimAndPublishSourceFrameSnapshots	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+011B89F0	QueueOrSynchronouslyDrainStreamReferenceDrop	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+011AB4F0	ResolveAndRetainStreamRowWithStoreCallback	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+0042DEB0	FindMetadataRecordByUnsignedKey	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+08B06B80	FindFirstInheritedNonemptyPropertyValue	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
+02C30930	FindInheritedSubrecordPropertyValue	function	Proposed role alias; preserve meaningful existing name. Static t_fd631219. See exact product/consumer and false gates in native-world-smh-source-recipe.
