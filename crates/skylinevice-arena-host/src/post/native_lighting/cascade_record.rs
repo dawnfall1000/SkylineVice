@@ -29,6 +29,13 @@ use sv_vkcore::vk_buffers::OwnedBuffer;
 
 #[path = "cascade_record/programs.rs"]
 mod programs;
+#[path = "cascade_record/receipt_joins.rs"]
+mod receipt_joins;
+pub use receipt_joins::{
+    PreparedProcessing, ProcessingOutput, ProcessingResult, ProcessingSite,
+    record_processing_outputs,
+};
+use receipt_joins::{ReservedProcessingWrite, validate_directional_path};
 #[path = "cascade_record/reveal_adapter.rs"]
 pub mod reveal_adapter;
 
@@ -520,6 +527,7 @@ pub struct WrittenDependency {
     queue_family: u32,
     resource: WrittenResource,
     produced: std::sync::atomic::AtomicBool,
+    processing: Option<ReservedProcessingWrite>,
 }
 impl WrittenDependency {
     /// A reservation is an admission-time dependency, NOT a produced receipt.
@@ -542,6 +550,7 @@ impl WrittenDependency {
             queue_family,
             resource,
             produced: std::sync::atomic::AtomicBool::new(false),
+            processing: None,
         })
     }
     pub(super) fn preflight_scene13_family(&self, family: u32) -> Result<()> {
@@ -586,6 +595,7 @@ impl WrittenDependency {
             queue_family,
             resource,
             produced: std::sync::atomic::AtomicBool::new(true),
+            processing: None,
         })
     }
     /// Query the executing frame owner; Pending/Recording/Aborted/unknown are
@@ -609,11 +619,7 @@ impl WrittenDependency {
             .segment
             .get()
             .context("missing actual writer segment")?;
-        ensure!(
-            owner.generation_status(*key)?
-                == sv_frame::startup_frame_commands::GenerationStatus::Retired,
-            "shadow producer has not retired"
-        );
+        receipt_joins::require_retirement(owner.generation_status(*key)?)?;
         self.retired.store(true, Ordering::Release);
         Ok(())
     }
@@ -871,6 +877,7 @@ pub struct PreparedCompute {
     bindings: Vec<Binding>,
     groups: [u32; 3],
     mounted_publication: NonZeroU64,
+    writable_paths: Vec<ResourcePath>,
     indirect_limits: [u32; 3],
     balance: Option<(Arc<super::interface::SelectedPass>, Arc<()>)>,
     frame: Option<super::interface::FrameIdentity>,
@@ -1051,6 +1058,12 @@ impl PreparedCompute {
             s.bind(&lowered, &mut packet)?;
         }
         validate_packet(&packet)?;
+        let writable_paths = lowered
+            .descriptors
+            .iter()
+            .filter(|d| d.writable)
+            .map(|d| d.source.clone())
+            .collect();
         let pipeline = TiledPipeline::build_with_features(
             device.instance,
             device.physical,
@@ -1078,6 +1091,7 @@ impl PreparedCompute {
             bindings: packet.bindings,
             groups,
             mounted_publication,
+            writable_paths,
             indirect_limits,
             balance: None,
             frame: source.as_ref().map(|s| s.frame()),
@@ -1165,6 +1179,12 @@ impl PreparedCompute {
         // This verifies the actual transformed variant, frame/scene publication,
         // numeric512/remap12 push strides and bindings, ordered real textures and
         // immutable count. It rejects a no-array variant for present source data.
+        let writable_paths = selected
+            .descriptors(0)
+            .iter()
+            .filter(|d| d.writable)
+            .map(|d| d.source.clone())
+            .collect();
         let bound = unsafe {
             selected.prepare_bindings(
                 frame,
@@ -1192,6 +1212,7 @@ impl PreparedCompute {
             bindings: packet.bindings,
             groups,
             mounted_publication,
+            writable_paths,
             indirect_limits,
             balance: Some((selected.selection.clone(), classifier.identity.clone())),
             frame: Some(frame),
@@ -1504,10 +1525,14 @@ impl RecordingAdmission {
 /// The selected unified clear belongs to range70, not an invented adjacent
 /// prefix to the later123/124 work. Simple-clear120 never initializes args.
 pub struct PreparedInitialization {
+    frame: super::interface::FrameIdentity,
+    kernel: ClassifierKernel,
     owner: Arc<ClassifierOwner>,
     pass: PreparedCompute,
 }
 pub struct ArgumentsInitialized {
+    frame: super::interface::FrameIdentity,
+    kernel: ClassifierKernel,
     owner: Arc<ClassifierOwner>,
     dependency: WrittenDependency,
 }
@@ -1530,7 +1555,12 @@ impl PreparedInitialization {
     pub(crate) fn owner(&self) -> &Arc<ClassifierOwner> {
         &self.owner
     }
-    pub fn prepare(owner: Arc<ClassifierOwner>, pass: PreparedCompute) -> Result<Self> {
+    pub fn prepare(
+        frame: super::interface::FrameIdentity,
+        owner: Arc<ClassifierOwner>,
+        pass: PreparedCompute,
+    ) -> Result<Self> {
+        pass.preflight_frame(frame)?;
         let ShadowProgram::Classifier(
             k @ (ClassifierKernel::UnifiedClearRaster | ClassifierKernel::UnifiedClearRay),
         ) = pass.program
@@ -1546,7 +1576,12 @@ impl PreparedInitialization {
         for (path, field) in classifier_bindings(k) {
             require_owned_binding(&pass, path, owner.field(field)?)?;
         }
-        Ok(Self { owner, pass })
+        Ok(Self {
+            frame,
+            kernel: k,
+            owner,
+            pass,
+        })
     }
     /// # Safety
     /// Active outside-scope recording on the owner's *same queue family*; all
@@ -1586,6 +1621,8 @@ impl PreparedInitialization {
             )
         }?;
         Ok(ArgumentsInitialized {
+            frame: self.frame,
+            kernel: self.kernel,
             owner: self.owner,
             dependency,
         })
@@ -1621,6 +1658,7 @@ pub fn classification_sequence(s: ClassificationSelection) -> Vec<ClassifierKern
     result
 }
 pub struct PreparedClassification {
+    selection: ClassificationSelection,
     frame: super::interface::FrameIdentity,
     owner: Arc<ClassifierOwner>,
     passes: Vec<PreparedCompute>,
@@ -1647,7 +1685,7 @@ impl PreparedClassification {
         // Preflight assumes a capability will be supplied at record time. This
         // does NOT produce an initialization token or perform a fake clear.
         let mut writes = ArgumentWrites::default();
-        writes.emitted(ClassifierKernel::UnifiedClearRaster)?;
+        writes.emitted(source.clear_kernel())?;
         for pass in &passes {
             let ShadowProgram::Classifier(kernel) = pass.program else {
                 unreachable!("checked sequence")
@@ -1684,7 +1722,11 @@ impl PreparedClassification {
             unsafe { slice.bytes() }.get(0x4c..0x50) == Some(quads.count.to_le_bytes().as_slice()),
             "classifier/PPPC quad-count mismatch"
         );
+        for pass in &passes {
+            pass.preflight_frame(frame)?;
+        }
         Ok(Self {
+            selection: source,
             frame,
             owner,
             passes,
@@ -1748,10 +1790,7 @@ impl PreparedClassification {
             queue_family == self.owner.queue_family,
             "classifier queue ownership mismatch"
         );
-        ensure!(
-            Arc::ptr_eq(&self.owner, &initialized.owner),
-            "classification uses another initialization generation"
-        );
+        self.preflight_initialized(&initialized)?;
         initialized.dependency.require(
             rec,
             self.owner.publication.get(),
@@ -2007,6 +2046,9 @@ impl PreparedReveal {
                 "reveal scalar differs from i+32*quad_count"
             );
         }
+        for pass in &passes {
+            pass.preflight_frame(frame)?;
+        }
         Ok(Self {
             frame,
             owner,
@@ -2120,8 +2162,8 @@ impl PreparedReveal {
             primary,
             sampled_primary,
             companion: Some(companion),
-            written,
-            companion_written,
+            written: Arc::new(written),
+            companion_written: companion_written.map(Arc::new),
             commands: NonZeroU32::new(18).expect("18 actual indirect calls"),
         })
     }
@@ -2131,14 +2173,16 @@ pub struct ShadowResult {
     pub primary: ImageInput,
     pub sampled_primary: ImageInput,
     pub companion: Option<ImageInput>,
-    pub written: WrittenDependency,
-    pub companion_written: Option<WrittenDependency>,
+    pub written: Arc<WrittenDependency>,
+    pub companion_written: Option<Arc<WrittenDependency>>,
     pub commands: NonZeroU32,
 }
 
 /// Exact alternate async route. Source selection and slot0 variation selection
 /// are independent; nonnull intermediates need their actual pixel producer.
 pub struct PreparedDirectional {
+    frame: super::interface::FrameIdentity,
+    ray_path: super::interface::RayPath,
     pass: PreparedCompute,
     source: ImageInput,
     destination: ImageInput,
@@ -2148,22 +2192,35 @@ pub struct PreparedDirectional {
 }
 impl PreparedDirectional {
     pub fn prepare(
+        frame: super::interface::FrameIdentity,
         pass: PreparedCompute,
         slot0_present: bool,
         aux_mode: i32,
         selected_slot_present: bool,
-        bvh8: bool,
+        ray_path: super::interface::RayPath,
         source_kind: DirectionalSource,
+        source_access: &super::record::Access,
         source: ImageInput,
         destination: ImageInput,
         sampled_destination: ImageInput,
         output_publication: OutputPublication,
     ) -> Result<Self> {
+        validate_directional_path(ray_path)?;
+        pass.preflight_frame(frame)?;
+        let bvh8 = ray_path == super::interface::RayPath::TrinityBvh8;
         let (expected, expected_kind) =
             directional_selection(slot0_present, aux_mode, selected_slot_present, bvh8);
         ensure!(
             pass.program == expected && source_kind == expected_kind,
             "directional source-selected branch/variation changed"
+        );
+        source_access.validate(frame)?;
+        ensure!(
+            pass.uses
+                .iter()
+                .any(|u| u.path() == &ResourcePath::user(2, 0x30)
+                    && classifier_texture_matches(u, source_access)),
+            "directional actual source publication/frame/range/lease mismatch"
         );
         source.validate()?;
         destination.validate()?;
@@ -2188,6 +2245,8 @@ impl PreparedDirectional {
         require_image_binding(&pass, &ResourcePath::user(2, 0x50), &destination, true)?;
         ensure!(pass.uses.iter().any(|u|matches!(u,InputUse::Image{path,dependency:Some(_),..} if path==&ResourcePath::user(2,0x10))),"directional finalizer needs real scene-depth producer");
         Ok(Self {
+            frame,
+            ray_path,
             pass,
             source,
             destination,
@@ -2227,7 +2286,7 @@ impl PreparedDirectional {
             primary,
             sampled_primary,
             companion: None,
-            written,
+            written: Arc::new(written),
             companion_written: None,
             commands: NonZeroU32::new(1).expect("one actual dispatch"),
         })
@@ -2293,18 +2352,10 @@ pub unsafe fn record_processing(
     image_base: usize,
     queue_family: u32,
 ) -> Result<NonZeroU32> {
-    ensure!(
-        matches!(pass.program, ShadowProgram::Processing(_)),
-        "not a selected processing program"
-    );
-    require_recording(rec)?;
-    pass.bound.validate_recording(rec, false)?;
-    pass.bound.validate_grid(pass.groups)?;
-    preflight_dependencies(rec, image_base, &pass.uses, None, queue_family)?;
-    retain_inputs(rec, &pass)?;
-    transition_inputs(rec, image_base, &pass.uses)?;
-    unsafe { pass.bound.dispatch(rec, pass.groups) }?;
-    Ok(NonZeroU32::new(1).expect("one actual dispatch"))
+    let _ = (pass, rec, image_base, queue_family);
+    bail!(
+        "count-only processing cannot publish selected outputs; prepare exact reservations and call record_processing_outputs"
+    )
 }
 
 fn require_owned_binding(
@@ -2398,6 +2449,9 @@ fn preflight_dependencies(
                     queue_family,
                     image.written_resource(),
                 )?;
+                // Consuming frame is joined by the prepared owner; generic access
+                // rechecks the exact actual resource/range/lease, not its own frame.
+                d.preflight_image_identity(image)?;
                 // A receipt proves writes/order but cannot seed the image tracker.
                 // Refuse a missing prior layout rather than letting apply_image_access
                 // synthesize UNDEFINED and discard required produced contents.

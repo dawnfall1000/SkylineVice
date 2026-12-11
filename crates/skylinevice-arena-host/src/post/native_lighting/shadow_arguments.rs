@@ -285,6 +285,7 @@ impl ClassifierKernel {
 #[derive(Default, Debug)]
 pub(crate) struct ArgumentWrites {
     initialized: bool,
+    clear_ray: Option<bool>,
     classified: bool,
     balanced: bool,
     reduced: bool,
@@ -303,7 +304,9 @@ impl ArgumentWrites {
             BalanceCost if self.classified && !self.balanced => Ok(()),
             _ if !self.classified => Err(ShadowError::MissingClassification),
             _ if !self.balanced => Err(ShadowError::WrongOrder),
-            ReduceRaster | ReduceRay if !self.reduced => Ok(()),
+            ReduceRaster if !self.reduced && self.clear_ray == Some(false) => Ok(()),
+            ReduceRay if !self.reduced && self.clear_ray == Some(true) => Ok(()),
+            ReduceRaster | ReduceRay => Err(ShadowError::WrongOrder),
             _ if !self.reduced => Err(ShadowError::MissingReduction),
             CopyCounts if !self.copied => Ok(()),
             WriteRasterList if self.copied && !self.listed && self.ray_counts == Some(false) => {
@@ -321,6 +324,7 @@ impl ArgumentWrites {
             UnifiedClearRaster | UnifiedClearRay => {
                 *self = Self {
                     initialized: true,
+                    clear_ray: Some(kernel == UnifiedClearRay),
                     ..Self::default()
                 }
             }
