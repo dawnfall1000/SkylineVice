@@ -62,7 +62,7 @@ RENDERER_CALLS = {
     0x00300190: "EmitRetailInstancedIndexedDraw",
     0x000115B0: "EmitRetailDrawIndirect_115B0",
     0x00920B80: "RecordScheduledItemComputeDispatch",
-    0x002EB080: "sub_2EB080",
+    # 002EB080 keeps title CPU camera stores; internal bc-camera cut owns its renderer half (G).
     0x084E1F50: "sub_84E1F50",
     0x084E2C40: "sub_84E2C40",
     0x0023F890: "RecordResourceAccessBookkeeping",

@@ -51,6 +51,79 @@ pub const MAX_VECTORS: u32 = 8;
 /// ELF VA of `CameraConstantReflectedVectorCount` (S2b: `AB1FA00`, retail initial 1).
 pub const VECTOR_COUNT_VA: u32 = 0x0AB1_FA00;
 
+/// Shared bridge for the bc-camera CPU/renderer split. Only the matrix setter
+/// needs a native T/P touch; the cache refresh arms skip their context-only
+/// mirrors and retain the stock conditional K tails. 040A7040 has no CPU work.
+///
+/// # Safety
+/// `camera` is the live camera at the byte-checked 002EB38C cut (ignored at the
+/// other sites); `image` is the mapped title image. No title fields are changed.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_camera_cache_touch(camera: usize, image: usize, site: u32) {
+    use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
+    use super::services::{ArenaBindTables, ArenaConstantRing};
+
+    sv_core::startup_guard_log::observe_once("camera-cache-cut", u64::from(site), || {
+        format!("SkylineVice camera cache: ELF {site:08x}, camera={camera:#x}; console mirror omitted, CPU/K tail retained")
+    });
+    if site != 0x002E_B38C {
+        return;
+    }
+    if !job_running_on_thread() {
+        sv_core::startup_guard_log::observe_once("camera-tp-outside-job", 0, || {
+            "SkylineVice camera cache: T/P touch outside native job; no job bind tables (CPU stores retained)".into()
+        });
+        return;
+    }
+    // Capture now, before the stock K/dirty tail or another title camera mutation.
+    let snapshot = unsafe { CameraSnapshot::read(camera as *const u8) };
+    let (t, p) = transform_and_projection(&snapshot);
+    let op = DeferredJobOp::Services(Box::new(move |services: &mut JobServices<'_>| {
+        let JobServices { binds, constants, .. } = services;
+        let (Some(binds), Some(ring)) = (
+            binds.as_deref_mut().and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>()),
+            constants.as_deref_mut().and_then(|c| c.as_any_mut().downcast_mut::<ArenaConstantRing>()),
+        ) else {
+            anyhow::bail!("camera T/P touch without native S3 services");
+        };
+        let recording = unsafe { crate::startup_output::begin_job_frame_recording(image as *mut u8) }?
+            .context("camera T/P touch without native frame recording")?;
+        let key = recording.key();
+        ring.enter_frame(key);
+        binds.camera.begin_frame(((key.slot() as u64) << 56) | key.generation());
+        let ids = crate::native_renderer_context::camera_ids()?;
+        binds.camera.publish_tp(&mut binds.tables, &mut ring.ring, ids, &t, &p)?;
+        ring.flush()
+    }));
+    if defer_to_running_job(op).is_err() {
+        sv_core::startup_guard_log::observe_once("camera-tp-defer-ended", 0, || {
+            "SkylineVice camera cache: job ended before T/P publication queued".into()
+        });
+    }
+}
+
+#[cfg(test)]
+mod cache_cut_tests {
+    use super::*;
+
+    #[test]
+    fn context_only_cuts_never_dereference_camera_or_image() {
+        // Refresh arms log only; CPU/K tails remain title code. Activation has
+        // no title work at all. Sentinel pointers deliberately cannot be read.
+        for site in [0x0366_444C, 0x0198_CBE8, 0x040A_7040] {
+            unsafe { skylinevice_camera_cache_touch(1, 1, site) };
+        }
+    }
+
+    #[test]
+    fn matrix_touch_outside_job_does_not_change_camera_or_force_k() {
+        let mut bytes = vec![0xA5; 0x720];
+        let before = bytes.clone();
+        unsafe { skylinevice_camera_cache_touch(bytes.as_mut_ptr() as usize, 0, 0x002E_B38C) };
+        assert_eq!(bytes, before, "stock owns all CPU stores and the K dirty gate");
+    }
+}
+
 /// FXDB-resolved semantic ids of the three blocks (startup registration order, S2b 2.2).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CameraIds {
