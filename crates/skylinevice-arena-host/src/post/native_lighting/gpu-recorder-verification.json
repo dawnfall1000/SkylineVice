@@ -1,0 +1,93 @@
+{
+  "task": "t_149907e3",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "contracts_commit": "c1fda494",
+  "contracts_equal_upstream": "9a803cf3da5f139e95663c37db04b06825b94d8e",
+  "private_workspace": "D:/SkylineVice/.worktrees/t_149907e3",
+  "library_build": {
+    "command": "cargo build -p skylinevice-arena-host --lib",
+    "exit_code": 0,
+    "log": "target/lighting-library-delivery.log",
+    "artifact": "target/debug/skylinevice_arena.dll"
+  },
+  "test_compilation": {
+    "command": "cargo test -p skylinevice-arena-host --lib --no-run",
+    "exit_code": 0,
+    "log": "target/lighting-tests-delivery.log",
+    "executable": "target/debug/deps/skylinevice_arena-73ebbfd6fd09c367.exe"
+  },
+  "worker_executions": {
+    "tests": false,
+    "gpu": false,
+    "window": false,
+    "title": false,
+    "static_original_shader_lowering": true,
+    "spirv_val": true
+  },
+  "fixture_manifest": {
+    "cpu": 23,
+    "original_shader_static": 1,
+    "gpu_opt_in": 1,
+    "definitions_resolved_unique": 25,
+    "powershell_syntax": "pass"
+  },
+  "cs124": {
+    "original_code_sha256": "bd3183e0b4e103efa4e981a42f15f5c49fa44ab6c78275f381fbb3a18e315076",
+    "original_header_sha256": "08a6c40957e5439669723e259af39485d45148b06448b3e618a03281cf97befc",
+    "dynamic": {
+      "edited_bytes": 12264,
+      "spirv_words": 201434,
+      "descriptors": 28,
+      "spirv_val_vulkan13_exit": 0
+    },
+    "textureless": {
+      "edited_bytes": 12244,
+      "spirv_words": 179568,
+      "descriptors": 25,
+      "spirv_val_vulkan13_exit": 0
+    },
+    "local": [
+      8,
+      6,
+      1
+    ],
+    "numeric_34_preserved": true,
+    "native_remap_stride": 12,
+    "native_heap_words_uploaded": false,
+    "capacity_specializations_bounded_by": 384
+  },
+  "source_corrections": [
+    "infiniteRR current-nonzero shade versus prior-nonzero clear are exclusive",
+    "count constant offset0x0C, not0x14",
+    "clear has no newly published count constant",
+    "separate legacy prepass does not fabricate an unused dictionary descriptor"
+  ],
+  "integration": {
+    "registration_installed": false,
+    "overall_T2_complete": false,
+    "module_declarations_used_for_compile": "parent-fixtures.json; temporary mod.rs declarations reverted before commit",
+    "full_world_gpu_validation_claimed": false
+  },
+  "explicit_frontiers": [
+    "nonempty RT laser requires native scene-service recorder, not CS282 fallback",
+    "legacy selected tail fullscreen requires its actual target/recipe owner",
+    "CS124 zero-light/no-current-numeric-upload needs existing real numeric allocation binding from integration",
+    "comparison/unnormalized samplers and non-sampled runtime array representations not admitted"
+  ],
+  "independent_review": {
+    "family": "Claude",
+    "review_passes": 2,
+    "reviewed": "original backend/recorders and source-pinned CS124 adapter",
+    "final_textureless_and_indirect_delta_independently_reviewed": false,
+    "downstream_review_task": "t_049e452f"
+  },
+  "scope": {
+    "main_tree_source_edited": false,
+    "wk_r57_used": false,
+    "native_post_geometry_RT_or_installer_edited": false,
+    "tracked_changes_allowed": [
+      "post/native_lighting/**",
+      "post/startup_deferred_tiled_vk.rs"
+    ]
+  }
+}
