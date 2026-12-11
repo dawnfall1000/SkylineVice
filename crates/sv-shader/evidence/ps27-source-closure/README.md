@@ -217,6 +217,10 @@ side of PS27's f0 threshold. Scalar settings do not turn a spatial sample into a
 uniform value. Even an outer-uniform quad can later retire lanes at1B0; those
 lanes retain their last written v6/v7 and cannot be replaced with fresh coordinates.
 The parent's header/EXEC proof remains controlling for never-written lanes.
+The v6/v7 address interpretation is the existing decoder's model, not an
+authoritative PS5 opcode-layout specification. The missing contract also includes
+the complete A0 address operand count/layout and quad lane ordering, not merely
+a choice of derivative formulas after assuming the ordinary base-op layout.
 
 ## 5. Authorized local reference search result
 
