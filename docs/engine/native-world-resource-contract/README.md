@@ -167,4 +167,10 @@ No numerical generation field mints a lease. These types are constructed only by
 
 Run `python docs/engine/native-world-resource-contract/repro.py --source-root D:/SkylineVice` in an environment with the existing capstone/numpy dependencies. It verifies ELF hash, original FDE ranges, every getter, packed type initializer, constructor address-point load, singleton relocation and37 registrations; collects decoded map/factory direct references and raw functions; emits evidence and installer requests. This is read-only static extraction, not a unit/GPU/title test. `contracts.tsv` and `names.tsv` are handoff tables; names are queued, not canonical-IDA-applied.
 
+## Routed engineering prerequisites
+
+`t_f5999ba5` owns the diagnosed primitive-owner coherent acquires, initialized-prefix seed correction and generation-matched actual UploadPoint publication. It is dependency-linked into`t_b41a619e`, independently of the already-running shared CPU-domain diagnosis`t_37f7eab5`; this source research is its prerequisite. Parent owns shared wiring and integration. Do not release the world production/QA lane as if these service changes had already landed.
+
+Final static extraction:37 registrations,36 distinct registered factories/receivers,37 closed receiver identities including post2E (38 registration/receiver rows including duplicate type25),115 raw FDE functions,58 contract rows,122 queued names,32 hook/symbol requests (16 entry/fingerprint requests plus16 globals). Independent Reviewer-Claude verified the ELF and core claims and reproduced the pre-correction extractor output; reviewed corrections were applied and the extractor rerun. No second full review or runtime verification is claimed.
+
 Full producer/consumer **runtime readiness remains false** until the CPU domain and owner acquire/upload-completion extensions are installed and independently exercised by integration QA. These are engineering dependencies with concrete scope, not requests for the user to supply binary semantics. No live selected key, mounted pmt contents, shader-stage admission, nonempty command recording or GPU completion was observed by this task.
