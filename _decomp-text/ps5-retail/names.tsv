@@ -2548,6 +2548,7 @@ va	name	kind
 00136D48	MarkRetailPrimaryProjectionParameterDirty	code
 00136D6F	MarkRetailCompanionProjectionParameterDirty	code
 00136DE9	MarkRetailProjectionTablePhaseEleven	code
+00136E67	WriteTemporalProjectionRowEightTailWords	code
 001373AF	CheckRetailLegacyContextForProjectionViewport	code
 0013741A	GateCameraConstantPublicationBySelectedObject	code
 00137427	LoadOriginalCameraProjectionOriginVector	code
@@ -3928,6 +3929,7 @@ va	name	kind
 001FD0B7	reference___stack_chk_guard_1fd0b7	code
 001FD0F3	reference___stack_chk_guard_1fd0f3	code
 001FD11E	call___stack_chk_fail_1fd11e	code
+001FDB60	ProjectRendererResourceAccessVisitor	function
 001FDB74	reference___stack_chk_guard_1fdb74	code
 001FDE13	reference___stack_chk_guard_1fde13	code
 001FDF0B	reference___stack_chk_guard_1fdf0b	code
@@ -4183,6 +4185,7 @@ va	name	kind
 002198DE	SurfaceLayoutContinue	code
 00219982	call___stack_chk_fail_219982	code
 0021EC00	SelectRetailCurrentRotatingBufferLane	function
+00220730	DeclareResourceAccessVisitor	function
 00220BC7	call_memset_220bc7	code
 00222292	call_memset_222292	code
 00222424	call_memset_222424	code
@@ -4969,6 +4972,7 @@ va	name	kind
 002A52C6	reference___stack_chk_guard_2a52c6	code
 002A52E5	call___stack_chk_fail_2a52e5	code
 002A5430	RotateAndRetireSourceRecordBanks	function
+002A5920	RotateType3RetireBankAndReturnSignedSlots	function
 002A5B19	def_2A5B64	code
 002A5C01	reference___stack_chk_guard_2a5c01	code
 002A5D12	call___stack_chk_fail_2a5d12	code
@@ -5278,6 +5282,8 @@ va	name	kind
 002EABE2	call_sceKernelWaitSema_2eabe2	code
 002EAC41	call_sceKernelWaitSema_2eac41	code
 002EB098	reference___stack_chk_guard_2eb098	code
+002EB38C	CameraSetNativeCacheCut	code
+002EB510	CameraSetConstantTail	code
 002EB7B2	reference___stack_chk_guard_2eb7b2	code
 002EB866	reference___stack_chk_guard_2eb866	code
 002EB916	reference___stack_chk_guard_2eb916	code
@@ -5341,6 +5347,8 @@ va	name	kind
 002F1635	call_sceAgcCbSetShRegisterRangeDirect_2f1635	code
 002F20C0	DestroyRetailBufferWithOwnedVertexLayout	function
 002F20D1	reference___stack_chk_guard_2f20d1	code
+002F2164	DestroyBufferWithVertexLayoutConsoleStorageBranch	code
+002F2196	DestroyBufferWithVertexLayoutRegistrationRejoin	code
 002F2429	call___stack_chk_fail_2f2429	code
 002F2490	ReleaseRetailBufferRegistryAndShell	function
 002F249F	reference___stack_chk_guard_2f249f	code
@@ -7008,6 +7016,7 @@ va	name	kind
 0042D5A3	call_sceKernelCreateSema_42d5a3	code
 0042D603	call_sceKernelCreateSema_42d603	code
 0042D63C	call___cxa_guard_release_42d63c	code
+0042DEB0	FindMetadataRecordByUnsignedKey	function
 0042E211	reference___stack_chk_guard_42e211	code
 0042E6BB	reference___stack_chk_guard_42e6bb	code
 0042E78B	reference___stack_chk_guard_42e78b	code
@@ -7517,6 +7526,7 @@ va	name	kind
 0047C4F5	call_memcpy_47c4f5	code
 0047C528	def_47C6FB	code
 0047C54C	def_47C749	code
+0047CBA0	CopyWorldSourceCallable32	function
 0047CDE8	def_47CE01	code
 0047CFE1	reference___stack_chk_guard_47cfe1	code
 0047D475	call_memcpy_47d475	code
@@ -9716,6 +9726,8 @@ va	name	kind
 005D0016	call_memcpy_5d0016	code
 005D0091	call_memcpy_5d0091	code
 005D0100	RetailTlsAllocatorAllocate	function
+005D0149	TlsSelectedAllocatorAllocateCall	code
+005D01B4	TlsAllocatorFatalPolicyDiagnosticCall	code
 005D0206	call_memcpy_5d0206	code
 005D0266	call_memcpy_5d0266	code
 005D035E	call_memcpy_5d035e	code
@@ -13706,6 +13718,7 @@ va	name	kind
 00891E39	call___stack_chk_fail_891e39	code
 00892A4F	reference___stack_chk_guard_892a4f	code
 00892B0C	call___stack_chk_fail_892b0c	code
+00892B76	ListForwardingAllocatorOwnsParentCall	code
 00892C00	MainHeapOwns	function
 00892C80	AllocatorSelfIfOwns	function
 00893642	reference___stack_chk_guard_893642	code
@@ -20997,6 +21010,7 @@ va	name	kind
 00C77731	reference___stack_chk_guard_c77731	code
 00C77D14	reference___stack_chk_guard_c77d14	code
 00C7821A	call___stack_chk_fail_c7821a	code
+00C78390	CopyMatchedShaderRowMember	function
 00C784B3	tail_jump_memcpy_c784b3	code
 00C78539	call_memcpy_c78539	code
 00C786BB	call_memcpy_c786bb	code
@@ -21032,7 +21046,9 @@ va	name	kind
 00C7C950	SetShaderInstanceConstantParameter	function
 00C7CA15	call_memcpy_c7ca15	code
 00C7CA6C	tail_jump_memcpy_c7ca6c	code
+00C7CAE0	CopyShaderGroupInstanceBorrowingDictionaryAndList	function
 00C7CDB4	call_memcpy_c7cdb4	code
+00C7D030	FindOrCreateOwnedShaderGroupVariant	function
 00C7D041	reference___stack_chk_guard_c7d041	code
 00C7D592	reference___stack_chk_guard_c7d592	code
 00C7D7D5	reference___stack_chk_guard_c7d7d5	code
@@ -21074,6 +21090,7 @@ va	name	kind
 00C81872	call_sceKernelCreateSema_c81872	code
 00C818AB	call___cxa_guard_release_c818ab	code
 00C81941	call_memcpy_c81941	code
+00C819C0	CopyShaderParameterRowAndRetainTaggedTextures	function
 00C81A54	call_memcpy_c81a54	code
 00C81BD0	AcquireRetailTaggedTextureReference	function
 00C81BE4	reference___stack_chk_guard_c81be4	code
@@ -21167,6 +21184,9 @@ va	name	kind
 00C9000C	call___cxa_guard_release_c9000c	code
 00C90510	PackLightCpuNumericAndLegacyResources	function
 00C90613	LightNumericUninstalledDiagnosticCall	code
+00C9108E	CompareLightRecordScalar30UpperBound	code
+00C91135	StoreLightRecordResource0MixedWord	code
+00C91138	StoreLightRecordNumericWord34	code
 00C91444	LightResource2CpuSchedulerBankSelection	code
 00C928E5	LightNumericAlternateMixedWord30Store	code
 00C92D52	LightResource2LastMatchingKeyOverride	code
@@ -28793,6 +28813,7 @@ va	name	kind
 010DAA27	reference___stack_chk_guard_10daa27	code
 010DACDB	reference___stack_chk_guard_10dacdb	code
 010DAD00	call___stack_chk_fail_10dad00	code
+010DB7A0	VisibilityBatch_EmitSelectedPayloadEntities	function
 010DB7B8	reference___stack_chk_guard_10db7b8	code
 010DC465	call_memcpy_10dc465	code
 010DC8BD	call_memcpy_10dc8bd	code
@@ -28807,6 +28828,7 @@ va	name	kind
 010E0BD5	call_memset_10e0bd5	code
 010E2437	reference___stack_chk_guard_10e2437	code
 010E2491	call___stack_chk_fail_10e2491	code
+010E2A30	VisibilityAuxPointerList_ClearReferencedState	function
 010E2A88	reference___stack_chk_guard_10e2a88	code
 010E3C07	call_memset_10e3c07	code
 010E539F	call_memset_10e539f	code
@@ -29317,9 +29339,13 @@ va	name	kind
 0113D611	CallQuiesceRegularTransientHandoffFence	code
 0113D61B	StockTransientHandoffStateTwoToThreeCas	code
 0113D646	call_sceKernelUsleep_113d646	code
+0113D74E	RefuseRegularHdrSecondaryBindA	code
 0113D797	FinishRetailRegularFrameAfterNullTarget	code
 0113D7A3	ReleaseRetailRegularAdmissionAfterNullTarget	code
 0113D7B6	call_sceKernelUsleep_113d7b6	code
+0113D8B8	RefuseRegularHdrSecondaryBindB	code
+0113D911	RefuseRegularHdrSecondaryBindC	code
+0113D953	RefuseRegularHdrSecondaryBindD	code
 0113D9D4	CompositeRetailAlternateRegularSource	code
 0113DA07	AlternateResourceBookkeeping_tls	code
 0113DA30	AlternateResourceBookkeepingCut	code
@@ -29327,6 +29353,7 @@ va	name	kind
 0113DA4D	SelectRetailAlternateRegularPrimaryProducer	code
 0113DA52	RejoinRetailRegularFinishAfterConversion	code
 0113DA6E	ReadRetailRegularDepthOwnerForLaterBind	code
+0113DB06	RefuseRegularHdrSecondaryBindE	code
 0113DB3B	reference___stack_chk_guard_113db3b	code
 0113DB83	call_sceKernelUsleep_113db83	code
 0113DB94	call___cxa_guard_acquire_113db94	code
@@ -29359,6 +29386,10 @@ va	name	kind
 0113EB20	RenderRegularUiOverlayTraversal	function
 0113EB2B	reference___stack_chk_guard_113eb2b	code
 0113EB79	call___stack_chk_fail_113eb79	code
+0113EBA8	ReadRegularFadeWeakScopeFlag	code
+0113EBEF	ReadRegularFadeDirectScopeFlag	code
+0113EC41	MarkRegularFadePushedScopeDirty	code
+0113ECD4	MarkRegularFadeUnpushedScopeDirty	code
 0113ED00	ReleaseRegularModeTwoOwner	function
 0113ED0B	reference___stack_chk_guard_113ed0b	code
 0113ED50	ResolveRetailRegularModeTwoOwnerKey	code
@@ -29780,6 +29811,7 @@ va	name	kind
 0117F9E9	reference___stack_chk_guard_117f9e9	code
 0117FBFD	call_memcpy_117fbfd	code
 0117FC19	call___stack_chk_fail_117fc19	code
+01180F50	ConstructWorldProxyVariants	function
 01180F64	reference___stack_chk_guard_1180f64	code
 011812EF	ConstructCompositeWorldProxyVptr	code
 011828E2	def_1180F99	code
@@ -30034,6 +30066,7 @@ va	name	kind
 011AB003	call_memcpy_11ab003	code
 011AB032	call_memcpy_11ab032	code
 011AB4BD	call_memcpy_11ab4bd	code
+011AB4F0	ResolveAndRetainStreamRowWithStoreCallback	function
 011AB501	reference___stack_chk_guard_11ab501	code
 011AB65F	reference___stack_chk_guard_11ab65f	code
 011AB9D6	call___stack_chk_fail_11ab9d6	code
@@ -30047,6 +30080,7 @@ va	name	kind
 011ABD71	reference___stack_chk_guard_11abd71	code
 011AC0B8	reference___stack_chk_guard_11ac0b8	code
 011AC291	call___stack_chk_fail_11ac291	code
+011AC310	DestroyWorldProxyRows	function
 011AC500	DropNestedWorkspaceStrongWeakControls	function
 011AC731	reference___stack_chk_guard_11ac731	code
 011ACA63	reference___stack_chk_guard_11aca63	code
@@ -30097,6 +30131,7 @@ va	name	kind
 011B8590	reference___stack_chk_guard_11b8590	code
 011B85A4	reference___stack_chk_guard_11b85a4	code
 011B8600	call___stack_chk_fail_11b8600	code
+011B89F0	QueueOrSynchronouslyDrainStreamReferenceDrop	function
 011B8A01	reference___stack_chk_guard_11b8a01	code
 011B8B04	reference___stack_chk_guard_11b8b04	code
 011B8D2F	call_sceKernelSignalSema_11b8d2f	code
@@ -30801,6 +30836,7 @@ va	name	kind
 01209BAF	TestRetailSecondRootPhaseTen	code
 01209C58	PublishRetailSecondRootDescriptorIdentity	code
 01209CC5	ClearRetailSecondRootSelectedPhase	code
+01209E40	BindRetailInterfaceRotatingFrameConstantRows	function
 0120A831	reference___stack_chk_guard_120a831	code
 0120A873	ReadRetailSceneHalfR32UintWritableBinding	code
 0120A8CD	ReadRetailSceneRg32UintWritableBinding	code
@@ -32649,6 +32685,7 @@ va	name	kind
 0131BACE	call_memcpy_131bace	code
 0131D2EB	reference___stack_chk_guard_131d2eb	code
 0131DF62	call___stack_chk_fail_131df62	code
+0131FD30	RunRetailPostDefaultRootWriters	function
 0131FD48	reference___stack_chk_guard_131fd48	code
 0131FD92	MapRetailFirstRootForLaterCpuWrite	code
 0131FDAA	DemandSelectedFirstRootForLaterCpuWrite	code
@@ -32661,6 +32698,7 @@ va	name	kind
 0132579A	ConvertFrameClassifySecondZBound	code
 01325883	WriteFrameClassifyZBound0	code
 01325962	WriteFrameClassifyZBound1	code
+013261BF	WriteTemporalCommonEntityMaskScalar	code
 01326885	call_modff_1326885	code
 013268CB	call_modff_13268cb	code
 013269E2	call_modff_13269e2	code
@@ -34582,6 +34620,7 @@ va	name	kind
 0149344B	call___stack_chk_fail_149344b	code
 01493920	InitializeCompositeWorldProxyBase	function
 01493B1A	call_memset_1493b1a	code
+01493B30	InitializeWorldDrawRowHeader	function
 01493B70	call_memset_1493b70	code
 01493E9B	call_rand_1493e9b	code
 0149452D	call_memset_149452d	code
@@ -34681,6 +34720,8 @@ va	name	kind
 014A7DE5	load_scheduled_compute_job_callback	code
 014A7DEF	register_scheduled_compute_job_callback	code
 014A7FA6	call_memset_14a7fa6	code
+014A8070	CopyFourReserveFramePackets	function
+014A8520	ReserveAlignedBytesFromCurrentGeometryClass	function
 014A86A5	call___cxa_guard_acquire_14a86a5	code
 014A86E9	call___cxa_guard_release_14a86e9	code
 014A8711	reference___stack_chk_guard_14a8711	code
@@ -34874,6 +34915,7 @@ va	name	kind
 014BE961	reference___stack_chk_guard_14be961	code
 014BEB4E	call___stack_chk_fail_14beb4e	code
 014BEB90	ColorPickerRenderPhase_Slot16	function
+014BEC20	CopyWorldDrawRowsAndMetadata	function
 014BEC62	call_memcpy_14bec62	code
 014BF341	reference___stack_chk_guard_14bf341	code
 014BF5D4	reference___stack_chk_guard_14bf5d4	code
@@ -34889,6 +34931,7 @@ va	name	kind
 014C0BFB	call_memset_14c0bfb	code
 014C0E71	reference___stack_chk_guard_14c0e71	code
 014C0EA8	call___stack_chk_fail_14c0ea8	code
+014C1510	PrepareWorldSourceRowsForDraw	function
 014C152B	reference___stack_chk_guard_14c152b	code
 014C172E	reference___stack_chk_guard_14c172e	code
 014C17F1	call_memset_14c17f1	code
@@ -42114,6 +42157,7 @@ va	name	kind
 01963034	reference___stack_chk_guard_1963034	code
 019630EF	call_memcpy_19630ef	code
 0196330E	reference___stack_chk_guard_196330e	code
+0196336C	InvokePhaseCameraEpochHook	code
 019633C6	call_memcpy_19633c6	code
 019634A2	call_memcpy_19634a2	code
 019634CB	call_memcpy_19634cb	code
@@ -42183,6 +42227,7 @@ va	name	kind
 01969FD8	reference___stack_chk_guard_1969fd8	code
 0196A715	CheckCameraIdentityAgainstTlsActiveCamera	code
 0196AC5D	call_memcpy_196ac5d	code
+0196ACC9	PublishProjectionAmbientP480Source	code
 0196AD9F	ReleaseOldCameraBindingBackingBefore0x1E0Replacement	code
 0196AE60	ReleaseOldCameraBindingBackingBefore0x80Replacement	code
 0196AE76	reference___stack_chk_guard_196ae76	code
@@ -42447,6 +42492,8 @@ va	name	kind
 0198C164	call_memset_198c164	code
 0198C9B4	call___stack_chk_fail_198c9b4	code
 0198C9E8	reference___stack_chk_guard_198c9e8	code
+0198CBE8	ActiveCameraNativeCacheCut	code
+0198CD6A	ActiveCameraConstantTail	code
 0198D16B	call___stack_chk_fail_198d16b	code
 0198D231	call_sceKernelWaitSema_198d231	code
 0198D295	call_sceKernelWaitSema_198d295	code
@@ -46240,7 +46287,9 @@ va	name	kind
 01BCBC30	ReleaseRendererResourceRegistryEntry	function
 01BCBCD0	CreateRetailTextureBacking	function
 01BCBCE1	reference___stack_chk_guard_1bcbce1	code
+01BCBD6D	CreateTextureBackingConsoleStorageBranch	code
 01BCBF47	reference___stack_chk_guard_1bcbf47	code
+01BCBFD3	CreateTextureBackingStorageRejoin	code
 01BCC2A7	call___stack_chk_fail_1bcc2a7	code
 01BCC370	InitializeTargetResourceRegistryEntry	function
 01BCC381	reference___stack_chk_guard_1bcc381	code
@@ -60189,6 +60238,8 @@ va	name	kind
 0249996B	reference___stack_chk_guard_249996b	code
 024999F6	call___stack_chk_fail_24999f6	code
 02499A3B	reference___stack_chk_guard_2499a3b	code
+0249A05D	HairMipItemContextHalf	code
+0249A434	HairMipItemLoopTail	code
 0249A60C	reference___stack_chk_guard_249a60c	code
 0249A62E	call___stack_chk_fail_249a62e	code
 0249A640	RenderPhaseType17_ExecuteJob	function
@@ -62548,7 +62599,10 @@ va	name	kind
 025FE5E4	reference___stack_chk_guard_25fe5e4	code
 025FE6AC	reference___stack_chk_guard_25fe6ac	code
 025FE6DF	call___stack_chk_fail_25fe6df	code
+025FE830	PublishHairKeyBankBindingIfDirty	function
+025FEB2F	HairKeyBankDirtyArm_LoadSlotId	code
 026002C1	reference___stack_chk_guard_26002c1	code
+02600395	InlineTypedViewOldRefLoad_2600395	code
 026004A3	call___stack_chk_fail_26004a3	code
 02601860	BeginScopedTechniqueProfileRemap	function
 02601871	reference___stack_chk_guard_2601871	code
@@ -68052,6 +68106,7 @@ va	name	kind
 02996430	InitCascadeshadowsClassifyEffect	function
 02996441	reference___stack_chk_guard_2996441	code
 02996468	DeclareRow180Effect_02996468	code
+029964A1	AllocateCascadeClassifierIndirectArguments	code
 0299691F	ResolveRetailTintedShadowWritableSemantic	code
 02996928	StoreRetailTintedShadowWritableSemantic	code
 02996A83	reference___stack_chk_guard_2996a83	code
@@ -69334,6 +69389,7 @@ va	name	kind
 02A617EE	call___stack_chk_fail_2a617ee	code
 02A61B1E	reference___stack_chk_guard_2a61b1e	code
 02A61C48	call___stack_chk_fail_2a61c48	code
+02A61D80	ResetAndInitializeWorldDrawRows128	function
 02A61ED7	tail_jump_memset_2a61ed7	code
 02A61F0E	call_memcpy_2a61f0e	code
 02A6288D	reference___stack_chk_guard_2a6288d	code
@@ -72431,6 +72487,7 @@ va	name	kind
 02C2FEB3	call_memset_2c2feb3	code
 02C2FED8	call_memset_2c2fed8	code
 02C300DA	call_memmove_2c300da	code
+02C30930	FindInheritedSubrecordPropertyValue	function
 02C30F18	reference___stack_chk_guard_2c30f18	code
 02C3100B	reference___stack_chk_guard_2c3100b	code
 02C31D87	call_memcpy_2c31d87	code
@@ -81039,6 +81096,8 @@ va	name	kind
 0318283A	ReadPendingHitDetectionItemCount	code
 03182887	TestHitDetectionWorkItemFlags	code
 03182954	LoadDecalHitDetectionEffectForPassSelection	code
+03182B5E	DecalHitDetectionTypedViewSlotRefRelease	code
+03182CE7	DecalHitJob_ClearPendingStateBlock	code
 0318412F	DecalHitDetectionPassEntryGate	code
 031845C3	WriteAmbientUniformWidth	code
 03184AF2	call_cosf_3184af2	code
@@ -88470,6 +88529,9 @@ va	name	kind
 0366403F	call_sceKernelCreateSema_366403f	code
 03664078	call___cxa_guard_release_3664078	code
 03664108	reference___stack_chk_guard_3664108	code
+0366444C	CameraRefreshNativeCacheCut	code
+036645E1	CameraRefreshConstantTail	code
+03664600	CameraRefreshNotActiveTail	code
 036646CA	reference___stack_chk_guard_36646ca	code
 0366476B	call___stack_chk_fail_366476b	code
 036647C7	call_sceKernelWaitSema_36647c7	code
@@ -88692,6 +88754,9 @@ va	name	kind
 036A55E6	call_cosf_36a55e6	code
 036A55F7	call_cosf_36a55f7	code
 036A5B9A	call_sceKernelWaitEventFlag_36a5b9a	code
+036A60D5	ReadRevealSceneFloatPrimaryForCommonIndex	code
+036A611F	StoreTiledCommonSamplingIndexPair	code
+036A6712	UploadTiledCommon544ByteConstants	code
 036A80EA	call_sceAgcCbReleaseMem_36a80ea	code
 036A8EA7	call_sceAgcCbReleaseMem_36a8ea7	code
 036A93AD	call_sceAgcCbReleaseMem_36a93ad	code
@@ -88723,6 +88788,7 @@ va	name	kind
 036B8F56	call_sceAgcDcbEventWrite_36b8f56	code
 036B8F6E	call_sceAgcDcbSetCxRegisterDirect_36b8f6e	code
 036BA99B	call_sceAgcCbReleaseMem_36ba99b	code
+036BA9B9	FinalizeDirectionalShadowAsyncOther	code
 036BED7C	MainViewRenderPhase_ComputeJobFenceWait	code
 036BEDB5	call_sceAgcAcbWaitRegMem_36bedb5	code
 036BEFD4	call_sceAgcCbReleaseMem_36befd4	code
@@ -91843,6 +91909,7 @@ va	name	kind
 0384B323	PostDepthBindWritablePlaneSemantic	code
 0384B53D	PostDepthUpscaleDispatchSelectedExtent	code
 0384BD3C	call_memcpy_384bd3c	code
+0384C07B	PublishSelectedOutputDescriptorIndexBytes	code
 0384C2BE	primary_frame_load_companion_view_array	code
 0384C2DA	primary_frame_compare_color_and_companion_backing	code
 0384C386	TemporalModeInlineCopy4_Branch	code
@@ -97178,6 +97245,7 @@ va	name	kind
 03C54BB8	call_memset_3c54bb8	code
 03C54CBF	reference___stack_chk_guard_3c54cbf	code
 03C54D4B	call___stack_chk_fail_3c54d4b	code
+03C54E0D	ListForwardingAllocatorSortParentCall	code
 03C54E50	MainHeapOrderKeyTotalSize	function
 03C54F80	RegisterAllocatorInOrderedList	function
 03C54F91	reference___stack_chk_guard_3c54f91	code
@@ -97850,7 +97918,11 @@ va	name	kind
 03CF1670	CreateRetailTexturePixelAccessor	function
 03CF16F0	RolloverRetailCommandContextAndWaitForReceipt	function
 03CF1708	TestResourceOperationBeforeSpanReceipt	code
+03CF170D	HairTransferRolloverCtx1_tls	code
+03CF171D	HairTransferRolloverCtx1Cut	code
+03CF1753	HairTransferRolloverLastIssuedArm	code
 03CF1765	WaitForRolloverRendererSpanReceipt	code
+03CF177A	HairTransferRolloverCtx2Cut	code
 03CF17F9	call_sceKernelWaitSema_3cf17f9	code
 03CF1810	InitRetailTexturePixelAccessor	function
 03CF1821	reference___stack_chk_guard_3cf1821	code
@@ -109982,6 +110054,7 @@ va	name	kind
 03FB95E1	call___stack_chk_fail_3fb95e1	code
 03FB96EF	tail_jump_memset_3fb96ef	code
 03FB9710	ConstructColorPickerRenderPhase	function
+03FB99D5	PickerPhase_PublishRegisteredPhysicalSlot	code
 03FB99D9	call_memset_3fb99d9	code
 03FB9A4E	PublishPickerPhaseQueryReceiver	code
 03FB9EAF	call_memcpy_3fb9eaf	code
@@ -111723,6 +111796,7 @@ va	name	kind
 040A67F5	call___stack_chk_fail_40a67f5	code
 040A6CE7	call_atan2f_40a6ce7	code
 040A6D42	call_atan2f_40a6d42	code
+040A7040	CameraActivationContextOnlyEntry	function
 040A7065	reference___stack_chk_guard_40a7065	code
 040A7515	call_memcpy_40a7515	code
 040A770A	reference___stack_chk_guard_40a770a	code
@@ -112025,7 +112099,9 @@ va	name	kind
 040D415E	call_scePthreadSelf_40d415e	code
 040D4180	InitTransientTextureBackingNode	function
 040D4191	reference___stack_chk_guard_40d4191	code
+040D425A	InitTransientTextureBackingConsoleStorageBranch	code
 040D44EA	reference___stack_chk_guard_40d44ea	code
+040D4522	InitTransientTextureBackingStorageRejoin	code
 040D471B	reference___stack_chk_guard_40d471b	code
 040D48B6	call___stack_chk_fail_40d48b6	code
 040D4CD0	InitializeAmprEntryTable	function
@@ -113386,6 +113462,7 @@ va	name	kind
 041C59FB	PublishRetailEngineHeapSlabPair	code
 041C5B74	install_main_heap_allocator_vtable	code
 041C6412	publish_configured_heap_allocator_table_slot	code
+041C64D9	ConfiguredMainHeapSlabParentPublication	code
 041C654B	reference___stack_chk_guard_41c654b	code
 041C6560	publish_worker_fallback_allocator_alias	code
 041C66BB	call___stack_chk_fail_41c66bb	code
@@ -114121,6 +114198,7 @@ va	name	kind
 0423866A	publish_scene_depth_view	code
 042386AA	CreateRetailSceneFirstWritableFloatTarget	code
 04238713	PublishRetailSceneFirstWritableFloatView	code
+04238739	PublishRevealSceneFloatPrimary	code
 04238767	CreateRetailSceneSecondWritableFloatTarget	code
 042387F8	PublishRetailSceneWritableFloatMipZero	code
 042387FF	PublishRetailSceneWritableFloatMipBacking	code
@@ -114215,6 +114293,7 @@ va	name	kind
 0423A118	call___cxa_guard_acquire_423a118	code
 0423A125	call_sceKernelHasTrinityMode_423a125	code
 0423A13A	call___cxa_guard_release_423a13a	code
+0423A150	AttachAssetSourceLaneOrSmhInstance	function
 0423A164	reference___stack_chk_guard_423a164	code
 0423AB99	call_memset_423ab99	code
 0423B078	reference___stack_chk_guard_423b078	code
@@ -115201,6 +115280,7 @@ va	name	kind
 042B4F7B	call_memset_42b4f7b	code
 042B4FA2	call_memset_42b4fa2	code
 042B4FC9	call_memset_42b4fc9	code
+042B502C	CameraPredecessor_SaveEF78B920LatestRow	code
 042B5085	call_memcpy_42b5085	code
 042B579C	call_memcpy_42b579c	code
 042B5D84	call_memcpy_42b5d84	code
@@ -115264,6 +115344,7 @@ va	name	kind
 042C286B	call_memcpy_42c286b	code
 042C2DFB	call_memcpy_42c2dfb	code
 042C3378	call_memcpy_42c3378	code
+042C33D1	Camera0692AC8F_AppendDAA25741Predecessor	code
 042C344C	call_memcpy_42c344c	code
 042C3520	call_memcpy_42c3520	code
 042C35F4	call_memcpy_42c35f4	code
@@ -115813,7 +115894,9 @@ va	name	kind
 043246E9	call_memcpy_43246e9	code
 04324D5C	call_memcpy_4324d5c	code
 04325396	call_memcpy_4325396	code
+043253E6	PickerFillAppendEnumeratorPredecessor	code
 04325A09	call_memcpy_4325a09	code
+04325A59	PickerPostprocessAppendFillPredecessor	code
 04326043	call_memcpy_4326043	code
 043266A7	call_memcpy_43266a7	code
 04326C66	call_memcpy_4326c66	code
@@ -117823,6 +117906,7 @@ va	name	kind
 044988B0	RestartRetailInstallStageTwo	function
 04498930	RetireRetailStartupRendererOwners	function
 0449893F	reference___stack_chk_guard_449893f	code
+04498A4A	LifecycleEvent1_InvokeIndexedShutdownEntry	code
 04498E71	call_sceSaveDataDeleteTransactionResource_4498e71	code
 04498E76	call_sceSaveDataTerminate_4498e76	code
 04498EC3	call_sceSysmoduleIsLoaded_4498ec3	code
@@ -120029,6 +120113,7 @@ va	name	kind
 0460B4EE	call___cxa_guard_release_460b4ee	code
 0460BCCD	reference___stack_chk_guard_460bccd	code
 0460BD8E	call___stack_chk_fail_460bd8e	code
+0460BE10	UpdateType18ReservePairedChannelsFromRows	function
 0460C211	reference___stack_chk_guard_460c211	code
 0460C4A0	reference___stack_chk_guard_460c4a0	code
 0460C4EB	reference___stack_chk_guard_460c4eb	code
@@ -122588,6 +122673,7 @@ va	name	kind
 0472C320	reference___stack_chk_guard_472c320	code
 0472C3BC	reference___stack_chk_guard_472c3bc	code
 0472C43A	call___stack_chk_fail_472c43a	code
+0472C820	RenderPhaseList_ClearOwnersThenDelete	function
 0472C990	call_memset_472c990	code
 0472C9C1	reference___stack_chk_guard_472c9c1	code
 0472C9CF	call_camera_owner_from_separate_site	code
@@ -139901,6 +139987,7 @@ va	name	kind
 053085EF	reference___stack_chk_guard_53085ef	code
 05308B71	call___stack_chk_fail_5308b71	code
 05308BB9	SelectCompositeOutputColorByTransientMode	code
+05308C07	LoadRegularFadeTargetOwnerForFrameStamp	code
 05308C40	FinishRetailAlternateOutputRenderCallback	function
 05308C51	reference___stack_chk_guard_5308c51	code
 053092A2	call_scePthreadYield_53092a2	code
@@ -139919,6 +140006,7 @@ va	name	kind
 05309A2F	call_sceKernelUsleep_5309a2f	code
 05309A50	RenderRetailStartupCallback	function
 05309A64	reference___stack_chk_guard_5309a64	code
+05309B74	StopRetailStartupCallbackAbsentContext	code
 0530A1F5	call_sceKernelReadTsc_530a1f5	code
 0530A9C2	reference___stack_chk_guard_530a9c2	code
 0530A9E7	EndRetailStartupCallbackFrame	code
@@ -146825,7 +146913,9 @@ va	name	kind
 057089A6	call___cxa_guard_release_57089a6	code
 057089B7	call___cxa_guard_acquire_57089b7	code
 057089D7	call___cxa_guard_release_57089d7	code
+05708C30	EntityKindC_ConstructFinalA1C3AC0	function
 05708FB3	tail_jump_memset_5708fb3	code
+0570EEA0	EntityKindC_ConstructFinalA1C3AC0_Alternate	function
 05713B51	reference___stack_chk_guard_5713b51	code
 05713C89	reference___stack_chk_guard_5713c89	code
 05713CAB	call___stack_chk_fail_5713cab	code
@@ -155560,6 +155650,7 @@ va	name	kind
 05C3B5D5	call_memmove_5c3b5d5	code
 05C3EBF1	reference___stack_chk_guard_5c3ebf1	code
 05C3EC13	call___stack_chk_fail_5c3ec13	code
+05C3ED70	RefreshSelectedCompositeDefinition	function
 05C3ED8B	reference___stack_chk_guard_5c3ed8b	code
 05C3EDB7	call_sceKernelReadTsc_5c3edb7	code
 05C3F30C	reference___stack_chk_guard_5c3f30c	code
@@ -155804,6 +155895,7 @@ va	name	kind
 05C63141	reference___stack_chk_guard_5c63141	code
 05C63A51	reference___stack_chk_guard_5c63a51	code
 05C63A73	call___stack_chk_fail_5c63a73	code
+05C63A80	RebuildCompositeSourceSmhAndAttachments	function
 05C63A9B	reference___stack_chk_guard_5c63a9b	code
 05C63D9D	call_memcpy_5c63d9d	code
 05C64D0E	call_memcpy_5c64d0e	code
@@ -164636,6 +164728,9 @@ va	name	kind
 061C1961	reference___stack_chk_guard_61c1961	code
 061C2089	reference___stack_chk_guard_61c2089	code
 061C20B4	call___stack_chk_fail_61c20b4	code
+061C2490	PickerConfiguredFillWorkIndexWrapper	function
+061C24B0	PickerWorkIndexEligibility	function
+061C24C0	PickerConfiguredPostprocessWrapper	function
 061C2524	reference___stack_chk_guard_61c2524	code
 061C25D0	reference___stack_chk_guard_61c25d0	code
 061C25F4	call___stack_chk_fail_61c25f4	code
@@ -165792,6 +165887,7 @@ va	name	kind
 0625A464	SelectRetailModeTwoImWritableResources	code
 0625A9EA	reference___stack_chk_guard_625a9ea	code
 0625AA14	call___stack_chk_fail_625aa14	code
+0625AA20	ReclaimAndPublishSourceFrameSnapshots	function
 0625AA31	reference___stack_chk_guard_625aa31	code
 0625AB6F	call___cxa_guard_acquire_625ab6f	code
 0625ABB3	call___cxa_guard_release_625abb3	code
@@ -165886,6 +165982,7 @@ va	name	kind
 0626AB3E	reference___stack_chk_guard_626ab3e	code
 0626AB62	call___stack_chk_fail_626ab62	code
 0626AB70	AdvancePostTemporalBanksAtEngineCallback	function
+0626AB94	AdvanceExposureFeedbackIndex	code
 0626ABD4	CallSelectedReconstructionBankAdvance	code
 0626AC3B	reference___stack_chk_guard_626ac3b	code
 0626AC8E	call___stack_chk_fail_626ac8e	code
@@ -167382,6 +167479,7 @@ va	name	kind
 0636BC89	reference___stack_chk_guard_636bc89	code
 0636BCB8	call___stack_chk_fail_636bcb8	code
 0636CBB9	call_memcpy_636cbb9	code
+0636D2A0	UpdateWorldDrawRowMaterialMetadata	function
 0636D7F1	reference___stack_chk_guard_636d7f1	code
 0636E0B6	reference___stack_chk_guard_636e0b6	code
 0636E22F	reference___stack_chk_guard_636e22f	code
@@ -167416,12 +167514,16 @@ va	name	kind
 06375002	reference___stack_chk_guard_6375002	code
 063750AA	reference___stack_chk_guard_63750aa	code
 0637542D	call___stack_chk_fail_637542d	code
+06375440	InvokePedWorldDrawRowBuild	function
+06375450	BuildPedWorldDrawRowCategories	function
 06375468	reference___stack_chk_guard_6375468	code
 063761A9	reference___stack_chk_guard_63761a9	code
 063763BB	call___stack_chk_fail_63763bb	code
+063763D0	UpdateWorldDrawRowResourceMetadata	function
 063763E4	reference___stack_chk_guard_63763e4	code
 06377A88	reference___stack_chk_guard_6377a88	code
 06377AB3	call___stack_chk_fail_6377ab3	code
+06377AC0	UpdateWorldDrawRowNumericMetadata	function
 06377AD4	reference___stack_chk_guard_6377ad4	code
 06377D40	call_powf_6377d40	code
 06377D8F	call_powf_6377d8f	code
@@ -168747,6 +168849,7 @@ va	name	kind
 06457710	ColorPickerRenderPhase_DeletingDestructor	function
 06457750	ColorPickerRenderPhase_UpdateViewport	function
 06457910	ColorPickerRenderPhase_EvaluateCameraHook	function
+064579BF	ResetPickerCameraRequestFloatMax	code
 064579D0	ColorPickerRenderPhase_Slot10	function
 064579E0	ColorPickerRenderPhase_Slot21	function
 06457BD6	def_6457BF8	code
@@ -169318,6 +169421,7 @@ va	name	kind
 064A9C80	RecordPostFxTechniqueRectangle	function
 064A9C8F	reference___stack_chk_guard_64a9c8f	code
 064AA37F	call___stack_chk_fail_64aa37f	code
+064AA440	VisibilityRows_AppendEntityAndRelated	function
 064AA9C1	reference___stack_chk_guard_64aa9c1	code
 064AAADD	reference___stack_chk_guard_64aaadd	code
 064AAB40	call___stack_chk_fail_64aab40	code
@@ -169468,6 +169572,7 @@ va	name	kind
 064C2B6D	reference___stack_chk_guard_64c2b6d	code
 064C2B8C	call___stack_chk_fail_64c2b8c	code
 064C2BF0	DispatchWorldPhaseSourceFill	function
+064C2BFD	WorldSourceFillSampleUpdateBank	code
 064C2C66	def_64C2C55	code
 064C2D20	FillType35WorldSourceLists	function
 064C2D34	reference___stack_chk_guard_64c2d34	code
@@ -169628,6 +169733,7 @@ va	name	kind
 064CF37A	call_memcpy_64cf37a	code
 064CF3A6	reference___stack_chk_guard_64cf3a6	code
 064CF3C5	call___stack_chk_fail_64cf3c5	code
+064CF3D0	PickerVisibilityRows_FillWorldHeader	function
 064CF3E1	reference___stack_chk_guard_64cf3e1	code
 064CF573	call_memcpy_64cf573	code
 064CF5A3	reference___stack_chk_guard_64cf5a3	code
@@ -169812,6 +169918,7 @@ va	name	kind
 064E6CBA	GuardRetailSceneAlternateDependentRetirement	code
 064E6DC5	ReadRetailSceneFullSizeTailGroupForRetirement	code
 064E70D1	RetireRetailReconstructionDepthPrimary	code
+064E71AA	UnpublishRevealSceneFloatPrimary	code
 064E71B1	ReadRetailWritableSceneMipsForRetirement	code
 064E7485	ReadRetailSceneTailBufferCompanionForRetirement	code
 064E74D8	ReadRetailSceneTailBufferPrimaryForRetirement	code
@@ -169886,6 +169993,8 @@ va	name	kind
 064FE22C	reference___stack_chk_guard_64fe22c	code
 064FE3A1	call___stack_chk_fail_64fe3a1	code
 064FE420	PublishRetailSchedulerCallbackThird	function
+064FE4A1	PublishRotatedClass1PacketArenaBase	code
+064FE4E6	ResetOriginalClassZeroThroughThreeCursors	code
 064FE63D	call_sceKernelWaitEventFlag_64fe63d	code
 064FE6A0	call_sceKernelWaitEventFlag_64fe6a0	code
 064FE708	register_third_frame_callback_record	code
@@ -170185,6 +170294,7 @@ va	name	kind
 0653C218	call_memset_653c218	code
 0653C45A	call_memcpy_653c45a	code
 0653C490	QueueType18ReserveRowsAfterFramePacketCopy	function
+0653C670	BindReservePacketOrIndependentDefault	function
 0653CEF4	reference___stack_chk_guard_653cef4	code
 0653D3DA	reference___stack_chk_guard_653d3da	code
 0653D6D2	reference___stack_chk_guard_653d6d2	code
@@ -170225,6 +170335,8 @@ va	name	kind
 065421BE	call___stack_chk_fail_65421be	code
 06542441	call_powf_6542441	code
 06542455	call_powf_6542455	code
+06542640	DeleteType3ExtensionQueuingUnshiftedResourceWord	function
+065426C0	RefreshType3PackedFloat3ResourceSlot	function
 06542960	RunRetailStartupDefaultColorWriteStateWorker	function
 06542BA0	LoadAndPublishRetailStartupEffects	function
 06542BB4	reference___stack_chk_guard_6542bb4	code
@@ -181906,6 +182018,7 @@ va	name	kind
 069A3540	call_sceKernelWaitEventFlag_69a3540	code
 069A3BE6	call_sceKernelWaitEventFlag_69a3be6	code
 069A3CA7	call_sceKernelWaitEventFlag_69a3ca7	code
+069A454A	VisibilityCursor_OrdinaryKind2ResetBegin	code
 069A4558	call_memset_69a4558	code
 069A4E36	call_memcpy_69a4e36	code
 069A53C7	reference___stack_chk_guard_69a53c7	code
@@ -181928,6 +182041,7 @@ va	name	kind
 069A6BCD	call_sceKernelPollEventFlag_69a6bcd	code
 069A6C7F	call_memcpy_69a6c7f	code
 069A6F31	tail_jump_memset_69a6f31	code
+069A7180	SchedulerOwner_DrainSelectedCallableRing	function
 069A7211	reference___stack_chk_guard_69a7211	code
 069A72A4	call_memset_69a72a4	code
 069A72C9	call_memset_69a72c9	code
@@ -198571,6 +198685,7 @@ va	name	kind
 06F56E06	call___cxa_guard_acquire_6f56e06	code
 06F56E3C	call___cxa_guard_release_6f56e3c	code
 06F56E94	reference___stack_chk_guard_6f56e94	code
+06F56EBA	InstallPlacedShaderTextureLookupCallback	code
 06F56FFC	startup_lookup_appdata0_archive	code
 06F5719D	call_memcpy_6f5719d	code
 06F5763A	call___cxa_guard_acquire_6f5763a	code
@@ -198933,6 +199048,7 @@ va	name	kind
 06F684AD	call___stack_chk_fail_6f684ad	code
 06F684C0	RunHairKeyBankTransferCallback	function
 06F684D8	reference___stack_chk_guard_6f684d8	code
+06F684EA	WorldFrameBeginRunInitialFrameSetupCall	code
 06F68538	CallLaterRetailRootCpuProducer	code
 06F68910	call_modff_6f68910	code
 06F68950	call_modff_6f68950	code
@@ -198957,8 +199073,17 @@ va	name	kind
 06F6C49B	RecordCRendererKeyBufferTransfer	code
 06F6CBC1	call_memcpy_6f6cbc1	code
 06F6D3BD	def_6F6D39B	code
+06F6D5CC	HairCallbackDirectItemPairA	code
 06F6DC8B	call_memset_6f6dc8b	code
 06F6DD9E	call_memcpy_6f6dd9e	code
+06F6E5ED	HairSelectA_StorePassRecord	code
+06F6E603	HairSelectA_CompareBoundStage	code
+06F6E933	HairSelectB_StorePassRecord	code
+06F6E949	HairSelectB_CompareBoundStage	code
+06F6EA64	HairSelectA_RebindStage	code
+06F6EB64	HairSelectB_RebindStage	code
+06F6EBC7	HairCallbackDirectItemPairB	code
+06F6EDC6	HairItemDispatchTail_MarkPending	code
 06F6F6F2	call_memcpy_6f6f6f2	code
 06F6F710	call_memcpy_6f6f710	code
 06F7041C	reference___stack_chk_guard_6f7041c	code
@@ -198966,6 +199091,7 @@ va	name	kind
 06F705E0	RunRetailSchedulerFrameCallbackThird	function
 06F705F2	reference___stack_chk_guard_6f705f2	code
 06F70700	call_memcpy_6f70700	code
+06F70870	CopyRow189TemplateSourceToNestedSlotCall	code
 06F70942	call_memcpy_6f70942	code
 06F70AD2	cmp_weak_context_hook_third_copy	code
 06F70AE0	ThirdFinishWeakFall	code
@@ -217461,6 +217587,7 @@ va	name	kind
 07D13437	call___stack_chk_fail_7d13437	code
 07D13494	reference___stack_chk_guard_7d13494	code
 07D13719	def_7D13588	code
+07D13BD0	PublishReplacementChildShaderRow	code
 07D13EBE	reference___stack_chk_guard_7d13ebe	code
 07D14750	call___stack_chk_fail_7d14750	code
 07D148A4	reference___stack_chk_guard_7d148a4	code
@@ -223539,6 +223666,7 @@ va	name	kind
 082037EE	call_memset_82037ee	code
 08203CB2	reference___stack_chk_guard_8203cb2	code
 08203D0E	call___stack_chk_fail_8203d0e	code
+082043C0	DispatchVfxTriangleClip	function
 0820470F	reference___stack_chk_guard_820470f	code
 08204803	call___stack_chk_fail_8204803	code
 08204824	reference___stack_chk_guard_8204824	code
@@ -229377,6 +229505,7 @@ va	name	kind
 08480C50	RecordStreamingRangeResidency	function
 08480D40	PrepareStreamingRequestRanges	function
 08481604	reference___stack_chk_guard_8481604	code
+084816D4	WorkerScratchAllocatorTlsPublication	code
 08481944	call_sceKernelSetEventFlag_8481944	code
 08481A41	call_sceKernelSetEventFlag_8481a41	code
 08481AF2	call_sceKernelSetEventFlag_8481af2	code
@@ -231116,6 +231245,7 @@ va	name	kind
 08534A80	DeleteVertexDeclarationRecord	function
 08534B3C	call_memcpy_8534b3c	code
 08534E88	call_sceKernelWaitSema_8534e88	code
+08534EA0	WaitRendererStampOrContextArm	function
 08534F4A	call_sceKernelWaitSema_8534f4a	code
 08534F70	DrawAgcToolkitPrimitivePass	function
 08534F84	reference___stack_chk_guard_8534f84	code
@@ -231471,7 +231601,10 @@ va	name	kind
 08541ECC	AllocateRetailSecondRootChild	code
 08541FA3	call_scePthreadSelf_8541fa3	code
 08542170	CreateRetailModeTwoImMipColorBacking	function
+085425C0	BindComputeItemTargets	function
+08542770	SelectAndDispatchComputeItem	function
 085429E2	call_sceKernelWaitSema_85429e2	code
+08542A00	DeclareComputeItemFlaggedRecords	function
 08543276	call_sceKernelWaitSema_8543276	code
 08543290	CreateKeyedDepthPlannerTarget	function
 085434B0	RendererInitialize_Candidate	function
@@ -231719,7 +231852,9 @@ va	name	kind
 0854A210	reference___stack_chk_guard_854a210	code
 0854A27B	call_memcpy_854a27b	code
 0854A298	call___stack_chk_fail_854a298	code
+0854A2A0	RetirePrebuiltConstantRangeByLastEpoch	function
 0854A3D9	call_memcpy_854a3d9	code
+0854A410	AllocatePrebuiltConstantRange16ByteUnits	function
 0854A590	PlaceRetailDrawableShaderInstance	function
 0854A5AB	reference___stack_chk_guard_854a5ab	code
 0854A69A	ShaderInstanceDefaultEffectFallback	code
@@ -241368,6 +241503,7 @@ va	name	kind
 0899F06A	call_sinf_899f06a	code
 0899F084	call_sinf_899f084	code
 0899F09E	call_sinf_899f09e	code
+0899F500	PackSourceMode7DualQuaternionAndByteStreams	function
 0899F51B	reference___stack_chk_guard_899f51b	code
 089A0326	call_memcpy_89a0326	code
 089A0359	call_memcpy_89a0359	code
@@ -244810,6 +244946,7 @@ va	name	kind
 08B06845	call_memcpy_8b06845	code
 08B06875	reference___stack_chk_guard_8b06875	code
 08B06B6F	call___stack_chk_fail_8b06b6f	code
+08B06B80	FindFirstInheritedNonemptyPropertyValue	function
 08B091D9	call_memcpy_8b091d9	code
 08B091EA	call_memcpy_8b091ea	code
 08B091FB	call_memcpy_8b091fb	code
@@ -245111,6 +245248,7 @@ va	name	kind
 08B479E3	call_sceKernelSetEventFlag_8b479e3	code
 08B48341	reference___stack_chk_guard_8b48341	code
 08B4854B	call___stack_chk_fail_8b4854b	code
+08B48560	RefreshSourceMode7RangesFromInstanceRows	function
 08B48574	reference___stack_chk_guard_8b48574	code
 08B48775	reference___stack_chk_guard_8b48775	code
 08B49171	reference___stack_chk_guard_8b49171	code
@@ -246439,6 +246577,7 @@ va	name	kind
 08BEF9F8	def_8BEF8EB	code
 08BEFF31	call_memset_8beff31	code
 08BEFF5E	call_memset_8beff5e	code
+08BF03B0	VisibilityNodes_CreatePayloadBatchRecords	function
 08BF03C4	reference___stack_chk_guard_8bf03c4	code
 08BF05F8	call_memcpy_8bf05f8	code
 08BF0661	call_memcpy_8bf0661	code
@@ -246459,6 +246598,8 @@ va	name	kind
 08BF17F2	call___stack_chk_fail_8bf17f2	code
 08BF1F42	reference___stack_chk_guard_8bf1f42	code
 08BF2071	call___stack_chk_fail_8bf2071	code
+08BF2490	VisibilityPayload_CreateChunkRecords	function
+08BF2680	VisibilityBatch_ProcessAppendAndPublishRange	function
 08BF2690	reference___stack_chk_guard_8bf2690	code
 08BF27A7	call_memcpy_8bf27a7	code
 08BF2813	call___stack_chk_fail_8bf2813	code
@@ -250032,6 +250173,7 @@ va	name	kind
 08D55520	tail_jump_sceShareFeaturePermit_8d55520	code
 08D5553B	call___cxa_guard_acquire_8d5553b	code
 08D55566	call___cxa_guard_release_8d55566	code
+08D55610	RefuseMenuCapturedFrameImEffectState4	code
 08D5564B	reference___stack_chk_guard_8d5564b	code
 08D55CF0	reference___stack_chk_guard_8d55cf0	code
 08D55E67	call___stack_chk_fail_8d55e67	code
@@ -259144,6 +259286,7 @@ va	name	kind
 09D2EF18	jpt_1C5F1E2	data
 09D2EF2C	jpt_2E71304	data
 09D2EF7C	jpt_62A1A4F	data
+09D2EF8C	BlurFiltersRawTechniqueDispatch	data
 09D2EF90	jpt_62A21D5	data
 09D2EFA0	jpt_B894E2	data
 09D2EFB0	jpt_62B322D	data
@@ -267118,6 +267261,7 @@ va	name	kind
 0A90E338	g_c06VolumeSliceCount	data
 0A913B60	RegularPixelArmEpoch	data
 0A918C28	g_shadowSmartBlitComputeTechniqueSelector	data
+0A91990C	PickerCameraRequestFloatMax	data
 0A919914	RetailBvhQuality	data
 0A921EB8	RetailStartupImRecipeSentinel	data
 0AAABD28	g_retailBinkScriptTechniqueSelector	data
@@ -267535,6 +267679,7 @@ va	name	kind
 0BE85DDC	RetailPackedSceneColorPassEnabled	data
 0BED1A00	g_ColorPickerEffect	data
 0BED1A28	ColorPickerTableAlias	data
+0BED1A50	PickerPhase_EarlyConstructorAlias	data
 0BED1BF8	g_laserLightManager_candidate	data
 0BED1C00	PrimaryCameraSetupRenderPhaseInstance	data
 0BED1ED8	g_EntityMaskEffect_0BED1ED8	data
@@ -267854,6 +267999,7 @@ va	name	kind
 0C63C1B8	MotionBlurTechniqueCell	data
 0C687200	RetailHeightMapStore	data
 0C80457C	WorldRegistryExtensionType2DId	data
+0CA04800	CameraUpdateSchedulerOwnerPublication	data
 0CC36094	WorldRegistryExtensionType21Id	data
 0CC360C0	CascadeShadowAuxStateRecordRoot	data
 0CC3610C	WorldRegistryExtensionType1DId	data
@@ -267915,6 +268061,7 @@ va	name	kind
 0D170928	g_VfxVolumeNodensityEffect	data
 0D173990	g_VfxVegetationEffect	data
 0D173B58	g_VfxTriangleClipEffect	data
+0D173B60	VfxTriangleClipTechniqueIndex	data
 0D178200	g_stageIndexBufferRoot	data
 0D3F8E10	g_VfxDecalStandardNewEffect	data
 0D41F8D8	g_VfxTrailEffect	data
@@ -268014,6 +268161,7 @@ va	name	kind
 0E0EF180	StreamingLongestZeroRunLookup	data
 0E0EF280	StreamingPrtSetupRecorded	data
 0E0EF970	g_retailPooledSemaphoreHandles	data
+0E0EF978	PooledCountingSemaphoreInitGuard	data
 0E0EFB40	ConfiguredMainCameraHeap	data
 0E374788	funcs_12712A9	data
 0E374950	funcs_162F69	data
@@ -268227,6 +268375,8 @@ va	name	kind
 0E3D03E8	CameraConstantSemanticId	data
 0E3D03F0	RendererPerContextCameraState	data
 0E3D0420	RendererPerContextCameraGenerationState	data
+0E3D1BE0	RetailFrameDirtyTailTable	data
+0E3D1C28	RetailFrameDirtyTailTableRows	data
 0E3D1C30	RetailDefaultZeroScalar2dSlot	data
 0E3D1C38	RetailDefaultOneScalar2dSlot	data
 0E3D1C40	RetailDefaultBlackOpaqueUint2dSlot	data
@@ -268345,10 +268495,13 @@ va	name	kind
 0E639EB0	RetailModeTwoGeometryFreeListSpan	data
 0E639FB4	GeometryRotationEpoch	data
 0E639FC0	RetailModeTwoGeometryClassZeroAllocationToken	data
+0E639FD0	SharedClassArenaExhaustionDiagnosticLock	data
+0E639FF0	SharedClassArenaDiagnosticLockInitGuard	data
 0E63A760	RendererLegacyStorageBase0	data
 0E63A768	RendererLegacyStorageBase1	data
 0E63A770	RendererLegacyStorageSize0	data
 0E63A778	RendererLegacyStorageSize1	data
+0E63A7E0	RetailFrameDirtyFlagBytes	data
 0E63AFA8	g_retailInputDeviceRegistry	data
 0E63D928	PostHazeStateRoot	data
 0E63D958	RetailFacialTangentSpaceLutStore	data
@@ -268404,6 +268557,7 @@ va	name	kind
 0E6C4E50	BvhFragmentStorePlacementFunctor	data
 0E6C4E68	RetailBvhFragmentStore	data
 0E6C4F20	RetailVertStore	data
+0E6EF788	VisibilityPublishedSpanReceiptBase	data
 0E758020	RetailPostDefaultCallbackSlot0	data
 0E758028	RetailPostDefaultCallbackSlot1	data
 0E758030	RetailPostDefaultCallbackSlot2	data
@@ -268443,6 +268597,7 @@ va	name	kind
 0E7742E0	g_RetailRowPassComputeEffectTable	data
 0E7744D0	ParticleOrdinalsReflectedCount	data
 0E7744E0	ParticleOrdinalsTitleRoot	data
+0E774B28	Row189TemplateSourceRoots	data
 0E774B68	Row189ResourcesTemplateOwner	data
 0E77BB90	Row189ResourcesNestedTemplateOwner	data
 0E77CBB0	Row189ResourcesRotatingOwner	data
