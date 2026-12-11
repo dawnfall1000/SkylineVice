@@ -296,15 +296,30 @@ def post_rejoin_thunk(base, load, stores, resume):
     return a.finish()
 
 
+# Whole-entry-cut functions of the integrated attach whose bodies never run and must stay stock
+# (r393 decoration scene lists 02BB3BA0, test_ps5_decoration_scene_lists_cut.py; r415
+# UpdateCameraConstantBinding 0196D630, test_ps5_renderer_context_cuts.py): (entry, end) ELF VAs.
+# A window inside one is skipped (reported as excluded) only while that entry holds its E9 cut.
+ENTRY_CUT_BODIES = ((0x02BB3BA0, 0x02BB7C66), (0x0196D630, 0x0196DC74))
+
+
+def _in_cut_body(va, read_instructions, bodies):
+    return any(entry < va < end and read_instructions(_pe(entry), 1) == b"\xe9" for entry, end in bodies)
+
+
 def install_slot_ref_continuations(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions,
-                                   *, rows=None):
+                                   *, rows=None, cut_bodies=()):
     """Lower every stock continuation window, then cut both leaf entries. Returns
-    `(lowered, excluded)`: lists of ELF site VAs (excluded = bytes already changed upstream)."""
+    `(lowered, excluded)`: lists of ELF site VAs (excluded = bytes already changed upstream, or
+    the window lies in a `cut_bodies` function whose entry cut is installed)."""
     rows = load_rows() if rows is None else rows
     continuation, leaf_null = export_iat_rva(CONTINUATION), export_iat_rva(LEAF_NULL)
     lowered, excluded = [], []
     for row in rows:
         site = _pe(row["site"])
+        if _in_cut_body(row["site"], read_instructions, cut_bodies):
+            excluded.append(row["site"])
+            continue
         if read_instructions(site, len(row["window"])) != row["window"]:
             excluded.append(row["site"])
             continue

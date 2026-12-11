@@ -200,7 +200,7 @@ from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
 from installers.prim.attach_ps5_transient_constants import EXPORTS as TRANSIENT_CONSTANTS, install_transient_constants
-from installers.prim.attach_ps5_slot_ref_continuations import EXPORTS as SLOT_REF_CONTINUATIONS, install_slot_ref_continuations
+from installers.prim.attach_ps5_slot_ref_continuations import EXPORTS as SLOT_REF_CONTINUATIONS, ENTRY_CUT_BODIES as SLOT_REF_CUT_BODIES, install_slot_ref_continuations
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
@@ -4801,7 +4801,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # t_38861195: null-context slot-ref continuations of 00090520/00090C10 and the 009308D0/0092E0D0
     # leaf entry cuts. Last of the instruction cuts: a continuation window another installer
     # already changed is left to that owner (upstream replacement).
-    install_slot_ref_continuations(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # Windows inside the whole-entry-cut bodies (decoration 02BB3BA0, camera binding 0196D630) are
+    # unreachable and stay stock (their body-stock tests).
+    install_slot_ref_continuations(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions,
+                                   cut_bodies=SLOT_REF_CUT_BODIES)
 
     camera_guards = []
     for slot in range(6):

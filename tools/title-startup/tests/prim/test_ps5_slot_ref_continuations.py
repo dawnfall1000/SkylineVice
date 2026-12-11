@@ -596,6 +596,12 @@ def main():
     bases = {}
     lowered, excluded = srf.install_slot_ref_continuations(image.scene, SCENE_RVA, iat, image.app_retarget, image.read_instructions)
     assert len(lowered) == 331 and not excluded, (len(lowered), excluded)
+    # Integrated attach: rows inside installed whole-entry cuts (decoration 02BB3BA0, camera binding
+    # 0196D630) are skipped so those bodies stay stock; nothing is skipped while the entries are stock.
+    skipped = sorted(r["site"] for r in rows if srf._in_cut_body(r["site"], lambda va, k: b"\xe9", srf.ENTRY_CUT_BODIES))
+    assert skipped == [0x0196DB02, 0x02BB4456, 0x02BB44C8, 0x02BB4FF3, 0x02BB5CDA, 0x02BB5F43, 0x02BB62C0, 0x02BB6481], \
+        [f"{v:08X}" for v in skipped]
+    assert not any(srf._in_cut_body(r["site"], lambda va, k: b"\x55", srf.ENTRY_CUT_BODIES) for r in rows)
     # thunk bases: windows are retargeted with E9 rel32 to their thunk
     for r in rows:
         site = PE + r["site"]
