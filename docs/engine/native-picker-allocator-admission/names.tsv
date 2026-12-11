@@ -1,0 +1,7 @@
+va	name	kind	comment
+00892B76	ListForwardingAllocatorOwnsParentCall	site	Role alias;A3DA2A8+D0 dispatch under wrapperE5458E0 when TLS-F0bit0 clear,possibly also E0EEF38. No universal parent/source closure.
+03C54E0D	ListForwardingAllocatorSortParentCall	site	Role alias;A3DA2A8+E8 dispatch under wrapperE5458E0 when TLS-F0bit0 clear. Preserve meaningful existing names.
+041C64D9	ConfiguredMainHeapSlabParentPublication	site	Class+A0 receivesE0EFB40;final mainheapvptrA3D90C8 at041C5B74. Conditional selected-mainheap proof,not all snapshotTLS.
+064FE4E6	ResetOriginalClassZeroThroughThreeCursors	site	vpmovzxdq E639D90 then shift32 storedE639E60:zero lowcursors,retain configured highcapacities. Not a source lifetime receipt.
+014A8611	ClassArenaSignedCapacityExhaustionBranch	site	JG uses32bit signed candidateend/highcapacity. Failure locksE639FD0->INT41->samecandidate retry cannot succeed without debugger state change;no null/success.
+084816D4	WorkerScratchAllocatorTlsPublication	site	Worker local allocator usesfs:-AD8,not currentfs:-140;separate identities. Inspect original fullworkerFDE before installer use.
