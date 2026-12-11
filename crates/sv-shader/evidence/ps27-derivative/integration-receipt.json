@@ -1,45 +1,57 @@
 {
   "schema_version": 1,
   "task": "t_e41483b0",
-  "status": "INCOMPLETE_PS5_CONTRACT_MASK_DELIVERY_JOINED_COMPILATION_ORIGIN_PENDING",
+  "status": "INCOMPLETE_PS5_CONTRACT_ORIGIN_JOINED_SL00_DECODER_PENDING",
   "shader_acceptance": false,
   "source_pairing_proven": false,
   "ps5_adjust_semantics_proven": false,
   "source_only_independence_proven": false,
-  "integration_manifest_sha256": "56b639e132d172c248f29e8f589b5aebbabfed2746d7e992bfa705116f70f3d6",
+  "integration_manifest_sha256": "df4e19815fbc91b860738ef8a3f021e22b83d171097662d135c82b64c6308ad0",
   "inputs": [
     {
       "role": "public",
       "commit": "e7e88fdeb44ebb69a052645da58618ceb4622b00",
       "verified_blobs": 8,
+      "contract_document": "contract.json",
       "contract_sha256": "03faa004405fe16eceb598644beb2b994bffac4a94630ba0aab9a05546291853"
     },
     {
       "role": "local",
       "commit": "ecff1b541f4d98407b428a1be17be716118fe311",
       "verified_blobs": 10,
+      "contract_document": "contract.json",
       "contract_sha256": "66c4c28ed284410b6cf62d7ca06e176069cd7f43af2535d19215db472b200111"
     },
     {
       "role": "mechanism",
       "commit": "51a953848fea98680bcf7cf6b1f06ab7a9a885b3",
       "verified_blobs": 8,
+      "contract_document": "contract.json",
       "contract_sha256": "103e49c07eefc943d5efdfa5a4938612f0fc9623de6782f7b1a2a34f0dd52bfe"
     },
     {
       "role": "source",
       "commit": "676dc2f4e9cc359a54f6fe8b18eb61ace13251d8",
       "verified_blobs": 9,
+      "contract_document": "contract.json",
       "contract_sha256": "c6998f0e21a8e991e49a300597bb38c8fef4eb4fe6972dbe1efc4b80b440e090"
     },
     {
       "role": "mask",
       "commit": "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35",
       "verified_blobs": 5,
+      "contract_document": "contract.json",
       "contract_sha256": "4d9d5651841a09f93beee5f1147c099e60d23fade5389e44b733581b6a759408"
+    },
+    {
+      "role": "origin",
+      "commit": "ff59c7bb952d9fc5b1df2ed124e3ed07008fab9b",
+      "verified_blobs": 4,
+      "contract_document": "metadata-receipt.json",
+      "contract_sha256": "b2dc9a4450b8ff2f9a229dda26b072a1a0cc44c6af01b76ea28439193b50cc8c"
     }
   ],
-  "verified_git_blobs": 40,
+  "verified_git_blobs": 44,
   "internal_reference_hashes": {
     "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
     "local:inventory.json": "1fec3118c7502fe20e766b6cba789952982a0b6c46e7aea15a1aec0a11da11f2",
@@ -370,13 +382,239 @@
     "source_receipt_sha256": "03d4d558041afa935f43681cddb1e6f271d593a19b991ae5dc35d9e4fbdee554",
     "replay_scope": "Committed source receipt identities and status/route aggregation only; no new CPU decode, coverage, last-generation or shader simulation proof"
   },
+  "compilation_origin_delivery": {
+    "statuses": {
+      "compiler_origin": "footer_tag_and_revision_candidate_observed_executable_and_release_unknown",
+      "derivative_adjust_bypass": "open",
+      "derivative_adjust_matrix_packing": "open",
+      "derivative_pairing": "open",
+      "elf_embedded_shader_cohort": "not_examined",
+      "evidence_delivery": "bounded_structural_parse_with_opaque_spans",
+      "full_quad_refusal": "unchanged",
+      "shader_acceptance": false,
+      "sl00_body_schema": "open_bounded_opaque",
+      "source_debug_ir": "not_established_and_not_proven_stripped",
+      "source_operation_sample_0x1d0": "machine_encoding_pinned_source_operation_unknown",
+      "target_compiler_bridge": "open",
+      "undef_refinement_preserving_defined_parked_components": "open_defined_parked_components_must_be_retained"
+    },
+    "selected_stage_spans_rehashed": {
+      "PS27": {
+        "agc_header": {
+          "range": [
+            "0x315cd39",
+            "0x315ce99"
+          ],
+          "bytes": 352,
+          "sha256": "99db6f837a0d06090917e056fc63981c9d6ec538eb2fbeaeb9cd741bfa167d36"
+        },
+        "code_field": {
+          "range": [
+            "0x315ce99",
+            "0x315d209"
+          ],
+          "bytes": 880,
+          "sha256": "ee7d61823a0780a126fb44f085dac11a54ab73cd3a8ffdfe5c8eb3c2e667a34c"
+        },
+        "isa": {
+          "range": [
+            "0x315ce99",
+            "0x315d0e9"
+          ],
+          "bytes": 592,
+          "sha256": "35e9218be4c911486bcfd0519c16a55e15a541d5e3cce235680fce1cfa2c4425"
+        },
+        "sl00": {
+          "bytes": 229,
+          "range": [
+            "0x315d0e9",
+            "0x315d1ce"
+          ],
+          "sha256": "9a00d26aa985490bb92c6bc6e3fe2ceac951ea06cde348647cea3d34dc453941",
+          "word4_unassigned": 201,
+          "word8_physical_length": 229,
+          "wordc_unassigned": "0x0",
+          "decoded_schema": null
+        }
+      },
+      "VS3": {
+        "agc_header": {
+          "range": [
+            "0x48c21",
+            "0x48d89"
+          ],
+          "bytes": 360,
+          "sha256": "b202bad3d7fcb9c7f6be96f5193427e385acba4d62c90186fb474aa1cd1aca10"
+        },
+        "code_field": {
+          "range": [
+            "0x48d89",
+            "0x48ed9"
+          ],
+          "bytes": 336,
+          "sha256": "73847f6567f3b346d1625b72138c553c45779b7fed6f70f74a0eb761eb75ff33"
+        },
+        "isa": {
+          "range": [
+            "0x48d89",
+            "0x48e39"
+          ],
+          "bytes": 176,
+          "sha256": "fb45f0a942d748b48893f22b4303890485e91d41f5f53737161267b8c309db3d"
+        },
+        "sl00": {
+          "bytes": 106,
+          "range": [
+            "0x48e39",
+            "0x48ea3"
+          ],
+          "sha256": "a5d5865b5354e450ae2418dfbb3fd6d717d6e5e13530e4dc9dec9cf69dcdaf65",
+          "word4_unassigned": 80,
+          "word8_physical_length": 106,
+          "wordc_unassigned": "0x0",
+          "decoded_schema": null
+        }
+      }
+    },
+    "transitive_git_pins_verified": {
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/skylinevice-bvh-convert/src/container_rpf9.rs": {
+        "bytes": 9661,
+        "sha256": "68d2a5f90295663572193fb06848d7aeb22649ea76f3e73ae35a11e1016a8d00"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-effects/src/startup_effect_db.rs": {
+        "bytes": 26700,
+        "sha256": "2df39de5f645900678c53f5e0645b3706bfb4081276fb2a459ffcc44c6772667"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-effects/src/startup_effect_readiness.rs": {
+        "bytes": 30169,
+        "sha256": "f758dbcad3ec99240e4b9eb045fa009fe66a0a9af31cd4da0ee943b8e8a44001"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-shader/src/io.rs": {
+        "bytes": 30733,
+        "sha256": "6f0bb0173fabd2f50d8eccb2c450bf9d7304a732a2b9d97d05d5279fbc54c40d"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:crates/sv-shader/src/mem/model.rs": {
+        "bytes": 58914,
+        "sha256": "5afe0ae0a5cb3ae3eaf8a99b3e6c3671db8c7ab230419f6e03634aabbeebd703"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/engine/ps5-shaders.md": {
+        "bytes": 8447,
+        "sha256": "e33259ad9896a6a2271b09f61fde9567d273bc48a179ff358215793d0757153a"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-full-fxdb-catalog.md": {
+        "bytes": 6688,
+        "sha256": "484921474097113699e1ca7981aa83d008b96d8f63357ffcdf92d7d16752cb08"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-full-fxdb-mounted-io.md": {
+        "bytes": 3186,
+        "sha256": "1b9af3e67eb933f296b8ede9798dd79bf59fde47f91ded5be04f4231e9380a19"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-native-effect-db.md": {
+        "bytes": 11008,
+        "sha256": "d65844581602ee9154ed12b33609a4b8760f1ba50b98a52d7c78c2bb6049a56a"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:docs/history/ps5-native-streaming-fxdb.md": {
+        "bytes": 3933,
+        "sha256": "0b2d86eadc8e72e25d3c67ad755181ddc5b4c966fc6522a10a79f0e8ed1855c6"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:third_party/KytyPS5/src/graphics/shader/shader.cpp": {
+        "bytes": 38686,
+        "sha256": "22e22e3056699a6b10f6e8139d981602acd370657fe4b627906995870feda693"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:tools/census/r30_w4_programs.py": {
+        "bytes": 7221,
+        "sha256": "b0530f6c49dc1a41e29f6fcf72962aa8c6519f4e8610e9c0d884babb07578e84"
+      },
+      "461e7a9d52db32dce5b44a058eb4abb90e53e462:tools/shader/extract_inventory.py": {
+        "bytes": 5738,
+        "sha256": "a457449439596fc5082f21019573265fe2010b96332e503781f5f1351c32ed0f"
+      },
+      "aead884f90889aa066709efbd8a4b988aec0ea83:crates/sv-shader/evidence/ps27-derivative/INTEGRATION.md": {
+        "bytes": 10870,
+        "sha256": "6d2211e959f57cbba15bd27b396f7f71b776c624f347be439f430635053b27b4"
+      },
+      "aead884f90889aa066709efbd8a4b988aec0ea83:crates/sv-shader/evidence/ps27-derivative/README.md": {
+        "bytes": 22086,
+        "sha256": "78a6e8c6f51194a5d5ff32ac3b47b0f3a55970ede856698518c2f70fd162746b"
+      },
+      "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35:crates/sv-shader/evidence/ps27-mask-producers/README.md": {
+        "bytes": 18768,
+        "sha256": "f7284e6d2e8c0ba02ffbaa05ae686fa529e43b9d5e3300f750e25d26ce89820e"
+      },
+      "b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35:crates/sv-shader/evidence/ps27-mask-producers/contract.json": {
+        "bytes": 13544,
+        "sha256": "4d9d5651841a09f93beee5f1147c099e60d23fade5389e44b733581b6a759408"
+      },
+      "ecff1b541f4d98407b428a1be17be716118fe311:crates/sv-shader/evidence/ps27-local-toolchain/README.md": {
+        "bytes": 9182,
+        "sha256": "9a07348a0b5942cb2c732a02b5247b18f3a93bcd7b068156b53549669a3b7189"
+      }
+    },
+    "catalog_findings_not_reparsed_here": {
+      "stages": 18272,
+      "effects": 934,
+      "banks": [
+        {
+          "filename": "sga_ps5_final.fxdb",
+          "stages": 17331,
+          "effects": 912
+        },
+        {
+          "filename": "sga_ps5_final_init.fxdb",
+          "stages": 941,
+          "effects": 22
+        }
+      ]
+    },
+    "not_replayed": [
+      "AGC decoded field values and relative tables",
+      "ELF loader anchor spans",
+      "local pseudocode export hashes",
+      "complete catalog parse",
+      "source semantics"
+    ],
+    "original_elf_new_decoder_lead": {
+      "path": "D:/SkylineVice/_decomp/ps5-retail/eboot.elf",
+      "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+      "bytes": 195233998,
+      "raw_hit_counts": {
+        "sl00": 725,
+        "barefoot": 725
+      },
+      "first_raw_file_offsets": {
+        "sl00": [
+          "0xa4200c0",
+          "0xa420230",
+          "0xa420400",
+          "0xa420540",
+          "0xa420650",
+          "0xa420820",
+          "0xa420920",
+          "0xa420a30"
+        ],
+        "barefoot": [
+          "0xa420160",
+          "0xa4202c0",
+          "0xa4204a0",
+          "0xa4205d0",
+          "0xa420710",
+          "0xa4208d0",
+          "0xa4209d0",
+          "0xa420ae0"
+        ]
+      },
+      "interpretation": "Unframed marker hits only; not a source/IR or reader identification"
+    },
+    "replay_scope": "New immutable blobs/transitive Git pins, original ELF identity and raw marker hits, actual selected archive spans only; no new metadata schema or source-intrinsic proof"
+  },
   "next_prerequisite": {
-    "task": "t_7701d38a",
-    "route": "Original SGA/SGD5 compilation-origin metadata and retained source/IR contract",
+    "task": "t_51191ebb",
+    "route": "Recover sl00 metadata grammar/reader, first framing candidate original-ELF raw marker hits; content-search binary consumers",
     "mask_semantic": "0E3738BB",
     "stage_path": "USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0",
-    "distinction": "Container/loader-derived metadata boundaries, not another mask-writer or colour-mip census",
-    "gate": "Must prove every selected admitted route or remain unknown; a negative result is not shader acceptance"
+    "sample_contract": "PS27 key734c34ed9656097d sample_a@0x1d0; initial domain, exact pairing and adjustment semantics remain open",
+    "distinction": "Actual bounded decoder recovery, not another compilation-origin inventory, codec-negative probe, colour-mip or mask-writer census",
+    "gate": "Must source-pin recovered field semantics and PS5 applicability; opaque metadata is not proof of source absence or shader acceptance"
   },
   "parent_policy_declared_not_replayed": {
     "existing_fullquad_refusal": true,

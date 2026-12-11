@@ -1,5 +1,7 @@
 # Mask-source delivery integration — proof still incomplete
 
+> Historical mask join (40 input blobs). Compilation-origin t_7701d38a has since delivered without semantic closure. See `ORIGIN-INTEGRATION.md` for current44-blob join and running t_51191ebb decoder route.
+
 Current input: `b6f3054e1b46f77ffb74f6437c5c8409dc0a3f35`,
 `crates/sv-shader/evidence/ps27-mask-producers/{README.md,contract.json,source-receipt.json}`.
 The manifest pins all five delivered files. `integrate.py` reads their immutable

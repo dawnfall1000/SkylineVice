@@ -237,6 +237,34 @@
           "bytes": 43777
         }
       ]
+    },
+    {
+      "role": "origin",
+      "commit": "ff59c7bb952d9fc5b1df2ed124e3ed07008fab9b",
+      "directory": "crates/sv-shader/evidence/ps27-compilation-origin/",
+      "contract_document": "metadata-receipt.json",
+      "files": [
+        {
+          "path": "crates/sv-shader/evidence/ps27-compilation-origin/.gitattributes",
+          "sha256": "cb7343d8ccc169881c6cc3ac19178335576351b06faedab70c14e7b1b5eefe15",
+          "bytes": 53
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-compilation-origin/README.md",
+          "sha256": "6ada20fe7bedfd3db03fe8217c0339da8fe169414cde853e87ce3233799a3126",
+          "bytes": 17127
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-compilation-origin/collect.py",
+          "sha256": "950b4177d4c66f91ac33540533568f5d364406891d3d87bf45b53d26ddf95c55",
+          "bytes": 33980
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-compilation-origin/metadata-receipt.json",
+          "sha256": "b2dc9a4450b8ff2f9a229dda26b072a1a0cc44c6af01b76ea28439193b50cc8c",
+          "bytes": 72758
+        }
+      ]
     }
   ]
 }

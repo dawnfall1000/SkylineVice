@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "MASK_DELIVERY_JOINED_COMPILATION_ORIGIN_PENDING",
+  "status": "ORIGIN_DELIVERY_JOINED_SL00_DECODER_PENDING",
   "integration_receipt": "integration-receipt.json",
   "integration_report": "INTEGRATION.md",
   "shader_acceptance": false,
@@ -56,9 +56,18 @@
       "task_id": "t_7701d38a",
       "route": "Original SGA/SGD5 compilation-origin and retained source/IR metadata",
       "directory": "crates/sv-shader/evidence/ps27-compilation-origin",
-      "evidence_status": "dispatched_pending_delivery",
+      "evidence_status": "delivered_opaque_metadata_semantics_open",
       "shader_acceptance": false,
-      "scope_exclusion": "No repeat colour-mip, mask-writer or external compiler-extension census. Metadata/source-derived undef needs target and consistency proof; not authority by resemblance."
+      "scope_exclusion": "No repeat colour-mip, mask-writer or external compiler-extension census. Metadata/source-derived undef needs target and consistency proof; not authority by resemblance.",
+      "commit": "ff59c7bb952d9fc5b1df2ed124e3ed07008fab9b"
+    },
+    {
+      "task_id": "t_51191ebb",
+      "route": "Recover sl00 bounded grammar/reader; first frame raw original-ELF marker candidates, then analyze actual binary consumers",
+      "directory": "crates/sv-shader/evidence/ps27-sl00-decoder",
+      "evidence_status": "verified_running_run156",
+      "shader_acceptance": false,
+      "scope_exclusion": "No metadata/source-presence claim from raw markers, no repeat extension inventory or negative codec probes; preserve PS5 applicability and parked bits"
     }
   ],
   "common_evidence_schema": {

@@ -1,5 +1,7 @@
 # Joined PS27 source-contract evidence
 
+> Historical four-route join (35 input blobs). Current44-blob join, completed compilation-origin disposition and next decoder prerequisite are in `ORIGIN-INTEGRATION.md`; preserve ff59c7bb952d9fc5b1df2ed124e3ed07008fab9b and all source commits listed there.
+
 **INCOMPLETE. `shader_acceptance=false`. This is not a lowering authorization.**
 
 The three capability prerequisites delivered real collectors and recoveries. Joining them does not create the missing PS5 implementation bridge: the strongest decoder evidence targets Scarlett; the strongest texture algorithms are disclosures or other-target compiler contracts; the public emulator interpretations share lineage. The current hardware route is therefore still open. One distinct original-source route is executing as prerequisite **t_40e45da7**: recover actual spatial-mask pixel writers and quad participation, rather than repeat the completed sampled-colour mip-range search.

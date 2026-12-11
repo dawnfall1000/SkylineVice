@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import re
+import struct
 from pathlib import Path
 import subprocess
 
@@ -62,12 +63,18 @@ def main():
             require(len(value) == item['bytes'] and digest(value) == item['sha256'], item['path'])
             rel = item['path'][len(source['directory']):]
             data[role][rel] = value
-        contracts[role] = json.loads(data[role]['contract.json'])
-        require(contracts[role]['shader_acceptance'] is False, role + ' acceptance changed')
+        document = source.get('contract_document', 'contract.json')
+        parsed = json.loads(data[role][document])
+        if role == 'origin':
+            origin = parsed
+            require(origin['status']['shader_acceptance'] is False, 'origin acceptance changed')
+        else:
+            contracts[role] = parsed
+            require(parsed['shader_acceptance'] is False, role + ' acceptance changed')
         receipts.append(dict(role=role, commit=source['commit'], verified_blobs=len(source['files']),
-                             contract_sha256=digest(data[role]['contract.json'])))
+                             contract_document=document, contract_sha256=digest(data[role][document])))
 
-    require(set(data) == {'public', 'local', 'mechanism', 'source', 'mask'}, 'roles changed')
+    require(set(data) == {'public', 'local', 'mechanism', 'source', 'mask', 'origin'}, 'roles changed')
     require(contracts['public']['complete_ps5_contract'] is False, 'public completeness changed')
     require(contracts['mechanism']['source_pairing_proven'] is False, 'pairing changed')
     require(contracts['mechanism']['ps5_adjust_semantics_proven'] is False, 'adjust changed')
@@ -90,6 +97,76 @@ def main():
         artifacts.append(dict(relative_to_GXDK=rel.as_posix(), sha256=actual, bytes=path.stat().st_size))
     require(len(artifacts) == 12, 'artifact count')
     require(ARCHIVE.stat().st_size == 246563760 and hash_file(ARCHIVE) == ARCHIVE_SHA, 'original archive')
+
+    # Rehash the new handoff's transitive Git pins and the actual selected
+    # archive spans. Catalog totals below remain sibling structural-parse
+    # findings, not a second catalog walk or recovered source semantics.
+    origin_git_pins = {}
+    for ref, pin in origin['evidence_pins']['git_blobs'].items():
+        value = git_blob(ref)
+        require(len(value) == pin['bytes'] and digest(value) == pin['sha256'], 'origin Git pin ' + ref)
+        origin_git_pins[ref] = pin
+    origin_statuses = origin['status']
+    require(origin['archive']['sha256'] == ARCHIVE_SHA and origin['archive']['bytes'] == ARCHIVE.stat().st_size,
+            'origin archive identity')
+    for key in ['derivative_pairing', 'derivative_adjust_bypass', 'derivative_adjust_matrix_packing',
+                'target_compiler_bridge']:
+        require(origin_statuses[key] == 'open', 'origin status ' + key)
+    require(origin_statuses['full_quad_refusal'] == 'unchanged'
+            and origin_statuses['sl00_body_schema'] == 'open_bounded_opaque'
+            and origin_statuses['source_debug_ir'] == 'not_established_and_not_proven_stripped',
+            'origin schema/source/refusal statuses')
+    base_extent = origin['members_by_physical_extent'][0]
+    require(base_extent['filename'] == 'sga_ps5_final.fxdb'
+            and set(base_extent['focus']) == {'PS27', 'VS3'}, 'origin selected bank/pair')
+    require(base_extent['focus']['PS27']['key'] == contracts['mask']['stage']['ps_key']
+            == '734c34ed9656097d' and base_extent['focus']['VS3']['key'] == 'f15d9b9502a7bc2a',
+            'origin selected stage keys')
+    origin_stage_spans = {}
+    with ARCHIVE.open('rb') as f:
+        for stage, record in base_extent['focus'].items():
+            checked = {}
+            f.seek(int(record['key_location'], 16))
+            require(struct.unpack('<Q', f.read(8))[0] == int(record['key'], 16), stage + ' original key')
+            for name in ['agc_header', 'code_field', 'isa']:
+                pin = record[name]
+                lo, hi = map(lambda x: int(x, 16), pin['range'])
+                bank_lo, bank_hi = (int(x, 16) for x in base_extent['range'])
+                record_lo, record_hi = (int(x, 16) for x in record['record']['range'])
+                require(bank_lo <= record_lo <= lo <= hi <= record_hi <= bank_hi, stage + ' extent containment')
+                f.seek(lo)
+                value = f.read(hi - lo)
+                require(len(value) == pin['bytes'] and digest(value) == pin['sha256'], stage + ' ' + name)
+                checked[name] = {key: pin[key] for key in ['range', 'bytes', 'sha256']}
+            pin = record['sl00']['record']
+            lo, hi = map(lambda x: int(x, 16), pin['range'])
+            code_lo, code_hi = (int(x, 16) for x in record['code_field']['range'])
+            isa_lo, isa_hi = (int(x, 16) for x in record['isa']['range'])
+            require(code_lo == isa_lo <= isa_hi <= lo <= hi <= code_hi,
+                    stage + ' ISA/sl00/code containment')
+            f.seek(lo)
+            value = f.read(hi - lo)
+            require(len(value) == pin['bytes'] and digest(value) == pin['sha256'], stage + ' sl00')
+            require(value[:4] == b'sl00', stage + ' sl00 tag')
+            word4, length, wordc = struct.unpack_from('<III', value, 4)
+            require(length == len(value) and word4 == record['sl00']['unassigned_word_at_0x04']
+                    and hex(wordc) == record['sl00']['unassigned_word_at_0x0c'], stage + ' sl00 header')
+            checked['sl00'] = dict(pin, word4_unassigned=word4, word8_physical_length=length,
+                                   wordc_unassigned=hex(wordc), decoded_schema=None)
+            origin_stage_spans[stage] = checked
+    elf_path = Path('D:/SkylineVice/_decomp/ps5-retail/eboot.elf')
+    elf = elf_path.read_bytes()
+    require(len(elf) == origin['evidence_pins']['elf']['bytes']
+            and digest(elf) == origin['evidence_pins']['elf']['sha256'], 'original ELF')
+    # These are deliberately raw hits, not a shader/header census. The new
+    # decoder owner must frame them before interpreting any cohort relationship.
+    raw_hits = {tag.decode(): [hex(m.start()) for m in re.finditer(tag, elf)]
+                for tag in [b'sl00', b'barefoot']}
+    elf_lead = dict(path=elf_path.as_posix(), sha256=digest(elf), bytes=len(elf),
+                    raw_hit_counts={k: len(v) for k, v in raw_hits.items()},
+                    first_raw_file_offsets={k: v[:8] for k, v in raw_hits.items()},
+                    interpretation='Unframed marker hits only; not a source/IR or reader identification')
+    del elf
 
     # Independently rehash relative/immutable-Git references in the fact ledgers.
     # URL/document content is NOT refetched here; exact source pins/spans remain
@@ -192,7 +269,7 @@ def main():
             unknown_generation_kinds=[x['kind'] for x in route['kinds'] if x.get('last_writer_generation') == 'unknown']))
     output = dict(
         schema_version=1, task='t_e41483b0',
-        status='INCOMPLETE_PS5_CONTRACT_MASK_DELIVERY_JOINED_COMPILATION_ORIGIN_PENDING',
+        status='INCOMPLETE_PS5_CONTRACT_ORIGIN_JOINED_SL00_DECODER_PENDING',
         shader_acceptance=False, source_pairing_proven=False,
         ps5_adjust_semantics_proven=False, source_only_independence_proven=False,
         integration_manifest_sha256=digest(manifest_bytes), inputs=receipts,
@@ -211,12 +288,25 @@ def main():
             routes=route_summary, writers=sorted(mask['writers']),
             source_receipt_sha256=digest(data['mask']['source-receipt.json']),
             replay_scope='Committed source receipt identities and status/route aggregation only; no new CPU decode, coverage, last-generation or shader simulation proof'),
-        next_prerequisite=dict(task='t_7701d38a',
-            route='Original SGA/SGD5 compilation-origin metadata and retained source/IR contract',
+        compilation_origin_delivery=dict(statuses=origin['status'],
+            selected_stage_spans_rehashed=origin_stage_spans,
+            transitive_git_pins_verified=origin_git_pins,
+            catalog_findings_not_reparsed_here=dict(
+                stages=sum(sum(x['family_counts']) for x in origin['members_by_physical_extent']),
+                effects=sum(x['effect_count'] for x in origin['members_by_physical_extent']),
+                banks=[dict(filename=x['filename'], stages=sum(x['family_counts']), effects=x['effect_count'])
+                       for x in origin['members_by_physical_extent']]),
+            not_replayed=['AGC decoded field values and relative tables', 'ELF loader anchor spans',
+                          'local pseudocode export hashes', 'complete catalog parse', 'source semantics'],
+            original_elf_new_decoder_lead=elf_lead,
+            replay_scope='New immutable blobs/transitive Git pins, original ELF identity and raw marker hits, actual selected archive spans only; no new metadata schema or source-intrinsic proof'),
+        next_prerequisite=dict(task='t_51191ebb',
+            route='Recover sl00 metadata grammar/reader, first framing candidate original-ELF raw marker hits; content-search binary consumers',
             mask_semantic='0E3738BB',
             stage_path='USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0',
-            distinction='Container/loader-derived metadata boundaries, not another mask-writer or colour-mip census',
-            gate='Must prove every selected admitted route or remain unknown; a negative result is not shader acceptance'),
+            sample_contract='PS27 key734c34ed9656097d sample_a@0x1d0; initial domain, exact pairing and adjustment semantics remain open',
+            distinction='Actual bounded decoder recovery, not another compilation-origin inventory, codec-negative probe, colour-mip or mask-writer census',
+            gate='Must source-pin recovered field semantics and PS5 applicability; opaque metadata is not proof of source absence or shader acceptance'),
         parent_policy_declared_not_replayed=dict(existing_fullquad_refusal=True, parked_coordinates='last source-written bits',
             outer_never_written='No source-authorized initialization model recovered',
             no_fixed_lod=True, no_zero_seed=True, no_config8_skip=True),
