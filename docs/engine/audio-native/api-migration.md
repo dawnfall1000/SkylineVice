@@ -75,6 +75,7 @@ pwsh tools/boot/run-kyty.ps1 -Ffmpeg C:/codecs/ffmpeg7-shared
 
 ## Behavioral differences and unresolved coverage
 
+- Accepted off-rate AudioOut2 side streams have a reproduced queue-duration/backpressure failure (**AR-01**). Failed-put accounting is repaired (**AR-02**), but that is not a queue-growth fix; dummy pause timing remains intermittent (**AR-03**). Do not extend the passing 48 kHz bus or legacy output results to every rate accepted by the ABI.
 - Real-queue pacing replaces the old AudioOut2 wall-clock queue model; absent output can still pace on a sample clock. A timely push is not proof of audible playback. The queue target is not an end-to-end latency measurement.
 - Native ambisonic decode supports stereo/5.1/7.1, not a measured binaural HRIR equivalent; stereo downmix is unnormalized and can clip. No 12-channel bed or serialized speaker-coefficient table is implemented. Context attributes are accepted but not interpreted, and `Set3DLatency` is stored, not applied.
 - AJM executes synchronously at BatchStart. Async priority/timeouts, resampling/gapless scheduling controls and non-title codecs are not equivalent to the removed provider. Native AJM Opus/MP3 support must not be confused with AvPlayer's FFmpeg codec support.

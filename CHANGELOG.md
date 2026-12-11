@@ -14,4 +14,5 @@
 ### Migration and verification
 
 - Rebuild matching arena/bridge/plan, replace old downstream internal C++ audio usage, and deploy FFmpeg 7.x x64 shared DLLs. See [architecture](docs/engine/audio-native/README.md) and [verified API/config migration](docs/engine/audio-native/api-migration.md). Old `--audio-output`/`--audio-3d` settings move to `SKYLINEVICE_AUDIO_OUTPUT`/`SKYLINEVICE_AUDIO_3D`; `--mic` has no replacement. Internal Kyty C++ and AnyPS5-era endpoint APIs are not binary/source-compatible aliases of the new SysV title facades.
+- Consolidated QA retains the reproduced off-rate AudioOut2 queue-growth failure (AR-01), intermittent dummy pause timing (AR-03), full-suite failures and unavailable title/hardware/platform coverage. Off-rate refused-put diagnostics are fixed (AR-02); this does not repair queue growth. The protected `AGENTS.md` ownership sentence remains an approval-blocked documentation exception.
 - See [executed QA results and blocked gates](docs/engine/audio-native/verification.md). Removal/build success does **not** certify full platform coverage, physical hot-plug, audible title playback or acoustic parity.
