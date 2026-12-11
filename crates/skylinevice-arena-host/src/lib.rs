@@ -1,11 +1,17 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 use std::ffi::{c_char, c_void};
+#[path = "abi/plugin_bootstrap.rs"]
+pub(crate) mod plugin_bootstrap;
 #[path = "abi/startup_arena_composition.rs"]
 mod startup_arena_composition;
 pub(crate) use sv_frame::startup_witness_trace;
 #[path = "abi/startup_quality_live.rs"]
 mod startup_quality_live;
+#[path = "abi/plugin_settings.rs"]
+mod plugin_settings;
+#[path = "abi/plugin_ui.rs"]
+mod plugin_ui;
 #[path = "sched/startup_row180_smh_bridge.rs"]
 mod startup_row180_smh_bridge;
 #[path = "sched/startup_row252_views.rs"]

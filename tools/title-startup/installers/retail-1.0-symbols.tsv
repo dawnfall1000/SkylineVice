@@ -11596,3 +11596,11 @@ AllocRetailAccelerationBucketStorageCall	site	0x014a2c83	5	e8f8fe7701	r234 call 
 AllocRetailRenderBucketAligned256Entry	function	0x02c22b80	5	554889e541	r234 aligned-256 render bucket allocator (INT 41 on size 0 at 02C22BB5)
 BindRetailScaleformSecondaryTexturePlanes	site	0x01a21919	16	e802140000410fb6cd498b46288d0c49	tools/title-startup/installers/ui/attach_ps5_sf_publish.py (ELF VA): r249 second call of 01A22D20 in DrawRetailUiPreparedPrimitiveBatches 01A1FFA0 (block 01A21896..01A21961): RDI = [HAL+9B98] secondary texture, ESI = movsx [[[HAL+2570]+10]+0E6]; op 13
 CaptureScaleformCompletedSecondaryTextureBind_inline	site	0x01a2191e	16	410fb6cd498b46288d0c494400f90fb6	tools/title-startup/installers/ui/attach_ps5_sf_publish.py (ELF VA): r249 return of the secondary 01A22D20 bind (sampler dword to [HAL+9B50] at 01A2194D); op 14
+PluginGetClockHours	function	0x06b14800	75	554889e5415653837f10004889fb78294c8d35f926ba074c89f7e831c84ef9486305ba7e1d07488b4b084c89f74889015b415e5de9c7c74ef9488b0348b9f70dd337666e4e3d488908ebc5	crates/skylinevice-arena-host/src/abi/plugin_clock.rs (ELF VA): stock GET_CLOCK_HOURS script native 0x3D4E6E6637D30DF7; positive-argc arm locks at 1050, writes signed hour through ctx+8, unlocks at 1000; bytes verified against _decomp/ps5-retail/eboot.elf
+PluginUiAfterAttach	site	0x01d512c7	10	4189c741f6c6040f94c0	Pinned retail ELF: post-InvokeMember mov r15d,eax; test r14b,4; sete al; original CALL at 01D512C2 is untouched
+PluginUiAttachFailureJump	site	0x01d5136a	5	e95bffffff	Pinned retail ELF: after xor r15d,r15d, stock failure jumps directly to test r14b,4 at 01D512CA
+PluginUiCreate	function	0x01d4f9b0	20	554889e54157415641554154534881ec78020000	Pinned retail ELF: stock GFx create entry, called at 01D511A5
+PluginUiGet	function	0x01d49810	20	554889e54157415641554154534881ec98000000	Pinned retail ELF: stock GFx get entry
+PluginUiSet	function	0x01d4c170	20	554889e54157415641554154534881ec68040000	Pinned retail ELF: stock GFx set entry, called at 01D51291
+PluginUiInvoke	function	0x01d516d0	20	554889e54157415641554154534881ec18010000	Pinned retail ELF: stock GFx InvokeMember entry, called at 01D512C2
+PluginUiRelease	function	0x01d513d0	25	554889e55350b88f0000002347184889fb8d48f883f9037328	Pinned retail ELF: stock GFx release entry, called at 01D51376

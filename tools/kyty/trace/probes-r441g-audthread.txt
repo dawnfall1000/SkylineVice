@@ -1,0 +1,4 @@
+aud_stop main:08386640 limit=64 when=always obj=rdi caller=u64[rsp] running=u8[rdi+0x3d154]
+aud_create main:03887359 limit=64 when=always obj=rdi caller=u64[rsp+0x10]
+aud_loopend main:04157E2A limit=200000 when=always running=u8[rbx+0x3d154] epoch=u32[rbx+0x1548]
+out_cadence main:04157B51 limit=200000 when=always epoch=u32[rbx+0x1548]

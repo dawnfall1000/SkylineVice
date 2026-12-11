@@ -1,0 +1,5 @@
+ui_movie_publish main:01C8EDC1 limit=128 when=always controller=rbx movie=r14
+ui_gfx_child_request main:02413EF0 limit=256 when=always parent=rdi dst=rsi class=str[rdx,96] name=str[rcx,96] flags=r8 argc=r9
+ui_gfx_child_attach main:01D51120 limit=256 when=always wrapper=rdi parent_wrapper=r9
+ui_gfx_child_release main:01D50FC0 limit=256 when=always wrapper=rdi
+ui_gfx_capture main:018E4951 limit=256 when=capture movie=rax capture=u64[rax+0x98]

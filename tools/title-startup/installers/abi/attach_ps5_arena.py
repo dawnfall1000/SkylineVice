@@ -25,6 +25,7 @@ from pathlib import Path
 from installers.quality import attach_ps5_quality_live as quality_live
 from installers.abi import attach_ps5_return_words as return_words
 from installers.ui import attach_ps5_bink_frames as bink_frames
+from installers.ui import attach_ps5_plugin_ui as plugin_ui
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
 from installers.stream.attach_ps5_native_ampr import EXPORTS as NATIVE_AMPR, install_native_ampr
 from installers.prim.attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
@@ -674,6 +675,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + NATIVE_AMPR  # r152 native libSceAmpr provider (PLT entries); append only
         + (STREAMED_TEXTURE_VIEW,)  # r167 0133FEE0 streamed-texture view entry; append only
         + (REFRESH_BACKING_EXPORT,)  # r199 startup slot table refresh mirror (05C74B2A); append only
+        + (plugin_ui.EXPORT,)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1443,6 +1445,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     quality_live.install(scene_code, scene_code_rva,
                          va + iat + 8 * names.index(quality_live.EXPORT),
                          read_instructions, app_retarget)
+    plugin_ui.install(scene_code, scene_code_rva,
+                      va + iat + 8 * names.index(plugin_ui.EXPORT),
+                      read_instructions, app_retarget)
 
     def recurring_or_b8(base, *, indirect=False, color=False):
         app_parent(base, app_settings_return, indirect=indirect)

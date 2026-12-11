@@ -1,0 +1,9 @@
+o1_cadence main:04157B51 limit=200000 when=always epoch=u32[rbx+0x1548]
+o2_aftersignal main:04157CE8 limit=200000 when=always
+o3_aftersleep main:04157CF7 limit=200000 when=always tok=u32[0x90DD2AD98] cnt=u32[0x90DD2ADA0]
+o4_evwait main:04157D23 limit=200000 when=always
+o5_aftertsc main:04157D75 limit=200000 when=always
+o6_beforepush main:04157D92 limit=200000 when=always
+o7_loopend main:04157E2A limit=200000 when=always
+o8_cfglock main:04157DF9 limit=200000 when=always a=u32[rbx+0x3d128] b=u32[rbx+0x3d12c]
+o9_cfglocked main:04157E08 limit=200000 when=always
