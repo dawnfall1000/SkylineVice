@@ -50,6 +50,10 @@ CONTRACTS = [
 ('postdrain-retire','002A5430','no args','rotate banks; live-bit clear/pool returns; callbacks','before each reclaimed admitted reference','last source CPU use, not GPU fence','same domain for aliased source retire; alias audit pending','retire_source_records','002A5430 00351970 00A6B540 0626DBD0','scheduled0626DBD4 also calls;4 nonnull callbacks; not proved all world-disjoint'),
 ('world-alternate-queue','06454820','RDI phase; table09ED2950','additional B3F4EB0==0 producer before01917610','before update-bank source reads','actual callback CPU completion/discard','same domain or prove branch excluded after064D3CCE','attach_alternate_record','019174A0 06454820','019174A0 always adds66;zero gate additionally queues table arms then rejoins01917610'),
 ('source-handle-rebind','032E6050','RDI proxy; new handle original input','retain new;exchange+E4;release old','before new retain and032E6090 exchange','old reset/ring return and publication complete','shared source writer scope including six callers','rebind_dependency_handle','032E6050 011BD2B0','five callers outside06047E50; class alias closure still required'),
+('type30-registry','00CCDFC0','registry record and reflected definition original inputs','publish pointer before nested factory/assign','before00CCE9C9 then through00CCB2C0','complete heterogeneous type/key capture','same world domain; nested inherit','with_registry_publication','00CCDFC0 00CCFAC0 00CD1A60 00CD16D0 00CD4D90 06738BD0','resource-contract/ecda5f54 closes static types; runtime borrow still absent'),
+('type30-buffer-map','03828380','original logical buffer templates/key','default/semantic and keyed publication','before map/default writes','owned structured generation/range acquired','same domain through064D9FF0 insert/rehash and0699D430 teardown','capture_owned_structured_root','03828380 064D9FF0 0699D430','existing owner coherent-acquire extension needed; no separate catalogue'),
+('type30-image-map','04090E10','materialized curve definition','default/keyed root publication after occupied-control store','whole caller and064D9830;semantic064D9620','owned image/view/content acquired','same domain;064E8860 before root decrement','capture_owned_image_root','04090E10 064D9830 064D9620 064E8860','separate from siblingCC65B30;actual upload receipt required'),
+('type30-bootstrap','06486730','bootstrap stage original input','zero both map headers/defaults/semantics','before any admitted read or as same-domain writer','bootstrap publication complete','same domain or proved initialization-before-read','initialize_resource_maps','06486730','not zeroing allocated groups;see sibling source receipt'),
 ]
 # Entry scope candidates. A window is not a license to run the original body.
 ENTRIES = {
@@ -104,7 +108,8 @@ SITES = '''064C2C38 064C2D5D 064C2F08 064C3C8B 064C3E50 064C3BEC
 0652B736 0652B73D 0652B752 0652B759 063720DA 003331AF 031117DF 0638DB41
 0638E268 06391D03 06391D20 01917559 01917589 0191759A 019175A7 019175F2
 06454917 06454A5F 06454BEF 064D3CCE 08BD1BC0 08BBD149 08BD1CEB 08BD2510
-011FA271 011FA433 011FA576 0626DBD4 042DA553 032E6090 01EB3355'''.split()
+011FA271 011FA433 011FA576 0626DBD4 042DA553 032E6090 01EB3355 00CCE9C9
+064D978B 064D9AD9 064D9ADD 064D9B57 064D9B5C 04090F87 064E8880 064E8B76'''.split()
 SOURCES = '''064C2BF0 064C2D20 06210F50 004B6BA0 019174A0 01917610 019168A0
 01EB3210 0036E3F0 0645C4D0 01317B80 013191B0 011F9F10 011FD3C0 01200FF0
 011FC350 064FE420 08BD3A50 08BD10E0 08BD4040 003E85D0 003E81B0 003E77F0
@@ -124,7 +129,9 @@ SOURCES = '''064C2BF0 064C2D20 06210F50 004B6BA0 019174A0 01917610 019168A0
 01848C70 061A5030 06225570 069A7B20 069A8460 069A84E0 06454820 064D2A90
 032E6050 006A75B0 05075550 058EA8A0 058EF040 05965720 00D58750 011BB690
 01CAC1F0 0423A150 08B9CE30 0626DBD0 0134EF90 06454E00 06454F20 06455070
-06455190 064552E0 06455400 06455550 06455680 064557D0 064558F0 06455A40 06455BE0'''.split()
+06455190 064552E0 06455400 06455550 06455680 064557D0 064558F0 06455A40 06455BE0
+00CCDFC0 00CCFAC0 00CD1A60 00CD16D0 00CD4D90 06738BD0 03828380 064D9FF0
+0699D430 04090E10 064D9830 064D9620 064E8860 06486730'''.split()
 RELOCATIONS = {
 0x0A34D1F0: {0x28:0x011BC160,0x70:0x011ABD60,0x78:0x011ABCB0,0x1B0:0x06374D10},
 0x0A38BCE8: {0x28:0x011BC7B0,0x70:0x06389180,0x78:0x01C793E0,0x188:0x06391B10},
@@ -181,6 +188,8 @@ def main():
                   production_borrow_issuer_exists=False, full_domain_coverage=False,
                   deadlock_safe_full_patch_plan_closed=False,
                   proof_status='partial-source-closure; implementation gate stays closed',
+                  prerequisite_tasks=['t_44a1cac6','t_e2274ffd'],
+                  related_source_contract='ecda5f54487479ff33ba51c188281cc2fa7e8438:docs/engine/native-world-resource-contract/README.md',
                   extractor_git_blob_sha256=hashlib.sha256(Path(__file__).read_bytes().replace(b'\r\n',b'\n')).hexdigest(),
                   source_hash_scope='raw export bytes; evidence spans are original binary bytes',
                   spans=[], entries=[], relocations=[], sources=[], missing_sources=[])
