@@ -1,5 +1,7 @@
 # Compilation-origin delivery joined; exact PS5 sample contract remains open
 
+> Superseded status: current56-input-blob structural decoder join and semantic prerequisite are in `SL00-INTEGRATION.md`. Historical findings below retain their original scope; no shader acceptance.
+
 **INCOMPLETE — shader_acceptance=false.** This evidence does not authorize a PS27 implementation or release `t_005990f5`. Existing full-quad refusal and every defined parked-coordinate contribution remain required.
 
 ## Immutable input and reproduced integrity

@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "task": "t_e41483b0",
-  "status": "INCOMPLETE_PS5_CONTRACT_ORIGIN_JOINED_SL00_DECODER_PENDING",
+  "status": "INCOMPLETE_PS5_CONTRACT_SL00_STRUCTURE_JOINED_SEMANTICS_PENDING",
   "shader_acceptance": false,
   "source_pairing_proven": false,
   "ps5_adjust_semantics_proven": false,
   "source_only_independence_proven": false,
-  "integration_manifest_sha256": "df4e19815fbc91b860738ef8a3f021e22b83d171097662d135c82b64c6308ad0",
+  "integration_manifest_sha256": "749130d3c1c5265c1a3ea495fefe84ece2c25d0c5ba772b7211b92de3da226b1",
   "inputs": [
     {
       "role": "public",
@@ -49,9 +49,20 @@
       "verified_blobs": 4,
       "contract_document": "metadata-receipt.json",
       "contract_sha256": "b2dc9a4450b8ff2f9a229dda26b072a1a0cc44c6af01b76ea28439193b50cc8c"
+    },
+    {
+      "role": "decoder",
+      "commit": "dc4c4ea2ad27fa610a5bdb1053b99bbd05a25a72",
+      "verified_blobs": 12,
+      "contract_document": "contract.json",
+      "contract_sha256": "8f2f64f1a2e208624dd6843b5f3b55e45fc1244df374b0acf567003fdc29a35a"
     }
   ],
-  "verified_git_blobs": 44,
+  "verifier_code_sha256": {
+    "integrate.py": "1e95b5e4162380c26867a264b57685ebce7635f8c2bc0c3d7d5059089949ea60",
+    "sl00_join.py": "54242f12a3e6da45377bed2c4494591f9ef81d105d843f83d1ebf7461ce4fbdf"
+  },
+  "verified_git_blobs": 56,
   "internal_reference_hashes": {
     "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
     "local:inventory.json": "1fec3118c7502fe20e766b6cba789952982a0b6c46e7aea15a1aec0a11da11f2",
@@ -136,6 +147,9 @@
       "scope": "No fact ledger in this schema; source content pinned by blob hash only."
     },
     "mask": {
+      "scope": "No fact ledger in this schema; source content pinned by blob hash only."
+    },
+    "decoder": {
       "scope": "No fact ledger in this schema; source content pinned by blob hash only."
     }
   },
@@ -607,13 +621,215 @@
     },
     "replay_scope": "New immutable blobs/transitive Git pins, original ELF identity and raw marker hits, actual selected archive spans only; no new metadata schema or source-intrinsic proof"
   },
+  "sl00_decoder_delivery": {
+    "status": "STRUCTURAL_JOIN_ONLY_SEMANTIC_CONTRACT_OPEN",
+    "shader_acceptance": false,
+    "manifest_sha256": "c6d08ffb632644eb4a135d1516fdad8376ef8a912ba8e0c1023b7bd3d3705c88",
+    "manifest_driven_records_verified": 18909,
+    "counts": {
+      "elf_toolkit_direct_create": 62,
+      "elf_toolkit_relocated_pair": 515,
+      "elf_embedded_sgaProg": 148,
+      "archive_sgd5_stage": 18184
+    },
+    "cohorts": [
+      {
+        "family": 11000,
+        "build": 493,
+        "records": 56
+      },
+      {
+        "family": 12000,
+        "build": 376,
+        "records": 62
+      },
+      {
+        "family": 12000,
+        "build": 397,
+        "records": 18662
+      },
+      {
+        "family": 13000,
+        "build": 260,
+        "records": 129
+      }
+    ],
+    "selected_reparsed_regions": {
+      "VS3": {
+        "regions": {
+          "schema_table": {
+            "range": [
+              "0x48e49",
+              "0x48e71"
+            ],
+            "bytes": 40,
+            "sha256": "fbd86637594fc537847373c6af5b674298dac72583dbba13737c5899951d0196"
+          },
+          "packed_candidate": {
+            "range": [
+              "0x48e71",
+              "0x48e85"
+            ],
+            "bytes": 20,
+            "sha256": "92af03c53845e4c624ddfc981020fca82df66d38070c86a45885abca77f083b6"
+          },
+          "opaque_middle": {
+            "range": [
+              "0x48e85",
+              "0x48e89"
+            ],
+            "bytes": 4,
+            "sha256": "16cf6233f334e69126501216674cf828983b7d2601e04c49a3eaa56959d73db5"
+          },
+          "root": {
+            "range": [
+              "0x48e89",
+              "0x48ea3"
+            ],
+            "bytes": 26,
+            "sha256": "b17d649b4ce997eb70cae730e592130a2a6f16b26304dbb85bc0d74d702ca394"
+          }
+        },
+        "root_values": [
+          16,
+          78,
+          0,
+          0,
+          76,
+          1,
+          14,
+          12000,
+          397,
+          2,
+          56,
+          20,
+          134217728,
+          32,
+          378895742,
+          1,
+          1
+        ],
+        "semantic_interpretation": "unassigned_not_source_or_PC_proof"
+      },
+      "PS27": {
+        "regions": {
+          "schema_table": {
+            "range": [
+              "0x315d0f9",
+              "0x315d14c"
+            ],
+            "bytes": 83,
+            "sha256": "b36f755438d500f1c706090bbf3878643653d7e2511c566fd1df2c054b4b3bc4"
+          },
+          "packed_candidate": {
+            "range": [
+              "0x315d14c",
+              "0x315d16e"
+            ],
+            "bytes": 34,
+            "sha256": "44fa5e94c12ad91e2975fd24e052d9155bf741206f22c492e3af92534f7319a5"
+          },
+          "opaque_middle": {
+            "range": [
+              "0x315d16e",
+              "0x315d1b2"
+            ],
+            "bytes": 68,
+            "sha256": "06cd09742fa3031b3fcb7ff2536577b9d0de5161b00c6715c3bdfff5f210cd3f"
+          },
+          "root": {
+            "range": [
+              "0x315d1b2",
+              "0x315d1ce"
+            ],
+            "bytes": 28,
+            "sha256": "729365746c78739edc7e78de18ae0a4e42e09a928b04b44a41ff57e0f2d53e16"
+          }
+        },
+        "root_values": [
+          35,
+          198,
+          1,
+          192,
+          1,
+          14,
+          12000,
+          397,
+          1,
+          99,
+          34,
+          2281702784,
+          32,
+          378895742,
+          1,
+          1
+        ],
+        "semantic_interpretation": "unassigned_not_source_or_PC_proof"
+      }
+    },
+    "preserved_proof_status": {
+      "declared_elf_program_framing": "proved_on_pinned_input",
+      "toolkit_direct_call_pairs": "62_unique_headers_observed",
+      "toolkit_other_pairs": "515_unique_DT_RELA_adjacent_pointer_pairs_not_reader_xrefs",
+      "sl00_numeric_suffix_header_footer_correlations": "observed_on_18909_records",
+      "field_list_grammar": "inferred_cross_cohort_not_unique_semantic_schema",
+      "field_list_numeric_ids_and_forms": "unknown",
+      "packed_region_bit_grammar": "unknown",
+      "middle_record_grammar": "unknown",
+      "actual_metadata_reader_writer": "not_identified",
+      "metadata_scope_resource_link_liveness": "unknown_not_proved_exclusive",
+      "PC_mapping": "unknown",
+      "liveness_mapping": "unknown",
+      "register_mapping": "unknown",
+      "source_location_mapping": "unknown",
+      "retained_source_or_IR": "not_established_and_not_proved_stripped",
+      "original_sample_0x1d0_intrinsic": "unknown",
+      "initial_v6_v7_domain": "unknown",
+      "never_written_value_consistency": "unknown",
+      "PS5_A0_authority_bridge": "unknown",
+      "derivative_partner_order": "unknown",
+      "adjust_disabled_path": "unknown",
+      "adjust_matrix_packing": "unknown",
+      "adjust_nonfinite_behavior": "unknown",
+      "source_pair_ordering": "independent_unclosed_obligation"
+    },
+    "next_parser_lead": {
+      "PS27_middle_archive_range": [
+        "0x315d16e",
+        "0x315d1b2"
+      ],
+      "VS3_middle_archive_range": [
+        "0x48e85",
+        "0x48e89"
+      ],
+      "PS27_packed_archive_range": [
+        "0x315d14c",
+        "0x315d16e"
+      ],
+      "VS3_packed_archive_range": [
+        "0x48e71",
+        "0x48e85"
+      ],
+      "method": "Recover middle row/reference grammar against decoded numeric field-list dictionaries; preserve padded base128 tokens. Check whether numeric matches133/138/145 are actual field references and whether root-prefix198/192 or78/76 are offsets; do not assume so. Validate across all four observed family/build cohorts before semantic names.",
+      "new_source_required_to_name_meaning": "real reader/writer or uniquely constrained record/reference semantics; no available loose reader positive in the completed stored-content census"
+    },
+    "not_replayed": [
+      "Complete SGD5 loader walk or independent discovery of manifest records",
+      "45.5GB binary content scan or compressed-container marker assignment",
+      "Unique or authoritative metadata semantic schema",
+      "Texture execution, source/IR retention or absence, shader acceptance"
+    ],
+    "direct_call_name": "62 exact argument/call spans target0x8f68ee0; sceAgcCreateShader name inherited, import/NID name not resolved here",
+    "elf_raw_marker_accounting": "All raw sl00 markers equal manifest-framed ELF record starts; not a new program catalog",
+    "bounded_grammar": "Base128 roots and tag/u8-pair dictionaries remain empirical/nonunique"
+  },
   "next_prerequisite": {
-    "task": "t_51191ebb",
-    "route": "Recover sl00 metadata grammar/reader, first framing candidate original-ELF raw marker hits; content-search binary consumers",
+    "task": "t_2a9ca32b",
+    "route": "Recover actual sl00 middle-record/packed-reference grammar and source meanings from framed dictionary/record cohorts",
     "mask_semantic": "0E3738BB",
     "stage_path": "USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0",
     "sample_contract": "PS27 key734c34ed9656097d sample_a@0x1d0; initial domain, exact pairing and adjustment semantics remain open",
-    "distinction": "Actual bounded decoder recovery, not another compilation-origin inventory, codec-negative probe, colour-mip or mask-writer census",
+    "distinction": "Actual middle/dictionary/packed semantics, not repeated framing, marker/content inventory, codec-negative, colour-mip or mask census",
     "gate": "Must source-pin recovered field semantics and PS5 applicability; opaque metadata is not proof of source absence or shader acceptance"
   },
   "parent_policy_declared_not_replayed": {

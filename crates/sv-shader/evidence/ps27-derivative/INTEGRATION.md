@@ -1,5 +1,7 @@
 # Joined PS27 source-contract evidence
 
+> Superseded status: current56-input-blob structural decoder join and semantic prerequisite are in `SL00-INTEGRATION.md`. Historical findings below retain their original scope; no shader acceptance.
+
 > Historical four-route join (35 input blobs). Current44-blob join, completed compilation-origin disposition and next decoder prerequisite are in `ORIGIN-INTEGRATION.md`; preserve ff59c7bb952d9fc5b1df2ed124e3ed07008fab9b and all source commits listed there.
 
 **INCOMPLETE. `shader_acceptance=false`. This is not a lowering authorization.**

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "status": "ORIGIN_DELIVERY_JOINED_SL00_DECODER_PENDING",
+  "status": "SL00_STRUCTURAL_DECODER_JOINED_MIDDLE_SEMANTICS_PENDING",
   "integration_receipt": "integration-receipt.json",
-  "integration_report": "INTEGRATION.md",
+  "integration_report": "SL00-INTEGRATION.md",
   "shader_acceptance": false,
   "proof_task": "t_e41483b0",
   "evidence_checkpoint": "7e9e7b931de5099160537e1f0b61fc58fedc67d0",
@@ -65,9 +65,18 @@
       "task_id": "t_51191ebb",
       "route": "Recover sl00 bounded grammar/reader; first frame raw original-ELF marker candidates, then analyze actual binary consumers",
       "directory": "crates/sv-shader/evidence/ps27-sl00-decoder",
-      "evidence_status": "verified_running_run156",
+      "evidence_status": "delivered_structural_grammar_only_semantics_open",
       "shader_acceptance": false,
-      "scope_exclusion": "No metadata/source-presence claim from raw markers, no repeat extension inventory or negative codec probes; preserve PS5 applicability and parked bits"
+      "scope_exclusion": "No metadata/source-presence claim from raw markers, no repeat extension inventory or negative codec probes; preserve PS5 applicability and parked bits",
+      "commit": "dc4c4ea2ad27fa610a5bdb1053b99bbd05a25a72"
+    },
+    {
+      "task_id": "t_2a9ca32b",
+      "route": "Recover actual sl00 middle-record/packed-reference grammar and source meanings from framed dictionary/record cohorts",
+      "directory": "crates/sv-shader/evidence/ps27-sl00-semantics",
+      "evidence_status": "verified_running_run171",
+      "shader_acceptance": false,
+      "scope_exclusion": "No repeat framing/content/codec/mip/mask inventories. Existing numeric grammar is empirical, not recovered source or an acceptance contract."
     }
   ],
   "common_evidence_schema": {

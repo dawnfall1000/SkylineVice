@@ -265,6 +265,73 @@
           "bytes": 72758
         }
       ]
+    },
+    {
+      "role": "decoder",
+      "commit": "dc4c4ea2ad27fa610a5bdb1053b99bbd05a25a72",
+      "directory": "crates/sv-shader/evidence/ps27-sl00-decoder/",
+      "files": [
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/.gitattributes",
+          "bytes": 84,
+          "sha256": "78f3c00e63297c77afd33f1272de96c7a5ddcf83ead11e65d497dced52b02147"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/.gitignore",
+          "bytes": 37,
+          "sha256": "fbf8ae4354373e9394dc6e45c432255e15b696b0dc226a06d7ade586e97fbc8d"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/README.md",
+          "bytes": 12876,
+          "sha256": "5f0f981618f0bda1a4d843edb5ce96d6cfd1e59967e812989dbf7bec1f076b1f"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/classify_positives.py",
+          "bytes": 3025,
+          "sha256": "0b8b38e9a8fba800c945ed336f8ea33f43f149dfd21d5832acd429b31b126c14"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/collect.py",
+          "bytes": 15776,
+          "sha256": "3b87a37796091852ce4cfbeb7fbc5a9f7a81c95fe24071f1adfadb0cd8ef1020"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/content-receipt.json",
+          "bytes": 2518,
+          "sha256": "ff4645eafe22a542c420ca9228b8af3381fe74315378b3dc208457a9dc3f4175"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/content_scan.py",
+          "bytes": 2480,
+          "sha256": "1296b1f2d8f7bc15bca0f54707483371c44d5672014cf52391839c5b120fe7bc"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/contract.json",
+          "bytes": 3591,
+          "sha256": "8f2f64f1a2e208624dd6843b5f3b55e45fc1244df374b0acf567003fdc29a35a"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/decoder.py",
+          "bytes": 4426,
+          "sha256": "15ea14c9b2d6900f8437e4bb7b423cc278d88a479cec6e1f8317734485fed6c1"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/metadata-receipt.json",
+          "bytes": 81424,
+          "sha256": "2cc6277fcc7611034541cf99497cb377a9e77c6c4f888960c0d6a7f9062c2ab2"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/positive-classification.json",
+          "bytes": 5466,
+          "sha256": "99bb2bf4a42c5b15c626968a6f16cad1f35ea4dcee863932f224f43bc5146775"
+        },
+        {
+          "path": "crates/sv-shader/evidence/ps27-sl00-decoder/records.tsv",
+          "bytes": 3172709,
+          "sha256": "c6d08ffb632644eb4a135d1516fdad8376ef8a912ba8e0c1023b7bd3d3705c88"
+        }
+      ]
     }
   ]
 }

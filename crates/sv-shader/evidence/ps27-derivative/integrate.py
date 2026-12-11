@@ -74,7 +74,7 @@ def main():
         receipts.append(dict(role=role, commit=source['commit'], verified_blobs=len(source['files']),
                              contract_document=document, contract_sha256=digest(data[role][document])))
 
-    require(set(data) == {'public', 'local', 'mechanism', 'source', 'mask', 'origin'}, 'roles changed')
+    require(set(data) == {'public', 'local', 'mechanism', 'source', 'mask', 'origin', 'decoder'}, 'roles changed')
     require(contracts['public']['complete_ps5_contract'] is False, 'public completeness changed')
     require(contracts['mechanism']['source_pairing_proven'] is False, 'pairing changed')
     require(contracts['mechanism']['ps5_adjust_semantics_proven'] is False, 'adjust changed')
@@ -167,6 +167,8 @@ def main():
                     first_raw_file_offsets={k: v[:8] for k, v in raw_hits.items()},
                     interpretation='Unframed marker hits only; not a source/IR or reader identification')
     del elf
+    from sl00_join import join
+    decoder_join = join(data['decoder'], elf_path, ARCHIVE, origin_stage_spans)
 
     # Independently rehash relative/immutable-Git references in the fact ledgers.
     # URL/document content is NOT refetched here; exact source pins/spans remain
@@ -176,7 +178,7 @@ def main():
     fact_counts = {}
     for role, contract in contracts.items():
         facts = contract.get('facts', [])
-        if role in {'source', 'mask'}:
+        if role in {'source', 'mask', 'decoder'}:
             fact_counts[role] = dict(scope='No fact ledger in this schema; source content pinned by blob hash only.')
         else:
             counts = collections.Counter((f['status'], f['applies_to_ps5']) for f in facts)
@@ -269,10 +271,12 @@ def main():
             unknown_generation_kinds=[x['kind'] for x in route['kinds'] if x.get('last_writer_generation') == 'unknown']))
     output = dict(
         schema_version=1, task='t_e41483b0',
-        status='INCOMPLETE_PS5_CONTRACT_ORIGIN_JOINED_SL00_DECODER_PENDING',
+        status='INCOMPLETE_PS5_CONTRACT_SL00_STRUCTURE_JOINED_SEMANTICS_PENDING',
         shader_acceptance=False, source_pairing_proven=False,
         ps5_adjust_semantics_proven=False, source_only_independence_proven=False,
         integration_manifest_sha256=digest(manifest_bytes), inputs=receipts,
+        verifier_code_sha256={name: digest((HERE / name).read_bytes())
+                              for name in ['integrate.py', 'sl00_join.py']},
         verified_git_blobs=sum(x['verified_blobs'] for x in receipts),
         internal_reference_hashes=refs, evidence_reference_counts=dict(evidence_counts),
         fact_status_counts=fact_counts,
@@ -300,12 +304,13 @@ def main():
                           'local pseudocode export hashes', 'complete catalog parse', 'source semantics'],
             original_elf_new_decoder_lead=elf_lead,
             replay_scope='New immutable blobs/transitive Git pins, original ELF identity and raw marker hits, actual selected archive spans only; no new metadata schema or source-intrinsic proof'),
-        next_prerequisite=dict(task='t_51191ebb',
-            route='Recover sl00 metadata grammar/reader, first framing candidate original-ELF raw marker hits; content-search binary consumers',
+        sl00_decoder_delivery=decoder_join,
+        next_prerequisite=dict(task='t_2a9ca32b',
+            route='Recover actual sl00 middle-record/packed-reference grammar and source meanings from framed dictionary/record cohorts',
             mask_semantic='0E3738BB',
             stage_path='USER[0]+0x0 -> s[4:11] -> sample_lz@0x84 -> cmpx@0xf0',
             sample_contract='PS27 key734c34ed9656097d sample_a@0x1d0; initial domain, exact pairing and adjustment semantics remain open',
-            distinction='Actual bounded decoder recovery, not another compilation-origin inventory, codec-negative probe, colour-mip or mask-writer census',
+            distinction='Actual middle/dictionary/packed semantics, not repeated framing, marker/content inventory, codec-negative, colour-mip or mask census',
             gate='Must source-pin recovered field semantics and PS5 applicability; opaque metadata is not proof of source absence or shader acceptance'),
         parent_policy_declared_not_replayed=dict(existing_fullquad_refusal=True, parked_coordinates='last source-written bits',
             outer_never_written='No source-authorized initialization model recovered',
