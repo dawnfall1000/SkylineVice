@@ -77,7 +77,7 @@ use sv_frame::FrameGeneration;
 use sv_frame::frame_graph::{DeferredJobOp, JobServices, defer_to_running_job, job_running_on_thread};
 use sv_frame::recording_scope::{self as scope, BindOwner, Domain, Producer, RecordingScope, ScopeRequest};
 use sv_frame::renderer_context::{self as lane, DispatchItem, SelectedProgram};
-use sv_prim::bind_tables::entries::bind_inline_cpu;
+use sv_prim::bind_tables::entries::{InlineOutcome, bind_inline_cpu};
 use sv_prim::bind_tables::{self, BindTables, Bound, ContextKey, Route, SlotClass};
 
 use crate::native_mainview::services::ArenaBindTables;
@@ -406,6 +406,32 @@ impl ItemCx {
         })
     }
 
+    /// CN-G `00090C10(ctx, id, src, bytes, stride, fmt)` routed to this item's compute consumer
+    /// (t_38861195; contract section 2: `03182B50` in decal `03180380`): the bytes are copied now
+    /// into the record and bound at class 0 as a CPU buffer view over the copy (the same view
+    /// choice as stock: raw `0x27`, structured `stride != 0`, typed otherwise); an empty payload
+    /// clears the slot. `id == 0` is absent (stock binds nothing). A view the encoder has no
+    /// branch for is an error (the entry rolls back).
+    pub fn publish_typed_view(&self, id: u16, payload: &[u8], stride: u32, fmt: u8) -> Result<()> {
+        if id == 0 {
+            return Ok(());
+        }
+        ensure!(usize::from(id >> 2) < SlotClass::C0.slots(), "buffer semantic id {id:#x} is outside the class-0 table");
+        if payload.is_empty() {
+            self.with_record(|rec| rec.unpublish_buffer(id));
+            return self.mutate(move |tables| tables.bind_null(Route::ComputeOnly, SlotClass::C0, id).map(drop));
+        }
+        let bytes = u32::try_from(payload.len()).context("typed view payload larger than 4 GiB")?;
+        let ptr = self.with_record(|rec| rec.publish_buffer(id, payload))?;
+        // Validate before enqueueing, so a failed C0 mutation can roll back the CPU snapshot.
+        sv_prim::startup_ctx_inline_buffer::InlineBuffer::from_engine(ptr, bytes, stride, fmt)?;
+        self.mutate(move |tables| match bind_inline_cpu(tables, Route::ComputeOnly, id, ptr, bytes, stride, fmt)? {
+            InlineOutcome::Bound | InlineOutcome::Skipped => Ok(()),
+            InlineOutcome::Null => bail!("typed view {id:#x}: owned copy resolved to a null pointer"),
+            InlineOutcome::KeptPrevious(why) => bail!("typed view {id:#x} stride {stride:#x} format {fmt:#x}: {why}"),
+        })
+    }
+
     /// Owned snapshot of the sticky state for one dispatch.
     pub fn snapshot(&self) -> DispatchItem {
         self.with_record(|rec| rec.snapshot())
@@ -417,9 +443,16 @@ impl ItemCx {
     }
 }
 
-/// CN-A `00090520` with a null context: publish into the current scope's item.
-pub(crate) fn publish_constants(image: usize, id: u16, payload: &[u8]) -> Result<()> {
-    run_entry(image, 0x0009_0520, Admission::Consume, |cx| cx.publish_constants(id, payload))
+/// CN-A `00090520` with a null context: publish into the current scope's item. Returns the bind
+/// tables the publication went to (the slot-ref continuation receipt finalizes there).
+pub(crate) fn publish_constants(image: usize, id: u16, payload: &[u8]) -> Result<ContextKey> {
+    run_entry(image, 0x0009_0520, Admission::Consume, |cx| cx.publish_constants(id, payload).map(|()| cx.key))
+}
+
+/// CN-G `00090C10` with a null context at a compute-consumer site: publish into the current
+/// scope's item. Returns the bind tables the publication went to.
+pub(crate) fn publish_typed_view(image: usize, id: u16, payload: &[u8], stride: u32, fmt: u8) -> Result<ContextKey> {
+    run_entry(image, 0x0009_0C10, Admission::Consume, |cx| cx.publish_typed_view(id, payload, stride, fmt).map(|()| cx.key))
 }
 
 // ---- logical runner scopes (t_9035cb1c, finding 3) ------------------------------------------
@@ -772,6 +805,37 @@ mod tests {
                 let again = run_entry(0x4000_0000, 3, Admission::Consume, |cx| Ok((cx.key, cx.snapshot().user_dword(0)))).unwrap();
                 assert_eq!(again, (outer, Some(1)));
             });
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn typed_view_publication_is_an_owned_compute_c0_binding() {
+        std::thread::spawn(|| {
+            compute_scope(|| {
+                let id: u16 = (21 << 2) | 1;
+                let a = SlotKey { stage: 0, table: Table::A, slot: 21, dword: 0 };
+                let mut source = vec![0x5Au8; 0x40];
+                let key = publish_typed_view(0x4000_0000, id, &source, 0x10, 0).unwrap();
+                source.fill(0);
+                let owner = scope::current_native_recording().unwrap().owner_generation;
+                let (ptr, len) = lane::with_compute_item(owner, |rec| rec.buffer(id)).expect("owned copy");
+                assert_eq!(len, 0x40);
+                assert_eq!(unsafe { std::slice::from_raw_parts(ptr as *const u8, len) }, &[0x5Au8; 0x40][..]);
+                let e = entry(key, a).expect("bound");
+                assert!(matches!(e.bound, Bound::Inline(_)), "{:?}", e.bound);
+                assert_eq!(e.pending, 0);
+                // Graphics bank of the same index untouched.
+                let gfx = bind_tables::context::with_existing(key, |t| t.gfx.entry(a).map(|e| e.bound.is_null())).flatten();
+                assert_eq!(gfx, Some(true));
+                // Empty payload clears the slot and drops the copy.
+                assert_eq!(publish_typed_view(0x4000_0000, id, &[], 0x10, 0).unwrap(), key);
+                assert!(lane::with_compute_item(owner, |rec| rec.buffer(id)).is_none());
+                assert!(entry(key, a).unwrap().bound.is_null());
+            });
+            // Without a scope: a named refusal, nothing published.
+            assert!(publish_typed_view(0x4000_0000, 4, &[1; 16], 0, 0x27).is_err());
         })
         .join()
         .unwrap();

@@ -11662,3 +11662,5 @@ HairDirectItemRunnerB	site	0x06f6ebc7	36	4889dfe8f1395d010fb653304889dfbe0100000
 HairDirectItemRunnerBRejoin	site	0x06f6ebeb	5	e96debffff	t_9035cb1c rejoin after 06F6EBE6 (jmp 06F6D75D)
 DecalTrailRunnerCall	site	0x031840d0	5	e8fb30fd04	t_9035cb1c decal job 03180380 call of UpdateProjDecalTrails 081571D0; runner window (branch targets of 03183C08/1B/46 land on its start)
 DecalTrailRunnerReturn	site	0x031840d5	16	48833de35b2607007421e81cbfe7fc64	t_9035cb1c return of the 081571D0 call
+ReplaceLegacyConstantSlotRefAndRelease	function	0x009308d0	16	554889e541574156415541545350488b	t_38861195 C3 old-ref leaf: [rdi+8*rsi+DAC0] read at 009308DE; null-ctx entry cut (attach_ps5_slot_ref_continuations.py)
+ReplaceLegacyTextureSlotRefAndRelease	function	0x0092e0d0	16	554889e541574156415541545350488b	t_38861195 C0 old-ref leaf: [rdi+8*rsi+E780] read at 0092E0DE; null-ctx entry cut (attach_ps5_slot_ref_continuations.py)

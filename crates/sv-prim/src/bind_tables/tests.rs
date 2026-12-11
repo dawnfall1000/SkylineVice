@@ -372,6 +372,57 @@ fn tokens_are_opaque_odd_and_nonzero_iff_non_empty() {
     assert_eq!(t.gfx.pending_len(SlotClass::C3, 7), Some(0));
 }
 
+// t_38861195: null-context slot-ref continuation (contract null-ctx-constants-and-release.md §2).
+
+#[test]
+fn slot_ref_finalize_clears_pending_metadata_and_keeps_the_new_binding() {
+    let (mut ring, _) = fake::ring(64, 4096);
+    let mut t = BindTables::new(true);
+    // A stale pending length from an earlier CPU publish of the same slot.
+    t.gfx.bind_pending_cpu(SlotClass::C3, id(9, 1), 0x4000, 48).unwrap();
+    let old = publish_transient(&mut t, Route::GraphicsOnly, &mut ring, id(9, 1), &[1u8; 32]).unwrap().unwrap();
+    let Some(Bound::Transient(in_flight)) = t.gfx.get(SlotClass::C3, 9).cloned() else { panic!() };
+    let new = publish_transient(&mut t, Route::GraphicsOnly, &mut ring, id(9, 1), &[2u8; 32]).unwrap().unwrap();
+    assert_eq!(finalize_slot_ref(&mut t, Route::GraphicsOnly, SlotClass::C3, 9, Some(new.generation())).unwrap(), SlotRefFinal::Cleared);
+    assert_eq!(t.gfx.pending_len(SlotClass::C3, 9), Some(0));
+    let Some(Bound::Transient(now)) = t.gfx.get(SlotClass::C3, 9) else { panic!("the new binding survives the pending clear") };
+    assert_eq!(now.generation, new.generation());
+    // The replaced publish is still readable through the clone a recorded draw kept.
+    assert_eq!(in_flight.generation, old.generation());
+    assert_eq!(unsafe { in_flight.slice.bytes() }[0], 1);
+    // A stale receipt (older generation) still clears only the metadata.
+    assert_eq!(finalize_slot_ref(&mut t, Route::GraphicsOnly, SlotClass::C3, 9, Some(old.generation())).unwrap(), SlotRefFinal::Cleared);
+    assert!(matches!(t.gfx.get(SlotClass::C3, 9), Some(Bound::Transient(_))));
+}
+
+#[test]
+fn slot_ref_finalize_touches_only_the_routed_bank() {
+    let (mut ring, _) = fake::ring(64, 4096);
+    let mut t = BindTables::new(true);
+    // Both banks seeded with the same numeric index.
+    t.gfx.bind_pending_cpu(SlotClass::C0, id(12, 0), 0x5000, 64).unwrap();
+    t.compute.as_mut().unwrap().bind_pending_cpu(SlotClass::C0, id(12, 0), 0x6000, 64).unwrap();
+    publish_typed_view(&mut t, Route::ComputeOnly, &mut ring, id(12, 0), &[3u8; 32], 16, ENGINE_FORMAT_RAW).unwrap();
+    assert_eq!(finalize_slot_ref(&mut t, Route::ComputeOnly, SlotClass::C0, 12, None).unwrap(), SlotRefFinal::Cleared);
+    assert!(matches!(t.compute.as_ref().unwrap().get(SlotClass::C0, 12), Some(Bound::Transient(_))));
+    assert_eq!(t.compute.as_ref().unwrap().pending_len(SlotClass::C0, 12), Some(0));
+    // The graphics bank of the same index is untouched.
+    assert!(matches!(t.gfx.get(SlotClass::C0, 12), Some(Bound::PendingCpu { ptr: 0x5000, len: 64 })));
+    assert_eq!(t.gfx.pending_len(SlotClass::C0, 12), Some(64));
+}
+
+#[test]
+fn slot_ref_finalize_keeps_a_pending_cpu_binding_readable() {
+    let mut t = BindTables::new(true);
+    t.compute.as_mut().unwrap().bind_pending_cpu(SlotClass::C3, id(4, 0), 0x7000, 32).unwrap();
+    assert_eq!(finalize_slot_ref(&mut t, Route::ComputeOnly, SlotClass::C3, 4, None).unwrap(), SlotRefFinal::KeptPendingCpu);
+    let c = t.compute.as_ref().unwrap();
+    assert!(matches!(c.get(SlotClass::C3, 4), Some(Bound::PendingCpu { ptr: 0x7000, len: 32 })));
+    assert_eq!(c.pending_len(SlotClass::C3, 4), Some(32), "the CN-A CPU bytes stay visible to the consumer");
+    assert!(finalize_slot_ref(&mut t, Route::ComputeOnly, SlotClass::C12, 4, None).is_err());
+    assert!(finalize_slot_ref(&mut t, Route::ComputeOnly, SlotClass::C3, C3_SLOTS, None).is_err());
+}
+
 #[test]
 fn ring_never_reuses_a_page_before_its_fence() {
     let (mut ring, allocated) = fake::ring(64, 256);

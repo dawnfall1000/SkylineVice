@@ -503,6 +503,10 @@ mod startup_compute_items;
 mod startup_compute_item_entries;
 #[path = "prim/startup_transient_constants.rs"]
 mod startup_transient_constants;
+// t_38861195: null-context slot-ref continuations of 00090520/00090C10 (receipts, 009308D0/0092E0D0).
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "prim/startup_slot_ref_release.rs"]
+pub(crate) mod startup_slot_ref_release;
 #[path = "abi/startup_mode_two_uniforms_facade.rs"]
 pub(crate) mod startup_mode_two_uniforms;
 #[path = "effects/startup_mode_two_particles.rs"]

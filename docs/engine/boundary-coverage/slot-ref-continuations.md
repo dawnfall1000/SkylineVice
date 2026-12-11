@@ -1,0 +1,110 @@
+# Null-context slot-ref continuations (t_38861195)
+
+Review batch 1, Critical 2; contract [null-ctx constants and release](contracts/null-ctx-constants-and-release.md)
+section 2 (director decision on t_38861195, board comment of 2026-12-11 20:24). Base `k/t_44dcb2dd`
+`bc2e7a99` (scope handoff). Retail ELF VAs; PE RVA = VA + 0x10000.
+
+## Stock shape
+
+| publisher | class | leaf (old ref read first) | pending word |
+|---|---|---|---|
+| `00090520` CN-A | C3 | `009308D0` `[rdi+8*rsi+DAC0]` at `009308DE` | `[ctx+2*slot+7080]` |
+| `00090C10` CN-G | C0 | `0092E0D0` `[rdi+8*rsi+E780]` at `0092E0DE` | `[ctx+2*slot+6200]` |
+
+With a null context the publisher entry cuts return 0, but the leaf (or its inlined copy) reads
+the old ref through the context and the caller then clears the pending word through it.
+
+## Inventory
+
+`tools/census/slot_ref_continuations.py` scans every direct `E8 rel32` call of both publishers
+in the executable segment and decodes forward from each return (window safety: no direct branch
+of the containing IDA function targets a window interior). Output
+[`slot-ref-continuations.tsv`](slot-ref-continuations.tsv): **331** rows, matching the contract
+inventory exactly.
+
+| class | `call` (leaf called) | `inline` (leaf inlined) |
+|---|---:|---:|
+| C3 (`00090520`, 268 calls) | 253 | 15 |
+| C0 (`00090C10`, 63 calls) | 59 | 4 |
+
+Per row: window (bytes), context/slot registers, live replay, null-path replay (register-only
+instructions of the stock "no legacy ref" path, with rip-relative/rel32 fixups), resume, rejoin
+(instruction after the pending-word store) and the pending store. Special shapes covered by the
+generator: the backward rejoin `0196DB02 -> JMP 0196D6FD -> 0196D708`, register work between
+leaf and clear (`062AFA63..062AFA89`, flags carried into `adc` at the rejoin), context reloads
+from the frame (`0134E826`, `062AB5C2`, ...), and inline variants with moves around the old-ref
+test (`02BB4FF3`, `02BB5CDA`, ...).
+
+## Lowering (`installers/prim/attach_ps5_slot_ref_continuations.py`)
+
+* `call` rows: the 5-byte leaf call. `rdi != 0` -> the original call, back after it. `rdi == 0`
+  -> `skylinevice_slot_ref_continuation(image, publisher_return, class, slot=rsi, legacy=rdx)`,
+  `rax = 0` (what the stock leaf leaves), the null-path replays, jump to the rejoin. The leaf and
+  the pending store are not executed.
+* `inline` rows: publisher return through the inlined old-ref load (full register save).
+  Context register nonzero -> original instructions, back after the load. Null -> the same
+  export, then the stock path with `rax = 0` minus its old-ref store, refcount block and pending
+  store (`026003C9` legacy retirement never runs from the null arm).
+* Leaf entry cuts `009308D0` / `0092E0D0` (`push rbp; mov rbp,rsp; push r15`): live context
+  replays the stock leaf (release, counts, rollover). Null context ->
+  `skylinevice_slot_ref_leaf_null(image, class, slot, legacy, return)`: only an unlowered caller
+  can get here; the owner stops by name (the caller would store through the null context next)
+  except at an individually proved standalone release (`STANDALONE_RELEASES`, none proved), where
+  the native equivalent is a no-op that keeps any replacement binding the caller installed.
+* Installed after every other installer; a window already changed upstream would be skipped and
+  reported. In the armed stage **none** is (333 windows: 331 continuations + 2 leaf entries).
+  Runtime exclusion by upstream replacement: 111 of the C3 rows are `unreached-native-job` in the
+  [routing census](contracts/transient-constants-routing.md) (their job bodies are skipped); the
+  hair region `0249A05D` replaces the stock path around `0249A356`. Their windows are lowered but
+  not executed.
+
+## Receipts and finalize (`prim/startup_slot_ref_release.rs`)
+
+Each null-context publication records a host-only `SlotRefReceipt` on the thread: `{scope
+(producer invocation, recording, owner worker, image), bind owner (registry tables key + route,
+or the running job's ArenaBindTables), domain, class, slot, publication (generation or cleared),
+expected publisher return}`. The continuation consumes the receipt that matches class, slot,
+site and the current scope, and applies `sv_prim::bind_tables::finalize_slot_ref` on exactly that
+owner:
+
+* pending CPU metadata only; the new binding survives (the slot swap of the publication already
+  dropped the previous binding's lease; recorded work keeps its own clones);
+* a `Bound::PendingCpu` binding (current CN-A null path) is kept: its pending length is how the
+  consumer reads the CPU bytes (contract: migrate to the owned ring first, t_2055c4e1);
+* job-services receipts are queued as a deferred job op after the publication (FIFO);
+* no receipt, a foreign one (other invocation/site/class/slot) or retired tables: nothing is
+  mutated (logged once per site); never a search over or broadcast to other banks;
+* a nonzero legacy ref with a null context is unowned: named stop.
+
+Publishers wired here: CN-A null arm (`startup_transient_constants.rs`, compute-item tables,
+`publisher_return = None` until t_2055c4e1 forwards the return VA), CN-G
+(`startup_boundary_constant_upload.rs`): the entry thunk now forwards the guest return address as
+the seventh argument; callers inside decal hit detection `03180380` (`03182B50` and its five
+siblings) publish into the decal compute item's scoped tables
+(`startup_compute_item::publish_typed_view`: owned copy in the item record, C0 CPU buffer view,
+`Route::ComputeOnly`) instead of the hardcoded graphics job route; other callers keep the job
+route, now with a receipt.
+
+## Verification (GPU-free)
+
+```sh
+unset PYTHONPATH PYTHONHOME
+py -3.12 -B -I tools/census/slot_ref_continuations.py                       # regenerates the TSV
+py -3.12 -B tools/title-startup/tests/prim/test_ps5_slot_ref_continuations.py
+py -3.12 -B tools/title-startup/tests/frame/test_ps5_boundary_constants.py
+py -3.12 -B tools/title-startup/installers/abi/attach_ps5_arena.py D:/SkylineVice/target/ps5-boot-current/retail.exe <out> --arm-c11-aliases --arm-p2-c11-cont
+py -3.12 -B -P tools/boot/stage_audit.py <out> t_38861195 armed
+```
+
+The Unicorn test runs all 331 windows from the window start **through the caller's rejoin**:
+stock reference (original code, live context), live arm (registers and non-stack writes equal
+the reference), null arm (null page unmapped: any context access faults; export arguments and
+16-byte alignment; callee-saved and replay-written registers equal the reference, flags where
+the path sets them). Named windows: decal `03182B5E`, mixed C3 `002EC63A`, inline C0
+`02600392`, inline C3 `0249A356`, backward rejoin `0196DB02`, flags `062AFA63`. Mutations
+(pending store kept in the null arm, replays dropped) fail it. Leaf entries: live stock store,
+null status 1 returns `rax = 0`, status 2 is the UD2.
+
+Rust unit tests (director runs): `sv-prim bind_tables::tests::slot_ref_finalize_*`,
+`skylinevice-arena-host startup_slot_ref_release::tests`, `startup_compute_item::tests::typed_view_*`,
+`startup_boundary_constant_upload::tests`, `startup_transient_constants::tests`.

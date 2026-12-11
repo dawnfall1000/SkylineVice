@@ -102,9 +102,14 @@ pub struct ItemState {
     user_valid: u16,
     /// Shared with dispatch snapshots and checkpoints; the bind tables hold their addresses.
     constants: Vec<Arc<PendingConstant>>,
+
     /// The recording that was active at the first mutation of the logical item sequence
     /// (t_9035cb1c, finding 2). `Some(None)` = mutated with no active native recording.
     frame: Option<Option<FrameGeneration>>,
+
+    /// Class-0 buffer payloads (CN-G `00090C10` for a compute consumer), same ownership.
+    buffers: Vec<Arc<PendingConstant>>,
+
 }
 
 /// What one dispatch consumes: an owned snapshot of the sticky state (the record keeps it).
@@ -115,6 +120,8 @@ pub struct DispatchItem {
     user_valid: u16,
     /// Kept alive while the dispatch resolves the slots that point at them.
     pub constants: Vec<Arc<PendingConstant>>,
+    /// Class-0 buffer payloads the dispatch's slots point at.
+    pub buffers: Vec<Arc<PendingConstant>>,
 }
 
 impl DispatchItem {
@@ -190,6 +197,35 @@ impl ComputeItemRecord {
         Ok((ptr, padded as u16))
     }
 
+    /// Owned copy of a class-0 buffer payload for semantic `id` (CN-G `00090C10` routed to a
+    /// compute consumer), replacing an earlier one of the same id; a dispatch snapshot that holds
+    /// the earlier copy keeps it alive. Returns the copy's address (not padded: the view's byte
+    /// count is the caller's).
+    pub fn publish_buffer(&mut self, id: u16, payload: &[u8]) -> Result<usize> {
+        ensure!(!payload.is_empty(), "empty buffer payload");
+        ensure!(payload.len() <= u32::MAX as usize, "buffer payload of {} bytes exceeds 4 GiB", payload.len());
+        let bytes: Box<[u8]> = payload.into();
+        let ptr = bytes.as_ptr() as usize;
+        let buffer = Arc::new(PendingConstant { id, bytes, len: payload.len() });
+        match self.state.buffers.iter_mut().find(|c| c.id == id) {
+            Some(old) => *old = buffer,
+            None => self.state.buffers.push(buffer),
+        }
+        Ok(ptr)
+    }
+
+    /// `00090C10` with `bytes == 0`: the class-0 id no longer has a payload.
+    pub fn unpublish_buffer(&mut self, id: u16) -> bool {
+        let before = self.state.buffers.len();
+        self.state.buffers.retain(|c| c.id != id);
+        before != self.state.buffers.len()
+    }
+
+    /// Current class-0 buffer copy of `id`: (address, length).
+    pub fn buffer(&self, id: u16) -> Option<(usize, usize)> {
+        self.state.buffers.iter().find(|c| c.id == id).map(|c| (c.bytes.as_ptr() as usize, c.len))
+    }
+
     /// Stock unpublish arm (`bytes == 0`): the id no longer has a payload.
     pub fn unpublish_constant(&mut self, id: u16) -> bool {
         let before = self.state.constants.len();
@@ -203,7 +239,7 @@ impl ComputeItemRecord {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.state.selected.is_none() && self.state.user_valid == 0 && self.state.constants.is_empty()
+        self.state.selected.is_none() && self.state.user_valid == 0 && self.state.constants.is_empty() && self.state.buffers.is_empty()
     }
 
     /// Key the logical item sequence to the recording active at its first mutation
@@ -231,6 +267,7 @@ impl ComputeItemRecord {
             user: self.state.user,
             user_valid: self.state.user_valid,
             constants: self.state.constants.clone(),
+            buffers: self.state.buffers.clone(),
         }
     }
 }
