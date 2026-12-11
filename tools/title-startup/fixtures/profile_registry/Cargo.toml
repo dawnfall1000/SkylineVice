@@ -1,0 +1,11 @@
+[package]
+name = "native-world-profiles-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Isolated from the host workspace and its SDL/Vulkan build/test dependencies.
+[workspace]
+
+[lib]
+path = "../../../../crates/skylinevice-arena-host/src/sched/native_world_profiles.rs"
