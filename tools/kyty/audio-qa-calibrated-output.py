@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 MODES = ['control', 'full', 'master-quarter', 'port-asymmetric', 'mute']
@@ -86,7 +87,7 @@ def main():
         return dict(endpoint=device.FriendlyName, endpoint_id=device.id, db=volume.GetMasterVolumeLevel(),
                     scalar=volume.GetMasterVolumeLevelScalar(), mute=volume.GetMute())
     before = state()
-    report = dict(source_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+    report: dict[str, Any] = dict(source_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                   tracked_status=subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True),
                   binary_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest(), before=before,
                   title_certified=False, physical_speaker_audibility_certified=False, tests={}, status='FAIL')
