@@ -240,7 +240,6 @@ pub struct SceneTargetBatch {
 }
 
 pub struct SceneAttachment {
-    depth_aliases: Option<[OwnedImageView; 4]>,
     primary: ScenePrimary,
 }
 
@@ -335,7 +334,7 @@ impl SceneAttachment {
             clear,
         };
         let primary = unsafe { OwnedAttachment::create(instance, physical, device, spec) }?;
-        Ok(Self { depth_aliases: None, primary: ScenePrimary::Owned(primary) })
+        Ok(Self { primary: ScenePrimary::Owned(primary) })
     }
 
     /// Two stock B2–B5 factory outputs. The clear is pass metadata and
@@ -378,10 +377,7 @@ impl SceneAttachment {
                 instance, physical, device, spec, attachment_use,
             )
         }?;
-        Ok(Self {
-            depth_aliases: None,
-            primary: ScenePrimary::Owned(primary),
-        })
+        Ok(Self { primary: ScenePrimary::Owned(primary) })
     }
 
     pub unsafe fn create_transient_sampled_view(&self) -> Result<TransientSampledView> {
@@ -400,7 +396,7 @@ impl SceneAttachment {
     ) -> Result<Self> {
         let spec = Self::spec(desc)?;
         let primary = unsafe { OwnedAttachment::create(instance, physical, device, spec) }?;
-        Ok(Self { depth_aliases: None, primary: ScenePrimary::Owned(primary) })
+        Ok(Self { primary: ScenePrimary::Owned(primary) })
     }
 
     /// The native attachment contract of a scene-tail producer description.
@@ -490,7 +486,7 @@ impl SceneAttachment {
 
     /// r84: a scene attachment over the native image of a stock engine record.
     pub fn from_record(record: RecordSceneAttachment) -> Self {
-        Self { depth_aliases: None, primary: ScenePrimary::Record(record) }
+        Self { primary: ScenePrimary::Record(record) }
     }
 
     pub fn is_engine_record(&self) -> bool {
@@ -525,36 +521,6 @@ impl SceneAttachment {
                 owned.view
             ),
         }
-    }
-
-    /// All four aliases share the live reconstruction depth backing. The
-    /// final three views have read-only masks for both planes, depth only and
-    /// stencil only, respectively. Their pass bindings apply those masks.
-    /// Addresses of already created depth aliases, without exclusive access.
-    pub fn published_depth_aliases(&self) -> Option<[usize; 4]> {
-        self.depth_aliases.as_ref().map(|views| {
-            std::array::from_fn(|index| std::ptr::from_ref(&views[index].view).addr())
-        })
-    }
-
-    pub fn depth_aliases(&mut self, previous: [usize; 4]) -> Result<[usize; 4]> {
-        let addresses = |views: &[OwnedImageView; 4]| {
-            std::array::from_fn(|index| std::ptr::from_ref(&views[index].view).addr())
-        };
-        if let Some(views) = self.depth_aliases.as_ref() {
-            let current = addresses(views);
-            ensure!(previous == current, "foreign scene depth alias publication");
-            return Ok(current);
-        }
-        let primary = self.owned()?;
-        ensure!(previous == [0; 4] && primary.spec.format == vk::Format::D32_SFLOAT,
-            "unexpected scene depth alias backing or publication");
-        let depth = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
-        // The views have identical ranges. The console options govern access
-        // at binding time and do not change the Vulkan image-view layout.
-        let view = |usage| unsafe { OwnedImageView::create(primary, usage) };
-        let views = [view(vk::ImageUsageFlags::SAMPLED)?, view(depth)?, view(depth)?, view(depth)?];
-        Ok(addresses(self.depth_aliases.insert(views)))
     }
 }
 
@@ -1365,7 +1331,5 @@ mod r84_record_scene_tests {
         assert_eq!(scene.image_usage(), spec.usage);
         // Native-only views (transient sampled/storage, depth aliases) need an owned image.
         assert!(unsafe { scene.create_transient_sampled_view() }.is_err());
-        assert!(scene.depth_aliases([0; 4]).is_err());
-        assert!(scene.published_depth_aliases().is_none());
     }
 }

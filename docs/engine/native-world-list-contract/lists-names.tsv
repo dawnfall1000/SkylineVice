@@ -1,0 +1,11 @@
+va	name	kind	comment
+011FD3C0	RunWorldListJob69	function	Proposed role alias; preserve meaningful existing canonical name. consume phase list +280; pseudoc/01/011FD3C0.c; lists.md; profile-writers.md
+01200FF0	RunWorldListJob70	function	Proposed role alias; preserve meaningful existing canonical name. consume phase list +320; pseudoc/01/01200FF0.c; lists.md; profile-writers.md
+011FC350	RunWorldListJob71	function	Proposed role alias; preserve meaningful existing canonical name. consume phase list +360; pseudoc/01/011FC350.c; lists.md; profile-writers.md
+000AF2A0	RunFilteredProxyDrawList	function	Proposed role alias; preserve meaningful existing canonical name. mask/filter/LOD/batch/ordered proxy traversal; pseudoc/00/000AF2A0.c:680-855; E1; lists.md
+0648E750	SelectBatchKeyScissor	function	Proposed role alias; preserve meaningful existing canonical name. batch bit3 scissor transition; pseudoc/06/0648E750.c:54-112; ELF0648E760-0648E896
+064245E0	SetPendingScissorAndDirty	function	Proposed role alias; preserve meaningful existing canonical name. update pending scissor; pseudoc/06/064245E0.c:13-35
+011FE0F0	BeginLaneVisibilityPhaseTwo	function	Proposed role alias; preserve meaningful existing canonical name. bind lane visibility resources and ordinal/mode; pseudoc/01/011FE0F0.c:37-69
+011FEB10	PrepareCpuLightSamplerRows	function	Proposed role alias; preserve meaningful existing canonical name. CPU distance/light selection and row publication; pseudoc/01/011FEB10.c:67-216; 00E414F0.c
+00E414F0	SelectCpuShadowSamplerIndex	function	Proposed role alias; preserve meaningful existing canonical name. CPU cache/light compatibility selection; pseudoc/00/00E414F0.c:29-275
+011FC9A0	DeclareConditionalPhaseSampledInputs	function	Proposed role alias; preserve meaningful existing canonical name. conditional three-resource read declaration; pseudoc/01/011FC9A0.c:24-58

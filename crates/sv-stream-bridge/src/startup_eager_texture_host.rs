@@ -43,6 +43,7 @@ impl EagerTextureHost for RendererEagerHost {
             image: texture.image(),
             view: texture.sampled_view(),
             owner: texture,
+            device: device.clone(),
         })
     }
 }

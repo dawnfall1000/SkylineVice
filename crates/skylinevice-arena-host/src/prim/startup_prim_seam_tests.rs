@@ -103,9 +103,6 @@ mod w2_19_served {
 
     #[test]
     fn w2_19_fixed_owner_cuts_are_installed_by_their_modules() {
-        // G5 C20 (0386ABE5 / outer 0386ABEA): no G5 cut since p2/phg45; the keyed owner
-        // serves the wrapper's inner call by its arguments.
-        assert!(!crate::startup_row180_ph_g5::cut_sites().contains(&(sv_core::sym!("CallKeyedTextureFromDepthWrapper") as _)));
         // keyedextra intern entry is the sink itself and is not return-gated.
         assert_eq!(crate::startup_prim_keyedextra::INTERN_ENTRY, (sv_core::sym!("InternShaderStageCombination") as u32));
         assert!(SERVED

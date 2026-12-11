@@ -65,7 +65,6 @@ use crate::startup_reader_draws::{
 #[cfg(test)]
 use crate::startup_regular_pass::AttachmentAccess;
 use crate::startup_sv_pixel_binding::binder::{self, BindPlan, FixedGraphics, PassUserData, SvRoute};
-use crate::startup_title_memory::regular_frame_admitted;
 use crate::startup_ui_draw::ui_rectangles;
 use crate::vk_buffers::OwnedBuffer;
 use crate::vk_device::with_startup_device;
@@ -303,7 +302,7 @@ unsafe fn record_state(image: *const u8, tls: *const u8) -> Result<u32> {
         "051D8DF5 reached the native arm with a live legacy context");
     // 051D8E30..051D8FC1 call through this hook between the stores; the cut skips them.
     ensure!(qword(va!("ThirdFinishWeakCell")) == 0, "renderer draw hook 0A3E9CC0 is armed");
-    ensure!(unsafe { regular_frame_admitted(image) }, "051D8D30 state outside the admitted regular frame");
+    ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }, "051D8D30 state outside the admitted regular frame");
     let state = UiVideoState {
         frame: active_frame()?,
         raster: byte(va!("StartupRasterPreset2StateId")),
@@ -663,7 +662,7 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
             "06E3A5AC (06E38DB0 script quad over 0BF189D8/0BF189C8) is not served: its caller state lives in the absent context"
         ),
     }
-    ensure!(unsafe { regular_frame_admitted(image) }, "081A8A40 outside the admitted regular frame");
+    ensure!(unsafe { crate::startup_frame_admission::output_frame_admitted(image) }, "081A8A40 outside the admitted regular frame");
     ensure!(qword(va!("ThirdFinishWeakCell")) == 0, "renderer draw hook 0A3E9CC0 is armed");
 
     // 051D9200 provenance: the active camera is the caller's stack camera,

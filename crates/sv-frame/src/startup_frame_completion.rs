@@ -91,6 +91,14 @@ pub struct GpuStamp {
 pub(crate) struct CompletionLedger {
     lanes: [Lane; LANES],
     gpu: Option<LedgerGpu>,
+    /// S1 LP 1.3.3: owners whose last lane completed. Their `Drop` (Vulkan
+    /// destruction, tracker forget) runs after the ledger lock is released
+    /// (`with_ledger`), never under it: a `Drop` that re-enters the ledger
+    /// would deadlock on the non-reentrant mutex.
+    graveyard: crate::lifetime::Graveyard,
+    /// Test-only host timeline values per lane (no Vulkan device).
+    #[cfg(test)]
+    fake_signal: [u64; LANES],
 }
 
 impl Default for CompletionLedger {
@@ -98,6 +106,9 @@ impl Default for CompletionLedger {
         Self {
             lanes: std::array::from_fn(|_| Lane::default()),
             gpu: None,
+            graveyard: Default::default(),
+            #[cfg(test)]
+            fake_signal: [0; LANES],
         }
     }
 }
@@ -240,6 +251,14 @@ impl CompletionLedger {
     }
 
     pub fn refresh(&mut self) -> Result<()> {
+        #[cfg(test)]
+        if self.gpu.is_none() {
+            for (lane, state) in self.lanes.iter_mut().enumerate() {
+                while state.gpu.front().is_some_and(|c| *c <= self.fake_signal[lane]) {
+                    state.gpu.pop_front();
+                }
+            }
+        }
         if let Some(gpu) = self.gpu.as_ref() {
             for (lane, state) in self.lanes.iter_mut().enumerate() {
                 if state.gpu.is_empty() {
@@ -254,9 +273,32 @@ impl CompletionLedger {
         }
         for state in &mut self.lanes {
             let done = state.completed();
-            state.retained.retain(|(counter, _)| *counter > done);
+            let mut index = 0;
+            while index < state.retained.len() {
+                if state.retained[index].0 <= done {
+                    let (_, owner) = state.retained.swap_remove(index);
+                    self.graveyard.push(owner);
+                } else {
+                    index += 1;
+                }
+            }
         }
         Ok(())
+    }
+
+    /// Owners released by `refresh`/`retain`, to drop once the ledger lock is released.
+    pub(crate) fn take_graveyard(&mut self) -> crate::lifetime::Graveyard {
+        self.graveyard.take()
+    }
+
+    /// Test fake: a GPU-backed stamp signalled by [`Self::fake_signal`].
+    #[cfg(test)]
+    pub(crate) fn issue_fake(&mut self, lane: usize) -> u64 {
+        let state = self.lane(lane).expect("lane");
+        let counter = state.issued + 1;
+        state.issued = counter;
+        state.gpu.push_back(counter);
+        join(lane, counter)
     }
 
     /// None: not a stamp this ledger issued (unknown producer).
@@ -287,7 +329,10 @@ impl CompletionLedger {
         let complete = self
             .is_complete(stamp)?
             .context("retain on unknown stamp")?;
-        if !complete {
+        if complete {
+            // Already complete: release after the lock, like an expired retention.
+            self.graveyard.push(owner);
+        } else {
             let (lane, counter) = split(stamp);
             self.lanes[lane].retained.push((counter, owner));
         }
@@ -297,12 +342,74 @@ impl CompletionLedger {
 
 static LEDGER: Mutex<Option<CompletionLedger>> = Mutex::new(None);
 
-fn ledger() -> MutexGuard<'static, Option<CompletionLedger>> {
-    LEDGER.lock().unwrap_or_else(|e| e.into_inner())
+thread_local! {
+    static LEDGER_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The process ledger lock, marking this thread as its holder while alive.
+struct LedgerGuard {
+    guard: MutexGuard<'static, Option<CompletionLedger>>,
+}
+
+impl LedgerGuard {
+    /// Release the lock, then drop the owners collected under it.
+    fn release(mut self) {
+        let dead = self.guard.as_mut().map(CompletionLedger::take_graveyard);
+        drop(self);
+        if let Some(dead) = dead {
+            dead.bury();
+        }
+    }
+}
+
+impl std::ops::Deref for LedgerGuard {
+    type Target = Option<CompletionLedger>;
+    fn deref(&self) -> &Self::Target {
+        &self.guard
+    }
+}
+
+impl std::ops::DerefMut for LedgerGuard {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.guard
+    }
+}
+
+impl Drop for LedgerGuard {
+    fn drop(&mut self) {
+        LEDGER_HELD.with(|h| h.set(false));
+    }
+}
+
+fn ledger() -> LedgerGuard {
+    let guard = LEDGER.lock().unwrap_or_else(|e| e.into_inner());
+    LEDGER_HELD.with(|h| h.set(true));
+    LedgerGuard { guard }
+}
+
+/// True when this thread does not hold the process ledger lock (S1 LP 1.3.3:
+/// lease `Drop` must observe this).
+pub fn ledger_lock_free() -> bool {
+    !LEDGER_HELD.with(std::cell::Cell::get)
 }
 
 pub(crate) fn with_ledger<T>(work: impl FnOnce(&mut CompletionLedger) -> Result<T>) -> Result<T> {
-    work(ledger().get_or_insert_with(CompletionLedger::default))
+    let mut guard = ledger();
+    let result = work(guard.get_or_insert_with(CompletionLedger::default));
+    guard.release();
+    result
+}
+
+/// Keep `owner` alive until `stamp` completes on its lane (S1 LP 1.3.2). A
+/// resource used on several lanes is retained once per lane stamp.
+pub fn retain_until(stamp: u64, owner: Arc<dyn Send + Sync>) -> Result<()> {
+    with_ledger(|ledger| ledger.retain(stamp, owner))
+}
+
+/// Poll completion and release every owner whose last lane completed
+/// (frame end, `pump_labels`). Drops run after the ledger lock is released.
+pub fn refresh_completion() -> Result<()> {
+    with_ledger(|ledger| ledger.refresh())
 }
 
 /// Observe engine completion without exposing the ledger or accepting a callback.
@@ -404,23 +511,31 @@ pub unsafe fn frame_completion_wait(
             let (gate, device) = {
                 let mut guard = ledger();
                 let ledger = guard.get_or_insert_with(CompletionLedger::default);
-                match ledger.is_complete(stamp)? {
-                    None => bail!("stamp {stamp:#x} was not issued by a native producer"),
-                    Some(true) => {
-                        unsafe { out.write(ledger.completion_delta(stamp)) };
-                        return Ok(1);
+                let step = (|| -> Result<Option<((vk::Semaphore, u64), ash::Device)>> {
+                    match ledger.is_complete(stamp)? {
+                        None => bail!("stamp {stamp:#x} was not issued by a native producer"),
+                        Some(true) => {
+                            unsafe { out.write(ledger.completion_delta(stamp)) };
+                            Ok(None)
+                        }
+                        Some(false) => Ok(Some((
+                            ledger
+                                .gate(stamp)
+                                .context("pending stamp without GPU gate")?,
+                            ledger
+                                .gpu
+                                .as_ref()
+                                .context("missing timelines")?
+                                .device
+                                .clone(),
+                        ))),
                     }
-                    Some(false) => (
-                        ledger
-                            .gate(stamp)
-                            .context("pending stamp without GPU gate")?,
-                        ledger
-                            .gpu
-                            .as_ref()
-                            .context("missing timelines")?
-                            .device
-                            .clone(),
-                    ),
+                })();
+                // Released owners drop after the lock (S1 LP 1.3.3).
+                guard.release();
+                match step? {
+                    None => return Ok(1),
+                    Some(next) => next,
                 }
             };
             // Wait outside the lock so native submitters can make progress.
@@ -724,6 +839,7 @@ mod tests {
     /// last use, and the blocking reader export.
     #[test]
     fn vulkan_timeline_ledger() -> Result<()> {
+        let _serial = tests_support::serial();
         use ash::Entry;
         let entry = unsafe { Entry::load()? };
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
@@ -846,12 +962,77 @@ mod tests {
         result
     }
 
-    fn ledger_slot() -> MutexGuard<'static, Option<CompletionLedger>> {
+    fn ledger_slot() -> LedgerGuard {
         ledger()
     }
 
     #[test]
+    fn cp1_stamp_issue_publish_and_lane_limit() {
+        let mut ledger = CompletionLedger::default();
+        // issue_empty completes at once.
+        let empty = ledger.issue_empty(5, 1).unwrap();
+        assert_eq!(ledger.is_complete(empty).unwrap(), Some(true));
+        // A GPU stamp is pending until its (fake) timeline value is signalled.
+        let gpu = ledger.issue_fake(5);
+        assert_eq!(ledger.is_complete(gpu).unwrap(), Some(false));
+        let trailing = ledger.issue_empty(5, 3).unwrap();
+        assert_eq!(ledger.is_complete(trailing).unwrap(), Some(false), "empty stamps complete in lane order");
+        ledger.fake_signal[5] = 2;
+        assert_eq!(ledger.is_complete(gpu).unwrap(), Some(true));
+        assert_eq!(ledger.is_complete(trailing).unwrap(), Some(true));
+        // Lanes >= 13 have no E3BED00 slot: refused before any write.
+        for lane in [PUBLISHED_LANES, LANES - 1] {
+            assert!(unsafe { publish_last_stamp(std::ptr::null_mut(), join(lane, 1)) }.is_err());
+        }
+        // Lanes >= 16 are refused by the producers.
+        assert!(ledger.issue_empty(LANES, 1).is_err());
+    }
+
+    #[test]
+    fn cp2_sub70_and_sub255cc0_equivalents() {
+        let mut ledger = CompletionLedger::default();
+        let first = ledger.issue_fake(2);
+        let second = ledger.issue_fake(2);
+        // sub_70: is-stamp-complete.
+        assert_eq!(ledger.is_complete(first).unwrap(), Some(false));
+        assert_eq!(ledger.is_complete(join(2, 9)).unwrap(), None, "never issued");
+        ledger.fake_signal[2] = 1;
+        assert_eq!(ledger.is_complete(first).unwrap(), Some(true));
+        assert_eq!(ledger.is_complete(second).unwrap(), Some(false));
+        // sub_255CC0 result after completion: label minus stamp.
+        assert_eq!(ledger.completion_delta(first), 0);
+        ledger.fake_signal[2] = 2;
+        ledger.refresh().unwrap();
+        assert_eq!(ledger.completion_delta(first), 1);
+        assert_eq!(ledger.completion_delta(second), 0);
+        assert_eq!(ledger.gate(second), None, "no GPU half installed: no Vulkan gate");
+    }
+
+    #[test]
+    fn retained_owners_leave_through_the_graveyard() {
+        let mut ledger = CompletionLedger::default();
+        let stamp = ledger.issue_fake(7);
+        let owner: Arc<dyn Send + Sync> = Arc::new(1u8);
+        let weak = Arc::downgrade(&owner);
+        ledger.retain(stamp, owner).unwrap();
+        ledger.fake_signal[7] = 1;
+        ledger.refresh().unwrap();
+        assert!(weak.upgrade().is_some(), "dropped only when the graveyard is buried");
+        ledger.take_graveyard().bury();
+        assert!(weak.upgrade().is_none());
+        // Retain on a completed stamp also defers its drop.
+        let done = ledger.issue_empty(7, 2).unwrap();
+        let owner: Arc<dyn Send + Sync> = Arc::new(2u8);
+        let weak = Arc::downgrade(&owner);
+        ledger.retain(done, owner).unwrap();
+        assert!(weak.upgrade().is_some());
+        ledger.take_graveyard().bury();
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
     fn exports_stock_and_native() {
+        let _process = tests_support::serial();
         let _serial = ledger_slot(); // keep other tests off the process ledger
         drop(_serial);
         let mut image = vec![0u8; label_base_rva() + 8];
@@ -893,5 +1074,66 @@ mod tests {
             );
             assert_eq!(out, 0);
         }
+    }
+}
+
+/// Test fakes shared with `lifetime` tests (no Vulkan device).
+#[cfg(test)]
+pub(crate) mod tests_support {
+    use super::*;
+
+    static SERIAL: Mutex<()> = Mutex::new(());
+
+    /// Serialises tests that use the process ledger.
+    pub(crate) fn serial() -> MutexGuard<'static, ()> {
+        SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A private ledger with a host-driven fake timeline.
+    #[derive(Default)]
+    pub(crate) struct FakeLedger(CompletionLedger);
+
+    impl FakeLedger {
+        pub(crate) fn issue_pending(&mut self, lane: usize) -> u64 {
+            self.0.issue_fake(lane)
+        }
+        pub(crate) fn issue_empty(&mut self, lane: usize) -> u64 {
+            let next = self.0.lanes[lane].issued + 1;
+            self.0.issue_empty(lane, next).unwrap()
+        }
+        pub(crate) fn complete(&mut self, lane: usize, stamp: u64) {
+            let (_, counter) = split(stamp);
+            self.0.fake_signal[lane] = self.0.fake_signal[lane].max(counter);
+        }
+        pub(crate) fn refresh(&mut self) {
+            self.0.refresh().unwrap();
+            self.0.take_graveyard().bury();
+        }
+    }
+
+    pub(crate) fn retain_on(ledger: &mut FakeLedger, stamp: u64, owner: Arc<dyn Send + Sync>) {
+        ledger.0.retain(stamp, owner).unwrap();
+        ledger.0.take_graveyard().bury();
+    }
+
+    pub(crate) fn process_issue_pending(lane: usize) -> u64 {
+        with_ledger(|l| Ok(l.issue_fake(lane))).unwrap()
+    }
+
+    pub(crate) fn process_retain(stamp: u64, owner: Arc<dyn Send + Sync>) {
+        retain_until(stamp, owner).unwrap();
+    }
+
+    pub(crate) fn process_complete(lane: usize, stamp: u64) {
+        let (_, counter) = split(stamp);
+        with_ledger(|l| {
+            l.fake_signal[lane] = l.fake_signal[lane].max(counter);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    pub(crate) fn process_refresh() {
+        refresh_completion().unwrap();
     }
 }

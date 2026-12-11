@@ -108,6 +108,7 @@ const READS_DST: &[&str] = &[
 /// VOP3-only (opcode >= 0x140 outside the VOP1 range) forms with two sources.
 const VOP3_TWO: &[&str] = &[
     "v_readlane_b32",
+    crate::wave::reduce::NAME,
     "v_writelane_b32",
     "v_ldexp_f32",
     "v_bfm_b32",
@@ -174,7 +175,18 @@ fn narrow_result(n: &str) -> bool {
     if PACK_FULL_WRITE.contains(&n) {
         return false;
     }
-    n.ends_with("16") || n.contains("_pk") || n.contains("mix") || n.contains("pack")
+    // r388 follow-up 7: by the DESTINATION type. RDNA2 two-type names are `v_<op>_<dst>_<src>` (`v_cvt_f32_f16` writes
+    // a full f32; `v_cvt_f16_f32` an f16): the first of the trailing type tokens is the destination.
+    dst_type(n).is_some_and(|t| t.ends_with("16")) || n.contains("_pk") || n.contains("mix") || n.contains("pack")
+}
+
+/// Destination type token of a VALU name: the first of its trailing type tokens (`f16`, `u32`, `b64`, ...).
+pub(crate) fn dst_type(n: &str) -> Option<&str> {
+    const TYPES: &[&str] =
+        &["f16", "i16", "u16", "b16", "f32", "i32", "u32", "b32", "f64", "i64", "u64", "b64", "i8", "u8", "b8", "i4", "u4"];
+    let toks: Vec<&str> = n.split('_').collect();
+    let trailing = toks.iter().rev().take_while(|t| TYPES.contains(t)).count();
+    (trailing > 0).then(|| toks[toks.len() - trailing])
 }
 
 /// VOP2/VOP3 packing conversions with a full-dword result (see [`narrow_result`]).
@@ -417,7 +429,7 @@ pub fn access(i: &Inst) -> Option<Access> {
                 } else {
                     a.sw(vdst, 2);
                 }
-            } else if matches!(n, "v_readlane_b32" | "v_readfirstlane_b32") {
+            } else if matches!(n, "v_readlane_b32" | "v_readfirstlane_b32" | crate::wave::reduce::NAME) {
                 a.sw(vdst, 1);
             } else {
                 if i.enc == Enc::VOP3 && VOP3B_SDST.contains(&n) {
@@ -784,5 +796,33 @@ mod tests {
         // s_load_dwordx8 s[0:7], s[10:11], 0x0
         let a = access(&one(&[0xf40c_0005, 0xfa00_0000])).unwrap();
         assert!(a.reads_s(10) && a.reads_s(11) && (0..8).all(|r| a.writes_s(r)) && !a.writes_s(8));
+    }
+
+    /// r388 follow-up 7: `narrow_result` classifies by the destination type (first trailing type token).
+    #[test]
+    fn narrow_result_follows_the_destination_type() {
+        // full-dword results of 16-bit-source / mixed-type names (were narrow by their source suffix)
+        for n in ["v_cvt_f32_f16", "v_cvt_i32_i16", "v_cvt_u32_u16", "v_mad_u32_u16", "v_mad_i32_i16", "v_dot2_f32_f16",
+            "v_dot2_i32_i16", "v_dot2_u32_u16", "v_mul_u32_u24", "v_cvt_f32_u32", "v_add_f32"]
+        {
+            assert!(!narrow_result(n), "{n}");
+        }
+        // 16-bit destinations stay narrow, incl. the f32-source conversion
+        for n in ["v_cvt_f16_f32", "v_cvt_u16_f16", "v_add_f16", "v_add_nc_u16", "v_lshrrev_b16", "v_fma_f16", "v_sqrt_f16",
+            "v_cvt_f16_u16", "v_med3_f16"]
+        {
+            assert!(narrow_result(n), "{n}");
+        }
+        // unchanged rules: full-dword packing conversions; packed / mix forms
+        for n in PACK_FULL_WRITE {
+            assert!(!narrow_result(n), "{n}");
+        }
+        for n in ["v_pk_add_f16", "v_pk_mul_lo_u16", "v_mad_mixlo_f16", "v_mad_mixhi_f16", "v_pack_b32_f16"] {
+            assert!(narrow_result(n), "{n}");
+        }
+        assert_eq!(dst_type("v_cvt_f32_f16"), Some("f32"));
+        assert_eq!(dst_type("v_cvt_f16_f32"), Some("f16"));
+        assert_eq!(dst_type("v_readlane_b32"), Some("b32"));
+        assert_eq!(dst_type("v_nop"), None);
     }
 }

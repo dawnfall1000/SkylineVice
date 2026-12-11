@@ -1,0 +1,9 @@
+va	name	kind	comment
+064CF3D0	PickerVisibilityRows_FillWorldHeader	function	Alias only: rawphase2D filler; proxy+60 precedes category filters; preserves existing name.
+064AA440	VisibilityRows_AppendEntityAndRelated	function	Alias only: cursor XADD then entity; conditional+18 recursion; +20 tailonlyESI0; selectedhandle exclusions.
+0472C820	RenderPhaseList_ClearOwnersThenDelete	function	Alias only: clearsD03D868 before deleting list; doesnotclearBED1A50.
+06457710	PickerPhase_DeletingWrapper8FC0	function	Alias only:06457520 body then tail free8FC0; not an empty lifecycle slot.
+0BED1A50	PickerPhase_EarlyConstructorAlias	global	Alias only:published beforectorcompletion; remains stale after teardown until rebuild; lifetime unproved.
+05708C30	EntityKindC_ConstructFinalA1C3AC0	function	Alias only:originalFDE lacksbulkexport;kindC05708D83 finalvptr05708EF6.
+0570EEA0	EntityKindC_ConstructFinalA1C3AC0_Alternate	function	Alias only:kindC0570EFF7 finalvptr0570F155; preserves existing meaningful analyst name.
+06239980	CameraVisibilityUpdate_InvokesPickerCameraHook	function	Alias only:configuredkey0692AC8F;includesvisibilitypublication andenabledpicker+B8; noepochclosure.

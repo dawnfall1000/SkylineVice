@@ -831,7 +831,11 @@ impl Reflection {
                 } else if b.origin.dynamic && matches!(&b.kind, DescKind::StorageImage { .. }) {
                     crate::api::BindingDetail::RuntimeR16UintImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else if b.origin.dynamic && bindless::image_table_path(&b.origin.to_path()) {
-                    crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
+                    let dim = match b.kind {
+                        DescKind::SampledImage { dim, .. } => dim,
+                        _ => ApiDim::D2,
+                    };
+                    crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES, dim }
                 } else if b.origin.dynamic && matches!(b.kind, DescKind::Sampler { .. }) && bindless::sampler_table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeSamplerArray { entry_bytes: bindless::SAMPLER_ENTRY_BYTES }
                 } else {
@@ -923,6 +927,8 @@ struct LoadFacts {
 enum View {
     Default,
     RuntimeTexel,
+    /// r388: a runtime-indexed T# table sampled as a cube (its own binding next to a 2D use of the same table)
+    RuntimeCube,
 }
 
 type Resource = (Origin, View);
@@ -1477,7 +1483,15 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     let r16 = opts.storage_formats.get(&o.key()) == Some(&StorageImageFormat::R16Uint);
                     let index = index_at(site, site.syms[0], &o, 1, img.srsrc).map_err(|why|
                         unsup(&format!("runtime-indexed descriptor {} needs an aligned dominating T# table load: {why}", o.key())))?;
-                    let supported_image_use =
+                    // r388: a runtime-indexed cube sample (tl.bin 0x2f38 `image_sample_lz`, dim 3): explicit LOD, or
+                    // implicit LOD in a pixel stage; no compare/offset/bias/clamp/derivatives/unnormalized coordinates
+                    let cube_sample = img.dim == ImageDim::Cube && !r16 && match img.kind {
+                        ImageKind::Sample(m) => (m.lz || m.lod || input.stage == crate::api::Stage::Pixel)
+                            && !m.compare && !m.offset && !m.bias && !m.clamp
+                            && m.deriv == crate::mem::model::Deriv::None && !m.g16 && !img.unorm,
+                        _ => false,
+                    };
+                    let supported_image_use = cube_sample ||
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -1536,7 +1550,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     e.compare |= mods.is_some_and(|m| m.compare);
                     e.unorm |= img.unorm;
                 }
-                let res = (o, View::Default);
+                let view = if o.dynamic && img.dim == ImageDim::Cube { View::RuntimeCube } else { View::Default };
+                let res = (o, view);
                 site_keys.push((pc, Some(res.clone()), samp_key));
                 let acc = accs.entry(res).or_default();
                 if !acc.is_image {
