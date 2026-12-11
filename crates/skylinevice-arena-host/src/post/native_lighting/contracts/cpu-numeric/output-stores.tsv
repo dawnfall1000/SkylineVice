@@ -1,0 +1,66 @@
+va	offset	width	bytes	operation
+00C90528	1E0	32	c5fc118fe0010000	vmovups ymmword ptr [rdi + 0x1e0], ymm1
+00C90530	1C0	32	c5fc118fc0010000	vmovups ymmword ptr [rdi + 0x1c0], ymm1
+00C90538	1A0	32	c5fc118fa0010000	vmovups ymmword ptr [rdi + 0x1a0], ymm1
+00C90540	180	32	c5fc118f80010000	vmovups ymmword ptr [rdi + 0x180], ymm1
+00C90548	160	32	c5fc118f60010000	vmovups ymmword ptr [rdi + 0x160], ymm1
+00C90550	140	32	c5fc118f40010000	vmovups ymmword ptr [rdi + 0x140], ymm1
+00C90558	120	32	c5fc118f20010000	vmovups ymmword ptr [rdi + 0x120], ymm1
+00C90560	100	32	c5fc118f00010000	vmovups ymmword ptr [rdi + 0x100], ymm1
+00C90568	0E0	32	c5fc118fe0000000	vmovups ymmword ptr [rdi + 0xe0], ymm1
+00C90570	0C0	32	c5fc118fc0000000	vmovups ymmword ptr [rdi + 0xc0], ymm1
+00C90578	0A0	32	c5fc118fa0000000	vmovups ymmword ptr [rdi + 0xa0], ymm1
+00C90580	080	32	c5fc118f80000000	vmovups ymmword ptr [rdi + 0x80], ymm1
+00C90588	060	32	c5fc114f60	vmovups ymmword ptr [rdi + 0x60], ymm1
+00C9058D	040	32	c5fc114f40	vmovups ymmword ptr [rdi + 0x40], ymm1
+00C90592	020	32	c5fc114f20	vmovups ymmword ptr [rdi + 0x20], ymm1
+00C90597	000	32	c5fc110f	vmovups ymmword ptr [rdi], ymm1
+00C90842	000	8	c5f9d613	vmovq qword ptr [rbx], xmm2
+00C90846	008	4	c4e37916530802	vpextrd dword ptr [rbx + 8], xmm2, 2
+00C9085A	00C	4	89530c	mov dword ptr [rbx + 0xc], edx
+00C908CF	090	32	c5fe7f9b90000000	vmovdqu ymmword ptr [rbx + 0x90], ymm3
+00C90F0E	010	4	895310	mov dword ptr [rbx + 0x10], edx
+00C90F9C	014	16	c5fa7f6b14	vmovdqu xmmword ptr [rbx + 0x14], xmm5
+00C90FA1	024	4	895324	mov dword ptr [rbx + 0x24], edx
+00C90FEF	028	8	c5f9d65b28	vmovq qword ptr [rbx + 0x28], xmm3
+00C91135	030	4	894b30	mov dword ptr [rbx + 0x30], ecx
+00C91138	034	4	895334	mov dword ptr [rbx + 0x34], edx
+00C9113B	038	4	c5fa116338	vmovss dword ptr [rbx + 0x38], xmm4
+00C91151	03C	4	44896b3c	mov dword ptr [rbx + 0x3c], r13d
+00C91316	040	4	897340	mov dword ptr [rbx + 0x40], esi
+00C91319	044	8	c5f9d65344	vmovq qword ptr [rbx + 0x44], xmm2
+00C9131E	04C	4	897b4c	mov dword ptr [rbx + 0x4c], edi
+00C913A7	050	4	894b50	mov dword ptr [rbx + 0x50], ecx
+00C913B7	054	4	897354	mov dword ptr [rbx + 0x54], esi
+00C913BA	058	4	c5fa114358	vmovss dword ptr [rbx + 0x58], xmm0
+00C913BF	05C	4	89435c	mov dword ptr [rbx + 0x5c], eax
+00C915C4	060	4	894b60	mov dword ptr [rbx + 0x60], ecx
+00C915C7	064	4	c5fa114364	vmovss dword ptr [rbx + 0x64], xmm0
+00C915CC	068	4	895368	mov dword ptr [rbx + 0x68], edx
+00C915E1	06C	4	89736c	mov dword ptr [rbx + 0x6c], esi
+00C91A78	190	32	c5fc119390010000	vmovups ymmword ptr [rbx + 0x190], ymm2
+00C91A80	1B0	16	c5f8118bb0010000	vmovups xmmword ptr [rbx + 0x1b0], xmm1
+00C91A88	070	4	895370	mov dword ptr [rbx + 0x70], edx
+00C91A8B	074	8	c5f9d64374	vmovq qword ptr [rbx + 0x74], xmm0
+00C91A90	07C	4	894b7c	mov dword ptr [rbx + 0x7c], ecx
+00C91D0F	0B0	32	c5fc119bb0000000	vmovups ymmword ptr [rbx + 0xb0], ymm3
+00C91DAB	0D0	32	c5fc119bd0000000	vmovups ymmword ptr [rbx + 0xd0], ymm3
+00C91F6F	0F0	32	c5fc119bf0000000	vmovups ymmword ptr [rbx + 0xf0], ymm3
+00C92166	080	4	45898880000000	mov dword ptr [r8 + 0x80], r9d
+00C9217A	084	4	4189b084000000	mov dword ptr [r8 + 0x84], esi
+00C921A7	088	4	41899088000000	mov dword ptr [r8 + 0x88], edx
+00C921AE	08C	4	4589a88c000000	mov dword ptr [r8 + 0x8c], r13d
+00C921B5	1F0	16	c4c17a7f80f0010000	vmovdqu xmmword ptr [r8 + 0x1f0], xmm0
+00C92248	1C0	32	c4c17c1180c0010000	vmovups ymmword ptr [r8 + 0x1c0], ymm0
+00C92251	1E0	16	c4c1781190e0010000	vmovups xmmword ptr [r8 + 0x1e0], xmm2
+00C9225A	1F0	8	c4c1781388f0010000	vmovlps qword ptr [r8 + 0x1f0], xmm1
+00C92263	1F8	4	c4c3791788f801000002	vextractps dword ptr [r8 + 0x1f8], xmm1, 2
+00C9226D	1FC	4	418980fc010000	mov dword ptr [r8 + 0x1fc], eax
+00C9238C	110	32	c5fc119b10010000	vmovups ymmword ptr [rbx + 0x110], ymm3
+00C9246D	130	32	c5fc119b30010000	vmovups ymmword ptr [rbx + 0x130], ymm3
+00C92694	150	32	c5fc119b50010000	vmovups ymmword ptr [rbx + 0x150], ymm3
+00C92744	170	32	c5fc119b70010000	vmovups ymmword ptr [rbx + 0x170], ymm3
+00C928E5	030	4	894f30	mov dword ptr [rdi + 0x30], ecx
+00C928EC	034	4	895734	mov dword ptr [rdi + 0x34], edx
+00C928EF	038	4	c5fa116738	vmovss dword ptr [rdi + 0x38], xmm4
+00C928F4	03C	4	44896f3c	mov dword ptr [rdi + 0x3c], r13d
