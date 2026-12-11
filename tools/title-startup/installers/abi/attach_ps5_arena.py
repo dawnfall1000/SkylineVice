@@ -164,6 +164,7 @@ from installers.post.attach_ps5_regular_decoration import EXPORTS as DECORATION_
 from installers.sched.attach_ps5_render_phase_cuts import EXPORTS as RENDER_PHASE_CUTS, install_render_phase_cuts
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.sched.attach_ps5_target_state_cuts import EXPORTS as TARGET_STATE_CUTS, install_target_state_cuts
+from installers.sched.attach_ps5_hair_transfer_cuts import install_hair_transfer_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
 from installers.sched.attach_ps5_terrain_vt_cut import EXPORTS as TERRAIN_VT_CUT, install_terrain_vt_cuts
@@ -4398,6 +4399,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_renderer_context_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     # After UI composite byte checks; its per-site arms retain precedence.
     install_target_state_cuts(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    # bc-hair: 03CF16F0 null-ctx guards (receipt wait stays the native frame-completion reader).
+    install_hair_transfer_cuts(scene_code, scene_code_rva, app_retarget, read_instructions)
     # r420: entry cut of BindRegularFrameRotatingConstants 01140C00 (both callers; null renderer context).
     install_rotating_constants_cut(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r422: entry cuts of the rotating-frame-constant-row family (leaves and three wrappers, every caller).
