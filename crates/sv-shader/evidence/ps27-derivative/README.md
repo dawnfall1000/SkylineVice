@@ -1,6 +1,6 @@
 # PS27 partial-EXEC derivative evidence
 
-**Status: source contract NOT closed; keep the refusal.** No lowering or renderer code changed. Operand lifetimes and launch initialization are recovered, not PS5 texture-unit semantics. The linked source/producer prerequisite `t_0570989b` has now finished at `676dc2f4e9cc359a54f6fe8b18eb61ace13251d8` without closing either semantic route. The resumed audit is `primary-xml-audit.json`; `provenance.json` and the original collector remain historical first-attempt evidence. This task remains incomplete with a **capability blocker**, not a user decision or shader acceptance.
+**Status: source contract NOT closed; keep the refusal.** No lowering or renderer code changed. Operand lifetimes and launch initialization are recovered, not PS5 texture-unit semantics. The linked source/producer prerequisite `t_0570989b` has now finished at `676dc2f4e9cc359a54f6fe8b18eb61ace13251d8` without closing either semantic route. The resumed audit is `primary-xml-audit.json`; `provenance.json` and the original collector remain historical first-attempt evidence. This task remains incomplete; the missing capabilities are now assigned to **three active independent prerequisite routes**, not a user decision or shader acceptance. See `capability-recovery.json` for ownership, dependency IDs and integration gates. The earlier capability-only disposition below records the prior audit, not the current execution plan.
 
 ## Identity and reproduction
 

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "status": "ACTIVE_CAPABILITY_RECOVERY_PREREQUISITES",
+  "shader_acceptance": false,
+  "proof_task": "t_e41483b0",
+  "evidence_checkpoint": "7e9e7b931de5099160537e1f0b61fc58fedc67d0",
+  "source": {
+    "key": "734c34ed9656097d",
+    "sample_pc": "0x1d0",
+    "opcode": "0xa0",
+    "code_sha256": "ee7d61823a0780a126fb44f085dac11a54ab73cd3a8ffdfe5c8eb3c2e667a34c",
+    "header_sha256": "99db6f837a0d06090917e056fc63981c9d6ec538eb2fbeaeb9cd741bfa167d36"
+  },
+  "prerequisites": [
+    {
+      "task_id": "t_94f020a2",
+      "route": "authorized local compiler/driver/tool binary analysis",
+      "directory": "crates/sv-shader/evidence/ps27-local-toolchain",
+      "scope_exclusion": "Public emulator lineage and AMD patent mechanism belong to siblings. No leaked SDK acquisition."
+    },
+    {
+      "task_id": "t_1a8ea4d1",
+      "route": "primary public PS5 compiler/disassembler/emulator implementation provenance",
+      "directory": "crates/sv-shader/evidence/ps27-public-opcode",
+      "scope_exclusion": "Local proprietary tool inventory and AMD patent mechanism belong to siblings. Emulator assumptions are not console observations."
+    },
+    {
+      "task_id": "t_e524a889",
+      "route": "AMD primary texture hardware algorithms and adjustment mechanisms",
+      "directory": "crates/sv-shader/evidence/ps27-texture-semantics",
+      "scope_exclusion": "Compiler binary inventory and emulator provenance belong to siblings. Patent possibilities are not proof of implementation."
+    }
+  ],
+  "common_evidence_schema": {
+    "schema_version": 1,
+    "shader_acceptance": false,
+    "facts": "Array of {id, claim, status: proved|inferred|unknown, evidence: [{source, sha256, span}], applies_to_ps5}",
+    "remaining_gaps": "Explicit unresolved obligations; absence of a gap string is not proof"
+  },
+  "integration_gates": [
+    "Read immutable commits and independently verify evidence source identity, hashes, exact spans and architecture applicability.",
+    "Establish A0 complete address count/order and return layout; never alias OP low7 alone to SAMPLE.",
+    "Establish exact quad lane ordering and derivative endpoint selection, separately from target Vulkan derivative policy.",
+    "Establish inactive VGPR operand consumption and never-written versus parked-lane lifetime rules.",
+    "Establish adjustment enable/disabled dataflow and nonfinite/undefined-gradient behavior for actual S# state.",
+    "Reconcile each proved semantic fact against actual PS27 CFG and componentwise dynamic register ledger.",
+    "Preserve all defined parked-lane subtractions, tap/accumulator masks and source descriptor lifetimes.",
+    "Publish an unconditional source-pinned prescription only when every required fact is proved or a source-proved independence argument removes its dependency.",
+    "Downstream t_005990f5 alone implements shared shader lowering after this proof; prerequisite evidence completion does not authorize implementation."
+  ],
+  "prohibited_shortcuts": [
+    "Duplicate exhausted one-mip producer search without a new closing fact",
+    "Blanket seed-refusal deletion, default-zero seeds or base-UV gradients",
+    "Fixed LOD substitution, config8 suppression or subgroup64-only claims",
+    "Desktop hardware or emulator observations represented as PS5 observations",
+    "Payload/header/SDK redistribution, fabricated GPU results or acceptance inferred from spirv-val"
+  ],
+  "execution_constraints": {
+    "shader_edits": false,
+    "tests": false,
+    "gpu": false,
+    "window": false,
+    "title": false,
+    "shared_caches": false
+  },
+  "resumption": "Each independent prerequisite is a parent of t_e41483b0. Automatic dependency resumption performs actual integration; t_e41483b0 remains a prerequisite of t_005990f5, not a completed proof."
+}
