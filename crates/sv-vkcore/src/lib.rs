@@ -10,6 +10,7 @@ pub mod startup_scene_mips;
 pub mod startup_targets;
 pub mod startup_vk_map_state_keys;
 pub mod vk_buffers;
+pub mod vk_debug;
 pub mod vk_device;
 pub mod vk_formats;
 pub mod vk_memory;

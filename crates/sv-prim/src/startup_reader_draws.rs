@@ -545,7 +545,8 @@ pub fn register_texel_provider(provider: TexelProvider) -> Result<()> {
     Ok(())
 }
 
-fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
+/// Resolve through the existing leased texel-view owner without a guest context.
+pub fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
     let provider = TEXEL_PROVIDER
         .lock()
         .ok()
@@ -662,6 +663,9 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
                     | vk::AccessFlags2::INDEX_READ
                     | vk::AccessFlags2::UNIFORM_READ
                     | vk::AccessFlags2::SHADER_STORAGE_READ
+                    // Storage descriptors may be written by either graphics stage.
+                    // Include WAW visibility as well as read-after-write visibility.
+                    | vk::AccessFlags2::SHADER_STORAGE_WRITE
                     | vk::AccessFlags2::SHADER_SAMPLED_READ,
             );
         unsafe {

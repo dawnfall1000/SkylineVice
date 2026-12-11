@@ -5,7 +5,9 @@ mod device_service;
 #[cfg(all(test, feature = "fixture-support"))]
 mod test_device;
 pub mod host_services;
+pub mod entity_assets;
 pub mod bind_tables;
+pub mod native_raster;
 #[cfg(feature = "fixture-support")]
 pub use device_service::register_fixture_device;
 

@@ -55,10 +55,15 @@ pub struct RendererInstance {
     pub instance: Instance,
     surface_capabilities2: bool,
     surface_maintenance1: bool,
+    /// Validation/debug-utils messenger (`vk_debug`); `None` unless requested and available.
+    debug: Option<crate::vk_debug::DebugMessenger>,
 }
 
 impl Drop for RendererInstance {
     fn drop(&mut self) {
+        if let Some(debug) = self.debug.take() {
+            debug.destroy();
+        }
         unsafe { self.instance.destroy_instance(None) };
     }
 }
@@ -402,19 +407,29 @@ impl RendererPool {
             if surface_maintenance1 {
                 extensions.push(ext::surface_maintenance1::NAME.as_ptr());
             }
+            let mut debug_plan = crate::vk_debug::DebugPlan::probe(&entry);
+            let layers = debug_plan.layers();
+            if debug_plan.debug_utils {
+                extensions.push(ext::debug_utils::NAME.as_ptr());
+            }
+            let mut instance_info = vk::InstanceCreateInfo::default()
+                .application_info(&app)
+                .enabled_layer_names(&layers)
+                .enabled_extension_names(&extensions);
+            if debug_plan.debug_utils {
+                // Covers vkCreateInstance itself; the persistent messenger follows below.
+                instance_info = instance_info.push_next(&mut debug_plan.create_info);
+            }
             let instance = entry
-                .create_instance(
-                    &vk::InstanceCreateInfo::default()
-                        .application_info(&app)
-                        .enabled_extension_names(&extensions),
-                    None,
-                )
+                .create_instance(&instance_info, None)
                 .context("create renderer Vulkan instance")?;
+            let debug = debug_plan.attach(&entry, &instance);
             let owner = RendererInstance {
                 entry,
                 instance,
                 surface_capabilities2,
                 surface_maintenance1,
+                debug,
             };
             let mut candidates = owner.instance.enumerate_physical_devices()?;
             candidates.sort_by_key(|&physical| {
@@ -838,6 +853,13 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
             .vulkan_memory_model(
                 enabled_shader_features.fragment_quad_control() && v12.vulkan_memory_model == vk::TRUE,
+            )
+            // Lowered atomics use Device scope; with vulkanMemoryModel enabled that needs this
+            // feature too (VUID-RuntimeSpirv-vulkanMemoryModel-06265).
+            .vulkan_memory_model_device_scope(
+                enabled_shader_features.fragment_quad_control()
+                    && v12.vulkan_memory_model == vk::TRUE
+                    && v12.vulkan_memory_model_device_scope == vk::TRUE,
             )
             .timeline_semaphore(true)
             .buffer_device_address(buffer_address)
