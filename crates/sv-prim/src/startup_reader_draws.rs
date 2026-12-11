@@ -1443,6 +1443,64 @@ pub unsafe fn compute_descriptors(
     keys: &[SlotKey],
     targets: &[(SlotKey, SlotTarget)],
 ) -> Result<ComputeBinds> {
+    compute_descriptors_with(image, keys, targets, &mut |key| unsafe { classify_slot(image, ctx, key) })
+}
+
+/// Record-backed form of [`compute_descriptors`] for a compute item dispatched without a title
+/// renderer context (t_c2645562: the context is null in world). Every key is classified from the
+/// compute domain of the lane's native [`bind_tables::BindTables`] registered under `tables`
+/// (nothing registered = nothing bound: every slot null), with the same resolution rules
+/// ([`bind_tables::resolve`]) minus the two title-context owners: the table-B TXD sample hook and
+/// the registered owner resolvers (both are keyed by a title context, none exists here). A null
+/// class-3 slot stays the stock default address, i.e. a refusal.
+pub fn compute_descriptors_native(
+    image: usize,
+    tables: bind_tables::ContextKey,
+    keys: &[SlotKey],
+    targets: &[(SlotKey, SlotTarget)],
+) -> Result<ComputeBinds> {
+    compute_descriptors_with(image, keys, targets, &mut |key| classify_native(image, tables, key))
+}
+
+/// Slot entry of the native compute domain of `tables` (`None` = slot outside the table).
+fn native_compute_entry(tables: bind_tables::ContextKey, key: SlotKey) -> Option<bind_tables::SlotEntry> {
+    match bind_tables::context::with_existing(tables, |t| t.domain(true).map(|d| d.entry(key))) {
+        // Nothing registered for this lane, or no compute domain: nothing was bound.
+        None | Some(None) => Some(bind_tables::SlotEntry::null()),
+        Some(Some(entry)) => entry,
+    }
+}
+
+fn classify_native(image: usize, tables: bind_tables::ContextKey, key: SlotKey) -> Classified {
+    let entry = native_compute_entry(tables, key);
+    classified(bind_tables::resolve(&NativeResolver { image }, key, entry.as_ref()))
+}
+
+/// Owners of a context-free (native record) slot: identity records and CPU inline arrays.
+struct NativeResolver {
+    image: usize,
+}
+
+impl bind_tables::SlotResolver for NativeResolver {
+    fn owner_view(&self, _key: SlotKey, _word: usize) -> Option<SlotView> {
+        None
+    }
+
+    fn record(&self, _key: SlotKey, record: usize) -> Result<Option<NativeBinding>> {
+        chokes::resolve_binding(self.image, record)
+    }
+
+    fn inline(&self, _key: SlotKey, buffer: &crate::startup_ctx_inline_buffer::InlineBuffer) -> Result<Option<NativeBinding>> {
+        chokes::resolve_inline(self.image, buffer).map(Some)
+    }
+}
+
+fn compute_descriptors_with(
+    image: usize,
+    keys: &[SlotKey],
+    targets: &[(SlotKey, SlotTarget)],
+    classify: &mut dyn FnMut(SlotKey) -> Classified,
+) -> Result<ComputeBinds> {
     let mut out = ComputeBinds::default();
     for &key in keys {
         let target = targets
@@ -1453,7 +1511,7 @@ pub unsafe fn compute_descriptors(
         if target == SlotTarget::Unused {
             continue;
         }
-        let view = match unsafe { classify_slot(image, ctx, key) } {
+        let view = match classify(key) {
             Classified::View(view) => view,
             Classified::Stock => bail!("{key:?} is a stock console view"),
             Classified::Unresolved(why) => bail!("{key:?}: {why}"),

@@ -138,6 +138,10 @@ pub(crate) unsafe fn compute_pending_state_ok(image: usize, ctx: usize) -> Resul
 }
 
 unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
+    if ctx == 0 {
+        // No renderer context (world): the lane's native compute-item record (t_c2645562).
+        return unsafe { crate::startup_compute_items::dispatch(image, 0, groups) };
+    }
     let pass = COMPUTE.with(|slot| {
         slot.borrow()
             .as_ref()

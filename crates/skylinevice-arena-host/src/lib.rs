@@ -480,6 +480,8 @@ mod startup_meshlet_resources;
 mod startup_projected_decals;
 #[path = "vkcore/startup_projected_decal_dispatch.rs"]
 mod startup_projected_decal_dispatch;
+#[path = "vkcore/startup_compute_item.rs"]
+pub(crate) mod startup_compute_item;
 #[path = "vkcore/startup_compute_items.rs"]
 mod startup_compute_items;
 #[path = "prim/startup_transient_constants.rs"]

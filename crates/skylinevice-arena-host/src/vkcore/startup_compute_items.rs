@@ -21,6 +21,18 @@
 //! * user values: the compute mirror at `ctx+0x1E6A8` (16 dwords).
 //! * groups: `a2, a3, a4` of `00920B80`.
 //!
+//! # Null renderer context (t_c2645562)
+//!
+//! In world the context is null (`docs/design/renderer-context.md`): every field above lives in
+//! the lane's native compute-item record instead, built by the item entry cuts through
+//! `startup_compute_item` (API: `set_stage`, `bind`, `bind_inline`, `set_user_dwords`,
+//! `publish_constants`, `dispatch`; see that module's header). [`dispatch`] with `ctx == 0`
+//! takes the record: the stage comes from the record's selected stage object, the binds from the
+//! lane's `BindTables` compute domain (`startup_reader_draws::compute_descriptors_native`), the
+//! user values from the record's user dwords (a dword the program reads that the item never set
+//! is a refusal), and the work is recorded on the active native frame recording. The record and
+//! its domain are consumed by the dispatch. With a context (menu / decal routes) nothing changed.
+//!
 //! The stage is lowered by `sv-shader` (`binder::lower_pass`), joined with its FXDB slot link
 //! (`link_compute_stage`) by the shared binder (`binder::plan`) and recorded as one native Vulkan
 //! compute pipeline on the context's deferred recording.
@@ -334,15 +346,33 @@ fn log_key(name: &str, id: StageId) -> u64 {
 /// # Safety
 /// `ctx` is the live renderer context of the calling thread; `image` the mapped title image.
 pub(crate) unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
+    if ctx == 0 {
+        // No renderer context: the item lives in the lane's native record.
+        let epoch = crate::startup_compute_item::frame_epoch(image)?;
+        return crate::startup_compute_item::consume_at(epoch, |item, tables| dispatch_item(image, item, tables, groups));
+    }
     let stage = unsafe { rd::<usize>(ctx + CTX_STAGE) };
     let Some((name, ready, id, shell)) = native_compute_stage(image, stage) else {
         return Ok(STOCK);
     };
+    if !admit(name, id, shell, groups) {
+        return Ok(NATIVE);
+    }
+    if let Err(error) = unsafe { serve(image, ctx, name, &ready, id, groups) } {
+        sv_core::startup_guard_log::observe_once("compute-item skipped", log_key(name, id), || {
+            format!("{name} CS {} dispatch {groups:?} skipped (no console fallthrough): {error:#}", id.ordinal)
+        });
+    }
+    Ok(NATIVE)
+}
+
+/// Out-of-scope items are skipped; an unstubbed stage is served and named. `false` = skip.
+fn admit(name: &'static str, id: StageId, shell: bool, groups: [u32; 3]) -> bool {
     if let Some((_, why)) = OUT_OF_SCOPE.iter().find(|(n, _)| *n == name) {
         sv_core::startup_guard_log::observe_once("compute-item out of scope", log_key(name, id), || {
             format!("{name} CS {} dispatch {groups:?} skipped: {why}", id.ordinal)
         });
-        return Ok(NATIVE);
+        return false;
     }
     if !shell {
         // The effect was published with Rust stage addresses: the callers' inlined stage compare
@@ -351,12 +381,62 @@ pub(crate) unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Res
             format!("{name} CS {} reached 00920B80 without a zeroed stage shell; add it to STUBBED_EFFECTS", id.ordinal)
         });
     }
-    if let Err(error) = unsafe { serve(image, ctx, name, &ready, id, groups) } {
+    true
+}
+
+/// `ctx == 0` dispatch of the lane's record (`item`, binds in `tables`). Always `NATIVE`: there is
+/// no context a stock emitter could use, so an unservable item is a named log-once skip.
+fn dispatch_item(
+    image: usize,
+    item: &sv_frame::renderer_context::TakenItem,
+    tables: sv_prim::bind_tables::ContextKey,
+    groups: [u32; 3],
+) -> u32 {
+    let Some(selected) = item.stage else {
+        sv_core::startup_guard_log::observe_once("compute-item without stage", 0, || {
+            format!("00920B80 without renderer context: dispatch {groups:?} of a compute item that selected no stage; skipped")
+        });
+        return NATIVE;
+    };
+    let Some((name, ready, id, shell)) = native_compute_stage(image, selected.stage) else {
+        sv_core::startup_guard_log::observe_once("compute-item stage not native", selected.stage as u64, || {
+            format!(
+                "00920B80 without renderer context: stage {:#x} (effect {:#x} technique {} pass {}) is not a native effect stage; dispatch {groups:?} skipped (no console context to fall through to)",
+                selected.stage, selected.effect, selected.technique, selected.pass
+            )
+        });
+        return NATIVE;
+    };
+    if !admit(name, id, shell, groups) {
+        return NATIVE;
+    }
+    if let Err(error) = serve_item(image, item, tables, name, &ready, id, groups) {
         sv_core::startup_guard_log::observe_once("compute-item skipped", log_key(name, id), || {
-            format!("{name} CS {} dispatch {groups:?} skipped (no console fallthrough): {error:#}", id.ordinal)
+            format!("{name} CS {} record dispatch {groups:?} skipped (no renderer context): {error:#}", id.ordinal)
         });
     }
-    Ok(NATIVE)
+    NATIVE
+}
+
+fn serve_item(
+    image: usize,
+    item: &sv_frame::renderer_context::TakenItem,
+    tables: sv_prim::bind_tables::ContextKey,
+    name: &'static str,
+    ready: &Arc<EffectReadiness>,
+    id: StageId,
+    groups: [u32; 3],
+) -> Result<()> {
+    let route = route(image, name, ready, id)?;
+    if groups.contains(&0) {
+        return Ok(());
+    }
+    let binds = crate::startup_reader_draws::compute_descriptors_native(image, tables, &route.keys, &route.plan.slots)?;
+    let recorded = record_route(image, &route, binds, &|dword| item.user_dword(dword), groups, &mut |work| {
+        crate::startup_reader_chokes::try_with_recording(image, work)
+    })?;
+    ensure!(recorded, "compute item without renderer context has no active native recording");
+    Ok(())
 }
 
 /// # Safety
@@ -380,6 +460,25 @@ unsafe fn serve(
     let mirror: [u32; USER_DWORDS] =
         std::array::from_fn(|k| unsafe { rd::<u32>(ctx + CTX_COMPUTE_MIRROR + 4 * k) });
     let binds = unsafe { crate::startup_reader_draws::compute_descriptors(image, ctx, &route.keys, &route.plan.slots)? };
+    let recorded = record_route(image, &route, binds, &|dword| mirror.get(dword).copied(), groups, &mut |work| {
+        crate::startup_output::deferred_recorder(image, ctx, work)
+    })?;
+    ensure!(recorded, "compute item has no active recording for this context");
+    Ok(())
+}
+
+type RecordWork<'w> = dyn FnMut(&mut Recording<'_>) -> Result<()> + 'w;
+
+/// Bind checks, push values (`user` = the item's user dword source) and the recording of one
+/// routed compute dispatch on the recording `run` supplies (`Ok(false)` = no recording).
+fn record_route(
+    image: usize,
+    route: &Arc<Route>,
+    binds: ComputeBinds,
+    user: &dyn Fn(usize) -> Option<u32>,
+    groups: [u32; 3],
+    run: &mut dyn FnMut(&mut RecordWork<'_>) -> Result<bool>,
+) -> Result<bool> {
     for (key, binding, native) in &binds.natives {
         let planned = route
             .plan
@@ -396,20 +495,14 @@ unsafe fn serve(
         .push(|_, dword| {
             let dword = usize::from(dword);
             if dword < user_len {
-                mirror.get(dword).copied()
+                user(dword)
             } else {
                 strides.iter().find(|(at, _)| *at as usize == dword).map(|&(_, s)| s)
             }
         })
         .with_context(|| format!("{} CS {} push values", route.name, route.id.ordinal))?;
     let mut writes = binds.writes;
-    ensure!(
-        crate::startup_output::deferred_recorder(image, ctx, &mut |rec| unsafe {
-            record(rec, image, &route, &mut writes, &push, groups)
-        })?,
-        "compute item has no active recording for this context"
-    );
-    Ok(())
+    run(&mut |rec| unsafe { record(rec, image, route, &mut writes, &push, groups) })
 }
 
 /// `(absolute push dword, stride)` for every kept stride field, from the typed buffer owner of
@@ -602,6 +695,27 @@ mod tests {
         }
         assert!(!stub_compute("ShallowWaterSim"));
         assert!(OUT_OF_SCOPE.iter().all(|(n, _)| stub_compute(n)));
+    }
+
+    #[test]
+    fn null_context_dispatch_routes_to_the_lane_record() {
+        use crate::startup_compute_item as item;
+        use sv_frame::renderer_context::ItemStage;
+        std::thread::spawn(|| {
+            // No stage selected: a named skip, never STOCK (there is no context to fall to).
+            assert_eq!(item::consume_at(5, |i, k| dispatch_item(0x4000_0000, i, k, [1, 1, 1])).unwrap(), NATIVE);
+            // A stage no native owner published: skipped, record and binds consumed.
+            let stage = ItemStage { effect: 0x10, technique: 0, pass: 0, cell: 0x20, stage: 0x30 };
+            item::set_stage_at(5, stage).unwrap();
+            item::publish_constants_at(5, 4 << 2, &[1; 16]).unwrap();
+            let seen = item::consume_at(5, |i, k| (i.stage, dispatch_item(0x4000_0000, i, k, [2, 1, 1]))).unwrap();
+            assert_eq!(seen, (Some(stage), NATIVE));
+            assert!(sv_frame::renderer_context::with_compute_item(|r| r.is_empty()));
+            let key = item::tables_key().unwrap();
+            assert!(sv_prim::bind_tables::context::with_existing(key, |_| ()).is_none());
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]
