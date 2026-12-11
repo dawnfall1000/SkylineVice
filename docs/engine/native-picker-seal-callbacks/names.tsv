@@ -1,0 +1,14 @@
+va	name	kind	comment
+01EB35C9	PickerInvokeProxyLodMaskBeforeReservation	site	Original indirect proxy+60;RDI=entity+28 proxy,RSI=entity,RDX=BED1A50,RCX=stack u16 initialized1. Not drawable+48; before112B count reservation. Alias/comment only; preserve existing name.
+01EB3589	PickerReadDrawableLodMask	site	Original receiver qword[qword[entity+28]+8],ESI=0;drawable+48. Repeated branch calls retain original ordering. Constructor joins in native-picker-seal-callbacks.
+0036E80B	PickerCallNonDefaultWorldBoundsGetter	site	Exact original load0036E56D vptr+240 and JNE0036E577 target0036E804. Aggregate return RDI=bounds32*,RSI=entity. Not local+238 getter.
+0036E84A	PickerCallNonDefaultLocalBoundsGetter	site	Exact original load0036E57D vptr+238 then JNE0036E6B8 target0036E843. Only after default+240 and excluding3651F0/154EE00; numeric transform follows.
+0ADB71D8	PickerDistancePolicyStaticObjectSelection	global	Alias role only: points at static object A60CFD0 or A60CFD8, not directly at vtable. Chosen underADB71E0 guard in01EB2ED0; selected virtuals run after release.
+0A60CFD0	PickerDistancePolicyDefaultStaticObject	data	Original RELATIVE vptr A390900;+0=016E9A90,+80=016E9B20. Role alias inference from use, not recovered source class name.
+0A60CFD8	PickerDistancePolicyDisabledStaticObject	data	Original RELATIVE vptr A390A40;+0=00011550 false, preventing+80=046F5890 from this helper. Role alias inference only.
+0036E765	PickerAllocateSnapshotRowsBeforeReset	site	Calls shared class-arena allocator014A8520(size,alignTableIndex0,align1,class0);CAS fast path, exhaustion can wait through00001050->0847E1B0 beforeINT41. Do not rename the shared allocator after its picker caller.
+03FB9A4E	PublishPickerPhaseQueryReceiver	site	Publishes same R14 object constructed03FB9710 toBED1A50;vptrA1BAE00 installed03FB9732;phaseID45 passed03FB9717;+28/+30 original RELA both zero-return00011550.
+01494E02	PublishProxyDrawableForPickerQueries	site	Stores constructor incoming RDX(saved01494B98) toproxy+8. Picker later dispatches that drawable+48; proxy+60 is a distinct receiver and ABI.
+0A91990C	PickerCameraRequestFloatMax	global	Role alias: ingress reads01EB33A3/updatesCAS01EB384D with request+74 float; separatephase+B8 reads06457944 thenplainresets064579BF tobits41F00000. Queue snapshot+90 never consumes/resets it.
+064579BF	ResetPickerCameraRequestFloatMax	site	Plainstore41F00000 aftercamera output stores, not counterreset. Must cooperate with ingressCAS; no complete cameraepoch certificate inferred from requestqueue seal.
+0196336C	InvokePhaseCameraEpochHook	site	Originalphase+B8 call withRDI=phaseRSI=outputviewport inside01963020. PickerA1BAEB8->06457910;06221690 excludespicker via+B0zero,06239980 enabled/list arm can select it.
