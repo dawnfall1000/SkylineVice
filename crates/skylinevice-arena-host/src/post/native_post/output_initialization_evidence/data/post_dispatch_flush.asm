@@ -1,0 +1,12 @@
+0384B99A 41be0000000e mov r14d, 0xe000000
+0384B9A0 8b03 mov eax, dword ptr [rbx]
+0384B9A2 4421f0 and eax, r14d
+0384B9A5 3d00000002 cmp eax, 0x2000000
+0384B9AA 740a je 0x384b9b6
+0384B9AC 4889df mov rdi, rbx
+0384B9AF e8bc9eacfd call 0x1315870
+0384B9B4 ebea jmp 0x384b9a0
+0384B9B6 4c89e7 mov rdi, r12
+0384B9B9 be01000000 mov esi, 1
+0384B9BE e8bdb79afd call 0x11f7180
+0384B9C3 e9cefbffff jmp 0x384b596
