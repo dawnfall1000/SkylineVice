@@ -42,8 +42,8 @@ pub const MASK_DIRTY: usize = 0x6C4;
 pub const MASK_ENABLED: usize = 0x6C8;
 /// Axis byte copied to `[fs:0]-0xA40` on activation (011E6BB0, `*(fs-2624) = C+1740`).
 pub const AXIS: usize = 0x6CC;
-/// Bytes of `C` the snapshot covers (planes for up to 8 vectors + mask words + axis).
-pub const SNAPSHOT_BYTES: usize = 0x6D0;
+/// Coherent CPU camera prefix: planes/masks/axis plus temporal row inputs and modes 714/716.
+pub const SNAPSHOT_BYTES: usize = 0x718;
 /// Upper bound of `CameraConstantReflectedVectorCount` the snapshot supports (planes end at
 /// `0x640 + 16*8 = 0x6C0`, where the mask words begin).
 pub const MAX_VECTORS: u32 = 8;
@@ -222,6 +222,8 @@ enum KSource {
 /// a new frame or a slot rebound by someone else publishes again.
 #[derive(Default)]
 pub struct CameraPublisher {
+    /// Persistent independent row/P source events, not reset with the per-frame byte filter.
+    pub temporal: super::temporal_scalars::TemporalScalars,
     frame: Option<u64>,
     last_t: Option<([u8; T_BYTES], u64)>,
     last_p: Option<([u8; P_BYTES], u64)>,
@@ -237,10 +239,19 @@ fn holds_generation(tables: &BindTables, class: SlotClass, id: u16, generation: 
 }
 
 impl CameraPublisher {
+    /// Parent calls before activation with the actual current selected mount/device snapshot.
+    /// A newly scoped P must be republished by the numerical owner, not retrospectively
+    /// relabelled from an unscoped binding that happens to contain identical bytes.
+    pub fn configure_temporal(&mut self, mount: super::temporal_scalars::MountedScalars) -> Result<()> {
+        if self.temporal.configure_mount(mount)? { self.last_p = None; }
+        Ok(())
+    }
+
     /// Drops the change filter when the recording changes (ring slices retire per recording).
     pub fn begin_frame(&mut self, frame: u64) {
         if self.frame != Some(frame) {
-            *self = Self { frame: Some(frame), ..Self::default() };
+            let temporal = std::mem::take(&mut self.temporal);
+            *self = Self { temporal, frame: Some(frame), ..Self::default() };
         }
     }
 
@@ -253,18 +264,10 @@ impl CameraPublisher {
         t: &[u8; T_BYTES],
         p: &[u8; P_BYTES],
     ) -> Result<Published> {
-        let mut done = Published::default();
-        let t_current = self.last_t.as_ref().is_some_and(|(bytes, generation)| {
-            bytes == t && holds_generation(tables, SlotClass::C0, ids.t, *generation)
-        });
-        if !t_current {
-            let slice = ring.write(t, T_BYTES as u64)?;
-            let generation = slice.generation;
-            let constant = Arc::new(TransientConst { slice, vec4: (T_BYTES >> 4) as u32, bytes: T_BYTES as u32, generation, view: None });
-            tables.bind(Route::GraphicsOnly, SlotClass::C0, ids.t, Bound::Transient(constant))?;
-            self.last_t = Some((*t, generation));
-            done.t = true;
-        }
+        // A prior unsupported/failed source event may leave identical bytes in the slot,
+        // but those bytes cannot stand in for a new owned publication/provenance receipt.
+        if self.temporal.needs_projection_publication() { self.last_p = None; }
+        let mut done = Published { t: self.publish_t(tables, ring, ids.t, t)?, ..Published::default() };
         let p_current = self.last_p.as_ref().is_some_and(|(bytes, generation)| {
             bytes == p && holds_generation(tables, SlotClass::C3, ids.p, *generation)
         });
@@ -275,6 +278,22 @@ impl CameraPublisher {
             done.p = true;
         }
         Ok(done)
+    }
+
+    /// Transform half of the ordinary camera publication; not an alternate-mode owner.
+    pub fn publish_t(&mut self, tables: &mut BindTables, ring: &mut FrameRing,
+        id: u16, t: &[u8; T_BYTES]) -> Result<bool> {
+        let t_current = self.last_t.as_ref().is_some_and(|(bytes, generation)| {
+            bytes == t && holds_generation(tables, SlotClass::C0, id, *generation)
+        });
+        if !t_current {
+            let slice = ring.write(t, T_BYTES as u64)?;
+            let generation = slice.generation;
+            let constant = Arc::new(TransientConst { slice, vec4: (T_BYTES >> 4) as u32, bytes: T_BYTES as u32, generation, view: None });
+            tables.bind(Route::GraphicsOnly, SlotClass::C0, id, Bound::Transient(constant))?;
+            self.last_t = Some((*t, generation));
+        }
+        Ok(!t_current)
     }
 
     /// K per `k_block`; `Unchanged` publishes nothing.

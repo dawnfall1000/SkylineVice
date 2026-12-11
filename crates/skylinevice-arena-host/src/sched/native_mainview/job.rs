@@ -22,6 +22,7 @@ use super::passlist::MV_ROWS;
 use super::plan::{Step, T0Op, plan};
 use super::registry::PassRegistry;
 use super::services::{ArenaBindTables, ArenaConstantRing, JobEnv, job_env};
+use super::temporal_scalars::{Activation, RowSelector};
 use crate::native_render_phase::{PhaseCells, begin_render_phase_job, end_render_phase_job};
 use crate::native_renderer_context::{CameraCells, reset_camera_and_default_constant_binding, update_camera_constant_binding};
 
@@ -74,6 +75,14 @@ pub fn log_once(key: impl Into<String>, line: impl FnOnce() -> String) {
 
 /// Resolves the S2b camera semantic ids from the mounted FXDB (startup registration order).
 pub(crate) fn resolve_camera_ids() -> Result<CameraIds> {
+    // Full-member publication carries the extended CURRENT registry. It is not tied to
+    // with_effect_owner's thread-local renderer binding/initial archive owner thread.
+    if let Ok(full) = crate::sched::effect_services::full_effects() {
+        let id = |class, key| -> Result<u16> {
+            Ok(full.semantics.lookup(class, key).with_context(|| format!("FXDB has no class-{class} semantic {key:08X}"))?.value())
+        };
+        return Ok(CameraIds { t: id(0, camera::T_KEY)?, p: id(3, camera::P_KEY)?, k: id(3, camera::K_KEY)? });
+    }
     crate::startup_output::with_effect_owner(|archive, _| {
         let effects = archive.composition.effects.as_ref().context("missing camera semantic registry")?;
         let id = |class, key| -> Result<u16> {
@@ -94,7 +103,8 @@ impl MainViewJob {
 
     /// Shared with the r415 entry cuts (`native_renderer_context::camera_ids`).
     fn camera_ids(&self) -> Result<CameraIds> {
-        crate::native_renderer_context::camera_ids()
+        // Do not reuse the entry-cut OnceLock across mount replacement.
+        resolve_camera_ids()
     }
 }
 
@@ -116,6 +126,7 @@ struct Run {
     /// `false`: no frame recording could be begun (busy) or no S3 services; GPU-side publishes
     /// are skipped, the title-visible CPU writes still happen.
     publish: bool,
+    recording: Option<sv_frame::FrameGeneration>,
     saved_camera: usize,
 }
 
@@ -128,10 +139,48 @@ impl Run {
         // SAFETY: live title camera object.
         let snapshot = unsafe { CameraSnapshot::read(camera as *const u8) };
         tls_write::<u8>(self.env, TLS_AXIS, snapshot.axis());
-        if self.publish {
-            if let Some((binds, ring)) = services(ctx) {
-                let (t, p) = camera::transform_and_projection(&snapshot);
-                binds.camera.publish_tp(&mut binds.tables, &mut ring.ring, self.ids, &t, &p)?;
+        let activation = Activation {
+            image: self.env.image, context: self.env.tls, view: self.phase, camera,
+            selector: RowSelector { thread: tls_read(self.env, 0x144), lane: tls_read(self.env, 0x3f8) },
+            recording: self.recording, requested: true,
+            callback_present: title::<usize>(self.env.image, 0x0E3D_03E0) != 0,
+        };
+        if let Some((binds, ring)) = services(ctx) {
+            // SAFETY: capture the independent CPU row BEFORE attempting a GPU publication.
+            let event = match unsafe { binds.camera.temporal.observe_activation(activation, &snapshot, &binds.tables, self.ids.p, false) } {
+                Ok(event) => Some(event),
+                Err(error) => {
+                    // Temporal readiness cannot abort unrelated camera CPU/T/P/K work.
+                    // Its missing-source refusal is enforced at acquire before dispatch.
+                    binds.camera.temporal.withdraw();
+                    log_once("temporal-camera-source-withdrawn", || format!("temporal camera source withdrawn: {error:#}"));
+                    None
+                }
+            };
+            let mut p_published = false;
+            if self.publish {
+                if snapshot.bytes[0x716] == 1 {
+                    let (t, p) = camera::transform_and_projection(&snapshot);
+                    let done = binds.camera.publish_tp(&mut binds.tables, &mut ring.ring, self.ids, &t, &p);
+                    match done {
+                        Ok(done) => p_published = done.p,
+                        Err(error) => {
+                            binds.camera.temporal.projection_failed();
+                            return Err(error);
+                        }
+                    }
+                }
+                // Alternate 040A7040 is not owned by the ordinary T/P packer. Its possible
+                // binding effect is unproved here: the observer withdraws future P admission
+                // while leaving all previously acquired/accepted GPU leases intact.
+            }
+            // SAFETY: this is the native activation and the effective P was published above
+            // from the same coherent snapshot, on the owning job's primary ring and tables.
+            if let Some(event) = event.filter(|_| p_published) {
+                if let Err(error) = unsafe { binds.camera.temporal.observe_projection(event, &snapshot, &binds.tables, self.ids.p) } {
+                    binds.camera.temporal.projection_failed();
+                    log_once("temporal-projection-source-withdrawn", || format!("temporal projection source withdrawn: {error:#}"));
+                }
             }
         }
         self.update_k(ctx, camera)
@@ -235,7 +284,7 @@ impl NativeJob for MainViewJob {
             });
         }
         let frame = recording.map(|r| r.key());
-        let mut run = Run { env, phase, ids, publish: frame.is_some(), saved_camera: 0 };
+        let mut run = Run { env, phase, ids, publish: frame.is_some(), recording: frame, saved_camera: 0 };
         let result = (|| -> Result<()> {
             match services(ctx) {
                 Some((binds, ring)) => {
