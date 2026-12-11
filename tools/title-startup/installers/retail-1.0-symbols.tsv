@@ -11656,3 +11656,5 @@ ThirdHeadViewRingFlush	site	0x06f70d4d	12	c6832421010001e847415c01	third-head 06
 ThirdHeadViewRingFlushProfiled	site	0x06f70ecf	12	c6832421010001e8c53f5c01	third-head 06F705E0 type 64: profiled copy of ThirdHeadViewRingFlush; null ctx calls 08534EE1
 FlushRendererContextOrWaitLastStamp	site	0x08534ea0	16	807f0c01753b554889e5415741564154	third-head 06F705E0 type 64: 08534EA0(ctx): ctx+0xC==1 rolls the ACB child over, else waits on [0E3BED00] via WaitForRendererStamp
 WaitLastIssuedRendererStampArm	site	0x08534ee1	16	488b3d189ee8054883ffff740abe0100	third-head 06F705E0 type 64: 08534EA0 ctx+0xC!=1 arm: rdi=[0E3BED00]; -1 -> ret; else tail WaitForRendererStamp(stamp,1); callable as a leaf (no frame pushed)
+ReplaceLegacyConstantSlotRefAndRelease	function	0x009308d0	16	554889e541574156415541545350488b	t_38861195 C3 old-ref leaf: [rdi+8*rsi+DAC0] read at 009308DE; null-ctx entry cut (attach_ps5_slot_ref_continuations.py)
+ReplaceLegacyTextureSlotRefAndRelease	function	0x0092e0d0	16	554889e541574156415541545350488b	t_38861195 C0 old-ref leaf: [rdi+8*rsi+E780] read at 0092E0DE; null-ctx entry cut (attach_ps5_slot_ref_continuations.py)

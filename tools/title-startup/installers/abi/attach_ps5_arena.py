@@ -194,6 +194,7 @@ from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
 from installers.prim.attach_ps5_transient_constants import EXPORTS as TRANSIENT_CONSTANTS, install_transient_constants
+from installers.prim.attach_ps5_slot_ref_continuations import EXPORTS as SLOT_REF_CONTINUATIONS, install_slot_ref_continuations
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
@@ -348,6 +349,9 @@ def align_up(value, alignment):
 CHECKED_PROLOGUE_DEPENDENCIES = (
     ("install_row180_ph_g5", "install_prim_typedgrid"),
     ("install_sf_publish", "install_ui_context"),
+    # The row-180 reader check byte-checks the stock 0092E0D0 prologue; the slot-ref leaf cut
+    # (live context replays it) is installed after every other installer.
+    ("install_row180_c06c09_readers", "install_slot_ref_continuations"),
 )
 
 
@@ -718,6 +722,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + BOUNDARY_FRAME_FLUSH  # bc-constants CN-D 01202760 entry cut; append only
         + BOUNDARY_UI_CONSTANTS  # bc-constants CN-E 009210C0: no export until its draw owners land; append only
         + FRAME_GRAPH_JOB_SCOPE  # t_44dcb2dd stock-replayed job recording-scope bracket (08BD23B0 stock_body); append only
+        + SLOT_REF_CONTINUATIONS  # t_38861195 null-ctx 009308D0/0092E0D0 leaf cuts + 331 publisher continuations; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4755,6 +4760,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_shadowzcm_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     if arm_input:
         install_input(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # t_38861195: null-context slot-ref continuations of 00090520/00090C10 and the 009308D0/0092E0D0
+    # leaf entry cuts. Last of the instruction cuts: a continuation window another installer
+    # already changed is left to that owner (upstream replacement).
+    install_slot_ref_continuations(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     camera_guards = []
     for slot in range(6):

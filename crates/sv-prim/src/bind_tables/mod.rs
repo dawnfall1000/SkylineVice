@@ -19,7 +19,7 @@ pub mod ring;
 pub mod table;
 pub mod vertex;
 
-pub use constants::{ConstToken, FrameRows, publish_transient, publish_typed_view, retain_slot_token};
+pub use constants::{ConstToken, FrameRows, SlotRefFinal, finalize_slot_ref, publish_transient, publish_typed_view, retain_slot_token};
 pub use context::{ContextKey, NativeRendererContext};
 pub use resolve::{Resolution, SlotResolver, resolve};
 pub use ring::{FrameRing, RingLimits, RingSlice, SharedRing, VkRingMemory};
