@@ -1,0 +1,63 @@
+{
+  "references": [
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\rdna2.pdf",
+      "sha256": "22aec03f2706dba2e148ffde1f3a25d5cdd42c71a96f95240aeb48d995d44795",
+      "role": "primary AMD RDNA2 guide",
+      "spans": "PDF 4430368 bytes; text companion IMG sampling discussion at lines2805..2814; no opcode0xa0 contract",
+      "establishes_required_ps5_semantics": false
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\rdna2.txt",
+      "sha256": "8e0892ee784a4da4d99d904a54366f85a56622777d2c64af862170e5cea5c3a3",
+      "role": "local extraction of primary AMD RDNA2 guide",
+      "spans": "2694..2700,2805..2814",
+      "establishes_required_ps5_semantics": false
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\ps27-derivative-proof\\target\\ps27-proof\\gfx10_sq_ko_reg.h",
+      "sha256": "a7c82aa24c458c45c47a249bd176bf4f18205da3f48d4ffae3b9e349c08e9129",
+      "role": "AMD PAL primary generated register header",
+      "spans": "497..563",
+      "establishes_required_ps5_semantics": false
+    },
+    {
+      "path": "D:\\SkylineVice\\_SDK\\Xbox-DEV-2026-10-Microsoft-GDKX-10.0.26100.9661\\Extracted\\2026.10-GDKX-MarkdownDocsOnly\\tools\\tools-console\\shadercompiler\\dxc-xbox-intrinsics.md",
+      "sha256": "58187b58e3e7c635e66bff8376d185166c409d6ff7134e29c175255699596a80",
+      "role": "authorized local Scarlett SDK documentation",
+      "spans": "1662..1688",
+      "establishes_required_ps5_semantics": false
+    },
+    {
+      "path": "D:\\SkylineVice\\third_party\\KytyPS5\\src\\graphics\\shader\\recompiler\\frontend\\decode\\ImageOps.cpp",
+      "sha256": "a9e82cf4ff99da9478671de053a846a8e3b69d1089d520fde9788421d5737e43",
+      "role": "non-authoritative emulator opcode naming",
+      "spans": "144..158",
+      "establishes_required_ps5_semantics": false
+    },
+    {
+      "path": "D:\\SkylineVice\\external\\AnyPS5\\docs\\dev\\debt\\shader.md",
+      "sha256": "205e28c653b98b96fa368f07246d58752ea767bb041e5a8ec38f7949bb8dca60",
+      "role": "non-authoritative emulator measurement limitations",
+      "spans": "95",
+      "establishes_required_ps5_semantics": false
+    }
+  ],
+  "search_boundary": {
+    "loose_local_corpus": [
+      "D:/SkylineVice/_ref",
+      "D:/SkylineVice/third_party",
+      "D:/SkylineVice/docs",
+      "D:/SkylineVice/_SDK",
+      "D:/SkylineVice/external/AnyPS5",
+      "D:/SkylineVice/.worktrees/ps27-derivative-proof/target/ps27-proof"
+    ],
+    "excluded": [
+      "network",
+      "downloads",
+      "other mounts",
+      "opaque archive contents not extracted locally"
+    ],
+    "result": "No authoritative PS5 compiler/SDK description recovered in searched loose corpus. This is not a claim none exists."
+  }
+}
