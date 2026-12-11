@@ -28,7 +28,7 @@
 //! lane routes, the dictionary BC zero span, Bink planes, borrowed-storage producers and the
 //! `03006321` inline-descriptor slot.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}};
@@ -561,6 +561,8 @@ pub struct Record {
     /// Dense heap index of `slot` (`(slot - [0E7911F8]) >> 5`).
     index: u32,
     generation: u64,
+    /// Distinct publication identity even when a view is rebuilt over the same backing.
+    read_generation: u64,
     /// Element `index` of the bindless set names this view.
     bindless: bool,
 }
@@ -568,13 +570,57 @@ pub struct Record {
 impl Record {
     fn new(role: Role, backing: usize, view: vk::ImageView, format: vk::Format, image: Arc<NativeImage>, range: ViewRange,
         (slot, owner): (usize, heap::SlotOwner)) -> Self {
-        Record { role, backing, view, format, image, range, slot, index: owner.index, generation: owner.generation, bindless: false }
+        Record { role, backing, view, format, image, range, slot, index: owner.index, generation: owner.generation, read_generation: GENERATION.fetch_add(1, Ordering::Relaxed), bindless: false }
     }
 }
+
+/// A generation-scoped submission receipt. This is intentionally not a `ready`
+/// boolean: consumers must order their recording after the exact queue point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InitialContent {
+    backing_generation: u64,
+    point: sv_vkcore::vk_upload_ring::UploadPoint,
+}
+impl InitialContent {
+    pub fn backing_generation(self) -> u64 { self.backing_generation }
+    pub fn upload_dependency(self) -> sv_vkcore::vk_upload_ring::UploadPoint { self.point }
+}
+
+/// One coherent sampled view/backing/content capture. No guest pointer is read
+/// after acquisition. Keeping this lease does not establish a memory dependency.
+#[derive(Clone)]
+pub struct OwnedSampledRead {
+    backing: Arc<NativeBacking>,
+    view: vk::ImageView,
+    view_generation: u64,
+    format: vk::Format,
+    range: ViewRange,
+    content: InitialContent,
+}
+impl OwnedSampledRead {
+    pub fn image(&self) -> &Arc<NativeImage> { &self.backing.image }
+    pub fn backing_generation(&self) -> u64 { self.backing.generation }
+    pub fn view_generation(&self) -> u64 { self.view_generation }
+    pub fn view(&self) -> vk::ImageView { self.view }
+    pub fn format(&self) -> vk::Format { self.format }
+    pub fn range(&self) -> vk::ImageSubresourceRange {
+        vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR,
+            base_mip_level: self.range.first_mip, level_count: self.range.mips,
+            base_array_layer: self.range.first_layer, layer_count: self.range.layers }
+    }
+    pub fn view_type(&self) -> vk::ImageViewType { self.range.view_type }
+    pub fn content(&self) -> InitialContent { self.content }
+}
+
+#[cfg(all(test, feature = "fixture-support"))]
+#[path = "startup_texfamily_world_read_tests.rs"]
+mod world_read_tests;
 
 #[derive(Default)]
 struct Bank {
     backings: HashMap<usize, Arc<NativeBacking>>,
+    /// Only actual tracked initial submissions mint these generation-scoped receipts.
+    initial_content: HashMap<usize, InitialContent>,
     records: HashMap<usize, Record>,
     states: HashMap<usize, StateBlock>,
     bink_planes: HashMap<usize, BinkPlaneStaging>,
@@ -790,6 +836,7 @@ fn make_sampled_image_on_device(
 /// Publish (or update) a streamed backing and its state.
 pub(crate) fn streamed_publish(image: usize, backing: usize, native: Arc<NativeBacking>, state: StreamedState) {
     let removed = with_bank(image, |b| {
+        b.initial_content.remove(&backing);
         let removed = b.backings.insert(backing, native);
         b.streamed.insert(backing, state);
         removed
@@ -819,6 +866,7 @@ pub fn invalidate_streamed_content(image: usize, backing: usize) -> bool {
         for rec in aliases {
             detach(b, image, rec, Detach::Orphan);
         }
+        b.initial_content.remove(&backing);
         (true, b.backings.remove(&backing))
     });
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
@@ -1169,6 +1217,42 @@ fn with_bank<T>(image: usize, f: impl FnOnce(&mut Bank) -> T) -> T {
     f(g.get_or_insert_with(HashMap::new).entry(image).or_default())
 }
 
+impl Bank {
+    fn acquire_sampled_read(&self, record: usize, expected_backing: usize) -> Result<OwnedSampledRead> {
+        let r = self.records.get(&record).context("sampled read: native record unavailable")?;
+        ensure!(r.backing == expected_backing, "sampled read: record/backing mismatch");
+        let backing = self.backings.get(&expected_backing).context("sampled read: native backing unavailable")?;
+        ensure!(r.role == Role::Sampled && !r.image.depth
+            && r.image.usage.contains(vk::ImageUsageFlags::SAMPLED)
+            && Arc::ptr_eq(&r.image, &backing.image) && r.generation == backing.generation,
+            "sampled read: role or backing generation mismatch");
+        ensure!(r.view != vk::ImageView::null() && r.range.mips > 0 && r.range.layers > 0
+            && r.range.first_mip.checked_add(r.range.mips).is_some_and(|end| end <= r.image.mips)
+            && r.range.first_layer.checked_add(r.range.layers).is_some_and(|end| end <= r.image.layers),
+            "sampled read: invalid view range");
+        let content = *self.initial_content.get(&expected_backing)
+            .context("sampled read: tracked content upload unavailable")?;
+        ensure!(content.backing_generation == backing.generation,
+            "sampled read: stale content publication");
+        Ok(OwnedSampledRead { backing: backing.clone(), view: r.view,
+            view_generation: r.read_generation, format: r.format, range: r.range, content })
+    }
+}
+
+/// Acquire inside the existing bank lock while the caller owns its real CPU
+/// publication borrow. The returned initial-upload dependency is queued, never
+/// synchronously waited here. Only the primary recording consumes this image.
+pub fn acquire_sampled_read(image: usize, record: usize, expected_backing: usize) -> Result<OwnedSampledRead> {
+    with_bank(image, |b| b.acquire_sampled_read(record, expected_backing))
+}
+
+/// A later CPU writer withdraws initial-content admission before exposing its
+/// staging span. Already captured leases remain alive; ordering that later write
+/// with their actual recordings is still the recording owner's responsibility.
+fn invalidate_initial_content(image: usize, backing: usize) {
+    with_bank(image, |b| { b.initial_content.remove(&backing); });
+}
+
 pub fn resolve_backing(image: usize, backing: usize) -> Option<Arc<NativeBacking>> {
     with_bank(image, |b| b.backings.get(&backing).cloned())
 }
@@ -1330,6 +1414,14 @@ static UPLOAD_OBSERVERS: OnceLock<(UploadLayout, UploadPublish)> = OnceLock::new
 type InitialUpload = fn(usize, &Arc<NativeImage>, usize, usize) -> Result<()>;
 static INITIAL_UPLOAD: OnceLock<InitialUpload> = OnceLock::new();
 
+/// Successful queue submission, not completion. The opaque point is minted only
+/// by the upload queue. Legacy callbacks deliberately cannot create readiness.
+pub type TrackedInitialUpload = fn(usize, &Arc<NativeImage>, usize, usize) -> Result<sv_vkcore::vk_upload_ring::UploadPoint>;
+static TRACKED_INITIAL_UPLOAD: OnceLock<TrackedInitialUpload> = OnceLock::new();
+pub fn register_tracked_initial_upload(upload: TrackedInitialUpload) {
+    TRACKED_INITIAL_UPLOAD.get_or_init(|| upload);
+}
+
 pub fn register_initial_upload(upload: InitialUpload) {
     INITIAL_UPLOAD.get_or_init(|| upload);
 }
@@ -1344,7 +1436,7 @@ pub fn register_initial_upload(upload: InitialUpload) {
 // the full view as type 10.
 
 /// CPU initial-data contract of `ConfigureRetailTextureBackingAndLayout` (`01BCC4E0`), as every
-/// seeding producer fills it: `cfg+0` source, `cfg+8` byte length, `cfg+0x10/+0x18` (borrowed
+/// seeding producer fills it: `cfg+0` source, `cfg+8` source capacity, `cfg+0x10/+0x18` (borrowed
 /// storage address/span) zero, and the tail words `cfg+0x20` (dword) / `cfg+0x24` (byte) zero.
 /// Stock copies the source into the console layout of the backing; the native owner uploads the
 /// same bytes into the Vulkan image. r225: the seed is the whole tight mip chain (layer-major,
@@ -1373,6 +1465,7 @@ const SEED_LENGTH_REFUSAL: &str = "seed-length-not-tight-chain-or-mip0-span";
 /// max(h>>m,1)` texels, times `max(d>>m,1)` for a volume or the layer count otherwise, in the
 /// stock source order of `02253D90` (layer-major, levels in order). Uncompressed formats only.
 pub(crate) fn tight_seed_spans(d: &Desc, bpe: u64) -> Option<(u64, u64)> {
+    if d.mips == 0 || d.mips > 64 { return None }
     let volume = d.kind == 3;
     let layers = if volume { 1 } else { u64::from(d.cnt.max(1)) };
     let h = if d.kind == 0 { 1 } else { u64::from(d.h) };
@@ -1423,13 +1516,22 @@ fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
     // A mip-0-only seed of a layered multi-level image would place layer L at L * mip-0 span,
     // where stock reads it at L * chain: not the same bytes, keep stock.
     let layered = d.kind != 3 && d.cnt > 1;
-    if bpe == 0 || !(len == chain || (len == mip0 && (d.mips == 1 || !layered))) {
+    // A capacity larger than the description does not initialize its tail.
+    // Prefer a complete chain; preserve the exact mip-0-only exception, never
+    // infer a partial chain (especially not array layer-major offsets).
+    let copied = if len >= chain { chain }
+        else if len == mip0 && (d.mips == 1 || !layered) { mip0 }
+        else { return Seed::Refused(SEED_LENGTH_REFUSAL) };
+    if bpe == 0 || copied == 0 {
         return Seed::Refused(SEED_LENGTH_REFUSAL);
     }
-    if (source as usize).checked_add(len as usize).is_none() {
+    let (Ok(source), Ok(copied)) = (usize::try_from(source), usize::try_from(copied)) else {
+        return Seed::Refused("seed-source-range-overflow");
+    };
+    if source.checked_add(copied).is_none() || u64::try_from(source).ok().and_then(|s| s.checked_add(len)).is_none() {
         return Seed::Refused("seed-source-range-overflow");
     }
-    Seed::Pixels((source as usize, len as usize))
+    Seed::Pixels((source, copied))
 }
 
 unsafe fn cpu_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
@@ -1478,6 +1580,33 @@ mod seed_contract_tests {
     use super::*;
 
     const ONE: Desc = Desc { w: 1, h: 1, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+
+    #[test]
+    fn world_curve_capacity_copies_only_initialized_texels() {
+        let d = Desc { w: 128, h: 1, cnt: 1, kind: 0, fmt: 0x36,
+            tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+        for (fmt, bits, capacity, footprint) in [(0x36, 16, 0x100, 0x100),
+            (0x22, 32, 0x400, 0x200), (0x0a, 64, 0x1000, 0x400)] {
+            let d = Desc { fmt, ..d };
+            assert_eq!(seed_contract(&d, [0x1000, capacity, 0, 0, 0], bits),
+                Seed::Pixels((0x1000, footprint)));
+            assert_eq!(seed_contract(&d, [0x1000, footprint as u64 - 1, 0, 0, 0], bits),
+                Seed::Refused(SEED_LENGTH_REFUSAL));
+            assert!(matches!(seed_contract(&d, [u64::MAX - 16, capacity, 0, 0, 0], bits), Seed::Refused(_)));
+            assert!(matches!(seed_contract(&d, [0x1000, capacity, 0x2000, capacity, 0], bits), Seed::Refused(_)));
+        }
+    }
+
+    #[test]
+    fn world_curve_oversized_capacity_never_becomes_a_partial_mip_chain() {
+        let d = Desc { w: 8, h: 4, cnt: 2, kind: 1, fmt: 0x1c,
+            tile: 0xff, samples: 0, mips: 2, f11: 0, f13: 0 };
+        let (mip0, chain) = tight_seed_spans(&d, 4).unwrap();
+        assert_eq!(seed_contract(&d, [0x1000, chain + 4096, 0, 0, 0], 32), Seed::Pixels((0x1000, chain as usize)));
+        assert_eq!(seed_contract(&d, [0x1000, mip0, 0, 0, 0], 32), Seed::Refused(SEED_LENGTH_REFUSAL));
+        assert_eq!(seed_contract(&d, [0x1000, chain - 1, 0, 0, 0], 32), Seed::Refused(SEED_LENGTH_REFUSAL));
+        assert_eq!(tight_seed_spans(&Desc { mips: 65, ..d }, 4), None);
+    }
 
     #[test]
     fn water_surface_detail_and_river_seed_texels_are_one_tight_rgba8_texel() {
@@ -1553,7 +1682,7 @@ mod seed_contract_tests {
         // r225: two volume levels: mip 0 alone (2048) or the chain (2048 + 4*4*2*8).
         assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2048, 0, 0, 0], 64), Seed::Pixels((0x1000, 2048)));
         assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2304, 0, 0, 0], 64), Seed::Pixels((0x1000, 2304)));
-        assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2560, 0, 0, 0], 64), Seed::Refused(SEED_LENGTH_REFUSAL));
+        assert_eq!(seed_contract(&Desc { mips: 2, ..v }, [0x1000, 2560, 0, 0, 0], 64), Seed::Pixels((0x1000, 2304)));
         // A layered two-level array: only the whole chain (4 * (512 + 128)); mip-0 span refused.
         assert_eq!(seed_contract(&Desc { mips: 2, kind: 1, ..v }, [0x1000, 2560, 0, 0, 0], 64), Seed::Pixels((0x1000, 2560)));
         assert_eq!(seed_contract(&Desc { mips: 2, kind: 1, ..v }, [0x1000, 2048, 0, 0, 0], 64), Seed::Refused(SEED_LENGTH_REFUSAL));
@@ -1739,6 +1868,7 @@ pub fn retire_backing(image: usize, backing: usize) -> bool {
             b.streamed_views.remove(&view);
         }
         b.placeholder_logged.remove(&backing);
+        b.initial_content.remove(&backing);
         b.backings.remove(&backing)
     });
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
@@ -1888,6 +2018,7 @@ pub fn retire_all(image: usize) {
             b.streamed_view_of.clear();
             b.placeholders.clear();
             b.placeholder_logged.clear();
+            b.initial_content.clear();
             b.backings.clear();
         }
         m.remove(&image);
@@ -1918,6 +2049,7 @@ pub fn retire_device() -> bool {
         b.streamed_view_of.clear();
         b.placeholders.clear();
         b.placeholder_logged.clear();
+        b.initial_content.clear();
         b.backings.clear();
     }
     m.clear();
@@ -2314,6 +2446,7 @@ type CpuPixels = (usize, usize); // validated pointer and byte count
 /// Everything the stock constructor validates and the native owner creates before its first guest
 /// write (shared by the fresh arm and the in-place re-initialisation of an existing native backing).
 struct Prepared {
+    initial_upload: Option<sv_vkcore::vk_upload_ring::UploadPoint>,
     d: Desc,
     native: Arc<NativeImage>,
     aux: Option<(Role, vk::ImageView, ViewRange, u8)>,
@@ -2365,11 +2498,16 @@ unsafe fn prepare_backing(
             let Some((view, range)) = make_view(&native, r, Role::Sampled, None)? else { return Ok(None) };
             aux = Some((Role::Sampled, view, range, (16 * ty) | k4));
         }
-        if let Some((source, bytes)) = pixels {
-            let upload = INITIAL_UPLOAD.get().context("native initial texture uploader unavailable")?;
-            upload(image, &native, source, bytes)?;
-        }
-        Ok(Some(Prepared { d, native, aux, elements, bpe }))
+        let initial_upload = if let Some((source, bytes)) = pixels {
+            if let Some(upload) = TRACKED_INITIAL_UPLOAD.get() {
+                Some(upload(image, &native, source, bytes)?)
+            } else {
+                let upload = INITIAL_UPLOAD.get().context("native initial texture uploader unavailable")?;
+                upload(image, &native, source, bytes)?;
+                None // fixture/legacy upload is never a world content receipt
+            }
+        } else { None };
+        Ok(Some(Prepared { initial_upload, d, native, aux, elements, bpe }))
     }
 }
 
@@ -2451,7 +2589,7 @@ unsafe fn build_fresh_backing_with_formats(
     standalone_color: bool, frame_formats: Option<FrameFormats>,
 ) -> Result<(u32, usize)> {
     unsafe {
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, placement, standalone_color, frame_formats)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { initial_upload, d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, placement, standalone_color, frame_formats)? else { return Ok((STOCK, 0)) };
         let size = 96 + if a.flags & 8 != 0 { 32 } else { 0 };
         let Some(p) = engine_alloc(image, size, 8) else {
             if pixels.is_some() {
@@ -2506,6 +2644,10 @@ unsafe fn build_fresh_backing_with_formats(
         let aux_rec = aux_record.as_ref().map(|(rec, _)| *rec);
         with_bank(image, |b| {
             b.backings.insert(p, backing);
+            b.initial_content.remove(&p);
+            if let Some(point) = initial_upload {
+                b.initial_content.insert(p, InitialContent { backing_generation: generation, point });
+            }
             b.states.insert(p, StateBlock { states, generation });
             if let Some((rec, r)) = aux_record {
                 b.records.insert(rec, r);
@@ -2646,7 +2788,7 @@ unsafe fn rebuild_backing(
         if a.flags & 8 != 0 && inline == 0 {
             return Ok((STOCK, 0)); // stock dereferences the missing inline view; keep its behaviour
         }
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, None, standalone_color, None)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { initial_upload, d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, None, standalone_color, None)? else { return Ok((STOCK, 0)) };
         let refs: u16 = rd(p + 70);
         write_entry_fields(p, a, elements, bpe);
         wr::<u16>(p + 70, refs);
@@ -2676,6 +2818,10 @@ unsafe fn rebuild_backing(
         let republish = new_record.is_some();
         with_bank(image, |b| {
             b.backings.insert(p, backing);
+            b.initial_content.remove(&p);
+            if let Some(point) = initial_upload {
+                b.initial_content.insert(p, InitialContent { backing_generation: generation, point });
+            }
             b.states.insert(p, StateBlock { states, generation });
             if let Some(r) = new_record {
                 b.records.insert(inline, r);

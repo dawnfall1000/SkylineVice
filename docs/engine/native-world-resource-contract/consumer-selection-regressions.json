@@ -1,0 +1,24 @@
+{
+  "schema": "world-selected-resource-regression-vectors-v1",
+  "status": "authored consumer vectors; reserved world consumer integration must execute against its real capture/bind API",
+  "rules": {
+    "key": "full u64; zero is legal; use contents of registry default or first matching type30 payload even when zero",
+    "disabled": "semantic zero does not bind or acquire; it is not an active-null clear",
+    "active_null": "clear enabled sink(s), do not retain previous binding or retry default",
+    "atomic_pair": "all required acquires succeed before recording any binds; second failure drops first unrecorded allocation lease"
+  },
+  "cases": [
+    {"name":"not-requested", "requested":false, "semantic":22, "key":"0", "selected_root":"4096", "lookup":"Hit", "expect":"NotRequested", "acquires":0, "action":"none"},
+    {"name":"disabled-live", "requested":true, "semantic":0, "key":"0", "selected_root":"4096", "lookup":"Hit", "expect":"SemanticDisabled", "acquires":0, "action":"none"},
+    {"name":"key-zero-active-null-hit", "requested":true, "semantic":22, "key":"0", "selected_root":"0", "default_root":"8192", "lookup":"Hit", "expect":"SelectedNull:Hit", "acquires":0, "action":"clear"},
+    {"name":"default-miss-active-null", "requested":true, "semantic":22, "key":"18446744069414584320", "selected_root":"0", "lookup":"DefaultMiss", "expect":"SelectedNull:DefaultMiss", "acquires":0, "action":"clear"},
+    {"name":"key-zero-live-hit", "requested":true, "semantic":22, "key":"0", "selected_root":"4096", "lookup":"Hit", "expect":"SelectedLive:Hit", "acquires":1, "action":"bind-exact-lease"},
+    {"name":"default-miss-live", "requested":true, "semantic":22, "key":"18446744069414584320", "selected_root":"8192", "lookup":"DefaultMiss", "expect":"SelectedLive:DefaultMiss", "acquires":1, "action":"bind-exact-lease"},
+    {"name":"first-type30-zero-overrides-nonzero-default", "requested":true, "semantic":22, "registry_default_key":"9", "first_type30_payload":"0", "key":"0", "origin":"FirstType30Override", "selected_root":"4096", "lookup":"Hit", "expect":"SelectedLive:Hit", "action":"bind-key-zero-resource"},
+    {"name":"full-width-key-not-low-bit-match", "requested":true, "semantic":22, "key":"4294967296", "occupied_collision_key":"0", "default_root":"8192", "lookup":"DefaultMiss", "expect":"SelectedLive:DefaultMiss", "action":"bind-default-not-collision"},
+    {"name":"second-acquire-unavailable", "buffer_acquire":"success", "image_acquire":"missing-content-receipt", "expect":"error", "recorded_binds":0, "unrecorded_buffer_leases_after_error":0},
+    {"name":"primary-and-secondary-live-buffer", "buffer_acquire":"success", "sinks":"PrimaryAndSecondary", "expect":"same-allocation-generation-range-in-both", "secondary_owner":"real native recording selected by producer; never title TLS"},
+    {"name":"primary-and-secondary-null-buffer", "buffer_state":"SelectedNull:Hit", "sinks":"PrimaryAndSecondary", "expect":"clear-both-enabled-semantics"},
+    {"name":"image-primary-only", "image_acquire":"success", "expect":"bind-primary-only", "upload_ordering":"must be explicitly accepted by real recording owner before admission"}
+  ]
+}

@@ -5,6 +5,7 @@ use crate::stream_upload::{AccessScope, ImageTarget, UploadCopy, UploadError, wi
 use anyhow::{Result, ensure};
 use ash::vk;
 use std::sync::Arc;
+use sv_vkcore::vk_upload_ring::UploadPoint;
 
 /// Tight bytes of one level for `layers` layers (packed rows, consecutive layers).
 fn level_bytes(target: &NativeImage, level: u32, layers: u32) -> Result<usize> {
@@ -20,9 +21,17 @@ fn level_bytes(target: &NativeImage, level: u32, layers: u32) -> Result<usize> {
 fn split_seed(target: &NativeImage, pixels: &[u8]) -> Result<Vec<Vec<u8>>> {
     let layers = target.layers as usize;
     let per_layer: Vec<usize> = (0..target.mips).map(|m| level_bytes(target, m, 1)).collect::<Result<_>>()?;
-    let stride: usize = per_layer.iter().sum();
-    let chain = stride * layers;
-    let mut levels: Vec<Vec<u8>> = per_layer.iter().map(|&b| Vec::with_capacity(b * layers)).collect();
+    split_seed_bytes(&per_layer, layers, pixels)
+}
+
+fn split_seed_bytes(per_layer: &[usize], layers: usize, pixels: &[u8]) -> Result<Vec<Vec<u8>>> {
+    ensure!(!per_layer.is_empty() && layers > 0, "empty initial image layout");
+    let stride = per_layer.iter().try_fold(0usize, |total, &n| total.checked_add(n))
+        .ok_or_else(|| anyhow::anyhow!("initial image chain size overflow"))?;
+    let chain = stride.checked_mul(layers).ok_or_else(|| anyhow::anyhow!("initial image layer size overflow"))?;
+    let sizes = per_layer.iter().map(|&n| n.checked_mul(layers)
+        .ok_or_else(|| anyhow::anyhow!("initial image level size overflow"))).collect::<Result<Vec<_>>>()?;
+    let mut levels: Vec<Vec<u8>> = sizes.iter().map(|&b| Vec::with_capacity(b)).collect();
     if pixels.len() == chain {
         for layer in 0..layers {
             let mut at = layer * stride;
@@ -32,9 +41,9 @@ fn split_seed(target: &NativeImage, pixels: &[u8]) -> Result<Vec<Vec<u8>>> {
             }
         }
     } else {
-        ensure!(pixels.len() == per_layer[0] * layers && (layers == 1 || target.mips == 1),
-            "initial CPU image span {} is neither the packed {:?} chain {chain} nor its mip-0 span",
-            pixels.len(), target.format);
+        ensure!(pixels.len() == sizes[0] && (layers == 1 || per_layer.len() == 1),
+            "initial CPU image span {} is neither the packed chain {chain} nor its mip-0 span",
+            pixels.len());
         levels[0].extend_from_slice(pixels);
         for (level, &bytes) in per_layer.iter().enumerate().skip(1) {
             levels[level].resize(bytes * layers, 0);
@@ -46,7 +55,7 @@ fn split_seed(target: &NativeImage, pixels: &[u8]) -> Result<Vec<Vec<u8>>> {
 /// Submit tight levels `0..levels.len()` (all layers each) and publish the whole-image layout.
 /// `rewrite`: the image may hold earlier content that queued work samples; the whole image is
 /// replaced, so its old layout is discarded (UNDEFINED) after every prior use on this queue.
-fn submit_levels(image: usize, target: &Arc<NativeImage>, levels: &[Vec<u8>], rewrite: bool) -> Result<()> {
+fn submit_levels(image: usize, target: &Arc<NativeImage>, levels: &[Vec<u8>], rewrite: bool) -> Result<UploadPoint> {
     ensure!(!target.depth && target.usage.contains(vk::ImageUsageFlags::TRANSFER_DST)
         && levels.len() == target.mips as usize && target.layers >= 1,
         "CPU image upload needs every level of a transferable colour image ({} of {} levels, usage {:?})",
@@ -101,18 +110,25 @@ fn submit_levels(image: usize, target: &Arc<NativeImage>, levels: &[Vec<u8>], re
                 owner: target.clone(),
             }))
             .collect();
-        loop {
+        let point = loop {
             match unsafe { q.submit(&mut batch) } {
-                Ok(_) => break,
+                Ok(point) => break point,
                 Err(UploadError::Backpressure) if q.wait_for_oldest()? => {},
                 Err(e) => return Err(e.into()),
             }
-        }
-        publish_upload_layout(image, target.image, Some(layout))
+        };
+        publish_upload_layout(image, target.image, Some(layout))?;
+        Ok(point)
     })
 }
 
+/// Legacy fixture adapter: never creates a world readiness publication.
 pub(super) fn upload(image: usize, target: &Arc<NativeImage>, source: usize, len: usize) -> Result<()> {
+    upload_tracked(image, target, source, len).map(|_| ())
+}
+
+/// Return the actual queued submission point without waiting or guessing readiness.
+pub(super) fn upload_tracked(image: usize, target: &Arc<NativeImage>, source: usize, len: usize) -> Result<UploadPoint> {
     ensure!(!target.depth && target.mips >= 1 && target.layers >= 1
         && target.usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
         "initial CPU image needs a transferable color image");
@@ -130,5 +146,29 @@ pub(super) fn upload(image: usize, target: &Arc<NativeImage>, source: usize, len
 /// r225: upload a CPU-locked staging span (already detiled into tight levels) over the whole
 /// image. Registered as the texfamily `CpuLockUpload`.
 pub(super) fn upload_cpu_locked(image: usize, target: &Arc<NativeImage>, levels: &[Vec<u8>]) -> Result<()> {
-    submit_levels(image, target, levels, true)
+    submit_levels(image, target, levels, true).map(|_| ())
+}
+
+#[cfg(test)]
+mod world_seed_order_tests {
+    use super::*;
+
+    #[test]
+    fn full_chain_keeps_layer_major_source_offsets() {
+        let source = [10, 11, 12, 13, 14, 20, 21, 22, 23, 24];
+        let levels = split_seed_bytes(&[4, 1], 2, &source).unwrap();
+        assert_eq!(levels, vec![vec![10, 11, 12, 13, 20, 21, 22, 23], vec![14, 24]]);
+        assert!(split_seed_bytes(&[4, 1], 2, &source[..8]).is_err());
+    }
+
+    #[test]
+    fn mip0_seeds_only_single_layer_remainder_is_owned_zeroes() {
+        assert_eq!(split_seed_bytes(&[4, 1], 1, &[1, 2, 3, 4]).unwrap(), vec![vec![1, 2, 3, 4], vec![0]]);
+        assert!(split_seed_bytes(&[4, 1], 1, &[1, 2, 3]).is_err());
+        // Capacity normalization happens at the producer. This boundary must
+        // never read a tail in an accidentally unnormalized upload request.
+        assert!(split_seed_bytes(&[4], 1, &[1, 2, 3, 4, 99]).is_err());
+        assert!(split_seed_bytes(&[usize::MAX, 1], 1, &[]).is_err());
+        assert!(split_seed_bytes(&[usize::MAX], 2, &[]).is_err());
+    }
 }

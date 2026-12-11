@@ -174,7 +174,7 @@ mod gpu {
             for (rec, owner) in [(alias, backing), (other, backing + 0x100)] {
                 b.records.insert(rec, Record {
                     role: Role::Sampled, backing: owner, view: vk::ImageView::null(), format: native.image.format,
-                    image: native.image.clone(), range, slot: 0, index: 0, generation: 0, bindless: false,
+                    image: native.image.clone(), range, slot: 0, index: 0, generation: 0, read_generation: 0, bindless: false,
                 });
             }
         });
