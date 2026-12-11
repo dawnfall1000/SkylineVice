@@ -1,0 +1,2 @@
+site	block	global	bytes	capstone_access	instruction
+03E8D659	03E8D643	0BF6DD58	8	1	mov rdi, qword ptr [rip + 0x80e06f8]

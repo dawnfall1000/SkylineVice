@@ -1,0 +1,117 @@
+block	end	successors	instructions
+0646CA00	0646CA35	je:0646CA3A|not-je:0646CA35	0646CA00 push rbp ; 0646CA01 mov rbp, rsp ; 0646CA04 push r15 ; 0646CA06 push r14 ; 0646CA08 push r13 ; 0646CA0A push r12 ; 0646CA0C push rbx ; 0646CA0D sub rsp, 0x38 ; 0646CA11 mov rax, qword ptr [rip + 0x3f7d590] ; 0646CA18 cmp qword ptr [rip + 0x3f7d2a0], 0 ; 0646CA20 mov rbx, rcx ; 0646CA23 mov r14, rdx ; 0646CA26 mov r15, rsi ; 0646CA29 mov r13, rdi ; 0646CA2C mov rax, qword ptr [rax] ; 0646CA2F mov qword ptr [rbp - 0x30], rax ; 0646CA33 je 0x646ca3a
+0646CA35	0646CA3A	next:0646CA3A	0646CA35 call 0
+0646CA3A	0646CA5C	je:0646CA6E|not-je:0646CA5C	0646CA3A mov rax, qword ptr fs:[0] ; 0646CA43 mov r12, qword ptr [rax - 0x28] ; 0646CA4A movzx eax, word ptr [rip + 0x82fc99f] ; 0646CA51 cmp word ptr [r12 + 0x12228], ax ; 0646CA5A je 0x646ca6e
+0646CA5C	0646CA6E	next:0646CA6E	0646CA5C mov word ptr [r12 + 0x12228], ax ; 0646CA65 or byte ptr [r12 + 0x123b2], 0x20
+0646CA6E	0646CA78	je:0646CA8D|not-je:0646CA78	0646CA6E cmp qword ptr [rip + 0x3f7d24a], 0 ; 0646CA76 je 0x646ca8d
+0646CA78	0646CA8D	next:0646CA8D	0646CA78 call 0 ; 0646CA7D mov rax, qword ptr fs:[0] ; 0646CA86 mov r12, qword ptr [rax - 0x28]
+0646CA8D	0646CA98	je:0646CAAD|not-je:0646CA98	0646CA8D cmp qword ptr [r12 + 0x12210], -1 ; 0646CA96 je 0x646caad
+0646CA98	0646CAAD	next:0646CAAD	0646CA98 mov qword ptr [r12 + 0x12210], 0xffffffffffffffff ; 0646CAA4 or byte ptr [r12 + 0x123b2], 0x20
+0646CAAD	0646CAB7	je:0646CACC|not-je:0646CAB7	0646CAAD cmp qword ptr [rip + 0x3f7d20b], 0 ; 0646CAB5 je 0x646cacc
+0646CAB7	0646CACC	next:0646CACC	0646CAB7 call 0 ; 0646CABC mov rax, qword ptr fs:[0] ; 0646CAC5 mov r12, qword ptr [rax - 0x28]
+0646CACC	0646CADA	je:0646CB15|not-je:0646CADA	0646CACC cmp dword ptr [r12 + 0x12218], 0xff ; 0646CAD8 je 0x646cb15
+0646CADA	0646CB15	next:0646CB15	0646CADA mov eax, 0xff ; 0646CADF mov rcx, 0xfffffffffdffffff ; 0646CAE6 mov dword ptr [r12 + 0x12218], eax ; 0646CAEE xor eax, eax ; 0646CAF0 cmp dword ptr [r12 + 0x12288], 0xff ; 0646CAFC setne al ; 0646CAFF and rcx, qword ptr [r12 + 0x123b0] ; 0646CB07 shl eax, 0x19 ; 0646CB0A or rax, rcx ; 0646CB0D mov qword ptr [r12 + 0x123b0], rax
+0646CB15	0646CB1F	je:0646CB34|not-je:0646CB1F	0646CB15 cmp qword ptr [rip + 0x3f7d1a3], 0 ; 0646CB1D je 0x646cb34
+0646CB1F	0646CB34	next:0646CB34	0646CB1F call 0 ; 0646CB24 mov rax, qword ptr fs:[0] ; 0646CB2D mov r12, qword ptr [rax - 0x28]
+0646CB34	0646CB40	je:0646CB46|not-je:0646CB40	0646CB34 movzx eax, word ptr [rip + 0x5a653dd] ; 0646CB3B test r13, r13 ; 0646CB3E je 0x646cb46
+0646CB40	0646CB46	jmp:0646CB48	0646CB40 mov rcx, qword ptr [r13 + 0x28] ; 0646CB44 jmp 0x646cb48
+0646CB46	0646CB48	next:0646CB48	0646CB46 xor ecx, ecx
+0646CB48	0646CB4D	je:0646CB89|not-je:0646CB4D	0646CB48 test rax, rax ; 0646CB4B je 0x646cb89
+0646CB4D	0646CB5B	je:0646CB89|not-je:0646CB5B	0646CB4D mov r13d, eax ; 0646CB50 shr r13d, 2 ; 0646CB54 cmp qword ptr [r12 + r13*8 + 0x40], rcx ; 0646CB59 je 0x646cb89
+0646CB5B	0646CB89	next:0646CB89	0646CB5B mov qword ptr [r12 + r13*8 + 0x40], rcx ; 0646CB60 and al, 3 ; 0646CB62 mov ecx, 1 ; 0646CB67 mov rdi, r12 ; 0646CB6A mov rsi, r13 ; 0646CB6D xor edx, edx ; 0646CB6F shlx rax, rcx, rax ; 0646CB74 or qword ptr [r12 + 0x20], rax ; 0646CB79 call 0x92e0d0 ; 0646CB7E mov word ptr [r12 + r13*2 + 0x6200], 0
+0646CB89	0646CB93	je:0646CB98|not-je:0646CB93	0646CB89 cmp qword ptr [rip + 0x3f7d12f], 0 ; 0646CB91 je 0x646cb98
+0646CB93	0646CB98	next:0646CB98	0646CB93 call 0
+0646CB98	0646CBA4	je:0646CBAA|not-je:0646CBA4	0646CB98 movzx eax, word ptr [rip + 0x5a6537b] ; 0646CB9F test r15, r15 ; 0646CBA2 je 0x646cbaa
+0646CBA4	0646CBAA	jmp:0646CBAC	0646CBA4 mov rcx, qword ptr [r15 + 0x28] ; 0646CBA8 jmp 0x646cbac
+0646CBAA	0646CBAC	next:0646CBAC	0646CBAA xor ecx, ecx
+0646CBAC	0646CBB1	je:0646CBFC|not-je:0646CBB1	0646CBAC test rax, rax ; 0646CBAF je 0x646cbfc
+0646CBB1	0646CBCF	je:0646CBFC|not-je:0646CBCF	0646CBB1 mov rdx, qword ptr fs:[0] ; 0646CBBA mov r12d, eax ; 0646CBBD shr r12d, 2 ; 0646CBC1 mov r15, qword ptr [rdx - 0x28] ; 0646CBC8 cmp qword ptr [r15 + r12*8 + 0x40], rcx ; 0646CBCD je 0x646cbfc
+0646CBCF	0646CBFC	next:0646CBFC	0646CBCF mov qword ptr [r15 + r12*8 + 0x40], rcx ; 0646CBD4 and al, 3 ; 0646CBD6 mov ecx, 1 ; 0646CBDB mov rdi, r15 ; 0646CBDE mov rsi, r12 ; 0646CBE1 xor edx, edx ; 0646CBE3 shlx rax, rcx, rax ; 0646CBE8 or qword ptr [r15 + 0x20], rax ; 0646CBEC call 0x92e0d0 ; 0646CBF1 mov word ptr [r15 + r12*2 + 0x6200], 0
+0646CBFC	0646CC20	je:0646CC25|not-je:0646CC20	0646CBFC mov qword ptr [rbp - 0x48], 0 ; 0646CC04 cmp qword ptr [rip + 0x3f7d0b4], 0 ; 0646CC0C vmovups xmm0, xmmword ptr [r14] ; 0646CC11 vmovups xmmword ptr [rbp - 0x60], xmm0 ; 0646CC16 mov rax, qword ptr [r14 + 0x10] ; 0646CC1A mov qword ptr [rbp - 0x50], rax ; 0646CC1E je 0x646cc25
+0646CC20	0646CC25	next:0646CC25	0646CC20 call 0
+0646CC25	0646CC31	je:0646CC72|not-je:0646CC31	0646CC25 movzx esi, word ptr [rip + 0x5a652dc] ; 0646CC2C test rsi, rsi ; 0646CC2F je 0x646cc72
+0646CC31	0646CC72	next:0646CC72	0646CC31 mov rax, qword ptr fs:[0] ; 0646CC3A mov r15d, esi ; 0646CC3D lea rdx, [rbp - 0x60] ; 0646CC41 mov ecx, 0x20 ; 0646CC46 shr r15d, 2 ; 0646CC4A mov r14, qword ptr [rax - 0x28] ; 0646CC51 mov rdi, r14 ; 0646CC54 call 0x90520 ; 0646CC59 mov rdi, r14 ; 0646CC5C mov rsi, r15 ; 0646CC5F mov rdx, rax ; 0646CC62 call 0x9308d0 ; 0646CC67 mov word ptr [r14 + r15*2 + 0x7080], 0
+0646CC72	0646CC7C	je:0646CC81|not-je:0646CC7C	0646CC72 cmp qword ptr [rip + 0x3f7d046], 0 ; 0646CC7A je 0x646cc81
+0646CC7C	0646CC81	next:0646CC81	0646CC7C call 0
+0646CC81	0646CCFB	je:0646CD28|not-je:0646CCFB	0646CC81 mov r15, qword ptr fs:[0] ; 0646CC8A xor esi, esi ; 0646CC8C test rbx, rbx ; 0646CC8F lea rdx, [rbp - 0x38] ; 0646CC93 mov ecx, 1 ; 0646CC98 setne sil ; 0646CC9C mov qword ptr [rdx], rbx ; 0646CC9F mov r14, qword ptr [r15 - 0x28] ; 0646CCA6 mov rdi, r14 ; 0646CCA9 call 0x11ebd40 ; 0646CCAE mov rdi, r14 ; 0646CCB1 mov edx, 1 ; 0646CCB6 xor esi, esi ; 0646CCB8 xor ecx, ecx ; 0646CCBA call 0x11eb9d0 ; 0646CCBF mov al, 1 ; 0646CCC1 mov byte ptr [r14 + 0x1222c], al ; 0646CCC8 or byte ptr [r14 + 0x123b2], 0x40 ; 0646CCD0 mov byte ptr [r14 + 0x12124], al ; 0646CCD7 mov rsi, qword ptr [rip + 0x5a6548a] ; 0646CCDE mov rdi, qword ptr [r15 - 0x28] ; 0646CCE5 call 0x11ee9e0 ; 0646CCEA cmp qword ptr [rip + 0x3f7cfce], 0 ; 0646CCF2 mov r14, qword ptr [rip + 0x5a651df] ; 0646CCF9 je 0x646cd28
+0646CCFB	0646CD28	jmp:0646CD49	0646CCFB call 0 ; 0646CD00 mov rax, qword ptr fs:[0] ; 0646CD09 movzx edx, byte ptr [rip + 0x5a651f4] ; 0646CD10 mov rdi, r14 ; 0646CD13 xor ecx, ecx ; 0646CD15 mov rsi, qword ptr [rax - 0x28] ; 0646CD1C call 0x11de090 ; 0646CD21 call 0 ; 0646CD26 jmp 0x646cd49
+0646CD28	0646CD49	next:0646CD49	0646CD28 mov rax, qword ptr fs:[0] ; 0646CD31 movzx edx, byte ptr [rip + 0x5a651cc] ; 0646CD38 mov rdi, r14 ; 0646CD3B xor ecx, ecx ; 0646CD3D mov rsi, qword ptr [rax - 0x28] ; 0646CD44 call 0x11de090
+0646CD49	0646CD63	je:0646CD93|not-je:0646CD63	0646CD49 mov rax, qword ptr fs:[0] ; 0646CD52 mov r14, qword ptr [rax - 0x28] ; 0646CD59 cmp byte ptr [r14 + 0x1222d], 4 ; 0646CD61 je 0x646cd93
+0646CD63	0646CD93	next:0646CD93	0646CD63 mov byte ptr [r14 + 0x1222d], 4 ; 0646CD6B xor eax, eax ; 0646CD6D mov rcx, 0xfffffffffffbffff ; 0646CD74 cmp byte ptr [r14 + 0x1229d], 4 ; 0646CD7C setne al ; 0646CD7F and rcx, qword ptr [r14 + 0x123b0] ; 0646CD86 shl eax, 0x12 ; 0646CD89 or rax, rcx ; 0646CD8C mov qword ptr [r14 + 0x123b0], rax
+0646CD93	0646CD9D	je:0646CDB2|not-je:0646CD9D	0646CD93 cmp qword ptr [rip + 0x3f7cf25], 0 ; 0646CD9B je 0x646cdb2
+0646CD9D	0646CDB2	next:0646CDB2	0646CD9D call 0 ; 0646CDA2 mov rax, qword ptr fs:[0] ; 0646CDAB mov r14, qword ptr [rax - 0x28]
+0646CDB2	0646CDBC	je:0646CDCF|not-je:0646CDBC	0646CDB2 cmp qword ptr [r14 + 0x121d0], 0 ; 0646CDBA je 0x646cdcf
+0646CDBC	0646CDCF	next:0646CDCF	0646CDBC mov qword ptr [r14 + 0x121d0], 0 ; 0646CDC7 or byte ptr [r14 + 0x123b2], 0x80
+0646CDCF	0646CDDD	je:0646CE79|not-je:0646CDDD	0646CDCF cmp dword ptr [r14 + 0x123c0], 0 ; 0646CDD7 je 0x646ce79
+0646CDDD	0646CE79	next:0646CE79	0646CDDD vxorps xmm0, xmm0, xmm0 ; 0646CDE1 vmovups ymmword ptr [r14 + 0x12390], ymm0 ; 0646CDEA vmovups ymmword ptr [r14 + 0x12370], ymm0 ; 0646CDF3 vmovups ymmword ptr [r14 + 0x12350], ymm0 ; 0646CDFC vmovups ymmword ptr [r14 + 0x12330], ymm0 ; 0646CE05 vmovups ymmword ptr [r14 + 0x12310], ymm0 ; 0646CE0E vmovups ymmword ptr [r14 + 0x122f0], ymm0 ; 0646CE17 vmovups ymmword ptr [r14 + 0x122d0], ymm0 ; 0646CE20 vmovups ymmword ptr [r14 + 0x122b0], ymm0 ; 0646CE29 vmovups ymmword ptr [r14 + 0x123c8], ymm0 ; 0646CE32 vmovups ymmword ptr [r14 + 0x123e8], ymm0 ; 0646CE3B vmovups ymmword ptr [r14 + 0x12408], ymm0 ; 0646CE44 vmovups ymmword ptr [r14 + 0x12428], ymm0 ; 0646CE4D vmovups ymmword ptr [r14 + 0x12448], ymm0 ; 0646CE56 vmovups ymmword ptr [r14 + 0x12468], ymm0 ; 0646CE5F vmovups ymmword ptr [r14 + 0x12488], ymm0 ; 0646CE68 vmovups ymmword ptr [r14 + 0x124a8], ymm0 ; 0646CE71 or byte ptr [r14 + 0x123b3], 0x20
+0646CE79	0646CEA4	jne:0646CEE0|not-jne:0646CEA4	0646CE79 mov rdi, r14 ; 0646CE7C mov esi, 3 ; 0646CE81 xor edx, edx ; 0646CE83 mov dword ptr [r14 + 0x123c0], 0 ; 0646CE8E call 0x6e830 ; 0646CE93 mov r15, qword ptr [r14 + 0x12118] ; 0646CE9A mov eax, dword ptr [r15] ; 0646CE9D test eax, 0xc000000 ; 0646CEA2 jne 0x646cee0
+0646CEA4	0646CEBA	ja:0646D223|not-ja:0646CEBA	0646CEA4 mov eax, dword ptr [rip + 0x473717e] ; 0646CEAA mov ecx, dword ptr [r15] ; 0646CEAD movzx ecx, ch ; 0646CEB0 shr eax, 1 ; 0646CEB2 cmp ecx, eax ; 0646CEB4 ja 0x646d223
+0646CEBA	0646CEE0	ja:0646D223|not-ja:0646CEE0	0646CEBA mov eax, dword ptr [r14 + 0x12138] ; 0646CEC1 mov ecx, dword ptr [r14 + 0x12140] ; 0646CEC8 xor edx, edx ; 0646CECA sub ecx, dword ptr [r14 + 0x1213c] ; 0646CED1 cmovb edx, eax ; 0646CED4 shr eax, 1 ; 0646CED6 add ecx, edx ; 0646CED8 cmp ecx, eax ; 0646CEDA ja 0x646d223
+0646CEE0	0646CEEE	je:0646CFAC|not-je:0646CEEE	0646CEE0 cmp qword ptr [rip + 0x3f7cdd8], 0 ; 0646CEE8 je 0x646cfac
+0646CEEE	0646CF0F	je:0646CF87|not-je:0646CF0F	0646CEEE call 0 ; 0646CEF3 mov rax, qword ptr fs:[0] ; 0646CEFC mov rax, qword ptr [rax - 0x28] ; 0646CF03 mov rcx, qword ptr [rax + 0x125d8] ; 0646CF0A test rcx, rcx ; 0646CF0D je 0x646cf87
+0646CF0F	0646CF18	je:0646CF87|not-je:0646CF18	0646CF0F movzx ecx, byte ptr [rcx + 0xa] ; 0646CF13 test cl, 0xf ; 0646CF16 je 0x646cf87
+0646CF18	0646CF21	jne:0646D19F|not-jne:0646CF21	0646CF18 test cl, 1 ; 0646CF1B jne 0x646d19f
+0646CF21	0646CF2A	jne:0646D11B|not-jne:0646CF2A	0646CF21 test cl, 2 ; 0646CF24 jne 0x646d11b
+0646CF2A	0646CF2F	je:0646CF64|not-je:0646CF2F	0646CF2A test cl, 8 ; 0646CF2D je 0x646cf64
+0646CF2F	0646CF3D	je:0646CF64|not-je:0646CF3D	0646CF2F mov esi, dword ptr [rax + 0x125e8] ; 0646CF35 cmp dword ptr [rax + 0x12218], esi ; 0646CF3B je 0x646cf64
+0646CF3D	0646CF56	je:0646D283|not-je:0646CF56	0646CF3D mov dword ptr [rax + 0x12218], esi ; 0646CF43 mov rdx, qword ptr [rax + 0x123b0] ; 0646CF4A cmp dword ptr [rax + 0x12288], esi ; 0646CF50 je 0x646d283
+0646CF56	0646CF5D	next:0646CF5D	0646CF56 or rdx, 0x2000000
+0646CF5D	0646CF64	next:0646CF64	0646CF5D mov qword ptr [rax + 0x123b0], rdx
+0646CF64	0646CF69	je:0646CF87|not-je:0646CF69	0646CF64 test cl, 4 ; 0646CF67 je 0x646cf87
+0646CF69	0646CF79	je:0646CF87|not-je:0646CF79	0646CF69 movzx ecx, word ptr [rax + 0x125e4] ; 0646CF70 cmp word ptr [rax + 0x12228], cx ; 0646CF77 je 0x646cf87
+0646CF79	0646CF87	next:0646CF87	0646CF79 mov word ptr [rax + 0x12228], cx ; 0646CF80 or byte ptr [rax + 0x123b2], 0x20
+0646CF87	0646CFAC	jmp:0646D04B	0646CF87 mov qword ptr [rax + 0x125d8], 0 ; 0646CF92 call 0 ; 0646CF97 mov rax, qword ptr fs:[0] ; 0646CFA0 mov rax, qword ptr [rax - 0x28] ; 0646CFA7 jmp 0x646d04b
+0646CFAC	0646CFC8	je:0646D040|not-je:0646CFC8	0646CFAC mov rax, qword ptr fs:[0] ; 0646CFB5 mov rax, qword ptr [rax - 0x28] ; 0646CFBC mov rcx, qword ptr [rax + 0x125d8] ; 0646CFC3 test rcx, rcx ; 0646CFC6 je 0x646d040
+0646CFC8	0646CFD1	je:0646D040|not-je:0646CFD1	0646CFC8 movzx ecx, byte ptr [rcx + 0xa] ; 0646CFCC test cl, 0xf ; 0646CFCF je 0x646d040
+0646CFD1	0646CFDA	jne:0646D1E1|not-jne:0646CFDA	0646CFD1 test cl, 1 ; 0646CFD4 jne 0x646d1e1
+0646CFDA	0646CFE3	jne:0646D15D|not-jne:0646CFE3	0646CFDA test cl, 2 ; 0646CFDD jne 0x646d15d
+0646CFE3	0646CFE8	je:0646D01D|not-je:0646CFE8	0646CFE3 test cl, 8 ; 0646CFE6 je 0x646d01d
+0646CFE8	0646CFF6	je:0646D01D|not-je:0646CFF6	0646CFE8 mov esi, dword ptr [rax + 0x125e8] ; 0646CFEE cmp dword ptr [rax + 0x12218], esi ; 0646CFF4 je 0x646d01d
+0646CFF6	0646D00F	je:0646D28F|not-je:0646D00F	0646CFF6 mov dword ptr [rax + 0x12218], esi ; 0646CFFC mov rdx, qword ptr [rax + 0x123b0] ; 0646D003 cmp dword ptr [rax + 0x12288], esi ; 0646D009 je 0x646d28f
+0646D00F	0646D016	next:0646D016	0646D00F or rdx, 0x2000000
+0646D016	0646D01D	next:0646D01D	0646D016 mov qword ptr [rax + 0x123b0], rdx
+0646D01D	0646D022	je:0646D040|not-je:0646D022	0646D01D test cl, 4 ; 0646D020 je 0x646d040
+0646D022	0646D032	je:0646D040|not-je:0646D032	0646D022 movzx ecx, word ptr [rax + 0x125e4] ; 0646D029 cmp word ptr [rax + 0x12228], cx ; 0646D030 je 0x646d040
+0646D032	0646D040	next:0646D040	0646D032 mov word ptr [rax + 0x12228], cx ; 0646D039 or byte ptr [rax + 0x123b2], 0x20
+0646D040	0646D04B	next:0646D04B	0646D040 mov qword ptr [rax + 0x125d8], 0
+0646D04B	0646D054	jne:0646D05B|not-jne:0646D054	0646D04B cmp byte ptr [rax + 0x1222c], 1 ; 0646D052 jne 0x646d05b
+0646D054	0646D05B	next:0646D05B	0646D054 mov byte ptr [rax + 0x1222c], 0
+0646D05B	0646D065	je:0646D099|not-je:0646D065	0646D05B cmp qword ptr [rax + 0x121e0], 0 ; 0646D063 je 0x646d099
+0646D065	0646D085	je:0646D271|not-je:0646D085	0646D065 mov qword ptr [rax + 0x121e0], 0 ; 0646D070 cmp qword ptr [rax + 0x12250], 0 ; 0646D078 mov rcx, qword ptr [rax + 0x123b0] ; 0646D07F je 0x646d271
+0646D085	0646D092	next:0646D092	0646D085 movabs rdx, 0x480b90000 ; 0646D08F or rcx, rdx
+0646D092	0646D099	next:0646D099	0646D092 mov qword ptr [rax + 0x123b0], rcx
+0646D099	0646D0A3	je:0646D0A8|not-je:0646D0A3	0646D099 cmp qword ptr [rip + 0x3f7cc1f], 0 ; 0646D0A1 je 0x646d0a8
+0646D0A3	0646D0A8	next:0646D0A8	0646D0A3 call 0
+0646D0A8	0646D0B1	je:0646D0F8|not-je:0646D0B1	0646D0A8 mov rax, qword ptr [rbx + 8] ; 0646D0AC test rax, rax ; 0646D0AF je 0x646d0f8
+0646D0B1	0646D0C0	jae:0646D0F8|not-jae:0646D0C0	0646D0B1 movzx ecx, word ptr [rax + 0x12] ; 0646D0B5 dec ecx ; 0646D0B7 cmp cx, word ptr [rip + 0x834eb92] ; 0646D0BE jae 0x646d0f8
+0646D0C0	0646D0F8	next:0646D0F8	0646D0C0 mov rcx, qword ptr fs:[0] ; 0646D0C9 mov edx, dword ptr [rbx + 0x18] ; 0646D0CC mov r8d, 0x83 ; 0646D0D2 xor esi, esi ; 0646D0D4 mov rdi, qword ptr [rcx - 0x28] ; 0646D0DB mov ecx, dword ptr [rbx + 0x1c] ; 0646D0DE shl rcx, 0x20 ; 0646D0E2 mov byte ptr [rdi + 0x12124], 1 ; 0646D0E9 or rcx, rdx ; 0646D0EC mov rdx, rax ; 0646D0EF call 0x23f890 ; 0646D0F4 mov rax, qword ptr [rbx + 8]
+0646D0F8	0646D10C	jne:0646D26A|not-jne:0646D10C	0646D0F8 mov rcx, qword ptr [rip + 0x3f7cea9] ; 0646D0FF mov rcx, qword ptr [rcx] ; 0646D102 cmp rcx, qword ptr [rbp - 0x30] ; 0646D106 jne 0x646d26a
+0646D10C	0646D11B		0646D10C add rsp, 0x38 ; 0646D110 pop rbx ; 0646D111 pop r12 ; 0646D113 pop r13 ; 0646D115 pop r14 ; 0646D117 pop r15 ; 0646D119 pop rbp ; 0646D11A ret
+0646D11B	0646D12F	je:0646CF2A|not-je:0646D12F	0646D11B movzx esi, word ptr [rax + 0x125e2] ; 0646D122 cmp word ptr [rax + 0x1221e], si ; 0646D129 je 0x646cf2a
+0646D12F	0646D14A	je:0646D252|not-je:0646D14A	0646D12F mov word ptr [rax + 0x1221e], si ; 0646D136 mov rdx, qword ptr [rax + 0x123b0] ; 0646D13D cmp word ptr [rax + 0x1228e], si ; 0646D144 je 0x646d252
+0646D14A	0646D151	next:0646D151	0646D14A or rdx, 0x100000
+0646D151	0646D15D	jmp:0646CF2A	0646D151 mov qword ptr [rax + 0x123b0], rdx ; 0646D158 jmp 0x646cf2a
+0646D15D	0646D171	je:0646CFE3|not-je:0646D171	0646D15D movzx esi, word ptr [rax + 0x125e2] ; 0646D164 cmp word ptr [rax + 0x1221e], si ; 0646D16B je 0x646cfe3
+0646D171	0646D18C	je:0646D25E|not-je:0646D18C	0646D171 mov word ptr [rax + 0x1221e], si ; 0646D178 mov rdx, qword ptr [rax + 0x123b0] ; 0646D17F cmp word ptr [rax + 0x1228e], si ; 0646D186 je 0x646d25e
+0646D18C	0646D193	next:0646D193	0646D18C or rdx, 0x100000
+0646D193	0646D19F	jmp:0646CFE3	0646D193 mov qword ptr [rax + 0x123b0], rdx ; 0646D19A jmp 0x646cfe3
+0646D19F	0646D1B3	je:0646CF21|not-je:0646D1B3	0646D19F mov sil, byte ptr [rax + 0x125e0] ; 0646D1A6 cmp byte ptr [rax + 0x1221c], sil ; 0646D1AD je 0x646cf21
+0646D1B3	0646D1CE	je:0646D29B|not-je:0646D1CE	0646D1B3 mov byte ptr [rax + 0x1221c], sil ; 0646D1BA mov rdx, qword ptr [rax + 0x123b0] ; 0646D1C1 cmp byte ptr [rax + 0x1228c], sil ; 0646D1C8 je 0x646d29b
+0646D1CE	0646D1D5	next:0646D1D5	0646D1CE or rdx, 0x80000
+0646D1D5	0646D1E1	jmp:0646CF21	0646D1D5 mov qword ptr [rax + 0x123b0], rdx ; 0646D1DC jmp 0x646cf21
+0646D1E1	0646D1F5	je:0646CFDA|not-je:0646D1F5	0646D1E1 mov sil, byte ptr [rax + 0x125e0] ; 0646D1E8 cmp byte ptr [rax + 0x1221c], sil ; 0646D1EF je 0x646cfda
+0646D1F5	0646D210	je:0646D2A7|not-je:0646D210	0646D1F5 mov byte ptr [rax + 0x1221c], sil ; 0646D1FC mov rdx, qword ptr [rax + 0x123b0] ; 0646D203 cmp byte ptr [rax + 0x1228c], sil ; 0646D20A je 0x646d2a7
+0646D210	0646D217	next:0646D217	0646D210 or rdx, 0x80000
+0646D217	0646D223	jmp:0646CFDA	0646D217 mov qword ptr [rax + 0x123b0], rdx ; 0646D21E jmp 0x646cfda
+0646D223	0646D229	next:0646D229	0646D223 mov r12d, 0xe000000
+0646D229	0646D236	je:0646D240|not-je:0646D236	0646D229 mov eax, dword ptr [r15] ; 0646D22C and eax, r12d ; 0646D22F cmp eax, 0x2000000 ; 0646D234 je 0x646d240
+0646D236	0646D240	jmp:0646D229	0646D236 mov rdi, r15 ; 0646D239 call 0x1315870 ; 0646D23E jmp 0x646d229
+0646D240	0646D252	jmp:0646CEE0	0646D240 mov rdi, r14 ; 0646D243 mov esi, 1 ; 0646D248 call 0x11f7180 ; 0646D24D jmp 0x646cee0
+0646D252	0646D25E	jmp:0646D151	0646D252 and rdx, 0xffffffffffefffff ; 0646D259 jmp 0x646d151
+0646D25E	0646D26A	jmp:0646D193	0646D25E and rdx, 0xffffffffffefffff ; 0646D265 jmp 0x646d193
+0646D26A	0646D271	next:0646D271	0646D26A call 0x8f68a00 ; 0646D26F ud2
+0646D271	0646D283	jmp:0646D092	0646D271 movabs rdx, 0xfffffff37f46ffff ; 0646D27B and rcx, rdx ; 0646D27E jmp 0x646d092
+0646D283	0646D28F	jmp:0646CF5D	0646D283 and rdx, 0xfffffffffdffffff ; 0646D28A jmp 0x646cf5d
+0646D28F	0646D29B	jmp:0646D016	0646D28F and rdx, 0xfffffffffdffffff ; 0646D296 jmp 0x646d016
+0646D29B	0646D2A7	jmp:0646D1D5	0646D29B and rdx, 0xfffffffffff7ffff ; 0646D2A2 jmp 0x646d1d5
+0646D2A7	0646D2B3	jmp:0646D217	0646D2A7 and rdx, 0xfffffffffff7ffff ; 0646D2AE jmp 0x646d217
