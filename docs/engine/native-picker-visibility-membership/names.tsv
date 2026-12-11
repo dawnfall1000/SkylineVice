@@ -1,0 +1,9 @@
+va	name	kind	comment
+08BF2680	VisibilityBatch_ProcessAppendAndPublishRange	function	Alias only:010DB7A0 local rows;00365AD0;indirectcursorXADD+copy;secondary16-byte span/countreceipt. No allproducer or lifetime claim.
+010DB7A0	VisibilityBatch_EmitSelectedPayloadEntities	function	Alias only:payload+28bit0 selects50-byte records at+8 versusqwordcolumn+50;emits pointer andboolean activeflag. Finaltypes unjoined.
+010E2A30	VisibilityAuxPointerList_ClearReferencedState	function	Alias only:separatepointerlist+F9 gate andwritesvia+F0;not an entityrow appender or retain.
+08BF03B0	VisibilityNodes_CreatePayloadBatchRecords	function	Alias only:nodekind2+40;kind1+80/+88;kind0sixheaders;callback08BF2680. Preserves prior names; population unclosed.
+08BF2490	VisibilityPayload_CreateChunkRecords	function	Alias only:original8directcallsfrom08BF03B0;record+40payload+60count+68start. Not sourceownership.
+0E6EF788	VisibilityPublishedSpanReceiptBase	global	Alias only:secondarydescriptorbaseC171510;08BF27DC publishes16-byte spanpointer/count not20-byte entityrows.
+03FBA350	RenderPhase_RegisterSlotInBothBanks	function	Alias only:returnsslot;publishessamephaseatbank0+208/bank1+750;pickerstoresreturnedslotat+C. No bankinterval proof.
+03FB99D5	PickerPhase_PublishRegisteredPhysicalSlot	instruction	Alias only:storesEAX from03FBA350(7,this) tophase+C;initial-1 is not finalslotvalue.
