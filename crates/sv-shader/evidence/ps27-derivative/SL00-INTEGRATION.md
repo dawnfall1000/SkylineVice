@@ -22,7 +22,7 @@ Executed after read-only other-family review corrections:
 py -3.12 -B crates/sv-shader/evidence/ps27-derivative/integrate.py
 ```
 
-Exit0. `integration-receipt.json` SHA-256 `959ea4ac9e7e28c275183b6f2fd29b37ce4c6d88a9685b33bacf352461575fa3` is LF-generated. It pins the verifying `integrate.py` and new `sl00_join.py` source hashes.
+Exit0. `integration-receipt.json` SHA-256 `33e840053883d46ed937a9c71fae934106027b332d3622bd6fe703ab7ec383b1` is LF-generated. It pins the verifying `integrate.py` and new `sl00_join.py` source hashes.
 
 Replayed:
 - 56 immutable input blob hash/size pairs from seven evidence routes, plus the prior origin transitive pins and 12 whole local SDK artifacts.
