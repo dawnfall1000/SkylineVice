@@ -265,7 +265,9 @@ pub unsafe extern "sysv64" fn skylinevice_set_regular_finish_mode(
         // r436: per-frame native marker (regular admitted or alternate output 05308C40).
         ensure!(
             mode == 0xc0 && unsafe { crate::startup_frame_admission::output_frame_admitted(image) },
-            "unexpected regular finish mode"
+            "unexpected regular finish mode {mode:#x}: frame admission marker {:?}, title admission word {}",
+            crate::startup_frame_admission::current(),
+            unsafe { sv_core::startup_title_memory::regular_frame_admitted(image) }
         );
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("missing regular renderer")?;
