@@ -1,0 +1,20 @@
+va	name	kind	comment
+00219B00	DeclareOptionalFrameResourcesForRead	function	Job 62 calls this twice. Tests optional inputs including owner+228h and submits 81h declarations via 0023F890.
+00219D3C	TailDeclareOptionalFrameResource	code	Tail call after restoring saved registers. Pending flag belongs to RBX context before pop.
+06F6DA34	CallFirstFrameReadDeclarations	code	First of adjacent calls to 00219B00 in job 62.
+06F6DA45	CallSecondFrameReadDeclarations	code	Second of adjacent calls to 00219B00 in job 62.
+06F68725	CallDirtySubsurfaceTableUpload	code	Job 62 invokes 0406A280. Dirty branch has not been observed on startup.
+0406A280	UploadDirtySubsurfaceRecordTable	function	Dirty byte equal to one enables stack build and upload of a full 1800h table followed by dirty reset.
+0406A342	PackSubsurfaceRecordLoop	code	Pack 48 byte records into zeroed R14 stack table before declaration.
+0406A3F5	LoadSubsurfaceTableForWriteDeclaration	code	First destination load after packing. Native upload can use R14 here before console setup.
+0406A46A	LoadSubsurfaceTableCopyTarget	code	Reload BF1FEA0 for full CPU source copy.
+0406A4AE	CopySubsurfaceRecordsFromStack	code	0026A900 kind 1 source R14 size 1800h destination offset zero.
+0406A4BC	LoadSubsurfaceTableForReadDeclaration	code	Final load before 81h read declaration.
+0406A505	ClearSubsurfaceTableUploadDirty	code	Stock dirty reset after upload. Preserve on native success.
+0BF1FEA0	g_SubSurfaceRecordTableBuffer	data	Destination loaded three times in 0406A280. Native table owner retains storage when console slot is null.
+0BF1FEE0	g_SubSurfaceRecordTableDirty	data	Byte tested by 0406A280 and reset at 0406A505.
+00219C9B	MarkOptionalReadPending1	code	Store one to R14+12124h before 81h declaration. Native path retains the declaration.
+00219CDD	MarkOptionalReadPending2	code	Store one to R14+12124h before 81h declaration. Native path retains the declaration.
+00219D04	MarkOptionalReadPending3	code	Store one to R14+12124h before 81h declaration. Native path retains the declaration.
+00219D23	MarkOptionalReadPending4	code	Store one to RBX+12124h before 81h declaration. Native path retains the declaration.
+00219D56	MarkOptionalReadPending5	code	Store one to R14+12124h before 81h declaration. Native path retains the declaration.

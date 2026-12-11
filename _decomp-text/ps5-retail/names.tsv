@@ -4184,6 +4184,13 @@ va	name	kind
 002198D1	PreserveRetailExplicitTextureTileMode	code
 002198DE	SurfaceLayoutContinue	code
 00219982	call___stack_chk_fail_219982	code
+00219B00	DeclareOptionalFrameResourcesForRead	function
+00219C9B	MarkOptionalReadPending1	code
+00219CDD	MarkOptionalReadPending2	code
+00219D04	MarkOptionalReadPending3	code
+00219D23	MarkOptionalReadPending4	code
+00219D3C	TailDeclareOptionalFrameResource	code
+00219D56	MarkOptionalReadPending5	code
 0021EC00	SelectRetailCurrentRotatingBufferLane	function
 00220730	DeclareResourceAccessVisitor	function
 00220BC7	call_memset_220bc7	code
@@ -111411,8 +111418,15 @@ va	name	kind
 04069C10	call___stack_chk_fail_4069c10	code
 04069F1B	reference___stack_chk_guard_4069f1b	code
 0406A275	call___stack_chk_fail_406a275	code
+0406A280	UploadDirtySubsurfaceRecordTable	function
 0406A299	reference___stack_chk_guard_406a299	code
 0406A2EB	call_memset_406a2eb	code
+0406A342	PackSubsurfaceRecordLoop	code
+0406A3F5	LoadSubsurfaceTableForWriteDeclaration	code
+0406A46A	LoadSubsurfaceTableCopyTarget	code
+0406A4AE	CopySubsurfaceRecordsFromStack	code
+0406A4BC	LoadSubsurfaceTableForReadDeclaration	code
+0406A505	ClearSubsurfaceTableUploadDirty	code
 0406A511	call___stack_chk_fail_406a511	code
 0406AEAB	reference___stack_chk_guard_406aeab	code
 0406AF51	call___stack_chk_fail_406af51	code
@@ -199070,6 +199084,7 @@ va	name	kind
 06F684D8	reference___stack_chk_guard_6f684d8	code
 06F684EA	WorldFrameBeginRunInitialFrameSetupCall	code
 06F68538	CallLaterRetailRootCpuProducer	code
+06F68725	CallDirtySubsurfaceTableUpload	code
 06F68910	call_modff_6f68910	code
 06F68950	call_modff_6f68950	code
 06F68A5B	call_modff_6f68a5b	code
@@ -199118,6 +199133,8 @@ va	name	kind
 06F6D3BD	def_6F6D39B	code
 06F6D5CC	HairCallbackDirectItemPairA	code
 06F6D897	BindWorldFrameSharedView	code
+06F6DA34	CallFirstFrameReadDeclarations	code
+06F6DA45	CallSecondFrameReadDeclarations	code
 06F6DC8B	call_memset_6f6dc8b	code
 06F6DD9E	call_memcpy_6f6dd9e	code
 06F6E539	BindHairPassASharedView	code
@@ -267916,6 +267933,8 @@ va	name	kind
 0BF1FDB0	Row180NestedSubsurfaceOwner	data
 0BF1FE50	Row180SubsurfaceHalfTargetRootSlot	data
 0BF1FE58	Row180SubsurfaceHalfTargetAliasSlot	data
+0BF1FEA0	g_SubSurfaceRecordTableBuffer	data
+0BF1FEE0	g_SubSurfaceRecordTableDirty	data
 0BF20EA8	g_BillboardNobumpEffect	data
 0BF20EB0	Row180BillboardReadersBlockCell	data
 0BF20ED6	Row180BillboardReadersAsSelectorCell	data

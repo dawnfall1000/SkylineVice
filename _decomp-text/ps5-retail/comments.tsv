@@ -64,6 +64,7 @@ va	kind	text
 001945B0	func_rpt	rmap r63: rmap[agc-device|verified] grcore.context: caller of CbDispatch:1 CbSetShRegisterRangeDirect:1 CbSetShRegistersDirect:1 (evidence: direct AGC caller: CbDispatch:1 CbSetShRegisterRangeDirect:1 CbSetShRegistersDirect:1; 2 callers; outer unique-caller top 001945B0 MaterializeColorTargetClear (+0 hops); nearest indirect frontier 001236D0:EmitRetailCompu)\nrmap[cmdctx|verified] grcore.texture: Validates target flags, format, ranges and clear code; materializes metadata or uses selected storage-view clear dispatch. (evidence: 0002DDBC and 01989C88 call in; 00195070 builds alias view; 00195A91 gates 00195ACC->08F68F30.)\nrmap[sweep-00|verified] grcore.texture: existing analyst name kept (evidence: calls sceAgcCbSetShRegistersDirect; calls sceAgcCbSetShRegisterRangeDirect; calls sceAgcCbDispatch; census producer(180,181,183,189,menu-ui,post-group)->InitAgcToolkitProgramBank,MaterializeColorTargetClear | calls PackC)
 001FDB60	func_rpt	close_20261211 [810a027e8f8f:3] | Projection visitor: legacy ctx in RDI; low kind 5 selects pipe 1; modifier from flag.
 00219770	func_rpt	rmap r63: rmap[cmdctx|inferred] not-renderer: Build Retail Texture Format And Tile Description (evidence: Named sites 00219782 reference___stack_chk_guard_219782, 0021981D SelectRetailTextureSampledFormatAndChannels, 002198D1 PreserveRetailExplicitTextureTileMode, 00219982 call___stack_chk_fail_219982; 0021981D->01342F90 Map)\nrmap[sweep-00|verified] grcore.texture: existing analyst name kept (evidence: existing name BuildRetailTextureFormatAndTileDescription; refs RetailTextureLayoutSampleModeTable@09E8DEB8 | called by PrepareSelectedRenderTargets@01989580; called by ConfigureRetailTextureBackingAndLayout@01BCC4E0 | gr)
+00219B00	func_rpt	world62c [26a19512864b:2] | Job 62 calls this twice. Tests optional inputs including owner+228h and submits 81h declarations via 0023F890.
 0021EC00	func_rpt	r66 [r65-shell] Role verified here only for mode 0; other modes not independently established.\nr340 [wk-r197-u16lanes/ida-queue.tsv] Role/alias: SelectRotatingRootCurrentLaneIndex. | Lane index of a rotating root without mapping: lanes = 3 if mode&2 else 2; mode&1: (lo32[root+20h] + (hi32 > serial ? lanes-1 : 0)) % lanes; else serial % lanes. 229 callers.
 00220730	func_rpt	close_20261211 [810a027e8f8f:4] | Fresh declaration visitor: legacy ctx holder in RDI; staged byte from code and flag bit zero.
 00226090	func_rpt	rmap r63: rmap[agc-device|inferred] grcore.context: context interface slot 27 (+0xD8), semantics unrecovered (evidence: RELA slot(s): RetailGfxContextWrapperVtable+0xD8; wrapper object +8 = renderer context; ACB at ctx+0x121B0, DCB at ctx+0x12610)\nrmap[cmdctx|inferred] grcore.context: Context wrapper method, operation not yet identified. (evidence: Relative wrapper slots 0A3DC2C8+0D8; Named sites 0022622E call_sceKernelWaitSema_22622e; 002261D7->011F7180 RolloverRendererCommandContext; 0022622E->08F675F0 sceKernelWaitSema (NID Zxa0VhQVTsk))\nrmap[globals|inferred] grcore.context: Writes or atomically updates RendererCommandRingSlotRecords (evidence: 0022610B RW/pointee_indexed 0E3BED98)\nrmap[sweep-00|inferred] grcore.context: renderer grcore.context function; accesses renderer-context fields +0x12108,+0x12118,+0x12124,+0x12138 (evidence: accesses renderer-context fields +0x12108,+0x12118,+0x12124,+0x12138 | calls RolloverRendererCommandContext@011F7180 | vtable/table member @0A3DC2C8 | graph-neighbour renderer seeds 002266F0,0854F7D0,0854F8E0)
@@ -3286,6 +3287,7 @@ va	kind	text
 04025280	func_rpt	rmap r63: rmap[post|verified] render.post: allocates 600-byte DOF receiver (qword_BF6DEF8), Autofocus, InitializeRetailDepthOfFieldReceiver, installs bind callback 62A3EE0 at +368 (evidence: decompiled; existing label InitializeRetailDepthOfFieldFromPostFxDescriptor inside)\nrmap[sweep-3e|verified] render.post: placeholder name; semantics not recovered (evidence: site 04025313 InitializeRetailRow179Autofocus; site 040253B6 InitializeRetailDepthOfFieldFromPostFxDescriptor; calls 025CFF10 InitializeRetailDepthOfFieldReceiver; calls 025D3880 ResolveEffectForRetailBufferBank; size 41)
 04066B20	func_rpt	rmap r63: rmap[sweep-3e|inferred] render.shadow: placeholder name; semantics not recovered (evidence: data 0BE85980 lighting:CascadeShadowSceneState; data 0CC360C0 lighting:CascadeShadowAuxStateRecordRoot; size 401; 2 callers)
 040676D0	func_rpt	rmap r63: rmap[post|inferred] render.post: motion blur defaults (C62C400..) then InitializeMotionBlurEffect (evidence: calls 299D140; C62C400 block read by RenderFrame; knob advancedGraphics.motionBlur*)\nrmap[sweep-3e|inferred] unknown-renderer: placeholder name; semantics not recovered (evidence: no classifying evidence (leaf or sparse call neighbourhood); size 227; 1 callers)
+0406A280	func_rpt	world62c [26a19512864b:7] | Dirty byte equal to one enables stack build and upload of a full 1800h table followed by dirty reset.
 04089D60	func_rpt	rmap r63: rmap[streaming-gpu|inferred] not-renderer: sets 0A2B97A8 at E6BDDE0 and 0A2BA890 at E6BDE90; store identity unproven (evidence: decompiled (dec/04089D60.c))\nrmap[sweep-3e|inferred] not-renderer: stores vtable 0A2B97A8 into an object (constructor or destructor) (evidence: no renderer contact: 2-hop call neighbourhood of 5 functions (callees with <=50 in-range callers, plus callers) carries no renderer label/anchor; no renderer vtable; size 313; 1 callers)
 0408F3F0	func_rpt	rmap r63: rmap[sweep-3e|inferred] render.post: existing analyst name (evidence: name InitializeRetailStartupEasingCurveOwner; site 0408F41E PublishRetailStartupEasingCurveCpuOwner; data 0D8270F0 g_retailStartupEasingCurveOwner; called by 044A0E10(render.post); size 85; 1 callers)
 0408F450	func_rpt	rmap r63: rmap[sweep-3e|verified] render.post: Populates easing-curve owner callback table (NullVirtual_ret defaults, sampler fns 064A40F0/064A4100...) then builds curve textures (evidence: decomp; calls BuildRetailStartupEasingCurveTextures 0408F720; caller InitializeRetailStartupEasingCurveOwner 0408F3F0; size 707; 1 callers)
@@ -18962,6 +18964,12 @@ va	kind	text
 002198D1	line_rpt	PreserveRetailExplicitTextureTileMode. Stock explicit mode takes description +0x08 verbatim except sentinel FF. Mode 5 is selected SW_4KB_S, not an automatic tile request.
 002198DE	line_rpt	r108 [symtab] symtab: stream/attach_ps5_surface_layout.py:20 (0x002198DE ELF VA)
 00219982	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
+00219C9B	line_rpt	world62c [26a19512864b:16] | Store one to R14+12124h before 81h declaration. Native path retains the declaration.
+00219CDD	line_rpt	world62c [26a19512864b:17] | Store one to R14+12124h before 81h declaration. Native path retains the declaration.
+00219D04	line_rpt	world62c [26a19512864b:18] | Store one to R14+12124h before 81h declaration. Native path retains the declaration.
+00219D23	line_rpt	world62c [26a19512864b:19] | Store one to RBX+12124h before 81h declaration. Native path retains the declaration.
+00219D3C	line_rpt	world62c [26a19512864b:3] | Tail call after restoring saved registers. Pending flag belongs to RBX context before pop.
+00219D56	line_rpt	world62c [26a19512864b:20] | Store one to R14+12124h before 81h declaration. Native path retains the declaration.
 00220BC7	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 00222292	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 00222424	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
@@ -164468,6 +164476,12 @@ va	kind	text
 0406A275	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0406A299	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0406A2EB	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
+0406A342	line_rpt	world62c [26a19512864b:8] | Pack 48 byte records into zeroed R14 stack table before declaration.
+0406A3F5	line_rpt	world62c [26a19512864b:9] | First destination load after packing. Native upload can use R14 here before console setup.
+0406A46A	line_rpt	world62c [26a19512864b:10] | Reload BF1FEA0 for full CPU source copy.
+0406A4AE	line_rpt	world62c [26a19512864b:11] | 0026A900 kind 1 source R14 size 1800h destination offset zero.
+0406A4BC	line_rpt	world62c [26a19512864b:12] | Final load before 81h read declaration.
+0406A505	line_rpt	world62c [26a19512864b:13] | Stock dirty reset after upload. Preserve on native success.
 0406A511	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
 0406AEAB	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 0406AF51	line_rpt	call libkernel/libkernel __stack_chk_fail, NID Ou3iL1abvng, target ELF VA 0x8f68a00
@@ -268830,6 +268844,7 @@ va	kind	text
 06F684D8	line_rpt	reference libkernel/libkernel __stack_chk_guard, NID f7uOxY9mM1U, target ELF VA 0xa3e9fa8
 06F684EA	line_rpt	close_20261211 [865ec7b1bf33:3] | Call RunInitialFrameSetup 0318C870 inside job 62. Inferred world-mode begin. Callback entry probes alone do not prove successful setup or present.\nclose_20261211 [7368a16b8196:12] Role/alias: HairJob62_BeginWorldFrame. | t_4d7717fa: job 62 calls RunInitialFrameSetup 0318C870: the world frame begin (job 64 06F705E0 ends it)
 06F68538	line_rpt	CallLaterRetailRootCpuProducer. Later caller distinct from startup 0x06F64C50. Static 0x0131FD30 writes root bytes after its frame helper call.
+06F68725	line_rpt	world62c [26a19512864b:6] | Job 62 invokes 0406A280. Dirty branch has not been observed on startup.
 06F68910	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68950	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
 06F68A5B	line_rpt	call libc/libc modff, NID 3+UPM-9E6xY, target ELF VA 0x8f66690
@@ -268882,6 +268897,8 @@ va	kind	text
 06F6D3BD	line_rpt	jumptable 0000000006F6D39B default case
 06F6D5CC	line_rpt	close_20261211 [147ec515e598:2] | RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6D5CF) .. call 08542770 (06F6D5E8), rejoin 06F6D5ED; native compute-item runner window (t_9035cb1c)
 06F6D897	line_rpt	world62 [d448fc967faa:5] | Static ELF. Semantic 0D173B64, record 0D173B90. Compare C12 before 08542C60, rejoin 06F6D8B9.
+06F6DA34	line_rpt	world62c [26a19512864b:4] | First of adjacent calls to 00219B00 in job 62.
+06F6DA45	line_rpt	world62c [26a19512864b:5] | Second of adjacent calls to 00219B00 in job 62.
 06F6DC8B	line_rpt	call libc/libc memset, NID 8zTFvBIAIN8, target ELF VA 0x8f67830
 06F6DD9E	line_rpt	call libc/libc memcpy, NID Q3VBxCXhUHs, target ELF VA 0x8f67840
 06F6E539	line_rpt	world62 [d448fc967faa:6] | Static ELF. C12 semantic AX from 0D173B64, RCX record 0D173B90. Rejoin 06F6E55B before CPU array and pass A.
@@ -358406,6 +358423,8 @@ va	kind	text
 0BF1FDB0	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row180_nested_subsurface.py:23 (0x0BF1FDB0 ELF VA)
 0BF1FE50	line_rpt	r108 [symtab] symtab: sched/attach_ps5_row180_subsurface_half_target.py:29 (0x0BF1FE50 ELF VA)
 0BF1FE58	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_subsurface_half_target.rs:26 (ALIAS_SLOT)
+0BF1FEA0	line_rpt	world62c [26a19512864b:14] | Destination loaded three times in 0406A280. Native table owner retains storage when console slot is null.
+0BF1FEE0	line_rpt	world62c [26a19512864b:15] | Byte tested by 0406A280 and reset at 0406A505.
 0BF20EA8	line_rpt	rmap r63: rmap[effects|verified] render.scene: Effect object pointer for "billboard_nobump" (result of RequireRetailRegisteredShaderEffect) (evidence: store of RAX after call 03948FC0 at 03508417; 27 code readers)
 0BF20EB0	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_billboard_readers.rs:44 (BLOCK_CELL)
 0BF20ED6	line_rpt	r108 [symtab] symtab: skylinevice-arena-host/src/sched/startup_row180_billboard_readers.rs:46 (AS_SELECTOR_CELL)
