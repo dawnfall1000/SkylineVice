@@ -1,0 +1,2 @@
+va	name	kind	comment
+05309B74	StopRetailStartupCallbackAbsentContext	site	First inline absent-context access on admitted startup setup path: CMP byte [RBX+1221C],AL; AL requested mode sampled at 05309B6E; pending W3 native owner.

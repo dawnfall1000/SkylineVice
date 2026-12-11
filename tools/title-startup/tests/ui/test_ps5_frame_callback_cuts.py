@@ -27,7 +27,7 @@ CUTS = {
     0x0113EBA8: "80b82c22010001", 0x0113EBEF: "80bf2c22010000",
     0x0113EC41: "b00188832c220100808bb223010040888324210100",
     0x0113ECD4: "b00188832c220100808bb223010040888324210100",
-    0x05309A50: "554889e54157",
+    0x05309B74: "38831c220100",
 }
 TRAPS = {
     0x0113D74E: "e88dad1c04", 0x0113D8B8: "e823ac1c04", 0x0113D911: "e8caab1c04",
@@ -135,7 +135,9 @@ class Guest:
     def native(self):
         assert self.reg("rdi") == BASE and self.reg("rsp") % 16 == 8
         op = self.reg("rsi")
-        label = {12: "peek", 13: "mark", 14: "probe"}[op]
+        label = {12: "peek", 13: "mark", 14: "startup-stop"}[op]
+        if op == 14:
+            self.startup_log = tuple(self.reg(n) for n in ("rdx", "rcx", "r8", "r9"))
         self.events.append(label)
         old = int(self.dirty)
         for name in ("rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"):
@@ -180,7 +182,8 @@ def verify_windows(elf, stock, stage):
     for va, size in (
         (0x0A3E9CC0, 8), (0x0113EB20, 0x88), (0x0113EBDF, 9), (0x0113EC0A, 9),
         (0x0113EC6A, 9), (0x0113EC9D, 9), (0x052523A0, 0x3E), (0x05308BB0, 0x80),
-        (0x053084E0, 18), (0x08D55630, 16), (0x05309A56, 0x164),
+        (0x053084E0, 18), (0x08D55630, 16), (0x05309A50, 0x124),
+        (0x05309B7A, 0x40),
         (0x05309EE5, 8), (0x0530A25B, 8),
     ):
         assert pe_bytes(stock, va + DELTA, size) == pe_bytes(stage, va + DELTA, size), f"preserve {va:08X}"
@@ -212,15 +215,89 @@ def verify_abi(stage):
         g.run(va, va + 21)
         assert g.reg("rsp") == g.sp and g.registers() == ((before[0] & ~255) | 1, *before[1:])
         assert g.reg("eflags") == 0x202 and g.events == ["mark"] and g.dirty
-    g = Guest(stage)
+
+
+def expect_startup_stop(g, start, mode):
     before = g.registers()
-    g.result = 2  # Diagnostic result must not alter stock control flow.
-    g.run(0x05309A50, 0x05309A56)
-    after = g.registers()
-    assert after[:6] == before[:6] and after[7:] == before[7:]
-    assert g.reg("rbp") == g.sp - 8 and g.reg("rsp") == g.sp - 16
-    assert g.get(g.sp - 8) == before[6] and g.get(g.sp - 16) == before[14]
-    assert g.reg("eflags") == 0x202 and g.events == ["probe"]
+    sp, flags = g.reg("rsp"), g.reg("eflags")
+    try:
+        g.run(start)
+    except UcError as e:
+        assert e.errno == UC_ERR_INSN_INVALID and g.memory_fault is None
+        assert bytes(g.uc.mem_read(g.reg("rip"), 2)) == b"\x0f\x0b"
+    else:
+        raise AssertionError("absent-context startup must stop after logging")
+    assert g.startup_log == (0x05309B74, mode, 0, 0)
+    if start == 0x05309B74:
+        assert g.registers() == before and g.reg("rsp") == sp and g.reg("eflags") == flags
+
+
+def verify_startup(stage):
+    # No helper result may resume the absent-context CMP, even success/zero.
+    for mode in (0, 1, 0x80, 0xFF):
+        for result in (0, 1, 2):
+            g = Guest(stage)
+            g.reg("rax", (g.reg("rax") & ~255) | mode)
+            g.reg("rbx", 0)
+            g.result = result
+            expect_startup_stop(g, 0x05309B74, mode)
+            assert g.events == ["startup-stop"]
+        # A real diagnostic context replays the original CMP with all flags.
+        for previous in (mode, mode ^ 0xFF):
+            g = Guest(stage)
+            g.reg("rax", (g.reg("rax") & ~255) | mode)
+            g.reg("rbx", OWNER)
+            g.put(OWNER + 0x1221C, previous, 1)
+            before = g.registers()
+            g.run(0x05309B74, 0x05309B7A)
+            reference = Guest(stage)
+            reference.reg("rax", mode)
+            reference.reg("rbx", OWNER)
+            reference.put(OWNER + 0x1221C, previous, 1)
+            reference.write(addr(0x05309B74), bytes.fromhex("38831c220100"))
+            reference.run(0x05309B74, 0x05309B7A)
+            assert g.registers() == before and g.reg("rsp") == g.sp and not g.events
+            assert g.reg("eflags") & STATUS == reference.reg("eflags") & STATUS
+
+    # Execute the unchanged CPU prefix from the real entry. Only external CPU
+    # callees and converter TLS access are modeled; both original setup gates
+    # retain their bypass, and pacing must precede the admitted frontier.
+    from capstone import Cs, CS_ARCH_X86, CS_MODE_64, CS_OP_MEM
+    for gate1, gate2 in ((1, 1), (0, 0), (0, 1)):
+        g = Guest(stage)
+        code = g.code(0x05309A50, 0x124)
+        dis = Cs(CS_ARCH_X86, CS_MODE_64)
+        dis.detail = True
+        rip_reads = []
+        for ins in dis.disasm(code, 0x05309A50):
+            for op in ins.operands:
+                if op.type == CS_OP_MEM and ins.reg_name(op.mem.base) == "rip":
+                    target = ins.address + ins.size + op.mem.disp
+                    g.put(addr(target), 0)
+                    rip_reads.append((ins.address, target))
+        canary_cell = next(t for site, t in rip_reads if site == 0x05309A64)
+        g.put(addr(canary_cell), OWNER)
+        g.put(OWNER, 0x1234)
+        mode_cell = next(t for site, t in rip_reads if site == 0x05309B6E)
+        g.put(addr(mode_cell), 0x85, 1)
+        # The selected pacing table's first pointer is a plain CPU input.
+        table = next(t for site, t in rip_reads if site == 0x05309B29)
+        g.put(addr(table + 8), OWNER)
+        for off, size in ((-0x28, 8), (-0x20, 8), (-0x3F8, 1), (-0x144, 1)):
+            g.put(TLS + off, 0, size)
+        for va in (0x05309AB4, 0x05309ADD, 0x05309AFC, 0x05309B1C, 0x05309B5E):
+            g.hooks[addr(va)] = lambda va=va: (g.reg("rax", TLS), g.reg("rip", addr(va + 9)))
+        g.mock(0x0847C760, lambda: g.events.append("setup"))
+        g.mock(0x0113E0E0, lambda: g.reg("rax", gate1))
+        g.mock(0x0318C870, lambda: g.reg("rax", gate2))
+        g.mock(0x011F5120, lambda: g.events.append("range"))
+        g.mock(0x00136AE0, lambda: g.events.append("pacing"))
+        if not gate1 and gate2:
+            expect_startup_stop(g, 0x05309A50, 0x85)
+            assert g.events == ["setup", "range", "pacing", "startup-stop"]
+        else:
+            g.run(0x05309A50, 0x05309CE1)
+            assert g.events == ["setup"]
 
 
 def verify_direct_fade(stage):
@@ -306,9 +383,10 @@ def main():
     stage = args.staged.read_bytes()
     verify_windows(args.elf.read_bytes(), args.stock.read_bytes(), stage)
     verify_abi(stage)
+    verify_startup(stage)
     verify_direct_fade(stage)
     verify_menu(stage)
-    print("PASS: 5 checked jumps, 6 exact stamps, 7 thunk ABI cases, 2 fade paths, 3 menu reach cases")
+    print("PASS: 5 checked jumps, 6 exact stamps, 6 fade ABI cases, 12 startup stops, 8 live CMP cases, 3 CPU prefix paths, 2 fade paths, 3 menu reach cases")
 
 
 if __name__ == "__main__":

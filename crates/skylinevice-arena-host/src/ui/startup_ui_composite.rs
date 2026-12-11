@@ -119,8 +119,8 @@ pub(crate) mod op {
     pub const FADE_PEEK_DIRTY: u32 = 12;
     /// Regular fade callback: mark the already selected attachment's scope dirty.
     pub const FADE_MARK_DIRTY: u32 = 13;
-    /// Diagnostic only: replay the stock startup callback after this observation.
-    pub const OBSERVE_STARTUP_CALLBACK: u32 = 14;
+    /// Deferred W3 frontier: log ELF site (p0) and requested mode byte (p1) before UD2.
+    pub const STOP_STARTUP_CALLBACK: u32 = 14;
 }
 
 use sv_frame::renderer_context::{Bound, ThreadRenderState, with_thread_render_state};
@@ -226,11 +226,16 @@ pub(super) unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -
             state.dirty = true;
             Ok(0)
         }),
-        op::OBSERVE_STARTUP_CALLBACK => {
-            sv_core::startup_guard_log::observe_once("startup callback 05309A50", 0, || {
-                "entered RenderRetailStartupCallback; replaying stock body".into()
-            });
-            Ok(0)
+        op::STOP_STARTUP_CALLBACK => {
+            sv_core::startup_guard_log::observe_once(
+                "startup callback 05309A50 absent context",
+                p[1] as u64,
+                || format!(
+                    "RenderRetailStartupCallback: site={:08X} callback_mode={} (requested AL byte); W3 native target/state/clear/finish unavailable; stopping before context access",
+                    p[0], p[1],
+                ),
+            );
+            Ok(2)
         }
         op::PEEK_PUSH => with_state(|state| {
             let dirty = state.dirty;
