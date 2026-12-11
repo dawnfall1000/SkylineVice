@@ -10,6 +10,8 @@ Branch integration: [receipt](history/branch-integration-2026-12-11.md) and [led
 
 Canonical knowledge synchronization: [2026-12-11 reconciliation matrix, source snapshots and IDA receipts](engine/metadata-reconciliation-2026-12-11/README.md). This is a source-pinned, scoped synchronization, not proof that all unmerged renderer work or the full pseudo-C corpus is current.
 
+Status audit: [ingame-recon.md](ingame-recon.md): path from launch to the user's savegame in 3D as of 2026-12-10 (save location and format, stage status, blockers for the save path and the renderer).
+
 ## design/ (decisions and target designs)
 
 - [renderer-cut-rework.md](design/renderer-cut-rework.md): rule set for the renderer cut: one native owner per primitive for every caller, admission by arguments. Current.
