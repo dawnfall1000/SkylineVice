@@ -199,6 +199,7 @@ from installers.prim.attach_ps5_transient_constants import EXPORTS as TRANSIENT_
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
+from installers.frame.attach_ps5_render_state_imports import EXPORTS as RENDER_STATE_IMPORTS, install_render_state_imports
 from installers.frame.attach_ps5_third_finish import install_third_finish
 from installers.frame.attach_ps5_third_head import install_third_head
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
@@ -723,6 +724,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + HAIR_COMPUTE_ITEM_RUNNERS  # t_9035cb1c compute-item runner scopes (hair pairs, decal trail); append only
         + HAIR_REGION_CUTS  # t_4d7717fa hair 06F684C0 / decal 03180380 null-context regions, 08542A00 and 00933580 entries; append only
         + RENDER_STATE_PUBLISH  # te3ff 00090520/00090C10/08535B30 publishers + 0023F890/0023CC20 bookkeeping on the thread render state block; append only
+        + RENDER_STATE_IMPORTS  # te3ff AGC PLT entries on the native thread render state (bounds, SetShRegisterRangeDirect, guard); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4679,6 +4681,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_reader_deferred(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p9 sync call sites: after reader_deferred (it byte-checks 00023127) and frame_completion.
     install_sync_primitives(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # te3ff: every other libSceAgc/libSceAgcDriver PLT entry (disjoint from sync_primitives' three; checked).
+    install_render_state_imports(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_toolkit_ops(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_bindreaders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
