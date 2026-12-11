@@ -297,7 +297,7 @@ fn publish_copies_at_call_time() {
     publish_transient(&mut t, Route::Graphics, &mut ring, id(3, 1), &src).unwrap();
     src.fill(0xEE);
     let Some(Bound::Transient(c)) = t.gfx.get(SlotClass::C3, 3) else { panic!("not transient") };
-    assert_eq!(unsafe { c.slice.bytes() }, &[7u8; 0xF0][..]);
+    assert_eq!(unsafe { c.slice.ring_slice().bytes() }, &[7u8; 0xF0][..]);
     assert_eq!(c.vec4, 0xF);
     let rec = t.gfx.record(3).unwrap();
     assert_eq!((rec.vec4, rec.flags, rec.generation), (0xF, 0x10, c.generation));
@@ -313,8 +313,8 @@ fn every_slice_respects_the_offset_alignment() {
             let data: Vec<u8> = (0..bytes).map(|i| i as u8).collect();
             publish_transient(&mut t, Route::Graphics, &mut ring, id(1, 0), &data).unwrap();
             let Some(Bound::Transient(c)) = t.gfx.get(SlotClass::C3, 1) else { panic!() };
-            assert_eq!(c.slice.offset % align.max(64), 0, "align {align} bytes {bytes}");
-            assert_eq!(unsafe { c.slice.bytes() }, &data[..]);
+            assert_eq!(c.slice.ring_slice().offset % align.max(64), 0, "align {align} bytes {bytes}");
+            assert_eq!(unsafe { c.slice.ring_slice().bytes() }, &data[..]);
             bytes += 16 * 7;
         }
     }
@@ -323,8 +323,8 @@ fn every_slice_respects_the_offset_alignment() {
     let mut t = BindTables::new(false);
     publish_transient(&mut t, Route::Graphics, &mut ring, id(1, 0), &[1u8; 12]).unwrap();
     let Some(Bound::Transient(c)) = t.gfx.get(SlotClass::C3, 1) else { panic!() };
-    assert_eq!((c.vec4, c.slice.range), (0, 16));
-    assert_eq!(unsafe { c.slice.bytes() }, &[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
+    assert_eq!((c.vec4, c.slice.ring_slice().range), (0, 16));
+    assert_eq!(unsafe { c.slice.ring_slice().bytes() }, &[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -351,8 +351,8 @@ fn last_publish_wins_and_both_slices_stay_alive_until_retirement() {
     let b = publish_transient(&mut t, Route::Graphics, &mut ring, id(5, 0), &[2u8; 32]).unwrap().unwrap();
     assert_ne!(a, b);
     let Some(Bound::Transient(last)) = t.gfx.get(SlotClass::C3, 5) else { panic!() };
-    assert_eq!(unsafe { last.slice.bytes() }[0], 2);
-    assert_eq!(unsafe { first.slice.bytes() }[0], 1, "the first slice is not reused within the frame");
+    assert_eq!(unsafe { last.slice.ring_slice().bytes() }[0], 2);
+    assert_eq!(unsafe { first.slice.ring_slice().bytes() }[0], 1, "the first slice is not reused within the frame");
     assert_eq!(t.gfx.record(5).unwrap().generation, b.generation());
     assert_eq!(allocated.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
@@ -389,7 +389,7 @@ fn slot_ref_finalize_clears_pending_metadata_and_keeps_the_new_binding() {
     assert_eq!(now.generation, new.generation());
     // The replaced publish is still readable through the clone a recorded draw kept.
     assert_eq!(in_flight.generation, old.generation());
-    assert_eq!(unsafe { in_flight.slice.bytes() }[0], 1);
+    assert_eq!(unsafe { in_flight.slice.ring_slice().bytes() }[0], 1);
     // A stale receipt (older generation) still clears only the metadata.
     assert_eq!(finalize_slot_ref(&mut t, Route::GraphicsOnly, SlotClass::C3, 9, Some(old.generation())).unwrap(), SlotRefFinal::Cleared);
     assert!(matches!(t.gfx.get(SlotClass::C3, 9), Some(Bound::Transient(_))));
@@ -495,7 +495,7 @@ fn typed_view_publish_copies_and_binds_class_zero() {
     publish_typed_view(&mut t, Route::Graphics, &mut ring, id(30, 1), &src, 16, 0x02).unwrap();
     src.fill(0);
     let Some(Bound::Transient(c)) = t.gfx.get(SlotClass::C0, 30) else { panic!() };
-    assert_eq!(unsafe { c.slice.bytes() }[0], 3);
+    assert_eq!(unsafe { c.slice.ring_slice().bytes() }[0], 3);
     assert_eq!(c.view, Some(TexelView { stride: 16, format: None }), "stride != 0 takes the stock structured branch (00090C10 ignores fmt; contracts/t_6ed9425a.md)");
     assert_eq!(t.gfx.dirty, 2);
     assert!(publish_typed_view(&mut t, Route::Graphics, &mut ring, id(30, 1), &src, 0, 0x15).is_err());

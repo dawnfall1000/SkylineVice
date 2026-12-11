@@ -8,7 +8,8 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 
 use super::ring::{FrameRing, RingSlice};
-use super::table::{BindTables, Route, SlotClass, TexelView, TransientConst, slot_of};
+use super::table::{BindTables, Route, SlotClass, TexelView, TransientConst, TransientSlice, slot_of};
+use crate::startup_reader_draws::BufferSlice;
 
 /// Opaque token `00090520` returns (only ever fed to `Replace*ConstantSlotRef`): `generation << 1 | 1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -53,11 +54,31 @@ pub fn publish_transient(tables: &mut BindTables, route: Route, ring: &mut Frame
     let bytes = u32::try_from(src.len()).context("constant publish larger than 4 GiB")?;
     let slice = ring.write(src, u64::from(bytes).div_ceil(16) * 16)?;
     let generation = slice.generation;
-    let t = Arc::new(TransientConst { slice, vec4: bytes >> 4, bytes, generation, view: None });
+    let t = Arc::new(TransientConst { slice: TransientSlice::Ring(slice), vec4: bytes >> 4, bytes, generation, view: None });
     for d in tables.domains_mut(route)? {
         d.publish_c3(id, t.clone())?;
     }
     Ok(Some(ConstToken::of_gen(generation)))
+}
+
+/// CN-A publication into exactly the compute domain, backed by an immutable upload already
+/// retained on the producer's recording. No ring pages, CPU pointers or pending lengths.
+pub fn publish_recording_c3(tables: &mut BindTables, id: u16, upload: Option<(BufferSlice, u32, u64)>) -> Result<()> {
+    let domains = tables.domains_mut(Route::ComputeOnly)?;
+    for domain in domains {
+        match &upload {
+            None => { domain.unpublish_c3(id)?; }
+            Some((slice, bytes, generation)) => {
+                ensure!(*bytes != 0 && slice.range == u64::from(*bytes).div_ceil(16) * 16, "invalid recording C3 slice range");
+                domain.publish_c3(id, Arc::new(TransientConst {
+                    slice: TransientSlice::Recording(slice.clone()), vec4: bytes >> 4,
+                    bytes: *bytes, generation: *generation, view: None,
+                }))?;
+                domain.clear_pending(SlotClass::C3, slot_of(id))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The callers' `Replace*ConstantSlotRef(ctx, slot, tok); len_b[slot] = 0` after a publish:
@@ -181,7 +202,7 @@ pub fn publish_typed_view(tables: &mut BindTables, route: Route, ring: &mut Fram
     let bytes = u32::try_from(src.len()).context("typed view publish larger than 4 GiB")?;
     let slice = ring.write(src, u64::from(bytes).div_ceil(16) * 16)?;
     let generation = slice.generation;
-    let t = Arc::new(TransientConst { slice, vec4: bytes >> 4, bytes, generation, view: Some(view) });
+    let t = Arc::new(TransientConst { slice: TransientSlice::Ring(slice), vec4: bytes >> 4, bytes, generation, view: Some(view) });
     tables.bind(route, SlotClass::C0, id, super::table::Bound::Transient(t))?;
     Ok(())
 }
@@ -305,7 +326,7 @@ pub fn publish_frame_row(
 ) -> Result<ConstToken> {
     let (slice, _) = rows.publish_row(ring, frame, root, serial, row)?;
     let generation = slice.generation;
-    let t = Arc::new(TransientConst { slice, vec4: (FRAME_ROW_BYTES >> 4) as u32, bytes: FRAME_ROW_BYTES as u32, generation, view: None });
+    let t = Arc::new(TransientConst { slice: TransientSlice::Ring(slice), vec4: (FRAME_ROW_BYTES >> 4) as u32, bytes: FRAME_ROW_BYTES as u32, generation, view: None });
     for d in tables.domains_mut(route)? {
         // Unchanged row: same generation → the change filter keeps dirty clear.
         if d.record(slot_of(id)).map(|r| r.generation) == Some(generation) {

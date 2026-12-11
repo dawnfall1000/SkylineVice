@@ -8,11 +8,9 @@ lane`; it returns the copy, which every caller only hands to ReplaceLegacyConsta
 009308D0 (stored at `ctx+0xDAC0+8*slot`, released by segment refcount). `bytes == 0` is a CPU-only
 unpublish (no console state).
 
-The native owner (`skylinevice_publish_transient_constant`, arena prim/startup_transient_constants.rs)
-returns 1 after copying the payload into an owned host copy and replaying the title-visible stores
-with `+0x18` = that copy; the thunk then returns 0 to the caller (no legacy segment is referenced, so
-009308D0 releases nothing). 0 replays the stock body (`bytes == 0`, or an input the owner leaves to
-stock); 2 is a focused UD2.
+The native owner receives the original return PC as argument six. Status 1 returns zero to the
+lowered caller continuation (no legacy reference); 0 replays the genuine live-context legacy
+body; 2 is a focused UD2. The native arm never populates title context memory.
 """
 
 from installers.symbols import sym
@@ -32,6 +30,7 @@ def entry_thunk(base, iat):
     t.emit("498b5328")          # rdx = id    (guest rsi)
     t.emit("498b4b30")          # rcx = src   (guest rdx)
     t.emit("4d8b4338")          # r8  = bytes (guest rcx)
+    t.emit("4d8b8bd0000000")    # r9  = guest return PC at [spill block + 0xd0]
     t.image()                   # rdi = image
     t.call("publish")
     t.emit("83f801")

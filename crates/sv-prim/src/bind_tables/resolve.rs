@@ -65,14 +65,15 @@ pub trait SlotResolver {
 
 /// The binding of a transient slice (storage/uniform buffer, or texel view format for CN-G).
 pub fn transient_binding(t: &TransientConst) -> NativeBinding {
+    let slice = t.slice.buffer_slice();
     NativeBinding::Buffer {
         owner: TRANSIENT_OWNER,
-        buffer: t.slice.buffer,
-        offset: t.slice.offset,
-        range: t.slice.range,
+        buffer: slice.buffer,
+        offset: slice.offset,
+        range: slice.range,
         shader_offset: 0,
         format: t.view.and_then(|v| v.format),
-        lease: t.slice.lease.clone(),
+        lease: slice.lease,
     }
 }
 

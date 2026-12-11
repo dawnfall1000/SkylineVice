@@ -20,7 +20,7 @@ use anyhow::{Result, bail, ensure};
 
 use super::ring::RingSlice;
 use crate::startup_ctx_inline_buffer::InlineBuffer;
-use crate::startup_reader_draws::{SlotKey, Table};
+use crate::startup_reader_draws::{BufferSlice, SlotKey, Table};
 
 pub const C0_SLOTS: usize = 1840;
 pub const C12_SLOTS: usize = 880;
@@ -105,10 +105,34 @@ pub struct TexelView {
     pub format: Option<ash::vk::Format>,
 }
 
-/// A constant or typed-buffer publish copied into the frame ring at call time (CN-A / CN-G).
+/// Backing of a native transient binding. A recording-owned allocation does not borrow ring pages.
+#[derive(Clone)]
+pub enum TransientSlice {
+    Ring(RingSlice),
+    Recording(BufferSlice),
+}
+
+impl TransientSlice {
+    #[cfg(test)]
+    pub(crate) fn ring_slice(&self) -> &RingSlice {
+        match self {
+            Self::Ring(slice) => slice,
+            Self::Recording(_) => panic!("expected a ring-backed binding"),
+        }
+    }
+
+    pub fn buffer_slice(&self) -> BufferSlice {
+        match self {
+            Self::Ring(slice) => slice.buffer_slice(),
+            Self::Recording(slice) => slice.clone(),
+        }
+    }
+}
+
+/// A constant or typed-buffer publish copied at call time (CN-A / CN-G).
 #[derive(Clone)]
 pub struct TransientConst {
-    pub slice: RingSlice,
+    pub slice: TransientSlice,
     /// Vector count the title recorded (`bytes >> 4`, record `+0x08`).
     pub vec4: u32,
     /// Bytes the caller published (the slice range is rounded up to 16).
@@ -498,6 +522,20 @@ impl BindTables {
 
     pub fn has_companion(&self) -> bool {
         self.compute.is_some()
+    }
+
+    /// Drop CN-A recording publications when a persistent job table leaves its owner scope.
+    /// The actual recording retains its own leases, including superseded values.
+    pub fn clear_recording_compute_constants(&mut self) {
+        if let Some(domain) = &mut self.compute {
+            for (slot, bound) in domain.c3.v.iter_mut().enumerate() {
+                if matches!(bound, Bound::Transient(t) if matches!(&t.slice, TransientSlice::Recording(_))) {
+                    *bound = Bound::Null;
+                    domain.c3.pending_len[slot] = 0;
+                    domain.records[slot].generation = 0;
+                }
+            }
+        }
     }
 
     pub fn domains_mut(&mut self, route: Route) -> Result<Vec<&mut Domain>> {

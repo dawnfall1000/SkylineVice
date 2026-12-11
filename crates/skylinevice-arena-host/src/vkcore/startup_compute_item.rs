@@ -443,10 +443,39 @@ impl ItemCx {
     }
 }
 
-/// CN-A `00090520` with a null context: publish into the current scope's item. Returns the bind
-/// tables the publication went to (the slot-ref continuation receipt finalizes there).
-pub(crate) fn publish_constants(image: usize, id: u16, payload: &[u8]) -> Result<ContextKey> {
-    run_entry(image, 0x0009_0520, Admission::Consume, |cx| cx.publish_constants(id, payload).map(|()| cx.key))
+/// CN-A `00090520`: validate the active recording, retain the immutable slice there, and bind
+/// through exactly the same owner the item consumer uses. Job operations commit in FIFO order.
+pub(crate) fn publish_recording_c3(
+    image: usize, id: u16, payload: &[u8],
+    upload: impl FnOnce(FrameGeneration, &[u8]) -> Result<crate::startup_reader_draws::BufferSlice>,
+) -> Result<(crate::startup_slot_ref_release::ReceiptOwner, Option<u64>)> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use crate::startup_slot_ref_release::ReceiptOwner;
+
+    // Keep recording publications distinct from generations minted by the persistent job ring.
+    static NEXT: AtomicU64 = AtomicU64::new(1 << 62);
+    ensure!(usize::from(id >> 2) < SlotClass::C3.slots(), "constant semantic id {id:#x} is outside class 3");
+    run_entry(image, 0x0009_0520, Admission::Consume, |cx| {
+        let frame = cx.active.context("compute C3 has no active native recording")?;
+        scope::bind_frame(frame)?;
+        let route = Route::ComputeOnly;
+        let owner = match cx.tables {
+            ItemTables::Thread(key) => ReceiptOwner::Registry { key, route },
+            ItemTables::Job { .. } => ReceiptOwner::JobServices { route },
+        };
+        let binding = if payload.is_empty() {
+            None
+        } else {
+            let bytes = u32::try_from(payload.len()).context("C3 byte count")?;
+            let mut padded = vec![0; payload.len().div_ceil(16) * 16];
+            padded[..payload.len()].copy_from_slice(payload);
+            let slice = upload(frame, &padded)?;
+            Some((slice, bytes, NEXT.fetch_add(1, Ordering::Relaxed)))
+        };
+        let generation = binding.as_ref().map(|(_, _, generation)| *generation);
+        cx.mutate(move |tables| bind_tables::constants::publish_recording_c3(tables, id, binding))?;
+        Ok((owner, generation))
+    })
 }
 
 /// CN-G `00090C10` with a null context at a compute-consumer site: publish into the current
@@ -626,7 +655,7 @@ mod tests {
                 })
                 .unwrap();
                 assert_eq!(entry(key, f).map(|e| (e.bound.word(), e.pending)), Some((0, 0)));
-                assert!(publish_constants(0x4000_0000, (SlotClass::C3.slots() as u16) << 2, &[1]).is_err());
+                assert!(publish_recording_c3(0x4000_0000, (SlotClass::C3.slots() as u16) << 2, &[1], |_, _| unreachable!()).is_err());
                 assert!(run_entry(0x5000_0000, 0x0009_0520, Admission::Consume, |_| Ok(())).is_err(), "foreign image");
             });
         })
@@ -755,6 +784,71 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    #[test]
+    fn recording_c3_uses_the_consumer_job_tables_and_rejects_rotated_recording() {
+        use crate::startup_reader_draws::BufferSlice;
+        use crate::startup_slot_ref_release::ReceiptOwner;
+        use std::{cell::RefCell, rc::Rc, sync::Arc};
+        use sv_frame::frame_graph::{EngineGlobals, JobCtx, JobKey, JobRef, RangeRecorder};
+
+        std::thread::spawn(|| {
+            let frame = FrameGeneration::synthetic(0, 40);
+            set_test_active_frame(Some(frame));
+            let mut arena = ArenaBindTables::new(true);
+            let gates = EngineGlobals::default();
+            let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
+            let job = JobRef { fn_va: 0x0120_59F0, job_type: 74, argument: 0, flags: 1, serial: 3 };
+            let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 74 }, &gates, &mut ranges)
+                .with_services(JobServices { declare: None, binds: Some(&mut arena), constants: None });
+            let image = 0x4000_0000;
+            let request = ScopeRequest { image, frame: None, domain: Domain::Unspecified,
+                bind_owner: BindOwner::JobServices { context_key: lane::thread_context_id() },
+                producer: Producer::Job { fn_va: job.fn_va, serial: job.serial } };
+            let slot = SlotKey { stage: 0, table: Table::F, slot: 9, dword: 0 };
+            scope::with_native_recording(request, || {
+                let mut retained = Vec::new();
+                let mut source = [7; 20];
+                let (owner, generation) = publish_recording_c3(image, 9 << 2, &source, |key, padded| {
+                    assert_eq!(key, frame);
+                    assert_eq!((&padded[..20], &padded[20..]), (&[7; 20][..], &[0; 12][..]));
+                    let lease = Arc::new(padded.to_vec());
+                    retained.push(lease.clone());
+                    Ok(BufferSlice { buffer: ash::vk::Buffer::null(), offset: 0, range: 32, lease })
+                }).unwrap();
+                source.fill(0);
+                assert_eq!(owner, ReceiptOwner::JobServices { route: Route::ComputeOnly });
+                let seen = Rc::new(RefCell::new(None));
+                let sink = seen.clone();
+                let key = run_entry(image, 0x0092_0B80, Admission::Consume, |cx| {
+                    assert_eq!(cx.first_mutation(), Some(Some(frame)));
+                    cx.read_tables(move |tables| {
+                        assert!(tables.gfx.get(SlotClass::C3, 9).unwrap().is_null());
+                        *sink.borrow_mut() = crate::startup_reader_draws::compute_entry_in(tables, slot);
+                        Ok(())
+                    })?;
+                    Ok(cx.key)
+                }).unwrap();
+                assert!(seen.borrow().is_none());
+                ctx.sync_deferred();
+                let entry = seen.borrow_mut().take().unwrap();
+                let Bound::Transient(upload) = entry.bound else { panic!("expected a transient C3 binding") };
+                assert_eq!((Some(upload.generation), upload.bytes, upload.vec4, entry.pending), (generation, 20, 1, 0));
+                assert!(bind_tables::context::with_existing(key, |_| ()).is_none());
+                let weak = Arc::downgrade(&retained[0]);
+                drop(upload);
+                assert_eq!(publish_recording_c3(image, 9 << 2, &[], |_, _| unreachable!()).unwrap(), (owner, None));
+                ctx.sync_deferred();
+                assert!(ctx.binds::<ArenaBindTables>().unwrap().tables.domain(true).unwrap().get(SlotClass::C3, 9).unwrap().is_null());
+                assert_eq!(weak.upgrade().unwrap()[..20], [7; 20]);
+                retained.clear();
+                assert!(weak.upgrade().is_none());
+                set_test_active_frame(Some(FrameGeneration::synthetic(0, 41)));
+                assert!(publish_recording_c3(image, 9 << 2, &[1; 16], |_, _| unreachable!()).is_err());
+            });
+            ctx.end_job();
+        }).join().unwrap();
     }
 
     #[test]
