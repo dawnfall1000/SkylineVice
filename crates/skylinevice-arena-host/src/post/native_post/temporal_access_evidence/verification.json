@@ -1,0 +1,23 @@
+{
+  "nested/B208.tsv": {
+    "rows": 12,
+    "covered_bytes": 208,
+    "exact_no_overlap": true
+  },
+  "nested/input176.tsv": {
+    "rows": 27,
+    "covered_bytes": 176,
+    "exact_no_overlap": true
+  },
+  "constant_a_initial": 208,
+  "compute_stages": 6,
+  "compute_static_spirv_val_pass": 6,
+  "original_cs_image_operations": 109,
+  "lowered_cs_image_operations": 186,
+  "raster_static_spirv_val_pass": 3,
+  "cpu_fingerprinted_ranges": 17,
+  "tests_executed": false,
+  "builds_executed": false,
+  "gpu_window_title_executed": false,
+  "canonical_database_written": false
+}

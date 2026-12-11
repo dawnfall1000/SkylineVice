@@ -1,0 +1,18 @@
+{
+  "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/formats.adoc",
+  "source_sha256": "a57a5e7d399dd518f6b771faa95d24d08ec2137cc52603ac1fbb1658951d9cec",
+  "snippets": [
+    {
+      "term": "not present",
+      "excerpt": "abled in the sampler or not.\nWhere depth comparison is supported it may: be linear filtered whether this\nbit is present or not, but where this bit is not present the filtered value\nmay: be computed in an implementation-dependent manner which differs from\nthe normal rules of linear filtering.\nThe resulting value must: be in the range [eq]#[0,1]# and should: be\nproportional to, or a weighted average of, the number of comparison passes\nor failures.\n\nifdef::VK_BASE_VERSION_1_1,VK_KHR_maintenance1[]\n  * ename:VK_FORMAT_FEATURE_TRANSFER_SRC_BIT specifies that an image can: be\n    used as a source image for <<copies, copy commands>>.\n    If the application pname:apiVersion is Vulkan 1.0 and\n    `apiext:VK_KHR_maintenance1` is not supported,\n    ename:VK_FORMAT_FEATURE_TRANSFER_SRC_BIT is implied to be set when the\n    format feature flag is not 0.\n  * ename:VK_FORMAT_FEATURE_TRANSFER_DST_BIT specifies that an image can: be\n    used as a destination image for <<copies, copy commands>> and <<clears,\n    clear commands>>.\n    If the application pname:apiV"
+    },
+    {
+      "term": "not present",
+      "excerpt": "RECONSTRUCTION_EXPLICIT_BIT\n    specifies that reconstruction is explicit, as described in\n    <<textures-chroma-reconstruction>>.\n    If this bit is not present, reconstruction is implicit by default.\n  * ename:VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_CHROMA_RECONSTRUCTION_EXPLICIT_FORCEABLE_BIT\n    specifies that reconstruction can: be forcibly made explicit by setting\n    slink:VkSamplerYcbcrConversionCreateInfo::pname:forceExplicitReconstruction\n    to ename:VK_TRUE.\n    If the format being queried supports\n    ename:VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_CHROMA_RECONSTRUCTION_EXPLICIT_BIT\n    it must: also support\n    ename:VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_CHROMA_RECONSTRUCTION_EXPLICIT_FORCEABLE_BIT.\n  * ename:VK_FORMAT_FEATURE_DISJOINT_BIT specifies that a multi-planar image\n    can: have the ename:VK_IMAGE_CREATE_DISJOINT_BIT set during image\n    creation.\n    An implementation must: not set ename:VK_FORMAT_FEATURE_DISJOINT_BIT for\n    _single-plane formats_.\nendif::VK_COMPUTE_VERSION_1_1,VK_KHR_sampler_"
+    },
+    {
+      "term": "not present",
+      "excerpt": "t supports linear filtering.\nWhere depth comparison is supported it may: be linear filtered whether this\nbit is present or not, but where this bit is not present the filtered value\nmay: be computed in an implementation-dependent manner which differs from\nthe normal rules of linear filtering.\nThe resulting value must: be in the range [eq]#[0,1]# and should: be\nproportional to, or a weighted average of, the number of comparison passes\nor failures.\n\nifdef::VK_BASE_VERSION_1_1,VK_KHR_maintenance1[]\n  * ename:VK_FORMAT_FEATURE_2_TRANSFER_SRC_BIT specifies that an image can:\n    be used as a source image for <<copies, copy commands>>.\n  * ename:VK_FORMAT_FEATURE_2_TRANSFER_DST_BIT specifies that an image can:\n    be used as a destination image for <<copies, copy commands>> and\n    <<clears, clear commands>>.\nendif::VK_BASE_VERSION_1_1,VK_KHR_maintenance1[]\nifdef::VK_COMPUTE_VERSION_1_2,VK_EXT_sampler_filter_minmax[]\n  * ename:VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_MINMAX_BIT specifies that\n    sname:VkImage can: be used as a sampled image with a min"
+    }
+  ]
+}
