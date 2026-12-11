@@ -1,0 +1,5 @@
+va	name	kind	comment
+062EC4A6	BindTaaResolveNestedOutputsBeforeResolve	site	Alias/comment queue only: calls062C5200, which binds resources but dispatches no prepass; main recipe0 at062EC649 writes26D6D186/29F86E98. Preserve existing meaningful name.
+01BC80F9	StoreTextureAlternateSampledFormatWord	site	Store *a10 at backing+0x48; TAA integer target passes0x43000000, setting alternate sampled format byte+0x4B=0x43, not initializing texels. Preserve existing name; evidence FORMAT-PROOF.md.
+08516E77	SelectTextureAlternateSampledFormat	site	Request byte+0x1B==1 selects backing byte+0x4B at08516E7E before01342F90; TAA R32_UINT storage is sampled through RGB9E5 float view. Preserve existing name.
+062C5200	BindReconstructionInputAndNestedOutputSemantics	function	Role alias only; existing RecordReconstructionInputPrepass name misleading: no dispatch; input60==1 updates extended slots, otherwise inherited per-semantic last-binder state remains. Actual outputs written by main2640/2646 tail. Preserve existing meaningful name.

@@ -1,0 +1,26 @@
+{
+  "checkpoint_commit": "59d68f38597834dbd47e1823b7cc3ba822e2541b",
+  "imported_evidence_only": true,
+  "files": [
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_58f7ef37\\crates\\skylinevice-arena-host\\src\\post\\native_post\\implementation\\FRONTIERS.md",
+      "sha256": "3f3a7e28434b6c2214d096272dfca02883c6bacfdb687bc09153dc1811831c57"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_58f7ef37\\crates\\skylinevice-arena-host\\src\\post\\native_post\\implementation\\CONTRACT.md",
+      "sha256": "49ab42e2391a947e78b9bc537cbcf2f7e6aa2029ef02c578d54b29b6eaf3b510"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_58f7ef37\\crates\\skylinevice-arena-host\\src\\post\\native_post\\diagnosis\\data\\stage-contracts.tsv",
+      "sha256": "7d4bacdea655acf6571f47ea23c331251384f1be10756370e7a1cf126a48dda5"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_58f7ef37\\crates\\skylinevice-arena-host\\src\\post\\native_post\\diagnosis\\data\\semantic-routes.tsv",
+      "sha256": "4f9280a3ae52371238288bf3da8f03e9ef00d366f1a47982887aaf136c7dd262"
+    },
+    {
+      "path": "D:\\SkylineVice\\.worktrees\\t_58f7ef37\\crates\\skylinevice-arena-host\\src\\post\\native_post\\lifecycle_evidence\\SEAM.md",
+      "sha256": "34544e659da4ec1cd450cf9db1677d4cccbe584599db9efb2bdebb31dc9f58ec"
+    }
+  ]
+}

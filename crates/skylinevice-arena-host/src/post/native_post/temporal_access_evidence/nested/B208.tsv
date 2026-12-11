@@ -1,0 +1,13 @@
+offset_hex	end_exclusive_hex	bytes	encoding	little_endian_value_or_exact_recipe	elf_evidence
+00	10	16	4xf32	f32(i32[D6FABB0]), f32(i32[D6FABB4]), f32(1.0/renderW), f32(1.0/renderH)	038429AF/29D9/2A23/2A56/2A62/2A6A
+10	20	16	zeros	00 * 16	03842991 final surviving portion
+20	30	16	4xf32	f32(i32[D6FF360]), f32(i32[D6FF364]), f32(1.0/outputW), f32(1.0/outputH)	038429CA/29E3/2A66/2A73/2A77/2A80; last dword overwrites zero at 0384299A
+30	4C	28	zeros	00 * 28	0384299A surviving portion
+4C	54	8	2xi32	FF FF FF FF FF FF FF FF (-1,-1)	038429A3 sign-extended imm32 -> qword
+54	5C	8	zeros	00 * 8	038429F4/29F6
+5C	60	4	u32	03 00 00 00	038429FE
+60	90	48	zeros	00 * 48	03842A09/2A12 overlapping ymm stores
+90	A0	16	4xf32 bits	3F666666 3F7851EC 3F800000 3F800000	ELF 09AB0F20 -> 03842A1B/2A27
+A0	A8	8	2xu32 bits	3CA3D70A 00000001	038429C0/2A38, immediate qword 0x000000013CA3D70A
+A8	B8	16	4xf32 bits	3F000000 3EAA7EFA 3F800000 3F800000	ELF 09AAC190 -> 03842A30/2A40
+B8	D0	24	zeros	00 * 24	03842A49/2A4D/2A5A

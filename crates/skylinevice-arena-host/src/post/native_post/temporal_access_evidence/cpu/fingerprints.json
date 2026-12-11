@@ -1,0 +1,142 @@
+{
+  "elf": "D:\\SkylineVice\\_decomp\\ps5-retail\\eboot.elf",
+  "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "ranges": [
+    {
+      "name": "raster-blit",
+      "start": "062EA5B0",
+      "requested_end": "062EAB82",
+      "decoded_end": "062EAB82",
+      "sha256": "27b2ffc32c2d649eb33ea0529ce8c3f93ec4519902a368c8b43037a4aa27afc6",
+      "instructions": 303
+    },
+    {
+      "name": "raster-selector",
+      "start": "062EA570",
+      "requested_end": "062EA5AA",
+      "decoded_end": "062EA5AA",
+      "sha256": "380924fce9844b254bcb6e06ea2fd412822ab3f7855940a6f8974d095735892b",
+      "instructions": 14
+    },
+    {
+      "name": "constructor",
+      "start": "02AFBFC0",
+      "requested_end": "02AFC11B",
+      "decoded_end": "02AFC11B",
+      "sha256": "71ccf6d9c90d2cc981a4b604aa1208efde93884ba292b773fb4d835d0d4240c0",
+      "instructions": 47
+    },
+    {
+      "name": "jitter",
+      "start": "062EAB90",
+      "requested_end": "062EADB2",
+      "decoded_end": "062EADB2",
+      "sha256": "d02cad1b38f08e08ae5a7b1d5997931d59a58afe0b740510a3ffb119fc2be83d",
+      "instructions": 121
+    },
+    {
+      "name": "settings",
+      "start": "062ECF50",
+      "requested_end": "062ED313",
+      "decoded_end": "062ED313",
+      "sha256": "6eadd75907c6619e5377e1d397bcbe83a35d670a663eb859a2e5b1bc5f43126b",
+      "instructions": 272
+    },
+    {
+      "name": "normal",
+      "start": "062EAE60",
+      "requested_end": "062ECECA",
+      "decoded_end": "062ECECA",
+      "sha256": "51bbe3894777e944867cc82b2258806b7dde007d32fdf439ec09b34f95113ccc",
+      "instructions": 1762
+    },
+    {
+      "name": "owner-init",
+      "start": "062E8040",
+      "requested_end": "062E9883",
+      "decoded_end": "062E9883",
+      "sha256": "befe4f2e3d858a5397ea2419acc08eff39cac8769fd13493387544be2e548eba",
+      "instructions": 1683
+    },
+    {
+      "name": "targets",
+      "start": "062E9890",
+      "requested_end": "062E9F14",
+      "decoded_end": "062E9F14",
+      "sha256": "72632494da5e87a290ad07b71e53a838dba2597c1d549141116e5d6fb1965dc4",
+      "instructions": 381
+    },
+    {
+      "name": "setup-a",
+      "start": "062C5200",
+      "requested_end": "062C598A",
+      "decoded_end": "062C598A",
+      "sha256": "69d89b77b4525ea1e2601b039760d0483f456cde63eb8ee81b25edf08c0e33ed",
+      "instructions": 454
+    },
+    {
+      "name": "setup-b",
+      "start": "062C5990",
+      "requested_end": "062C5D4A",
+      "decoded_end": "062C5D4A",
+      "sha256": "3fff07e37146a1f8542465c80761d40de479bf23b5985d4d1c3c402aa10ade4b",
+      "instructions": 230
+    },
+    {
+      "name": "nested-create",
+      "start": "029A0330",
+      "requested_end": "029A06FA",
+      "decoded_end": "029A06FA",
+      "sha256": "cc2da25487382d4ded05efa45413b231acde73f0f8bc29b60276e20099fef072",
+      "instructions": 221
+    },
+    {
+      "name": "nested-dispatch",
+      "start": "062BB350",
+      "requested_end": "062BB59F",
+      "decoded_end": "062BB59F",
+      "sha256": "0a6c1adb87d3fa2d4b0ef7ea1ed0825d44edd7ac626582295b0275f886621224",
+      "instructions": 146
+    },
+    {
+      "name": "copy",
+      "start": "062ED320",
+      "requested_end": "062ED4D6",
+      "decoded_end": "062ED4D6",
+      "sha256": "caa100cb6967c7d98ac813fdd3f29d4041439ea9919a31ca3ce424c5a1d8f654",
+      "instructions": 109
+    },
+    {
+      "name": "stencil-creator",
+      "start": "0386A0E0",
+      "requested_end": "0386A644",
+      "decoded_end": "0386A644",
+      "sha256": "372c6fd67994aebbf3c6aacf6ad98668e3b935c972af0202b8316d369724b98c",
+      "instructions": 320
+    },
+    {
+      "name": "alternate-format-word",
+      "start": "01BC80DB",
+      "requested_end": "01BC8118",
+      "decoded_end": "01BC8118",
+      "sha256": "7528009ba4a0ea64efa2d8c7a5a9cec980d2324fcea7d1ee785e3f1fc42cbbef",
+      "instructions": 15
+    },
+    {
+      "name": "sampled-format-builder",
+      "start": "08516CB0",
+      "requested_end": "08516EBF",
+      "decoded_end": "08516EBF",
+      "sha256": "807548fcfe3a2f8a151444371a742bef53f026858aa6e2aea97ce4b19775b1b2",
+      "instructions": 130
+    },
+    {
+      "name": "stencil-literals-init",
+      "start": "062954C0",
+      "requested_end": "062976F9",
+      "decoded_end": "062976F9",
+      "sha256": "1f8c1a92ed13a968115e8c691490dfe4622b4deef75c7e15582d4365ced12d17",
+      "instructions": 1253
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+   0 00000 s_inst_prefetch          0x3
+   1 00004 s_load_dwordx2           s106, s[2], off 0x20 soff 125
+   2 0000c s_waitcnt                0xc07f
+   3 00010 s_load_dwordx8           s4, s[106], off 0x0 soff 125
+   4 00018 s_waitcnt                0xc07f
+   5 0001c v_mul_f32                v2, s4, v2
+   6 00020 v_mul_f32                v5, s5, v3
+   7 00024 v_rcp_f32                v3, s4
+   8 00028 v_rcp_f32                v1, s5
+   9 0002c s_mov_b64                s14, 0xa500000
+  10 00034 v_mad_f32                v4, v2, s10, -0.5
+  11 0003c v_mad_f32                v0, v5, s11, -0.5
+  12 00044 s_movk_i32               s12, 0x92
+  13 00048 s_bfm_b32                s13, 12, 12
+  14 0004c s_load_dwordx8           s16, s[2], off 0x0 soff 125
+  15 00054 v_floor_f32              v7, v4
+  16 00058 v_floor_f32              v9, v0
+  17 0005c v_add_f32                v6, 0.5, v7
+  18 00060 v_add_f32                v4, 0.5, v9
+  19 00064 v_add_f32                v10, -0.5, v9
+  20 00068 v_add_f32                v9, 0x40200000, v9
+  21 00070 v_add_f32                v11, -0.5, v7
+  22 00074 v_mad_f32                v8, v2, s10, -v6
+  23 0007c v_add_f32                v0, 0x40200000, v7
+  24 00084 v_mad_f32                v7, v5, s11, -v4
+  25 0008c v_mul_f32                v25, v1, v10
+  26 00090 v_mul_f32                v2, v3, v11
+  27 00094 v_mul_f32                v13, v8, v8
+  28 00098 v_mul_f32                v0, v3, v0
+  29 0009c v_mul_f32                v12, v7, v7
+  30 000a0 v_mul_f32                v16, v1, v9
+  31 000a4 v_mul_f32                v14, v8, v13
+  32 000a8 v_mad_f32                v15, v8, v13, v8
+  33 000b0 v_mul_f32                v17, v7, v12
+  34 000b4 v_mad_f32                v9, v8, v13, -v13
+  35 000bc v_mad_f32                v10, v7, v12, v7
+  36 000c4 v_fmac_f32               v14, 0.5, v14
+  37 000c8 v_mad_f32                v8, -0.5, v15, v13
+  38 000d0 v_fmac_f32               v17, 0.5, v17
+  39 000d4 v_mad_f32                v11, v7, v12, -v12
+  40 000dc v_mad_f32                v10, -0.5, v10, v12
+  41 000e4 v_madmk_f32              v13, v13, v14, 0xc0200000
+  42 000ec v_mul_f32                v7, 0.5, v9
+  43 000f0 v_madmk_f32              v12, v12, v17, 0xc0200000
+  44 000f8 v_mul_f32                v21, 0.5, v11
+  45 000fc v_add_f32                v13, 1, v13
+  46 00100 v_add_f32                v14, 1, v12
+  47 00104 v_add_f32                v15, v8, v13 dpp249:16160608
+  48 0010c v_add_f32                v17, v10, v14 dpp249:1616060a
+  49 00114 v_mac_f32                v15, -0.5, v9
+  50 00118 v_mac_f32                v17, -0.5, v11
+  51 0011c v_add_f32                v12, 1, v15
+  52 00120 v_add_f32                v11, 1, v17
+  53 00124 v_add_f32                v23, v13, v12
+  54 00128 v_add_f32                v9, v14, v11
+  55 0012c v_rcp_f32                v13, v23
+  56 00130 v_mul_f32                v22, v10, v23
+  57 00134 v_rcp_f32                v10, v9
+  58 00138 v_mul_f32                v20, v8, v9
+  59 0013c v_mul_f32                v18, v23, v9
+  60 00140 v_mac_f32                v6, v12, v13
+  61 00144 v_mad_f32                v8, v8, v9, v22
+  62 0014c v_mac_f32                v4, v11, v10
+  63 00150 v_mul_f32                v19, v7, v9
+  64 00154 v_mul_f32                v17, v21, v23
+  65 00158 v_mul_f32                v24, v3, v6
+  66 0015c v_mac_f32                v8, v9, v23
+  67 00160 v_mul_f32                v3, v1, v4
+  68 00164 s_waitcnt                0xc07f
+  69 00168 image_sample_lz          f09c0f08 00640c18   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+  70 00170 v_mad_f32                v25, v7, v9, v8
+  71 00178 v_mac_f32                v25, v23, v21
+  72 0017c v_rcp_f32                v21, v25
+  73 00180 s_waitcnt                0x3f70
+  74 00184 v_mul_f32                v23, v12, v22
+  75 00188 v_mul_f32                v25, v15, v22
+  76 0018c v_mul_f32                v26, v14, v22
+  77 00190 v_mul_f32                v22, v13, v22
+  78 00194 image_sample_lz          f09c0f08 00640802   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+  79 0019c image_sample_lz          f09c0f0a 00640418 00000003   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+  80 001a8 image_sample_lz          f09c0f0a 00640000 00000003   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+  81 001b4 image_sample_lz          f09c0f0a 00640c18 00000010   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]
+  82 001c0 s_waitcnt                0x3f73
+  83 001c4 v_mac_f32                v23, v20, v8
+  84 001c8 v_mac_f32                v25, v20, v11
+  85 001cc v_mac_f32                v26, v20, v10
+  86 001d0 v_mac_f32                v22, v20, v9
+  87 001d4 s_waitcnt                0x3f72
+  88 001d8 v_mac_f32                v23, v18, v4
+  89 001dc v_mac_f32                v25, v18, v7
+  90 001e0 v_mac_f32                v26, v18, v6
+  91 001e4 v_mac_f32                v22, v18, v5
+  92 001e8 s_waitcnt                0x3f71
+  93 001ec v_mac_f32                v23, v19, v0
+  94 001f0 v_mac_f32                v25, v19, v3
+  95 001f4 v_mac_f32                v26, v19, v2
+  96 001f8 v_mac_f32                v22, v19, v1
+  97 001fc s_waitcnt                0x3f70
+  98 00200 v_mac_f32                v23, v17, v12
+  99 00204 v_mac_f32                v25, v17, v15
+ 100 00208 v_mac_f32                v26, v17, v14
+ 101 0020c v_mac_f32                v22, v17, v13
+ 102 00210 v_mul_f32                v0, v21, v23
+ 103 00214 v_mul_f32                v3, v21, v25
+ 104 00218 v_mul_f32                v2, v21, v26
+ 105 0021c v_mul_f32                v1, v21, v22
+ 106 00220 v_cvt_pkrtz_f16_f32      v0, v0, v1
+ 107 00224 v_cvt_pkrtz_f16_f32      v1, v2, v3
+ 108 00228 exp                      f8001c0f 00000100   ; sr[126,127] sw[]
+ 109 00230 s_endpgm                 0x0
+ 110 00234 s_code_end               0x0
+ 111 00238 s_code_end               0x0
+ 112 0023c s_code_end               0x0
+ 113 00240 s_code_end               0x0
+ 114 00244 s_code_end               0x0
+ 115 00248 s_code_end               0x0
+ 116 0024c s_code_end               0x0
+ 117 00250 s_code_end               0x0

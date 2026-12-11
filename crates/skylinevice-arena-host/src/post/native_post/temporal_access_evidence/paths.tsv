@@ -1,0 +1,110 @@
+stage	pc	operation	dmask	ResourcePath	semantic	CPU_producer	native_constant_predicate	physical_format	descriptor_load_pc
+2640	00030	image_load	1	USER[2]+0x110	AD6537CB	input176+30 registry default; prior frame registry or existing opaque black	original EXEC	original published format/Float	0000C
+2640	00130	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00060
+2640	00138	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	00058
+2640	0095C	image_load	3	USER[2]+0x130	3AE52223	input176+28 motion wrapper default; setupA also binds same semantic	original EXEC	Float motion channels	005FC
+2640	00964	image_load	3	USER[2]+0x130	3AE52223	input176+28 motion wrapper default; setupA also binds same semantic	original EXEC	Float motion channels	005FC
+2640	00990	image_gather4_lz	1	USER[2]+0x150	FE319E4D	g_retailSceneR8UintPrimary wrapper default; bind owner+348	original EXEC	R8_UNORM (misleading R8Uint label); 04236B30.c:1003-1034 descriptor00FF3D01	005FC
+2640	009B4	image_sample_lz	D	USER[2]+0x90	FB653826	owner+228 scratch written recipe6	original EXEC	RGBA8_UNORM	00628
+2640	00B18	image_sample_lz	1	USER[2]+0x190	B42B10EF	owner+238+8*write render history just written by recipe6	original EXEC	R8_UNORM	007D0
+2640	00C50	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	007D0
+2640	00C58	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	007D0
+2640	00C60	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	007D0
+2640	00C6C	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	007D0
+2640	00C7C	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	007D0
+2640	00E7C	image_sample_lz	1	USER[2]+0x50	6FA9BA2B	owner+258+8*read default; effective reset existing black	Aa4!=0 AND original VCC predicate	R8_UNORM	00E60
+2640	011CC	image_load	1	USER[0]+0xc0	AAB0CCB1	common slotC0369D6; normal00927560 binds g_retailSceneReconstructionDepthSampledAlias from04236B30 mode2 stencil; other binders retain actual selected view	reprojected coordinate EXEC in [0,1]^2	Uint stencil aspect; exact same-generation native aspect/initialization proof	0117C
+2640	0173C	image_load	1	USER[2]+0x10	5571B3F4	input176+98 exact sampled depth view BF6DF40	A48!=0	Uint stencil aspect of D32_SFLOAT_S8_UINT; mode2 request, not Float depth	016F4
+2640	01788	image_load	1	USER[2]+0x30	10BAA4CD	nested packed root B3D3160 default; effective reset substitutes existing black	A48!=0	R16_UINT; on reset exact black-X=>raw0 specialization	01744
+2640	01838	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	01824
+2640	01844	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	01824
+2640	01850	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	01824
+2640	01858	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	01824
+2640	01864	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	01824
+2640	0196C	image_load	1	USER[2]+0x10	5571B3F4	input176+98 exact sampled depth view BF6DF40	A48!=0	Uint stencil aspect of D32_SFLOAT_S8_UINT; mode2 request, not Float depth	016F4
+2640	019B8	image_load	1	USER[2]+0xf0	5C4EA27D	nested packed root B3D3170 default; effective reset existing black	A48!=0	R8_UINT; on reset raw0 specialization	01974
+2640	01A38	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	01A24
+2640	01A44	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	01A24
+2640	01A50	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	01A24
+2640	01A58	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	01A24
+2640	01A64	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	01A24
+2640	01AFC	image_store	F	USER[2]+0x270	974E3738	owner+60 transient output alias	always	RGBA16F	01AEC
+2640	01B14	image_store	1	USER[2]+0x230	0893E3D2	owner+268+8*write optional output history	Aa4!=0	R8_UNORM	01B08
+2640	01BB4	image_store	1	USER[2]+0x250	49CBCC0A	owner+288+8*write primary integer storage alias	A68!=0	R32_UINT packed RGB9E5 bits	01B54
+2640	01BD0	image_store	F	USER[2]+0x210	8151BD71	owner+288+8*write primary storage alias	A68==0	RGBA16F or B10G11R11_UFLOAT per owner9c	01BC4
+2640	01BE4	image_store	F	USER[2]+0x1d0	26D6D186	last binder3146: setupA choosesBF6DF28/B3D3188; outer2 alwaysBF6DF28; PSML can also bind; retain exact publication	always after EXEC restore	RGBA8_UNORM	01BD8
+2640	01BEC	image_store	3	USER[2]+0x1f0	29F86E98	last binder3150: setupA choosesBF6DF38/B3D3198; outer2 alwaysBF6DF38; PSML can also bind; retain exact publication	always after EXEC restore	RG8_UNORM	01BD8
+2646	00104	image_load	3	USER[2]+0x130	3AE52223	input176+28 motion wrapper default; setupA also binds same semantic	original EXEC	Float motion channels	00048
+2646	00128	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00134	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	0013C	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00148	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00150	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	0015C	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	00164	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	0016C	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	0019C	image_sample_lz	D	USER[2]+0x90	FB653826	owner+228 scratch written recipe6	original EXEC	RGBA8_UNORM	0001C
+2646	00210	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	0021C	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00228	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	00230	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	0023C	image_load	1	USER[2]+0x70	5DD25185	input176+08 depth wrapper default	original EXEC	Float depth	0001C
+2646	0024C	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	00254	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	00260	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	0026C	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	00290	image_load	F	USER[2]+0xd0	19BA74BF	input176+00 selected scene colour wrapper default	original EXEC	Float colour	00024
+2646	002D8	image_load	1	USER[2]+0x110	AD6537CB	input176+30 registry default; prior frame registry or existing opaque black	original EXEC	original published format/Float	00048
+2646	00528	image_load	3	USER[2]+0x130	3AE52223	input176+28 motion wrapper default; setupA also binds same semantic	original EXEC	Float motion channels	00048
+2646	012E4	image_sample_lz	1	USER[2]+0x190	B42B10EF	owner+238+8*write render history just written by recipe6	original EXEC	R8_UNORM	01180
+2646	01394	image_gather4_lz	1	USER[2]+0x150	FE319E4D	g_retailSceneR8UintPrimary wrapper default; bind owner+348	original EXEC	R8_UNORM (misleading R8Uint label); 04236B30.c:1003-1034 descriptor00FF3D01	01240
+2646	015A0	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	01180
+2646	015A8	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	01180
+2646	015B4	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	01180
+2646	015BC	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	01180
+2646	015C8	image_sample_lz	F	USER[2]+0x1b0	61A824A0	owner+298+8*read sampled primary history; reset->input176+00 default	original EXEC	Float; integer history sampled RGB9E5 not Uint	01180
+2646	029DC	image_sample_lz	1	USER[2]+0x50	6FA9BA2B	owner+258+8*read default; effective reset existing black	Aa4!=0 AND original VCC predicate	R8_UNORM	029CC
+2646	02D50	image_load	1	USER[0]+0xc0	AAB0CCB1	common slotC0369D6; normal00927560 binds g_retailSceneReconstructionDepthSampledAlias from04236B30 mode2 stencil; other binders retain actual selected view	reprojected coordinate EXEC in [0,1]^2	Uint stencil aspect; exact same-generation native aspect/initialization proof	02CFC
+2646	031D4	image_load	1	USER[2]+0x10	5571B3F4	input176+98 exact sampled depth view BF6DF40	A48!=0	Uint stencil aspect of D32_SFLOAT_S8_UINT; mode2 request, not Float depth	031A8
+2646	03220	image_load	1	USER[2]+0x30	10BAA4CD	nested packed root B3D3160 default; effective reset substitutes existing black	A48!=0	R16_UINT; on reset exact black-X=>raw0 specialization	031DC
+2646	032D0	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	032BC
+2646	032DC	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	032BC
+2646	032E8	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	032BC
+2646	032F0	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	032BC
+2646	032FC	image_sample_lz	F	USER[2]+0x170	64032223	input176+68 registry default	A48!=0 AND A60==0	RGBA8_UNORM	032BC
+2646	03404	image_load	1	USER[2]+0x10	5571B3F4	input176+98 exact sampled depth view BF6DF40	A48!=0	Uint stencil aspect of D32_SFLOAT_S8_UINT; mode2 request, not Float depth	031A8
+2646	03450	image_load	1	USER[2]+0xf0	5C4EA27D	nested packed root B3D3170 default; effective reset existing black	A48!=0	R8_UINT; on reset raw0 specialization	0340C
+2646	034D0	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	034BC
+2646	034DC	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	034BC
+2646	034E8	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	034BC
+2646	034F0	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	034BC
+2646	034FC	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	input176+80 registry default	A48!=0 AND A60==0	RG8_UNORM	034BC
+2646	03594	image_store	F	USER[2]+0x270	974E3738	owner+60 transient output alias	always	RGBA16F	03584
+2646	035AC	image_store	1	USER[2]+0x230	0893E3D2	owner+268+8*write optional output history	Aa4!=0	R8_UNORM	035A0
+2646	0364C	image_store	1	USER[2]+0x250	49CBCC0A	owner+288+8*write primary integer storage alias	A68!=0	R32_UINT packed RGB9E5 bits	035EC
+2646	03668	image_store	F	USER[2]+0x210	8151BD71	owner+288+8*write primary storage alias	A68==0	RGBA16F or B10G11R11_UFLOAT per owner9c	0365C
+2646	0367C	image_store	F	USER[2]+0x1d0	26D6D186	last binder3146: setupA choosesBF6DF28/B3D3188; outer2 alwaysBF6DF28; PSML can also bind; retain exact publication	always after EXEC restore	RGBA8_UNORM	03670
+2646	03684	image_store	3	USER[2]+0x1f0	29F86E98	last binder3150: setupA choosesBF6DF38/B3D3198; outer2 alwaysBF6DF38; PSML can also bind; retain exact publication	always after EXEC restore	RG8_UNORM	03670
+2644	00080	image_load	1	USER[2]+0x20	5DD25185	input08 depth wrapper default	original pixel loop/EXEC	Float	00018
+2644	000F0	image_load	3	USER[2]+0x40	3AE52223	input28 motion wrapper default	original EXEC	Float	000CC
+2644	001FC	image_gather4_lz	8	USER[0]+0x140	common	actual common sampled input publication	original EXEC	retain exact origin lease	00110
+2644	00204	image_gather4_lz	8	USER[0]+0x140	common	actual common sampled input publication	original EXEC	retain exact origin lease	00110
+2644	00284	image_gather4_lz	1	USER[2]+0x60	65AC3DF4	B3D1878 default iff rawB3D1808==1 else existing opaque black	original EXEC	Float	000CC
+2644	00368	image_sample_lz	1	USER[2]+0x80	B42B10EF	owner+238+8*read render history prior	original EXEC; reset does not eliminate sample	R8_UNORM	001EC
+2644	00428	image_store	F	USER[2]+0xa0	942230F4	owner+230 scratch storage	always logical render grid	RGBA8_UNORM	001EC
+2644	00454	image_store	1	USER[2]+0xc0	0EC22E09	owner+248+8*write render history storage	always logical render grid	R8_UNORM	00210
+2645	00044	image_load	1	USER[2]+0x20	AD6537CB	input30 registry default	original EXEC	Float	00014
+2645	00054	image_load	7	USER[2]+0x0	19BA74BF	owner88 override or68 alias or58 backing default	original EXEC	Float colour	00014
+2645	00060	image_load	7	USER[2]+0x0	19BA74BF	owner88 override or68 alias or58 backing default	original EXEC	Float colour	00014
+2645	00068	image_load	7	USER[2]+0x0	19BA74BF	owner88 override or68 alias or58 backing default	original EXEC	Float colour	00014
+2645	00074	image_load	F	USER[2]+0x0	19BA74BF	owner88 override or68 alias or58 backing default	original EXEC	Float colour	00014
+2645	0007C	image_load	7	USER[2]+0x0	19BA74BF	owner88 override or68 alias or58 backing default	original EXEC	Float colour	00014
+2645	00230	image_store	F	USER[2]+0x40	974E3738	owner+78 second transient alias	always logical output grid	RGBA16F	000AC
+2641	000F0	image_load	F	USER[2]+0x0	1FCA0405	BF6DF20(equal) or B3D3180(mismatch) default	normal input3e==0 AND input60==1; render grid	RGBA8_UNORM	000D4
+2641	001FC	image_store	1	USER[2]+0x40	6049D07A	B3D3168 storage alias over packedB3D3160	same	R16_UINT	001F0
+2641	00204	image_load	3	USER[2]+0x20	E03AEB74	BF6DF30(equal) or B3D3190(mismatch) default	same	RG8_UNORM	001F0
+2641	002DC	image_store	1	USER[2]+0x60	53E7CFD9	B3D3178 over packedB3D3170	same	R8_UINT	002D0
+2642	0007C	image_load	1	USER[2]+0x0	10BAA4CD	B3D3160 default packed history initialized by prior1 or first-init	B3D2140!=0 OR input3e==1; output grid	R16_UINT	0004C
+2642	00084	image_load	1	USER[2]+0x20	5C4EA27D	B3D3170 default prior packed	same	R8_UINT	0004C
+2642	00180	image_store	F	USER[2]+0x40	26D6D186	input78=BF6DF28	same	RGBA8_UNORM	00174
+2642	00188	image_store	3	USER[2]+0x60	29F86E98	input90=BF6DF38	same	RG8_UNORM	00174

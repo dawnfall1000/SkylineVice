@@ -1,0 +1,2 @@
+pc	instruction	fallthrough	taken	condition_producer
+00028	s_cbranch_execz	0002C	0009C	EXEC as last written by original ISA

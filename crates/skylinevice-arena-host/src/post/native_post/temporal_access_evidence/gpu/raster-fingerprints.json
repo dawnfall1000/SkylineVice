@@ -1,0 +1,44 @@
+[
+  {
+    "ordinal": 6032,
+    "key": "6e3b76b896edc8f4",
+    "wrapper_sha256": "eb511a299af76d8d9c2bffd1709f44200f950f34e8db9eef8545cd3d3ce7615c",
+    "code_sha256": "03147444eb1372e0de64a9726050e970ec691e2699019deb18d083489a5e035e",
+    "spv_sha256": "e173efe8f085184645d0482e2297aa1f861a7842e51c8ec35d2285c5d14cfd70",
+    "spirv_val_exit": 0,
+    "original_image_operations": [
+      "  69 00168 image_sample_lz          f09c0f08 00640c18   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]",
+      "  78 00194 image_sample_lz          f09c0f08 00640802   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]",
+      "  79 0019c image_sample_lz          f09c0f0a 00640418 00000003   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]",
+      "  80 001a8 image_sample_lz          f09c0f0a 00640000 00000003   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]",
+      "  81 001b4 image_sample_lz          f09c0f0a 00640c18 00000010   ; sr[12,13,14,15,16,17,18,19,20,21,22,23,126,127] sw[]"
+    ]
+  },
+  {
+    "ordinal": 6033,
+    "key": "dffd2bb6e56ff171",
+    "wrapper_sha256": "3a7ea5bfd42c9af3d69fd17e458bb36ed3c927ce88c4f8fcbb2a9c6acfca320b",
+    "code_sha256": "2008e09c55b05d1d6dc91b854e5d5a206acb4ca78a3af218e6a75eaaade941b6",
+    "spv_sha256": "79d5fa9b3d6b0de514cb4cc66be7b958d370d57f68a4b57391d89c2be144b19f",
+    "spirv_val_exit": 0,
+    "original_image_operations": [
+      "  12 00040 image_sample_lz          f09c0f08 00400002   ; sr[0,1,2,3,4,5,6,7,8,9,10,11,126,127] sw[]"
+    ]
+  },
+  {
+    "ordinal": 6034,
+    "key": "65a0d46317d11f62",
+    "wrapper_sha256": "1793586fb5c986da7fd1f35488c65eb082176b0356f0447acad64767393c577a",
+    "code_sha256": "e25e434f0a7778bae82e16aaa3f350c62bf2d97202c8f1fc6358bbdc61813fcf",
+    "spv_sha256": "9515b1d0a17c5f7449b8044ffa20880c022e37272aadfe59d3eb9085580cd07e",
+    "spirv_val_exit": 0,
+    "original_image_operations": [
+      "  24 00080 image_load               f0000128 0007090b   ; sr[28,29,30,31,32,33,34,35,126,127] sw[]",
+      "  82 001b4 image_sample_lz          f09c0f0a 00c30c19 00000006   ; sr[12,13,14,15,16,17,18,19,24,25,26,27,126,127] sw[]",
+      "  83 001c0 image_sample_lz          f09c0f0a 00c30804 00000001   ; sr[12,13,14,15,16,17,18,19,24,25,26,27,126,127] sw[]",
+      "  91 001e8 image_sample_lz          f09c0f0a 00c30419 00000001   ; sr[12,13,14,15,16,17,18,19,24,25,26,27,126,127] sw[]",
+      "  92 001f4 image_sample_lz          f09c0f08 00c30000   ; sr[12,13,14,15,16,17,18,19,24,25,26,27,126,127] sw[]",
+      "  93 001fc image_sample_lz          f09c0f0a 00c30c19 00000011   ; sr[12,13,14,15,16,17,18,19,24,25,26,27,126,127] sw[]"
+    ]
+  }
+]
