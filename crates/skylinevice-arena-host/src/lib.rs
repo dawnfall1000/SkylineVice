@@ -313,6 +313,9 @@ mod startup_terrain_raster;
 mod startup_native_pass_slots;
 #[path = "prim/startup_water_draws.rs"]
 mod startup_water_draws;
+// te3ff: generic pipeline provider for FXDB world passes inside a native job scope.
+#[path = "prim/world_pass_provider.rs"]
+mod world_pass_provider;
 #[path = "prim/startup_ctx_interface.rs"]
 mod startup_ctx_interface;
 #[path = "ui/startup_menu_variant_layout.rs"]
