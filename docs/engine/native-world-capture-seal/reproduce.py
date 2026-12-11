@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 import struct
+import subprocess
 from typing import Any
 
 BASELINE = '0eacbddec779c5933e3b7c9185d2f4f566b892d7'
@@ -244,6 +245,10 @@ def main():
         ingress_read='01EB33A3',ingress_cas='01EB384D',read='06457944',reset='064579BF',
         reset_bits='41F00000',snapshot_resets_this=False,ordering_closed=False)
     result['dependencies']=DEPENDENCIES
+    resource_ref='ecda5f54487479ff33ba51c188281cc2fa7e8438:docs/engine/native-world-resource-contract/README.md'
+    result['referenced_resource_contract']=dict(git_object=resource_ref,
+        canonical_git_blob_sha256=hashlib.sha256(subprocess.check_output(['git','show',resource_ref],cwd=REPO)).hexdigest(),
+        scope='source coordination/lock-order lines122-131, separately pinned; no runtime import or recipe reanalysis')
     result['review']=dict(independent='Reviewer-Claude, original ELF and static extractor',
         reviewed_commit='bb9d7abb3da0e0c36dca7379442c62ce38d06f5b',
         corrections_joined=['optional A loop followed by B loop, not either/or',

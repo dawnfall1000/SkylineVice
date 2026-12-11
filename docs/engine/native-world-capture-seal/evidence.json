@@ -15,7 +15,7 @@
   "deadlock_safe_capture_schedule_closed": false,
   "canonical_names_applied": false,
   "source_hash_scope": "raw export bytes; original ELF spans; normalized LF extractor bytes",
-  "extractor_sha256": "eb0f362077d9491f6757c8776ec0be8ffaacf851c59485d15524606eac946454",
+  "extractor_sha256": "b86b7188e6e7d36d1b8a3d28f4557bd37022f21aeb4bba36d3293483d546cc96",
   "direct_census": {
     "picker": {
       "target": "01EB3210",
@@ -20274,6 +20274,11 @@
     "t_554cc21e",
     "t_a47fb777"
   ],
+  "referenced_resource_contract": {
+    "git_object": "ecda5f54487479ff33ba51c188281cc2fa7e8438:docs/engine/native-world-resource-contract/README.md",
+    "canonical_git_blob_sha256": "04c1142091bc461071c06b5a548a030b16d9157b894f1abbc1f8e95d0d49c127",
+    "scope": "source coordination/lock-order lines122-131, separately pinned; no runtime import or recipe reanalysis"
+  },
   "review": {
     "independent": "Reviewer-Claude, original ELF and static extractor",
     "reviewed_commit": "bb9d7abb3da0e0c36dca7379442c62ce38d06f5b",
@@ -20302,14 +20307,14 @@
     "filler_rows": 30,
     "alternate_rows": 6,
     "normal_append_arms": 19,
-    "contracts.tsv_rows": 19,
+    "contracts.tsv_rows": 20,
     "names.tsv_rows": 9
   },
   "output_manifest_scope": "canonical Git text bytes (CRLF normalized to LF); original ELF/source-export hashes stay raw",
   "output_manifest": {
-    "README.md": "e2d8ef6aeecfe6aa3cfb441b97941fc658116d091d703817ae5a9af95fc8cc4d",
-    "contracts.tsv": "10ddcdd8ea14faf2d69a85285f8808a51a550b543d2734a607f488afdc25895f",
+    "README.md": "df978ff91063da47a52d0ebe97b126fc12d2001b3408076d651791768f04bd6c",
+    "contracts.tsv": "9fa43bfc8887b4b68655ffcf0a3c893e6a26083332f5b3ab28916243e3b2738b",
     "names.tsv": "dd11df1214ca0c92e0743fe4683bdc83d052bfbb7755966effd478321a67bc28",
-    "reproduce.py": "eb0f362077d9491f6757c8776ec0be8ffaacf851c59485d15524606eac946454"
+    "reproduce.py": "b86b7188e6e7d36d1b8a3d28f4557bd37022f21aeb4bba36d3293483d546cc96"
   }
 }
