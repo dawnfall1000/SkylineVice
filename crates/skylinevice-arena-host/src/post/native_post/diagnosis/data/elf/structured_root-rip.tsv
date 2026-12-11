@@ -1,0 +1,8 @@
+site	block	global	bytes	capstone_access	instruction
+014C99A1	014C9990	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x8f20600]
+014C99F7	014C99F4	002F0BE0	8	1	lea rcx, [rip - 0x11d8e1e]
+014C9A42	014C9A42	0A3DB2F0	8	1	lea rax, [rip + 0x8f118a7]
+014C9A6B	014C9A68	0A398DE0	8	1	lea rcx, [rip + 0x8ecf36e]
+014C9BC1	014C9BC1	0A3E9FA8	8	1	mov rax, qword ptr [rip + 0x8f203e0]
+014C9C24	014C9C22	0E7911A8	8	1	lea rcx, [rip + 0xd2c757d]
+014C9CDA	014C9CDA	0E0EDBF0	8	1	lea r14, [rip + 0xcc23f0f]

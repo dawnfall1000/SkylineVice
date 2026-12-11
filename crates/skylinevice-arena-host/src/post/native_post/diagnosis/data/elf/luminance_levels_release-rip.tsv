@@ -1,0 +1,13 @@
+site	block	global	bytes	capstone_access	instruction
+03865B7E	03865B70	0BF03AA8	4	1	cmp dword ptr [rip + 0x869df23], 0
+03865B87	03865B87	0BF03AAC	4	1	cmp dword ptr [rip + 0x869df1e], 0
+03865B94	03865B94	0BF03AB0	4	1	cmp dword ptr [rip + 0x869df15], 0
+03865BA1	03865BA1	0BF03AB4	4	1	cmp dword ptr [rip + 0x869df0c], 0
+03865BCA	03865BCA	0BF03728	8	1	lea r15, [rip + 0x869db57]
+03865C4E	03865C38	0BF03AA8	4	1	movsxd rax, dword ptr [rip + 0x869de53]
+03865C63	03865C63	0BF03728	8	1	lea r15, [rip + 0x869dabe]
+03865CE7	03865CD1	0BF03AAC	4	1	movsxd rax, dword ptr [rip + 0x869ddbe]
+03865CFC	03865CFC	0BF03728	8	1	lea r15, [rip + 0x869da25]
+03865D80	03865D6A	0BF03AB0	4	1	movsxd rax, dword ptr [rip + 0x869dd29]
+03865D95	03865D95	0BF03728	8	1	lea r15, [rip + 0x869d98c]
+03865E19	03865E03	0BF03AB4	4	1	movsxd rax, dword ptr [rip + 0x869dc94]

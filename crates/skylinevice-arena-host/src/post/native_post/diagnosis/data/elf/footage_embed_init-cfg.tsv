@@ -1,0 +1,9 @@
+block	end	successors	instructions
+03E8D5D0	03E8D601	jne:03E8D643|not-jne:03E8D601	03E8D5D0 push rbp ; 03E8D5D1 mov rbp, rsp ; 03E8D5D4 push r15 ; 03E8D5D6 push r14 ; 03E8D5D8 push r13 ; 03E8D5DA push r12 ; 03E8D5DC push rbx ; 03E8D5DD push rax ; 03E8D5DE mov rbx, rdi ; 03E8D5E1 call 0x406ea20 ; 03E8D5E6 mov r14d, dword ptr [rbx + 0x48] ; 03E8D5EA mov r15d, dword ptr [rbx + 0x50] ; 03E8D5EE test r14, r14 ; 03E8D5F1 setne al ; 03E8D5F4 test r15d, r15d ; 03E8D5F7 setne cl ; 03E8D5FA and cl, al ; 03E8D5FC cmp cl, 1 ; 03E8D5FF jne 0x3e8d643
+03E8D601	03E8D608	next:03E8D608	03E8D601 mov rax, qword ptr [rbx + 0x40] ; 03E8D605 xor r12d, r12d
+03E8D608	03E8D611	je:03E8D62E|not-je:03E8D611	03E8D608 mov rdi, qword ptr [rax + r12*8] ; 03E8D60C test rdi, rdi ; 03E8D60F je 0x3e8d62e
+03E8D611	03E8D62A	jne:03E8D611|not-jne:03E8D62A	03E8D611 mov r13, qword ptr [rdi + 0x20] ; 03E8D615 mov esi, 0x28 ; 03E8D61A call 0x3a4ca0 ; 03E8D61F dec r15d ; 03E8D622 mov rdi, r13 ; 03E8D625 test r13, r13 ; 03E8D628 jne 0x3e8d611
+03E8D62A	03E8D62E	next:03E8D62E	03E8D62A mov rax, qword ptr [rbx + 0x40]
+03E8D62E	03E8D63E	jae:03E8D643|not-jae:03E8D63E	03E8D62E mov qword ptr [rax + r12*8], 0 ; 03E8D636 inc r12 ; 03E8D639 cmp r12, r14 ; 03E8D63C jae 0x3e8d643
+03E8D63E	03E8D643	jne:03E8D608|not-jne:03E8D643	03E8D63E test r15d, r15d ; 03E8D641 jne 0x3e8d608
+03E8D643	03E8D68B	jmp:029A17C0	03E8D643 movabs rdi, 0xcc7adda4a8f9b30c ; 03E8D64D xor r14d, r14d ; 03E8D650 mov dword ptr [rbx + 0x50], r14d ; 03E8D654 call 0x274bc20 ; 03E8D659 mov rdi, qword ptr [rip + 0x80e06f8] ; 03E8D660 mov esi, eax ; 03E8D662 call 0x3e0dcd0 ; 03E8D667 mov dword ptr [rbx + 0x1260], r14d ; 03E8D66E add rbx, 0x1270 ; 03E8D675 mov rdi, rbx ; 03E8D678 add rsp, 8 ; 03E8D67C pop rbx ; 03E8D67D pop r12 ; 03E8D67F pop r13 ; 03E8D681 pop r14 ; 03E8D683 pop r15 ; 03E8D685 pop rbp ; 03E8D686 jmp 0x29a17c0

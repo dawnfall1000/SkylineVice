@@ -1,0 +1,20 @@
+site	block	global	bytes	capstone_access	instruction
+0626AB74	0626AB70	0BF0E350	4	1	mov eax, dword ptr [rip + 0x5ca37d6]
+0626AB7F	0626AB70	0BED0A50	1	3	xor byte ptr [rip + 0x5c65eca], 1
+0626AB86	0626AB70	0C313E20	1	3	xor byte ptr [rip + 0x60a9293], 1
+0626AB8D	0626AB70	0BF0D488	1	3	xor byte ptr [rip + 0x5ca28f4], 1
+0626AB94	0626AB70	0BF03ABC	1	3	xor byte ptr [rip + 0x5c98f21], 1
+0626AB9B	0626AB70	0D749250	1	3	xor byte ptr [rip + 0x74de6ae], 1
+0626ABA2	0626AB70	0B3D2138	8	1	mov rdi, qword ptr [rip + 0x516758f]
+0626ABAB	0626AB70	0BF0E350	4	2	mov dword ptr [rip + 0x5ca379f], ecx
+0626ABB1	0626AB70	0BF0E354	4	2	mov dword ptr [rip + 0x5ca379d], eax
+0626ABB7	0626AB70	0BF0E53D	1	1	mov al, byte ptr [rip + 0x5ca3980]
+0626ABBD	0626AB70	0BF0E53E	1	2	mov byte ptr [rip + 0x5ca397b], al
+0626ABC8	0626ABC8	0B3D2140	1	1	cmp byte ptr [rip + 0x5167571], 0
+0626ABDA	0626ABDA	0B3D18C4	1	1	mov al, byte ptr [rip + 0x5166ce4]
+0626ABE4	0626ABDA	0E799700	1	1	cmp byte ptr [rip + 0x852eb15], 0
+0626ABEB	0626ABDA	0B3D18C5	1	2	mov byte ptr [rip + 0x5166cd4], al
+0626ABF1	0626ABDA	0B3D18C4	1	2	mov byte ptr [rip + 0x5166ccd], cl
+0626ABF9	0626ABF9	0E7586B2	1	1	cmp byte ptr [rip + 0x84edab2], 0
+0626AC02	0626AC02	0E799701	1	1	cmp byte ptr [rip + 0x852eaf8], 0
+0626AC0B	0626AC0B	0D79FF00	8	1	mov rax, qword ptr [rip + 0x75352ee]
