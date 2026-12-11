@@ -1,0 +1,8 @@
+va	name	kind	comment
+061C2490	PickerConfiguredFillWorkIndexWrapper	alias	Role alias only; preserve existing name. Reads C906748 and calls064C2BF0; configuredkey21760A05 inD81E1F0 graph; no complete bank interval proof.
+061C24B0	PickerWorkIndexEligibility	alias	Role alias only; preserve existing name. ReturnsC906748!=-1; row+E8 eligibility, NOT child completion or retirement.
+061C24C0	PickerConfiguredPostprocessWrapper	alias	Role alias only; preserve existing name. Independentlysamplesupdatebank andcalls004B6BA0; configuredkeyA6F16FE4 depends onfill21760A05.
+043253E6	PickerFillAppendEnumeratorPredecessor	alias	Instruction alias only. Lastrow isfill21760A05;RCXreload043253C3 fromenumrowspill740; append precedespostprocessregistration.
+04325A59	PickerPostprocessAppendFillPredecessor	alias	Instruction alias only. Lastrow ispostprocessA6F16FE4;RCXreload04325A36 fromfillrowspill728, saved04325309.
+064C2BFD	WorldSourceFillSampleUpdateBank	alias	Instruction alias only. Actualindependentupdatebanksample;064C2C30 isLEA notload. Same-slot publication doesnotprove bankstability.
+0C906748	PickerSelectedPhaseWorkIndex	alias	Globalrole alias only. Raw2D enumarm061C0866 writeslastselectedworkIndex; wrapper061C2490 andeligibility061C24B0 readit; no uniqueness inferred.
