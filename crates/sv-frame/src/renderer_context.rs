@@ -1,3 +1,8 @@
+// Shared target selection/stack owner (bc-targets); no console context or BF18A50 mirror.
+#[path = "renderer_target_state.rs"]
+mod target_state;
+pub use target_state::{Bound, BoundSource, TargetMetrics, TargetView, ThreadRenderState, with_thread_render_state};
+
 use std::fmt;
 use std::num::NonZeroUsize;
 use std::thread::{self, ThreadId};
