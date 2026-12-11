@@ -333,6 +333,12 @@ pub struct Lowered {
 }
 
 impl Lowered {
+    /// A module declaring ClipDistance requires enabled VkPhysicalDeviceFeatures::shaderClipDistance.
+    /// This is a pipeline admission requirement, separate from successful CPU spirv-val validation.
+    pub fn requires_clip_distance(&self) -> bool {
+        self.has_capability(32)
+    }
+
     /// Check the enabled device features before creating a pipeline from a quad-loop fragment variant.
     pub fn check_quad_control(&self, quad_control: bool, maximal_reconvergence: bool) -> anyhow::Result<()> {
         anyhow::ensure!(

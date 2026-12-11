@@ -10,6 +10,9 @@ use anyhow::{Result, bail, ensure};
 mod mrt_packing;
 use mrt_packing::Packing;
 
+#[path = "io_clip.rs"]
+mod clip;
+
 pub struct Io;
 pub static HANDLER: Io = Io;
 
@@ -449,6 +452,7 @@ fn vertex_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
             }
             Ok(())
         }
+        13 | 14 if e.mask != 0 => clip::export_clip(cx, idx, e),
         _ => Err(cx.unsupported(
             idx,
             "unsupported position sideband, clip/cull distance or primitive connectivity export",
@@ -657,6 +661,12 @@ impl InstLower for Io {
     }
 
     fn at_end(&self, cx: &mut Ctx<'_>) -> Result<()> {
+        if (cx.input.stage == Stage::Vertex
+            || (cx.input.stage == Stage::Primitive && crate::ngg::is_ngg(cx.input)))
+            && !crate::ngg::mesh_lower::is_mesh(cx.input)
+        {
+            clip::check_program(cx)?;
+        }
         if cx.input.stage == Stage::Pixel
             && cx
                 .prog
