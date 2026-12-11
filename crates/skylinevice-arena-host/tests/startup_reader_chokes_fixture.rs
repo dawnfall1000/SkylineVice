@@ -230,7 +230,7 @@ fn add_native(image_base: usize, record: usize, kind: u32, aux: usize) -> Result
             let (image, _, view, format) = gpu.images[index];
             let depth = format == vk::Format::D32_SFLOAT;
             NativeBinding::Image {
-                owner: "fixture",
+                owner: "fixture", dimensions: (1, 1),
                 role: match kind {
                     1 => ImageRole::Depth,
                     4 => ImageRole::Sampled,

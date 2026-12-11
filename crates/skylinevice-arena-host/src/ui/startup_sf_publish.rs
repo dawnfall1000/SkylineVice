@@ -489,9 +489,10 @@ unsafe fn resolve_plane_native(image: usize, published: SampledPlane) -> Result<
                         if view.is_derived() { "derived TYPE_2D view" } else { "published view" }));
             }
             let (bound, handle) = (view.resource().image(), view.view());
+            let dimensions = (published.mip_levels, published.array_layers);
             let lease = Arc::new(view) as Lease;
             let binding = NativeBinding::Image {
-                owner: MOUNTED_TXD_SAMPLE_OWNER, role: ImageRole::Sampled,
+                owner: MOUNTED_TXD_SAMPLE_OWNER, role: ImageRole::Sampled, dimensions,
                 image: bound, view: handle, format: desc.format, extent: desc.extent,
                 usage: vk::ImageUsageFlags::SAMPLED, range: desc.range,
                 clear: None, lease: lease.clone(),

@@ -1276,7 +1276,7 @@ fn reader_binding(
     };
     let (format, depth) = image_formats(&parent.recipe)?;
     Ok(NativeBinding::Image {
-        owner: "C26 probe bank",
+        owner: "C26 probe bank", dimensions: (parent.recipe.mips, parent.recipe.layers),
         role,
         image: parent.image(),
         view,
@@ -1499,7 +1499,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_guard(
             };
             let (mips, layers) = (parent.recipe.mips, parent.recipe.layers);
             let binding = crate::startup_reader_chokes::NativeBinding::Image {
-                owner: "C26 probe bank",
+                owner: "C26 probe bank", dimensions: (parent.recipe.mips, parent.recipe.layers),
                 role,
                 image: parent.image(),
                 view: vk::ImageView::null(),

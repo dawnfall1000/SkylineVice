@@ -802,7 +802,7 @@ fn submit_items(items: Vec<Pending>, reject_map_overlap: bool) -> Result<Option<
                 (|| -> Result<()> {
                     let n = &p.native.image;
                     let write = chokes::NativeBinding::Image {
-                        owner: "Scaleform CPU plane",
+                        owner: "Scaleform CPU plane", dimensions: (n.mips, n.layers),
                         role: chokes::ImageRole::Sampled,
                         image: n.image,
                         view: vk::ImageView::null(),

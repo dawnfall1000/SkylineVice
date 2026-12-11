@@ -246,7 +246,7 @@ fn sampled(image: usize, record: usize) -> Option<NativeBinding> {
         return None;
     }
     Some(NativeBinding::Image {
-        owner: "row181-terrain",
+        owner: "row181-terrain", dimensions: (img.mips, img.layers),
         role: ImageRole::Sampled,
         image: img.image,
         view,

@@ -277,7 +277,7 @@ fn staging_with(bytes: &[u8]) -> Result<Arc<Staging>> {
 
 fn bc_binding(root: &BcRoot) -> NativeBinding {
     NativeBinding::Image {
-        owner: "r425-terrain-vt-warmup",
+        owner: "r425-terrain-vt-warmup", dimensions: (1, 1),
         role: ImageRole::Sampled,
         image: root.image,
         view: vk::ImageView::null(),
@@ -453,7 +453,7 @@ unsafe fn clear_feedback(image: usize) -> Result<u32> {
     let record = unsafe { rd::<usize>(title(image, FEEDBACK_VIEW)) };
     let source = unsafe { crate::startup_row181_terrain_consumers::binding(image, record) }?
         .context("feedback image 0C36BA48 is not native")?;
-    let NativeBinding::Image { image: handle, format, extent, usage, range, lease, .. } = source.clone() else {
+    let NativeBinding::Image { image: handle, format, extent, usage, range, dimensions, lease, .. } = source.clone() else {
         bail!("feedback image 0C36BA48 is a buffer")
     };
     ensure!(
@@ -516,7 +516,7 @@ unsafe fn clear_feedback(image: usize) -> Result<u32> {
             )
         };
         let target = NativeBinding::Image {
-            owner: "r425-terrain-vt-feedback-clear",
+            owner: "r425-terrain-vt-feedback-clear", dimensions: dimensions,
             role: ImageRole::Sampled,
             image: handle,
             view,

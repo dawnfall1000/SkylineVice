@@ -727,7 +727,7 @@ fn record_clear(rec: &mut Recording<'_>, base: usize, page: PagedBacking) -> Res
         .collect();
     unsafe { rec.device.update_descriptor_sets(&writes, &[]) };
     let binding = NativeBinding::Image {
-        owner: "row181-terrain-clear",
+        owner: "row181-terrain-clear", dimensions: (mips, 1),
         role: ImageRole::Sampled,
         image,
         view: package.view[0],

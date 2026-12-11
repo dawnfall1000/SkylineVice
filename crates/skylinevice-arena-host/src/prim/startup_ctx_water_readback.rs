@@ -1775,7 +1775,7 @@ mod tests {
 
     fn grid(raw: u64) -> NativeBinding {
         NativeBinding::Image {
-            owner: "test",
+            owner: "test", dimensions: (1, 1),
             role: startup_reader_chokes::ImageRole::Sampled,
             image: vk::Image::from_raw(raw),
             view: vk::ImageView::from_raw(raw + 100),

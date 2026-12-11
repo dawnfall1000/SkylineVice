@@ -350,7 +350,7 @@ pub(super) fn record(
         })
         .collect();
     let target = NativeBinding::Image {
-        owner: EFFECT,
+        owner: EFFECT, dimensions: (1, 1),
         role: ImageRole::Sampled,
         image: work.lut.image(),
         view: storage_view,

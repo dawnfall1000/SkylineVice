@@ -81,6 +81,14 @@ pub fn purge_first_init(image_base: usize, image: vk::Image) -> usize {
     before - queue.len()
 }
 
+/// Read creation metadata without draining the whole image. Ranged compute
+/// initialization keeps this description in the image tracker until retirement.
+pub(super) fn pending_target(key: (usize, u64)) -> Result<Option<(FreshTarget, Lease)>> {
+    let queue = PENDING.lock().ok().context("pending first-init queue poisoned")?;
+    Ok(queue.iter().find(|p| p.target.key() == key)
+        .and_then(|p| p.lease.upgrade().map(|lease| (p.target, lease))))
+}
+
 pub(super) fn pending_contains(key: (usize, u64)) -> bool {
     PENDING.lock().map(|q| q.iter().any(|p| p.target.key() == key)).unwrap_or(false)
 }
@@ -432,6 +440,26 @@ mod first_init_tests {
     const DST: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
         vk::ImageUsageFlags::TRANSFER_DST.as_raw() | vk::ImageUsageFlags::SAMPLED.as_raw(),
     );
+
+    #[test]
+    fn compute_images_pending_metadata_does_not_drain_whole_image() {
+        let base = 0x3060_5095;
+        let image = vk::Handle::from_raw(0x5095);
+        let lease: Lease = Arc::new(());
+        let clear = Some([0.25, 0.5, 0.75, 1.0]);
+        let mut t = target(base, 0x5095, vk::Format::R8G8B8A8_UNORM, DST, clear);
+        t.range.level_count = 3;
+        t.range.layer_count = 2;
+        register_fresh_target(t, &lease).unwrap();
+        let (snapshot, kept) = pending_target((base, 0x5095)).unwrap().unwrap();
+        assert_eq!(snapshot.clear, clear);
+        assert_eq!((snapshot.range.level_count, snapshot.range.layer_count), (3, 2));
+        assert!(Arc::ptr_eq(&lease, &kept));
+        assert_eq!(pending_count(base), 1);
+        assert!(!image_tracked(base, image).unwrap());
+        assert_eq!(purge_first_init(base, image), 1);
+        assert!(pending_target((base, 0x5095)).unwrap().is_none());
+    }
 
     #[test]
     fn registered_then_drained_once() {

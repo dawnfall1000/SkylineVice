@@ -313,7 +313,7 @@ fn color_range() -> vk::ImageSubresourceRange {
 fn binding_for(gpu: &Gpu, index: usize, role: ImageRole, clear: Option<[f32; 4]>) -> NativeBinding {
     let (image, _, view, format) = gpu.images[index];
     NativeBinding::Image {
-        owner: "fixture",
+        owner: "fixture", dimensions: (1, 1),
         role,
         image,
         view,
