@@ -1,0 +1,154 @@
+{
+  "09C7DE58": {
+    "bytes": "d6b9f239",
+    "size": 4,
+    "site": "062A1402",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7DED0": {
+    "bytes": "d6b9723a",
+    "size": 4,
+    "site": "062A142D",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7B784": {
+    "bytes": "0000003f",
+    "size": 4,
+    "site": "062A2CA3",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7A2DC": {
+    "bytes": "0000803f",
+    "size": 4,
+    "site": "02993980",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09D1B6AE": {
+    "bytes": "01000100",
+    "size": 4,
+    "site": "062A18C9",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7E294": {
+    "bytes": "35fa8e3c",
+    "size": 4,
+    "site": "062A1DDF",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7BE20": {
+    "bytes": "00000080",
+    "size": 4,
+    "site": "062A1D7C",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7E2FC": {
+    "bytes": "00009841",
+    "size": 4,
+    "site": "062A1ACF",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7C28C": {
+    "bytes": "cdcc4c3d",
+    "size": 4,
+    "site": "062A1B91",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7B2D8": {
+    "bytes": "0000803e",
+    "size": 4,
+    "site": "062A1C52",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7CE2C": {
+    "bytes": "0000803d",
+    "size": 4,
+    "site": "062A29DF",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7CBD0": {
+    "bytes": "0000a040",
+    "size": 4,
+    "site": "062A2A02",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7B30C": {
+    "bytes": "00008041",
+    "size": 4,
+    "site": "062A2CC7",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09C7B9A8": {
+    "bytes": "00000040",
+    "size": 4,
+    "site": "062A31BA",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09DC8D50": {
+    "bytes": "0000803f0000803f0000803f0000803f0020cb45000000000020cb4500000000",
+    "size": 32,
+    "site": "02993782",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09DC8D30": {
+    "bytes": "0000803f0000803f0000803f0000803f0020cb45000000000020cb4500000000",
+    "size": 32,
+    "site": "029937C5",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09E1F092": {
+    "bytes": "716e64786b75797543397e746e727482",
+    "size": 16,
+    "site": "02993BD7",
+    "kind": "file-backed read; numeric interpretation follows instruction"
+  },
+  "09D2EF78": {
+    "bytes": "d92a57fc682c57fca82b57fc262c57fc642b57fc",
+    "size": 20,
+    "kind": "verified dispatch/cap table",
+    "i32": [
+      -61396263,
+      -61395864,
+      -61396056,
+      -61395930,
+      -61396124
+    ]
+  },
+  "09D2EF8C": {
+    "bytes": "4b3257fc453457fc573357fc2e3457fc373357fc",
+    "size": 20,
+    "kind": "verified dispatch/cap table",
+    "i32": [
+      -61394357,
+      -61393851,
+      -61394089,
+      -61393874,
+      -61394121
+    ]
+  },
+  "09C921A0": {
+    "bytes": "1d0000001d0000001d0000001d0000001d000000000000006100000061000000",
+    "size": 32,
+    "kind": "verified dispatch/cap table",
+    "i32": [
+      29,
+      29,
+      29,
+      29,
+      29,
+      0,
+      97,
+      97
+    ]
+  },
+  "09DCA888": {
+    "bytes": "61000000610000006100000000000000",
+    "size": 16,
+    "kind": "verified dispatch/cap table",
+    "i32": [
+      97,
+      97,
+      97,
+      0
+    ]
+  }
+}

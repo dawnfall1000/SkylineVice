@@ -1,0 +1,5 @@
+site	block	global	bytes	capstone_access	instruction
+03944BE8	03944BD0	0A3E9FA8	8	1	mov r12, qword ptr [rip + 0x6aa53b9]
+03944BFF	03944BD0	09E5D3FD	16	1	vmovups xmm0, xmmword ptr [rip + 0x65187f6]
+03944C59	03944C59	09C6B8A4	8	1	lea rdi, [rip + 0x6326c44]
+03945887	0394586C	0A3E9FA8	8	1	mov r12, qword ptr [rip + 0x6aa471a]

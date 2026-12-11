@@ -1,0 +1,23 @@
+{
+  "html_fetch": "docs.vulkan.org returned403; web_extract backend search-only",
+  "official_github_sources": [
+    {
+      "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/synchronization.adoc",
+      "sha256": "18ccaff0e2e49b71cc4a6bcf37563dfb94ef21bbecbee136d2479245a5ea10b4",
+      "bytes_utf8": 395188,
+      "fetch": "success"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/renderpass.adoc",
+      "sha256": "0f2424832cfde22aba64e7c6401116809ffaa6add9bb9c723a5576c4d3e63977",
+      "bytes_utf8": 466095,
+      "fetch": "success"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Docs/main/chapters/resources.adoc",
+      "sha256": "1421fa304781658a8d9ce8df39ebb4c36639202e02b49cd553bbedec4f197c09",
+      "bytes_utf8": 707247,
+      "fetch": "success"
+    }
+  ]
+}

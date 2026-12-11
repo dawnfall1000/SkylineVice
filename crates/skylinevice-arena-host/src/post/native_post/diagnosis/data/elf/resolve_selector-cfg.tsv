@@ -1,0 +1,6 @@
+block	end	successors	instructions
+062EA570	062EA57E	jne:062EA5A1|not-jne:062EA57E	062EA570 cmp byte ptr [rdi + 0x99], 1 ; 062EA577 mov ecx, 5 ; 062EA57C jne 0x62ea5a1
+062EA57E	062EA587	jne:062EA5A1|not-jne:062EA587	062EA57E cmp byte ptr [rip + 0x84d162f], 0 ; 062EA585 jne 0x62ea5a1
+062EA587	062EA58D	jne:062EA5A1|not-jne:062EA58D	062EA587 cmp byte ptr [rdx + 0x3f], 0x18 ; 062EA58B jne 0x62ea5a1
+062EA58D	062EA5A1	next:062EA5A1	062EA58D mov rax, qword ptr [rsi + 8] ; 062EA591 xor ecx, ecx ; 062EA593 cmp byte ptr [rax + 0x3f], 0x1c ; 062EA597 sete cl ; 062EA59A lea ecx, [rcx*4 + 5]
+062EA5A1	062EA5AA	jmp:062EA5B0	062EA5A1 mov rdx, qword ptr [rdx + 0x28] ; 062EA5A5 jmp 0x62ea5b0
