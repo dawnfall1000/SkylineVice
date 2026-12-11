@@ -5,3 +5,5 @@ va	name	kind	comment
 014A8070	CopyFourType18ReserveGroupsIntoFramePackets	function	Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
 0460BE10	UpdateType18ReservePairedChannelsFromRows	function	Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
 0653C670	BindType18FramePacketOrIndependentZeroDefault	function	Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
+014A8520	ReserveAlignedBytesFromCurrentGeometryClass	function	Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
+064FE4A1	PublishRotatedClass1PacketArenaBase	instruction	Proposed role alias; preserve existing name. Static typed-retire-access; not canonical-applied.
