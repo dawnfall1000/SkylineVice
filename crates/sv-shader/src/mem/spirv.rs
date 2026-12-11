@@ -114,8 +114,9 @@ struct TexVar {
     store_channels: Option<u8>,
 }
 
-/// A declared image binding (set 0). Typed-view contract: the engine binds a view whose numeric class is `comp`;
-/// the format itself is not part of the shader (`Unknown` image format, formatless storage access).
+/// A declared image binding (set 0). The native view numeric class must match `comp`.
+/// Storage views are formatless by default; an explicit engine format proof also
+/// supplies the physical component mask used by masked-store preservation.
 #[derive(Clone, Copy)]
 struct ImgVar {
     var: u32,
@@ -129,7 +130,8 @@ struct ImgVar {
     storage: bool,
     /// Declared `R32ui` for `image_atomic_*` ([`BindingDetail::AtomicImageR32Uint`]).
     atomic: bool,
-    single_r16: bool,
+    /// Physical native channels; unknown/formatless views conservatively retain RGBA.
+    physical_mask: u8,
     cube_faces: bool,
 }
 
@@ -325,7 +327,7 @@ impl InstLower for Memory {
                     } else {
                         cx.descriptor(binding.kind.clone(), desc, false, |b| b.global_var(sc::UNIFORM_CONSTANT, ty))
                     };
-                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false, atomic: false, single_r16: false,
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false, atomic: false, physical_mask: 0xf,
                         cube_faces: cx.reflection_options.cube_face_arrays.contains(&binding.origin.key()) });
                     declared[n] = Some(slot);
                 }
@@ -334,16 +336,13 @@ impl InstLower for Memory {
                     // Storage access to a cube goes through a 2D-array view (face / slice = array layer).
                     let (sd, sa) = if *dim == ApiDim::Cube { (ApiDim::D2, true) } else { (*dim, *arrayed) };
                     let atomic = atomic_images.contains(&n);
-                    let format = match cx.reflection_options.storage_formats.get(&binding.origin.key()) {
-                        Some(crate::reflect::StorageImageFormat::Rg32Uint) => {
-                            ensure!(!atomic && *comp == Comp::Uint, "Rg32ui requires a non-atomic unsigned storage image");
-                            cx.b.capability(49); // StorageImageExtendedFormats (SPIR-V)
-                            35 // Rg32ui (SPIR-V Image Format)
-                        }
-                        Some(crate::reflect::StorageImageFormat::R16Uint) => {
-                            ensure!(desc.dynamic && !atomic && *comp == Comp::Uint, "R16ui storage array requires an unsigned, non-atomic descriptor table");
-                            cx.b.capability(49); // StorageImageExtendedFormats
-                            38 // R16ui
+                    let format = match binding.storage_format {
+                        Some(format) => {
+                            // Reflection checked component class, atomic and view-shape contracts.
+                            if format.extended_formats() {
+                                cx.b.capability(49); // StorageImageExtendedFormats
+                            }
+                            format.spirv_format()
                         }
                         None if atomic => 33, // R32ui (SPIR-V Image Format)
                         None => {
@@ -352,6 +351,7 @@ impl InstLower for Memory {
                             0
                         }
                     };
+                    let physical_mask = binding.storage_format.map_or(0xf, |f| f.physical_component_mask());
                     let ty = cx.b.image(ct, spv_dim(sd), 0, sa, false, 2, format);
                     if sd == ApiDim::D1 {
                         cx.b.capability(cap::IMAGE_1D);
@@ -372,7 +372,7 @@ impl InstLower for Memory {
                         // GLSL450 memory model: interlock ordering must also make UAV writes visible.
                         cx.b.decorate(var, 23, &[]); // Coherent
                     }
-                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic, single_r16: format == 38, cube_faces: false });
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic, physical_mask, cube_faces: false });
                     declared[n] = Some(slot);
                 }
                 DescKind::Sampler { .. } => {
@@ -1100,8 +1100,9 @@ impl Emitter<'_, '_> {
         if req.inst.cache.glc { Ok(vec![self.cx.b.load(tu, tmp)]) } else { Ok(vec![]) }
     }
 
-    /// Typed texel write of the `dmask` channels; the other channels keep their value (read-modify-write for a
-    /// partial mask, as the hardware masks channels). Out-of-range lanes drop the store.
+    /// Typed texel write of the `dmask` channels. Read-modify-write is needed only for
+    /// unwritten PHYSICAL channels; absent native channels are typed zero. Unknown
+    /// formats conservatively preserve RGBA. Out-of-range/inactive lanes drop the store.
     fn img_store(&mut self, req: &ImageReq<u32>, img: &ImgVar, mip: bool) -> Result<Vec<u32>> {
         let dmask = req.inst.dmask;
         ensure!(dmask != 0, "image_store with an empty dmask");
@@ -1123,23 +1124,24 @@ impl Emitter<'_, '_> {
         let vt = self.cx.b.vec(ct, 4);
         let data = req.data.clone();
         let _: Result<()> = self.cx.b.guarded(go, |b| {
-            // R16ui has no other channels to preserve: never manufacture a read dependency.
-            if img.single_r16 {
-                let zero = b.ku(0);
-                let texel = b.emit(op::COMPOSITE_CONSTRUCT, vt, &[data[0], zero, zero, zero]);
-                b.emit_void(op::IMAGE_WRITE, &[im, cvec, texel]);
-                return Ok(());
-            }
-            let old = if dmask == 0xf { None } else { Some(b.emit(op::IMAGE_READ, vt, &[im, cvec])) };
+            // Preserve only real native channels not written by this instruction. Unknown
+            // formats keep the historical RGBA path (and its byte-identical instruction order).
+            let old = if img.physical_mask & !dmask == 0 { None } else { Some(b.emit(op::IMAGE_READ, vt, &[im, cvec])) };
             let mut next = 0;
             let mut comps = vec![];
             for c in 0..4u32 {
-                if dmask >> c & 1 == 1 {
+                let selected = dmask >> c & 1 == 1;
+                if img.physical_mask >> c & 1 == 0 {
+                    // Still consume selected absent components below: dmask data is packed
+                    // in original XYZW order, never shifted down to the physical channels.
+                    let zero = b.ku(0);
+                    comps.push(to_comp(b, comp, zero));
+                } else if selected {
                     comps.push(to_comp(b, comp, data[next]));
-                    next += 1;
                 } else {
-                    comps.push(b.emit(op::COMPOSITE_EXTRACT, ct, &[old.expect("partial mask reads the texel"), c]));
+                    comps.push(b.emit(op::COMPOSITE_EXTRACT, ct, &[old.expect("unwritten physical channel reads the texel"), c]));
                 }
+                next += usize::from(selected);
             }
             let texel = b.emit(op::COMPOSITE_CONSTRUCT, vt, &comps);
             b.emit_void(op::IMAGE_WRITE, &[im, cvec, texel]);

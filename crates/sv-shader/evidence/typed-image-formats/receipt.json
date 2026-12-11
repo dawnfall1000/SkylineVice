@@ -1,0 +1,419 @@
+{
+  "baseline_checkpoint": "1add05e67745fab3d7fce232fd291bfa557e05bb",
+  "scope": "CPU-only production transformer + external static SPIR-V validation; no execution equivalence or resource initialization witness",
+  "default": {
+    "keys": 522,
+    "passes": 354,
+    "pass_to_fail": 0,
+    "status_changes": 0,
+    "byte_identical_modules": 356,
+    "all_emitted_modules_byte_identical": true
+  },
+  "opt_in": {
+    "cs935-r32f": {
+      "key": "db0928cbb39a1194",
+      "contracts": [
+        "USER[2]+0x20",
+        "R32Float",
+        "float"
+      ],
+      "module": {
+        "sha256": "638e87b8ab1327ece6abee5432e492a41b79e6d26ffb9941048d8e47e1e60614",
+        "bytes": 11464,
+        "op_counts": {
+          "25": 2,
+          "95": 0,
+          "96": 1,
+          "98": 0,
+          "99": 1,
+          "104": 1,
+          "167": 4,
+          "176": 8,
+          "247": 6,
+          "250": 6,
+          "12": 3
+        },
+        "image_types": [
+          [
+            67,
+            6,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            70,
+            6,
+            1,
+            0,
+            0,
+            0,
+            2,
+            3
+          ]
+        ]
+      },
+      "spirv_val": "pass",
+      "descriptors": [
+        "descriptor\t0\t0\tStorageBuffer\tUSER[2][0x40]+0x0",
+        "descriptor\t0\t1\tSampledImage { dim: D2, arrayed: false, ms: false, comp: Float }\tUSER[2]+0x0",
+        "descriptor\t0\t2\tStorageImage { dim: D2, arrayed: false, comp: Float }\tUSER[2]+0x20",
+        "descriptor\t0\t3\tSampler { static_words: Some([146, 16773120, 83886080, 0]) }\tUSER[65535][0xffffffff]+0x0"
+      ],
+      "original_image_instructions": [
+        "original\t0x7c\timage_gather4_lz\t[f11c0108, 00800000]",
+        "original\t0x94\timage_store\t[f0200108, 00020004]"
+      ]
+    },
+    "cs2641-typed": {
+      "key": "45ddedddccb53749",
+      "contracts": [
+        "USER[2]+0x40",
+        "R16Uint",
+        "uint",
+        "USER[2]+0x60",
+        "R8Uint",
+        "uint"
+      ],
+      "module": {
+        "sha256": "996c278785e989b90c396e78601865b938769bc7a1ac6cbf1f0a53eb98438523",
+        "bytes": 42432,
+        "op_counts": {
+          "25": 3,
+          "95": 2,
+          "96": 0,
+          "98": 0,
+          "99": 2,
+          "104": 2,
+          "167": 89,
+          "176": 14,
+          "247": 25,
+          "250": 25,
+          "12": 67
+        },
+        "image_types": [
+          [
+            67,
+            6,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            73,
+            4,
+            1,
+            0,
+            0,
+            0,
+            2,
+            38
+          ],
+          [
+            77,
+            4,
+            1,
+            0,
+            0,
+            0,
+            2,
+            39
+          ]
+        ]
+      },
+      "spirv_val": "pass",
+      "descriptors": [
+        "descriptor\t0\t0\tStorageBuffer\tUSER[0]+0x60",
+        "descriptor\t0\t1\tSampledImage { dim: D2, arrayed: false, ms: false, comp: Float }\tUSER[2]+0x0",
+        "descriptor\t0\t2\tStorageBuffer\tUSER[2][0x80]+0x0",
+        "descriptor\t0\t3\tStorageImage { dim: D2, arrayed: false, comp: Uint }\tUSER[2]+0x40",
+        "descriptor\t0\t4\tSampledImage { dim: D2, arrayed: false, ms: false, comp: Float }\tUSER[2]+0x20",
+        "descriptor\t0\t5\tStorageImage { dim: D2, arrayed: false, comp: Uint }\tUSER[2]+0x60"
+      ],
+      "original_image_instructions": [
+        "original\t0xf0\timage_load\t[f0000f08, 00010004]",
+        "original\t0x1fc\timage_store\t[f0200108, 00030004]",
+        "original\t0x204\timage_load\t[f0000308, 00010004]",
+        "original\t0x2dc\timage_store\t[f0200108, 00000004]"
+      ]
+    },
+    "cs2642-typed": {
+      "key": "89ea2e65da829983",
+      "contracts": [
+        "USER[2]+0x0",
+        "sampled",
+        "uint",
+        "USER[2]+0x20",
+        "sampled",
+        "uint"
+      ],
+      "module": {
+        "sha256": "9e80d0a8e7594401cf4f4f4771000066a474410958510562c9d07be1c19eb9c7",
+        "bytes": 22680,
+        "op_counts": {
+          "25": 2,
+          "95": 2,
+          "96": 0,
+          "98": 1,
+          "99": 2,
+          "104": 2,
+          "167": 16,
+          "176": 20,
+          "247": 12,
+          "250": 12,
+          "12": 20
+        },
+        "image_types": [
+          [
+            65,
+            4,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            69,
+            6,
+            1,
+            0,
+            0,
+            0,
+            2,
+            0
+          ]
+        ]
+      },
+      "spirv_val": "pass",
+      "descriptors": [
+        "descriptor\t0\t0\tStorageBuffer\tUSER[2][0x80]+0x0",
+        "descriptor\t0\t1\tSampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }\tUSER[2]+0x0",
+        "descriptor\t0\t2\tSampledImage { dim: D2, arrayed: false, ms: false, comp: Uint }\tUSER[2]+0x20",
+        "descriptor\t0\t3\tStorageImage { dim: D2, arrayed: false, comp: Float }\tUSER[2]+0x40",
+        "descriptor\t0\t4\tStorageImage { dim: D2, arrayed: false, comp: Float }\tUSER[2]+0x60"
+      ],
+      "original_image_instructions": [
+        "original\t0x7c\timage_load\t[f0000108, 00050200]",
+        "original\t0x84\timage_load\t[f0000108, 00070600]",
+        "original\t0x180\timage_store\t[f0200f08, 00000004]",
+        "original\t0x188\timage_store\t[f0200308, 00020604]"
+      ]
+    }
+  },
+  "cs935_baseline": {
+    "sha256": "b5b47994eb1a47132d16cc39911f20fa38f44752fd413acac51c24a8c4207026",
+    "bytes": 11560,
+    "op_counts": {
+      "25": 2,
+      "95": 0,
+      "96": 1,
+      "98": 1,
+      "99": 1,
+      "104": 1,
+      "167": 4,
+      "176": 8,
+      "247": 6,
+      "250": 6,
+      "12": 3
+    },
+    "image_types": [
+      [
+        67,
+        6,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        70,
+        6,
+        1,
+        0,
+        0,
+        0,
+        2,
+        0
+      ]
+    ]
+  },
+  "source_identities": [
+    {
+      "key": "db0928cbb39a1194",
+      "ordinal": "935",
+      "archive_offset": "0x40000",
+      "sga_sha256": "3cee6d79877df50dd166ab6d072db77b9b810a79c54c81a4b712219f80a0206b",
+      "header_sha256": "183770fbe69f607db117573322c3b92365e8d4e333bd2ffbd6097ffdaba6d980",
+      "code_sha256": "c4196458c23185ccdcd439f0b030ca72bfdf30778ea89b970c3b04468b7cef9b",
+      "code_bytes": 448
+    },
+    {
+      "key": "45ddedddccb53749",
+      "ordinal": "2641",
+      "archive_offset": "0x40000",
+      "sga_sha256": "44cb4b5ed48de8bb614072a34cb481643974fe4ddfda6f7cf786a02b7f031075",
+      "header_sha256": "44f37a67ef15da1f49d5f47761d628d55f5d0848a0c3893874c2f14578a8c823",
+      "code_sha256": "408f72d638cba0d22d142140a2725244848df90dc8632be36a8ba9fe65d2b828",
+      "code_bytes": 1104
+    },
+    {
+      "key": "89ea2e65da829983",
+      "ordinal": "2642",
+      "archive_offset": "0x40000",
+      "sga_sha256": "45b7da8ffd6cb443cf6cecab016f68ec0c4e10e766cf1146a5d6020bacac905d",
+      "header_sha256": "b76eeaea4a1ee1880e0a314ca8bfb12a573bcf78630af6a49e8ab864b988ca6c",
+      "code_sha256": "2a821e177c0ad40b5697ab5ab4cdeb9d13e9795f4788270ce2e286d354e323ff",
+      "code_bytes": 736
+    }
+  ],
+  "tests_authored_not_executed": true,
+  "interpreter_gpu_window_title_executed": false,
+  "validator_sha256": "d1930e9772e19d0a7393a6c17cbbfc09959afa8ad87e37300391a4631e9aab68",
+  "manifest_sha256": "58c32a5988e8d7a60b1ae6b91a7c81337bb6020db640b7479a8e8a81545677f1",
+  "commands": [
+    {
+      "label": "check-default-test-compilation",
+      "command": [
+        "cargo",
+        "check",
+        "-p",
+        "sv-shader",
+        "--all-targets"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "check-fxdb-test-compilation",
+      "command": [
+        "cargo",
+        "check",
+        "-p",
+        "sv-shader",
+        "--features",
+        "fxdb",
+        "--all-targets"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "build-transformers",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "sv-shader",
+        "--features",
+        "fxdb",
+        "--bin",
+        "lower_all",
+        "--example",
+        "typed_image_probe"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "default-lower",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-build\\debug\\lower_all.exe",
+        "--manifest",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\manifest.tsv",
+        "--out",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\default-after",
+        "--report",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\default-after.tsv",
+        "--jobs",
+        "3",
+        "--spirv-val",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\tools\\shader\\spirv-tools\\windows-x64\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "cs935-r32f",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-build\\debug\\examples\\typed_image_probe.exe",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\manifest.tsv",
+        "db0928cbb39a1194",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\cs935-r32f.spv",
+        "USER[2]+0x20",
+        "R32Float",
+        "float"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "cs935-r32f-spirv-val",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\tools\\shader\\spirv-tools\\windows-x64\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\cs935-r32f.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "cs2641-typed",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-build\\debug\\examples\\typed_image_probe.exe",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\manifest.tsv",
+        "45ddedddccb53749",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\cs2641-typed.spv",
+        "USER[2]+0x40",
+        "R16Uint",
+        "uint",
+        "USER[2]+0x60",
+        "R8Uint",
+        "uint"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "cs2641-typed-spirv-val",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\tools\\shader\\spirv-tools\\windows-x64\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\cs2641-typed.spv"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "cs2642-typed",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-build\\debug\\examples\\typed_image_probe.exe",
+        "D:\\SkylineVice\\.worktrees\\t_005990f5\\target\\post-diagnosis\\in-complete\\manifest.tsv",
+        "89ea2e65da829983",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\cs2642-typed.spv",
+        "USER[2]+0x0",
+        "sampled",
+        "uint",
+        "USER[2]+0x20",
+        "sampled",
+        "uint"
+      ],
+      "exit": 0
+    },
+    {
+      "label": "cs2642-typed-spirv-val",
+      "command": [
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\tools\\shader\\spirv-tools\\windows-x64\\spirv-val.exe",
+        "--target-env",
+        "vulkan1.3",
+        "D:\\SkylineVice\\.worktrees\\shared-image-formats\\target\\typed-receipt-final\\cs2642-typed.spv"
+      ],
+      "exit": 0
+    }
+  ]
+}
