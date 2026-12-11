@@ -1779,6 +1779,7 @@ mod attachment_sync_tests {
                     .aspect_mask(aspect_of(format))
                     .level_count(1)
                     .layer_count(1),
+                dimensions: (1, 1),
                 clear: None,
                 lease: Arc::new(()),
             };

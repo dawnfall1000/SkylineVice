@@ -555,7 +555,9 @@ fn descriptor_sources(
             binder::Source::StaticSampler(words) => ResourceSource::Static(*words),
             binder::Source::GlobalSamplers => ResourceSource::Bank,
             binder::Source::GlobalSamplerCount => ResourceSource::Count,
-            binder::Source::Owner(_) => {
+            // e3ff (91105b38) classifies the reflected inline root as InlineBuffer; before it was an
+            // Owner. Both resolve through the same typed inline-range reflection below.
+            binder::Source::Owner(_) | binder::Source::InlineBuffer { .. } => {
                 let mut found = None;
                 for (p, s) in plan.stages.iter().zip(stages) {
                     for &(old, new) in &p.remap {
