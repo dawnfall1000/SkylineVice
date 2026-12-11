@@ -1723,9 +1723,50 @@ pub mod copy_transfer;
 #[path = "startup_mipgen.rs"]
 pub mod mipgen;
 
+/// Recorder of a `RendererCopyRegion` called without a renderer context (`[fs:0]-0x28 == 0`, a
+/// native render job such as type 64 06F705E0 at 06F70870): the calling thread's active native
+/// frame recording, the one the context-free S1 declare entry (0023F890) records into. Never
+/// opens a frame. No recording is a named refusal: the copy has no native root to land in.
+pub(crate) type ActiveRecorder =
+    fn(usize, &mut dyn FnMut(&mut chokes::Recording<'_>) -> Result<()>) -> Result<bool>;
+
+pub(crate) fn record_without_context(
+    image: usize,
+    recorder: ActiveRecorder,
+    work: &mut dyn FnMut(&mut chokes::Recording<'_>) -> Result<()>,
+) -> Result<()> {
+    ensure!(
+        recorder(image, work)?,
+        "RendererCopyRegion 0026A900 with a null renderer context: no active native frame recording on this thread"
+    );
+    Ok(())
+}
+
+/// Pending deferred renderer operations (`ctx+0x1E690`) that stock 0026A945 drains before a copy.
+/// A null context has no deferred list.
+pub(crate) unsafe fn deferred_pending(ctx: usize) -> bool {
+    ctx != 0 && unsafe { rd::<u32>(ctx + CTX_DEFERRED) } != 0
+}
+
 /// COPY entry. Check transfer-backed CPU/raw regions before the image-image arm.
+///
+/// `ctx == 0` (no console context on this thread): sources and destinations resolve exactly as
+/// with a context; the copy records on the thread's active native recording
+/// ([`record_without_context`]). A copy with no native operand cannot replay stock there (the
+/// stock body dereferences the context), so it is a named refusal instead of `STOCK`.
 pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, caller: usize) -> Result<u32> {
-    ensure!(ctx != 0 && dst != 0 && src != 0, "null copy argument");
+    unsafe { copy_entry_with(image, ctx, dst, src, caller, chokes::try_with_recording) }
+}
+
+pub(crate) unsafe fn copy_entry_with(
+    image: usize,
+    ctx: usize,
+    dst: usize,
+    src: usize,
+    caller: usize,
+    active: ActiveRecorder,
+) -> Result<u32> {
+    ensure!(dst != 0 && src != 0, "null copy argument");
     let d = unsafe { read_region(dst) };
     let s = unsafe { read_region(src) };
     // Stock replay reaches the incumbent G2 interior arm at 0026AA1C for
@@ -1734,7 +1775,7 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
         return Ok(STOCK);
     }
     #[cfg(not(reader_chokes_fixture))]
-    if unsafe { copy_transfer::try_copy(image, ctx, dst, src, &d, &s)? } {
+    if unsafe { copy_transfer::try_copy(image, ctx, dst, src, &d, &s, active)? } {
         return Ok(NATIVE);
     }
     // Src kind 1 = engine CPU bytes (0026A900 first arm); only the
@@ -1753,6 +1794,12 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
                 }
             }
         }
+        ensure!(
+            ctx != 0,
+            "RendererCopyRegion 0026A900 with a null renderer context: neither operand has a native owner (dst {:#x}, src {:#x})",
+            d.object,
+            s.object
+        );
         return Ok(STOCK);
     }
     ensure!(s.kind != 1, "CPU-source copy into a native texture is not lowered");
@@ -1760,7 +1807,7 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
         bail!("mixed stock/native texture copy");
     };
     ensure!(
-        unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0,
+        !unsafe { deferred_pending(ctx) },
         "native copy with pending deferred renderer operations (0026A945 runs them first)"
     );
     let NativeBinding::Image { image: dst_img, format: dst_fmt, extent: dst_ext, range: dst_range, .. } = &di.binding else {
@@ -1844,7 +1891,8 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
     }
     let (dst_binding, src_binding) = (di.binding.clone(), si.binding.clone());
     let (dst_img, src_img) = (*dst_img, *src_img);
-    chokes::with_recording(image, &mut |rec| {
+    let mut work = |rec: &mut chokes::Recording<'_>| -> Result<()> {
+        // Image trackers plan the synchronization2 barriers (TRANSFER_SRC/DST layouts).
         chokes::use_image(rec, image, &src_binding, ImageUse::TransferSrc)?;
         chokes::use_image(rec, image, &dst_binding, ImageUse::TransferDst)?;
         unsafe {
@@ -1858,8 +1906,13 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
             );
         }
         Ok(())
-    })?;
-    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    };
+    if ctx == 0 {
+        record_without_context(image, active, &mut work)?;
+    } else {
+        chokes::with_recording(image, &mut work)?;
+        unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    }
     Ok(NATIVE)
 }
 
@@ -1899,6 +1952,168 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ---- type 64 (06F705E0 at 06F70870): RendererCopyRegion with a null renderer context.
+
+    mod null_ctx_copy {
+        use super::*;
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        /// Serializes the tests that share the counters below.
+        static SERIAL: Mutex<()> = Mutex::new(());
+        static RECORDER_CALLS: AtomicUsize = AtomicUsize::new(0);
+        static COPIES: AtomicUsize = AtomicUsize::new(0);
+        static LAST_COMMAND: AtomicUsize = AtomicUsize::new(0);
+
+        unsafe extern "system" fn fake_copy_buffer(
+            command: vk::CommandBuffer,
+            _src: vk::Buffer,
+            _dst: vk::Buffer,
+            count: u32,
+            _regions: *const vk::BufferCopy,
+        ) {
+            LAST_COMMAND.store(vk::Handle::as_raw(command) as usize, Ordering::SeqCst);
+            COPIES.fetch_add(count as usize, Ordering::SeqCst);
+        }
+
+        /// A device whose only entry point is a recording `vkCmdCopyBuffer` (others stay ash's panicking stubs).
+        fn fake_device() -> ash::Device {
+            unsafe {
+                ash::Device::load_with(
+                    |name| {
+                        if name.to_bytes() == b"vkCmdCopyBuffer" {
+                            fake_copy_buffer as *const std::ffi::c_void
+                        } else {
+                            std::ptr::null()
+                        }
+                    },
+                    vk::Device::null(),
+                )
+            }
+        }
+
+        const FAKE_COMMAND: u64 = 0x5164_0870;
+
+        /// Fake active recorder: the thread has an open native frame recording.
+        fn active(_image: usize, work: &mut dyn FnMut(&mut chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+            RECORDER_CALLS.fetch_add(1, Ordering::SeqCst);
+            let device = fake_device();
+            let mut retain = |_lease: Lease| Ok(());
+            work(&mut chokes::Recording {
+                device: &device,
+                command: vk::Handle::from_raw(FAKE_COMMAND),
+                frame: 7,
+                key: None,
+                dynamic_rendering: true,
+                retain: &mut retain,
+            })?;
+            Ok(true)
+        }
+
+        /// Fake recorder of a thread with no open recording.
+        fn idle(_image: usize, _work: &mut dyn FnMut(&mut chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+            RECORDER_CALLS.fetch_add(1, Ordering::SeqCst);
+            Ok(false)
+        }
+
+        fn reset() -> std::sync::MutexGuard<'static, ()> {
+            let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+            RECORDER_CALLS.store(0, Ordering::SeqCst);
+            COPIES.store(0, Ordering::SeqCst);
+            LAST_COMMAND.store(0, Ordering::SeqCst);
+            guard
+        }
+
+        /// Stock-shaped 06F70870 operands: two regions `{kind 0, object, box 0, sub -1, +0x18 = -1}`
+        /// over zeroed resource records (no `+0x28` view, no registry owner).
+        struct Operands {
+            _objects: Vec<u64>,
+            dst: Vec<u64>,
+            src: Vec<u64>,
+        }
+
+        fn operands() -> Operands {
+            let objects = vec![0u64; 32];
+            let base = objects.as_ptr() as u64;
+            let region = |object: u64| {
+                let mut r = vec![0u64; 8];
+                r[REGION_OBJECT / 8] = object;
+                r[3] = u64::MAX; // +0x18 = -1 (whole range / min of both sizes)
+                r[REGION_SUBRESOURCE / 8] = u64::from(u32::MAX);
+                r
+            };
+            Operands { dst: region(base), src: region(base + 0x80), _objects: objects }
+        }
+
+        /// A distinct title image base no native registry knows.
+        const IMAGE: usize = 0x7A64_0000_0000;
+
+        #[test]
+        fn active_recording_runs_the_copy_work_on_the_thread_recording() {
+            let _g = reset();
+            let mut ran = 0;
+            let result = record_without_context(IMAGE, active, &mut |rec| {
+                assert!(rec.dynamic_rendering && rec.key.is_none());
+                ran += 1;
+                unsafe {
+                    rec.device.cmd_copy_buffer(rec.command, vk::Buffer::null(), vk::Buffer::null(), &[vk::BufferCopy::default()]);
+                }
+                Ok(())
+            });
+            assert!(result.is_ok(), "{result:?}");
+            assert_eq!((ran, RECORDER_CALLS.load(Ordering::SeqCst)), (1, 1));
+            assert_eq!(COPIES.load(Ordering::SeqCst), 1);
+            assert_eq!(LAST_COMMAND.load(Ordering::SeqCst), FAKE_COMMAND as usize);
+        }
+
+        #[test]
+        fn no_active_recording_is_a_named_refusal() {
+            let _g = reset();
+            let error = record_without_context(IMAGE, idle, &mut |_| panic!("no recording: work must not run"))
+                .expect_err("a null-context copy without a recording must refuse");
+            assert!(format!("{error:#}").contains("no active native frame recording"), "{error:#}");
+            assert_eq!(RECORDER_CALLS.load(Ordering::SeqCst), 1);
+        }
+
+        #[test]
+        fn null_context_without_native_operands_refuses_instead_of_stock() {
+            let _g = reset();
+            let ops = operands();
+            let (dst, src) = (ops.dst.as_ptr() as usize, ops.src.as_ptr() as usize);
+            let error = unsafe { copy_entry_with(IMAGE, 0, dst, src, 0, active) }
+                .expect_err("stock 0026A900 would dereference the null context");
+            let text = format!("{error:#}");
+            assert!(text.contains("null renderer context") && text.contains("native owner"), "{text}");
+            assert_eq!(RECORDER_CALLS.load(Ordering::SeqCst), 0, "nothing to record");
+        }
+
+        #[test]
+        fn context_path_still_replays_stock_for_stock_operands() {
+            let _g = reset();
+            let ops = operands();
+            let (dst, src) = (ops.dst.as_ptr() as usize, ops.src.as_ptr() as usize);
+            let ctx = vec![0u8; CTX_DEFERRED + 8];
+            let status = unsafe { copy_entry_with(IMAGE, ctx.as_ptr() as usize, dst, src, 0, active) }.unwrap();
+            assert_eq!(status, STOCK);
+            assert_eq!(RECORDER_CALLS.load(Ordering::SeqCst), 0);
+        }
+
+        #[test]
+        fn null_context_has_no_deferred_operations() {
+            assert!(!unsafe { deferred_pending(0) });
+            let mut ctx = vec![0u8; CTX_DEFERRED + 8];
+            assert!(!unsafe { deferred_pending(ctx.as_ptr() as usize) });
+            ctx[CTX_DEFERRED] = 1;
+            assert!(unsafe { deferred_pending(ctx.as_ptr() as usize) });
+        }
+
+        #[test]
+        fn null_copy_regions_still_refuse() {
+            let _g = reset();
+            assert!(unsafe { copy_entry_with(IMAGE, 0, 0, 0, 0, active) }.is_err());
+        }
+    }
 
     /// One stage resource table as 085146B0 leaves it after cooking: counts at +0A..+0F (A,B,C,D,_,F),
     /// cooked flag at +0E (08514AF4), cooked words `slot | dword << 16` from +18.

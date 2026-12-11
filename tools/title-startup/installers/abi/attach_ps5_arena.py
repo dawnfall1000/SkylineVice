@@ -198,6 +198,7 @@ from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, insta
 from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
 from installers.frame.attach_ps5_third_finish import install_third_finish
+from installers.frame.attach_ps5_third_head import install_third_head
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
 from installers.rt.attach_ps5_scene_retire import EXPORTS as SCENE_RETIRE, install_scene_retire
 from installers.sched.attach_ps5_postgroup import EXPORTS as POSTGROUP, install_postgroup
@@ -4309,6 +4310,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_prim_agcdirect(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p15: third copy of the regular frame-finish tail (06F705E0), existing exports only.
     install_third_finish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # type 64 head (06F705E0..06F70AC8): renderer-context bytes and 08534EA0 calls; null ctx -> native owners.
+    install_third_head(scene_code, scene_code_rva, app_retarget, read_instructions)
     install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r362 S5: render-job body call + Subrender type test in FrameMarkerWorkerThreadEntry;

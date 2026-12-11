@@ -121,7 +121,11 @@ pub trait NativeJob: Send + Sync {
 /// body already runs on native primitive owners (it ran that way with native jobs off, and the native
 /// prologue/tail now keep the null console context out of the worker loop). A native owner replaces
 /// the second group by moving the row to an owner registration.
-pub static STOCK_JOBS: [(u32, &str); 2] = [
+pub static STOCK_JOBS: [(u32, &str); 3] = [
+    (
+        0x06F705E0,
+        "type 64 RunRetailSchedulerFrameCallbackThird: Mixed; its CPU work must run every frame: the Row189 template rotation head (epoch/serial stores, 0133CA50 ring lock + memcpy), the tail 01203FF0, SelectAndActivateIndexedCamera 01959330, RunSchedulerFrameCleanupTarget 01A1E5E0 x2 and ProcessRetailDeferredStreamingReleases 002EDA50. Its renderer-context sites have native owners: head ctx bytes and 08534EA0 calls (attach_ps5_third_head.py), 0023F890 (context-free S1 declare), RendererCopyRegion 06F70870 (0026A900 null-context copy on the active recording), 06F70AF5/06F70B41 (attach_ps5_third_finish.py). Skipping the body (r445 HLE trace) stopped the frame end after ~1,300-1,600 frames",
+    ),
     (
         0x011F5060,
         "type 33 RunTerrainCallbackGatedByEnableByte: GAME-CORE (boundary.tsv); runs stock, only its Begin/End/Switch entries are native (S5 D1)",
@@ -679,6 +683,14 @@ mod tests {
         let terrain = run(&mut dispatcher, job(0x011F5060, 33));
         assert_eq!(terrain, Outcome::RunStock);
         assert_eq!(terrain.status(), 0);
+        // Type 64 (06F705E0, enqueued by 064FE420): the scheduler frame-callback-third frame end runs
+        // stock on its native primitive owners; skipping it froze the frame end (r445).
+        let third = run(&mut dispatcher, job(0x06F705E0, 64));
+        assert_eq!(third, Outcome::RunStock);
+        assert_eq!(third.status(), 0);
+        assert!(matches!(dispatcher.registry_mut().route(0x06F705E0), Route::Stock(why) if why.starts_with("type 64 ")));
+        assert!(dispatcher.registry_mut().register(0x06F705E0, Arc::new(NoopJob::new())).is_err(), "stock job takes no owner");
+        assert_eq!(dispatcher.stats().skipped, 0, "type 64 is never skipped");
         // GAME-CORE job cannot be given an owner.
         assert!(dispatcher.registry_mut().register(0x011F5060, Arc::new(NoopJob::new())).is_err());
         // The colour picker body is a whole render pass (targets, material-lane draws, reduction,

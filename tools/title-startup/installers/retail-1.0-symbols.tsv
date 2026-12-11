@@ -11646,3 +11646,12 @@ CameraRefreshNotActiveTail	site	0x03664600	0		bc-camera stock not-active return 
 ActiveCameraNativeCacheCut	site	0x0198cbe8	7	488d350138a40c	bc-camera skip context-only mirror, retain K tail and camera+715 store
 ActiveCameraConstantTail	site	0x0198cd6a	0		bc-camera common K tail, rbx camera and r12 stack guard retained
 CameraActivationContextOnlyEntry	func	0x040a7040	6	554889e54157	bc-camera context-only activation body, log and return; callers ignore rax
+ThirdHeadTemplateDeclareMark	site	0x06f707a9	7	c6832421010001	third-head 06F705E0 type 64: [ctx+12124]=1 before 0023F890 (Row189ResourcesNestedTemplateOwner slot, 0x99); null ctx skips the store, the call stays stock
+ThirdHeadSourceDeclareMark	site	0x06f707e2	7	c6832421010001	third-head 06F705E0 type 64: [ctx+12124]=1 before 0023F890 (0E774B28 source, 0x98); null ctx skips the store, the call stays stock
+ThirdHeadCopyMark	site	0x06f707ee	7	c6832421010001	third-head 06F705E0 type 64: [ctx+12124]=1 before RendererCopyRegion 06F70870 (r446a fault); null ctx skips the store
+ThirdHeadTemplateRingFlush	site	0x06f70dc8	12	c6832421010001e8cc405c01	third-head 06F705E0 type 64: store + call 08534EA0 when Row189ResourcesTemplateOwner+54 & 8; null ctx calls the last-issued-stamp arm 08534EE1
+ThirdHeadNestedRingFlush	site	0x06f70e39	12	c6832421010001e85b405c01	third-head 06F705E0 type 64: store + call 08534EA0 when Row189ResourcesNestedTemplateOwner+54 & 8; null ctx calls 08534EE1
+ThirdHeadViewRingFlush	site	0x06f70d4d	12	c6832421010001e847415c01	third-head 06F705E0 type 64: store + call 08534EA0 when [0D42B058]+54 & 8; null ctx calls 08534EE1
+ThirdHeadViewRingFlushProfiled	site	0x06f70ecf	12	c6832421010001e8c53f5c01	third-head 06F705E0 type 64: profiled copy of ThirdHeadViewRingFlush; null ctx calls 08534EE1
+FlushRendererContextOrWaitLastStamp	site	0x08534ea0	16	807f0c01753b554889e5415741564154	third-head 06F705E0 type 64: 08534EA0(ctx): ctx+0xC==1 rolls the ACB child over, else waits on [0E3BED00] via WaitForRendererStamp
+WaitLastIssuedRendererStampArm	site	0x08534ee1	16	488b3d189ee8054883ffff740abe0100	third-head 06F705E0 type 64: 08534EA0 ctx+0xC!=1 arm: rdi=[0E3BED00]; -1 -> ret; else tail WaitForRendererStamp(stamp,1); callable as a leaf (no frame pushed)
