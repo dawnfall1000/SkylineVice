@@ -12,11 +12,13 @@
 //!   VkImage there, not here.
 //! * [`console_storage_bridge`]: the cut of the console storage branch of
 //!   `ReleaseRetailBufferRoot 00C95770` (at 00C957FA) and
-//!   `ReleaseTextureBackingReference 00C87990` (at 00C87A17), which free
+//!   `ReleaseTextureBackingReference 00C87990` (at 00C87A17), plus the identical
+//!   arms at 002F2164 / 01BCBD6D / 040D425A, which free
 //!   `+0x18` storage either into the command-segment owner release list
 //!   (`[[rec+64]+0x12180]`) or through `RenderConfigurationBucketAllocator`
 //!   vtable slot 2. Status: 0 replay stock, 1 skip both console arms (rejoin
-//!   00C9582C / 00C87A49), 2 named refusal (focused UD2).
+//!   00C9582C / 00C87A49 / 002F2196 / 01BCBFD3 / 040D4522),
+//!   2 named refusal (focused UD2).
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -108,6 +110,12 @@ pub enum ConsoleSite {
     BufferRoot,
     /// 00C87A17 in `ReleaseTextureBackingReference`.
     TextureBackingReference,
+    /// 002F2164 in `DestroyRetailBufferWithOwnedVertexLayout`.
+    BufferWithVertexLayout,
+    /// 01BCBD6D, existing-object arm of `CreateRetailTextureBacking`.
+    TextureBackingReuse,
+    /// 040D425A, existing-object arm of `InitTransientTextureBackingNode`.
+    TransientTextureBackingReuse,
 }
 
 pub const STOCK: u32 = 0;
@@ -125,7 +133,7 @@ unsafe fn rd<T: Copy>(p: usize) -> T {
 /// Inputs of the decision, read at the branch.
 ///
 /// # Safety
-/// `image` is the mapped title; `obj` the live object the release function holds in RBX.
+/// `image` is the mapped title; `obj` is the live object held in RBX (R12 at 040D425A).
 pub unsafe fn read_console_storage_inputs(image: usize, obj: usize) -> ConsoleStorageInputs {
     unsafe {
         let flags: u16 = rd(obj + 0x10);
@@ -161,7 +169,7 @@ pub fn console_storage_status(site: ConsoleSite, obj: usize, inputs: ConsoleStor
     }
 }
 
-/// `skylinevice_prim_texfamily_free` which 6 (00C957FA) / 7 (00C87A17).
+/// `skylinevice_prim_texfamily_free` which 6..10: releases and existing-object storage replacement.
 ///
 /// # Safety
 /// As [`read_console_storage_inputs`].
@@ -186,6 +194,20 @@ mod tests {
         assert_eq!(console_storage_status(ConsoleSite::TextureBackingReference, 1, ConsoleStorageInputs { native: true, ..pool }), SKIP);
         assert_eq!(console_storage_status(ConsoleSite::TextureBackingReference, 1, ConsoleStorageInputs { allocator: 0, ..base }), REFUSE);
         assert_eq!(unsafe { console_storage_bridge(0, ConsoleSite::BufferRoot, 0) }, REFUSE);
+    }
+
+    #[test]
+    fn inline_storage_sites_share_the_lifetime_decision() {
+        let base = ConsoleStorageInputs { flags: 4, storage: 0x9000, allocator: 1, ..Default::default() };
+        for site in [ConsoleSite::BufferWithVertexLayout, ConsoleSite::TextureBackingReuse,
+                     ConsoleSite::TransientTextureBackingReuse] {
+            assert_eq!(console_storage_status(site, 1, base), STOCK);
+            let pool = ConsoleStorageInputs { pool_base: 0x8000, pool_len: 0x2000, ..base };
+            assert_eq!(console_storage_status(site, 1, pool), REFUSE);
+            assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { native: true, ..pool }), SKIP);
+            assert_eq!(console_storage_status(site, 1, ConsoleStorageInputs { allocator: 0, ..base }), REFUSE);
+            assert_eq!(unsafe { console_storage_bridge(0, site, 0) }, REFUSE);
+        }
     }
 
     #[test]

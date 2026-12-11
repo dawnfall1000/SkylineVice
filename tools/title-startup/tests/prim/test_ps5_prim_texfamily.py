@@ -71,7 +71,7 @@ def preflight(elf_path, images):
     assert len(patches) == 22 + len(edge.STATE_PROMOTIONS) + len(edge.BINK_PLANE_MAPS) + len(edge.CPU_LOCKS) + len(edge.CONSOLE_STORAGE_BRANCHES) and len(iats) == 2
     assert edge._pe(edge.STATE_PROMOTION_ENTRY[0]) in patches
     assert all(edge._pe(e) in patches for e, *_ in edge.CPU_LOCKS)
-    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion + 5 Bink maps + r225 CPU lock + 2 S1 console storage) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
+    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion + 5 Bink maps + r225 CPU lock + {len(edge.CONSOLE_STORAGE_BRANCHES)} S1 console storage) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 

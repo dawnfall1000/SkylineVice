@@ -192,12 +192,19 @@ CPU_LOCK_ANCHORS = (
 # (no new IAT ordinal), RCX = RBX (the object): 0 replays the window, 1 rejoins after both console
 # arms (native object: its storage is the native owner's), 2 = focused UD2 (pool-range storage, or a
 # null bucket allocator cell). Rejoin targets: `mov rdi,rbx; call 2F2630` / `mov rax,[rbx]` (slot-1
-# dispatch). (site ELF VA, which, window, ptr move, rel32 offset / instruction end, rejoin ELF VA)
+# dispatch). The constructor copies use which 9/10; the owned-layout destructor uses which 8.
+# (site ELF VA, which, window, ptr move, rel32 offset / instruction end, rejoin ELF VA)
 CONSOLE_STORAGE_BRANCHES = (
     (sym("ReleaseRetailBufferRootConsoleStorageBranch"), 6, "4889f0482b058c95720d", "4889d9", (6, 10),
      sym("ReleaseRetailBufferRootRegistrationRejoin")),
     (sym("ReleaseTextureBackingReferenceConsoleStorageBranch"), 7, "4889f0482b056f73730d", "4889d9", (6, 10),
      sym("ReleaseTextureBackingReferenceSlotDispatchRejoin")),
+    (sym("DestroyBufferWithVertexLayoutConsoleStorageBranch"), 8, "4889f0482b0522cc0c0e", "4889d9", (6, 10),
+     sym("DestroyBufferWithVertexLayoutRegistrationRejoin")),
+    (sym("CreateTextureBackingConsoleStorageBranch"), 9, "4889f0482b0519307f0c", "4889d9", (6, 10),
+     sym("CreateTextureBackingStorageRejoin")),
+    (sym("InitTransientTextureBackingConsoleStorageBranch"), 10, "4889f0482b052cab2e0a", "4c89e1", (6, 10),
+     sym("InitTransientTextureBackingStorageRejoin")),
 )
 # Stock bytes the cut relies on: the branch conditions, both console arms, and the rejoin points.
 CONSOLE_STORAGE_ANCHORS = (
@@ -213,6 +220,18 @@ CONSOLE_STORAGE_ANCHORS = (
     (sym("ReleaseTextureBackingReferenceConsoleStorageBranch") + 0xA, "483b05807373 0d0f82e9010000".replace(" ", "")),
     (sym("ReleaseTextureBackingReferenceConsoleStorageBranch") + 0x2C, "488b07ff5010"),
     (sym("ReleaseTextureBackingReferenceSlotDispatchRejoin"), "488b03488d0d3daa66ff"),
+    # 002F20C0: same flags/storage gate and console arms; preserve owned-layout CPU teardown.
+    (sym("DestroyBufferWithVertexLayoutConsoleStorageBranch") - 0x12, "488b73184885f6743b0fb74b10f6c1047432"),
+    (sym("DestroyBufferWithVertexLayoutConsoleStorageBranch") + 0xA, "483b0533cc0c0e0f82b5020000"),
+    (sym("DestroyBufferWithVertexLayoutConsoleStorageBranch") + 0x2C, "488b07ff5010"),
+    (sym("DestroyBufferWithVertexLayoutRegistrationRejoin"), "4889dfe892040000"),
+    # Existing-object constructor arms: RBX in 01BCBCD0, R12 in 040D4180.
+    (sym("CreateTextureBackingConsoleStorageBranch") - 0x16, "4885f60f84730200000fb74b10f6c1040f8466020000"),
+    (sym("CreateTextureBackingConsoleStorageBranch") + 0xA, "483b052a307f0c0f824c050000"),
+    (sym("CreateTextureBackingStorageRejoin"), "0fb74312ffc8663b0570fcbe0c732d48"),
+    (sym("InitTransientTextureBackingConsoleStorageBranch") - 0x18, "4885f60f84d7020000410fb74c2410f6c1040f84c8020000"),
+    (sym("InitTransientTextureBackingConsoleStorageBranch") + 0xA, "483b053dab2e0a0f824c060000"),
+    (sym("InitTransientTextureBackingStorageRejoin"), "450fb77c2446410fb74424124189feff"),
 )
 
 # All five pixel planes go through the same Bink-specific CPU mapping contract.
@@ -354,12 +373,12 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.restore()
         thunk.replay(*relocation)            # RIP-relative read, relocated
         fragment.extend(thunk.finish())
-    # S1 1.3.5: console storage branches of 00C95770 / 00C87990 (which 6 / 7 of `free`).
+    # S1 1.3.5: shared console storage bridge (which 6..10 of `free`).
     for elf, which, window, ptr_move, relocation, rejoin in CONSOLE_STORAGE_BRANCHES:
         site, entry = _pe(elf), base + len(fragment)
         thunk = _Thunk(entry, site, window, iats)
         patches.append((site, window, entry, b"\xe9"))
-        thunk.emit(ptr_move)                 # RCX = RBX, the object being released
+        thunk.emit(ptr_move)                 # RCX = object (RBX, or R12 for 040D4180)
         thunk.image()
         thunk.emit("488bb42400020000")
         thunk.emit(b"\xba" + which.to_bytes(4, "little"))
