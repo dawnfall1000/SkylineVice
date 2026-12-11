@@ -8,6 +8,27 @@ use std::sync::Arc;
 use sv_prim::bind_tables::table::{TexelView, TransientConst};
 use sv_prim::bind_tables::{BindTables, Bound, FrameRing, RingSlice, Route, SlotClass};
 
+/// Real retained native numeric allocation, not an empty-source substitute.
+/// The acquisition boundary proves its exposed prefix is initialized and immutable.
+pub(crate) struct ExistingNumeric {
+    frame: FrameIdentity,
+    slice: RingSlice,
+}
+impl ExistingNumeric {
+    /// # Safety
+    /// `slice` is the actual existing numerical producer allocation; its entire
+    /// exposed range is initialized N1 content and remains immutable through the
+    /// consumer completion. No allocation, zero-fill or fabricated record here.
+    pub(crate) unsafe fn acquire(frame: FrameIdentity, slice: RingSlice, initialized_bytes: u64) -> Result<Self> {
+        ensure!(frame.publication != 0 && frame.selected_scene_row != 0, "missing numeric source frame");
+        ensure!(slice.buffer != vk::Buffer::null() && slice.range >= 512
+            && slice.range <= 384 * 512 && slice.range % 512 == 0
+            && initialized_bytes >= slice.range && slice.offset.checked_add(slice.range).is_some(),
+            "existing numerical binding exceeds actual initialized N1 prefix");
+        Ok(Self { frame, slice })
+    }
+}
+
 pub(crate) struct LightUploads {
     pub frame: FrameIdentity,
     readers: Vec<(
@@ -157,6 +178,13 @@ fn bound(slice: &RingSlice, stride: u32, format: Option<vk::Format>) -> Bound {
     }))
 }
 impl LightUploads {
+    pub(crate) fn retain_empty_numeric(&mut self, source_count: usize, existing: ExistingNumeric) -> Result<()> {
+        ensure!(source_count == 0 && self.numeric.is_none(), "existing numeric owner is only for empty source");
+        ensure!(existing.frame == self.frame, "foreign existing numeric source frame");
+        self.numeric = Some(existing.slice);
+        Ok(())
+    }
+
     /// Shared publication requires the ACTUAL complete bound-reader set again;
     /// a private upload does not grant permission to replace a common slot.
     pub(crate) fn publish_shared(
@@ -225,9 +253,8 @@ impl LightUploads {
         for (slot, value) in values {
             if let Some(value) = value {
                 tables.bind(slot.route, slot.class, slot.id, value)?;
-            } else {
-                tables.bind_null(slot.route, slot.class, slot.id)?;
-            }
+            } // Empty source leaves the existing numeric binding intact; never Null.
+
         }
         Ok(())
     }

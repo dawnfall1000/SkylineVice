@@ -53,6 +53,7 @@ fn world_title() -> FakeTitle {
     let mut t = FakeTitle::default();
     t.put_u64(Addr::Global(LEGACY_SETTINGS_CELL), SETTINGS);
     t.put_f32(Addr::Ptr(SETTINGS + LEGACY_INTENSITY), 1.5);
+    t.put_u8(Addr::Ptr(SETTINGS + LEGACY_BODY_ENABLE), 1);
     t.put_u64(Addr::Global(CASCADE_VIEW_CELL), VIEW);
     t.put_u8(Addr::Ptr(VIEW + CASCADE_ENABLE), 1);
     t.put_u8(Addr::Ptr(VIEW + CASCADE_ENABLE_ALT), 0);
@@ -183,6 +184,7 @@ fn legacy_lighting_follows_the_jbe_arm() {
     let with = |v: Option<f32>| {
         legacy_lighting(&LightingSnapshot {
             legacy_intensity: v,
+            legacy_body_enable: 1,
             ..Default::default()
         })
     };

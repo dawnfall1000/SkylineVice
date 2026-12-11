@@ -132,6 +132,7 @@ fn selected_incomplete_plan_is_not_successful_skip() {
         bounds_count: 0,
         proxy_counts: [0; 4],
         portal_instances: 0,
+        service_reads: vec![],
     };
     // Both gates may be true; nevertheless no fake compute placeholders can
     // satisfy the selected kernel list. No Vulkan handles are instantiated.
