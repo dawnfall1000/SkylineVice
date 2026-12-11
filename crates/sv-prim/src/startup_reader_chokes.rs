@@ -671,7 +671,7 @@ pub fn release_lease_image(vk_image: vk::Image) {
     }
 }
 
-fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
+pub(crate) fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
     match format {
         vk::Format::D16_UNORM | vk::Format::D32_SFLOAT | vk::Format::X8_D24_UNORM_PACK32 => vk::ImageAspectFlags::DEPTH,
         vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT => {

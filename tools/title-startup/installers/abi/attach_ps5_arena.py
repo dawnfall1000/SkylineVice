@@ -230,6 +230,7 @@ from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, 
 from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion
 from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders
 from installers.frame.attach_ps5_frame_graph_jobs import EXPORTS as FRAME_GRAPH_JOBS, install_frame_graph_jobs
+from installers.sched.attach_ps5_resource_access import EXPORTS as RESOURCE_ACCESS, install_resource_access
 from installers.post.attach_ps5_native_post import EXPORTS as NATIVE_POST, install_native_post
 # Available to fixtures; not added to names or run in the retail attach.
 from installers.frame.attach_ps5_lane_tickets import install_lane_tickets
@@ -695,6 +696,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ALTERNATE_OUTPUT  # r436 S8 FinishRetailAlternateOutputRenderCallback 05308C40 cuts K0..K9 + selection probes; append only
         + TRANSIENT_CONSTANTS  # t_74ef6494 PublishTransientShaderConstantRecord 00090520 entry cut; append only
         + TARGET_STATE_CUTS  # bc-targets W1: select color/depth, push/pop; append only
+        + RESOURCE_ACCESS  # bc-access: four S1 engine entries; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4263,6 +4265,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # r362 S5: render-job body call + Subrender type test in FrameMarkerWorkerThreadEntry;
     # both thunks replay stock unless SKYLINEVICE_NATIVE_JOBS=1 armed the exported flag.
     install_frame_graph_jobs(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_resource_access(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # 03837D00 entry: stock unless SKYLINEVICE_NATIVE_POST=1 claims the regular main view.
     install_native_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

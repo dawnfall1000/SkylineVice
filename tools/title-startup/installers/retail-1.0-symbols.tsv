@@ -11607,3 +11607,5 @@ HairTransferRolloverLastIssuedArm	site	0x03cf1753	11	488b3da6d56c0a4883ffff	bc-h
 HairTransferRolloverCtx2_tls	site	0x03cf176a	9	64488b042500000000	bc-hair 03CF16F0 mov rax, fs:[0] before the second ctx load (baseline: converter TLS shim)
 HairTransferRolloverCtx2Cut	site	0x03cf177a	7	c6802421010001	bc-hair 03CF16F0 second store ctx+0x12124: skipped when ctx null
 HairTransferRolloverCtx2Resume	site	0x03cf1781	4	84db7512	bc-hair 03CF16F0 after the second store: test bl (a5) -> sub_3CF2900 CPU follow-up
+ProjectRendererResourceAccess	site	0x00240c50	6	554889e54157	bc-access: stock projection entry
+ProjectRendererResourceAccessVisitor	site	0x001fdb60	6	554889e54157	bc-access: stock projection visitor entry
