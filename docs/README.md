@@ -4,6 +4,8 @@ Current docs sit in `design/`, `howto/` and `engine/`. `history/` is kept for ev
 
 Rules for docs: a new doc goes into one of the four folders and gets one line here; `py -3 tools/restructure/check_doc_links.py` must pass before a commit that moves or adds docs; evidence that matters is kept in the repo, not only under `target/`.
 
+Status audit: [ingame-recon.md](ingame-recon.md): path from launch to the user's savegame in 3D as of 2026-12-10 (save location and format, stage status, blockers for the save path and the renderer).
+
 ## design/ (decisions and target designs)
 
 - [renderer-cut-rework.md](design/renderer-cut-rework.md): rule set for the renderer cut: one native owner per primitive for every caller, admission by arguments. Current.
@@ -16,6 +18,7 @@ Rules for docs: a new doc goes into one of the four folders and gets one line he
 ## howto/ (procedures and tool references)
 
 - [boot-howto.md](howto/boot-howto.md): build, gate, plan export and unattended Kyty boot; reading a stop.
+- [load-savegame.md](howto/load-savegame.md): select an ASAV with `-SaveGame`, isolated title-owned loading, preflight checks and the renderer handoff.
 - [discovery-boots.md](howto/discovery-boots.md): what discovery boots were, and their status on Kyty.
 - [kyty-trace.md](howto/kyty-trace.md): svtrace, the ground-truth tracer and probes.
 - [input-native-abi.md](howto/input-native-abi.md): native input ABI and Kyty user identities.
