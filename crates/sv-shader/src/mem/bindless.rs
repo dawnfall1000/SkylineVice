@@ -186,6 +186,10 @@ pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePat
     for capability in [SHADER_NON_UNIFORM, RUNTIME_DESCRIPTOR_ARRAY, capability] {
         cx.b.capability(capability);
     }
+    let view_dim = match &kind {
+        DescKind::SampledImage { dim, .. } => *dim,
+        _ => crate::api::ImageDim::D2,
+    };
     let (binding, var) = cx.descriptor(kind, path, writable, |b| {
         let array = b.runtime_descriptor_array(ty);
         b.global_var(sc::UNIFORM_CONSTANT, array)
@@ -195,7 +199,7 @@ pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePat
     } else if storage {
         BindingDetail::RuntimeR16UintImageArray { entry_bytes: IMAGE_ENTRY_BYTES }
     } else {
-        BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES }
+        BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES, dim: view_dim }
     };
     (binding, var)
 }
@@ -204,7 +208,12 @@ pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
     let path = cx.descriptors[array_binding as usize].source.clone();
     // The aligned dynamic path has byte 0. Keep this internal key distinct
     // from the raw SSBO array's stride metadata when the two views coexist.
-    let metadata = ResourcePath { byte: u32::MAX - 1, ..path.clone() };
+    // r388: a second (non-2D) array over the same table gets its own count binding key
+    let byte = match cx.descriptors[array_binding as usize].detail {
+        BindingDetail::RuntimeSampledImageArray { dim, .. } if dim != crate::api::ImageDim::D2 => u32::MAX - 3,
+        _ => u32::MAX - 1,
+    };
+    let metadata = ResourcePath { byte, ..path.clone() };
     let (binding, var) = cx.descriptor(DescKind::StorageBuffer, metadata, false, |b| {
         let block = b.struct_ty(&[b.t_u32]);
         b.decorate(block, deco::BLOCK, &[]);
@@ -358,9 +367,51 @@ mod tests {
         let lowered = crate::lower(&input, &Options::default()).unwrap();
         let [images, count] = lowered.descriptors.as_slice() else { panic!("expected image array and count") };
         assert_eq!(images.source.key(), "USER[0]{0x10}+0x0[]");
-        assert_eq!(images.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32 });
+        assert_eq!(images.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32, dim: crate::api::ImageDim::D2 });
         assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: images.binding });
         assert_eq!(images.source, count.source);
+    }
+
+    /// r388 follow-up 10: the T# table sampled as a cube with explicit LOD (tl.bin 0x2f38 `image_sample_lz` dim 3) and
+    /// read as 2D in the same program: one binding per dimension over the same table.
+    #[test]
+    fn runtime_table_sampled_as_cube_and_read_as_2d_has_one_binding_per_dim() {
+        let code = [
+            0xf408_0200u32, 0xfa00_0010, // s_load_dwordx4 s[8:11], s[0:1], 0x10
+            0xf408_0400, 0xfa00_0040, // s_load_dwordx4 s[16:19], s[0:1], 0x40 (static S#)
+            0x8f6a_8502, // s_lshl_b32 s106, s2, 5
+            0xf42c_0204, 0xd400_0000, // s_buffer_load_dwordx8 s[8:15], s[8:11], s106
+            0xbeea_0381, // s_mov_b32 s106, 1
+            0xf09c_0118, 0x0082_0400, // image_sample_lz v4, v[0:2], s[8:15], s[16:19], dmask=1, dim=cube
+            0xf004_0108, 0x0002_0500, // image_load_mip v5, v[0:2], s[8:15], dmask=1, dim=2D
+            0xbf81_0000,
+        ].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let mut input = StageInput::new(StageKey { family: 5, ordinal: 1 }, Stage::Compute, &code);
+        input.user_sgprs = 3;
+        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let r = crate::reflect::reflect(&prog, &input, &Default::default()).unwrap_or_else(|e| panic!("{e:?}"));
+        let table: Vec<_> = r.bindings.iter().filter(|b| b.origin.dynamic && matches!(b.kind, DescKind::SampledImage { .. })).collect();
+        let dims: Vec<_> = table.iter().map(|b| match b.kind { DescKind::SampledImage { dim, .. } => dim, _ => unreachable!() }).collect();
+        assert_eq!(table.len(), 2, "{:?}", r.bindings.iter().map(|b| &b.kind).collect::<Vec<_>>());
+        assert!(dims.contains(&crate::api::ImageDim::Cube) && dims.contains(&crate::api::ImageDim::D2));
+        assert!(table.iter().all(|b| b.origin.key() == "USER[0]{0x10}+0x0[]"));
+    }
+
+    /// r388 follow-up 10: a runtime-indexed cube sample with a depth compare stays refused by name.
+    #[test]
+    fn runtime_table_cube_compare_sample_is_refused() {
+        let code = [
+            0xf408_0200u32, 0xfa00_0010, 0xf408_0400, 0xfa00_0040, 0x8f6a_8502, 0xf42c_0204, 0xd400_0000, 0xbeea_0381,
+            0xf0bc_0118, 0x0082_0400, // image_sample_c_lz (opcode 0x2f), dim=cube
+            0xbf81_0000,
+        ].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let mut input = StageInput::new(StageKey { family: 5, ordinal: 1 }, Stage::Compute, &code);
+        input.user_sgprs = 3;
+        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let e = crate::reflect::reflect(&prog, &input, &Default::default()).err().expect("cube compare refused");
+        assert!(format!("{e:?}").contains("unsupported T# access"), "{e:?}");
     }
 
     /// r63-desc: `tbuffer_*` keeps its format in the instruction, so a table-selected V# is the same raw

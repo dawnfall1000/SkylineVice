@@ -259,7 +259,7 @@ unsafe extern "system" {
 
 /// Every page of `[address, address + len)` is committed and readable. The engine's CPU data
 /// of a placed bank must be mapped; a stray pointer takes the focused stop, not an access violation.
-fn readable(address: usize, len: usize) -> bool {
+pub(crate) fn readable(address: usize, len: usize) -> bool {
     const COMMIT: u32 = 0x1000;
     const READABLE: u32 = 0x02 | 0x04 | 0x08 | 0x20 | 0x40 | 0x80;
     const GUARD: u32 = 0x100;

@@ -156,7 +156,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
                 .cast::<usize>()
                 .read_unaligned()
         };
-        if stock != 0 {
+        // The registry's CPU effect object is what stock 0299DD6D stores into the root
+        // (0299DD72); job 74 (012059F0) and the CPU recipes read it.
+        let object = crate::startup_output::startup_row180_effect_hooks::serve_literal(image.addr(), EFFECT, 0x0299_DD6D)?;
+        if stock != 0 && stock != object {
             if skylinevice_deferred_gbuffer_fill_native.load(Ordering::Acquire) != 0 {
                 sv_core::startup_guard_log::observe_once("G-buffer fill stock beside native", 0, || {
                     format!("G-buffer fill root {stock:#x} published while the native declaration is live; original lookup runs")
@@ -227,6 +230,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
                 .add(PE_BIAS + (*SELECTOR))
                 .write(owner.declaration.selector)
         };
+        ensure!(object != 0, "G-buffer fill: the effect registry has no {EFFECT} object");
+        unsafe { image.add(PE_BIAS + (*STOCK_ROOT)).cast::<usize>().write_unaligned(object) };
         skylinevice_deferred_gbuffer_fill_native.store(1, Ordering::Release);
         Ok(1)
     })

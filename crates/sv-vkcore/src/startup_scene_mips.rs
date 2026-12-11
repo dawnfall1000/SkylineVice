@@ -25,7 +25,8 @@ pub struct SceneMipChain {
     output_generation: u64,
     shape: SceneMipShape,
     image: vk::Image,
-    memory: vk::DeviceMemory,
+    // Returned to the shared sub-allocator after the image is destroyed.
+    allocation: Option<crate::vk_memory::MemoryAllocation>,
     sampled_chain: vk::ImageView,
     sampled_mips: [vk::ImageView; MAX_SCENE_MIP_LEVELS],
     storage_mips: [vk::ImageView; MAX_SCENE_MIP_LEVELS],
@@ -191,15 +192,14 @@ impl SceneMipChain {
             output_generation,
             shape,
             image,
-            memory: vk::DeviceMemory::null(),
+            allocation: None,
             sampled_chain: vk::ImageView::null(),
             sampled_mips: [vk::ImageView::null(); MAX_SCENE_MIP_LEVELS],
             storage_mips: [vk::ImageView::null(); MAX_SCENE_MIP_LEVELS],
             attachment_mips: [vk::ImageView::null(); MAX_SCENE_MIP_LEVELS],
         };
-        let requirements = unsafe { device.get_image_memory_requirements(image) };
         let memory_properties = unsafe { instance.get_physical_device_memory_properties(physical) };
-        let index = memory_properties
+        let select = |requirements: &vk::MemoryRequirements| memory_properties
             .memory_types_as_slice()
             .iter()
             .enumerate()
@@ -213,16 +213,20 @@ impl SceneMipChain {
                             | vk::MemoryPropertyFlags::DEVICE_COHERENT_AMD,
                     )
             })
-            .context("no compatible device-local scene mip memory type")?;
-        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-        let allocation = vk::MemoryAllocateInfo::default()
-            .allocation_size(requirements.size)
-            .memory_type_index(index as u32)
-            .push_next(&mut dedicated);
-        chain.memory = unsafe { device.allocate_memory(&allocation, None) }
-            .context("allocate scene mip memory")?;
-        unsafe { device.bind_image_memory(image, chain.memory, 0) }
-            .context("bind scene mip memory")?;
+            .map(|index| index as u32)
+            .context("no compatible device-local scene mip memory type");
+        chain.allocation = Some(
+            unsafe {
+                crate::vk_memory::allocate_image(
+                    device,
+                    &memory_properties,
+                    image,
+                    crate::vk_memory::ResourceTiling::Optimal,
+                    select,
+                )
+            }
+            .context("allocate scene mip memory")?,
+        );
 
         chain.sampled_chain =
             unsafe { chain.create_view(vk::ImageUsageFlags::SAMPLED, 0, mip_levels) }
@@ -312,7 +316,7 @@ impl Drop for SceneMipChain {
                 self.device.destroy_image_view(view, None);
             }
             self.device.destroy_image(self.image, None);
-            self.device.free_memory(self.memory, None);
         }
+        drop(self.allocation.take());
     }
 }

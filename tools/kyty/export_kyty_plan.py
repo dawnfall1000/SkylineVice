@@ -297,8 +297,8 @@ def lower_tls_idioms(svtext, sv_rva, *, first_only=False):
     return bytes(code), fixups, sites, unresolved
 
 
-# Second AnyPS5 TLS shape emitted by installer thunks (attach_ps5_arena.py qr effect,
-# attach_ps5_row180_post_depth_mode7.py): the TLS index comes from the image's own
+# Second AnyPS5 TLS shape emitted by installer thunks (attach_ps5_arena.py qr effect;
+# the row-180 SMH frame selector that also used it is gone): the TLS index comes from the image's own
 # PE32+ TLS directory, with rdi = image base:
 #   mov eax,[rdi+3Ch] / mov eax,[rdi+rax+0D0h] / test eax,eax / jz reject
 #   mov rax,[rdi+rax+10h] / mov eax,[rax] / mov r10,gs:[58h] / test r10,r10 / jz reject

@@ -1,0 +1,22 @@
+va	name	kind	comment
+011812EF	ConstructCompositeWorldProxyVptr	site	Derived constructor store of 0A34D1F0 after01493920; not destructor011ABD8B. Static ELF evidence t_b41a619e; no runtime hit claimed.
+01493920	InitializeCompositeWorldProxyBase	function	Base constructor stores0A34D5B0 at01493966; its base slot6 is INT41 trap, then derived constructor replaces vptr.
+003E85D0	ProxyDrawCompositeScopedResources	function	Existing name preserved. Constructor011812EF -> address point0A34D1F0 -> slot30; guest ABI void(self RDI,DrawParams RSI), incidental GP/vector prototypes are weak-call artifacts. Native outputs/lifetimes not closed.
+028ACFD0	LookupWorldType30ExtensionTypeId	site	Indirect instruction inside028AC9A0, NOT function. RDI=node.payload, slot10 returns u32 type compared withC1501D4; matching constructor0A1C60E0 ->0673A640. Key first match includes zero.
+06733030	FindOrCreateWorldType30Extension	function	Factory0A1C57B0+10; poolC1501C0,16-byte payload{vptr,key}; key initially0; prepend pooled node to container+10 then presence mask. Source assignment/lifetime remains open.
+06738BD0	AssignWorldType30ExtensionKey	function	ELF pure copy qword[source+10] to payload+8; no implicit retain; exact source producer/caller still unjoined. RELA0A1C6100.
+0673A640	GetWorldType30ExtensionId	function	mov eax,[C1501D4];ret. Constructor0A1C60E0; packed init0672F852/5C proves30. Not resource readiness.
+0673A5A0	ReleaseWorldType30ExtensionPoolSlot	function	Payload destructor/pool release viaC1501C0; does not by itself establish container node unlink or resource-key lifetime.
+0A1C60E0	WorldType30ExtensionVtable	table	Actual constructor address point067330F2; slots{ret,pool release,type30 getter,zero,assign source+10}; not proxy's vptr.
+0A1C57B0	WorldType30ExtensionFactoryVtable	table	Actual factory singleton0A9446C0; slot10=06733030; registration021BB603.
+0C1501D4	WorldType30ExtensionTypeId	global	High dword of packed0x3000000001 stored toC1501D0 at0672F85C; value30, not pointer.
+0D4B61A8	WorldPhaseRecordTable	global	Job record R=qword[base+548*i32(E6B6FEC)+210+24*u32(phase+0C)]; jobs69/70/71 listsR+decimal280/320/360, not native pass ordinals.
+0E6B6FEC	RetailRenderThreadBufferIndex	global	Alias RetailUpdateThreadBufferIndex+4; signed dword read by jobs69/70/71, distinct from update bank at+0.
+011F9F10	RunWorldDeferredJob67	function	Actually queued at019176E6/F0; separate from jobs69-71; drains003E77F0 inside job. Full native visibility/replay owner still required.
+01917BE8	EnqueueWorldJob69Callback	site	Loads exact callback011FD3C0; store record+8 at01917BFC,phase+10 at01917C00,type69+flags0 at01917C04.
+01917CEA	EnqueueWorldJob70Callback	site	Loads exact callback01200FF0; store record+8 at01917CFE,phase+10 at01917D02,type70+flags0 at01917D06.
+01917EEE	EnqueueWorldJob71Callback	site	Loads exact callback011FC350; store record+8 at01917F02,phase+10 at01917F06,type71+flags0 at01917F0A.
+0032AC9A	PublishTechniqueProfileCountAfterRow	site	Plain mov toE3F2080 after20 hash stores0032AC42..92; not LOCK RMW and not reader synchronization. Static instruction order only.
+0851FCD6	SampleEffectProfilePrefixCount	site	Per-effect materialization count sample at original0851E830; tail profiles through154 becomeFF at0851FD64..8D. Not lazy native retain timing.
+003E7D4E	ReplayDeferredOuterWorldChild	site	RDI=outer from node+8,RDX=child from node+0; call outer vptr+188. Node recycle does not lease child/outer.
+06391B10	ReplayAlternateSceneWorldChild	function	Actual outer address points0A38BEA8/0A38BCE8 relocate+188 here; body calls mixed outer+190 and child+40. Not stock-safe continuation.

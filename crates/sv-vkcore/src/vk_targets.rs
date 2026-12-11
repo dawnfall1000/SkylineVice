@@ -78,7 +78,8 @@ pub struct OwnedAttachment {
     pub device: Device,
     pub spec: AttachmentSpec,
     pub image: vk::Image,
-    memory: vk::DeviceMemory,
+    // Returned to the shared sub-allocator after the image is destroyed.
+    allocation: Option<crate::vk_memory::MemoryAllocation>,
     pub view: vk::ImageView,
 }
 
@@ -150,12 +151,16 @@ impl OwnedAttachment {
                 device: device.clone(),
                 spec,
                 image: device.create_image(info, None).context("create image")?,
-                memory: vk::DeviceMemory::null(),
+                allocation: None,
                 view: vk::ImageView::null(),
             };
-            let requirements = device.get_image_memory_requirements(attachment.image);
             let memory = instance.get_physical_device_memory_properties(physical);
-            let index = memory
+            let tiling = if info.tiling == vk::ImageTiling::LINEAR {
+                crate::vk_memory::ResourceTiling::Linear
+            } else {
+                crate::vk_memory::ResourceTiling::Optimal
+            };
+            let select = |requirements: &vk::MemoryRequirements| memory
                 .memory_types_as_slice()
                 .iter()
                 .enumerate()
@@ -171,18 +176,11 @@ impl OwnedAttachment {
                         )
                 })
                 .map(|(index, _)| index as u32)
-                .context("no compatible device-local attachment memory type")?;
-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(attachment.image);
-            let allocate = vk::MemoryAllocateInfo::default()
-                .allocation_size(requirements.size)
-                .memory_type_index(index)
-                .push_next(&mut dedicated);
-            attachment.memory = device
-                .allocate_memory(&allocate, None)
-                .context("allocate image memory")?;
-            device
-                .bind_image_memory(attachment.image, attachment.memory, 0)
-                .context("bind image memory")?;
+                .context("no compatible device-local attachment memory type");
+            attachment.allocation = Some(
+                crate::vk_memory::allocate_image(device, &memory, attachment.image, tiling, select)
+                    .context("allocate image memory")?,
+            );
             attachment.view = attachment
                 .create_view(view_usage)
                 .context("create attachment view")?;
@@ -218,8 +216,8 @@ impl Drop for OwnedAttachment {
         unsafe {
             self.device.destroy_image_view(self.view, None);
             self.device.destroy_image(self.image, None);
-            self.device.free_memory(self.memory, None);
         }
+        drop(self.allocation.take());
     }
 }
 
