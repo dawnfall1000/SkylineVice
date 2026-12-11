@@ -2,7 +2,6 @@
 
 use super::startup_ui_host::WORKER_CONTEXT;
 use crate::startup_guard_log::{effect_bridge_result, trace_renderer_frame};
-use crate::startup_title_memory::regular_frame_admitted;
 use crate::startup_frame_commands::FrameGeneration;
 use anyhow::{Context, Result, ensure};
 
@@ -73,7 +72,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_ordered_ui_viewport(
 
         ensure!(
             !image.is_null() && !descriptor.is_null() && !normalized.is_null()
-                && unsafe { regular_frame_admitted(image) },
+                && unsafe { crate::startup_frame_admission::output_frame_admitted(image) },
             "ordered UI viewport has no original input or regular admission"
         );
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };

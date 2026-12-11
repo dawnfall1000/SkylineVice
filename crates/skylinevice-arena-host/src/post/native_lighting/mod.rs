@@ -1,0 +1,93 @@
+//! Native lighting, tier T2 of the first world frame (S6b section 4, wave 2-B3).
+//!
+//! Interface contract (wave 2-B): [`native_passes`] returns this module's
+//! `NativePass` objects with `PassId` = the S5 main-view pass id, **in S5
+//! pass-list order**. Two passes share `MV-08` (seq 86 tiled lighting, seq 87
+//! cascade tile classification): the MainView registry keeps every pass of an
+//! id in the returned order.
+//!
+//! | PassId | range | stock entry | seq |
+//! |---|---|---|---|
+//! | MV-06 | 68 | `RunDeferredLightingFramePass` 019850A0 (one call per frame) | 20/23 |
+//! | MV-07 | 69 | `RenderCascadeShadowPrepass` 0644F760 | 34 |
+//! | MV-08 | 70 | `DeferredTiled_FrameLighting` 062F6D30 | 86 |
+//! | MV-08 | 70 | `RunCascadeShadowTileClassification` 0644AFF0 | 87 |
+//! | MV-09 | 71 | `RenderCascadeShadowComposite` 0644C9C0 | 147 |
+//! | MV-15 | 81 | `PrepareDeferredLightingContextWork` x2, im records, `SubmitDeferredLightingFullscreenHelper` x2 | 252-257 |
+//! | MV-16 | 82 | `DispatchShadowRevealTiles` 0643D350 | 275 |
+//!
+//! [`native_jobs`] adds the type-21 shadow-map job, whose depth draws go
+//! through B2 by [`shadow_draws::ShadowDepthDraws`]. [`bind_title_image`]
+//! must be called with the mapped title image before the first job.
+
+pub mod cascade_record;
+#[path = "contracts/interface.rs"]
+pub mod interface;
+pub(crate) mod legacy;
+pub mod light_numeric;
+pub mod light_resources;
+pub(crate) mod record;
+pub mod shadow_arguments;
+pub mod shadow_quads;
+pub(crate) mod stage_transform;
+pub mod worklists;
+
+pub(crate) mod integration;
+pub(crate) mod integration_cpu;
+pub(crate) use integration::{SelectedFrameHooks, native_passes_for};
+
+pub mod decl;
+pub mod passes;
+pub mod select;
+pub mod shadow_draws;
+pub mod title;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
+
+use sv_frame::frame_graph::{NativeJob, NativePass};
+
+/// B2 implements and registers these (`prim/native_geometry`).
+#[allow(unused_imports)]
+pub use shadow_draws::{
+    DepthDrawOutcome, ShadowDepthDraws, ShadowPhase, register_shadow_depth_draws,
+};
+
+/// Wave 2-B registry entry point (B1 `sched/native_mainview`).
+pub fn native_passes() -> Vec<Arc<dyn NativePass>> {
+    passes::lighting_passes()
+}
+
+/// `(job fn VA, owner)` for `register_job_owner` (see `shadow_draws`).
+pub fn native_jobs() -> Vec<(u32, Arc<dyn NativeJob>)> {
+    shadow_draws::native_jobs()
+}
+
+static IMAGE: AtomicUsize = AtomicUsize::new(0);
+
+/// The mapped title image the passes read their snapshot from (the facade's
+/// `image` argument of `skylinevice_dispatch_render_job`).
+pub fn bind_title_image(image: usize) {
+    IMAGE.store(image, Ordering::Release);
+}
+
+pub(crate) fn bound_image() -> Option<usize> {
+    match IMAGE.load(Ordering::Acquire) {
+        0 => None,
+        image => Some(image),
+    }
+}
+
+static LOGGED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// One stderr line per key for the process lifetime.
+pub(crate) fn log_once(key: &str, line: impl FnOnce() -> String) {
+    let mut logged = LOGGED.lock().unwrap_or_else(|e| e.into_inner());
+    if logged.insert(key.to_owned()) {
+        eprintln!("SkylineVice native lighting: {}", line());
+    }
+}

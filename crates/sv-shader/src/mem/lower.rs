@@ -131,6 +131,10 @@ pub trait Emit {
     fn addtid_private(&mut self) -> bool {
         false
     }
+    /// log2 bytes of one private slot (wave lanes * 4): 8 for Wave64, 7 for Wave32.
+    fn addtid_slot_shift(&mut self) -> u32 {
+        8
+    }
     fn lds_words(&mut self) -> Self::V;
     fn lds_load(&mut self, word: Self::V) -> Self::V;
     fn lds_store(&mut self, word: Self::V, val: Self::V, pred: Self::V);
@@ -791,8 +795,9 @@ impl Lowerer<'_> {
                 let m0 = x.and(m0, 0xffff);
                 let base = x.addk(m0, off16);
                 let byte = if x.0.addtid_private() {
-                    // every access of the program is a lane-private slot: slot = base >> 8, one dword per lane
-                    let slot = x.shr(base, 8);
+                    // every access of the program is a lane-private slot: slot = base >> log2(lanes * 4), one dword per lane
+                    let shift = x.0.addtid_slot_shift();
+                    let slot = x.shr(base, shift);
                     x.shl(slot, 2)
                 } else {
                     let lane = x.0.lane_id();

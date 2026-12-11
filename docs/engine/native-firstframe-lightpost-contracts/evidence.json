@@ -1,0 +1,369 @@
+{
+  "runtime_revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+  "report_revision": "38c22329403a4bb743425815d5c5bee0ede1e1bf",
+  "local_inputs": [
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\00219770.c",
+      "bytes": 5867,
+      "sha256": "b918867fd5e8f83b59c04b108181e3321ee556883d662e7290869b74f1fa73d9"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\009296F0.c",
+      "bytes": 7637,
+      "sha256": "0bfbcfb9064259831bac48c10ea862504358284e953b66efd0d00878d18b60d6"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\0092F9B0.c",
+      "bytes": 22576,
+      "sha256": "3be8a4e9cfb77bad7839b74b7b9d7cfeda72d96d35c33d37df9f56905da0f66f"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\00931B10.c",
+      "bytes": 18423,
+      "sha256": "579fe7bccfd69715735f395f7940f26b6536ed8105514c309044a3874e10c1f2"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\0093F9B0.c",
+      "bytes": 54222,
+      "sha256": "b3fc6e743b1c32048d6a87e1a7f2936d70694e589e0565ad07d5aadcc9f6318c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\00\\00E414F0.c",
+      "bytes": 7790,
+      "sha256": "6e51cbf09ad423a4e74ae5bc2d23b161dc70a3a4fd60526e0bbc8d809f39bda5"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\0113C130.c",
+      "bytes": 49247,
+      "sha256": "13e49915b9ed51caeb63f96ebca74f134793d49f84d26adade381e5dc0d2b3be"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\011F3450.c",
+      "bytes": 7361,
+      "sha256": "113f70c47850b3755ec63fef8b7727b435377b223e66e84b255d4533f15365b7"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\019850A0.c",
+      "bytes": 54117,
+      "sha256": "a9d4cdfa14b4bbed6795360e2607bef71f7a4615d7bf2ba227b346e5747e896f"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\01BC7E10.c",
+      "bytes": 14638,
+      "sha256": "cab935482f2e82c795d972a53bdf1879d77a2a42c003c9c0dccd9fbf194f24fd"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\01BCC4E0.c",
+      "bytes": 37515,
+      "sha256": "00e7358d7c1ffad874bfcfa5db517a7d6266c55008938afbe7cd07da8d4cbfe0"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\01\\01FED3A0.c",
+      "bytes": 24763,
+      "sha256": "c5c699b51786707543efb69a2878ff828e31a5e0152006679d46ba7edd961a1b"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\025289C0.c",
+      "bytes": 4807,
+      "sha256": "8403719e1430393bc8c30b3971f8166859b31687ce540922e9060413499e9e4b"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\0252BD20.c",
+      "bytes": 17576,
+      "sha256": "781f2989b938e0fe49a575f782ebb8c50709335d9ef5b24911610ea111b5f2f0"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\0298FF80.c",
+      "bytes": 7832,
+      "sha256": "8e83fda657e92347b400ab1749ce5d4b38d1dfcb18dd7de8754bc790e0271225"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\02992BD0.c",
+      "bytes": 5260,
+      "sha256": "20640464ae6cc5e525df783c601bc163c69508f4b5199eb3db838f15a7ef94bf"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\02992DC0.c",
+      "bytes": 2274,
+      "sha256": "f178636411c5f14dfe34e09e9df1de0b9a9910157d4174632489eef39461fe94"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\029934D0.c",
+      "bytes": 2193,
+      "sha256": "bdc3c1679853c4dd55459de4e1a581d7b4aee65e929f271b4a246569ca3493f5"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\02996430.c",
+      "bytes": 12236,
+      "sha256": "53ee90406093f035ff59e4f318f2d8d932aa5edb36559330762240ec0b3a7fdf"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\029A2040.c",
+      "bytes": 11602,
+      "sha256": "40f58b276c64ff53bb571ddf1b079a5de617b11c4603258e7b7670c1dba950cc"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\02F2DB00.c",
+      "bytes": 47658,
+      "sha256": "9df69cc8013d8caa6b5ed7720ff5437fe707bfa74bddf4bd9d43f038b489bb61"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\02\\02F5F0C0.c",
+      "bytes": 18532,
+      "sha256": "85f833bb466c41e7a2bacdd05a80dc4959120c618d037d223bec94c1b09cadd0"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03837D00.c",
+      "bytes": 1800,
+      "sha256": "ea673c760af89ba23ba9a2838b0243f6d7b68a15b183ca2609fbb039f2507446"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03864D90.c",
+      "bytes": 7378,
+      "sha256": "ca11189679b1e4e27d90504fcb55326616faedf15457313783a338fe263fc5dd"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03868C30.c",
+      "bytes": 1653,
+      "sha256": "72a64b2fbcd62035822cce1bcfa5f495a4ad57f541a96c11b85f58827cb6cc04"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03868D10.c",
+      "bytes": 1967,
+      "sha256": "1a619b040f18ae11ef274c5ca107c537d3f681824276bd2bfd52285e5e104923"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\0386A0E0.c",
+      "bytes": 7482,
+      "sha256": "2ca6a6cbfbab2322104ca5c0598ddac42ea66850b6e155320759770b0ef9c708"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\0386AD90.c",
+      "bytes": 8699,
+      "sha256": "83e7d56078f69aab7aa34a2768848ac9d6b3f6a0f05c90a13138b0e2f7c331be"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\03\\03FCFED0.c",
+      "bytes": 41919,
+      "sha256": "dc7bfeece31ad35627a2e56ee51eead29cea5ecac0165632dd3ba4d4202cdcf8"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\04\\040D4180.c",
+      "bytes": 14925,
+      "sha256": "07b72634c5055590873cc3ab0632ebcb532d390deada1c024d959aa27bff72fc"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\04\\04236B30.c",
+      "bytes": 83268,
+      "sha256": "645162a5830a1563397ec7357bc62039d557d6ff5702e16e7a13d0a849ebf89d"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\05\\05307AC0.c",
+      "bytes": 17957,
+      "sha256": "32c2a0225867b4929dd9520c0e26af20a3ff3c60fb9051fb34491bb64c5eab82"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\062BB350.c",
+      "bytes": 6099,
+      "sha256": "cbb13b0d7879accca26162d7537a20f8efaa3e98e2d4b08172fa280aebf111f5"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\062E8040.c",
+      "bytes": 67029,
+      "sha256": "2830b67f756fd11f3bed236eeee5ea38f33788f9657bdfc333d4dcec75dd18c2"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\062EAE60.c",
+      "bytes": 55031,
+      "sha256": "a699b8421204420c7330d5807d13a1554f5e767e5fac6ea8c9ac04ab5cb85e6b"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\062ECED0.c",
+      "bytes": 2138,
+      "sha256": "03b0a43aa244299eb40b861375d14a0a15770f5a656ae0cc44298c47f8343ada"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\062ED320.c",
+      "bytes": 4055,
+      "sha256": "e37f70ca92bf65fdf517f2e910711e4efb2a50814316be0e3f7fbf32b9773277"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\062F6D30.c",
+      "bytes": 128582,
+      "sha256": "1e36231196c0a72c8bb4939977c1650f1a9733ee202cbfcb64e8bf8e6f92f7db"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\062FBA30.c",
+      "bytes": 44267,
+      "sha256": "802e3142029a25ab7775a497f782b4b28a3077ca542b5ed4283a372bba4a26fa"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0633B210.c",
+      "bytes": 11085,
+      "sha256": "93d5ef5728d3d479f6f43697c1b642795742738da2381d6d5c10f1716749e0bc"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0633B760.c",
+      "bytes": 64079,
+      "sha256": "ce995e0ef6d299a339106dcbf264619965c2d249b0d4429db2504bdce5dad482"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0643AC90.c",
+      "bytes": 12593,
+      "sha256": "dd01df195e10ce546f0bfa86238b9466994e510ae25533b900f740c69100de64"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0643D350.c",
+      "bytes": 8083,
+      "sha256": "a5e742e1988f4c5194111c604bdc54c5f5e7a801710422c31b2726b257b2de54"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0644AFF0.c",
+      "bytes": 41293,
+      "sha256": "397ff289dead89489fb86aaa18d73314dcedac2ed4a310303138f1b727ec3a5c"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0644C660.c",
+      "bytes": 6727,
+      "sha256": "b473d347efe9dbbbe852178730d0317ec577b0c149fb849703c4bafb4428b44a"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0644C9C0.c",
+      "bytes": 82396,
+      "sha256": "2722c0d8faf234299077fd6b469d9dd6c38d9996b1c749891f9cf5551e21ecf4"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0644F760.c",
+      "bytes": 80326,
+      "sha256": "b9d9842f0463ebe320c3d5cceb2d097b532f2056b740afdf6e0c80f3eddd0521"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\06463960.c",
+      "bytes": 11443,
+      "sha256": "fe2b2b9218d4e0b3523ba97ae013474cb1ca31b6503bb967faea3bfeadda38ca"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\0646CA00.c",
+      "bytes": 13378,
+      "sha256": "a3b0ba6c6fa75bc25fc9e305f35a3c144e6ff053a39509a4eb3e5ce71b565f8b"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\06493D50.c",
+      "bytes": 59374,
+      "sha256": "ec3f6566223e3244a06c2ef5e3ab5aa39f3e66e64766048a347a968ee0f209be"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\064AA3C0.c",
+      "bytes": 627,
+      "sha256": "d3b71929ade7da12aa96133d6afa2c0d8a4909610e640df927c19773f16ed1b0"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\pseudoc\\06\\064DAA70.c",
+      "bytes": 428121,
+      "sha256": "4365d6bf32797b4ac9927200634b49ebae2a67ff351c3ae21da3f5e9fb57d003"
+    },
+    {
+      "path": "D:\\SkylineVice\\target\\wk-spec-S5\\post_dis.txt",
+      "bytes": 1267191,
+      "sha256": "ab41d9c3226d86bf46f069d60ef0b8b3312529af56118efb74569a93751101f2"
+    },
+    {
+      "path": "D:\\SkylineVice\\_decomp\\ps5-retail\\eboot.elf",
+      "bytes": 195233998,
+      "sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a"
+    }
+  ],
+  "git_inputs": [
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/native_lighting/passes.rs",
+      "bytes": 17167,
+      "sha256": "f89e79b5d90718b544f77d8807e1e19bf9a0947e888a038cfc3381854ae5eed5"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/native_lighting/select.rs",
+      "bytes": 6827,
+      "sha256": "45410a1ca54dbbea1ea11bc5d967a0878c8dfd3d77dac7624eb3762bab51c9eb"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/native_lighting/title.rs",
+      "bytes": 9873,
+      "sha256": "8958d292e911102843d9b7dbb6326b91c4a97441a89e080062e60bd89c7ee019"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/native_lighting/decl.rs",
+      "bytes": 6697,
+      "sha256": "6f9fae9bdaf240c9c98c3ef96db588715a146e3802f9800e4e32e0b624e2fb5c"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/chain.rs",
+      "bytes": 9957,
+      "sha256": "91ebf7852994fcc908a9bde194a461835d1cb79e531205492ad17928a01b6f09"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/table.rs",
+      "bytes": 7269,
+      "sha256": "3f1b642989fbc18cef31d2f31d580b2963c237967b9483492afafc5915ebd2e8"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/native_post/temporal.rs",
+      "bytes": 4991,
+      "sha256": "07eaeebd51e88aa299fc79f2bf35f0b8e07dae97268f06196d02879a9381d940"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/startup_deferred_tiled_vk.rs",
+      "bytes": 40909,
+      "sha256": "2193a69be127cdf0870db90d3707dd2dd7186a2fdab714a50d2e89e060409d41"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/post/startup_composition.rs",
+      "bytes": 74733,
+      "sha256": "7ce92af8cdcfa86abbc466ada39ba455e4dfdfb30b7d9b56563cba356fe5f79e"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/sv-vkcore/src/vk_formats.rs",
+      "bytes": 28871,
+      "sha256": "8f0b2279d5fc36380cebd2d11b4494c038d72018edc7d9318eb991568abab354"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/startup_output.rs",
+      "bytes": 339329,
+      "sha256": "264e21e358cea43b551db1ea0db355d9b3370d73b6608a13bf8a12f71762d523"
+    },
+    {
+      "revision": "984c0e8f78ff0eeee53e8c3c8bb4a8d0b4e19aa2",
+      "path": "crates/skylinevice-arena-host/src/abi/startup_arena_regular_composition.rs",
+      "bytes": 23520,
+      "sha256": "31b5fa6e345effb48b5da9eb44843289a419774bb490b22b9aadbeb32b031abe"
+    },
+    {
+      "revision": "38c22329403a4bb743425815d5c5bee0ede1e1bf",
+      "path": "docs/engine/native-renderer-spec/S5/passlist_mainview_0369E590.tsv",
+      "bytes": 33081,
+      "sha256": "1a5ad7c32badc590ceab146889aed6e0e7cf97380eab10198eee9358240da174"
+    },
+    {
+      "revision": "38c22329403a4bb743425815d5c5bee0ede1e1bf",
+      "path": "docs/engine/native-renderer-spec/S5/passlist_post_03837D00.tsv",
+      "bytes": 27560,
+      "sha256": "6bead902525107150329483d9ffeea1b15595801c83817b46a2d99dc0c0df1f0"
+    },
+    {
+      "revision": "38c22329403a4bb743425815d5c5bee0ede1e1bf",
+      "path": "docs/engine/native-renderer-spec/S6b/spec.md",
+      "bytes": 17644,
+      "sha256": "a3966faf33d113957570def091584224f364b1ca39f5d912a2dc9df9ad3be606"
+    }
+  ],
+  "payloads_copied": false
+}

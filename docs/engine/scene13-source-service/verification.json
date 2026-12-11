@@ -1,0 +1,85 @@
+{
+  "task": "t_473028bf",
+  "implementation_complete": true,
+  "overall_shadow_integrated": false,
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "checkpoint": "7e19b9fd407f8db28ba97acb4c6ac3ffa75d558a",
+  "source_commit": "c65dd5cd92f087e4e3fa3f607290d3c33eaf0831",
+  "handoff": "docs/engine/scene13-source-service/handoff.md",
+  "typed_api": {
+    "module": "sv_frame::startup_scene_registry",
+    "acquire": "acquire_scene13_source(NonZeroU64) -> anyhow::Result<Scene13SourceLease>",
+    "validate": "validate_scene13_source(&Scene13SourceLease, Scene13SourceIdentity) -> anyhow::Result<()>",
+    "lease": "Scene13SourceLease::lease(&self) -> Arc<SceneTargetBatch>",
+    "view": "Scene13SourceLease::{primary,storage}(&self) -> &Scene13SourceView",
+    "identity": "Scene13SourceLease::identity(&self) -> Scene13SourceIdentity"
+  },
+  "lifetime": {
+    "owner_index": 13,
+    "same_arc": true,
+    "logical_unpublication": true,
+    "outstanding_lease_refusal": false,
+    "new_allocation_publication_on_recreate": true,
+    "content_receipt_fabricated": false,
+    "content_completion_owner": "actual selected CS280 recorder / existing image tracker, downstream"
+  },
+  "retire": {
+    "site": "064E7137",
+    "cold_resume": "064E713E",
+    "native_rejoin": "064E71B1",
+    "overwrite_bytes": 7,
+    "span_bytes": 122,
+    "sha256": "86191e9d036553310c798895df3c30acd5f0c9dfa34220e621ebaefec57f4ce5",
+    "native_clear_order": [
+      "0BF1A428",
+      "0BF1A430",
+      "0C042D08"
+    ],
+    "existing_export": "skylinevice_retire_startup_scene_group",
+    "top_level_lists_changed": false
+  },
+  "verification": {
+    "private_target": "target/private-check",
+    "sv_frame_lib_tests_check_exit": 0,
+    "host_lib_tests_check_exit": 0,
+    "sv_frame_test_no_run_exit": 0,
+    "test_executable": "target/private-check/debug/deps/sv_frame-21b6c94ac6dddc30.exe",
+    "original_elf_decode_hash": "pass",
+    "git_diff_check_exit": 0,
+    "test_execution": false,
+    "GPU_window_title_execution": false,
+    "no_run_link_warning": "LNK4098 MSVCRTD defaultlib conflict; executable linked"
+  },
+  "authored_not_executed": {
+    "gpu_free_rust": [
+      "scene13_rejects_stale_owner_output_selection_and_same_address_replacement",
+      "scene13_primary_is_sampled_not_storage_and_ranges_are_exact",
+      "scene13_publication_ids_are_nonzero_and_never_address_derived",
+      "scene13_logical_unpublish_keeps_recording_lease_and_unrelated_owners"
+    ],
+    "gpu_free_python": [
+      "test_scene13_complete_span_and_instruction_boundary",
+      "test_scene13_every_span_byte_is_checked_before_any_patch",
+      "test_scene13_cold_replay_and_native_rejoin"
+    ],
+    "extended_real_device_fixture": "startup_scene_retire::tests::scene_retire_rtx_5080"
+  },
+  "independent_review": {
+    "family": "Reviewer-Claude",
+    "blocking_findings": [],
+    "read_only": true,
+    "tests_run": false,
+    "original_bytes_independently_decoded": true
+  },
+  "scope": {
+    "main_tree_written": false,
+    "legacy_mirror_used": false,
+    "wk_r57_used": false,
+    "native_lighting_implementation_changed": false,
+    "native_post_geometry_RT_top_mod_or_installer_lists_changed": false
+  },
+  "next_owners": [
+    "t_4528b905",
+    "t_733921fd"
+  ]
+}

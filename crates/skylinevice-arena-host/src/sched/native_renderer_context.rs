@@ -1,0 +1,683 @@
+//! Native `SwitchRetailLegacyCommandRange` 011F5120, `ResetCameraAndDefaultConstantBinding`
+//! 011E0630 and `UpdateCameraConstantBinding` 0196D630 (r415).
+//!
+//! Three renderer-context functions that stock-run render-job bodies (colour picker 01317B80,
+//! `SwitchRangeAndResetRetailCameraBindings` 011F50E0, ...) and the MainView rows reach. On PC
+//! the renderer context `[fs:0]-0x28` is null in every mode (design `renderer-context.md`), so
+//! the stock bodies fault (r414b: 011F5142 `mov eax,[rdi+8]`, rdi = 0). One shared function per
+//! entry serves the entry cuts (`attach_ps5_renderer_context_cuts.py`) and the MainView owner.
+//!
+//! # `SwitchRetailLegacyCommandRange(ctx rdi, range esi)` 011F5120
+//!
+//! Every store of the stock body goes through `r14 = ctx` (old-mode test `[ctx+8]`, deferred
+//! records sort/drain `ctx+0x12610..`, DCB nop/rewind/jump/condexec, `ctx+0x1E690` count, the
+//! state-id and dirty-mask reset block, `[ctx+8] = range`, mirror `[[ctx+0x12108]+8] = range`).
+//! No title global and no TLS cell is written; it has no weak hook. Native action: inside a
+//! native render job, `JobCtx::select_range(range)` through [`sv_frame::frame_graph::DeferredJobOp`];
+//! outside a job (stock-run job bodies, callbacks) the regular frame owners keep no command-range
+//! state (all segments are the one primary recording), so nothing is recorded (logged once).
+//! The stock return value is the stack-guard word; no caller reads it.
+//!
+//! # `ResetCameraAndDefaultConstantBinding()` 011E0630 (no arguments; weak hooks `call 0`)
+//!
+//! | stock effect | native action |
+//! |---|---|
+//! | context state ids `ctx+0x12228/0x121C0/0x12210/0x1221E/0x12218/0x1221C` and their dirty bits `ctx+0x123B0/0x123B2` | context: skipped; natively every slot is re-applied (frame dirty on the job's bind tables) |
+//! | `f = RetailFrameBitZeroConstantSource[(tid + sel) * 0x80]` (`tid` = byte `[fs:0]-0x144`, `sel` = byte `[fs:0]-0x3F8`); `f == 1.0` skips to the camera tail | as stock |
+//! | `sel` even: 5 times: `ctx+0x20 \|= 1<<40`, `[[fs:0]-0x3F0]+0x20 \|= 1<<40`, all `RetailFrameDirtyPhaseMasks` words `\|=` dword `[09C7C770]` (dwords 0..12), `\|= 1` (dwords 12..15), `FBZ[k*0x80] = 1.0` | masks and floats as stock; both context dirty bits: skipped (the `-0x3F0` cell is logged once if set) |
+//! | `sel` odd: the two context dirty bits; `sel == 1`: `masks.byte[4*(tid+1) + {0,0x14,0x28}] \|= 1`, else all masks as above; `FBZ[(tid+sel)*0x80] = 1.0` | masks and float as stock |
+//! | camera tail: `C = [fs:0]-0x20`; null returns; `C+0x6C8 = 0`; qword `C+0x6C0 = 0`; for `i < CameraConstantReflectedVectorCount`: `C+0x640+16i = 0`, `C+0x6C4 \|= 1<<i` | as stock |
+//! | `CameraConstantSemanticId != 0`: bind the static zero record `CameraTrailingConstantRecord` into the context's K slot unless bound, release the old record | K zero record published on the job's ring (inside a native job), else none |
+//!
+//! # `UpdateCameraConstantBinding(C rdi)` 0196D630
+//!
+//! | stock effect | native action |
+//! |---|---|
+//! | `mask = C+0x6C8 == 0`: bind the zero record into the context K slot (when `CameraConstantSemanticId != 0`), segment refcount drop / rollover on the context | K zero publish (inside a native job) |
+//! | `need = mask & (C+0x6C4 \| ~C+0x6C0)`; `need != 0` and `N = CameraConstantReflectedVectorCount != 0`: K vectors (`camera::k_block`), `PublishTransientShaderConstantRecord` + slot replace on the context | K publish (inside a native job) |
+//! | `C+0x6C0 = C+0x6C8; C+0x6C4 = 0` (LABEL_8, every path) | as stock (`camera::write_k_mirror`) |
+//!
+//! Outside a native job there are no bind tables to publish into: only the CPU stores happen
+//! (logged once). T and P are not touched by either camera function (they belong to the camera
+//! activation 011E6BB0).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use anyhow::{Result, ensure};
+use sv_frame::frame_graph::{DeferredJobOp, JobServices, RangeId, defer_to_running_job, job_running_on_thread};
+
+use crate::native_mainview::camera::{self, CameraIds, CameraSnapshot, KBlock};
+use crate::native_mainview::services::{ArenaBindTables, ArenaConstantRing};
+
+pub const PE_BIAS: usize = 0x10000;
+
+/// `RetailFrameBitZeroConstantSource` (011E07A4): float per `(tid + sel)`, stride 0x80.
+const FRAME_BIT_ZERO_VA: usize = 0x0C03_21B0;
+const FRAME_BIT_ZERO_STRIDE: usize = 0x80;
+/// `RetailFrameDirtyPhaseMasks` (011E0A29): 15 dwords (`C036A00..C036A3C`), three rows of five.
+const DIRTY_MASKS_VA: usize = 0x0C03_6A00;
+/// `dword_9C7C770` broadcast into the mask words (011E0A8B; retail value 1).
+const MASK_CONSTANT_VA: usize = 0x09C7_C770;
+/// `CameraConstantSemanticId` word (011E0C08, 0196D65D).
+const CAMERA_SEMANTIC_ID_VA: usize = 0x0E3D_03E8;
+/// Weak hook cells the stock body tests before each `call 0` (011E0645.., 011E07D0).
+const WEAK_CELLS_VA: [usize; 6] = [0x0A3E_9CC0, 0x0A3E_9CC8, 0x0A3E_9CD0, 0x0A3E_9CD8, 0x0A3E_9D68, 0x0A3E_9DA8];
+
+// TLS (`[fs:0] - N`).
+const TLS_THREAD_INDEX: usize = 0x144;
+const TLS_FRAME_SELECT: usize = 0x3F8;
+const TLS_SECOND_CONTEXT: usize = 0x3F0;
+const TLS_ACTIVE_CAMERA: usize = 0x20;
+
+/// Addresses of every title cell the camera functions touch (image + VA + bias, or synthetic).
+#[derive(Clone, Copy, Debug)]
+pub struct CameraCells {
+    pub frame_bit_zero: usize,
+    pub dirty_masks: usize,
+    pub mask_constant: usize,
+    pub vector_count: usize,
+    pub semantic_id: usize,
+    pub weak: [usize; 6],
+}
+
+impl CameraCells {
+    pub fn from_image(image: usize) -> Self {
+        let at = |va: usize| image + va + PE_BIAS;
+        Self {
+            frame_bit_zero: at(FRAME_BIT_ZERO_VA),
+            dirty_masks: at(DIRTY_MASKS_VA),
+            mask_constant: at(MASK_CONSTANT_VA),
+            vector_count: at(camera::VECTOR_COUNT_VA as usize),
+            semantic_id: at(CAMERA_SEMANTIC_ID_VA),
+            weak: WEAK_CELLS_VA.map(at),
+        }
+    }
+}
+
+unsafe fn rd<T: Copy>(addr: usize) -> T {
+    unsafe { (addr as *const T).read_unaligned() }
+}
+
+unsafe fn wr<T: Copy>(addr: usize, value: T) {
+    unsafe { (addr as *mut T).write_unaligned(value) }
+}
+
+fn note(key: &str, line: impl FnOnce() -> String) {
+    crate::native_mainview::job::log_once(format!("renderer-context:{key}"), line);
+}
+
+fn weak_hooks(cells: &CameraCells, function: &'static str) {
+    for cell in cells.weak {
+        // SAFETY: title data cell.
+        if unsafe { rd::<usize>(cell) } != 0 {
+            note(function, || format!("{function}: a weak hook cell is set (stock `call 0`); not called natively"));
+            return;
+        }
+    }
+}
+
+// ------------------------------------------------------------------ SwitchRetailLegacyCommandRange
+
+/// What the native `SwitchRetailLegacyCommandRange` did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RangeSwitch {
+    /// Queued as `JobCtx::select_range(range)` of the native job running on this thread.
+    JobSelect(RangeId),
+    /// No native job on this thread: the regular frame owners keep no range state.
+    NoRecorder,
+    /// The range does not fit the native range id.
+    OutOfRange(u32),
+}
+
+/// Native `SwitchRetailLegacyCommandRange(ctx, range)`; the context argument is not used.
+pub fn switch_retail_legacy_command_range(range: u32) -> RangeSwitch {
+    let Ok(id) = RangeId::try_from(range) else {
+        note("range-out-of-range", || format!("SwitchRetailLegacyCommandRange: range {range:#x} is not a native range id; ignored"));
+        return RangeSwitch::OutOfRange(range);
+    };
+    match defer_to_running_job(DeferredJobOp::SelectRange(id)) {
+        Ok(()) => RangeSwitch::JobSelect(id),
+        Err(_) => {
+            note("range-outside-job", || {
+                "SwitchRetailLegacyCommandRange outside a native render job (stock-run job body or callback): \
+                 the frame recording keeps no command-range state; no-op"
+                    .into()
+            });
+            RangeSwitch::NoRecorder
+        }
+    }
+}
+
+// ------------------------------------------------------------------ ResetCameraAndDefaultConstantBinding
+
+/// Result of the CPU half of `ResetCameraAndDefaultConstantBinding`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ResetOutcome {
+    /// `[fs:0]-0x20` at the camera tail (0 = no camera; nothing after it ran).
+    pub camera: usize,
+    /// The stock function binds the zero K record (camera set and semantic id non-zero).
+    pub bind_zero_k: bool,
+}
+
+/// ORs the whole `RetailFrameDirtyPhaseMasks` table (011E0B32..011E0B5F / 011E0D07..011E0D48).
+unsafe fn or_all_masks(cells: &CameraCells) {
+    unsafe {
+        let constant: u32 = rd(cells.mask_constant);
+        for word in 0..12 {
+            let at = cells.dirty_masks + 4 * word;
+            wr::<u32>(at, rd::<u32>(at) | constant);
+        }
+        let q = cells.dirty_masks + 0x30;
+        wr::<u64>(q, rd::<u64>(q) | 0x1_0000_0001);
+        let b = cells.dirty_masks + 0x38;
+        wr::<u8>(b, rd::<u8>(b) | 1);
+    }
+}
+
+/// CPU half of `ResetCameraAndDefaultConstantBinding` 011E0630: every title-visible store.
+///
+/// # Safety
+/// `tls` is this thread's guest TLS base; `cells` address mapped title memory; the TLS active
+/// camera, when set, is a live title camera object.
+pub unsafe fn reset_camera_and_default_constant_binding(cells: &CameraCells, tls: usize) -> ResetOutcome {
+    unsafe {
+        weak_hooks(cells, "ResetCameraAndDefaultConstantBinding");
+        note("reset-context-state", || {
+            "ResetCameraAndDefaultConstantBinding: context state ids and dirty bits (ctx+0x121C0.., ctx+0x20 bit 40) \
+             live in the null context; natively the job's bind tables are marked frame-dirty"
+                .into()
+        });
+        set_frame_context_float(cells, tls, 0, 1.0, "ResetCameraAndDefaultConstantBinding");
+        // LABEL_32 camera tail (011E07D0).
+        let camera: usize = rd(tls - TLS_ACTIVE_CAMERA);
+        if camera == 0 {
+            return ResetOutcome::default();
+        }
+        wr::<u32>(camera + camera::MASK_ENABLED, 0);
+        wr::<u64>(camera + camera::MASK_LAST, 0);
+        let vectors: u32 = rd(cells.vector_count);
+        for i in 0..vectors {
+            wr::<[u8; 16]>(camera + camera::PLANES + 16 * i as usize, [0; 16]);
+            let dirty = camera + camera::MASK_DIRTY;
+            wr::<u32>(dirty, rd::<u32>(dirty) | 1u32.wrapping_shl(i));
+        }
+        ResetOutcome { camera, bind_zero_k: rd::<u16>(cells.semantic_id) != 0 }
+    }
+}
+
+/// Shared CPU half of the per-context frame float setters on `RetailFrameBitZeroConstantSource`
+/// (0C0321B0, stride 0x80, row `tid + sel`): the 011E0630 reset (offset 0, value 1.0), and (r436)
+/// `011FF620` (offset 0) and `0260E610` (offset 0xC), which `011EE4D0` calls with `[09C7A2DC]`.
+/// Their bodies are the same: `F[(tid+sel)*0x80 + off] == value` (ordered) returns; else `sel`
+/// even: five rows `k`: OR every `RetailFrameDirtyPhaseMasks` word, `F[k*0x80 + off] = value`;
+/// `sel` odd: `sel == 1` ORs bit 0 of the thread row of the three mask rows, other odd ORs every
+/// word, then `F[(tid+sel)*0x80 + off] = value`. The context dirty bits (`ctx+0x20`,
+/// `[[fs:0]-0x3F0]+0x20`, null-checked by stock) are the renderer's. Returns whether it stored.
+///
+/// # Safety
+/// `tls` is this thread's guest TLS base; `cells` address mapped title memory.
+pub unsafe fn set_frame_context_float(cells: &CameraCells, tls: usize, offset: usize, value: f32, function: &'static str) -> bool {
+    unsafe {
+        let tid = u32::from(rd::<u8>(tls - TLS_THREAD_INDEX));
+        let sel = u32::from(rd::<u8>(tls - TLS_FRAME_SELECT));
+        let current = cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * (tid + sel) as usize + offset;
+        // `vucomiss f, value; jne/jp`: only an ordered equal skips.
+        if rd::<f32>(current) == value {
+            return false;
+        }
+        if rd::<usize>(tls - TLS_SECOND_CONTEXT) != 0 {
+            note("second-context", || {
+                format!("{function}: [fs:0]-0x3F0 context is set; its dirty bit 40 is not written natively")
+            });
+        }
+        if sel & 1 == 0 {
+            for k in 0..5 {
+                or_all_masks(cells);
+                wr::<f32>(cells.frame_bit_zero + FRAME_BIT_ZERO_STRIDE * k + offset, value);
+            }
+        } else {
+            if sel == 1 {
+                let row = cells.dirty_masks + 4 * (tid + 1) as usize;
+                for mask in [0, 0x14, 0x28] {
+                    wr::<u8>(row + mask, rd::<u8>(row + mask) | 1);
+                }
+            } else {
+                or_all_masks(cells);
+            }
+            wr::<f32>(current, value);
+        }
+        true
+    }
+}
+
+// ------------------------------------------------------------------ UpdateCameraConstantBinding
+
+/// CPU half of `UpdateCameraConstantBinding(C)` 0196D630: the K decision and the LABEL_8 mirror
+/// (`C+0x6C0 = C+0x6C8; C+0x6C4 = 0`), which every stock path writes, also when the K vectors
+/// cannot be computed (the error is returned after the mirror).
+///
+/// # Safety
+/// `camera` is a live title camera object; `cells` address mapped title memory.
+pub unsafe fn update_camera_constant_binding(cells: &CameraCells, camera: usize) -> Result<KBlock> {
+    ensure!(camera != 0, "UpdateCameraConstantBinding with a null camera");
+    unsafe {
+        let snapshot = CameraSnapshot::read(camera as *const u8);
+        let semantic: u16 = rd(cells.semantic_id);
+        let vectors: u32 = rd(cells.vector_count);
+        let block = if semantic == 0 {
+            // Neither the zero-record bind nor the publish runs without the semantic id.
+            Ok(KBlock::Unchanged)
+        } else if snapshot.mask_enabled() != 0 && vectors == 0 {
+            // `need != 0` with no vectors: memset of 0 bytes, then LABEL_8 (0196D7xx).
+            Ok(KBlock::Unchanged)
+        } else {
+            camera::k_block(&snapshot, vectors)
+        };
+        camera::write_k_mirror(camera as *mut u8, &snapshot);
+        block
+    }
+}
+
+// ------------------------------------------------------------------ publication
+
+static CAMERA_IDS: std::sync::OnceLock<CameraIds> = std::sync::OnceLock::new();
+
+/// FXDB camera semantic ids, resolved once (shared with the MainView owner).
+pub fn camera_ids() -> Result<CameraIds> {
+    if let Some(ids) = CAMERA_IDS.get() {
+        return Ok(*ids);
+    }
+    let ids = crate::native_mainview::job::resolve_camera_ids()?;
+    Ok(*CAMERA_IDS.get_or_init(|| ids))
+}
+
+/// What a camera function publishes on the job's S3 services.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CameraPublication {
+    /// Stock state-id / dirty-bit reset of the context (011E0630): the binder re-applies all.
+    pub frame_dirty: bool,
+    pub k: Option<KBlock>,
+}
+
+/// Publishes `publication` on the job's services (the MainView owner, and deferred ops of the
+/// entry cuts). `recording` = frame-generation key of the job's recording.
+pub fn publish_on_services(binds: &mut ArenaBindTables, ring: &mut ArenaConstantRing, ids: CameraIds, publication: &CameraPublication) -> Result<()> {
+    if publication.frame_dirty {
+        binds.tables.mark_frame_dirty();
+    }
+    if let Some(block) = &publication.k {
+        binds.camera.publish_k(&mut binds.tables, &mut ring.ring, ids.k, block)?;
+    }
+    Ok(())
+}
+
+fn deferred_publish(image: usize, publication: CameraPublication) -> impl for<'s> FnOnce(&mut JobServices<'s>) -> Result<()> {
+    move |services| {
+        let JobServices { binds, constants, .. } = services;
+        let (Some(binds), Some(ring)) = (
+            binds.as_deref_mut().and_then(|b| b.as_any_mut().downcast_mut::<ArenaBindTables>()),
+            constants.as_deref_mut().and_then(|c| c.as_any_mut().downcast_mut::<ArenaConstantRing>()),
+        ) else {
+            note("deferred-no-services", || "camera publication inside a native job without S3 services: CPU stores only".into());
+            return Ok(());
+        };
+        // SAFETY: the dispatcher's mapped title image.
+        let recording = unsafe { crate::startup_output::begin_job_frame_recording(image as *mut u8) }?;
+        let Some(recording) = recording else {
+            note("deferred-no-recording", || "camera publication inside a native job without a frame recording: CPU stores only".into());
+            return Ok(());
+        };
+        let key = recording.key();
+        ring.enter_frame(key);
+        binds.camera.begin_frame(((key.slot() as u64) << 56) | key.generation());
+        publish_on_services(binds, ring, camera_ids()?, &publication)?;
+        ring.flush()
+    }
+}
+
+/// Hands `publication` to the native job running on this thread; CPU-only outside a job.
+fn publish_from_cut(image: usize, publication: CameraPublication, function: &'static str) {
+    if publication == (CameraPublication { frame_dirty: false, k: None }) {
+        return;
+    }
+    if !job_running_on_thread() {
+        note(&format!("{function}-outside-job"), || {
+            format!("{function} outside a native render job: no job bind tables / constant ring; CPU stores only")
+        });
+        return;
+    }
+    let op = DeferredJobOp::Services(Box::new(deferred_publish(image, publication)));
+    if defer_to_running_job(op).is_err() {
+        note(&format!("{function}-defer"), || format!("{function}: the native job ended before the publication was queued"));
+    }
+}
+
+// ------------------------------------------------------------------ entry cuts
+
+static NO_TLS_LOGGED: AtomicBool = AtomicBool::new(false);
+
+fn guest_tls(image: usize, function: &str) -> Option<usize> {
+    let (tls, _) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image) };
+    if tls == 0 && !NO_TLS_LOGGED.swap(true, Ordering::AcqRel) {
+        sv_core::startup_guard_log::log_now(&format!("SkylineVice renderer context: {function} without guest TLS; nothing done"));
+    }
+    (tls != 0).then_some(tls)
+}
+
+/// Entry cut at 011F5120 (`attach_ps5_renderer_context_cuts.py`): `rdi` = context (null on PC),
+/// `esi` = range, `rdx` = image (thunk). Returns to the caller; no caller reads `rax`.
+///
+/// # Safety
+/// Only the byte-checked entry thunk calls this, on a title thread with the stock arguments.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_switch_retail_legacy_command_range(context: usize, range: u32, _image: usize) -> u64 {
+    if context != 0 {
+        note("range-live-context", || format!("SwitchRetailLegacyCommandRange called with a non-null context {context:#x}; not used"));
+    }
+    let _ = switch_retail_legacy_command_range(range);
+    0
+}
+
+/// Entry cut at 011E0630: `rdi` = image (thunk). Returns to the caller (`rax` is unused).
+///
+/// # Safety
+/// As [`skylinevice_switch_retail_legacy_command_range`].
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reset_camera_and_default_constant_binding(image: usize) -> u64 {
+    let Some(tls) = guest_tls(image, "ResetCameraAndDefaultConstantBinding") else { return 0 };
+    let cells = CameraCells::from_image(image);
+    let outcome = unsafe { reset_camera_and_default_constant_binding(&cells, tls) };
+    let publication = CameraPublication { frame_dirty: true, k: outcome.bind_zero_k.then_some(KBlock::Zero) };
+    publish_from_cut(image, publication, "ResetCameraAndDefaultConstantBinding");
+    0
+}
+
+/// Entry cut at 0196D630: `rdi` = camera, `rsi` = image (thunk). Returns to the caller.
+///
+/// # Safety
+/// As [`skylinevice_switch_retail_legacy_command_range`]; `camera` is the caller's camera object.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_update_camera_constant_binding(camera: usize, image: usize) -> u64 {
+    if camera == 0 {
+        note("update-null-camera", || "UpdateCameraConstantBinding with a null camera (stock would fault); nothing done".into());
+        return 0;
+    }
+    let cells = CameraCells::from_image(image);
+    match unsafe { update_camera_constant_binding(&cells, camera) } {
+        Ok(KBlock::Unchanged) => {}
+        Ok(block) => publish_from_cut(image, CameraPublication { frame_dirty: false, k: Some(block) }, "UpdateCameraConstantBinding"),
+        Err(error) => note("update-k-error", || format!("UpdateCameraConstantBinding: K vectors not computed ({error:#}); mirror written")),
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TLS_AT: usize = 0x1000;
+    const FBZ: usize = 0x1100;
+    const MASKS: usize = 0x1400;
+    const CONSTANT: usize = 0x1440;
+    const COUNT: usize = 0x1444;
+    const SEMANTIC: usize = 0x1448;
+    const WEAK: usize = 0x1450;
+    const CAMERA: usize = 0x1800;
+    const BLOCK: usize = 0x2000;
+
+    struct Rig {
+        mem: Vec<u64>,
+        cells: CameraCells,
+        tls: usize,
+    }
+
+    impl Rig {
+        fn new(tid: u8, sel: u8) -> Self {
+            let mem = vec![0u64; BLOCK / 8];
+            let base = mem.as_ptr() as usize;
+            let mut rig = Self {
+                cells: CameraCells {
+                    frame_bit_zero: base + FBZ,
+                    dirty_masks: base + MASKS,
+                    mask_constant: base + CONSTANT,
+                    vector_count: base + COUNT,
+                    semantic_id: base + SEMANTIC,
+                    weak: std::array::from_fn(|i| base + WEAK + 8 * i),
+                },
+                tls: base + TLS_AT,
+                mem,
+            };
+            rig.put(TLS_AT - TLS_THREAD_INDEX, tid);
+            rig.put(TLS_AT - TLS_FRAME_SELECT, sel);
+            rig.put(CONSTANT, 1u32);
+            rig.put(COUNT, 1u32);
+            rig.put(SEMANTIC, 0x46Du16);
+            rig
+        }
+        fn base(&self) -> usize {
+            self.mem.as_ptr() as usize
+        }
+        fn put<T: Copy>(&mut self, off: usize, v: T) {
+            unsafe { wr(self.base() + off, v) }
+        }
+        fn get<T: Copy>(&self, off: usize) -> T {
+            unsafe { rd(self.base() + off) }
+        }
+        fn masks(&self) -> [u32; 15] {
+            std::array::from_fn(|i| self.get(MASKS + 4 * i))
+        }
+        fn fbz(&self, index: usize) -> f32 {
+            self.get(FBZ + 0x80 * index)
+        }
+        fn set_camera(&mut self) {
+            let camera = self.base() + CAMERA;
+            self.put(TLS_AT - TLS_ACTIVE_CAMERA, camera);
+        }
+        fn reset(&self) -> ResetOutcome {
+            unsafe { reset_camera_and_default_constant_binding(&self.cells, self.tls) }
+        }
+    }
+
+    #[test]
+    fn even_selector_ors_every_mask_and_sets_five_floats() {
+        let mut rig = Rig::new(2, 0);
+        rig.put(MASKS + 4 * 3, 0x10u32);
+        rig.put(MASKS + 4 * 13, 0x8000_0000u32);
+        let outcome = rig.reset();
+        assert_eq!(outcome, ResetOutcome::default(), "no camera: the tail returns");
+        let masks = rig.masks();
+        assert_eq!(masks[3], 0x11);
+        assert_eq!(masks[13], 0x8000_0001);
+        assert!(masks.iter().all(|m| m & 1 == 1), "{masks:x?}");
+        for k in 0..5 {
+            assert_eq!(rig.fbz(k), 1.0);
+        }
+        assert_eq!(rig.fbz(5), 0.0);
+    }
+
+    #[test]
+    fn mask_constant_is_read_from_the_title() {
+        let mut rig = Rig::new(0, 2);
+        rig.put(CONSTANT, 0x30u32);
+        rig.reset();
+        let masks = rig.masks();
+        assert!(masks[..12].iter().all(|&m| m == 0x30), "{masks:x?}");
+        assert_eq!(masks[12..], [1, 1, 1]);
+        // Odd branch not taken (sel 2 is even): five floats.
+        assert_eq!(rig.fbz(4), 1.0);
+    }
+
+    #[test]
+    fn selector_one_marks_only_the_thread_row() {
+        let rig = Rig::new(2, 1);
+        rig.reset();
+        let masks = rig.masks();
+        let mut want = [0u32; 15];
+        for row in [0, 5, 10] {
+            want[row + 3] = 1;
+        }
+        assert_eq!(masks, want);
+        assert_eq!(rig.fbz(3), 1.0);
+        assert_eq!(rig.fbz(0), 0.0);
+    }
+
+    #[test]
+    fn odd_selector_other_than_one_ors_all_and_sets_one_float() {
+        let rig = Rig::new(1, 3);
+        rig.reset();
+        assert!(rig.masks().iter().all(|m| *m == 1));
+        assert_eq!(rig.fbz(4), 1.0);
+        assert_eq!(rig.fbz(0), 0.0);
+    }
+
+    #[test]
+    fn float_already_one_skips_to_the_camera_tail() {
+        let mut rig = Rig::new(1, 1);
+        rig.put(FBZ + 0x80 * 2, 1.0f32);
+        rig.set_camera();
+        rig.put(CAMERA + camera::MASK_ENABLED, 5u32);
+        let outcome = rig.reset();
+        assert_eq!(rig.masks(), [0; 15]);
+        assert_eq!(outcome.camera, rig.base() + CAMERA);
+        assert!(outcome.bind_zero_k);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_ENABLED), 0);
+    }
+
+    #[test]
+    fn frame_float_setter_at_offset_c_matches_the_reset_rows() {
+        // 0260E610 (offset 0xC), even selector: every mask, five rows at +0xC; row +0 untouched.
+        let rig = Rig::new(2, 0);
+        assert!(unsafe { set_frame_context_float(&rig.cells, rig.tls, 0xC, 0.5, "0260E610") });
+        assert!(rig.masks().iter().all(|m| m & 1 == 1));
+        for k in 0..5 {
+            assert_eq!(rig.get::<f32>(FBZ + 0x80 * k + 0xC), 0.5);
+            assert_eq!(rig.fbz(k), 0.0);
+        }
+        // Selector one: the thread row only; the same value again is an ordered equal (no store).
+        let rig = Rig::new(2, 1);
+        assert!(unsafe { set_frame_context_float(&rig.cells, rig.tls, 0xC, 0.5, "0260E610") });
+        let masks = rig.masks();
+        assert!(!unsafe { set_frame_context_float(&rig.cells, rig.tls, 0xC, 0.5, "0260E610") });
+        assert_eq!(rig.masks(), masks);
+        assert_eq!(rig.get::<f32>(FBZ + 0x80 * 3 + 0xC), 0.5);
+    }
+
+    #[test]
+    fn nan_float_is_unordered_and_does_not_skip() {
+        let mut rig = Rig::new(0, 1);
+        rig.put(FBZ + 0x80, f32::NAN);
+        rig.reset();
+        assert_eq!(rig.fbz(1), 1.0);
+    }
+
+    #[test]
+    fn camera_tail_zeroes_planes_and_marks_them_dirty() {
+        let mut rig = Rig::new(0, 1);
+        rig.set_camera();
+        rig.put(COUNT, 3u32);
+        for i in 0..4 {
+            rig.put(CAMERA + camera::PLANES + 16 * i, [0xABu8; 16]);
+        }
+        rig.put(CAMERA + camera::MASK_LAST, 7u32);
+        rig.put(CAMERA + camera::MASK_DIRTY, 0x100u32);
+        rig.put(CAMERA + camera::MASK_ENABLED, 7u32);
+        rig.put(CAMERA + camera::AXIS, 0x5Au8);
+        rig.put(SEMANTIC, 0u16);
+        let outcome = rig.reset();
+        assert!(!outcome.bind_zero_k, "semantic id 0: no zero-record bind");
+        for i in 0..3 {
+            assert_eq!(rig.get::<[u8; 16]>(CAMERA + camera::PLANES + 16 * i), [0; 16]);
+        }
+        assert_eq!(rig.get::<[u8; 16]>(CAMERA + camera::PLANES + 48), [0xAB; 16], "only N planes");
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_LAST), 0);
+        // The qword store zeroes the dirty word before the loop sets one bit per vector.
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_DIRTY), 0b111);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_ENABLED), 0);
+        assert_eq!(rig.get::<u8>(CAMERA + camera::AXIS), 0x5A);
+    }
+
+    fn identity(rig: &mut Rig) {
+        for r in 0..4 {
+            for c in 0..4 {
+                let v = if r == c { 1.0f32 } else { 0.0 };
+                rig.put(CAMERA + camera::K_A + 16 * r + 4 * c, v);
+                rig.put(CAMERA + camera::K_B + 16 * r + 4 * c, v);
+            }
+        }
+    }
+
+    fn update(rig: &Rig) -> Result<KBlock> {
+        unsafe { update_camera_constant_binding(&rig.cells, rig.base() + CAMERA) }
+    }
+
+    #[test]
+    fn update_with_zero_mask_binds_the_zero_record_and_mirrors() {
+        let mut rig = Rig::new(0, 0);
+        rig.put(CAMERA + camera::MASK_LAST, 9u32);
+        rig.put(CAMERA + camera::MASK_DIRTY, 3u32);
+        assert_eq!(update(&rig).unwrap(), KBlock::Zero);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_LAST), 0);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_DIRTY), 0);
+        rig.put(SEMANTIC, 0u16);
+        assert_eq!(update(&rig).unwrap(), KBlock::Unchanged, "no semantic id: nothing bound");
+    }
+
+    #[test]
+    fn update_publishes_needed_vectors_and_mirrors() {
+        let mut rig = Rig::new(0, 0);
+        identity(&mut rig);
+        rig.put(CAMERA + camera::PLANES, [1.0f32, 2.0, 3.0, 4.0]);
+        rig.put(CAMERA + camera::MASK_ENABLED, 1u32);
+        rig.put(CAMERA + camera::MASK_DIRTY, 1u32);
+        rig.put(CAMERA + camera::MASK_LAST, 1u32);
+        let KBlock::Publish(bytes) = update(&rig).unwrap() else { panic!("publish expected") };
+        let v: [f32; 4] = std::array::from_fn(|i| f32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap()));
+        assert_eq!(v, [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_LAST), 1);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_DIRTY), 0);
+        // Same state again: nothing needed.
+        assert_eq!(update(&rig).unwrap(), KBlock::Unchanged);
+    }
+
+    #[test]
+    fn update_with_zero_vector_count_only_mirrors() {
+        let mut rig = Rig::new(0, 0);
+        rig.put(COUNT, 0u32);
+        rig.put(CAMERA + camera::MASK_ENABLED, 1u32);
+        rig.put(CAMERA + camera::MASK_DIRTY, 1u32);
+        assert_eq!(update(&rig).unwrap(), KBlock::Unchanged);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_LAST), 1);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_DIRTY), 0);
+    }
+
+    #[test]
+    fn singular_k_transform_still_writes_the_mirror() {
+        let mut rig = Rig::new(0, 0);
+        rig.put(CAMERA + camera::MASK_ENABLED, 1u32);
+        rig.put(CAMERA + camera::MASK_DIRTY, 1u32);
+        assert!(update(&rig).is_err(), "zero matrices are singular");
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_LAST), 1);
+        assert_eq!(rig.get::<u32>(CAMERA + camera::MASK_DIRTY), 0);
+    }
+
+    #[test]
+    fn range_switch_outside_a_job_is_a_no_op_and_inside_is_queued() {
+        assert_eq!(switch_retail_legacy_command_range(12), RangeSwitch::NoRecorder);
+        assert_eq!(switch_retail_legacy_command_range(0x1_0000), RangeSwitch::OutOfRange(0x1_0000));
+        let gates = sv_frame::frame_graph::EngineGlobals::default();
+        let mut ranges = sv_frame::frame_graph::RangeRecorder::<u32>::new();
+        let job = sv_frame::frame_graph::JobRef { fn_va: 0x0131_7B80, job_type: 45, argument: 0, flags: 1, serial: 0 };
+        {
+            let mut ctx = sv_frame::frame_graph::JobCtx::new(job, sv_frame::frame_graph::JobKey { seq: 0, job_type: 45 }, &gates, &mut ranges);
+            assert_eq!(switch_retail_legacy_command_range(12), RangeSwitch::JobSelect(12));
+            ctx.end_job();
+        }
+        assert_eq!(ranges.touched().collect::<Vec<_>>(), [12]);
+    }
+
+    #[test]
+    fn exports_leave_rax_zero_and_skip_a_null_camera() {
+        assert_eq!(unsafe { skylinevice_switch_retail_legacy_command_range(0, 12, 0) }, 0);
+        assert_eq!(unsafe { skylinevice_update_camera_constant_binding(0, 0) }, 0);
+    }
+}

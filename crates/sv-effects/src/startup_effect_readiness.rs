@@ -416,9 +416,17 @@ fn decode_program(
 
 /// Reflect an extracted sgaProg header, using the same validation as mounted readiness.
 /// Returned byte ranges are relative to the header slice.
-pub fn reflect_stage_header(id: StageId, header: &[u8]) -> Result<(u8, Reflection), ReadinessError> {
-    let binary_type = *header.get(0x5a).ok_or_else(|| invalid(0, "short shader header"))?;
-    Ok((binary_type, reflect_program_header(header, 0, id, binary_type, false)?))
+pub fn reflect_stage_header(
+    id: StageId,
+    header: &[u8],
+) -> Result<(u8, Reflection), ReadinessError> {
+    let binary_type = *header
+        .get(0x5a)
+        .ok_or_else(|| invalid(0, "short shader header"))?;
+    Ok((
+        binary_type,
+        reflect_program_header(header, 0, id, binary_type, false)?,
+    ))
 }
 
 /// Same validation as [`reflect_stage_header`], additionally admitting shader target 15 (PS5 Pro "Trinity", the
@@ -426,13 +434,25 @@ pub fn reflect_stage_header(id: StageId, header: &[u8]) -> Result<(u8, Reflectio
 /// table/user-data/register layout check is unchanged, so a Trinity header with any other layout difference
 /// is still refused with its exact field. The mounted-readiness path (`decode_program`) keeps admitting target 14
 /// only until the host wires Trinity stage selection.
-pub fn reflect_stage_header_admitting_trinity(id: StageId, header: &[u8]) -> Result<(u8, Reflection), ReadinessError> {
-    let binary_type = *header.get(0x5a).ok_or_else(|| invalid(0, "short shader header"))?;
-    Ok((binary_type, reflect_program_header(header, 0, id, binary_type, true)?))
+pub fn reflect_stage_header_admitting_trinity(
+    id: StageId,
+    header: &[u8],
+) -> Result<(u8, Reflection), ReadinessError> {
+    let binary_type = *header
+        .get(0x5a)
+        .ok_or_else(|| invalid(0, "short shader header"))?;
+    Ok((
+        binary_type,
+        reflect_program_header(header, 0, id, binary_type, true)?,
+    ))
 }
 
 fn reflect_program_header(
-    h: &[u8], start: usize, id: StageId, binary_type: u8, admit_trinity: bool,
+    h: &[u8],
+    start: usize,
+    id: StageId,
+    binary_type: u8,
+    admit_trinity: bool,
 ) -> Result<Reflection, ReadinessError> {
     if h.len() < 0x60 {
         return Err(invalid(start, "short shader header"));
@@ -656,6 +676,63 @@ fn effect_side_records(
     Ok(records)
 }
 
+/// Original ELF 0851F632..0851F644 computes in DL, then uses signed JG.
+/// This is deliberately not a two-ASCII-digit test. Until native name rewriting
+/// is owned, reject exactly the stock rewrite branch, including non-digit suffixes.
+fn requires_technique_name_rewrite(name: &[u8]) -> bool {
+    let n = name.len();
+    n >= 6
+        && &name[n - 5..n - 2] == b"_sm"
+        && (name[n - 2]
+            .wrapping_mul(10)
+            .wrapping_add(name[n - 1])
+            .wrapping_sub(16) as i8)
+            <= 66
+}
+
+#[cfg(test)]
+mod technique_name_rewrite_tests {
+    use super::requires_technique_name_rewrite as rewrites;
+
+    #[test]
+    fn original_signed_byte_branch_is_not_digit_validation() {
+        for name in [
+            b"draw_sm00".as_slice(),
+            b"draw_sm66",
+            b"draw_smab",
+            b"draw_smal",
+            b"draw_smzz",
+        ] {
+            assert!(rewrites(name), "{:?}", name);
+        }
+        for name in [
+            b"draw_sm67".as_slice(),
+            b"draw_sm99",
+            b"draw_SM00",
+            b"_sm00",
+            b"draw",
+        ] {
+            assert!(!rewrites(name), "{:?}", name);
+        }
+        // Wrapping DL >=128 is a negative signed byte and must take the rewrite.
+        assert!(rewrites(b"draw_sm0/"));
+    }
+
+    #[test]
+    fn suffix_all_byte_pairs_match_original_dl_and_signed_compare() {
+        let mut name = *b"x_sm00";
+        for a in 0u16..=255 {
+            for b in 0u16..=255 {
+                name[4] = a as u8;
+                name[5] = b as u8;
+                let low_byte = ((10 * a + b).wrapping_sub(16) & 255) as u8;
+                let expected = low_byte <= 66 || low_byte >= 128;
+                assert_eq!(rewrites(&name), expected, "suffix {a:02x}/{b:02x}");
+            }
+        }
+    }
+}
+
 fn decode_effect(
     catalog: &EffectCatalog,
     effect: &Effect,
@@ -798,10 +875,7 @@ fn decode_effect(
             .and_then(|suffix| suffix.split(|&byte| byte == 0).next())
             .filter(|name| !name.is_empty() && name.is_ascii() && name[0] != b'"')
             .ok_or_else(|| invalid(offset, "invalid technique name"))?;
-        if name.len() > 5
-            && name[name.len() - 5..].starts_with(b"_sm")
-            && name[name.len() - 2..].iter().all(u8::is_ascii_digit)
-        {
+        if requires_technique_name_rewrite(name) {
             return Err(invalid(
                 offset,
                 "unsupported shader-model technique name rewrite",

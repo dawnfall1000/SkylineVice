@@ -1,0 +1,120 @@
+{
+  "task": "t_0847744c",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "checkpoint": "7e19b9fd407f8db28ba97acb4c6ac3ffa75d558a",
+  "gpu_checkpoint": "52b9303656eb5e574832fc35eb213b86e7c16d47",
+  "deliverable": "finished static source closure and exact adapter brief; not runtime implementation",
+  "source_fact_complete": true,
+  "audit": {
+    "static_source_audit": "pass",
+    "stages": 18,
+    "fetches": 44,
+    "samples": 528,
+    "edit_sites": 162,
+    "indexed_numeric_reads": 238,
+    "elf_regions": 13,
+    "content_stage": 280,
+    "content_stores": 8,
+    "direct_path": "USER[2]+0x10100",
+    "lowering_executed": false,
+    "tests_executed": false,
+    "gpu_executed": false,
+    "title_executed": false
+  },
+  "table_rows": {
+    "semantic-routes.tsv": 27948,
+    "admission.tsv": 22,
+    "names-queue.tsv": 12,
+    "reveal-indices.tsv": 44,
+    "reveal-resource-owners.tsv": 3
+  },
+  "semantic_role_annotations": {
+    "BC56297B_rows": 316,
+    "BC56297B_unique_declaring_stages": 165,
+    "declaration_not_liveness": true
+  },
+  "source_join": {
+    "field": "BC56297B+218",
+    "original_refresh_store": "036A611F",
+    "original_upload_call": "036A6712",
+    "engine_primary_cell": "0C042D08",
+    "native_owner": "SCENE_TARGETS[13]",
+    "sampled": "target.targets()[0].primary()",
+    "storage_alias_cell": "0BF1A430",
+    "independent_plus21C_cell": "0BF1A438",
+    "native_format": "R32_SFLOAT",
+    "constructor_bytes": "unwritten stack, not zero identity",
+    "refresh_bytes": "initialized; +218 zeroed036A52F9 then computed036A611F before upload",
+    "image_content_producer": "CS280, ComputeClassificationTechnique5, CEB1404A USER2+130,E28,8storePCs",
+    "native_inline_original_refresh_runs": false,
+    "native_selection": "typed real owner13 snapshot, NOT original constant-upload receipt"
+  },
+  "implementation_recipe": {
+    "brief": "reveal-native-index.md",
+    "exact_edits": "reveal-index-census.json stages[].proposed_edits",
+    "direct_path": "USER[2]+0x10100",
+    "CS124_independent": true,
+    "branches_samples_numeric_unchanged": true,
+    "new_runtime_array_required": false,
+    "original_shared_CB_unchanged": true
+  },
+  "independent_review": {
+    "family": "Reviewer-Claude",
+    "review": "reveal-review.md",
+    "removed_definitions_liveness_checked": 132,
+    "reported_issues_corrected": true,
+    "second_full_post_correction_review": false
+  },
+  "execution": {
+    "tests_run": false,
+    "GPU_or_window": false,
+    "title_boot": false,
+    "build_or_compile": false,
+    "shader_lowering": false,
+    "canonical_IDA_mutated": false,
+    "main_tree_written": false,
+    "wk_r57_used": false,
+    "runtime_transform_installed": false,
+    "full_native_reveal_admitted": false
+  },
+  "followup": {
+    "created_task": "t_473028bf",
+    "purpose": "implement diagnosed existing scene13 typed source lease/logical-unpublication seam",
+    "edges": [
+      "t_0847744c -> t_473028bf",
+      "t_473028bf -> t_4528b905"
+    ],
+    "human_input_required": false,
+    "shadow_worker": "checked18-stage direct transform,reflection and fixtures"
+  },
+  "verification_commands": {
+    "static_source_audit": [
+      "C:\\Users\\n1ght\\AppData\\Local\\hermes\\installs\\bf00225d1a688431\\environments\\03476a1e0f234132afd1a1a20b33fdda\\venv\\Scripts\\python.exe",
+      "crates\\skylinevice-arena-host\\src\\post\\native_lighting\\contracts\\audit_reveal_indices.py",
+      "--stages",
+      "D:/SkylineVice/.worktrees/t_4864aa68/target/selected-joins/fresh",
+      "--elf",
+      "D:/SkylineVice/_decomp/ps5-retail/eboot.elf"
+    ],
+    "worker_compile_only": [
+      "cargo check -p skylinevice-arena-host --lib --tests",
+      "cargo test -p skylinevice-arena-host --lib --no-run"
+    ],
+    "parent_execution": "reveal-native-index.md proposed fixture names; add to existing exact-run manifest/runner"
+  },
+  "file_sha256_scope": "committed Git blob bytes (canonical line endings); receipt itself excluded",
+  "file_sha256": {
+    "README.md": "e1376dfd8a659e1146e505e91ddbb60f9259e26797df1bcc29f87f7987000054",
+    "admission.tsv": "9227f95b25a5c551868b0dea3474157fe88cf8946f80eabc8e91e6b05b7bff68",
+    "names-queue.tsv": "276a15d307d93075bc8c44535d51d0be542d52d7ccb92bc933339cdf598d7f6c",
+    "semantic-routes.tsv": "7ee0dfe911938a46be74ba34d4dfb2dbdbcb30858eaca5440e63ad566ede306e",
+    "shadow.md": "a24bae76e1c0b706a12e68c955e2d49c3498cdc0cecc771a042ec626acc45aff",
+    "audit_reveal_indices.py": "740324aad43a2ec16b56f69fcdd31710ceeab6ba8b67e6a47986c5d1fa46cf5a",
+    "reveal-index-census.json": "e56177f5729a21c8c86093115ecc2326e3870e62c6581b3eb080c92849dac016",
+    "reveal-indices.tsv": "c46322f41285ff86e885d508d4eca4e24d6bec02b33b9794e511366e2a748add",
+    "reveal-native-index.md": "200fc1075a977a0f3314d1797a0b659b38d069faae2a4a40354e85e3d7a680ab",
+    "reveal-resource-owners.tsv": "483f3b2299f610df9cc1d72ad7d33ef379c73d4ee9425e3e46f1d54b0f4bce86",
+    "reveal-source-evidence.json": "f3e90d757d02e93a7d49ef36035e578bf4e1bd603b7b80f78b34f01822d2e9bd",
+    "reveal-review.md": "29bc5b31029e98e6e04506726c675bddf7545ab98d07061c0424d7b35d3ac018"
+  }
+}

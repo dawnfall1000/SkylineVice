@@ -1,12 +1,15 @@
 use anyhow::{Context, Result};
 use ash::{Device, vk};
 
+use crate::vk_memory::{self, MemoryAllocation};
+
+/// A buffer bound to a range of the device's shared sub-allocator
+/// (`vk_memory`). Host-visible buffers use the block's persistent mapping.
 pub struct OwnedBuffer {
     device: Device,
     buffer: vk::Buffer,
-    memory: vk::DeviceMemory,
-    coherent: bool,
-    persistently_mapped: bool,
+    // Dropped after `buffer` is destroyed (see `Drop`): returns the range.
+    allocation: Option<MemoryAllocation>,
     size: vk::DeviceSize,
 }
 
@@ -48,45 +51,45 @@ impl OwnedBuffer {
             let mut resource = Self {
                 device: device.clone(),
                 buffer,
-                memory: vk::DeviceMemory::null(),
-                coherent: false,
-                persistently_mapped: false,
+                allocation: None,
                 size,
             };
-            let requirements = device.get_buffer_memory_requirements(buffer);
-            anyhow::ensure!(
-                requirements.size <= max_allocation,
-                "renderer buffer requires {:#x} bytes, above allocation limit {max_allocation:#x}",
-                requirements.size
+            resource.allocation = Some(
+                vk_memory::allocate_buffer(device, memory, buffer, |requirements| {
+                    anyhow::ensure!(
+                        requirements.size <= max_allocation,
+                        "renderer buffer requires {:#x} bytes, above allocation limit {max_allocation:#x}",
+                        requirements.size
+                    );
+                    memory_type(memory, *requirements, flags).map(|(index, _)| index)
+                })
+                .context("allocate renderer buffer memory")?,
             );
-            let (index, properties) = memory_type(memory, requirements, flags)?;
-            resource.coherent = properties.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().buffer(buffer);
-            resource.memory = device
-                .allocate_memory(
-                    &vk::MemoryAllocateInfo::default()
-                        .allocation_size(requirements.size)
-                        .memory_type_index(index)
-                        .push_next(&mut dedicated),
-                    None,
-                )
-                .context("allocate renderer buffer memory")?;
-            device
-                .bind_buffer_memory(buffer, resource.memory, 0)
-                .context("bind renderer buffer memory")?;
             Ok(resource)
         }
     }
 
-    /// # Safety
-    /// The buffer must be unmapped and have no in-flight device reads or writes.
-    pub unsafe fn zero(&mut self) -> Result<()> {
-        let len = usize::try_from(self.size).context("renderer buffer is too large to zero")?;
-        unsafe { self.initialize(|mapped| std::ptr::write_bytes(mapped, 0, len)) }
+    fn allocation(&self) -> &MemoryAllocation {
+        self.allocation
+            .as_ref()
+            .expect("renderer buffer memory is bound at creation")
+    }
+
+    fn mapped(&self) -> Result<*mut u8> {
+        self.allocation()
+            .mapped()
+            .context("renderer buffer is not host visible")
     }
 
     /// # Safety
-    /// The buffer must be unmapped and have no in-flight device reads or writes.
+    /// The buffer must have no in-flight device reads or writes.
+    pub unsafe fn zero(&mut self) -> Result<()> {
+        let len = usize::try_from(self.size).context("renderer buffer is too large to zero")?;
+        unsafe { self.initialize(len, |mapped| std::ptr::write_bytes(mapped, 0, len)) }
+    }
+
+    /// # Safety
+    /// The buffer must have no in-flight device reads or writes.
     pub unsafe fn write_full(&mut self, bytes: &[u8]) -> Result<()> {
         anyhow::ensure!(
             bytes.len() as u64 == self.size,
@@ -96,7 +99,7 @@ impl OwnedBuffer {
     }
 
     /// # Safety
-    /// The buffer must be unmapped and have no in-flight device reads or writes.
+    /// The buffer must have no in-flight device reads or writes.
     pub unsafe fn write_prefix(&mut self, bytes: &[u8]) -> Result<()> {
         anyhow::ensure!(
             bytes.len() as u64 <= self.size,
@@ -106,30 +109,17 @@ impl OwnedBuffer {
             return Ok(());
         }
         unsafe {
-            self.initialize(|mapped| {
+            self.initialize(bytes.len(), |mapped| {
                 std::ptr::copy_nonoverlapping(bytes.as_ptr(), mapped, bytes.len())
             })
         }
     }
 
-    unsafe fn initialize(&mut self, write: impl FnOnce(*mut u8)) -> Result<()> {
-        unsafe {
-            let mapped = self
-                .device
-                .map_memory(self.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
-                .context("map renderer buffer for initialization")?;
-            write(mapped.cast());
-            let result = if self.coherent {
-                Ok(())
-            } else {
-                self.device
-                    .flush_mapped_memory_ranges(&[vk::MappedMemoryRange::default()
-                        .memory(self.memory)
-                        .size(vk::WHOLE_SIZE)])
-            };
-            self.device.unmap_memory(self.memory);
-            result.context("flush renderer buffer initialization")
-        }
+    unsafe fn initialize(&mut self, len: usize, write: impl FnOnce(*mut u8)) -> Result<()> {
+        let mapped = self.mapped().context("map renderer buffer for initialization")?;
+        write(mapped);
+        unsafe { self.allocation().flush(&self.device, 0, len as u64) }
+            .context("flush renderer buffer initialization")
     }
 
     pub fn handle(&self) -> vk::Buffer {
@@ -137,62 +127,40 @@ impl OwnedBuffer {
     }
 
     /// # Safety
-    /// This host-visible buffer must be unmapped and its GPU writes visible.
+    /// This host-visible buffer's GPU writes must be visible.
     #[cfg(any(test, feature = "test-support"))]
     pub unsafe fn readback_matches(&self, expected: &[u8]) -> Result<bool> {
         anyhow::ensure!(
             expected.len() as u64 == self.size,
             "incorrect readback size"
         );
+        let mapped = self.mapped()?;
         unsafe {
-            let mapped = self.device.map_memory(
-                self.memory,
-                0,
-                vk::WHOLE_SIZE,
-                vk::MemoryMapFlags::empty(),
-            )?;
-            let result = (|| {
-                if !self.coherent {
-                    self.device.invalidate_mapped_memory_ranges(&[
-                        vk::MappedMemoryRange::default()
-                            .memory(self.memory)
-                            .size(vk::WHOLE_SIZE),
-                    ])?;
-                }
-                Ok(std::slice::from_raw_parts(mapped.cast::<u8>(), expected.len()) == expected)
-            })();
-            self.device.unmap_memory(self.memory);
-            result
+            self.allocation()
+                .invalidate(&self.device, 0, expected.len() as u64)?;
+            Ok(std::slice::from_raw_parts(mapped, expected.len()) == expected)
         }
     }
 
     /// The caller must order all host and device accesses and keep the owner
-    /// alive until the last use of the mapping.
+    /// alive until the last use of the mapping. The pointer is the persistent
+    /// block mapping at this buffer's offset.
     pub unsafe fn map_coherent(&mut self) -> Result<*mut u8> {
-        anyhow::ensure!(self.coherent, "renderer buffer is not host coherent");
         anyhow::ensure!(
-            !self.persistently_mapped,
-            "renderer buffer is already mapped"
+            self.allocation().is_coherent(),
+            "renderer buffer is not host coherent"
         );
-        let pointer = unsafe {
-            self.device
-                .map_memory(self.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
-        }
-        .context("persistently map renderer buffer")?;
-        self.persistently_mapped = true;
-        Ok(pointer.cast())
+        self.mapped().context("persistently map renderer buffer")
     }
 }
 
 impl Drop for OwnedBuffer {
     fn drop(&mut self) {
         unsafe {
-            if self.persistently_mapped {
-                self.device.unmap_memory(self.memory);
-            }
             self.device.destroy_buffer(self.buffer, None);
-            self.device.free_memory(self.memory, None);
         }
+        // The range returns to its block once the buffer is gone.
+        drop(self.allocation.take());
     }
 }
 

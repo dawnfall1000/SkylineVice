@@ -425,7 +425,32 @@ impl ViewOwner {
         plan: Plan,
         backing: &[u8],
     ) -> Result<Descriptor> {
-        ensure!(!self.views.contains_key(&aux), "auxiliary view already has a native alias");
+        if let Some(old) = self.views.get(&aux) {
+            // An address hosts one live engine view: a bind on a bound address means the title
+            // re-created the view there (its previous object was released on a path that does not
+            // reach the 002F272C retire cut). The old alias is retired as that cut would do.
+            let (old_gen, old_obj, old_layout, old_leases) = (old.generation, old.obj, old.plan.layout, old.leases);
+            ensure!(
+                old_leases == 0,
+                "auxiliary view {aux:#x} re-created while a recorder holds its alias (gen {old_gen} obj {old_obj:#x})"
+            );
+            sv_core::startup_guard_log::observe_once("misc alias re-created", aux as u64, || {
+                format!(
+                    "auxiliary view {aux:#x} re-created without a retire (old gen {old_gen} obj {old_obj:#x} {old_layout:?}; \
+                     new obj {obj_addr:#x} {:?} count {} stride {} kind {:#x}): old alias retired",
+                    plan.layout, obj.count, obj.stride, obj.kind_word
+                )
+            });
+            unsafe { self.retire(Some(gpu), aux) }?;
+            // A surviving root (count/stride shell or other aliases) holds the old object's bytes.
+            if !plan.unbacked && !backing.is_empty() {
+                if let Some(root) = self.roots.get_mut(&obj_addr) {
+                    if let Some(buffer) = Arc::get_mut(&mut root.buffer) {
+                        unsafe { buffer.write_prefix(backing) }?;
+                    }
+                }
+            }
+        }
         let format = match plan.layout {
             Layout::Typed { code, .. } => {
                 Some(engine_format_to_vk(code).with_context(|| format!("unverified buffer-view format {code:#x}"))?)
@@ -1606,16 +1631,19 @@ mod tests {
         let texel = unsafe { owner.typed_buffer_view(&gpu, 0x1000) }.unwrap();
         assert!(texel.is_some());
         assert_eq!(unsafe { owner.typed_buffer_view(&gpu, 0x1000) }.unwrap(), texel);
-        // A duplicate alias is refused, a leased alias cannot retire.
-        assert!(unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.is_err());
+        // A bind on a bound address re-creates the alias (the old one is retired, new generation).
+        let again = unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.unwrap();
+        assert!(again.generation > desc.generation);
+        // A leased alias cannot retire, and cannot be re-created.
         owner.retain(0x1000).unwrap();
         assert!(unsafe { owner.retire(Some(&gpu), 0x1000) }.is_err());
+        assert!(unsafe { owner.bind(&gpu, 0x1000, 0x2000, &obj, plan, &bytes) }.is_err());
         owner.release(0x1000).unwrap();
         assert!(owner.release(0x1000).is_err());
         // Refresh keeps the same buffer and length.
         let changed: Vec<u8> = bytes.iter().map(|b| b ^ 0xFF).collect();
         unsafe { owner.refresh(0x2000, &changed) }.unwrap();
-        assert_eq!(d.read_back(desc.buffer.unwrap(), 0, 64), changed);
+        assert_eq!(d.read_back(again.buffer.unwrap(), 0, 64), changed);
         assert!(unsafe { owner.refresh(0x2000, &changed[..8]) }.is_err());
         // Alias retired before the root; unknown auxiliaries are not ours.
         assert!(!unsafe { owner.retire(Some(&gpu), 0xdead) }.unwrap());

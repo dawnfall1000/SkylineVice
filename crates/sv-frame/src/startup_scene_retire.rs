@@ -2,7 +2,6 @@
 use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_scene_registry::PACKED_SCENE;
 use crate::startup_scene_registry::SCENE_ATTACHMENTS;
-use crate::startup_scene_registry::SCENE_DEPTH_ALIASES;
 use crate::startup_scene_registry::SCENE_RW_MIPS;
 use crate::startup_scene_registry::SCENE_STORAGE;
 use crate::startup_scene_registry::SCENE_TARGETS;
@@ -12,7 +11,6 @@ use anyhow::{Context, Result, ensure};
 static FULL_R8: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneSecondR8UintWritableView"), sv_core::sym!("g_retailSceneSecondR8UintPrimary")]);
 static RW_MIPS: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneWritableFloatMipZero"), sv_core::sym!("g_retailSceneWritableFloatMipOne"), sv_core::sym!("g_retailSceneWritableFloatMipBacking")]);
 static BITFIELD: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneTailBufferCompanion"), sv_core::sym!("g_retailSceneTailBuffer")]);
-static DEPTH: std::sync::LazyLock<[usize; 4]> = std::sync::LazyLock::new(|| [sv_core::sym!("g_retailSceneReconstructionDepthSampledAlias"), sv_core::sym!("g_retailSceneReconstructionDepth11Alias"), sv_core::sym!("g_retailSceneReconstructionDepth10Alias"), sv_core::sym!("g_retailSceneReconstructionDepth01Alias")]);
 static DEPTH_ROOT: std::sync::LazyLock<[usize; 1]> = std::sync::LazyLock::new(|| [sv_core::sym!("TemporalReconstructionInputReference08")]);
 static HALF: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| [sv_core::sym!("ArenaAttachGlobal702"), sv_core::sym!("ArenaAttachGlobal703"), sv_core::sym!("ArenaAttachGlobal701")]);
 // Writable companion, then primary record (stock retire order at 064E6D05).
@@ -37,6 +35,35 @@ fn admitted<const N: usize>(actual: [usize; N], native: Option<[usize; N]>) -> R
     }
 }
 
+// Owner13: storage companion BF1A430 first, then sampled primary C042D08.
+static REVEAL_SOURCE: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("g_retailSceneFirstWritableFloatView"),
+    sv_core::sym!("g_retailSceneFirstWritableFloatBacking"),
+]);
+
+/// Shared logical-withdrawal primitive. No strong-count/fence guess: the caller
+/// drops only registry ownership; already encoded/submitted work retains its Arc.
+/// `clear` runs only after exact validation, and while the registry lock is held.
+fn unpublish_scene13<T>(
+    owner: &mut Option<T>,
+    actual: [usize; 2],
+    publication: impl FnOnce(&T) -> [usize; 3],
+    mut clear: impl FnMut(usize),
+) -> Result<Option<T>> {
+    let native = owner.as_ref().map(publication);
+    if let Some(native) = native {
+        ensure!(native[2] == 0, "scene13 unexpected extra alias");
+    }
+    if !admitted(actual, native.map(|p| [p[1], p[0]]))? {
+        return Ok(None);
+    }
+    // 713E is the previous depth root, 719E writable, 71AA sampled primary.
+    for cell in [DEPTH_ROOT[0], REVEAL_SOURCE[0], REVEAL_SOURCE[1]] {
+        clear(cell);
+    }
+    Ok(owner.take())
+}
+
 struct Cells(*mut u8);
 impl Cells {
     fn ptr(&self, elf: usize) -> *mut usize {
@@ -55,6 +82,22 @@ impl Cells {
 
 fn retire(cells: Cells, site: u32) -> Result<bool> {
     match site {
+        s if s == sv_core::sym!("SceneRetireCutsSite12") as u32 => {
+            // ELF064E7137..71B1. Validate before mutating any cell. The first
+            // skipped store (713E) is the PREVIOUS depth owner's BF1A428 clear:
+            // preserve it before this group's writable-then-primary withdrawal.
+            let mut owners = SCENE_TARGETS.lock().ok().context("scene target owners poisoned")?;
+            let retired = unpublish_scene13(
+                &mut owners[13], cells.read(*REVEAL_SOURCE), |o| o.publication,
+                |cell| cells.clear([cell]),
+            )?;
+            let native = retired.is_some();
+            // No Vulkan destruction under the registry lock. Outstanding leases
+            // keep old views/image alive without keeping them acquirable.
+            drop(owners);
+            drop(retired);
+            return Ok(native);
+        }
         s if s == sv_core::sym!("ReadRetailSceneFullSizeTailGroupForRetirement") as u32 || s == sv_core::sym!("SceneRetireCutsAnchor9") as u32 => {
             let mut owners = SCENE_TARGETS
                 .lock()
@@ -149,59 +192,28 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
             cells.clear(*BITFIELD);
             drop(owner.take());
         }
-        s if s == sv_core::sym!("SceneRetireCutsAnchor11") as u32 || s == sv_core::sym!("SceneRetireCutsAnchor7") as u32 => {
-            // Same lock order as skylinevice_create_startup_scene_depth_aliases.
+        s if s == sv_core::sym!("SceneRetireCutsAnchor11") as u32 => {
+            // r290: `[0BF1A428]` and its four alias cells hold stock texfamily records
+            // (01BCA250 / 01BCA490 over the scene depth backing). The stock span releases
+            // them (00C87990 backing reference, 003A4CA0 record free); the native scene
+            // attachment 5 is keyed by the root record and dropped here by that key.
+            let root = cells.read(*DEPTH_ROOT)[0];
             let mut owners = SCENE_ATTACHMENTS
                 .lock()
                 .ok()
                 .context("scene attachment owners poisoned")?;
-            let mut aliases = SCENE_DEPTH_ALIASES
-                .lock()
-                .ok()
-                .context("scene depth alias owner poisoned")?;
-            let owner = &mut owners[5];
-            let has_aliases = *aliases != [0; 4];
-            ensure!(
-                !has_aliases || owner.is_some(),
-                "depth aliases missing their native image"
-            );
-            if site == sv_core::sym!("SceneRetireCutsAnchor11") as u32 {
-                if !admitted(
-                    cells.read(*DEPTH_ROOT),
-                    owner
-                        .as_ref()
-                        .map(|o| [o.target.binding().title]),
-                )? {
-                    return Ok(false);
-                }
-                ensure!(
-                    admitted(cells.read(*DEPTH), has_aliases.then_some(*aliases))? == has_aliases,
-                    "depth alias ownership changed"
-                );
-                // The original root slot is cleared now, but aliases continue
-                // to retain its image until their own teardown later in the function.
-                cells.clear(*DEPTH_ROOT);
-                if !has_aliases {
-                    drop(owner.take());
-                }
-            } else {
-                ensure!(
-                    cells.read(*DEPTH_ROOT) == [0],
-                    "depth primary has not retired"
-                );
-                if !admitted(cells.read(*DEPTH), has_aliases.then_some(*aliases))? {
-                    ensure!(
-                        owner.is_none(),
-                        "native depth image still owned without aliases"
-                    );
-                    return Ok(false);
-                }
-                cells.clear(*DEPTH);
-                *aliases = [0; 4];
-                // SceneAttachment drops its four view objects before primary.
-                drop(owner.take());
+            let adopted = owners[5].as_ref().map(|owner| owner.target.binding().title);
+            match adopted {
+                Some(record) if record == root => drop(owners[5].take()),
+                Some(record) => sv_core::startup_guard_log::observe_once(
+                    "scene depth retire of an unadopted record", root as u64, || format!(
+                        "SkylineVice scene retire 064E70D1: [0BF1A428] = {root:#x}, native scene attachment 5 keyed by {record:#x}; stock releases the cell")),
+                None => {}
             }
+            return Ok(false);
         }
+        // r290: the alias group is stock records only; nothing native to release.
+        s if s == sv_core::sym!("SceneRetireCutsAnchor7") as u32 => return Ok(false),
         _ => anyhow::bail!("unknown scene-retirement ELF site {site:#x}"),
     }
     Ok(true)
@@ -212,8 +224,10 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
 ///
 /// # Safety
 /// `image` is the PE base and the pinned stock scene teardown owns these cells
-/// exclusively. No current renderer GPU path acquires these views/ranges; add
-/// renderer completion leases before enrolling a live consumer here.
+/// exclusively (startup/device quiescence excludes concurrent title stores).
+/// Scene13 recordings retain acquisition leases through actual GPU completion;
+/// logical withdrawal does not wait for them or claim completion. The device
+/// must outlive all such leases. Other retirement groups keep their old rules.
 pub unsafe fn retire_startup_scene_group(
     image: *mut u8,
     site: u32,
@@ -230,6 +244,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scene13_logical_unpublish_keeps_recording_lease_and_unrelated_owners() -> Result<()> {
+        use std::sync::Arc;
+        struct Model { publication: [usize; 3], keep: Arc<()> }
+        let old = Arc::new(());
+        let old_weak = Arc::downgrade(&old);
+        let recording = Arc::clone(&old);
+        let unrelated = Arc::new(());
+        let mut owners: [Option<Model>; 27] = std::array::from_fn(|_| None);
+        owners[12] = Some(Model { publication: [300, 400, 0], keep: unrelated.clone() });
+        owners[13] = Some(Model { publication: [100, 200, 0], keep: old });
+        let mut clear_order = Vec::new();
+        // Failed admission cannot mutate the previous depth or either source cell.
+        for actual in [[0, 0], [200, 0], [100, 200], [201, 100]] {
+            assert!(unpublish_scene13(&mut owners[13], actual, |o| o.publication,
+                |cell| clear_order.push(cell)).is_err());
+            assert!(owners[13].is_some());
+            assert!(clear_order.is_empty());
+        }
+        let retired = unpublish_scene13(&mut owners[13], [200, 100], |o| o.publication,
+            |cell| clear_order.push(cell))?;
+        assert_eq!(clear_order, [DEPTH_ROOT[0], REVEAL_SOURCE[0], REVEAL_SOURCE[1]]);
+        assert!(owners[13].is_none());
+        drop(retired);
+        assert!(old_weak.upgrade().is_some(), "recording retains logically retired owner");
+        assert_eq!(Arc::strong_count(&recording), 1);
+        // Address-recycling model: replacement is a NEW Arc despite identical cells.
+        let new = Arc::new(());
+        owners[13] = Some(Model { publication: [100, 200, 0], keep: new.clone() });
+        assert!(!Arc::ptr_eq(&recording, &owners[13].as_ref().unwrap().keep));
+        assert!(Arc::ptr_eq(&new, &owners[13].as_ref().unwrap().keep));
+        assert!(Arc::ptr_eq(&unrelated, &owners[12].as_ref().unwrap().keep));
+        drop(recording); // Represents real completion in the lifetime model, NOT a GPU receipt.
+        assert!(old_weak.upgrade().is_none());
+        owners[13] = None;
+        let mut touched = false;
+        assert!(unpublish_scene13(&mut owners[13], [0, 0], |o| o.publication,
+            |_| touched = true)?.is_none());
+        assert!(!touched, "cold replay owns the original depth clear");
+        assert!(unpublish_scene13(&mut owners[13], [200, 100], |o| o.publication,
+            |_| touched = true).is_err());
+        assert!(!touched);
+        Ok(())
+    }
+
+    #[test]
     fn scene_retire_rejects_mixed_stale_or_foreign_slots() {
         assert!(!admitted([0, 0], None).unwrap());
         assert!(admitted([5, 6], Some([5, 6])).unwrap());
@@ -240,13 +299,74 @@ mod tests {
         assert!(admitted([5, 0], Some([5, 0])).is_err());
     }
 
+    /// r290: the reconstruction depth cells hold stock engine records. Anchor11 drops the native
+    /// scene attachment 5 keyed by the record in `[0BF1A428]` and returns the stock branch (0);
+    /// a foreign record is logged and stock still runs; Anchor7 (aliases) is always stock.
+    /// GPU-free: the record attachment carries null handles and a unit lease.
+    #[test]
+    fn scene_depth_records_retire_through_stock() {
+        use crate::startup_scene_registry::PublishedSceneAttachment;
+        use ash::vk;
+        use sv_vkcore::startup_targets::{RecordSceneAttachment, SceneAttachment, StartupClear};
+        use sv_vkcore::vk_targets::AttachmentSpec;
+        let mut pe = vec![0u8; 0x0d71_0000];
+        let image = pe.as_mut_ptr();
+        let root = *DEPTH_ROOT;
+        let anchor11 = sv_core::sym!("SceneRetireCutsAnchor11") as u32;
+        let anchor7 = sv_core::sym!("SceneRetireCutsAnchor7") as u32;
+        let lease = std::sync::Arc::new(());
+        let adopt = |record: usize| {
+            let spec = AttachmentSpec {
+                extent: vk::Extent2D { width: 1280, height: 720 },
+                format: vk::Format::D32_SFLOAT_S8_UINT,
+                usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                samples: vk::SampleCountFlags::TYPE_1,
+                range: vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL)
+                    .level_count(1)
+                    .layer_count(1),
+                clear: StartupClear::Depth(0.0),
+            };
+            let target = SceneAttachment::from_record(RecordSceneAttachment {
+                record,
+                image: vk::Image::null(),
+                view: vk::ImageView::null(),
+                sample_view: vk::ImageView::null(),
+                spec,
+                keep: lease.clone(),
+            });
+            SCENE_ATTACHMENTS.lock().unwrap()[5] = Some(PublishedSceneAttachment::new(1, [0; 14], target));
+        };
+        let publish = |value: usize| unsafe { Cells(image).ptr(root[0]).write_unaligned(value) };
+        let bridge = |elf| unsafe { retire_startup_scene_group(image, elf) };
+
+        // Matching record: native state dropped by key, stock releases the engine record.
+        adopt(0x7000_1000);
+        publish(0x7000_1000);
+        assert_eq!(bridge(anchor11), 0);
+        assert!(SCENE_ATTACHMENTS.lock().unwrap()[5].is_none());
+        assert_eq!(std::sync::Arc::strong_count(&lease), 1);
+        // The cell is the stock span's to clear (064E713E), not the bridge's.
+        assert_eq!(Cells(image).read(*DEPTH_ROOT), [0x7000_1000]);
+        // Aliases: stock records, stock release.
+        assert_eq!(bridge(anchor7), 0);
+        // Foreign record: logged once, stock continues, the native owner is kept.
+        adopt(0x7000_2000);
+        publish(0x7000_3000);
+        assert_eq!(bridge(anchor11), 0);
+        assert!(SCENE_ATTACHMENTS.lock().unwrap()[5].is_some());
+        // Cold (no native owner, null cell): stock.
+        SCENE_ATTACHMENTS.lock().unwrap()[5] = None;
+        publish(0);
+        assert_eq!(bridge(anchor11), 0);
+        assert_eq!(bridge(anchor7), 0);
+    }
+
     #[test]
     fn scene_retire_rtx_5080() -> Result<()> {
         use sv_vkcore::startup_scene_mips::{SceneMipChain, SceneMipShape};
-        use crate::startup_scene_registry::{
-            PublishedSceneAttachment, PublishedSceneStorage, PublishedSceneTarget,
-        };
-        use sv_vkcore::startup_targets::{SceneAttachment, SceneTargetBatch, StartupClear, TitleAttachmentDesc};
+        use crate::startup_scene_registry::{PublishedSceneStorage, PublishedSceneTarget};
+        use sv_vkcore::startup_targets::{SceneTargetBatch, StartupClear, TitleAttachmentDesc};
         use sv_vkcore::vk_buffers::OwnedBuffer;
         use ash::vk;
         use std::{ffi::CStr, ptr, sync::Arc};
@@ -335,12 +455,9 @@ mod tests {
             ];
             let weak = Arc::downgrade(&batch);
             let lease = Arc::clone(&batch);
-            SCENE_TARGETS.lock().unwrap()[index] = Some(Box::new(PublishedSceneTarget {
-                output_generation: 1,
-                inputs: ([0; 14], 0, [0; 4], 0),
-                publication: tokens,
-                target: batch,
-            }));
+            SCENE_TARGETS.lock().unwrap()[index] = Some(Box::new(PublishedSceneTarget::new(
+                1, ([0; 14], 0, [0; 4], 0), tokens, batch,
+            )?));
             if index == 9 {
                 publish(&*FULL_R8, &[tokens[1], tokens[0]]);
             } else {
@@ -412,44 +529,80 @@ mod tests {
             assert_eq!(bridge(sv_core::sym!("ReadRetailSceneTailBufferCompanionForRetirement") as u32), 1);
             assert_eq!(bridge(sv_core::sym!("ReadRetailSceneTailBufferCompanionForRetirement") as u32), 0);
         }
+        // Scene13 exercises the actual registry API over real images. No dispatch
+        // or content receipt is invented: this is allocation/publication lifetime.
         {
-            let depth = TitleAttachmentDesc {
-                format: 0x14,
-                options: 1,
-                option_byte: 2,
-                usage_flags: 0x148,
-                clear: StartupClear::Depth(0.0),
-                ..recipe
+            use crate::startup_scene_registry::{acquire_scene13_source, validate_scene13_source};
+            use std::num::NonZeroU64;
+            let generation = NonZeroU64::new(1).unwrap();
+            let desc = TitleAttachmentDesc { format: 0x29, usage_flags: 0x88,
+                option_byte: 0x10, ..recipe };
+            let mut fields = [0u8; 14];
+            fields[0..2].copy_from_slice(&(extent.width as u16).to_le_bytes());
+            fields[2..4].copy_from_slice(&(extent.height as u16).to_le_bytes());
+            fields[4..14].copy_from_slice(&[1, 0, 1, 0x29, 0xff, 0, 1, 0, 0, 0x10]);
+            let create = || -> Result<_> {
+                let batch = Arc::new(unsafe { SceneTargetBatch::create(&instance, physical, &device, &[desc])? });
+                let target = &batch.targets()[0];
+                let tokens = [target.primary().title, target.companion().title, 0];
+                Ok(Box::new(PublishedSceneTarget::new(1, (fields, 0x88, [0; 4], 0), tokens, batch)?))
             };
-            let mut scene = SCENE_ATTACHMENTS.lock().unwrap();
-            let owner = scene[5].insert(PublishedSceneAttachment::new(
-                1,
-                [0; 14],
-                unsafe { SceneAttachment::create(&instance, physical, &device, depth)? },
-            ));
-            publish(
-                &*DEPTH_ROOT,
-                &[owner.target.binding().title],
-            );
-            let tokens = owner.target_mut()?.depth_aliases([0; 4])?;
-            *SCENE_DEPTH_ALIASES.lock().unwrap() = tokens;
-            publish(&*DEPTH, &tokens);
-            drop(scene);
-            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor7") as u32), 2);
-            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor11") as u32), 1);
+            let owner = create()?;
+            publish(&*REVEAL_SOURCE, &[owner.publication[1], owner.publication[0]]);
+            let weak = Arc::downgrade(&owner.target);
+            SCENE_TARGETS.lock().unwrap()[13] = Some(owner);
+            let source = acquire_scene13_source(generation)?;
+            let id = source.identity();
+            let second = acquire_scene13_source(generation)?;
+            assert_ne!(id.source_selection_publication, second.identity().source_selection_publication);
+            assert_eq!(id.resource_publication, second.identity().resource_publication);
+            drop(second);
+            validate_scene13_source(&source, id)?;
+            assert!(acquire_scene13_source(NonZeroU64::new(2).unwrap()).is_err());
+            assert_eq!(source.primary().effective_usage, vk::ImageUsageFlags::SAMPLED);
+            assert_eq!(source.storage().effective_usage, vk::ImageUsageFlags::STORAGE);
+            assert_eq!(source.primary().image, source.storage().image);
+            let recording = source.lease();
+            assert!(Arc::ptr_eq(&recording, &weak.upgrade().unwrap()));
+            publish(&*DEPTH_ROOT, &[0x1234]);
+            // No mutation on mismatched alias, including the previous depth clear.
+            publish(&*REVEAL_SOURCE, &[0, id.primary_token]);
+            let site = sv_core::sym!("SceneRetireCutsSite12") as u32;
+            assert_eq!(bridge(site), 2);
+            assert_eq!(Cells(image).read(*DEPTH_ROOT), [0x1234]);
+            publish(&*REVEAL_SOURCE, &[id.storage_token, id.primary_token]);
+            assert_eq!(bridge(site), 1); // Must not refuse outstanding recording/source leases.
             assert_eq!(Cells(image).read(*DEPTH_ROOT), [0]);
-            assert_eq!(Cells(image).read(*DEPTH), tokens);
-            assert!(SCENE_ATTACHMENTS.lock().unwrap()[5].is_some());
-            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor7") as u32), 1);
-            assert_eq!(bridge(sv_core::sym!("SceneRetireCutsAnchor7") as u32), 0);
-            assert!(SCENE_ATTACHMENTS.lock().unwrap()[5].is_none());
+            assert_eq!(Cells(image).read(*REVEAL_SOURCE), [0, 0]);
+            assert!(SCENE_TARGETS.lock().unwrap()[13].is_none());
+            assert!(acquire_scene13_source(generation).is_err());
+            assert!(validate_scene13_source(&source, id).is_err());
+            assert!(weak.upgrade().is_some());
+            // A fresh creation is a separate image while the old recording lives.
+            let replacement = create()?;
+            let replacement_id = replacement.resource_publication();
+            assert_ne!(replacement_id, id.resource_publication);
+            publish(&*REVEAL_SOURCE, &[replacement.publication[1], replacement.publication[0]]);
+            SCENE_TARGETS.lock().unwrap()[13] = Some(replacement);
+            let new_source = acquire_scene13_source(generation)?;
+            assert_ne!(source.primary().image, new_source.primary().image);
+            assert_eq!(new_source.identity().resource_publication, replacement_id);
+            assert!(validate_scene13_source(&source, id).is_err());
+            validate_scene13_source(&new_source, new_source.identity())?;
+            drop(source);
+            assert!(weak.upgrade().is_some(), "recording alone retains the old allocation");
+            drop(recording); // Fixture lease release; not an actual submitted completion witness.
+            assert!(weak.upgrade().is_none());
+            assert_eq!(bridge(site), 1);
+            drop(new_source);
+            assert_eq!(bridge(site), 0);
         }
         unsafe {
             device.destroy_device(None);
             instance.destroy_instance(None);
         }
         eprintln!(
-            "{name}: released both target groups, two-mip chain, bitfield, and four depth aliases"
+            "{name}: released both target groups, two-mip chain, bitfield and scene13"
         );
         Ok(())
     }

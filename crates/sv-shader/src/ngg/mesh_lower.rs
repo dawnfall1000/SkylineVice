@@ -107,6 +107,36 @@ pub fn lower_mesh(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered>
     Ok(MeshLowered { required_zero_user_bits, lowered, max_vertices: MAX_VERTICES, max_primitives: MAX_PRIMITIVES, workgroup: [LANES, 1, 1] })
 }
 
+/// The verified retail fast-launch configuration (`VGT_SHADER_STAGES_EN == 0x82030`, Wave64 NGG stage) as the
+/// FXDB adapter presents it. These stages are refused by the vertex path ([`super::prove`]) on purpose; their
+/// native form is the mesh stage of [`lower_mesh_stage`].
+pub fn is_fast_launch(input: &StageInput<'_>) -> bool {
+    super::is_ngg(input) && !input.wave32 && input.register(VGT_SHADER_STAGES_EN) == Some(crate::ngg_forms::COMPACTING_CONFIG)
+}
+
+/// Pipeline-facing entry for fast-launch NGG stages: [`lower_mesh`] with the result labelled as what it is.
+///
+/// `lowered.stage` is [`Stage::Mesh`] (SPIR-V `MeshEXT`), `lowered.workgroup` is `[LANES, 1, 1]` (one meshlet =
+/// one workgroup = two Wave64 waves), `lowered.push` carries the raw `user` dwords plus the one-dword
+/// `meshlet_base` field ([`MESHLET_BASE_FIELD`]), and `lowered.descriptors`/`outputs` are the reflection the
+/// binder joins. Draw contract: `vkCmdDrawMeshTasksEXT(M, 1, 1)`, workgroup `i` draws meshlet
+/// `meshlet_base + i`; [`MeshLowered::required_zero_user_bits`] must be clear in the pushed user dwords.
+pub fn lower_mesh_stage(input: &StageInput<'_>, opts: &Options) -> Result<MeshLowered> {
+    ensure!(is_fast_launch(input), "{} is not a fast-launch NGG stage (VGT_SHADER_STAGES_EN 0x82030)", input.key);
+    let mut m = lower_mesh(input, opts)?;
+    ensure!(
+        m.lowered.push.field(MESHLET_BASE_FIELD).is_some_and(|f| f.dwords == 1),
+        "{}: mesh lowering has no one-dword {MESHLET_BASE_FIELD} push field",
+        input.key
+    );
+    m.lowered.stage = Stage::Mesh;
+    m.lowered.workgroup = Some(m.workgroup);
+    Ok(m)
+}
+
+/// Push field holding the first meshlet ID of a draw (`v5 = meshlet_base + WorkgroupID.x`).
+pub const MESHLET_BASE_FIELD: &str = "meshlet_base";
+
 /// SGPR file bits that the hardware does not provide in this form (everything but s3 and the user dwords).
 fn dead_sgprs(user: u32) -> u128 {
     // M0 is not an LDS limit on RDNA (`ds_*` only carry it in the register model); EXEC is set by the program.
@@ -230,7 +260,7 @@ pub(super) fn prepare(cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
     let k24 = cx.b.ku(24);
     let s3 = cx.b.bin(op::SHIFT_LEFT, wave, k24);
     cx.set_s(3, s3);
-    let at = cx.push_field("meshlet_base", 1);
+    let at = cx.push_field(MESHLET_BASE_FIELD, 1);
     let base = cx.push_dword(at);
     let v3 = cx.b.t_v3u;
     let wg = cx.builtin_var(builtin::WORKGROUP_ID, sc::INPUT, v3);

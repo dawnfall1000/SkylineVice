@@ -196,7 +196,7 @@ def install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_
             (sym("Row180LateEffectsRow180LateEffectsAnchor60"), "488b052172db08"),
         ):
             guard(elf, stock, 1)
-        # 01987B40 (GenerateMips) and 02BB7418 read the im root only as the
+        # 01987B40 (GenerateMips) read the im root only as the
         # "compute arm present" flag. r27-t3: the arms they select, 01987BE0 (compute)
         # and 08540930 (library), are now served by the native mip-generation owner
         # (startup_mipgen.rs, cuts in attach_ps5_reader_draws.py), so the flag is
@@ -204,7 +204,8 @@ def install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_
         # replay the stock arm through the same entries.
         for elf, stock in (
             (sym("GenerateTextureMips_ImCompute"), "48833d602a590a00"),
-            (sym("PyramidSlotMipGenerationLoop_imPresence"), "48833d8831360900"),
+            # r393: 02BB7418 (PyramidSlotMipGenerationLoop_imPresence) is inside
+            # ProcessRetailDecorationSceneLists, behind its native entry cut.
         ):
             presence(elf, stock, 1)
         # r26-s1: the shared keyed target entries 03868800 and 03DEB340 read the im

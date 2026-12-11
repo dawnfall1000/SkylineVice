@@ -125,12 +125,24 @@ unsafe fn title_extent(backing: *const u8) -> vk::Extent3D {
     }
 }
 
-fn create_scratch(extent: vk::Extent3D) -> Result<PostfxBankOwner> {
+/// Returns the owner and the image's actual usage (r306: the first-init registration needs it;
+/// the published `image_usage` stays empty as before).
+fn create_scratch(extent: vk::Extent3D) -> Result<(PostfxBankOwner, vk::ImageUsageFlags)> {
     with_startup_device(|instance, physical, device| {
         // The native BGRA format incorporates the retail 0x57 B/G/R/A
         // channel ordering and supports identity attachment mappings.
         let format = vk::Format::B8G8R8A8_UNORM;
-        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        let mut usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        // r306: TRANSFER_DST for the frame-begin first-init clear, only where the format supports
+        // it for optimal tiling (format validation below unchanged; otherwise the drain clears
+        // through a one-time dynamic rendering instance).
+        // SAFETY: `physical` is the device's own physical device.
+        if unsafe { instance.get_physical_device_format_properties(physical, format) }
+            .optimal_tiling_features
+            .contains(vk::FormatFeatureFlags::TRANSFER_DST)
+        {
+            usage |= vk::ImageUsageFlags::TRANSFER_DST;
+        }
         let info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(format)
@@ -170,7 +182,7 @@ fn create_scratch(extent: vk::Extent3D) -> Result<PostfxBankOwner> {
             });
         let owner =
             Arc::new(unsafe { DefaultTexture::create_sampled(device, &memory, &info, view) }?);
-        Ok(PostfxBankOwner {
+        Ok((PostfxBankOwner {
             image: owner.image(),
             extent,
             engine_format: 0x57,
@@ -182,8 +194,33 @@ fn create_scratch(extent: vk::Extent3D) -> Result<PostfxBankOwner> {
             image_flags: vk::ImageCreateFlags::empty(),
             image_usage: vk::ImageUsageFlags::empty(),
             lease: owner,
-        })
+        }, usage))
     })
+}
+
+/// r306: a scratch target receives no initial data; queue its first initialisation (zero, the
+/// stock scratch has no creation clear) for the next frame begin, before any scope reads it.
+fn register_fresh_scratch(image: usize, owner: &PostfxBankOwner, usage: vk::ImageUsageFlags) -> Result<()> {
+    crate::startup_reader_chokes::register_fresh_target(
+        crate::startup_reader_chokes::FreshTarget {
+            owner: "postfx scratch",
+            image_base: image,
+            image: owner.image,
+            image_type: vk::ImageType::TYPE_2D,
+            format: vk::Format::B8G8R8A8_UNORM,
+            extent: owner.extent,
+            range: vk::ImageSubresourceRange {
+                aspect_mask: vk::ImageAspectFlags::COLOR,
+                base_mip_level: 0,
+                level_count: 1,
+                base_array_layer: 0,
+                layer_count: 1,
+            },
+            usage,
+            clear: None,
+        },
+        &owner.lease,
+    )
 }
 
 fn create_volume(stock_writable: bool) -> Result<PostfxBankOwner> {
@@ -281,7 +318,9 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
                     extent.width != 0 && extent.height != 0 && extent.depth == 1,
                     "invalid title postfx scratch extent for ID {id:#x}"
                 );
-                create_scratch(extent)?
+                let (owner, usage) = create_scratch(extent)?;
+                register_fresh_scratch(image.addr(), &owner, usage)?;
+                owner
             } else {
                 let alias =
                     unsafe { read::<*const u8>(receiver, VOLUME_WRITE_ALIAS_BASE + 8 * (index - SCRATCH_COUNT)) };
