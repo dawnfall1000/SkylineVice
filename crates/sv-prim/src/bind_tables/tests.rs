@@ -221,6 +221,33 @@ fn pending_len_wins_for_tables_a_and_f_only() {
     assert_eq!(r.calls.borrow().as_slice(), ["owner 0xbeef0"]);
 }
 
+/// t_47b44aa2 finding 1: an owned CPU copy resolves to its own bytes (no title word, no owner
+/// lookup) and stays valid through any clone of the binding after the table entry is gone.
+#[test]
+fn owned_cpu_constants_resolve_to_their_own_bytes() {
+    let mut d = Domain::new();
+    let bytes: Arc<[u8]> = vec![7u8; 32].into();
+    d.bind_owned_cpu(SlotClass::C3, id(5, 0), Arc::clone(&bytes), 32).unwrap();
+    let r = FakeResolver::default();
+    let entry = d.entry(key(Table::F, 5)).unwrap();
+    assert_eq!((entry.bound.word(), entry.pending), (0, 32));
+    match resolve(&r, key(Table::F, 5), Some(&entry)) {
+        Resolution::Cpu { ptr, len } => assert_eq!((ptr, len), (bytes.as_ptr() as usize, 32)),
+        other => panic!("{other:?}"),
+    }
+    assert!(r.calls.borrow().is_empty(), "no owner is asked for an owned copy");
+    assert!(entry.bound.same(&d.entry(key(Table::F, 5)).unwrap().bound));
+    // The slot is cleared; the clone still owns intact bytes.
+    d.bind_null(SlotClass::C3, id(5, 0)).unwrap();
+    drop(bytes);
+    let Bound::OwnedCpu { bytes, .. } = &entry.bound else { panic!() };
+    assert_eq!(&bytes[..], &[7u8; 32][..]);
+    // Shape checks.
+    assert!(d.bind_owned_cpu(SlotClass::C12, id(5, 0), Arc::clone(bytes), 16).is_err());
+    assert!(d.bind_owned_cpu(SlotClass::C3, id(5, 0), Arc::clone(bytes), 0).is_err());
+    assert!(d.bind_owned_cpu(SlotClass::C3, id(5, 0), Arc::clone(bytes), 48).is_err());
+}
+
 #[test]
 fn owner_resolvers_come_before_the_identity_resolver() {
     let mut d = Domain::new();

@@ -128,6 +128,11 @@ pub enum Bound {
     Inline(InlineBuffer),
     /// Pending CPU constants (`SlotView::Cpu`): source pointer and the pending-len value.
     PendingCpu { ptr: usize, len: u16 },
+    /// Pending CPU constants copied at publication into an allocation the slot owns (the native
+    /// compute item's CN-A publication, t_47b44aa2 finding 1): no pointer into item or title
+    /// memory. Resolves to `SlotView::Cpu` over `bytes`, which live as long as any clone of
+    /// the binding (the table entry, a snapshot, or a recording's lease).
+    OwnedCpu { bytes: Arc<[u8]>, len: u16 },
     /// Copied at publish (CN-A / CN-G).
     Transient(Arc<TransientConst>),
     /// `bind_graphics_storage` / owner-registered tokens; resolved through `SLOT_RESOLVERS`.
@@ -141,6 +146,7 @@ impl std::fmt::Debug for Bound {
             Bound::Record(p) => write!(f, "Record({:#x})", p.get()),
             Bound::Inline(b) => write!(f, "Inline({b:?})"),
             Bound::PendingCpu { ptr, len } => write!(f, "PendingCpu({ptr:#x}, {len})"),
+            Bound::OwnedCpu { bytes, len } => write!(f, "OwnedCpu({} bytes, {len})", bytes.len()),
             Bound::Transient(t) => write!(f, "Transient(generation {} vec4 {} {:?})", t.generation, t.vec4, t.view),
             Bound::NativeToken(t) => write!(f, "NativeToken({:#x})", t.get()),
         }
@@ -163,6 +169,7 @@ impl Bound {
             (Bound::Record(a), Bound::Record(b)) => a == b,
             (Bound::Inline(a), Bound::Inline(b)) => a == b,
             (Bound::PendingCpu { ptr: a, len: x }, Bound::PendingCpu { ptr: b, len: y }) => a == b && x == y,
+            (Bound::OwnedCpu { bytes: a, len: x }, Bound::OwnedCpu { bytes: b, len: y }) => Arc::ptr_eq(a, b) && x == y,
             (Bound::Transient(a), Bound::Transient(b)) => a.generation == b.generation,
             (Bound::NativeToken(a), Bound::NativeToken(b)) => a == b,
             _ => false,
@@ -170,12 +177,12 @@ impl Bound {
     }
 
     /// The pointer word the title slot would hold for owner matching and the pending rule.
-    /// Inline buffers and transient slices have no title word (0).
+    /// Inline buffers, owned CPU copies and transient slices have no title word (0).
     pub fn word(&self) -> usize {
         match self {
             Bound::Record(p) | Bound::NativeToken(p) => p.get(),
             Bound::PendingCpu { ptr, .. } => *ptr,
-            Bound::Null | Bound::Inline(_) | Bound::Transient(_) => 0,
+            Bound::Null | Bound::Inline(_) | Bound::OwnedCpu { .. } | Bound::Transient(_) => 0,
         }
     }
 }
@@ -196,6 +203,7 @@ impl SlotEntry {
     }
 }
 
+#[derive(Clone)]
 pub struct SlotTable {
     v: Vec<Bound>,
     pending_len: Vec<u16>,
@@ -234,6 +242,7 @@ pub struct ConstRecord {
 }
 
 /// One domain (graphics = the thread context, compute = the mode-zero companion, F2).
+#[derive(Clone)]
 pub struct Domain {
     c0: SlotTable,
     c12: SlotTable,
@@ -364,6 +373,23 @@ impl Domain {
         Ok(())
     }
 
+    /// Pending CPU constants the slot owns (`Bound::OwnedCpu`): `len` is the pending-len value
+    /// (padded bytes, at most `bytes.len()`).
+    pub fn bind_owned_cpu(&mut self, class: SlotClass, id: u16, bytes: Arc<[u8]>, len: u16) -> Result<()> {
+        ensure!(class != SlotClass::C12, "pending CPU constants exist only for class 0 and class 3 tables");
+        ensure!(len != 0 && usize::from(len) <= bytes.len(), "owned CPU constants of {} bytes with pending length {len}", bytes.len());
+        if id == 0 {
+            return Ok(());
+        }
+        let slot = Self::checked_slot(class, id)?;
+        let t = self.table_mut(class);
+        t.v[slot] = Bound::OwnedCpu { bytes, len };
+        t.pending_len[slot] = len;
+        t.sampler[slot] = NO_SAMPLER;
+        self.dirty |= class.dirty_bit(id);
+        Ok(())
+    }
+
     /// Store with a sampler side cell (BN-D plane binds).
     pub fn bind_with_sampler(&mut self, class: SlotClass, id: u16, bound: Bound, sampler: u8) -> Result<bool> {
         let changed = self.bind(class, id, bound)?;
@@ -482,6 +508,7 @@ pub enum Route {
 }
 
 /// Per renderer-context identity (thread/job context) state: graphics and compute domains.
+#[derive(Clone)]
 pub struct BindTables {
     pub gfx: Domain,
     pub compute: Option<Domain>,

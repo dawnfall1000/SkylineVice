@@ -79,6 +79,11 @@ impl NativeJob for ShadowMapJob {
         "B3 ShadowMapRenderPhase (type 21): depth draws via B2 ShadowDepthDraws"
     }
 
+    /// Type 21 records the shadow depth draws of range 53 only (t_9035cb1c).
+    fn domain(&self) -> sv_frame::recording_scope::Domain {
+        sv_frame::recording_scope::Domain::Graphics
+    }
+
     fn run(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
         ctx.select_range(SHADOW_MAP_RANGE)?;
         let phase = ShadowPhase {

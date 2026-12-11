@@ -7,8 +7,8 @@ pub use target_state::{Bound, BoundSource, TargetMetrics, TargetView, ThreadRend
 #[path = "renderer_compute_item.rs"]
 mod compute_item;
 pub use compute_item::{
-    COMPUTE_ITEM_KEY_TAG, ComputeItemRecord, ITEM_MAX_CONSTANT_BYTES, ITEM_USER_DWORDS, ItemStage, PendingConstant, TakenItem,
-    compute_item_key, with_compute_item,
+    COMPUTE_ITEM_KEY_TAG, ComputeItemRecord, DispatchItem, ITEM_MAX_CONSTANT_BYTES, ITEM_USER_DWORDS, ItemCheckpoint, PendingConstant,
+    ProgramSource, SelectedProgram, close_compute_item, compute_item_key, has_compute_item, with_compute_item,
 };
 
 use std::fmt;

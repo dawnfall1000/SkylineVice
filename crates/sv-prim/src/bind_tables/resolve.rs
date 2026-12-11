@@ -97,6 +97,10 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
     let Some(entry) = entry else {
         return Resolution::Unresolved(format!("{key:?}: slot outside the native bind table"));
     };
+    // An owned CPU copy (t_47b44aa2 finding 1) is its own source: no title word.
+    if let Bound::OwnedCpu { bytes, len } = &entry.bound {
+        return Resolution::Cpu { ptr: bytes.as_ptr() as usize, len: usize::from(*len) };
+    }
     let word = entry.bound.word();
     if key.table == Table::B {
         match r.sampled_hook(key, word) {
@@ -132,6 +136,7 @@ pub fn resolve(r: &dyn SlotResolver, key: SlotKey, entry: Option<&SlotEntry>) ->
                 Resolution::Cpu { ptr: *ptr, len: usize::from(*len) }
             }
         }
+        Bound::OwnedCpu { bytes, len } => Resolution::Cpu { ptr: bytes.as_ptr() as usize, len: usize::from(*len) },
         Bound::Transient(t) => Resolution::Native(transient_binding(t)),
     }
 }

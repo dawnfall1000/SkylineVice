@@ -962,7 +962,13 @@ pub unsafe extern "sysv64" fn skylinevice_c25_frame(image: usize, return_address
         ensure!(image != 0, "missing title image");
         let at = Layout::from_elf(image + PE);
         let plan = run(&mut Live, &at)?;
-        let recorded = execute(image, &at, &plan)?;
+        // The vehicle 2-layer owner records compute only: a Compute child of the caller's
+        // recording scope when there is one (t_9035cb1c; refused inside a Graphics scope).
+        let recorded = sv_frame::recording_scope::with_child(
+            sv_frame::recording_scope::Domain::Compute,
+            sv_frame::recording_scope::Producer::Region(0x000B_55E0),
+            || execute(image, &at, &plan),
+        )??;
         Ok((plan, recorded))
     });
     match result {

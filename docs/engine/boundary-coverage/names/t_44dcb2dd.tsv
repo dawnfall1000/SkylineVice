@@ -1,0 +1,3 @@
+va	name	kind	comment
+0x0BF04ED8	g_VolumeAtlasUtilsEffect	global	volume_atlas_utils effect object; stored by InitVolumeAtlasUtilsEffect 0299CE70 at 0299CF0C after RequireRetailRegisteredShaderEffect 0299CF07; read by the hair mip item select (t_44dcb2dd)
+0x0299CE70	InitVolumeAtlasUtilsEffect	function	selects ComputeTechniques2D (mode 2, hash 95492842) / ComputeTechniques3D (mode 3, BBE8F661); item+1D8 technique byte, item+1C8 variant-0 stage (pass start+u8(item+173)), item+1D0 variant-1 stage (pass start+2) (contract null-ctx-constants-and-release.md s3)

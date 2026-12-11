@@ -33,6 +33,6 @@ pub use jobs::{
     DispatchStats, JobDispatcher, JobRecord, JobRef, JobRegistry, NativeJob, NoopJob, Outcome, Route,
     native_jobs_enabled,
 };
-pub use pass::{NativePass, PassId, run_passes};
+pub use pass::{NativePass, PassId, record_scoped, run_passes};
 pub use ranges::{JobKey, OrderViolation, RangeId, RangeRecorder};
 pub use scope::{JobScope, ScopeMarkers, TitleMarkers};

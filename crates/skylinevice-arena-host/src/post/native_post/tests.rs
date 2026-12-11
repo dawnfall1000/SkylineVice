@@ -324,3 +324,69 @@ fn entry_claims_only_the_regular_main_view() {
     let status = unsafe { entry::skylinevice_native_post_frame(std::ptr::null(), -1, 0) };
     assert_eq!(status, 0);
 }
+
+#[test]
+fn every_post_pass_declares_a_domain_and_compute_only_spans_are_compute() {
+    use sv_frame::recording_scope::Domain;
+    for def in PASSES.iter() {
+        assert!(super::chain::po_domain(def.id).is_some(), "{} has no declared domain", def.id);
+    }
+    assert_eq!(super::chain::po_domain("PO-02"), Some(Domain::Compute));
+    assert_eq!(super::chain::po_domain("PO-05"), Some(Domain::Compute));
+    assert_eq!(super::chain::po_domain("PO-07"), Some(Domain::Graphics));
+    assert_eq!(super::chain::po_domain("PO-13"), Some(Domain::Unspecified), "mixed: TAA2 compute + TAA draws");
+    assert_eq!(super::chain::po_domain("PO-99"), None);
+    let passes = super::chain::passes();
+    assert_eq!(passes[1].domain(), Domain::Compute);
+}
+/// Records the scope a segment sees (t_47b44aa2 finding 5).
+struct ScopeSeen(std::sync::Mutex<Vec<(&'static str, sv_frame::recording_scope::RecordingScope)>>, &'static str);
+impl PostRecorder for ScopeSeen {
+    fn record(&self, _ctx: &mut JobCtx<'_>, _frame: &PostFrame, _first: u16, _last: u16) -> Result<()> {
+        let seen = sv_frame::recording_scope::current_native_recording().expect("segment records inside a scope");
+        self.0.lock().unwrap().push((self.1, seen));
+        Ok(())
+    }
+}
+
+#[test]
+fn post_segments_record_in_their_pass_scope_with_its_po_domain() {
+    use sv_frame::recording_scope::{self as scope, BindOwner, Domain, Producer};
+    std::thread::spawn(|| {
+        // Compute (PO-02), graphics (PO-07) and the mixed output passes.
+        let ids = ["PO-02", "PO-07", "PO-16", "PO-20", "PO-25", "PO-27"];
+        let recorders: Vec<Arc<ScopeSeen>> = ids.iter().map(|id| Arc::new(ScopeSeen(Default::default(), id))).collect();
+        let lookup = |index: usize| {
+            ids.iter().position(|id| pass_index(id) == Some(index)).map(|k| recorders[k].clone() as Arc<dyn PostRecorder>)
+        };
+        let mut title = FakeTitle { has_trinity: true, ..Default::default() };
+        let job = JobRef { fn_va: 0x03837D00, job_type: 0, argument: u64::MAX, flags: 0, serial: 0 };
+        let mut ranges = RangeRecorder::<ash::vk::CommandBuffer>::new();
+        let globals = r350a(7);
+        assert!(scope::current_native_recording().is_none());
+        let result = {
+            let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, &globals, &mut ranges);
+            let result = PostChain::run_scoped(0x4000_0000, -1, &mut ctx, &mut title, &lookup);
+            ctx.end_job();
+            result
+        };
+        assert_eq!(result.unwrap().recorded, ids);
+        assert!(scope::current_native_recording().is_none(), "the chain scope closed");
+        let mut owner = None;
+        for recorder in &recorders {
+            let seen = recorder.0.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            let (id, s) = seen[0];
+            assert_eq!(Some(s.domain), super::chain::po_domain(id), "{id}");
+            assert_eq!(s.producer, Producer::Pass(id));
+            assert_eq!((s.image, s.bind_owner), (0x4000_0000, BindOwner::ActiveFrame));
+            // Children of one chain owner scope.
+            assert_eq!(*owner.get_or_insert(s.owner_generation), s.owner_generation);
+        }
+        assert_eq!(recorders[0].0.lock().unwrap()[0].1.domain, Domain::Compute);
+        assert_eq!(recorders[1].0.lock().unwrap()[0].1.domain, Domain::Graphics);
+        assert_eq!(super::chain::POST_CHAIN_DOMAIN, Domain::Unspecified);
+    })
+    .join()
+    .unwrap();
+}

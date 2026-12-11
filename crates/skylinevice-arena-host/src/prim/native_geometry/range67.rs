@@ -29,6 +29,7 @@
 
 use anyhow::Result;
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, RangeId};
+use sv_frame::recording_scope::Domain;
 
 use super::draw_ops::{DrawLane, Entry, GeomOp, decode};
 use super::prim_table::PRIM_TRI_LIST;
@@ -107,6 +108,11 @@ impl NativePass for Range67 {
     /// Ungated in the pass list (no gate globals precede 0369EAA6).
     fn gate(&self, _: &EngineGlobals) -> Gate {
         Gate::Run
+    }
+    /// Mixed: the DistantObjects compute `063CFF00` (gated by `sub_63CE900`) and the
+    /// weatherparticle indirect draw `0369F29F` record in the same range.
+    fn domain(&self) -> Domain {
+        Domain::Unspecified
     }
     fn record(&self, _ctx: &mut JobCtx<'_>) -> Result<()> {
         let mem = ImageMemory::live()?;

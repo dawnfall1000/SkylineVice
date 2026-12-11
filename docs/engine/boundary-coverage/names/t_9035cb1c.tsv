@@ -1,0 +1,4 @@
+va	name	kind	comment
+0x06F6D5CC	HairCallbackDirectItemPairA	site	RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6D5CF) .. call 08542770 (06F6D5E8), rejoin 06F6D5ED; native compute-item runner window (t_9035cb1c)
+0x06F6EBC7	HairCallbackDirectItemPairB	site	RunHairKeyBankTransferCallback 06F684C0: mov rdi,rbx; call 085425C0 (06F6EBCA) .. call 08542770 (06F6EBE6), rejoin 06F6EBEB (jmp 06F6D75D); native compute-item runner window (t_9035cb1c)
+0x031840D0	DecalHitJob_CallUpdateProjDecalTrails	site	ProcessDecalHitDetectionPass_Candidate 03180380 calls UpdateProjDecalTrails 081571D0 (only caller); branch targets 03183C08/1B/46 land here; native compute-item runner window (t_9035cb1c)

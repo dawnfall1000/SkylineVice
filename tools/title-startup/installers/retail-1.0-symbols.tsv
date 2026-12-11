@@ -11620,6 +11620,7 @@ RendererResourceRegistryCapacity	global	0x0e7bbc50	0		bc-hair u16 limit of the (
 VfxTriangleClipEffect	global	0x0d173b58	0		bc-hair g_VfxTriangleClipEffect (082043C0 effect object)
 VfxTriangleClipTechnique	global	0x0d173b60	0		bc-hair byte_D173B60 technique index of 082043C0
 VfxTriangleClipBufferSemantic	global	0x0d173b68	0		bc-hair WORD3(xmmword_D173B62): structured-buffer semantic id of 082043C0
+VolumeAtlasUtilsEffect	global	0x0bf04ed8	0		t_44dcb2dd volume_atlas_utils effect object stored by InitVolumeAtlasUtilsEffect 0299CE70 at 0299CF0C (hair mip item program)
 HairComputeItemSelectEntry	site	0x08542770	6	554889e54157	bc-hair 08542770 entry (whole instructions; clean prologue, no TLS shim)
 HairComputeItemTriangleClipEntry	site	0x082043c0	6	554889e54157	bc-hair 082043C0 entry (TLS read is at +0x23, outside the cut)
 HairComputeItemBindEntry	site	0x085425c0	6	554889e54157	bc-hair 085425C0 entry (TLS read is at +0xA, outside the cut)
@@ -11655,3 +11656,9 @@ ThirdHeadViewRingFlush	site	0x06f70d4d	12	c6832421010001e847415c01	third-head 06
 ThirdHeadViewRingFlushProfiled	site	0x06f70ecf	12	c6832421010001e8c53f5c01	third-head 06F705E0 type 64: profiled copy of ThirdHeadViewRingFlush; null ctx calls 08534EE1
 FlushRendererContextOrWaitLastStamp	site	0x08534ea0	16	807f0c01753b554889e5415741564154	third-head 06F705E0 type 64: 08534EA0(ctx): ctx+0xC==1 rolls the ACB child over, else waits on [0E3BED00] via WaitForRendererStamp
 WaitLastIssuedRendererStampArm	site	0x08534ee1	16	488b3d189ee8054883ffff740abe0100	third-head 06F705E0 type 64: 08534EA0 ctx+0xC!=1 arm: rdi=[0E3BED00]; -1 -> ret; else tail WaitForRendererStamp(stamp,1); callable as a leaf (no frame pushed)
+HairDirectItemRunnerA	site	0x06f6d5cc	33	4889dfe8ec4f5d010fb653304889dfbe01000000b9020000004531c0e883515d01	t_9035cb1c hair callback 06F684C0 direct item pair: mov rdi,rbx; call 085425C0 (06F6D5CF) .. call 08542770 (06F6D5E8); runner window, no interior inbound branch
+HairDirectItemRunnerARejoin	site	0x06f6d5ed	7	c6058c65200600	t_9035cb1c rejoin after 06F6D5E8 (also the je 06F6D5CA target)
+HairDirectItemRunnerB	site	0x06f6ebc7	36	4889dfe8f1395d010fb653304889dfbe01000000b90300000041b801000000e8853b5d01	t_9035cb1c hair callback 06F684C0 direct item pair: mov rdi,rbx; call 085425C0 (06F6EBCA) .. call 08542770 (06F6EBE6); runner window
+HairDirectItemRunnerBRejoin	site	0x06f6ebeb	5	e96debffff	t_9035cb1c rejoin after 06F6EBE6 (jmp 06F6D75D)
+DecalTrailRunnerCall	site	0x031840d0	5	e8fb30fd04	t_9035cb1c decal job 03180380 call of UpdateProjDecalTrails 081571D0; runner window (branch targets of 03183C08/1B/46 land on its start)
+DecalTrailRunnerReturn	site	0x031840d5	16	48833de35b2607007421e81cbfe7fc64	t_9035cb1c return of the 081571D0 call

@@ -230,7 +230,7 @@ pub unsafe extern "sysv64" fn skylinevice_native_post_frame(image: *const u8, vi
     let mut title = LiveTitle { image };
     let result = {
         let mut ctx = JobCtx::new(job, JobKey { seq: 0, job_type: 0 }, &globals, &mut ranges);
-        let result = PostChain::run(view, &mut ctx, &mut title);
+        let result = PostChain::run(image as usize, view, &mut ctx, &mut title);
         ctx.end_job();
         result
     };

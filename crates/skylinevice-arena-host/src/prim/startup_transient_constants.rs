@@ -147,19 +147,21 @@ fn mirror(ctx: usize, id: u16, publish: Option<(usize, u16)>) -> Result<()> {
     }
 }
 
-/// `ctx == 0`: publish into the lane's compute-item record at `epoch`. Always `NATIVE` (stock
-/// would store into the absent context); failures are named log-once skips.
+/// `ctx == 0`: publish into the compute item of the current native recording scope
+/// (`startup_compute_item`; no scope = a named skip). Always `NATIVE` (stock would store into the
+/// absent context); failures are named log-once skips. Routing by producer domain is t_2055c4e1.
 ///
 /// # Safety
 /// `src` names `bytes` readable bytes when nonzero.
-unsafe fn publish_null_context(epoch: u32, id: u16, src: usize, bytes: u64) -> u32 {
+unsafe fn publish_null_context(image: usize, id: u16, src: usize, bytes: u64) -> u32 {
     let result = if bytes == 0 {
-        crate::startup_compute_item::publish_constants_at(epoch, id, &[])
+        crate::startup_compute_item::publish_constants(image, id, &[])
     } else if src == 0 || bytes > MAX_BYTES {
         Err(anyhow::anyhow!("src {src:#x} bytes {bytes:#x} outside the native copy contract"))
     } else {
+        // Guest bytes are copied into the item before returning.
         let payload = unsafe { std::slice::from_raw_parts(src as *const u8, bytes as usize) };
-        crate::startup_compute_item::publish_constants_at(epoch, id, payload)
+        crate::startup_compute_item::publish_constants(image, id, payload)
     };
     if let Err(error) = result {
         sv_core::startup_guard_log::observe_once("transient constant without context skipped", u64::from(id), || {
@@ -173,8 +175,7 @@ unsafe fn publish_null_context(epoch: u32, id: u16, src: usize, bytes: u64) -> u
 /// `ctx` is the live title renderer context or 0; `src` names `bytes` readable bytes when nonzero.
 unsafe fn publish(image: usize, ctx: usize, id: u16, src: usize, bytes: u64) -> Result<u32> {
     if ctx == 0 {
-        let epoch = crate::startup_compute_item::frame_epoch(image)?;
-        return Ok(unsafe { publish_null_context(epoch, id, src, bytes) });
+        return Ok(unsafe { publish_null_context(image, id, src, bytes) });
     }
     let slot = usize::from(id >> 2);
     ensure!(slot < SlotClass::C3.slots(), "constant semantic id {id:#x} is outside the class-3 table");
@@ -278,27 +279,41 @@ mod tests {
     }
 
     #[test]
-    fn null_context_publishes_into_the_lane_record_only() {
+    fn null_context_publishes_into_the_scope_item_only() {
+        use sv_frame::recording_scope::{BindOwner, Domain, Producer, ScopeRequest, current_native_recording, with_native_recording};
         std::thread::spawn(|| {
+            const IMAGE: usize = 0x4000_0000;
             let id: u16 = (9 << 2) | 3;
             let payload = [7u8; 0x24];
-            let status = unsafe { publish_null_context(11, id, payload.as_ptr() as usize, payload.len() as u64) };
-            assert_eq!(status, NATIVE);
-            let (ptr, len, published) =
-                sv_frame::renderer_context::with_compute_item(|rec| rec.constant(id)).expect("record holds the copy");
-            assert_eq!((len, published), (0x30, 0x24));
-            assert_ne!(ptr, payload.as_ptr() as usize, "an owned copy, not the caller's stack");
-            let key = crate::startup_compute_item::tables_key().unwrap();
-            let f = SlotKey { stage: 0, table: Table::F, slot: 9, dword: 0 };
-            let entry = bind_tables::context::with_existing(key, |t| t.domain(true).and_then(|d| d.entry(f))).flatten().unwrap();
-            assert_eq!((entry.bound.word(), entry.pending), (ptr, 0x30));
-            // Unpublish arm, out-of-contract payloads and bad ids: NATIVE, never stock.
-            assert_eq!(unsafe { publish_null_context(11, id, 0, 0) }, NATIVE);
-            assert!(sv_frame::renderer_context::with_compute_item(|rec| rec.constant(id)).is_none());
-            assert_eq!(unsafe { publish_null_context(11, id, 0, 0x10) }, NATIVE);
-            assert_eq!(unsafe { publish_null_context(11, id, 0x1000, MAX_BYTES + 1) }, NATIVE);
-            assert_eq!(unsafe { publish_null_context(11, (SlotClass::C3.slots() as u16) << 2, payload.as_ptr() as usize, 16) }, NATIVE);
-            assert!(sv_frame::renderer_context::with_compute_item(|rec| rec.is_empty()));
+            // No scope: a named skip, nothing published.
+            assert_eq!(unsafe { publish_null_context(IMAGE, id, payload.as_ptr() as usize, payload.len() as u64) }, NATIVE);
+            let request = ScopeRequest {
+                image: IMAGE,
+                frame: None,
+                domain: Domain::Unspecified,
+                bind_owner: BindOwner::ActiveFrame,
+                producer: Producer::StockJob { fn_va: 0x0318_0380, serial: 1 },
+            };
+            with_native_recording(request, || {
+                let owner = current_native_recording().unwrap().owner_generation;
+                let status = unsafe { publish_null_context(IMAGE, id, payload.as_ptr() as usize, payload.len() as u64) };
+                assert_eq!(status, NATIVE);
+                let (ptr, len, published) =
+                    sv_frame::renderer_context::with_compute_item(owner, |rec| rec.constant(id)).expect("item holds the copy");
+                assert_eq!((len, published), (0x30, 0x24));
+                assert_ne!(ptr, payload.as_ptr() as usize, "an owned copy, not the caller's stack");
+                let key = bind_tables::ContextKey::native(sv_frame::renderer_context::compute_item_key(owner)).unwrap();
+                let f = SlotKey { stage: 0, table: Table::F, slot: 9, dword: 0 };
+                let entry = bind_tables::context::with_existing(key, |t| t.domain(true).and_then(|d| d.entry(f))).flatten().unwrap();
+                assert_eq!((entry.bound.word(), entry.pending), (ptr, 0x30));
+                // Unpublish arm, out-of-contract payloads and bad ids: NATIVE, never stock.
+                assert_eq!(unsafe { publish_null_context(IMAGE, id, 0, 0) }, NATIVE);
+                assert!(sv_frame::renderer_context::with_compute_item(owner, |rec| rec.constant(id)).is_none());
+                assert_eq!(unsafe { publish_null_context(IMAGE, id, 0, 0x10) }, NATIVE);
+                assert_eq!(unsafe { publish_null_context(IMAGE, id, 0x1000, MAX_BYTES + 1) }, NATIVE);
+                assert_eq!(unsafe { publish_null_context(IMAGE, (SlotClass::C3.slots() as u16) << 2, payload.as_ptr() as usize, 16) }, NATIVE);
+                assert!(sv_frame::renderer_context::with_compute_item(owner, |rec| rec.is_empty()));
+            });
             // No title-context key was ever registered.
             assert!(bind_tables::ContextKey::title(0).is_none());
         })

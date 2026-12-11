@@ -6,6 +6,7 @@ pub mod frame_primary;
 pub mod lifetime;
 pub mod resource_access;
 pub mod output_receipt;
+pub mod recording_scope;
 pub mod renderer_context;
 pub mod startup_archive_facts;
 pub mod startup_callback_render;

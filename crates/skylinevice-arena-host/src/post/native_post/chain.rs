@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use anyhow::{Result, bail};
 use sv_frame::frame_graph::{EngineGlobals, Gate, JobCtx, NativePass, PassId, RangeId};
+use sv_frame::recording_scope::{self as scope, BindOwner, Domain, Producer, ScopeRequest};
 
 use super::table::{Missing, PASSES, PoDef, TEMPORAL_POINTS, pass_index, segments};
 use super::temporal::{self, Selection, TemporalTitle};
@@ -95,7 +96,10 @@ fn record_segment(
     last: u16,
 ) -> Result<bool> {
     if let Some(recorder) = recorder {
-        recorder.record(ctx, frame, first, last)?;
+        // t_47b44aa2 finding 5: the segment records inside the pass's own child scope, which
+        // declares its `po_domain` (an unknown id stays a mixed body).
+        let domain = po_domain(def.id).unwrap_or(Domain::Unspecified);
+        scope::with_child(domain, Producer::Pass(def.id), || recorder.record(ctx, frame, first, last))??;
         return Ok(true);
     }
     match def.missing {
@@ -141,6 +145,10 @@ impl NativePass for PostPass {
         PASSES[self.index].gate(globals)
     }
 
+    fn domain(&self) -> Domain {
+        po_domain(PASSES[self.index].id).unwrap_or(Domain::Unspecified)
+    }
+
     fn record(&self, ctx: &mut JobCtx<'_>) -> Result<()> {
         let def = &PASSES[self.index];
         let frame = PostFrame { view: -1, temporal: None };
@@ -150,6 +158,92 @@ impl NativePass for PostPass {
         Ok(())
     }
 }
+
+/// Renderer domain of each PO from the stock calls in its `passlist_post_03837D00.tsv` span
+/// (t_9035cb1c). `Unspecified` only where the span records both domains; the mixed branches are
+/// named per row. `None` = not a PO id.
+pub(crate) fn po_domain(id: &str) -> Option<Domain> {
+    use Domain::{Compute, Graphics, Unspecified};
+    Some(match id {
+        // Seq 1-2: SelectPostFxFrameRecordingBank + UpdatePostFxExposureAndTonemapConstants: no
+        // draw or dispatch; the frame constants feed the compute (PO-02, PO-05) and graphics
+        // passes alike.
+        "PO-01" => Unspecified,
+        // Seq 3-7: postfx_aces typed view + RecordScheduledItemComputeDispatch 03838647.
+        "PO-02" => Compute,
+        // Seq 8: RecordRetailSrAttachmentAndComputePass = im rectangle draw + compute item.
+        "PO-03" => Unspecified,
+        // Seq 9-10: SelectPostFxHdrOutputParameters + RendererCopyRegion.
+        "PO-04" => Graphics,
+        // Seq 11-12, 16-18: taa_utilities RecordScheduledItemComputeDispatch x5.
+        "PO-05" => Compute,
+        // Seq 13-15: DOF constants + RendererCopyRegion.
+        "PO-06" => Graphics,
+        // Seq 19-21: HeatHaze RendererDrawAuto x3.
+        "PO-07" => Graphics,
+        // Seq 22-34: RecordDepthOfFieldComputeStage / TileStages / PostFxComputeStageA/B
+        // (compute) and CopyPostFxTarget x3 (RendererCopyRegion).
+        "PO-08" => Unspecified,
+        // Seq 35-53: TrailIntersect RendererDrawAuto / RendererDrawIndexed.
+        "PO-09" => Graphics,
+        // Seq 54-57: RecordBlurFiltersPyramid 062B3420 -> RecordBlurFiltersCopy/HdrCopy
+        // (DrawBlurFiltersQuad).
+        "PO-10" => Graphics,
+        // Seq 58-61: Bink footage rectangle + draw (graphics) and RecordDepthOfField 062A4030
+        // (DispatchDepthOfFieldIndirect + DrawDepthOfFieldComposite).
+        "PO-11" => Unspecified,
+        // Seq 62-66: ScreenTrail / EntityMask RendererDrawAuto, capability queries (CPU).
+        "PO-12" => Graphics,
+        // Seq 67-76: DispatchNestedTaa2Compute + TemporalAA compute items 69/70 (compute) and
+        // TemporalAA RendererDrawAuto 71/72 + im rectangle 73-76 (graphics).
+        "PO-13" => Unspecified,
+        // Seq 77-87: im rectangle layer, bloom and motion-blur draws (graphics) and
+        // RecordMotionBlurTilePass compute item + EmitRetailComputeDispatchStateFlush (compute).
+        "PO-14" => Unspecified,
+        // Seq 88-89: RecordLensFlares (DispatchLensFlaresCompute + rectangle/indirect draws) and
+        // RecordBloomMipPass draws.
+        "PO-15" => Unspecified,
+        // Seq 90-98: RecordPostFxPhaseComputePass + RecordExposureAdaptationCompute (compute)
+        // and RecordPostFxLutBake / composite layers (draws).
+        "PO-16" => Unspecified,
+        // Seq 99-100: BilateralGrid compute item (compute) + LocalExposure RendererDrawAuto.
+        "PO-17" => Unspecified,
+        // Seq 101-106: RecordBlurFiltersPass (DrawBlurFiltersQuad), HDR output, tonemap
+        // overlay, RendererDrawAuto.
+        "PO-18" => Graphics,
+        // Seq 107-112: RecordPostFxCompositeCompute (compute) and im rectangle / footage
+        // rectangle draws + RendererCopyRegion.
+        "PO-19" => Unspecified,
+        // Seq 113-122: postfx compute item 0384B53D (compute) and technique fullscreen /
+        // rectangle draws.
+        "PO-20" => Unspecified,
+        // Seq 123-138: im rectangles, legacy TAA resolve constants, TemporalAA / composite /
+        // mosaic / turbulent-displace RendererDrawAuto, blur pyramid copies, RendererCopyRegion.
+        "PO-21" => Graphics,
+        // Seq 139-152: BlurredEdges RendererDrawAuto, blur filter passes, im rectangles.
+        "PO-22" => Graphics,
+        // Seq 153-159: TelescopicSight RendererDrawAuto, temporal input copies, blur pass.
+        "PO-23" => Graphics,
+        // Seq 160-165: blur copies / passes / separable passes (draws), fullscreen draw.
+        "PO-24" => Graphics,
+        // Seq 166-180: RecordPostFxCompositeCompute 176 + LUT bake compute items (compute) and
+        // composite / turbulent / mosaic draws.
+        "PO-25" => Unspecified,
+        // Seq 181-193: radar rectangle, DrawDrawableModelLod, fullscreen draws, Bink movie.
+        "PO-26" => Graphics,
+        // Seq 194-197: menu postfx compute item 03857016 (compute) and RecordPostFxFootage draws.
+        "PO-27" => Unspecified,
+        // Seq 198-214: im rectangle draws, blur passes, copies (graphics) and compute item
+        // 03858E4E (compute).
+        "PO-28" => Unspecified,
+        _ => return None,
+    })
+}
+
+/// Declared domain of the whole post chain `03837D00`: its PO list records both domains
+/// ([`po_domain`] has Compute and Graphics passes), so the chain is a mixed body and each
+/// segment declares its own narrower domain.
+pub(crate) const POST_CHAIN_DOMAIN: Domain = Domain::Unspecified;
 
 #[allow(dead_code)]
 pub(crate) fn passes() -> Vec<Arc<dyn NativePass>> {
@@ -171,8 +265,29 @@ pub(crate) struct PostChain;
 impl PostChain {
     /// `PostChain::run(view)`: every PO segment in code order: gate, select its
     /// ranges, stock CPU effects of the pass, record.
-    pub(crate) fn run(view: i32, ctx: &mut JobCtx<'_>, title: &mut dyn TemporalTitle) -> Result<PostRunReport> {
-        Self::run_with(view, ctx, title, &recorder)
+    pub(crate) fn run(image: usize, view: i32, ctx: &mut JobCtx<'_>, title: &mut dyn TemporalTitle) -> Result<PostRunReport> {
+        Self::run_scoped(image, view, ctx, title, &recorder)
+    }
+
+    /// [`Self::run_with`] inside the post chain's own owner recording scope (t_47b44aa2 finding
+    /// 5): `03837D00` declares [`POST_CHAIN_DOMAIN`]; every segment then enters its pass's child
+    /// scope with its `po_domain`. The post entry runs on the frame thread without a job, so its
+    /// binds go to the active frame's tables.
+    pub(crate) fn run_scoped(
+        image: usize,
+        view: i32,
+        ctx: &mut JobCtx<'_>,
+        title: &mut dyn TemporalTitle,
+        lookup: &dyn Fn(usize) -> Option<Arc<dyn PostRecorder>>,
+    ) -> Result<PostRunReport> {
+        let request = ScopeRequest {
+            image,
+            frame: None,
+            domain: POST_CHAIN_DOMAIN,
+            bind_owner: BindOwner::ActiveFrame,
+            producer: Producer::Region(super::entry::RENDER_FRAME_WITH_TEMPORAL_RECONSTRUCTION),
+        };
+        scope::with_native_recording(request, || Self::run_with(view, ctx, title, lookup))
     }
 
     /// `run` over an explicit recorder lookup (tests use a local table).

@@ -1424,6 +1424,18 @@ pub struct ComputeBinds {
     /// Element stride of each typed-buffer descriptor whose owner knows it, by planned binding
     /// (the ctx-inline structured CPU binds of `00933580` / `00936560`: `inline_stride`).
     pub strides: Vec<(u32, u32)>,
+    /// Owned CPU constant copies (`Bound::OwnedCpu`) the dispatch read: the recording retains
+    /// them until its fence (t_47b44aa2 finding 1), so a binding's bytes outlive the item that
+    /// published them for as long as the recording that consumed them.
+    pub leases: Vec<Lease>,
+}
+
+/// The lease of an owned CPU copy behind `entry` (`None` for every other binding).
+fn owned_cpu_lease(entry: Option<&bind_tables::SlotEntry>) -> Option<Lease> {
+    match entry.map(|e| &e.bound) {
+        Some(bind_tables::Bound::OwnedCpu { bytes, .. }) => Some(Arc::new(Arc::clone(bytes)) as Lease),
+        _ => None,
+    }
 }
 
 /// Compute counterpart of the slot join in [`draw_primitive_with`]/[`build_draw`] for an engine
@@ -1460,7 +1472,41 @@ pub fn compute_descriptors_native(
     keys: &[SlotKey],
     targets: &[(SlotKey, SlotTarget)],
 ) -> Result<ComputeBinds> {
-    compute_descriptors_with(image, keys, targets, &mut |key| classify_native(image, tables, key))
+    let mut leases = Vec::new();
+    let mut out = compute_descriptors_with(image, keys, targets, &mut |key| {
+        let entry = native_compute_entry(tables, key);
+        leases.extend(owned_cpu_lease(entry.as_ref()));
+        classified(bind_tables::resolve(&NativeResolver { image }, key, entry.as_ref()))
+    })?;
+    out.leases = leases;
+    Ok(out)
+}
+
+/// [`compute_descriptors_native`] over tables the caller holds (a native job's `JobServices`
+/// tables, t_9035cb1c): the same classification of the compute domain, no registry lookup.
+pub fn compute_descriptors_in(
+    image: usize,
+    tables: &bind_tables::BindTables,
+    keys: &[SlotKey],
+    targets: &[(SlotKey, SlotTarget)],
+) -> Result<ComputeBinds> {
+    let mut leases = Vec::new();
+    let mut out = compute_descriptors_with(image, keys, targets, &mut |key| {
+        let entry = compute_entry_in(tables, key);
+        leases.extend(owned_cpu_lease(entry.as_ref()));
+        classified(bind_tables::resolve(&NativeResolver { image }, key, entry.as_ref()))
+    })?;
+    out.leases = leases;
+    Ok(out)
+}
+
+/// Slot entry of the compute domain of `tables` (no compute domain = nothing bound: null;
+/// `None` = slot outside the table).
+pub fn compute_entry_in(tables: &bind_tables::BindTables, key: SlotKey) -> Option<bind_tables::SlotEntry> {
+    match tables.domain(true) {
+        None => Some(bind_tables::SlotEntry::null()),
+        Some(domain) => domain.entry(key),
+    }
 }
 
 /// Slot entry of the native compute domain of `tables` (`None` = slot outside the table).
@@ -1470,11 +1516,6 @@ fn native_compute_entry(tables: bind_tables::ContextKey, key: SlotKey) -> Option
         None | Some(None) => Some(bind_tables::SlotEntry::null()),
         Some(Some(entry)) => entry,
     }
-}
-
-fn classify_native(image: usize, tables: bind_tables::ContextKey, key: SlotKey) -> Classified {
-    let entry = native_compute_entry(tables, key);
-    classified(bind_tables::resolve(&NativeResolver { image }, key, entry.as_ref()))
 }
 
 /// Owners of a context-free (native record) slot: identity records and CPU inline arrays.
@@ -1571,7 +1612,11 @@ fn compute_descriptors_with(
 /// initialization, including when another view writes the same backing.
 pub fn prepare_compute_images(rec: &mut Recording<'_>, image: usize, writes: &mut [DescriptorWrite]) -> Result<()> {
     use chokes::image_access::{ViewUse, compute_plan};
-    ensure!(!rec.dynamic_rendering, "compute image layouts inside a rendering scope");
+    // t_47b44aa2 finding 2: `Recording::dynamic_rendering` is the recorder's capability flag
+    // (`reader_recorder` sets it on every frame recording), not an open rendering scope; native
+    // passes begin and end their scope inside one call. Refusing on it refused every item
+    // dispatch (same removal as `use_compute_image`, d9bd8f87). An image that is an attachment of
+    // a still-open scope is refused per image by `use_compute_image` (`in_open_scope`).
     let mut indices = Vec::new();
     let mut views = Vec::new();
     for (index, w) in writes.iter().enumerate() {
@@ -1952,6 +1997,39 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// t_47b44aa2 finding 2: a compute item dispatch with no image writes on a reader recording
+    /// (whose `dynamic_rendering` capability flag is always set) is not refused, and touches no
+    /// device entry point.
+    #[test]
+    fn compute_images_with_no_image_writes_are_not_refused_on_a_reader_recording() {
+        let device = unsafe { ash::Device::load_with(|_| std::ptr::null(), vk::Device::null()) };
+        let mut retained = 0usize;
+        let mut retain = |_lease: Lease| {
+            retained += 1;
+            Ok(())
+        };
+        let mut rec = chokes::Recording {
+            device: &device,
+            command: vk::CommandBuffer::null(),
+            frame: 3,
+            key: None,
+            dynamic_rendering: true,
+            retain: &mut retain,
+        };
+        let lease: Lease = Arc::new(());
+        let mut writes = vec![DescriptorWrite {
+            set: 0,
+            binding: 0,
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            sampler: vk::Sampler::null(),
+            resource: DescriptorResource::Buffer(BufferSlice { buffer: vk::Buffer::null(), offset: 0, range: 16, lease }),
+        }];
+        prepare_compute_images(&mut rec, 0x4000_0000, &mut writes).expect("not refused");
+        prepare_compute_images(&mut rec, 0x4000_0000, &mut []).expect("no writes at all");
+        drop(rec);
+        assert_eq!(retained, 0, "nothing to prepare");
+    }
 
     // ---- type 64 (06F705E0 at 06F70870): RendererCopyRegion with a null renderer context.
 

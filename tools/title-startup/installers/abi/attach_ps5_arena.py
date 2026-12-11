@@ -164,7 +164,7 @@ from installers.frame.attach_ps5_camera_cache_cuts import EXPORTS as CAMERA_CACH
 from installers.sched.attach_ps5_renderer_context_cuts import EXPORTS as RENDERER_CONTEXT_CUTS, install_renderer_context_cuts
 from installers.sched.attach_ps5_target_state_cuts import EXPORTS as TARGET_STATE_CUTS, install_target_state_cuts
 from installers.sched.attach_ps5_hair_transfer_cuts import install_hair_transfer_cuts
-from installers.sched.attach_ps5_hair_compute_items import EXPORTS as HAIR_COMPUTE_ITEMS, install_hair_compute_items
+from installers.sched.attach_ps5_hair_compute_items import EXPORTS as HAIR_COMPUTE_ITEMS, RUNNER_EXPORTS as HAIR_COMPUTE_ITEM_RUNNERS, install_hair_compute_items
 from installers.ui.attach_ps5_frame_callback_cuts import install_frame_callback_cuts
 from installers.sched.attach_ps5_rotating_constants_cut import EXPORTS as ROTATING_CONSTANTS_CUT, install_rotating_constants_cut
 from installers.sched.attach_ps5_rotating_rows_cut import EXPORTS as ROTATING_ROWS_CUT, install_rotating_rows_cuts
@@ -234,7 +234,7 @@ from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT,
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
 from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion
 from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders
-from installers.frame.attach_ps5_frame_graph_jobs import EXPORTS as FRAME_GRAPH_JOBS, install_frame_graph_jobs
+from installers.frame.attach_ps5_frame_graph_jobs import EXPORTS as FRAME_GRAPH_JOBS, SCOPE_EXPORTS as FRAME_GRAPH_JOB_SCOPE, install_frame_graph_jobs
 from installers.sched.attach_ps5_resource_access import EXPORTS as RESOURCE_ACCESS, install_resource_access
 from installers.post.attach_ps5_native_post import EXPORTS as NATIVE_POST, install_native_post
 # Available to fixtures; not added to names or run in the retail attach.
@@ -717,6 +717,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + BOUNDARY_CONSTANT_UPLOAD  # bc-constants CN-G 00090C10 entry cut; append only
         + BOUNDARY_FRAME_FLUSH  # bc-constants CN-D 01202760 entry cut; append only
         + BOUNDARY_UI_CONSTANTS  # bc-constants CN-E 009210C0: no export until its draw owners land; append only
+        + FRAME_GRAPH_JOB_SCOPE  # t_44dcb2dd stock-replayed job recording-scope bracket (08BD23B0 stock_body); append only
+        + HAIR_COMPUTE_ITEM_RUNNERS  # t_9035cb1c compute-item runner scopes (hair pairs, decal trail); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
