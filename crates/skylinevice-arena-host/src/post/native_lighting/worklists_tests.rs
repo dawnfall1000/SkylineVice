@@ -499,3 +499,28 @@ fn prepared_outputs_match_standalone_kernels() {
     assert_eq!(p.outputs().flags_a, a);
     assert_eq!(p.outputs().flags_b, b);
 }
+
+#[test]
+fn unordered_far_preserves_early_gate_and_inclusive_end_clamp() {
+    let safe = build_depth_bins(&input(1.0, &[light(0.5, f32::NAN)])).unwrap();
+    assert_eq!((low(&safe, 0), high(&safe, 0)), (384, 0));
+    let safe = build_depth_bins(&input(1.0, &[light(f32::NAN, 0.5)])).unwrap();
+    assert_eq!(low(&safe, 0), 0);
+    assert_eq!(low(&safe, 512), 0);
+    assert_eq!(low(&safe, 513), 384);
+    for (a, b) in [(0.0, f32::NAN), (f32::NAN, f32::NAN)] {
+        let h = LightHistory::new();
+        let p = h.prepare(&input(1.0, &[light(a, b)])).unwrap();
+        assert_eq!(
+            (low(&p.outputs().bins, 0), high(&p.outputs().bins, 0)),
+            (0, 0)
+        );
+        assert_eq!(
+            (low(&p.outputs().bins, 1), high(&p.outputs().bins, 1)),
+            (384, 0)
+        );
+        h.abort(p);
+        assert_eq!(h.version(), 0);
+        assert_eq!(h.parity(), 0);
+    }
+}

@@ -1,0 +1,337 @@
+{
+  "standalone_binary": "target/cpu-lighting-private/lighting_cpu_tests.exe",
+  "tests_executed": false,
+  "fixture_count": 66,
+  "fixtures": [
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::bins_length_is_exactly_0x1002",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::empty_list_publishes_init_bins_and_footer",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::bins_inclusive_ranges_and_ordinals",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::bin_clamps",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::bin_nan_follows_sse_second_operand_and_cvtt_indefinite",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::cvttss2si_semantics",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::reciprocal_then_multiply_order",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::half_rounds_toward_zero",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::footer_is_f16_of_m_little_endian",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::flag_a_predicate_ordered_nan",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::flag_masks_are_distinct_and_positioned",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::light_count_limit",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::current_slot_predicate_cases",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::slots_assign_sequentially_and_aux",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::history_previous_and_flip",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::history_duplicate_last_wins_including_minus_one",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::history_duplicates_read_old_bank_only",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::history_empty_commit_flips_and_resets",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::history_abort_leaves_state_untouched",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::history_stale_prepared_is_rejected",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::history_rejects_another_owner_at_the_same_version",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::reciprocal_boundary_and_signed_aux_word",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::version_exhaustion_does_not_partially_publish",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::depth_ranges_match_original_signed_gate_before_lower_clamp",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::prepared_outputs_match_standalone_kernels",
+      "kind": "CPU"
+    },
+    {
+      "file": "worklists_tests.rs",
+      "filter": "worklists::worklists_tests::unordered_far_preserves_early_gate_and_inclusive_end_clamp",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::sysv_aggregate_budget_and_empty_singleton_seed",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::singleton_prefold_preserves_nan_and_z_plus_radius",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::ties_signed_zero_and_nan_transport_keeps_distinct_ordinals",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::reverse_filter_capacity_and_source_flags",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::slot_helper_receives_independent_b_bit_only_on_original_gate",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::empty_publication_and_numeric_failure_never_flip_history",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::out_of_range_source_never_calls_sort",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::deferred_args_use_transaction_slots_not_source_index_or_engine_slot",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::nonempty_batch_prepares_all_outputs_and_never_commits_history_early",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::mixed_camera_numerical_snapshot_is_rejected_before_original_sort",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_producer_tests.rs",
+      "filter": "worklists::producer_tests::scene_snapshot_is_acquired_once_for_all_lights_and_gate_copy_is_coherent",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::exact_struct_layouts",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::quantization_never_depends_on_descriptor_presence",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::dot_order_and_fourth_lane_are_not_changed",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::type4_radius_uses_fma_and_max_second_operand",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::half_expansion_covers_special_and_subnormal",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::high_flag_uses_both_ordered_predicates_and_ff_gate",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::four_proxy_buckets_and_defined_lanes",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_numeric_tests.rs",
+      "filter": "light_numeric::tests::no_type2_trig_guess_and_no_partial_numeric_success",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::exact_source_gates_and_dimensions",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::selected_missing_view_is_error_not_absence",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::null_object_still_performs_nonzero_tree_cpu_lookup",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::transfer_ranges_never_include_uncopied_halfword",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::private_proof_cannot_publish_shared_root",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::alias_frame_capacity_and_root_checks_are_transactional",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::actual_presence_branch_does_not_change_quantization",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::preflight_manifest_cannot_be_substituted_after_validation",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::resource2_gates_profile_and_last_matching_override_use_real_banks",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::resource2_missing_selected_is_not_absent_and_owner_identity_is_checked",
+      "kind": "CPU"
+    },
+    {
+      "file": "light_resources_tests.rs",
+      "filter": "light_resources::tests::resource2_invalid_selected_scheduler_bank_is_an_error_not_an_index",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::numeric_scalars_are_unshifted_and_independent_of_unused_resource_holes",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::numerical_axes_half_packing_and_kind_bits_follow_source",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::numeric_history_frame_halves_mode_and_aux_slots_are_real_inputs",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::all_plane_prefix_stops_store_the_sentinel_and_preserve_signed_zero_nan",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::absent_planes_preserve_first_sign_sentinel_and_zero_suffix",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::native_numeric_abi_keeps_exact_layout_and_bounds_fail_before_entry",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::classified_tail_predicates_are_distinct_and_exact",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::native_numeric_kernel_has_static_windows_unwind_coverage",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_numeric_tests.rs",
+      "filter": "light_numeric::numeric_tests::native_numeric_preserves_mxcsr_controls_in_all_rounding_daz_ftz_modes",
+      "kind": "CPU"
+    },
+    {
+      "file": "cpu_helpers.rs",
+      "filter": "worklists::cpu_helpers::tests::retained_helpers_transport_sysv_source_a2_angle_and_separate_outputs",
+      "kind": "CPU"
+    }
+  ]
+}
