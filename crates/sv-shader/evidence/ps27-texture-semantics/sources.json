@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "baseline_git": "7e9e7b931de5099160537e1f0b61fc58fedc67d0",
+  "extractor": {
+    "pypdf": "6.5.0",
+    "text_pages_are_one_based": true
+  },
+  "sources": [
+    {
+      "id": "sony-nonorthogonal",
+      "url": "https://patents.google.com/patent/US11238639B2/en",
+      "bytes": 487829,
+      "kind": "patent",
+      "html_sha256": "4f9093baaa971362894fb071d17e79c66e394bd242daf90853a72b845879cc17",
+      "pdf_url": "https://patentimages.storage.googleapis.com/7e/59/c3/1acf363d1f265e/US11238639.pdf",
+      "sha256": "8e7229c066e06c093983366ae1aedc70d92b9ee4b1d87ab901347355a76d418c",
+      "pdf_bytes": 1801991,
+      "pdf_pages": 18,
+      "text_sha256": "dab76f37ca9d6688c1899005d41db493e41c7e2872ba72f65d692765697f1b7a"
+    },
+    {
+      "id": "sony-per-pixel-scale",
+      "url": "https://patents.google.com/patent/US9652882B2/en",
+      "bytes": 450351,
+      "kind": "patent",
+      "html_sha256": "41b481ebdf6d7ff1512d827a6f510998eeb64f467c0647c69b48ad27054c006f",
+      "pdf_url": "https://patentimages.storage.googleapis.com/0c/09/dd/a68373924e238e/US9652882.pdf",
+      "sha256": "d72e1d9fde204f87ef69086afa18faa29ba3d9921572b5a5bc83d5795bd17314",
+      "pdf_bytes": 1551580,
+      "pdf_pages": 14,
+      "text_sha256": "e6b6c641cb161795b2691d3c535ca2e610fcfde450c5bd4eb07b1edaf1d7dd1a"
+    },
+    {
+      "id": "amd-angular-lod",
+      "url": "https://patents.google.com/patent/US8330767B2/en",
+      "bytes": 209816,
+      "kind": "patent",
+      "html_sha256": "8624e0efec3773dfe13fadfbe56465dcbb86a2b7f0408171a4eeda6c73154a49",
+      "pdf_url": "https://patentimages.storage.googleapis.com/56/2b/2c/e5e5a41ff4469d/US8330767.pdf",
+      "sha256": "014fdf5d58bbc261389375c9b213113467fc709ed104df44b61b7bd8f600dc86",
+      "pdf_bytes": 1090462,
+      "pdf_pages": 14,
+      "text_sha256": "c97661854e1db7899350537d8e35da113c8c85ab6ab1c5fcf8d9d0d217fb6f6e"
+    },
+    {
+      "id": "amd-vrs",
+      "url": "https://patents.google.com/patent/US10510185B2/en",
+      "bytes": 315495,
+      "kind": "patent",
+      "html_sha256": "8bb7b7d4da9ce07fc2e76071d32ebc7a700d9b58e815a4a073bbd2fbd7254af1",
+      "pdf_url": "https://patentimages.storage.googleapis.com/c4/64/bd/b0513413af4a76/US10510185.pdf",
+      "sha256": "0dba1fd320251bc549552779898cd67690e076687ebd42dc83004a9a7b9bb31d",
+      "pdf_bytes": 1742064,
+      "pdf_pages": 15,
+      "text_sha256": "29a0b0426e66676ca03f121f2032afaa5d2025e8cb41de52d3afd85f947a2189"
+    },
+    {
+      "id": "llvm-wqm",
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff/llvm/lib/Target/AMDGPU/SIWholeQuadMode.cpp",
+      "sha256": "0b6923d3957b57bf6fcb345f824e64fd0dde9e798b568a2ffca413a0f2e381a0",
+      "bytes": 56678,
+      "kind": "text",
+      "lines": 1678
+    },
+    {
+      "id": "llpc-misc",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Drivers/llpc/40cb8d95ad8d6f7f1652e3fd47d39667594cce08/lgc/builder/MiscBuilder.cpp",
+      "sha256": "cf07dc59c24e5dcf7b1bb51bb30331bbf36dbd7b04edfc0c0ae40f766a8f110f",
+      "bytes": 11865,
+      "kind": "text",
+      "lines": 237
+    },
+    {
+      "id": "llpc-image",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Drivers/llpc/40cb8d95ad8d6f7f1652e3fd47d39667594cce08/lgc/builder/ImageBuilder.cpp",
+      "sha256": "115837c89e7dd54202d754865029a525af7cf6187efc1479d6647ac4003e2854",
+      "bytes": 131669,
+      "kind": "text",
+      "lines": 2451
+    },
+    {
+      "id": "llpc-discard",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Drivers/llpc/40cb8d95ad8d6f7f1652e3fd47d39667594cce08/lgc/lowering/LowerImageDerivatives.cpp",
+      "sha256": "555f47cb5088538c1d4cc9fffa9ce6f0efa809936ad2303ce3f3751c066df057",
+      "bytes": 6355,
+      "kind": "text",
+      "lines": 154
+    },
+    {
+      "id": "pal-gfx10-sampler",
+      "url": "https://raw.githubusercontent.com/GPUOpen-Drivers/pal/c5e800072a32f68b6ccc4422936d96167c6e0728/src/core/hw/gfxip/gfx9/chip/gfx10_sq_ko_reg.h",
+      "sha256": "a7c82aa24c458c45c47a249bd176bf4f18205da3f48d4ffae3b9e349c08e9129",
+      "bytes": 57958,
+      "kind": "text",
+      "lines": 751
+    },
+    {
+      "id": "rdna2-isa",
+      "url": "https://gpuopen.com/download/rdna2-shader-instruction-set-architecture.pdf",
+      "sha256": "22aec03f2706dba2e148ffde1f3a25d5cdd42c71a96f95240aeb48d995d44795",
+      "bytes": 4430368,
+      "kind": "pdf",
+      "pdf_pages": 291,
+      "text_sha256": "7faf1987891d33270d345227927aa511f6e8ebef3dc75c29a0ae2b52b7d06637"
+    },
+    {
+      "id": "r600-isa",
+      "url": "https://docs.amd.com/api/khub/documents/_8iTi6Mi8l0HpFCy7MHNEA/content",
+      "sha256": "f32473ede10b0ae0f91a2ad4f956b277c296f26c7c7948a1ec9bc4b5aab4c456",
+      "bytes": 3413410,
+      "kind": "pdf",
+      "pdf_pages": 360,
+      "text_sha256": "056cbe3050e7be0614b8531705e5c8b19ba56160c2943da2e57b1253360b11e6"
+    },
+    {
+      "id": "baseline-README.md",
+      "url": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/README.md",
+      "sha256": "4582986e1afacb0007c1b1c2319a9039d285c2ec1a8c2a9d5285ad97fa9b396b",
+      "bytes": 21587
+    },
+    {
+      "id": "baseline-provenance.json",
+      "url": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/provenance.json",
+      "sha256": "24d2ced18074f407aa944717ef6b6817a55a9879cb51cfff2ecab5329f08131a",
+      "bytes": 11332
+    },
+    {
+      "id": "baseline-primary-xml-audit.json",
+      "url": "git:7e9e7b931de5099160537e1f0b61fc58fedc67d0:crates/sv-shader/evidence/ps27-derivative/primary-xml-audit.json",
+      "sha256": "f85dcc1164ca0945e3567e43f848dc89232ea6b02aa11d9aba80b2636f69cebc",
+      "bytes": 8648
+    }
+  ],
+  "tests_executed": false,
+  "gpu_executed": false,
+  "shader_acceptance": false
+}
