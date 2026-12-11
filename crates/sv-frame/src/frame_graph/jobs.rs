@@ -121,7 +121,11 @@ pub trait NativeJob: Send + Sync {
 /// body already runs on native primitive owners (it ran that way with native jobs off, and the native
 /// prologue/tail now keep the null console context out of the worker loop). A native owner replaces
 /// the second group by moving the row to an owner registration.
-pub static STOCK_JOBS: [(u32, &str); 2] = [
+pub static STOCK_JOBS: [(u32, &str); 3] = [
+    (
+        0x06F705E0,
+        "type 64 RunRetailSchedulerFrameCallbackThird: Mixed; its CPU tail (01203FF0, SelectAndActivateIndexedCamera 01959330, RunSchedulerFrameCleanupTarget 01A1E5E0 x2, ProcessRetailDeferredStreamingReleases 002EDA50) must run every frame; its FinishRetailFrameEnd call 06F70B41 has the native third-finish owner (attach_ps5_third_finish.py). Skipping the body (r445 HLE trace) stopped scene work after ~1,300-1,600 frames",
+    ),
     (
         0x011F5060,
         "type 33 RunTerrainCallbackGatedByEnableByte: GAME-CORE (boundary.tsv); runs stock, only its Begin/End/Switch entries are native (S5 D1)",
