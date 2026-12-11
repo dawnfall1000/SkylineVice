@@ -1,0 +1,75 @@
+{
+  "task": "t_4528b905",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "contracts_commit": "9a803cf3da5f139e95663c37db04b06825b94d8e",
+  "implementation_complete": false,
+  "installed": false,
+  "blocked_on": {
+    "task": "t_149907e3",
+    "feature": "mandatory CS124 USER2+B0 checked N1/remap transform",
+    "not_irrecoverable_source_loss": true,
+    "omission_bypass_refused": true
+  },
+  "private_backend_compile_blob": "50dcaef5faf6b32e83663b61d6c04908aa1090fc",
+  "temporary_module_registration": true,
+  "module_registration_reverted_before_commit": true,
+  "verification": {
+    "cargo_check_lib_tests_exit": 0,
+    "cargo_test_lib_no_run_exit": 0,
+    "standalone_arguments_test_compile_exit": 0,
+    "standalone_quads_test_compile_exit": 0,
+    "authored_tests": 18,
+    "tests_executed": 0,
+    "gpu_window_title_executed": false,
+    "logs": {
+      "deliverable-check.log": [
+        {
+          "path": "D:/SkylineVice/.worktrees/t_4528b905/target/shadow-check/deliverable-check.log",
+          "line": 6758,
+          "content": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.84s"
+        }
+      ],
+      "deliverable-no-run.log": [
+        {
+          "path": "D:/SkylineVice/.worktrees/t_4528b905/target/shadow-check/deliverable-no-run.log",
+          "line": 5690,
+          "content": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 10s"
+        },
+        {
+          "path": "D:/SkylineVice/.worktrees/t_4528b905/target/shadow-check/deliverable-no-run.log",
+          "line": 5691,
+          "content": "  Executable unittests src\\lib.rs (target/build\\debug\\deps\\skylinevice_arena-73ebbfd6fd09c367.exe)"
+        }
+      ]
+    }
+  },
+  "review": {
+    "independent_cross_family_passes": 2,
+    "first_high_findings_fixed": [
+      "sequential123124 and optional130, paired counts/list",
+      "unscaled mixed-vector radius refinement"
+    ],
+    "second_remaining_findings_fixed": [
+      "retain VkBufferView-owning QuadUpload Arc",
+      "mint monotonic resource-specific output epochs"
+    ],
+    "independent_third_review_after_final_two_fixes": false
+  },
+  "source_order": [
+    "range70 unified121/122 capability",
+    "range71 mandatory123",
+    "mandatory124 currentlyunadmitted",
+    "selected125or126",
+    "127",
+    "paired128or129",
+    "source-selected130",
+    "18-way reveal requires full produced capability"
+  ],
+  "limitations": [
+    "complete classification/reveal remains unadmitted until checkedCS124 transformer",
+    "composite raster and caster geometry not installed/claimed",
+    "cross-family queue transfer unadmitted; same-family complete receipts only",
+    "conservative indirect-capacity bound can refuse4K minimum-limitdevices"
+  ],
+  "scope": "post/native_lighting/** only; shared backend and mod.rs copied/wired temporarily then reverted"
+}
