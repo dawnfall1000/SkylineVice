@@ -1,0 +1,27 @@
+{
+  "task": "t_e7e1bd0d",
+  "baseline": "7cefa1657cbbf8b6a68f2fcf2e2ea1d07c480542",
+  "static_seam_status": "closed-to-exact-implementation-contract",
+  "implementation_status": "not-implemented-here; gated on concrete implementation card",
+  "created_implementation_task": "t_506147ec",
+  "implementation_task_parents": [
+    "t_e7e1bd0d",
+    "t_34e77a6e"
+  ],
+  "implementation_task_child": "t_58f7ef37",
+  "typed_format_owner": "t_34e77a6e",
+  "shared_checkpoint": "1add05e67745fab3d7fce232fd291bfa557e05bb",
+  "parent_contract_files": [
+    "README.md",
+    "FIX-PLAN.md",
+    "CONSTANT-A.md",
+    "FORMAT-PROOF.md",
+    "SEQUENCE.md",
+    "paths.tsv",
+    "nested/DIAGNOSIS.md",
+    "nested/B208.tsv",
+    "nested/input176.tsv"
+  ],
+  "review": "opposite-family Reviewer-Claude completed with concrete findings corrected; not implementation approval",
+  "no_production_source_edited": true
+}

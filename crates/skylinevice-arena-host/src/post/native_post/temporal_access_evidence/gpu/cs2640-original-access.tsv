@@ -1,0 +1,36 @@
+pc	operation	dmask	ResourcePath	semantic	descriptor_load_pc	predicate
+00030	image_load	1	USER[2]+0x110	AD6537CB	0000C	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00130	image_load	F	USER[2]+0xd0	19BA74BF	00060	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00138	image_load	1	USER[2]+0x70	5DD25185	00058	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+0095C	image_load	3	USER[2]+0x130	3AE52223	005FC	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00964	image_load	3	USER[2]+0x130	3AE52223	005FC	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00990	image_gather4_lz	1	USER[2]+0x150	FE319E4D	005FC	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+009B4	image_sample_lz	D	USER[2]+0x90	FB653826	00628	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00B18	image_sample_lz	1	USER[2]+0x190	B42B10EF	007D0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00C50	image_sample_lz	F	USER[2]+0x1b0	61A824A0	007D0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00C58	image_sample_lz	F	USER[2]+0x1b0	61A824A0	007D0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00C60	image_sample_lz	F	USER[2]+0x1b0	61A824A0	007D0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00C6C	image_sample_lz	F	USER[2]+0x1b0	61A824A0	007D0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00C7C	image_sample_lz	F	USER[2]+0x1b0	61A824A0	007D0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00E7C	image_sample_lz	1	USER[2]+0x50	6FA9BA2B	00E60	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+011CC	image_load	1	USER[0]+0xc0	AAB0CCB1	0117C	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+0173C	image_load	1	USER[2]+0x10	5571B3F4	016F4	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01788	image_load	1	USER[2]+0x30	10BAA4CD	01744	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01838	image_sample_lz	F	USER[2]+0x170	64032223	01824	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01844	image_sample_lz	F	USER[2]+0x170	64032223	01824	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01850	image_sample_lz	F	USER[2]+0x170	64032223	01824	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01858	image_sample_lz	F	USER[2]+0x170	64032223	01824	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01864	image_sample_lz	F	USER[2]+0x170	64032223	01824	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+0196C	image_load	1	USER[2]+0x10	5571B3F4	016F4	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+019B8	image_load	1	USER[2]+0xf0	5C4EA27D	01974	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01A38	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	01A24	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01A44	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	01A24	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01A50	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	01A24	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01A58	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	01A24	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01A64	image_sample_lz	3	USER[2]+0xb0	1FC20C9F	01A24	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+01AFC	image_store	F	USER[2]+0x270	974E3738	01AEC	unconditional tail after EXEC=-1; NOT gated by A+48
+01B14	image_store	1	USER[2]+0x230	0893E3D2	01B08	u32(A+a4)!=0; EXEC restored to all lanes before tail
+01BB4	image_store	1	USER[2]+0x250	49CBCC0A	01B54	u32(A+68)!=0; EXEC restored to all lanes before tail
+01BD0	image_store	F	USER[2]+0x210	8151BD71	01BC4	u32(A+68)==0; EXEC restored to all lanes before tail
+01BE4	image_store	F	USER[2]+0x1d0	26D6D186	01BD8	unconditional tail after EXEC=-1; NOT gated by A+48
+01BEC	image_store	3	USER[2]+0x1f0	29F86E98	01BD8	unconditional tail after EXEC=-1; NOT gated by A+48

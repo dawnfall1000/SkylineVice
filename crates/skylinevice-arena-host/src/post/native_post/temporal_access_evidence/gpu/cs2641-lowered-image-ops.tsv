@@ -1,0 +1,11 @@
+byte_offset	block	opcode	bindings	operands
+3BE0	695	OpImageQuerySizeLod	1	7,712,709,20
+3CD4	724	OpImageFetch	1	12,726,709,708,2,20
+7668	1450	OpImageQuerySize	3	7,1466,1465
+773C	1475	OpImageRead	3	12,1477,1465,1464
+77B8	1475	OpImageWrite	3	1465,1464,1482
+78E0	1476	OpImageQuerySizeLod	4	7,1497,1495,20
+79D4	1509	OpImageFetch	4	12,1511,1495,1494,2,20
+A4D0	2041	OpImageQuerySize	5	7,2057,2056
+A5A4	2066	OpImageRead	5	12,2068,2056,2055
+A620	2066	OpImageWrite	5	2056,2055,2073

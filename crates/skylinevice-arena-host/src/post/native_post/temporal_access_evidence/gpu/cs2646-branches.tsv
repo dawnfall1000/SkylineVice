@@ -1,0 +1,30 @@
+pc	instruction	fallthrough	taken	condition_producer
+00B30	s_cbranch_execz	00B34	00B6C	EXEC as last written by original ISA
+00B94	s_cbranch_execz	00B98	00BCC	EXEC as last written by original ISA
+00BF8	s_cbranch_execz	00BFC	00C34	EXEC as last written by original ISA
+00C5C	s_cbranch_execz	00C60	00C94	EXEC as last written by original ISA
+00CC0	s_cbranch_execz	00CC4	00CFC	EXEC as last written by original ISA
+00D24	s_cbranch_execz	00D28	00D5C	EXEC as last written by original ISA
+00D88	s_cbranch_execz	00D8C	00DC4	EXEC as last written by original ISA
+00DD4	s_cbranch_execz	00DD8	00E0C	EXEC as last written by original ISA
+00E38	s_cbranch_execz	00E3C	00E74	EXEC as last written by original ISA
+00E84	s_cbranch_execz	00E88	00EBC	EXEC as last written by original ISA
+00EE8	s_cbranch_execz	00EEC	00F24	EXEC as last written by original ISA
+00F34	s_cbranch_execz	00F38	00F6C	EXEC as last written by original ISA
+00F98	s_cbranch_execz	00F9C	00FD4	EXEC as last written by original ISA
+00FE4	s_cbranch_execz	00FE8	0101C	EXEC as last written by original ISA
+01048	s_cbranch_execz	0104C	01084	EXEC as last written by original ISA
+01094	s_cbranch_execz	01098	010CC	EXEC as last written by original ISA
+010F8	s_cbranch_execz	010FC	01134	EXEC as last written by original ISA
+01144	s_cbranch_execz	01148	0117C	EXEC as last written by original ISA
+016F0	s_cbranch_vccz	016F4	02CB4	0159C s_and_b32 vcc_lo, s4, vcc_lo
+02CC4	s_cbranch_execz	02CC8	03140	EXEC as last written by original ISA
+03058	s_cbranch_execz	0305C	03078	EXEC as last written by original ISA
+031CC	s_cbranch_scc0	031D0	033B0	03184 s_cmp_lg_u32 0, vcc_hi
+03228	s_cbranch_scc0	0322C	03254	031F0 s_cmp_ge_i32 vcc_lo, 0
+032B0	s_cbranch_scc1	032B4	033EC	032AC s_cmp_lg_u32 0, s53
+03400	s_cbranch_scc0	03404	03560	033FC s_cmp_lg_u32 0, vcc_hi
+03458	s_cbranch_scc0	0345C	0347C	03420 s_cmp_ge_i32 vcc_lo, 0
+034B0	s_cbranch_scc1	034B4	03584	034AC s_cmp_lg_u32 0, s53
+0359C	s_cbranch_scc0	035A0	035B4	0358C s_cmp_lg_u32 0, s52
+035C4	s_cbranch_scc0	035C8	03658	035C0 s_cmp_lg_u32 0, vcc_lo

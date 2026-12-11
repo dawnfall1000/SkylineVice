@@ -1,0 +1,5 @@
+pc	operation	dmask	ResourcePath	semantic	descriptor_load_pc	predicate
+000F0	image_load	F	USER[2]+0x0	1FCA0405	000D4	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+001FC	image_store	1	USER[2]+0x40	6049D07A	001F0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+00204	image_load	3	USER[2]+0x20	E03AEB74	001F0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
+002DC	image_store	1	USER[2]+0x60	53E7CFD9	002D0	original CFG reachability and per-invocation EXEC (see cfg/branch/ISA tables)
